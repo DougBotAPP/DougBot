@@ -7,6 +7,7 @@ import { managesChannel } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelsChanged } from "./events";
 import { getMembership, invitedOrgId, requireActiveMembership, requirePermission } from "./organizations";
+import { squareLogo } from "./square-image";
 
 const { users, organizationMembers, organizations, channels } = schema;
 
@@ -318,7 +319,8 @@ export const portalLogoPath = (orgId: string, client: string, file: string) =>
 /**
  * Sets a portal client's logo (`PUT …/portal/clients/{client}/logo`): the workspace logo's checks (JPEG, PNG or WebP
  * up to 2 MB, by its bytes, no metadata), in the platform bucket. The portal's side keeps only the file's name, so
- * the bytes never leave this server. The route checks who may (`assign_work`). The app crops it square.
+ * the bytes never leave this server. The route checks who may (`assign_work`). Cut to a square of at most 512 here
+ * (`squareLogo`, WebP), whatever the app sent.
  */
 export async function setPortalClientLogo(
   deps: { blobs: BlobStore; portal: ApprovalPortal },
@@ -326,7 +328,12 @@ export async function setPortalClientLogo(
   client: string,
   input: { imageBase64: string; contentType: string },
 ): Promise<{ logo: string }> {
-  const { body, type, file } = readImage(input, "logo");
+  const read = readImage(input, "logo");
+  // Square and small (`squareLogo`): the Portal's tile shows it whole, and a phone's 3x tile never needs more.
+  const squared = await squareLogo(read.body);
+  const body = squared?.body ?? read.body;
+  const type = squared?.type ?? read.type;
+  const file = squared ? `${createHash("sha256").update(body).digest("hex").slice(0, 16)}.webp` : read.file;
   const before = (await deps.portal.clientLooks()).logos[client];
   await deps.blobs.put(portalLogoKey(orgId, client, file), body, { contentType: type });
   await deps.portal.setClientLogo(client, file);

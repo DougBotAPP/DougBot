@@ -15,7 +15,7 @@ describe("which DougBot an agent is (brand/dougbot-time.ts)", () => {
       ["financeiro-trafego", "Financeiro do tráfego", "moeda"],
       ["suporte-zimstudio", "Suporte técnico", "hexagono"],
       ["estrategista-midia", "Estratégia de mídia", "torre"],
-      ["socialmedialexeer", "Social media", "quadrado"],
+      ["socialcafeaurora", "Social media", "quadrado"],
       ["humanizador", "Revisão de textos", "squircle"],
     ];
     for (const [handle, role, forma] of cases) {

@@ -163,14 +163,15 @@ describe("app icons on the phone (ADR 0179; the Doug's, doug-0010)", () => {
     expect(new Set(faces).size).toBe(MADE_ICON_FACES.length);
     const colors = MADE_ICON_COLORS.map((color) => picture({ color, ground: "night" }));
     expect(new Set(colors).size).toBe(MADE_ICON_COLORS.length);
-    expect(picture({ pose: "peek" })).not.toBe(picture({}));
+    expect(picture({ pose: "front" })).not.toBe(picture({}));
     expect(picture({ ground: "night" })).not.toBe(picture({}));
     // Every layer is a whole SVG of the 1024 square.
     for (const layer of ["whole", "back", "front", "mono", "tinted", "favicon"] as const)
       expect(Doug.iconSvg({ ...DEFAULT_MADE_ICON, pose: "peek" }, layer)).toMatch(
         /^<svg [^>]*width="1024"[\s\S]*<\/svg>$/,
       );
-  });
+    // It rasterizes many icons with resvg: under 1 s on a fast machine, 16 s on EAS's builder, past bun's 5 s default.
+  }, 60_000);
 
   test("the committed pictures are the drawing's: the ready icons' and the shipped icon's", () => {
     expect(Object.keys(Doug.READY_ICONS)).toEqual([...APP_ICONS]);

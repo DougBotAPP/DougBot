@@ -1,4 +1,6 @@
-// Demo data for a local UI pilot: one workspace with channels, agents and messages. Fictional data only.
+// Demo data for a local UI pilot: one workspace with channels, agents and messages. Fictional data only:
+// the sample studio Estúdio Farol and its clients (Café Aurora, Vento Sul Imóveis, Ipê Investimentos), the same
+// cast as the phone harness (`apps/mobile/harness/fixtures.ts`).
 // Run with the server stopped (PGlite is one process): bun --env-file=../../.env scripts/doug-demo-seed.ts <email>
 // Run again on a seeded database, it only (re)sets the photos: each group's logo and shown name, and the person's photo,
 // through the same engine calls as the photo endpoints (`PUT …/channels/{id}/icon`, `PUT …/me/avatar`).
@@ -32,13 +34,13 @@ const TEAM = [
   { name: "MARK", handle: "mark", role: "Marketing e tráfego", color: "amber" },
   { name: "CHESS", handle: "chess", role: "Estratégia e planejamento", color: "violet" },
   { name: "Copywriter", handle: "copywriter", role: "Redação de anúncios", color: "sky" },
-  { name: "Editorzim", handle: "editorzim", role: "Cortes para Reels", color: "sky" },
+  { name: "Editor", handle: "editor", role: "Cortes para Reels", color: "sky" },
   { name: "Pesquisador Growth", handle: "pesquisador-growth", role: "Pesquisa de mercado", color: "sky" },
-  { name: "Suporte Zim Studio", handle: "suporte-zimstudio", role: "Suporte técnico", color: "sky" },
+  { name: "Suporte Estúdio Farol", handle: "suporte-estudiofarol", role: "Suporte técnico", color: "sky" },
   { name: "Humanizador", handle: "humanizador", role: "Revisão de textos", color: "sky" },
 ];
 
-const email = process.argv[2] ?? "gabriel@timezim.test";
+const email = process.argv[2] ?? "ana@farol.example";
 const handle = createDatabase({ url: process.env.DATABASE_URL ?? "", poolMax: 1 });
 const db = handle.db;
 await handle.ping();
@@ -47,20 +49,20 @@ const [user] = await db.select().from(schema.users).where(eq(schema.users.email,
 if (!user) throw new Error(`no user ${email}`);
 const userId = user.id;
 
-const [existing] = await db.select().from(schema.organizations).where(eq(schema.organizations.name, "Time Zim"));
+const [existing] = await db.select().from(schema.organizations).where(eq(schema.organizations.name, "Estúdio Farol"));
 const orgId =
   existing?.id ??
   (
     await createOrganization(db, userId, {
-      name: "Time Zim",
-      context: "Produtora de vídeo e conteúdo. Clientes: LEXEER, ELMX Capital, Fontes Invest.",
+      name: "Estúdio Farol",
+      context: "Produtora de vídeo e conteúdo. Clientes: Café Aurora, Vento Sul Imóveis e Ipê Investimentos.",
     })
   ).organization.id;
 
 const [seeded] = await db
   .select({ id: schema.channels.id })
   .from(schema.channels)
-  .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, "lexeer")));
+  .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, "cafe-aurora")));
 if (!seeded) await seedContent();
 await seedTeam();
 await seedPhotos();
@@ -86,10 +88,10 @@ async function seedContent() {
   }
 
   const channelDefs = [
-    { name: "lexeer", display: "LEXEER", topic: "Reels Built to Endure e renders 3D" },
-    { name: "elmx-capital", display: "ELMX Capital", topic: "Reels com avatar e institucional" },
-    { name: "fontes-invest", display: "Fontes Invest", topic: "Conteúdo semanal de investimentos" },
-    { name: "zim-studio", display: "Zim Studio", topic: "Produto, lançamentos e promo" },
+    { name: "cafe-aurora", display: "Café Aurora", topic: "Reels Built to Endure e renders 3D" },
+    { name: "vento-sul", display: "Vento Sul Imóveis", topic: "Reels com avatar e institucional" },
+    { name: "ipe-investimentos", display: "Ipê Investimentos", topic: "Conteúdo semanal de investimentos" },
+    { name: "estudio-farol", display: "Estúdio Farol", topic: "Produto, lançamentos e promo" },
   ];
   const channels: Record<string, string> = {};
   for (const c of channelDefs) {
@@ -115,12 +117,12 @@ async function seedContent() {
       createdAt: at(),
     });
 
-  const lx = channels.lexeer as string;
+  const lx = channels["cafe-aurora"] as string;
   await person(lx, "Bom dia, time! Precisamos do reels do 724 Palm Dr. até sexta. Quem pega o quê?");
   await agent(
     lx,
     "doug",
-    "Bom dia, Gabriel. Divido assim: **SONY** monta no ritmo da trilha, **ROSA** fecha o voice-over EN/PT e **KIARA** cuida da cartela LEXEER. Eu acompanho os prazos.",
+    "Bom dia, Ana. Divido assim: **SONY** monta no ritmo da trilha, **ROSA** fecha o voice-over EN/PT e **KIARA** cuida da cartela do Café Aurora. Eu acompanho os prazos.",
   );
   await agent(
     lx,
@@ -135,20 +137,20 @@ async function seedContent() {
   await person(lx, "Perfeito. Kiara, a cartela pode usar a prata com extrusão de sempre.");
   await agent(lx, "kiara", "Fechado. Mando duas versões da cartela (prata fosca e prata polida) em 20 minutos.");
 
-  const el = channels["elmx-capital"] as string;
-  await person(el, "A ELMX pediu o Flórida x Texas V4 com dados atualizados de 2026.");
+  const el = channels["vento-sul"] as string;
+  await person(el, "O Vento Sul pediu o Flórida x Texas V4 com dados atualizados de 2026.");
   await agent(
     el,
     "junin",
-    "Atualizei a planilha: imposto estadual, custo médio do m² e valorização em 12 meses. Duas fontes por número, links na aba Fontes.",
+    "Atualizei a planilha: imposto estadual, custo médio do m² e valorização em 12 meses. Duas fontes por número, links na aba Ipê.",
   );
   await agent(
     el,
     "doug",
-    "Com os dados do JUNIN, a ROSA ajusta o roteiro e o SONY reaproveita a edição da V3. Previsão de entrega: quinta, 18h.",
+    "Com os dados do Junin, a Rosa ajusta o roteiro e o Sony reaproveita a edição da V3. Previsão de entrega: quinta, 18h.",
   );
 
-  const fi = channels["fontes-invest"] as string;
+  const fi = channels["ipe-investimentos"] as string;
   await person(fi, "Pauta da semana: renda fixa x dividendos.");
   await agent(
     fi,
@@ -156,7 +158,7 @@ async function seedContent() {
     "Três ganchos possíveis:\n1. Você está deixando dinheiro na mesa?\n2. O erro que todo iniciante comete\n3. Renda fixa não é chata, é estratégia",
   );
 
-  const zs = channels["zim-studio"] as string;
+  const zs = channels["estudio-farol"] as string;
   await person(zs, "Vamos preparar o promo do novo modelo de imagem.");
   await agent(zs, "kiara", "Já separei 12 imagens de referência e um storyboard de 8 cenas. Posso subir no Drive?");
 
@@ -166,7 +168,7 @@ async function seedContent() {
   await agent(
     dm.id,
     "doug",
-    "Claro. Hoje:\n- #lexeer: reels 724 Palm em montagem, voice-over pronto.\n- #elmx-capital: dados da V4 atualizados, roteiro em ajuste.\n- #fontes-invest: 3 ganchos aguardando sua escolha.\n- #zim-studio: storyboard do promo pronto para revisão.\n\nNada bloqueado. Quer que eu cobre a KIARA pela cartela?",
+    "Claro. Hoje:\n- #cafe-aurora: reels 724 Palm em montagem, voice-over pronto.\n- #vento-sul: dados da V4 atualizados, roteiro em ajuste.\n- #ipe-investimentos: 3 ganchos aguardando sua escolha.\n- #estudio-farol: storyboard do promo pronto para revisão.\n\nNada bloqueado. Quer que eu cobre a KIARA pela cartela?",
   );
   await person(dm.id, "Pode cobrar, valeu!");
   await agent(dm.id, "doug", "Feito. Te aviso assim que ela mandar.");
@@ -180,10 +182,10 @@ async function seedTeam() {
     .from(schema.agents)
     .where(eq(schema.agents.orgId, orgId));
   const ids: Record<string, string> = Object.fromEntries(rows.map((r) => [r.handle, r.id]));
-  const [lexeer] = await db
+  const [aurora] = await db
     .select({ id: schema.channels.id })
     .from(schema.channels)
-    .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, "lexeer")));
+    .where(and(eq(schema.channels.orgId, orgId), eq(schema.channels.name, "cafe-aurora")));
   for (const a of TEAM) {
     if (!ids[a.handle]) {
       const made = await createAgent(
@@ -194,15 +196,15 @@ async function seedTeam() {
         { model: "auto" },
       );
       ids[a.handle] = made.id;
-      if (lexeer) await db.insert(schema.channelMembers).values({ orgId, channelId: lexeer.id, agentId: made.id });
+      if (aurora) await db.insert(schema.channelMembers).values({ orgId, channelId: aurora.id, agentId: made.id });
     }
     await db
       .update(schema.agents)
       .set({ role: a.role })
       .where(eq(schema.agents.id, ids[a.handle] as string));
   }
-  if (!lexeer) return;
-  // At work: a conversation run going in LEXEER for SONY, ROSA and Editorzim. This pilot has no worker for them, so
+  if (!aurora) return;
+  // At work: a conversation run going in Café Aurora for SONY, ROSA and Editor. This pilot has no worker for them, so
   // their heartbeat is set ahead (a run reads at work while its heartbeat is fresh): they stay at work until the next
   // seed. A long run reads busy.
   const [already] = await db
@@ -214,7 +216,7 @@ async function seedTeam() {
     const working = async (handle: string, body: string) => {
       const said = await insertMessage(db, {
         orgId,
-        channelId: lexeer.id,
+        channelId: aurora.id,
         author: { type: "person", userId },
         body,
         createdAt: new Date(Date.now() - 12 * 60_000),
@@ -222,7 +224,7 @@ async function seedTeam() {
       await db.insert(schema.agentRuns).values({
         orgId,
         agentId: ids[handle] as string,
-        channelId: lexeer.id,
+        channelId: aurora.id,
         threadRootId: said.id,
         triggerMessageId: said.id,
         trigger: "mention",
@@ -234,7 +236,7 @@ async function seedTeam() {
     };
     await working("sony", "@sony monta o reels 724 Palm no ritmo da trilha.");
     await working("rosa", "@rosa fecha as três capas de quinta.");
-    await working("editorzim", "@editorzim corta o podcast em três Reels.");
+    await working("editor", "@editor corta o podcast em três Reels.");
   }
   // Asking: MARK waits on your approval to publish (a run waiting, as the approval card leaves it).
   const [asking] = await db
@@ -245,7 +247,7 @@ async function seedTeam() {
   if (!asking) {
     const ask = await insertMessage(db, {
       orgId,
-      channelId: lexeer.id,
+      channelId: aurora.id,
       author: { type: "agent", agentId: ids.mark as string, runId: null, hop: 0, stretchId: null },
       body: "Posso publicar a campanha de sexta? Preciso do seu ok.",
       createdAt: new Date(Date.now() - 5 * 60_000),
@@ -253,7 +255,7 @@ async function seedTeam() {
     await db.insert(schema.agentRuns).values({
       orgId,
       agentId: ids.mark as string,
-      channelId: lexeer.id,
+      channelId: aurora.id,
       threadRootId: ask.id,
       triggerMessageId: ask.id,
       trigger: "mention",
@@ -307,11 +309,11 @@ async function seedPhotos() {
     contentType: "image/png",
   });
   const photos = [
-    { name: "lexeer", display: "LEXEER", logo: "lexeer.png" },
-    { name: "elmx-capital", display: "ELMX Capital", logo: "elmx.png" },
-    { name: "fontes-invest", display: "Fontes Invest", logo: "fontes.png" },
-    { name: "zim-studio", display: "Zim Studio", logo: "zimstudio.png" },
-    { name: "general", display: "ZIM Content", logo: "zimcontent.png" },
+    { name: "cafe-aurora", display: "Café Aurora", logo: "cafe-aurora.png" },
+    { name: "vento-sul", display: "Vento Sul Imóveis", logo: "vento-sul.png" },
+    { name: "ipe-investimentos", display: "Ipê Investimentos", logo: "ipe.png" },
+    { name: "estudio-farol", display: "Estúdio Farol", logo: "estudio-farol.png" },
+    { name: "general", display: "Geral", logo: "geral.png" },
   ];
   for (const p of photos) {
     const [ch] = await db
@@ -326,6 +328,6 @@ async function seedPhotos() {
     const { icon } = await setChannelIcon({ db, blobs }, userId, orgId, ch.id, png(p.logo));
     console.log(p.display, icon);
   }
-  const { avatarUrl } = await setAvatar({ db, blobs }, userId, png("gabrielzim.png"));
+  const { avatarUrl } = await setAvatar({ db, blobs }, userId, png("ana.png"));
   console.log("photo", avatarUrl);
 }

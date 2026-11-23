@@ -1,7 +1,7 @@
 import type { ApprovalPortal, BlobStore, PortalCard, PortalItem, PortalJob, PortalState } from "@dougbot/adapters";
 import { ApprovalPortalError, PORTAL_FILE_BYTES } from "@dougbot/adapters";
 import type { Database, Executor } from "@dougbot/db";
-import { and, asc, desc, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
@@ -9,6 +9,14 @@ import { enqueue } from "./outbox";
 import { portalNotifyPostKey } from "./portal-notices";
 
 const { portalCards, portalClients, portalJobs, portalLabels, portalLists, portalPostFiles, portalPostNotes } = schema;
+
+/** A list as the contract says it, its own week with it (null: none set). */
+const listView = (row: typeof portalLists.$inferSelect) => ({
+  id: row.id,
+  name: row.name,
+  kind: row.kind,
+  week: row.startsOn && row.endsOn ? { from: row.startsOn, to: row.endsOn } : null,
+});
 const { portalPosts, portalUploads } = schema;
 
 /**
@@ -350,12 +358,28 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
 
     createCard: async (client, input) => {
       const orgId = await org();
+      // Where the person asked for it ("Adicionar cartão" sends the end of its week), else after the list's last card.
+      const [last] =
+        input.order === undefined
+          ? await db
+              .select({ order: sql<number | null>`max(${portalCards.order})` })
+              .from(portalCards)
+              .where(
+                and(
+                  eq(portalCards.orgId, orgId),
+                  eq(portalCards.client, client),
+                  input.list ? eq(portalCards.list, input.list) : isNull(portalCards.list),
+                ),
+              )
+          : [];
+      const order = input.order ?? (last?.order == null ? 0 : Number(last.order) + 1);
       const [card] = await db
         .insert(portalCards)
         .values({
           orgId,
           client,
           title: input.title,
+          order,
           ...(input.type !== undefined ? { type: input.type } : {}),
           ...(input.state !== undefined ? { state: input.state } : {}),
           ...(input.caption !== undefined ? { caption: input.caption } : {}),
@@ -458,23 +482,23 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .from(portalLists)
         .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)))
         .orderBy(asc(portalLists.position), asc(portalLists.createdAt));
-      return rows.map((l) => ({ id: l.id, name: l.name, kind: l.kind }));
+      return rows.map(listView);
     },
 
-    createList: async (client, name, kind = "plan") => {
+    createList: async (client, name, kind = "plan", week = null) => {
       const orgId = await org();
       const rows = await db
         .select()
         .from(portalLists)
         .where(and(eq(portalLists.orgId, orgId), eq(portalLists.client, client)));
       const same = rows.find((l) => l.name.toLowerCase() === name.toLowerCase());
-      if (same) return { id: same.id, name: same.name, kind: same.kind };
+      if (same) return listView(same);
       const [row] = await db
         .insert(portalLists)
-        .values({ orgId, client, name, kind, position: rows.length })
+        .values({ orgId, client, name, kind, position: rows.length, startsOn: week?.from, endsOn: week?.to })
         .returning();
       if (!row) throw new ApprovalPortalError(500, "The list could not be made");
-      return { id: row.id, name: row.name, kind: row.kind };
+      return listView(row);
     },
 
     renameList: async (id, name) => {
@@ -485,7 +509,18 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)))
         .returning();
       if (!row) throw new ApprovalPortalError(404, "list not found");
-      return { id: row.id, name: row.name, kind: row.kind };
+      return listView(row);
+    },
+
+    setListWeek: async (id, week) => {
+      const orgId = await org();
+      const [row] = await db
+        .update(portalLists)
+        .set({ startsOn: week?.from ?? null, endsOn: week?.to ?? null })
+        .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)))
+        .returning();
+      if (!row) throw new ApprovalPortalError(404, "list not found");
+      return listView(row);
     },
 
     setListKind: async (id, kind) => {
@@ -496,7 +531,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(and(eq(portalLists.orgId, orgId), eq(portalLists.id, id)))
         .returning();
       if (!row) throw new ApprovalPortalError(404, "list not found");
-      return { id: row.id, name: row.name, kind: row.kind };
+      return listView(row);
     },
 
     orderLists: async (client, ids) => {
@@ -516,7 +551,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       }
       return ids.map((id) => {
         const row = rows.find((l) => l.id === id) as (typeof rows)[number];
-        return { id: row.id, name: row.name, kind: row.kind };
+        return listView(row);
       });
     },
 

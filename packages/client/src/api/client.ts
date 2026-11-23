@@ -1,5 +1,12 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type {
+  ConversationSession,
+  PhoneCall,
+  PhoneCallReadiness,
+  PhoneCallRequest,
+  SessionMessages,
+} from "../conversation/types";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -10,6 +17,8 @@ import type { TeamWeekAct } from "../lib/team-week";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { WikiAccess } from "../lib/wiki";
 import type { WorkAreaAnswer } from "../lib/work-area";
+import type { LiveApi } from "../live/api";
+import type { LiveRefInput } from "../live/types";
 import type { MediaApi } from "../media/types";
 import type {
   SecretToVaultInput,
@@ -45,6 +54,8 @@ import type {
   WhatsAppBrain,
   WhatsAppBrainInput,
   WhatsAppChatPage,
+  WhatsAppFileInput,
+  WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessagePage,
   WhatsAppOverview,
@@ -125,6 +136,8 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
+  BugReportDesk,
   CalendarEvent,
   CalendarEventInput,
   CalendarEventPatch,
@@ -187,6 +200,7 @@ import type {
   FeedbackFile,
   FeedbackInput,
   FeedbackOffer,
+  FileConversationRef,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -199,6 +213,7 @@ import type {
   GitHubRepositories,
   Health,
   HostComputer,
+  HouseAi,
   IdRef,
   ImportedFile,
   ImportedSource,
@@ -236,7 +251,6 @@ import type {
   LegalFacts,
   LiveActivityInput,
   LiveActivityStart,
-  LiveRoom,
   LiveSession,
   LiveSessionInput,
   LiveSessionStart,
@@ -244,6 +258,7 @@ import type {
   LiveSpeakerPick,
   LiveVoice,
   LiveVoiceEngine,
+  LiveVoiceRoom,
   Machine,
   MachineAccess,
   MachineAccessReduce,
@@ -296,6 +311,7 @@ import type {
   NotificationCount,
   NotificationFilter,
   NotificationPage,
+  OpenedBugReport,
   Organization,
   OrgOverview,
   OrgPlanUsage,
@@ -336,14 +352,17 @@ import type {
   PortalPlan,
   PortalSendInput,
   PortalTaskRef,
+  PortalWeek,
   PostMedia,
   Proposal,
+  ProposalEdits,
   PushDeviceInput,
   ReactionCount,
   ReadOnlyOrgSettings,
   Reminder,
   ReminderInput,
   RemovalPreview,
+  ReportPulls,
   RequestHeader,
   RightHandApprovals,
   RightHandApprovalsInput,
@@ -379,6 +398,7 @@ import type {
   SeparateOperation,
   SeriesScope,
   ServerTelemetry,
+  ServerUpdate,
   SetupStep,
   SidebarItem,
   SidebarItems,
@@ -422,6 +442,7 @@ import type {
   ToolDecision,
   TrashedArtifact,
   UndoAllResult,
+  UnreadFile,
   UnreadTask,
   UsageQueue,
   UsageReport,
@@ -470,11 +491,27 @@ export interface ApiClient {
     /** `null` unless I am the installation's owner (and not on DougBot itself). */
     telemetry(): Promise<ServerTelemetry | null>;
     setTelemetry(enabled: boolean): Promise<ServerTelemetry>;
+    /** `null` unless I am the installation's owner on a server the app can update (ADR doug-0063). */
+    serverUpdate(): Promise<ServerUpdate | null>;
+    /** Asks the machine's updater to install the newest image. */
+    requestServerUpdate(): Promise<ServerUpdate>;
     /** By email to whoever runs the server; only where it takes feedback (`AuthConfig.feedback`). */
     sendFeedback(input: FeedbackInput): Promise<void>;
     /** A picture or a video for the feedback being written: kept an hour unless it is sent. */
     uploadFeedbackFile(file: File): Promise<FeedbackFile>;
     dropFeedbackFile(id: string): Promise<void>;
+    /** Who takes bug reports here (`/reportabug`); `null` where this server takes none. */
+    bugReportDesk(): Promise<BugReportDesk | null>;
+    /** Makes me a member of the bug reports' workspace and opens my DM with its agent. */
+    openBugReport(): Promise<OpenedBugReport>;
+    /** The pull requests the bug reports' agent opened for me, and which of them run on this server. */
+    bugReportPulls(): Promise<ReportPulls>;
+    /** Spends a `/reportabug` invitation on me: I join the bug reports' workspace, for good. */
+    claimBugInvite(token: string): Promise<{ outcome: "joined" | "member" }>;
+    /** Come into the bug reports' workspace, no invitation needed (403 `bug_report.invite_only` once revoked). */
+    enterBugDesk(): Promise<{ outcome: "joined" | "member" }>;
+    /** The other partner developers on the page now; asking keeps me on the list (members only). */
+    bugDeskNow(): Promise<BugDeskPeer[]>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.
@@ -522,6 +559,15 @@ export interface ApiClient {
   voice: {
     /** Whether I may record now: fair use, on DougBot's own servers. */
     allowed(orgId: string): Promise<{ allowed: boolean }>;
+    /**
+     * Dictation: the words of a recording, back as text for the field; nothing is stored or posted (`POST
+     * …/voice/dictate`). Absent from an older client's fakes.
+     */
+    dictate?(
+      orgId: string,
+      channelId: string,
+      input: { blob: Blob; durationMs: number; language?: string | null },
+    ): Promise<{ text: string }>;
     /** Stores a recording; its message arrives over the socket with this `clientId`. */
     send(
       orgId: string,
@@ -541,6 +587,11 @@ export interface ApiClient {
       },
     ): Promise<{ clipId: string }>;
   };
+  /** The house AI (docs/adr/doug-0047-house-ai.md): whether it stands in here, its switch and monthly limit. */
+  houseAi: {
+    get(orgId: string): Promise<HouseAi>;
+    set(orgId: string, change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi>;
+  };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {
     get(orgId: string): Promise<LiveVoice>;
@@ -558,13 +609,13 @@ export interface ApiClient {
     /** The most credits the house voice may spend here in a month (`configure`); null: no limit. */
     setMonthlyLimit(orgId: string, credits: number | null): Promise<LiveVoice>;
     endSession(orgId: string, sessionId: string): Promise<void>;
-    channelRoom(orgId: string, channelId: string): Promise<{ room: LiveRoom | null }>;
+    channelRoom(orgId: string, channelId: string): Promise<{ room: LiveVoiceRoom | null }>;
     joinRoom(
       orgId: string,
       channelId: string,
       agentIds: string[],
       options?: { topic?: string | null; language?: string; phone?: boolean },
-    ): Promise<LiveRoom>;
+    ): Promise<LiveVoiceRoom>;
     /** The workspace's notes on how its agents behave on calls (§11). */
     saveCallNotes(orgId: string, notes: string): Promise<LiveVoice>;
     /** The person's own phone line for their Doug, and whether the Doug here may call (docs/adr/doug-0035-phone-calls.md). */
@@ -579,9 +630,9 @@ export interface ApiClient {
       userIds: string[],
       language?: string | null,
     ): Promise<{ invited: string[]; refused: string[] }>;
-    ping(orgId: string, roomId: string): Promise<LiveRoom>;
+    ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
-    end(orgId: string, roomId: string): Promise<{ room: LiveRoom | null }>;
+    end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
     signal(orgId: string, roomId: string, to: string, data: Record<string, unknown>): Promise<void>;
     lines(
       orgId: string,
@@ -719,6 +770,13 @@ export interface ApiClient {
     deleteWorkspace(orgId: string, input?: DeletionProofInput): Promise<{ dueAt: string }>;
     /** Owners, before its date: it opens again. `org.not_restorable` (409) once the date passed. */
     restore(orgId: string): Promise<void>;
+    /** Owners: emails me the code that resetting this workspace takes (a deletion's code doesn't). */
+    resetCode(orgId: string): Promise<CodeSent>;
+    /**
+     * Owners: erases everything made in the workspace and starts it over, keeping its people, plan, AI accounts and
+     * computers; its apps hear `org.reset` once done. Proof as `deleteWorkspace`'s; 429 after 3 resets of it in a day.
+     */
+    reset(orgId: string, input?: DeletionProofInput): Promise<{ startedAt: string }>;
     /** My handle and time zone in this organization (`timezone: null` = the organization's). */
     updateMe(orgId: string, input: { handle?: string; timezone?: string | null }): Promise<Person>;
     /** Your availability (auto, busy, hidden) and what you are doing (ADR 0084). */
@@ -738,6 +796,11 @@ export interface ApiClient {
     setSidebarItems(orgId: string, items: SidebarItems): Promise<SidebarItems>;
     /** The sidebar's sections in my order here. */
     sidebarOrder(orgId: string): Promise<SidebarSection[]>;
+    /**
+     * The same, and whether I saved it (`saved: false`: the default, which the apps may place for the workspace's state;
+     * null: a server that doesn't say). Optional: without it, `sidebarOrder` is read and `saved` is unknown.
+     */
+    sidebarOrderState?(orgId: string): Promise<{ order: SidebarSection[]; saved: boolean | null }>;
     /** Saves my section order here (`null`: the default). */
     setSidebarOrder(orgId: string, order: SidebarSection[] | null): Promise<SidebarSection[]>;
     /** How I look at Tarefas here, on every device (the default until I change it). */
@@ -939,7 +1002,7 @@ export interface ApiClient {
     createProposed(
       orgId: string,
       messageId: string,
-      options?: { test?: boolean },
+      options?: { test?: boolean; edits?: ProposalEdits },
     ): Promise<{ agent: Agent; proposal: AgentProposal; ai: SuggestedAi["kind"]; testChannelId?: string | null }>;
     /** "Pedir a um admin" on a card the person it is for can't create (ADR 0137): to whoever may, once. */
     askProposal(orgId: string, messageId: string): Promise<AgentProposal>;
@@ -1223,6 +1286,12 @@ export interface ApiClient {
          * `message.media_off` (GIFs or stickers off here) or `message.media_not_found`.
          */
         media?: PostMedia;
+        /**
+         * In a live file's conversation (ADR 0199): what the person had selected in the file (the composer's quote
+         * bar). The server adds the file's kind and title and stores `meta.liveRef`; 400 `message.live_ref` for
+         * another file or another conversation.
+         */
+        liveRef?: LiveRefInput;
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1287,11 +1356,15 @@ export interface ApiClient {
   connectors: {
     /** Connectors DougBot knows, with their scopes, plus the built-in scopes. */
     catalog(): Promise<ConnectorCatalog>;
-    /** The organization's connections (no secrets). */
-    list(orgId: string): Promise<Connection[]>;
-    connectWithKey(orgId: string, input: { connector: string; apiKey: string; label?: string }): Promise<Connection>;
-    /** Returns the provider URL to open; the server redirects back to `returnTo`. */
-    startOAuth(orgId: string, connector: string, input: { returnTo: string }): Promise<string>;
+    /** The team's connections and the person's own (no secrets). `others`: also everyone else's personal ones (who manages connectors gets them, as read-only rows). */
+    list(orgId: string, options?: { others?: boolean }): Promise<Connection[]>;
+    /** `personal`: the person's own connection, which any member adds (GitHub connects for the team only). */
+    connectWithKey(
+      orgId: string,
+      input: { connector: string; apiKey: string; label?: string; personal?: boolean },
+    ): Promise<Connection>;
+    /** Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own. */
+    startOAuth(orgId: string, connector: string, input: { returnTo: string; personal?: boolean }): Promise<string>;
     /** The workspace's Composio calls this month and its cap (any member). */
     composioUsage(orgId: string): Promise<ComposioUsage>;
     /**
@@ -1309,8 +1382,18 @@ export interface ApiClient {
       outcome?: ConnectOutcome;
       returnTo?: string;
     }>;
-    /** Renames a connection, any kind (admins); its tools keep their names. 409 `connector.label_taken`. */
+    /**
+     * Renames a connection, any kind (the team's by admins, a personal one by its person); its tools keep their names.
+     * 409 `connector.label_taken`.
+     */
     rename(orgId: string, connectionId: string, label: string): Promise<Connection>;
+    /** Moves the person's own connection to the team (they must manage connectors). 409: the team already has it. */
+    moveToTeam(orgId: string, connectionId: string): Promise<Connection>;
+    /**
+     * "Tirar de um agente": every grant the agent has on the connection goes (its person, who manages connectors or
+     * agents, or the agent's owner). Any kind of connection, a mailbox aside.
+     */
+    takeOffAgent(orgId: string, connectionId: string, agentId: string): Promise<void>;
     disconnect(orgId: string, connectionId: string): Promise<void>;
   };
   /** Connections and agents from the person's other workspaces. */
@@ -1560,9 +1643,13 @@ export interface ApiClient {
     saveSettings?(orgId: string, input: SkillSettings): Promise<SkillSettings>;
   };
   access: {
-    /** The agent's tool tree with each node's state. 404 while the backend doesn't have it. */
-    get(orgId: string, agentId: string): Promise<AgentAccess>;
-    set(orgId: string, agentId: string, input: AccessInput): Promise<AgentAccess>;
+    /**
+     * The agent's tool tree with each node's state. 404 while the backend doesn't have it. `others`: someone else's
+     * personal connection the agent holds comes too, with no scopes (it can only be taken off).
+     */
+    get(orgId: string, agentId: string, options?: { others?: boolean }): Promise<AgentAccess>;
+    /** Someone else's personal connection keeps what the agent holds unless `connectors[id]` is `false`. */
+    set(orgId: string, agentId: string, input: AccessInput, options?: { others?: boolean }): Promise<AgentAccess>;
   };
   /** The GitHub repositories an agent may use, in order (`owner/name` or `owner/*`); empty = every repository. */
   repositories: {
@@ -1604,7 +1691,8 @@ export interface ApiClient {
     ask(orgId: string, proposalId: string): Promise<Proposal>;
   };
   customConnectors: {
-    list(orgId: string): Promise<CustomServer[]>;
+    /** The team's servers and the person's own. `others`: also everyone else's personal ones (who manages connectors gets them, as read-only rows). */
+    list(orgId: string, options?: { others?: boolean }): Promise<CustomServer[]>;
     /**
      * Connects to an https MCP server: a new account, or with `connectionId` a new sign-in for that one
      * ("Reconectar"). Without `apiKey` the server tries OAuth (discovery + dynamic client registration); if the
@@ -1624,6 +1712,8 @@ export interface ApiClient {
         returnTo: string;
         connectionId?: string;
         headers?: RequestHeader[];
+        /** The person's own connection, which any member adds. */
+        personal?: boolean;
       },
     ): Promise<CustomConnectStart>;
     /** Lists the server's tools again; new ones come back unclassified. */
@@ -1782,15 +1872,25 @@ export interface ApiClient {
     mine(orgId: string): Promise<PortalMine>;
     /** Every piece of work not posted yet, across all clients: what the overview draws. */
     pipeline(orgId: string): Promise<PortalPipeline>;
+    /** Where a post's picture at this server's portal is read (`PortalPipelineEntry.picture`). Optional for fakes. */
+    pictureUrl?(orgId: string, fileId: string): string;
     /** Approved posts nobody scheduled yet, across every client, the longest waiting first. */
     toSchedule(orgId: string): Promise<{ items: PortalItem[] }>;
     /** Each card's task, to name it by its number and open it. */
     tasks(orgId: string): Promise<PortalTaskRef[]>;
     /** Makes a list (the same name answers the same list). */
-    createList(orgId: string, client: string, name: string, kind?: PortalListKind): Promise<PortalList>;
+    createList(
+      orgId: string,
+      client: string,
+      name: string,
+      kind?: PortalListKind,
+      week?: PortalWeek | null,
+    ): Promise<PortalList>;
     /** Every list of the client, once each, in the new order. */
     orderLists(orgId: string, client: string, ids: string[]): Promise<PortalList[]>;
     renameList(orgId: string, listId: string, name: string): Promise<PortalList>;
+    /** A schedule list's own week (null clears it). */
+    setListWeek(orgId: string, listId: string, week: PortalWeek | null): Promise<PortalList>;
     /** Moves a list, with its cards, between the schedule and the client's materials. */
     setListKind(orgId: string, listId: string, kind: PortalListKind): Promise<PortalList>;
     /** Its cards stay, in no list. */
@@ -1861,6 +1961,8 @@ export interface ApiClient {
       input?: { at?: string | null; postUrl?: string | null },
     ): Promise<void>;
   };
+  /** Spreadsheets, presentations and canvases edited together (ADR 0196), their pictures and Office previews. */
+  live: LiveApi;
   /** Missions (ADR 0029): long work by the agent's executor on a connected computer, in one thread. */
   missions: {
     /** Missions you can see (the Missões tab), most recently changed first, with the counts for the tabs. */
@@ -2158,8 +2260,18 @@ export interface ApiClient {
     list(orgId: string, filters?: ArtifactFilters): Promise<Artifact[]>;
     /** One page of what the viewer can see (`cursor`: the page before's `nextCursor`), the first with counts. */
     page(orgId: string, filters?: ArtifactFilters, cursor?: string): Promise<ArtifactPage>;
+    /**
+     * "Entregas da semana": how many files the viewer sees were made on each of the last seven days in `tz` (an IANA
+     * time zone), oldest first and today last, by agents or people.
+     */
+    week(orgId: string, who: "agents" | "people" | undefined, tz: string): Promise<number[]>;
     /** One artifact at `version` (default: latest), with content. */
     get(orgId: string, id: string, version?: number): Promise<ArtifactDetail>;
+    /**
+     * A live file's conversation (ADR 0199), made on first use: its channel and thread root, for the chat's routes.
+     * 404 for a file the person doesn't read, 400 `artifact.no_conversation` for a kind without one.
+     */
+    conversation(orgId: string, id: string): Promise<FileConversationRef>;
     /** Keeps a block in the Drive (ADR 0113). */
     keep(orgId: string, id: string): Promise<Artifact>;
     /** Sends what a person picked in a block to the agent that made it, as their own message. */
@@ -2174,7 +2286,8 @@ export interface ApiClient {
     drawBlock(orgId: string, id: string, version: number, name: string, options: string[]): Promise<BlockState>;
     /**
      * A block's button pressed away from the block (a notification's, docs/adr/doug-0021-lock-screen.md): the server
-     * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice.
+     * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice. A button with a server
+     * action (`act`) goes through `blockAct` instead.
      */
     pressBlock(
       orgId: string,
@@ -2200,11 +2313,14 @@ export interface ApiClient {
     versions(orgId: string, id: string): Promise<ArtifactVersion[]>;
     /** Short-lived signed URL for the stored file. */
     download(orgId: string, id: string, version?: number): Promise<{ url: string; expiresAt: string }>;
-    /** Same-origin URL of the file as an attachment, optionally converted (CSV, .patch, PDF). */
+    /**
+     * Same-origin URL of the file as an attachment, optionally converted (CSV, .patch, PDF, Word; a live file as Excel
+     * or PowerPoint, ADR 0198; a document as Markdown, ADR 0200).
+     */
     fileUrl(
       orgId: string,
       id: string,
-      options?: { version?: number; format?: "csv" | "patch" | "pdf" | "docx" },
+      options?: { version?: number; format?: "csv" | "patch" | "pdf" | "docx" | "xlsx" | "pptx" | "md" },
     ): string;
     /**
      * Same-origin URL of an uploaded picture's light copy (a WebP, `tile` about 640 px, `view` 2048 px), kept by the
@@ -2387,6 +2503,8 @@ export interface ApiClient {
     unreadThreads(orgId: string): Promise<number>;
     /** The tasks whose conversation has a reply I haven't read, with the ones that mention me (ADR 0145). */
     unreadTasks?(orgId: string): Promise<UnreadTask[]>;
+    /** The live files whose conversation has a reply I haven't read, with the ones that mention me (ADR 0199). */
+    unreadFiles?(orgId: string): Promise<UnreadFile[]>;
   };
   /** "Trabalhando agora": agent runs in progress in the conversations you are in (any member). */
   working?: {
@@ -2402,7 +2520,8 @@ export interface ApiClient {
   mail: {
     /** Which ways in this server offers, and the IMAP presets. */
     providers(orgId: string): Promise<MailProviders>;
-    accounts(orgId: string): Promise<MailAccount[]>;
+    /** The person's own mailboxes and any left with no person. `others`: everyone else's too (who manages connectors). */
+    accounts(orgId: string, options?: { others?: boolean }): Promise<MailAccount[]>;
     /** Tests the login and both servers first; a `422` carries `MailConnectError` as its code. */
     connectImap(orgId: string, input: MailImapInput): Promise<MailAccount>;
     /**
@@ -2516,6 +2635,27 @@ export interface ApiClient {
    * Videos agents sent for the team's review, notes on their seconds and the decision back to the agent
    * (docs/adr/doug-0007-video-review.md). Optional so older fakes type-check (`createHttpApi` has it).
    */
+  /**
+   * A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the current one first.
+   * `sessionId` `first` is the conversation's first session. Optional so older fakes type-check.
+   */
+  sessions?: {
+    list(orgId: string, channelId: string): Promise<{ sessions: ConversationSession[] }>;
+    start(orgId: string, channelId: string): Promise<{ session: ConversationSession | null }>;
+    messages(orgId: string, channelId: string, sessionId: string): Promise<SessionMessages>;
+    reopen(orgId: string, channelId: string, sessionId: string): Promise<{ session: ConversationSession | null }>;
+  };
+  /**
+   * Asking the Doug for a phone call (docs/adr/doug-0055-redesign-vidro.md): `me` (my own number, kept on my account)
+   * or `other`. Optional so older fakes type-check.
+   */
+  phoneCalls?: {
+    ready(orgId: string): Promise<PhoneCallReadiness>;
+    request(orgId: string, input: PhoneCallRequest): Promise<{ call: PhoneCall; channelId: string; messageId: string }>;
+    get(orgId: string, callId: string): Promise<PhoneCall>;
+    myNumber(): Promise<{ number: string | null }>;
+    saveMyNumber(number: string | null): Promise<{ number: string | null }>;
+  };
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
@@ -2574,14 +2714,33 @@ export interface ApiClient {
     messages(orgId: string, accountId: string, chatId: string, before?: string): Promise<WhatsAppMessagePage>;
     send(orgId: string, accountId: string, input: WhatsAppSendInput): Promise<{ chatId: string }>;
     read(orgId: string, accountId: string, chatId: string): Promise<{ read: number }>;
-    /** The person is writing there (or stopped): the other side sees "typing…". */
-    typing(orgId: string, accountId: string, chatId: string, typing: boolean): Promise<{ told: boolean }>;
-    /** Sends a file, or a recording as a voice message (`voice`), into a conversation. */
+    /**
+     * The person is writing there (or stopped): the other side sees "typing…" (`recording`: "recording audio…").
+     */
+    typing(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      typing: boolean,
+      recording?: boolean,
+    ): Promise<{ told: boolean }>;
+    /**
+     * Sends a file, or a recording as a voice message (`voice`), into a conversation, as WhatsApp's app sends it (a
+     * photo as a photo, a video as a video); `asDocument` sends it as a document. With `upload.onProgress` it goes by
+     * `XMLHttpRequest` (a phone streams it from its file), and `upload.signal` cancels it.
+     */
     sendFile(
       orgId: string,
       accountId: string,
-      input: { chatId: string; file: Blob; fileName: string; caption?: string; voice?: boolean },
-    ): Promise<{ chatId: string; kind: string }>;
+      input: WhatsAppFileInput,
+      upload?: UploadOptions,
+    ): Promise<WhatsAppFileSent>;
+    /** Reacts to a message as the number (an empty emoji takes it back). */
+    react(orgId: string, accountId: string, messageId: string, emoji: string): Promise<{ emoji: string }>;
+    /** Deletes one of the number's own messages for everyone. */
+    deleteMessage(orgId: string, accountId: string, messageId: string): Promise<{ deleted: boolean }>;
+    /** Forwards a message to up to five of the number's conversations. */
+    forward(orgId: string, accountId: string, messageId: string, chatIds: string[]): Promise<{ chatIds: string[] }>;
     /** The stickers the number sent or received lately, each a message's id (its picture: `whatsappFileUrl`). */
     stickers(orgId: string, accountId: string): Promise<{ stickers: { messageId: string; at: string }[] }>;
     /** Sends a sticker the number already has into a conversation. */

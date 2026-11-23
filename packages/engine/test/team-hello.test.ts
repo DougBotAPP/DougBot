@@ -55,22 +55,25 @@ const hellos = async () => {
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .map((m) => ({ name: names.get(m.agentId ?? ""), body: m.body }));
 };
-const makeStore = () => useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "store", "pt-BR");
+// A business's template is the Doug team with that business's agents (docs/adr/doug-0051-team-by-business.md):
+// customer care starts with MAX and KIARA.
+const makeTeam = () => useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "support", "pt-BR");
+const SOCIAL = "Oi. Calendário e redes ficam comigo, e nada sai sem autorização.";
+const KIARA = "Oi. Invoices e cobranças ficam comigo, sempre com o seu ok antes de enviar.";
 
 describe("after the first plan", () => {
   test("Doug, then each template agent in order, one line each in #general, with no run and no notification", async () => {
     f = await setup({ rightHand: true });
     await hold("payment");
-    await makeStore();
+    await makeTeam();
     // On the hold nobody greets yet.
     expect(await helloJobs()).toHaveLength(0);
     await hold(null);
     await drainInTime();
     expect(await hellos()).toEqual([
       { name: "Doug", body: "Plano ativo. Vamos começar o trabalho." },
-      { name: "Iara", body: "Oi, ana. Deixa comigo quem escrever no WhatsApp." },
-      { name: "Otto", body: "Cheguei. Fico de olho nos pedidos e aviso se faltar algo no estoque." },
-      { name: "Lia", body: "Oi, pessoal. Os posts da semana ficam comigo." },
+      { name: "MAX", body: SOCIAL },
+      { name: "KIARA", body: KIARA },
     ]);
     // The team is in #general, answering there only when called; the right hand stays in no channel.
     const seats = await f.db
@@ -82,8 +85,8 @@ describe("after the first plan", () => {
       .from(schema.agents)
       .where(eq(schema.agents.orgId, f.org.id));
     const seat = (name: string) => seats.find((s) => s.agentId === team.find((a) => a.name === name)?.id);
-    expect(seat("Iara")?.autoReply).toBe(false);
-    expect(seat("Lia")?.autoReply).toBe(false);
+    expect(seat("MAX")?.autoReply).toBe(false);
+    expect(seat("KIARA")?.autoReply).toBe(false);
     expect(seat("Doug")).toBeUndefined();
     expect(await f.db.select().from(schema.agentRuns)).toHaveLength(0);
     expect(f.provider.calls).toHaveLength(0);
@@ -101,22 +104,21 @@ describe("after the first plan", () => {
       .set({ revokedAt: new Date() })
       .where(eq(schema.providerCredentials.orgId, f.org.id));
     await hold("payment");
-    await makeStore();
+    await makeTeam();
     await hold(null);
     await drainInTime();
     expect((await hellos()).map((h) => h.body)).toEqual([
       "Plano ativo. Conecte uma IA e a gente começa o trabalho.",
-      "Oi, ana. Deixa comigo quem escrever no WhatsApp.",
-      "Cheguei. Fico de olho nos pedidos e aviso se faltar algo no estoque.",
-      "Oi, pessoal. Os posts da semana ficam comigo.",
+      SOCIAL,
+      KIARA,
     ]);
   });
 
   test("the team made at once keeps its template's order in the agents' list, as every screen lists it", async () => {
     f = await setup({ rightHand: true });
-    await makeStore();
+    await makeTeam();
     const names = (await listAgents(f.db, f.owner.id, f.org.id)).map((a) => a.name);
-    expect(names.filter((n) => ["Iara", "Otto", "Lia"].includes(n))).toEqual(["Iara", "Otto", "Lia"]);
+    expect(names.filter((n) => ["MAX", "KIARA"].includes(n))).toEqual(["MAX", "KIARA"]);
     expect(names[0]).toBe("Doug");
   });
 
@@ -139,20 +141,20 @@ describe("after the first plan", () => {
   test("an agent someone already put in #general keeps the auto-reply they gave it", async () => {
     f = await setup({ rightHand: true });
     await hold("payment");
-    await makeStore();
-    const [iara] = await f.db
+    await makeTeam();
+    const [kiara] = await f.db
       .select({ id: schema.agents.id })
       .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.handle, "iara")));
-    if (!iara) throw new Error("no Iara");
-    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: iara.id, autoReply: true });
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.handle, "kiara")));
+    if (!kiara) throw new Error("no KIARA");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: kiara.id, autoReply: true });
     await hold(null);
     await drainInTime();
-    expect((await hellos()).map((h) => h.name)).toEqual(["Doug", "Iara", "Otto", "Lia"]);
+    expect((await hellos()).map((h) => h.name)).toEqual(["Doug", "MAX", "KIARA"]);
     const [seat] = await f.db
       .select({ autoReply: schema.channelMembers.autoReply })
       .from(schema.channelMembers)
-      .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, iara.id)));
+      .where(and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, kiara.id)));
     expect(seat?.autoReply).toBe(true);
   });
 
@@ -172,11 +174,16 @@ describe("with no plan to wait for", () => {
     await drainInTime();
     expect(await hellos()).toEqual([
       { name: "Doug", body: "The team is here. Let's get to work." },
-      { name: "Iara", body: "Hi, ana. Leave whoever writes on WhatsApp to me." },
-      { name: "Bia", body: "Hi. I'll keep the answer base up to date with what the team says." },
+      {
+        name: "MAX",
+        body: "Hi. The calendar and the networks are on me, and nothing goes out without approval.",
+      },
+      { name: "KIARA", body: "Hi. Invoices and collections are on me, always with your ok before sending." },
     ]);
-    // A second template team later: the hello was the workspace's start, not each team's.
-    await useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "store", "en");
+    // The Doug team is made once: another business's template later is refused, and nobody greets again.
+    await expect(
+      useTeamTemplate({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, "store", "en"),
+    ).rejects.toMatchObject({ code: "doug_team.made" });
     await drainLater();
     expect(await hellos()).toHaveLength(3);
   });
@@ -189,7 +196,7 @@ describe("with no plan to wait for", () => {
 
   test("a workspace deleted before its lines went out says none", async () => {
     f = await setup({ rightHand: true });
-    await makeStore();
+    await makeTeam();
     await f.db
       .update(schema.organizations)
       .set({ deletionDueAt: new Date(Date.now() + 7 * 86_400_000) })

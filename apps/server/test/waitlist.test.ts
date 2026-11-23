@@ -12,11 +12,29 @@ beforeEach(async () => {
 });
 afterEach(() => t.close());
 
-test("without LANDING_URL there is no waiting list", async () => {
+test("without LANDING_URL the list takes this server's own landing, its link opens /empresas, and no partner list", async () => {
   await t.close();
   t = await createTestServer();
+  const anon = browser(t);
+  expect((await anon("/api/waitlist", { json: { email: "ana@acme.com", locale: "pt-BR" } })).status).toBe(202);
+  await t.drain();
+  const text = t.email.sent.at(-1)?.text ?? "";
+  expect(text).toContain(`${ORIGIN}/empresas?lista=`);
+  const token = text.match(/\/empresas\?lista=([A-Za-z0-9_-]+)/)?.[1];
+  expect(token).toBeTruthy();
+  expect((await anon("/api/waitlist/confirm", { json: { token } })).status).toBe(200);
+  const [entry] = await t.db.select().from(schema.waitlistEntries);
+  expect(entry?.email).toBe("ana@acme.com");
+  expect(entry?.confirmedAt).toBeInstanceOf(Date);
+  expect(
+    (await anon("/api/partners/waitlist", { json: { email: "a@b.co", name: "A", whatsapp: "+5511912345678" } })).status,
+  ).toBe(404);
+});
+
+test("DougBot's own servers take no list without LANDING_URL", async () => {
+  await t.close();
+  t = await createTestServer({ env: { PUBLIC_URL: "https://agentes.chat" } });
   expect((await browser(t)("/api/waitlist", { json: { email: "ana@acme.com" } })).status).toBe(404);
-  expect((await browser(t)("/api/waitlist/confirm", { json: { token: "x" } })).status).toBe(404);
 });
 
 const errorCode = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;

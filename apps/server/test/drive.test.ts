@@ -150,7 +150,9 @@ test("storage API: what the workspace's files take, and the disk under this serv
     const { orgId } = await seedOrg(owner);
     const api = (path: string, init?: Parameters<typeof owner>[1]) =>
       owner(`/api/app/organizations/${orgId}${path}`, init);
-    await api("/artifacts", { json: { title: "Metas", content: { kind: "document", markdown: "# Metas" } } });
+    await api("/artifacts", {
+      json: { title: "Metas", content: { kind: "table", columns: ["Metas"], rows: [["1"]] } },
+    });
     const [version] = await server.db.select({ size: schema.artifactVersions.size }).from(schema.artifactVersions);
     const read = (await (await api("/storage")).json()) as {
       platform: unknown;
@@ -316,4 +318,25 @@ test("Drive API: canDelete and who can see it on each file; the trash deletes fo
   const trash = (await (await api("/artifacts-trash")).json()) as { files: unknown[] };
   expect(trash.files).toEqual([]);
   expect((await api(`/artifacts/${created.id}/restore`, { json: {} })).status).toBe(409);
+});
+
+test("Entregas da semana: seven counts in the person's time zone, and an unknown zone refused", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const week = await owner(`/api/app/organizations/${orgId}/artifacts/week?who=agents&tz=America/Sao_Paulo`);
+  expect(week.status).toBe(200);
+  expect(((await week.json()) as { days: number[] }).days).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  const bad = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=Nowhere/Here`);
+  expect(bad.status).toBe(400);
+  // Offsets Intl takes but Postgres reads inverted are refused; IANA names, Etc/GMT ones and UTC pass.
+  for (const tz of ["+05:30", "-03:00", "GMT+3", "UTC+5"]) {
+    const offset = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
+    expect(offset.status).toBe(400);
+  }
+  // Every name Postgres knows, its legacy aliases too (pg_timezone_names).
+  for (const tz of ["UTC", "Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+3", "EST5EDT", "GMT", "Japan"]) {
+    const named = await owner(`/api/app/organizations/${orgId}/artifacts/week?tz=${encodeURIComponent(tz)}`);
+    expect(named.status).toBe(200);
+  }
 });

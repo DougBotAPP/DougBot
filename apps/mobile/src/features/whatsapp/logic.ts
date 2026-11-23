@@ -21,7 +21,10 @@ export function useWhatsAppShown(): boolean {
   return whatsappShown(useWhatsApp(useOrgId()).data);
 }
 
-/** One of the server's WhatsApp files (a photo, a sticker, a voice) as an image or the player loads it: with the session. */
+/**
+ * One of the server's WhatsApp files (a photo, a sticker, a voice, a video) as an image or a player loads it: with the
+ * session. The server serves them in pieces (`Range`), which the players need.
+ */
 export const ownFile = (path: (base: string) => string) => ({
   uri: path(serverUrl()),
   headers: appHeaders(lastCookie()),
@@ -71,3 +74,11 @@ export const openWhatsAppAccount = (accountId: string) => router.push(`/whatsapp
 /** Opens one conversation of a number. */
 export const openWhatsAppChat = (accountId: string, chatId: string) =>
   router.push(`/whatsapp/chat?account=${encodeURIComponent(accountId)}&chat=${encodeURIComponent(chatId)}`);
+
+/** Opens a conversation's photos and videos full screen, on this one: the viewer swipes through the rest. */
+export const openWhatsAppMedia = (accountId: string, chatId: string, messageId: string) =>
+  router.push({ pathname: "/whatsapp/media", params: { account: accountId, chat: chatId, message: messageId } });
+
+/** Opens a WhatsApp photo full screen, saying who sent it and when. */
+export const openWhatsAppPhoto = (accountId: string, messageId: string, title: string, sub: string) =>
+  router.push({ pathname: "/whatsapp/photo", params: { account: accountId, message: messageId, title, sub } });

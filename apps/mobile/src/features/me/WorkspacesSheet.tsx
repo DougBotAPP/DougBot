@@ -1,42 +1,130 @@
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { GroupedFooter, GroupedList, GroupedRow, SheetScreen } from "@/ui";
+import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { CORES_BOTS } from "@/brand/tokens";
+import { useOrg } from "@/providers/org";
+import { Count, SheetScreen, Text, useTheme } from "@/ui";
+import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
+import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
-import { SheetHeader } from "../new/parts";
 import { goBack } from "../shared/parts";
-import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceGroups } from "./WorkspacesPages";
+import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
+import { switcherRows } from "./workspaces-logic";
 
 /**
- * The workspaces as a sheet, from holding the workspace's mark in the bar (ADR 0154): the same groups per server as
- * the page in Você, the check on the current one, the unread counts, "Adicionar workspace" at the end, and one line
- * saying every one stays signed in. The system's form sheet draws it (dragged 1:1, dismissed on a flick); tapping a
- * workspace closes it first, so the switch is seen on the screen under it.
+ * "Seus workspaces" (the redesign's switcher, docs/adr/doug-0057-redesign-vidro-celular.md): every workspace of every
+ * server and account this phone is signed in to (ADR 0154, ADR 0183) in one glass list, the open one first with its
+ * check, the others with what waits there, each saying where it lives; then "Adicionar workspace ou entrar em outra
+ * conta". From the workspace's name at the top of every place, and "Trocar" in the person's sheet. Tapping one closes
+ * the sheet and switches with no sign-out: the screen under it shows the other workspace (`useOpenWorkspaceRow`).
  */
 export function WorkspacesSheet() {
   const { t } = useTranslation();
   const { groups } = useWorkspacesAcross();
   const open = useOpenWorkspaceRow();
+  const { orgId } = useOrg();
+  const { height } = useWindowDimensions();
+  const rows = switcherRows(groups, orgId);
+  // The mock's lines: "dougbot.app · gabriel@" on the open one, "· outra conta" on another account's.
+  const where = (r: (typeof rows)[number]) =>
+    [r.place, r.whose ?? (r.otherAccount ? t("mobile.vidro.workspaces.otherAccount") : null)]
+      .filter(Boolean)
+      .join(" · ");
   return (
-    <SheetScreen>
-      <SheetHeader title={t("mobile.me.workspaces")} />
-      <WorkspaceGroups groups={groups} onOpen={open} />
-      <View style={styles.gap} />
-      <GroupedList>
-        <GroupedRow
+    // As tall as its rows (the mock's sheet hugs them); a long list scrolls inside, under a cap.
+    <SheetScreen fit>
+      <View style={styles.head}>
+        <Text variant="display2" accessibilityRole="header" style={styles.grow}>
+          {t("mobile.vidro.workspaces.title")}
+        </Text>
+        <Text variant="eyebrow">{String(rows.length)}</Text>
+      </View>
+      <ScrollView style={{ maxHeight: Math.round(height * 0.62) }} showsVerticalScrollIndicator={false} bounces={false}>
+        <GlassMenu>
+          {rows.map((r) => (
+            <GlassMenuRow
+              key={`${r.group.place}:${r.org.id}`}
+              leading={<WorkspaceTile here={r.here} org={r.org} server={r.group.place} />}
+              label={r.org.name}
+              strong
+              sub={where(r)}
+              faint={r.group.quiet}
+              trailing={
+                r.here ? (
+                  <HereMark />
+                ) : r.org.unread > 0 ? (
+                  // The mockups' `.n`: what waits there, on the lime.
+                  <Count value={r.org.unread} size={11} inverted fill={CORES_BOTS.verde} color="#0A0A0A" />
+                ) : null
+              }
+              onPress={() => open(r.group, r.org)}
+            />
+          ))}
+        </GlassMenu>
+      </ScrollView>
+      <GlassMenu>
+        <GlassMenuRow
+          key="add"
           icon="plus"
-          label={t("mobile.me.addWorkspace")}
-          chevron
+          label={t("mobile.vidro.workspaces.add")}
+          trailing={null}
           onPress={() => {
             goBack();
             router.push("/me/add-workspace");
           }}
         />
-      </GroupedList>
-      <GroupedFooter>{t("mobile.me.workspacesSheetFoot")}</GroupedFooter>
+      </GlassMenu>
     </SheetScreen>
   );
 }
 
+/** A workspace's 38-point mark: its logo, else its initial; the open one on the lime (the mockups' `.wsrow .wl`). */
+function WorkspaceTile({
+  here,
+  org,
+  server,
+}: {
+  here: boolean;
+  org: Parameters<typeof WorkspaceMark>[0]["org"] & { name: string };
+  server: string;
+}) {
+  const { scheme } = useTheme();
+  if (org.logo) return <WorkspaceMark org={org} server={server} size={38} />;
+  const look = glassLook(scheme, here && scheme === "dark" ? "green" : "plate");
+  return (
+    <View style={[styles.tile, look.rim, { borderWidth: look.rimWidth, backgroundColor: look.fill[1] }]}>
+      <RNText style={[styles.initial, { color: look.ink }]}>{(org.name.trim()[0] ?? "?").toLocaleUpperCase()}</RNText>
+    </View>
+  );
+}
+
+/** The open workspace: a lime circle with its check (`.wsck`). */
+function HereMark() {
+  return (
+    <View style={styles.here}>
+      <RNText style={styles.hereText}>✓</RNText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  gap: { height: 16 },
+  head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6, paddingTop: 6, paddingBottom: 12 },
+  grow: { flex: 1 },
+  tile: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  initial: { fontFamily: "Manrope_800ExtraBold", fontSize: 15 },
+  here: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#B5F92A",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hereText: { color: "#0A0A0A", fontSize: 12, fontWeight: "800" },
 });

@@ -4,6 +4,7 @@ import { DOUG_TEAM_DIR, GENERATED, renderDougTeamFiles } from "../scripts/doug-t
 import {
   archiveAgent,
   BRAND_SKILL,
+  BUSINESSES,
   brandMissing,
   brandPending,
   DOUG_QGS,
@@ -32,6 +33,8 @@ import {
   useDougTeam,
 } from "../src";
 import { SKILL_FILES } from "../src/doug-team/files.gen";
+import { agentInstructions } from "../src/doug-team/protected";
+import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /*
@@ -69,9 +72,9 @@ describe("the material", () => {
     expect(await Bun.file(GENERATED).text()).toBe(renderDougTeamFiles(DOUG_TEAM_DIR));
   });
 
-  test("17 templates, each skill they list is a house skill, every third-party one a GitHub link", () => {
+  test("19 templates, each skill they list is a house skill, every third-party one a GitHub link", () => {
     const all = dougAgents();
-    expect(all).toHaveLength(17);
+    expect(all).toHaveLength(19);
     expect(all[0]?.handle).toBe("doug");
     const house = dougSkills();
     expect(house.size).toBe(Object.keys(SKILL_FILES).length);
@@ -99,20 +102,34 @@ describe("the material", () => {
 describe("the gallery", () => {
   test("the gallery holds no Doug team, and asking for it apart gives every agent, checked, in either mode", async () => {
     f = await setup({ rightHand: true });
-    // An app that knows nothing of the Doug team is never handed one: the six business types only.
+    // An app that knows nothing of the Doug team gets the business types, each the Doug team with that business's agents
+    // (docs/adr/doug-0051-team-by-business.md), and never the whole team as a template of its own.
     const list = await listTeamTemplates({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(list.map((t) => t.id)).not.toContain(DOUG_TEMPLATE);
-    expect(list).toHaveLength(6);
+    expect(list.map((t) => t.id)).toEqual([...BUSINESSES]);
 
     const doug = await dougTemplateView({ db: f.db }, f.owner.id, f.org.id, "pt-BR");
     expect(doug.id).toBe(DOUG_TEMPLATE);
     expect(doug.name).toBe("Time Doug");
-    expect(doug.members).toHaveLength(17);
+    expect(doug.members).toHaveLength(19);
     expect(doug.members.filter((m) => m.rightHand).map((m) => m.handle)).toEqual(["doug"]);
     expect(doug.members.find((m) => m.handle === "rosa")).toMatchObject({ qg: "design", channel: "qg-design" });
     expect(doug.needsComputer).toEqual(expect.arrayContaining(["rosa", "sony", "junin", "kiara"]));
+    // What each business starts with: every one has the DOUG and only agents of the material; an agency has them all.
+    const handles = doug.members.map((m) => m.handle);
+    expect(Object.keys(doug.picks)).toEqual([...BUSINESSES]);
+    for (const picked of Object.values(doug.picks)) {
+      expect(picked[0]).toBe("doug");
+      expect(picked.every((h) => handles.includes(h))).toBe(true);
+    }
+    expect(doug.picks.agency).toEqual(handles);
+    expect(doug.picks.clinic).toEqual(["doug", "rosa", "joao", "social-media", "kiara"]);
+    // A store brings the MARK with his whole traffic team.
+    const traffic = doug.members.filter((m) => m.handle === "mark" || m.reportsTo === "mark").map((m) => m.handle);
+    expect(doug.picks.store).toEqual(expect.arrayContaining(traffic));
+    expect(doug.picks.software).not.toContain("mark");
     // The card's team: every agent but the right hand, past the team card's limit of six.
-    expect(doug.team.agents).toHaveLength(16);
+    expect(doug.team.agents).toHaveLength(18);
     expect(doug.team.newChannels.sort()).toEqual(
       ["qg-codigo", "qg-design", "qg-estrategia", "qg-financeiro", "qg-social", "qg-trafego", "qg-video"].sort(),
     );
@@ -127,13 +144,13 @@ describe("the gallery", () => {
 });
 
 describe("making it", () => {
-  test("everyone: 16 agents, the right hand as the DOUG, a channel per HQ, reports to the MARK, routines paused", async () => {
+  test("everyone: 18 agents, the right hand as the DOUG, a channel per HQ, reports to the MARK, routines paused", async () => {
     f = await setup({ rightHand: true });
     const made = await useDougTeam(deps(), f.owner.id, f.org.id, { locale: "pt-BR" });
     expect(made).toMatchObject({ state: "created", error: null });
     const card = await cardOf(made.messageId);
     expect(card.params.template).toBe(DOUG_TEMPLATE);
-    expect(card.created?.agentIds).toHaveLength(16);
+    expect(card.created?.agentIds).toHaveLength(18);
     expect(card.created?.rightHandRole).toBe(true);
 
     const agents = await agentsByHandle();
@@ -142,7 +159,11 @@ describe("making it", () => {
     expect(builtin).toHaveLength(1);
     expect([...agents.keys()].filter((h) => h.startsWith("doug"))).toEqual([builtin[0]?.handle ?? ""]);
     const rosa = agents.get("rosa");
-    expect(rosa?.instructions).toContain("ROSA");
+    // The template's text stays the house's (docs/adr/doug-0063-protected-house-material.md): the agent keeps its
+    // reference and nothing of the text, which only the prompt reads.
+    expect(rosa?.instructions).toBe("");
+    expect(rosa?.houseTemplate).toBe("rosa");
+    expect(agentInstructions(rosa as NonNullable<typeof rosa>)).toContain("ROSA");
 
     // A channel per HQ, each agent in its own.
     const channels = await f.db
@@ -161,6 +182,8 @@ describe("making it", () => {
     expect(channelOf("rosa")).toBe("qg-design");
     expect(channelOf("operador")).toBe("qg-trafego");
     expect(channelOf("kiara")).toBe("qg-financeiro");
+    expect(channelOf("joao")).toBe("qg-estrategia");
+    expect(channelOf("nina")).toBe("qg-estrategia");
 
     // The QG de Tráfego's nine report to the MARK.
     const mark = agents.get("mark");
@@ -222,7 +245,8 @@ describe("making it", () => {
       },
     );
     expect(prompt).toContain("# Your role in this workspace");
-    expect(prompt).toContain("gerente da operação");
+    // The DOUG template's own text (the tests' stand-in, docs/adr/doug-0063-protected-house-material.md §5).
+    expect(prompt).toContain(TEST_DOUG_TEAM_TEXTS.agents.doug?.slice(0, 120) ?? "missing");
 
     // Made once.
     await expect(useDougTeam(deps(), f.owner.id, f.org.id, {})).rejects.toMatchObject({ code: "doug_team.made" });
@@ -465,7 +489,7 @@ describe("the brand", () => {
       .from(schema.skills)
       .where(and(eq(schema.skills.orgId, f.org.id), eq(schema.skills.slug, BRAND_SKILL)));
     expect(skill?.metadata.title).toBe("Marca Acme");
-    // Every section the agents that read a brand look for (ROSA, SONY, SOCIAL MEDIA, CHESS).
+    // Every section the agents that read a brand look for (ROSA, SONY, MAX, CHESS).
     for (const section of [
       "# Marca Acme",
       "## Público",

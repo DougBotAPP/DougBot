@@ -248,7 +248,7 @@ describe("Entrar (e-mail primeiro)", () => {
       await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
       await settle(2);
       const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
-      const cloud = within(sheet).getByRole("radio", { name: /agentes\.chat Cloud/ });
+      const cloud = within(sheet).getByRole("radio", { name: /^DougBot/ });
       expect(cloud.getAttribute("aria-checked")).toBe("true");
       expect(cloud.textContent).toContain("Recomendado");
       expect(cloud.textContent).toContain("Computador dos agentes sempre ligado");
@@ -276,7 +276,7 @@ describe("Entrar (e-mail primeiro)", () => {
       await settle(2);
       expect(
         within(sheet)
-          .getByRole("radio", { name: /agentes\.chat Cloud/ })
+          .getByRole("radio", { name: /^DougBot/ })
           .getAttribute("aria-checked"),
       ).toBe("true");
       await act(async () => fireEvent.click(within(sheet).getByRole("radio", { name: /No seu servidor/ })));
@@ -288,7 +288,7 @@ describe("Entrar (e-mail primeiro)", () => {
       await act(async () => fireEvent.change(field, { target: { value: "nowhere.example.org" } }));
       await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: "Conectar" })));
       await settle(4);
-      expect(sheet.textContent).toContain("Não achamos o agentes.chat em nowhere.example.org.");
+      expect(sheet.textContent).toContain("Não achamos o DougBot em nowhere.example.org.");
       await act(async () => fireEvent.change(field, { target: { value: "agentes.example.com" } }));
       await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: "Conectar" })));
       await settle(4);
@@ -606,6 +606,25 @@ describe("Acesso antecipado (o link do convite)", () => {
     await press("Trocar", 2);
     await press(/Continuar com GitHub/);
     expect(calls.at(-1)).toEqual({ method: "signInSocial", args: ["github", "/", ACCESS] });
+  });
+
+  test("Google through DougBot's site: the button goes to this server's relay start, with the link's token", async () => {
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    try {
+      const { api } = authApi(NEW);
+      const config = api.account.authConfig;
+      api.account.authConfig = async () => ({ ...(await config()), googleRelay: true });
+      const { auth, calls } = createFakeAuth();
+      await renderApp(`/signup?email=ana%40acme.com&access=${ACCESS}`, { api, auth });
+      await settle(6);
+      await press("Trocar", 2);
+      await press(/Continuar com Google/);
+      expect(left).toEqual([`/api/auth/google-relay/start?redirect=%2F&access=${ACCESS}`]);
+      expect(calls.filter((c) => c.method === "signInSocial")).toEqual([]);
+    } finally {
+      setNavigateAway((url) => window.location.assign(url));
+    }
   });
 
   test("a token in any other shape is dropped", async () => {
@@ -1385,11 +1404,12 @@ describe("Onboarding: the workspace's name", () => {
   const next = () => click(button("Continuar"), 8);
   const calls = (state: ReturnType<typeof seedState>, method: string) => state.calls.filter((c) => c.method === method);
 
-  test("the name, step 1 on the rail, Doug's line on its horizon, never a guide among the presets", async () => {
+  test("the company (doug-0042: its name and what it does), step 1 on the rail, Doug's line on its horizon, never a guide among the presets", async () => {
     await start();
-    expect(screen().getByRole("heading", { name: "Como se chama o seu workspace?" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
     expect(screen().getByRole("navigation", { name: "Passos para começar" })).toBeTruthy();
-    expect(document.querySelector(".onb__say")?.textContent).toContain("Eu sou o Doug.");
+    // Doug says what the company's answers are for (doug-0042): the team it makes comes from them.
+    expect(document.querySelector(".onb__say")?.textContent).toContain("Com isso eu já sei quem chamar para o time.");
     expect(document.body.textContent).not.toContain("Oi, eu sou a Ada");
     // A name is no misspelling.
     expect(screen().getByLabelText("Nome").getAttribute("spellcheck")).toBe("false");
@@ -1510,9 +1530,10 @@ describe("Onboarding: the workspace's name", () => {
         });
       };
       await type("Nome", "Acme Saúde");
+      await type("Em uma frase", "Clínicas com hora marcada");
       await next();
       expect(document.querySelector(".ac-toast")?.textContent).toContain(says);
-      expect(screen().getByRole("heading", { name: "Como se chama o seu workspace?" })).toBeTruthy();
+      expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
       cleanup();
     }
   });
@@ -1545,17 +1566,17 @@ describe("Onboarding: the workspace's name", () => {
     expect(row).toContain('content: ""');
     expect(px(row, "height")).toBe(px(back, "height"));
     expect(back).toContain(`margin: ${row.match(/\n\s*margin: ([^;]+);/)?.[1]}`);
-    // Under the Mac's buttons the column moves down with the rail; a window narrow enough for the step bar doesn't.
-    const mac = 'html[data-desktop="mac"]:not([data-fullscreen])';
+    // Under the drag strip with the Mac's or Windows' buttons the column moves down with the rail; a window narrow
+    // enough for the step bar doesn't.
+    const mac = 'html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen])';
     expect(rule(desktop, `\n${mac} .onb__rail`)).toContain("padding-top: calc(var(--titlebar-h) + 8px)");
     expect(rule(desktop, `@media (min-width: 761px) {\n  ${mac} .onb__body`)).toContain(
       `padding-top: calc(var(--titlebar-h) + 8px + ${top - railTop}px)`,
     );
-    // Where the window isn't dragged from the page (full screen, Windows' and Linux's own title bars), no drag strip
-    // lies over Back.
-    expect(
-      rule(desktop, '\nhtml:is([data-fullscreen], [data-desktop="windows"], [data-desktop="linux"]) .titlebar-strip'),
-    ).toContain("display: none");
+    // Where the window isn't dragged from the page (full screen, Linux's own title bar), no drag strip lies over Back.
+    expect(rule(desktop, '\nhtml:is([data-fullscreen], [data-desktop="linux"]) .titlebar-strip')).toContain(
+      "display: none",
+    );
   });
 
   test("owning a workspace that waits for its plan: another is refused, with the way to that one's plan", async () => {
@@ -1568,13 +1589,14 @@ describe("Onboarding: the workspace's name", () => {
       });
     };
     await type("Nome", "Beta");
+    await type("Em uma frase", "Clínicas com hora marcada");
     await next();
-    expect(screen().getByRole("heading", { name: "Como se chama o seu workspace?" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
     const said = "Você já tem um workspace esperando um plano do DougBot. Escolha o plano dele antes de criar outro.";
     expect(screen().getByRole("alert").textContent).toBe(said);
     // Said once, in place: no toast says it again.
     expect(document.body.textContent?.split(said)).toHaveLength(2);
-    await click(button("Ver planos do agentes.chat"), 6);
+    await click(button("Ver planos do DougBot"), 6);
     expect(calls(state, "orgs.billingLink")[0]?.args).toEqual(["org-unpaid", "new_workspace"]);
     expect(left).toEqual(["https://billing.example.com/link?t=new_workspace"]);
   });
@@ -1615,6 +1637,7 @@ describe("Onboarding: the workspace's name", () => {
       expect(button("Continuar").hasAttribute("disabled")).toBe(true);
       await toName();
       await type("Nome", "Acme");
+      await type("Em uma frase", "Clínicas com hora marcada");
       expect(button("Continuar").hasAttribute("disabled")).toBe(false);
 
       // Didn't get it, or it ran out: a new one, once.
@@ -1643,7 +1666,7 @@ describe("Onboarding: the workspace's name", () => {
     await settle(4);
     expect(document.querySelector(".onb__note")).toBeNull();
     await toName();
-    expect(screen().getByRole("heading", { name: "Como se chama o seu workspace?" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
     expect(document.querySelector(".onb__note")).toBeNull();
   });
 

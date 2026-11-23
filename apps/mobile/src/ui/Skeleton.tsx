@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, {
+import {
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -9,43 +9,45 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { LIST_AVATAR } from "./ListRow";
-import { useReducedMotion, useTheme } from "./theme";
+import { Bone, SheenProvider } from "./motion/Sheen";
+import { useReducedMotion } from "./theme";
 
 /**
  * The shape of a list while it loads: rows with the avatar's square and two bars where the name and the preview
- * go, pulsing softly together. A list that loads this way changes nothing when the data lands (the rows are the
+ * go, in the brand's silver with one sheen crossing them (`Sheen`). A list that loads this way changes nothing when the data lands (the rows are the
  * same height), where a spinner or the word "Loading" left a blank page. With reduced motion the bars stay still.
  */
 export function SkeletonRow({ name = 42, preview = 80 }: { name?: number; preview?: number }) {
-  const { colors } = useTheme();
-  const pulse = usePulse();
-  const bone = { backgroundColor: colors.sunken };
   return (
-    <Animated.View
-      style={[styles.row, pulse]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View style={[styles.avatar, bone]} />
-      <View style={styles.tx}>
-        <View style={[styles.line, styles.name, bone, { width: `${name}%` }]} />
-        <View style={[styles.line, styles.preview, bone, { width: `${preview}%` }]} />
+    <SheenProvider>
+      <View style={styles.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Bone width={LIST_AVATAR} height={LIST_AVATAR} radius={Math.round(LIST_AVATAR * 0.3)} x={16} />
+        <View style={styles.tx}>
+          <Bone width={`${name}%`} height={14} radius={6} x={TEXT_X} />
+          <Bone width={`${preview}%`} height={12} radius={6} x={TEXT_X} />
+        </View>
       </View>
-    </Animated.View>
+    </SheenProvider>
   );
 }
 
-/** A few rows of a list, as `SkeletonRow`, each a little different so it reads as a list and not a pattern. */
+/** A few rows of a list, as `SkeletonRow`, each a little different so it reads as a list and not a pattern. One sheen
+ * crosses them all. */
 export function SkeletonList({ rows = 4 }: { rows?: number }) {
   return (
-    <View>
-      {SHAPES.slice(0, rows).map((s, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: fixed shapes, never reordered
-        <SkeletonRow key={i} name={s[0]} preview={s[1]} />
-      ))}
-    </View>
+    <SheenProvider>
+      <View>
+        {SHAPES.slice(0, rows).map((s, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed shapes, never reordered
+          <SkeletonRow key={i} name={s[0]} preview={s[1]} />
+        ))}
+      </View>
+    </SheenProvider>
   );
 }
+
+/** Where the text column starts on the screen: 16 at the side, the avatar, 12 to the text. */
+const TEXT_X = 16 + LIST_AVATAR + 12;
 
 /** Row shapes: the name's and the preview's widths, in percent of the text column. */
 const SHAPES: [number, number][] = [
@@ -87,10 +89,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minHeight: 76,
   },
-  avatar: { width: LIST_AVATAR, height: LIST_AVATAR, borderRadius: Math.round(LIST_AVATAR * 0.3) },
   tx: { flex: 1, minWidth: 0, gap: 8 },
-  line: { borderRadius: 6 },
-  // Where the 17-point name and the 15-point preview sit.
-  name: { height: 14 },
-  preview: { height: 12 },
 });

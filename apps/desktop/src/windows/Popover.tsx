@@ -8,7 +8,7 @@
  */
 import type { ControlAccessRequest, ControlBrowser, ControlJob } from "@dougbot/adapters/runner-control";
 import { joinNames } from "@dougbot/client/lib/format";
-import { Button, Icon, Kbd, normalizeAppearance, PixelSpinner, Segmented } from "@dougbot/ui";
+import { Button, Icon, Kbd, normalizeAppearance, Segmented } from "@dougbot/ui";
 import {
   type CSSProperties,
   Fragment,
@@ -45,7 +45,7 @@ import { isOnline, macStateOf, trayStateOf } from "../control/tray";
 import { AUTO_UPDATE_PREF, autoUpdateOn, installNight } from "../control/version";
 import { agentOf, readPref, useLocalServer, useOnShown, usePending, useUpdateCheck, writePref } from "../hooks";
 import type { BadgeCounts } from "../host/types";
-import { AgentFace, Banner, BrandFace, Count, HelpLink, MacPortrait, MenuRow, OrgTile } from "../ui/bits";
+import { AgentFace, Banner, BrandFace, Count, HelpLink, MacPortrait, MenuRow, OrgTile, Spinner } from "../ui/bits";
 import { CopyDetails } from "../ui/here";
 import { needsPrepare } from "../ui/permissions";
 import { useToast } from "../ui/Toast";
@@ -72,6 +72,9 @@ export function Popover() {
   const card = useRef<HTMLElement>(null);
   const bodyEnd = useRef<HTMLSpanElement>(null);
   const [more, setMore] = useState(false);
+  // "Agora"'s caption below the middle's fold: it stays on the fold, whole, instead of fading out there.
+  const nowMark = useRef<HTMLSpanElement>(null);
+  const [nowBelow, setNowBelow] = useState(false);
 
   const homes = pairedHomes(snap);
   const pause = combinedPause(homes.map((h) => h.status?.paused ?? { paused: false }));
@@ -245,6 +248,41 @@ export function Popover() {
     });
     io.observe(end);
     return () => io.disconnect();
+  }, [works, confirmQuit]);
+
+  // "Agora"'s caption past the middle's fold (where it starts plus its height): it then sits on the fold. Measured on
+  // scrolling and whenever the middle or a part of it changes size or comes (a request arriving, the fonts loading).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the new middle after switching views
+  useEffect(() => {
+    const mark = nowMark.current;
+    const cap = mark?.nextElementSibling;
+    const body = mark?.parentElement;
+    if (!mark || !body || !(cap instanceof HTMLElement)) return;
+    const measure = () =>
+      setNowBelow(mark.getBoundingClientRect().top + cap.offsetHeight > body.getBoundingClientRect().bottom + 0.5);
+    measure();
+    body.addEventListener("scroll", measure, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(body);
+    const watch = () => {
+      for (const child of body.children) ro?.observe(child);
+    };
+    watch();
+    // A part coming or going (a request, a banner): watched too, and measured again.
+    const mo =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(() => {
+            watch();
+            measure();
+          });
+    mo?.observe(body, { childList: true });
+    void document.fonts?.ready.then(measure);
+    return () => {
+      body.removeEventListener("scroll", measure);
+      ro?.disconnect();
+      mo?.disconnect();
+    };
   }, [works, confirmQuit]);
 
   // The site in the main window asking this Mac (ADR 0036): the popover owns the runners, so it answers.
@@ -457,7 +495,8 @@ export function Popover() {
     );
   }
 
-  const mod = "⌘";
+  // The shortcuts in the keys of the computer it runs on (the handler takes either, ⌘ or Ctrl).
+  const mod = host.platform === "mac" ? "⌘" : "Ctrl";
   const appRows = (
     <>
       <MenuRow
@@ -475,9 +514,9 @@ export function Popover() {
       <MenuRow
         icon="settings"
         onClick={() => openPrefs(update.state.available ? "updates" : undefined)}
+        // One shortcut per row, as a Mac menu's: the update has a row of its own above (`updateRow`).
         trailing={
           <>
-            {update.state.available && <Icon name="download" size={14} />}
             <Kbd>{mod}</Kbd>
             <Kbd>,</Kbd>
           </>
@@ -486,6 +525,17 @@ export function Popover() {
         {t("desktop.tray.prefs")}
       </MenuRow>
     </>
+  );
+  // A version waiting: a row as the menu's others (its words, "Ver novidades" at its end), never a lime button inside
+  // the popover's glass; it opens Preferences › Updates.
+  const updateRow = (version: string) => (
+    <MenuRow
+      icon="download"
+      onClick={() => openPrefs("updates")}
+      trailing={<span className="dk-mi__hint">{t("desktop.tray.updateSee")}</span>}
+    >
+      {t("desktop.tray.updateTitle", { version })}
+    </MenuRow>
   );
   const quitRow = (
     <section className="dk-psec">
@@ -571,15 +621,7 @@ export function Popover() {
               </header>
             )}
             {!update.state.required && update.state.available && update.state.latest && (
-              <Banner
-                icon="download"
-                title={t("desktop.tray.updateTitle", { version: update.state.latest.version })}
-                actions={
-                  <Button size="sm" variant="primary" onClick={() => openPrefs("updates")}>
-                    {t("desktop.tray.updateSee")}
-                  </Button>
-                }
-              />
+              <section className="dk-psec dk-psec--update">{updateRow(update.state.latest.version)}</section>
             )}
             <span className="dk-pop__end" ref={bodyEnd} />
           </div>
@@ -595,7 +637,7 @@ export function Popover() {
   return (
     <div className="dk-pop-shell" style={shell}>
       <main className="dk-pop" ref={card} aria-label={t("desktop.tray.label")}>
-        <div className="dk-pop__body" data-more={more || undefined}>
+        <div className="dk-pop__body" data-more={(more && !nowBelow) || undefined}>
           {hereCard || (
             <header className="dk-ph">
               <MacPortrait state={macStateOf(homes)} />
@@ -648,7 +690,7 @@ export function Popover() {
           )}
           {allOffline && !refused && !outdated && (
             <Banner
-              lead={<PixelSpinner size={16} />}
+              lead={<Spinner size={16} />}
               title={
                 navigator.onLine
                   ? t("desktop.tray.unreachable", { host: serverName(homeServer(homes[0] as Home) ?? current ?? "") })
@@ -709,15 +751,7 @@ export function Popover() {
             </Banner>
           )}
           {!update.state.required && update.state.available && update.state.latest && (
-            <Banner
-              icon="download"
-              title={t("desktop.tray.updateTitle", { version: update.state.latest.version })}
-              actions={
-                <Button size="sm" variant="primary" onClick={() => openPrefs("updates")}>
-                  {t("desktop.tray.updateSee")}
-                </Button>
-              }
-            />
+            <section className="dk-psec dk-psec--update">{updateRow(update.state.latest.version)}</section>
           )}
 
           {homes.map((h) => h.allowed && <AllowedBanner key={h.homeId} home={h} />)}
@@ -733,17 +767,19 @@ export function Popover() {
             </section>
           )}
 
-          <section className="dk-psec">
-            <div className="dk-pcap">
-              {t("desktop.tray.now")} <Count n={jobs.length} />
-              {jobs.length > 0 && (
-                <span className="dk-pcap__end">
-                  <button type="button" className="ac-link dk-link" onClick={openMain}>
-                    {t("desktop.tray.seeAll")} <Icon name="external" size={14} />
-                  </button>
-                </span>
-              )}
-            </div>
+          {/* The caption outside its section, so it can stay on the fold while the section is below it. */}
+          <span className="dk-pop__mark" ref={nowMark} />
+          <div className="dk-pcap dk-pcap--now" data-stuck={nowBelow || undefined}>
+            {t("desktop.tray.now")} <Count n={jobs.length} />
+            {jobs.length > 0 && (
+              <span className="dk-pcap__end">
+                <button type="button" className="ac-link dk-link" onClick={openMain}>
+                  {t("desktop.tray.seeAll")} <Icon name="external" size={14} />
+                </button>
+              </span>
+            )}
+          </div>
+          <section className="dk-psec dk-psec--now">
             <NowList homes={homes} paused={!!pause} now={now} />
           </section>
           <span className="dk-pop__end" ref={bodyEnd} />
@@ -1119,7 +1155,7 @@ function BrowserRow({ home, browser }: { home: Home; browser: ControlBrowser }) 
           </span>
         </b>
         <small>
-          {state.kind === "needs" ? <Icon name="globe" size={14} /> : <PixelSpinner size={14} color={color} />}
+          {state.kind === "needs" ? <Icon name="globe" size={14} /> : <Spinner size={14} color={color} />}
           <span className="dk-job__detail">{detail}</span>
         </small>
       </span>
@@ -1168,7 +1204,7 @@ function JobRow({ home, job, now }: { home: Home; job: ControlJob; now: number }
           <span>{agent ? `${agent.name} · ${what}` : what}</span>
         </b>
         <small>
-          <PixelSpinner size={14} color={color} />
+          <Spinner size={14} color={color} />
           {job.background && <span>{t("desktop.tray.background")} ·</span>}
           {job.where && <span>{job.where}</span>}
           {job.command && <code className="dk-code-inline">{job.command}</code>}

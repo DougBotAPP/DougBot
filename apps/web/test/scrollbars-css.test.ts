@@ -73,6 +73,13 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".wiki-doc .wiki-editor__bar": "strip",
   ".nac-band__path": "strip",
   ".ac-formatbar__row": "strip",
+  ".cnv-dock": "strip",
+  ".sheet-tabs__strip": "strip",
+  ".sheet-tools": "strip",
+  ".sl-tools": "strip",
+  // A document's code block with long lines keeps our scrollbar (ADR 0200).
+  ".lf-doc__body pre.lf-doc__code": "content",
+  ".sl-rail__list": "strip",
   ".code-card__code": "content",
   ".code-card__preview": "content",
   ".level-matrix": "content",
@@ -81,11 +88,27 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".machine-command__code": "content",
   ".md__table-scroll": "content",
   ".issues-boardwrap": "content",
-  ".issue-table": "content",
+  ".issue-tablewrap": "content",
   ".team-tree": "content",
   ".mi-log": "content",
   ".mi-cmd__line": "content",
   ".ac-msg__text pre": "content",
+  ".sl-chartdlg__data": "content",
+  // DougBot's own: a rich answer's pictures (docs/adr/doug-0054-rich-answers.md), the companies' page, the client
+  // portal's tabs, legend and table, a design review's strip and a live block's slides.
+  ".ac-answer-images": "strip",
+  ".cl-crew__view": "strip",
+  ".cl-strip": "strip",
+  ".plan-legend": "strip",
+  ".portal .plan-legend": "strip",
+  ".portal-tabs": "strip",
+  ".portal-tabs>.ac-seg": "strip",
+  ".portal-table__wrap": "content",
+  ".dr-strip": "content",
+  ".spec-block__slides": "content",
+  // The redesign's (docs/adr/doug-0055-redesign-vidro.md): the home's widgets swipe sideways, Portal's chips too.
+  ".vd-widgets__track": "strip",
+  ".ph-chips": "strip",
 };
 
 describe("our scrollbars, never the browser's", () => {

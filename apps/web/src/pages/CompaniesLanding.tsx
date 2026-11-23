@@ -1,13 +1,13 @@
 import { Avatar, BotFace, Button, type DougBotNome, type DougBotOpcoes, Icon, Logo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { Crew } from "./landing/Crew";
-import { DougLogo, type DougLogoHandle } from "./landing/DougLogo";
+import { DougLogo } from "./landing/DougLogo";
 import { GlassField } from "./landing/GlassField";
 import { Manifesto } from "./landing/Manifesto";
-import { clamp01, mix, prefersLessMotion, smooth, usePointer, useReveal, useScrollFrame } from "./landing/motion";
+import { usePointer, useReveal, useScrollFrame } from "./landing/motion";
 import { WhyStage } from "./landing/WhyStage";
 import "./companies-landing.css";
 
@@ -54,14 +54,17 @@ const ORBIT: DougBotNome[] = ["rosa", "sony", "mark", "chess", "kiara", "junin"]
 
 /**
  * The public landing of `/empresas` (ADR doug-0033): what the team does that a chat of bots doesn't, the team that
- * comes with it, how DougBot differs from cloud bot services, how a company gets it, and the waiting list (`form`,
- * the company request the page has always taken). Always on the identity's dark stage, in glass: the Doug's icon comes
- * in and flies to the bar as the page moves, a field of shards swirls around the pointer, a window the scroll brings
+ * comes with it, how DougBot differs from cloud bot services, how a company gets it, and the waiting list (`form`, one
+ * email field). Always on the identity's dark stage, in glass: the Doug's icon comes in over the hero and scrolls away
+ * with it (the bar keeps its own mark), a field of shards swirls around the pointer, a window the scroll brings
  * level, a sentence that lights up word by word, a camera that travels between four scenes, the team sliding by, and
  * pieces that come in as they reach the screen. Every piece that moves by itself stops with less motion. The window,
  * the scenes and the cards are drawings of the product, not live data.
  */
-export function CompaniesLanding({ form, done }: { form: ReactNode; done: boolean }) {
+/** Where the waiting list stands on this visit: the field, the address just sent, or the address just confirmed. */
+export type JoinState = "open" | "joined" | "confirmed";
+
+export function CompaniesLanding({ form, join }: { form: ReactNode; join: JoinState }) {
   const { t } = useTranslation();
   const page = useRef<HTMLDivElement>(null);
   useReveal(page);
@@ -81,13 +84,26 @@ export function CompaniesLanding({ form, done }: { form: ReactNode; done: boolea
         <section className="cl-section cl-join" id="lista" aria-labelledby="cl-join">
           <div className="cl-join__aura" aria-hidden="true" />
           <div className="cl-join__text" data-reveal>
-            <DougLogo className="cl-join__doug" face={done ? "happy" : "normal"} intro={false} />
+            <DougLogo className="cl-join__doug" face={join === "open" ? "normal" : "happy"} intro={false} />
             <SectionHead
               id="cl-join"
               eyebrow={t("companies.landing.join.eyebrow")}
-              title={done ? t("companies.page.doneTitle") : t("companies.landing.join.title")}
-              lead={done ? t("companies.page.doneLead") : t("companies.landing.join.lead")}
+              title={
+                join === "joined"
+                  ? t("companies.landing.join.doneTitle")
+                  : join === "confirmed"
+                    ? t("companies.landing.join.confirmedTitle")
+                    : t("companies.landing.join.title")
+              }
+              lead={
+                join === "joined"
+                  ? t("companies.landing.join.doneLead")
+                  : join === "confirmed"
+                    ? t("companies.landing.join.confirmedLead")
+                    : t("companies.landing.join.lead")
+              }
             />
+            {form && <JoinCard>{form}</JoinCard>}
             <ul className="cl-join__points">
               {(["one", "two", "three"] as const).map((k) => (
                 <li key={k}>
@@ -104,7 +120,6 @@ export function CompaniesLanding({ form, done }: { form: ReactNode; done: boolea
               ))}
             </span>
           </div>
-          <JoinCard>{form}</JoinCard>
         </section>
       </main>
 
@@ -114,10 +129,13 @@ export function CompaniesLanding({ form, done }: { form: ReactNode; done: boolea
           <span>{t("companies.landing.foot.line")}</span>
         </span>
         <span className="cl-foot__links">
+          <span className="cl-foot__lang">
+            <LanguageSelect signedIn={false} align="end" />
+          </span>
           <Link className="ac-link" to="/privacidade">
             {t("companies.page.privacy")}
           </Link>
-          <Link className="ac-link" to="/login">
+          <Link className="ac-link cl-foot__signin" to="/login">
             {t("companies.landing.nav.signIn")}
           </Link>
         </span>
@@ -157,64 +175,11 @@ function Bar() {
 }
 
 /**
- * The Doug's icon over the hero, big, with the team in orbit round it. As the page starts to move it shrinks and flies
- * up into the bar, where the brand's mark stands, and stays there, still blinking and looking at the pointer. The
- * icon is drawn fixed over the page and placed on each frame between the hero's spot and the bar's mark; with less
- * motion it stays in the hero and the bar keeps its own mark.
+ * The Doug's icon over the hero, big, with the team in orbit round it. It scrolls away with the hero like everything
+ * else on the page: placing a fixed copy on every scroll frame lagged a frame behind the page and redrew its blurred
+ * layers at a new size each time, which is what made the scroll stutter. The bar keeps its own mark.
  */
 function Emblem() {
-  const spot = useRef<HTMLDivElement>(null);
-  const logo = useRef<DougLogoHandle>(null);
-  useEffect(() => {
-    const at = spot.current;
-    const el = logo.current?.el;
-    const page = at?.closest<HTMLElement>(".cl");
-    if (!at || !el || !page || prefersLessMotion()) return;
-    page.dataset.dock = "";
-    el.classList.add("dl--flying");
-    let raf = 0;
-    const place = () => {
-      raf = 0;
-      const mark = page.querySelector<HTMLElement>(".cl-bar__logo .ac-logo__mark");
-      const from = at.getBoundingClientRect();
-      const to = mark?.getBoundingClientRect();
-      if (!to || from.width === 0) return;
-      // Docked once the page has moved a little over half a screen.
-      const t = smooth(clamp01(window.scrollY / (window.innerHeight * 0.55)));
-      el.style.width = `${from.width}px`;
-      el.style.height = `${from.height}px`;
-      // Never above the bar: once the hero has carried it up there, it slides along the bar into its place.
-      const y = Math.max(to.top, mix(from.top, to.top, t));
-      el.style.transform = `translate3d(${mix(from.left, to.left, t).toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${mix(1, to.width / from.width, t).toFixed(4)})`;
-      el.style.setProperty("--dock", t.toFixed(3));
-      if (t > 0.98) el.dataset.docked = "";
-      else delete el.dataset.docked;
-    };
-    const ask = () => {
-      if (!raf) raf = requestAnimationFrame(place);
-    };
-    place();
-    window.addEventListener("scroll", ask, { passive: true });
-    window.addEventListener("resize", ask);
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(ask) : null;
-    ro?.observe(at);
-    // The page's own width changes when its scrollbar comes, which moves the hero without resizing the window.
-    ro?.observe(page);
-    void document.fonts?.ready.then(ask);
-    // The bar's language and buttons settle after the first paint: place it again once they have.
-    const late = window.setTimeout(ask, 400);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      window.clearTimeout(late);
-      ro?.disconnect();
-      window.removeEventListener("scroll", ask);
-      window.removeEventListener("resize", ask);
-      delete page.dataset.dock;
-      el.classList.remove("dl--flying");
-      el.style.cssText = "";
-    };
-  }, []);
-
   return (
     <div className="cl-emblem">
       <span className="cl-emblem__ring" aria-hidden="true">
@@ -228,8 +193,8 @@ function Emblem() {
           ))}
         </span>
       </span>
-      <div className="cl-emblem__spot" ref={spot}>
-        <DougLogo ref={logo} className="cl-emblem__logo" />
+      <div className="cl-emblem__spot">
+        <DougLogo className="cl-emblem__logo" />
       </div>
     </div>
   );
@@ -270,7 +235,7 @@ function Hero() {
           <Button asChild variant="primary" size="lg">
             <a href="#lista">{t("companies.landing.hero.join")}</a>
           </Button>
-          <a className="cl-ghost cl-glass" href="#diferenca">
+          <a className="cl-ghost cl-glass" href="#porque">
             {t("companies.landing.hero.compare")}
             <Icon name="arrowDown" size={16} />
           </a>
@@ -480,7 +445,7 @@ function Compare() {
     </div>
   );
   return (
-    <section className="cl-section" aria-labelledby="cl-diff">
+    <section className="cl-section" id="diferenca" aria-labelledby="cl-diff">
       <SectionHead
         id="cl-diff"
         eyebrow={t("companies.landing.compare.eyebrow")}

@@ -28,12 +28,25 @@ describe("DOUG_CLIENT_CODE (ADR doug-0032)", () => {
   test("without a code the server behaves as the shared code does", async () => {
     t = await createTestServer();
     // The key is absent, not null: a server with no client answers exactly as the build before it did.
-    expect(await instance()).toMatchObject({ name: "agentes.chat" });
+    expect(await instance()).toMatchObject({ name: "dougbot" });
     expect(await instance()).not.toHaveProperty("client");
     const web = browser(t);
     await signUp(web, "ana@example.com");
     const me = (await (await web("/api/app/me")).json()) as Record<string, unknown>;
     expect(me).not.toHaveProperty("client");
+  });
+
+  test("the iPhone app's TestFlight link and its code, DougBot's by default and off with `off` (doug-0055)", async () => {
+    t = await createTestServer();
+    expect(await instance()).toMatchObject({
+      testflight: { url: "https://testflight.apple.com/join/AEMk4kub", code: "AEMk4kub" },
+    });
+    await t.close();
+    t = await createTestServer({ env: { IOS_TESTFLIGHT_URL: "https://testflight.apple.com/join/Zz9/" } });
+    expect(await instance()).toMatchObject({ testflight: { code: "Zz9" } });
+    await t.close();
+    t = await createTestServer({ env: { IOS_TESTFLIGHT_URL: "off" } });
+    expect(await instance()).toMatchObject({ testflight: null });
   });
 
   test("the example client's overrides reach the apps, in /api/instance and in /me", async () => {

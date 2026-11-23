@@ -1,15 +1,15 @@
 import type { PlanCard, PortalBoard, PortalCard, PortalItem, PortalPlan } from "@dougbot/client";
 import { useMovePortalCardState } from "@dougbot/client";
 import { portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
-import { type ComponentRef, useMemo, useRef, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { type ComponentRef, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Chip, EmptyState, haptics, Icon, type IconName, Text, useTheme, useToast } from "@/ui";
-import { appColors } from "@/ui/palette";
-import { ThemeColorsOverride } from "@/ui/theme";
+import { GLASS_END, GLASS_START, glassLook } from "@/ui/glass-look";
 import { useOrgId } from "../shared/hooks";
 import {
   DragBoard,
@@ -28,26 +28,26 @@ import {
   boardCardOf,
   boardIndexAt,
   boardListWidth,
-  boardPaint,
   cardOfItem,
   columnCount,
   columnDrop,
+  glassBoardPaint,
   isTeamColumn,
-  STAGE_COLOR,
   STATUS_LOOK,
   stageColumns,
+  stageDot,
 } from "./model";
 import { BoardCard, BoardDots } from "./PlanBoard";
 import { openCard, openPost, StagePill } from "./parts";
 import type { PortalWords } from "./words";
 
-type Paint = ReturnType<typeof boardPaint>;
+type Paint = ReturnType<typeof glassBoardPaint>;
 type TeamColumn = "todo" | "doing";
 
 /** The held card's lift: one shadow, on the one card in the air (never on the cards in the lists). */
 const GHOST_SHADOW = "0px 18px 32px -12px rgba(0, 0, 0, 0.6)";
-/** The lists' first line on the board (`styles.lists`' top padding), and the ring around a list. */
-const LISTS_TOP = 12;
+/** The lists' first line on the board (`styles.lists`' top padding, as the schedule's), and the ring around a list. */
+const LISTS_TOP = 4;
 /** Room under the lists, over the dots: a list's foot is never cut. */
 const LISTS_BOTTOM = 12;
 const RING = 2;
@@ -81,8 +81,8 @@ export function StageBoard({
 }) {
   const w = usePortalWords();
   const { scheme } = useTheme();
-  const paint = boardPaint(scheme === "dark");
-  const listColors = useMemo(() => appColors("dark"), []);
+  // The redesign's board (rule 14): the stage through it, glass lists, solid cards (`glassBoardPaint`).
+  const paint = glassBoardPaint(scheme === "dark");
   const orgId = useOrgId();
   const toast = useToast();
   const failed = usePortalFailed();
@@ -152,77 +152,77 @@ export function StageBoard({
       style={[styles.board, { backgroundColor: paint.board, paddingBottom: insets.bottom }]}
       onLayout={(e) => setBoardH(e.nativeEvent.layout.height)}
     >
-      <ThemeColorsOverride colors={listColors}>
-        <FlatList
-          ref={pager}
-          horizontal
-          data={columns}
-          keyExtractor={(col) => col.column}
-          onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
-            setBoardScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
-          }
-          renderItem={({ item: col, index }) => (
-            <StageColumn
-              w={w}
-              client={client}
-              col={col}
-              column={index}
-              plan={plan}
-              width={listWidth}
-              maxHeight={Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM)}
-              paint={paint}
-              numbers={numbers}
-              held={heldFrom && !held?.settling ? columnDrop(col.column, heldFrom) : null}
-              drags={changes}
-              boardScroll={boardScroll}
-              onMove={changes ? moveTo : null}
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              onSchedule={onSchedule}
-            />
-          )}
-          ItemSeparatorComponent={Gap}
-          contentContainerStyle={styles.lists}
-          style={styles.board}
-          onLayout={(e) => {
-            const { width, height } = e.nativeEvent.layout;
-            setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
-          }}
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={step}
-          decelerationRate="fast"
-          disableIntervalMomentum
-          scrollEnabled={!held}
-          scrollEventThrottle={16}
-          onScroll={(e) => {
-            const x = e.nativeEvent.contentOffset.x;
-            drag.boardScrolled(x);
-            setAt(boardIndexAt(x, step, columns.length));
-          }}
-        />
-      </ThemeColorsOverride>
+      <FlatList
+        ref={pager}
+        horizontal
+        data={columns}
+        keyExtractor={(col) => col.column}
+        onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={(g) =>
+          setBoardScroll((now) => (now?.handlerTag === g.handlerTag ? now : g))
+        }
+        renderItem={({ item: col, index }) => (
+          <StageColumn
+            w={w}
+            client={client}
+            col={col}
+            column={index}
+            plan={plan}
+            width={listWidth}
+            maxHeight={Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM)}
+            paint={paint}
+            numbers={numbers}
+            held={heldFrom && !held?.settling ? columnDrop(col.column, heldFrom) : null}
+            drags={changes}
+            boardScroll={boardScroll}
+            onMove={changes ? moveTo : null}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            onSchedule={onSchedule}
+          />
+        )}
+        ItemSeparatorComponent={Gap}
+        contentContainerStyle={styles.lists}
+        style={styles.board}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
+        }}
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={step}
+        decelerationRate="fast"
+        disableIntervalMomentum
+        scrollEnabled={!held}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const x = e.nativeEvent.contentOffset.x;
+          drag.boardScrolled(x);
+          setAt(boardIndexAt(x, step, columns.length));
+        }}
+      />
       <BoardDots
         w={w}
         at={at}
         paint={paint}
         onPick={go}
-        items={columns.map((col) => ({ key: col.column, name: w.columns[col.column], color: STAGE_COLOR[col.column] }))}
+        items={columns.map((col) => ({
+          key: col.column,
+          name: w.columns[col.column],
+          color: stageDot(col.column, scheme === "dark"),
+        }))}
       />
-      <ThemeColorsOverride colors={listColors}>
-        <DragOverlay shadow={GHOST_SHADOW} radius={12}>
-          {heldCard ? (
-            <BoardCard
-              w={w}
-              card={boardCardOf(heldCard, plan)}
-              paint={paint}
-              task={numbers.get(heldCard.id)}
-              material={false}
-              onMove={null}
-              typeFirst
-            />
-          ) : null}
-        </DragOverlay>
-      </ThemeColorsOverride>
+      <DragOverlay shadow={GHOST_SHADOW} radius={12}>
+        {heldCard ? (
+          <BoardCard
+            w={w}
+            card={boardCardOf(heldCard, plan)}
+            paint={paint}
+            task={numbers.get(heldCard.id)}
+            material={false}
+            onMove={null}
+            typeFirst
+          />
+        ) : null}
+      </DragOverlay>
     </DragBoard>
   );
 }
@@ -272,7 +272,9 @@ function StageColumn({
   onRefresh: () => void;
   onSchedule: ((item: PortalItem) => void) | null;
 }) {
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
+  const dark = scheme === "dark";
+  const glass = glassLook(scheme, "card");
   const team = isTeamColumn(col.column) ? col.column : null;
   const closed = held === "closed";
   const target = held === "drop";
@@ -281,8 +283,10 @@ function StageColumn({
   const [listScroll, setListScroll] = useState<NativeGesture | null>(null);
   const cardsView = useRef<ComponentRef<typeof ScrollView>>(null);
   const over = useDropOver(column);
+  // Its glass rim at rest, the green while a card would drop in it.
+  const edge = dark ? "rgba(255, 255, 255, 0.14)" : "rgba(255, 255, 255, 0.92)";
   const ring = useAnimatedStyle(() => ({
-    borderColor: target ? (over.value === 1 ? c.green : `${c.green}66`) : "transparent",
+    borderColor: target ? (over.value === 1 ? c.green : `${c.green}66`) : edge,
   }));
   // The cards' box starts under the head, inside the list's 2 ring; the cards 6 in from its sides.
   const [headH, setHeadH] = useState(0);
@@ -295,10 +299,27 @@ function StageColumn({
 
   return (
     <Animated.View
-      style={[styles.list, { width, maxHeight, backgroundColor: paint.list, opacity: closed ? 0.55 : 1 }, ring]}
+      style={[
+        styles.list,
+        {
+          width,
+          maxHeight,
+          opacity: closed ? 0.55 : 1,
+          backgroundColor: dark ? "rgba(20, 21, 22, 0.5)" : "rgba(255, 255, 255, 0.35)",
+        },
+        ring,
+      ]}
     >
+      <LinearGradient
+        pointerEvents="none"
+        colors={glass.fill}
+        locations={glass.locations}
+        start={GLASS_START}
+        end={GLASS_END}
+        style={StyleSheet.absoluteFill}
+      />
       <View style={styles.listHead} accessibilityRole="header" onLayout={(e) => setHeadH(e.nativeEvent.layout.height)}>
-        <View style={[styles.headDot, { backgroundColor: STAGE_COLOR[col.column] }]} />
+        <View style={[styles.headDot, { backgroundColor: stageDot(col.column, dark) }]} />
         <Text variant="subhead" style={styles.listName}>
           {w.columns[col.column]}
         </Text>
@@ -368,7 +389,7 @@ function StageColumn({
             {w.emptyColumn}
           </Text>
         ) : null}
-        {team ? <DragListEnd L={column} color={paint.slot} /> : null}
+        {team ? <DragListEnd L={column} color={paint.slot} radius={14} edge={paint.holeEdge} /> : null}
       </ScrollView>
       <View style={styles.listFoot} />
     </Animated.View>
@@ -451,7 +472,7 @@ export function PostCard({
   onSchedule?: (() => void) | null;
 }) {
   const { i18n } = useTranslation();
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const look = STATUS_LOOK[item.status];
   const day = portalWhen(i18n.language, posted ? (item.publishedAt ?? item.scheduledFor) : item.scheduledFor);
   const task = card ? numbers.get(card.id) : undefined;
@@ -494,7 +515,7 @@ export function PostCard({
         {item.title}
       </Text>
       {asked ? (
-        <View style={[styles.asked, { borderLeftColor: STAGE_COLOR.adjusting }]}>
+        <View style={[styles.asked, { borderLeftColor: stageDot("adjusting", scheme === "dark") }]}>
           <Text variant="caption" style={[styles.askedBy, { color: c.ink }]}>
             {asked.by || w.clientAsked}
           </Text>
@@ -574,7 +595,7 @@ const styles = StyleSheet.create({
   listFoot: { height: 6 },
   empty: { paddingHorizontal: 8, paddingVertical: 12 },
   // Inside the list's 20 (less its 2 ring), 6 in: 12.
-  card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
+  card: { borderRadius: 14, borderWidth: 1, padding: 12, gap: 8 },
   cardTop: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   status: { flexDirection: "row", alignItems: "center", gap: 4 },
   statusWord: { fontWeight: "600" },

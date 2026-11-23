@@ -55,6 +55,7 @@ import {
   STEER_NOW_CAPABILITY,
   steerSupport,
   TOKEN_REFUSED,
+  todoWritePlan,
   tokenShapeTail,
   turnContext,
   userMessageLine,
@@ -172,6 +173,43 @@ test.if(posix)("the computer's own sign-in: its tier read through a link, as Cla
 });
 
 // ── Parsing Claude Code's stream ─────────────────────────────────────────────
+
+test("parser: a TodoWrite call is the run's plan, whole, beside its step", () => {
+  const p = new ClaudeStreamParser();
+  p.beginTurn();
+  const todos = [
+    { content: "Ler os posts da semana", status: "completed", activeForm: "Lendo" },
+    { content: "Ver o que os clientes aprovaram", status: "completed", activeForm: "Vendo" },
+    { content: "Montando\u0007 a   planilha", status: "in_progress", activeForm: "Montando" },
+    { content: "Te mostrar antes de enviar", status: "pending", activeForm: "Mostrando" },
+  ];
+  const events = p.push(
+    line({
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: { content: [{ type: "tool_use", id: "t1", name: "TodoWrite", input: { todos } }] },
+    }),
+  ).events;
+  expect(events).toContainEqual({
+    type: "plan",
+    items: [
+      { text: "Ler os posts da semana", status: "completed" },
+      { text: "Ver o que os clientes aprovaram", status: "completed" },
+      { text: "Montando a planilha", status: "in_progress" },
+      { text: "Te mostrar antes de enviar", status: "pending" },
+    ],
+  });
+  // A malformed list, an unknown status or an empty one says no plan.
+  expect(todoWritePlan({ todos: [{ content: "x", status: "blocked" }] })).toBeNull();
+  expect(todoWritePlan({ todos: [] })).toBeNull();
+  expect(todoWritePlan("nope")).toBeNull();
+  // At most twenty steps, each cut to 200 characters.
+  const many = todoWritePlan({
+    todos: Array.from({ length: 30 }, () => ({ content: "a".repeat(500), status: "pending" })),
+  });
+  expect(many).toHaveLength(20);
+  expect(many?.[0]?.text).toHaveLength(200);
+});
 
 test("parser: partial deltas, our tool calls with results, usage, and the final answer with the session", () => {
   const p = new ClaudeStreamParser();

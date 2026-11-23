@@ -16,6 +16,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   rowsOf,
   schema,
@@ -29,7 +30,7 @@ import { personAgentDmKey } from "./dms";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
 import { mediaOf } from "./media";
-import { readableBody, voiceOf } from "./message-preview";
+import { type PreviewMeta, previewMeta, readableBody, voiceOf } from "./message-preview";
 import { replyExcerpt } from "./messages";
 import { isQuietNotice } from "./notices";
 import { can, requirePermission } from "./organizations";
@@ -378,18 +379,22 @@ async function issueSearchScopes(db: Database, orgId: string, userId: string) {
 
 /**
  * The files a list shares with this person (ADR 0157), by id: their documents carry their conversation, which they may
- * not read, so they're found by their own id (`visibleFileScopes`).
+ * not read, so they're found by their own id (`visibleFileScopes`). So are the files of the Drive itself not shared
+ * with everyone that they read, whose documents carry their own id (amendment 2026-11-17).
  */
 async function fileSearchScopes(db: Database, orgId: string, userId: string) {
+  const user = sql`${userId}::text`;
   const rows = await db
     .select({ id: schema.artifacts.id })
     .from(schema.artifacts)
     .where(
       and(
         eq(schema.artifacts.orgId, orgId),
-        eq(schema.artifacts.share, "people"),
         isNull(schema.artifacts.deletedAt),
-        fileSharedSql(sql`${userId}::text`),
+        or(
+          and(eq(schema.artifacts.share, "people"), fileSharedSql(user)),
+          and(isNull(schema.artifacts.channelId), ne(schema.artifacts.share, "everyone"), fileSeenSql(user)),
+        ),
       ),
     );
   return rows.map((r) => r.id);
@@ -565,6 +570,8 @@ export interface HitSource {
    * the app says what it was where no words show. A search by filters alone lists messages with no words too.
    */
   mediaKind?: "voice" | "gif" | "sticker";
+  /** Message hits whose body the server wrote (`bodyCode`): what the apps word it by in the reader's language. */
+  meta?: PreviewMeta;
 }
 
 /** A thread named by its root's first line: as long as a search result's heading holds. */
@@ -642,6 +649,8 @@ export async function describeHits<H extends SearchHit>(
           ? { type: "person" as const, id: m.userId, name: m.userName ?? "" }
           : null;
     const threadTitle = m.threadId && m.threadId !== m.id ? (threadTitles.get(m.threadId) ?? null) : null;
+    // A body the server wrote in English ("Approval request: …"): the apps say it in the reader's language.
+    const written = previewMeta(m.meta);
     return {
       ...h,
       snippet,
@@ -650,6 +659,7 @@ export async function describeHits<H extends SearchHit>(
       threadTitle,
       author,
       ...(mediaKind ? { mediaKind } : {}),
+      ...(written?.bodyCode ? { meta: written } : {}),
     };
   });
 }

@@ -483,21 +483,23 @@ describe("agent page: who edits what", () => {
     expect(saveBar()).toBeNull();
   });
 
-  test("the owner changes the photo, audience and computer, not access", async () => {
+  test("the owner changes the photo, instructions, audience and computer, not access; the save sends only what they may", async () => {
     const { state } = await go("?tab=settings", asOwner());
     expect(screen().queryByLabelText("Nome")).toBeNull();
     expect(document.body.textContent).toContain("Você é responsável da Ada");
     // DougBot: what the owner picks for its face is a photo (the bot comes from its trade).
     expect(screen().getByRole("button", { name: /Enviar foto/ })).toBeTruthy();
+    // Its owner edits how it works (ADR 0085 addendum of 2026-11-17): the instructions are theirs to change.
     await openTab(/^Como ele trabalha/);
-    expect(screen().queryByRole("textbox", { name: "Como ele trabalha" })).toBeNull();
-    expect(document.body.textContent).toContain("Só admins editam como ele trabalha.");
+    await type(screen().getByRole("textbox", { name: "Como ele trabalha" }), "Instruções de Ada.\nAbre PRs pequenos.");
+    expect(saveBar()?.textContent).toContain("1 alteração");
     // Access is an admin's call, like the agent's scopes: the owner reads it.
     await openTab(/^Ferramentas/);
     expect(screen().queryByRole("radiogroup", { name: "Nível em GitHub" })).toBeNull();
     expect(document.body.textContent).toContain("Só admins dão ou tiram acessos e repositórios.");
-    expect(saveBar()).toBeFalsy();
-    expect(updates(state)).toEqual([]);
+    await click(within(saveBar() as HTMLElement).getByRole("button", { name: /^Salvar/ }));
+    await settle(6);
+    expect(updates(state)).toEqual([{ instructions: "Instruções de Ada.\nAbre PRs pequenos." }]);
   });
 
   test("the owner puts it in and takes it out of the channels they're in; the others show as they are", async () => {
@@ -578,20 +580,20 @@ describe("agent page: inline editing and the save bar", () => {
     });
     state.agentTwins = {
       [ADA_ID]: {
-        copies: [copy(1, "Cliente Lexeer")],
+        copies: [copy(1, "Cliente Café Aurora")],
         hidden: 0,
         candidates: [copy(2, "ConsigBOT")],
         off: false,
         syncedAt: NOW.toISOString(),
-        missing: [{ orgName: "Cliente Lexeer", kind: "connection", label: "Figma" }],
+        missing: [{ orgName: "Cliente Café Aurora", kind: "connection", label: "Figma" }],
       },
     };
     await go("?tab=overview", state);
     await openTab(/^Configurações/);
     const card = screen().getByRole("region", { name: "Nos seus outros workspaces" });
-    expect(card.textContent).toContain("Cliente Lexeer");
+    expect(card.textContent).toContain("Cliente Café Aurora");
     expect(card.textContent).toContain("@ada · Treinado junto com este");
-    expect(card.textContent).toContain("Não chegou ao Cliente Lexeer: Figma.");
+    expect(card.textContent).toContain("Não chegou ao Cliente Café Aurora: Figma.");
     expect(card.textContent).toContain("Mesmo treinamento em todos, conferido");
     await click(within(card).getByRole("button", { name: "Treinar junto" }));
     expect(state.calls.some((c) => c.method === "carry.joinTwin")).toBe(true);
@@ -1064,6 +1066,7 @@ describe("agent page rules", () => {
     model: "m",
     owner: "u1",
     audience: { mode: "everyone", userIds: [] },
+    editors: { mode: "owner", userIds: [], roleIds: [] },
     levels: { "connector:gh": "none", "area:skills": "read" },
     budget: null,
     channels: ["c1"],
@@ -1076,6 +1079,13 @@ describe("agent page rules", () => {
     expect(changedKeys(saved, edits).map((c) => c.key)).toEqual(["name", "handle", "levels:connector:gh"]);
     expect(changedKeys(saved, revertKey(edits, "levels:connector:gh")).map((c) => c.key)).toEqual(["name", "handle"]);
     expect(changedKeys(saved, { budget: "40" }).map((c) => c.key)).toEqual(["budget"]);
+    // "Who can edit": whom it names counts; the second choice with nobody picked names nobody, as the first.
+    const someone = { editors: { mode: "people" as const, userIds: ["u2"], roleIds: [] } };
+    expect(changedKeys(saved, someone).map((c) => c.key)).toEqual(["editors"]);
+    expect(changedKeys(saved, revertKey(someone, "editors"))).toEqual([]);
+    expect(changedKeys(saved, { editors: { mode: "people", userIds: [], roleIds: [] } })).toEqual([]);
+    // Nothing saved to compare with (the page still loading it): no change.
+    expect(changedKeys({ ...saved, editors: undefined }, someone)).toEqual([]);
     expect(changedKeys(saved, { audience: { mode: "people", userIds: [] } }).map((c) => c.key)).toEqual(["audience"]);
   });
 

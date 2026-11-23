@@ -4,6 +4,7 @@ import {
   type ArtifactDeps,
   autoLinkTwins,
   type BrowserLive,
+  backfillListWeeks,
   type CarryDeps,
   type ContextDeps,
   claimStuckPhoneSetups,
@@ -20,6 +21,7 @@ import {
   enqueueRightHandChecks,
   enqueueSkillUpdates,
   enqueueVaultSyncs,
+  enqueueWaitingResets,
   enqueueWaitlistContacts,
   ensureRightHandRondas,
   ensureRightHandSkills,
@@ -31,6 +33,7 @@ import {
   expireSecretRequests,
   type FeedbackFileDeps,
   fireDueRoutines,
+  type HouseAi,
   isHandback,
   type JobHandlers,
   LANE_SLOW_FOR_MS,
@@ -64,6 +67,7 @@ import {
   recoverStaleRuns,
   refreshPlanModels,
   releaseJobs,
+  settleHouseAiCharges,
   sweepCompanyRequests,
   sweepEndedInboxes,
   sweepExpiredVoice,
@@ -134,6 +138,8 @@ export interface WorkerDeps {
   feedbackFiles?: FeedbackFileDeps;
   /** Voice recordings (deleting them past their retention, ADR 0100). */
   voice?: VoiceDeps;
+  /** The house AI (docs/adr/doug-0047-house-ai.md): its calls the wallet didn't take are charged again. */
+  house?: HouseAi | null;
   /** Approval reminder emails. */
   approvalDigest?: { publicUrl: string; afterHours: number };
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
@@ -204,6 +210,13 @@ export const WORKER_INTERVALS_MS = {
   artifactPurge: 6 * 3600_000,
   /** Drafts past their time go to the trash (docs/adr/doug-0036-drive-folders.md). */
   drafts: 3600_000,
+  /**
+   * Schedule lists made before a list held its own week take it once (`backfillListWeeks`): right after boot, never in
+   * it; each list is marked, so once all are, the pass reads nothing.
+   */
+  listWeeks: 6 * 3600_000,
+  /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
+  houseAiCharges: 10 * 60_000,
   /** Feedback files their purge job missed (it failed for good, or its row went first). */
   feedbackFiles: 6 * 3600_000,
   /** Wiki pages in the trash past 30 days are removed with their history. */
@@ -394,8 +407,9 @@ export function startWorkers(deps: WorkerDeps) {
     await pruneEmailChanges(db);
     const accounts = await enqueueOverdueAccountDeletions(db);
     const due = await enqueueOverdueDeletions(db);
-    if (due + accounts > 0) {
-      log.info("workspace deletions due", { due, accounts });
+    const resets = await enqueueWaitingResets(db);
+    if (due + accounts + resets > 0) {
+      log.info("workspace deletions due", { due, accounts, resets });
       void ticks.get("outbox")?.();
     }
   });
@@ -405,6 +419,13 @@ export function startWorkers(deps: WorkerDeps) {
   every("companyRequests", WORKER_INTERVALS_MS.companyRequests, async () => {
     const { swept } = await sweepCompanyRequests(db, deps.companyRequestsRetentionDays ?? 0);
     if (swept > 0) log.info("old company requests deleted", { swept });
+  });
+
+  every("listWeeks", WORKER_INTERVALS_MS.listWeeks, async () => {
+    // A batch at a time until every list is marked.
+    let looked = 0;
+    for (let n = await backfillListWeeks(db); n > 0 && !stopped; n = await backfillListWeeks(db)) looked += n;
+    if (looked > 0) log.info("schedule lists given their week", { lists: looked });
   });
 
   every("rightHandRondas", WORKER_INTERVALS_MS.rightHandRondas, async () => {
@@ -463,6 +484,14 @@ export function startWorkers(deps: WorkerDeps) {
     const reaped = await reapRoutineRuns({ db, pubsub: deps.pubsub });
     if (reaped > 0) log.warn("routine runs closed by the reaper", { runs: reaped });
   });
+
+  const house = deps.house;
+  if (house) {
+    every("houseAiCharges", WORKER_INTERVALS_MS.houseAiCharges, async () => {
+      const charged = await settleHouseAiCharges(db, house);
+      if (charged > 0) log.info("house AI calls charged late", { calls: charged });
+    });
+  }
 
   const files = deps.artifacts;
   if (files) {

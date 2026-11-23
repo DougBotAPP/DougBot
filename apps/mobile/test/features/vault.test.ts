@@ -573,7 +573,7 @@ describe("the request card and the screens", () => {
       "https://box.example.com/org/o%201/settings/vault",
     );
     const screen = readFileSync(join(import.meta.dir, "../../src/features/vault/VaultScreen.tsx"), "utf8");
-    expect(screen).toContain('onPress={() => openPage(webSettingsUrl(serverUrl(), orgId, "vault"))}');
+    expect(screen).toContain('onPress={() => openLink(webSettingsUrl(serverUrl(), orgId, "vault"))}');
   });
 
   test("route parameters", () => {
@@ -601,7 +601,7 @@ describe("Senhas as the password managers open it", () => {
       ...over,
     }) as VaultItem;
   const items = [
-    item({ id: "a", title: "Instagram", website: "https://instagram.com", username: "@lexeer" }),
+    item({ id: "a", title: "Instagram", website: "https://instagram.com", username: "@cafeaurora" }),
     item({ id: "b", kind: "key", title: "Stripe", keyName: "STRIPE_KEY" }),
     item({ id: "c", kind: "contact", title: "Empresa" }),
     item({ id: "d", scope: "personal", title: "Banco" }),
@@ -626,7 +626,7 @@ describe("Senhas as the password managers open it", () => {
   });
 
   test("an item's tile: two letters of its site, the same color for the same name", () => {
-    expect(itemTile({ title: "Instagram da Lexeer", website: "https://www.instagram.com" }).letters).toBe("in");
+    expect(itemTile({ title: "Instagram do Café Aurora", website: "https://www.instagram.com" }).letters).toBe("in");
     expect(itemTile({ title: "Chave", website: null }).letters).toBe("ch");
     expect(itemTile({ title: "X", website: null }).color).toBe(itemTile({ title: "X", website: "https://a.b" }).color);
   });
@@ -652,8 +652,8 @@ describe("Senhas as the password managers open it", () => {
   });
 
   test("the clipboard is taken back only while it still holds what the app copied", () => {
-    expect(stillOurs("@lexeer", "@lexeer")).toBe(true);
-    expect(stillOurs("something else", "@lexeer")).toBe(false);
+    expect(stillOurs("@cafeaurora", "@cafeaurora")).toBe(true);
+    expect(stillOurs("something else", "@cafeaurora")).toBe(false);
     expect(CLIPBOARD_CLEAR_MS).toBe(60_000);
   });
 

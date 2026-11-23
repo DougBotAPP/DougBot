@@ -1,6 +1,12 @@
 import type { Message, TeamAgentDraft, TeamPlan, TeamProposalCard } from "@dougbot/client";
-import { useAiStatus, useApplyTeamTemplate, useMessages, useTeamCard, useTeamTemplates } from "@dougbot/client";
-import { setDraftFor } from "@dougbot/client/lib/drafts";
+import {
+  useAiStatus,
+  useApplyTeamTemplate,
+  useFormerAgents,
+  useMessages,
+  useTeamCard,
+  useTeamTemplates,
+} from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames, whenAt } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
@@ -9,7 +15,7 @@ import {
   answerAfter,
   answerPicks,
   answerText,
-  firstTasks,
+  managesTeamAgents,
   replyChipsOf,
   teamColumns,
   teamCounts,
@@ -269,6 +275,8 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
   const connect = useConnectAi();
   const held = usePlanHold() !== null;
   const team = useTeamCard(org.id, { channelId: message.channelId, messageId: message.id });
+  // The agents no longer in the team, each archived one saying whether I manage it: Undo archives them all.
+  const former = useFormerAgents(org.id).data;
   // Made here and now, on a hold: the new agents wave, once.
   const [wave, setWave] = useState(false);
   const [adjusting, setAdjusting] = useState<TeamAgentDraft | null>(null);
@@ -302,6 +310,10 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
   // Desfazer where its buttons were.
   const open = status === "open";
   const by = card.decidedByUserId === me.user.id ? null : dir.memberById.get(card.decidedByUserId ?? "")?.name;
+  // Undoing archives its agents: anyone but who created it needs to manage every one it made, archived ones too (the
+  // server's `undoTeam`, ADR 0085 addendum of 2026-11-17), so a private agent stays out of reach of who only holds
+  // "Edit agents".
+  const managesTeam = managesTeamAgents(org, card.created?.agentIds ?? [], dir.agents, former);
   const answer: RequestAnswer | undefined = open
     ? undefined
     : status === "created"
@@ -311,7 +323,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
             ? t(modeKey(org, "teamPlan.card.created"), { name: by })
             : t(modeKey(org, "teamPlan.card.createdYou")),
           time: card.decidedAt ? whenAt(t, i18n.language, card.decidedAt) : undefined,
-          action: teamUndoable(card, { userId: me.user.id, admin: can(org, "manage_agents") }) ? (
+          action: teamUndoable(card, { userId: me.user.id, admin: managesTeam }) ? (
             <Button
               size="sm"
               variant="ghost"
@@ -427,7 +439,7 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
               ))}
             </div>
           )}
-          {card.decidedByUserId === me.user.id && !held && <FirstTaskCard message={message} card={card} />}
+          {card.decidedByUserId === me.user.id && !held && <InviteCard message={message} card={card} />}
         </>
       )}
       {adjusting && (
@@ -449,23 +461,22 @@ export function TeamPlanCardView({ message, card }: { message: Message; card: Te
 }
 
 /**
- * After the team: a short first task per agent (its DM opens with it typed, never sent, for the person to finish) and
- * inviting the people. Only once the team can answer: never on a billing hold (the caller's), nor before an AI.
+ * After the team: inviting the people the plan named, once the team can answer (never on a billing hold, the caller's,
+ * nor before an AI). No first task per agent (docs/adr/doug-0055-redesign-vidro.md: no ready-made prompts): the
+ * composer is where to start.
  */
-function FirstTaskCard({ message, card }: { message: Message; card: TeamProposalCard }) {
+function InviteCard({ message, card }: { message: Message; card: TeamProposalCard }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const navigate = useNavigate();
   const invite = useInviteDialog();
   const thinks = useAiStatus(org.id).data?.any === true;
   const [later, setLater] = useState(false);
-  const tasks = firstTasks(card).filter((f) => dir.agentById.has(f.agentId));
   // No "Invite …" in a personal workspace (ADR 0159): it is for one person, inviting stays in Settings.
   const people = isPersonal(org) ? [] : card.params.invite;
-  if (later || !thinks || (tasks.length === 0 && people.length === 0)) return null;
+  if (later || !thinks || people.length === 0 || !invite || !can(org, "invite_people")) return null;
   const agent = message.author.id ? dir.anyAgent(message.author.id) : undefined;
-  const label = t("ask.kind.firstTask");
+  const label = t("settings.section.invites");
   return (
     <RequestCard
       id={`${message.id}-first`}
@@ -474,52 +485,15 @@ function FirstTaskCard({ message, card }: { message: Message; card: TeamProposal
       label={label}
       mine={false}
       waitingFor={t("teamPlan.firstTask.suggestion")}
-      lead={t("teamPlan.firstTask.lead")}
-      body={
-        tasks.length > 0 ? (
-          <ul className="tp-agents">
-            {tasks.map((f) => (
-              <li key={f.agentId} className="tp-agent ac-mediarow">
-                <span className="ac-mediarow__face">
-                  <AgentAvatar agentId={f.agentId} name={f.name} size="md" />
-                </span>
-                <span className="ac-mediarow__head">
-                  <b>{f.name}</b>
-                </span>
-                <span className="ac-mediarow__end ac-mediarow__end--wrap">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      // The task ends in a blank for them to finish.
-                      setDraftFor(`agent:${f.agentId}`, `${f.task} `);
-                      void navigate({
-                        to: "/org/$orgId/dm/agent/$agentId",
-                        params: { orgId: org.id, agentId: f.agentId },
-                      });
-                    }}
-                  >
-                    {t("teamPlan.firstTask.open")}
-                  </Button>
-                </span>
-                <span className="ac-mediarow__body">
-                  <span className="tp-agent__line">{f.task}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : undefined
-      }
       actions={
         <>
-          {people.length > 0 && invite && can(org, "invite_people") && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => invite.open({ emails: people.filter((p) => EMAIL.test(p)) })}
-            >
-              {t("teamPlan.firstTask.invite", { names: joinNames(people, t) })}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => invite.open({ emails: people.filter((p) => EMAIL.test(p)) })}
+          >
+            {t("teamPlan.firstTask.invite", { names: joinNames(people, t) })}
+          </Button>
           <Button size="sm" variant="ghost" onClick={() => setLater(true)}>
             {t("teamPlan.firstTask.later")}
           </Button>

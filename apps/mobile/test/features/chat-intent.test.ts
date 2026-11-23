@@ -8,6 +8,7 @@ import {
   mentionsCodeChange,
   personNamed,
   plainWhat,
+  suggestionsAfter,
 } from "../../src/features/chat/intent";
 import { agent, message } from "./fixtures";
 
@@ -21,8 +22,13 @@ const theo = (over: Parameters<typeof message>[0]) =>
 const keys = (list: { key: string }[]) => list.map((s) => s.key);
 
 describe("composer suggestions", () => {
+  test("the composer offers no ready-made requests (the owner's rule): none, whatever came last", () => {
+    const last = theo({ body: "Abri o PR #128 com a correção.", createdAt: "2026-01-01T10:00:00Z" });
+    expect(composerSuggestions({ messages: [last], meId: "me", people })).toEqual([]);
+  });
+
   test("after a code change: merge, review by the person the agent named, see the change", () => {
-    const list = composerSuggestions({
+    const list = suggestionsAfter({
       messages: [
         message({ id: "m1", author: { type: "person", id: "me" }, body: "O login quebrou" }),
         theo({ id: "m2", body: "Abri o PR #128. Faço o merge ou espera o Caio revisar?" }),
@@ -35,7 +41,7 @@ describe("composer suggestions", () => {
   });
 
   test("a code change without a named person leaves the review out", () => {
-    const list = composerSuggestions({
+    const list = suggestionsAfter({
       messages: [theo({ id: "m2", body: "Pull request aberto: github.com/acme/app/pull/12" })],
       meId: "me",
       people,
@@ -50,7 +56,7 @@ describe("composer suggestions", () => {
   });
 
   test("after a file: summarize and the next step", () => {
-    const list = composerSuggestions({
+    const list = suggestionsAfter({
       messages: [
         theo({ id: "m2", body: "Pronto, segue a pesquisa.", meta: { artifacts: [{ id: "f1", version: 1 }] } }),
       ],
@@ -61,7 +67,7 @@ describe("composer suggestions", () => {
   });
 
   test("a removed file suggests nothing", () => {
-    const list = composerSuggestions({
+    const list = suggestionsAfter({
       messages: [theo({ id: "m2", body: "Segue.", meta: { artifacts: [{ id: "f1", deleted: true, title: "x" }] } })],
       meId: "me",
       people,
@@ -72,7 +78,7 @@ describe("composer suggestions", () => {
   test("nothing while the latest is a person's, an approval, an open question or a plain reply", () => {
     const base = { meId: "me", people };
     expect(
-      composerSuggestions({
+      suggestionsAfter({
         ...base,
         messages: [
           theo({ id: "m1", body: "Abri o PR #128" }),
@@ -81,10 +87,10 @@ describe("composer suggestions", () => {
       }),
     ).toEqual([]);
     expect(
-      composerSuggestions({ ...base, messages: [theo({ id: "m1", body: "merge", meta: { approvalId: "ap1" } })] }),
+      suggestionsAfter({ ...base, messages: [theo({ id: "m1", body: "merge", meta: { approvalId: "ap1" } })] }),
     ).toEqual([]);
     expect(
-      composerSuggestions({
+      suggestionsAfter({
         ...base,
         messages: [
           theo({
@@ -95,12 +101,12 @@ describe("composer suggestions", () => {
         ],
       }),
     ).toEqual([]);
-    expect(composerSuggestions({ ...base, messages: [theo({ id: "m1", body: "Bom dia, tudo certo." })] })).toEqual([]);
-    expect(composerSuggestions({ ...base, messages: [] })).toEqual([]);
+    expect(suggestionsAfter({ ...base, messages: [theo({ id: "m1", body: "Bom dia, tudo certo." })] })).toEqual([]);
+    expect(suggestionsAfter({ ...base, messages: [] })).toEqual([]);
   });
 
   test("a message still sending doesn't count as the latest", () => {
-    const list = composerSuggestions({
+    const list = suggestionsAfter({
       meId: "me",
       people,
       messages: [

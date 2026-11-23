@@ -162,14 +162,14 @@ const go = async (view?: "Dia" | "Mês" | "Agenda") => {
           number: 4521,
           title: "Ninguém pegou esta tarefa ainda",
           date: toYmd(monday),
-          assignee: null,
+          assignees: [],
         },
         {
           issueId: "iss-person",
           number: 10942,
           title: "Revisar o contrato de 2027",
           date: toYmd(addDays(monday, 1)),
-          assignee: { type: "person", id: "u-ale" },
+          assignees: [{ type: "person", id: "u-ale" }],
         },
       ],
     };
@@ -201,7 +201,7 @@ describe("Calendário at its worst", () => {
     expect(meeting.style.getPropertyValue("--col")).not.toBe(stack.style.getPropertyValue("--col"));
     expect(stack.hasAttribute("data-thin")).toBe(true);
     // Never "…": the whole name is there to wrap.
-    expect(within(col(3)).getByRole("button", { name: `Repetição ${LONG_ROUTINE}, 07:00` }).textContent).toContain(
+    expect(within(col(3)).getByRole("button", { name: `Rotina ${LONG_ROUTINE}, 07:00` }).textContent).toContain(
       LONG_ROUTINE,
     );
     // A quarter of an hour apart: one stack of two rows, not two stacks over each other.

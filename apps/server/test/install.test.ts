@@ -89,7 +89,7 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
   const home = tempDir("home");
   const log = join(bin, "calls.log");
   writeFileSync(log, "");
-  // Docker already signed in to DougBot's private image's registry (install.sh, registry_login): asked for only when not.
+  // Docker already signed in to DougBot's registry (install.sh, registry_login): no question either way now the image is public.
   if (!o.signedOut) {
     mkdirSync(join(home, ".docker"));
     writeFileSync(join(home, ".docker", "config.json"), '{"auths":{"ghcr.io":{}}}');
@@ -246,12 +246,14 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
     expect(HOST_LAUNCHD_LABEL).toBe(LAUNCHD_LABEL);
     expect(SYSTEM_RUNNER_HOME).toBe(RUNNER_SYSTEM_HOME);
     expect(computerFiles(true, "/Users/ana", "/Users/ana/.agentes-runner")).toEqual({
+      unit: SERVICE_NAME,
       service: launchdPlistPath("/Users/ana"),
       bundle: "/Users/ana/.agentes-runner/agentes-runner.mjs",
       command: "/Users/ana/.agentes-runner/bin/agentes-runner",
       log: hostLogFile("/Users/ana/.agentes-runner"),
     });
     expect(computerFiles(false, "/root", "/root/.agentes-runner")).toEqual({
+      unit: SERVICE_NAME,
       service: SYSTEM_UNIT_PATH,
       bundle: `${SYSTEM_RUNNER_DIR}/agentes-runner.mjs`,
       command: SYSTEM_LAUNCHER,
@@ -260,8 +262,8 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
     // The installer's own runner paths, and its check for a connected computer.
     const script = installScript("https://agentes.test");
     expect(script).toContain('BUNDLE="$SYSTEM_DIR/agentes-runner.mjs"');
-    expect(script).toContain('BUNDLE="$RUNNER_HOME/agentes-runner.mjs"');
-    expect(script).toContain('LAUNCHER="$RUNNER_HOME/bin/agentes-runner"');
+    expect(script).toContain('BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"');
+    expect(script).toContain('LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"');
     expect(script).toContain(`grep -q '"token"' "$RUNNER_HOME/config.json"`);
   });
 
@@ -702,7 +704,7 @@ describe("install.sh", () => {
     expect(piped.out).toContain("/.runtime/setup.js --email skip </dev/null");
   });
 
-  test("DougBot's private image: Docker signs in with the invited person's GitHub token, never printed", async () => {
+  test("DougBot's public image: no sign-in asked; --github still signs Docker in, the token never printed", async () => {
     const machine = { ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" };
     const given = await plan(machine, ["--github", "ana:ghp_secret"], { signedOut: true });
     expect(given.code).toBe(0);
@@ -711,17 +713,16 @@ describe("install.sh", () => {
     const fromEnv = await plan(machine, [], { signedOut: true, env: { DOUGBOT_GITHUB: "ana:ghp_secret" } });
     expect(fromEnv.out).toContain("$ docker login ghcr.io -u ana --password-stdin");
     const none = await plan(machine, [], { signedOut: true });
-    expect(none.code).toBe(1);
-    expect(none.err).toContain("DougBot's image needs a GitHub sign-in, and none was given.");
-    const signedIn = await plan(machine);
-    expect(signedIn.out).toContain("◇  Docker is signed in to ghcr.io");
+    expect(none.code).toBe(0);
+    expect(`${none.out}${none.err}`).not.toContain("docker login");
+    expect(`${none.out}${none.err}`).not.toContain("GitHub sign-in");
   });
 
   test("a local build of the setup, and --json output kept off stdout", async () => {
     const build = join(tempDir("setup"), "index.js");
     writeFileSync(build, "");
     const run = await plan({ ...linuxRoot, docker: "26.1.5", compose: "2.26.1", bun: "1.4.4" }, ["--json"], {
-      env: { AGENTES_INSTALL_SETUP: build },
+      env: { DOUGBOT_INSTALL_SETUP: build },
     });
     expect(run.code).toBe(0);
     expect(run.out).toBe("");

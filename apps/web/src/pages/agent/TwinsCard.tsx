@@ -1,6 +1,6 @@
 import { useAgentTwins, useSetAgentTwin } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { timeAgo } from "@dougbot/client/lib/format";
-import { can } from "@dougbot/client/lib/permissions";
 import { Button, Card, SettingNote, SettingRow } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -21,7 +21,7 @@ export function TwinsCard() {
   const toast = useToast();
   const view = twins.data;
   if (!view || (view.copies.length === 0 && view.candidates.length === 0 && view.hidden === 0)) return null;
-  const editable = can(org, "manage_agents") || agent.ownerUserId === me.user.id;
+  const editable = managesAgent(agent) || agent.ownerUserId === me.user.id;
   const change = (otherAgentId: string | null) =>
     set.mutate(otherAgentId, { onError: () => toast.show(t("agentTwins.failed"), "error") });
   const linked = view.copies.length > 0 || view.hidden > 0;

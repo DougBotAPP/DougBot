@@ -159,6 +159,11 @@ export function useWaitingApprovals() {
 
 /** The badge of Atividade: what waits on you (the inbox's own count, live through `notification.counts`). */
 export function useWaitingCount() {
+  return useWaitingCountOrNull() ?? 0;
+}
+
+/** The same count, null until it arrives: a place that says it never shows a 0 it doesn't know. */
+export function useWaitingCountOrNull(): number | null {
   const orgId = useOrgId();
-  return useNotificationCount(orgId).data?.waiting ?? 0;
+  return useNotificationCount(orgId).data?.waiting ?? null;
 }

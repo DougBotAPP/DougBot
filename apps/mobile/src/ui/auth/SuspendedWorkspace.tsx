@@ -3,8 +3,9 @@ import { workspaceLabel, workspaceNotes, workspaceOpens } from "@dougbot/client/
 import { supportLineOf, suspendedText } from "@dougbot/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
+import { openLink } from "@/lib/open-link";
 import type { OrgState } from "@/providers/org";
 import { router } from "@/ui/navigation";
 import { Button } from "../Button";
@@ -84,7 +85,7 @@ function SupportLine() {
         tone="muted"
         accessibilityRole="link"
         style={{ textDecorationLine: "underline" }}
-        onPress={() => void Linking.openURL(`mailto:${email}`)}
+        onPress={() => openLink(`mailto:${email}`)}
       >
         {email}
       </Text>

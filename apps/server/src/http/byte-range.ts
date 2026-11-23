@@ -37,3 +37,24 @@ export function rangedResponse(bytes: Uint8Array, range: string | undefined, hea
     },
   });
 }
+
+/**
+ * A file on disk (`Bun.file`) of `size` bytes with `headers`, whole (200) or the part `range` asks for (206), read
+ * from disk as it goes out: a 100 MB video never sits in memory to be sliced. 416 for a part that isn't there.
+ */
+export function servedFile(file: Blob, size: number, range: string | undefined, headers: Record<string, string>) {
+  const all = { ...headers, "accept-ranges": "bytes" };
+  const part = rangeOf(range, size);
+  if (part === "bad") {
+    return new Response(null, { status: 416, headers: { ...all, "content-range": `bytes */${size}` } });
+  }
+  if (!part) return new Response(file, { headers: { ...all, "content-length": String(size) } });
+  return new Response(file.slice(part.start, part.end + 1), {
+    status: 206,
+    headers: {
+      ...all,
+      "content-length": String(part.end - part.start + 1),
+      "content-range": `bytes ${part.start}-${part.end}/${size}`,
+    },
+  });
+}

@@ -7,11 +7,12 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { Icon, type IconName, LineIcon, Text } from "@/ui";
+import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
+import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
-import { MONO } from "../shared/parts";
+import { glassSurface, MONO } from "../shared/parts";
 import { encodeFileList, extensionOf, fileInfo } from "./logic";
 import { useRemoteFile } from "./source";
 
@@ -49,6 +50,9 @@ const KIND_ICON: Record<Exclude<ArtifactContent["kind"], "file">, IconName> = {
   block: "globe",
   poll: "check",
   choices: "check",
+  spreadsheet: "spreadsheet",
+  slides: "slides",
+  canvas: "canvas",
 };
 
 export interface TileFile {
@@ -76,6 +80,7 @@ export function AttachmentTile({
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
+  const { scheme } = useTheme();
   const info = detail ? fileInfo(detail) : null;
   const content = detail?.content;
   const name = detail?.kind === "file" ? info?.name || file.title : detail?.title || file.title;
@@ -101,6 +106,30 @@ export function AttachmentTile({
         params: { id: file.id, ...(older ? { v: String(detail.shownVersion) } : {}) },
       });
   };
+  // Nothing to draw small (an HTML page, an archive, a file the server keeps no text of): one compact glass row, its
+  // mark, its name and "type · size", never an empty box over it (the redesign's file row).
+  const covered = picture || !content || content.kind !== "file" || Boolean(content.text);
+  if (detail && !covered)
+    return (
+      <Pressable
+        onPress={open}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${meta}`}
+        style={({ pressed }) => [styles.compactFile, glassSurface(scheme), { width }, pressed && styles.pressed]}
+      >
+        <View style={[styles.fileMark, { backgroundColor: c.plate }]}>
+          <Icon name={icon} size={17} color={c.ink2} />
+        </View>
+        <View style={styles.grow}>
+          <Text variant="body" style={styles.title} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="footnote" tone="muted" numberOfLines={1}>
+            {meta}
+          </Text>
+        </View>
+      </Pressable>
+    );
   return (
     <Pressable
       onPress={open}
@@ -127,7 +156,7 @@ export function AttachmentTile({
             {failed ? <TypeCover icon="file" label={extensionOf(file.title).toUpperCase()} /> : null}
           </View>
         ) : (
-          <Cover detail={detail} fileId={file.id} />
+          <Cover detail={detail} fileId={file.id} width={width} height={single ? 150 : 104} />
         )}
       </View>
       {picture ? null : (
@@ -163,6 +192,8 @@ function fileIconOf(type: string | undefined): IconName {
     case "pdf":
     case "document":
       return "doc";
+    case "slides":
+      return "slides";
     default:
       return "file";
   }
@@ -178,6 +209,11 @@ function metaOf(t: TFunction, detail: ArtifactDetail, locale: string) {
   }
   const kind = t(`artifacts.kind.${content.kind}`);
   if (content.kind === "table") return `${kind} · ${t("artifacts.rows", { count: content.rows.length })}`;
+  // A live file says how big it is, not its version: it is always as it is now (ADR 0196).
+  if (content.kind === "spreadsheet")
+    return `${kind} · ${t("mobile.live.card.sheets", { count: content.preview.sheets })}`;
+  if (content.kind === "slides") return `${kind} · ${t("mobile.live.card.slides", { count: content.preview.count })}`;
+  if (content.kind === "canvas") return kind;
   if (content.kind === "diff") {
     const total = { added: 0, removed: 0 };
     for (const f of content.files) {
@@ -190,9 +226,23 @@ function metaOf(t: TFunction, detail: ArtifactDetail, locale: string) {
   return `${kind} · ${t("artifacts.version", { version: detail.shownVersion })}`;
 }
 
-function Cover({ detail, fileId }: { detail: ArtifactDetail; fileId: string }) {
+function Cover({
+  detail,
+  fileId,
+  width,
+  height,
+}: {
+  detail: ArtifactDetail;
+  fileId: string;
+  width: number;
+  height: number;
+}) {
   const content = detail.content;
   switch (content.kind) {
+    case "spreadsheet":
+    case "slides":
+    case "canvas":
+      return <LiveCover content={content} width={width} height={height} />;
     case "document":
       return <TextCover markdown={documentStart(content.markdown, COVER_CHARS)} />;
     case "table":
@@ -345,6 +395,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   pressed: { opacity: 0.85 },
+  compactFile: { flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16 },
+  fileMark: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   cover: { overflow: "hidden" },
   coverOverFoot: { borderBottomWidth: StyleSheet.hairlineWidth },
   // The icon on the name's first line, however many lines the name wraps to.

@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
-import type { Message, ReplyChips, TeamPlan, TeamProposalCard } from "../api/types";
+import type { Agent, FormerAgent, Message, ReplyChips, TeamPlan, TeamProposalCard } from "../api/types";
 import { errorText } from "./errors";
+import { can } from "./permissions";
 
 /**
  * The right hand's team setup (ADR 0137 §10), platform-neutral: the business types, the answers tapped
@@ -9,13 +10,38 @@ import { errorText } from "./errors";
  */
 
 /** What the business does, the first run's row 1 (ADR 0155 §6): `other` asks for a sentence. */
-export const BUSINESS_TYPES = ["agency", "store", "clinic", "software", "support", "services", "other"] as const;
+export const BUSINESS_TYPES = [
+  "agency",
+  "store",
+  "clinic",
+  "software",
+  "support",
+  "services",
+  "realestate",
+  "infoproduct",
+  "creator",
+  "other",
+] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 /** Every business type but `other` is a team template's id too (the server's `BUSINESS_TEMPLATES`). */
 export const isTemplateBusiness = (b: BusinessType): b is Exclude<BusinessType, "other"> => b !== "other";
 
 /** The Doug team's id, which the gallery only gives apart (`?with=doug`) and the team step never picks by itself. */
 export const DOUG_TEMPLATE_ID = "doug";
+
+/**
+ * The Doug team's agents the team step leaves unchecked for a business (docs/adr/doug-0051-team-by-business.md): those
+ * outside its picks. None for `other`, no business yet, or a server that sends no picks: every agent starts checked.
+ */
+export function dougOffFor(
+  doug: { members: readonly { handle: string }[]; picks?: Partial<Record<string, string[]>> } | null | undefined,
+  business: BusinessType | null,
+): Set<string> {
+  const picks = business && isTemplateBusiness(business) ? doug?.picks?.[business] : undefined;
+  if (!doug || !picks) return new Set();
+  const on = new Set(picks);
+  return new Set(doug.members.map((m) => m.handle).filter((h) => !on.has(h)));
+}
 
 /**
  * The template the onboarding's team step shows: the one picked, else the business's, else the first. Never the Doug
@@ -195,6 +221,27 @@ export const teamUndoable = (card: TeamProposalCard, viewer: { userId: string; a
   !!card.decidedAt &&
   Date.parse(card.decidedAt) + TEAM_UNDO_MS > now &&
   (viewer.admin || card.decidedByUserId === viewer.userId);
+
+/**
+ * Whether I undo a team someone else created (`teamUndoable`'s `admin`, the server's `undoTeam`): "Edit agents" and
+ * managing every agent it made, archived ones too (`canManage`, ADR 0085 addendum of 2026-11-17). One still here says so
+ * in `agents` (the directory), an archived one in `former` (`FormerAgent.canManage`); a deleted one is a tombstone with
+ * no owner, which the key reaches (ADR 0082); one not known yet only an administrator, who reaches every agent.
+ */
+export function managesTeamAgents(
+  org: { permissions?: readonly string[] } | null | undefined,
+  agentIds: readonly string[],
+  agents: readonly Pick<Agent, "id" | "canManage">[],
+  former: readonly Pick<FormerAgent, "id" | "deleted" | "canManage">[] | undefined,
+): boolean {
+  if (!can(org, "manage_agents")) return false;
+  return agentIds.every((id) => {
+    const here = agents.find((a) => a.id === id);
+    if (here) return here.canManage === true;
+    const gone = former?.find((a) => a.id === id);
+    return gone ? gone.deleted || gone.canManage === true : can(org, "administrator");
+  });
+}
 
 /** The agents the receipt offers a first task for, once created: each with its new id. */
 export const firstTasks = (card: TeamProposalCard) =>

@@ -19,17 +19,17 @@ import {
   pictureWhen,
   surfaceOf,
 } from "@dougbot/client/lib/agent-computer";
-import { seesDetails } from "@dougbot/client/lib/audience";
+import { managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { computerName } from "@dougbot/client/lib/computer";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { formatPercent, formatUsd, relativeTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { STATUS_ICON } from "@dougbot/client/lib/issues";
-import { can } from "@dougbot/client/lib/permissions";
+import { isAssignee, STATUS_ICON } from "@dougbot/client/lib/issues";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord } from "@dougbot/client/lib/presence";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { siteHost } from "@dougbot/client/lib/secret-requests";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, GroupHeading, Icon, InfoHint, PresenceBadge, Switch } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -57,6 +57,7 @@ import { useToast } from "@/lib/toast";
 import { hasFired, routineTitle, useRoutineControls, useWhen } from "@/pages/RoutinesPage";
 import { useStreams } from "@/realtime/context";
 import "./agent-sidebar.css";
+import { RunPane } from "./RunPane";
 
 /** While the sidebar shows, whether its screen started or stopped is asked again this often. */
 const STATUS_POLL_MS = 30_000;
@@ -67,7 +68,16 @@ const ROWS = 3;
  * routines, how it thinks and its recent tasks, in one scroll. What the viewer may not see isn't drawn: without the
  * details (`seesDetails`), only its head. `onClose`: it floats over the chat, as the app's panels do.
  */
-export function AgentSidebar({ agent, onClose }: { agent: Agent; onClose?: () => void }) {
+export function AgentSidebar({
+  agent,
+  onClose,
+  channelId,
+}: {
+  agent: Agent;
+  onClose?: () => void;
+  /** The conversation beside it: the pane shows its run (Agora), the agent's screen (Tela) and files (Arquivos). */
+  channelId?: string;
+}) {
   const { t } = useTranslation();
   const mineHint = useRightHandMineHint(agent);
   const body = (
@@ -90,14 +100,31 @@ export function AgentSidebar({ agent, onClose }: { agent: Agent; onClose?: () =>
       )}
     </ErrorBoundary>
   );
+  // The redesign's right pane (docs/adr/doug-0055-redesign-vidro.md): Agora / Tela / Arquivos over the agent's page.
+  const pane = channelId ? (
+    <RunPane
+      agent={agent}
+      channelId={channelId}
+      idle={body}
+      screen={
+        isRightHand(agent) || !seesDetails(agent) ? (
+          <p className="vd-muted">{t("places.run.noScreen")}</p>
+        ) : (
+          <ComputerSection agent={agent} />
+        )
+      }
+    />
+  ) : (
+    body
+  );
   if (!onClose) {
     return (
       <aside className="members-side dm-side" aria-label={t("agentSide.label")}>
-        <div className="dm-side__scroll">{body}</div>
+        <div className="dm-side__scroll">{pane}</div>
       </aside>
     );
   }
-  return <FloatingSide onClose={onClose}>{body}</FloatingSide>;
+  return <FloatingSide onClose={onClose}>{pane}</FloatingSide>;
 }
 
 function FloatingSide({ onClose, children }: { onClose: () => void; children: ReactNode }) {
@@ -173,7 +200,7 @@ function AgentHead({ agent }: { agent: Agent }) {
           <AgentAvatar agentId={agent.id} name={agent.name} size="lg" />
         </OpensAgent>
       </span>
-      <h2 className="dm-side__name">{agent.name}</h2>
+      <h2 className="dm-side__name">{shownName(agent.name)}</h2>
       <p className="dm-side__role">{role}</p>
       {line ? (
         <StatusLine {...line} className="dm-side__status" />
@@ -297,7 +324,7 @@ function ComputerSection({ agent }: { agent: Agent }) {
             {t("agentComputer.help")}
           </Button>
         ) : button === "choose" ? (
-          (can(org, "manage_agents") || agent.ownerUserId === me.user.id) && (
+          (managesAgent(agent) || agent.ownerUserId === me.user.id) && (
             <Button
               size="sm"
               onClick={() =>
@@ -397,7 +424,7 @@ function ThinksSection({ agent }: { agent: Agent }) {
   const dir = useDirectory(org.id);
   const thinks = useAgentThinks(agent);
   const detail = useAgentDetail(org.id, agent.id);
-  const admin = can(org, "manage_agents");
+  const admin = managesAgent(agent);
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const usage = useUsage(org.id);
   const used = detail.data?.budgetUsedPercent ?? 0;
@@ -442,7 +469,7 @@ function TasksSection({ agent }: { agent: Agent }) {
   const { org } = useOrg();
   const issues = useIssues(org.id);
   const recent = (issues.data ?? [])
-    .filter((i) => i.assignee?.type === "agent" && i.assignee.id === agent.id)
+    .filter((i) => isAssignee(i, "agent", agent.id))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, ROWS);
   if (recent.length === 0) return null;

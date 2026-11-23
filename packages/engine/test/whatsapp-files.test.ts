@@ -82,7 +82,7 @@ async function number(extra: Partial<WhatsAppAgentDeps> = {}) {
   const post = (payload: unknown) => handleWhatsAppEvent(deps, secret, payload);
   await post({
     event: "Connected",
-    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Zim" },
+    data: { status: "open", jid: "5511911112222:3@s.whatsapp.net", pushName: "Ana" },
     instanceId: "instance-1",
   });
   await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentId: f.agent.id, agentOn: true });
@@ -285,6 +285,8 @@ describe("the workspace's agent sends and opens files on a number", () => {
       .get("whatsapp_send")
       ?.execute({ conversation: job.chatId, file: artifactId, text: "essa aqui?" }, ctx);
     expect(sent?.isError).toBeUndefined();
+    // What it did, as counts for the line under its step (`stepOutcome`).
+    expect(sent?.data?.outcome).toEqual({ code: "messages_sent", count: 1 });
     expect([gateway.last("file")?.kind, gateway.last("file")?.caption]).toEqual(["image", "essa aqui?"]);
   });
 });

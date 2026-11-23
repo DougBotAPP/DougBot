@@ -24,9 +24,19 @@ export const helpUrl = (slug: string, _locale: string, section?: string) => appD
 /** The app API contract these apps speak; a server serves its `minApi` up to its `api` (`GET /api/instance`). */
 export const APP_API = 1;
 
+/**
+ * `address` without the slashes it ends with, read from the end. Not by `/\/+$/`: a person types the address, and
+ * that pattern reads each run of slashes that doesn't end it again from each of its slashes, quadratic in its length.
+ */
+export function withoutTrailingSlashes(address: string): string {
+  let end = address.length;
+  while (end > 0 && address.charAt(end - 1) === "/") end--;
+  return address.slice(0, end);
+}
+
 /** A workspace's Settings section on the server's website (from the phone, which has no such screen). */
 export const webSettingsUrl = (server: string, orgId: string, section: string) =>
-  `${server.replace(/\/+$/, "")}/org/${encodeURIComponent(orgId)}/settings/${section}`;
+  `${withoutTrailingSlashes(server)}/org/${encodeURIComponent(orgId)}/settings/${section}`;
 
 /**
  * `agenteschat://connect?server=<origin>[&token=<one-time sign-in>][&claim=<owner claim>]` opens the phone or
@@ -167,10 +177,17 @@ export type ServerCheck =
   | { ok: true; server: string; instance: Instance }
   | { ok: false; server: string; problem: ServerProblem };
 
+/**
+ * The names `GET /api/instance` answers with on a server these apps use: `dougbot` now, and `agentes.chat` from a
+ * server (or an app build) before the rename. Both are accepted, so an app and a server may be updated in either
+ * order without one refusing the other.
+ */
+const SERVER_NAMES = ["dougbot", "agentes.chat"] as const;
+
 /** What `GET /api/instance` answered: a DougBot server these apps can use, or why not. */
 export function readInstance(server: string, body: unknown): ServerCheck {
   const instance = (body ?? {}) as Partial<Instance>;
-  if (instance.name !== "agentes.chat" || typeof instance.api !== "number")
+  if (!SERVER_NAMES.includes(instance.name as (typeof SERVER_NAMES)[number]) || typeof instance.api !== "number")
     return { ok: false, server, problem: "not-agentes" };
   if (instance.api < APP_API) return { ok: false, server, problem: "server-too-old" };
   if ((instance.minApi ?? 1) > APP_API) return { ok: false, server, problem: "app-too-old" };

@@ -137,6 +137,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`).
     "openOnPhone.localOnly",
     "openOnPhone.stepTailscale",
+    // The iPhone card's last step, the server's address typed in the app: only where it isn't the Cloud the app opens on
+    // (doug-0055).
+    "appsDownload.stepServer",
     "outage.dialog.none",
     "settings.platformAvailable",
     "settings.telemetry.",
@@ -210,7 +213,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // An address held for an account that just left it (`changeAccountEmail`): only a server that sends e-mail holds it.
     "auth.flow.emailHeld",
   ],
-  apiKey: ["agentPage.work.brain.fallbackTitle"],
+  apiKey: [],
   // A message nobody mentions still gets an agent: routing.mine (the chip and its help line), routing.by (Settings),
   // or the receipt of a message a rule sent to its one candidate.
   routing: ["channelMembers.replyAloneHelp", "routing.by.jev", "routing.by.model", "receipts.by.only_agent"],

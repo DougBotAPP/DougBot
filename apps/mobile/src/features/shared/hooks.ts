@@ -3,7 +3,7 @@ import {
   type Edition,
   type Member,
   type RealtimeConnection,
-  useAgents,
+  useAllAgents,
   useAuthConfig,
   useComputerSetup,
   useFormerAgents,
@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import { haptics, rememberAgentLooks, useTheme, useToast } from "@/ui";
-import { agentLook, daysAgo, type PacedClock, pacedClock, whenKind } from "./logic";
+import { agentLook, daysAgo, displayCase, type PacedClock, pacedClock, whenKind } from "./logic";
 
 /** The current organization's id. */
 export function useOrgId(): string {
@@ -66,14 +66,20 @@ export interface Directory {
   nameOf: (who: { type: string; id: string | null } | null | undefined) => string;
 }
 
-/** Agents and people of the organization, by id. */
+/** Agents and people of the organization, by id. `agents` is what lists and pickers offer (`listed`); the lookups
+ * also resolve an agent unlisted to me, whose messages and public card still show. */
 export function useDirectory(): Directory {
   const orgId = useOrgId();
-  const agents = useAgents(orgId);
+  const agents = useAllAgents(orgId);
   const former = useFormerAgents(orgId);
   const members = useMembers(orgId);
   return useMemo(() => {
-    const agentById = new Map((agents.data ?? []).map((a) => [a.id, a]));
+    // Every name in display case where it shows ("junin", "JUNIN" → "Junin"); what is stored stays as typed.
+    const shown = (agents.data ?? []).map((a) => {
+      const name = displayCase(a.name);
+      return name === a.name ? a : { ...a, name };
+    });
+    const agentById = new Map(shown.map((a) => [a.id, a]));
     const gone = formerById(former.data);
     const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
     const memberById = new Map((members.data ?? []).map((m) => [m.userId, m]));
@@ -81,7 +87,7 @@ export function useDirectory(): Directory {
       (members.data ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
     );
     return {
-      agents: agents.data ?? [],
+      agents: shown.filter((a) => a.listed !== false),
       agentById,
       anyAgent,
       memberById,
@@ -97,7 +103,7 @@ export function useDirectory(): Directory {
 
 /** Toasts and other places that only know an agent's id draw it from these looks (once, at the app's root). */
 export function useRememberAgentLooks() {
-  const agents = useAgents(useOrgId());
+  const agents = useAllAgents(useOrgId());
   useEffect(() => {
     if (agents.data) rememberAgentLooks(agents.data.map((a) => ({ id: a.id, ...agentLook(a) })));
   }, [agents.data]);

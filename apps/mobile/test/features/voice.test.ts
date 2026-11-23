@@ -3,53 +3,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hidesBody } from "../../src/features/chat/logic";
 import {
-  handleAt,
   hasWords,
-  levelOf,
   localVoiceMessage,
   nextSpeed,
-  playedColumns,
   retryDelayMs,
   spokenWords,
   uploadVerdict,
   voiceFields,
-  WAVE_CELL,
-  WAVE_HANDLE,
-  WAVE_PITCH,
-  waveAt,
 } from "../../src/features/voice/logic";
 import { spliceWords } from "../../src/ui/splice-words";
 
 describe("voice wave", () => {
-  test("levels stay in range, and silence still draws a bar", () => {
-    expect(levelOf(0)).toBe(1);
-    expect(levelOf(-160)).toBe(0.04);
-    expect(levelOf(undefined)).toBe(0.04);
-  });
   test("speed goes round", () => {
     expect([nextSpeed(1), nextSpeed(1.5), nextSpeed(2)]).toEqual([1.5, 2, 1]);
-  });
-  test("a played wave's handle stands flush with its left end before the first column at 0:00, and flush with its right end after the last at the end, as WhatsApp's dot", () => {
-    // Every room the columns leave over (0 to 5), a width between whole points, and the phones' own.
-    for (const width of [180, 181, 182, 183, 184, 185, 233.5, 300]) {
-      const { count, start } = playedColumns(width);
-      const end = start + count * WAVE_PITCH - (WAVE_PITCH - WAVE_CELL);
-      expect([width, handleAt(0, width), handleAt(1, width) + WAVE_HANDLE]).toEqual([width, 0, width]);
-      // Never on a column: 2 or more between the handle and the first column, and the last column and the handle.
-      expect(start - WAVE_HANDLE).toBeGreaterThanOrEqual(2);
-      expect(handleAt(1, width) - end).toBeGreaterThanOrEqual(2);
-      expect(Number.isInteger(start)).toBe(true);
-      // A finger on the handle's middle keeps it there; past the ends it holds there.
-      expect(waveAt(handleAt(0.5, width) + WAVE_HANDLE / 2, width)).toBeCloseTo(0.5, 9);
-      expect([waveAt(0, width), waveAt(WAVE_HANDLE / 2, width)]).toEqual([0, 0]);
-      expect([waveAt(width - WAVE_HANDLE / 2, width), waveAt(width, width)]).toEqual([0.999, 0.999]);
-    }
-    // The drawing goes through the same numbers: the columns where `playedColumns` puts them, the handle at
-    // `handleAt`, the played tones up to its middle.
-    const bars = readFileSync(join(import.meta.dir, "../../src/features/voice/VoiceBars.tsx"), "utf8");
-    expect(bars).toContain("const spread = tail ? null : playedColumns(width);");
-    expect(bars).toContain("handleAt(progress.value, width) + HANDLE / 2");
-    expect(bars).toContain("const handleX = useDerivedValue(() => at.value - HANDLE / 2);");
   });
 });
 
@@ -150,11 +116,13 @@ describe("dictation", () => {
     expect(spliceWords("a\n", 2, "b")).toEqual({ text: "a\nb", caret: 3 });
   });
 
-  test("one tap records, the same button stops, the × throws it away; nothing is held or dragged", () => {
+  test("one tap dictates, the same button stops, the × throws it away; a hold records a voice message", () => {
     const d = src("features/voice/useDictation.tsx");
-    expect(d).toContain('onPress={caught("dictation.press", () => void (recording ? stop() : start()))}');
+    expect(d).toContain('if (phaseRef.current === "recording") void stop();');
+    expect(d).toContain('else if (phaseRef.current === "idle") void start();');
     expect(d).toContain("onPress={() => void cancel()}");
-    expect(d).not.toMatch(/Gesture|onLongPress|activateAfterLongPress/);
+    // The hold is WhatsApp's: let go sends, left drops, up locks (`micNext`, `holdAt`).
+    expect(d).toContain("activateAfterLongPress: HOLD_MS");
     // A tap while the recorder starts ends it as soon as it records, never leaving it on.
     expect(d).toMatch(/if \(starting\.current\) \{\s*ending\.current = "stop";/);
     expect(d).toMatch(
@@ -169,7 +137,8 @@ describe("dictation", () => {
   test("the field puts the words at the caret and steps its buttons aside while dictating", () => {
     const composer = src("ui/Composer.tsx");
     expect(composer).toContain("const next = spliceWords(text, at, words);");
-    expect(composer).toContain("const button = (has || stopMode) && !dictating;");
+    // A send keeps the button a moment for its pop (`SendPop`, docs/adr/doug-0060-animations.md); dictating still hides it.
+    expect(composer).toContain("const button = (has || stopMode || sendPop.popping) && !dictating;");
     expect(composer).toContain("const mediaButton = media && !has && !dictating ? media : null;");
     // The microphone is there with words too, before the send.
     expect(composer.indexOf("{mic ? <View style={styles.micBox}>{mic}</View> : null}")).toBeLessThan(

@@ -1,7 +1,7 @@
-import { ApiError, keys } from "@dougbot/client";
+import { ApiError, instanceQuery, keys } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { connectLink, isLoopback, isTailnet } from "@dougbot/client/lib/server";
-import { Alert, Button, Chip, Dialog, DialogBody, PixelSpinner, QrCode } from "@dougbot/ui";
+import { Alert, Button, Chip, Dialog, DialogBody, PixelSpinner, ProviderLogo, QrCode } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -59,6 +59,7 @@ function PhoneCode() {
       q.state.data && !q.state.error && q.state.data.endsAt - RENEW_BEFORE_MS <= Date.now() ? "always" : false,
   });
   const now = useNow(code.isSuccess);
+  const testflight = useQuery(instanceQuery(api)).data?.testflight ?? null;
 
   // A server only its own computer answers at (the desktop app's, with access from other devices off): no code
   // would open on the phone, so the way to turn that access on instead. An older server still mints one: its
@@ -107,18 +108,31 @@ function PhoneCode() {
       )}
       <ol className="machine-pair__steps small">
         <li>
-          {/* The phone app is in neither store yet: each store disabled, with "Em breve". */}
-          <span className="phone-code__step">
-            <span>{t("openOnPhone.stepApp")}</span>
-            <span className="row">
-              {(["appStore", "googlePlay"] as const).map((store) => (
-                <Button key={store} size="sm" disabled>
-                  {t(`openOnPhone.${store}`)}
-                  <Chip icon="lock">{t("common.soon")}</Chip>
-                </Button>
-              ))}
+          {/* The phone app is in neither store yet: the iPhone's TestFlight invitation where the server offers it
+              (doug-0055), else each store disabled, with "Em breve". */}
+          {testflight ? (
+            <span className="phone-code__step">
+              <span>{t("openOnPhone.stepAppTestflight", { code: testflight.code })}</span>
+              <Button asChild size="sm">
+                <a href={testflight.url} target="_blank" rel="noopener noreferrer">
+                  <ProviderLogo id="apple" size="xs" />
+                  {t("appsDownload.openInvite")}
+                </a>
+              </Button>
             </span>
-          </span>
+          ) : (
+            <span className="phone-code__step">
+              <span>{t("openOnPhone.stepApp")}</span>
+              <span className="row">
+                {(["appStore", "googlePlay"] as const).map((store) => (
+                  <Button key={store} size="sm" disabled>
+                    {t(`openOnPhone.${store}`)}
+                    <Chip icon="lock">{t("common.soon")}</Chip>
+                  </Button>
+                ))}
+              </span>
+            </span>
+          )}
         </li>
         {isTailnet(server) && (
           <li>

@@ -35,6 +35,7 @@ const KNOWN = {
   "live_voice.month_limit": "liveVoice.errors.monthLimit",
   "live_voice.update_app": "liveVoice.errors.updateApp",
   "live_voice.no_house": "liveVoice.errors.noHouse",
+  "house_ai.unavailable": "houseAi.unavailable",
   "live_voice.bad_limit": "liveVoice.errors.badLimit",
   "live_room.ended": "liveVoice.errors.ended",
   "live_room.bad_audio": "liveVoice.errors.badAudio",
@@ -51,13 +52,14 @@ const KNOWN = {
   "github_event.not_found": "errors.said.gone",
   "github_event.agent_not_here": "errors.routine.agentNotInChannel",
   "channel.post_denied": "channel.perms.readOnlyComposer",
+  // "Nova sessão" in a conversation one may only read (docs/adr/doug-0056-conversation-sessions.md).
+  "session.not_allowed": "places.session.notAllowed",
   "channel.permission_forbidden": "channel.perms.forbidden",
   "agent.handle_taken": "newAgent.errors.handleTaken",
   "agent.right_hand_permanent": "errors.rightHand.permanent",
   "agent.not_owner": "errors.agent.ownerOrAdmin",
   "usage_queue.cancel_forbidden": "errors.agent.ownerOrAdmin",
   "agent.details_hidden": "errors.agent.detailsHidden",
-  "brain.extra_owner_only": "errors.agent.extraOwnerOnly",
   "brain.not_allowed": "errors.agent.brainNotAllowed",
   "action.not_allowed": "errors.agent.undoForbidden",
   "action.skills_admins": "errors.agent.undoSkillsAdmins",
@@ -75,6 +77,7 @@ const KNOWN = {
   "doug_team.made": "errors.dougTeam.made",
   "doug_team.none": "errors.dougTeam.none",
   "doug_team.unknown": "errors.dougTeam.unknown",
+  "doug_team.unavailable": "errors.dougTeam.unavailable",
   "doug_team.own_path": "errors.dougTeam.ownPath",
   "onboarding.brand_pending": "errors.brand.pending",
   "brand.company_required": "errors.brand.companyRequired",
@@ -101,6 +104,7 @@ const KNOWN = {
   "artifact.sharing_open": "errors.artifact.sharingOpen",
   "artifact.sharing_forbidden": "errors.artifact.sharingForbidden",
   "artifact.sharing_empty": "errors.artifact.sharingEmpty",
+  "artifact.time_zone": "errors.artifact.timeZone",
   "artifact.sharing_too_many": "errors.artifact.sharingTooMany",
   "artifact.not_in_drive": "errors.artifact.notInDrive",
   "drive.folder_exists": "errors.drive.folderExists",
@@ -116,6 +120,21 @@ const KNOWN = {
   "kanban.list": "errors.kanban.list",
   "kanban.comment": "errors.kanban.comment",
   "kanban.not_found": "errors.kanban.notFound",
+  // Live files (ADR 0196): a change to a file that is read-only now (in the trash, its workspace closing), a picture
+  // over the size a file takes or that is no picture, a file past what it may hold, a whole new content sent for one
+  // (it changes only in place).
+  "live.read_only": "errors.live.readOnly",
+  "live.too_large": "errors.live.tooLarge",
+  "live.asset_too_large": "errors.live.assetTooLarge",
+  "live.asset_type": "errors.live.assetType",
+  "artifact.live_only": "errors.live.liveOnly",
+  // Uploaded Office files (ADR 0198): damaged, past what the server reads, of a kind only downloaded, locked with a
+  // password, or past what a live file holds.
+  "office.unreadable": "errors.office.unreadable",
+  "office.too_large": "errors.office.tooLarge",
+  "office.unsupported": "errors.office.unsupported",
+  "office.encrypted": "errors.office.encrypted",
+  "office.too_large_to_edit": "errors.office.tooLargeToEdit",
   "machine.forbidden": "errors.machine.forbidden",
   "device.forbidden": "errors.machine.forbidden",
   "device.link_not_found": "errors.machine.pairingInvalid",
@@ -301,6 +320,9 @@ const KNOWN = {
   EARLY_ACCESS_EMAIL_UNVERIFIED: "auth.earlyAccess.unverified",
   // A provider's sign-up on a closed server comes back to /login with this code.
   SIGNUP_CLOSED: "auth.flow.closedLead",
+  // The first account of a server that waits for its owner's link: no sign-up makes it, Google's included (apps/server
+  // auth.ts `OWNER_CLAIM_REQUIRED`, docs/adr/doug-0061-google-relay.md).
+  OWNER_CLAIM_REQUIRED: "auth.flow.ownerWaitsLead",
   // A sign-up whose name is its password (apps/server auth.ts `NAME_IS_PASSWORD`).
   NAME_IS_PASSWORD: "auth.flow.nameIsPassword",
   // A sign-up with an address an account just left, held for its "This wasn't me" (apps/server auth.ts `EMAIL_HELD`).
@@ -353,6 +375,28 @@ const KNOWN = {
   "skill.link_renamed": "errors.skill.linkRenamed",
   "skill.no_link": "errors.skill.noLink",
   "skill.no_pending_update": "errors.skill.noPendingUpdate",
+  "skill.file_too_large": "errors.skill.fileTooLarge",
+  "skill.not_a_skill_file": "errors.skill.notASkillFile",
+  // The owner's phone line (docs/adr/doug-0035-phone-calls.md): an address or a token the calling service refused.
+  "phone.url_invalid": "errors.said.checkAddress",
+  "phone.token_invalid": "errors.phone.tokenInvalid",
+  "phone.unreachable": "errors.phone.unreachable",
+  "phone.no_credits": "errors.phone.noCredits",
+  "phone.about_long": "errors.phone.aboutLong",
+  "phone.about_needed": "errors.phone.aboutNeeded",
+  "phone.no_doug": "errors.phone.noDoug",
+  "phone.no_line": "errors.phone.noLine",
+  "phone.not_allowed": "errors.phone.notAllowed",
+  "phone.number_invalid": "errors.phone.numberInvalid",
+  "phone.number_needed": "errors.phone.numberNeeded",
+  // A reference for media generation (ADR doug-0011): too large, or not a picture, a video or an audio file.
+  "media.ref_too_large": "errors.media.refTooLarge",
+  "media.ref_type": "errors.media.refType",
+  // Deciding on a review whose conversation was archived meanwhile (docs/adr/doug-0007-video-review.md).
+  "video_review.no_conversation": "errors.review.noConversation",
+  // A client's decision on the approval portal that came too late, or on a version they didn't see (doug-0031).
+  "portal.already_answered": "errors.said.alreadyDone",
+  "portal.version_changed": "errors.said.changed",
   "handle.invalid": "errors.handle.invalid",
   "handle.taken": "errors.handle.taken",
   "handle.taken_by_agent": "errors.handle.takenByAgent",
@@ -576,6 +620,7 @@ const KNOWN = {
   "mail.imap_disabled": "errors.said.offHere",
   "secret.computer_changed": "errors.said.offHere",
   "voice.unavailable": "errors.said.offHere",
+  "voice.no_engine": "errors.said.offHere",
   "reminder.agent_not_here": "errors.said.notInConversation",
   "reminder.person_not_here": "errors.said.notInConversation",
   "account.begin_failed": "errors.said.accountStart",
@@ -599,10 +644,12 @@ const KNOWN = {
   "join.waiting": "errors.said.alreadyAsked",
   "mail.already_connected": "errors.said.mailboxConnected",
   "mail.send_without_asking_needs_recipients": "errors.said.sendNeedsRecipients",
+  "mission.executor_unavailable": "errors.mission.executorUnavailable",
   "mission.tasks_live": "errors.said.missionLive",
   "org.create_refused": "errors.said.createRefused",
   "reminder.no_agent": "errors.said.noAgentToRemind",
   "routine.connector_agent_cannot_read": "errors.said.agentCantRead",
+  "routine.connector_not_yours": "errors.said.connectionNotYours",
   "routine.mail_agent_cannot_read": "errors.said.agentCantRead",
   "schedule.never": "errors.said.neverHappens",
   sole_owner: "errors.said.soleOwner",
@@ -642,8 +689,8 @@ export const EARLY_ACCESS_OTHER_EMAIL = "EARLY_ACCESS_OTHER_EMAIL";
  */
 export const ACCOUNT_NOT_LINKED = "account_not_linked";
 
-/** Where a restriction on agentes.chat Cloud is contested. */
-export const LEGAL_EMAIL = "legal@agentes.chat";
+/** Where a restriction on DougBot Cloud is contested. */
+export const LEGAL_EMAIL = "legal@dougbot.app";
 
 /** The reason agentes.chat Cloud's automatic hold is set with: it reads as the review line, never "on hold: review". */
 const REVIEW_REASON = "review";

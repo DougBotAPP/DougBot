@@ -2,12 +2,15 @@ import { DEFAULT_VOICE_OUT, isVoiceOutId, WhatsAppGatewayError } from "@dougbot/
 import {
   clearWhatsAppBrain,
   createWhatsAppAccount,
+  deleteWhatsAppMessage,
   draftWhatsAppInstructions,
+  forwardWhatsAppMessage,
   getWhatsAppBrain,
   listWhatsAppAccounts,
   listWhatsAppChats,
   listWhatsAppMessages,
   listWhatsAppStickers,
+  reactToWhatsAppMessage,
   readWhatsAppChat,
   reconnectWhatsAppAccount,
   removeWhatsAppAccount,
@@ -26,6 +29,7 @@ import {
   WHATSAPP_BRAIN_KINDS,
   WHATSAPP_DIRECTION_AUDIO_MAX_BYTES,
   WHATSAPP_DIRECTION_MAX,
+  WHATSAPP_FORWARD_MAX,
   WHATSAPP_INSTRUCTIONS_MAX,
   WHATSAPP_LABEL_MAX,
   WHATSAPP_PAGE_MAX,
@@ -33,18 +37,22 @@ import {
   WHATSAPP_TEXT_MAX,
   WhatsAppAgentBusy,
   whatsappChatPhoto,
-  whatsappMessageFile,
+  whatsappMessageFileOnDisk,
+  whatsappMessageThumb,
   whatsappPortalClients,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { servedFile } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
+import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
 import {
   type AppDeps,
   body,
   createAppRouter,
   errors,
   json,
+  MULTIPART_SLACK_BYTES,
   OrgParams,
   requireSession,
   security,
@@ -96,6 +104,17 @@ const AccountParams = OrgParams.extend({
 });
 const ChatParams = AccountParams.extend({
   chatId: z.uuid().openapi({ param: { name: "chatId", in: "path" } }),
+});
+const MessageParams = AccountParams.extend({
+  messageId: z.uuid().openapi({ param: { name: "messageId", in: "path" } }),
+});
+/** A file's form fields besides the file (`POST …/files`), read after the file went to disk. */
+const SendFileFields = z.object({
+  chatId: z.uuid(),
+  caption: z.string().max(WHATSAPP_TEXT_MAX).optional(),
+  voice: z.enum(["true", "false"]).optional(),
+  as: z.enum(["auto", "document"]).optional(),
+  replyToId: z.uuid().optional(),
 });
 
 const STYLE = WHATSAPP_AGENT_STYLE_BOUNDS;
@@ -213,6 +232,9 @@ const Message = z
     media: z
       .object({ mimeType: z.string(), fileName: z.string().nullable(), seconds: z.number().nullable() })
       .nullable(),
+    wave: z.array(z.number()).nullable().openapi({
+      description: "A voice message's bars as WhatsApp draws them (about 64, each 0 to 100); null for anything else.",
+    }),
     file: z.boolean().openapi({
       description: "Its file can be loaded with `GET …/accounts/{accountId}/messages/{messageId}/file`.",
     }),
@@ -223,6 +245,27 @@ const Message = z
       .nullable()
       .openapi({ description: "The agent that wrote it, when the number's agent answered." }),
     at: z.string(),
+    quote: z
+      .object({
+        id: z.string(),
+        fromMe: z.boolean(),
+        senderName: z.string(),
+        senderPhone: z.string().nullable(),
+        kind: z.string(),
+        body: z.string().openapi({ description: "Outside text, at most 300 characters." }),
+      })
+      .nullable()
+      .openapi({ description: "The message it answers, as the bubble quotes it; null: none, or one not kept here." }),
+    reactions: z
+      .array(z.object({ emoji: z.string(), count: z.number().int(), mine: z.boolean() }))
+      .openapi({ description: "Each emoji once, the most given first; `mine`: the number gave it." }),
+    size: z
+      .object({ width: z.number(), height: z.number() })
+      .nullable()
+      .openapi({ description: "A photo's or a video's size as WhatsApp told it; null: unknown." }),
+    thumb: z.boolean().openapi({
+      description: "A picture for it loads with `GET …/messages/{messageId}/thumb` (a video's first frame).",
+    }),
   })
   .openapi("WhatsAppMessage");
 
@@ -477,7 +520,17 @@ export function whatsappRoutes(deps: AppDeps) {
       summary: "The asker is writing in the conversation, or stopped (the number's people)",
       description:
         "The other side sees \"typing…\", as when someone writes in WhatsApp's own apps. Tell it every few seconds while the person writes and `typing: false` when they stop. `told` false: the gateway didn't take it, which stops nothing.",
-      request: { params: ChatParams, body: body(z.object({ typing: z.boolean() })) },
+      request: {
+        params: ChatParams,
+        body: body(
+          z.object({
+            typing: z.boolean(),
+            recording: z.boolean().optional().openapi({
+              description: 'With `typing`: "recording audio…" instead, while a voice message is held.',
+            }),
+          }),
+        ),
+      },
       responses: { 200: json(z.object({ told: z.boolean() })), ...tooMany, ...errors },
     }),
     async (c) => {
@@ -486,8 +539,8 @@ export function whatsappRoutes(deps: AppDeps) {
       if (await limited(`whatsapp-typing:${user.id}`, WHATSAPP_TYPING_PER_PERSON)) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
-      const { typing } = c.req.valid("json");
-      return c.json(await typingInWhatsAppChat(wa, user.id, orgId, accountId, chatId, typing), 200);
+      const { typing, recording } = c.req.valid("json");
+      return c.json(await typingInWhatsAppChat(wa, user.id, orgId, accountId, chatId, typing, recording), 200);
     },
   );
 
@@ -499,25 +552,39 @@ export function whatsappRoutes(deps: AppDeps) {
       security,
       summary: "Send a file or a voice message from the number (its people)",
       description:
-        "A form with the file in `file`. It goes as a picture (JPEG, PNG, WebP), a video (MP4), a voice message (any audio, or `voice: true` for a recording made in the app) or a document (anything else), by its type. `caption` goes with a picture, a video or a document. 413 past 32 MB; 400 while the number isn't connected; 429 past 30 sends a minute.",
+        "A form with the file in `file`, read as it arrives (never whole in memory), up to 2 GB: WhatsApp's own limit for a file. It goes as WhatsApp's app sends it (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21): a photo as a photo (a HEIC made a JPEG), a video as a video (made an MP4 WhatsApp plays, at most 720p when it has to be made again), a recording as a voice message (any audio, or `voice: true`), anything else as a document. `as: document` sends it as a document whatever it is (a video's full quality). A video past 100 MB, which WhatsApp sends only as a document, goes as one: `why` says `too_large` (`format`: it couldn't be made into what WhatsApp plays). `caption` goes with a photo, a video or a document; `replyToId` quotes a message. 413 past 2 GB; 400 while the number isn't connected; 429 past 30 sends a minute.",
       request: {
         params: AccountParams,
         body: {
           required: true,
           content: {
             "multipart/form-data": {
-              schema: z.object({
-                file: z.any().openapi({ type: "string", format: "binary" }),
-                chatId: z.uuid(),
-                caption: z.string().max(WHATSAPP_TEXT_MAX).optional(),
-                voice: z.enum(["true", "false"]).optional(),
-              }),
+              schema: {
+                type: "object" as const,
+                required: ["file", "chatId"],
+                properties: {
+                  file: { type: "string" as const, format: "binary" },
+                  chatId: { type: "string" as const, format: "uuid" },
+                  caption: { type: "string" as const, description: `At most ${WHATSAPP_TEXT_MAX} characters.` },
+                  voice: { type: "string" as const, enum: ["true", "false"] },
+                  as: { type: "string" as const, enum: ["auto", "document"] },
+                  replyToId: { type: "string" as const, format: "uuid" },
+                },
+              },
             },
           },
         },
       },
       responses: {
-        201: json(z.object({ chatId: z.string(), kind: z.enum(["image", "video", "audio", "document"]) }), "Sent"),
+        201: json(
+          z.object({
+            chatId: z.string(),
+            kind: z.enum(["image", "video", "audio", "document"]),
+            why: z.enum(["too_large", "format"]).nullable(),
+            messageId: z.string().nullable(),
+          }),
+          "Sent",
+        ),
         413: errorResponse("The file is too large (`too_large`)"),
         ...tooMany,
         ...gatewayDown,
@@ -530,21 +597,40 @@ export function whatsappRoutes(deps: AppDeps) {
       if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
-      const form = c.req.valid("form");
-      const file: unknown = form.file;
-      if (!(file instanceof File)) return apiError(c, 400, "invalid_request", "Send the file in the field file");
-      if (file.size > WHATSAPP_SEND_FILE_MAX_BYTES) return apiError(c, 413, "too_large", "The file is too large");
-      const sent = await reaching(c, async () =>
-        sendWhatsAppFile(wa, user.id, orgId, accountId, {
-          chatId: form.chatId,
-          bytes: new Uint8Array(await file.arrayBuffer()),
-          mimeType: file.type,
-          fileName: file.name,
-          caption: form.caption,
-          voice: form.voice === "true",
-        }),
-      );
-      return sent.refused ?? c.json(sent.value, 201);
+      let upload: StreamedUpload;
+      try {
+        upload = await readStreamedUpload(c.req.raw, {
+          maxFileBytes: WHATSAPP_SEND_FILE_MAX_BYTES,
+          fieldBytes: MULTIPART_SLACK_BYTES,
+        });
+      } catch (error) {
+        if (error instanceof UploadTooLarge) return apiError(c, 413, "too_large", "The file is too large");
+        if (error instanceof BadUpload) return apiError(c, 400, "invalid_request", error.message);
+        throw error;
+      }
+      try {
+        const fields = SendFileFields.safeParse(upload.fields);
+        if (!fields.success) return apiError(c, 400, "invalid_request", "Send the conversation in chatId");
+        const file = upload.file;
+        if (!file) return apiError(c, 400, "invalid_request", "Send the file in the field file");
+        const form = fields.data;
+        const sent = await reaching(c, () =>
+          sendWhatsAppFile(wa, user.id, orgId, accountId, {
+            chatId: form.chatId,
+            path: file.path,
+            size: file.size,
+            mimeType: file.contentType ?? "",
+            fileName: file.name,
+            caption: form.caption,
+            voice: form.voice === "true",
+            document: form.as === "document",
+            replyToId: form.replyToId ?? null,
+          }),
+        );
+        return sent.refused ?? c.json(sent.value, 201);
+      } finally {
+        await upload.discard();
+      }
     },
   );
 
@@ -620,21 +706,31 @@ export function whatsappRoutes(deps: AppDeps) {
     });
   });
 
-  // A message's file, for the number's people: what an `<img>`, an `<audio>` or a download link loads. Fetched from
-  // WhatsApp by the gateway on each ask and cached by the browser for a day. Never drawn as a page (`INLINE_TYPES`).
-  app.get("/organizations/:orgId/whatsapp/accounts/:accountId/messages/:messageId/file", async (c) => {
-    const params = z.object({ orgId: z.uuid(), accountId: z.uuid(), messageId: z.uuid() }).safeParse({
+  const MessageParam = z.object({ orgId: z.uuid(), accountId: z.uuid(), messageId: z.uuid() });
+  const messageParams = (c: Context) =>
+    MessageParam.safeParse({
       orgId: c.req.param("orgId"),
       accountId: c.req.param("accountId"),
       messageId: c.req.param("messageId"),
     });
+
+  // A message's file, for the number's people: what an `<img>`, an `<audio>`, a player or a download link loads. Kept on
+  // this server once fetched from WhatsApp, and served in pieces (`Range`), which a player needs to start at once and
+  // to jump anywhere: an iPhone's plays nothing without them. `?as=m4a`: a voice message as AAC, which an iPhone plays
+  // (WhatsApp's are Ogg Opus). A range counts once per file against the person's limit: a video asks for dozens.
+  // Never drawn as a page (`INLINE_TYPES`).
+  app.get("/organizations/:orgId/whatsapp/accounts/:accountId/messages/:messageId/file", async (c) => {
+    const params = messageParams(c);
     if (!params.success) return apiError(c, 400, "invalid_request", "Not a message");
     const user = c.get("user");
-    if (await limited(`whatsapp-file:${user.id}`, WHATSAPP_FILES_PER_PERSON)) {
+    const range = c.req.header("range");
+    const first = !range || /^bytes=0-/.test(range.trim());
+    if (first && (await limited(`whatsapp-file:${user.id}`, WHATSAPP_FILES_PER_PERSON))) {
       return apiError(c, 429, "rate_limited", "Slow down");
     }
     const { orgId, accountId, messageId } = params.data;
-    const got = await reaching(c, () => whatsappMessageFile(wa, user.id, orgId, accountId, messageId));
+    const as = c.req.query("as") === "m4a" ? "m4a" : undefined;
+    const got = await reaching(c, () => whatsappMessageFileOnDisk(wa, user.id, orgId, accountId, messageId, { as }));
     if (got.refused) return got.refused;
     const file = got.value;
     const type = file.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -643,17 +739,112 @@ export function whatsappRoutes(deps: AppDeps) {
       /[\r\n"\\/]/g,
       "_",
     );
-    return new Response(file.bytes, {
+    return servedFile(Bun.file(file.path), file.size, range, {
+      "Content-Type": inline ? type : "application/octet-stream",
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cache-Control": "private, max-age=86400, immutable",
+    });
+  });
+
+  // The picture a video shows before it plays (`whatsappMessageThumb`): its first frame. 404: none.
+  app.get("/organizations/:orgId/whatsapp/accounts/:accountId/messages/:messageId/thumb", async (c) => {
+    const params = messageParams(c);
+    if (!params.success) return apiError(c, 400, "invalid_request", "Not a message");
+    const user = c.get("user");
+    if (await limited(`whatsapp-photo:${user.id}`, WHATSAPP_PHOTOS_PER_PERSON)) {
+      return apiError(c, 429, "rate_limited", "Slow down");
+    }
+    const { orgId, accountId, messageId } = params.data;
+    const got = await reaching(c, () => whatsappMessageThumb(wa, user.id, orgId, accountId, messageId));
+    if (got.refused) return got.refused;
+    if (!got.value) return apiError(c, 404, "not_found", "This message has no picture");
+    const body =
+      "bytes" in got.value ? new Blob([got.value.bytes as Uint8Array<ArrayBuffer>]) : Bun.file(got.value.path);
+    return new Response(body, {
       headers: {
-        "Content-Type": inline ? type : "application/octet-stream",
-        "Content-Length": String(file.bytes.byteLength),
-        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+        "Content-Type": "image/jpeg",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
-        "Cache-Control": "private, max-age=86400, immutable",
+        "Cache-Control": "private, max-age=86400",
       },
     });
   });
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/reaction",
+      tags,
+      security,
+      summary: "React to a message as the number (its people)",
+      description:
+        "One emoji, as WhatsApp keeps one per person: a new one replaces the number's, an empty one takes it back. The other side sees it at once. 400 while the number isn't connected.",
+      request: {
+        params: MessageParams,
+        body: body(z.object({ emoji: z.string().max(32) })),
+      },
+      responses: { 200: json(z.object({ emoji: z.string() })), ...tooMany, ...gatewayDown, ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId, messageId } = c.req.valid("param");
+      const user = c.get("user");
+      if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
+        return apiError(c, 429, "rate_limited", "Slow down");
+      }
+      const { emoji } = c.req.valid("json");
+      const done = await reaching(c, () => reactToWhatsAppMessage(wa, user.id, orgId, accountId, messageId, emoji));
+      return done.refused ?? c.json(done.value, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}",
+      tags,
+      security,
+      summary: "Delete one of the number's own messages for everyone (its people)",
+      description:
+        "As WhatsApp's \"Delete for everyone\": the other side and this conversation show that it was deleted. Only the number's own messages, in their first two days (400 otherwise).",
+      request: { params: MessageParams },
+      responses: { 200: json(z.object({ deleted: z.boolean() })), ...gatewayDown, ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId, messageId } = c.req.valid("param");
+      const done = await reaching(c, () => deleteWhatsAppMessage(wa, c.get("user").id, orgId, accountId, messageId));
+      return done.refused ?? c.json(done.value, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/messages/{messageId}/forward",
+      tags,
+      security,
+      summary: "Forward a message to other conversations of the number (its people)",
+      description: `Its words, or its file as the same kind (a voice message stays one). To 1 to ${WHATSAPP_FORWARD_MAX} conversations, as WhatsApp allows; each counts as a send.`,
+      request: {
+        params: MessageParams,
+        body: body(z.object({ chatIds: z.array(z.uuid()).min(1).max(WHATSAPP_FORWARD_MAX) })),
+      },
+      responses: { 200: json(z.object({ chatIds: z.array(z.string()) })), ...tooMany, ...gatewayDown, ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId, messageId } = c.req.valid("param");
+      const user = c.get("user");
+      const { chatIds } = c.req.valid("json");
+      for (const _ of chatIds) {
+        if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
+          return apiError(c, 429, "rate_limited", "Slow down");
+        }
+      }
+      const done = await reaching(c, () => forwardWhatsAppMessage(wa, user.id, orgId, accountId, messageId, chatIds));
+      return done.refused ?? c.json(done.value, 200);
+    },
+  );
 
   app.openapi(
     createRoute({

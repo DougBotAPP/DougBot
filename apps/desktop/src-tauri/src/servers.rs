@@ -221,6 +221,9 @@ fn grant(app: &AppHandle, origin: &str) {
         .webview(crate::main_window::LABEL)
         .permission("core:window:allow-start-dragging")
         .permission("core:window:allow-internal-toggle-maximize")
+        .permission("core:window:allow-minimize")
+        .permission("core:window:allow-toggle-maximize")
+        .permission("core:window:allow-close")
         .permission("allow-this-mac")
         .permission("allow-context-menu")
         .permission("allow-page-ready");

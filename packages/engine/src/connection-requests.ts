@@ -72,13 +72,16 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 /**
  * How the agent stands with a service (a catalog connector or a one-click preset, by id): the workspace's working
  * connections of it, the one the agent holds (a grant on it, or every tool of the workspace), and whether one waits to
- * be reconnected.
+ * be reconnected. Personal connections (ADR 0099 addendum) count only when they are `forUserId`'s, the person the
+ * request is for, and only with a grant of the agent's own on them: "all tools" never covers one, as `usableConnections`
+ * reads it, so a personal connection that a run couldn't use never settles a request.
  */
 export async function serviceStanding(
   db: Executor,
   orgId: string,
   agentId: string,
   service: string,
+  forUserId: string | null,
 ): Promise<{ working: string[]; held: string | null; reconnect: boolean }> {
   const rows = await db
     .select({
@@ -86,13 +89,16 @@ export async function serviceStanding(
       connector: connectorConnections.connector,
       serverUrl: connectorConnections.serverUrl,
       status: connectorConnections.status,
+      ownerUserId: connectorConnections.ownerUserId,
     })
     .from(connectorConnections)
     .where(and(eq(connectorConnections.orgId, orgId), isNull(connectorConnections.revokedAt)));
   const mine = rows.filter(
     (c) =>
-      c.connector === service || (c.connector.startsWith("custom:") && presetForServer(c.serverUrl)?.id === service),
+      (!c.ownerUserId || c.ownerUserId === forUserId) &&
+      (c.connector === service || (c.connector.startsWith("custom:") && presetForServer(c.serverUrl)?.id === service)),
   );
+  const personal = new Set(mine.filter((c) => c.ownerUserId).map((c) => c.id));
   const working = mine.filter((c) => c.status !== "needs_reconnect").map((c) => c.id);
   const reconnect = mine.some((c) => c.status === "needs_reconnect");
   if (working.length === 0) return { working, held: null, reconnect };
@@ -103,7 +109,9 @@ export async function serviceStanding(
     .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId)));
   const every = grants.some((g) => g.connectionId === null && g.scope === ALL_TOOLS);
   const held =
-    working.find((id) => every || grants.some((g) => g.connectionId === id && !g.scope.startsWith("deny:"))) ?? null;
+    working.find(
+      (id) => (every && !personal.has(id)) || grants.some((g) => g.connectionId === id && !g.scope.startsWith("deny:")),
+    ) ?? null;
   return { working, held, reconnect };
 }
 
@@ -194,7 +202,7 @@ async function requestConnection(
       isError: true,
     };
   }
-  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id);
+  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
   if (standing.held) {
     return {
       content: `${found.label} is connected and yours already: use its tools (find_tools "${found.label}" when they aren't listed) and carry on.`,
@@ -426,7 +434,7 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     .limit(200);
   const settled: string[] = [];
   for (const r of open) {
-    const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service);
+    const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId);
     if (!standing.held) continue;
     const row = await claim(deps.db, r.id, "connected", standing.held);
     if (!row) continue;

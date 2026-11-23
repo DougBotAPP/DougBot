@@ -14,10 +14,8 @@ import {
   portalClientName,
   portalClientSlugName,
 } from "@dougbot/client/lib/portal";
-import * as ImagePicker from "expo-image-picker";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { GroupedList, GroupedRow, Icon, Text, useTheme, useToast } from "@/ui";
-import { PHOTO_MAX_BASE64, photoContentType } from "../me/logic";
 import { useOrgId } from "../shared/hooks";
 import { PromptForm, SheetTitle } from "../shared/PromptForm";
 import { errorHaptic, successHaptic } from "../shared/parts";
@@ -25,6 +23,7 @@ import { useSheet } from "../shared/SheetHost";
 import { usePortalFailed, usePortalWords } from "./hooks";
 import { CLIENT_COLOR } from "./model";
 import { ClientMark } from "./parts";
+import { useClientLogo } from "./useClientLogo";
 
 /** The longest name the team may give a client (`PORTAL_CLIENT_NAME_MAX` on the server). */
 const NAME_MAX = 60;
@@ -87,40 +86,11 @@ export function ClientEditSheet({ client }: { client: string }) {
       />,
     );
 
-  // The library opens once the sheet is gone: iOS presents one thing at a time.
-  const pickPicture = () =>
-    sheet.close(async () => {
-      try {
-        const picked = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          allowsEditing: true,
-          aspect: [1, 1],
-          quality: 0.7,
-          base64: true,
-        });
-        const asset = picked.canceled ? null : picked.assets[0];
-        if (!asset?.base64) return;
-        if (asset.base64.length > PHOTO_MAX_BASE64) {
-          toast({ title: e.pictureTooBig, icon: "x" });
-          return;
-        }
-        await setLogo.mutateAsync({
-          imageBase64: asset.base64,
-          contentType: photoContentType(asset.mimeType, asset.fileName, asset.base64),
-        });
-        successHaptic();
-        toast({ title: e.pictureSaved, icon: "check" });
-      } catch (error) {
-        // The library refused to open, or the server refused the picture: said, never an unhandled rejection.
-        fail(error);
-      }
-    });
-
-  const removePicture = () =>
-    setLogo.mutate(null, {
-      onSuccess: () => toast({ title: e.pictureRemoved, icon: "check" }),
-      onError: fail,
-    });
+  // The library and Files open once the sheet is gone: iOS presents one thing at a time.
+  const logoTo = useClientLogo(client);
+  const pickPicture = () => sheet.close(() => void logoTo.fromLibrary());
+  const pickFile = () => sheet.close(() => void logoTo.fromFiles());
+  const removePicture = logoTo.remove;
 
   const pickColor = (next: PortalClientColor | null) => {
     if (next === (color ?? null)) return;
@@ -163,6 +133,13 @@ export function ClientEditSheet({ client }: { client: string }) {
           label={e.choosePicture}
           disabled={setLogo.isPending}
           onPress={pickPicture}
+        />
+        <GroupedRow
+          key="pictureFile"
+          icon="file"
+          label={e.chooseFile}
+          disabled={setLogo.isPending}
+          onPress={pickFile}
         />
         {logo ? (
           <GroupedRow

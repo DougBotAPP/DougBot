@@ -1,4 +1,5 @@
 import { EVERYONE_WORDS } from "@dougbot/i18n/everyone";
+import { type AnswerDirective, parseAnswerDirective } from "./answer/cards";
 
 /**
  * The parsing half of a small, safe Markdown renderer for chat messages and
@@ -18,7 +19,9 @@ export type MdBlock =
   | { type: "rule" }
   | { type: "table"; header: string[]; rows: string[][]; align: TableAlign[] }
   /** Collapsed until opened (`detailsAt`): `body` is Markdown of its own. */
-  | { type: "details"; summary: string; body: string };
+  | { type: "details"; summary: string; body: string }
+  /** With `answers`: a line `::card[w1]`, `::map[p1,p2]` or `::images[i1]` (docs/adr/doug-0054-rich-answers.md). */
+  | { type: "answer"; kind: AnswerDirective["kind"]; refs: string[] };
 
 /** A column's alignment: from the separator (`:---`, `:---:`, `---:`), else right when every cell is a number. */
 export type TableAlign = "left" | "center" | "right";
@@ -122,8 +125,11 @@ export function detailsAt(
 /** A block and the source lines it came from (`[first, end)`), for an editor that keeps untouched blocks as written. */
 export type MdRangedBlock = MdBlock & { range: [number, number] };
 
-/** `details`: `<details>` blocks become `details` (`detailsAt`) instead of text; off for editors that keep the source. */
-type ParseOptions = { breaks?: boolean; details?: boolean };
+/**
+ * `details`: `<details>` blocks become `details` (`detailsAt`) instead of text; off for editors that keep the source.
+ * `answers`: a directive line becomes an `answer` block (an agent's reply, docs/adr/doug-0054-rich-answers.md).
+ */
+type ParseOptions = { breaks?: boolean; details?: boolean; answers?: boolean };
 export function parseMarkdown(source: string, options: ParseOptions & { ranges: true }): MdRangedBlock[];
 export function parseMarkdown(source: string, options?: ParseOptions & { ranges?: false }): MdBlock[];
 export function parseMarkdown(source: string, options: ParseOptions & { ranges?: boolean } = {}): MdBlock[] {
@@ -184,6 +190,12 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
       push({ type: "quote", text: body.join(join), lines: body });
       continue;
     }
+    const answer = options.answers ? parseAnswerDirective(line) : null;
+    if (answer) {
+      i++;
+      push({ type: "answer", kind: answer.kind, refs: answer.refs });
+      continue;
+    }
     // `![[foto.png]]` alone on its line: an Obsidian embed (an attachment or another note).
     const embed = line.match(/^\s*!\[\[([^[\]\n|]+)(?:\|[^\]\n]*)?\]\]\s*$/);
     if (embed) {
@@ -218,7 +230,8 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
           /^(#{1,6})\s|^\s*```|^\s*>/.test(l) ||
           LIST.test(l) ||
           tableAt(lines, i) ||
-          (options.details && DETAILS_OPEN.test(l)))
+          (options.details && DETAILS_OPEN.test(l)) ||
+          (options.answers && parseAnswerDirective(l)))
       )
         break;
       para.push(l.trim());
@@ -237,9 +250,24 @@ export const SAFE_URL = /^(https?:|mailto:)/i;
 
 /**
  * A short line's `code` and **bold** spans in order, the rest as typed (a task's title, an option's label): only the
- * marks such a line carries, never a link or a mention that would take the press of what it sits in.
+ * marks such a line carries, never a link or a mention that would take the press of what it sits in. Each of `plain`
+ * (a name someone typed, put in the line) stays as typed: its backticks and asterisks neither mark it nor pair with the
+ * line's own.
  */
-export function codeAndBoldParts(text: string): { text: string; mark?: "code" | "bold" }[] {
+export function codeAndBoldParts(
+  text: string,
+  plain: readonly (string | null | undefined)[] = [],
+): { text: string; mark?: "code" | "bold" }[] {
+  const names = plain.filter((n): n is string => !!n);
+  const hits = names.map((n) => ({ n, at: text.indexOf(n) })).filter((h) => h.at >= 0);
+  if (hits.length) {
+    const first = hits.reduce((a, b) => (b.at < a.at || (b.at === a.at && b.n.length > a.n.length) ? b : a));
+    return [
+      ...codeAndBoldParts(text.slice(0, first.at)),
+      { text: first.n },
+      ...codeAndBoldParts(text.slice(first.at + first.n.length), names),
+    ];
+  }
   return text
     .split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g)
     .filter(Boolean)

@@ -174,3 +174,24 @@ take, the words and the files as one message: the phone uploads its files at sen
 one fails the take stays, paused, with the words back in the field. The offline queue keeps the typed text and the
 uploaded files with the recording and sends them with it. Holding the mic and sliding to cancel are unchanged. The
 phone has no Esc question: delete in the row removes only the take, and the words stay in the field.
+
+## Addendum (2026-11-21): on the phone, a tap dictates and a hold records a voice message
+
+Since the 2026-11-17 addendum the phone's microphone only dictated (a tap: the words go into the field). The owner asked
+for voice messages to agents back, as WhatsApp sends them, without losing dictation. The microphone now does both
+(`apps/mobile/src/features/voice/useDictation.tsx`):
+
+- **a tap dictates**, as before;
+- **a hold records a voice message**: let go and it goes (through `queueVoice`, which keeps it on the phone until the
+  server took it, as the first phone voice messages did); slide left to drop it; slide up to lock it, then the trash or
+  send end it (`micNext` in `player-rules.ts`). A take under `VOICE_MIN_MS` doesn't go and says so.
+
+Both draw on the field's own glass (docs/adr/doug-0057-redesign-vidro-celular.md): a small red dot, the clock and the
+microphone's level as rounded lime bars (its deep green in light), read from the recorder's metering about 25 times a
+second (`METER_MS`) into a shared value each bar reads on the UI thread (`LiveWave.tsx`); the held microphone grows a
+quarter in the green glass, inside the screen, with the lock above it in clear glass.
+
+Every voice note, in the app's conversations and on WhatsApp, is one component (`VoicePlayer.tsx`): a round glass play
+button, smooth rounded bars with the played part in lime and a dot, scrub by dragging or tapping, the clock under it,
+the speed only while it plays, and in the app's conversations the words under it; mine on my bubble's glass, anyone
+else's on the neutral glass (`bubbleGlass`). The pixel wave of ADR 0100's first phone version is gone.

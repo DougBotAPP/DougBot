@@ -8,10 +8,9 @@ import {
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { openBrowserAsync } from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking } from "react-native";
+import { openLinkAsync } from "@/lib/open-link";
 import { useToast } from "@/ui";
 import { pickOne } from "../shared/PickerSheet";
 import { useMediaWords } from "./words";
@@ -89,7 +88,7 @@ export function useTopUp(orgId: string, packs: readonly { id: string; brl: numbe
     if (!pack) return;
     try {
       const { topup, checkoutUrl } = await buy.mutateAsync(pack);
-      await openBrowserAsync(checkoutUrl).catch(() => Linking.openURL(checkoutUrl));
+      await openLinkAsync(checkoutUrl);
       setId(topup.id);
       toast({ title: w.topupBack, icon: "clock" });
     } catch (error) {

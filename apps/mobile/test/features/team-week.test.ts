@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { teamWeekWhen } from "@dougbot/client/lib/right-hand-prefs";
-import { teamWeekCardOf, teamWeekRowText } from "@dougbot/client/lib/team-week";
+import { teamWeekCardOf, teamWeekRowText, waitingNowOf } from "@dougbot/client/lib/team-week";
 import { resources } from "@dougbot/i18n";
 import i18next, { type TFunction } from "i18next";
 
@@ -171,4 +171,14 @@ test("suggestions: a row with a proposal applies it, and the ones that can be pu
   // Nothing takes a second tap while one is on its way.
   expect(card).toContain("disabled={busy || skipping}");
   expect(card).toContain("disabled={busy || pending}");
+});
+
+test("today's card says the count it went out with until the tab's count arrives, never a 0 it doesn't know", () => {
+  const card = { period: "day", stats: { waiting: 3 } };
+  const now = new Date("2026-11-22T12:00:00Z");
+  expect(waitingNowOf(card, "2026-11-22T09:00:00Z", null, now)).toBe(3);
+  expect(waitingNowOf(card, "2026-11-22T09:00:00Z", 5, now)).toBe(5);
+  const screen = src("right-hand/TeamWeekCard.tsx");
+  expect(screen).toContain("useWaitingCountOrNull()");
+  expect(screen).toContain("waitingLive === null || !toSchedule.known ? null");
 });

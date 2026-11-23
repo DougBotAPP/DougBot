@@ -8,7 +8,8 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { openLink } from "@/lib/open-link";
 import { Icon, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
@@ -139,7 +140,7 @@ export function NoteAttachments({ items }: { items: VideoReviewAttachment[] }) {
         return (
           <Pressable
             key={a.type === "file" ? a.artifactId : a.url}
-            onPress={() => (a.type === "link" ? void Linking.openURL(a.url) : router.push(`/file/${a.artifactId}`))}
+            onPress={() => (a.type === "link" ? openLink(a.url) : router.push(`/file/${a.artifactId}`))}
             accessibilityRole="link"
             accessibilityLabel={`${w.attachments}: ${label}`}
             style={({ pressed }) => [styles.chip, { backgroundColor: c.sunken }, pressed && styles.pressed]}

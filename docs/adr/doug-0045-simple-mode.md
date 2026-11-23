@@ -71,3 +71,23 @@ avançadas" flipped on one device holds on the other.
   page in place (Ligar, Tarefas, Ajustes, who it answers to, its day): on the phone the rest is a short page, so it opens
   under the blocks instead of on another screen. Conversar stays at the foot either way.
 - Every address still opens what it names.
+
+## Addendum 2026-11-21: Modo Dev, the same choice, renamed and moved
+
+With the redesign (docs/adr/doug-0055-redesign-vidro.md) the owner asked for a "Modo Dev": a per-person switch in
+Ajustes › Geral that reveals a Desenvolvedor section with the technical settings, off by default, the other members
+keeping the simple mode. It is this ADR's choice, renamed and moved; nothing about where it lives changes.
+
+- **The same storage and rule.** Still `advanced` in `organization_members.chat_prefs`, still `showsAdvanced` in
+  `packages/client/src/lib/simple-mode.ts` (`devModeOn` names it there). No new column, route or migration; a person who
+  had "Mostrar opções avançadas" on has Modo Dev on.
+- **The switch** moved from Sua conta to the end of Geral (`StartSection` in
+  `apps/web/src/components/settings/SettingsLists.tsx`), and Desenvolvedor repeats it.
+- **The settings list** is `SIMPLE_SETTINGS`, now the redesign's five: Geral (`start`, a list of the workspace's own
+  pages), Pessoas e agentes, Apps conectados, IA e plano, Sua conta; Modo Dev adds Desenvolvedor (`DEV_SETTINGS`, its
+  rows in `DEV_ROWS`). `SIMPLE_SETTINGS_PARTS` says which entry holds each section: the technical ones are
+  Desenvolvedor's, and without Modo Dev they leave the list (no Avançado group in a team's workspace) and still open by
+  their address, under Geral. Geral and Desenvolvedor are lists of rows (`LIST_ENTRIES`), not tabs. A personal
+  workspace keeps its own list.
+- **An agent's page** keeps following the choice (`showsAdvanced`): the four blocks without Modo Dev, everything with
+  it.

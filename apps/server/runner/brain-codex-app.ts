@@ -15,6 +15,7 @@ import {
   type CodexBrainEvent,
   type CodexTurnInput,
   type CodexTurnOptions,
+  codexAppPlan,
   codexBridgeOverrides,
   codexCommandCall,
   codexContextOverride,
@@ -104,7 +105,7 @@ import type { Spawn } from "./scope-gate";
  * checks them against a real CLI.
  */
 
-/** The first Codex whose app-server has `turn/steer` and the shapes below (the same as `CODEX_MIN_VERSION` today). */
+/** The first Codex whose app-server has `turn/steer` and the shapes below: older ones run their turns on `codex exec`. */
 export const CODEX_APP_MIN_VERSION = "0.163.0";
 export const CODEX_APP_IDLE_MS = 10 * 60_000;
 export const CODEX_APP_MAX_PROCESSES = 3;
@@ -1363,6 +1364,12 @@ export class CodexAppServers implements CodexAppRunner {
           case "thread/tokenUsage/updated":
             mapper.usage(params.tokenUsage);
             return;
+          // Its plan as it changes: the server keeps it on the run (the pane's steps still to come, "3 de 4").
+          case "turn/plan/updated": {
+            const items = codexAppPlan(params.plan);
+            if (items) emit({ type: "plan", items });
+            return;
+          }
           case "error": {
             const error = isObj(params.error) ? params.error : {};
             if (params.willRetry !== true && str(error.message)) mapper.lastError = str(error.message);

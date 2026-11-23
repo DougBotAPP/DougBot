@@ -1,8 +1,9 @@
 import { usePrefetchRecent, useSendWaiting } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { CallProvider } from "@/features/call/CallProvider";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
 import { ShareInbox } from "@/features/share/ShareInbox";
@@ -22,6 +23,32 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { Stage } from "@/ui/Stage";
+
+/**
+ * The stage behind every pushed page (rule 9 of the redesign, docs/adr/doug-0057-redesign-vidro-celular.md): the one
+ * static drawing of the tabs, under the page's own content, which paints no background of its own where it shows the
+ * stage. Sheets keep their own surface, and the places that draw the stage themselves (the tabs, a conversation, an
+ * agent's profile) are left as they are.
+ */
+const OWN_STAGE = new Set(["(tabs)", "chat/[channelId]", "agent/[id]"]);
+function stagedLayout({
+  children,
+  route,
+  options,
+}: {
+  children: ReactElement;
+  route: { name: string };
+  options: { presentation?: string };
+}) {
+  if (OWN_STAGE.has(route.name) || (options.presentation && options.presentation !== "card")) return children;
+  return (
+    <View style={styles.staged}>
+      <Stage />
+      {children}
+    </View>
+  );
+}
 
 /** A link straight to a pushed screen or a sheet still has the tabs under it (the back button works). */
 export const unstable_settings = { anchor: "(tabs)" };
@@ -83,15 +110,24 @@ function AppStack() {
   const setupSheet = useFormSheetOptions([0.7, 1]);
   const requestsSheet = useFormSheetOptions([0.7, 1]);
   const pushSheet = useFormSheetOptions("fitToContents");
-  // The workspaces as a sheet (ADR 0154): tall enough for a few servers, the top detent for many.
-  const workspacesSheet = useFormSheetOptions([0.76, 1]);
+  // The workspaces as a sheet (ADR 0154, the mockup's `wssheet`): as tall as its rows (the mock's sheet hugs them), the
+  // list scrolling inside past a cap for many.
+  const workspacesSheet = useFormSheetOptions("fitToContents");
+  // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): as tall as its sections, the top
+  // detent for Desenvolvedor and small screens.
+  const settingsSheet = useFormSheetOptions([0.62, 1]);
+  // Asking Doug for a phone call (the owner's addition to the redesign): its fields, the keyboard over them.
+  const phoneCallSheet = useFormSheetOptions([0.8, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);
   // "New" over the tabs as the system's new message: two thirds at rest, the whole screen once the keyboard is up.
   const newSheet = useFormSheetOptions([0.66, 1]);
   const shareSheet = useFormSheetOptions([0.72, 1]);
   const callSheet = useFormSheetOptions([0.8, 1]);
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}>
+    <Stack
+      screenLayout={stagedLayout}
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, gestureEnabled: true }}
+    >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="chat/[channelId]" options={pushed} />
       {/* Two agents' conversation, read only, over the one it was asked from (the web's dialog). */}
@@ -115,6 +151,7 @@ function AppStack() {
       <Stack.Screen name="agent-advanced/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-settings/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-instructions/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="agent-proposal/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="agent-step/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="new" options={newSheet} />
       <Stack.Screen name="share-to" options={shareSheet} />
@@ -161,6 +198,24 @@ function AppStack() {
       <Stack.Screen name="whatsapp/[account]" options={{ ...pushed, headerShown: false }} />
       <Stack.Screen name="whatsapp/chat" options={{ ...pushed, headerShown: false }} />
       <Stack.Screen name="whatsapp/new" options={formSheet} />
+      {/* A WhatsApp photo full screen, as the app's own pictures open. */}
+      <Stack.Screen
+        name="whatsapp/photo"
+        options={{
+          presentation: "transparentModal",
+          animation: "fade",
+          contentStyle: { backgroundColor: "transparent" },
+        }}
+      />
+      {/* A conversation's photos and videos full screen, swiped through (docs/adr/doug-0034-whatsapp-files.md). */}
+      <Stack.Screen
+        name="whatsapp/media"
+        options={{
+          presentation: "transparentModal",
+          animation: "fade",
+          contentStyle: { backgroundColor: "transparent" },
+        }}
+      />
       {/* A number's settings and its AI (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17). */}
       <Stack.Screen name="whatsapp/settings" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="whatsapp/ai" options={{ ...pushed, ...scrollUnder }} />
@@ -216,6 +271,8 @@ function AppStack() {
       <Stack.Screen name="me/workspaces" options={{ ...pushed, ...scrollUnder }} />
       {/* The same list as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
       <Stack.Screen name="workspaces-sheet" options={workspacesSheet} />
+      <Stack.Screen name="settings-sheet" options={settingsSheet} />
+      <Stack.Screen name="phone-call" options={phoneCallSheet} />
       {/* Another workspace (ADR 0154): on a server of one's own a new one there first, then DougBot or the team's
           own server; a short sheet fitted to its rows. */}
       <Stack.Screen name="me/add-workspace" options={pushSheet} />
@@ -246,6 +303,7 @@ function AppStack() {
       <Stack.Screen name="settings/advanced" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/mode" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/delete" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/reset" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/right-hand" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/zone" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/telemetry" options={{ ...pushed, ...scrollUnder }} />
@@ -317,6 +375,26 @@ function AppStack() {
         name="file/[id]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
       />
+      {/* A reply's map, expanded (docs/adr/doug-0054-rich-answers.md): full screen, so a finger moves the map and
+          never the sheet. */}
+      <Stack.Screen
+        name="answer-map"
+        options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
+      />
+      {/* Live files (ADR 0196, a document: ADR 0200): pushed with the opaque bar, the grid, slides, plane or page and
+          their tools laid out below it. */}
+      <Stack.Screen name="spreadsheet/[id]" options={pushed} />
+      <Stack.Screen name="slides/[id]" options={pushed} />
+      <Stack.Screen name="canvas/[id]" options={pushed} />
+      <Stack.Screen name="document/[id]" options={pushed} />
+      <Stack.Screen name="slide-text/[id]" options={pushed} />
+      <Stack.Screen name="slide-layout/[id]" options={pushed} />
+      <Stack.Screen name="here/[id]" options={{ ...pushed, ...scrollUnder }} />
+      {/* Presenting: no bar, black around the slides, faded in; the edge swipe is the pager's (× leaves). */}
+      <Stack.Screen
+        name="slides-show/[id]"
+        options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#000000" } }}
+      />
       <Stack.Screen
         name="computer/[agentId]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}
@@ -339,3 +417,7 @@ function AppStack() {
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({
+  staged: { flex: 1 },
+});

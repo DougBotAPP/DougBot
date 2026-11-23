@@ -48,6 +48,23 @@ test("the team makes a client with a contact, gets a link, and changes the clien
   expect(list.links["padaria-aurora"] ?? null).toBe(client.link);
 });
 
+test("the client's last visit: none until its page is opened, then when (docs/adr/doug-0055-redesign-vidro.md)", async () => {
+  const { api } = await start();
+  const { client } = (await (
+    await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
+  ).json()) as { client: { link: string; visitedAt: string | null } };
+  expect(client.visitedAt).toBeNull();
+  const visited = async () =>
+    ((await (await api("/portal-clients")).json()) as { clients: { visitedAt: string | null }[] }).clients[0]
+      ?.visitedAt ?? null;
+  expect(await visited()).toBeNull();
+  const before = Date.now();
+  expect((await t.app.request(`/p/api/${client.link.split("/").at(-1)}`)).status).toBe(200);
+  const at = await visited();
+  expect(at).not.toBeNull();
+  expect(Date.parse(at as string)).toBeGreaterThanOrEqual(before - 1000);
+});
+
 test("a new link revokes the old address; a revoked link answers 404 on its page", async () => {
   const { api, owner } = await start();
   const { client } = (await (
@@ -138,6 +155,113 @@ test("a client's file is read only through its own link", async () => {
   expect((await t.app.request(`/p/api/not-a-real-token-at-all-0000/files/${fileId}`)).status).toBe(404);
 });
 
+test("the portal's screens name a client by what was typed in Clientes do portal, accents and all", async () => {
+  const { api } = await start();
+  expect((await api("/portal-clients/ipe", { method: "PUT", json: { name: "Ipê Investimentos" } })).status).toBe(200);
+  const made = await api("/portal/cards", { method: "POST", json: { client: "ipe", title: "Carrossel" } });
+  expect(made.status).toBe(200);
+  const overview = (await (await api("/portal")).json()) as { clients: { client: string; name: string | null }[] };
+  expect(overview.clients.find((c) => c.client === "ipe")?.name).toBe("Ipê Investimentos");
+});
+
+test("a new card goes to the end of its week, at the order the board sends or after the last one", async () => {
+  const { api } = await start();
+  expect((await api("/portal-clients/aurora", { method: "PUT", json: { name: "Café Aurora" } })).status).toBe(200);
+  const res = await api("/portal/clients/aurora/lists", { method: "POST", json: { name: "Semana 1" } });
+  const week = ((await res.json()) as { list: { id: string } }).list;
+  const add = async (title: string, order?: number) => {
+    const made = await api("/portal/cards", {
+      method: "POST",
+      json: { client: "aurora", title, list: week.id, ...(order !== undefined ? { order } : {}) },
+    });
+    expect(made.status).toBe(200);
+  };
+  await add("Primeiro");
+  await add("Segundo");
+  await add("Terceiro", 4097);
+  await add("Quarto");
+  const plan = (await (await api("/portal/clients/aurora/plan")).json()) as {
+    lists: { id: string; cards: { title: string }[] }[];
+  };
+  expect(plan.lists.find((l) => l.id === week.id)?.cards.map((c) => c.title)).toEqual([
+    "Primeiro",
+    "Segundo",
+    "Terceiro",
+    "Quarto",
+  ]);
+});
+
+test("the Cronograma on the server's own portal: lists and cards are added, renamed, reordered, edited and moved", async () => {
+  // The embedded portal mints UUIDs (the bridge's ids are `c-…`, `l-…`): every route that names a card, a list, a label
+  // or a comment takes both shapes, or nothing on the board could change on a server's own portal.
+  const { api } = await start();
+  expect((await api("/portal-clients/aurora", { method: "PUT", json: { name: "Café Aurora" } })).status).toBe(200);
+  const listOf = async (name: string) => {
+    const res = await api("/portal/clients/aurora/lists", { method: "POST", json: { name } });
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { list: { id: string; name: string } }).list;
+  };
+  const week1 = await listOf("Semana 1");
+  const week2 = await listOf("Semana 2");
+  expect(week1.id).toMatch(/^[0-9a-f-]{36}$/);
+
+  // Rename a list, then put the second first.
+  const renamed = await api(`/portal/lists/${week1.id}`, { method: "PATCH", json: { name: "Semana 1 · 1–7 dez" } });
+  expect(renamed.status).toBe(200);
+  const ordered = await api("/portal/clients/aurora/lists/order", {
+    method: "PUT",
+    json: { ids: [week2.id, week1.id] },
+  });
+  expect(ordered.status).toBe(200);
+
+  // A label and a card in the first list, with it.
+  const labelRes = await api("/portal/labels", { method: "POST", json: { name: "Reel", color: "green" } });
+  expect(labelRes.status).toBe(200);
+  const label = ((await labelRes.json()) as { label: { id: string } }).label;
+  const made = await api("/portal/cards", {
+    method: "POST",
+    json: { client: "aurora", title: "Notas de cacau", list: week1.id, labels: [label.id] },
+  });
+  expect(made.status).toBe(200);
+  const card = ((await made.json()) as { card: { id: string } }).card;
+  expect(card.id).toMatch(/^[0-9a-f-]{36}$/);
+
+  // Edit it, then move it to the other list.
+  const edited = await api(`/portal/cards/${card.id}`, {
+    method: "PATCH",
+    json: { title: "Notas de cacau & canela", date: "2026-12-03", state: "doing" },
+  });
+  expect(edited.status).toBe(200);
+  const moved = await api(`/portal/cards/${card.id}`, { method: "PATCH", json: { list: week2.id, order: 2048 } });
+  expect(moved.status).toBe(200);
+  const commented = await api(`/portal/cards/${card.id}/comments`, { method: "POST", json: { text: "Ficou ótimo" } });
+  expect(commented.status).toBe(200);
+  const comment = ((await commented.json()) as { card: { comments: { id: string }[] } }).card.comments[0];
+  expect((await api(`/portal/cards/${card.id}/comments/${comment?.id}`, { method: "DELETE" })).status).toBeLessThan(
+    300,
+  );
+  expect((await api(`/portal/labels/${label.id}`, { method: "PATCH", json: { name: "Reels" } })).status).toBe(200);
+
+  // What the board reads back: the lists in their new order, the card edited, in the second list, with its label.
+  const plan = (await (await api("/portal/clients/aurora/plan")).json()) as {
+    lists: { id: string; name: string; cards: { id: string; title: string; labels: string[] }[] }[];
+  };
+  expect(plan.lists.map((l) => [l.id, l.name])).toEqual([
+    [week2.id, "Semana 2"],
+    [week1.id, "Semana 1 · 1–7 dez"],
+  ]);
+  expect(plan.lists[0]?.cards.map((c) => [c.id, c.title, c.labels])).toEqual([
+    [card.id, "Notas de cacau & canela", [label.id]],
+  ]);
+  expect(plan.lists[1]?.cards).toEqual([]);
+
+  // A list is deleted by its id; a card too.
+  expect((await api(`/portal/cards/${card.id}`, { method: "DELETE" })).status).toBe(204);
+  expect((await api(`/portal/lists/${week1.id}`, { method: "DELETE" })).status).toBe(204);
+  // An id of neither shape is still refused.
+  expect((await api("/portal/lists/not-an-id", { method: "PATCH", json: { name: "x" } })).status).toBe(400);
+});
+
 test("on a server with a bridge (not the embedded portal) the client routes answer portal.off", async () => {
   // No embedded flag: the routes are the bridge's, and these ones aren't mounted.
   t = await createTestServer({ approvalPortal: null, env: { ALLOW_SIGNUP: "true" } });
@@ -147,4 +271,25 @@ test("on a server with a bridge (not the embedded portal) the client routes answ
   const res = await owner(`/api/app/organizations/${orgId}/portal-clients`);
   expect(res.status).toBe(404);
   expect(await code(res)).toBe("portal.off");
+});
+
+test("a post sent with no card: the overview pictures it by its own first picture, which members read and others don't", async () => {
+  const { api, base } = await start();
+  expect((await api("/portal-clients/aurora", { method: "PUT", json: { name: "Café Aurora" } })).status).toBe(200);
+  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const upload = await portal.upload("capa.png", new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
+  const job = await portal.send({ client: "aurora", type: "image", files: [upload], title: "Capa", caption: "x" });
+  const pipeline = (await (await api("/portal/pipeline")).json()) as {
+    entries: { id: string; kind: string; file: unknown; picture: string | null }[];
+  };
+  const entry = pipeline.entries.find((e) => e.id === job.item);
+  expect(entry?.kind).toBe("post");
+  expect(entry?.file).toBeNull();
+  expect(entry?.picture).toMatch(/^[0-9a-f-]{36}$/);
+  const read = await api(`/portal/pictures/${entry?.picture}`);
+  expect(read.status).toBe(200);
+  expect(read.headers.get("content-type")).toStartWith("image/");
+  expect(new Uint8Array(await read.arrayBuffer())[0]).toBe(137);
+  // Someone with no session reads nothing.
+  expect((await t.app.request(`${base}/portal/pictures/${entry?.picture}`)).status).toBe(401);
 });

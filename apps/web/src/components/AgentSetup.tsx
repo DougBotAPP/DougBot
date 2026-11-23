@@ -24,8 +24,15 @@ import {
   resourcesOf,
 } from "@dougbot/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@dougbot/client/lib/agent-edit";
-import { audienceModeKey, audienceModeTextKey, audienceOf, audiencePatch } from "@dougbot/client/lib/audience";
-import { setDraftFor } from "@dougbot/client/lib/drafts";
+import {
+  audienceModeKey,
+  audienceModeTextKey,
+  audienceOf,
+  audiencePatch,
+  editsAgent,
+  managesAgent,
+} from "@dougbot/client/lib/audience";
+import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, NAMES_SHOWN, namesText } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -45,7 +52,6 @@ import {
   setupRole,
   setupRow,
   setupSteps,
-  setupTaskKeys,
   suggestedChannels,
 } from "@dougbot/client/lib/setup-checklist";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -88,8 +94,8 @@ import { PlanReplies } from "@/components/ai/PlanReplies";
 import { useConnectAi } from "@/components/ConnectAi";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
-import { useChannelActions } from "@/components/channel-actions";
 import { SetupBand } from "@/components/new-agent/SetupBand";
+import { PersonalChip } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useWidenAsk } from "@/components/ReachLines";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -101,8 +107,8 @@ import "./agent-setup.css";
 /*
  * A new agent's setup checklist (ADR 0155 §2): the top of its chat, drawn by the app and never stored, in its voice.
  * Five steps (think, apps, channels, who talks to it, how it works); each button opens a small dialog with the
- * suggestion marked, nothing changes without confirming. Only who may set the agent up sees it: who manages agents
- * all the steps, its owner the ones they may change. Its profile shows the same card while something is left.
+ * suggestion marked, nothing changes without confirming. Only who may set the agent up sees it (`setupSteps`): who
+ * manages it all the steps, its owner the ones they may change. Its profile shows the same card while one is left.
  */
 
 const STEP_ICON: Record<AgentSetupStep, IconName> = {
@@ -118,9 +124,11 @@ const STEP_ICON: Record<AgentSetupStep, IconName> = {
  * personal workspace there is nobody else to talk to it: "who" waits until someone joins (ADR 0159), read live.
  */
 export function useSetupSteps(agent: Agent | undefined): AgentSetupStep[] {
-  const { org, me } = useOrg();
+  const { me } = useOrg();
   const { solo } = usePersonalView();
-  const steps = agent ? setupSteps(agent, { meId: me.user.id, admin: can(org, "manage_agents") }) : [];
+  const steps = agent
+    ? setupSteps(agent, { meId: me.user.id, admin: managesAgent(agent), edits: editsAgent(agent) })
+    : [];
   // Alone in a personal workspace there are no group conversations in sight either: no "where" (ADR 0164).
   return solo ? steps.filter((s) => s !== "who" && s !== "where") : steps;
 }
@@ -132,7 +140,7 @@ export function useSetupSteps(agent: Agent | undefined): AgentSetupStep[] {
 function useSetupProgress(agent: Agent) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const admin = can(org, "manage_agents");
+  const admin = managesAgent(agent);
   const steps = useSetupSteps(agent);
   const status = useAiStatus(org.id);
   const access = useAgentAccess(org.id, agent.id, admin && steps.includes("apps"));
@@ -228,10 +236,8 @@ const roleWord = (name: string, locale: string) =>
  * ("Para o Leo começar"), gone once everything is done.
  */
 export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "profile" }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { org, me } = useOrg();
-  const navigate = useNavigate();
-  const actions = useChannelActions();
   const connect = useConnectAi();
   const dir = useDirectory(org.id);
   const { steps, done, doneHere, all, ready, held, connectors, granted, inChannels, visible } = useSetupProgress(agent);
@@ -282,11 +288,12 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
       channels: inChannels.length
         ? namesText(
             t,
-            inChannels.map((c) => `#${c.name}`),
+            // The names people see ("Café Aurora"), never the slugs (docs/adr/doug-0055-redesign-vidro.md).
+            inChannels.map((c) => channelTitle(c)),
             NAMES_SHOWN,
           )
         : null,
-      firstChannel: firstChannel ? `#${firstChannel.name}` : null,
+      firstChannel: firstChannel ? channelTitle(firstChannel) : null,
       audience: audience.mode,
       otherOwner: !ownerIsMe && owner ? (owner.name.split(" ")[0] ?? owner.name) : null,
       onPlan,
@@ -298,20 +305,6 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
     else setOpen(step);
   };
   const confirmed = () => setOpen(null);
-
-  // Its role's first tasks (a blank agent's own two); a key a language lacks is left out.
-  const anyKey = t as unknown as (key: string) => string;
-  const tasks = setupTaskKeys(role, agent.setup?.starter)
-    .filter((key) => i18n.exists(key))
-    .map((key) => anyKey(key));
-  const ask = (text: string) => {
-    if (place === "dm" && actions?.fillComposer) {
-      actions.fillComposer(text);
-      return;
-    }
-    setDraftFor(`agent:${agent.id}`, text);
-    void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
-  };
 
   // In its chat (ADR 0164) "how it works" starts done and stays on its page; who it talks to only informs there, not
   // counted: a plan that makes it answer only its owner says so.
@@ -386,15 +379,7 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
             : {}),
         };
       })}
-      foot={
-        done.has("ai") &&
-        tasks.length > 0 && (
-          <SetupAsks
-            lead={(inChat ? allHere : all) ? t("agentSetup.tasksAllDone") : t("agentSetup.tasksLead")}
-            asks={tasks.map((task) => ({ label: task, onClick: () => ask(task) }))}
-          />
-        )
-      }
+      // No ready-made first tasks under it (docs/adr/doug-0055-redesign-vidro.md): the composer is where to start.
     >
       {open === "apps" && (
         <AppsDialog agent={agent} connectors={connectors} onClose={() => setOpen(null)} onSaved={confirmed} />
@@ -528,24 +513,6 @@ export function SetupCardView({
       {foot}
       {children}
     </section>
-  );
-}
-
-/** The card's foot: a lead, then asks to press (each fills the composer, or sends). */
-export function SetupAsks({ lead, asks }: { lead: string; asks: { label: string; onClick: () => void }[] }) {
-  return (
-    <div className="setup-cl__foot">
-      <b>{lead}</b>
-      <div className="setup-cl__tasks">
-        {asks.map((a) => (
-          <button key={a.label} type="button" className="setup-task ac-iconline" onClick={a.onClick}>
-            <Icon name="message" size={16} />
-            <span>{a.label}</span>
-            <Icon name="arrowRight" size={16} />
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -791,16 +758,24 @@ function AppsDialog({
           <ul className="level-list setup-dlg__apps" aria-label={t("access.kind.connectors")}>
             {ordered.map((r) => {
               const name = resourceName(t, r, items);
+              const personal = Boolean(r.connectionId && items.get(r.connectionId)?.ownerUserId);
               return (
                 <LevelRow
                   key={r.id}
                   icon={<ResourceIcon resource={r} items={items} name={name} />}
                   name={name}
+                  {...(personal ? { hint: t("connectors.personal.worksWhenAsked") } : {})}
                   asks={asksAt(r, level(r)).map((x) => toolLabel(t, r, x))}
                   levels={r.levels}
                   value={level(r)}
                   onChange={(l) => setLevelsDraft((d) => ({ ...d, [r.id]: l }))}
-                  tag={suggestionOf(r) ? <span className="setup-tag">{t("agentSetup.suggested")}</span> : undefined}
+                  tag={
+                    personal ? (
+                      <PersonalChip />
+                    ) : suggestionOf(r) ? (
+                      <span className="setup-tag">{t("agentSetup.suggested")}</span>
+                    ) : undefined
+                  }
                 />
               );
             })}
@@ -851,7 +826,7 @@ function WhereDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () =>
     picked.size === 0
       ? t("agentSetup.where.okNone")
       : picked.size === 1 && only
-        ? t("agentSetup.where.okOne", { channel: `#${only.name}` })
+        ? t("agentSetup.where.okOne", { channel: channelTitle(only) })
         : t("agentSetup.where.ok", { count: picked.size });
   const order = [...placeable.filter((c) => suggested.has(c.id)), ...placeable.filter((c) => !suggested.has(c.id))];
   return (
@@ -916,7 +891,7 @@ function WhoDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const widen = useWidenAudience(org.id, agent.id);
   const asks = useWidenAsk(agent);
   const confirm = useConfirmSetup(org.id, agent.id);
-  const admin = can(org, "manage_agents");
+  const admin = managesAgent(agent);
   const g = agentGrammar(agent.name);
   const planKind = agent.brain && agent.brain.kind !== "model" ? agent.brain.kind : null;
   const brain = useAgentBrain(org.id, agent.id, planKind !== null).data;
@@ -1107,7 +1082,7 @@ function WhoDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
 /** "Como o Leo trabalha": its instructions, its monthly limit when it pays per use, its model under "Mais opções". */
 function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => void; onSaved: () => void }) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const update = useUpdateAgent(org.id, agent.id);
   const models = useModels();
   const credentials = useCredentials(org.id, can(org, "manage_credentials"));
@@ -1115,8 +1090,12 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const detail = useAgentDetail(org.id, agent.id);
   const g = agentGrammar(agent.name);
   const onApi = !agent.brain || agent.brain.kind === "model";
-  // Money is for who sees it (admins): the agent's own limit, else the workspace's.
-  const seesBudget = onApi && agent.monthlyBudgetUsd !== undefined;
+  // Whoever edits it saves its instructions; its budget and model as the server's `updateAgent` takes them (ADR 0085
+  // addendum of 2026-11-17): money only from who manages it (its own limit, else the workspace's), its API model also
+  // from its owner. A save with a field the person may not change would be refused whole.
+  const manages = managesAgent(agent);
+  const seesBudget = onApi && manages && agent.monthlyBudgetUsd !== undefined;
+  const picksModel = onApi && (manages || agent.ownerUserId === me.user.id);
   const [instructions, setInstructions] = useState(agent.instructions);
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const [model, setModel] = useState(agent.model);
@@ -1134,7 +1113,7 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
       const patch: Parameters<typeof update.mutateAsync>[0] = {};
       if (instructions !== agent.instructions) patch.instructions = instructions;
       if (seesBudget && amount !== (agent.monthlyBudgetUsd ?? null)) patch.monthlyBudgetUsd = amount;
-      if (onApi && model !== agent.model) patch.model = model;
+      if (picksModel && model !== agent.model) patch.model = model;
       if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
     });
   const fallback = detail.data?.defaultBudgetUsd;
@@ -1175,7 +1154,7 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
           />
         </Field>
       )}
-      {onApi && (
+      {picksModel && (
         <details className="setup-dlg__more">
           <summary>
             <Icon name="chevronDown" size={16} />

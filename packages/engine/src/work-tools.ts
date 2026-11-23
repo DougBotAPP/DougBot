@@ -43,6 +43,8 @@ const planSchema = {
     properties: {
       text: { type: "string", minLength: 1, maxLength: 140 },
       state: { type: "string", enum: ["todo", "doing", "done"] },
+      // No maxLength: a longer detail is cut to `WORK_LIMITS.planDetailMax` when stored (works.ts), never refused.
+      detail: { type: "string", description: 'What the step found or used: "18 posts".' },
     },
     required: ["text"],
     additionalProperties: false,

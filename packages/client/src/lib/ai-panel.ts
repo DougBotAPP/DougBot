@@ -502,14 +502,14 @@ export function pricesInReais(prices: { input: number; output: number }, locale 
  * The account an agent's turn goes to when its own reaches 90% (ADR doug-0003, addendum 2026-11-14): the first of the
  * viewer's stand-in order on the agent's computer that isn't the one it thinks with and is signed in. Null: none.
  */
-export function standInFor<A extends Pick<MachineAccount, "id" | "mine" | "status" | "standInRank">>(
+export function standInFor<A extends Pick<MachineAccount, "id" | "mine" | "status" | "useOrder">>(
   accounts: readonly A[],
   thinksWith: string | null | undefined,
 ): A | null {
   return (
     [...accounts]
-      .filter((a) => a.mine && typeof a.standInRank === "number" && a.id !== thinksWith && a.status === "active")
-      .sort((a, b) => (a.standInRank ?? 0) - (b.standInRank ?? 0))[0] ?? null
+      .filter((a) => a.mine && typeof a.useOrder === "number" && a.id !== thinksWith && a.status === "active")
+      .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0))[0] ?? null
   );
 }
 
@@ -518,12 +518,12 @@ export function standInFor<A extends Pick<MachineAccount, "id" | "mine" | "statu
  * person's, for every agent of theirs, as Contas reserva sets it.
  */
 export function standInOrderWith(
-  accounts: readonly Pick<MachineAccount, "id" | "mine" | "standInRank">[],
+  accounts: readonly Pick<MachineAccount, "id" | "mine" | "useOrder">[],
   first: string,
 ): string[] {
   const order = accounts
-    .filter((a) => a.mine && typeof a.standInRank === "number")
-    .sort((a, b) => (a.standInRank ?? 0) - (b.standInRank ?? 0))
+    .filter((a) => a.mine && typeof a.useOrder === "number")
+    .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0))
     .map((a) => a.id);
   return [first, ...order.filter((id) => id !== first)];
 }

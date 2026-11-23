@@ -4,6 +4,7 @@ import {
   createFakeErrorReporter,
   MACHINE_PROTOCOL_VERSION,
   orgTopic,
+  RUNNER_STOPPED_CLOSE,
   type ServerFrame,
   sealSecret,
   secretAad,
@@ -28,12 +29,14 @@ import {
   listMachines,
   listNotifications,
   MACHINE_CONTROL_TOPIC,
+  MACHINE_DISCONNECTS_KEPT,
   MachineDroppedError,
   type MachineHub,
   MachineOfflineError,
   MachineRequestError,
   machineAgents,
   NotFoundError,
+  offlineCause,
   postPersonMessage,
   receiveMachineUpload,
   registerPushDevice,
@@ -183,6 +186,57 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(runner.closed()).toMatchObject({ code: 4408 });
     const [row] = await f.db.select().from(schema.machines);
     expect(row).toMatchObject({ online: false, connectedReplica: null });
+  });
+
+  test("each close is kept, newest first and capped, and the list says why the computer is offline", async () => {
+    f = await setup({ machines: true });
+    const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-c", heartbeatMs: 20 });
+    hubs.push(hub);
+    const paired = await pair();
+    const cause = async () => (await listMachines(f.db, f.owner.id, f.org.id))[0]?.offlineCause;
+
+    const stopping = fakeRunner(hub);
+    await stopping.hello(paired.token);
+    expect(await cause()).toBeNull();
+    await stopping.disconnect({ code: RUNNER_STOPPED_CLOSE, reason: "stopped" });
+    expect(await cause()).toBe("stopped");
+
+    const dropping = fakeRunner(hub);
+    await dropping.hello(paired.token);
+    await dropping.disconnect();
+    expect(await cause()).toBe("dropped");
+
+    const silent = fakeRunner(hub, { dead: true });
+    await silent.hello(paired.token);
+    await until(async () => (await cause()) === "unresponsive", "the no-pong close");
+    const [row] = await f.db.select().from(schema.machines);
+    expect(row?.disconnects.map((d) => d.code)).toEqual([4408, 1005, RUNNER_STOPPED_CLOSE]);
+    expect(row?.disconnects[0]).toMatchObject({ reason: "no pong" });
+    const first = row?.disconnects[0];
+    expect(Date.parse(first?.connectedAt ?? "")).toBeLessThanOrEqual(Date.parse(first?.at ?? ""));
+
+    for (let i = 0; i < MACHINE_DISCONNECTS_KEPT; i++) {
+      const again = fakeRunner(hub);
+      await again.hello(paired.token);
+      await again.disconnect({ code: 1006, reason: "" });
+    }
+    const [capped] = await f.db.select().from(schema.machines);
+    expect(capped?.disconnects).toHaveLength(MACHINE_DISCONNECTS_KEPT);
+    expect(capped?.disconnects.every((d) => d.code === 1006)).toBe(true);
+  });
+
+  test("the offline cause: none for the workspace's own computer, or past a close a later sign of life overrides", () => {
+    const at = "2026-01-01T10:00:00.000Z";
+    const disconnects = [{ connectedAt: at, at, code: 4408, reason: "no pong" }];
+    const before = new Date("2026-01-01T09:59:59Z");
+    expect(offlineCause({ kind: "connected", disconnects, lastSeenAt: before }, false)).toBe("unresponsive");
+    expect(offlineCause({ kind: "connected", disconnects, lastSeenAt: before }, true)).toBeNull();
+    expect(offlineCause({ kind: "managed", disconnects, lastSeenAt: before }, false)).toBeNull();
+    expect(offlineCause({ kind: "connected", disconnects: [], lastSeenAt: before }, false)).toBeNull();
+    // A replica that died left the row online: its later pongs say nothing about this old close.
+    expect(
+      offlineCause({ kind: "connected", disconnects, lastSeenAt: new Date("2026-01-01T10:05:00Z") }, false),
+    ).toBeNull();
   });
 
   test("a silent runner is dropped two heartbeats after its last pong, as the runner drops a silent server", async () => {
@@ -761,6 +815,20 @@ describe("machines and targets", () => {
     expect(machine?.agents.map((a) => a.handle)).toEqual(["dev", "qa"]);
   });
 
+  test("a private agent on a computer is named only to who lists it and to who paired that computer", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const carl = await addMember(f.db, f.org.id, "member", "carl");
+    const box = await pair(bia.id, "Bia's laptop");
+    await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, box.machineId);
+    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    const named = async (userId: string) =>
+      (await listMachines(f.db, userId, f.org.id))[0]?.agents.map((a) => a.handle);
+    expect(await named(carl.id)).toEqual([]);
+    expect(await named(bia.id)).toEqual(["dev"]);
+    expect(await named(f.owner.id)).toEqual(["dev"]);
+  });
+
   test("list, rename and delete: every member sees them, only the pairer or an admin changes them", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -1243,7 +1311,7 @@ describe("tools on a connected machine", () => {
     await f.db.update(schema.machines).set({ os: "linux" }).where(eq(schema.machines.id, paired.machineId));
     const linux = await call(ctx, "run_code", { language: "bash", code: "ls" });
     expect(linux.content).toContain(
-      "with the button under your reply, or with `agentes-runner tools enable commands` there.",
+      "with the button under your reply, or with `dougbot-runner tools enable commands` there.",
     );
     expect(linux.content).not.toContain("--no-exec");
   });
@@ -1258,7 +1326,7 @@ describe("tools on a connected machine", () => {
     const ctx = await runCtx();
     const out = await call(ctx, "write_file", { path: "a.txt", content: "x" });
     expect(out).toMatchObject({ isError: true });
-    expect(out.content).toContain("agentes-runner update");
+    expect(out.content).toContain("dougbot-runner update");
     expect(runner.sent.filter((s) => s.type === "request")).toEqual([]);
   });
 });
@@ -2284,7 +2352,7 @@ describe("secrets for a connected machine (ADR 0027)", () => {
     const ask = { name: "NPM_TOKEN", purpose: "publicar", target: "env" };
     const old = await f.tools?.invoke(ctx, { toolUseId: "t1", name: "request_secret", input: ask });
     expect(old).toMatchObject({ type: "result", output: { isError: true } });
-    expect(old?.type === "result" && old.output.content).toContain("agentes-runner update");
+    expect(old?.type === "result" && old.output.content).toContain("dougbot-runner update");
   });
 });
 

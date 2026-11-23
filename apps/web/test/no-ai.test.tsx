@@ -772,25 +772,18 @@ describe("the agent's no-AI card", () => {
     expect(within(plan).getByRole("button", { name: "Entrar com ChatGPT" })).toBeTruthy();
   });
 
-  test("the open ChatGPT panel unlocks when the runner reports an upgraded Codex", async () => {
+  test("the open ChatGPT panel unlocks when the runner reports Codex installed", async () => {
     const state = walters(withCard({ intent: "chatgpt" }), ADA_ID);
     const api = createFakeApi(state);
     const brain = api.agents.brain;
-    let version = "0.149.0";
+    let installed = false;
     api.agents.brain = async (orgId, agentId) => {
       const view = await brain(orgId, agentId);
       return {
         ...view,
         ownSignIn: false,
         options: view.options.map((option) =>
-          option.kind === "codex" && version === "0.149.0"
-            ? {
-                ...option,
-                available: false,
-                reason: "outdated",
-                codexVersion: { detected: version, minimum: "0.163.0" },
-              }
-            : option,
+          option.kind === "codex" && !installed ? { ...option, available: false, reason: "not_installed" } : option,
         ),
       };
     };
@@ -802,11 +795,8 @@ describe("the agent's no-AI card", () => {
     const box = dialog("Conectar uma IA para a Ada") as HTMLElement;
     await toPlan(box, "ChatGPT");
     const panel = () => within(box).getByRole("region", { name: "Seu plano do ChatGPT" });
-    expect(panel().textContent).toContain("Codex CLI 0.149.0");
-    expect(panel().textContent).toContain("0.163.0");
     expect(within(panel()).queryByRole("region", { name: "Adicionar conta do ChatGPT" })).toBeNull();
-    expect(within(panel()).getByRole("link", { name: "Como atualizar o Codex CLI" })).toBeTruthy();
-    version = "0.169.0";
+    installed = true;
     await act(async () =>
       socket.push({
         type: "event",
@@ -816,7 +806,6 @@ describe("the agent's no-AI card", () => {
     );
     await settle(8);
     expect(within(panel()).getByRole("region", { name: "Adicionar conta do ChatGPT" })).toBeTruthy();
-    expect(panel().textContent).not.toContain("0.149.0");
   });
 
   test("Conectar asks the computers for their own sign-ins again: ChatGPT's is known by the usage read with it", async () => {
@@ -911,6 +900,28 @@ describe("the agent's no-AI card", () => {
       "Quem conecta a IA de Ada: um admin, com uma chave de API, ou João, com o próprio plano.",
     );
     expect(within(cardRow()).queryByRole("button", { name: "Conectar" })).toBeNull();
+  });
+
+  test("the Doug with nothing at all to think with: OpenCode's free models first, then Connect", async () => {
+    // ADR doug-0003, addendum 2026-11-20, item 7: its card shows only when no plan or key could stand in.
+    const state = withCard();
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) ada.builtin = "right_hand";
+    await open(state);
+    const row = cardRow();
+    const buttons = within(row)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(buttons.indexOf("Usar o OpenCode grátis")).toBeLessThan(buttons.indexOf("Conectar"));
+    expect(buttons.indexOf("Usar o OpenCode grátis")).toBeGreaterThanOrEqual(0);
+    expect(row.textContent).toContain("O jeito mais barato: os modelos grátis do OpenCode, sem conta.");
+    await click(within(row).getByRole("button", { name: "Usar o OpenCode grátis" }));
+    expect(screen().getByRole("dialog").textContent).toContain("OpenCode");
+  });
+
+  test("any other agent's card offers no OpenCode line", async () => {
+    await open(withCard());
+    expect(within(cardRow()).queryByRole("button", { name: "Usar o OpenCode grátis" })).toBeNull();
   });
 
   test("the right hand's plan line offers a key only to who can add one", async () => {

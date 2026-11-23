@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel } from "@dougbot/providers";
-import { canTalkTo, speakerFor } from "./audience";
+import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { nextCronTime } from "./cron";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -9,7 +9,7 @@ import { publishListChanged, publishRoutineRuns } from "./events";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import type { MailDeps } from "./mail/accounts";
-import { can, requireActiveMembership } from "./organizations";
+import { requireActiveMembership } from "./organizations";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
 import { isRondaTarget, RONDA_EVENT, type RondaChanges, rondaChanges, rondaEvent } from "./ronda-changes";
 
@@ -165,7 +165,11 @@ export async function setRonda(
   const own = isRightHand(agent);
   if (own) {
     if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw new ForbiddenError();
-  } else if (!can(membership, "manage_agents") && agent.ownerUserId !== actorId) throw new ForbiddenError();
+  } else if (!managesRoutinesOf(agent, actorId, membership)) {
+    // Anyone else's ronda is a routine of the agent's: who manages its routines (`managesRoutinesOf`, ADR 0085
+    // addendum of 2026-11-17), never every holder of the workspace's key.
+    throw new ForbiddenError();
+  }
   const now = deps.now?.() ?? new Date();
   const existing = await rondaRoutine(db, orgId, agentId, own ? actorId : undefined);
   const keptModel = model === undefined ? rondaModelOf(existing?.target).model : model;
@@ -528,7 +532,10 @@ export function rondaModelOf(target: unknown): { model?: string } {
  */
 export async function withRondaModel<
   T extends { orgId: string; brain: string; model: string; credentialId: string | null },
->(db: Executor, agent: T, run: { orgId: string; id: string }): Promise<T> {
+>(db: Executor, agent: T, run: { orgId: string; id: string; background?: boolean }): Promise<T> {
+  // Only a routine's run is a ronda's, and a routine's run is a background one: a person's message reads nothing here
+  // (this runs up to three times before every model call, on the hot path's budget).
+  if (run.background === false) return agent;
   const { runAuthorityById } = await import("./authority");
   const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
   const model = authority?.kind === "routine" ? authority.brief?.model : undefined;

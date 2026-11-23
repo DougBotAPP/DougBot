@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { badgeCells } from "@dougbot/ui/presence/badge";
-import { badgeCell, badgeFills, badgeOverhang, badgePaths } from "../src/ui/presence-badge";
+import { badgeCell, badgeFills, badgePaths, badgePlace, badgeRing, badgeSide } from "../src/ui/presence-badge";
 
 /** The cells a path covers ("x,y"), read back from its runs (`M{x} {y}h{w}v1h-{w}z`). */
 function covered(d: string): string[] {
@@ -77,10 +77,19 @@ describe("the presence badge on the phone (ADR 0084)", () => {
   });
 
   test("small faces get small cells, profiles big ones", () => {
-    expect(badgeCell(26)).toBe(0.9);
-    expect(badgeCell(44)).toBe(1.1);
-    expect(badgeCell(52)).toBe(1.1);
-    expect(badgeCell(104)).toBe(1.6);
-    expect(badgeOverhang(1.1)).toBe(3);
+    expect(badgeCell(26)).toBe(0.8);
+    expect(badgeCell(44)).toBe(0.95);
+    expect(badgeCell(52)).toBe(0.95);
+    expect(badgeCell(104)).toBe(1.3);
+    // A ring of at least 1.5 points in the surface's color keeps the dot apart from the face.
+    expect(badgeRing(0.8)).toBe(1.5);
+    expect(badgeSide(0.8, false)).toBeCloseTo(7.2);
+    expect(badgeSide(0.95, true)).toBeCloseTo(8.55 + 2 * badgeRing(0.95));
+  });
+
+  test("the dot's center sits on the tile's own corner, outside the face; top right for a face that fills its foot", () => {
+    expect(badgePlace(12, 0, "bottom")).toEqual({ right: -6, bottom: -6 });
+    expect(badgePlace(12, 4, "bottom")).toEqual({ right: -2, bottom: -6 });
+    expect(badgePlace(12, 0, "top")).toEqual({ right: -6, top: -6 });
   });
 });

@@ -1,4 +1,10 @@
 import type { Widen } from "@dougbot/i18n/widen";
+import { boardEn } from "./vidro/board";
+import { chatEn } from "./vidro/chat";
+import { homeEn } from "./vidro/home";
+import { phoneEn } from "./vidro/phone";
+import { placesEn } from "./vidro/places";
+import { shellEn } from "./vidro/shell";
 
 /** The screens' strings in English, the source: every other language follows this shape. */
 export const featureKeysEn = {
@@ -379,6 +385,13 @@ export const featureKeysEn = {
     dictationFailed: "Couldn't transcribe. Try again.",
     /** Under a voice message's first line of words, when there is more. */
     seeAll: "See all",
+    holdToRecord: "Hold to record a voice message",
+    slideCancel: "Slide to cancel",
+    recordingMessage: "Recording a voice message",
+    deleteTake: "Delete the recording",
+    sendTake: "Send the voice message",
+    lockHint: "Slide up to keep recording hands free",
+    tooShort: "Too short: hold a little longer",
   },
   chat: {
     someone: "Someone",
@@ -908,7 +921,8 @@ export const featureKeysEn = {
   agentEdit: {
     missing: "This agent no longer exists.",
     saved: "Changes saved",
-    adminsOnly: "Only admins change the name, role and way of working.",
+    /** Under the instructions, for who can't edit them: neither its owner, who manages it, nor its "Who can edit". */
+    adminsOnly: "Only whoever can edit this agent changes its role and way of working. Its name, only admins.",
     discardTitle: "Discard your changes?",
     discardText: "What you changed hasn't been saved yet.",
     discard: "Discard",
@@ -936,9 +950,9 @@ export const featureKeysEn = {
         openmausbot:
           "In OpenMausBot: right-click the team\u00a0›\u00a0Share team…\u00a0›\u00a0Save file. Then pick that file here.",
         hermes:
-          "Hermes exports from a terminal (hermes profile export), as a .tar.gz the phone can't open. Import it on the computer, or pick the profile's .md and .yaml files here.",
+          "Hermes exports from a terminal (`hermes profile export`), as a .tar.gz the phone can't open. Import it on the computer, or pick the profile's .md and .yaml files here.",
         openclaw:
-          "OpenClaw keeps agents in the ~/.openclaw folder on the computer. Pick a workspace's .md files here, or import the whole folder on the computer.",
+          "OpenClaw keeps agents in the `~/.openclaw` folder on the computer. Pick a workspace's .md files here, or import the whole folder on the computer.",
         paperclip: "Paste the package's GitHub link below, or pick its COMPANY.md and the other .md files.",
         agenteschat:
           "In the other workspace: Settings\u00a0›\u00a0Import and export\u00a0›\u00a0Download the file. Then pick the .json here.",
@@ -1170,6 +1184,8 @@ export const featureKeysEn = {
     title: "You",
     role: {
       owner: "owner",
+      /** A woman's account in the languages whose word changes ("dona"). */
+      owner_female: "owner",
       member: "member",
       /** Under a personal workspace's name (ADR 0159): whose it is, never a role. */
       ownerPersonal: "your personal workspace",
@@ -1350,6 +1366,9 @@ export const featureKeysEn = {
       diagram: "Diagram",
       page: "Page",
       text: "Text",
+      spreadsheet: "Spreadsheet",
+      slides: "Presentation",
+      canvas: "Canvas",
       file: "File",
     },
     more: "More options",
@@ -1503,9 +1522,27 @@ export const featureKeysEn = {
     title: "Files",
     search: "Search files",
     types: "File types",
-    type: { all: "All", documents: "Documents", images: "Images", tables: "Tables", diffs: "Code changes" },
+    type: {
+      all: "All",
+      documents: "Documents",
+      spreadsheets: "Spreadsheets",
+      presentations: "Presentations",
+      canvases: "Canvases",
+      images: "Images",
+      tables: "Tables",
+      diffs: "Code changes",
+    },
     section: { today: "Today", week: "This week" },
-    kind: { document: "Document", table: "Table", diff: "Code change", image: "Image", file: "File" },
+    kind: {
+      document: "Document",
+      table: "Table",
+      diff: "Code change",
+      image: "Image",
+      spreadsheet: "Spreadsheet",
+      slides: "Presentation",
+      canvas: "Canvas",
+      file: "File",
+    },
     by: "{{name}} · {{when}}",
     noResults: "Nothing with these filters.",
     loadFailed: "Couldn't load the files.",
@@ -1739,6 +1776,9 @@ export const featureKeysEn = {
     past: "Pick a time that hasn't passed yet",
   },
   agentLite: {
+    /** "Edit first" on a proposed agent: the lines it would get, each with its switch. */
+    editGets: "What it gets",
+    editGetsHelp: "Turn off what it shouldn't get. You can give it later.",
     uses: "Can use",
     usesNone: "Nothing yet",
     menu: "More options",
@@ -2732,6 +2772,8 @@ export const featureKeysEn = {
     deleteIntro: "{{name}} turns read-only for everyone right away and is deleted for good in 7 days.",
     holdDelete: "Hold to delete",
     deleteFailed: "Couldn't delete the workspace. Try again.",
+    holdReset: "Hold to reset",
+    resetFailed: "Couldn't reset the workspace. Try again.",
     access: {
       how: "Tap a row to change its level: No access, Read, Read and write.",
     },
@@ -2903,9 +2945,9 @@ export const featureKeysEn = {
       everyone: "Everyone talks to it",
       gate: "People with only {{name}} don't talk to agents.",
       gateOn: "Turn on Talk to agents",
-      locked: "Only {{owner}}, who looks after {{name}}, or someone who edits any agent changes it.",
-      locked_female: "Only {{owner}}, who looks after {{name}}, or someone who edits any agent changes it.",
-      lockedNoOwner: "Only someone who edits any agent changes it.",
+      locked: "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it.",
+      locked_female: "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it.",
+      lockedNoOwner: "Only someone who edits agents changes it.",
       none: "No agents yet.",
       some: "Only some roles and people",
       addPerson: "Add a person",
@@ -3078,7 +3120,7 @@ export const featureKeysEn = {
       newPassword: "New password",
       keyName: "Variable",
       keyNamePlaceholder: "ACME_API_KEY",
-      keyNameHelp: "Capital letters, digits and _, like ACME_API_KEY. Agents ask for the key by this name.",
+      keyNameHelp: "Capital letters, digits and _, like `ACME_API_KEY`. Agents ask for the key by this name.",
       value: "Value",
       newValue: "New value",
       description: "Description",
@@ -3593,6 +3635,245 @@ export const featureKeysEn = {
   brand: {
     basedOn: "Based on DougBot by Codari Global, LLC · AGPL-3.0",
     source: "DougBot source code",
+  },
+  /** Live files on the phone (ADR 0196): their bar, who is here, the spreadsheet. */
+  live: {
+    /** Under the file's name in its bar. */
+    status: {
+      opening: "Opening…",
+      saved: "Saved",
+      saving: "Saving…",
+      offline: "No connection",
+      offlineKept: "No connection · changes kept on this phone",
+      readOnly: "Read-only",
+    },
+    /** A file that can't open, and the way back. */
+    closed: {
+      missing: "This file doesn't exist or wasn't shared with you",
+      signedOut: "Sign in again to open this file",
+      broken: "This file can't be opened in the app",
+      toDrive: "Back to the Drive",
+    },
+    menu: { undo: "Undo", redo: "Redo" },
+    /** The faces in the bar and the list they open. */
+    here: {
+      title: "Who's here",
+      faces_one: "{{count}} more here. See who",
+      faces_other: "{{count}} more here. See who",
+      group: { editing: "Editing", viewing: "Looking" },
+      editing: "editing",
+      viewing: "viewing",
+      editingAt: "editing {{where}}",
+      viewingAt: "on {{where}}",
+      editingSlide: "editing slide {{n}}",
+      onSlide: "on slide {{n}}",
+      editingShapes_one: "editing {{count}} item",
+      editingShapes_other: "editing {{count}} items",
+      followingName: "Following {{name}}",
+      stop: "Stop",
+      alone: "Only you are here now",
+      aloneHint: "Whoever opens this file shows up here, with what they're doing.",
+    },
+    /** A live file's card on a message: how big it is. */
+    card: {
+      sheets_one: "{{count}} sheet",
+      sheets_other: "{{count}} sheets",
+      slides_one: "{{count}} slide",
+      slides_other: "{{count}} slides",
+      shapes_one: "{{count}} item",
+      shapes_other: "{{count}} items",
+    },
+    sheet: {
+      edit: "Edit",
+      editHint: "Type into this cell",
+      editing: "Editing {{cell}}",
+      placeholder: "Type a value or =",
+      empty: "Empty",
+      cancel: "Leave it as it was",
+      done: "Done",
+      /** The formula keys over the keyboard. */
+      typeKey: "Type {{key}}",
+      /** Several cells selected. */
+      stats: "Sum {{sum}} · Average {{average}} · Count {{count}}",
+      countOnly: "Count {{count}}",
+      cantDo: "That can't be done here",
+      copied: "Copied",
+      newSheet: "New sheet",
+      /** A new sheet's name before its number ("Sheet 2"). */
+      sheetWord: "Sheet",
+      duplicateSheet: "Duplicate sheet",
+      copyOf: "{{name}} (copy)",
+      deleteSheet: "Delete sheet",
+      deleteSheetTitle: "Delete {{name}}?",
+      deleteSheetText: "Everything in this sheet goes for everyone in the file. Undo brings it back.",
+      /** A long press on a cell. */
+      menu: {
+        copy: "Copy",
+        paste: "Paste",
+        clear: "Clear",
+        rowsAbove_one: "Insert a row above",
+        rowsAbove_other: "Insert {{count}} rows above",
+        rowsBelow_one: "Insert a row below",
+        rowsBelow_other: "Insert {{count}} rows below",
+        colsLeft_one: "Insert a column to the left",
+        colsLeft_other: "Insert {{count}} columns to the left",
+        colsRight_one: "Insert a column to the right",
+        colsRight_other: "Insert {{count}} columns to the right",
+        sortUp: "Sort A to Z",
+        sortDown: "Sort Z to A",
+        deleteRows_one: "Delete the row",
+        deleteRows_other: "Delete {{count}} rows",
+        deleteCols_one: "Delete the column",
+        deleteCols_other: "Delete {{count}} columns",
+      },
+      /** Why what was typed wasn't written. */
+      problem: {
+        empty: "Type something after =",
+        unexpected: "Something is off near {{text}}",
+        paren: "A parenthesis isn't closed",
+        quote: "A quote isn't closed",
+        sheetQuote: "A sheet name's quote isn't closed",
+        operand: "A value is missing beside a sign",
+        array: "This list of values isn't complete",
+        range: "This range isn't valid",
+        sheet: "There's no sheet called {{text}}",
+        args: "{{fn}} has the wrong number of values",
+        tooLong: "This is too long for a cell",
+        tooDeep: "This formula has too many levels",
+        tooFar: "This reference goes past the spreadsheet's limit",
+        limit: "The spreadsheet is at its size limit",
+        merged: "Merged cells are in the way",
+        failed: "That didn't work. Try again.",
+      },
+    },
+    /** A presentation on the phone: its slides, a slide opened large, its words, presenting. */
+    slides: {
+      /** What an empty box says while it can be edited. */
+      placeholder: {
+        title: "Tap to add a title",
+        text: "Tap to add text",
+        image: "Tap to add a photo",
+      },
+      /** What a text box is, as its screen and its menu name it. */
+      part: {
+        title: "Title",
+        subtitle: "Subtitle",
+        body: "Text",
+        caption: "Caption",
+        number: "Big number",
+        quote: "Quote",
+        shape: "Text in the shape",
+        text: "Text box",
+        note: "Note",
+      },
+      openHint: "Opens the slide",
+      editHint: "Edits its words",
+      place: "Slide {{n}} of {{count}}",
+      placeHidden: "Slide {{n}} of {{count}} · hidden when presenting",
+      deleteTitle: "Delete slide {{n}}?",
+      deleteText: "It goes for everyone in the file. Undo brings it back.",
+      notesPlaceholder: "Write what to say on this slide",
+      pickPhoto: "Choose a photo",
+      /** The tools under a slide opened large. */
+      tools: {
+        text: "Text",
+        photo: "Photo",
+        sending: "Sending…",
+      },
+    },
+    /** A text box's words on a screen of their own (a slide's, or a canvas's note). */
+    text: {
+      title: "Text",
+      noteTitle: "Note",
+      done: "Done",
+      placeholder: "Type the text",
+      titlePlaceholder: "Type the title",
+      hint: "Each line is a paragraph. What you type goes into the file as you type.",
+    },
+    /** Presenting. */
+    show: {
+      nothing: "Every slide is hidden, so there is nothing to show.",
+      upright: "Stand the phone up",
+      sideways: "Turn the phone sideways",
+    },
+    /** A canvas on the phone: its dock of tools, the shapes' menu, drawing and comments. */
+    canvas: {
+      tools: {
+        label: "Tools",
+        select: "Select",
+        pen: "Pen",
+        shapes: "Shapes",
+        arrow: "Arrow",
+        note: "Note",
+        text: "Text",
+        photo: "Photo",
+        comment: "Comment",
+      },
+      shapes: {
+        rect: "Rectangle",
+        ellipse: "Ellipse",
+        diamond: "Diamond",
+        triangle: "Triangle",
+        star: "Star",
+        line: "Line",
+      },
+      penHint: "Draw with your finger. Two fingers move the canvas.",
+      arrowHint: "Drag from one place to another",
+      commentHint: "Tap where you want to comment",
+      pin: "Comment {{n}} by {{name}}",
+      addToSelection: "Choose this too",
+      emptyText: "Add a note or a photo, or ask an agent in the conversation.",
+    },
+    /** A live file's own conversation, from the file: the line under it, its quote, where the file came from. */
+    talk: {
+      start: "Talk about {{what}}",
+      openHint: "Opens the conversation",
+      placeholder: {
+        spreadsheet: "Write on the spreadsheet…",
+        slides: "Write on the presentation…",
+        canvas: "Write on the canvas…",
+        document: "Write on the document…",
+      },
+      aboutPoint: "A comment on a spot of the canvas",
+      comment: "Comment",
+      imported: "Imported from {{file}} by <0>{{name}}</0>",
+      variationsText: "make variations of this image",
+    },
+    /** A document on the phone (ADR 0200): its blocks, edited one at a time, and the bar over the keyboard. */
+    doc: {
+      styles: {
+        paragraph: "Text",
+        h1: "Heading 1",
+        h2: "Heading 2",
+        h3: "Heading 3",
+        quote: "Quote",
+        code: "Code",
+      },
+      style: "Text style",
+      bold: "Bold",
+      italic: "Italic",
+      bullets: "Bulleted list",
+      numbers: "Numbered list",
+      quote: "Quote",
+      link: "Add a link",
+      linkChoose: "Choose the words for the link first",
+      linkBad: "That address can't be a link",
+      linkPlaceholder: "Link address",
+      linkApply: "Add the link",
+      placeholder: "Write here",
+      add: "Add a paragraph",
+      editHint: "Edits this part",
+      notHere: "This part is edited on the computer",
+    },
+  },
+  /** The redesign (docs/adr/doug-0057-redesign-vidro-celular.md): its own files under `vidro/`. */
+  vidro: {
+    ...shellEn,
+    ...homeEn,
+    ...chatEn,
+    ...boardEn,
+    ...placesEn,
+    ...phoneEn,
   },
 };
 

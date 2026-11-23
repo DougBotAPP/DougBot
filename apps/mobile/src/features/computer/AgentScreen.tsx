@@ -15,13 +15,14 @@ import {
   useBrowserHandoffActions,
 } from "@dougbot/client";
 import { liveSubLine } from "@dougbot/client/lib/agent-computer";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { computerName } from "@dougbot/client/lib/computer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { can } from "@dougbot/client/lib/permissions";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { type AgentColorName, bodyTones } from "@dougbot/ui/agent/engine";
 import { Canvas, Fill, Shader, Skia } from "@shopify/react-native-skia";
 import * as Clipboard from "expo-clipboard";
+import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, type LayoutChangeEvent, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -46,11 +47,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { CORES_BOTS } from "@/brand/tokens";
 import { useServer } from "@/lib/server";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useAppActive } from "@/lib/useAppActive";
 import { useOrg } from "@/providers/org";
-import { rgba } from "@/sky/math";
 import { TRACKPAD_SHADER } from "@/sky/shaders";
 import {
   Button,
@@ -59,7 +60,6 @@ import {
   haptics,
   Icon,
   IconButton,
-  PictureEdge,
   PressScale,
   type SendHow,
   Text,
@@ -67,6 +67,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { GLASS_END, GLASS_START, glassLook } from "@/ui/glass-look";
 import { useInfoHint } from "@/ui/InfoHint";
 import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
@@ -74,8 +75,7 @@ import { TypeBar } from "../browser/parts";
 import { useFinishHandoff } from "../browser/useFinishHandoff";
 import { AskButtons, AskCard, AskFoot, ExpiryLine } from "../chat/asks";
 import { mayStopRun } from "../chat/logic";
-import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
+import { useDirectory, useMeId, useNow } from "../shared/hooks";
 import { successHaptic, tapHaptic } from "../shared/parts";
 import { useActiveWork } from "../shared/queries";
 import { DesktopAgentPointer } from "./AgentPointer";
@@ -123,8 +123,8 @@ import { useSideways } from "./useSideways";
 const STUCK_MS = 30_000;
 /** The trackpad's height: a thumb's reach, the rest goes to the screen. */
 const PAD_HEIGHT = 224;
-/** Points between the trackpad's dots. */
-const DOT_GAP = 9;
+/** The touch's glow on the trackpad: the brand's lime, softer in light (rule 7: only the brand's colors). */
+const PAD_GLOW = { dark: [0.61, 0.98, 0.02, 0.5], light: [0.38, 0.72, 0.0, 0.42] } as const;
 /** How long a press holds before it drags. */
 const HOLD_MS = 320;
 /** Points a finger goes before the trackpad follows it: enough that a tap's small roll doesn't move the cursor. */
@@ -356,8 +356,9 @@ export function AgentScreen({
   };
 
   const person = (id: string) => dir.nameOf({ type: "person", id }) || t("channel.unknownPerson");
+  // In control, the header's one line short enough to fit beside the face ("Você no controle", or who asked).
   const sub = inControl
-    ? t(ask ? "desktop.sub.controlAsked" : "desktop.sub.control", g)
+    ? t(ask ? "mobile.vidro.computer.asked" : "mobile.vidro.computer.inControl", g)
     : shown === "hidden"
       ? t("desktop.sub.hidden", { person: status?.controllerUserId ? person(status.controllerUserId) : "" })
       : live && f
@@ -455,7 +456,9 @@ export function AgentScreen({
     />
   ) : null;
 
-  const { color } = agentLook(agent);
+  // The screen's accents (its opening sky, the finger's spot and ring sideways, the trail) in the brand's lime, never
+  // the agent's own color: the agent shows in its face, the tools are DougBot's (rule 7).
+  const color: AgentColorName = CORES_BOTS.verde;
   const tones = bodyTones(color);
   const opening = <Cover fill sky spinner color={color} text={t("agentComputer.state.opening", g)} />;
   const cantShow = (
@@ -822,7 +825,7 @@ export function AgentScreen({
                   }}
                 />
               </Animated.View>
-              {inControl || wide ? null : <PictureEdge radius={styles.box.borderRadius} />}
+              {wide ? null : <ScreenRim radius={styles.box.borderRadius} />}
               {/* The agent's own pointer, while the person watches its screen live (theirs is drawn in control). */}
               <DesktopAgentPointer
                 agentId={agentId}
@@ -891,13 +894,18 @@ export function AgentScreen({
               Keyboard.dismiss();
             }}
           />
-        ) : wide ? null : (
+        ) : wide ? null : page !== "live" ? (
+          // Until the screen shows, the pad's room stays empty (the cover above says it is opening): no glow and no
+          // finger's lesson on a pad that moves nothing yet.
+          <View style={[styles.control, { paddingBottom: insets.bottom + 12 }]}>
+            <View style={styles.padWait} />
+          </View>
+        ) : (
           <View style={[styles.control, { paddingBottom: insets.bottom + 12 }]}>
             <Trackpad
               camera={camera}
               nudge={nudge}
               ghost={ghost}
-              color={color}
               onMove={moved}
               onClick={clicked}
               onHold={held}
@@ -924,13 +932,13 @@ export function AgentScreen({
 
 /**
  * The person's fingers as a laptop's trackpad: swipe moves, tap clicks, hold or tap and touch again drags, two fingers
- * scroll. No words: the dots answer the fingers, and until the first touch a pixel finger shows the gestures.
+ * scroll. A glass pad, no words: a soft lime glow answers the fingers, and until the first touch a finger shows the
+ * gestures.
  */
 function Trackpad({
   camera,
   nudge,
   ghost,
-  color,
   onMove,
   onClick,
   onHold,
@@ -942,7 +950,6 @@ function Trackpad({
   nudge: SharedValue<number>;
   /** The lesson's cursor, drawn only: it never moves the real one. */
   ghost: SharedValue<Ghost>;
-  color: Parameters<typeof bodyTones>[0];
   onMove: (x: number, y: number) => void;
   onClick: () => void;
   onHold: (down: boolean) => void;
@@ -951,7 +958,7 @@ function Trackpad({
   onEdge: () => void;
 }) {
   const { t } = useTranslation();
-  const c = useColors();
+  const { scheme } = useTheme();
   const reduced = useReducedMotion();
   const { s, x, y, cursorX, cursorY, box, desk } = camera;
   const wheel = useSharedValue(0);
@@ -1132,10 +1139,8 @@ function Trackpad({
   const gestures = useSimultaneousGestures(swipe, hold, tap, scroll);
 
   const source = trackpadEffect();
-  const tones = bodyTones(color);
-  const dotTone = rgba(c.faint);
-  dotTone[3] = 0.32;
-  const base = { size: [size.width, size.height], gap: DOT_GAP, dotTone, glowTone: rgba(tones[3] ?? c.ink) };
+  const base = { size: [size.width, size.height], glowTone: [...PAD_GLOW[scheme]] };
+  const look = glassLook(scheme, "card");
   const uniforms = useDerivedValue(() => {
     const l = demo.value;
     const px = l ? l.x : spotX.value;
@@ -1157,7 +1162,23 @@ function Trackpad({
   });
 
   return (
-    <View style={[styles.pad, { backgroundColor: c.sunken, borderColor: holding ? tones[3] : c.line }]}>
+    <View
+      style={[
+        styles.pad,
+        look.rim,
+        { borderWidth: look.rimWidth },
+        // Holding to drag: the rim takes the lime.
+        holding ? { borderColor: scheme === "dark" ? "rgba(156, 250, 5, 0.55)" : "rgba(63, 133, 0, 0.5)" } : null,
+      ]}
+    >
+      <LinearGradient
+        pointerEvents="none"
+        colors={look.fill}
+        locations={look.locations}
+        start={GLASS_START}
+        end={GLASS_END}
+        style={StyleSheet.absoluteFill}
+      />
       <GestureDetector gesture={gestures}>
         <View
           collapsable={false}
@@ -1180,6 +1201,21 @@ function Trackpad({
         </View>
       </GestureDetector>
     </View>
+  );
+}
+
+/**
+ * The screen's frame (the redesign): the bright rim of clear glass over the picture's edge, one color per side, laid
+ * inside the box that rounds and clips it, so the picture keeps its ratio.
+ */
+function ScreenRim({ radius }: { radius: number }) {
+  const { scheme } = useTheme();
+  const look = glassLook(scheme, "clear");
+  return (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, look.rim, { borderWidth: look.rimWidth, borderRadius: radius }]}
+    />
   );
 }
 
@@ -1208,12 +1244,15 @@ function TouchDock({
   doneLabel: string;
 }) {
   const { t } = useTranslation();
-  const { colors, shadows } = useTheme();
+  const { colors, scheme, shadows } = useTheme();
   const rest = useAnimatedStyle(() => ({ opacity: shown.value }));
+  // The same glass pill as the upright dock (`EdgeDock`): the bright rim, and the way out on the lime.
+  const rim = glassLook(scheme, "clear");
+  const lime = glassLook(scheme, "green");
   return (
     <>
       <Animated.View style={[styles.dock, { right, boxShadow: shadows.e2 }, rest]}>
-        <Glass liquid intensity={70} style={[styles.dockGlass, { borderColor: colors.line2 }]}>
+        <Glass liquid intensity={70} style={[styles.dockGlass, rim.rim, { borderWidth: rim.rimWidth }]}>
           <View style={styles.dockInfo}>{notice.button}</View>
           <IconButton icon="keyboard" label={t("desktop.keyboard.label")} onPress={onKeyboard} />
           {onUpright ? <IconButton icon="expand" label={t("agentComputer.phone.upright")} onPress={onUpright} /> : null}
@@ -1225,10 +1264,20 @@ function TouchDock({
             accessibilityRole="button"
             accessibilityLabel={doneLabel}
             hitSlop={4}
-            style={[styles.dockDone, { backgroundColor: colors.ink }]}
+            style={[styles.dockDone, lime.rim, { borderWidth: lime.rimWidth, overflow: "hidden" }]}
             contentStyle={styles.dockDoneIn}
           >
-            <Icon name="check" size={20} color={colors.bg} />
+            <LinearGradient
+              pointerEvents="none"
+              colors={lime.fill}
+              locations={lime.locations}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View>
+              <Icon name="check" size={20} color={lime.ink} />
+            </View>
           </PressScale>
         </Glass>
       </Animated.View>
@@ -1466,12 +1515,13 @@ function Watching({
     api.chat.post(orgId, channelId, { body: body.trim(), ...steer }).catch(failed);
   };
   const atWork = run !== null && (run.status === "thinking" || run.status === "queued" || run.status === "running");
-  // Who may stop it here: its owner and who manages agents (the conversation's own rule also lets its asker).
+  // Who may stop it here: its owner and who manages it (the server's `canManage`; the conversation's own rule also
+  // lets its asker).
   const mayStop =
     run !== null &&
     mayStopRun(run, {
       meId,
-      manageAgents: can(org, "manage_agents"),
+      manageAgents: managesAgent(dir.agentById.get(agentId)),
       agentOwnerId: dir.agentById.get(agentId)?.ownerUserId,
       messages: [],
     });
@@ -1528,6 +1578,7 @@ const styles = StyleSheet.create({
   // Take control, and Cancelar under it, as the web's stacked question (`.brw-dim__acts`).
   askActs: { alignItems: "center", gap: 4 },
   control: { paddingHorizontal: 12, paddingTop: 10, gap: 8 },
+  padWait: { height: PAD_HEIGHT },
   pad: {
     height: PAD_HEIGHT,
     borderRadius: 20,

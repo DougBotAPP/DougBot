@@ -313,8 +313,8 @@
       "noTalk": "Wer nur {{name}} hat, spricht nicht mit Agenten.",
       "turnOnTalk": "Mit Agenten sprechen einschalten",
       "search": "Agent suchen",
-      "notYours": "Nur {{owner}}, verantwortlich für {{name}}, oder wer jeden Agenten bearbeitet, ändert das.",
-      "notYoursNoOwner": "Nur wer jeden Agenten bearbeitet, ändert das.",
+      "notYours": "Nur {{owner}}, verantwortlich für {{name}}, oder wer Agenten bearbeitet, ändert das.",
+      "notYoursNoOwner": "Nur wer Agenten bearbeitet, ändert das.",
       "none": "Es gibt noch keine Agenten.",
       "noMatch": "Kein Agent mit „{{q}}“."
     },
@@ -394,7 +394,7 @@
     },
     "view_all_agents": {
       "title": "Alle Agenten sehen",
-      "desc": "Im Team und in der Seitenleiste. Ohne das nur die, die der Person antworten.",
+      "desc": "Im Team und in der Seitenleiste, außer den persönlichen Agenten anderer. Ohne das nur die, die der Person antworten.",
       "short": "alle Agenten sehen",
       "say": "sieht alle Agenten"
     },
@@ -406,9 +406,9 @@
     },
     "manage_routines": {
       "title": "Routinen erstellen",
-      "desc": "Arbeit, die der Agent zu festen Zeiten selbst erledigt.",
+      "desc": "Arbeit, die ein Agent zu einer festen Zeit selbst erledigt, bei den Agenten, mit denen die Person spricht.",
       "short": "Routinen erstellen",
-      "say": "erstellt Routinen"
+      "say": "erstellt Routinen bei den Agenten, mit denen sie spricht"
     },
     "approve_actions": {
       "title": "Aktionen von Agenten freigeben",
@@ -423,10 +423,10 @@
       "say": "erstellt Agenten"
     },
     "manage_agents": {
-      "title": "Jeden Agenten bearbeiten",
-      "desc": "Anweisungen, Gehirn, Budget und was jeder nutzt.",
+      "title": "Agenten bearbeiten",
+      "desc": "Anweisungen, Gehirn, Budget und was jeder nutzt, bei den Agenten, mit denen die Person spricht. Private Agenten anderer Personen bleiben außen vor.",
       "short": "Agenten bearbeiten",
-      "say": "bearbeitet jeden Agenten"
+      "say": "bearbeitet die Agenten, mit denen sie spricht"
     },
     "pair_computers": {
       "title": "Computer verbinden",
@@ -693,7 +693,8 @@
       "handoverFailedLead": "Melde dich mit deiner E-Mail an oder lass dir auf dem anderen Gerät einen neuen Code zeigen.",
       "connecting": "Verbindung wird abgeschlossen…",
       "refused": "Die Anmeldung wurde nicht abgeschlossen.",
-      "refusedLead": "Geh zurück zur App, um es noch einmal zu versuchen."
+      "refusedLead": "Geh zurück zur App, um es noch einmal zu versuchen.",
+      "backToApp": "Zurück zur DougBot-App"
     },
     "refused": {
       "cancelled": "Die Anmeldung wurde abgebrochen.",
@@ -1011,11 +1012,11 @@
         "steps": {
           "join": {
             "title": "Auf die Liste",
-            "text": "Erzähl uns von deinem Unternehmen."
+            "text": "Hinterlass deine E-Mail."
           },
           "talk": {
-            "title": "Wir reden",
-            "text": "Wir melden uns per WhatsApp."
+            "title": "Deine Einladung kommt",
+            "text": "Per E-Mail, ein Unternehmen nach dem anderen."
           },
           "install": {
             "title": "Dein Team legt los",
@@ -1029,9 +1030,16 @@
         "lead": "Wir öffnen ein Unternehmen nach dem anderen. Wir rufen dich an.",
         "points": {
           "one": "Keine Karte, keine Verpflichtung",
-          "two": "Wir antworten per WhatsApp",
-          "three": "Deine Daten nur, um dich zu erreichen"
-        }
+          "two": "Einladung per E-Mail",
+          "three": "Deine E-Mail nur für die Einladung"
+        },
+        "emailLabel": "Deine E-Mail",
+        "submit": "Auf die Liste",
+        "privacy": "Wir nutzen deine E-Mail nur für die Einladung. <link>Datenschutz</link>",
+        "doneTitle": "Du stehst auf der Liste.",
+        "doneLead": "Bestätige über den Link, den wir dir gerade geschickt haben. Die Einladung kommt dorthin.",
+        "confirmedTitle": "E-Mail bestätigt.",
+        "confirmedLead": "Dein Platz ist reserviert. Die Einladung kommt per E-Mail."
       },
       "foot": {
         "line": "Deine rechte Hand, mit einem KI-Team."
@@ -1641,8 +1649,8 @@
       "where": {
         "openbotrun": "Leg openbot-import.json (aus dem Migrator von OpenBot) oder openbot-transfer.json (aus dem Instanz-Transfer) hier ab, oder die .zip-Datei, in der sie kam.",
         "openmausbot": "In OpenMausBot: Rechtsklick auf das Team → Team teilen… → Datei speichern.",
-        "hermes": "Führe in einem Terminal hermes profile export mit dem Namen des Profils aus und leg die .tar.gz hier ab. Oder zieh den Ordner ~/.hermes hierher, um alle Profile mitzubringen.",
-        "openclaw": "Zieh den ganzen Ordner ~/.openclaw hierher (er bringt alle Agenten mit) oder nur einen Workspace. Auf dem Mac zeigt ⌘⇧. versteckte Ordner in der Dateiauswahl.",
+        "hermes": "Führe in einem Terminal `hermes profile export` mit dem Namen des Profils aus und leg die .tar.gz hier ab. Oder zieh den Ordner `~/.hermes` hierher, um alle Profile mitzubringen.",
+        "openclaw": "Zieh den ganzen Ordner `~/.openclaw` hierher (er bringt alle Agenten mit) oder nur einen Workspace. Auf dem Mac zeigt ⌘⇧. versteckte Ordner in der Dateiauswahl.",
         "paperclip": "Zieh den Paketordner (den mit COMPANY.md) hierher, leg eine .zip davon ab oder füge den GitHub-Link ein.",
         "agenteschat": "Im anderen Workspace: Einstellungen → Import und Export → Datei herunterladen. Leg dann die .json hier ab."
       },
@@ -2258,7 +2266,7 @@
       "night": "Doug",
       "moon": "Gute Nacht",
       "sky": "Weiß",
-      "peekNight": "Neugierig",
+      "peekNight": "Von vorn",
       "peekSky": "Zwinkern"
     }
   },
@@ -2396,7 +2404,11 @@
     "otherChannelsPersonal": "Weitere Gruppenunterhaltungen",
     "titleBar": {
       "back": "Zurück",
-      "forward": "Vorwärts"
+      "forward": "Vorwärts",
+      "minimize": "Minimieren",
+      "maximize": "Maximieren",
+      "restore": "Wiederherstellen",
+      "close": "Schließen"
     },
     "unshown": "Konnte nicht angezeigt werden",
     "more": "Mehr",
@@ -2642,7 +2654,8 @@
     "talksOnlyMore_other": "spricht nur mit {{name}} und {{count}} weiteren",
     "changeGroup": "In Abteilung verschieben",
     "newGroupWith": "Neue Abteilung mit {{name}}",
-    "dmsEmpty": "Deine Unterhaltungen mit Personen erscheinen hier."
+    "dmsEmpty": "Deine Unterhaltungen mit Personen erscheinen hier.",
+    "noAi": "ohne KI"
   },
   "sidebarPins": {
     "pin": "Oben anheften",
@@ -2662,12 +2675,19 @@
     "phone": "Handy",
     "phoneText": "Benachrichtigungen in der Tasche, um von überall zu antworten.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Über TestFlight, Apples App für Betaversionen.",
+    "stepTestflight": "Installiere <0>TestFlight</0> aus dem App Store.",
+    "stepInvite": "Öffne die Einladung auf dem iPhone oder gib den Code <0>{{code}}</0> in TestFlight ein und installiere DougBot.",
+    "stepServer": "Tippe in DougBot auf Wechseln, wähle Auf deinem eigenen Server und gib <0>{{host}}</0> ein.",
+    "openInvite": "Einladung öffnen"
   },
   "openOnPhone": {
     "qr": "QR-Code zum Anmelden in der agentes-App",
     "making": "Code wird erstellt…",
     "stepApp": "Installiere die agentes-App auf deinem Handy.",
+    "stepAppTestflight": "Installiere DougBot auf einem iPhone über TestFlight (Code {{code}}).",
     "stepTailscale": "Installiere Tailscale auf deinem Handy und melde dich mit demselben Tailscale-Konto an wie dieser Server.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -2947,6 +2967,8 @@
     "runFailed": "{{agent}} konnte nicht antworten: {{reason}}",
     "runRefused": "{{agent}} hat nicht geantwortet. {{reason}}",
     "runFailedNoReason": "{{agent}} konnte nicht antworten. Versuch es noch einmal.",
+    "copyRunDetails": "Details kopieren",
+    "runDetailsCopied": "Details kopiert.",
     "runBusy": "{{agent}} konnte nicht antworten: Der Computer war mit anderen Aufgaben beschäftigt. Versuch es gleich noch einmal.",
     "waitingApproval": "wartet auf Freigabe",
     "notMemberTitle": "Du bist nicht in diesem Kanal",
@@ -3031,6 +3053,15 @@
     "long": {
       "more": "Mehr anzeigen"
     },
+    "answers": {
+      "openNow": "Jetzt geöffnet",
+      "closedNow": "Jetzt geschlossen",
+      "expandMap": "Karte vergrößern",
+      "mapTitle": "Karte",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "sources": "Quellen"
+    },
     "retrySend": "Erneut versuchen",
     "thinking": "{{name}} denkt nach…",
     "typing_one": "{{names}} schreibt…",
@@ -3048,6 +3079,7 @@
     },
     "unreadDivider": "Neu",
     "offline": "Keine Verbindung. Was du sendest, geht von selbst raus, sobald sie wieder da ist.",
+    "serverReconnecting": "Verbindung zu DougBot wird wiederhergestellt. Was du sendest, geht von selbst raus, sobald sie wieder steht.",
     "backOnline": "Wieder verbunden",
     "sendingOffline": "geht raus, sobald die Verbindung wieder da ist",
     "endOfReply": "Ende der Antwort",
@@ -3285,7 +3317,7 @@
         "delete": "Nur Admins löschen einen Agenten",
         "audience": "Nur Admins und der Verantwortliche ändern, wer mit ihm spricht",
         "channels": "Nur Admins und der Verantwortliche ändern seine Kanäle",
-        "skill": "Nur Admins ändern die Skills eines Agenten",
+        "skill": "Nur wer einen Agenten bearbeiten darf, ändert seine Skills",
         "ai_account": "Nur die Person, der das Konto gehört, vergibt es",
         "name": "Nur Admins benennen einen Agenten um",
         "look": "Nur Admins und sein Verantwortlicher ändern sein Aussehen",
@@ -3595,6 +3627,17 @@
     "action": "Verbinden",
     "locked": "Wer die KI von {{name}} verbindet: ein Admin, mit einem API-Schlüssel, oder {{owner}}, mit dem eigenen Abo.",
     "lockedAdmins": "Nur ein Admin kann eine KI verbinden.",
+    "cheapest": {
+      "action": "OpenCode kostenlos nutzen",
+      "hint": "Der günstigste Weg: die kostenlosen Modelle von OpenCode, ohne Konto."
+    },
+    "house": {
+      "turnOn": "Reserve-KI einschalten",
+      "hint": "Die Reserve-KI antwortet, wenn jede KI ausfällt, bezahlt mit Credits.",
+      "empty": "Die Reserve-KI hat keine Credits mehr.",
+      "limit": "Die Reserve-KI hat das Limit dieses Monats erreicht.",
+      "buy": "Credits kaufen"
+    },
     "lockedOwner": "Nur die Person, der der Agent gehört, verbindet ein Abo für ihn.",
     "rightHand": {
       "computer_away": "{{name}} kann gerade nicht antworten: Der Computer, auf dem das Abo angemeldet ist, ist nicht erreichbar.",
@@ -3809,7 +3852,8 @@
       "ready": "Der Computer ist bereit.",
       "useKey": "Jetzt einen API-Schlüssel nutzen",
       "connecting": "Der Computer dieses Servers verbindet sich innerhalb einer Minute. Sobald er so weit ist, meldest du dich hier an.",
-      "computerLater": "Konten brauchen einen Computer, und dieser Workspace hat noch keinen. Du kannst einen hinzufügen, sobald der Workspace offen ist."
+      "computerLater": "Konten brauchen einen Computer, und dieser Workspace hat noch keinen. Du kannst einen hinzufügen, sobald der Workspace offen ist.",
+      "computerNow": "Die KI läuft auf einem Computer von dir, und dieser Workspace hat noch keinen. Verbinde jetzt einen: Sobald er da ist, geht dieser Schritt von selbst weiter."
     },
     "theComputer": "Computer",
     "own": {
@@ -4037,9 +4081,7 @@
     "dontRunForbidden": "Nur wer gefragt hat, der Inhaber des Agenten oder ein Admin kann es abbrechen",
     "answerAnyway": "Trotzdem antworten",
     "answerAnywayHint": "Antwortet jetzt und liest alles, was seitdem geschrieben wurde",
-    "answerAnywayForbidden": "Nur wer gefragt hat, der Inhaber des Agenten oder ein Admin kann darum bitten",
-    "extraTitle": "Längere Arbeit darf bezahlte Zusatznutzung verwenden",
-    "extraHint": "Mit eingeschalteter Zusatznutzung im Abo läuft längere Arbeit über 95 % hinaus weiter. Ausgeschaltet pausiert sie bei 95 % und geht weiter, wenn sich das Abo zurücksetzt."
+    "answerAnywayForbidden": "Nur wer gefragt hat, der Inhaber des Agenten oder ein Admin kann darum bitten"
   },
   "usageQueue": {
     "back": "{{agent}} ist {{when}} zurück",
@@ -4049,6 +4091,7 @@
     "shared_one": "{{agents}} nutzt dasselbe {{plan}}-Abo. Die Unterhaltungen beider kommen in dieselbe Warteschlange.",
     "shared_other": "{{agents}} nutzen dasselbe {{plan}}-Abo. Alle ihre Unterhaltungen kommen in dieselbe Warteschlange.",
     "about": "Über die Warteschlange",
+    "chain": "Alle {{accounts}} {{plan}}-Konten haben ihr Limit erreicht.",
     "lists": "Unterhaltungen",
     "queuedTab": "In der Warteschlange",
     "skippedTab": "Übersprungen",
@@ -4535,7 +4578,8 @@
     "former": "Nicht mehr in diesem Workspace",
     "askAccess": "Zugriff anfragen",
     "detailsHiddenTitle": "Wie es arbeitet",
-    "detailsHidden": "Anweisungen, Tools, Gedächtnis und Nutzung von {{name}} sehen nur die Personen, denen {{name}} antwortet, die verantwortliche Person und Admins."
+    "detailsHidden": "Anweisungen, Tools, Gedächtnis und Nutzung von {{name}} sehen nur die Personen, denen er antwortet, alle, die ihn bearbeiten dürfen, die verantwortliche Person und Admins.",
+    "detailsHidden_female": "Anweisungen, Tools, Gedächtnis und Nutzung von {{name}} sehen nur die Personen, denen sie antwortet, alle, die sie bearbeiten dürfen, die verantwortliche Person und Admins."
   },
   "presence": {
     "online": "Online",
@@ -4884,7 +4928,7 @@
     "error": {
       "title": "Gib ihm einen Namen.",
       "website": "Verwende eine https-Adresse, etwa app.example.com.",
-      "keyName": "Verwende Großbuchstaben, Zahlen und _, beginnend mit einem Buchstaben, etwa ACME_API_KEY.",
+      "keyName": "Verwende Großbuchstaben, Zahlen und _, beginnend mit einem Buchstaben, etwa `ACME_API_KEY`.",
       "password": "Gib das Passwort ein.",
       "value": "Gib den Wert ein.",
       "contact": "Füll mindestens ein Feld aus."
@@ -5045,7 +5089,7 @@
       "show": "Wert von {{name}} anzeigen",
       "hide": "Wert von {{name}} verbergen",
       "problem": {
-        "name": "Der Name muss wie ACME_API_KEY aussehen",
+        "name": "Der Name muss wie `ACME_API_KEY` aussehen",
         "reserved": "Reservierter Name",
         "empty": "Kein Wert",
         "tooLarge": "Wert zu groß"
@@ -5266,6 +5310,11 @@
     "askPlainOther": "Ich brauche ein OK, um weiterzumachen:",
     "seeEmail": "E-Mail ansehen",
     "seeDetails": "Details ansehen",
+    "go": {
+      "post": "Posten",
+      "send": "Senden"
+    },
+    "seeFirst": "Erst ansehen",
     "notNow": "Nicht jetzt",
     "askMany_one": "Ich brauche dein OK, damit das weitergeht:",
     "askMany_other": "Ich brauche dein OK, damit diese {{count}} weitergehen:",
@@ -5416,6 +5465,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Nutze DougBot auf deinem Mac, Windows-PC und iPhone",
+      "action": "Apps ansehen"
+    },
     "greeting": {
       "morning": "Guten Morgen, {{name}}",
       "afternoon": "Guten Tag, {{name}}",
@@ -6021,8 +6074,9 @@
     "ownKey": "eigener Schlüssel",
     "noInstructions": "{{name}} hat noch keine Anweisungen. Sag, wie er arbeiten soll.",
     "noInstructions_female": "{{name}} hat noch keine Anweisungen. Sag, wie sie arbeiten soll.",
+    "houseInstructions": "Arbeitet mit den Anweisungen des Doug-Teams, die geschützt bleiben. Was du hier schreibst, kommt hinzu.",
     "savedToast": "Änderungen an {{name}} gespeichert.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "integrierte Berechtigungen",
     "connectHint": "Dienste verbinden",
     "subtitle": "{{role}} · Inhaber <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6100,14 +6154,25 @@
     "going": "in Arbeit",
     "failed": "nicht fertig geworden"
   },
+  "agentProfile": {
+    "works": "So arbeitet es",
+    "asks": "Fragt dich vorher",
+    "knows": "Was es schon weiß",
+    "knowsCount_one": "{{count}} Sache",
+    "knowsCount_other": "{{count}} Sachen",
+    "uses": "{{name}} darf {{app}} nutzen",
+    "revokeTitle": "{{app}} von {{name}} wegnehmen?",
+    "revokeText": "{{name}} nutzt {{app}} ab jetzt nicht mehr. Du kannst es jederzeit zurückgeben.",
+    "revoke": "Wegnehmen"
+  },
   "teamNow": {
     "title": "Dein Team jetzt",
     "coordinates_one": "{{name}} koordiniert {{count}} Agenten",
     "coordinates_other": "{{name}} koordiniert {{count}} Agenten",
     "working_one": "{{count}} arbeitet gerade",
     "working_other": "{{count}} arbeiten gerade",
-    "waiting_one": "{{count}} wartet auf dich",
-    "waiting_other": "{{count}} warten auf dich",
+    "waiting_one": "{{count}} Agent wartet auf dich",
+    "waiting_other": "{{count}} Agenten warten auf dich",
     "waitingButton_one": "{{count}} wartet auf dich",
     "waitingButton_other": "{{count}} warten auf dich"
   },
@@ -6197,11 +6262,12 @@
         "accountAlso": "Auch genutzt von {{agents}}",
         "accountOf": "Von {{name}}",
         "accountOthers": "Abos, die dem ganzen Workspace dienen, zeigen, wem sie gehören.",
+        "movesOn": "Macht am Limit mit dem nächsten Konto weiter",
+        "pinned": "Nur dieses Konto",
+        "pinnedHint": "Wartet am Limit, bis sich dieses Konto zurücksetzt, statt zum nächsten zu wechseln.",
         "addAccount": "Konto hinzufügen",
         "signInAgain": "Erneut anmelden",
         "connectPlan": "Weiteres Abo verbinden",
-        "fallbackTitle": "Wenn {{computer}} nicht mehr antwortet, über die API antworten",
-        "fallbackHint": "Die Antwort kommt dann über die API und zählt zum Budget von {{name}}. Sonst sagt {{name}} der Person, die gefragt hat, Bescheid und wartet, bis der Computer zurück ist.",
         "effort": "Aufwand",
         "efforts": {
           "auto": "Automatisch",
@@ -6263,8 +6329,7 @@
           "effort": "Aufwand: {{level}}",
           "speed": "Geschwindigkeit: schnell",
           "context": "Kontext: {{size}}",
-          "sharing": "Antwortet anderen Personen",
-          "waits": "Wartet auf den Computer"
+          "sharing": "Antwortet anderen Personen"
         },
         "copy": {
           "row": "Für andere Agenten verwenden",
@@ -6408,7 +6473,6 @@
           "wait": "Warten",
           "modelTitle": "Modell von {{name}}",
           "moreTitle": "Weitere Optionen für {{name}}",
-          "fallback": "Den API-Schlüssel nutzen, wenn das Abo stoppt",
           "computer": "Computer",
           "doneTitle": "Alles erledigt",
           "doneSub": "Was gerade lief, geht mit dem neuen Konto weiter.",
@@ -6454,7 +6518,7 @@
         "two": "Einstellungen",
         "three": "Browser einschalten",
         "done": "Das war’s. Diese Seite merkt es von selbst, kein Neuladen nötig.",
-        "menuOpen": "agentes öffnen",
+        "menuOpen": "DougBot öffnen",
         "menuPrefs": "Einstellungen…",
         "menuPause": "Pausieren",
         "menuQuit": "Beenden",
@@ -6507,6 +6571,7 @@
       "budget": "Budget",
       "owner": "Inhaber",
       "audience": "Wer schreiben darf",
+      "editors": "Wer bearbeiten darf",
       "channels": "Kanäle",
       "machine": "Computer",
       "brain": "Wer denkt",
@@ -6544,12 +6609,9 @@
       "memberPersonal": "Du siehst, wie {{name}} arbeitet. Bearbeiten darf nur, wer hier alles verwaltet.",
       "memberOwner": "Du siehst, wie {{name}} arbeitet. Bearbeiten dürfen: Admins und {{owner}} (Inhaber).",
       "memberOwnerPersonal": "Du siehst, wie {{name}} arbeitet. Bearbeiten dürfen: {{owner}} (Inhaber) und wer hier alles verwaltet.",
-      "owner": "Dir gehört {{name}}: Du änderst das Aussehen, wer schreiben darf, die Kanäle und den Computer. Den Rest nur Admins.",
-      "ownerKeeper": "Dir gehört {{name}}: Du änderst das Aussehen, wer schreiben darf, die Gruppenunterhaltungen und den Computer. Den Rest nur {{keeper}}.",
-      "ownerPersonal": "Dir gehört {{name}}: Du änderst das Aussehen, wer schreiben darf, die Gruppenunterhaltungen und den Computer. Den Rest nur, wer hier alles verwaltet.",
-      "ownerInstructions": "Nur Admins bearbeiten die Anweisungen. Als Inhaber gibst du vorgeschlagene Änderungen frei.",
-      "ownerInstructionsKeeper": "Nur {{keeper}} bearbeitet die Anweisungen. Als Inhaber gibst du vorgeschlagene Änderungen frei.",
-      "ownerInstructionsPersonal": "Nur wer hier alles verwaltet, bearbeitet die Anweisungen. Als Inhaber gibst du vorgeschlagene Änderungen frei.",
+      "owner": "Dir gehört {{name}}: Du änderst die Anweisungen, die Rolle, die Skills, das Aussehen, wer schreiben oder bearbeiten darf, die Kanäle und den Computer. Den Rest nur Admins.",
+      "ownerKeeper": "Dir gehört {{name}}: Du änderst die Anweisungen, die Rolle, die Skills, das Aussehen, wer schreiben oder bearbeiten darf, die Gruppenunterhaltungen und den Computer. Den Rest nur {{keeper}}.",
+      "ownerPersonal": "Dir gehört {{name}}: Du änderst die Anweisungen, die Rolle, die Skills, das Aussehen, wer schreiben oder bearbeiten darf, die Gruppenunterhaltungen und den Computer. Den Rest nur, wer hier alles verwaltet.",
       "ownerAccess": "Nur Admins vergeben oder entziehen Zugriffe und Repositorys.",
       "ownerAccessKeeper": "Nur {{keeper}} vergibt oder entzieht Zugriffe und Repositorys.",
       "ownerAccessPersonal": "Nur wer hier alles verwaltet, vergibt oder entzieht Zugriffe und Repositorys."
@@ -6640,7 +6702,7 @@
       "setAll": "Alle ändern",
       "connectors": "Konnektoren von {{org}}",
       "connectorsPersonal": "Deine Konnektoren",
-      "builtin": "In agentes integriert",
+      "builtin": "In DougBot integriert",
       "noMatch": "Nichts zu „{{q}}“",
       "noneHere": "Nichts in diesem Filter",
       "library": "Skill-Bibliothek",
@@ -6813,6 +6875,7 @@
       "budget": "Budget",
       "owner": "Inhaber",
       "audience": "Wer schreiben darf",
+      "editors": "Wer bearbeiten darf",
       "channels": "Kanäle",
       "computer": "Computer",
       "danger": "Archivieren oder löschen",
@@ -7777,6 +7840,7 @@
     "create": "{{name}} erstellen",
     "createBlank": "Agent erstellen",
     "failed": "Erstellen hat nicht geklappt: {{reason}}",
+    "stillCreating": "Wird noch erstellt. Das kann etwas länger dauern.",
     "level": {
       "read": "Liest",
       "write": "Liest und schreibt"
@@ -8265,7 +8329,7 @@
     },
     "drive_write": {
       "label": "Dateien schreiben",
-      "description": "Berichte, Tabellen, Organigramme und Diffs im Drive erstellen."
+      "description": "Berichte, Tabellen, Präsentationen, Whiteboards und Diffs im Drive erstellen und Bilder generieren."
     },
     "issues_write": {
       "label": "Aufgaben",
@@ -8445,7 +8509,8 @@
     "table": {
       "task": "Aufgabe",
       "github": "GitHub",
-      "sortBy": "Nach {{column}} sortieren"
+      "sortBy": "Nach {{column}} sortieren",
+      "resize": "Spalte {{column}} in der Breite ändern"
     },
     "fold": {
       "open": "{{name}} öffnen",
@@ -8529,6 +8594,7 @@
       "canceled": "#{{number}} ist wieder an ihrem Platz.",
       "assigned": "#{{number}} liegt jetzt bei {{name}}.",
       "unassigned": "#{{number}} ist jetzt niemandem zugewiesen.",
+      "removed": "#{{number}} liegt nicht mehr bei {{name}}.",
       "prioritized": "#{{number}} hat jetzt Priorität {{priority}}."
     },
     "canceledColumn": "Abgebrochen",
@@ -8678,6 +8744,10 @@
       "high": "hoch"
     },
     "noAssignee": "Nicht zugewiesen",
+    "assignees": {
+      "people": "Personen und Agenten",
+      "done": "Fertig"
+    },
     "agentRole": "Agent · {{role}}",
     "pr": "PR #{{number}}",
     "open": "#{{number}} {{title}}",
@@ -8818,7 +8888,9 @@
       "status_changed": "hat den Status auf {{status}} geändert",
       "priority_changed": "hat die Priorität auf {{priority}} geändert",
       "assigned": "hat die Aufgabe zugewiesen",
-      "unassigned": "hat die Zuständigkeit entfernt",
+      "unassigned": "hat eine zuständige Person entfernt",
+      "assigned_named": "hat die Aufgabe {{name}} zugewiesen",
+      "unassigned_named": "hat {{name}} von der Aufgabe entfernt",
       "due_date_set": "hat das Fälligkeitsdatum auf {{date}} gesetzt",
       "due_date_removed": "hat das Fälligkeitsdatum entfernt",
       "pr_linked": "hat PR #{{number}} verknüpft",
@@ -9477,7 +9549,7 @@
         "pr_opened": "PR auf GitHub geöffnet"
       },
       "issue": {
-        "created": "Aufgabe in agentes erstellt"
+        "created": "Aufgabe in DougBot erstellt"
       },
       "deploy": {
         "succeeded": "Deploy abgeschlossen"
@@ -9678,13 +9750,13 @@
       "dontRunName": "{{name}} nicht ausführen, wenn das Limit zurückgesetzt ist",
       "canceledToast": "Abgebrochen. Es läuft nicht, wenn das Limit zurückgesetzt ist.",
       "continuedToast": "Ausführung geht weiter.",
-      "forbidden": "Nur wer die Routine erstellt hat, der Inhaber des Agenten oder ein Admin kann sie jetzt fortsetzen",
-      "extra_off": "Das Zeitfenster dieses Abos ist aufgebraucht und die längere Arbeit dieses Agenten nutzt keine bezahlte Zusatznutzung. Schalte sie in seinen KI-Einstellungen ein, um jetzt weiterzumachen, sonst geht es nach dem Zurücksetzen weiter",
+      "forbidden": "Nur wer die Routine erstellt hat, der Inhaber des Agenten, wer den Agenten bearbeiten darf, oder ein Admin kann sie jetzt fortsetzen",
+      "extra_off": "Das Zeitfenster dieses Abos ist aufgebraucht und die längere Arbeit dieses Agenten nutzt keine bezahlte Zusatznutzung des Abos. Sie geht nach dem Zurücksetzen weiter",
       "extra_used_up": "Das Zeitfenster dieses Abos ist aufgebraucht und seine bezahlte Zusatznutzung ist verbraucht oder nicht verfügbar. Es geht nach dem Zurücksetzen weiter"
     },
     "pausedRunningToast": "Routine pausiert. Die laufende Ausführung wurde auch gestoppt.",
     "deleteBodyRunning": "Sie läuft nicht mehr, verschwindet aus der Liste, und die laufende Ausführung stoppt auch. Frühere Ausführungen bleiben im Verlauf.",
-    "detailsHidden": "Nur wer sie erstellt hat, der Inhaber des Agenten, Admins und die Personen in der Unterhaltung sehen das."
+    "detailsHidden": "Nur wer sie erstellt hat, der Inhaber des Agenten, wer den Agenten bearbeiten darf, Admins und die Personen in der Unterhaltung sehen das."
   },
   "missions": {
     "chip": "Mission · {{done}} von {{count}}",
@@ -10203,8 +10275,7 @@
       "approvals": "Standardmäßig fragen Merge, Deploy und Rollback nach Freigabe",
       "start": "Mission starten",
       "created": "Mission erstellt: {{name}} stellt den Plan zusammen.",
-      "who": "Wer programmiert",
-      "codexOld": "Codex auf {{computer}} ist zu alt für Missionen: Aktualisiere es dort."
+      "who": "Wer programmiert"
     },
     "commandApproval": {
       "label": "Selbstständigkeit",
@@ -11008,6 +11079,7 @@
     "descriptionHelp": "Ein Satz: Der Agent liest ihn, um zu entscheiden, ob er den Skill öffnet.",
     "body": "Anweisungen (Markdown)",
     "bodyHelp": "Der Inhalt von SKILL.md.",
+    "house": "Ein Skill des Doug-Teams: Sein Text bleibt geschützt und nur die Agenten nutzen ihn. Was du hier schreibst, kommt hinzu.",
     "writeMissing": "Fülle Name, Wann verwenden und die Anweisungen aus.",
     "files": "Dateien",
     "needsSandbox": "nicht gespeichert",
@@ -11159,8 +11231,8 @@
     "line": {
       "invalid": "TypeSafe hat diesen Schlüssel nicht akzeptiert. Erstelle einen neuen.",
       "no_credit": "Lade Guthaben bei TypeSafe auf. Jev macht dann von selbst weiter.",
-      "env": "In den Einstellungen dieses Servers gesetzt (TYPESAFE_API_KEY).",
-      "envInvalid": "TypeSafe hat diesen Schlüssel nicht akzeptiert. Ändere ihn in den Einstellungen dieses Servers (TYPESAFE_API_KEY)."
+      "env": "In den Einstellungen dieses Servers gesetzt (`TYPESAFE_API_KEY`).",
+      "envInvalid": "TypeSafe hat diesen Schlüssel nicht akzeptiert. Ändere ihn in den Einstellungen dieses Servers (`TYPESAFE_API_KEY`)."
     },
     "checkAgain": "Erneut prüfen",
     "via": {
@@ -11186,7 +11258,7 @@
       "line": {
         "invalid": "OpenRouter hat diesen Schlüssel nicht akzeptiert. Erstelle einen neuen.",
         "no_credit": "Lade Guthaben bei OpenRouter auf. Jev macht dann von selbst weiter.",
-        "envInvalid": "OpenRouter hat diesen Schlüssel nicht akzeptiert. Ändere ihn in den Einstellungen dieses Servers (TYPESAFE_API_KEY)."
+        "envInvalid": "OpenRouter hat diesen Schlüssel nicht akzeptiert. Ändere ihn in den Einstellungen dieses Servers (`TYPESAFE_API_KEY`)."
       }
     },
     "remove": {
@@ -11252,14 +11324,13 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Aktualisiere agentes auf dem Computer, um den Schlüssel eines Abos zu nutzen"
+        "keys": "Aktualisiere DougBot auf dem Computer, um den Schlüssel eines Abos zu nutzen"
       },
       "noComputer": "Konten bleiben auf einem verbundenen Computer. Verbinde zuerst einen deiner Computer.",
       "addComputer": "Computer verbinden",
       "needsCloud": {
         "online": "{{computer}} startet neu oder verbindet sich wieder. Das ändert sich von selbst, sobald er zurück ist.",
         "installing": "{{program}} wird auf {{computer}} installiert. Das ändert sich von selbst, wenn es fertig ist.",
-        "updating": "{{program}} wird auf {{computer}} aktualisiert. Das ändert sich von selbst, wenn es fertig ist.",
         "runnerOld": "Das DougBot-Programm auf {{computer}} ist veraltet und ein Update ist unterwegs. Das ändert sich von selbst, wenn es fertig ist.",
         "execOff": "{{computer}} kann {{program}} noch nicht ausführen. Wir kümmern uns, und das ändert sich von selbst.",
         "toolOff": "{{program}} ist auf {{computer}} noch nicht freigegeben. Das liegt an uns: Versuch es später noch einmal.",
@@ -11403,7 +11474,7 @@
     "modeText": {
       "everyone": "Alle im Workspace können {{name}} rufen.",
       "people": "Wähle die Personen und Rollen, die mit {{name}} schreiben dürfen.",
-      "owner": "Nur {{owner}} schreibt mit {{name}}.",
+      "owner": "Nur {{owner}} schreibt mit {{name}}. In Listen sehen {{name}} nur {{owner}}, Admins und wer bearbeiten darf.",
       "noOwner": "Leg einen Inhaber fest, um diese Option zu nutzen.",
       "everyonePersonal": "Alle hier können {{name}} rufen.",
       "peoplePersonal": "Wähle die Personen, die mit {{name}} schreiben dürfen."
@@ -11444,7 +11515,51 @@
       "nobody": "{{name}} antwortet gerade niemandem."
     }
   },
+  "editors": {
+    "section": "Wer bearbeiten darf",
+    "title": "Wer {{name}} bearbeiten darf",
+    "mode": {
+      "owner": "Nur wer sich um {{name}} kümmert",
+      "people": "Auch bestimmte Personen oder Rollen"
+    },
+    "modeText": {
+      "owner": "{{owner}} (Inhaber), Admins und alle, die Agenten bearbeiten und mit {{name}} schreiben dürfen.",
+      "noOwner": "Admins und alle, die Agenten bearbeiten und mit {{name}} schreiben dürfen.",
+      "people": "Wähle, wer sonst noch ändern darf, wie {{name}} arbeitet."
+    },
+    "rolesHint": "Alle mit dieser Rolle dürfen bearbeiten, auch wer sie später bekommt.",
+    "note": "Bearbeiten heißt, Anweisungen, Rolle, Skills und Routinen von {{name}} zu ändern. Apps, Budget und Inhaber bleiben bei denen, die Agenten bearbeiten.",
+    "summary": {
+      "owner": "Nur wer sich um ihn kümmert",
+      "owner_female": "Nur wer sich um sie kümmert"
+    },
+    "change": "Ändern",
+    "saved": "Gespeichert, wer {{name}} bearbeiten darf",
+    "access": {
+      "text": "Wähle, wer sonst noch ändern darf, wie {{name}} arbeitet: Arbeitsweise, Rolle, Fähigkeiten und wiederkehrende Aufgaben.",
+      "base": "Wer sich um {{name}} kümmert",
+      "baseDetail": "Inhaber, Admins und alle, die Agenten bearbeiten und mit dem Agenten schreiben",
+      "level": "Darf bearbeiten",
+      "out": "Darf nicht bearbeiten",
+      "roleDetail": "Alle mit dieser Rolle, jetzt und später",
+      "roles": "Rollen",
+      "people": "Personen",
+      "add": "Rolle oder Person hinzufügen",
+      "addSearch": "Rollen und Personen suchen",
+      "noMatch": "Niemand gefunden",
+      "levelOf": "Was {{name}} darf"
+    }
+  },
   "composer": {
+    "plus": "Anhängen und mehr",
+    "dictation": {
+      "start": "Diktieren",
+      "stop": "Stoppen und eintragen",
+      "working": "Schreibe auf, was du gesagt hast…",
+      "blocked": "Das Mikrofon ist für diese Seite gesperrt. Erlaube es im Browser, um zu diktieren.",
+      "nothing": "Es war nichts zu hören. Versuch es noch einmal näher am Mikrofon.",
+      "failed": "Das Gesagte ließ sich nicht in Text umwandeln. Versuch es noch einmal."
+    },
     "commands": "Befehle",
     "report": "/bericht",
     "reportText": "{{name}} erstellt ein Dokument",
@@ -11552,6 +11667,25 @@
       "invalid": "Der gespeicherte Schlüssel lässt sich auf diesem Server nicht öffnen. Füge ihn noch mal ein."
     }
   },
+  "houseAi": {
+    "title": "Reserve-KI",
+    "lead": "Wenn hier jede KI ausfällt, antworten der Doug und WhatsApp weiter mit DeepSeek, bezahlt mit Credits.",
+    "on": "Reserve-KI nutzen",
+    "price": "Pro Nutzung mit den Medien-Credits bezahlt.",
+    "buy": "Credits kaufen",
+    "monthly": "Monatslimit in Credits",
+    "monthlyNone": "Kein Limit",
+    "spent": "{{spent}} von {{limit}} Credits diesen Monat genutzt.",
+    "spentNoLimit": "{{spent}} Credits diesen Monat genutzt.",
+    "state": {
+      "ready": "Bereit einzuspringen.",
+      "balance": "Bereit einzuspringen · noch {{balance}} Credits.",
+      "empty": "Keine Credits mehr: Sie kann nicht einspringen.",
+      "limit": "Das Limit dieses Monats ist erreicht."
+    },
+    "unavailable": "Die Reserve-KI ist hier nicht verfügbar.",
+    "via": "der Reserve-KI von DougBot"
+  },
   "liveVoice": {
     "you": "Du",
     "invite": {
@@ -11580,7 +11714,7 @@
       "startWith_other": "Anruf mit {{count}} Agenten",
       "peopleOnly": "Anruf ohne Agenten",
       "callAgent": "{{name}} anrufen",
-      "keyWhere": "Um Agenten anzurufen, braucht dieser Workspace einen GPT-Live-Schlüssel unter Einstellungen › Sprachnachrichten.",
+      "keyWhere": "Um Agenten anzurufen, braucht dieser Workspace einen GPT-Live-Schlüssel unter Einstellungen › KI und Tarif › Sprachnachrichten.",
       "keyOpen": "Schlüssel hinzufügen",
       "keyAsk": "Bitte die Person, die den Workspace verwaltet, ihn hinzuzufügen.",
       "needsKeyTitle": "Für einen Anruf bei {{name}} braucht es einen GPT-Live-Schlüssel"
@@ -11726,7 +11860,7 @@
     },
     "errors": {
       "badAudio": "Das Audio konnte nicht gelesen werden. Versuch es noch einmal.",
-      "off": "Dieser Workspace hat keinen GPT-Live-Schlüssel. Füge einen unter Einstellungen › Sprachnachrichten hinzu.",
+      "off": "Dieser Workspace hat keinen GPT-Live-Schlüssel. Füge einen unter Einstellungen › KI und Tarif › Sprachnachrichten hinzu.",
       "keyInvalid": "OpenAI hat diesen Schlüssel abgelehnt.",
       "noAccess": "Das OpenAI-Projekt dieses Schlüssels hat keinen Zugriff auf GPT-Live.",
       "unchecked": "Der Schlüssel konnte nicht bei OpenAI geprüft werden. Versuch es noch einmal.",
@@ -11739,7 +11873,7 @@
       "ended": "Dieser Anruf ist beendet.",
       "notIn": "Du bist nicht mehr in diesem Anruf.",
       "noCredits": "Nicht genug Credits für eine Minute Anruf. Kauf Credits auf der Seite Medien.",
-      "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › Stimme erhöhen.",
+      "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › KI und Tarif › Sprachnachrichten erhöhen.",
       "updateApp": "Anrufe hier nutzen die Hausstimme. Aktualisiere die App, um anzurufen.",
       "noHouse": "Die Hausstimme ist hier nicht verfügbar.",
       "badLimit": "Ein Limit ist eine ganze Zahl von Credits."
@@ -12798,11 +12932,6 @@
       "not_installed": "{{program}} ist auf {{computer}} nicht installiert.",
       "cant_start": "{{program}} ist auf {{computer}}, startet aber nicht.",
       "not_reported": "{{computer}} prüft noch, welche Programme vorhanden sind. Das ändert sich von selbst, wenn es so weit ist.",
-      "outdated": "Die Version auf {{computer}} ist veraltet. Aktualisiere Codex, um es zu nutzen.",
-      "outdatedCodex": "Auf {{computer}} wurde Codex CLI {{detected}} gefunden. Aktualisiere auf Version {{minimum}} oder neuer.",
-      "codexUpdateGuide": "Codex CLI aktualisieren",
-      "codexRecheckHere": "Wähle nach dem Update in den Einstellungen unter Tools bei Codex „Erneut prüfen“.",
-      "codexRecheckThere": "Aktualisiere Codex CLI auf {{computer}}. Falls dort die Desktop-App läuft, wähle in den Einstellungen unter Tools bei Codex „Erneut prüfen“.",
       "system": "{{program}} läuft noch nicht auf dem System von {{computer}}.",
       "no_computerCloud": "Bereit, sobald {{computer}} es ist."
     },
@@ -12842,8 +12971,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}",
-      "noFallback": "{{brain}}, ohne API als Ersatz"
+      "opencode": "OpenCode · {{model}}"
     },
     "mission": {
       "modelLabel": "Modell",
@@ -13096,7 +13224,10 @@
       "file": "Datei",
       "block": "Block",
       "poll": "Umfrage",
-      "choices": "Auswahl"
+      "choices": "Auswahl",
+      "spreadsheet": "Tabelle",
+      "slides": "Präsentation",
+      "canvas": "Whiteboard"
     },
     "version": "v{{version}}",
     "createdBy": "{{kind}} · erstellt von {{name}}",
@@ -13290,7 +13421,10 @@
       "file": "Dateien",
       "block": "Blöcke",
       "poll": "Umfragen",
-      "choices": "Auswahlen"
+      "choices": "Auswahlen",
+      "spreadsheet": "Tabellen",
+      "slides": "Präsentationen",
+      "canvas": "Whiteboards"
     },
     "view": "Ansicht",
     "viewGrid": "Raster",
@@ -13354,7 +13488,7 @@
       "dmBetween": "Nur {{names}} können es sehen: Es stammt aus einer Direktnachricht"
     },
     "private": "Privat",
-    "privateHint": "Nur die Personen in der Unterhaltung sehen diese Dateien. In einem Kanal auch Administratoren.",
+    "privateHint": "Nur die Personen in der Unterhaltung oder wer die Datei erstellt hat, sehen diese Dateien. In einem Kanal und im Drive auch Administratoren.",
     "downloadAs": "Herunterladen als",
     "uploading_one": "{{count}} Datei wird hochgeladen",
     "uploading_other": "{{count}} Dateien werden hochgeladen",
@@ -13639,7 +13773,7 @@
         "invalid": "Ungültig"
       },
       "line": {
-        "env": "In den Einstellungen dieses Servers festgelegt (GITHUB_APP_ID).",
+        "env": "In den Einstellungen dieses Servers festgelegt (`GITHUB_APP_ID`).",
         "invalid": "Dieser Server kann die gespeicherte App nicht öffnen. Entferne sie und erstelle sie neu.",
         "events": "Damit Agenten mitbekommen, was auf GitHub passiert, hak diese Events in der App an: {{events}}."
       },
@@ -13748,6 +13882,37 @@
       "add": "MCP hinzufügen",
       "list": "Verbundene MCP-Server",
       "none": "Hier erscheinen die MCP-Server, die du über ihre Adresse verbindest."
+    },
+    "personal": {
+      "note": "Nur du öffnest diese Verbindungen. Deine Agenten verwenden sie nur, wenn du sie darum bittest.",
+      "noteOne": "Nur du öffnest diese Verbindung. Deine Agenten verwenden sie nur, wenn du sie darum bittest.",
+      "emptyTitle": "Verbinde deine eigenen Konten",
+      "emptyText": "Nur du öffnest deine Verbindungen, und deine Agenten verwenden sie nur, wenn du sie darum bittest. Für Postfächer gilt ihre eigene Regel.",
+      "noApps": "Dienste, die du nur für dich verbindest, erscheinen hier.",
+      "mailTitle": "Deine Postfächer",
+      "mailNote": "Agenten, denen du es erlaubt hast, nutzen deine Postfächer so, wie du es eingestellt hast, auch für Personen, die direkt mit ihnen sprechen. Wenn jemand anderes um etwas bittet, das eine Freigabe braucht, gibst du es frei.",
+      "others": "Persönliche Verbindungen anderer",
+      "of": "Persönlich von {{name}}",
+      "seeAll": "Alle {{count}} ansehen",
+      "forWhom": "Für wen",
+      "teamLocked": "Nur wer Konnektoren verwaltet, fügt die des Teams hinzu.",
+      "mailLocked": "Ein Postfach gehört immer der Person, die es verbindet.",
+      "done": "Deine Agenten nutzen es nur, wenn du fragst.",
+      "worksWhenAsked": "Funktioniert nur, wenn du fragst.",
+      "remove": "Entfernen",
+      "removeName": "{{name}} entfernen",
+      "removeTitle": "{{name}} entfernen?",
+      "takeOff": "Von einem Agenten nehmen",
+      "takeOffTitle": "{{name}} von einem Agenten nehmen",
+      "takeOffName": "{{name}} von {{agent}} nehmen",
+      "takeOffOne": "Wegnehmen",
+      "takenOff": "{{agent}} nutzt {{name}} nicht mehr.",
+      "turnOff": "Ausschalten",
+      "turnOffName": "{{name}} für diesen Agenten ausschalten",
+      "moveToTeam": "Ins Team verschieben",
+      "moveTitle": "{{name}} ins Team verschieben?",
+      "moveText": "Alle im Workspace sehen es. Wer Agenten verwaltet, wählt, welche Agenten es nutzen, und der Besitzer eines Agenten kann es bei seinem ausschalten. Ein Agent, der alle verbundenen Apps nutzt, bekommt es sofort.",
+      "moved": "{{name}} gehört jetzt dem Team."
     },
     "addTitle": "Konnektor hinzufügen",
     "catalogText": "Einmal für {{org}} verbinden. Dann wählst du, was jeder Agent nutzen darf.",
@@ -14075,6 +14240,11 @@
         "2": "Dateien und Versionen hochladen, auf Kommentare antworten",
         "ask": "Löschen und Teilen erfordern immer deine Freigabe"
       },
+      "zimstudio": {
+        "1": "Guthaben, Projekte, Figuren und Generierungen ansehen",
+        "2": "Bilder, Videos, Stimmen und Marketingmaterial erstellen",
+        "ask": "Alles, was Credits kostet, fragt vorher nach deiner Freigabe"
+      },
       "semrush": {
         "1": "Keywords, Domains und Backlinks recherchieren"
       },
@@ -14214,8 +14384,8 @@
     "composio": {
       "via": "Über Composio",
       "needsReconnect": "Muss neu verbunden werden",
-      "off_one": "{{names}} und {{count}} weiterer Dienst verbinden sich über Composio. Um sie zu aktivieren, setzt die Person, die diesen Server betreibt, COMPOSIO_API_KEY (siehe SELF_HOSTING.md).",
-      "off_other": "{{names}} und {{count}} weitere Dienste verbinden sich über Composio. Um sie zu aktivieren, setzt die Person, die diesen Server betreibt, COMPOSIO_API_KEY (siehe SELF_HOSTING.md).",
+      "off_one": "{{names}} und {{count}} weiterer Dienst verbinden sich über Composio. Um sie zu aktivieren, setzt die Person, die diesen Server betreibt, `COMPOSIO_API_KEY` (siehe `SELF_HOSTING.md`).",
+      "off_other": "{{names}} und {{count}} weitere Dienste verbinden sich über Composio. Um sie zu aktivieren, setzt die Person, die diesen Server betreibt, `COMPOSIO_API_KEY` (siehe `SELF_HOSTING.md`).",
       "usage": "Composio: {{calls}} von {{limit}} Aufrufen im {{month}}",
       "usageNoLimit": "Composio: {{calls}} Aufrufe im {{month}}",
       "limitNotice": "Dieser Workspace hat seine Composio-Aufrufe für diesen Monat aufgebraucht",
@@ -14290,6 +14460,7 @@
       "klaviyo": "Kampagnen, Flows, Listen und Profile.",
       "millionsend": "E-Mail-Kampagnen, Listen und Kontakte.",
       "frameio": "Dateien, Versionen, Kommentare und Review-Links.",
+      "zimstudio": "Bilder, Videos, Stimmen und Marketingmaterial, bezahlt mit Zim-Studio-Credits.",
       "semrush": "Daten zu Keywords, Domains und Backlinks.",
       "ahrefs": "Daten zu Keywords, Backlinks und Websites.",
       "wix": "Websites, CMS, Shops und Buchungen.",
@@ -15077,6 +15248,16 @@
       "read_artifact": "Datei in Drive lesen",
       "list_artifacts": "Dateien in Drive auflisten",
       "share_artifact": "Datei teilen",
+      "read_spreadsheet": "Tabelle lesen",
+      "edit_spreadsheet": "Tabelle bearbeiten",
+      "create_presentation": "Präsentation erstellen",
+      "read_presentation": "Präsentation lesen",
+      "edit_presentation": "Präsentation bearbeiten",
+      "create_canvas": "Whiteboard erstellen",
+      "read_canvas": "Whiteboard lesen",
+      "edit_canvas": "Whiteboard bearbeiten",
+      "read_document": "Dokument lesen",
+      "edit_document": "Dokument bearbeiten",
       "upload_file": "Datei hochladen",
       "import_file": "Datei importieren",
       "export_file": "Datei exportieren",
@@ -15090,6 +15271,8 @@
       "commit_co_author": "Agenten-Zeile in Commits ein- oder ausschalten",
       "web_search": "Web durchsuchen",
       "web_fetch": "Webseite lesen",
+      "image_search": "Bilder suchen",
+      "place_search": "Orte suchen",
       "create_routine": "Routine erstellen",
       "update_routine": "Routine ändern",
       "delete_routine": "Routine löschen",
@@ -15136,6 +15319,7 @@
       "vault_delete": "Passwort löschen",
       "vault_make_password": "Passwort erstellen",
       "get_my_usage": "Meine Nutzung anzeigen",
+      "ignore_usage_limit": "Nutzungslimit ignorieren",
       "send_feedback": "Feedback senden",
       "offer_feedback": "Problemmeldung anbieten",
       "contact_support": "Support um Hilfe bitten"
@@ -15393,7 +15577,7 @@
       },
       "railway": {
         "1": "Öffne im Postgres-Dienst Data → Query und führ den Befehl unten aus (ändere das Passwort).",
-        "2": "Kopier unter Variables DATABASE_PUBLIC_URL (DATABASE_URL ist intern und funktioniert von hier aus nicht).",
+        "2": "Kopier unter Variables `DATABASE_PUBLIC_URL` (`DATABASE_URL` ist intern und funktioniert von hier aus nicht).",
         "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "rds": {
@@ -15428,7 +15612,7 @@
     "error": {
       "auth": "Benutzer oder Passwort stimmen nicht. Prüf sie und versuch es noch einmal.",
       "unreachable": "Wir konnten den Datenbankserver nicht erreichen. Prüf die Adresse und ob er Verbindungen von außen annimmt.",
-      "blocked_host": "Dieser Server ist nicht erlaubt. Nutze die öffentliche Adresse der Datenbank (interne Adressen wie DATABASE_URL von Railway funktionieren von hier aus nicht).",
+      "blocked_host": "Dieser Server ist nicht erlaubt. Nutze die öffentliche Adresse der Datenbank (interne Adressen wie `DATABASE_URL` von Railway funktionieren von hier aus nicht).",
       "tls": "Die Datenbank hat keine sichere Verbindung angenommen. Aktiviere SSL in der Datenbank oder wähl unter Erweitert „Ohne Verschlüsselung“ (nur für Testdatenbanken).",
       "unknown": "Verbindung gerade nicht möglich. Versuch es gleich noch einmal.",
       "no_databases": "Dieser Benutzer kann keine Datenbank auf diesem Server öffnen. Prüfe seine Rechte oder den Namensanfang."
@@ -15973,6 +16157,7 @@
       "createRefused": "Du kannst gerade keinen Workspace erstellen.",
       "noAgentToRemind": "Kein Agent in dieser Unterhaltung kann dich erinnern.",
       "agentCantRead": "Lass den Agenten das zuerst lesen, in seinen Zugriffen.",
+      "connectionNotYours": "Diese Verbindung gehört einer anderen Person persönlich. Nur eine Routine dieser Person kann auf ihre Ereignisse warten.",
       "neverHappens": "Dieser Zeitplan tritt nie ein.",
       "soleOwner": "Du bist die einzige Person mit Inhaberrechten in einem Workspace mit weiteren Mitgliedern. Mach zuerst jemand anderen zum Inhaber oder lösch den Workspace.",
       "testFirst": "Teste die Verbindung mit diesen Einstellungen, bevor du sie einschaltest.",
@@ -16045,7 +16230,24 @@
       "off": "GIFs und Sticker sind in diesem Workspace ausgeschaltet.",
       "notFound": "Dieses GIF ist nicht mehr verfügbar. Wähl ein anderes.",
       "gifsOff": "GIFs sind in diesem Workspace ausgeschaltet.",
-      "gifsUnavailable": "Die GIF-Suche hat gerade nicht geantwortet. Versuch es gleich noch einmal."
+      "gifsUnavailable": "Die GIF-Suche hat gerade nicht geantwortet. Versuch es gleich noch einmal.",
+      "refTooLarge": "Diese Datei ist zu groß, um sie als Referenz zu verwenden.",
+      "refType": "Verwende ein Bild, ein Video oder eine Audiodatei als Referenz."
+    },
+    "phone": {
+      "tokenInvalid": "Der Telefondienst hat dieses Token abgelehnt.",
+      "unreachable": "Der Telefondienst war unter dieser Adresse nicht erreichbar.",
+      "noCredits": "Die Hausstimme wird mit Credits bezahlt, und die sind hier nicht verfügbar.",
+      "aboutLong": "Das ist zu lang. Sag in wenigen Worten, wofür der Anruf ist.",
+      "aboutNeeded": "Sag, wofür der Anruf ist.",
+      "noDoug": "Dieser Workspace hat keinen Doug, der anrufen kann.",
+      "noLine": "Dieser Workspace hat noch keine Telefonleitung verbunden.",
+      "notAllowed": "Nur die Inhaber und Admins des Workspace können Anrufe anfordern.",
+      "numberInvalid": "Schreib die Nummer mit Ländervorwahl, z. B. +49 151 23456789.",
+      "numberNeeded": "Deine Nummer wird einmal gebraucht, mit Ländervorwahl."
+    },
+    "review": {
+      "noConversation": "Die Unterhaltung, aus der diese Arbeit stammt, wurde archiviert."
     },
     "role": {
       "nameRequired": "Eine Rolle braucht einen Namen.",
@@ -16064,6 +16266,7 @@
       "made": "Dieser Workspace hat das Doug-Team schon.",
       "none": "Hake mindestens einen Agenten für das Team an.",
       "unknown": "Das Doug-Team hat {{handles}} nicht.",
+      "unavailable": "Das Doug-Team ist hier nicht verfügbar.",
       "ownPath": "Das Doug-Team entsteht über seine eigene Karte, im Onboarding, nicht über diese."
     },
     "brand": {
@@ -16188,10 +16391,10 @@
       "takeOverNoAccess": "Tritt der Unterhaltung der Routine bei, bevor du sie übernimmst.",
       "agentNotInChannel": "Füg den Agent zuerst zur Unterhaltung hinzu.",
       "webhookPaused": "Schalte die Routine ein, um sie zu testen.",
-      "continueExtraOff": "Das Zeitfenster dieses Abos ist aufgebraucht, und die lange Arbeit dieses Agenten nutzt keine bezahlte Zusatznutzung. Schalte sie in seinen KI-Einstellungen ein, um jetzt weiterzumachen, sonst geht es nach dem Zurücksetzen weiter.",
+      "continueExtraOff": "Das Zeitfenster dieses Abos ist aufgebraucht, und die lange Arbeit dieses Agenten nutzt keine bezahlte Zusatznutzung des Abos. Sie geht nach dem Zurücksetzen weiter.",
       "continueExtraUsedUp": "Das Zeitfenster dieses Abos ist aufgebraucht, und seine bezahlte Zusatznutzung ist aufgebraucht oder nicht verfügbar. Es geht nach dem Zurücksetzen weiter.",
       "actionsNeedApprover": "Nur der Inhaber des Agenten oder wer seine Aktionen genehmigt, kann eine Routine selbstständig handeln lassen.",
-      "editorOnly": "Nur wer die Routine erstellt hat, der Inhaber des Agenten oder ein Admin kann sie ändern.",
+      "editorOnly": "Nur wer die Routine erstellt hat, der Inhaber des Agenten, wer den Agenten bearbeiten darf, oder ein Admin kann sie ändern.",
       "widgetFixed": "Diese Routine hält ein Widget aktuell. Ändere sie über das Widget."
     },
     "run": {
@@ -16218,6 +16421,7 @@
       "sharingForbidden": "Nur wer in der Unterhaltung der Datei ist, ändert, wer sie sieht.",
       "sharingEmpty": "Wähle, wer es sieht.",
       "sharingTooMany": "Wähle höchstens {{max}} Personen und {{max}} Rollen.",
+      "timeZone": "Wähle eine Zeitzone aus der Liste (der Name der Region, niemals der Versatz).",
       "notInDrive": "Das gibt es nur in seiner Unterhaltung, deshalb kann es nicht geteilt werden."
     },
     "kanban": {
@@ -16235,6 +16439,29 @@
       "folderTooDeep": "Ordner gehen höchstens {{max}} Ebenen tief.",
       "foldersFull": "Dieser Workspace hat bereits {{max}} Ordner.",
       "folderName": "Gib dem Ordner einen Namen."
+    },
+    "live": {
+      "readOnly": "Diese Datei ist jetzt schreibgeschützt und kann nicht geändert werden.",
+      "tooLarge": "Diese Datei hat ihre Größengrenze erreicht. Entferne zuerst etwas daraus.",
+      "assetTooLarge": "Das Bild ist größer als {{max}} MB, die Grenze pro Bild.",
+      "assetType": "In diese Datei kommen nur Bilder: PNG, JPEG, WebP oder GIF.",
+      "liveOnly": "Diese Datei wird direkt dort geändert, wo sie ist, und kann daher nicht als Ganzes ersetzt werden."
+    },
+    "office": {
+      "unreadable": "Diese Datei konnte hier nicht geöffnet werden. Sie ist vielleicht beschädigt. Lade sie herunter, um sie in ihrer eigenen App zu öffnen.",
+      "tooLarge": "Diese Datei ist zu groß, um sie hier zu öffnen. Lade sie herunter, um sie in ihrer eigenen App anzusehen.",
+      "unsupported": "Dateien wie diese können nur heruntergeladen werden.",
+      "encrypted": "Diese Datei ist mit einem Passwort geschützt, daher öffnet sie nur ihre eigene App.",
+      "tooLargeToEdit": "Diese Datei ist zu groß, um sie hier zu bearbeiten. Du kannst sie trotzdem ansehen und herunterladen."
+    },
+    "images": {
+      "noModel": "Um Bilder zu erstellen, füge in den Workspace-Einstellungen einen Schlüssel für OpenAI, Gemini oder OpenRouter hinzu.",
+      "modelUnavailable": "Diese Bild-KI ist im Workspace nicht mehr verfügbar. Wähle eine andere.",
+      "reference": "Wähle bis zu 4 Bilder auf diesem Whiteboard als Ausgangspunkt.",
+      "notCanvas": "Bilder können nur auf einem Whiteboard erstellt werden.",
+      "rate": "Du hast in der letzten Stunde sehr viele Bilder angefordert. Versuch es gleich noch einmal.",
+      "personLimit": "Du hast dein KI-Nutzungslimit für diesen Monat erreicht.",
+      "provider": "Die KI konnte das gerade nicht. Versuch es gleich noch einmal."
     },
     "device": {
       "notLinkMaker": "Nur die Person, die den Link erstellt hat, kann diesen Computer beitreten lassen.",
@@ -16286,7 +16513,9 @@
       "linkHoldsSeveral": "Sein Link enthält jetzt mehrere Skills. Installiere diesen erneut aus seinem eigenen Ordner.",
       "linkRenamed": "Sein Link enthält jetzt den Skill {{name}}.",
       "noLink": "Nur ein Skill, der über einen Link installiert wurde, aktualisiert sich darüber.",
-      "noPendingUpdate": "Für diesen Skill wartet kein Update."
+      "noPendingUpdate": "Für diesen Skill wartet kein Update.",
+      "fileTooLarge": "{{name}} ist zu groß für die .zip-Datei eines Skills.",
+      "notASkillFile": "{{name}} ist kein Skill. Sende den Ordner des Skills als .zip oder seine SKILL.md."
     },
     "agentGroup": {
       "notFound": "Diese Abteilung gibt es nicht mehr.",
@@ -16301,10 +16530,9 @@
     "agent": {
       "ownerOrAdmin": "Nur der Inhaber des Agenten oder ein Admin kann das tun.",
       "detailsHidden": "Nur wer mit {{agentName}} spricht, sieht, wie es funktioniert.",
-      "extraOwnerOnly": "Nur der Inhaber des Agenten schaltet die bezahlte Zusatznutzung des Abos ein oder aus.",
       "brainNotAllowed": "Nur ein Admin oder der Inhaber des Agenten wählt seine KI.",
       "undoForbidden": "Nur die Person, für die der Agent gearbeitet hat, sein Inhaber oder ein Admin kann das rückgängig machen.",
-      "undoSkillsAdmins": "Nur ein Admin kann eine Änderung an den Skills eines Agenten rückgängig machen oder wiederholen."
+      "undoSkillsAdmins": "Nur wer den Agenten bearbeiten darf, kann eine Änderung an seinen Skills rückgängig machen oder wiederholen."
     },
     "account": {
       "notRestorable": "Dieses Konto kann nicht mehr wiederhergestellt werden.",
@@ -16324,7 +16552,7 @@
       "titleRequired": "Gib ihm einen Namen.",
       "tooLong": "Das ist zu lang. Die Grenze ist {{max}}.",
       "notHttps": "Verwende eine Adresse, die mit https:// beginnt",
-      "keyNameInvalid": "Verwende Großbuchstaben, Ziffern und _ im Namen, etwa ACME_API_KEY.",
+      "keyNameInvalid": "Verwende Großbuchstaben, Ziffern und _ im Namen, etwa `ACME_API_KEY`.",
       "keyNameReserved": "Dieser Name ist reserviert. Wähl einen anderen.",
       "keyNameTaken": "Hier ist schon ein Schlüssel mit diesem Namen gespeichert.",
       "contactEmpty": "Füll mindestens ein Feld aus.",
@@ -16720,7 +16948,10 @@
       "since": "seit {{time}}",
       "until": "bis {{time}}",
       "withHost": "mit {{host}}",
-      "lastSeen": "zuletzt gesehen {{time}}"
+      "lastSeen": "zuletzt gesehen {{time}}",
+      "offlineUnresponsive": "antwortet nicht mehr seit {{time}}",
+      "offlineStopped": "Runner gestoppt um {{time}}",
+      "offlineDropped": "Verbindung abgebrochen um {{time}}"
     },
     "line": {
       "ready": "Agenten können es jetzt nutzen.",
@@ -16728,7 +16959,10 @@
       "busy_other": "{{count}} von {{max}} Aufgaben laufen",
       "offline": "Agenten warten, bis es zurück ist.",
       "offlineSeen": "Zuletzt gesehen {{time}}. Agenten warten, bis es zurück ist.",
-      "offlineWithHost": "{{host}} ist offline. Agenten warten, bis es zurück ist."
+      "offlineWithHost": "{{host}} ist offline. Agenten warten, bis es zurück ist.",
+      "offlineUnresponsive": "Antwortet seit {{time}} nicht mehr, vielleicht kein Netz oder überlastet. Führe dort `{{command}}` aus.",
+      "offlineStopped": "Der Runner wurde um {{time}} gestoppt. Starte ihn neu oder führe dort `{{command}}` aus, um den Grund zu sehen.",
+      "offlineDropped": "Die Verbindung brach um {{time}} ab. Sie verbindet sich von selbst neu. Falls nicht, führe dort `{{command}}` aus."
     },
     "reason": {
       "locked": "Das Handy ist gesperrt",
@@ -17297,7 +17531,7 @@
     "reconnectDoneText": "{{name}} ist wieder in {{org}}.",
     "deniedTitle": "Nicht verbunden",
     "denied": "Der Computer wurde nicht verbunden. Falls du ihn nicht geöffnet hast, hat niemand Zugriff erhalten.",
-    "home": "Zu agentes"
+    "home": "Zu DougBot"
   },
   "apps": {
     "connect": "App verbinden",
@@ -17797,7 +18031,9 @@
       "about": "Über DougBot",
       "generalPersonal": "Über dich",
       "keysPersonal": "KI und Apps",
-      "membersPersonal": "Personen"
+      "membersPersonal": "Personen",
+      "start": "Allgemein",
+      "developer": "Entwickler"
     },
     "advanced": "Erweitert",
     "tab": {
@@ -17814,7 +18050,7 @@
       "roles": "Jede Rolle fügt Berechtigungen, Kanäle und Agenten hinzu.",
       "vault": "Passwörter, Schlüssel und Kontakte deiner Agenten. Passwörter sehen sie nie.",
       "access": "Was jeder Agent nutzen kann: eine Stufe pro Konnektor.",
-      "connectors": "Dienste und MCP-Server, die einmal für den ganzen Workspace verbunden werden.",
+      "connectors": "Dienste und MCP-Server, verbunden für das Team oder nur für dich.",
       "skills": "Markdown-Anweisungen, die Agenten öffnen, wenn sie sie brauchen.",
       "storage": "Wo die Dateien des Workspace liegen.",
       "usage": "Die KI-Konten des Workspace und wie viel jede Person und jeder Agent nutzt.",
@@ -17833,7 +18069,9 @@
       "usagePersonal": "Wie viel KI deine Agenten nutzen, und dein Tarif.",
       "connectorsPersonal": "Deine Apps und MCP-Server, einmal für deine Agenten verbunden.",
       "membersPersonal": "Wer mit dir hier ist.",
-      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles."
+      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles.",
+      "start": "Die Grundlagen des Unternehmens. Um den Rest bitte Doug.",
+      "developer": "Die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Werkzeuge pro Agent und der technische Verlauf."
     },
     "support": {
       "title": "Support erreichen",
@@ -18050,7 +18288,8 @@
       "agent": "Agenten",
       "router": "Router",
       "embedding": "Suche",
-      "summary": "Zusammenfassungen"
+      "summary": "Zusammenfassungen",
+      "image": "Bilder"
     },
     "usageCalls_one": "{{count}} Aufruf",
     "usageCalls_other": "{{count}} Aufrufe",
@@ -18100,8 +18339,8 @@
         },
         "line": {
           "invalid": "Dieser Server kann diesen Schlüssel nicht lesen. Füge ihn noch einmal ein.",
-          "env": "In den Einstellungen dieses Servers festgelegt (GIPHY_API_KEY).",
-          "envInvalid": "Dieser Schlüssel kann nicht genutzt werden. Ändere ihn in den Einstellungen dieses Servers (GIPHY_API_KEY)."
+          "env": "In den Einstellungen dieses Servers festgelegt (`GIPHY_API_KEY`).",
+          "envInvalid": "Dieser Schlüssel kann nicht genutzt werden. Ändere ihn in den Einstellungen dieses Servers (`GIPHY_API_KEY`)."
         },
         "invalid": "GIPHY hat diesen Schlüssel nicht akzeptiert. Kopiere ihn noch einmal von GIPHY Developers.",
         "remove": {
@@ -18297,6 +18536,18 @@
       "see": "Nutzung ansehen"
     }
   },
+  "usage": {
+    "kinds": {
+      "label": "Nach Art",
+      "handoffs": "Übergaben zwischen Agenten",
+      "people": "Gespräche mit Menschen",
+      "routines": "Routinen"
+    },
+    "hint": {
+      "handoffs": "Der Großteil der Nutzung dieser Woche kam von Agenten, die einander Arbeit übergeben. Für lange Aufgaben frag den Agenten direkt.",
+      "message": "{{name}} schreiben"
+    }
+  },
   "usageViews": {
     "signedOut": "Abgemeldet",
     "whose": "von {{name}}",
@@ -18379,7 +18630,7 @@
       "api": "API",
       "apiMain": "{{name}} denkt über die API",
       "apiMain_female": "{{name}} denkt über die API",
-      "apiFallback": "Außerhalb des Abos: schnelle Entscheidungen und wenn das Abo nicht antworten konnte",
+      "apiFallback": "Außerhalb des Abos: schnelle Entscheidungen",
       "removed": "Entferntes Konto",
       "removedSub": "Auf keinem Computer mehr",
       "old": "{{brand}}, aus der Zeit vor den Konten",
@@ -18496,6 +18747,14 @@
     "speedFallback": {
       "text": "ChatGPT hat die schnelle Geschwindigkeit für dieses Konto oder Modell abgelehnt. Diese Antwort kam deshalb in Standardgeschwindigkeit.",
       "action": "Agent öffnen"
+    },
+    "standIn": {
+      "needsComputer": "Mit {{via}} geantwortet: {{plan}} braucht einen Computer.",
+      "away": "Mit {{via}} geantwortet: Der Computer von {{plan}} ist nicht erreichbar.",
+      "notShared": "Mit {{via}} geantwortet: {{plan}} ist nur für die Person, die ihn verbunden hat.",
+      "limit": "Mit {{via}} geantwortet: {{plan}} hat sein Limit erreicht.",
+      "cant": "Mit {{via}} geantwortet: {{plan}} kann gerade nicht denken.",
+      "change": "Ändern"
     },
     "modelStandIn": {
       "text": "{{plan}} hat {{from}} mit diesem Schlüssel abgelehnt. Ich habe mit {{to}} geantwortet, das damit funktioniert.",
@@ -18772,6 +19031,11 @@
         "testingOnPhone": "Auf einem Handy getestet",
         "waitingForDevice": "Auf ein Gerät gewartet",
         "readingDashboards": "Die Dashboards angesehen",
+        "creatingVideo": "Ein Video erstellt",
+        "readingWhatsApp": "WhatsApp angesehen",
+        "sendingWhatsApp": "Eine WhatsApp-Nachricht gesendet",
+        "readingBoards": "Die Boards angesehen",
+        "updatingBoard": "An einem Board gearbeitet",
         "pushingBranch": "Um das Senden von Code gebeten",
         "deletingBranches": "Branches gelöscht",
         "postingMessage": "Eine Nachricht gepostet",
@@ -18896,6 +19160,11 @@
       "testingOnPhone": "Testen auf einem Handy",
       "waitingForDevice": "Warten auf ein Gerät",
       "readingDashboards": "Ansehen der Dashboards",
+      "creatingVideo": "Erstellen eines Videos",
+      "readingWhatsApp": "Ansehen von WhatsApp",
+      "sendingWhatsApp": "Senden einer WhatsApp-Nachricht",
+      "readingBoards": "Ansehen der Boards",
+      "updatingBoard": "Arbeiten an einem Board",
       "pushingBranch": "Bitten um das Senden von Code",
       "deletingBranches": "Löschen von Branches",
       "postingMessage": "Posten einer Nachricht",
@@ -19006,6 +19275,11 @@
       "plan_limit_cut_unknown": "Ich habe am Limit des {{plan}}-Abos aufgehört. Ich mache dort weiter, wo ich war, sobald es sich zurücksetzt.",
       "plan_limit_wait": "Das {{plan}}-Abo hat sein Limit erreicht. Ich antworte {{when}}, wenn es sich zurücksetzt. Wird es in {{plan}} früher freigegeben, merke ich das und antworte sofort.",
       "plan_limit_wait_unknown": "Das {{plan}}-Abo hat sein Limit erreicht. Ich antworte, sobald es sich zurücksetzt.",
+      "plan_account_moved": "Das Konto {{from}} hat sein Limit erreicht. Ich mache mit dem Konto {{to}} weiter.",
+      "plan_account_moved_line": "Das Konto {{from}} ist fast am Limit. Ich mache mit dem Konto {{to}} weiter.",
+      "plan_account_moved_extra": "Das Konto {{from}} würde bezahlte Zusatznutzung verbrauchen. Ich mache mit dem Konto {{to}} weiter.",
+      "plan_limit_all_wait": "Alle {{accounts}} {{plan}}-Konten haben ihr Limit erreicht. Ich antworte {{when}}, wenn sich das erste zurücksetzt.",
+      "plan_limit_all_wait_unknown": "Alle {{accounts}} {{plan}}-Konten haben ihr Limit erreicht. Ich antworte, sobald sich eines zurücksetzt.",
       "plan_model_limit_wait": "{{model}} hat sein eigenes Limit bei {{plan}} erreicht. Die anderen Modelle des Abos funktionieren weiter: Wechsle das Modell von {{agent}} oder warte, bis es sich {{when}} zurücksetzt.",
       "plan_model_limit_wait_unknown": "{{model}} hat sein eigenes Limit bei {{plan}} erreicht. Die anderen Modelle des Abos funktionieren weiter: Wechsle das Modell von {{agent}} oder warte, bis es sich zurücksetzt.",
       "plan_model_region_wait": "Dieses Modell ({{model}}) braucht die Global-Region in OpenCode (Settings › Privacy).",
@@ -19092,7 +19366,9 @@
       },
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
-      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war.",
+      "phone_call_self": "Rufe dich unter {{to}} an",
+      "phone_call_someone": "Rufe {{name}} an"
     }
   },
   "builtinTools": {
@@ -19183,6 +19459,54 @@
     "trash_artifacts": {
       "label": "Eigene Dateien aufräumen",
       "description": "Verschiebt Dateien, die er erstellt hat und die niemand braucht, in den Papierkorb (30 Tage zum Wiederherstellen)."
+    },
+    "read_spreadsheet": {
+      "label": "Tabelle lesen",
+      "description": "Liest die Zellen und Formeln einer Tabelle."
+    },
+    "read_presentation": {
+      "label": "Präsentation lesen",
+      "description": "Liest die Folien und Notizen einer Präsentation."
+    },
+    "read_canvas": {
+      "label": "Whiteboard lesen",
+      "description": "Liest, was auf einem Whiteboard ist: Bilder, Notizen und Text."
+    },
+    "create_spreadsheet": {
+      "label": "Tabelle erstellen",
+      "description": "Erstellt eine Tabelle mit ihren ersten Zeilen."
+    },
+    "edit_spreadsheet": {
+      "label": "Tabelle bearbeiten",
+      "description": "Ändert Zellen, Formeln, Formate, Zeilen und Blätter, während alle zusehen."
+    },
+    "create_presentation": {
+      "label": "Präsentation erstellen",
+      "description": "Erstellt eine Präsentation mit ihren Folien."
+    },
+    "edit_presentation": {
+      "label": "Präsentation bearbeiten",
+      "description": "Ändert Folien, ihren Text, Bilder, Diagramme und Notizen, während alle zusehen."
+    },
+    "create_canvas": {
+      "label": "Whiteboard erstellen",
+      "description": "Erstellt ein Whiteboard für Bilder, Notizen und Ideen."
+    },
+    "edit_canvas": {
+      "label": "Whiteboard bearbeiten",
+      "description": "Fügt Notizen, Text, Bilder und Pfeile hinzu und verschiebt sie."
+    },
+    "read_document": {
+      "label": "Dokument lesen",
+      "description": "Liest den Text eines Dokuments, Block für Block."
+    },
+    "edit_document": {
+      "label": "Dokument bearbeiten",
+      "description": "Schreibt, überarbeitet und formatiert den Text eines Dokuments, während alle zusehen."
+    },
+    "generate_image": {
+      "label": "Bilder erstellen",
+      "description": "Erstellt Bilder mit den Medien-Credits des Workspace. Sie landen im Drive und auf Wunsch in einer Live-Datei."
     },
     "list_issues": {
       "label": "Aufgaben ansehen",
@@ -19868,6 +20192,21 @@
     "writeAfter": ".",
     "ask": "Brauchst du Hilfe? Frag die Personen, die diesen Server betreiben."
   },
+  "resetOrg": {
+    "cardTitle": "Zurücksetzen oder löschen",
+    "row": {
+      "title": "Workspace zurücksetzen",
+      "text": "Löscht alles, was darin entstanden ist, und beginnt neu, mit denselben Personen."
+    },
+    "goes": "Agenten, Unterhaltungen, DMs, Dateien, Aufgaben, Routinen und Gedächtnis",
+    "stays": "Personen, Rollen, Einladungen, KI-Konten, Computer und Konnektoren",
+    "fresh": "Danach öffnet er sich wie ein neuer Workspace, mit der ersten Einrichtung",
+    "plan": "Der Plan bleibt gleich, ohne neue Abbuchung",
+    "now": "Das passiert sofort und lässt sich nicht rückgängig machen.",
+    "title": "{{name}} zurücksetzen?",
+    "submit": "Workspace zurücksetzen",
+    "resetting": "{{name}} wird zurückgesetzt…"
+  },
   "deleteOrg": {
     "card": {
       "title": "Workspace löschen",
@@ -19939,8 +20278,7 @@
     "menu": "Konto löschen",
     "card": {
       "text": "Löscht dein Konto in 7 Tagen, in allen Workspaces.",
-      "button": "Konto löschen…",
-      "title": "Löschen"
+      "button": "Konto löschen…"
     },
     "title": "Dein ganzes Konto löschen?",
     "intro": "Damit löschst du dein ganzes Konto, nicht nur einen Workspace.",
@@ -20308,7 +20646,7 @@
       "screensOff": "Bildschirme sind auf {{computer}} aus. Schalte sie dort ein:",
       "screensOffOne": "Die Bildschirme sind auf {{computer}} ausgeschaltet.",
       "screensMissing": "{{computer}} kann noch keine Bildschirme zeigen. Dort:",
-      "outdated": "Aktualisiere agentes auf {{computer}}, um den Bildschirm von {{name}} zu sehen.",
+      "outdated": "Aktualisiere DougBot auf {{computer}}, um den Bildschirm von {{name}} zu sehen.",
       "noScreen": "{{name}} hat hier keinen Bildschirm zum Anzeigen",
       "noScreenHelp": "Erlaube den Bildschirm oder den Browser unter Tools und Zugriff.",
       "noComputer": "Wähle einen Computer für {{name}}.",
@@ -20454,7 +20792,7 @@
       "browser": "Browser",
       "screen": "Bildschirm des Computers",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Denkt nach",
       "inside": "{{program}} · {{detail}}"
     },
@@ -21022,6 +21360,9 @@
       "software": "Software und Apps",
       "support": "Kundenservice",
       "services": "Dienstleistungsbüro",
+      "realestate": "Immobilien",
+      "infoproduct": "Onlinekurse",
+      "creator": "Content Creator",
       "other": "Etwas anderes"
     },
     "step": "Frage {{step}} von {{of}}",
@@ -21176,11 +21517,18 @@
     "savedEveryonePersonal": "Jetzt sehen alle hier die Datei.",
     "savedPeople": "Jetzt sehen die gewählten Personen die Datei.",
     "savedConversation": "Jetzt sieht nur die Unterhaltung die Datei.",
+    "onlyYou": "Nur du",
+    "onlyMaker": "Nur {{name}}",
+    "onlyYouLink": "Nur du kannst diesen Link öffnen.",
+    "onlyMakerLink": "Nur {{name}} kann diesen Link öffnen.",
+    "readOnlyDrive": "Nur wer die Datei erstellt hat und Administratoren ändern, wer sie sieht.",
+    "savedOnlyYou": "Jetzt siehst nur du die Datei.",
+    "savedOnlyMaker": "Jetzt sieht nur {{name}} die Datei.",
     "undo": "Rückgängig",
     "fileRef": "Datei {{title}}",
     "fileRefNone": "Datei ohne Zugriff",
     "also": "{{text}}. Auch geteilt mit {{who}}.",
-    "someOnlyHere": "Einige dieser Links öffnen sich nur für Personen in der Unterhaltung der Datei."
+    "someOnlyHere": "Einige dieser Links öffnen sich nur für Personen, die die Datei schon sehen."
   },
   "linkErrors": {
     "signIn": {
@@ -21264,28 +21612,43 @@
     },
     "store": {
       "name": "Onlineshop",
-      "sub": "Bestellungen, Lager und soziale Medien",
+      "sub": "Anzeigen, Grafiken, Social Media und Finanzen",
       "desc": "Für einen Shop, der online verkauft und seinen Käufern antwortet."
     },
     "clinic": {
       "name": "Klinik oder Praxis",
-      "sub": "Termine per WhatsApp, Abrechnung und Nachsorge",
+      "sub": "Social Media, Grafiken und Finanzen",
       "desc": "Für eine Klinik oder Praxis, die Patienten einbucht und nachbetreut."
     },
     "software": {
       "name": "Software und Apps",
-      "sub": "Kundenservice, Abrechnung und Code",
+      "sub": "Website und App, Strategie und Social Media",
       "desc": "Für eine Firma, die Software verkauft und ihre eigenen Kunden betreut."
     },
     "support": {
       "name": "Kundenservice",
-      "sub": "Kundenwarteschlange und Antwortbasis",
+      "sub": "Abrechnung und Social Media",
       "desc": "Für ein Team, das jeden Tag vielen Kunden antwortet."
     },
     "services": {
       "name": "Dienstleistungsbüro",
       "sub": "Buchhaltung, Recht, Beratung",
       "desc": "Für ein Büro, das Kunden einbucht, Angebote schickt und abrechnet."
+    },
+    "realestate": {
+      "name": "Immobilien",
+      "sub": "Immobilien-Reels, Grafiken und Social Media",
+      "desc": "Für Makler und Immobilienbüros, die Objekte in den sozialen Medien zeigen."
+    },
+    "infoproduct": {
+      "name": "Onlinekurse",
+      "sub": "Launches, Anzeigen und Videos",
+      "desc": "Für alle, die einen Kurs, ein Mentoring oder ein digitales Produkt verkaufen und Launches machen."
+    },
+    "creator": {
+      "name": "Content Creator",
+      "sub": "Clips, Skripte und Postingplan",
+      "desc": "Für alle, die Inhalte erstellen und jeden Tag posten wollen, ohne an Qualität zu verlieren."
     },
     "hello": {
       "lodi": {
@@ -21486,6 +21849,116 @@
       "later": "Nicht jetzt"
     }
   },
+  "bugReport": {
+    "title": "Fehler melden",
+    "lead": "{{name}} liest es und beginnt sofort mit der Behebung. Du verfolgst alles hier.",
+    "ask": "Was ist passiert und was hast du erwartet? Schreib es oder nimm eine Sprachnachricht auf.",
+    "attach": "Bilder oder ein Video hinzufügen",
+    "record": "Bildschirm aufnehmen",
+    "stop": "Aufnahme beenden {{time}}",
+    "recordFailed": "Die Aufnahme ist nicht gestartet. Versuch es noch einmal oder füge eine Videodatei hinzu.",
+    "remove": "{{name}} entfernen",
+    "send": "Senden und mit der Behebung beginnen",
+    "sending": "Dateien werden gesendet: {{done}} von {{total}}",
+    "closedTitle": "Fehlermeldungen sind noch nicht geöffnet",
+    "closedText": "Versuch es später noch einmal.",
+    "dropAnywhere": "Zieh Bilder oder Videos irgendwo auf die Seite.",
+    "dropHere": "Loslassen, um es zur Meldung hinzuzufügen",
+    "askMore": "Antworte oder melde einen weiteren Fehler.",
+    "you": "Du",
+    "working": "{{name}} arbeitet daran…",
+    "conversation": "Deine Unterhaltung mit {{name}}",
+    "filesSent": "Angehängte Dateien: {{n}}",
+    "sessions": "Sitzungen",
+    "newSession": "Neue Sitzung",
+    "current": "Aktuell",
+    "untitled": "Sitzung ohne Titel",
+    "earlier": "Eine frühere Sitzung. Setzen Sie sie fort, um dort weiterzuschreiben.",
+    "reopen": "Diese Sitzung fortsetzen",
+    "backToCurrent": "Zurück zur aktuellen",
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} arbeitet · {{time}}",
+    "worked": "Hat {{time}} gearbeitet · Schritte: {{steps}}",
+    "plan": "Plan",
+    "output": "Ausgabe",
+    "emptyTitle": "Was ist kaputt?",
+    "emptyText": "Beschreiben Sie den Fehler, fügen Sie Screenshots ein oder nehmen Sie Ihren Bildschirm auf. {{name}} öffnet einen Branch im Repository, behebt ihn und liefert Ihnen den Pull Request.",
+    "groupWorking": "In Arbeit",
+    "groupSettled": "Erledigt",
+    "teamNow": "Gerade im Team",
+    "teamNowAlone": "Gerade bist nur du hier.",
+    "teamNowStarting": "Beginnt eine Meldung",
+    "teamNowWorking": "{{name}} behebt",
+    "panel": "Sitzungsdetails",
+    "repository": "Repository ansehen",
+    "reportedBy": "Gemeldet von",
+    "myPulls": "Deine Pull Requests",
+    "noPulls": "Noch kein Pull Request. Sobald der Agent einen für dich öffnet, erscheint er hier.",
+    "pullStage": {
+      "open": "Offen, in Prüfung",
+      "merged": "Gemergt, wartet auf das Deployment",
+      "deployed": "In Produktion",
+      "closed": "Ohne Merge geschlossen",
+      "unknown": "Auf GitHub ansehen"
+    },
+    "inviteChecking": "Deine Einladung wird geprüft…",
+    "inviteOnlyTitle": "Nur mit Einladung",
+    "inviteOnlyText": "Diese Seite ist für eingeladene Partner-Entwickler. Bitte die Person, die DougBot betreibt, um einen Einladungslink.",
+    "inviteUsed": "Diese Einladung wurde bereits verwendet",
+    "inviteInvalid": "Diese Einladung gilt nicht mehr",
+    "signedInAs": "Du bist als {{email}} angemeldet.",
+    "versions": "Was gerade live ist",
+    "versionSite": "Webseite",
+    "versionMac": "Mac-App",
+    "versionWindows": "Windows-App",
+    "versionAndroid": "Android-App",
+    "androidUpdated": "aktualisiert am {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Bild: {{name}}",
+    "tour": {
+      "open": "So funktioniert's",
+      "skip": "Einführung überspringen",
+      "back": "Zurück",
+      "next": "Weiter",
+      "done": "Loslegen",
+      "step": "Schritt {{n}} von {{total}}",
+      "welcome": {
+        "title": "Willkommen im Team, Partner-Entwickler",
+        "text": "Hier beschreibst du ein Problem in DougBot, und {{name}}, ein Programmier-Agent, behebt es im offiziellen Repository, während du zusiehst.",
+        "p1": "Er legt einen Branch an, behebt den Fehler, führt die Tests aus und öffnet den Pull Request in deinem Namen.",
+        "p2": "Du musst nichts klonen und brauchst keinen Zugriff auf den Code.",
+        "p3": "Den Merge macht der Inhaber von DougBot nach einer Prüfung."
+      },
+      "tell": {
+        "title": "Erzähl es auf dem schnellsten Weg",
+        "text": "Zeig, was passiert ist. Je anschaulicher, desto schneller die Lösung.",
+        "p1": "Schreib, oder nimm eine Sprachnachricht mit dem Mikrofon auf.",
+        "p2": "Füge einen Screenshot mit Strg+V ein oder zieh Bilder und Videos irgendwo auf die Seite.",
+        "p3": "Mit Bildschirm aufnehmen zeigst du den Fehler, während er passiert."
+      },
+      "proof": {
+        "title": "Er zeigt dir den Beweis",
+        "text": "Du siehst jeden Schritt von {{name}} live, und er schickt dir Screenshots und Videos vom Ergebnis.",
+        "p1": "Bei einem optischen Fehler schickt er vorher und nachher.",
+        "p2": "Passt etwas nicht, antworte im Gespräch, und er passt es an.",
+        "p3": "Er kann dich auch um einen Screenshot oder einen Test bitten."
+      },
+      "pulls": {
+        "title": "Deine Pull Requests, vom Start bis live",
+        "text": "Im Bereich rechts stehen alle Pull Requests, die er für dich geöffnet hat.",
+        "p1": "Offen: in Prüfung. Gemergt: wartet auf das Deployment.",
+        "p2": "In Produktion: die Korrektur ist auf der Website.",
+        "p3": "Unten: die Version der Website und der Apps für Mac, Windows und Android."
+      },
+      "sessions": {
+        "title": "Ein Problem pro Sitzung",
+        "text": "Jedes neue Problem beginnt in einer neuen Sitzung, wie in einem Programmierwerkzeug.",
+        "p1": "Mit Neue Sitzung startest du einen anderen Fehler: {{name}} fängt von vorn an.",
+        "p2": "Frühere Sitzungen bleiben in der Seitenleiste zum erneuten Öffnen.",
+        "p3": "Diese Einführung öffnest du wieder mit dem ?-Knopf oben."
+      }
+    }
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Feedback senden",
@@ -21509,6 +21982,8 @@
     "photosHint": "Bis zu {{images}} Fotos mit {{imageMb}} MB.",
     "photoType": "Es lassen sich nur Fotos anhängen.",
     "photosTooMany": "Ein Feedback fasst bis zu {{images}} Fotos.",
+    "device": "Gerätedetails mitsenden",
+    "deviceHint": "Browser, Fenstergröße, Design, Zeitzone und letzte Fehler. Das hilft, das Problem zu finden.",
     "send": "Senden",
     "thanks": "Zugestellt. Danke.",
     "reply": "Alles wird gelesen. Eine Antwort, falls nötig, kommt an {{email}}.",
@@ -21673,6 +22148,10 @@
       "askAboveHint": "Eine teurere Erstellung wird zu einer Freigabeanfrage im Chat. Leer: Es wird nie gefragt.",
       "never": "Fragt nie",
       "spent": "{{spent}} von {{monthly}} Credits in diesem Monat verbraucht"
+    },
+    "off": {
+      "title": "Medien sind hier nicht eingerichtet",
+      "text": "Bilder und Videos zu erstellen braucht den Mediendienst, und der ist noch nicht eingerichtet."
     }
   },
   "portalClients": {
@@ -21708,12 +22187,18 @@
     "noticesNoNumbers": "Noch keine Nummer verbunden. Verbinde eine unter Einstellungen › WhatsApp, um auch dort zu benachrichtigen.",
     "locale": "Benachrichtigt auf {{language}}",
     "localeLabel": "Sprache",
-    "localeHint": "Die Sprache der E-Mails und Nachrichten, die die Kontakte dieses Kunden bekommen. Nie aus einem Namen geraten; ohne Wahl hier die deines Teams.",
+    "localeHint": "Die Sprache der E-Mails und Nachrichten, die die Kontakte dieses Kunden bekommen. Nie aus einem Namen geraten: ohne Wahl hier die deines Teams.",
     "localeOwner": "Die Sprache des Teams",
     "newLink": "Neuer Link",
     "revoke": "Link widerrufen"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Vom Team freigegeben",
+      "in_review": "In der Prüfung des Teams",
+      "changes": "Vom Team gewünschte Änderungen",
+      "open": "In Korrektur öffnen"
+    },
     "title": "Portal",
     "subtitle": "Was deine Kunden freigeben, nach Kunde",
     "overview": "Übersicht",
@@ -21917,6 +22402,13 @@
       "lists": "Listen",
       "goToList": "Zu {{name}}",
       "rename": "Umbenennen",
+      "week": "Woche der Liste",
+      "weekHint": "Eine Karte, die in diese Liste kommt, geht am selben Wochentag darin raus.",
+      "weekFrom": "Beginnt am",
+      "weekTo": "Endet am",
+      "weekInvalid": "Eine Woche läuft vorwärts und hat höchstens 7 Tage.",
+      "weekUnsupported": "Das verbundene Freigabeportal speichert keine Woche für Listen. Karten behalten ihr Datum, wenn sie die Liste wechseln.",
+      "outsideWeek": "außerhalb der Woche",
       "moveLeft": "Nach links verschieben",
       "moveRight": "Nach rechts verschieben",
       "deleteList": "Liste löschen",
@@ -21942,7 +22434,10 @@
         "picked": "{{title}} aufgenommen.",
         "moved": "{{title}}: {{group}}, {{position}} von {{total}}.",
         "dropped": "{{title}} in {{group}} abgelegt.",
-        "canceled": "{{title}} ist wieder am alten Platz."
+        "canceled": "{{title}} ist wieder am alten Platz.",
+        "dateMoved": "Datum auf den {{day}} verschoben",
+        "undo": "Rückgängig",
+        "kept": "Schon beim Kunden: das Datum bleibt der {{day}}"
       }
     },
     "calendar": {
@@ -22033,6 +22528,8 @@
       "status": {
         "late_one": "{{count}} überfällig",
         "late_other": "{{count}} überfällig",
+        "send_one": "{{count}} zum Hochladen",
+        "send_other": "{{count}} zum Hochladen",
         "schedule_one": "{{count}} zu planen",
         "schedule_other": "{{count}} zu planen",
         "client_one": "{{count}} beim Kunden",
@@ -22065,6 +22562,16 @@
       "more": "Mehr anzeigen",
       "add_one": "{{count}} Datei hinzufügen",
       "add_other": "{{count}} Dateien hinzufügen"
+    },
+    "soon": {
+      "line": "Hier gibst du Posts und Videos mit deinen Kunden frei, über einen Link nur für sie.",
+      "when": "Bald verfügbar"
+    },
+    "typesLower": {
+      "reel": "Reel",
+      "carousel": "Karussell",
+      "image": "Bild",
+      "story": "Story"
     }
   },
   "dougTeam": {
@@ -22153,6 +22660,16 @@
         "line": "Liest die Marke und den Moment, recherchiert, was in der Nische funktioniert, und liefert Strategie und Text jedes Stücks, mit These, Hooks und dem Warum.",
         "hello": "Hallo. Strategie und Text jedes Stücks übernehme ich, immer mit dem Warum."
       },
+      "joao": {
+        "role": "SEO-Analyst",
+        "line": "Prüft die Website, findet heraus, was verhindert, dass das Unternehmen bei Google und in KI-Antworten auftaucht, und liefert den Plan und die Themen nach Wirkung sortiert.",
+        "hello": "Hallo. Ich sorge dafür, dass man das Unternehmen bei Google und in den KIs findet."
+      },
+      "nina": {
+        "role": "Trendforscherin",
+        "line": "Findet heraus, was die Leute in den letzten 30 Tagen über ein Thema sagen, in sozialen Netzwerken, Foren und Nachrichten, und liefert die Zusammenfassung mit Quellen.",
+        "hello": "Hallo. Was gerade gesagt wird, bringe ich, immer mit Quelle."
+      },
       "socialMedia": {
         "role": "Social-Media-Manager",
         "line": "Betreut den Kalender und die Kanäle der Marken, bringt Ideen für Inhalte, holt für jeden Post die Freigabe und plant, was freigegeben ist.",
@@ -22183,5 +22700,1878 @@
         "educativo": "Lehrreich"
       }
     }
+  },
+  "live": {
+    "slides": {
+      "rail": {
+        "label": "Folien",
+        "slide": "Folie {{n}}",
+        "slideHidden": "Folie {{n}}, ausgeblendet",
+        "more": "Mehr zu Folie {{n}}",
+        "newAfter": "Neue Folie",
+        "duplicate": "Duplizieren",
+        "hide": "Beim Präsentieren ausblenden",
+        "show": "Beim Präsentieren zeigen",
+        "presentFrom": "Ab hier präsentieren",
+        "moveUp": "Nach oben verschieben",
+        "moveDown": "Nach unten verschieben",
+        "delete": "Folie löschen",
+        "deleted": "Folie gelöscht"
+      },
+      "stage": {
+        "role": "Folie",
+        "label": "Folie {{n}} von {{total}}",
+        "peers": "{{name}} +{{count}}"
+      },
+      "selection": {
+        "slide": "Folie {{n}}"
+      },
+      "element": {
+        "text": "Textfeld",
+        "shapeText": "Text in der Form"
+      },
+      "placeholder": {
+        "title": "Klicke, um einen Titel hinzuzufügen",
+        "text": "Klicke, um Text hinzuzufügen"
+      },
+      "tools": {
+        "label": "Präsentationswerkzeuge",
+        "undo": "Rückgängig",
+        "redo": "Wiederholen",
+        "newSlide": "Neue Folie",
+        "newSlideLayout": "Neue Folie mit Layout",
+        "layout": "Folienlayout",
+        "theme": "Design",
+        "text": "Textfeld",
+        "image": "Bild",
+        "shape": "Form",
+        "chart": "Diagramm",
+        "table": "Tabelle",
+        "size": "Schriftgröße",
+        "bold": "Fett",
+        "italic": "Kursiv",
+        "underline": "Unterstrichen",
+        "strike": "Durchgestrichen",
+        "textColor": "Textfarbe",
+        "alignLeft": "Linksbündig",
+        "alignCenter": "Zentrieren",
+        "alignRight": "Rechtsbündig",
+        "bullets": "Aufzählung",
+        "numbers": "Nummerierte Liste",
+        "indent": "Einzug vergrößern",
+        "outdent": "Einzug verkleinern",
+        "link": "Link einfügen",
+        "fill": "Füllung",
+        "stroke": "Kontur",
+        "lineColor": "Linienfarbe",
+        "arrowEnd": "Pfeil am Ende",
+        "arrange": "Anordnen",
+        "delete": "Löschen"
+      },
+      "layout": {
+        "label": "Folienlayout"
+      },
+      "layouts": {
+        "title": "Titel",
+        "titleBody": "Titel und Text",
+        "section": "Abschnitt",
+        "twoColumns": "Zwei Spalten",
+        "imageLeft": "Bild links",
+        "imageRight": "Bild rechts",
+        "bigNumber": "Große Zahl",
+        "quote": "Zitat",
+        "titleOnly": "Nur Titel",
+        "blank": "Leer"
+      },
+      "theme": {
+        "label": "Design"
+      },
+      "themes": {
+        "sky": "Himmel",
+        "night": "Nacht",
+        "paper": "Papier",
+        "graphite": "Graphit",
+        "contrast": "Kontrast",
+        "forest": "Wald"
+      },
+      "shapes": {
+        "rect": "Rechteck",
+        "ellipse": "Oval",
+        "triangle": "Dreieck",
+        "diamond": "Raute",
+        "arrow": "Pfeil",
+        "line": "Linie"
+      },
+      "arrange": {
+        "front": "In den Vordergrund",
+        "forward": "Eine Ebene nach vorne",
+        "backward": "Eine Ebene nach hinten",
+        "back": "In den Hintergrund"
+      },
+      "align": {
+        "left": "Links ausrichten",
+        "center": "Horizontal zentrieren",
+        "right": "Rechts ausrichten",
+        "top": "Oben ausrichten",
+        "middle": "Vertikal zentrieren",
+        "bottom": "Unten ausrichten"
+      },
+      "colors": {
+        "label": "Farben",
+        "automatic": "Automatisch",
+        "noFill": "Keine Füllung",
+        "noStroke": "Keine Kontur",
+        "text": "Text des Designs",
+        "muted": "Dezenter Text des Designs",
+        "accent": "Akzent des Designs",
+        "accent2": "Zweiter Akzent des Designs",
+        "red": "Rot",
+        "orange": "Orange",
+        "yellow": "Gelb",
+        "green": "Grün",
+        "teal": "Petrol",
+        "blue": "Blau",
+        "purple": "Lila",
+        "pink": "Rosa",
+        "white": "Weiß",
+        "black": "Schwarz"
+      },
+      "link": {
+        "address": "Linkadresse",
+        "placeholder": "https://beispiel.de",
+        "apply": "Übernehmen",
+        "remove": "Link entfernen",
+        "invalid": "Nutze eine Adresse, die mit https:// beginnt, oder eine E-Mail"
+      },
+      "image": {
+        "upload": "Vom Computer hochladen",
+        "drive": "Aus dem Drive",
+        "driveTitle": "Bild aus dem Drive wählen",
+        "driveSearch": "Bilder suchen",
+        "clearSearch": "Suche löschen",
+        "driveEmpty": "Noch keine Bilder im Drive",
+        "driveMore": "Mehr anzeigen",
+        "empty": "Bild hinzufügen",
+        "missing": "Bild nicht gefunden",
+        "replace": "Bild ersetzen",
+        "contain": "Ganz zeigen",
+        "cover": "Feld ausfüllen",
+        "onlyImages": "Auf eine Folie kommen nur Bilder im Format PNG, JPEG, WebP und GIF",
+        "tooBig": "Nutze Bilder bis 25 MB",
+        "uploading_one": "Bild wird hochgeladen…",
+        "uploading_other": "{{count}} Bilder werden hochgeladen…"
+      },
+      "chart": {
+        "newTitle": "Neues Diagramm",
+        "editTitle": "Diagrammdaten",
+        "editData": "Daten bearbeiten",
+        "type": "Diagrammtyp",
+        "types": {
+          "bar": "Balken",
+          "line": "Linie",
+          "pie": "Kreis",
+          "number": "Zahl"
+        },
+        "title": "Titel",
+        "unit": "Einheit",
+        "value": "Wert",
+        "delta": "Änderung",
+        "label": "Beschriftung",
+        "labelN": "Beschriftung {{n}}",
+        "series": "Reihe",
+        "seriesName": "Name der Reihe {{n}}",
+        "item": "Element",
+        "cell": "{{label}}, {{series}}",
+        "removeSeries": "{{name}} entfernen",
+        "removeRow": "{{label}} entfernen",
+        "addRow": "Zeile hinzufügen",
+        "addSeries": "Reihe hinzufügen",
+        "notNumber": "Gib eine Zahl ein",
+        "fix": "Trag in jeden Wert eine Zahl ein, um das Diagramm zu sehen",
+        "insert": "Diagramm einfügen",
+        "save": "Speichern"
+      },
+      "table": {
+        "size": "Tabellengröße",
+        "dims": "{{rows}} × {{cols}}",
+        "edit": "Tabelle",
+        "rowAbove": "Zeile oben hinzufügen",
+        "rowBelow": "Zeile unten hinzufügen",
+        "colLeft": "Spalte links hinzufügen",
+        "colRight": "Spalte rechts hinzufügen",
+        "deleteRow": "Letzte Zeile entfernen",
+        "deleteCol": "Letzte Spalte entfernen",
+        "header": "Erste Zeile als Kopfzeile",
+        "cell": "Zeile {{row}}, Spalte {{col}}"
+      },
+      "notes": {
+        "title": "Sprechernotizen",
+        "short": "Notizen",
+        "placeholder": "Klicke, um Notizen zu dieser Folie hinzuzufügen"
+      },
+      "present": {
+        "label": "Präsentation",
+        "controls": "Präsentationssteuerung",
+        "previous": "Vorherige Folie",
+        "nextSlide": "Nächste Folie",
+        "count": "{{n}} / {{total}}",
+        "exit": "Beenden",
+        "elapsed": "Zeit",
+        "next": "Als Nächstes",
+        "lastSlide": "Das ist die letzte Folie",
+        "noNotes": "Keine Notizen zu dieser Folie",
+        "following": "Du folgst {{name}}"
+      },
+      "presenting": {
+        "who": "{{name}} präsentiert gerade",
+        "follow": "Folgen"
+      },
+      "menu": {
+        "cut": "Ausschneiden",
+        "copy": "Kopieren",
+        "paste": "Einfügen",
+        "duplicate": "Duplizieren",
+        "editText": "Text bearbeiten",
+        "editTable": "Zellen bearbeiten",
+        "selectAll": "Alles auswählen",
+        "delete": "Löschen"
+      },
+      "clipboard": {
+        "blocked": "Drück ⌘V oder Strg+V, um hier einzufügen"
+      },
+      "empty": {
+        "title": "Noch keine Folien",
+        "body": "Füge eine Folie hinzu, um anzufangen",
+        "add": "Folie hinzufügen"
+      },
+      "errors": {
+        "tooMany": "Eine Präsentation hat bis zu 300 Folien und eine Folie bis zu 200 Elemente",
+        "tooLarge": "Dieser Text ist zu lang für ein Feld",
+        "notFound": "Jemand hat das gerade gelöscht",
+        "invalid": "Diese Änderung passte nicht in die Präsentation"
+      },
+      "deck": {
+        "label_one": "Präsentation mit {{count}} Folie",
+        "label_other": "Präsentation mit {{count}} Folien",
+        "number": "Folie {{n}}",
+        "hiddenNumber": "Folie {{n}} · ausgeblendet"
+      }
+    },
+    "doc": {
+      "body": "Text des Dokuments",
+      "title": "Titel des Dokuments",
+      "placeholder": "Fang an zu schreiben oder frag einen Agenten in der Unterhaltung",
+      "toolbar": "Dokumentwerkzeuge",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "style": {
+        "label": "Textstil",
+        "text": "Fließtext",
+        "h1": "Überschrift 1",
+        "h2": "Überschrift 2",
+        "h3": "Überschrift 3",
+        "quote": "Zitat",
+        "code": "Code"
+      },
+      "bold": "Fett",
+      "italic": "Kursiv",
+      "underline": "Unterstrichen",
+      "strike": "Durchgestrichen",
+      "bulletList": "Aufzählung",
+      "numberedList": "Nummerierte Liste",
+      "quote": "Zitat",
+      "codeBlock": "Codeblock",
+      "link": {
+        "title": "Link einfügen",
+        "address": "Linkadresse",
+        "placeholder": "Adresse einfügen oder eingeben",
+        "apply": "Übernehmen",
+        "remove": "Link entfernen"
+      },
+      "image": {
+        "add": "Bild",
+        "upload": "Von deinem Computer",
+        "drive": "Aus dem Drive",
+        "menu": "Bildgröße",
+        "small": "Klein",
+        "medium": "Mittel",
+        "large": "Groß",
+        "full": "Seitenbreite",
+        "natural": "Originalgröße",
+        "remove": "Bild entfernen",
+        "uploading_one": "{{count}} Bild wird gesendet…",
+        "uploading_other": "{{count}} Bilder werden gesendet…",
+        "onlyImages": "In ein Dokument kommen nur Bilder im Format PNG, JPEG, WebP oder GIF.",
+        "tooBig": "Ein Bild ist größer als 25 MB und wurde weggelassen.",
+        "missing": "Bild nicht verfügbar"
+      },
+      "table": {
+        "insert": "Tabelle",
+        "menu": "Tabelle",
+        "rowAbove": "Zeile darüber einfügen",
+        "rowBelow": "Zeile darunter einfügen",
+        "columnLeft": "Spalte links einfügen",
+        "columnRight": "Spalte rechts einfügen",
+        "header": "Kopfzeile",
+        "deleteRow": "Zeile löschen",
+        "deleteColumn": "Spalte löschen",
+        "deleteTable": "Tabelle löschen"
+      },
+      "selection": {
+        "text": "Ausgewählter Text",
+        "image": "Bild",
+        "table": "Tabelle"
+      },
+      "keys": {
+        "title": "Im Dokument",
+        "text": "Normaler Text",
+        "heading": "Überschrift 1, 2 oder 3",
+        "strike": "Durchgestrichen",
+        "code": "Code im Text",
+        "bulletList": "Aufzählung",
+        "numberedList": "Nummerierte Liste",
+        "link": "Link einfügen",
+        "lineBreak": "Zeilenumbruch",
+        "nextCell": "Nächste Zelle einer Tabelle"
+      }
+    },
+    "kinds": {
+      "spreadsheet": "Tabelle",
+      "slides": "Präsentation",
+      "canvas": "Whiteboard",
+      "document": "Dokument",
+      "spreadsheetHint": "Zahlen und Formeln, im Team",
+      "slidesHint": "Folien zum Zeigen",
+      "canvasHint": "Bilder, Notizen und lose Ideen",
+      "documentHint": "Gemeinsam geschriebener Text",
+      "untitled": {
+        "spreadsheet": "Unbenannte Tabelle",
+        "slides": "Unbenannte Präsentation",
+        "canvas": "Unbenanntes Whiteboard",
+        "document": "Unbenanntes Dokument"
+      },
+      "new": "Neu",
+      "newMenu": "Neue Datei erstellen",
+      "sheetCount_one": "{{count}} Blatt",
+      "sheetCount_other": "{{count}} Blätter",
+      "slideCount_one": "{{count}} Folie",
+      "slideCount_other": "{{count}} Folien"
+    },
+    "shell": {
+      "crumbs": "Speicherort",
+      "title": "Dateiname",
+      "rename": "Umbenennen",
+      "status": {
+        "saved": "Gespeichert",
+        "saving": "Wird gespeichert…",
+        "connecting": "Verbindung wird hergestellt…",
+        "offline": "Keine Verbindung. Deine Änderungen bleiben erhalten und werden gesendet, sobald sie wieder da ist.",
+        "readOnly": "Schreibgeschützt",
+        "inTrash": "Im Papierkorb. Stell die Datei wieder her, um sie zu ändern.",
+        "closing": "Der Workspace wird gelöscht. Seine Dateien können nur noch gelesen werden."
+      },
+      "present": "Präsentieren",
+      "download": "Herunterladen",
+      "formats": {
+        "xlsx": "Excel-Datei (.xlsx)",
+        "csv": "CSV (.csv, erstes Blatt)",
+        "pptx": "PowerPoint-Datei (.pptx)",
+        "pdf": "PDF-Datei (.pdf)",
+        "json": "JSON-Datei (.json)",
+        "docx": "Word-Datei (.docx)",
+        "md": "Markdown-Datei (.md)"
+      },
+      "more": "Mehr",
+      "menu": {
+        "versions": "Versionen",
+        "saveVersion": "Version speichern…",
+        "duplicate": "Duplizieren",
+        "showInDrive": "Im Drive zeigen",
+        "copyLink": "Link kopieren",
+        "trash": "In den Papierkorb verschieben",
+        "shortcuts": "Tastenkürzel"
+      },
+      "meta": {
+        "madeFrom": "Erstellt von <0>{{name}}</0> aus der <1>{{place}}</1>",
+        "made": "Erstellt von <0>{{name}}</0>",
+        "imported": "Von <0>{{name}}</0> aus <1>{{file}}</1> importiert",
+        "inChannel": "Unterhaltung in #{{channel}}",
+        "with": "Unterhaltung mit {{name}}",
+        "between": "Unterhaltung zwischen {{names}}",
+        "inConversation": "Unterhaltung",
+        "edited": "bearbeitet {{when}}"
+      },
+      "notHere": "Diese Art von Datei lässt sich hier noch nicht öffnen.",
+      "copyTitle": "{{title}} (Kopie)",
+      "duplicated": "Kopie erstellt: {{title}}",
+      "open": "Öffnen",
+      "notFound": {
+        "title": "Diese Datei existiert nicht oder wurde nicht mit dir geteilt",
+        "back": "Zurück zum Drive"
+      },
+      "failed": {
+        "title": "Diese Datei konnte nicht geöffnet werden",
+        "body": "Prüfe deine Verbindung und versuch es noch einmal.",
+        "retry": "Erneut versuchen"
+      },
+      "loading": "Datei wird geöffnet…",
+      "errors": {
+        "tooLarge": "Diese Datei hat ihre Größengrenze erreicht. Entferne etwas, um sie weiter zu ändern.",
+        "rate": "Zu viele Änderungen auf einmal. Sie werden gleich gesendet.",
+        "readOnly": "Diese Datei ist jetzt schreibgeschützt.",
+        "invalid": "Eine Änderung konnte nicht gespeichert werden. Lade die Seite neu, um die Datei im aktuellen Stand zu sehen."
+      },
+      "presence": {
+        "title": "Wer da ist",
+        "label": "In dieser Datei: {{names}}",
+        "you": "Du",
+        "agent": "(Agent)",
+        "more": "+{{count}}",
+        "viewing": "sieht zu",
+        "editing": "bearbeitet",
+        "editingRange": "bearbeitet {{range}}",
+        "atRange": "bei {{range}}",
+        "onSlide": "auf Folie {{n}}",
+        "editingSlide": "bearbeitet Folie {{n}}",
+        "presenting": "präsentiert",
+        "follow": "Folgen",
+        "unfollow": "Nicht mehr folgen",
+        "following": "Du folgst {{name}}",
+        "stop": "Stopp",
+        "left": "{{name}} hat die Datei verlassen.",
+        "inNow": "Gerade drin: {{names}}"
+      },
+      "versions": {
+        "title": "Versionen",
+        "close": "Versionen schließen",
+        "current": "Aktuelle Version",
+        "byAgent": "{{name}} (Agent)",
+        "number": "Version {{version}}",
+        "viewing": "Version vom {{when}}",
+        "restore": "Diese Version wiederherstellen",
+        "back": "Zurück zur aktuellen",
+        "save": "Version speichern",
+        "saveTitle": "Eine Version speichern",
+        "saveHint": "Eine benannte Version bleibt im Verlauf, leicht zu finden und wiederherzustellen.",
+        "name": "Versionsname",
+        "namePlaceholder": "Vor der Überprüfung",
+        "saved": "Version gespeichert.",
+        "nothingNew": "Seit der letzten Version hat sich nichts geändert.",
+        "restored": "Version {{version}} ist wiederhergestellt.",
+        "empty": "Noch keine Versionen.",
+        "failed": "Die Versionen konnten nicht geladen werden.",
+        "retry": "Erneut versuchen",
+        "opening": "Version wird geöffnet…",
+        "openFailed": "Diese Version konnte nicht geöffnet werden."
+      },
+      "shortcuts": {
+        "title": "Tastenkürzel",
+        "general": "Allgemein",
+        "undo": "Rückgängig",
+        "redo": "Wiederholen",
+        "saveVersion": "Eine Version speichern",
+        "show": "Tastenkürzel anzeigen",
+        "stopFollowing": "Nicht mehr folgen",
+        "spreadsheet": "In der Tabelle",
+        "edit": "Zelle bearbeiten",
+        "confirm": "Bestätigen und nach unten",
+        "cancel": "Bearbeitung abbrechen",
+        "nextCell": "Nächste Zelle",
+        "bold": "Fett",
+        "italic": "Kursiv",
+        "fillDown": "Nach unten ausfüllen",
+        "clear": "Zellen leeren",
+        "selectAll": "Alles auswählen",
+        "slides": "In der Präsentation",
+        "duplicate": "Duplizieren",
+        "remove": "Löschen",
+        "nudge": "Ein Stück verschieben",
+        "presentNow": "Präsentieren",
+        "canvas": "Auf dem Whiteboard",
+        "select": "Auswählen",
+        "hand": "Ansicht verschieben",
+        "note": "Notiz",
+        "text": "Textfeld",
+        "zoom": "Vergrößern und verkleinern",
+        "fit": "Alles einpassen"
+      }
+    },
+    "conversation": {
+      "button": "Unterhaltung",
+      "toggle_one": "Unterhaltung, {{count}} Nachricht",
+      "toggle_other": "Unterhaltung, {{count}} Nachrichten",
+      "close": "Unterhaltung schließen",
+      "resize": "Breite der Unterhaltung",
+      "resizeHint": "Ziehen, um die Breite zu ändern · Doppelklick zum Zurücksetzen",
+      "title": {
+        "canvas": "Unterhaltung zum Whiteboard",
+        "spreadsheet": "Unterhaltung zur Tabelle",
+        "slides": "Unterhaltung zur Präsentation",
+        "document": "Unterhaltung zum Dokument",
+        "file": "Unterhaltung zur Datei"
+      },
+      "placeholder": {
+        "canvas": "Schreib über dieses Whiteboard · mit @ rufst du einen Agenten",
+        "spreadsheet": "Schreib über diese Tabelle · mit @ rufst du einen Agenten",
+        "slides": "Schreib über diese Präsentation · mit @ rufst du einen Agenten",
+        "document": "Schreib über dieses Dokument · mit @ rufst du einen Agenten",
+        "file": "Schreib über diese Datei · mit @ rufst du einen Agenten"
+      },
+      "this": {
+        "canvas": "dieses Whiteboard",
+        "spreadsheet": "diese Tabelle",
+        "slides": "diese Präsentation",
+        "document": "dieses Dokument"
+      },
+      "origin": {
+        "from": "<0>{{name}}</0> hat {{what}} aus der <1>{{place}}</1> erstellt",
+        "made": "<0>{{name}}</0> hat {{what}} erstellt",
+        "imported": "Von {{name}} aus <1>{{file}}</1> importiert"
+      },
+      "about": {
+        "range": "Zu {{range}} in {{sheet}}",
+        "slide": "Zu Folie {{n}}",
+        "canvas": "Zu {{label}} auf dem Whiteboard",
+        "text": "Zum ausgewählten Text",
+        "point": "Zu einer Stelle auf dem Whiteboard",
+        "other": "Zu {{label}}"
+      },
+      "drop": "Auswahl nicht senden",
+      "aboutLine": "{{what}} ({{where}}) in der Datei zeigen",
+      "untitled": "Unbenannte Datei",
+      "ask": "{{name}} fragen",
+      "ask_female": "{{name}} fragen"
+    },
+    "office": {
+      "loading": "Datei wird geöffnet…",
+      "failed": "Diese Datei kann hier nicht angezeigt werden. Lade sie herunter, um sie zu öffnen.",
+      "loadFailed": "Die Vorschau konnte nicht geöffnet werden",
+      "retry": "Erneut versuchen",
+      "kind": {
+        "excel": "Excel-Datei",
+        "ods": "Tabellendatei",
+        "csv": "CSV-Datei",
+        "powerpoint": "PowerPoint-Datei",
+        "word": "Word-Datei",
+        "file": "Datei"
+      },
+      "editAs": {
+        "workbook": "Als Tabelle bearbeiten",
+        "deck": "Als Präsentation bearbeiten",
+        "document": "Als Dokument bearbeiten"
+      },
+      "editAsHint": "Erstellt daneben eine bearbeitbare Kopie. Diese Datei bleibt, wie sie ist.",
+      "made": "Bearbeitbare Kopie erstellt: {{title}}",
+      "frame": "{{title}}, als Seite"
+    },
+    "activity": {
+      "working": "arbeitet an der Datei",
+      "readingFile": "liest die Datei",
+      "readingCells": "liest {{range}}",
+      "writingCells": "schreibt in {{range}}",
+      "formatting": "formatiert {{range}}",
+      "sorting": "sortiert {{range}}",
+      "addingRows": "fügt Zeilen hinzu",
+      "addingSheet": "fügt ein Blatt hinzu",
+      "creatingSpreadsheet": "richtet die Tabelle ein",
+      "addingSlides": "fügt Folien hinzu",
+      "editingSlide": "bearbeitet Folie {{n}}",
+      "writingSlide": "schreibt Folie {{n}}",
+      "creatingPresentation": "richtet die Präsentation ein",
+      "arrangingCanvas": "ordnet das Whiteboard",
+      "addingNotes": "fügt Notizen hinzu",
+      "placingImages": "platziert Bilder",
+      "generatingImages": "erstellt Bilder",
+      "creatingCanvas": "richtet das Whiteboard ein",
+      "writingDocument": "schreibt im Dokument"
+    },
+    "defaults": {
+      "sheetName": "Blatt {{n}}",
+      "restored": "Version {{version}} wiederhergestellt",
+      "fromFile": "Erstellt aus {{name}}"
+    },
+    "canvas": {
+      "label": "Whiteboard",
+      "roledescription": "Whiteboard",
+      "loading": "Whiteboard wird geöffnet…",
+      "count": {
+        "image_one": "{{count}} Bild",
+        "image_other": "{{count}} Bilder",
+        "note_one": "{{count}} Notiz",
+        "note_other": "{{count}} Notizen",
+        "text_one": "{{count}} Textfeld",
+        "text_other": "{{count}} Textfelder",
+        "frame_one": "{{count}} Bereich",
+        "frame_other": "{{count}} Bereiche",
+        "shape_one": "{{count}} Form",
+        "shape_other": "{{count}} Formen",
+        "arrow_one": "{{count}} Pfeil",
+        "arrow_other": "{{count}} Pfeile",
+        "draw_one": "{{count}} Zeichnung",
+        "draw_other": "{{count}} Zeichnungen",
+        "html_one": "{{count}} Seite",
+        "html_other": "{{count}} Seiten",
+        "file_one": "{{count}} Datei",
+        "file_other": "{{count}} Dateien",
+        "items_one": "{{count}} Element",
+        "items_other": "{{count}} Elemente"
+      },
+      "kinds": {
+        "image": "Bild",
+        "frame": "Bereich",
+        "html": "Seite",
+        "note": "Notiz",
+        "text": "Textfeld",
+        "arrow": "Pfeil",
+        "line": "Linie",
+        "draw": "Zeichnung",
+        "file": "Datei"
+      },
+      "tools": {
+        "label": "Werkzeuge",
+        "select": "Auswählen",
+        "hand": "Ansicht verschieben",
+        "note": "Notiz",
+        "text": "Textfeld",
+        "shape": "Form",
+        "arrow": "Pfeil",
+        "frame": "Bereich",
+        "image": "Bild hochladen",
+        "shapes": "Formen",
+        "pen": "Stift",
+        "comment": "Kommentieren",
+        "ask": "Den Agenten der Datei fragen"
+      },
+      "zoom": {
+        "label": "Zoom des Whiteboards",
+        "out": "Verkleinern",
+        "in": "Vergrößern",
+        "actual": "Auf 100 % zoomen",
+        "fit": "Einpassen",
+        "fitAll": "Alles einpassen",
+        "selection": "Auswahl einpassen",
+        "menu": "Zoomstufe {{percent}}"
+      },
+      "actions": {
+        "cut": "Ausschneiden",
+        "copy": "Kopieren",
+        "paste": "Einfügen",
+        "duplicate": "Duplizieren",
+        "delete": "Löschen",
+        "lock": "Sperren",
+        "unlock": "Entsperren",
+        "editText": "Text bearbeiten",
+        "openFile": "Datei öffnen",
+        "addNote": "Neue Notiz",
+        "addText": "Neues Textfeld",
+        "selectAll": "Alles auswählen"
+      },
+      "arrange": {
+        "label": "Anordnen",
+        "front": "In den Vordergrund",
+        "forward": "Eine Ebene nach vorne",
+        "backward": "Eine Ebene nach hinten",
+        "back": "In den Hintergrund"
+      },
+      "bar": {
+        "title": "Optionen",
+        "color": "Notizfarbe",
+        "fill": "Füllung",
+        "size": "Schriftgröße",
+        "dashed": "Gestrichelt",
+        "label": "Beschriftung",
+        "rename": "Umbenennen",
+        "noFill": "Keine Füllung",
+        "auto": "Automatisch",
+        "soft": "Sanfte Töne",
+        "strong": "Kräftige Töne",
+        "stroke": "Rahmen",
+        "noStroke": "Kein Rahmen",
+        "lineColor": "Farbe",
+        "strokeWidth": "Stärke",
+        "corners": "Ecken",
+        "editText": "Text bearbeiten",
+        "more": "Mehr"
+      },
+      "colors": {
+        "yellow": "Gelb",
+        "pink": "Rosa",
+        "blue": "Blau",
+        "green": "Grün",
+        "purple": "Lila",
+        "gray": "Grau"
+      },
+      "shapeKinds": {
+        "rect": "Rechteck",
+        "ellipse": "Oval",
+        "diamond": "Raute",
+        "triangle": "Dreieck",
+        "star": "Stern",
+        "line": "Linie"
+      },
+      "sizes": {
+        "s": "Klein",
+        "m": "Mittel",
+        "l": "Groß",
+        "xl": "Sehr groß",
+        "short": {
+          "s": "S",
+          "m": "M",
+          "l": "L",
+          "xl": "XL"
+        }
+      },
+      "background": {
+        "label": "Hintergrund",
+        "dots": "Punkte",
+        "grid": "Raster",
+        "plain": "Einfarbig"
+      },
+      "empty": {
+        "title": "Leeres Whiteboard",
+        "text": "Zieh Bilder hierher, füge Notizen hinzu oder bitte einen Agenten in der Unterhaltung um Bilder.",
+        "readOnly": "Noch nichts auf diesem Whiteboard.",
+        "note": "Neue Notiz",
+        "upload": "Bild hochladen"
+      },
+      "placeholders": {
+        "note": "Schreib etwas",
+        "text": "Hier tippen",
+        "label": "Beschriftung hinzufügen"
+      },
+      "textBox": {
+        "note": "Notiztext",
+        "text": "Textfeld",
+        "label": "Beschriftung der Form"
+      },
+      "errors": {
+        "tooMany": "Auf dieses Whiteboard passt nichts mehr.",
+        "tooLarge": "Dieses Whiteboard ist zu groß, um mehr aufzunehmen.",
+        "other": "Diese Änderung hat nicht geklappt. Versuch es noch einmal.",
+        "onlyImages": "Auf ein Whiteboard kommen nur Bilder (PNG, JPEG, WebP oder GIF).",
+        "imageTooBig": "Bilder dürfen bis zu 25 MB groß sein.",
+        "someImagesLeft": "Einige Bilder konnten nicht mitkommen.",
+        "copyImage": "Das Bild konnte nicht kopiert werden."
+      },
+      "newFrame": "Bereich",
+      "renameFrame": "Name des Bereichs",
+      "arrowLabel": "Pfeilbeschriftung",
+      "dropHere": "Loslassen, um es zum Whiteboard hinzuzufügen",
+      "uploading": "Bild wird hochgeladen…",
+      "imageCopied": "Bild kopiert",
+      "imageFailed": "Das Bild wurde nicht geladen",
+      "imageFile": "bild",
+      "fileMissing": "Diese Datei gibt es nicht mehr oder sie wurde nicht mit dir geteilt",
+      "loadingFile": "Wird geöffnet…",
+      "interact": "Interagieren",
+      "routes": {
+        "straight": "Gerade",
+        "curve": "Gebogen",
+        "elbow": "Gewinkelt"
+      },
+      "heads": {
+        "label": "Pfeilspitzen",
+        "end": "Am Ende",
+        "both": "An beiden Enden",
+        "start": "Am Anfang",
+        "none": "Keine"
+      },
+      "pen": {
+        "label": "Stift",
+        "pen": "Stift",
+        "marker": "Textmarker",
+        "color": "Farbe",
+        "size": "Stärke",
+        "sizes": {
+          "s": "Fein",
+          "m": "Mittel",
+          "l": "Dick"
+        },
+        "short": {
+          "s": "F",
+          "m": "M",
+          "l": "D"
+        }
+      },
+      "inks": {
+        "red": "Rot",
+        "ink": "Schwarz",
+        "blue": "Blau",
+        "green": "Grün",
+        "orange": "Orange"
+      },
+      "image": {
+        "crop": "Zuschneiden",
+        "replace": "Bild ersetzen",
+        "details": "Bilddetails"
+      },
+      "ask": {
+        "variations": "erstelle Varianten dieses Bildes"
+      },
+      "crop": {
+        "label": "Bild zuschneiden",
+        "apply": "Übernehmen",
+        "cancel": "Abbrechen"
+      },
+      "layers": {
+        "title": "Ebenen",
+        "close": "Ebenen schließen",
+        "empty": "Noch nichts auf diesem Whiteboard.",
+        "hide": "{{name}} ausblenden",
+        "show": "{{name}} einblenden"
+      },
+      "comment": {
+        "label": "Kommentar",
+        "pin": "Kommentar {{n}} von {{name}}"
+      },
+      "inspector": {
+        "title": "Bild",
+        "generated": "Generiertes Bild",
+        "close": "Schließen",
+        "prompt": "Beschreibung",
+        "model": "Modell",
+        "askedBy": "Angefordert von",
+        "byAt": "{{name}} · {{when}}",
+        "references": "Erstellt aus",
+        "variations": "Varianten",
+        "edit": "Mit KI bearbeiten",
+        "download": "Herunterladen",
+        "copy": "Bild kopieren",
+        "open": "Öffnen",
+        "size": "{{w}} × {{h}} Pixel",
+        "uploaded": "Auf dieses Whiteboard hochgeladen"
+      }
+    },
+    "images": {
+      "queued": "Wartet, bis es dran ist…",
+      "making": "Bild wird erstellt…",
+      "askedBy": "Angefordert von {{name}}",
+      "retry": "Erneut versuchen",
+      "failed": {
+        "noKey": "Für dieses Modell ist kein Schlüssel verbunden",
+        "budget": "Das Budget ist aufgebraucht",
+        "limit": "Du hast dein Ausgabenlimit erreicht",
+        "blocked": "Der Anbieter hat diese Anfrage abgelehnt",
+        "provider": "Beim Anbieter ist ein Fehler aufgetreten. Versuch es gleich noch einmal.",
+        "tooMany": "Auf diesem Whiteboard ist kein Platz mehr",
+        "other": "Das Bild konnte nicht erstellt werden"
+      }
+    },
+    "sheet": {
+      "errors": {
+        "null": "Diese Bereiche überschneiden sich nicht",
+        "div0": "Division durch null",
+        "value": "Ein Wert der falschen Art, etwa Text, wo eine Zahl hingehört",
+        "ref": "Ein Bezug auf Zellen, die es nicht mehr gibt",
+        "name": "Eine Funktion oder ein Name, den diese Tabelle nicht kennt",
+        "num": "Eine Zahl, die sich nicht berechnen lässt oder zu groß ist",
+        "na": "Kein Wert gefunden",
+        "calc": "Die Berechnung dieser Formel dauert zu lange",
+        "spill": "Das Ergebnis passt hier nicht hin",
+        "circular": "Zirkelbezug"
+      },
+      "loading": "Tabelle wird geöffnet…",
+      "toolbar": "Tabellenwerkzeuge",
+      "readOnly": "Schreibgeschützt",
+      "empty": "Diese Tabelle ist leer",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "numberFormat": "Zahlenformat",
+      "formats": {
+        "general": "Automatisch",
+        "number": "Zahl",
+        "integer": "Ganzzahl",
+        "percent": "Prozent",
+        "percent2": "Prozent mit Dezimalstellen",
+        "currency": "Währung",
+        "date": "Datum",
+        "time": "Uhrzeit",
+        "datetime": "Datum und Uhrzeit",
+        "scientific": "Wissenschaftlich",
+        "text": "Nur Text",
+        "custom": "Benutzerdefiniert"
+      },
+      "decimalsLess": "Weniger Dezimalstellen",
+      "decimalsMore": "Mehr Dezimalstellen",
+      "bold": "Fett",
+      "italic": "Kursiv",
+      "underline": "Unterstrichen",
+      "strike": "Durchgestrichen",
+      "textColor": "Textfarbe",
+      "fillColor": "Füllfarbe",
+      "automatic": "Automatisch",
+      "noFill": "Keine Füllung",
+      "colors": {
+        "red": "Rot",
+        "emerald": "Smaragd",
+        "magenta": "Magenta",
+        "orange": "Orange",
+        "cyan": "Cyan",
+        "olive": "Oliv",
+        "plum": "Pflaume",
+        "lime": "Limettengrün",
+        "slate": "Schiefer",
+        "brown": "Braun"
+      },
+      "alignLeft": "Linksbündig",
+      "alignCenter": "Zentrieren",
+      "alignRight": "Rechtsbündig",
+      "wrap": "Textumbruch",
+      "merge": "Zellen verbinden",
+      "unmerge": "Zellverbund aufheben",
+      "borders": "Rahmenlinien",
+      "border": {
+        "all": "Alle Rahmenlinien",
+        "outer": "Äußere Rahmenlinien",
+        "inner": "Innere Rahmenlinien",
+        "horizontal": "Innere horizontale Linien",
+        "vertical": "Innere vertikale Linien",
+        "top": "Obere Rahmenlinie",
+        "bottom": "Untere Rahmenlinie",
+        "left": "Linke Rahmenlinie",
+        "right": "Rechte Rahmenlinie",
+        "none": "Keine Rahmenlinien"
+      },
+      "freeze": "Fixieren",
+      "frozen": {
+        "none": "Nichts fixiert",
+        "rows": "Zeilen",
+        "cols": "Spalten",
+        "row_one": "1 Zeile",
+        "row_other": "{{count}} Zeilen",
+        "col_one": "1 Spalte",
+        "col_other": "{{count}} Spalten",
+        "upToRow": "Bis Zeile {{n}}",
+        "upToCol": "Bis Spalte {{name}}"
+      },
+      "sortAsc": "Von A bis Z sortieren",
+      "sortDesc": "Von Z bis A sortieren",
+      "functions": "Funktionen",
+      "nameBox": "Zelle oder Bereich. Gib einen ein, um dorthin zu springen",
+      "fx": "Formel",
+      "formula": "Zellinhalt",
+      "cellLabel": "Zelle {{cell}}",
+      "cellWith": "Zelle {{cell}}, {{value}}",
+      "suggestions": "Funktionen",
+      "moreRows_one": "{{count}} Zeile hinzufügen",
+      "moreRows_other": "{{count}} Zeilen hinzufügen",
+      "pasteKeys": "Zum Einfügen hier nutze {{keys}}",
+      "menu": {
+        "cut": "Ausschneiden",
+        "copy": "Kopieren",
+        "paste": "Einfügen",
+        "pasteValues": "Nur Werte einfügen",
+        "insertRowsAbove_one": "Zeile darüber einfügen",
+        "insertRowsAbove_other": "{{count}} Zeilen darüber einfügen",
+        "insertRowsBelow_one": "Zeile darunter einfügen",
+        "insertRowsBelow_other": "{{count}} Zeilen darunter einfügen",
+        "insertColsLeft_one": "Spalte links einfügen",
+        "insertColsLeft_other": "{{count}} Spalten links einfügen",
+        "insertColsRight_one": "Spalte rechts einfügen",
+        "insertColsRight_other": "{{count}} Spalten rechts einfügen",
+        "deleteRows_one": "Zeile löschen",
+        "deleteRows_other": "{{count}} Zeilen löschen",
+        "deleteCols_one": "Spalte löschen",
+        "deleteCols_other": "{{count}} Spalten löschen",
+        "clear": "Leeren",
+        "fitWidth": "Breite an Inhalt anpassen",
+        "fitHeight": "Höhe an Inhalt anpassen",
+        "ask": "Einen Agenten zur Auswahl fragen"
+      },
+      "status": {
+        "label": "Summen der Auswahl",
+        "sum": "Summe {{value}}",
+        "average": "Mittelwert {{value}}",
+        "count": "Anzahl {{value}}"
+      },
+      "tabs": {
+        "label": "Blätter",
+        "add": "Blatt hinzufügen",
+        "base": "Blatt",
+        "rename": "Umbenennen",
+        "renameLabel": "Blattname",
+        "duplicate": "Duplizieren",
+        "color": "Farbe",
+        "noColor": "Keine Farbe",
+        "delete": "Löschen",
+        "copyName": "{{name}} (Kopie)",
+        "deleteTitle": "{{name}} löschen?",
+        "deleteBody": "Alles auf diesem Blatt wird mitgelöscht. Formeln auf anderen Blättern, die es nutzen, zeigen #REF!.",
+        "deleteConfirm": "Blatt löschen"
+      },
+      "failed": {
+        "other": "Diese Änderung war nicht möglich.",
+        "no_sheet": "Dieses Blatt gibt es nicht mehr.",
+        "broken": "Diese Tabelle hat ein Problem und hat die Änderung nicht übernommen.",
+        "limit": "Die Tabelle hat ihre Größengrenze erreicht.",
+        "last_sheet": "Eine Tabelle braucht mindestens ein Blatt.",
+        "last_row": "Ein Blatt braucht mindestens eine Zeile.",
+        "last_col": "Ein Blatt braucht mindestens eine Spalte.",
+        "sheet_name": "Gib dem Blatt einen Namen.",
+        "sheet_name_taken": "Es gibt schon ein Blatt mit diesem Namen.",
+        "merged": "Das geht nicht mit einem Teil verbundener Zellen.",
+        "formula": "Diese Formel konnte nicht gelesen werden.",
+        "text_too_long": "Dieser Text ist zu lang für eine Zelle.",
+        "formula_too_long": "Diese Formel ist zu lang.",
+        "range": "Dieser Bereich funktioniert hier nicht.",
+        "value": "Dieser Wert funktioniert hier nicht."
+      },
+      "problem": {
+        "empty": "Schreib etwas nach dem =",
+        "unexpected": "Etwas in dieser Formel lässt sich nicht lesen",
+        "unclosed_paren": "Eine Klammer ist nicht geschlossen",
+        "unclosed_string": "Die Anführungszeichen eines Textes sind nicht geschlossen",
+        "unclosed_sheet": "Das Anführungszeichen eines Blattnamens ist nicht geschlossen",
+        "missing_operand": "Neben einem Operator fehlt ein Wert",
+        "bad_array": "Eine Liste in geschweiften Klammern ist falsch geschrieben",
+        "bad_range": "Ein Bereich ist falsch geschrieben",
+        "bad_sheet": "Es gibt kein Blatt mit diesem Namen",
+        "args": "Eine Funktion hat zu viele oder zu wenige Werte bekommen",
+        "too_long": "Die Formel ist zu lang",
+        "too_deep": "Die Formel hat zu viele ineinander verschachtelte Klammern",
+        "too_far": "Ein Bezug geht über die maximale Größe eines Blatts hinaus"
+      },
+      "args": {
+        "a1": "A1",
+        "angle": "Winkel",
+        "area_num": "Bereich_Nr",
+        "array": "Matrix",
+        "array1": "Matrix1",
+        "array2": "Matrix2",
+        "average_range": "Mittelwert_Bereich",
+        "base": "Basis",
+        "basis": "Basis",
+        "bottom": "Untere_Zahl",
+        "by_col": "Nach_Spalte",
+        "col_index_num": "Spaltenindex",
+        "cols": "Spalten",
+        "column_num": "Spalte",
+        "columns": "Spalten",
+        "cost": "Ansch_Wert",
+        "criteria": "Suchkriterien",
+        "criteria1": "Kriterien1",
+        "criteria2": "Kriterien2",
+        "criteria_range1": "Kriterien_Bereich1",
+        "criteria_range2": "Kriterien_Bereich2",
+        "date": "Datum",
+        "date_text": "Datumstext",
+        "dates": "Daten",
+        "day": "Tag",
+        "days": "Tage",
+        "decimal_separator": "Dezimaltrennzeichen",
+        "decimals": "Dezimalstellen",
+        "default_or_value2": "Standard_oder_Wert2",
+        "delimiter": "Trennzeichen",
+        "denominator": "Nenner",
+        "divisor": "Divisor",
+        "effect_rate": "Effektiver_Zins",
+        "end_date": "Enddatum",
+        "end_period": "Ende",
+        "error_val": "Fehlerwert",
+        "exactly_once": "Genau_einmal",
+        "expression": "Ausdruck",
+        "find_text": "Suchtext",
+        "format_text": "Textformat",
+        "function_num": "Funktion",
+        "fv": "Zw",
+        "group_separator": "Gruppentrennzeichen",
+        "guess": "Schätzwert",
+        "height": "Höhe",
+        "holidays": "Freie_Tage",
+        "hour": "Stunde",
+        "if_empty": "Wenn_leer",
+        "if_not_found": "Wenn_nicht_gefunden",
+        "ignore_empty": "Leere_ignorieren",
+        "include": "Einschließen",
+        "index_num": "Index",
+        "instance_num": "ntes_Auftreten",
+        "k": "k",
+        "known_xs": "Bekannte_X",
+        "known_ys": "Bekannte_Y",
+        "life": "Nutzungsdauer",
+        "logical": "Wahrheitswert",
+        "logical1": "Wahrheitswert1",
+        "logical2": "Wahrheitswert2",
+        "logical_test": "Prüfung",
+        "logical_test1": "Prüfung1",
+        "logical_test2": "Prüfung2",
+        "lookup_array": "Suchmatrix",
+        "lookup_value": "Suchkriterium",
+        "lookup_vector": "Suchvektor",
+        "match_end": "Ende_abgleichen",
+        "match_mode": "Vergleichsmodus",
+        "match_type": "Vergleichstyp",
+        "max_range": "Max_Bereich",
+        "mean": "Mittelwert",
+        "method": "Methode",
+        "min_range": "Min_Bereich",
+        "minute": "Minute",
+        "mode": "Modus",
+        "month": "Monat",
+        "months": "Monate",
+        "multiple": "Vielfaches",
+        "new_text": "Neuer_Text",
+        "no_commas": "Keine_Punkte",
+        "nominal_rate": "Nominalzins",
+        "nper": "Zzr",
+        "npery": "Perioden",
+        "num_chars": "Anzahl_Zeichen",
+        "num_digits": "Anzahl_Stellen",
+        "number": "Zahl",
+        "number1": "Zahl1",
+        "number2": "Zahl2",
+        "number_chosen": "Gewählte_Anzahl",
+        "number_times": "Multiplikator",
+        "numerator": "Zähler",
+        "old_text": "Alter_Text",
+        "order": "Reihenfolge",
+        "per": "Zr",
+        "percent": "Prozent",
+        "pmt": "Rmz",
+        "power": "Potenz",
+        "pv": "Bw",
+        "quart": "Quartil",
+        "range": "Bereich",
+        "range_lookup": "Bereich_Verweis",
+        "rate": "Zins",
+        "ref": "Bezug",
+        "ref1": "Bezug1",
+        "ref2": "Bezug2",
+        "ref_text": "Bezug_Text",
+        "reference": "Bezug",
+        "result1": "Ergebnis1",
+        "result2": "Ergebnis2",
+        "result_vector": "Ergebnisvektor",
+        "return_array": "Rückgabematrix",
+        "return_type": "Rückgabetyp",
+        "row_index_num": "Zeilenindex",
+        "row_num": "Zeile",
+        "rows": "Zeilen",
+        "salvage": "Restwert",
+        "search_mode": "Suchmodus",
+        "second": "Sekunde",
+        "serial_number": "Zahl",
+        "significance": "Schritt",
+        "sort_index": "Sortierindex",
+        "sort_order": "Sortierreihenfolge",
+        "standard_dev": "Standabwn",
+        "start": "Beginn",
+        "start_date": "Ausgangsdatum",
+        "start_num": "Erstes_Zeichen",
+        "start_period": "Zeitraum_Anfang",
+        "step": "Schritt",
+        "sum_range": "Summe_Bereich",
+        "table_array": "Matrix",
+        "text": "Text",
+        "text1": "Text1",
+        "text2": "Text2",
+        "time_text": "Zeittext",
+        "top": "Obere_Zahl",
+        "type": "Typ",
+        "unit": "Einheit",
+        "value": "Wert",
+        "value1": "Wert1",
+        "value2": "Wert2",
+        "value_if_error": "Wert_falls_Fehler",
+        "value_if_false": "Sonst_Wert",
+        "value_if_na": "Wert_bei_NV",
+        "value_if_true": "Dann_Wert",
+        "value_if_true1": "Dann_Wert1",
+        "value_if_true2": "Dann_Wert2",
+        "values": "Werte",
+        "weekend": "Wochenende",
+        "width": "Breite",
+        "within_text": "Text",
+        "x": "x",
+        "x_num": "X_Zahl",
+        "y_num": "Y_Zahl",
+        "year": "Jahr"
+      },
+      "fn": {
+        "ABS": "Die Zahl ohne Vorzeichen",
+        "ACOS": "Der Arkuskosinus einer Zahl, im Bogenmaß",
+        "ACOSH": "Der inverse hyperbolische Kosinus einer Zahl",
+        "AND": "WAHR, wenn jede Bedingung wahr ist",
+        "ASIN": "Der Arkussinus einer Zahl, im Bogenmaß",
+        "ASINH": "Der inverse hyperbolische Sinus einer Zahl",
+        "ATAN": "Der Arkustangens einer Zahl, im Bogenmaß",
+        "ATAN2": "Der Winkel eines Punkts aus seinem x und y, im Bogenmaß",
+        "ATANH": "Der inverse hyperbolische Tangens einer Zahl",
+        "AVEDEV": "Die durchschnittliche Abweichung der Zahlen von ihrem Mittelwert",
+        "AVERAGE": "Der Mittelwert der Zahlen",
+        "AVERAGEA": "Der Mittelwert der Werte, Text zählt als 0",
+        "AVERAGEIF": "Der Mittelwert der Zellen, die eine Bedingung erfüllen",
+        "AVERAGEIFS": "Der Mittelwert der Zellen, die jede Bedingung erfüllen",
+        "CEILING": "Eine Zahl, aufgerundet auf ein Vielfaches",
+        "CEILING_MATH": "Eine Zahl, aufgerundet auf ein Vielfaches oder eine ganze Zahl",
+        "CEILING_PRECISE": "Eine Zahl, aufgerundet auf ein Vielfaches, unabhängig vom Vorzeichen",
+        "CHAR": "Das Zeichen zu einem Code",
+        "CHOOSE": "Einer der Werte, nach seiner Position",
+        "CLEAN": "Der Text ohne nicht druckbare Zeichen",
+        "CODE": "Der Code des ersten Zeichens eines Textes",
+        "COLUMN": "Die Spaltennummer eines Bezugs",
+        "COLUMNS": "Wie viele Spalten ein Bereich hat",
+        "COMBIN": "Wie viele Gruppen einer Größe sich aus einer Anzahl von Elementen wählen lassen",
+        "CONCAT": "Texte zu einem verbunden",
+        "CONCATENATE": "Texte zu einem verbunden",
+        "CORREL": "Wie eng zwei Zahlenreihen zusammenhängen",
+        "COS": "Der Kosinus eines Winkels im Bogenmaß",
+        "COSH": "Der hyperbolische Kosinus einer Zahl",
+        "COUNT": "Wie viele Zellen Zahlen enthalten",
+        "COUNTA": "Wie viele Zellen nicht leer sind",
+        "COUNTBLANK": "Wie viele Zellen leer sind",
+        "COUNTIF": "Wie viele Zellen eine Bedingung erfüllen",
+        "COUNTIFS": "Wie viele Zellen jede Bedingung erfüllen",
+        "COVARIANCE_P": "Die Kovarianz zweier Zahlenreihen, als Grundgesamtheit",
+        "COVARIANCE_S": "Die Kovarianz zweier Zahlenreihen, als Stichprobe",
+        "CUMIPMT": "Die gezahlten Zinsen eines Kredits zwischen zwei Perioden",
+        "CUMPRINC": "Die gezahlte Tilgung eines Kredits zwischen zwei Perioden",
+        "DATE": "Ein Datum aus Jahr, Monat und Tag",
+        "DATEDIF": "Die Zeit zwischen zwei Daten in Tagen, Monaten oder Jahren",
+        "DATEVALUE": "Ein als Text geschriebenes Datum, in ein Datum umgewandelt",
+        "DAY": "Der Tag des Monats eines Datums",
+        "DAYS": "Wie viele Tage zwischen zwei Daten liegen",
+        "DAYS360": "Die Tage zwischen zwei Daten in einem Jahr mit 360 Tagen",
+        "DEGREES": "Bogenmaß in Grad umgerechnet",
+        "DEVSQ": "Die Summe der quadrierten Abweichungen vom Mittelwert",
+        "DOLLAR": "Eine Zahl als Geldbetrag, als Text",
+        "EDATE": "Das Datum einige Monate vor oder nach einem Datum",
+        "EFFECT": "Der effektive Jahreszins",
+        "EOMONTH": "Der letzte Tag des Monats, einige Monate entfernt",
+        "ERROR_TYPE": "Eine Zahl für die Art des Fehlers",
+        "EVEN": "Eine Zahl, aufgerundet auf die nächste gerade ganze Zahl",
+        "EXACT": "WAHR, wenn zwei Texte genau gleich sind",
+        "EXP": "e hoch einer Potenz",
+        "FACT": "Die Fakultät einer Zahl",
+        "FALSE": "Der Wert FALSCH",
+        "FILTER": "Die Zeilen eines Bereichs, die eine Bedingung erfüllen",
+        "FIND": "Wo ein Text in einem anderen beginnt, mit Beachtung der Groß- und Kleinschreibung",
+        "FIXED": "Eine Zahl, gerundet und als Text geschrieben",
+        "FLOOR": "Eine Zahl, abgerundet auf ein Vielfaches",
+        "FLOOR_MATH": "Eine Zahl, abgerundet auf ein Vielfaches oder eine ganze Zahl",
+        "FLOOR_PRECISE": "Eine Zahl, abgerundet auf ein Vielfaches, unabhängig vom Vorzeichen",
+        "FORECAST": "Ein zukünftiger Wert auf der Geraden durch bekannte Werte",
+        "FORECAST_LINEAR": "Ein zukünftiger Wert auf der Geraden durch bekannte Werte",
+        "FV": "Was eine Investition am Ende wert sein wird",
+        "GCD": "Der größte gemeinsame Teiler",
+        "GEOMEAN": "Das geometrische Mittel der Zahlen",
+        "HARMEAN": "Das harmonische Mittel der Zahlen",
+        "HLOOKUP": "Sucht einen Wert in der ersten Zeile einer Tabelle und gibt einen Wert darunter zurück",
+        "HOUR": "Die Stunde einer Uhrzeit, 0 bis 23",
+        "IF": "Ein Wert, wenn eine Bedingung wahr ist, ein anderer, wenn nicht",
+        "IFERROR": "Ein Wert oder ein anderer, wenn er ein Fehler ist",
+        "IFNA": "Ein Wert oder ein anderer, wenn er #NV ist",
+        "IFS": "Der Wert der ersten wahren Bedingung",
+        "INDEX": "Der Wert in einer Zeile und Spalte eines Bereichs",
+        "INDIRECT": "Die Zellen, auf die ein als Text geschriebener Bezug zeigt",
+        "INT": "Eine Zahl, abgerundet auf eine ganze Zahl",
+        "INTERCEPT": "Wo die Gerade durch bekannte Werte die y-Achse schneidet",
+        "IPMT": "Der Zinsanteil einer Kreditrate",
+        "IRR": "Der interne Zinsfuß von Zahlungsströmen",
+        "ISBLANK": "WAHR, wenn die Zelle leer ist",
+        "ISERR": "WAHR, wenn der Wert ein anderer Fehler als #NV ist",
+        "ISERROR": "WAHR, wenn der Wert irgendein Fehler ist",
+        "ISEVEN": "WAHR, wenn die Zahl gerade ist",
+        "ISFORMULA": "WAHR, wenn die Zelle eine Formel enthält",
+        "ISLOGICAL": "WAHR, wenn der Wert WAHR oder FALSCH ist",
+        "ISNA": "WAHR, wenn der Wert #NV ist",
+        "ISNONTEXT": "WAHR, wenn der Wert kein Text ist",
+        "ISNUMBER": "WAHR, wenn der Wert eine Zahl ist",
+        "ISODD": "WAHR, wenn die Zahl ungerade ist",
+        "ISOWEEKNUM": "Die ISO-Kalenderwoche eines Datums",
+        "ISREF": "WAHR, wenn der Wert ein Bezug ist",
+        "ISTEXT": "WAHR, wenn der Wert Text ist",
+        "LARGE": "Die k-größte Zahl",
+        "LCM": "Das kleinste gemeinsame Vielfache",
+        "LEFT": "Die ersten Zeichen eines Textes",
+        "LEN": "Wie viele Zeichen ein Text hat",
+        "LN": "Der natürliche Logarithmus einer Zahl",
+        "LOG": "Der Logarithmus einer Zahl zu einer Basis",
+        "LOG10": "Der Zehnerlogarithmus einer Zahl",
+        "LOOKUP": "Sucht einen Wert in einer Zeile oder Spalte und gibt den passenden zurück",
+        "LOWER": "Der Text in Kleinbuchstaben",
+        "MATCH": "Die Position eines Werts in einem Bereich",
+        "MAX": "Die größte Zahl",
+        "MAXA": "Der größte Wert, Text zählt als 0",
+        "MAXIFS": "Die größte Zahl unter den Zellen, die jede Bedingung erfüllen",
+        "MEDIAN": "Die Zahl in der Mitte",
+        "MID": "Zeichen aus der Mitte eines Textes",
+        "MIN": "Die kleinste Zahl",
+        "MINA": "Der kleinste Wert, Text zählt als 0",
+        "MINIFS": "Die kleinste Zahl unter den Zellen, die jede Bedingung erfüllen",
+        "MINUTE": "Die Minute einer Uhrzeit, 0 bis 59",
+        "MOD": "Der Rest einer Division",
+        "MODE": "Die Zahl, die am häufigsten vorkommt",
+        "MODE_SNGL": "Die Zahl, die am häufigsten vorkommt",
+        "MONTH": "Der Monat eines Datums, 1 bis 12",
+        "MROUND": "Eine Zahl, gerundet auf das nächste Vielfache",
+        "N": "Ein Wert als Zahl",
+        "NA": "Der Fehler #NV, für einen fehlenden Wert",
+        "NETWORKDAYS": "Wie viele Arbeitstage zwischen zwei Daten liegen",
+        "NETWORKDAYS_INTL": "Wie viele Arbeitstage zwischen zwei Daten liegen, mit deinem eigenen Wochenende",
+        "NOMINAL": "Der nominale Jahreszins",
+        "NOT": "Das Gegenteil einer Bedingung",
+        "NOW": "Datum und Uhrzeit von jetzt",
+        "NPER": "Wie viele Zahlungen einen Kredit tilgen oder ein Ziel erreichen",
+        "NPV": "Der Kapitalwert von Zahlungsströmen",
+        "NUMBERVALUE": "Text als Zahl gelesen, mit den Trennzeichen, die du angibst",
+        "ODD": "Eine Zahl, aufgerundet auf die nächste ungerade ganze Zahl",
+        "OFFSET": "Ein Bereich, einige Zeilen und Spalten von einem Bezug entfernt",
+        "OR": "WAHR, wenn irgendeine Bedingung wahr ist",
+        "PEARSON": "Die Pearson-Korrelation zweier Zahlenreihen",
+        "PERCENTILE": "Der Wert, unter dem ein Anteil der Zahlen liegt",
+        "PERCENTILE_EXC": "Das Perzentil der Zahlen, Enden ausgeschlossen",
+        "PERCENTILE_INC": "Das Perzentil der Zahlen, Enden eingeschlossen",
+        "PERCENTRANK": "Wo ein Wert unter den Zahlen liegt, als Anteil",
+        "PERCENTRANK_INC": "Wo ein Wert unter den Zahlen liegt, als Anteil",
+        "PI": "Die Zahl Pi",
+        "PMT": "Die Rate eines Kredits pro Periode",
+        "POWER": "Eine Zahl hoch einer Potenz",
+        "PPMT": "Der Tilgungsanteil einer Kreditrate",
+        "PRODUCT": "Die Zahlen miteinander multipliziert",
+        "PROPER": "Der Text mit großem Anfangsbuchstaben bei jedem Wort",
+        "PV": "Was eine Reihe zukünftiger Zahlungen heute wert ist",
+        "QUARTILE": "Ein Quartil der Zahlen",
+        "QUARTILE_EXC": "Ein Quartil der Zahlen, Enden ausgeschlossen",
+        "QUARTILE_INC": "Ein Quartil der Zahlen, Enden eingeschlossen",
+        "QUOTIENT": "Der ganzzahlige Teil einer Division",
+        "RADIANS": "Grad in Bogenmaß umgerechnet",
+        "RAND": "Eine Zufallszahl zwischen 0 und 1",
+        "RANDBETWEEN": "Eine zufällige ganze Zahl zwischen zwei Zahlen",
+        "RANK": "Die Position einer Zahl in einer Liste",
+        "RANK_AVG": "Die Position einer Zahl in einer Liste, Gleichstände teilen sich den Durchschnitt",
+        "RANK_EQ": "Die Position einer Zahl in einer Liste, Gleichstände teilen sich die beste Position",
+        "RATE": "Der Zinssatz pro Periode eines Kredits oder einer Investition",
+        "REPLACE": "Ein Text, in dem ein Teil nach Position ersetzt ist",
+        "REPT": "Ein Text, mehrmals wiederholt",
+        "RIGHT": "Die letzten Zeichen eines Textes",
+        "ROUND": "Eine Zahl, auf einige Stellen gerundet",
+        "ROUNDDOWN": "Eine Zahl, in Richtung null gerundet",
+        "ROUNDUP": "Eine Zahl, von null weg gerundet",
+        "ROW": "Die Zeilennummer eines Bezugs",
+        "ROWS": "Wie viele Zeilen ein Bereich hat",
+        "RSQ": "Das Quadrat der Pearson-Korrelation",
+        "SEARCH": "Wo ein Text in einem anderen beginnt, ohne Beachtung der Groß- und Kleinschreibung",
+        "SECOND": "Die Sekunde einer Uhrzeit, 0 bis 59",
+        "SEQUENCE": "Eine Liste von Zahlen der Reihe nach",
+        "SIGN": "1 für eine positive Zahl, -1 für eine negative, 0 für null",
+        "SIN": "Der Sinus eines Winkels im Bogenmaß",
+        "SINH": "Der hyperbolische Sinus einer Zahl",
+        "SLN": "Die lineare Abschreibung eines Wirtschaftsguts pro Periode",
+        "SLOPE": "Die Steigung der Geraden durch bekannte Werte",
+        "SMALL": "Die k-kleinste Zahl",
+        "SORT": "Ein sortierter Bereich",
+        "SQRT": "Die Quadratwurzel einer Zahl",
+        "SQRTPI": "Die Quadratwurzel einer Zahl mal Pi",
+        "STANDARDIZE": "Wie viele Standardabweichungen ein Wert vom Mittelwert entfernt ist",
+        "STDEV": "Die Standardabweichung einer Stichprobe",
+        "STDEV_P": "Die Standardabweichung einer ganzen Grundgesamtheit",
+        "STDEV_S": "Die Standardabweichung einer Stichprobe",
+        "STDEVA": "Die Standardabweichung einer Stichprobe, Text zählt als 0",
+        "STDEVP": "Die Standardabweichung einer ganzen Grundgesamtheit",
+        "SUBSTITUTE": "Ein Text, in dem einige Wörter durch andere ersetzt sind",
+        "SUBTOTAL": "Eine Summe, ein Mittelwert, eine Anzahl oder ein anderes Ergebnis, das andere Teilergebnisse überspringt",
+        "SUM": "Die Zahlen addiert",
+        "SUMIF": "Die Summe der Zellen, die eine Bedingung erfüllen",
+        "SUMIFS": "Die Summe der Zellen, die jede Bedingung erfüllen",
+        "SUMPRODUCT": "Bereiche Element für Element multipliziert, dann addiert",
+        "SUMSQ": "Die Summe der Quadrate der Zahlen",
+        "SWITCH": "Das Ergebnis, das zu einem Wert passt, oder ein Standardwert",
+        "T": "Der Wert, wenn er Text ist, sonst leerer Text",
+        "TAN": "Der Tangens eines Winkels im Bogenmaß",
+        "TANH": "Der hyperbolische Tangens einer Zahl",
+        "TEXT": "Ein Wert als Text in einem Zahlenformat",
+        "TEXTAFTER": "Der Text nach einem Trennzeichen",
+        "TEXTBEFORE": "Der Text vor einem Trennzeichen",
+        "TEXTJOIN": "Texte, verbunden mit einem Trennzeichen dazwischen",
+        "TIME": "Eine Uhrzeit aus Stunde, Minute und Sekunde",
+        "TIMEVALUE": "Eine als Text geschriebene Uhrzeit, in eine Uhrzeit umgewandelt",
+        "TODAY": "Das heutige Datum",
+        "TRANSPOSE": "Ein Bereich mit vertauschten Zeilen und Spalten",
+        "TRIM": "Der Text ohne überflüssige Leerzeichen",
+        "TRIMMEAN": "Der Mittelwert ohne die höchsten und niedrigsten Werte",
+        "TRUE": "Der Wert WAHR",
+        "TRUNC": "Eine Zahl mit abgeschnittenen Dezimalstellen",
+        "TYPE": "Eine Zahl für die Art des Werts",
+        "UNICHAR": "Das Unicode-Zeichen zu einer Zahl",
+        "UNICODE": "Die Unicode-Zahl des ersten Zeichens eines Textes",
+        "UNIQUE": "Die Werte eines Bereichs ohne Wiederholungen",
+        "UPPER": "Der Text in Großbuchstaben",
+        "VALUE": "Text als Zahl gelesen",
+        "VAR": "Die Varianz einer Stichprobe",
+        "VAR_P": "Die Varianz einer ganzen Grundgesamtheit",
+        "VAR_S": "Die Varianz einer Stichprobe",
+        "VARA": "Die Varianz einer Stichprobe, Text zählt als 0",
+        "VARP": "Die Varianz einer ganzen Grundgesamtheit",
+        "VLOOKUP": "Sucht einen Wert in der ersten Spalte einer Tabelle und gibt einen Wert daneben zurück",
+        "WEEKDAY": "Der Wochentag eines Datums",
+        "WEEKNUM": "Die Kalenderwoche eines Datums",
+        "WORKDAY": "Das Datum einige Arbeitstage entfernt",
+        "WORKDAY_INTL": "Das Datum einige Arbeitstage entfernt, mit deinem eigenen Wochenende",
+        "XIRR": "Der interne Zinsfuß von Zahlungsströmen mit Datum",
+        "XLOOKUP": "Sucht einen Wert in einem Bereich und gibt den passenden aus einem anderen zurück",
+        "XMATCH": "Die Position eines Werts in einem Bereich, mit mehr Vergleichsarten",
+        "XNPV": "Der Kapitalwert von Zahlungsströmen mit Datum",
+        "XOR": "WAHR, wenn eine ungerade Anzahl von Bedingungen wahr ist",
+        "YEAR": "Das Jahr eines Datums",
+        "YEARFRAC": "Der Anteil eines Jahres zwischen zwei Daten"
+      }
+    }
+  },
+  "reviewHome": {
+    "chipsLabel": "Anzeigen",
+    "todo": "Anzusehen",
+    "todoCount": "Anzusehen · {{count}}",
+    "changes": "In Überarbeitung",
+    "approved": "Freigegeben",
+    "all": "Alle",
+    "version": "Version {{n}}",
+    "pins": "Kommentare im Video",
+    "pin": "Kommentar {{n}} bei {{time}}",
+    "comments": "Kommentare",
+    "noComments": "Keine Kommentare zu dieser Version. Pausiere, wo sich etwas ändern soll, und wähle Im Video kommentieren.",
+    "noCommentsClosed": "Keine Kommentare zu dieser Version.",
+    "you": "Du",
+    "resolvedBy": "erledigt von {{name}} ✓",
+    "resolvedBy_female": "erledigt von {{name}} ✓",
+    "sentTo": "an {{name}} gesendet",
+    "sentTo_female": "an {{name}} gesendet",
+    "slide": "Folie {{n}}",
+    "comment": "Im Video kommentieren",
+    "commentAt": "Kommentar bei {{time}}",
+    "commentPlaceholder": "Was ändert sich hier?",
+    "askChanges": "Änderungen anfragen · {{count}}",
+    "openFull": "Ganze Prüfung öffnen",
+    "openPiece": "Beitrag ansehen",
+    "others": "Auch anzusehen",
+    "more": "Weitere",
+    "seeAll": "Alle ansehen",
+    "backToReview": "Zurück zur Prüfung",
+    "emptyTodo": "Gerade nichts anzusehen",
+    "emptyTodoText": "Wenn ein Agent oder jemand aus dem Team ein Video oder einen Beitrag zur Prüfung schickt, erscheint es hier.",
+    "emptyChanges": "Nichts in Überarbeitung",
+    "emptyChangesText": "Was Änderungswünsche bekommen hat, wartet hier auf die nächste Version.",
+    "emptyApproved": "Noch nichts freigegeben",
+    "emptyApprovedText": "Was das Team freigibt, erscheint hier.",
+    "moreActions": "Weitere Aktionen"
+  },
+  "portalHome": {
+    "views": "Anzeigen",
+    "chips": {
+      "clients": "Kunden · {{count}}",
+      "replies": "Antworten · {{count}}",
+      "scheduled": "Geplant · {{count}}",
+      "full": "Gesamtansicht"
+    },
+    "search": "Suchen",
+    "clearSearch": "Suche leeren",
+    "clients": "Kunden",
+    "replies": "Antworten der Kunden",
+    "scheduled": "Geplant",
+    "approved_one": "{{count}} freigegeben",
+    "approved_other": "{{count}} freigegeben",
+    "waiting": "{{count}} wartend",
+    "adjusting": "{{count}} in Überarbeitung",
+    "making": "{{count}} in Produktion",
+    "visited": "besucht {{when}}",
+    "nothingOpen": "Keine offene Arbeit",
+    "waits_one": "{{count}} wartet auf das Team",
+    "waits_other": "{{count}} warten auf das Team",
+    "lastReply": "Letzte Antwort",
+    "reply": "Antworten",
+    "replyTo": "Antworten: {{title}}",
+    "goesOut": "erscheint {{when}}",
+    "noReplies": "Keine Antworten von Kunden",
+    "noRepliesText": "Wenn ein Kunde über das Portal Änderungen anfragt, erscheint die Anfrage hier.",
+    "noScheduled": "Nichts geplant",
+    "noScheduledText": "Geplante Beiträge erscheinen hier, mit dem Tag, an dem sie erscheinen.",
+    "noMatch": "Nichts gefunden für „{{query}}“"
+  },
+  "decisionsPage": {
+    "filters": "Anzeigen",
+    "filter": {
+      "all": "Alles",
+      "allCount": "Alles · {{count}}",
+      "approve": "Freigeben",
+      "connect": "Verbinden",
+      "spend": "Ausgaben"
+    },
+    "requests": "Anfragen",
+    "proposals": "Vorschläge",
+    "search": "Suchen",
+    "clearSearch": "Suche leeren",
+    "showAll": "Alles anzeigen",
+    "noneHere": "Hier ist nichts.",
+    "seeTip": "Details ansehen",
+    "open": "Öffnen",
+    "act": {
+      "connect": "Verbinden",
+      "see": "Ansehen",
+      "fold": "Schließen",
+      "portal": "An das Portal senden"
+    },
+    "changes": {
+      "title": "Änderungswünsche der Kunden",
+      "quote": "„{{note}}“",
+      "pass": "An {{name}} geben",
+      "sent": "An {{name}} übergeben",
+      "passed": "An {{name}} übergeben",
+      "openConversation": "Unterhaltung öffnen",
+      "openTip": "Im Portal öffnen",
+      "message": "Der Kunde {{client}} hat eine Änderung an „{{title}}“ angefragt:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ideen des Teams",
+      "all": "Alle ansehen",
+      "accept": "Annehmen",
+      "accepted": "Angenommen.",
+      "openTip": "Ganzen Vorschlag ansehen",
+      "makeRoutine": "Routine erstellen",
+      "routineMade": "Routine erstellt."
+    },
+    "history": "Was schon entschieden wurde"
+  },
+  "places": {
+    "nav": "Orte",
+    "conversations": "Unterhaltungen",
+    "portal": "Portal",
+    "decisions": "Entscheidungen",
+    "review": "Prüfung",
+    "tools": "Werkzeuge",
+    "portalWaiting": "Im Portal wartet etwas auf das Team",
+    "search": "Suchen oder fragen",
+    "fixed": "Angeheftet",
+    "clients": "Kunden",
+    "team": "Team",
+    "toolsLead": "Alles, was das Team nutzt, an einem Ort.",
+    "toolHint": {
+      "whatsapp": "Die Unterhaltungen deiner Nummern",
+      "notifications": "Alles, was passiert ist, der Reihe nach",
+      "memory": "Was die Agenten vom Team gelernt haben"
+    },
+    "pick": {
+      "use": "Nr. {{n}} nehmen",
+      "change": "Etwas ändern",
+      "useReply": "Nimm Nr. {{n}}.",
+      "saved": "Alle {{count}} in Dateien gespeichert",
+      "savedOne": "In Dateien gespeichert"
+    },
+    "tiles": {
+      "routines": "Routinen",
+      "drive": "Dateien",
+      "calendar": "Kalender",
+      "team": "Team",
+      "driveHint": "alles, was das Team gemacht hat",
+      "dashboardsHint": "die Zahlen der Woche",
+      "mediaHint": "Bilder und Videos",
+      "issuesIdle": "nichts in Arbeit",
+      "routinesIdle": "keine eingeschaltet",
+      "calendarIdle": "heute nichts",
+      "whatsappHint": "Chats deiner Nummern",
+      "kanbanHint": "Zeitpläne und Boards",
+      "wikiHint": "was das Team weiß",
+      "taskManagerHint": "was jeder Agent tut",
+      "proposalsHint": "Ideen zum Freigeben",
+      "notificationsHint": "alles, was passiert ist",
+      "memoryHint": "was die Agenten gelernt haben",
+      "doing_one": "{{count}} gerade in Arbeit",
+      "doing_other": "{{count}} gerade in Arbeit",
+      "auto_one": "{{count}} automatisch",
+      "auto_other": "{{count}} automatisch",
+      "today_one": "{{count}} heute",
+      "today_other": "{{count}} heute",
+      "agents_one": "{{count}} Agent",
+      "agents_other": "{{count}} Agenten",
+      "people_one": "{{count}} Person",
+      "people_other": "{{count}} Personen",
+      "approvalsHint": "was schon entschieden ist"
+    },
+    "session": {
+      "new": "Neue Sitzung",
+      "started": "Neue Sitzung. Der Agent fängt neu an, sein Gedächtnis bleibt.",
+      "more": "Mehr",
+      "earlier": "Frühere Sitzungen",
+      "none": "Noch keine früheren Sitzungen. Der Stift startet eine neue.",
+      "untitled": "Sitzung ohne Titel",
+      "continue": "Diese Sitzung fortsetzen",
+      "reopened": "Sitzung wieder geöffnet",
+      "messages_one": "{{count}} Nachricht",
+      "messages_other": "{{count}} Nachrichten",
+      "startedBy": "{{name}} hat eine neue Sitzung gestartet",
+      "startedByYou": "Du hast eine neue Sitzung gestartet",
+      "startedNote": "Die Agenten fangen hier neu an. Was vorher wichtig war, bleibt in ihrem Gedächtnis.",
+      "notAllowed": "Nur wer in dieser Unterhaltung schreiben darf, kann darin eine neue Sitzung starten.",
+      "summarizing": "Die Zusammenfassung dieser Sitzung wird geschrieben…",
+      "summaryFailed": "Die Zusammenfassung dieser Sitzung konnte nicht geschrieben werden. Alle Nachrichten sind hier.",
+      "decided": "Entschieden",
+      "stillOpen": "Noch offen",
+      "files": "Dateien",
+      "messagesTitle": "Nachrichten",
+      "lateReply": "{{name}} hat in der vorherigen Sitzung geantwortet",
+      "lateReplyOpen": "Ansehen"
+    },
+    "call": {
+      "me": "Ruf mich an",
+      "other": "Jemanden anrufen",
+      "you": "du",
+      "noLineTitle": "Doug hat noch keine Telefonleitung",
+      "noLineOwner": "Verbinde deinen Anrufdienst einmal unter Einstellungen › KI und Tarif › Sprachnachrichten, dann kann Doug anrufen.",
+      "noLineMember": "Ein Eigentümer des Arbeitsbereichs verbindet die Telefonleitung. Frag ihn.",
+      "notAllowed": "Nur Eigentümer und Admins bitten Doug um Anrufe.",
+      "toMine": "Doug ruft dich unter {{number}} an.",
+      "myNumber": "Deine Nummer",
+      "myNumberHint": "Mit Ländervorwahl. Wird fürs nächste Mal gespeichert.",
+      "number": "Nummer",
+      "name": "Wer",
+      "aboutMine": "Worum geht es? (optional)",
+      "about": "Wofür der Anruf ist",
+      "setUp": "Leitung verbinden",
+      "go": "Jetzt anrufen",
+      "cardTitle": "Anruf an {{who}}",
+      "calling": "Rufe {{number}} an…",
+      "failed": "Niemand hat abgenommen",
+      "showTranscript": "Unterhaltung ansehen",
+      "hideTranscript": "Unterhaltung ausblenden",
+      "ended_one": "Beendet · {{count}} Min.",
+      "ended_other": "Beendet · {{count}} Min."
+    },
+    "settings": {
+      "entry": {
+        "start": "Allgemein",
+        "members": "Personen und Agenten",
+        "connectors": "Verbundene Apps",
+        "usage": "KI und Tarif",
+        "account": "Dein Konto",
+        "developer": "Entwickler"
+      },
+      "devOnLead": "Dev-Modus ist an: Die technischen Einstellungen findest du unter Entwickler, im selben Look.",
+      "company": "Unternehmen",
+      "companySub": "{{name}} · Logo, Name und Zeitzone",
+      "about": "Über das Unternehmen",
+      "aboutSub": "Was jeder Agent vor der Arbeit weiß",
+      "media": "GIFs und Sticker",
+      "mediaSub": "Was Agenten im Chat senden",
+      "voice": "Stimme und Anrufe",
+      "voiceSub": "Live-Stimme und Dougs Telefonleitung",
+      "portal": "Kundenportal",
+      "portalSub": "Deine Kunden und ihre Links",
+      "approvals": "Meine Freigabe einholen",
+      "approvalsSub": "Vor dem Veröffentlichen, Senden oder Ausgeben",
+      "notifications": "Benachrichtigungen",
+      "notificationsSub": "Entscheidungen und Kundenanfragen",
+      "devMode": "Dev-Modus",
+      "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
+      "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus.",
+      "valueChange": "Ändern",
+      "valueEdit": "Bearbeiten",
+      "valueSee": "Ansehen",
+      "brand": "Marke",
+      "brandSub": "Farben, Tonfall und Leitfaden",
+      "brandEmpty": "Noch keine Marke. Doug fragt in eurem Gespräch danach.",
+      "brandTone": "Tonfall",
+      "brandSite": "Website",
+      "brandAudience": "Für wen",
+      "brandFiles": "Dateien",
+      "brandOpen": "Leitfaden öffnen",
+      "approvalsLevel": {
+        "always": "Alles",
+        "risky": "Nur das Wichtige",
+        "never": "Nie"
+      },
+      "theme": {
+        "system": "Automatisch",
+        "light": "Hell",
+        "dark": "Dunkel"
+      },
+      "themeSub": {
+        "system": "Folgt dem Computer",
+        "light": "Immer hell",
+        "dark": "Immer dunkel"
+      },
+      "notificationsOn": "An",
+      "notificationsOff": "Aus",
+      "devTag": "DEV"
+    },
+    "dev": {
+      "mcp": "MCP-Konnektoren",
+      "mcpSub": "Die Server, die deine Agenten erreichen, und wie",
+      "keys": "API-Schlüssel und Zugangsdaten",
+      "keysSub": "Verschlüsselt verwahrt, nie angezeigt",
+      "webhooks": "Webhooks und Routinen nach Ereignis",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Computer",
+      "computersSub": "Desktops und Terminals der Agenten",
+      "tools": "Werkzeuge pro Agent",
+      "toolsSub": "Die Berechtigungen jedes Agenten in jedem Konnektor",
+      "history": "Technischer Verlauf",
+      "historySub": "Werkzeugaufrufe, Kosten und Fehler",
+      "skills": "Fähigkeiten (Skills)",
+      "skillsSub": "Die SKILL.md-Dateien des Teams",
+      "vault": "Tresor",
+      "vaultSub": "Logins, Schlüssel und Kontakte",
+      "storage": "Speicher",
+      "storageSub": "Wo die Dateien liegen",
+      "import": "Importieren und exportieren",
+      "importSub": "Daten des Arbeitsbereichs holen oder mitnehmen",
+      "computersOnline": "{{count}} online · Desktop und Terminal der Agenten",
+      "mcpCount_one": "{{count}} Server · {{names}}",
+      "mcpCount_other": "{{count}} Server · {{names}}",
+      "valueOpen": "Öffnen"
+    },
+    "widgets": {
+      "title": "Widgets",
+      "add": "+ Widget",
+      "dragHint": "Zum Neuordnen ziehen",
+      "done": "Fertig",
+      "edit": "Bearbeiten",
+      "remove": "{{name}} entfernen",
+      "pages": "Widget-Seiten",
+      "page": "Seite {{n}} von {{count}}",
+      "addTitle": "Widget hinzufügen",
+      "addHint": "Tippe zum Hinzufügen oder Entfernen.",
+      "waiting": "wartend",
+      "fromClients": "von Kunden",
+      "working": "arbeiten",
+      "today": "heute",
+      "open": "offen",
+      "toReview": "zu prüfen",
+      "delivered": "geliefert",
+      "new": "neu",
+      "automatic": "automatisch",
+      "kind": {
+        "decisions": "Entscheidungen",
+        "changes": "Änderungen",
+        "working": "Team jetzt",
+        "agenda": "Heutige Termine",
+        "portal": "Portal",
+        "review": "Prüfung",
+        "deliveries": "Lieferungen der Woche",
+        "aiUsage": "KI-Nutzung",
+        "whatsapp": "WhatsApp",
+        "tasks": "Aufgaben",
+        "routines": "Routinen"
+      },
+      "what": {
+        "decisions": "Wichtige Entscheidungen",
+        "changes": "Änderungswünsche von Kunden",
+        "working": "Wer arbeitet",
+        "agenda": "Dein Kalender",
+        "portal": "Freigaben",
+        "review": "Videos",
+        "deliveries": "Dateien der Agenten im Drive",
+        "aiUsage": "Vom Tarif",
+        "whatsapp": "Neue Unterhaltungen",
+        "tasks": "Was auf dich wartet",
+        "routines": "Laufen von selbst"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Änderungswünsche der Kunden",
+      "open": "Öffnen",
+      "adjusting_one": "{{count}} Änderung im Portal angefragt",
+      "adjusting_other": "{{count}} Änderungen im Portal angefragt"
+    },
+    "run": {
+      "tabs": "Was der Agent gerade tut",
+      "now": "Jetzt",
+      "screen": "Bildschirm",
+      "files": "Dateien",
+      "working": "arbeitet gerade",
+      "thinking": "Denkt nach",
+      "stop": "Stoppen",
+      "idea": "Idee einbringen",
+      "noFiles": "In dieser Unterhaltung ist noch nichts entstanden.",
+      "noScreen": "Hier kein eigener Computer.",
+      "since_one": "vor {{count}} Min. gestartet",
+      "since_other": "vor {{count}} Min. gestartet",
+      "outcome": {
+        "cards_created_one": "1 Karte erstellt",
+        "cards_created_other": "{{count}} Karten erstellt",
+        "cards_updated_one": "1 Karte aktualisiert",
+        "cards_updated_other": "{{count}} Karten aktualisiert",
+        "cards_moved_one": "1 Karte verschoben",
+        "cards_moved_other": "{{count}} Karten verschoben",
+        "cards_deleted_one": "1 Karte gelöscht",
+        "cards_deleted_other": "{{count}} Karten gelöscht",
+        "posts_read_one": "1 Post gelesen",
+        "posts_read_other": "{{count}} Posts gelesen",
+        "posts_in_client_one": "1 Post bei 1 Kunden",
+        "posts_in_client_other": "{{count}} Posts bei 1 Kunden",
+        "posts_in_clients_one": "1 Post bei {{of}} Kunden",
+        "posts_in_clients_other": "{{count}} Posts bei {{of}} Kunden",
+        "posts_sent_one": "1 Post zur Freigabe gesendet",
+        "posts_sent_other": "{{count}} Posts zur Freigabe gesendet",
+        "files_saved_one": "1 Datei gespeichert",
+        "files_saved_other": "{{count}} Dateien gespeichert",
+        "task_created": "Aufgabe #{{n}} erstellt",
+        "task_updated": "Aufgabe #{{n}} aktualisiert",
+        "messages_sent_one": "Nachricht gesendet",
+        "messages_sent_other": "{{count}} Nachrichten gesendet",
+        "results_found_one": "1 Ergebnis",
+        "results_found_other": "{{count}} Ergebnisse"
+      },
+      "planAt": "{{at}} von {{of}}"
+    },
+    "reviewWaiting_one": "{{count}} Video zu prüfen",
+    "reviewWaiting_other": "{{count}} Videos zu prüfen",
+    "portalRing": "{{pct}} % freigegeben",
+    "memory": {
+      "title": "Gedächtnis",
+      "search": "In den Erinnerungen suchen",
+      "all": "Alle",
+      "sky": "Konstellation",
+      "skyLabel": "Jeder Agent mit dem, was er gelernt hat. Grün: heute genutzt.",
+      "recent": "Gerade gelernt",
+      "mostUsed": "Am meisten genutzt",
+      "noMatch": "Keine Erinnerung dazu.",
+      "empty": "Noch nichts gelernt. Was du den Agenten in einem Gespräch beibringst, erscheint hier.",
+      "open": "Öffnen",
+      "line_one": "{{name}} · {{count}}-mal genutzt",
+      "line_other": "{{name}} · {{count}}-mal genutzt",
+      "agentLine_one": "{{count}} Erinnerung",
+      "agentLine_other": "{{count}} Erinnerungen"
+    },
+    "settingsTitle": "Einstellungen",
+    "workspaces": {
+      "title": "Deine Workspaces",
+      "line_one": "{{brand}} · {{n}} Workspace",
+      "line_other": "{{brand}} · {{n}} Workspaces",
+      "add": "Workspace hinzufügen oder bei einem anderen Konto anmelden"
+    },
+    "header": {
+      "portal": "Kundenportal",
+      "plan": "Zeitplan",
+      "search": "In dieser Unterhaltung suchen",
+      "materials": "Materialien",
+      "stages": "Nach Phase"
+    },
+    "composer": {
+      "agent": "Sprich mit {{name}}",
+      "agent_female": "Sprich mit {{name}}",
+      "person": "Sprich mit {{name}}",
+      "channel": "Sprich mit {{name}}",
+      "group": "Sprich mit der Gruppe"
+    },
+    "accountSheet": {
+      "title": "Dein Konto und der Workspace",
+      "company": "Unternehmen",
+      "switch": "Wechseln"
+    },
+    "searchShort": "Suchen",
+    "yourTeam": "Dein Team"
+  },
+  "serverUpdate": {
+    "label": "Aktualisieren",
+    "title": "DougBot aktualisieren",
+    "from": "Von Version {{from}} auf {{to}}",
+    "to": "Neue Version: {{to}}",
+    "what": "Vorher sichert es die Datenbank und wartet, bis die Agenten ihren aktuellen Schritt beendet haben.",
+    "changes": "Was sich geändert hat",
+    "now": "Jetzt aktualisieren",
+    "requested": "Angefragt. Der Server beginnt innerhalb einer Minute.",
+    "updating": "Wird aktualisiert. DougBot ist in ein paar Minuten zurück.",
+    "done": "DougBot ist aktuell.",
+    "failed": "Das Update ist nicht hochgefahren, und der Server ist zur vorherigen Version zurückgekehrt.",
+    "setup": "Um von hier zu aktualisieren, führe das einmal im DougBot-Ordner auf dem Server aus:"
   }
 }

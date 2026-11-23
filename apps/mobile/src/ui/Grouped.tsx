@@ -1,7 +1,10 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { Children, isValidElement, type ReactNode } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { CORES_BOTS } from "../brand/tokens";
+import { CodeWords } from "./CodeWords";
+import { GLASS_END, GLASS_START, glassBox, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { InfoHint, useInfoHint } from "./InfoHint";
@@ -17,13 +20,14 @@ import { leadBox } from "./type-scale";
  * The leading column of a row with a face or a mark: whatever leads is centered in it. As wide as a framed face (36,
  * the smaller of the two framed sizes), so a face never spills into the gap before the text.
  */
-const LEAD = 36;
-/** A row's icon tile; its corner is 30% of it, as every tile's. */
-// 32 in the 36 column: 18 from the card's side and 10 from the row's top and bottom, so the tile sits square in its
-// corner of the card instead of hugging the top.
-const TILE = 32;
+const LEAD = 30;
+/** A row's icon tile: the mockups' 30-point clear glass tile (`.mi .mic`), corner 10. */
+const TILE = 30;
 
-/** The bots' colors a settings tile may take (the green is the Doug's and the main action's alone). */
+/**
+ * The bots' colors a settings tile once took. The redesign draws every tile in clear glass (only the brand's colors,
+ * docs/adr/doug-0057-redesign-vidro-celular.md rule 7): the names stay so callers keep compiling, the colors are unused.
+ */
 export const TILE_TINTS = {
   azul: CORES_BOTS.azul,
   ciano: CORES_BOTS.ciano,
@@ -35,8 +39,28 @@ export const TILE_TINTS = {
   amarelo: CORES_BOTS.amarelo,
 } as const;
 export type TileTint = keyof typeof TILE_TINTS;
-/** The glyph on a colored tile: the dark stage, 5:1 or more on every one of those colors, in both themes. */
-const TILE_INK = "#0A0A0A";
+/** The clear glass tile of a row's icon, top left to bottom right (`.mi .mic`), and its rim. */
+const tileFill = (scheme: "light" | "dark") =>
+  scheme === "dark"
+    ? (["rgba(255, 255, 255, 0.16)", "rgba(255, 255, 255, 0.04)"] as const)
+    : (["#FFFFFF", "#E6E9EC"] as const);
+const tileRim = (scheme: "light" | "dark") =>
+  scheme === "dark"
+    ? {
+        borderTopColor: "rgba(255, 255, 255, 0.25)",
+        borderLeftColor: "rgba(255, 255, 255, 0.12)",
+        borderRightColor: "rgba(255, 255, 255, 0.06)",
+        borderBottomColor: "rgba(255, 255, 255, 0.05)",
+      }
+    : {
+        borderTopColor: "#FFFFFF",
+        borderLeftColor: "rgba(255, 255, 255, 0.9)",
+        borderRightColor: "rgba(13, 14, 12, 0.07)",
+        borderBottomColor: "rgba(13, 14, 12, 0.1)",
+      };
+
+/** A group's corner (the mockups' `.menu`). */
+const LIST_RADIUS = 20;
 
 /** How far a nested row (`tree`: a phone under its computer) moves in, and where its branch line runs. */
 const NEST = 24;
@@ -52,18 +76,6 @@ const ROW_IN = FadeIn.duration(motion.fast);
 const ROW_OUT = FadeOut.duration(motion.fast);
 const SLIDE = LinearTransition.duration(motion.base);
 
-/**
- * Whether a row of the list has a leading column (an icon's tile, a face): read off the row itself, or off the row a
- * swipe (`SwipeRow`) or an opaque view wraps, so a swipeable row keeps its hairline where the others start.
- */
-function leads(props: unknown, depth = 0): boolean {
-  if (!props || typeof props !== "object" || depth > 2) return false;
-  const p = props as { icon?: unknown; leading?: unknown; children?: unknown };
-  if (p.icon || p.leading) return true;
-  const inner = isValidElement(p.children) ? p.children.props : null;
-  return inner ? leads(inner, depth + 1) : false;
-}
-
 /** A nested row's hairline starts at its own text, moved in with it. */
 const nests = (props: unknown) => {
   const tree = (props as { tree?: unknown } | null)?.tree;
@@ -71,12 +83,13 @@ const nests = (props: unknown) => {
 };
 
 /**
- * Settings as on the iPhone: grouped inset lists, radius 14, hairlines inset to
- * the text, an uppercase faint header above and a faint footer below. With no
- * rows it draws nothing, never an empty card.
+ * A group of rows as the redesign's glass menu (the mockups' `.menu`): a glass card with its bright rim, corner 20,
+ * full-width hairlines between rows, a small spaced label above (`GroupedHeader`) and a faint line below. No blur and no
+ * shadow: it is static glass, cheap in a long settings page. With no rows it draws nothing, never an empty card.
  */
 export function GroupedList({ children }: { children?: ReactNode }) {
-  const { colors: c, reducedMotion } = useTheme();
+  const { colors: c, reducedMotion, scheme } = useTheme();
+  const look = glassLook(scheme, "card");
   const items = Children.toArray(children).filter(isValidElement);
   if (items.length === 0) return null;
   return (
@@ -84,9 +97,18 @@ export function GroupedList({ children }: { children?: ReactNode }) {
     <LayoutAnimationConfig skipEntering skipExiting>
       <Animated.View
         layout={reducedMotion ? undefined : SLIDE}
-        // A hairline rim, no shadow: on iOS every box shadow is an offscreen layer, and a settings page holds many lists.
-        style={[styles.list, { backgroundColor: c.raised, borderColor: c.line }]}
+        // The rim as a per-side border, no shadow: on iOS every box shadow is an offscreen layer, and a settings page
+        // holds many lists.
+        style={[styles.list, glassBox(look, LIST_RADIUS)]}
       >
+        <LinearGradient
+          pointerEvents="none"
+          colors={look.fill}
+          locations={look.locations}
+          start={GLASS_START}
+          end={GLASS_END}
+          style={StyleSheet.absoluteFill}
+        />
         {items.map((child, i) => (
           <Animated.View
             key={child.key ?? i}
@@ -99,11 +121,9 @@ export function GroupedList({ children }: { children?: ReactNode }) {
                 style={[
                   styles.divider,
                   {
-                    backgroundColor: c.line2,
-                    // A tile and a face share one leading column, so the text and its hairline start at one place.
-                    marginLeft:
-                      (leads(child.props) ? GROUPED_ROW.padX + LEAD + 12 : GROUPED_ROW.padX) +
-                      (nests(child.props) ? NEST : 0),
+                    backgroundColor: c.line,
+                    // Across the whole card (`.mi`'s top hairline); a nested row's starts at its own text.
+                    marginLeft: nests(child.props) ? GROUPED_ROW.padX + LEAD + 12 + NEST : 0,
                   },
                 ]}
               />
@@ -137,8 +157,8 @@ export function GroupedHeader({ children, aside, hint }: GroupedHeaderProps) {
     );
   return (
     <Animated.View layout={reducedMotion ? undefined : SLIDE} style={aside ? styles.headerRow : null}>
-      <Text variant="footnote" tone="faint" accessibilityRole="header" style={[styles.header, styles.shrink]}>
-        {children.toLocaleUpperCase()}
+      <Text variant="eyebrow" accessibilityRole="header" style={[styles.header, styles.shrink]}>
+        {children}
       </Text>
       {aside ? <View style={styles.headerAside}>{aside}</View> : null}
     </Animated.View>
@@ -153,8 +173,8 @@ function HintedHeader({ children, aside, hint }: GroupedHeaderProps & { hint: { 
     <Animated.View layout={reducedMotion ? undefined : SLIDE} style={styles.headerRoom}>
       <View style={styles.headerLine}>
         <View style={[styles.headerWords, styles.shrink]}>
-          <Text variant="footnote" tone="faint" accessibilityRole="header" style={[styles.headerCaps, styles.shrink]}>
-            {children.toLocaleUpperCase()}
+          <Text variant="eyebrow" accessibilityRole="header" style={styles.shrink}>
+            {children}
           </Text>
           {info.button}
         </View>
@@ -175,12 +195,13 @@ export function GroupedFooter({
   hint?: { name: string; text: string };
 }) {
   const { reducedMotion } = useTheme();
+  const words = typeof children === "string" ? <CodeWords text={children} /> : children;
   if (hint)
     return (
       <Animated.View layout={reducedMotion ? undefined : SLIDE} style={styles.footer}>
         <InfoHint {...hint} variant="footnote">
           <Text variant="footnote" tone="faint">
-            {children}
+            {words}
           </Text>
         </InfoHint>
       </Animated.View>
@@ -188,7 +209,7 @@ export function GroupedFooter({
   return (
     <Animated.View layout={reducedMotion ? undefined : SLIDE}>
       <Text variant="footnote" tone="faint" style={styles.footer}>
-        {children}
+        {words}
       </Text>
     </Animated.View>
   );
@@ -222,6 +243,8 @@ export interface GroupedRowProps {
   tint?: TileTint;
   /** Anything else on the left (an organization's tile). */
   leading?: ReactNode;
+  /** What `leading` says when it is words (an account's place in an order): VoiceOver reads it before the label. */
+  leadingSaid?: string;
   /** The value on the right, faint ("Ligadas"). */
   value?: string;
   /** A short fact about the value, after it on its line ("Pela API"); a sentence goes in `sub`. */
@@ -233,6 +256,8 @@ export interface GroupedRowProps {
    * mark after the value, where a chevron would be.
    */
   menu?: boolean;
+  /** Drawn at the row's end, after its value (a workspace's check or count in the switcher). */
+  trailing?: ReactNode;
   /** A chevron: it opens a screen. */
   chevron?: boolean;
   /** Three dots: it opens a sheet of actions. */
@@ -302,12 +327,14 @@ function Row({
   below,
   belowText,
   icon,
-  tint,
+  tint: _tint,
   leading,
+  leadingSaid,
   value,
   valueNote,
   valueLeading,
   chevron = false,
+  trailing,
   menu = false,
   more = false,
   checked,
@@ -323,7 +350,7 @@ function Row({
   said,
   labelAfter,
 }: Omit<GroupedRowProps, "hint"> & { said?: string; labelAfter?: ReactNode }) {
-  const { colors: c } = useTheme();
+  const { colors: c, scheme } = useTheme();
   const fontScale = useFontScale();
   const tone = danger ? c.danger : faint ? c.faint : c.ink;
   // A switch answers the finger as it flips, as `Toggle` does.
@@ -348,8 +375,19 @@ function Row({
           start at 64 in every row, so a list mixing tiles and faces reads as one column. */}
       {icon ? (
         <View style={styles.lead}>
-          <View style={[styles.tile, { backgroundColor: danger ? c.plate : tint ? TILE_TINTS[tint] : c.sunken }]}>
-            <Icon name={icon} size={16} color={danger ? c.danger : tint ? TILE_INK : c.ink2} />
+          {/* Clear glass for every row (`tint` is no longer drawn: only the brand's colors). */}
+          <View style={[styles.tile, tileRim(scheme)]}>
+            <LinearGradient
+              pointerEvents="none"
+              colors={tileFill(scheme)}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            {/* Over the gradient in every renderer: the web paints an absolute layer over a static one after it. */}
+            <View style={styles.tileIcon}>
+              <Icon name={icon} size={16} color={danger ? c.danger : c.ink} />
+            </View>
           </View>
         </View>
       ) : null}
@@ -427,7 +465,7 @@ function Row({
         >
           {valueLeading}
           {value ? (
-            <Text variant="callout" tone="faint" numberOfLines={1} style={styles.shrink}>
+            <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.shrink}>
               {value}
             </Text>
           ) : null}
@@ -439,7 +477,7 @@ function Row({
         </View>
       ) : value ? (
         <View style={[styles.value, line ? { minHeight: line.height, justifyContent: "center" } : null]}>
-          <Text variant="callout" tone="faint" numberOfLines={1} style={styles.shrink}>
+          <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.shrink}>
             {value}
           </Text>
         </View>
@@ -454,14 +492,15 @@ function Row({
           <Icon name="check" size={18} color={c.ink} />
         </View>
       ) : null}
+      {trailing ? <View style={onLine(22)}>{trailing}</View> : null}
       {toggle !== undefined ? (
         <View style={onLine(28)}>
           <ToggleSwitch value={toggle} />
         </View>
       ) : null}
       {chevron ? (
-        <View style={onLine(15)}>
-          <Icon name="right" size={15} color={c.faint} />
+        <View style={onLine(13)}>
+          <Icon name="right" size={13} color={c.faint} />
         </View>
       ) : null}
       {more ? (
@@ -508,7 +547,7 @@ function Row({
       disabled={disabled || (!onPress && !actions.length)}
       accessibilityRole={toggle !== undefined ? "switch" : "button"}
       // The row is one element to VoiceOver: its own label stands for every word inside, its small line too.
-      accessibilityLabel={[label, sub, belowText, said, value, valueNote].filter(Boolean).join(", ")}
+      accessibilityLabel={[leadingSaid, label, sub, belowText, said, value, valueNote].filter(Boolean).join(", ")}
       {...(actions.length
         ? {
             accessibilityActions: actions.map(({ name, label }) => ({ name, label })),
@@ -712,16 +751,16 @@ function StackedField({ label, hint, children, onPress }: Omit<GroupedFieldProps
 
 const styles = StyleSheet.create({
   marked: { fontWeight: "600" },
-  list: { borderRadius: 16, borderWidth: 1, overflow: "hidden" },
-  divider: { height: StyleSheet.hairlineWidth },
-  header: { paddingTop: 20, paddingBottom: 8, paddingHorizontal: 16, letterSpacing: 0.4 },
-  headerRoom: { paddingTop: 20, paddingBottom: 8, paddingHorizontal: 16 },
+  list: { overflow: "hidden" },
+  divider: { height: 1 },
+  // The mockups' `.lbl` over a menu: 6 in from the card's edge, 10 above the card.
+  header: { paddingTop: 16, paddingBottom: 10, paddingHorizontal: 6 },
+  headerRoom: { paddingTop: 16, paddingBottom: 10, paddingHorizontal: 6 },
   headerLine: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   headerWords: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  headerCaps: { letterSpacing: 0.4 },
   headerRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  headerAside: { paddingRight: 16 },
-  footer: { paddingTop: 8, paddingHorizontal: 16 },
+  headerAside: { paddingRight: 6 },
+  footer: { paddingTop: 8, paddingHorizontal: 6 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -750,10 +789,13 @@ const styles = StyleSheet.create({
   mediaHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   // A control taller than the label's line (the 28-point switch) is centred on it rather than pushed below it.
   onLine: { justifyContent: "center" },
+  tileIcon: { zIndex: 1 },
   tile: {
     width: TILE,
     height: TILE,
-    borderRadius: Math.round(TILE * 0.3),
+    borderRadius: 10,
+    borderWidth: 1,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -786,7 +828,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   // The row's own 16 at the end stays: a button's 44 overhangs its glyph by 13 on each side, 2 apart. Into the row's
   // padding it takes 7 above and below, so on the line it is a 30-point mark's height and showing it moves no row.
-  buttons: { flexDirection: "row", gap: 2, marginVertical: -GROUPED_ROW.padY + 3, marginRight: -13 },
+  buttons: { flexDirection: "row", gap: 2, marginVertical: -GROUPED_ROW.padY + 5, marginRight: -13 },
   button: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   buttonOff: { opacity: 0.3 },
   hint: { paddingHorizontal: GROUPED_ROW.padX },

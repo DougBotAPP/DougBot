@@ -14,21 +14,29 @@ afterEach(() => {
 });
 
 describe("Missões", () => {
-  test("the sidebar item opens the Threads page on the Missões tab; empty: a designed state", async () => {
+  test("an old link to Threads' Missões tab opens Tarefas on its missions; empty: a designed state", async () => {
+    // Missions live in Tarefas (ADR doug-0018): `/threads?tab=missions` (a notification, an older link) goes there.
     const { router } = await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api: createFakeApi() });
     await settle();
-    expect(router.state.location.search).toEqual({ tab: "missions" });
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
+    expect(router.state.location.search).toEqual({ view: "missions" });
     expect(screen().getByRole("heading", { level: 1, name: "Missões" })).toBeTruthy();
     expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "Trabalho longo de um agente no computador dele, numa thread.",
+      "Trabalho longo de um agente, com plano e etapas.",
     );
     expect(screen().getByText("Dê um objetivo e acompanhe o agente")).toBeTruthy();
     expect(document.querySelector(".ac-empty__text")?.textContent).toBe(
-      "Uma missão é uma thread com plano, decisões e o trabalho de um agente no computador dele.",
+      "Uma missão é um trabalho longo de um agente, com plano, decisões e etapas.",
     );
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    // Missões is a tab of Threads: one sidebar item.
-    expect(within(nav).getByRole("link", { name: /Threads/ })).toBeTruthy();
+    // Missões is a view of Tarefas, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md): the sidebar marks
+    // Ferramentas, and has no Threads (a channel's header opens its threads) nor Missões of its own.
+    expect(
+      within(nav)
+        .getByRole("link", { name: /^Ferramentas/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(within(nav).queryByRole("link", { name: /^Threads/ })).toBeNull();
     expect(within(nav).queryByRole("link", { name: /^Missões/ })).toBeNull();
   });
 
@@ -90,7 +98,8 @@ describe("Missões", () => {
       mission: { id: "mission_1", agentId: ADA_ID, status: "active", planDone: 4, planTotal: 12, waitingYou: 2 },
     } as Parameters<typeof api.threads.create>[1]);
     await api.threads.create(ORG_ID, { ...base, title: "Só conversa" });
-    await renderApp(`/org/${ORG_ID}/threads`, { api });
+    // The channel's threads (its header's "Threads (N)"): `/threads` alone goes to Tarefas (ADR doug-0018).
+    await renderApp(`/org/${ORG_ID}/threads?channel=${ENG_ID}`, { api });
     await settle(6);
     const row = screen().getByRole("article", { name: "App mobile" });
     const line = row.querySelector(".thread-row__mission") as HTMLElement;
@@ -155,7 +164,6 @@ describe("Missões", () => {
     ready: true,
     executors: ["claude", "agent"],
     defaultExecutor: "claude",
-    codexTooOld: false,
     ...extra,
   });
   const openAgents = async () => {

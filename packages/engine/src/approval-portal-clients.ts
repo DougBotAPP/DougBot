@@ -92,6 +92,11 @@ export interface PortalClientView {
    */
   linkStale: boolean;
   /**
+   * When the client last opened its newest link (ISO), to the `PORTAL_LINK_TOUCH_MS` it is written at; null: never.
+   * The portal's overview says it beside the client (docs/adr/doug-0055-redesign-vidro.md).
+   */
+  visitedAt: string | null;
+  /**
    * The language the client's notices are written in, one of `LOCALE_CODES`; null: the workspace owner's own
    * (`portalClientLocale`). The client has no account, so the team picks this in Settings.
    */
@@ -115,16 +120,17 @@ const clientView = async (
     revoked: Boolean(last?.revokedAt),
     // An unrevoked link that answers null: its token no longer matches.
     linkStale: Boolean(last && !last.revokedAt && !link),
+    visitedAt: last?.lastUsedAt?.toISOString() ?? null,
     locale: row.locale ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 };
 
-/** The client's newest link, revoked or not: what `revoked` and `linkStale` are read from. */
+/** The client's newest link, revoked or not: what `revoked`, `linkStale` and `visitedAt` are read from. */
 const lastLink = async (db: Database, clientId: string) =>
   (
     await db
-      .select({ revokedAt: portalClientLinks.revokedAt })
+      .select({ revokedAt: portalClientLinks.revokedAt, lastUsedAt: portalClientLinks.lastUsedAt })
       .from(portalClientLinks)
       .where(eq(portalClientLinks.clientId, clientId))
       .orderBy(desc(portalClientLinks.createdAt))
@@ -826,6 +832,16 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
     .where(eq(portalClientSettings.orgId, orgId));
   const names = new Map<string, string>();
   const hidden = new Set<string>();
+  // The name the team gave on the board (`display_name`) first, else the one typed in "Clientes do portal"
+  // (`portal_clients.name`, the server's own portal); the slug's only when neither is known.
+  const kept = await db
+    .select({ client: portalClients.client, name: portalClients.name })
+    .from(portalClients)
+    .where(eq(portalClients.orgId, orgId));
+  for (const row of kept) {
+    const name = row.name.replace(/\s+/g, " ").trim();
+    if (name) names.set(row.client, name);
+  }
   for (const row of rows) {
     if (row.name) names.set(row.client, row.name);
     if (row.hiddenAt) hidden.add(row.client);
@@ -904,4 +920,50 @@ export async function setPortalClientHidden(
     target: { type: "portal_client", id: client },
     details: { client },
   });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Each post's picture at this server's own portal, by post id: its current version's cover (a reel's), else its first
+ * picture. The overview's "Última resposta" shows a post sent with no card by it (docs/adr/doug-0055-redesign-vidro.md):
+ * the post keeps its own copies at the portal, which only this read reaches. A bridge's posts (ids of its own) have none.
+ */
+export async function portalPostPictures(db: Database, orgId: string, postIds: readonly string[]) {
+  const ids = postIds.filter((id) => UUID.test(id));
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({ postId: portalPostFiles.postId, id: portalPostFiles.id })
+    .from(portalPostFiles)
+    .innerJoin(portalPosts, eq(portalPosts.id, portalPostFiles.postId))
+    .where(
+      and(
+        eq(portalPostFiles.orgId, orgId),
+        inArray(portalPostFiles.postId, ids),
+        eq(portalPostFiles.version, portalPosts.version),
+        sql`${portalPostFiles.contentType} like 'image/%'`,
+      ),
+    )
+    .orderBy(desc(sql`${portalPostFiles.role} = 'cover'`), asc(portalPostFiles.position));
+  for (const r of rows) if (!out.has(r.postId)) out.set(r.postId, r.id);
+  return out;
+}
+
+/** A post's picture for a member of its workspace (`portalPostPictures`): the bytes and their type; null: none here. */
+export async function memberPortalPicture(deps: { db: Database; blobs: BlobStore }, orgId: string, fileId: string) {
+  if (!UUID.test(fileId)) return null;
+  const [row] = await deps.db
+    .select({ blobKey: portalPostFiles.blobKey, contentType: portalPostFiles.contentType })
+    .from(portalPostFiles)
+    .where(
+      and(
+        eq(portalPostFiles.orgId, orgId),
+        eq(portalPostFiles.id, fileId),
+        sql`${portalPostFiles.contentType} like 'image/%'`,
+      ),
+    );
+  if (!row) return null;
+  const object = await deps.blobs.get(row.blobKey);
+  return object ? { body: object.body, contentType: row.contentType } : null;
 }

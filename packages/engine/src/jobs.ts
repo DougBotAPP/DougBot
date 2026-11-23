@@ -31,7 +31,8 @@ import {
   expireConnectionRequest,
   settleConnectionRequests,
 } from "./connection-requests";
-import type { ConnectorDeps } from "./connectors/connections";
+import { forgetComposioAccount } from "./connectors/composio";
+import { CONNECTOR_FORGET_JOB, type ConnectorDeps } from "./connectors/connections";
 import { startNoteRun } from "./consultations";
 import { getChannelCached } from "./context";
 import { consolidateOrg } from "./context/consolidate";
@@ -40,6 +41,7 @@ import { LEARN_JOB, learnRun } from "./context/learn";
 import { REFLECT_DEFAULTS, reflectThread } from "./context/reflect";
 import { judgeOf, summaryModelReady } from "./context/summaries";
 import { reportDroppedMentions, tellWakeSkipped } from "./continuation";
+import { SESSION_COMPACT_JOB } from "./conversation-sessions";
 import { DESIGN_DELIVER_JOB, deliverDesign } from "./design-delivery";
 import { DEVICE_WAIT_EXPIRED_JOB, expireDeviceWait } from "./device-waits";
 import {
@@ -89,6 +91,7 @@ import { DEEP_MENTION_THRESHOLD, DEEP_WAKE_HOP, MENTION_WAKE_THRESHOLD, mentionN
 import { announceLearned } from "./learned-line";
 import { isLearnedLine, LEARNED_LINE_JOB } from "./learned-words";
 import { platformCapReached } from "./limits";
+import { liveJobHandlers } from "./live/jobs";
 import { wakeForAccessDecision } from "./machine-access";
 import type { MachineCaller } from "./machine-hub";
 import {
@@ -135,6 +138,7 @@ import { type AgentRun, NO_AI } from "./runs";
 import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
 import { activateDeliveredSecret, discardClosedSecret } from "./secrets";
+import { compactSession } from "./session-compaction";
 import { runSkillUpdates, SKILL_UPDATES_JOB } from "./skill-updates";
 import type { SkillDeps } from "./skills";
 import { TEAM_HELLO_JOB } from "./standing";
@@ -160,6 +164,7 @@ import {
   purgeAccount,
   purgeWorkspace,
 } from "./workspace-deletion";
+import { ORG_RESET_JOB, resetWorkspace } from "./workspace-reset";
 
 /** A thread that grew by another `everyMessages` gets reflected on (capture), within the per-thread cap. */
 async function maybeEnqueueReflection(deps: JobDeps, orgId: string, threadId: string) {
@@ -315,8 +320,7 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
       maxHops: deps.maxHops,
     },
     hasAi: (orgId) => orgHasAi({ db: deps.db, gateway: deps.gateway, machines: deps.machines }, orgId),
-    outOfOffice: (orgId, ids) =>
-      outOfOfficeIds(deps.db, orgId, ids, { hasModel: (agent) => deps.gateway.hasModelCredential(agent) }),
+    outOfOffice: (orgId, ids) => outOfOfficeIds(deps.db, orgId, ids),
     routing: { jev: () => jevPicks(jev?.key), smallModel, plans },
     quietMs: router.quietMs,
     quietByTyping: router.quietByTyping,
@@ -661,9 +665,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (!message) return;
       if (deps.context && message.threadId) await maybeEnqueueReflection(deps, message.orgId, message.threadId);
       // An issue's work card, its start (the run is already started) and the "took issue #N" line route to nobody.
-      // A task conversation's root (ADR 0145) stands for the task: nobody is routed either.
+      // A task conversation's root (ADR 0145) stands for the task, a file conversation's (ADR 0199) for the file:
+      // nobody is routed either.
       if (message.meta.issueWork || message.meta.issueWorkStart || message.meta.issueTaken) return;
-      if (message.meta.taskConversation) return;
+      if (message.meta.taskConversation || message.meta.fileConversation) return;
       // A fast reply while the task works (talker.ts): its task reads it; it starts nobody, not even by mention.
       // Nor does the line an agent says before slow work (`say_now`, ADR 0207): its reply comes after it.
       if (message.meta.talker || message.meta.sayNow) return;
@@ -968,6 +973,24 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       });
       if (res.results.length > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
     },
+    // A session the pencil closed, compacted into its summary and memory (docs/adr/doug-0056-conversation-sessions.md,
+    // addendum 2026-11-21): a key's model, else an agent's plan. A failed try says so on the row and retries.
+    [SESSION_COMPACT_JOB]: async (job, ctx) => {
+      if (!deps.context) throw new Error("no summary model here");
+      const res = await compactSession(
+        { ...deps.context, pubsub: deps.pubsub, machines: deps.sandbox?.machines?.hub ?? null },
+        {
+          orgId: orgOf(job),
+          summaryId: String(job.payload.summaryId),
+          attempt: job.attempts,
+          finalAttempt: ctx.finalAttempt,
+        },
+      );
+      // A run that was at work when the session closed still reports in it: the backoff brings the job back.
+      if (res.status === "waiting")
+        throw Object.assign(new Error("a run of the session is still going"), { retryable: true });
+      if (res.status === "compacted" && res.saved > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
+    },
     // "Aprendi a fazer isso" once a run left a new or better skill (ADR 0120, addendum 2026-11-20).
     [LEARNED_LINE_JOB]: async (job) => {
       if (!deps.artifacts) return;
@@ -1115,6 +1138,21 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         },
         String(job.payload.orgId),
         { finalAttempt: ctx.finalAttempt },
+      );
+    },
+    // An owner's reset (`resetWorkspace`): a no-op once done.
+    [ORG_RESET_JOB]: async (job) => {
+      const blobs = deps.artifacts?.blobs ?? deps.voice?.blobs;
+      await resetWorkspace(
+        {
+          db: deps.db,
+          pubsub: deps.pubsub,
+          hub: deps.sandbox?.machines?.hub ?? null,
+          mail: deps.mail,
+          artifacts: deps.artifacts,
+          ...(blobs ? { blobs } : {}),
+        },
+        String(job.payload.orgId),
       );
     },
     // An account whose deletion's date came (`purgeAccount`): a no-op once restored or gone.
@@ -1346,6 +1384,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     // What else the right hand does by itself: each lane's own jobs (`right-hand-lane.ts`).
     ...lodiLaneHandlers(deps),
+    // Live files (ADR 0196): their changes folded into the state, and a version after a quiet spell.
+    ...liveJobHandlers({ artifacts: deps.artifacts, pubsub: deps.pubsub, log: deps.log }),
     // A person's monthly AI limit neared or reached (ADR 0141): the person hears 80%, who decides hears 100%.
     [PERSON_LIMIT_JOB]: async (job) => {
       await notifyPersonLimit({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), {
@@ -1383,6 +1423,13 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [SKILL_UPDATES_JOB]: async (job) => {
       if (!deps.skills) return;
       await runSkillUpdates(deps.skills, orgOf(job));
+    },
+    // One-click accounts of personal connections that went with their person (`dropPersonalConnections`).
+    [CONNECTOR_FORGET_JOB]: async (job) => {
+      const client = deps.connectors?.composio?.client ?? deps.mail?.composio?.client;
+      if (!client) return;
+      const ids = Array.isArray(job.payload.accountIds) ? job.payload.accountIds : [];
+      for (const id of ids) if (typeof id === "string") await forgetComposioAccount(client, id);
     },
     // A Vault connection read again (ADR 0144); a source's refusal stays on the connection, never retried here.
     [VAULT_SYNC_JOB]: async (job) => {

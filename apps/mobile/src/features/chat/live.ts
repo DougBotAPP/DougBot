@@ -5,6 +5,7 @@ import {
   applyChannelEvent,
   applyConsultEvent,
   applyConversationEvent,
+  applyLiveEvent,
   applyMembershipEvent,
   applyReceiptEvent,
   applyTypingEvent,
@@ -66,6 +67,7 @@ import { isReturnLine } from "@dougbot/client/lib/notices";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { onSessionEvent } from "../sessions/session-summary";
 import { useConnection, useMeId } from "../shared/hooks";
 import { withContinued } from "./turn";
 
@@ -235,7 +237,13 @@ function cacheSecret(qc: QueryClient, orgId: string, channelId: string, secretRe
 
 /** What each event changes in the caches (the run rows are the reducer's). */
 function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: ChannelEvent) {
+  // Who is in one of the conversation's live files changed: its cards ask again (ADR 0196 §5).
+  if (applyLiveEvent(qc, orgId, event)) return;
   switch (event.type) {
+    // "Nova sessão" here, or the closed session's summary (docs/adr/doug-0056-conversation-sessions.md).
+    case "conversation.session":
+      onSessionEvent(qc, orgId, event);
+      break;
     // A question to another agent went out, came back or waits on a person: the reply that asked redraws it, and its
     // thread's link says how the work stands.
     case "agent.consulting":

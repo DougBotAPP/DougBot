@@ -130,6 +130,11 @@ export type ActivityKind =
   | "updatingThread"
   | "addingAgent"
   | "readingConversation"
+  | "creatingVideo"
+  | "readingWhatsApp"
+  | "sendingWhatsApp"
+  | "readingBoards"
+  | "updatingBoard"
   | "usingTool";
 
 /** The computer's own permission check before a command (`PERMISSION_TOOL` in `@dougbot/adapters`). */
@@ -168,7 +173,48 @@ const BUILTIN: Record<string, ActivityKind> = {
   update_artifact: "writingDrive",
   file_artifacts: "writingDrive",
   drive_folder: "writingDrive",
+  // Media made with the workspace's credits (ADR doug-0011).
+  generate_image: "creatingImage",
+  generate_video: "creatingVideo",
+  // A WhatsApp number's conversations (docs/adr/doug-0002-whatsapp-agent.md).
+  whatsapp_conversations: "readingWhatsApp",
+  whatsapp_read: "readingWhatsApp",
+  whatsapp_search: "readingWhatsApp",
+  whatsapp_open_file: "readingWhatsApp",
+  whatsapp_send: "sendingWhatsApp",
+  // The workspace's boards, Quadros (docs/adr/doug-0050-boards.md).
+  list_boards: "readingBoards",
+  read_board: "readingBoards",
+  create_board: "updatingBoard",
+  add_board_list: "updatingBoard",
+  save_board_card: "updatingBoard",
+  comment_board_card: "updatingBoard",
+  // The approval portal's clients (docs/adr/doug-0031-embedded-approval-portal.md).
+  portal_clients: "usingPortal",
+  // A card that asks for an app to be connected, and continues once it is (docs/adr/doug-0039-connect-and-continue.md).
+  request_connection: "offeringConnectApp",
+  // The brand, saved in the Doug's conversation (docs/adr/doug-0042-onboarding-curto.md).
+  save_brand: "workingOnWorkspace",
+  // A piece sent to the team's review and its brief (docs/adr/doug-0015-team-work-review.md).
+  send_for_review: "requestingReview",
+  set_review_brief: "requestingReview",
+  // A sector card shown to the person (docs/adr/doug-0020-doug-sector-cards.md).
+  show_sector_card: "preparingCard",
+  // The house voice handing work to the agent (docs/adr/doug-0036-house-voice.md).
+  get_work_done: "startingTask",
   trash_artifacts: "writingDrive",
+  // Live files (ADR 0196 §6): the file's own page shows where the agent works; the bar says it is in the Drive.
+  read_spreadsheet: "readingDrive",
+  read_presentation: "readingDrive",
+  read_canvas: "readingDrive",
+  read_document: "readingDrive",
+  create_spreadsheet: "writingDrive",
+  edit_spreadsheet: "writingDrive",
+  create_presentation: "writingDrive",
+  edit_presentation: "writingDrive",
+  create_canvas: "writingDrive",
+  edit_canvas: "writingDrive",
+  edit_document: "writingDrive",
   search_context: "searchingMemory",
   expand: "searchingMemory",
   get_summary: "searchingMemory",
@@ -249,12 +295,15 @@ const BUILTIN: Record<string, ActivityKind> = {
   use_tool: "findingTools",
   follow_up: "followingUp",
   get_my_usage: "checkingUsage",
+  ignore_usage_limit: "updatingWork",
   find_agent: "findingAgent",
   // The right hand's look at the team: its tasks, open and stuck, and what waits.
   team_status: "listingTasks",
   cancel_follow_up: "cancelingFollowUp",
   web_search: "searchingWeb",
   web_fetch: "readingWeb",
+  image_search: "searchingWeb",
+  place_search: "searchingWeb",
   read_conversation: "readingConversation",
   // A card of ours in the conversation: the card itself says what it holds.
   show_block: "preparingCard",
@@ -264,6 +313,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   start_poll: "startingPoll",
   ask_choices: "askingChoices",
   offer_answers: "askingChoices",
+  // Which of the files its reply offers it would use (the reply's `meta.pick`): part of asking with options.
+  suggest_file: "askingChoices",
   vault_list: "usingVault",
   vault_save: "usingVault",
   vault_delete: "usingVault",
@@ -293,6 +344,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   post_message: "postingMessage",
   // The line it says before slow work (ADR 0207): a message of its own, never a line of the work (`work.ts`).
   say_now: "postingMessage",
+  // The goal of the work and how it will know it's done (docs/adr/doug-0042-goal-of-the-work.md): its plan.
+  set_goal: "updatingPlan",
   send_dm: "sendingDm",
   set_status: "settingStatus",
   set_reply_style: "settingReplyStyle",
@@ -352,12 +405,35 @@ const CONNECTORS: Record<string, string> = {
 const isDrive = (id: string) => id === "drive" || id === "google_drive";
 /** A connection's service as its name says it: "Google Drive (ana@acme.com) 2" → "google_drive". */
 export const serviceKey = (label: string) =>
-  label
-    .replace(/\s+\d+$/, "")
-    .replace(/\s*\([^)]*\)$/, "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, "_");
+  withoutParensAtEnd(withoutNumberAtEnd(label)).trim().toLowerCase().replace(/\s+/g, "_");
+
+// A connection's name is read by index from its end: the patterns `/\s+\d+$/` and `/\s*\([^)]*\)$/` read the rest of
+// the name again from each space (or `(`) of a long run, quadratic in its length.
+
+const isSpace = (ch: string) => /\s/.test(ch);
+const isDigit = (ch: string) => ch >= "0" && ch <= "9";
+
+/** `label` without the number it ends with and the spaces before it ("Google Drive 2"), when there are both. */
+function withoutNumberAtEnd(label: string): string {
+  let digits = label.length;
+  while (digits > 0 && isDigit(label.charAt(digits - 1))) digits--;
+  let start = digits;
+  while (start > 0 && isSpace(label.charAt(start - 1))) start--;
+  return digits < label.length && start < digits ? label.slice(0, start) : label;
+}
+
+/**
+ * `label` without what it ends with in parentheses and the spaces before it ("Google Drive (ana@acme.com)"): from
+ * the first `(` after the `)` before the last one.
+ */
+function withoutParensAtEnd(label: string): string {
+  if (!label.endsWith(")")) return label;
+  const open = label.indexOf("(", label.lastIndexOf(")", label.length - 2) + 1);
+  if (open < 0) return label;
+  let start = open;
+  while (start > 0 && isSpace(label.charAt(start - 1))) start--;
+  return label.slice(0, start);
+}
 
 /** One of the org's mailboxes' tools (`mail_<slug>_<verb>`, ADR 0038), also through the executor's MCP. */
 const MAILBOX_TOOL = /^(?:mcp__agentes__)?mail_[a-z0-9]+_[a-z]+$/;

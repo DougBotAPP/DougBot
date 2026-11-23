@@ -108,3 +108,69 @@ and every one of its turns stopped with "não ficou só nas ferramentas do DougB
   picks again (`useLockedStandIn`, once a run, `Transcript.lockedStandIn`), so a CLI that breaks the lock after an update
   costs one stopped turn, unseen, never a "Parei antes de responder". The person's own chosen brain is not replaced: its
   DM still says why it can't answer.
+
+## Addendum 2026-11-20: one order with the official's next account at a limit
+
+The official release brought its own answer to the same problem (ADR 0041 §6, `nextAccountPlan`, migration
+0288_next_account_order): at a plan's limit a run goes on with the next Claude Code or ChatGPT account of the workspace's
+order, in a fresh session told what the run already ran (`Transcript.accountMove`), with one line in the conversation
+("A conta X chegou ao limite. Sigo na conta Y."), "Só esta conta" per agent (`agents.brain_account_pinned`), the owner's
+accounts first and then those that serve everyone, long work moving under the pause line and never into a lent plan's
+paid extra usage, and a wait for the first reset with the count when every account is limited. Two lists and two paths
+would have fought, so they are one:
+
+1. **One order per person.** `machine_accounts.use_order` replaces `stand_in_rank` (the old places move over once at
+   boot, `EXTRA_COLUMNS`). Each person sets the places of their own accounts, of any brain, in Configurações › IA e uso
+   (`StandInOrderCard`, `PUT …/ai-accounts/stand-in-order`). The official's list per computer and plan, with its routes
+   to move anyone's account, is not brought: it would number the same column another way.
+2. **Placed accounts first, at 90%, of any brain** (unchanged): `chainStandIn` in `resolveBrain`, the status and the
+   parked run's hand-over read only placed accounts. **At the limit, the rest follow:** `nextAccountPlan` takes the
+   owner's placed accounts of the same CLI first, then the unplaced ones, then those that serve everyone, as the
+   official does.
+3. **One path in the executor** (`moveToNextAccount`): a turn the plan refuses goes on there at once, a turn the plan
+   cut after it worked too (`cut`, told what it already did by `interruptedTurnPrompt`, where the official waits), and
+   long work at the pause line. Where `nextAccountPlan` finds none (Gemini, Grok, a coding plan, a login for one
+   agent), the old sources answer: `standInAccount` behind `AI_ACCOUNT_STAND_IN`, then the same brain's next placed
+   account (`chainStandIn`). `useStandInAccount` is gone.
+4. **"Só esta conta"** holds every one of these for its agent: no stand-in at 90%, no move at the limit, no hand-over.
+5. **What people see.** A move in the executor says its line once per run (the official's); a stand-in picked before the
+   turn at 90% stays quiet, as before. The API never stands in for a computer brain any more (ADR 0032, addendum
+   2026-11-15), so the step "then its API key" of the 2026-11-14 addendum is gone; WhatsApp's own answers still read the
+   stored `brain_fallback` (`whatsapp/agent.ts`).
+6. **The Doug's plans (the official's ADR 0137 amendment of 2026-11-15, brought on 2026-11-20).** Where the Doug thinks
+   when nobody chose for a person is `servingPlans` (the workspace's own computer, then one online, then the person's
+   own in their order of use, then room); while its plan can't think, another plan that serves the person on a
+   computer online stands in (`rightHandStandIn`), with one line under the reply. That picks the computer and the
+   account to start with; on that computer the order of use above goes on unchanged. The official's last step, the
+   workspace's API key, is not brought: the API never stands in for a computer brain here, the Doug's included.
+
+### Later the same day: the person never stays without an AI
+
+The owner's decision: "a person can never be left without AI; the right thing is several fallbacks, and the person's
+own fallbacks always come first". Item 6's "not the key" and item 5's WhatsApp line change to this:
+
+7. **The Doug's order.** (a) Its plan (the person's own AI, else the workspace's, ADR 0137 §11); (b) at the limit the
+   person's next account (`nextAccountPlan`, item 2), then another plan that serves the person on a computer online
+   (`rightHandStandIn` over `servingPlans`, the person's own first in their `use_order`); (c) the workspace's API key,
+   the one the API brain would pick (`modelReady` with `autoLine`'s order of the workspace's keys, or the key chosen for
+   it), through the Model Gateway like any API turn (budget before, usage recorded with `org_id` and `agent_id`), also
+   mid-turn when its CLI or computer fails (`rightHandKey` in the executor's `brainUnavailable`, not for a turn whose
+   tools ran there nor for `tools_not_locked`); (d) only when none of these exists, its no-AI card, which now offers the
+   cheapest way out first: OpenCode's free models (`cheapestWayOut`, "Use OpenCode for free", which opens Connect on
+   OpenCode's page). Every stand-in keeps the one line under the reply ("Answered with …", with "Change",
+   `postStandInLine`), once per conversation every 6 hours; the status reads `ready` with `standIn`, and "Your AI" names
+   the key for a person a plan kept to its owner doesn't serve. A mission's turn keeps its session's computer: only the
+   key may take it over.
+8. **WhatsApp's order** (docs/adr/doug-0002-whatsapp-agent.md, doug-0004-whatsapp-bridge.md, `thinkOnce` in
+   `whatsapp/agent.ts`): (a) the agent's brain, or the number's; (b) the stand-in accounts of the person whose AI it
+   thinks with (the owner of its account, else the agent's owner) in their one order (`whatsappStandIns`: `use_order`,
+   then age; a plan `brain.route` reaches, with room, on a computer that takes it now, that may think for this agent);
+   (c) the workspace's API key through the Model Gateway (`onTheKey`: the agent's model where a key serves it, else
+   Automático's middle model on the key the API brain would pick); (d) nothing: it says nothing on WhatsApp and the
+   conversation goes to its people with why (`handOver`, as before). The stored `brain_fallback`, out of the screens
+   since this addendum's item 5, is no longer read here: no switch nobody sees decides it. Its own plan's account busy
+   still waits and tries again: it is there, just taken for a moment.
+9. **After the key, the house AI** (docs/adr/doug-0047-house-ai.md): where the workspace turned it on and pays for it,
+   DeepSeek on the server's key, paid in credits by the token, is the last step of both orders: after the workspace's
+   key, before the Doug's no-AI card and before WhatsApp hands the conversation over.
+

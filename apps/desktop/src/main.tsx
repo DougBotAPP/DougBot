@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import "./styles.css";
+import "./vidro.css";
 import { AppProvider } from "./app";
 import { toolWords } from "./control/activity";
 import type { LocalPhase, ServeProblem, SetupStep, Tailnet } from "./control/local-server";
@@ -49,6 +50,11 @@ const fakeHost = inTauri()
       },
     );
 const host: Host = fakeHost ?? createTauriHost();
+// The browser harness stands for a Mac's screen, not the browser's: a headless one reports 600 px, which would cap the
+// popover (`--pop-room`) lower than any Mac's menu bar ever does. The app reads the real screen.
+if (fakeHost && window.screen.availHeight < 860) {
+  Object.defineProperty(window.screen, "availHeight", { value: 860, configurable: true });
+}
 
 // The browser's own language, or `?lang=` while designing.
 const i18n = await loadDesktopI18n(

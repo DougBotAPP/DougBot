@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { brandTree } from "../src/brand";
 import { en, ptBR, resources, STRINGS } from "../src/index";
 import { loadStrings } from "../src/load";
 import { LOCALE_CODES, LOCALES } from "../src/locale";
@@ -126,8 +127,12 @@ describe("loading", () => {
   test("one loader and one i18next namespace per language", async () => {
     expect(Object.keys(loadStrings).sort()).toEqual([...LOCALE_CODES].sort());
     expect(Object.keys(resources).sort()).toEqual([...LOCALE_CODES].sort());
-    expect(await loadStrings.en()).toBe(en);
+    // The source under this instance's name: the install scene still writes the project's name, which `brandTree`
+    // renames, so the loaded English is `brandTree(en)`.
+    expect(await loadStrings.en()).toEqual(brandTree(en));
     expect((await loadStrings["pt-BR"]()).common).toEqual(resources["pt-BR"].translation.common);
-    expect(await loadStrings.ja()).toEqual((await import("../src/locales/ja.json")).default);
+    // The file as committed, put under this instance's name as `loadStrings` does (the install scene still writes
+    // the project's name, which `brandTree` renames like every other string).
+    expect(await loadStrings.ja()).toEqual(brandTree((await import("../src/locales/ja.json")).default));
   });
 });

@@ -1870,6 +1870,17 @@ export interface GitSyncRepo {
 export const HELLO_TIMEOUT_MS = 10_000;
 /** The server pings this often; the runner reconnects after two missed pings. */
 export const HEARTBEAT_MS = 25_000;
+/** Close codes the server sends the runner. */
+export const MACHINE_CLOSE = {
+  badFrame: 4400,
+  invalidToken: 4401,
+  revoked: 4403,
+  timeout: 4408,
+  replaced: 4409,
+  outdated: 4426,
+} as const;
+/** The close code a runner sends when it stops for good (its service stopped, the app quit), not a lost link. */
+export const RUNNER_STOPPED_CLOSE = 4000;
 /** Largest text frame either side accepts (a `write` of 5 MB is about 6.7 MB in base64). */
 export const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 /** `read`/`write` bodies (base64 in JSON); larger files go through `push` and `pull`. */
@@ -2007,8 +2018,10 @@ export type CliName = (typeof CLI_NAMES)[number];
 
 /** A coding CLI on the machine, as `hello` reports it (protocol 7). */
 export interface RunnerExecutorInfo {
-  /** The first line of `<cli> --version`. */
+  /** The line of `<cli> --version` that holds its version (else its first line, or `unknown`). */
   version: string;
+  /** `codex` only: the copy the runner starts, the newest of those it found. */
+  path?: string;
   /** Protocol 8, `claude` only: `claude auth status` says it is logged in (absent: unknown). */
   loggedIn?: boolean;
   /** Protocol 8, `claude` only: how it is logged in (`claude.ai`, `api_key`…) and the plan (`pro`, `max`, `ultra`…). */
@@ -2117,7 +2130,44 @@ export type WireBrainEvent =
       label?: string;
       silentMs: number;
       resumed: boolean;
-    };
+    }
+  /**
+   * The turn's plan as the brain keeps it (Claude Code's TodoWrite, Codex's plan or to-do list): each step in the
+   * brain's own words and whether it is done, under way or still to come, sent whole each time it changes. The text is
+   * the model's, plain and on one line. An older server drops the event.
+   */
+  | { type: "plan"; items: BrainPlanItem[] };
+
+/** A step of a brain's plan (`plan`). */
+export interface BrainPlanItem {
+  text: string;
+  status: BrainPlanStatus;
+}
+export const BRAIN_PLAN_STATUSES = ["pending", "in_progress", "completed"] as const;
+export type BrainPlanStatus = (typeof BRAIN_PLAN_STATUSES)[number];
+
+/**
+ * A plan's steps as the wire carries them: each one's words on one line (no control characters, at most
+ * `BRAIN_LIMITS.planText`), its status one of `BRAIN_PLAN_STATUSES`, at most `BRAIN_LIMITS.planItems`; none without
+ * words. Null when nothing is left.
+ */
+export function brainPlanItems(raw: unknown): BrainPlanItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  const items: BrainPlanItem[] = [];
+  for (const entry of raw.slice(0, BRAIN_LIMITS.planItems)) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as { text?: unknown; status?: unknown };
+    const status = BRAIN_PLAN_STATUSES.find((s) => s === e.status);
+    if (typeof e.text !== "string" || !status) continue;
+    // A model's words, kept to printable text on one line.
+    const text = e.text
+      .replace(/\p{Cc}+/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) items.push({ text: text.slice(0, BRAIN_LIMITS.planText), status });
+  }
+  return items.length > 0 ? items : null;
+}
 
 /** Where a stalled brain turn was (`stalled`). */
 export const BRAIN_STALL_PHASES = ["model", "compacting", "tool"] as const;
@@ -2235,6 +2285,9 @@ export const BRAIN_LIMITS = {
   toolName: 128,
   doneText: 100_000,
   message: 2000,
+  /** A plan's steps (`plan`) and each one's words. */
+  planItems: 20,
+  planText: 200,
 } as const;
 
 /**
@@ -3461,8 +3514,10 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
     if (!isObject(e) || !isString(e.version)) continue;
     const authMethod = word(e.authMethod);
     const plan = word(e.plan);
+    const path = name === "codex" && isString(e.path) && /^[^\0\r\n]{1,500}$/.test(e.path) ? e.path : undefined;
     out[name] = {
       version: e.version.replace(/\s+/g, " ").trim().slice(0, 80),
+      ...(path ? { path } : {}),
       ...(typeof e.loggedIn === "boolean" ? { loggedIn: e.loggedIn } : {}),
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),
@@ -3678,6 +3733,10 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         silentMs: num(v.silentMs),
         resumed: v.resumed === true,
       };
+    }
+    case "plan": {
+      const items = brainPlanItems(v.items);
+      return items ? { type: "plan", items } : null;
     }
     default:
       return null;

@@ -326,8 +326,8 @@
       "noTalk": "Quien solo tiene {{name}} no habla con agentes.",
       "turnOnTalk": "Activar Hablar con agentes",
       "search": "Buscar agente",
-      "notYours": "Solo {{owner}}, responsable de {{name}}, o quien edita cualquier agente lo cambia.",
-      "notYoursNoOwner": "Solo quien edita cualquier agente lo cambia.",
+      "notYours": "Solo {{owner}}, responsable de {{name}}, o quien edita agentes lo cambia.",
+      "notYoursNoOwner": "Solo quien edita agentes lo cambia.",
       "none": "Todavía no hay agentes.",
       "noMatch": "Ningún agente con “{{q}}”."
     },
@@ -407,7 +407,7 @@
     },
     "view_all_agents": {
       "title": "Ver todos los agentes",
-      "desc": "En Equipo y en la barra lateral. Sin esto, solo los que le responden a la persona.",
+      "desc": "En Equipo y en la barra lateral, salvo los agentes personales de otros. Sin esto, solo los que le responden a la persona.",
       "short": "ver todos los agentes",
       "say": "ve todos los agentes"
     },
@@ -419,9 +419,9 @@
     },
     "manage_routines": {
       "title": "Crear rutinas",
-      "desc": "Trabajo que el agente hace solo, a horas fijas.",
+      "desc": "Trabajo que un agente hace solo a una hora fija, en los agentes con los que la persona habla.",
       "short": "crear rutinas",
-      "say": "crea rutinas"
+      "say": "crea rutinas en los agentes con los que habla"
     },
     "approve_actions": {
       "title": "Aprobar acciones de los agentes",
@@ -436,10 +436,10 @@
       "say": "crea agentes"
     },
     "manage_agents": {
-      "title": "Editar cualquier agente",
-      "desc": "Instrucciones, cerebro, presupuesto y lo que usa cada uno.",
+      "title": "Editar agentes",
+      "desc": "Instrucciones, cerebro, presupuesto y lo que usa cada uno, en los agentes con los que la persona habla. Los agentes privados de otras personas quedan fuera.",
       "short": "editar agentes",
-      "say": "edita cualquier agente"
+      "say": "edita los agentes con los que habla"
     },
     "pair_computers": {
       "title": "Conectar computadoras",
@@ -699,7 +699,7 @@
       "confirmYes": "Sí, iniciar sesión en la app",
       "confirmNo": "No fui yo",
       "done": "Todo listo.",
-      "doneLead": "Iniciaste sesión en la app de agentes. Puedes cerrar esta pestaña.",
+      "doneLead": "Iniciaste sesión en la app de DougBot. Puedes cerrar esta pestaña.",
       "expired": "Esta solicitud venció.",
       "expiredLead": "Vuelve a la app y elige {{provider}} de nuevo.",
       "handover": "Iniciando sesión con tu cuenta del otro dispositivo…",
@@ -707,7 +707,8 @@
       "handoverFailedLead": "Inicia sesión con tu correo o muestra un nuevo código en el otro dispositivo.",
       "connecting": "Terminando la conexión…",
       "refused": "El inicio de sesión no terminó.",
-      "refusedLead": "Vuelve a la app para intentarlo de nuevo."
+      "refusedLead": "Vuelve a la app para intentarlo de nuevo.",
+      "backToApp": "Volver a la app DougBot"
     },
     "refused": {
       "cancelled": "Se canceló el inicio de sesión.",
@@ -1025,11 +1026,11 @@
         "steps": {
           "join": {
             "title": "Únete a la lista",
-            "text": "Cuéntanos sobre tu negocio."
+            "text": "Deja tu correo."
           },
           "talk": {
-            "title": "Hablamos",
-            "text": "Te escribimos por WhatsApp."
+            "title": "Llega tu invitación",
+            "text": "Por correo, una empresa a la vez."
           },
           "install": {
             "title": "Tu equipo en marcha",
@@ -1043,9 +1044,16 @@
         "lead": "Abrimos una empresa a la vez. Te llamamos.",
         "points": {
           "one": "Sin tarjeta ni compromiso",
-          "two": "Respondemos por WhatsApp",
-          "three": "Tus datos, solo para contactarte"
-        }
+          "two": "Invitación por correo",
+          "three": "Tu correo, solo para la invitación"
+        },
+        "emailLabel": "Tu correo",
+        "submit": "Entrar en la lista",
+        "privacy": "Usamos tu correo solo para enviarte la invitación. <link>Privacidad</link>",
+        "doneTitle": "Ya estás en la lista.",
+        "doneLead": "Confirma con el enlace que te enviamos por correo. La invitación llega allí.",
+        "confirmedTitle": "Correo confirmado.",
+        "confirmedLead": "Tu lugar está guardado. La invitación llega a tu correo."
       },
       "foot": {
         "line": "Tu mano derecha, con un equipo de IA."
@@ -1674,8 +1682,8 @@
       "where": {
         "openbotrun": "Suelta openbot-import.json (de Migrator by OpenBot) u openbot-transfer.json (de la transferencia de instancia), o el .zip en el que vino.",
         "openmausbot": "En OpenMausBot: clic derecho en el equipo → Share team… → Save file.",
-        "hermes": "En una terminal, ejecuta hermes profile export con el nombre del perfil y suelta aquí el .tar.gz. O arrastra la carpeta ~/.hermes para traer todos los perfiles.",
-        "openclaw": "Arrastra la carpeta ~/.openclaw completa (trae todos los agentes) o solo un espacio de trabajo. En una Mac, ⌘⇧. muestra las carpetas ocultas en el selector de archivos.",
+        "hermes": "En una terminal, ejecuta `hermes profile export` con el nombre del perfil y suelta aquí el .tar.gz. O arrastra la carpeta `~/.hermes` para traer todos los perfiles.",
+        "openclaw": "Arrastra la carpeta `~/.openclaw` completa (trae todos los agentes) o solo un espacio de trabajo. En una Mac, ⌘⇧. muestra las carpetas ocultas en el selector de archivos.",
         "paperclip": "Arrastra la carpeta del paquete (la que tiene COMPANY.md), suelta un .zip de ella o pega su enlace de GitHub.",
         "agenteschat": "En el otro espacio de trabajo: Configuración → Importar y exportar → Descargar el archivo. Luego suelta aquí el .json."
       },
@@ -2315,7 +2323,7 @@
       "night": "Doug",
       "moon": "Buenas noches",
       "sky": "Blanco",
-      "peekNight": "Espiando",
+      "peekNight": "De frente",
       "peekSky": "Guiño"
     }
   },
@@ -2453,7 +2461,11 @@
     "otherChannelsPersonal": "Otras conversaciones en grupo",
     "titleBar": {
       "back": "Atrás",
-      "forward": "Adelante"
+      "forward": "Adelante",
+      "minimize": "Minimizar",
+      "maximize": "Maximizar",
+      "restore": "Restaurar",
+      "close": "Cerrar"
     },
     "unshown": "No se pudo mostrar",
     "more": "Más",
@@ -2711,7 +2723,8 @@
     "talksOnlyMore_other": "solo habla con {{name}} y {{count}} más",
     "changeGroup": "Mover a departamento",
     "newGroupWith": "Nuevo departamento con {{name}}",
-    "dmsEmpty": "Tus conversaciones con personas aparecen aquí."
+    "dmsEmpty": "Tus conversaciones con personas aparecen aquí.",
+    "noAi": "sin IA"
   },
   "sidebarPins": {
     "pin": "Fijar arriba",
@@ -2731,12 +2744,19 @@
     "phone": "Teléfono",
     "phoneText": "Los avisos en el bolsillo, para responder desde cualquier lugar.",
     "appStore": "App Store",
-    "googlePlay": "Google Play"
+    "googlePlay": "Google Play",
+    "iphone": "iPhone",
+    "iphoneText": "Con TestFlight, la app de Apple para versiones beta.",
+    "stepTestflight": "Instala <0>TestFlight</0> desde la App Store.",
+    "stepInvite": "Abre la invitación en el iPhone, o escribe el código <0>{{code}}</0> en TestFlight, e instala DougBot.",
+    "stepServer": "En DougBot, toca Cambiar, elige En tu propio servidor y escribe <0>{{host}}</0>.",
+    "openInvite": "Abrir la invitación"
   },
   "openOnPhone": {
-    "qr": "Código QR para iniciar sesión en la app agentes",
+    "qr": "Código QR para iniciar sesión en la app DougBot",
     "making": "Generando el código…",
-    "stepApp": "Instala la app agentes en tu teléfono.",
+    "stepApp": "Instala la app DougBot en tu teléfono.",
+    "stepAppTestflight": "En un iPhone, instala DougBot con TestFlight (código {{code}}).",
     "stepTailscale": "Instala Tailscale en tu teléfono e inicia sesión con la misma cuenta de Tailscale que este servidor.",
     "appStore": "App Store",
     "googlePlay": "Google Play",
@@ -3030,6 +3050,8 @@
     "runFailed": "{{agent}} no pudo responder: {{reason}}",
     "runRefused": "{{agent}} no respondió. {{reason}}",
     "runFailedNoReason": "{{agent}} no pudo responder. Inténtalo de nuevo.",
+    "copyRunDetails": "Copiar detalles",
+    "runDetailsCopied": "Detalles copiados.",
     "runBusy": "{{agent}} no pudo responder: la computadora siguió ocupada con otras tareas. Inténtalo de nuevo en un momento.",
     "waitingApproval": "esperando aprobación",
     "notMemberTitle": "No estás en este grupo",
@@ -3115,6 +3137,15 @@
     "long": {
       "more": "Ver más"
     },
+    "answers": {
+      "openNow": "Abierto ahora",
+      "closedNow": "Cerrado ahora",
+      "expandMap": "Ampliar el mapa",
+      "mapTitle": "Mapa",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "sources": "Fuentes"
+    },
     "retrySend": "Intentar de nuevo",
     "thinking": "{{name}} está pensando…",
     "typing_one": "{{names}} está escribiendo…",
@@ -3134,6 +3165,7 @@
     },
     "unreadDivider": "Nuevos",
     "offline": "Sin conexión. Lo que envíes saldrá solo cuando vuelva.",
+    "serverReconnecting": "Reconectando con DougBot. Lo que envíes saldrá solo cuando vuelva.",
     "backOnline": "Conectado de nuevo",
     "sendingOffline": "sale cuando vuelva la conexión",
     "endOfReply": "Fin de la respuesta",
@@ -3384,7 +3416,7 @@
         "delete": "Solo los admins eliminan un agente",
         "audience": "Solo los admins y su responsable cambian quién habla con él",
         "channels": "Solo los admins y su responsable cambian sus grupos",
-        "skill": "Solo los admins cambian las habilidades de un agente",
+        "skill": "Solo quien puede editar un agente cambia sus habilidades",
         "ai_account": "Solo el dueño de la cuenta la asigna",
         "name": "Solo los admins cambian el nombre de un agente",
         "look": "Solo los admins y su responsable cambian su aspecto",
@@ -3710,6 +3742,17 @@
     "action": "Conectar",
     "locked": "Quién conecta la IA de {{name}}: un admin, con una clave de API, o {{owner}}, con su propio plan.",
     "lockedAdmins": "Solo un admin puede conectar una IA.",
+    "cheapest": {
+      "action": "Usar OpenCode gratis",
+      "hint": "La forma más barata: los modelos gratuitos de OpenCode, sin cuenta."
+    },
+    "house": {
+      "turnOn": "Activar la IA de reserva",
+      "hint": "La IA de reserva responde cuando todas las IA fallan, pagada con créditos.",
+      "empty": "La IA de reserva se quedó sin créditos.",
+      "limit": "La IA de reserva alcanzó el límite de este mes.",
+      "buy": "Comprar créditos"
+    },
     "lockedOwner": "Solo el dueño del agente conecta un plan para él.",
     "rightHand": {
       "computer_away": "{{name}} no puede responder ahora: la computadora del plan no está disponible.",
@@ -3928,7 +3971,8 @@
       "ready": "La computadora está lista.",
       "useKey": "Usar una clave de API ahora",
       "connecting": "La computadora de este servidor se conecta en menos de un minuto. Inicias sesión aquí en cuanto lo haga.",
-      "computerLater": "Las cuentas necesitan una computadora, y este espacio de trabajo aún no tiene. Puedes añadir una en cuanto se abra el espacio de trabajo."
+      "computerLater": "Las cuentas necesitan una computadora, y este espacio de trabajo aún no tiene. Puedes añadir una en cuanto se abra el espacio de trabajo.",
+      "computerNow": "La IA funciona en una computadora tuya, y este espacio de trabajo aún no tiene ninguna. Conecta una ahora: en cuanto aparezca, este paso sigue solo."
     },
     "theComputer": "la computadora",
     "own": {
@@ -4160,9 +4204,7 @@
     "dontRunForbidden": "Solo quien lo pidió, el responsable del agente o un admin pueden cancelarlo",
     "answerAnyway": "Responder de todos modos",
     "answerAnywayHint": "Responde ahora, leyendo todo lo que se escribió después",
-    "answerAnywayForbidden": "Solo quien lo pidió, el responsable del agente o un admin pueden pedirlo",
-    "extraTitle": "El trabajo largo puede usar uso extra pagado",
-    "extraHint": "Con el uso extra activado en el plan, el trabajo largo sigue después del 95%. Si está desactivado, se pausa en el 95% y retoma cuando el plan se renueva."
+    "answerAnywayForbidden": "Solo quien lo pidió, el responsable del agente o un admin pueden pedirlo"
   },
   "usageQueue": {
     "back": "{{agent}} vuelve {{when}}",
@@ -4173,6 +4215,7 @@
     "shared_many": "{{agents}} usan el mismo plan de {{plan}}. Las conversaciones de todos van a la misma fila.",
     "shared_other": "{{agents}} usan el mismo plan de {{plan}}. Las conversaciones de todos van a la misma fila.",
     "about": "Sobre la fila",
+    "chain": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite.",
     "lists": "Conversaciones",
     "queuedTab": "En la fila",
     "skippedTab": "Omitidas",
@@ -4669,7 +4712,8 @@
     "former": "Ya no está en este espacio de trabajo",
     "askAccess": "Pedir acceso",
     "detailsHiddenTitle": "Cómo trabaja",
-    "detailsHidden": "Las instrucciones, herramientas, memoria y uso de {{name}} solo los ven las personas a las que responde, su responsable y los admins."
+    "detailsHidden": "Las instrucciones, herramientas, memoria y uso de {{name}} solo los ven las personas a las que responde, quien puede editarlo, su responsable y los admins.",
+    "detailsHidden_female": "Las instrucciones, herramientas, memoria y uso de {{name}} solo los ven las personas a las que responde, quien puede editarla, su responsable y los admins."
   },
   "presence": {
     "online": "En línea",
@@ -5020,7 +5064,7 @@
     "error": {
       "title": "Ponle un nombre.",
       "website": "Usa una dirección https, como app.example.com.",
-      "keyName": "Usa mayúsculas, números y _, empezando con una letra, como ACME_API_KEY.",
+      "keyName": "Usa mayúsculas, números y _, empezando con una letra, como `ACME_API_KEY`.",
       "password": "Escribe la contraseña.",
       "value": "Escribe el valor.",
       "contact": "Completa al menos un campo."
@@ -5181,7 +5225,7 @@
       "show": "Mostrar el valor de {{name}}",
       "hide": "Ocultar el valor de {{name}}",
       "problem": {
-        "name": "El nombre debe ser como ACME_API_KEY",
+        "name": "El nombre debe ser como `ACME_API_KEY`",
         "reserved": "Nombre reservado",
         "empty": "Sin valor",
         "tooLarge": "Valor demasiado grande"
@@ -5403,6 +5447,11 @@
     "askPlainOther": "Necesito un OK para seguir:",
     "seeEmail": "Ver el correo",
     "seeDetails": "Ver detalles",
+    "go": {
+      "post": "Puedes publicar",
+      "send": "Puedes enviar"
+    },
+    "seeFirst": "Ver antes",
     "notNow": "Ahora no",
     "askMany_one": "Necesito tu OK para seguir con esto:",
     "askMany_many": "Necesito tu OK para seguir con estas {{count}}:",
@@ -5558,6 +5607,10 @@
     }
   },
   "home": {
+    "apps": {
+      "title": "Usa DougBot en tu Mac, PC con Windows y iPhone",
+      "action": "Ver las apps"
+    },
     "greeting": {
       "morning": "Buenos días, {{name}}",
       "afternoon": "Buenas tardes, {{name}}",
@@ -6196,8 +6249,9 @@
     "ownKey": "su propia clave",
     "noInstructions": "{{name}} todavía no tiene instrucciones. Dile cómo debe trabajar.",
     "noInstructions_female": "{{name}} todavía no tiene instrucciones. Dile cómo debe trabajar.",
+    "houseInstructions": "Usa las instrucciones del equipo Doug, que se mantienen protegidas. Lo que escribas aquí se suma a ellas.",
     "savedToast": "Cambios de {{name}} guardados.",
-    "builtinName": "agentes",
+    "builtinName": "DougBot",
     "builtinNote": "permisos integrados",
     "connectHint": "Conectar servicios",
     "subtitle": "{{role}} · de <b>{{owner}}</b> · {{model}} {{key}}",
@@ -6276,6 +6330,17 @@
     "going": "en curso",
     "failed": "no terminó"
   },
+  "agentProfile": {
+    "works": "Cómo trabaja",
+    "asks": "Pide tu ok",
+    "knows": "Lo que ya sabe",
+    "knowsCount_one": "{{count}} cosa",
+    "knowsCount_other": "{{count}} cosas",
+    "uses": "{{name}} puede usar {{app}}",
+    "revokeTitle": "¿Quitar {{app}} a {{name}}?",
+    "revokeText": "{{name}} deja de usar {{app}} ahora. Puedes devolvérselo cuando quieras.",
+    "revoke": "Quitar"
+  },
   "teamNow": {
     "title": "Tu equipo ahora",
     "coordinates_one": "{{name}} coordina {{count}} agente",
@@ -6284,9 +6349,9 @@
     "working_one": "{{count}} trabajando ahora",
     "working_many": "{{count}} trabajando ahora",
     "working_other": "{{count}} trabajando ahora",
-    "waiting_one": "{{count}} te espera",
-    "waiting_many": "{{count}} te esperan",
-    "waiting_other": "{{count}} te esperan",
+    "waiting_one": "{{count}} agente te espera",
+    "waiting_many": "{{count}} agentes te esperan",
+    "waiting_other": "{{count}} agentes te esperan",
     "waitingButton_one": "{{count}} esperándote",
     "waitingButton_many": "{{count}} esperándote",
     "waitingButton_other": "{{count}} esperándote"
@@ -6378,11 +6443,12 @@
         "accountAlso": "También la usa {{agents}}",
         "accountOf": "De {{name}}",
         "accountOthers": "Los planes que atienden a todo el workspace muestran de quién son.",
+        "movesOn": "Sigue con la siguiente cuenta al llegar a un límite",
+        "pinned": "Solo esta cuenta",
+        "pinnedHint": "Al llegar a un límite, espera a que esta cuenta se renueve en vez de pasar a la siguiente.",
         "addAccount": "Agregar cuenta",
         "signInAgain": "Volver a iniciar sesión",
         "connectPlan": "Conectar otro plan",
-        "fallbackTitle": "Si {{computer}} deja de responder, responder a través de la API",
-        "fallbackHint": "Responde a través de la API y cuenta para el presupuesto de {{name}}. Si no, {{name}} le avisa a quien preguntó y espera a que la computadora vuelva.",
         "effort": "Esfuerzo",
         "efforts": {
           "auto": "Automático",
@@ -6444,8 +6510,7 @@
           "effort": "Esfuerzo: {{level}}",
           "speed": "Velocidad: rápida",
           "context": "Contexto: {{size}}",
-          "sharing": "Responde a otras personas",
-          "waits": "Espera a la computadora"
+          "sharing": "Responde a otras personas"
         },
         "copy": {
           "row": "Usar en otros agentes",
@@ -6595,7 +6660,6 @@
           "wait": "Esperar",
           "modelTitle": "Modelo de {{name}}",
           "moreTitle": "Más opciones de {{name}}",
-          "fallback": "Usar la clave de API si el plan se detiene",
           "computer": "Computadora",
           "doneTitle": "Todo listo",
           "doneSub": "Lo que estaba en curso sigue con la cuenta nueva.",
@@ -6642,7 +6706,7 @@
         "two": "Preferencias",
         "three": "Activa Navegador",
         "done": "Listo. Esta página lo nota sola, no hace falta recargar.",
-        "menuOpen": "Abrir agentes",
+        "menuOpen": "Abrir DougBot",
         "menuPrefs": "Preferencias…",
         "menuPause": "Pausar",
         "menuQuit": "Salir",
@@ -6696,6 +6760,7 @@
       "budget": "Presupuesto",
       "owner": "Responsable",
       "audience": "Quién puede hablar",
+      "editors": "Quién puede editar",
       "channels": "Grupos",
       "machine": "Computadora",
       "brain": "Quién piensa",
@@ -6736,12 +6801,9 @@
       "memberPersonal": "Ves cómo trabaja {{name}}. Solo editan quienes administran este espacio.",
       "memberOwner": "Ves cómo trabaja {{name}}. Quién edita: los admins y {{owner}} (responsable).",
       "memberOwnerPersonal": "Ves cómo trabaja {{name}}. Quién edita: {{owner}} (responsable) y quienes administran este espacio.",
-      "owner": "{{name}} es tuyo: cambias la apariencia, quién puede hablar, los grupos y la computadora. El resto, solo los admins.",
-      "ownerKeeper": "{{name}} es tuyo: cambias la apariencia, quién puede hablar, las conversaciones en grupo y la computadora. El resto, solo {{keeper}}.",
-      "ownerPersonal": "{{name}} es tuyo: cambias la apariencia, quién puede hablar, las conversaciones en grupo y la computadora. El resto, solo quienes administran este espacio.",
-      "ownerInstructions": "Solo los admins editan las instrucciones. Como responsable, apruebas los cambios propuestos.",
-      "ownerInstructionsKeeper": "Solo {{keeper}} edita las instrucciones. Como responsable, apruebas los cambios propuestos.",
-      "ownerInstructionsPersonal": "Solo quienes administran este espacio editan las instrucciones. Como responsable, apruebas los cambios propuestos.",
+      "owner": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede hablar o editar, los grupos y la computadora. El resto, solo los admins.",
+      "ownerKeeper": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede hablar o editar, las conversaciones en grupo y la computadora. El resto, solo {{keeper}}.",
+      "ownerPersonal": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede hablar o editar, las conversaciones en grupo y la computadora. El resto, solo quienes administran este espacio.",
       "ownerAccess": "Solo los admins dan o quitan acceso y repositorios.",
       "ownerAccessKeeper": "Solo {{keeper}} da o quita acceso y repositorios.",
       "ownerAccessPersonal": "Solo quienes administran este espacio dan o quitan acceso y repositorios."
@@ -6839,7 +6901,7 @@
       "setAll": "Cambiar todos",
       "connectors": "Conectores de {{org}}",
       "connectorsPersonal": "Tus conectores",
-      "builtin": "Integrado en agentes",
+      "builtin": "Integrado en DougBot",
       "noMatch": "Nada coincide con “{{q}}”",
       "noneHere": "Nada en este filtro",
       "library": "Biblioteca de habilidades",
@@ -7018,6 +7080,7 @@
       "budget": "Presupuesto",
       "owner": "Responsable",
       "audience": "Quién puede hablar",
+      "editors": "Quién puede editar",
       "channels": "Grupos",
       "computer": "Computadora",
       "danger": "Archivar o eliminar",
@@ -7987,6 +8050,7 @@
     "create": "Crear a {{name}}",
     "createBlank": "Crear agente",
     "failed": "No se pudo crear: {{reason}}",
+    "stillCreating": "Todavía creando. Puede tardar un poco más.",
     "level": {
       "read": "Lee",
       "write": "Lee y escribe"
@@ -8499,7 +8563,7 @@
     },
     "drive_write": {
       "label": "Escribir archivos",
-      "description": "Crear informes, tablas, organigramas y diffs en el Drive."
+      "description": "Crear informes, hojas de cálculo, presentaciones, pizarras y diffs en el Drive, y generar imágenes."
     },
     "issues_write": {
       "label": "Tareas",
@@ -8682,7 +8746,8 @@
     "table": {
       "task": "Tarea",
       "github": "GitHub",
-      "sortBy": "Ordenar por {{column}}"
+      "sortBy": "Ordenar por {{column}}",
+      "resize": "Cambiar el ancho de la columna {{column}}"
     },
     "fold": {
       "open": "Abrir {{name}}",
@@ -8767,6 +8832,7 @@
       "canceled": "La #{{number}} volvió a su lugar.",
       "assigned": "La #{{number}} ahora está con {{name}}.",
       "unassigned": "La #{{number}} quedó sin responsable.",
+      "removed": "La #{{number}} ya no está con {{name}}.",
       "prioritized": "La #{{number}} ahora tiene prioridad {{priority}}."
     },
     "canceledColumn": "Canceladas",
@@ -8928,6 +8994,10 @@
       "high": "alta"
     },
     "noAssignee": "Sin responsable",
+    "assignees": {
+      "people": "Personas y agentes",
+      "done": "Listo"
+    },
     "agentRole": "Agente · {{role}}",
     "pr": "PR #{{number}}",
     "open": "#{{number}} {{title}}",
@@ -9076,7 +9146,9 @@
       "status_changed": "cambió el estado a {{status}}",
       "priority_changed": "cambió la prioridad a {{priority}}",
       "assigned": "asignó la tarea",
-      "unassigned": "quitó al responsable",
+      "unassigned": "quitó a un responsable",
+      "assigned_named": "asignó la tarea a {{name}}",
+      "unassigned_named": "quitó a {{name}} de la tarea",
       "due_date_set": "puso la fecha límite el {{date}}",
       "due_date_removed": "quitó la fecha límite",
       "pr_linked": "vinculó el PR #{{number}}",
@@ -9744,7 +9816,7 @@
         "pr_opened": "PR abierto en GitHub"
       },
       "issue": {
-        "created": "Tarea creada en agentes"
+        "created": "Tarea creada en DougBot"
       },
       "deploy": {
         "succeeded": "Deploy terminado"
@@ -9951,13 +10023,13 @@
       "dontRunName": "No ejecutar {{name}} cuando el límite se renueve",
       "canceledToast": "Cancelado. No se ejecutará cuando el límite se renueve.",
       "continuedToast": "La ejecución continúa.",
-      "forbidden": "Solo quien creó la rutina, el responsable del agente o un admin pueden continuarla ahora",
-      "extra_off": "La ventana de este plan se agotó y el trabajo largo de este agente no usa uso extra pagado. Actívalo en su configuración de IA para continuar ahora, o retoma después de la renovación",
+      "forbidden": "Solo quien creó la rutina, el responsable del agente, quien puede editar el agente o un admin pueden continuarla ahora",
+      "extra_off": "La ventana de este plan se agotó y el trabajo largo de este agente no usa el uso extra pagado del plan. Retoma después de la renovación",
       "extra_used_up": "La ventana de este plan se agotó y su uso extra pagado se agotó o no está disponible. Retoma después de la renovación"
     },
     "pausedRunningToast": "Rutina en pausa. La ejecución en curso también se detuvo.",
     "deleteBodyRunning": "Deja de ejecutarse y sale de la lista, y la ejecución en curso también se detiene. Las ejecuciones anteriores quedan en el historial.",
-    "detailsHidden": "Solo lo ven quien la creó, el responsable del agente, los admins y las personas de la conversación."
+    "detailsHidden": "Solo lo ven quien la creó, el responsable del agente, quien puede editar el agente, los admins y las personas de la conversación."
   },
   "missions": {
     "chip": "Misión · {{done}} de {{count}}",
@@ -10515,8 +10587,7 @@
       "approvals": "Por defecto, merge, deploy y rollback piden aprobación",
       "start": "Empezar misión",
       "created": "Misión creada: {{name}} está armando el plan.",
-      "who": "Quién programa",
-      "codexOld": "Codex en {{computer}} es demasiado antiguo para misiones: actualízalo ahí."
+      "who": "Quién programa"
     },
     "commandApproval": {
       "label": "Autonomía",
@@ -11356,6 +11427,7 @@
     "descriptionHelp": "Una frase: el agente la lee para decidir si abre la habilidad.",
     "body": "Instrucciones (Markdown)",
     "bodyHelp": "El cuerpo de SKILL.md.",
+    "house": "Skill del equipo Doug: su texto se mantiene protegido y solo lo usan los agentes. Lo que escribas aquí se suma.",
     "writeMissing": "Completa el nombre, cuándo usarla y las instrucciones.",
     "files": "Archivos",
     "needsSandbox": "no guardado",
@@ -11510,8 +11582,8 @@
     "line": {
       "invalid": "TypeSafe no aceptó esta clave. Crea una nueva.",
       "no_credit": "Añade crédito en TypeSafe. Jev vuelve a funcionar solo.",
-      "env": "Definida en la configuración de este servidor (TYPESAFE_API_KEY).",
-      "envInvalid": "TypeSafe no aceptó esta clave. Cámbiala en la configuración de este servidor (TYPESAFE_API_KEY)."
+      "env": "Definida en la configuración de este servidor (`TYPESAFE_API_KEY`).",
+      "envInvalid": "TypeSafe no aceptó esta clave. Cámbiala en la configuración de este servidor (`TYPESAFE_API_KEY`)."
     },
     "checkAgain": "Volver a comprobar",
     "via": {
@@ -11537,7 +11609,7 @@
       "line": {
         "invalid": "OpenRouter no aceptó esta clave. Crea una nueva.",
         "no_credit": "Añade crédito en OpenRouter. Jev vuelve a funcionar solo.",
-        "envInvalid": "OpenRouter no aceptó esta clave. Cámbiala en la configuración de este servidor (TYPESAFE_API_KEY)."
+        "envInvalid": "OpenRouter no aceptó esta clave. Cámbiala en la configuración de este servidor (`TYPESAFE_API_KEY`)."
       }
     },
     "remove": {
@@ -11603,14 +11675,13 @@
       "antigravity": "Gemini",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "Actualiza agentes en la computadora para usar la clave de un plan"
+        "keys": "Actualiza DougBot en la computadora para usar la clave de un plan"
       },
       "noComputer": "Las cuentas quedan en una computadora conectada. Primero conecta una de las tuyas.",
       "addComputer": "Conectar una computadora",
       "needsCloud": {
         "online": "{{computer}} se está reiniciando o reconectando. Esto cambia solo cuando vuelva.",
         "installing": "{{program}} se está instalando en {{computer}}. Esto cambia solo cuando termine.",
-        "updating": "{{program}} se está actualizando en {{computer}}. Esto cambia solo cuando termine.",
         "runnerOld": "El programa de DougBot en {{computer}} está desactualizado y la actualización ya viene en camino. Esto cambia solo cuando termine.",
         "execOff": "{{computer}} todavía no puede ejecutar {{program}}. Ya estamos en eso, y esto cambia solo.",
         "toolOff": "{{program}} todavía no está habilitado en {{computer}}. Eso es cosa nuestra: inténtalo de nuevo más tarde.",
@@ -11764,7 +11835,7 @@
     "modeText": {
       "everyone": "Cualquiera del espacio de trabajo puede llamar a {{name}}.",
       "people": "Elige las personas y los roles que pueden hablar con {{name}}.",
-      "owner": "Solo {{owner}} habla con {{name}}.",
+      "owner": "Solo {{owner}} habla con {{name}}. En las listas, solo {{owner}}, los admins y quien puede editar ven a {{name}}.",
       "noOwner": "Define un responsable para usar esta opción.",
       "everyonePersonal": "Cualquiera de aquí puede llamar a {{name}}.",
       "peoplePersonal": "Elige las personas que pueden hablar con {{name}}."
@@ -11807,7 +11878,51 @@
       "nobody": "{{name}} no le responde a nadie ahora."
     }
   },
+  "editors": {
+    "section": "Quién puede editar",
+    "title": "Quién puede editar a {{name}}",
+    "mode": {
+      "owner": "Solo quien está a cargo de {{name}}",
+      "people": "También algunas personas o roles"
+    },
+    "modeText": {
+      "owner": "{{owner}} (responsable), los admins y quien edita agentes y habla con {{name}}.",
+      "noOwner": "Los admins y quien edita agentes y habla con {{name}}.",
+      "people": "Elige quién más puede cambiar cómo trabaja {{name}}."
+    },
+    "rolesHint": "Cualquiera con el rol puede editar, incluso quien lo reciba después.",
+    "note": "Editar es cambiar las instrucciones, el rol, las habilidades y las rutinas de {{name}}. Las apps, el presupuesto y el responsable siguen en manos de quien edita agentes.",
+    "summary": {
+      "owner": "Solo quien está a cargo de él",
+      "owner_female": "Solo quien está a cargo de ella"
+    },
+    "change": "Cambiar",
+    "saved": "Se guardó quién puede editar a {{name}}",
+    "access": {
+      "text": "Elige quién más puede cambiar cómo trabaja {{name}}: su forma de trabajar, su rol, sus habilidades y sus tareas que se repiten.",
+      "base": "Quién cuida a {{name}}",
+      "baseDetail": "Su responsable, los admins y quien edita agentes y habla con él",
+      "level": "Puede editar",
+      "out": "No edita",
+      "roleDetail": "Todos con este rol, ahora y después",
+      "roles": "Roles",
+      "people": "Personas",
+      "add": "Agregar un rol o una persona",
+      "addSearch": "Buscar roles y personas",
+      "noMatch": "No se encontró a nadie",
+      "levelOf": "Qué puede hacer {{name}}"
+    }
+  },
   "composer": {
+    "plus": "Adjuntar y más",
+    "dictation": {
+      "start": "Dictar",
+      "stop": "Parar y escribir",
+      "working": "Escribiendo lo que dijiste…",
+      "blocked": "El micrófono está bloqueado para este sitio. Permítelo en el navegador para dictar.",
+      "nothing": "No se oyó nada. Inténtalo de nuevo más cerca del micrófono.",
+      "failed": "No se pudo convertir lo que dijiste en texto. Inténtalo de nuevo."
+    },
     "commands": "Comandos",
     "report": "/informe",
     "reportText": "{{name}} crea un documento",
@@ -11917,6 +12032,25 @@
       "invalid": "La clave guardada no se puede abrir en este servidor. Pégala de nuevo."
     }
   },
+  "houseAi": {
+    "title": "IA de reserva",
+    "lead": "Cuando todas las IA de aquí fallan, el Doug y WhatsApp siguen respondiendo con DeepSeek, pagada con créditos.",
+    "on": "Usar la IA de reserva",
+    "price": "Se paga por uso con los créditos de Medios.",
+    "buy": "Comprar créditos",
+    "monthly": "Límite mensual en créditos",
+    "monthlyNone": "Sin límite",
+    "spent": "{{spent}} de {{limit}} créditos usados este mes.",
+    "spentNoLimit": "{{spent}} créditos usados este mes.",
+    "state": {
+      "ready": "Lista para entrar.",
+      "balance": "Lista para entrar · quedan {{balance}} créditos.",
+      "empty": "Sin créditos: no puede entrar.",
+      "limit": "Se alcanzó el límite de este mes."
+    },
+    "unavailable": "La IA de reserva no está disponible aquí.",
+    "via": "la IA de reserva de DougBot"
+  },
   "liveVoice": {
     "you": "Tú",
     "invite": {
@@ -11947,7 +12081,7 @@
       "startWith_other": "Llamar con {{count}} agentes",
       "peopleOnly": "Llamar sin agentes",
       "callAgent": "Llamar a {{name}}",
-      "keyWhere": "Para llamar a los agentes, este espacio de trabajo necesita una clave de GPT-Live en Configuración › Voz.",
+      "keyWhere": "Para llamar a los agentes, este espacio de trabajo necesita una clave de GPT-Live en Configuración › IA y plan › Voz.",
       "keyOpen": "Agregar la clave",
       "keyAsk": "Pide a quien administra el espacio de trabajo que la agregue.",
       "needsKeyTitle": "Llamar a {{name}} necesita una clave de GPT-Live"
@@ -12093,7 +12227,7 @@
     },
     "errors": {
       "badAudio": "No se pudo leer ese audio. Inténtalo de nuevo.",
-      "off": "Este espacio de trabajo no tiene clave de GPT-Live. Agrega una en Configuración › Voz.",
+      "off": "Este espacio de trabajo no tiene clave de GPT-Live. Agrega una en Configuración › IA y plan › Voz.",
       "keyInvalid": "OpenAI rechazó esta clave.",
       "noAccess": "El proyecto de OpenAI de esta clave no tiene acceso a GPT-Live.",
       "unchecked": "No se pudo verificar la clave con OpenAI. Inténtalo de nuevo.",
@@ -12106,7 +12240,7 @@
       "ended": "Esta llamada terminó.",
       "notIn": "Ya no estás en esta llamada.",
       "noCredits": "No hay créditos para un minuto de llamada. Compra créditos en la página Medios.",
-      "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › Voz.",
+      "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › IA y plan › Voz.",
       "updateApp": "Las llamadas aquí usan la voz de la casa. Actualiza la app para llamar.",
       "noHouse": "La voz de la casa no está disponible aquí.",
       "badLimit": "El límite es un número entero de créditos."
@@ -13190,11 +13324,6 @@
       "not_installed": "{{program}} no está instalado en {{computer}}.",
       "cant_start": "{{program}} está en {{computer}}, pero no abre.",
       "not_reported": "{{computer}} todavía está comprobando qué programas tiene. Esto cambia solo cuando termine.",
-      "outdated": "La versión de {{computer}} es antigua. Actualiza Codex para usarlo.",
-      "outdatedCodex": "Se encontró Codex CLI {{detected}} en {{computer}}. Actualízalo a la versión {{minimum}} o posterior.",
-      "codexUpdateGuide": "Cómo actualizar Codex CLI",
-      "codexRecheckHere": "Después de actualizar, pulsa Volver a comprobar en la fila de Codex en Preferencias › Herramientas.",
-      "codexRecheckThere": "Actualiza Codex CLI en {{computer}}. Si tiene la aplicación de escritorio, pulsa Volver a comprobar en la fila de Codex en Preferencias › Herramientas.",
       "system": "{{program}} todavía no funciona en el sistema de {{computer}}.",
       "no_computerCloud": "Listo en cuanto {{computer}} lo esté."
     },
@@ -13234,8 +13363,7 @@
       "cursor": "Cursor · {{model}}",
       "grok": "Grok Build · {{model}}",
       "antigravity": "Antigravity CLI · {{model}}",
-      "opencode": "OpenCode · {{model}}",
-      "noFallback": "{{brain}}, sin respaldo por API"
+      "opencode": "OpenCode · {{model}}"
     },
     "mission": {
       "modelLabel": "Modelo",
@@ -13499,7 +13627,10 @@
       "file": "Archivo",
       "block": "Bloque",
       "poll": "Encuesta",
-      "choices": "Opciones"
+      "choices": "Opciones",
+      "spreadsheet": "Hoja de cálculo",
+      "slides": "Presentación",
+      "canvas": "Pizarra"
     },
     "version": "v{{version}}",
     "createdBy": "{{kind}} · hecho por {{name}}",
@@ -13702,7 +13833,10 @@
       "file": "Archivos",
       "block": "Bloques",
       "poll": "Encuestas",
-      "choices": "Opciones"
+      "choices": "Opciones",
+      "spreadsheet": "Hojas de cálculo",
+      "slides": "Presentaciones",
+      "canvas": "Pizarras"
     },
     "view": "Vista",
     "viewGrid": "Cuadrícula",
@@ -13769,7 +13903,7 @@
       "dmBetween": "Solo {{names}} pueden verlo: vino de un mensaje directo"
     },
     "private": "Privado",
-    "privateHint": "Solo las personas de la conversación ven estos archivos. En un grupo, también los administradores.",
+    "privateHint": "Solo las personas de la conversación, o quien creó el archivo, ven estos archivos. En un grupo y en el Drive, también los administradores.",
     "downloadAs": "Descargar como",
     "uploading_one": "Subiendo {{count}} archivo",
     "uploading_many": "Subiendo {{count}} archivos",
@@ -14057,7 +14191,7 @@
         "invalid": "No válida"
       },
       "line": {
-        "env": "Definida en la configuración de este servidor (GITHUB_APP_ID).",
+        "env": "Definida en la configuración de este servidor (`GITHUB_APP_ID`).",
         "invalid": "Este servidor no puede abrir la app guardada. Quítala y créala de nuevo.",
         "events": "Para que los agentes escuchen lo que pasa en GitHub, marca estos eventos en la app: {{events}}."
       },
@@ -14173,6 +14307,37 @@
       "add": "Agregar MCP",
       "list": "Servidores MCP conectados",
       "none": "Aquí aparecen los servidores MCP que conectes por su dirección."
+    },
+    "personal": {
+      "note": "Solo tú abres estas conexiones. Tus agentes las usan solo cuando se lo pides.",
+      "noteOne": "Solo tú abres esta conexión. Tus agentes la usan solo cuando se lo pides.",
+      "emptyTitle": "Conecta tus propias cuentas",
+      "emptyText": "Solo tú abres tus conexiones, y tus agentes las usan solo cuando se lo pides. Los buzones siguen su propia regla.",
+      "noApps": "Los servicios que conectes solo para ti aparecen aquí.",
+      "mailTitle": "Tus buzones",
+      "mailNote": "Los agentes a los que diste permiso usan tus buzones como lo configuraste, también para quien habla directamente con ellos. Cuando otra persona pide algo que necesita aprobación, quien aprueba eres tú.",
+      "others": "Conexiones personales de otras personas",
+      "of": "Personal de {{name}}",
+      "seeAll": "Ver las {{count}}",
+      "forWhom": "Para quién",
+      "teamLocked": "Solo quien gestiona conectores añade los del equipo.",
+      "mailLocked": "Un buzón siempre es de quien lo conecta.",
+      "done": "Tus agentes lo usan solo cuando tú lo pides.",
+      "worksWhenAsked": "Solo funciona cuando tú lo pides.",
+      "remove": "Quitar",
+      "removeName": "Quitar {{name}}",
+      "removeTitle": "¿Quitar {{name}}?",
+      "takeOff": "Quitar de un agente",
+      "takeOffTitle": "Quitar {{name}} de un agente",
+      "takeOffName": "Quitar {{name}} de {{agent}}",
+      "takeOffOne": "Quitar",
+      "takenOff": "{{agent}} ya no usa {{name}}.",
+      "turnOff": "Desactivar",
+      "turnOffName": "Desactivar {{name}} para este agente",
+      "moveToTeam": "Pasar al equipo",
+      "moveTitle": "¿Pasar {{name}} al equipo?",
+      "moveText": "Todos en el workspace lo ven. Quien gestiona agentes elige qué agentes lo usan, y el dueño de un agente puede desactivarlo en el suyo. Un agente que usa todas las apps conectadas lo recibe al instante.",
+      "moved": "{{name}} ahora es del equipo."
     },
     "addTitle": "Agregar conector",
     "catalogText": "Conéctalo una vez para {{org}}. Luego elige qué puede usar cada agente.",
@@ -14500,6 +14665,11 @@
         "2": "Subir archivos y versiones, responder a comentarios",
         "ask": "Eliminar y compartir siempre piden tu aprobación"
       },
+      "zimstudio": {
+        "1": "Ver el saldo, proyectos, personajes y generaciones",
+        "2": "Crear imágenes, videos, voces y piezas de marketing",
+        "ask": "Todo lo que gasta créditos pide tu aprobación antes"
+      },
       "semrush": {
         "1": "Investigar palabras clave, dominios y backlinks"
       },
@@ -14643,9 +14813,9 @@
     "composio": {
       "via": "A través de Composio",
       "needsReconnect": "Hay que volver a conectarlo",
-      "off_one": "{{names}} y {{count}} servicio más se conectan a través de Composio. Para activarlos, quien administra este servidor configura COMPOSIO_API_KEY (consulta SELF_HOSTING.md).",
-      "off_many": "{{names}} y {{count}} servicios más se conectan a través de Composio. Para activarlos, quien administra este servidor configura COMPOSIO_API_KEY (consulta SELF_HOSTING.md).",
-      "off_other": "{{names}} y {{count}} servicios más se conectan a través de Composio. Para activarlos, quien administra este servidor configura COMPOSIO_API_KEY (consulta SELF_HOSTING.md).",
+      "off_one": "{{names}} y {{count}} servicio más se conectan a través de Composio. Para activarlos, quien administra este servidor configura `COMPOSIO_API_KEY` (consulta `SELF_HOSTING.md`).",
+      "off_many": "{{names}} y {{count}} servicios más se conectan a través de Composio. Para activarlos, quien administra este servidor configura `COMPOSIO_API_KEY` (consulta `SELF_HOSTING.md`).",
+      "off_other": "{{names}} y {{count}} servicios más se conectan a través de Composio. Para activarlos, quien administra este servidor configura `COMPOSIO_API_KEY` (consulta `SELF_HOSTING.md`).",
       "usage": "Composio: {{calls}} de {{limit}} llamadas en {{month}}",
       "usageNoLimit": "Composio: {{calls}} llamadas en {{month}}",
       "limitNotice": "Este espacio de trabajo usó sus llamadas de Composio del mes",
@@ -14720,6 +14890,7 @@
       "klaviyo": "Campañas, flujos, listas y perfiles.",
       "millionsend": "Campañas de correo, listas y contactos.",
       "frameio": "Archivos, versiones, comentarios y enlaces de revisión.",
+      "zimstudio": "Imágenes, videos, voces y piezas de marketing, pagados con créditos de Zim Studio.",
       "semrush": "Datos de palabras clave, dominios y backlinks.",
       "ahrefs": "Datos de palabras clave, backlinks y sitios.",
       "wix": "Sitios, CMS, tiendas y reservas.",
@@ -15507,6 +15678,16 @@
       "read_artifact": "Leer archivo en Drive",
       "list_artifacts": "Listar archivos de Drive",
       "share_artifact": "Compartir archivo",
+      "read_spreadsheet": "Leer hoja de cálculo",
+      "edit_spreadsheet": "Editar hoja de cálculo",
+      "create_presentation": "Crear presentación",
+      "read_presentation": "Leer presentación",
+      "edit_presentation": "Editar presentación",
+      "create_canvas": "Crear pizarra",
+      "read_canvas": "Leer pizarra",
+      "edit_canvas": "Editar pizarra",
+      "read_document": "Leer documento",
+      "edit_document": "Editar documento",
       "upload_file": "Subir archivo",
       "import_file": "Importar archivo",
       "export_file": "Exportar archivo",
@@ -15520,6 +15701,8 @@
       "commit_co_author": "Activar o desactivar la línea de los agentes en los commits",
       "web_search": "Buscar en la web",
       "web_fetch": "Leer página web",
+      "image_search": "Buscar imágenes",
+      "place_search": "Buscar lugares",
       "create_routine": "Crear rutina",
       "update_routine": "Actualizar rutina",
       "delete_routine": "Borrar rutina",
@@ -15566,6 +15749,7 @@
       "vault_delete": "Borrar contraseña",
       "vault_make_password": "Generar contraseña",
       "get_my_usage": "Ver mi uso",
+      "ignore_usage_limit": "Ignorar el límite de uso",
       "send_feedback": "Enviar feedback",
       "offer_feedback": "Ofrecer reportar un problema",
       "contact_support": "Pedir ayuda al soporte"
@@ -15842,7 +16026,7 @@
       },
       "railway": {
         "1": "En el servicio de Postgres, abre Data → Query y ejecuta el comando de abajo (cambia la contraseña).",
-        "2": "En Variables, copia DATABASE_PUBLIC_URL (DATABASE_URL es interna y no funciona desde aquí).",
+        "2": "En Variables, copia `DATABASE_PUBLIC_URL` (`DATABASE_URL` es interna y no funciona desde aquí).",
         "3": "Cambia el usuario y la contraseña por agentes_leitura y la contraseña que elegiste, y pégalo aquí."
       },
       "rds": {
@@ -15877,7 +16061,7 @@
     "error": {
       "auth": "El usuario o la contraseña no coinciden. Revísalos e intenta de nuevo.",
       "unreachable": "No pudimos llegar al servidor de la base de datos. Revisa la dirección y si acepta conexiones desde fuera.",
-      "blocked_host": "Este servidor no está permitido. Usa la dirección pública de la base de datos (las direcciones internas, como la DATABASE_URL de Railway, no funcionan desde aquí).",
+      "blocked_host": "Este servidor no está permitido. Usa la dirección pública de la base de datos (las direcciones internas, como la `DATABASE_URL` de Railway, no funcionan desde aquí).",
       "tls": "La base de datos no aceptó una conexión segura. Activa SSL en la base de datos, o elige Sin cifrado en Avanzado (solo bases de datos de prueba).",
       "unknown": "No se pudo conectar ahora. Intenta de nuevo en un momento.",
       "no_databases": "Este usuario no puede abrir ninguna base de este servidor. Revisa sus permisos o el comienzo del nombre."
@@ -16435,6 +16619,7 @@
       "createRefused": "No puedes crear un espacio de trabajo ahora.",
       "noAgentToRemind": "Ningún agente de esta conversación puede recordártelo.",
       "agentCantRead": "Deja primero que el agente lea esto, en sus accesos.",
+      "connectionNotYours": "Esta conexión es personal de otra persona. Solo una rutina suya puede esperar sus eventos.",
       "neverHappens": "Esta programación nunca ocurre.",
       "soleOwner": "Eres la única persona dueña de un espacio de trabajo con otros miembros. Haz dueña a otra persona, o borra el espacio de trabajo, antes.",
       "testFirst": "Prueba la conexión con estos datos antes de activarla.",
@@ -16507,7 +16692,24 @@
       "off": "Los GIF y stickers están desactivados en este espacio de trabajo.",
       "notFound": "Ese GIF ya no está disponible. Elige otro.",
       "gifsOff": "Los GIF están desactivados en este espacio de trabajo.",
-      "gifsUnavailable": "La búsqueda de GIF no respondió. Intenta de nuevo en un momento."
+      "gifsUnavailable": "La búsqueda de GIF no respondió. Intenta de nuevo en un momento.",
+      "refTooLarge": "Ese archivo es demasiado grande para usarlo como referencia.",
+      "refType": "Usa una imagen, un video o un audio como referencia."
+    },
+    "phone": {
+      "tokenInvalid": "El servicio de llamadas rechazó este token.",
+      "unreachable": "No pudimos conectar con el servicio de llamadas en esa dirección.",
+      "noCredits": "La voz de la casa se paga con créditos, que no están disponibles aquí.",
+      "aboutLong": "Es demasiado largo. Di en pocas palabras para qué es la llamada.",
+      "aboutNeeded": "Di para qué es la llamada.",
+      "noDoug": "Este workspace no tiene a Doug para hacer la llamada.",
+      "noLine": "Este workspace todavía no tiene una línea de teléfono conectada.",
+      "notAllowed": "Solo los dueños y administradores del workspace pueden pedir llamadas.",
+      "numberInvalid": "Escribe el número con el código de país, como +34 612 345 678.",
+      "numberNeeded": "Tu número hace falta una vez, con el código de país."
+    },
+    "review": {
+      "noConversation": "La conversación de donde vino este trabajo fue archivada."
     },
     "role": {
       "nameRequired": "Un rol necesita un nombre.",
@@ -16526,6 +16728,7 @@
       "made": "Este espacio de trabajo ya tiene el Equipo Doug.",
       "none": "Marca al menos un agente para que entre en el equipo.",
       "unknown": "El Equipo Doug no tiene {{handles}}.",
+      "unavailable": "El equipo Doug no está disponible aquí.",
       "ownPath": "El Equipo Doug se crea desde su propia tarjeta, en el onboarding, no desde esta."
     },
     "brand": {
@@ -16650,10 +16853,10 @@
       "takeOverNoAccess": "Únete a la conversación de la rutina antes de hacerte cargo de ella.",
       "agentNotInChannel": "Primero agrega el agente a la conversación.",
       "webhookPaused": "Activa la rutina para probarla.",
-      "continueExtraOff": "La ventana de este plan se agotó y el trabajo largo de este agente no usa uso extra pagado. Actívalo en su configuración de IA para continuar ahora, o seguirá después del reinicio.",
+      "continueExtraOff": "La ventana de este plan se agotó y el trabajo largo de este agente no usa el uso extra pagado del plan. Seguirá después del reinicio.",
       "continueExtraUsedUp": "La ventana de este plan se agotó y su uso extra pagado se agotó o no está disponible. Seguirá después del reinicio.",
       "actionsNeedApprover": "Solo el dueño del agente o quien aprueba sus acciones puede dejar que una rutina actúe por su cuenta.",
-      "editorOnly": "Solo quien creó la rutina, el dueño del agente o un admin puede cambiarla.",
+      "editorOnly": "Solo quien creó la rutina, el dueño del agente, quien puede editar el agente o un admin puede cambiarla.",
       "widgetFixed": "Esta rutina mantiene un widget actualizado. Cámbiala desde su widget."
     },
     "run": {
@@ -16680,6 +16883,7 @@
       "sharingForbidden": "Solo quien está en la conversación del archivo cambia quién lo ve.",
       "sharingEmpty": "Elige quién lo ve.",
       "sharingTooMany": "Elige como máximo {{max}} personas y {{max}} roles.",
+      "timeZone": "Elige una zona horaria de la lista (el nombre de la región, nunca el desfase).",
       "notInDrive": "Esto vive solo en su conversación, así que no se puede compartir."
     },
     "kanban": {
@@ -16697,6 +16901,29 @@
       "folderTooDeep": "Las carpetas pueden tener como máximo {{max}} niveles de profundidad.",
       "foldersFull": "Este espacio de trabajo ya tiene {{max}} carpetas.",
       "folderName": "Ponle un nombre a la carpeta."
+    },
+    "live": {
+      "readOnly": "Este archivo ahora es de solo lectura, así que no se puede cambiar.",
+      "tooLarge": "Este archivo llegó a su límite de tamaño. Quita algo primero.",
+      "assetTooLarge": "La imagen pasa de {{max}} MB, el límite por imagen.",
+      "assetType": "En este archivo solo entran imágenes: PNG, JPEG, WebP o GIF.",
+      "liveOnly": "Este archivo se cambia justo donde está, así que no se puede reemplazar entero."
+    },
+    "office": {
+      "unreadable": "No se pudo abrir este archivo aquí. Puede estar dañado. Descárgalo para abrirlo en su propia app.",
+      "tooLarge": "Este archivo es demasiado grande para abrirlo aquí. Descárgalo para verlo en su propia app.",
+      "unsupported": "Los archivos como este solo se pueden descargar.",
+      "encrypted": "Este archivo está protegido con contraseña, así que solo lo abre su propia app.",
+      "tooLargeToEdit": "Este archivo es demasiado grande para editarlo aquí. Igual puedes verlo y descargarlo."
+    },
+    "images": {
+      "noModel": "Para crear imágenes, agrega una clave de OpenAI, Gemini u OpenRouter en la configuración del espacio de trabajo.",
+      "modelUnavailable": "Esta IA de imágenes ya no está disponible en el espacio de trabajo. Elige otra.",
+      "reference": "Elige hasta 4 imágenes de esta pizarra como punto de partida.",
+      "notCanvas": "Las imágenes solo se pueden crear en una pizarra.",
+      "rate": "Pediste muchas imágenes en la última hora. Vuelve a intentarlo en un rato.",
+      "personLimit": "Llegaste a tu límite de uso de IA de este mes.",
+      "provider": "La IA no pudo hacerlo ahora. Vuelve a intentarlo en un rato."
     },
     "device": {
       "notLinkMaker": "Solo quien creó el enlace puede dejar entrar a esta computadora.",
@@ -16749,7 +16976,9 @@
       "linkHoldsSeveral": "Su enlace ahora tiene varias habilidades. Instala esta de nuevo desde su propia carpeta.",
       "linkRenamed": "Su enlace ahora tiene la habilidad {{name}}.",
       "noLink": "Solo una habilidad instalada desde un enlace se actualiza desde él.",
-      "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera."
+      "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera.",
+      "fileTooLarge": "{{name}} es demasiado grande para el .zip de una habilidad.",
+      "notASkillFile": "{{name}} no es una habilidad. Envía la carpeta de la habilidad como .zip, o su SKILL.md."
     },
     "agentGroup": {
       "notFound": "Este departamento ya no existe.",
@@ -16764,10 +16993,9 @@
     "agent": {
       "ownerOrAdmin": "Solo el dueño del agente o un admin puede hacer esto.",
       "detailsHidden": "Solo quien habla con {{agentName}} ve cómo funciona.",
-      "extraOwnerOnly": "Solo el dueño del agente activa o desactiva el uso extra pagado del plan.",
       "brainNotAllowed": "Solo un administrador o el dueño del agente elige su IA.",
       "undoForbidden": "Solo la persona para quien trabajó el agente, su dueño o un admin puede deshacer esto.",
-      "undoSkillsAdmins": "Solo un admin puede deshacer o rehacer un cambio en las habilidades de un agente."
+      "undoSkillsAdmins": "Solo quien puede editar el agente puede deshacer o rehacer un cambio en sus habilidades."
     },
     "account": {
       "notRestorable": "Esta cuenta ya no se puede restaurar.",
@@ -16787,7 +17015,7 @@
       "titleRequired": "Ponle un nombre.",
       "tooLong": "Es demasiado largo. El límite es {{max}}.",
       "notHttps": "Usa una dirección que empiece con https://",
-      "keyNameInvalid": "Usa mayúsculas, dígitos y _ en el nombre, como ACME_API_KEY.",
+      "keyNameInvalid": "Usa mayúsculas, dígitos y _ en el nombre, como `ACME_API_KEY`.",
       "keyNameReserved": "Este nombre está reservado. Elige otro.",
       "keyNameTaken": "Ya hay una clave guardada con este nombre aquí.",
       "contactEmpty": "Completa al menos un campo.",
@@ -17184,7 +17412,10 @@
       "since": "desde {{time}}",
       "until": "hasta {{time}}",
       "withHost": "con {{host}}",
-      "lastSeen": "visto por última vez {{time}}"
+      "lastSeen": "visto por última vez {{time}}",
+      "offlineUnresponsive": "dejó de responder a las {{time}}",
+      "offlineStopped": "el runner se detuvo a las {{time}}",
+      "offlineDropped": "la conexión se cayó a las {{time}}"
     },
     "line": {
       "ready": "Los agentes ya pueden usarlo.",
@@ -17193,7 +17424,10 @@
       "busy_other": "{{count}} de {{max}} tareas en curso",
       "offline": "Los agentes esperan a que vuelva.",
       "offlineSeen": "Visto por última vez {{time}}. Los agentes esperan a que vuelva.",
-      "offlineWithHost": "{{host}} está sin conexión. Los agentes esperan a que vuelva."
+      "offlineWithHost": "{{host}} está sin conexión. Los agentes esperan a que vuelva.",
+      "offlineUnresponsive": "Dejó de responder a las {{time}}, quizá sin red o sobrecargado. Ejecuta `{{command}}` en él.",
+      "offlineStopped": "El runner se detuvo a las {{time}}. Inícialo de nuevo o ejecuta `{{command}}` en él para ver por qué.",
+      "offlineDropped": "La conexión se cayó a las {{time}}. Se reconecta sola. Si no vuelve, ejecuta `{{command}}` en él."
     },
     "reason": {
       "locked": "El teléfono está bloqueado",
@@ -17773,7 +18007,7 @@
     "reconnectDoneText": "{{name}} volvió a {{org}}.",
     "deniedTitle": "No se conectó",
     "denied": "La computadora no se conectó. Si no fuiste tú quien la abrió, nadie obtuvo acceso.",
-    "home": "Ir a agentes"
+    "home": "Ir a DougBot"
   },
   "apps": {
     "connect": "Conectar una app",
@@ -18278,7 +18512,9 @@
       "about": "Acerca de DougBot",
       "generalPersonal": "Sobre ti",
       "keysPersonal": "IA y apps",
-      "membersPersonal": "Personas"
+      "membersPersonal": "Personas",
+      "start": "General",
+      "developer": "Desarrollador"
     },
     "advanced": "Avanzado",
     "tab": {
@@ -18295,7 +18531,7 @@
       "roles": "Cada rol suma permisos, canales y agentes.",
       "vault": "Contraseñas, claves y contactos de tus agentes. Nunca ven una contraseña.",
       "access": "Lo que puede usar cada agente: un nivel por conector.",
-      "connectors": "Servicios y servidores MCP conectados una sola vez para todo el espacio de trabajo.",
+      "connectors": "Servicios y servidores MCP, conectados para el equipo o solo para ti.",
       "skills": "Instrucciones en Markdown que los agentes abren cuando las necesitan.",
       "storage": "Dónde viven los archivos del espacio de trabajo.",
       "usage": "Las cuentas de IA del espacio de trabajo, y cuánto usa cada persona y cada agente.",
@@ -18314,7 +18550,9 @@
       "usagePersonal": "Cuánta IA usan tus agentes, y tu plan.",
       "connectorsPersonal": "Tus apps y servidores MCP, conectados una vez para tus agentes.",
       "membersPersonal": "Quién está aquí contigo.",
-      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo."
+      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
+      "start": "Lo básico de la empresa. Pide el resto a Doug.",
+      "developer": "Los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, herramientas por agente y el historial técnico."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -18536,7 +18774,8 @@
       "agent": "Agentes",
       "router": "Enrutador",
       "embedding": "Búsqueda",
-      "summary": "Resúmenes"
+      "summary": "Resúmenes",
+      "image": "Imágenes"
     },
     "usageCalls_one": "{{count}} llamada",
     "usageCalls_many": "{{count}} llamadas",
@@ -18587,8 +18826,8 @@
         },
         "line": {
           "invalid": "Este servidor no puede leer esta clave. Pégala de nuevo.",
-          "env": "Definida en la configuración de este servidor (GIPHY_API_KEY).",
-          "envInvalid": "Esta clave no se puede usar. Cámbiala en la configuración de este servidor (GIPHY_API_KEY)."
+          "env": "Definida en la configuración de este servidor (`GIPHY_API_KEY`).",
+          "envInvalid": "Esta clave no se puede usar. Cámbiala en la configuración de este servidor (`GIPHY_API_KEY`)."
         },
         "invalid": "GIPHY no aceptó esta clave. Cópiala de nuevo desde GIPHY Developers.",
         "remove": {
@@ -18788,6 +19027,18 @@
       "see": "Ver el uso"
     }
   },
+  "usage": {
+    "kinds": {
+      "label": "Por tipo",
+      "handoffs": "Traspasos entre agentes",
+      "people": "Conversaciones con personas",
+      "routines": "Rutinas"
+    },
+    "hint": {
+      "handoffs": "La mayor parte del uso de esta semana vino de agentes que se pasan trabajo entre sí. Para trabajos largos, pídeselo directamente al agente.",
+      "message": "Escribir a {{name}}"
+    }
+  },
   "usageViews": {
     "signedOut": "Sesión cerrada",
     "whose": "De {{name}}",
@@ -18872,7 +19123,7 @@
       "api": "API",
       "apiMain": "{{name}} piensa por la API",
       "apiMain_female": "{{name}} piensa por la API",
-      "apiFallback": "Fuera del plan: decisiones rápidas, y cuando el plan no pudo responder",
+      "apiFallback": "Fuera del plan: decisiones rápidas",
       "removed": "Cuenta quitada",
       "removedSub": "Ya no está en ninguna computadora",
       "old": "{{brand}}, de antes de las cuentas",
@@ -18993,6 +19244,14 @@
     "speedFallback": {
       "text": "ChatGPT rechazó la velocidad Rápida en esta cuenta o modelo, así que esta respuesta salió en estándar.",
       "action": "Abrir agente"
+    },
+    "standIn": {
+      "needsComputer": "Respondí con {{via}}: {{plan}} necesita un ordenador.",
+      "away": "Respondí con {{via}}: el ordenador de {{plan}} está ausente.",
+      "notShared": "Respondí con {{via}}: {{plan}} solo atiende a quien lo conectó.",
+      "limit": "Respondí con {{via}}: {{plan}} llegó a su límite.",
+      "cant": "Respondí con {{via}}: {{plan}} no puede pensar ahora.",
+      "change": "Cambiar"
     },
     "modelStandIn": {
       "text": "{{plan}} rechazó {{from}} con esta clave. Respondí con {{to}}, que funciona con ella.",
@@ -19273,6 +19532,11 @@
         "testingOnPhone": "Probó en un teléfono",
         "waitingForDevice": "Esperó un dispositivo",
         "readingDashboards": "Miró los paneles",
+        "creatingVideo": "Creó un video",
+        "readingWhatsApp": "Miró WhatsApp",
+        "sendingWhatsApp": "Envió un mensaje por WhatsApp",
+        "readingBoards": "Miró los tableros",
+        "updatingBoard": "Trabajó en un tablero",
         "pushingBranch": "Pidió enviar código",
         "deletingBranches": "Borró ramas",
         "postingMessage": "Publicó un mensaje",
@@ -19397,6 +19661,11 @@
       "testingOnPhone": "probando en un teléfono",
       "waitingForDevice": "esperando un dispositivo",
       "readingDashboards": "mirando los paneles",
+      "creatingVideo": "creando un video",
+      "readingWhatsApp": "mirando WhatsApp",
+      "sendingWhatsApp": "enviando un mensaje por WhatsApp",
+      "readingBoards": "mirando los tableros",
+      "updatingBoard": "trabajando en un tablero",
       "pushingBranch": "pidiendo enviar código",
       "deletingBranches": "borrando ramas",
       "postingMessage": "publicando un mensaje",
@@ -19508,6 +19777,11 @@
       "plan_limit_cut_unknown": "Me detuve en el límite del plan {{plan}}. Retomaré donde lo dejé en cuanto se renueve.",
       "plan_limit_wait": "El plan {{plan}} llegó a su límite. Responderé {{when}}, cuando se renueve. Si se libera antes en {{plan}}, lo noto y respondo enseguida.",
       "plan_limit_wait_unknown": "El plan {{plan}} llegó a su límite. Responderé en cuanto se renueve.",
+      "plan_account_moved": "La cuenta {{from}} llegó a su límite. Sigo con la cuenta {{to}}.",
+      "plan_account_moved_line": "La cuenta {{from}} está cerca de su límite. Sigo con la cuenta {{to}}.",
+      "plan_account_moved_extra": "La cuenta {{from}} pasaría al uso extra de pago. Sigo con la cuenta {{to}}.",
+      "plan_limit_all_wait": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite. Responderé {{when}}, cuando se renueve la primera.",
+      "plan_limit_all_wait_unknown": "Las {{accounts}} cuentas de {{plan}} llegaron a su límite. Responderé en cuanto se renueve una.",
       "plan_model_limit_wait": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} llegó a su propio límite en {{plan}}. Los demás modelos del plan siguen funcionando: cambia el modelo de {{agent}} o espera a que se renueve.",
       "plan_model_region_wait": "Este modelo ({{model}}) necesita la región Global activada en OpenCode (Settings › Privacy).",
@@ -19597,7 +19871,9 @@
       },
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
-      "stuck": "Me trabé y me detuve antes de terminar."
+      "stuck": "Me trabé y me detuve antes de terminar.",
+      "phone_call_self": "Llamándote al {{to}}",
+      "phone_call_someone": "Llamando a {{name}}"
     }
   },
   "builtinTools": {
@@ -19688,6 +19964,54 @@
     "trash_artifacts": {
       "label": "Limpiar sus archivos",
       "description": "Manda a la papelera los archivos que creó y que nadie necesita (30 días para restaurarlos)."
+    },
+    "read_spreadsheet": {
+      "label": "Leer hoja de cálculo",
+      "description": "Lee las celdas y las fórmulas de una hoja de cálculo."
+    },
+    "read_presentation": {
+      "label": "Leer presentación",
+      "description": "Lee las diapositivas y las notas de una presentación."
+    },
+    "read_canvas": {
+      "label": "Leer pizarra",
+      "description": "Lee lo que hay en una pizarra: imágenes, notas y textos."
+    },
+    "create_spreadsheet": {
+      "label": "Crear hoja de cálculo",
+      "description": "Crea una hoja de cálculo con sus primeras filas."
+    },
+    "edit_spreadsheet": {
+      "label": "Editar hoja de cálculo",
+      "description": "Cambia celdas, fórmulas, formatos, filas y hojas mientras las personas miran."
+    },
+    "create_presentation": {
+      "label": "Crear presentación",
+      "description": "Crea una presentación con sus diapositivas."
+    },
+    "edit_presentation": {
+      "label": "Editar presentación",
+      "description": "Cambia diapositivas, sus textos, imágenes, gráficos y notas mientras las personas miran."
+    },
+    "create_canvas": {
+      "label": "Crear pizarra",
+      "description": "Crea una pizarra para imágenes, notas e ideas."
+    },
+    "edit_canvas": {
+      "label": "Editar pizarra",
+      "description": "Agrega y mueve notas, textos, imágenes y flechas."
+    },
+    "read_document": {
+      "label": "Leer documento",
+      "description": "Lee el texto de un documento, bloque por bloque."
+    },
+    "edit_document": {
+      "label": "Editar documento",
+      "description": "Escribe, reescribe y da formato al texto de un documento mientras las personas miran."
+    },
+    "generate_image": {
+      "label": "Crear imágenes",
+      "description": "Crea imágenes con los créditos de medios del espacio de trabajo. Van al Drive y, si se pide, a un archivo en vivo."
     },
     "list_issues": {
       "label": "Ver tareas",
@@ -20377,6 +20701,21 @@
     "writeAfter": ".",
     "ask": "¿Necesitas ayuda? Pregúntales a quienes administran este servidor."
   },
+  "resetOrg": {
+    "cardTitle": "Reiniciar o eliminar",
+    "row": {
+      "title": "Reiniciar espacio de trabajo",
+      "text": "Borra todo lo que se hizo en él y empieza de cero, con las mismas personas."
+    },
+    "goes": "Agentes, conversaciones, mensajes directos, archivos, tareas, rutinas y memoria",
+    "stays": "Personas, roles, invitaciones, cuentas de IA, computadoras y conectores",
+    "fresh": "Después se abre como un espacio de trabajo nuevo, con la configuración inicial",
+    "plan": "El plan sigue igual, sin cobros nuevos",
+    "now": "Ocurre al instante y no se puede deshacer.",
+    "title": "¿Reiniciar {{name}}?",
+    "submit": "Reiniciar espacio de trabajo",
+    "resetting": "Reiniciando {{name}}…"
+  },
   "deleteOrg": {
     "card": {
       "title": "Eliminar espacio de trabajo",
@@ -20448,8 +20787,7 @@
     "menu": "Eliminar cuenta",
     "card": {
       "text": "Elimina tu cuenta en 7 días, en todos los espacios de trabajo.",
-      "button": "Eliminar cuenta…",
-      "title": "Eliminar"
+      "button": "Eliminar cuenta…"
     },
     "title": "¿Eliminar toda tu cuenta?",
     "intro": "Esto elimina toda tu cuenta, no solo un espacio de trabajo.",
@@ -20870,7 +21208,7 @@
       "screensOff": "Las pantallas están desactivadas en {{computer}}. Actívalas allí:",
       "screensOffOne": "Las pantallas están desactivadas en {{computer}}.",
       "screensMissing": "{{computer}} todavía no puede mostrar pantallas. En ella:",
-      "outdated": "Actualiza agentes en {{computer}} para ver la pantalla de {{name}}.",
+      "outdated": "Actualiza DougBot en {{computer}} para ver la pantalla de {{name}}.",
       "noScreen": "{{name}} no tiene pantalla para mostrar aquí",
       "noScreenHelp": "Permite la pantalla o el navegador en Herramientas y acceso.",
       "noComputer": "Elige una computadora para {{name}}.",
@@ -21027,7 +21365,7 @@
       "browser": "Navegador",
       "screen": "Pantalla de la computadora",
       "terminal": "Terminal",
-      "agentes": "agentes",
+      "agentes": "DougBot",
       "thinking": "Pensando",
       "inside": "{{program}} · {{detail}}"
     },
@@ -21608,6 +21946,9 @@
       "software": "Software y apps",
       "support": "Atención al cliente",
       "services": "Despacho de servicios",
+      "realestate": "Inmobiliaria",
+      "infoproduct": "Cursos en línea",
+      "creator": "Creador de contenido",
       "other": "Otra cosa"
     },
     "step": "Pregunta {{step}} de {{of}}",
@@ -21763,11 +22104,18 @@
     "savedEveryonePersonal": "Ahora todos aquí ven el archivo.",
     "savedPeople": "Ahora las personas que elegiste ven el archivo.",
     "savedConversation": "Ahora solo la conversación ve el archivo.",
+    "onlyYou": "Solo tú",
+    "onlyMaker": "Solo {{name}}",
+    "onlyYouLink": "Solo tú puedes abrir este enlace.",
+    "onlyMakerLink": "Solo {{name}} puede abrir este enlace.",
+    "readOnlyDrive": "Solo quien creó el archivo y los administradores cambian quién lo ve.",
+    "savedOnlyYou": "Ahora solo tú ves el archivo.",
+    "savedOnlyMaker": "Ahora solo {{name}} ve el archivo.",
     "undo": "Deshacer",
     "fileRef": "Archivo {{title}}",
     "fileRefNone": "Archivo sin acceso",
     "also": "{{text}}. También compartido con {{who}}.",
-    "someOnlyHere": "Algunos de estos enlaces solo se abren para quien está en la conversación del archivo."
+    "someOnlyHere": "Algunos de estos enlaces solo se abren para quien ya ve el archivo."
   },
   "linkErrors": {
     "signIn": {
@@ -21851,28 +22199,43 @@
     },
     "store": {
       "name": "Tienda online",
-      "sub": "Pedidos, inventario y redes sociales",
+      "sub": "Anuncios, diseños, redes sociales y finanzas",
       "desc": "Para una tienda que vende online y atiende a quien compra."
     },
     "clinic": {
       "name": "Clínica o consultorio",
-      "sub": "Citas por WhatsApp, cobros y seguimiento",
+      "sub": "Redes sociales, diseños y finanzas",
       "desc": "Para una clínica o consultorio que agenda pacientes y hace el seguimiento."
     },
     "software": {
       "name": "Software y apps",
-      "sub": "Atención al cliente, cobros y código",
+      "sub": "Sitio y app, estrategia y redes sociales",
       "desc": "Para quien vende un sistema y cuida de sus propios clientes."
     },
     "support": {
       "name": "Atención y soporte",
-      "sub": "Cola de clientes y base de respuestas",
+      "sub": "Cobros y redes sociales",
       "desc": "Para un equipo que atiende a muchos clientes cada día."
     },
     "services": {
       "name": "Despacho de servicios",
       "sub": "Contabilidad, abogacía, consultoría",
       "desc": "Para un despacho que agenda clientes, envía propuestas y cobra."
+    },
+    "realestate": {
+      "name": "Inmobiliaria",
+      "sub": "Reels de inmuebles, diseños y redes sociales",
+      "desc": "Para una inmobiliaria o un agente que muestra inmuebles en redes sociales."
+    },
+    "infoproduct": {
+      "name": "Cursos en línea",
+      "sub": "Lanzamientos, anuncios y videos",
+      "desc": "Para quien vende un curso, una mentoría o un producto digital y hace lanzamientos."
+    },
+    "creator": {
+      "name": "Creador de contenido",
+      "sub": "Clips, guiones y calendario de publicaciones",
+      "desc": "Para quien crea contenido y quiere publicar todos los días sin perder calidad."
     },
     "hello": {
       "lodi": {
@@ -22073,6 +22436,116 @@
       "later": "Ahora no"
     }
   },
+  "bugReport": {
+    "title": "Reportar un error",
+    "lead": "{{name}} lo lee y empieza a arreglarlo enseguida. Sigues todo aquí.",
+    "ask": "¿Qué pasó y qué esperabas? Escríbelo o graba un audio.",
+    "attach": "Añadir imágenes o un video",
+    "record": "Grabar la pantalla",
+    "stop": "Detener grabación {{time}}",
+    "recordFailed": "La grabación no empezó. Inténtalo de nuevo o añade un archivo de video.",
+    "remove": "Quitar {{name}}",
+    "send": "Enviar y empezar a arreglar",
+    "sending": "Enviando archivos {{done}} de {{total}}",
+    "closedTitle": "Los reportes de errores aún no están abiertos",
+    "closedText": "Inténtalo de nuevo más tarde.",
+    "dropAnywhere": "Suelta imágenes o videos en cualquier parte de la página.",
+    "dropHere": "Suelta para añadir al reporte",
+    "askMore": "Responde o cuenta otro error.",
+    "you": "Tú",
+    "working": "{{name}} está trabajando en esto…",
+    "conversation": "Tu conversación con {{name}}",
+    "filesSent": "Archivos adjuntos: {{n}}",
+    "sessions": "Sesiones",
+    "newSession": "Nueva sesión",
+    "current": "Actual",
+    "untitled": "Sesión sin título",
+    "earlier": "Una sesión anterior. Continúala para volver a hablar en ella.",
+    "reopen": "Continuar esta sesión",
+    "backToCurrent": "Volver a la actual",
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} trabajando · {{time}}",
+    "worked": "Trabajó {{time}} · pasos: {{steps}}",
+    "plan": "Plan",
+    "output": "Salida",
+    "emptyTitle": "¿Qué se rompió?",
+    "emptyText": "Cuenta el bug, pega capturas o graba tu pantalla. {{name}} abre una rama en el repositorio, lo corrige y te entrega el pull request.",
+    "groupWorking": "Trabajando",
+    "groupSettled": "Terminadas",
+    "teamNow": "En el equipo ahora",
+    "teamNowAlone": "Solo tú por aquí ahora.",
+    "teamNowStarting": "Empezando un reporte",
+    "teamNowWorking": "{{name}} corrigiendo",
+    "panel": "Detalles de la sesión",
+    "repository": "Ver el repositorio",
+    "reportedBy": "Reportado por",
+    "myPulls": "Tus pull requests",
+    "noPulls": "Aún no hay pull requests. Cuando el agente abra una para ti, aparecerá aquí.",
+    "pullStage": {
+      "open": "Abierta, en revisión",
+      "merged": "Fusionada, esperando el despliegue",
+      "deployed": "En producción",
+      "closed": "Cerrada sin fusionar",
+      "unknown": "Ver en GitHub"
+    },
+    "inviteChecking": "Validando tu invitación…",
+    "inviteOnlyTitle": "Acceso solo por invitación",
+    "inviteOnlyText": "Esta página es para desarrolladores socios invitados. Pide un enlace de invitación a quien gestiona DougBot.",
+    "inviteUsed": "Esta invitación ya se usó",
+    "inviteInvalid": "Esta invitación ya no es válida",
+    "signedInAs": "Entraste como {{email}}.",
+    "versions": "Lo que está en línea",
+    "versionSite": "Sitio",
+    "versionMac": "App de Mac",
+    "versionWindows": "App de Windows",
+    "versionAndroid": "App de Android",
+    "androidUpdated": "actualizado el {{date}}",
+    "versionUnknown": "?",
+    "pictureAlt": "Imagen: {{name}}",
+    "tour": {
+      "open": "Cómo funciona",
+      "skip": "Saltar el tutorial",
+      "back": "Atrás",
+      "next": "Siguiente",
+      "done": "Empezar",
+      "step": "Paso {{n}} de {{total}}",
+      "welcome": {
+        "title": "Bienvenido al equipo, desarrollador socio",
+        "text": "Aquí cuentas un problema de DougBot y {{name}}, un agente de programación, lo corrige en el repositorio oficial mientras tú lo sigues.",
+        "p1": "Crea una rama, corrige, ejecuta las pruebas y abre la pull request a tu nombre.",
+        "p2": "No necesitas clonar nada ni tener acceso al código.",
+        "p3": "El merge queda en manos del dueño de DougBot, tras revisarlo."
+      },
+      "tell": {
+        "title": "Cuéntalo de la forma más rápida",
+        "text": "Muestra lo que pasó. Cuanto más visual, más rápido el arreglo.",
+        "p1": "Escribe, o graba un audio con el micrófono.",
+        "p2": "Pega una captura con Ctrl+V o arrastra imágenes y videos a cualquier parte de la página.",
+        "p3": "Usa Grabar la pantalla para mostrar el error mientras ocurre."
+      },
+      "proof": {
+        "title": "Te muestra la prueba",
+        "text": "Ves en vivo cada paso de {{name}} y te envía capturas y videos de cómo quedó.",
+        "p1": "En un error visual, envía el antes y el después.",
+        "p2": "Si algo no quedó bien, responde en la conversación y lo ajusta.",
+        "p3": "También puede pedirte una captura o una prueba cuando la necesite."
+      },
+      "pulls": {
+        "title": "Tus pull requests, del inicio a producción",
+        "text": "En el panel derecho están todas las pull requests que abrió para ti.",
+        "p1": "Abierta: en revisión. Fusionada: esperando el despliegue.",
+        "p2": "En producción: la corrección ya está en el sitio.",
+        "p3": "Abajo: la versión del sitio y de las apps de Mac, Windows y Android."
+      },
+      "sessions": {
+        "title": "Un problema por sesión",
+        "text": "Cada problema nuevo empieza en una sesión nueva, como en una herramienta de programación.",
+        "p1": "Usa Nueva sesión para otro error: {{name}} empieza de cero.",
+        "p2": "Las sesiones anteriores quedan en el lateral para reabrirlas.",
+        "p3": "Este tutorial vuelve con el botón ? de arriba."
+      }
+    }
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Enviar feedback",
@@ -22096,6 +22569,8 @@
     "photosHint": "Hasta {{images}} fotos de {{imageMb}} MB.",
     "photoType": "Solo se pueden adjuntar fotos.",
     "photosTooMany": "Un feedback admite hasta {{images}} fotos.",
+    "device": "Incluir datos del dispositivo",
+    "deviceHint": "Navegador, tamaño de la ventana, tema, zona horaria y errores recientes. Ayuda a encontrar el problema.",
     "send": "Enviar",
     "thanks": "Entregado. Gracias.",
     "reply": "Se lee todo. La respuesta, si hace falta, llega a {{email}}.",
@@ -22268,6 +22743,10 @@
       "askAboveHint": "Una generación más cara se convierte en una solicitud de aprobación en el chat. Vacío: nunca pide.",
       "never": "Nunca pide",
       "spent": "{{spent}} de {{monthly}} créditos usados este mes"
+    },
+    "off": {
+      "title": "Los medios no están configurados aquí",
+      "text": "Crear imágenes y videos necesita el servicio de medios, y todavía no está configurado."
     }
   },
   "portalClients": {
@@ -22303,12 +22782,18 @@
     "noticesNoNumbers": "Todavía no hay ningún número conectado. Conecta uno en Ajustes › WhatsApp para avisar también por ahí.",
     "locale": "Avisado en {{language}}",
     "localeLabel": "Idioma",
-    "localeHint": "El idioma de los correos y mensajes que reciben los contactos de este cliente. Nunca se adivina por un nombre; sin elegirlo aquí, es el idioma del equipo.",
+    "localeHint": "El idioma de los correos y mensajes que reciben los contactos de este cliente. Nunca se adivina por un nombre: sin elegirlo aquí, es el idioma del equipo.",
     "localeOwner": "El idioma del equipo",
     "newLink": "Nuevo enlace",
     "revoke": "Revocar enlace"
   },
   "portal": {
+    "teamReview": {
+      "approved": "Aprobado por el equipo",
+      "in_review": "En revisión del equipo",
+      "changes": "Cambios pedidos por el equipo",
+      "open": "Abrir en Revisión"
+    },
     "title": "Portal",
     "subtitle": "Lo que tus clientes aprueban, por cliente",
     "overview": "Resumen",
@@ -22517,6 +23002,13 @@
       "lists": "Listas",
       "goToList": "Ir a {{name}}",
       "rename": "Renombrar",
+      "week": "Semana de la lista",
+      "weekHint": "Una tarjeta llevada a esta lista sale el mismo día de la semana dentro de ella.",
+      "weekFrom": "Empieza el",
+      "weekTo": "Termina el",
+      "weekInvalid": "Una semana va hacia adelante y tiene como máximo 7 días.",
+      "weekUnsupported": "El portal de aprobación conectado no guarda la semana de las listas. Al cambiar de lista, las tarjetas mantienen su fecha.",
+      "outsideWeek": "fuera de la semana",
       "moveLeft": "Mover a la izquierda",
       "moveRight": "Mover a la derecha",
       "deleteList": "Eliminar lista",
@@ -22543,7 +23035,10 @@
         "picked": "Tomaste {{title}}.",
         "moved": "{{title}}: {{group}}, {{position}} de {{total}}.",
         "dropped": "{{title}} quedó en {{group}}.",
-        "canceled": "{{title}} volvió a su lugar."
+        "canceled": "{{title}} volvió a su lugar.",
+        "dateMoved": "Fecha movida al {{day}}",
+        "undo": "Deshacer",
+        "kept": "Ya está con el cliente: la fecha sigue siendo {{day}}"
       }
     },
     "calendar": {
@@ -22636,6 +23131,9 @@
         "late_one": "{{count}} atrasada",
         "late_many": "{{count}} atrasadas",
         "late_other": "{{count}} atrasadas",
+        "send_one": "{{count}} por subir",
+        "send_many": "{{count}} por subir",
+        "send_other": "{{count}} por subir",
         "schedule_one": "{{count}} por programar",
         "schedule_many": "{{count}} por programar",
         "schedule_other": "{{count}} por programar",
@@ -22671,6 +23169,16 @@
       "add_one": "Agregar {{count}} archivo",
       "add_many": "Agregar {{count}} archivos",
       "add_other": "Agregar {{count}} archivos"
+    },
+    "soon": {
+      "line": "Aquí vas a aprobar posts y videos con tus clientes, con un enlace solo para ellos.",
+      "when": "Muy pronto"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrusel",
+      "image": "imagen",
+      "story": "historia"
     }
   },
   "dougTeam": {
@@ -22759,6 +23267,16 @@
         "line": "Lee la marca y el momento, investiga lo que funciona en el nicho y entrega la estrategia y el texto de cada pieza, con tesis, ganchos y el porqué.",
         "hello": "Hola. La estrategia y el texto de cada pieza quedan conmigo, siempre con el porqué."
       },
+      "joao": {
+        "role": "Analista de SEO",
+        "line": "Audita el sitio, encuentra lo que impide que la empresa aparezca en Google y en las respuestas de las IA, y entrega el plan y los temas por orden de impacto.",
+        "hello": "Hola. Yo me encargo de que encuentren a la empresa en Google y en las IA."
+      },
+      "nina": {
+        "role": "Investigadora de tendencias",
+        "line": "Descubre lo que la gente está diciendo sobre un tema en los últimos 30 días, en las redes, los foros y las noticias, y entrega el resumen con sus fuentes.",
+        "hello": "Hola. Lo que se está diciendo ahora, lo traigo yo, siempre con la fuente."
+      },
       "socialMedia": {
         "role": "Community manager",
         "line": "Lleva el calendario y las redes de las marcas, trae ideas de contenido, lleva cada post a aprobación y programa lo aprobado.",
@@ -22789,5 +23307,1924 @@
         "educativo": "Educativo"
       }
     }
+  },
+  "live": {
+    "slides": {
+      "rail": {
+        "label": "Diapositivas",
+        "slide": "Diapositiva {{n}}",
+        "slideHidden": "Diapositiva {{n}}, oculta",
+        "more": "Más opciones de la diapositiva {{n}}",
+        "newAfter": "Nueva diapositiva",
+        "duplicate": "Duplicar",
+        "hide": "Ocultar al presentar",
+        "show": "Mostrar al presentar",
+        "presentFrom": "Presentar desde aquí",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
+        "delete": "Eliminar diapositiva",
+        "deleted": "Diapositiva eliminada"
+      },
+      "stage": {
+        "role": "diapositiva",
+        "label": "Diapositiva {{n}} de {{total}}",
+        "peers": "{{name}} +{{count}}"
+      },
+      "selection": {
+        "slide": "Diapositiva {{n}}"
+      },
+      "element": {
+        "text": "Texto",
+        "shapeText": "Texto de la forma"
+      },
+      "placeholder": {
+        "title": "Haz clic para agregar un título",
+        "text": "Haz clic para agregar texto"
+      },
+      "tools": {
+        "label": "Herramientas de la presentación",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "newSlide": "Nueva diapositiva",
+        "newSlideLayout": "Nueva diapositiva con diseño",
+        "layout": "Diseño",
+        "theme": "Tema",
+        "text": "Cuadro de texto",
+        "image": "Imagen",
+        "shape": "Forma",
+        "chart": "Gráfico",
+        "table": "Tabla",
+        "size": "Tamaño del texto",
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "underline": "Subrayado",
+        "strike": "Tachado",
+        "textColor": "Color del texto",
+        "alignLeft": "Alinear a la izquierda",
+        "alignCenter": "Centrar",
+        "alignRight": "Alinear a la derecha",
+        "bullets": "Lista con viñetas",
+        "numbers": "Lista numerada",
+        "indent": "Aumentar sangría",
+        "outdent": "Reducir sangría",
+        "link": "Enlace",
+        "fill": "Relleno",
+        "stroke": "Contorno",
+        "lineColor": "Color de la línea",
+        "arrowEnd": "Flecha al final",
+        "arrange": "Organizar",
+        "delete": "Eliminar"
+      },
+      "layout": {
+        "label": "Diseño de la diapositiva"
+      },
+      "layouts": {
+        "title": "Título",
+        "titleBody": "Título y texto",
+        "section": "Sección",
+        "twoColumns": "Dos columnas",
+        "imageLeft": "Imagen a la izquierda",
+        "imageRight": "Imagen a la derecha",
+        "bigNumber": "Número grande",
+        "quote": "Cita",
+        "titleOnly": "Solo el título",
+        "blank": "En blanco"
+      },
+      "theme": {
+        "label": "Tema"
+      },
+      "themes": {
+        "sky": "Cielo",
+        "night": "Noche",
+        "paper": "Papel",
+        "graphite": "Grafito",
+        "contrast": "Contraste",
+        "forest": "Bosque"
+      },
+      "shapes": {
+        "rect": "Rectángulo",
+        "ellipse": "Elipse",
+        "triangle": "Triángulo",
+        "diamond": "Rombo",
+        "arrow": "Flecha",
+        "line": "Línea"
+      },
+      "arrange": {
+        "front": "Traer al frente",
+        "forward": "Traer adelante",
+        "backward": "Enviar atrás",
+        "back": "Enviar al fondo"
+      },
+      "align": {
+        "left": "Alinear bordes izquierdos",
+        "center": "Centrar en horizontal",
+        "right": "Alinear bordes derechos",
+        "top": "Alinear arriba",
+        "middle": "Centrar en vertical",
+        "bottom": "Alinear abajo"
+      },
+      "colors": {
+        "label": "Colores",
+        "automatic": "Automático",
+        "noFill": "Sin relleno",
+        "noStroke": "Sin contorno",
+        "text": "Texto del tema",
+        "muted": "Texto suave del tema",
+        "accent": "Destacado del tema",
+        "accent2": "Segundo destacado del tema",
+        "red": "Rojo",
+        "orange": "Naranja",
+        "yellow": "Amarillo",
+        "green": "Verde",
+        "teal": "Verde azulado",
+        "blue": "Azul",
+        "purple": "Morado",
+        "pink": "Rosa",
+        "white": "Blanco",
+        "black": "Negro"
+      },
+      "link": {
+        "address": "Dirección del enlace",
+        "placeholder": "https://ejemplo.com",
+        "apply": "Aplicar",
+        "remove": "Quitar enlace",
+        "invalid": "Usa una dirección que empiece con https:// o un correo"
+      },
+      "image": {
+        "upload": "Subir desde la computadora",
+        "drive": "Desde el Drive",
+        "driveTitle": "Elegir una imagen del Drive",
+        "driveSearch": "Buscar imágenes",
+        "clearSearch": "Borrar búsqueda",
+        "driveEmpty": "Todavía no hay imágenes en el Drive",
+        "driveMore": "Mostrar más",
+        "empty": "Agregar una imagen",
+        "missing": "Imagen no encontrada",
+        "replace": "Reemplazar imagen",
+        "contain": "Mostrarla entera",
+        "cover": "Llenar el cuadro",
+        "onlyImages": "Solo se pueden poner imágenes PNG, JPEG, WebP y GIF en una diapositiva",
+        "tooBig": "Usa imágenes de hasta 25 MB",
+        "uploading_one": "Subiendo imagen…",
+        "uploading_many": "Subiendo {{count}} imágenes…",
+        "uploading_other": "Subiendo {{count}} imágenes…"
+      },
+      "chart": {
+        "newTitle": "Nuevo gráfico",
+        "editTitle": "Datos del gráfico",
+        "editData": "Editar datos",
+        "type": "Tipo de gráfico",
+        "types": {
+          "bar": "Barras",
+          "line": "Línea",
+          "pie": "Circular",
+          "number": "Número"
+        },
+        "title": "Título",
+        "unit": "Unidad",
+        "value": "Valor",
+        "delta": "Variación",
+        "label": "Etiqueta",
+        "labelN": "Etiqueta {{n}}",
+        "series": "Serie",
+        "seriesName": "Nombre de la serie {{n}}",
+        "item": "Elemento",
+        "cell": "{{label}}, {{series}}",
+        "removeSeries": "Quitar {{name}}",
+        "removeRow": "Quitar {{label}}",
+        "addRow": "Agregar fila",
+        "addSeries": "Agregar serie",
+        "notNumber": "Escribe un número",
+        "fix": "Llena cada valor con un número para ver el gráfico",
+        "insert": "Insertar gráfico",
+        "save": "Guardar"
+      },
+      "table": {
+        "size": "Tamaño de la tabla",
+        "dims": "{{rows}} × {{cols}}",
+        "edit": "Tabla",
+        "rowAbove": "Agregar una fila arriba",
+        "rowBelow": "Agregar una fila abajo",
+        "colLeft": "Agregar una columna a la izquierda",
+        "colRight": "Agregar una columna a la derecha",
+        "deleteRow": "Quitar la última fila",
+        "deleteCol": "Quitar la última columna",
+        "header": "Primera fila como encabezado",
+        "cell": "Fila {{row}}, columna {{col}}"
+      },
+      "notes": {
+        "title": "Notas del orador",
+        "short": "Notas",
+        "placeholder": "Haz clic para agregar notas a esta diapositiva"
+      },
+      "present": {
+        "label": "Presentación",
+        "controls": "Controles de la presentación",
+        "previous": "Diapositiva anterior",
+        "nextSlide": "Diapositiva siguiente",
+        "count": "{{n}} / {{total}}",
+        "exit": "Salir",
+        "elapsed": "Tiempo",
+        "next": "A continuación",
+        "lastSlide": "Esta es la última diapositiva",
+        "noNotes": "Esta diapositiva no tiene notas",
+        "following": "Siguiendo a {{name}}"
+      },
+      "presenting": {
+        "who": "{{name}} está presentando",
+        "follow": "Seguir"
+      },
+      "menu": {
+        "cut": "Cortar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "duplicate": "Duplicar",
+        "editText": "Editar texto",
+        "editTable": "Editar celdas",
+        "selectAll": "Seleccionar todo",
+        "delete": "Eliminar"
+      },
+      "clipboard": {
+        "blocked": "Usa ⌘V o Ctrl+V para pegar aquí"
+      },
+      "empty": {
+        "title": "Todavía no hay diapositivas",
+        "body": "Agrega una diapositiva para empezar",
+        "add": "Agregar diapositiva"
+      },
+      "errors": {
+        "tooMany": "Una presentación tiene hasta 300 diapositivas, y una diapositiva hasta 200 elementos",
+        "tooLarge": "Ese texto es demasiado largo para un cuadro",
+        "notFound": "Alguien acaba de eliminar eso",
+        "invalid": "Ese cambio no cabía en la presentación"
+      },
+      "deck": {
+        "label_one": "Presentación con {{count}} diapositiva",
+        "label_many": "Presentación con {{count}} diapositivas",
+        "label_other": "Presentación con {{count}} diapositivas",
+        "number": "Diapositiva {{n}}",
+        "hiddenNumber": "Diapositiva {{n}} · oculta"
+      }
+    },
+    "doc": {
+      "body": "Texto del documento",
+      "title": "Título del documento",
+      "placeholder": "Empieza a escribir o pídeselo a un agente en la conversación",
+      "toolbar": "Herramientas del documento",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "style": {
+        "label": "Estilo del texto",
+        "text": "Texto",
+        "h1": "Título 1",
+        "h2": "Título 2",
+        "h3": "Título 3",
+        "quote": "Cita",
+        "code": "Código"
+      },
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "underline": "Subrayado",
+      "strike": "Tachado",
+      "bulletList": "Lista con viñetas",
+      "numberedList": "Lista numerada",
+      "quote": "Cita",
+      "codeBlock": "Bloque de código",
+      "link": {
+        "title": "Enlace",
+        "address": "Dirección del enlace",
+        "placeholder": "Pega o escribe una dirección",
+        "apply": "Aplicar",
+        "remove": "Quitar el enlace"
+      },
+      "image": {
+        "add": "Imagen",
+        "upload": "Desde tu computadora",
+        "drive": "Desde el Drive",
+        "menu": "Tamaño de la imagen",
+        "small": "Pequeña",
+        "medium": "Mediana",
+        "large": "Grande",
+        "full": "Ancho de la página",
+        "natural": "Tamaño original",
+        "remove": "Quitar imagen",
+        "uploading_one": "Enviando {{count}} imagen…",
+        "uploading_many": "Enviando {{count}} imágenes…",
+        "uploading_other": "Enviando {{count}} imágenes…",
+        "onlyImages": "En un documento solo entran imágenes PNG, JPEG, WebP o GIF.",
+        "tooBig": "Una imagen pasa de 25 MB y quedó fuera.",
+        "missing": "Imagen no disponible"
+      },
+      "table": {
+        "insert": "Tabla",
+        "menu": "Tabla",
+        "rowAbove": "Insertar fila arriba",
+        "rowBelow": "Insertar fila abajo",
+        "columnLeft": "Insertar columna a la izquierda",
+        "columnRight": "Insertar columna a la derecha",
+        "header": "Fila de encabezado",
+        "deleteRow": "Eliminar fila",
+        "deleteColumn": "Eliminar columna",
+        "deleteTable": "Eliminar tabla"
+      },
+      "selection": {
+        "text": "Texto seleccionado",
+        "image": "Imagen",
+        "table": "Tabla"
+      },
+      "keys": {
+        "title": "En el documento",
+        "text": "Texto normal",
+        "heading": "Título 1, 2 o 3",
+        "strike": "Tachado",
+        "code": "Código en el texto",
+        "bulletList": "Lista con viñetas",
+        "numberedList": "Lista numerada",
+        "link": "Enlace",
+        "lineBreak": "Salto de línea",
+        "nextCell": "Siguiente celda de una tabla"
+      }
+    },
+    "kinds": {
+      "spreadsheet": "Hoja de cálculo",
+      "slides": "Presentación",
+      "canvas": "Pizarra",
+      "document": "Documento",
+      "spreadsheetHint": "Números y fórmulas, en equipo",
+      "slidesHint": "Diapositivas para mostrar",
+      "canvasHint": "Imágenes, notas e ideas sueltas",
+      "documentHint": "Texto escrito en conjunto",
+      "untitled": {
+        "spreadsheet": "Hoja de cálculo sin título",
+        "slides": "Presentación sin título",
+        "canvas": "Pizarra sin título",
+        "document": "Documento sin título"
+      },
+      "new": "Nuevo",
+      "newMenu": "Crear un archivo",
+      "sheetCount_one": "{{count}} hoja",
+      "sheetCount_many": "{{count}} hojas",
+      "sheetCount_other": "{{count}} hojas",
+      "slideCount_one": "{{count}} diapositiva",
+      "slideCount_many": "{{count}} diapositivas",
+      "slideCount_other": "{{count}} diapositivas"
+    },
+    "shell": {
+      "crumbs": "Dónde está",
+      "title": "Nombre del archivo",
+      "rename": "Cambiar nombre",
+      "status": {
+        "saved": "Guardado",
+        "saving": "Guardando…",
+        "connecting": "Conectando…",
+        "offline": "Sin conexión. Tus cambios quedan guardados y se envían en cuanto vuelva.",
+        "readOnly": "Solo lectura",
+        "inTrash": "En la papelera. Restáuralo para cambiarlo.",
+        "closing": "El espacio de trabajo se está eliminando. Sus archivos solo se pueden leer."
+      },
+      "present": "Presentar",
+      "download": "Descargar",
+      "formats": {
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV (.csv, primera hoja)",
+        "pptx": "PowerPoint (.pptx)",
+        "pdf": "PDF (.pdf)",
+        "json": "JSON (.json)",
+        "docx": "Word (.docx)",
+        "md": "Markdown (.md)"
+      },
+      "more": "Más",
+      "menu": {
+        "versions": "Versiones",
+        "saveVersion": "Guardar versión…",
+        "duplicate": "Duplicar",
+        "showInDrive": "Mostrar en el Drive",
+        "copyLink": "Copiar enlace",
+        "trash": "Mover a la papelera",
+        "shortcuts": "Atajos de teclado"
+      },
+      "meta": {
+        "madeFrom": "<0>{{name}}</0> lo creó desde la <1>{{place}}</1>",
+        "made": "<0>{{name}}</0> lo creó",
+        "imported": "<0>{{name}}</0> lo importó de <1>{{file}}</1>",
+        "inChannel": "conversación en #{{channel}}",
+        "with": "conversación con {{name}}",
+        "between": "conversación entre {{names}}",
+        "inConversation": "conversación",
+        "edited": "editado {{when}}"
+      },
+      "notHere": "Este tipo de archivo todavía no se abre aquí.",
+      "copyTitle": "{{title}} (copia)",
+      "duplicated": "Copia creada: {{title}}",
+      "open": "Abrir",
+      "notFound": {
+        "title": "Este archivo no existe o no se compartió contigo",
+        "back": "Volver al Drive"
+      },
+      "failed": {
+        "title": "No se pudo abrir este archivo",
+        "body": "Revisa tu conexión y vuelve a intentarlo.",
+        "retry": "Reintentar"
+      },
+      "loading": "Abriendo el archivo…",
+      "errors": {
+        "tooLarge": "Este archivo llegó a su límite de tamaño. Quita algo para seguir cambiándolo.",
+        "rate": "Demasiados cambios a la vez. Se envían en un momento.",
+        "readOnly": "Este archivo ahora es de solo lectura.",
+        "invalid": "No se pudo guardar un cambio. Recarga la página para ver el archivo como está."
+      },
+      "presence": {
+        "title": "Quién está aquí",
+        "label": "En este archivo: {{names}}",
+        "you": "Tú",
+        "agent": "(agente)",
+        "more": "+{{count}}",
+        "viewing": "viendo",
+        "editing": "editando",
+        "editingRange": "editando {{range}}",
+        "atRange": "en {{range}}",
+        "onSlide": "en la diapositiva {{n}}",
+        "editingSlide": "editando la diapositiva {{n}}",
+        "presenting": "presentando",
+        "follow": "Seguir",
+        "unfollow": "Dejar de seguir",
+        "following": "Siguiendo a {{name}}",
+        "stop": "Detener",
+        "left": "{{name}} salió del archivo.",
+        "inNow": "Aquí ahora: {{names}}"
+      },
+      "versions": {
+        "title": "Versiones",
+        "close": "Cerrar versiones",
+        "current": "Versión actual",
+        "byAgent": "{{name}} (agente)",
+        "number": "Versión {{version}}",
+        "viewing": "Versión del {{when}}",
+        "restore": "Restaurar esta versión",
+        "back": "Volver a la actual",
+        "save": "Guardar versión",
+        "saveTitle": "Guardar una versión",
+        "saveHint": "Una versión con nombre queda en el historial, fácil de encontrar y de recuperar.",
+        "name": "Nombre",
+        "namePlaceholder": "Antes de la revisión",
+        "saved": "Versión guardada.",
+        "nothingNew": "Nada cambió desde la última versión.",
+        "restored": "Se restauró la versión {{version}}.",
+        "empty": "Todavía no hay versiones.",
+        "failed": "No se pudieron cargar las versiones.",
+        "retry": "Reintentar",
+        "opening": "Abriendo esta versión…",
+        "openFailed": "No se pudo abrir esta versión."
+      },
+      "shortcuts": {
+        "title": "Atajos de teclado",
+        "general": "General",
+        "undo": "Deshacer",
+        "redo": "Rehacer",
+        "saveVersion": "Guardar una versión",
+        "show": "Mostrar los atajos",
+        "stopFollowing": "Dejar de seguir",
+        "spreadsheet": "En la hoja de cálculo",
+        "edit": "Editar la celda",
+        "confirm": "Confirmar y bajar",
+        "cancel": "Cancelar la edición",
+        "nextCell": "Siguiente celda",
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "fillDown": "Rellenar hacia abajo",
+        "clear": "Borrar las celdas",
+        "selectAll": "Seleccionar todo",
+        "slides": "En la presentación",
+        "duplicate": "Duplicar",
+        "remove": "Eliminar",
+        "nudge": "Mover un poco",
+        "presentNow": "Presentar",
+        "canvas": "En la pizarra",
+        "select": "Seleccionar",
+        "hand": "Desplazarse por la pizarra",
+        "note": "Nota",
+        "text": "Texto",
+        "zoom": "Acercar y alejar",
+        "fit": "Ver todo"
+      }
+    },
+    "conversation": {
+      "button": "Conversación",
+      "toggle_one": "Conversación, {{count}} mensaje",
+      "toggle_many": "Conversación, {{count}} mensajes",
+      "toggle_other": "Conversación, {{count}} mensajes",
+      "close": "Cerrar la conversación",
+      "resize": "Ancho de la conversación",
+      "resizeHint": "Arrastra para cambiar el ancho · doble clic para restablecerlo",
+      "title": {
+        "canvas": "Conversación de la pizarra",
+        "spreadsheet": "Conversación de la hoja de cálculo",
+        "slides": "Conversación de la presentación",
+        "document": "Conversación del documento",
+        "file": "Conversación del archivo"
+      },
+      "placeholder": {
+        "canvas": "Escribe sobre esta pizarra · usa @ para llamar a un agente",
+        "spreadsheet": "Escribe sobre esta hoja de cálculo · usa @ para llamar a un agente",
+        "slides": "Escribe sobre esta presentación · usa @ para llamar a un agente",
+        "document": "Escribe sobre este documento · usa @ para llamar a un agente",
+        "file": "Escribe sobre este archivo · usa @ para llamar a un agente"
+      },
+      "this": {
+        "canvas": "esta pizarra",
+        "spreadsheet": "esta hoja de cálculo",
+        "slides": "esta presentación",
+        "document": "este documento"
+      },
+      "origin": {
+        "from": "<0>{{name}}</0> creó {{what}} desde la <1>{{place}}</1>",
+        "made": "<0>{{name}}</0> creó {{what}}",
+        "imported": "Importado de <1>{{file}}</1> por {{name}}"
+      },
+      "about": {
+        "range": "Sobre {{range}} en {{sheet}}",
+        "slide": "Sobre la diapositiva {{n}}",
+        "canvas": "Sobre {{label}} en la pizarra",
+        "text": "Sobre el texto seleccionado",
+        "point": "Sobre un punto de la pizarra",
+        "other": "Sobre {{label}}"
+      },
+      "drop": "No enviar la selección",
+      "aboutLine": "Mostrar {{what}} ({{where}}) en el archivo",
+      "untitled": "Archivo sin título",
+      "ask": "Preguntar a {{name}}"
+    },
+    "office": {
+      "loading": "Abriendo el archivo…",
+      "failed": "Este archivo no se puede mostrar aquí. Descárgalo para abrirlo.",
+      "loadFailed": "No se pudo abrir la vista previa",
+      "retry": "Reintentar",
+      "kind": {
+        "excel": "Archivo de Excel",
+        "ods": "Archivo de hoja de cálculo",
+        "csv": "Archivo CSV",
+        "powerpoint": "Archivo de PowerPoint",
+        "word": "Archivo de Word",
+        "file": "Archivo"
+      },
+      "editAs": {
+        "workbook": "Editar como hoja de cálculo",
+        "deck": "Editar como presentación",
+        "document": "Editar como documento"
+      },
+      "editAsHint": "Crea una copia editable al lado. Este archivo queda como está.",
+      "made": "Copia editable creada: {{title}}",
+      "frame": "{{title}}, como página"
+    },
+    "activity": {
+      "working": "trabajando en el archivo",
+      "readingFile": "leyendo el archivo",
+      "readingCells": "leyendo {{range}}",
+      "writingCells": "escribiendo en {{range}}",
+      "formatting": "dando formato a {{range}}",
+      "sorting": "ordenando {{range}}",
+      "addingRows": "agregando filas",
+      "addingSheet": "agregando una hoja",
+      "creatingSpreadsheet": "armando la hoja de cálculo",
+      "addingSlides": "agregando diapositivas",
+      "editingSlide": "editando la diapositiva {{n}}",
+      "writingSlide": "escribiendo la diapositiva {{n}}",
+      "creatingPresentation": "armando la presentación",
+      "arrangingCanvas": "organizando la pizarra",
+      "addingNotes": "agregando notas",
+      "placingImages": "colocando imágenes",
+      "generatingImages": "creando imágenes",
+      "creatingCanvas": "armando la pizarra",
+      "writingDocument": "escribiendo en el documento"
+    },
+    "defaults": {
+      "sheetName": "Hoja {{n}}",
+      "restored": "Versión {{version}} restaurada",
+      "fromFile": "Creado a partir de {{name}}"
+    },
+    "canvas": {
+      "label": "Pizarra",
+      "roledescription": "pizarra",
+      "loading": "Abriendo la pizarra…",
+      "count": {
+        "image_one": "{{count}} imagen",
+        "image_many": "{{count}} imágenes",
+        "image_other": "{{count}} imágenes",
+        "note_one": "{{count}} nota",
+        "note_many": "{{count}} notas",
+        "note_other": "{{count}} notas",
+        "text_one": "{{count}} texto",
+        "text_many": "{{count}} textos",
+        "text_other": "{{count}} textos",
+        "frame_one": "{{count}} sección",
+        "frame_many": "{{count}} secciones",
+        "frame_other": "{{count}} secciones",
+        "shape_one": "{{count}} forma",
+        "shape_many": "{{count}} formas",
+        "shape_other": "{{count}} formas",
+        "arrow_one": "{{count}} flecha",
+        "arrow_many": "{{count}} flechas",
+        "arrow_other": "{{count}} flechas",
+        "draw_one": "{{count}} trazo",
+        "draw_many": "{{count}} trazos",
+        "draw_other": "{{count}} trazos",
+        "html_one": "{{count}} página",
+        "html_many": "{{count}} páginas",
+        "html_other": "{{count}} páginas",
+        "file_one": "{{count}} archivo",
+        "file_many": "{{count}} archivos",
+        "file_other": "{{count}} archivos",
+        "items_one": "{{count}} elemento",
+        "items_many": "{{count}} elementos",
+        "items_other": "{{count}} elementos"
+      },
+      "kinds": {
+        "image": "Imagen",
+        "frame": "Sección",
+        "html": "Página",
+        "note": "Nota",
+        "text": "Texto",
+        "arrow": "Flecha",
+        "line": "Línea",
+        "draw": "Trazo",
+        "file": "Archivo"
+      },
+      "tools": {
+        "label": "Herramientas",
+        "select": "Seleccionar",
+        "hand": "Mover la vista",
+        "note": "Nota",
+        "text": "Texto",
+        "shape": "Forma",
+        "arrow": "Flecha",
+        "frame": "Sección",
+        "image": "Subir una imagen",
+        "shapes": "Formas",
+        "pen": "Lápiz",
+        "comment": "Comentar",
+        "ask": "Preguntar al agente del archivo"
+      },
+      "zoom": {
+        "label": "Zoom de la pizarra",
+        "out": "Alejar",
+        "in": "Acercar",
+        "actual": "Ver al 100%",
+        "fit": "Ajustar",
+        "fitAll": "Ver todo",
+        "selection": "Ajustar a la selección",
+        "menu": "Zoom al {{percent}}"
+      },
+      "actions": {
+        "cut": "Cortar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "duplicate": "Duplicar",
+        "delete": "Eliminar",
+        "lock": "Bloquear",
+        "unlock": "Desbloquear",
+        "editText": "Editar el texto",
+        "openFile": "Abrir el archivo",
+        "addNote": "Nueva nota",
+        "addText": "Nuevo texto",
+        "selectAll": "Seleccionar todo"
+      },
+      "arrange": {
+        "label": "Organizar",
+        "front": "Traer al frente",
+        "forward": "Traer adelante",
+        "backward": "Enviar atrás",
+        "back": "Enviar al fondo"
+      },
+      "bar": {
+        "title": "Opciones",
+        "color": "Color de la nota",
+        "fill": "Relleno",
+        "size": "Tamaño del texto",
+        "dashed": "Discontinua",
+        "label": "Texto de la flecha",
+        "rename": "Cambiar nombre",
+        "noFill": "Sin relleno",
+        "auto": "Automático",
+        "soft": "Tonos suaves",
+        "strong": "Tonos fuertes",
+        "stroke": "Borde",
+        "noStroke": "Sin borde",
+        "lineColor": "Color",
+        "strokeWidth": "Grosor",
+        "corners": "Esquinas",
+        "editText": "Texto",
+        "more": "Más"
+      },
+      "colors": {
+        "yellow": "Amarillo",
+        "pink": "Rosa",
+        "blue": "Azul",
+        "green": "Verde",
+        "purple": "Morado",
+        "gray": "Gris"
+      },
+      "shapeKinds": {
+        "rect": "Rectángulo",
+        "ellipse": "Elipse",
+        "diamond": "Rombo",
+        "triangle": "Triángulo",
+        "star": "Estrella",
+        "line": "Línea"
+      },
+      "sizes": {
+        "s": "Pequeño",
+        "m": "Mediano",
+        "l": "Grande",
+        "xl": "Muy grande",
+        "short": {
+          "s": "P",
+          "m": "M",
+          "l": "G",
+          "xl": "XG"
+        }
+      },
+      "background": {
+        "label": "Fondo",
+        "dots": "Puntos",
+        "grid": "Cuadrícula",
+        "plain": "Liso"
+      },
+      "empty": {
+        "title": "Pizarra en blanco",
+        "text": "Arrastra imágenes aquí, agrega notas o pídele imágenes a un agente en la conversación.",
+        "readOnly": "Todavía no hay nada en esta pizarra.",
+        "note": "Nueva nota",
+        "upload": "Subir una imagen"
+      },
+      "placeholders": {
+        "note": "Escribe algo",
+        "text": "Escribe aquí",
+        "label": "Agrega un texto"
+      },
+      "textBox": {
+        "note": "Texto de la nota",
+        "text": "Texto",
+        "label": "Texto de la forma"
+      },
+      "errors": {
+        "tooMany": "Esta pizarra ya tiene todo lo que puede contener.",
+        "tooLarge": "Esta pizarra es demasiado grande para recibir más cosas.",
+        "other": "Ese cambio no se aplicó. Vuelve a intentarlo.",
+        "onlyImages": "En una pizarra solo van imágenes (PNG, JPEG, WebP o GIF).",
+        "imageTooBig": "Las imágenes pueden tener hasta 25 MB.",
+        "someImagesLeft": "Algunas imágenes no se pudieron traer.",
+        "copyImage": "No se pudo copiar la imagen."
+      },
+      "newFrame": "Sección",
+      "renameFrame": "Nombre de la sección",
+      "arrowLabel": "Texto de la flecha",
+      "dropHere": "Suelta para agregar a la pizarra",
+      "uploading": "Subiendo la imagen…",
+      "imageCopied": "Imagen copiada",
+      "imageFailed": "La imagen no se cargó",
+      "imageFile": "imagen",
+      "fileMissing": "Este archivo ya no existe o no se compartió contigo",
+      "loadingFile": "Abriendo…",
+      "interact": "Interactuar",
+      "routes": {
+        "straight": "Recta",
+        "curve": "Curva",
+        "elbow": "Codo"
+      },
+      "heads": {
+        "label": "Puntas de flecha",
+        "end": "Al final",
+        "both": "En ambos extremos",
+        "start": "Al inicio",
+        "none": "Ninguna"
+      },
+      "pen": {
+        "label": "Lápiz",
+        "pen": "Lápiz",
+        "marker": "Resaltador",
+        "color": "Color",
+        "size": "Grosor",
+        "sizes": {
+          "s": "Fino",
+          "m": "Medio",
+          "l": "Grueso"
+        },
+        "short": {
+          "s": "F",
+          "m": "M",
+          "l": "G"
+        }
+      },
+      "inks": {
+        "red": "Rojo",
+        "ink": "Negro",
+        "blue": "Azul",
+        "green": "Verde",
+        "orange": "Naranja"
+      },
+      "image": {
+        "crop": "Recortar",
+        "replace": "Reemplazar imagen",
+        "details": "Detalles"
+      },
+      "ask": {
+        "variations": "haz variaciones de esta imagen"
+      },
+      "crop": {
+        "label": "Recortar la imagen",
+        "apply": "Aplicar",
+        "cancel": "Cancelar"
+      },
+      "layers": {
+        "title": "Capas",
+        "close": "Cerrar las capas",
+        "empty": "Todavía no hay nada en esta pizarra.",
+        "hide": "Ocultar {{name}}",
+        "show": "Mostrar {{name}}"
+      },
+      "comment": {
+        "label": "Comentario",
+        "pin": "Comentario {{n}} de {{name}}"
+      },
+      "inspector": {
+        "title": "Imagen",
+        "generated": "Imagen generada",
+        "close": "Cerrar",
+        "prompt": "Descripción",
+        "model": "Modelo",
+        "askedBy": "Pedida por",
+        "byAt": "{{name}} · {{when}}",
+        "references": "Creada a partir de",
+        "variations": "Variaciones",
+        "edit": "Editar con IA",
+        "download": "Descargar",
+        "copy": "Copiar imagen",
+        "open": "Abrir",
+        "size": "{{w}} × {{h}} píxeles",
+        "uploaded": "Subida a esta pizarra"
+      }
+    },
+    "images": {
+      "queued": "Esperando su turno…",
+      "making": "Creando la imagen…",
+      "askedBy": "Pedida por {{name}}",
+      "retry": "Reintentar",
+      "failed": {
+        "noKey": "No hay ninguna clave conectada para este modelo",
+        "budget": "Se acabó el presupuesto",
+        "limit": "Llegaste a tu límite de gastos",
+        "blocked": "El proveedor rechazó este pedido",
+        "provider": "El proveedor falló. Vuelve a intentarlo en un momento.",
+        "tooMany": "Esta pizarra ya no tiene espacio",
+        "other": "No se pudo crear la imagen"
+      }
+    },
+    "sheet": {
+      "errors": {
+        "null": "Estos rangos no se cruzan",
+        "div0": "División por cero",
+        "value": "Un valor del tipo equivocado, como texto donde va un número",
+        "ref": "Una referencia a celdas que ya no existen",
+        "name": "Una función o un nombre que esta hoja de cálculo no conoce",
+        "num": "Un número que no se puede calcular o es demasiado grande",
+        "na": "No se encontró ningún valor",
+        "calc": "Esta fórmula tarda demasiado en calcularse",
+        "spill": "El resultado no cabe aquí",
+        "circular": "Referencia circular"
+      },
+      "loading": "Abriendo la hoja de cálculo…",
+      "toolbar": "Herramientas de la hoja de cálculo",
+      "readOnly": "Solo lectura",
+      "empty": "Esta hoja de cálculo está vacía",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "numberFormat": "Formato de número",
+      "formats": {
+        "general": "Automático",
+        "number": "Número",
+        "integer": "Número entero",
+        "percent": "Porcentaje",
+        "percent2": "Porcentaje con decimales",
+        "currency": "Moneda",
+        "date": "Fecha",
+        "time": "Hora",
+        "datetime": "Fecha y hora",
+        "scientific": "Científico",
+        "text": "Texto sin formato",
+        "custom": "Personalizado"
+      },
+      "decimalsLess": "Menos decimales",
+      "decimalsMore": "Más decimales",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "underline": "Subrayado",
+      "strike": "Tachado",
+      "textColor": "Color del texto",
+      "fillColor": "Color de relleno",
+      "automatic": "Automático",
+      "noFill": "Sin relleno",
+      "colors": {
+        "red": "Rojo",
+        "emerald": "Esmeralda",
+        "magenta": "Magenta",
+        "orange": "Naranja",
+        "cyan": "Cian",
+        "olive": "Oliva",
+        "plum": "Ciruela",
+        "lime": "Verde lima",
+        "slate": "Gris azulado",
+        "brown": "Marrón"
+      },
+      "alignLeft": "Alinear a la izquierda",
+      "alignCenter": "Centrar",
+      "alignRight": "Alinear a la derecha",
+      "wrap": "Ajustar texto",
+      "merge": "Combinar celdas",
+      "unmerge": "Separar celdas",
+      "borders": "Bordes",
+      "border": {
+        "all": "Todos los bordes",
+        "outer": "Bordes externos",
+        "inner": "Bordes internos",
+        "horizontal": "Bordes horizontales internos",
+        "vertical": "Bordes verticales internos",
+        "top": "Borde superior",
+        "bottom": "Borde inferior",
+        "left": "Borde izquierdo",
+        "right": "Borde derecho",
+        "none": "Sin bordes"
+      },
+      "freeze": "Inmovilizar",
+      "frozen": {
+        "none": "Nada inmovilizado",
+        "rows": "Filas",
+        "cols": "Columnas",
+        "row_one": "1 fila",
+        "row_many": "{{count}} filas",
+        "row_other": "{{count}} filas",
+        "col_one": "1 columna",
+        "col_many": "{{count}} columnas",
+        "col_other": "{{count}} columnas",
+        "upToRow": "Hasta la fila {{n}}",
+        "upToCol": "Hasta la columna {{name}}"
+      },
+      "sortAsc": "Ordenar de A a Z",
+      "sortDesc": "Ordenar de Z a A",
+      "functions": "Funciones",
+      "nameBox": "Celda o rango. Escribe uno para ir allí",
+      "fx": "Fórmula",
+      "formula": "Contenido de la celda",
+      "cellLabel": "Celda {{cell}}",
+      "cellWith": "Celda {{cell}}, {{value}}",
+      "suggestions": "Funciones",
+      "moreRows_one": "Agregar {{count}} fila",
+      "moreRows_many": "Agregar {{count}} filas",
+      "moreRows_other": "Agregar {{count}} filas",
+      "pasteKeys": "Para pegar aquí, usa {{keys}}",
+      "menu": {
+        "cut": "Cortar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "pasteValues": "Pegar solo valores",
+        "insertRowsAbove_one": "Insertar fila arriba",
+        "insertRowsAbove_many": "Insertar {{count}} filas arriba",
+        "insertRowsAbove_other": "Insertar {{count}} filas arriba",
+        "insertRowsBelow_one": "Insertar fila abajo",
+        "insertRowsBelow_many": "Insertar {{count}} filas abajo",
+        "insertRowsBelow_other": "Insertar {{count}} filas abajo",
+        "insertColsLeft_one": "Insertar columna a la izquierda",
+        "insertColsLeft_many": "Insertar {{count}} columnas a la izquierda",
+        "insertColsLeft_other": "Insertar {{count}} columnas a la izquierda",
+        "insertColsRight_one": "Insertar columna a la derecha",
+        "insertColsRight_many": "Insertar {{count}} columnas a la derecha",
+        "insertColsRight_other": "Insertar {{count}} columnas a la derecha",
+        "deleteRows_one": "Eliminar fila",
+        "deleteRows_many": "Eliminar {{count}} filas",
+        "deleteRows_other": "Eliminar {{count}} filas",
+        "deleteCols_one": "Eliminar columna",
+        "deleteCols_many": "Eliminar {{count}} columnas",
+        "deleteCols_other": "Eliminar {{count}} columnas",
+        "clear": "Borrar",
+        "fitWidth": "Ajustar el ancho al contenido",
+        "fitHeight": "Ajustar el alto al contenido",
+        "ask": "Preguntar a un agente sobre la selección"
+      },
+      "status": {
+        "label": "Totales de la selección",
+        "sum": "Suma {{value}}",
+        "average": "Promedio {{value}}",
+        "count": "Recuento {{value}}"
+      },
+      "tabs": {
+        "label": "Hojas",
+        "add": "Nueva hoja",
+        "base": "Hoja",
+        "rename": "Cambiar nombre",
+        "renameLabel": "Nombre de la hoja",
+        "duplicate": "Duplicar",
+        "color": "Color",
+        "noColor": "Sin color",
+        "delete": "Eliminar",
+        "copyName": "{{name}} (copia)",
+        "deleteTitle": "¿Eliminar {{name}}?",
+        "deleteBody": "Todo lo que hay en esta hoja se va con ella. Las fórmulas de otras hojas que la usan muestran #REF!.",
+        "deleteConfirm": "Eliminar hoja"
+      },
+      "failed": {
+        "other": "No se pudo hacer ese cambio.",
+        "no_sheet": "Esta hoja ya no existe.",
+        "broken": "Esta hoja de cálculo tiene un problema y no aceptó el cambio.",
+        "limit": "La hoja de cálculo llegó a su límite de tamaño.",
+        "last_sheet": "Una hoja de cálculo necesita al menos una hoja.",
+        "last_row": "Una hoja necesita al menos una fila.",
+        "last_col": "Una hoja necesita al menos una columna.",
+        "sheet_name": "Ponle un nombre a la hoja.",
+        "sheet_name_taken": "Ya hay una hoja con ese nombre.",
+        "merged": "Eso no se puede hacer en una parte de celdas combinadas.",
+        "formula": "No se pudo leer esa fórmula.",
+        "text_too_long": "Ese texto es demasiado largo para una celda.",
+        "formula_too_long": "Esa fórmula es demasiado larga.",
+        "range": "Ese rango no sirve aquí.",
+        "value": "Ese valor no sirve aquí."
+      },
+      "problem": {
+        "empty": "Escribe algo después del =",
+        "unexpected": "Hay algo en esta fórmula que no se puede leer",
+        "unclosed_paren": "Falta cerrar un paréntesis",
+        "unclosed_string": "Faltan cerrar las comillas de un texto",
+        "unclosed_sheet": "Falta cerrar el apóstrofo del nombre de una hoja",
+        "missing_operand": "Falta un valor junto a un operador",
+        "bad_array": "Una lista entre llaves está mal escrita",
+        "bad_range": "Un rango está mal escrito",
+        "bad_sheet": "No hay ninguna hoja con ese nombre",
+        "args": "Una función recibió demasiados o muy pocos valores",
+        "too_long": "La fórmula es demasiado larga",
+        "too_deep": "La fórmula tiene demasiados paréntesis uno dentro de otro",
+        "too_far": "Una referencia pasa del tamaño máximo de una hoja"
+      },
+      "args": {
+        "a1": "a1",
+        "angle": "ángulo",
+        "area_num": "núm_área",
+        "array": "matriz",
+        "array1": "matriz1",
+        "array2": "matriz2",
+        "average_range": "rango_promedio",
+        "base": "base",
+        "basis": "base_cálculo",
+        "bottom": "inferior",
+        "by_col": "por_col",
+        "col_index_num": "indicador_columnas",
+        "cols": "cols",
+        "column_num": "núm_columna",
+        "columns": "columnas",
+        "cost": "costo",
+        "criteria": "criterio",
+        "criteria1": "criterio1",
+        "criteria2": "criterio2",
+        "criteria_range1": "rango_criterios1",
+        "criteria_range2": "rango_criterios2",
+        "date": "fecha",
+        "date_text": "texto_fecha",
+        "dates": "fechas",
+        "day": "día",
+        "days": "días",
+        "decimal_separator": "separador_decimal",
+        "decimals": "decimales",
+        "default_or_value2": "predeterminado_o_valor2",
+        "delimiter": "delimitador",
+        "denominator": "denominador",
+        "divisor": "divisor",
+        "effect_rate": "tasa_efectiva",
+        "end_date": "fecha_final",
+        "end_period": "período_final",
+        "error_val": "valor_error",
+        "exactly_once": "exactamente_una_vez",
+        "expression": "expresión",
+        "find_text": "texto_buscado",
+        "format_text": "formato_texto",
+        "function_num": "núm_función",
+        "fv": "vf",
+        "group_separator": "separador_grupo",
+        "guess": "estimación",
+        "height": "alto",
+        "holidays": "festivos",
+        "hour": "hora",
+        "if_empty": "si_vacío",
+        "if_not_found": "si_no_se_encuentra",
+        "ignore_empty": "ignorar_vacíos",
+        "include": "incluir",
+        "index_num": "núm_índice",
+        "instance_num": "núm_instancia",
+        "k": "k",
+        "known_xs": "conocido_x",
+        "known_ys": "conocido_y",
+        "life": "vida_útil",
+        "logical": "lógico",
+        "logical1": "lógico1",
+        "logical2": "lógico2",
+        "logical_test": "prueba_lógica",
+        "logical_test1": "prueba_lógica1",
+        "logical_test2": "prueba_lógica2",
+        "lookup_array": "matriz_buscada",
+        "lookup_value": "valor_buscado",
+        "lookup_vector": "vector_buscado",
+        "match_end": "coincidir_final",
+        "match_mode": "modo_coincidencia",
+        "match_type": "tipo_coincidencia",
+        "max_range": "rango_máximo",
+        "mean": "media",
+        "method": "método",
+        "min_range": "rango_mínimo",
+        "minute": "minuto",
+        "mode": "modo",
+        "month": "mes",
+        "months": "meses",
+        "multiple": "múltiplo",
+        "new_text": "texto_nuevo",
+        "no_commas": "sin_separador",
+        "nominal_rate": "tasa_nominal",
+        "nper": "núm_per",
+        "npery": "núm_por_año",
+        "num_chars": "núm_caracteres",
+        "num_digits": "núm_decimales",
+        "number": "número",
+        "number1": "número1",
+        "number2": "número2",
+        "number_chosen": "tamaño",
+        "number_times": "núm_de_veces",
+        "numerator": "numerador",
+        "old_text": "texto_original",
+        "order": "orden",
+        "per": "período",
+        "percent": "porcentaje",
+        "pmt": "pago",
+        "power": "potencia",
+        "pv": "va",
+        "quart": "cuartil",
+        "range": "rango",
+        "range_lookup": "ordenado",
+        "rate": "tasa",
+        "ref": "ref",
+        "ref1": "ref1",
+        "ref2": "ref2",
+        "ref_text": "ref_texto",
+        "reference": "referencia",
+        "result1": "resultado1",
+        "result2": "resultado2",
+        "result_vector": "vector_resultado",
+        "return_array": "matriz_devuelta",
+        "return_type": "tipo_devuelto",
+        "row_index_num": "indicador_filas",
+        "row_num": "núm_fila",
+        "rows": "filas",
+        "salvage": "valor_residual",
+        "search_mode": "modo_búsqueda",
+        "second": "segundo",
+        "serial_number": "núm_de_serie",
+        "significance": "cifra_significativa",
+        "sort_index": "índice_orden",
+        "sort_order": "criterio_orden",
+        "standard_dev": "desv_estándar",
+        "start": "inicio",
+        "start_date": "fecha_inicial",
+        "start_num": "núm_inicial",
+        "start_period": "período_inicial",
+        "step": "paso",
+        "sum_range": "rango_suma",
+        "table_array": "matriz_tabla",
+        "text": "texto",
+        "text1": "texto1",
+        "text2": "texto2",
+        "time_text": "texto_hora",
+        "top": "superior",
+        "type": "tipo",
+        "unit": "unidad",
+        "value": "valor",
+        "value1": "valor1",
+        "value2": "valor2",
+        "value_if_error": "valor_si_error",
+        "value_if_false": "valor_si_falso",
+        "value_if_na": "valor_si_nd",
+        "value_if_true": "valor_si_verdadero",
+        "value_if_true1": "valor_si_verdadero1",
+        "value_if_true2": "valor_si_verdadero2",
+        "values": "valores",
+        "weekend": "fin_de_semana",
+        "width": "ancho",
+        "within_text": "dentro_del_texto",
+        "x": "x",
+        "x_num": "núm_x",
+        "y_num": "núm_y",
+        "year": "año"
+      },
+      "fn": {
+        "ABS": "El número sin su signo",
+        "ACOS": "El arcocoseno de un número, en radianes",
+        "ACOSH": "El coseno hiperbólico inverso de un número",
+        "AND": "TRUE cuando todas las condiciones son verdaderas",
+        "ASIN": "El arcoseno de un número, en radianes",
+        "ASINH": "El seno hiperbólico inverso de un número",
+        "ATAN": "La arcotangente de un número, en radianes",
+        "ATAN2": "El ángulo de un punto a partir de su x y su y, en radianes",
+        "ATANH": "La tangente hiperbólica inversa de un número",
+        "AVEDEV": "La distancia promedio de los números a su media",
+        "AVERAGE": "El promedio de los números",
+        "AVERAGEA": "El promedio de los valores, contando el texto como 0",
+        "AVERAGEIF": "El promedio de las celdas que cumplen una condición",
+        "AVERAGEIFS": "El promedio de las celdas que cumplen todas las condiciones",
+        "CEILING": "Un número redondeado hacia arriba a un múltiplo",
+        "CEILING_MATH": "Un número redondeado hacia arriba a un múltiplo o a un entero",
+        "CEILING_PRECISE": "Un número redondeado hacia arriba a un múltiplo, sea cual sea su signo",
+        "CHAR": "El carácter de un código",
+        "CHOOSE": "Uno de los valores, según su posición",
+        "CLEAN": "El texto sin los caracteres que no se pueden imprimir",
+        "CODE": "El código del primer carácter de un texto",
+        "COLUMN": "El número de columna de una referencia",
+        "COLUMNS": "Cuántas columnas tiene un rango",
+        "COMBIN": "Cuántos grupos de un tamaño se pueden elegir entre varios elementos",
+        "CONCAT": "Textos unidos en uno solo",
+        "CONCATENATE": "Textos unidos en uno solo",
+        "CORREL": "Cuánto se mueven juntos dos conjuntos de números",
+        "COS": "El coseno de un ángulo en radianes",
+        "COSH": "El coseno hiperbólico de un número",
+        "COUNT": "Cuántas celdas tienen números",
+        "COUNTA": "Cuántas celdas no están vacías",
+        "COUNTBLANK": "Cuántas celdas están vacías",
+        "COUNTIF": "Cuántas celdas cumplen una condición",
+        "COUNTIFS": "Cuántas celdas cumplen todas las condiciones",
+        "COVARIANCE_P": "La covarianza de dos conjuntos de números, como población completa",
+        "COVARIANCE_S": "La covarianza de dos conjuntos de números, como muestra",
+        "CUMIPMT": "Los intereses pagados de un préstamo entre dos períodos",
+        "CUMPRINC": "El capital pagado de un préstamo entre dos períodos",
+        "DATE": "Una fecha a partir de su año, mes y día",
+        "DATEDIF": "El tiempo entre dos fechas en días, meses o años",
+        "DATEVALUE": "Una fecha escrita como texto, convertida en fecha",
+        "DAY": "El día del mes de una fecha",
+        "DAYS": "Cuántos días hay entre dos fechas",
+        "DAYS360": "Los días entre dos fechas en un año de 360 días",
+        "DEGREES": "Radianes convertidos en grados",
+        "DEVSQ": "La suma de los cuadrados de las distancias a la media",
+        "DOLLAR": "Un número como moneda, en texto",
+        "EDATE": "La fecha unos meses antes o después de una fecha",
+        "EFFECT": "La tasa de interés anual efectiva",
+        "EOMONTH": "El último día del mes, unos meses antes o después",
+        "ERROR_TYPE": "Un número para el tipo de error",
+        "EVEN": "Un número redondeado hacia arriba al siguiente entero par",
+        "EXACT": "TRUE cuando dos textos son exactamente iguales",
+        "EXP": "e elevado a una potencia",
+        "FACT": "El factorial de un número",
+        "FALSE": "El valor FALSE",
+        "FILTER": "Las filas de un rango que cumplen una condición",
+        "FIND": "Dónde empieza un texto dentro de otro, distinguiendo mayúsculas",
+        "FIXED": "Un número redondeado y escrito como texto",
+        "FLOOR": "Un número redondeado hacia abajo a un múltiplo",
+        "FLOOR_MATH": "Un número redondeado hacia abajo a un múltiplo o a un entero",
+        "FLOOR_PRECISE": "Un número redondeado hacia abajo a un múltiplo, sea cual sea su signo",
+        "FORECAST": "Un valor futuro en la recta que pasa por los valores conocidos",
+        "FORECAST_LINEAR": "Un valor futuro en la recta que pasa por los valores conocidos",
+        "FV": "Cuánto valdrá una inversión al final",
+        "GCD": "El máximo común divisor",
+        "GEOMEAN": "La media geométrica de los números",
+        "HARMEAN": "La media armónica de los números",
+        "HLOOKUP": "Busca un valor en la primera fila de una tabla y devuelve uno debajo de él",
+        "HOUR": "La hora de un horario, de 0 a 23",
+        "IF": "Un valor cuando una condición es verdadera, otro cuando no lo es",
+        "IFERROR": "Un valor, u otro cuando da error",
+        "IFNA": "Un valor, u otro cuando da #N/A",
+        "IFS": "El valor de la primera condición verdadera",
+        "INDEX": "El valor en una fila y columna de un rango",
+        "INDIRECT": "Las celdas a las que apunta una referencia escrita como texto",
+        "INT": "Un número redondeado hacia abajo a un entero",
+        "INTERCEPT": "Dónde la recta que pasa por los valores conocidos cruza el eje y",
+        "IPMT": "La parte de intereses de un pago de préstamo",
+        "IRR": "La tasa interna de retorno de flujos de caja",
+        "ISBLANK": "TRUE cuando la celda está vacía",
+        "ISERR": "TRUE cuando el valor es un error distinto de #N/A",
+        "ISERROR": "TRUE cuando el valor es cualquier error",
+        "ISEVEN": "TRUE cuando el número es par",
+        "ISFORMULA": "TRUE cuando la celda tiene una fórmula",
+        "ISLOGICAL": "TRUE cuando el valor es TRUE o FALSE",
+        "ISNA": "TRUE cuando el valor es #N/A",
+        "ISNONTEXT": "TRUE cuando el valor no es texto",
+        "ISNUMBER": "TRUE cuando el valor es un número",
+        "ISODD": "TRUE cuando el número es impar",
+        "ISOWEEKNUM": "El número de semana ISO de una fecha",
+        "ISREF": "TRUE cuando el valor es una referencia",
+        "ISTEXT": "TRUE cuando el valor es texto",
+        "LARGE": "El k-ésimo número más grande",
+        "LCM": "El mínimo común múltiplo",
+        "LEFT": "Los primeros caracteres de un texto",
+        "LEN": "Cuántos caracteres tiene un texto",
+        "LN": "El logaritmo natural de un número",
+        "LOG": "El logaritmo de un número en una base",
+        "LOG10": "El logaritmo en base 10 de un número",
+        "LOOKUP": "Busca un valor en una fila o columna y devuelve el correspondiente",
+        "LOWER": "El texto en minúsculas",
+        "MATCH": "La posición de un valor en un rango",
+        "MAX": "El número más grande",
+        "MAXA": "El valor más grande, contando el texto como 0",
+        "MAXIFS": "El número más grande entre las celdas que cumplen todas las condiciones",
+        "MEDIAN": "El número del medio",
+        "MID": "Caracteres del medio de un texto",
+        "MIN": "El número más pequeño",
+        "MINA": "El valor más pequeño, contando el texto como 0",
+        "MINIFS": "El número más pequeño entre las celdas que cumplen todas las condiciones",
+        "MINUTE": "El minuto de un horario, de 0 a 59",
+        "MOD": "El resto de una división",
+        "MODE": "El número que más se repite",
+        "MODE_SNGL": "El número que más se repite",
+        "MONTH": "El mes de una fecha, de 1 a 12",
+        "MROUND": "Un número redondeado al múltiplo más cercano",
+        "N": "Un valor como número",
+        "NA": "El error #N/A, para un valor que falta",
+        "NETWORKDAYS": "Cuántos días hábiles hay entre dos fechas",
+        "NETWORKDAYS_INTL": "Cuántos días hábiles hay entre dos fechas, con tu propio fin de semana",
+        "NOMINAL": "La tasa de interés anual nominal",
+        "NOT": "Lo contrario de una condición",
+        "NOW": "La fecha y la hora de ahora",
+        "NPER": "Cuántos pagos saldan un préstamo o alcanzan una meta",
+        "NPV": "El valor actual neto de flujos de caja",
+        "NUMBERVALUE": "Texto leído como número, con los separadores que indiques",
+        "ODD": "Un número redondeado hacia arriba al siguiente entero impar",
+        "OFFSET": "Un rango a algunas filas y columnas de una referencia",
+        "OR": "TRUE cuando alguna condición es verdadera",
+        "PEARSON": "La correlación de Pearson de dos conjuntos de números",
+        "PERCENTILE": "El valor por debajo del cual queda una parte de los números",
+        "PERCENTILE_EXC": "El percentil de los números, sin los extremos",
+        "PERCENTILE_INC": "El percentil de los números, con los extremos",
+        "PERCENTRANK": "Dónde queda un valor entre los números, como fracción",
+        "PERCENTRANK_INC": "Dónde queda un valor entre los números, como fracción",
+        "PI": "El número pi",
+        "PMT": "El pago de un préstamo por período",
+        "POWER": "Un número elevado a una potencia",
+        "PPMT": "La parte de capital de un pago de préstamo",
+        "PRODUCT": "Los números multiplicados entre sí",
+        "PROPER": "El texto con la primera letra de cada palabra en mayúscula",
+        "PV": "Cuánto vale hoy una serie de pagos futuros",
+        "QUARTILE": "Un cuartil de los números",
+        "QUARTILE_EXC": "Un cuartil de los números, sin los extremos",
+        "QUARTILE_INC": "Un cuartil de los números, con los extremos",
+        "QUOTIENT": "La parte entera de una división",
+        "RADIANS": "Grados convertidos en radianes",
+        "RAND": "Un número aleatorio entre 0 y 1",
+        "RANDBETWEEN": "Un número entero aleatorio entre dos números",
+        "RANK": "La posición de un número en una lista",
+        "RANK_AVG": "La posición de un número en una lista, con los empates en el promedio",
+        "RANK_EQ": "La posición de un número en una lista, con los empates en la más alta",
+        "RATE": "La tasa de interés por período de un préstamo o una inversión",
+        "REPLACE": "Un texto con una parte reemplazada según su posición",
+        "REPT": "Un texto repetido varias veces",
+        "RIGHT": "Los últimos caracteres de un texto",
+        "ROUND": "Un número redondeado a algunos dígitos",
+        "ROUNDDOWN": "Un número redondeado hacia el cero",
+        "ROUNDUP": "Un número redondeado alejándose del cero",
+        "ROW": "El número de fila de una referencia",
+        "ROWS": "Cuántas filas tiene un rango",
+        "RSQ": "El cuadrado de la correlación de Pearson",
+        "SEARCH": "Dónde empieza un texto dentro de otro, sin distinguir mayúsculas",
+        "SECOND": "El segundo de un horario, de 0 a 59",
+        "SEQUENCE": "Una lista de números en orden",
+        "SIGN": "1 para un número positivo, -1 para uno negativo, 0 para cero",
+        "SIN": "El seno de un ángulo en radianes",
+        "SINH": "El seno hiperbólico de un número",
+        "SLN": "La depreciación lineal de un bien por período",
+        "SLOPE": "La pendiente de la recta que pasa por los valores conocidos",
+        "SMALL": "El k-ésimo número más pequeño",
+        "SORT": "Un rango ordenado",
+        "SQRT": "La raíz cuadrada de un número",
+        "SQRTPI": "La raíz cuadrada de un número por pi",
+        "STANDARDIZE": "A cuántas desviaciones estándar está un valor de la media",
+        "STDEV": "La desviación estándar de una muestra",
+        "STDEV_P": "La desviación estándar de una población completa",
+        "STDEV_S": "La desviación estándar de una muestra",
+        "STDEVA": "La desviación estándar de una muestra, contando el texto como 0",
+        "STDEVP": "La desviación estándar de una población completa",
+        "SUBSTITUTE": "Un texto con algunas palabras cambiadas por otras",
+        "SUBTOTAL": "Una suma, promedio, recuento u otro total que omite otros subtotales",
+        "SUM": "Los números sumados",
+        "SUMIF": "La suma de las celdas que cumplen una condición",
+        "SUMIFS": "La suma de las celdas que cumplen todas las condiciones",
+        "SUMPRODUCT": "Rangos multiplicados elemento por elemento y luego sumados",
+        "SUMSQ": "La suma de los cuadrados de los números",
+        "SWITCH": "El resultado que corresponde a un valor, o uno predeterminado",
+        "T": "El valor si es texto, si no, un texto vacío",
+        "TAN": "La tangente de un ángulo en radianes",
+        "TANH": "La tangente hiperbólica de un número",
+        "TEXT": "Un valor escrito como texto en un formato de número",
+        "TEXTAFTER": "El texto después de un delimitador",
+        "TEXTBEFORE": "El texto antes de un delimitador",
+        "TEXTJOIN": "Textos unidos con un delimitador entre ellos",
+        "TIME": "Un horario a partir de su hora, minuto y segundo",
+        "TIMEVALUE": "Un horario escrito como texto, convertido en horario",
+        "TODAY": "La fecha de hoy",
+        "TRANSPOSE": "Un rango con sus filas y columnas intercambiadas",
+        "TRIM": "El texto sin espacios de más",
+        "TRIMMEAN": "El promedio sin los valores más altos y más bajos",
+        "TRUE": "El valor TRUE",
+        "TRUNC": "Un número sin sus decimales",
+        "TYPE": "Un número para el tipo de valor",
+        "UNICHAR": "El carácter Unicode de un número",
+        "UNICODE": "El número Unicode del primer carácter de un texto",
+        "UNIQUE": "Los valores de un rango sin repetidos",
+        "UPPER": "El texto en mayúsculas",
+        "VALUE": "Texto leído como número",
+        "VAR": "La varianza de una muestra",
+        "VAR_P": "La varianza de una población completa",
+        "VAR_S": "La varianza de una muestra",
+        "VARA": "La varianza de una muestra, contando el texto como 0",
+        "VARP": "La varianza de una población completa",
+        "VLOOKUP": "Busca un valor en la primera columna de una tabla y devuelve uno a su lado",
+        "WEEKDAY": "El día de la semana de una fecha",
+        "WEEKNUM": "La semana del año de una fecha",
+        "WORKDAY": "La fecha a unos días hábiles de distancia",
+        "WORKDAY_INTL": "La fecha a unos días hábiles de distancia, con tu propio fin de semana",
+        "XIRR": "La tasa interna de retorno de flujos de caja con fechas",
+        "XLOOKUP": "Busca un valor en un rango y devuelve el correspondiente de otro",
+        "XMATCH": "La posición de un valor en un rango, con más formas de coincidir",
+        "XNPV": "El valor actual neto de flujos de caja con fechas",
+        "XOR": "TRUE cuando un número impar de condiciones son verdaderas",
+        "YEAR": "El año de una fecha",
+        "YEARFRAC": "La fracción de año entre dos fechas"
+      }
+    }
+  },
+  "reviewHome": {
+    "chipsLabel": "Qué mostrar",
+    "todo": "Por ver",
+    "todoCount": "Por ver · {{count}}",
+    "changes": "En cambios",
+    "approved": "Aprobados",
+    "all": "Todos",
+    "version": "versión {{n}}",
+    "pins": "Comentarios en el video",
+    "pin": "Comentario {{n}} en {{time}}",
+    "comments": "Comentarios",
+    "noComments": "No hay comentarios en esta versión. Pausa donde algo deba cambiar y elige Comentar en el video.",
+    "noCommentsClosed": "No hay comentarios en esta versión.",
+    "you": "Tú",
+    "resolvedBy": "resuelto por {{name}} ✓",
+    "resolvedBy_female": "resuelto por {{name}} ✓",
+    "sentTo": "enviado a {{name}}",
+    "sentTo_female": "enviado a {{name}}",
+    "slide": "Diapositiva {{n}}",
+    "comment": "Comentar en el video",
+    "commentAt": "Comentario en {{time}}",
+    "commentPlaceholder": "¿Qué cambia aquí?",
+    "askChanges": "Pedir cambios · {{count}}",
+    "openFull": "Abrir la revisión completa",
+    "openPiece": "Ver la pieza",
+    "others": "También por ver",
+    "more": "Más",
+    "seeAll": "Ver todos",
+    "backToReview": "Volver a Revisión",
+    "emptyTodo": "Nada por ver ahora",
+    "emptyTodoText": "Cuando un agente o alguien del equipo envíe un video o una pieza para revisión, aparecerá aquí.",
+    "emptyChanges": "Nada en cambios",
+    "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
+    "emptyApproved": "Nada aprobado todavía",
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
+    "moreActions": "Más acciones"
+  },
+  "portalHome": {
+    "views": "Qué mostrar",
+    "chips": {
+      "clients": "Clientes · {{count}}",
+      "replies": "Respuestas · {{count}}",
+      "scheduled": "Programados · {{count}}",
+      "full": "Vista completa"
+    },
+    "search": "Buscar",
+    "clearSearch": "Borrar búsqueda",
+    "clients": "Clientes",
+    "replies": "Respuestas de los clientes",
+    "scheduled": "Programados",
+    "approved_one": "{{count}} aprobado",
+    "approved_many": "{{count}} aprobados",
+    "approved_other": "{{count}} aprobados",
+    "waiting": "{{count}} esperando",
+    "adjusting": "{{count}} en ajuste",
+    "making": "{{count}} en producción",
+    "visited": "última visita {{when}}",
+    "nothingOpen": "Sin trabajo abierto",
+    "waits_one": "{{count}} esperando al equipo",
+    "waits_many": "{{count}} esperando al equipo",
+    "waits_other": "{{count}} esperando al equipo",
+    "lastReply": "Última respuesta",
+    "reply": "Responder",
+    "replyTo": "Responder: {{title}}",
+    "goesOut": "sale {{when}}",
+    "noReplies": "No hay respuestas de clientes",
+    "noRepliesText": "Cuando un cliente pida cambios por el portal, el pedido aparecerá aquí.",
+    "noScheduled": "Nada programado",
+    "noScheduledText": "Las publicaciones programadas aparecen aquí, con el día en que salen.",
+    "noMatch": "No se encontró nada para “{{query}}”"
+  },
+  "decisionsPage": {
+    "filters": "Mostrar",
+    "filter": {
+      "all": "Todo",
+      "allCount": "Todo · {{count}}",
+      "approve": "Aprobar",
+      "connect": "Conectar",
+      "spend": "Gastos"
+    },
+    "requests": "Pedidos",
+    "proposals": "Propuestas",
+    "search": "Buscar",
+    "clearSearch": "Borrar la búsqueda",
+    "showAll": "Mostrar todo",
+    "noneHere": "Nada aquí.",
+    "seeTip": "Ver los detalles",
+    "open": "Abrir",
+    "act": {
+      "connect": "Conectar",
+      "see": "Ver",
+      "fold": "Cerrar",
+      "portal": "Enviar al portal"
+    },
+    "changes": {
+      "title": "Pedidos de cambios de los clientes",
+      "quote": "“{{note}}”",
+      "pass": "Pasar a {{name}}",
+      "sent": "Pasado a {{name}}",
+      "passed": "Pasado a {{name}}",
+      "openConversation": "Abrir la conversación",
+      "openTip": "Abrir en el portal",
+      "message": "El cliente {{client}} pidió un cambio en “{{title}}”:\n\n{{quote}}"
+    },
+    "ideas": {
+      "title": "Ideas del equipo",
+      "all": "Ver todas",
+      "accept": "Aceptar",
+      "accepted": "Aceptada.",
+      "openTip": "Ver la propuesta completa",
+      "makeRoutine": "Crear rutina",
+      "routineMade": "Rutina creada."
+    },
+    "history": "Lo que ya se decidió"
+  },
+  "places": {
+    "nav": "Lugares",
+    "conversations": "Conversaciones",
+    "portal": "Portal",
+    "decisions": "Decisiones",
+    "review": "Revisión",
+    "tools": "Herramientas",
+    "portalWaiting": "Algo en el portal espera al equipo",
+    "search": "Buscar o pedir",
+    "fixed": "Fijado",
+    "clients": "Clientes",
+    "team": "Equipo",
+    "toolsLead": "Todo lo que usa el equipo, en un solo lugar.",
+    "toolHint": {
+      "whatsapp": "Las conversaciones de tus números",
+      "notifications": "Todo lo que pasó, en orden",
+      "memory": "Lo que los agentes aprendieron del equipo"
+    },
+    "pick": {
+      "use": "Usar la {{n}}.ª",
+      "change": "Cambiar algo",
+      "useReply": "Puedes usar la {{n}}.ª.",
+      "saved": "Guardé las {{count}} en Archivos",
+      "savedOne": "Guardado en Archivos"
+    },
+    "tiles": {
+      "routines": "Rutinas",
+      "drive": "Archivos",
+      "calendar": "Agenda",
+      "team": "Equipo",
+      "driveHint": "todo lo que hizo el equipo",
+      "dashboardsHint": "los números de la semana",
+      "mediaHint": "imágenes y videos",
+      "issuesIdle": "nada en curso",
+      "routinesIdle": "ninguna activada",
+      "calendarIdle": "nada hoy",
+      "whatsappHint": "chats de tus números",
+      "kanbanHint": "cronogramas y tableros",
+      "wikiHint": "lo que sabe el equipo",
+      "taskManagerHint": "lo que hace cada agente",
+      "proposalsHint": "ideas para aprobar",
+      "notificationsHint": "todo lo que pasó",
+      "memoryHint": "lo que aprendieron los agentes",
+      "doing_one": "{{count}} en curso",
+      "doing_other": "{{count}} en curso",
+      "auto_one": "{{count}} automática",
+      "auto_other": "{{count}} automáticas",
+      "today_one": "{{count}} hoy",
+      "today_other": "{{count}} hoy",
+      "agents_one": "{{count}} agente",
+      "agents_other": "{{count}} agentes",
+      "people_one": "{{count}} persona",
+      "people_other": "{{count}} personas",
+      "approvalsHint": "lo que ya se decidió"
+    },
+    "session": {
+      "new": "Nueva sesión",
+      "started": "Nueva sesión. El agente empieza de cero, y su memoria se queda.",
+      "more": "Más",
+      "earlier": "Sesiones anteriores",
+      "none": "Aún no hay sesiones anteriores. El lápiz empieza una nueva.",
+      "untitled": "Sesión sin título",
+      "continue": "Continuar esta sesión",
+      "reopened": "Sesión reabierta",
+      "messages_one": "{{count}} mensaje",
+      "messages_many": "{{count}} mensajes",
+      "messages_other": "{{count}} mensajes",
+      "startedBy": "{{name}} empezó una nueva sesión",
+      "startedByYou": "Empezaste una nueva sesión",
+      "startedNote": "Los agentes empiezan de cero aquí. Lo que importaba antes queda en su memoria.",
+      "notAllowed": "Solo quien puede escribir en esta conversación puede empezar una nueva sesión en ella.",
+      "summarizing": "Escribiendo el resumen de esta sesión…",
+      "summaryFailed": "No se pudo escribir el resumen de esta sesión. Todos los mensajes están aquí.",
+      "decided": "Decidido",
+      "stillOpen": "Pendiente",
+      "files": "Archivos",
+      "messagesTitle": "Mensajes",
+      "lateReply": "{{name}} respondió en la sesión anterior",
+      "lateReplyOpen": "Ver"
+    },
+    "call": {
+      "me": "Llámame",
+      "other": "Llamar a alguien",
+      "you": "tú",
+      "noLineTitle": "Doug aún no tiene línea telefónica",
+      "noLineOwner": "Conecta tu servicio de llamadas una vez en Configuración › IA y plan › Voz y Doug podrá llamar.",
+      "noLineMember": "Un propietario del espacio de trabajo conecta la línea telefónica. Pídeselo.",
+      "notAllowed": "Solo los propietarios y administradores piden llamadas a Doug.",
+      "toMine": "Doug te llama al {{number}}.",
+      "myNumber": "Tu número",
+      "myNumberHint": "Con el código de país. Se guarda para la próxima vez.",
+      "number": "Número",
+      "name": "Quién",
+      "aboutMine": "¿Sobre qué? (opcional)",
+      "about": "Para qué es la llamada",
+      "setUp": "Conectar la línea",
+      "go": "Llamar ahora",
+      "cardTitle": "Llamada a {{who}}",
+      "calling": "Llamando al {{number}}…",
+      "failed": "Nadie respondió",
+      "showTranscript": "Ver la conversación",
+      "hideTranscript": "Ocultar la conversación",
+      "ended_one": "Terminó · {{count}} min",
+      "ended_many": "Terminó · {{count}} min",
+      "ended_other": "Terminó · {{count}} min"
+    },
+    "settings": {
+      "entry": {
+        "start": "General",
+        "members": "Personas y agentes",
+        "connectors": "Apps conectadas",
+        "usage": "IA y plan",
+        "account": "Tu cuenta",
+        "developer": "Desarrollador"
+      },
+      "devOnLead": "Modo dev activado: los ajustes técnicos están en Desarrollador, con el mismo aspecto.",
+      "company": "Empresa",
+      "companySub": "{{name}} · logo, nombre y zona horaria",
+      "about": "Sobre la empresa",
+      "aboutSub": "Lo que todo agente sabe antes de trabajar",
+      "media": "GIFs y stickers",
+      "mediaSub": "Lo que los agentes envían en el chat",
+      "voice": "Voz y llamadas",
+      "voiceSub": "Voz en vivo y la línea telefónica de Doug",
+      "portal": "Portal de clientes",
+      "portalSub": "Tus clientes y sus enlaces",
+      "approvals": "Pedir mi aprobación",
+      "approvalsSub": "Antes de publicar, enviar o gastar",
+      "notifications": "Notificaciones",
+      "notificationsSub": "Decisiones y pedidos de clientes",
+      "devMode": "Modo dev",
+      "devModeOff": "Muestra los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, registros",
+      "devModeOn": "Activado para ti. Los demás miembros siguen en el modo simple.",
+      "valueChange": "Cambiar",
+      "valueEdit": "Editar",
+      "valueSee": "Ver",
+      "brand": "Marca",
+      "brandSub": "Colores, tono de voz y guía",
+      "brandEmpty": "Aún no hay marca. Doug la pregunta en su conversación contigo.",
+      "brandTone": "Tono de voz",
+      "brandSite": "Sitio web",
+      "brandAudience": "Para quién",
+      "brandFiles": "Archivos",
+      "brandOpen": "Abrir la guía",
+      "approvalsLevel": {
+        "always": "Todo",
+        "risky": "Solo lo importante",
+        "never": "Nunca"
+      },
+      "theme": {
+        "system": "Automático",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "themeSub": {
+        "system": "Sigue a la computadora",
+        "light": "Siempre claro",
+        "dark": "Siempre oscuro"
+      },
+      "notificationsOn": "Activadas",
+      "notificationsOff": "Desactivadas",
+      "devTag": "DEV"
+    },
+    "dev": {
+      "mcp": "Conectores MCP",
+      "mcpSub": "Los servidores a los que llegan tus agentes, y cómo",
+      "keys": "Claves de API y credenciales",
+      "keysSub": "Guardadas cifradas, nunca se muestran",
+      "webhooks": "Webhooks y rutinas por evento",
+      "webhooksSub": "POST /api/hooks/…",
+      "computers": "Computadoras",
+      "computersSub": "Los escritorios y terminales de los agentes",
+      "tools": "Herramientas por agente",
+      "toolsSub": "Los permisos de cada agente en cada conector",
+      "history": "Historial técnico",
+      "historySub": "Llamadas a herramientas, costos y errores",
+      "skills": "Habilidades (skills)",
+      "skillsSub": "Los archivos SKILL.md del equipo",
+      "vault": "Bóveda",
+      "vaultSub": "Inicios de sesión, claves y contactos",
+      "storage": "Almacenamiento",
+      "storageSub": "Dónde se guardan los archivos",
+      "import": "Importar y exportar",
+      "importSub": "Traer o llevar los datos del espacio de trabajo",
+      "computersOnline": "{{count}} en línea · escritorio y terminal de los agentes",
+      "mcpCount_one": "{{count}} servidor · {{names}}",
+      "mcpCount_many": "{{count}} servidores · {{names}}",
+      "mcpCount_other": "{{count}} servidores · {{names}}",
+      "valueOpen": "Abrir"
+    },
+    "widgets": {
+      "title": "Widgets",
+      "add": "+ Widget",
+      "dragHint": "Arrastra para reordenar",
+      "done": "Listo",
+      "edit": "Editar",
+      "remove": "Quitar {{name}}",
+      "pages": "Páginas de widgets",
+      "page": "Página {{n}} de {{count}}",
+      "addTitle": "Añadir un widget",
+      "addHint": "Toca para añadir o quitar.",
+      "waiting": "esperando",
+      "fromClients": "de clientes",
+      "working": "trabajando",
+      "today": "hoy",
+      "open": "abiertas",
+      "toReview": "para revisar",
+      "delivered": "entregadas",
+      "new": "nuevas",
+      "automatic": "automáticas",
+      "kind": {
+        "decisions": "Decisiones",
+        "changes": "Cambios",
+        "working": "Equipo ahora",
+        "agenda": "Agenda de hoy",
+        "portal": "Portal",
+        "review": "Revisión",
+        "deliveries": "Entregas de la semana",
+        "aiUsage": "Uso de IA",
+        "whatsapp": "WhatsApp",
+        "tasks": "Tareas",
+        "routines": "Rutinas"
+      },
+      "what": {
+        "decisions": "Decisiones importantes",
+        "changes": "Pedidos de cambio de clientes",
+        "working": "Quién trabaja",
+        "agenda": "Tu calendario",
+        "portal": "Aprobaciones",
+        "review": "Videos",
+        "deliveries": "Archivos de los agentes en el Drive",
+        "aiUsage": "Del plan",
+        "whatsapp": "Conversaciones nuevas",
+        "tasks": "Lo que te espera",
+        "routines": "Funcionan solas"
+      }
+    },
+    "decisionsPage": {
+      "changes": "Pedidos de cambio de los clientes",
+      "open": "Abrir",
+      "adjusting_one": "{{count}} cambio pedido en el portal",
+      "adjusting_many": "{{count}} cambios pedidos en el portal",
+      "adjusting_other": "{{count}} cambios pedidos en el portal"
+    },
+    "run": {
+      "tabs": "Lo que hace el agente",
+      "now": "Ahora",
+      "screen": "Pantalla",
+      "files": "Archivos",
+      "working": "trabajando ahora",
+      "thinking": "Pensando",
+      "stop": "Detener",
+      "idea": "Dar una idea",
+      "noFiles": "Aún no se hizo nada en esta conversación.",
+      "noScreen": "Aquí no tiene computadora propia.",
+      "since_one": "empezó hace {{count}} min",
+      "since_many": "empezó hace {{count}} min",
+      "since_other": "empezó hace {{count}} min",
+      "outcome": {
+        "cards_created_one": "1 tarjeta creada",
+        "cards_created_many": "{{count}} tarjetas creadas",
+        "cards_created_other": "{{count}} tarjetas creadas",
+        "cards_updated_one": "1 tarjeta actualizada",
+        "cards_updated_many": "{{count}} tarjetas actualizadas",
+        "cards_updated_other": "{{count}} tarjetas actualizadas",
+        "cards_moved_one": "1 tarjeta movida",
+        "cards_moved_many": "{{count}} tarjetas movidas",
+        "cards_moved_other": "{{count}} tarjetas movidas",
+        "cards_deleted_one": "1 tarjeta eliminada",
+        "cards_deleted_many": "{{count}} tarjetas eliminadas",
+        "cards_deleted_other": "{{count}} tarjetas eliminadas",
+        "posts_read_one": "1 publicación leída",
+        "posts_read_many": "{{count}} publicaciones leídas",
+        "posts_read_other": "{{count}} publicaciones leídas",
+        "posts_in_client_one": "1 publicación en 1 cliente",
+        "posts_in_client_many": "{{count}} publicaciones en 1 cliente",
+        "posts_in_client_other": "{{count}} publicaciones en 1 cliente",
+        "posts_in_clients_one": "1 publicación en {{of}} clientes",
+        "posts_in_clients_many": "{{count}} publicaciones en {{of}} clientes",
+        "posts_in_clients_other": "{{count}} publicaciones en {{of}} clientes",
+        "posts_sent_one": "1 publicación enviada para aprobación",
+        "posts_sent_many": "{{count}} publicaciones enviadas para aprobación",
+        "posts_sent_other": "{{count}} publicaciones enviadas para aprobación",
+        "files_saved_one": "1 archivo guardado",
+        "files_saved_many": "{{count}} archivos guardados",
+        "files_saved_other": "{{count}} archivos guardados",
+        "task_created": "Tarea #{{n}} creada",
+        "task_updated": "Tarea #{{n}} actualizada",
+        "messages_sent_one": "Mensaje enviado",
+        "messages_sent_many": "{{count}} mensajes enviados",
+        "messages_sent_other": "{{count}} mensajes enviados",
+        "results_found_one": "1 resultado",
+        "results_found_many": "{{count}} resultados",
+        "results_found_other": "{{count}} resultados"
+      },
+      "planAt": "{{at}} de {{of}}"
+    },
+    "reviewWaiting_one": "{{count}} video para revisar",
+    "reviewWaiting_many": "{{count}} videos para revisar",
+    "reviewWaiting_other": "{{count}} videos para revisar",
+    "portalRing": "{{pct}}% aprobado",
+    "memory": {
+      "title": "Memoria",
+      "search": "Buscar en los recuerdos",
+      "all": "Todo",
+      "sky": "Constelación",
+      "skyLabel": "Cada agente con lo que aprendió. Verde: usado hoy.",
+      "recent": "Aprendido hace poco",
+      "mostUsed": "Más usados",
+      "noMatch": "Ningún recuerdo con eso.",
+      "empty": "Nada aprendido todavía. Lo que enseñas a los agentes en una conversación aparece aquí.",
+      "open": "Abrir",
+      "line_one": "{{name}} · usado {{count}} vez",
+      "line_many": "{{name}} · usado {{count}} veces",
+      "line_other": "{{name}} · usado {{count}} veces",
+      "agentLine_one": "{{count}} recuerdo",
+      "agentLine_many": "{{count}} recuerdos",
+      "agentLine_other": "{{count}} recuerdos"
+    },
+    "settingsTitle": "Configuración",
+    "workspaces": {
+      "title": "Tus espacios de trabajo",
+      "line_one": "{{brand}} · {{n}} espacio de trabajo",
+      "line_many": "{{brand}} · {{n}} espacios de trabajo",
+      "line_other": "{{brand}} · {{n}} espacios de trabajo",
+      "add": "Añadir un espacio de trabajo o entrar en otra cuenta"
+    },
+    "header": {
+      "portal": "Portal del cliente",
+      "plan": "Cronograma",
+      "search": "Buscar en esta conversación",
+      "materials": "Materiales",
+      "stages": "Por etapa"
+    },
+    "composer": {
+      "agent": "Habla con {{name}}",
+      "agent_female": "Habla con {{name}}",
+      "person": "Habla con {{name}}",
+      "channel": "Habla con {{name}}",
+      "group": "Habla con el grupo"
+    },
+    "accountSheet": {
+      "title": "Tu cuenta y el workspace",
+      "company": "Empresa",
+      "switch": "Cambiar"
+    },
+    "searchShort": "Buscar",
+    "yourTeam": "Tu equipo"
+  },
+  "serverUpdate": {
+    "label": "Actualizar",
+    "title": "Actualizar DougBot",
+    "from": "De la versión {{from}} a la {{to}}",
+    "to": "Versión nueva: {{to}}",
+    "what": "Antes hace una copia de la base de datos y espera a que los agentes terminen el paso en el que están.",
+    "changes": "Qué cambió",
+    "now": "Actualizar ahora",
+    "requested": "Pedido. El servidor empieza en menos de un minuto.",
+    "updating": "Actualizando. DougBot vuelve en unos minutos.",
+    "done": "DougBot está al día.",
+    "failed": "La actualización no arrancó, y el servidor volvió a la versión anterior.",
+    "setup": "Para actualizar desde aquí, ejecuta esto una vez en la carpeta de DougBot en el servidor:"
   }
 }

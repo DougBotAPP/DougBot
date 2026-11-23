@@ -37,7 +37,14 @@ export function normalizeWaitlistEmail(raw: string): string | null {
  */
 export async function joinWaitlist(
   db: Database,
-  input: { email: string; locale?: string; source?: string; publicUrl: string },
+  input: {
+    email: string;
+    locale?: string;
+    source?: string;
+    publicUrl: string;
+    /** The confirmation link for a token, when it isn't the landing site's `/?confirm=`. */
+    confirmLink?: (token: string) => string;
+  },
   now = new Date(),
 ): Promise<{ sent: boolean }> {
   const email = normalizeWaitlistEmail(input.email);
@@ -84,7 +91,7 @@ export async function joinWaitlist(
         kind: "waitlist_confirm",
         locale: emailLocale(entry.locale),
         email,
-        url: `${input.publicUrl.replace(/\/$/, "")}/?confirm=${token}`,
+        url: input.confirmLink?.(token) ?? `${input.publicUrl.replace(/\/$/, "")}/?confirm=${token}`,
       },
     });
     return { sent: true };

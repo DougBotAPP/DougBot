@@ -2,8 +2,14 @@
    come from @dougbot/ui. */
 @import "@fontsource-variable/onest/index.css";
 @import "@fontsource-variable/martian-mono/index.css";
+@import "@fontsource-variable/inter/index.css";
+@import "@fontsource-variable/manrope/index.css";
 @import "./fonts.css";
 @import "@dougbot/ui/styles.css";
+/* The web's look over the kit (docs/adr/doug-0055-redesign-vidro.md): Doug's identity, then the glass; the windows'
+   own glass is vidro.css, loaded after this file (main.tsx). */
+@import "@dougbot/ui/doug.css";
+@import "@dougbot/ui/vidro.css";
 
 :root {
   --font-sans: "Onest Variable", Onest, system-ui, sans-serif;
@@ -336,6 +342,33 @@ body[data-window="popover"] {
   display: block;
   height: 1px;
   margin-top: -1px;
+}
+/* Where "Agora" starts, watched the same way (Popover.tsx `nowMark`). */
+.dk-pop__mark {
+  display: block;
+  height: 1px;
+  margin-bottom: -1px;
+}
+/* "Agora"'s caption: a section's top (its rule and padding) though it sits outside it, so that below the fold it stays
+   on the fold, whole, over what scrolls under it, instead of fading out half drawn. */
+.dk-pcap--now {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 4px 10px;
+}
+.dk-psec + .dk-pop__mark + .dk-pcap--now {
+  border-top: 1px solid var(--line);
+  margin-top: 2px;
+  padding-top: 10px;
+}
+.dk-pcap--now[data-stuck] {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  background: var(--glass-solid);
+}
+.dk-psec--now {
+  padding-top: 0;
 }
 .dk-pop__foot {
   flex: none;

@@ -108,6 +108,8 @@ export const caches = {
   rangeVisible: new TtlCache<unknown>(TTL_MS),
   /** A person's time zone in an org, else the org's (`orgId:userId`): the "Now" block of every run. */
   zones: new TtlCache<unknown>(TTL_MS),
+  /** A conversation's session boundaries (docs/adr/doug-0056-conversation-sessions.md), read on every run there. */
+  sessions: new TtlCache<unknown>(TTL_MS),
   /**
    * A person's membership (`getMembership`, `orgId:userId`), read by nearly every request and socket check. Only a
    * membership is kept, never its absence, so someone who just joined is let in at once.

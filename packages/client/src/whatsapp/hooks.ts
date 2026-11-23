@@ -1,9 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
+import type { UploadOptions } from "../api/http";
 import { keys } from "../api/keys";
-import type { WhatsAppAccountPatch, WhatsAppBrainInput, WhatsAppSendInput } from "./types";
+import type { WhatsAppAccountPatch, WhatsAppBrainInput, WhatsAppFileInput, WhatsAppSendInput } from "./types";
 
 /*
  * WhatsApp numbers in the apps. Everything a number's people see refetches on the user event `whatsapp.changed`
@@ -18,7 +19,7 @@ function whatsappOf(api: ApiClient): NonNullable<ApiClient["whatsapp"]> {
 
 function useWhatsAppRefresh(orgId: string) {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
+  return useCallback(() => qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) }), [qc, orgId]);
 }
 
 /** The numbers this person may use (every number for someone who manages connectors), and whether the server has a gateway. */
@@ -131,8 +132,59 @@ export function useSendWhatsAppFile(orgId: string, accountId: string) {
   const api = useApi();
   const refresh = useWhatsAppRefresh(orgId);
   return useMutation({
-    mutationFn: (input: { chatId: string; file: Blob; fileName: string; caption?: string; voice?: boolean }) =>
-      whatsappOf(api).sendFile(orgId, accountId, input),
+    mutationFn: (input: WhatsAppFileInput) => whatsappOf(api).sendFile(orgId, accountId, input),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/**
+ * Sends a file with its progress and its cancel (`upload`): each send is its own call, as several go at once (an
+ * album), so this is a function rather than one mutation's state.
+ */
+export function useWhatsAppUpload(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useCallback(
+    async (input: WhatsAppFileInput, upload?: UploadOptions) => {
+      const sent = await whatsappOf(api).sendFile(orgId, accountId, input, upload);
+      void refresh();
+      return sent;
+    },
+    [api, orgId, accountId, refresh],
+  );
+}
+
+/** Reacts to a message as the number; an empty emoji takes it back. */
+export function useReactWhatsApp(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (input: { messageId: string; emoji: string }) =>
+      whatsappOf(api).react(orgId, accountId, input.messageId, input.emoji),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Deletes one of the number's own messages for everyone. */
+export function useDeleteWhatsAppMessage(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (messageId: string) => whatsappOf(api).deleteMessage(orgId, accountId, messageId),
+    meta: { silent: true },
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Forwards a message to some of the number's conversations. */
+export function useForwardWhatsApp(orgId: string, accountId: string) {
+  const api = useApi();
+  const refresh = useWhatsAppRefresh(orgId);
+  return useMutation({
+    mutationFn: (input: { messageId: string; chatIds: string[] }) =>
+      whatsappOf(api).forward(orgId, accountId, input.messageId, input.chatIds),
     meta: { silent: true },
     onSuccess: () => void refresh(),
   });
@@ -222,13 +274,21 @@ const TYPING_EVERY_MS = 5_000;
 export function useWhatsAppTyping(orgId: string, accountId: string, chatId: string) {
   const api = useApi();
   const last = useRef(0);
-  const tell = (on: boolean) => void api.whatsapp?.typing(orgId, accountId, chatId, on).catch(() => {});
+  const tell = (on: boolean, recording = false) =>
+    void api.whatsapp?.typing(orgId, accountId, chatId, on, recording || undefined).catch(() => {});
   return {
     typing: () => {
       const now = Date.now();
       if (now - last.current < TYPING_EVERY_MS) return;
       last.current = now;
       tell(true);
+    },
+    /** A voice message is being held: "recording audio…" on the other side, told again like typing. */
+    recording: () => {
+      const now = Date.now();
+      if (now - last.current < TYPING_EVERY_MS) return;
+      last.current = now;
+      tell(true, true);
     },
     stopped: () => {
       if (last.current === 0) return;

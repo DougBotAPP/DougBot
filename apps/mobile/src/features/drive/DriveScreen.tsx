@@ -10,6 +10,8 @@ import { useOrg } from "@/providers/org";
 import { Button, EmptyState, Icon, IconButton, PressScale, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
+import { LIVE_KINDS_MADE } from "../live-files/routes";
+import { useCreateLive } from "../live-files/shared/useCreateLive";
 import { Face } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
@@ -44,7 +46,8 @@ const FOLDERS = 3;
  * Arquivos, pushed from Você: the workspace's files the way the phone's file apps show them. A big search, three
  * filters (Tipo, Pessoas, Modificado), "Sugeridos" (the two changed last, with their picture), then the list: the
  * conversations the files came from as folders, and each file with its type's tile, who changed it and when, and its
- * menu. "Novo" sends a file from the phone. `highlightId`: the item "Ver nos arquivos" came from, marked.
+ * menu. "Novo" makes a document, a spreadsheet, a presentation or a canvas (ADR 0196 §9, opened on its own screen) or
+ * sends a file from the phone. `highlightId`: the item "Ver nos arquivos" came from, marked.
  */
 export function DriveScreen({ highlightId = null }: { highlightId?: string | null }) {
   const { t, i18n } = useTranslation();
@@ -182,6 +185,13 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
       { label: t("mobile.drive.open"), onPress: () => setFolder(f) },
       { label: t("mobile.drive.goToChat"), onPress: () => router.push(chatHref(f.id) as never) },
     ]);
+  const maker = useCreateLive();
+  // "Novo": a live file made in the Drive at once, or a file from the phone.
+  const newMenu = () =>
+    showActionSheet(t("live.kinds.newMenu"), [
+      ...LIVE_KINDS_MADE.map((kind) => ({ label: t(`live.kinds.${kind}`), onPress: () => void maker.make(kind) })),
+      { label: t("files.upload"), onPress: uploader.pick },
+    ]);
   const moreMenu = () =>
     showActionSheet(t("mobile.drive.title"), [
       ...(mayUpload ? [{ label: t("files.upload"), onPress: uploader.pick }] : []),
@@ -200,7 +210,8 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
   const empty = total === 0 && folders.length === 0 && !list.hasNextPage;
 
   return (
-    <View style={[styles.fill, { backgroundColor: look.bg }]}>
+    // On the stage the app draws behind every page (no background of its own).
+    <View style={styles.fill}>
       <ScreenTopBar
         onBack={back}
         middle={
@@ -411,10 +422,10 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
       {mayUpload ? (
         <PressScale
           to={0.95}
-          onPress={uploader.pick}
-          disabled={uploader.busy}
+          onPress={newMenu}
+          disabled={uploader.busy || maker.busy !== null}
           accessibilityRole="button"
-          accessibilityLabel={t("files.upload")}
+          accessibilityLabel={t("live.kinds.newMenu")}
           style={[styles.fab, { backgroundColor: look.fab, bottom: Math.max(insets.bottom + 2, 16) }]}
           contentStyle={styles.fabIn}
         >

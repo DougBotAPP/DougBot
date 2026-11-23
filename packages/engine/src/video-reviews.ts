@@ -487,7 +487,7 @@ export async function reviewPlace(
   const seen = (here?.kind === "channel" && here.visibility === "public") || people.length > 0;
   if (!seen) {
     throw new ValidationError(
-      "No person is in this conversation, so nobody would see the review: pass `channel`, the group where the team reviews it (the client's group, e.g. lexeer-hq)",
+      "No person is in this conversation, so nobody would see the review: pass `channel`, the group where the team reviews it (the client's group, e.g. acme-hq)",
       "video_review.nobody_here",
     );
   }
@@ -499,7 +499,7 @@ export const REVIEW_CHANNEL_SCHEMA = {
   type: "string",
   maxLength: 100,
   description:
-    "The group where the team reviews it, by name (e.g. `lexeer-hq`, the client's group): the review, its card and the decision live there. Leave it out to keep it in this conversation. Required when you work in a conversation with no person in it (with another agent).",
+    "The group where the team reviews it, by name (e.g. `acme-hq`, the client's group): the review, its card and the decision live there. Leave it out to keep it in this conversation. Required when you work in a conversation with no person in it (with another agent).",
 } as const;
 
 function sendTool(deps: VideoReviewDeps): ToolDefinition {

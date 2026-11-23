@@ -5,15 +5,18 @@ import {
   CLI_INSTALL_PROTOCOL,
   DESKTOP_PROTOCOL,
   HEARTBEAT_MS,
+  MACHINE_CLOSE,
   MACHINE_TOKEN_PREFIX,
   type MachineAgent,
   MIN_RUNNER_PROTOCOL,
   type PubSub,
   REMOTE_PAUSE_PROTOCOL,
+  RUNNER_STOPPED_CLOSE,
 } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import { appLocale } from "@dougbot/i18n/locale";
 import { getAgent, workspaceHomeId } from "./agents";
+import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { type AuditEntry, recordAudit } from "./audit";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
@@ -145,6 +148,26 @@ export function machineOnline(row: Pick<MachineRow, "online" | "lastSeenAt" | "d
 /** The operator put the workspace's own computer in standby (ADR 0161): offline by design until something wants it. */
 export const inStandby = (row: Pick<MachineRow, "kind" | "standbyAt">) =>
   row.kind === "managed" && row.standbyAt !== null;
+
+export type OfflineCause = "unresponsive" | "stopped" | "dropped";
+
+/**
+ * Why a computer someone brought is offline, from its runner's last close: `unresponsive` (no pong: no network, or
+ * the computer too busy to answer), `stopped` (its runner stopped for good), `dropped` (anything else, our restarts
+ * included). Null: online, the workspace's own computer, or no close recorded since its last sign of life (a replica
+ * that died records none).
+ */
+export function offlineCause(
+  row: Pick<MachineRow, "kind" | "disconnects" | "lastSeenAt">,
+  online: boolean,
+): OfflineCause | null {
+  const last = row.disconnects[0];
+  if (online || row.kind === "managed" || !last) return null;
+  if (row.lastSeenAt && row.lastSeenAt.getTime() > Date.parse(last.at)) return null;
+  if (last.code === MACHINE_CLOSE.timeout) return "unresponsive";
+  if (last.code === RUNNER_STOPPED_CLOSE) return "stopped";
+  return "dropped";
+}
 
 /** The pause in force now (a past `until` is over); null when not paused. */
 export function machinePause(
@@ -290,7 +313,7 @@ export interface DrivingPerson {
   /** `own_computers`: the whole computer of an agent they own, or of one they paired. */
   own: boolean;
   owner: boolean;
-  /** `manage_agents`: drives it on its owner's plan too. */
+  /** Manages the agent (`managesAgent`, ADR 0085 addendum of 2026-11-17): drives it on its owner's plan too. */
   manages?: boolean;
   /** `control_browsers`: told `role` rather than `not_allowed`. */
   browsers?: boolean;
@@ -362,10 +385,9 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
   const [agent] = await db
     .select({
       machineId: agents.machineId,
-      owner: agents.ownerUserId,
-      brain: agents.brain,
       account: agents.brainAccountId,
       builtin: agents.builtin,
+      ...REACH_COLUMNS,
     })
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
@@ -384,8 +406,8 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
     userId,
     admin: can(membership, "control_computers"),
     own: can(membership, "own_computers"),
-    owner: agent.owner === userId,
-    manages: can(membership, "manage_agents"),
+    owner: agent.ownerUserId === userId,
+    manages: managesAgent(agent, userId, membership),
     browsers: can(membership, "control_browsers"),
   };
   // The shared seat is driven like any agent's computer, by the rule above. Its OS user never holds a plan's sign-in:
@@ -422,13 +444,15 @@ export async function computerDrivers(db: Database, orgId: string, agentId: stri
   if (!agent || !machine) return [];
   const signIn = !home && lentAccount(agent) !== null;
   const named = [agent.owner, machine.pairedByUserId].filter((id): id is string => !!id);
-  // Who may drive it (`control_computers`, `own_computers`, ADR 0085), read once per member, and the people named above.
+  // Who may drive it (`control_computers`, `own_computers`, ADR 0085), read once per member, and the people named above;
+  // `manages`: who manages this agent (`managesAgentSql`, ADR 0085 addendum of 2026-11-17).
   const everyone = await db
     .select({
       userId: organizationMembers.userId,
       admin: maySql(orgId, organizationMembers.userId, "control_computers"),
       own: maySql(orgId, organizationMembers.userId, "own_computers"),
-      manages: maySql(orgId, organizationMembers.userId, "manage_agents"),
+      manages: sql<boolean>`exists (select 1 from ${agents} ag where ag.id = ${agentId}::uuid
+        and ag.org_id = ${orgId}::uuid and ${managesAgentSql("ag", sql`${organizationMembers.userId}`)})`,
     })
     .from(organizationMembers)
     .where(eq(organizationMembers.orgId, orgId))
@@ -461,7 +485,13 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
   );
   const using = ids.length
     ? await db
-        .select({ id: agents.id, name: agents.name, handle: agents.handle, machineId: agents.machineId })
+        .select({
+          id: agents.id,
+          name: agents.name,
+          handle: agents.handle,
+          machineId: agents.machineId,
+          listed: listsAgentSql("agents", sql`${actorId}::text`, membership),
+        })
         .from(agents)
         .where(and(eq(agents.orgId, orgId), inArray(agents.machineId, ids), isNull(agents.archivedAt)))
         // The agents' order everywhere else (the sidebar, the team): who came first.
@@ -478,7 +508,7 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
           .from(agents)
           .where(and(eq(agents.orgId, orgId), eq(agents.builtin, RIGHT_HAND), isNull(agents.archivedAt)))
       : [];
-  if (rightHand && homeRow) using.push({ ...rightHand, machineId: homeRow.id });
+  if (rightHand && homeRow) using.push({ ...rightHand, machineId: homeRow.id, listed: true });
   // Its shared seat there is opened like any agent's computer, by the admins of computers and its owner
   // (`computerDriving` with `shared`): only they are shown it.
   const sharedSeat =
@@ -490,12 +520,14 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
     const pause = machinePause(m, now);
     // The workspace's own computer (ADR 0056 §10) is a service people use, not a box they look into.
     const managed = m.kind === "managed";
+    const online = machineOnline(m, now);
     return {
       id: m.id,
       name: m.name,
       /** `connected` (a person paired it), `host` (the server's own) or `managed` (the workspace's, never removed here). */
       kind: m.kind,
-      online: machineOnline(m, now),
+      online,
+      offlineCause: offlineCause(m, online),
       /** The workspace's own computer is asleep in standby (ADR 0161): it wakes when wanted, nothing is wrong. */
       standby: inStandby(m),
       networkTransition: managed ? m.networkTransition : null,
@@ -536,7 +568,10 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       /** The coding CLIs there that can't start, with their own error line; admins and the pairer only. */
       cliErrors: (admin || mine) && !managed ? (m.executors?.broken ?? null) : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
-      agents: using.filter((a) => a.machineId === m.id).map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
+      // A private agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
+      agents: using
+        .filter((a) => a.machineId === m.id && (a.listed || mine))
+        .map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
       /**
        * The right hand's id where this computer holds its shared seat (ADR 0175) and this person may open it, as they
        * may any agent's computer here; null otherwise.
@@ -912,7 +947,13 @@ export async function announceRemovedMachine(
       event: { type: "agent.computer", agentId, target: { kind: "none" } },
     });
   }
+  // Lazy: usage-pause's graph reaches task-manager while agent-work, which imports this module's graph, is loading.
+  const { wakeAgentsBrainWaits } = await import("./usage-pause");
+  await wakeAgentsBrainWaits(deps, orgId, freed);
 }
+
+/** How long after a computer move its agent's waits are woken (`setAgentComputerTarget`). */
+export const TARGET_WAKE_DELAY_MS = 10_000;
 
 /** Which computer an agent uses (`GET …/computer` `target`). */
 export type ComputerTarget = { kind: "none" } | { kind: "machine"; machineId: string; name: string; online: boolean };
@@ -939,9 +980,9 @@ export function setWorkspaceComputers(on: boolean) {
 export const mayBeHome = (m: Pick<MachineRow, "kind">) => !workspaceComputers || m.kind !== "connected";
 
 /**
- * Points an agent at a connected machine, or at none with null. An admin (`manage_agents`) may; so may the
- * agent's owner when they paired that machine or it is the workspace's own (leaving it with none only needs
- * the owner). Never at a brought computer where workspaces have their own (`mayBeHome`).
+ * Points an agent at a connected machine, or at none with null. Who manages it (`managesAgent`, ADR 0085 addendum of
+ * 2026-11-17) may; so may the agent's owner when they paired that machine or it is the workspace's own (leaving it with
+ * none only needs the owner). Never at a brought computer where workspaces have their own (`mayBeHome`).
  */
 export async function setAgentComputerTarget(
   deps: Pick<MachineDeps, "db" | "pubsub">,
@@ -949,12 +990,14 @@ export async function setAgentComputerTarget(
   orgId: string,
   agentId: string,
   machineId: string | null,
+  /** false: the caller moves its waiting runs itself (`moveAgentsFromMachine`), or `setAgentBrain` follows. */
+  options: { wakeWaits?: boolean } = {},
 ): Promise<ComputerTarget> {
   const membership = await requirePermission(deps.db, actorId, orgId, "read");
   const agent = await getAgent(deps.db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (machineId && isRightHand(agent)) throw rightHandPermanent("given a computer");
-  const admin = can(membership, "manage_agents");
+  const admin = managesAgent(agent, actorId, membership);
   const machine = machineId ? await getMachine(deps.db, orgId, machineId) : null;
   if (machineId && !machine) throw new NotFoundError("Computer not found", "machine.not_found");
   if (machine && !mayBeHome(machine)) {
@@ -1003,5 +1046,11 @@ export async function setAgentComputerTarget(
   });
   // The machine it left and the one it joined list their agents again (protocol 9).
   await publishMachineAgentsChanged(deps.pubsub, orgId);
+  // Later than at once: an account on the new computer is saved next (`setAgentBrain`), and a run claimed between the
+  // two would find no sign-in there. That save's wake shares the job's dedupe key, so the job keeps this later time.
+  if (moved && options.wakeWaits !== false) {
+    const { wakeAgentsBrainWaits } = await import("./usage-pause");
+    await wakeAgentsBrainWaits(deps, orgId, [agentId], { delayMs: TARGET_WAKE_DELAY_MS });
+  }
   return target;
 }

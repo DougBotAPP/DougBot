@@ -51,7 +51,7 @@
       "certificate": "Sertifikat {{host}} tidak valid. Hubungi orang yang mengelola server.",
       "notAgentes": "{{host}} bukan server agentes.chat. Periksa alamatnya.",
       "serverTooOld": "{{host}} perlu diperbarui agar bisa dipakai dengan aplikasi ini.",
-      "appTooOld": "Perbarui aplikasi agentes untuk memakai {{host}}.",
+      "appTooOld": "Perbarui aplikasi DougBot untuk memakai {{host}}.",
       "down": {
         "line": "{{host}} tidak menjawab.",
         "text": "Mungkin sedang mati atau di luar jaringanmu. Aplikasi akan terbuka sendiri begitu server kembali.",
@@ -80,6 +80,12 @@
       "cameraText": "Kamera hanya dipakai untuk membaca kode QR.",
       "allow": "Izinkan kamera",
       "settings": "Buka Pengaturan"
+    },
+    "qr": {
+      "title": "Sudah memakai DougBot di komputer?",
+      "scan": "Pindai kode QR",
+      "where": "Di komputer: fotomu › {{settings}} › {{pair}}",
+      "email": "Masuk dengan email"
     }
   },
   "org": {

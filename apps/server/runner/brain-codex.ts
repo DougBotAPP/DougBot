@@ -8,7 +8,9 @@ import { type CommandProfile, shellWords } from "@dougbot/adapters/command-polic
 import {
   type AgentScope,
   type BrainEffort,
+  type BrainPlanItem,
   type BrainSpeed,
+  brainPlanItems,
   isAccountId,
   isBrainEffort,
   isContextTokens,
@@ -82,8 +84,6 @@ import { agentSecrets } from "./secrets";
  *   instructions lead its first prompt on stdin, never the command line.
  */
 
-/** Same as the engine's `CODEX_MIN_VERSION` (`packages/engine/src/missions.ts`): the release verified on a real machine. */
-export const CODEX_MIN_VERSION = "0.163.0";
 /** What a `tool_call` keeps of a command's output. */
 export const CODEX_TOOL_OUTPUT_MAX = 4000;
 /** Sessions remembered (oldest forgotten first). */
@@ -123,7 +123,36 @@ export type CodexBrainEvent =
   | { type: "steer_read"; uuids: string[] }
   | { type: "speed_fallback"; message: string }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
-  | { type: "file"; path: string };
+  | { type: "file"; path: string }
+  /** Its plan (`codex exec`'s to-do list, the app-server's plan), whole each time it changes. */
+  | { type: "plan"; items: BrainPlanItem[] };
+
+/**
+ * `codex exec`'s to-do list (`todo_list` item: `items: [{text, completed}]`) as the run's plan: the first one not
+ * completed is the step under way. Null when it holds none.
+ */
+export function codexTodoPlan(item: Record<string, unknown>): BrainPlanItem[] | null {
+  const list = Array.isArray(item.items) ? (item.items as Record<string, unknown>[]) : [];
+  const now = list.findIndex((t) => t?.completed !== true);
+  return brainPlanItems(
+    list.map((t, i) => ({
+      text: typeof t?.text === "string" ? t.text : "",
+      status: t?.completed === true ? "completed" : i === now ? "in_progress" : "pending",
+    })),
+  );
+}
+
+/** The app-server's plan (`turn/plan/updated`: `plan: [{step, status}]`, status `pending`/`inProgress`/`completed`). */
+export function codexAppPlan(plan: unknown): BrainPlanItem[] | null {
+  if (!Array.isArray(plan)) return null;
+  const status = (s: unknown) => (s === "completed" ? "completed" : s === "inProgress" ? "in_progress" : "pending");
+  return brainPlanItems(
+    (plan as Record<string, unknown>[]).map((p) => ({
+      text: typeof p?.step === "string" ? p.step : "",
+      status: status(p?.status),
+    })),
+  );
+}
 
 /** `brain.turn` with `kind: "codex"` (contract: "Runner"). */
 export interface CodexBrainTurnRequest {
@@ -336,19 +365,6 @@ export const codexContextOverride = (tokens: unknown): string[] =>
 /** Codex's `model_reasoning_effort` for a brain effort (it has no `xhigh` or `max`). */
 export function codexEffort(effort: BrainEffort): "low" | "medium" | "high" {
   return effort === "low" || effort === "medium" ? effort : "high";
-}
-
-/** `codex-cli 0.163.0` → true from `CODEX_MIN_VERSION` on. */
-export function codexVersionOk(version: string | undefined): boolean {
-  const parse = (s: string | undefined) => {
-    const m = /(\d+)\.(\d+)\.(\d+)/.exec(s ?? "");
-    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
-  };
-  const have = parse(version);
-  const want = parse(CODEX_MIN_VERSION) as number[];
-  if (!have) return false;
-  for (let i = 0; i < 3; i++) if ((have[i] ?? 0) !== (want[i] ?? 0)) return (have[i] ?? 0) > (want[i] ?? 0);
-  return true;
 }
 
 /**
@@ -722,6 +738,14 @@ export class CodexEventMapper {
       case "error":
         this.lastError = this.clean(str(ev.message) || "error");
         return [];
+      case "item.started":
+      case "item.updated": {
+        // Its to-do list as it changes; any other item says what it did once completed.
+        const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (item.type !== "todo_list") return [];
+        const items = codexTodoPlan(item);
+        return items ? [{ type: "plan", items }] : [];
+      }
       case "item.completed": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
         const id = str(item.id) || `codex-${Math.random().toString(36).slice(2)}`;
@@ -732,6 +756,10 @@ export class CodexEventMapper {
             const t = str(item.text);
             if (t.trim()) this.answer = this.clean(t);
             return [];
+          }
+          case "todo_list": {
+            const items = codexTodoPlan(item);
+            return items ? [{ type: "plan", items }] : [];
           }
           case "command_execution":
             return [
@@ -861,9 +889,6 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   if (version === null)
     return fail("codex_failed", "Couldn't check Codex on this computer (`codex --version` didn't answer).", true);
   if (!version) return fail("codex_missing", "Codex is not installed on this computer.");
-  if (!codexVersionOk(version)) {
-    return fail("codex_too_old", `Codex here is ${version}. Agents need ${CODEX_MIN_VERSION} or newer.`);
-  }
   // ADR 0053 §3 on Windows: a plan or work turn runs only inside MXC, Windows' own isolation (`codex-windows.ts`).
   const windows = (opts.platform ?? process.platform) === "win32";
   if (windows && !input.chat) {
@@ -889,8 +914,8 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   const appServer = !codexRulesNear(codexHomeOf(input.account), input.cwd);
   const run = (turn: CodexTurnInput, turnOpts: CodexTurnOptions) =>
     turnOpts.app && !turn.chat && appServer
-      ? turnOpts.app.turn({ ...turn, version }, turnOpts, () => runCodexExec(turn, turnOpts))
-      : runCodexExec(turn, turnOpts);
+      ? turnOpts.app.turn({ ...turn, version }, turnOpts, () => runCodexExec(turn, turnOpts, version))
+      : runCodexExec(turn, turnOpts, version);
   const { speed: _speed, ...standard } = input;
   if (input.speed !== "fast" || (!input.account && !(await ownChatGptSignIn(opts)))) return run(standard, opts);
   // Fast never costs a reply: failed before anything happened, the same turn goes again at standard speed.
@@ -916,8 +941,17 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   });
 }
 
-/** One turn as `codex exec --json` (the version already checked). */
-async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions): Promise<void> {
+/**
+ * The line of a Codex that refused its command line (a flag or subcommand it doesn't have yet, in clap's words), as it
+ * said it; null for any other failure.
+ */
+export function codexRefusal(stderr: string): string | null {
+  const line = /^error: (?:unexpected argument|unrecognized subcommand|invalid value)\b.*$/m.exec(stderr)?.[0];
+  return line ? line.trim().slice(0, 300) : null;
+}
+
+/** One turn as `codex exec --json` (`version`: what that Codex said it is). */
+async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, version: string): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
@@ -1055,6 +1089,11 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions): Prom
     (exit.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit.code === 9009);
   if (missing) return fail("codex_missing", "Codex is not installed on this computer.");
   if (exit.error) return fail("codex_failed", exit.error.message);
+  const refused = exit.code !== 0 && !mapper.thread ? codexRefusal(stderr) : null;
+  if (refused) {
+    const said = opts.redact ? opts.redact(refused) : refused;
+    return fail("codex_failed", `Codex at ${launch.file} (${version}) said: ${said}. Update the Codex at that path.`);
+  }
   for (const event of mapper.finish({
     exitCode: exit.code,
     lastFile: last,

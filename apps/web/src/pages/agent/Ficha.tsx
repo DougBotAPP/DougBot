@@ -1,7 +1,9 @@
 import type { Agent, Routine } from "@dougbot/client";
-import { useAgentDetail, useAgentSkills, useRoutines, useUsage } from "@dougbot/client";
-import { audienceSummary, modeOf } from "@dougbot/client/lib/audience";
+import { useAgentDetail, useAgentSkills, useRoutines, useUpdateAgent, useUsage } from "@dougbot/client";
+import { audienceSummary, editorsMode, editorsOf, editorsSummary, modeOf } from "@dougbot/client/lib/audience";
+import { errorText } from "@dougbot/client/lib/errors";
 import { formatMonth, formatPercent, formatUsd, whenAt } from "@dougbot/client/lib/format";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   Avatar,
   Button,
@@ -19,6 +21,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ResourceIcon, resourceName, useConnectedById } from "@/components/AccessLevels";
+import { AgentEditorsDialog } from "@/components/AgentEditors";
 import { usd } from "@/components/AgentFields";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -26,16 +29,17 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import type { Field, Viewer } from "@/lib/agent-edit";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
+import { useToast } from "@/lib/toast";
 import { useRoutineControls } from "@/pages/RoutinesPage";
 import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";
 import { useRepoSuffix } from "./Repos";
-import { AudienceEditor, BudgetEditor, ChannelsEditor, OwnerEditor } from "./SettingsTab";
+import { AudienceEditor, BudgetEditor, ChannelsEditor, EditorsEditor, OwnerEditor } from "./SettingsTab";
 import { Cell, WorkCard } from "./Work";
 
 /** The fact sheet's own dialogs; who thinks, where it works and the browser open the page's (`openWork`). */
-type FichaDialog = "access" | "usage" | "budget" | "owner" | "audience" | "channels" | "routines";
+type FichaDialog = "access" | "usage" | "budget" | "owner" | "audience" | "editors" | "channels" | "routines";
 
 /** How many of what it may use the row names before "and N more". */
 const USES_NAMED = 2;
@@ -51,8 +55,10 @@ export function Ficha() {
   const locale = i18n.language;
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const { agent, g, viewer, saved, resources, accessState, openWork, workOpen } = useAgentEdit();
+  const { agent, g, viewer, saved, resources, accessState, openWork, workOpen, can } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);
+  const updateAgent = useUpdateAgent(org.id, agent.id);
+  const toast = useToast();
   const usage = useUsage(org.id);
   const routines = useRoutines(org.id);
   const items = useConnectedById();
@@ -82,6 +88,9 @@ export function Ficha() {
   // there (the person's, everyone or only them): Settings keeps both, and a list of people always shows (ADR 0159).
   const ownerShown = !(solo && agent.ownerUserId === me.user.id);
   const audienceShown = !solo || modeOf(agent) === "people";
+  // Who edits how it works (ADR 0085 addendum of 2026-11-17), the same way: alone, only once it names someone. Nobody
+  // edits how the right hand works (ADR 0137).
+  const editorsShown = !isRightHand(agent) && (!solo || editorsMode(editorsOf(agent)) === "people");
   const channels = (detail.data?.channels ?? []).filter((c) => saved.channels?.includes(c.id) ?? true);
   const mine = (routines.data ?? []).filter((r) => r.agentId === agent.id);
   const next = mine
@@ -200,6 +209,17 @@ export function Ficha() {
               onOpen={() => setOpen("audience")}
             />
           )}
+          {editorsShown && (
+            <Cell
+              row
+              icon={<Icon name="edit" size={16} />}
+              label={t("editors.section")}
+              value={editorsSummary(t, agent, (id) => dir.memberById.get(id)?.name, dir.roleName)}
+              open={shownOpen === "editors"}
+              openLabel={t("editors.section")}
+              onOpen={() => setOpen("editors")}
+            />
+          )}
           <Cell
             row
             icon={<Icon name="channel" size={16} />}
@@ -257,8 +277,8 @@ export function Ficha() {
         onClose={() => setOpen(null)}
         title={t("newAgent.owner")}
         fields={["owner"]}
-        // Choosing an owner who was in the list takes them out of it (OwnerEditor): Cancel puts both back.
-        reverts={["owner", "audience"]}
+        // Choosing an owner who was in the lists takes them out of them (OwnerEditor): Cancel puts them all back.
+        reverts={["owner", "audience", "editors"]}
       >
         <OwnerEditor />
       </EditDialog>
@@ -270,6 +290,38 @@ export function Ficha() {
       >
         <AudienceEditor layout="rows" />
       </EditDialog>
+      {/* Who edits it: the kit's shared access dialog, saved at once, for its owner and who manages it; the rest read
+          the line (ADR 0085 addendum of 2026-11-17). */}
+      {open === "editors" && can("editors") ? (
+        <AgentEditorsDialog
+          agentName={agent.name}
+          ownerUserId={agent.ownerUserId}
+          value={editorsOf(agent)}
+          saving={updateAgent.isPending}
+          onSave={(editors) =>
+            updateAgent.mutate(
+              { editors },
+              {
+                onSuccess: () => {
+                  toast.show(t("editors.saved", g));
+                  setOpen(null);
+                },
+                onError: (e) => toast.show(errorText(t, e), "error"),
+              },
+            )
+          }
+          onClose={() => setOpen(null)}
+        />
+      ) : (
+        <EditDialog
+          open={open === "editors"}
+          onClose={() => setOpen(null)}
+          title={t("editors.title", g)}
+          fields={["editors"]}
+        >
+          <EditorsEditor />
+        </EditDialog>
+      )}
       <EditDialog
         open={open === "channels"}
         onClose={() => setOpen(null)}
@@ -336,10 +388,15 @@ function EditDialog({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { can, changes, revert, save, saving } = useAgentEdit();
+  const { can, changes, edits, revert, save, saving } = useAgentEdit();
   const editable = fields.some((f) => can(f));
+  // A choice that changes nothing ("Quem pode editar"'s second one with nobody picked) doesn't stay behind either.
+  const dropIdle = () => {
+    for (const f of reverts) if (edits[f] !== undefined && !changes.some((c) => c.field === f)) revert(f);
+  };
   const cancel = () => {
     for (const c of changes) if (reverts.includes(c.field)) revert(c.key);
+    dropIdle();
     onClose();
   };
   return (
@@ -354,7 +411,9 @@ function EditDialog({
               loading={saving}
               onClick={() =>
                 void save().then((ok) => {
-                  if (ok) onClose();
+                  if (!ok) return;
+                  dropIdle();
+                  onClose();
                 })
               }
             >

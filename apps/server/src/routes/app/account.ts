@@ -8,11 +8,13 @@ import {
   announceProfile,
   avatarFile,
   brandPendingIn,
+  bugReportDesk,
   CODE_LENGTH,
   can,
   canCreateWorkspace,
   changeMemberRole,
   clearPassword,
+  closedRefusal,
   cloudNotice,
   countUsers,
   createInvitation,
@@ -21,6 +23,7 @@ import {
   deriveSecret,
   getOrganization,
   hasPassword,
+  hidesBugDesk,
   INVITE_CHOICES_MAX,
   invitationLogoFile,
   invitationState,
@@ -49,6 +52,7 @@ import {
   removeAvatar,
   removeMember,
   removeOrgLogo,
+  requestReset,
   requireOwnerToDelete,
   requirePermission,
   resolvePermissions,
@@ -301,48 +305,51 @@ export function accountRoutes(deps: AppDeps) {
       },
       // The installation's code, shown in Support: only a signed-in person reads it, never the sign-in screen.
       clientCode: config.DOUG_CLIENT_CODE ?? null,
-      organizations: memberships.map((m) => {
-        const setup = onboardingOf(m.orgId);
-        const deleting = deletions.get(m.orgId);
-        return {
-          id: m.orgId,
-          name: m.orgName,
-          role: m.role,
-          permissions: [...m.permissions],
-          rank: m.rank,
-          logo: m.orgLogo ?? null,
-          ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
-          ...(m.start ? { start: m.start } : {}),
-          showActivity: m.showActivity ?? false,
-          agentStyle: m.agentStyle ?? null,
-          chatPrefs: m.chatPrefs ?? {},
-          mode: m.mode ?? "team",
-          hiddenTools: m.hiddenTools ?? [],
-          portal: m.orgId === portalOrg,
-          ...(m.standing
-            ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
-            : {}),
-          ...(setup
-            ? {
-                onboarding: {
-                  // A row an older server left on a step that is gone reads as the one that took its place.
-                  step: onboardingStepOf(setup.organization.onboardingStep),
-                  generalChannelId: setup.general.id,
-                  ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
-                },
-              }
-            : {}),
-          ...(deleting
-            ? {
-                deletion: {
-                  dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
-                  requestedAt: iso(deleting.requestedAt),
-                  requestedBy: deleting.requestedBy,
-                },
-              }
-            : {}),
-        };
-      }),
+      // The bug reports' workspace is only `/reportabug` for whoever just reports there (docs/adr/doug-0064-report-a-bug.md).
+      organizations: memberships
+        .filter((m) => !hidesBugDesk(bugReportDesk(config), m))
+        .map((m) => {
+          const setup = onboardingOf(m.orgId);
+          const deleting = deletions.get(m.orgId);
+          return {
+            id: m.orgId,
+            name: m.orgName,
+            role: m.role,
+            permissions: [...m.permissions],
+            rank: m.rank,
+            logo: m.orgLogo ?? null,
+            ...(m.orgCreatedAt ? { createdAt: m.orgCreatedAt.toISOString() } : {}),
+            ...(m.start ? { start: m.start } : {}),
+            showActivity: m.showActivity ?? false,
+            agentStyle: m.agentStyle ?? null,
+            chatPrefs: m.chatPrefs ?? {},
+            mode: m.mode ?? "team",
+            hiddenTools: m.hiddenTools ?? [],
+            portal: m.orgId === portalOrg,
+            ...(m.standing
+              ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
+              : {}),
+            ...(setup
+              ? {
+                  onboarding: {
+                    // A row an older server left on a step that is gone reads as the one that took its place.
+                    step: onboardingStepOf(setup.organization.onboardingStep),
+                    generalChannelId: setup.general.id,
+                    ...(brandWaits.has(m.orgId) ? { brandPending: true } : {}),
+                  },
+                }
+              : {}),
+            ...(deleting
+              ? {
+                  deletion: {
+                    dueAt: deleting.dueAt.getTime() > now ? deleting.dueAt.toISOString() : null,
+                    requestedAt: iso(deleting.requestedAt),
+                    requestedBy: deleting.requestedBy,
+                  },
+                }
+              : {}),
+          };
+        }),
       // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
       ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
     };
@@ -366,8 +373,13 @@ export function accountRoutes(deps: AppDeps) {
     emails: { publicUrl: config.PUBLIC_URL, support: config.SUPPORT_EMAIL },
   };
   /** The proof a deletion takes (`deletionProof`). */
-  const prove = (c: { req: { raw: Request } }, userId: string, orgId: string | null, proof: z.infer<typeof Proof>) =>
-    deletionProof(deps.auth, proofDeps(), c.req.raw.headers, userId, orgId, proof);
+  const prove = (
+    c: { req: { raw: Request } },
+    userId: string,
+    orgId: string | null,
+    proof: z.infer<typeof Proof>,
+    reset = false,
+  ) => deletionProof(deps.auth, proofDeps(), c.req.raw.headers, userId, orgId, proof, reset);
   for (const path of [
     "/me",
     "/me/unread",
@@ -395,6 +407,10 @@ export function accountRoutes(deps: AppDeps) {
         200: json(
           z.object({
             socialProviders: z.object({ google: z.boolean(), github: z.boolean(), apple: z.boolean() }),
+            googleRelay: z.boolean().openapi({
+              description:
+                "Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md): the web's button goes to `/api/auth/google-relay/start`.",
+            }),
             signupOpen: z
               .boolean()
               .openapi({ description: "Offer the sign-up form (invited people can always sign up)." }),
@@ -460,6 +476,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "One of DougBot's own servers (`cloud` in `GET /api/instance`): the apps show no About screen there, which every other server shows.",
             }),
+            landingPage: z.boolean().openapi({
+              description:
+                "`/` shows DougBot's landing page to whoever isn't signed in (`LANDING_PAGE`); otherwise it opens sign-in.",
+            }),
             companyRequests: z.boolean().openapi({
               description:
                 "The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests (the companies that asked for DougBot on `/empresas`) is theirs.",
@@ -512,6 +532,7 @@ export function accountRoutes(deps: AppDeps) {
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
           zimMedia: Boolean(deps.adapters.zimMedia),
           cloud: isAgentesCloud(config.PUBLIC_URL),
+          landingPage: config.LANDING_PAGE,
           companyRequests: await signedInOwner(c),
           turnstileSiteKey: deps.adapters.humanCheck?.siteKey ?? null,
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
@@ -1646,6 +1667,80 @@ export function accountRoutes(deps: AppDeps) {
       if (deps.adapters.email.delivers !== true)
         return apiError(c, 409, "reauth.no_email", "This server doesn't send email. Give your password.");
       const sent = await sendDeletionCode(codes, user.id, orgId);
+      deps.wakeWorkers?.();
+      return c.json(sent, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/reset",
+      tags,
+      security,
+      summary: "Reset a workspace (owners)",
+      description: `Erases everything made in it, at once and for good: its agents (the right hand too), conversations, files, tasks, routines, memory and browser profiles. It keeps its name, plan, people, roles, invitations, AI accounts, computers, connectors, the Vault and usage, and starts over like a new one: the right hand, #general with everyone in it, and the onboarding. Its people's apps hear an \`org.reset\` org event once it is done. ${PROOF_TEXT.replace("POST …/deletion/code", "POST …/reset/code").replace("for this deletion only", "for this reset only")} A workspace takes 3 resets a day (429). Already under way, it answers 202 before any proof. 403 \`forbidden\` for anyone but an owner, \`org.suspended\` while suspended, \`org.deleting\` while it is being deleted.`,
+      request: { params: OrgParams, body: body(Proof) },
+      responses: {
+        202: json(
+          z.object({
+            reset: z.object({ startedAt: z.string().openapi({ description: "When it started." }) }),
+          }),
+          "Resetting",
+        ),
+        ...errors,
+        429: errorResponse(
+          "Too many tries today (`reauth.code_limit`), or password tries or resets of it today (`rate_limited`)",
+        ),
+      },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      const { orgId } = c.req.valid("param");
+      const refusal = closedRefusal((await requireOwnerToDelete(db, user.id, orgId)).standing);
+      if (refusal) throw refusal;
+      const under = (await getOrganization(db, orgId))?.resetRequestedAt;
+      if (under) return c.json({ reset: { startedAt: under.toISOString() } }, 202);
+      await prove(c, user.id, orgId, c.req.valid("json"), true);
+      const limiter = deps.adapters.rateLimiter;
+      const key = `org-reset:${orgId}`;
+      if (!(await limiter.consume(key, DELETIONS_PER_DAY)).allowed) {
+        return apiError(c, 429, "rate_limited", "This workspace was reset too many times today. Try again tomorrow.");
+      }
+      // Only a reset this request started counts against the day's.
+      const { startedAt, started } = await requestReset(db, user.id, orgId).catch(async (error) => {
+        await limiter.release(key);
+        throw error;
+      });
+      if (!started) await limiter.release(key);
+      deps.wakeWorkers?.();
+      return c.json({ reset: { startedAt: startedAt.toISOString() } }, 202);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/reset/code",
+      tags,
+      security,
+      summary: "Email a code to reset a workspace (owners)",
+      description:
+        "To your own address: the proof `POST …/reset` takes, for this workspace only, with the same rules as `POST …/deletion/code`. 409 `reauth.no_email` on a server that sends no email: the password is the proof there. 403 `forbidden` for anyone but an owner, `org.suspended` while suspended.",
+      request: { params: OrgParams },
+      responses: {
+        202: Sent,
+        ...errors,
+        429: errorResponse("Too many codes (`reauth.code_wait`, `reauth.code_limit`)"),
+      },
+    }),
+    async (c) => {
+      const user = c.get("user");
+      const { orgId } = c.req.valid("param");
+      await requireOwnerToDelete(db, user.id, orgId);
+      if (deps.adapters.email.delivers !== true)
+        return apiError(c, 409, "reauth.no_email", "This server doesn't send email. Give your password.");
+      const sent = await sendDeletionCode(codes, user.id, orgId, new Date(), true);
       deps.wakeWorkers?.();
       return c.json(sent, 202);
     },

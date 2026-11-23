@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from "./config";
 import { thisRunner } from "./launch";
+import { RUNNER_COMMAND } from "./names";
 import type { ScopeKind } from "./scope-gate";
 import { xmlEscape } from "./xml";
 
-export const SERVICE_NAME = "agentes-runner";
+export const SERVICE_NAME = RUNNER_COMMAND;
 export const LAUNCHD_LABEL = "chat.agentes.runner";
 export const WINDOWS_TASK = "agentes-runner";
 export const SYSTEM_UNIT_PATH = `/etc/systemd/system/${SERVICE_NAME}.service`;
@@ -370,10 +371,10 @@ export function startUserUnit(
 }
 
 /** What an install says once its service started, or was asked to restart when idle. */
-const startedLine = (file: string, how: "started" | "asked") =>
+const startedLine = (_file: string, how: "started" | "asked") =>
   how === "asked"
-    ? `Installed ${file}. The runner restarts into it once nothing runs there.`
-    : `Installed ${file} and started it.`;
+    ? "The runner's service is installed. The runner restarts into it once nothing runs there."
+    : "The runner's service is installed and running.";
 
 /** Writes the launchd agent (`launchdPlistPath`) and loads it again. Says what failed and returns false. */
 export function startLaunchAgent(
@@ -465,6 +466,32 @@ export function userServiceStatus(d: Pick<ServiceDefinition, "unit" | "label">, 
   return `systemd user unit ${file} (${active})`;
 }
 
+/** Whether systemd keeps `user`'s services running after they log out (loginctl's Linger); null: it can't say. */
+export function lingerOn(user: string, run: RunCommand = runSync): boolean | null {
+  const r = run("loginctl", ["show-user", user, "--property=Linger"]);
+  const value = r.code === 0 ? /^Linger=(yes|no)$/m.exec(r.output)?.[1] : undefined;
+  return value === undefined ? null : value === "yes";
+}
+
+/**
+ * Turns linger on for `user` (most systems let people do it for themselves), so a user unit outlives their logout.
+ * True when it is on.
+ */
+export function keepAfterLogout(user: string, run: RunCommand = runSync): boolean {
+  if (lingerOn(user, run)) return true;
+  run("loginctl", ["enable-linger", user]);
+  return lingerOn(user, run) === true;
+}
+
+/** With the runner installed as this user's systemd unit: whether it outlives their logout. Null otherwise. */
+export function userUnitLinger(
+  o: { platform?: NodeJS.Platform; home?: string; user?: string } = {},
+  run: RunCommand = runSync,
+): boolean | null {
+  if ((o.platform ?? process.platform) !== "linux" || !existsSync(systemdUnitPath(o.home))) return null;
+  return lingerOn(o.user ?? os.userInfo().username, run);
+}
+
 /** Installs and starts the service. Returns the process exit code. */
 export function installService(io: ServiceIo): number {
   const run = io.run ?? runSync;
@@ -484,7 +511,9 @@ export function installService(io: ServiceIo): number {
     if (!how) return 1;
     print(startedLine(systemdUnitPath(), how));
     print(`Logs: journalctl --user -u ${SERVICE_NAME} -f`);
-    print(`To keep it running after you log out: loginctl enable-linger ${os.userInfo().username}`);
+    const user = os.userInfo().username;
+    if (keepAfterLogout(user, run)) print(`Linger is on for ${user}: it keeps running after you log out.`);
+    else print(`It stops when you log out. To keep it running, run as root: loginctl enable-linger ${user}`);
     return 0;
   }
   if (process.platform === "darwin") {
@@ -602,7 +631,7 @@ export function installSystemService(io: SystemServiceIo): number {
   }
   if (!start) print(`Installed ${file} (not started).`);
   else if (!paired) {
-    print(`Installed ${file}. Connect this computer first (agentes-runner pair --server <url>), then start it:`);
+    print(`Installed ${file}. Connect this computer first (${RUNNER_COMMAND} pair --server <url>), then start it:`);
     print(`  systemctl enable --now ${SERVICE_NAME}`);
   } else {
     print(startedLine(file, asks ? "asked" : "started"));

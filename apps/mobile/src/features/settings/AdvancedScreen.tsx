@@ -43,16 +43,16 @@ export function AdvancedScreen() {
 }
 
 /**
- * A team's Advanced in simple mode: every section its four entries leave out, in the phone's groups, and deleting the
- * workspace for its owners. Delegated approvals stay a row of Você there. Opened by its address with every option
- * shown, it lists the same.
+ * A team's "Desenvolvedor" (Modo Dev, rule 4 of the redesign): every technical section the five leave out, in the
+ * phone's groups, and deleting the workspace for its owners. Delegated approvals stay a row of Você there.
  */
 function TeamAdvanced() {
   const { t } = useTranslation();
   const { org } = useOrg();
   return (
-    <SettingsPage title={t("settings.advanced")}>
-      <SectionGroups areas={simpleSections(org).advanced} untitled="advanced" />
+    <SettingsPage title={t("mobile.vidro.sheet.developer")}>
+      {/* Empresa is one of the five already: here only what they leave out. */}
+      <SectionGroups areas={simpleSections(org).advanced.filter((s) => s.id !== "general")} untitled="advanced" />
       <DeleteWorkspaceRow />
     </SettingsPage>
   );

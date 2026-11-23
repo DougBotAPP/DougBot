@@ -120,7 +120,7 @@ describe("whether agents can use apps on their desktops", () => {
     await page(off);
     expect(card().textContent).toContain("Desligado");
     expect(card().querySelector(".machine-command code")?.textContent).toBe(
-      "agentes-runner tools enable desktop && agentes-runner tools enable commands",
+      "dougbot-runner tools enable desktop && dougbot-runner tools enable commands",
     );
 
     // Someone else's computer: one ask for both switches, never two buttons that say the same.
@@ -161,7 +161,7 @@ describe("whether agents can use apps on their desktops", () => {
       const api = createFakeApi(state);
       const paired = computer(api, m);
       await api.sandbox.setTarget(ORG_ID, ADA_ID, paired.id);
-      await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
+      await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
       await settle(8);
       return document.body.textContent ?? "";
     };

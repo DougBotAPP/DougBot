@@ -14,6 +14,7 @@ import {
   useCustomServers,
   useGitHubApp,
   useGithubAccess,
+  useMembers,
   useStartOAuth,
 } from "@dougbot/client";
 import { composioConnectText } from "@dougbot/client/lib/composio";
@@ -23,9 +24,11 @@ import {
   itemName,
   orgAccessChange,
   outcomeText,
+  personalAllowed,
 } from "@dougbot/client/lib/connected";
 import { sameServer } from "@dougbot/client/lib/custom-tools";
 import { knownErrorText, oauthReturnText } from "@dougbot/client/lib/errors";
+import { ownerSplit } from "@dougbot/client/lib/owner-split";
 import { can } from "@dougbot/client/lib/permissions";
 import {
   BLANK_HEADER,
@@ -56,12 +59,13 @@ import {
   InfoHint,
   LineIcon,
   Locked,
+  Segmented,
   Text,
   useTheme,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { AgentLevelList, WaitTile } from "./Access";
@@ -118,13 +122,20 @@ export function ConnectSheet({
   const connections = useConnections(orgId);
   const servers = useCustomServers(orgId);
   const admin = can(org, "manage_connectors");
+  const me = useMeId() ?? "";
   const sheet = useSheet();
-  const existing =
-    item ??
-    connectionOf(def, connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? [def]));
+  // Who may not add the team's connects their own (ADR 0099 addendum): what is already there is looked up among the
+  // person's own then, the team's otherwise. GitHub connects for the team only.
+  const owned = ownerSplit(
+    connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? [def]),
+    me,
+  );
+  const existing = item ?? connectionOf(def, admin ? owned.team : owned.mine);
+  const mayConnect = admin || personalAllowed(def.id);
   const connecting = Boolean(mode) || account;
   const [connectionId, setConnectionId] = useState<string | null>(connecting ? null : (existing?.id ?? null));
   const [step, setStep] = useState<Step>(() => (connecting ? "connect" : firstStep(existing, admin, start)));
+  const [personal, setPersonal] = useState(Boolean(existing?.ownerUserId));
   const service = connectorName(t, def);
   const name =
     mode === "reconnect" && item
@@ -168,7 +179,7 @@ export function ConnectSheet({
               </View>
             ))}
           </View>
-          {admin ? (
+          {mayConnect ? (
             <Button variant="primary" wide label={t("mobile.connectors.connect")} onPress={() => setStep("connect")} />
           ) : (
             <Text variant="small" tone="muted">
@@ -184,14 +195,21 @@ export function ConnectSheet({
           item={mode ? item : undefined}
           reconnect={mode === "reconnect"}
           accountOnly={connecting}
-          onConnected={(id) => {
+          onConnected={(id, _name, own) => {
             setConnectionId(id);
+            setPersonal(own);
             setStep("done");
           }}
           onDone={sheet.close}
         />
       ) : connectionId && step === "done" ? (
-        <DoneStep connectionId={connectionId} def={def} name={service} onAdjust={() => setStep("review")} />
+        <DoneStep
+          connectionId={connectionId}
+          def={def}
+          name={service}
+          personal={personal}
+          onAdjust={() => setStep("review")}
+        />
       ) : connectionId ? (
         <ConnectedSteps
           step={step}
@@ -221,7 +239,7 @@ export function AddressSheet({
 } = {}) {
   const { t } = useTranslation();
   const sheet = useSheet();
-  const [connected, setConnected] = useState<{ id: string; name: string } | null>(null);
+  const [connected, setConnected] = useState<{ id: string; name: string; personal: boolean } | null>(null);
   const [step, setStep] = useState<Step>("connect");
   const title =
     item && mode === "reconnect"
@@ -250,7 +268,13 @@ export function AddressSheet({
       </View>
       <Progress steps={ADDRESS_STEPS} step={step} />
       {connected && step === "done" ? (
-        <DoneStep connectionId={connected.id} def={null} name={connected.name} onAdjust={() => setStep("who")} />
+        <DoneStep
+          connectionId={connected.id}
+          def={null}
+          name={connected.name}
+          personal={connected.personal}
+          onAdjust={() => setStep("who")}
+        />
       ) : connected ? (
         <ConnectedSteps step={step} onStep={setStep} connectionId={connected.id} def={null} name={connected.name} />
       ) : (
@@ -260,8 +284,8 @@ export function AddressSheet({
           item={item}
           initialUrl={url}
           reconnect={mode === "reconnect"}
-          onConnected={(id, name) => {
-            setConnected({ id, name });
+          onConnected={(id, name, personal) => {
+            setConnected({ id, name, personal });
             setStep("done");
           }}
           onDone={sheet.close}
@@ -299,7 +323,13 @@ export function ServerSheet({ item, start }: { item: ConnectedItem; start?: Step
       </View>
       <Progress steps={ADDRESS_STEPS} step={step} />
       {step === "done" ? (
-        <DoneStep connectionId={item.id} def={item.def} name={name} onAdjust={() => setStep("who")} />
+        <DoneStep
+          connectionId={item.id}
+          def={item.def}
+          name={name}
+          personal={Boolean(item.ownerUserId)}
+          onAdjust={() => setStep("who")}
+        />
       ) : (
         <ConnectedSteps step={step} onStep={setStep} connectionId={item.id} def={item.def} name={name} item={item} />
       )}
@@ -316,11 +346,14 @@ function DoneStep({
   connectionId,
   def,
   name,
+  personal = false,
   onAdjust,
 }: {
   connectionId: string;
   def: ConnectorDef | null;
   name: string;
+  /** The person's own connection: its agents use it only when they ask, and the closing line says so. */
+  personal?: boolean;
   onAdjust: () => void;
 }) {
   const { t } = useTranslation();
@@ -349,7 +382,10 @@ function DoneStep({
   };
   return (
     <>
-      <ConnectedNote name={name} text={summary?.text ?? null} />
+      <ConnectedNote
+        name={name}
+        text={personal && summary && !waiting ? t("connectors.personal.done") : (summary?.text ?? null)}
+      />
       {summary?.unreadable ? <Problem text={t("toolReview.unreadable", { reason: summary.unreadable })} /> : null}
       {failed ? <Problem key={failed} text={failed} /> : null}
       <Button
@@ -413,10 +449,11 @@ function ConnectedSteps({
   if (step === "review") {
     return <ReviewStep connectionId={connectionId} def={def} name={name} onNext={() => onStep("who")} />;
   }
-  const waiting = admin && live ? live.pending : 0;
+  // The team's tools wait on who manages connectors; a person's own on that person.
+  const waiting = live && (admin || live.ownerUserId) ? live.pending : 0;
   return (
     <>
-      <AgentLevelList connectionId={connectionId} />
+      <AgentLevelList connectionId={connectionId} personal={Boolean(live?.ownerUserId)} />
       {waiting > 0 ? (
         // What the server's tools need from the person, one tap away, never in the way of finishing.
         <GroupedList>
@@ -511,7 +548,8 @@ function ConnectStep({
   initialUrl?: string;
   reconnect?: boolean;
   accountOnly?: boolean;
-  onConnected: (connectionId: string, name: string) => void;
+  /** `personal`: it was connected for the person alone. */
+  onConnected: (connectionId: string, name: string, personal: boolean) => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -525,6 +563,16 @@ function ConnectStep({
   const complete = useCompleteOAuth(orgId);
   const withKey = useConnectWithKey(orgId);
   const { connect } = useCustomServerAction(orgId);
+  // "Para quem" (ADR 0099 addendum): who manages connectors picks the team's or their own; anyone else connects their
+  // own. GitHub connects for the team only; a new sign-in keeps whose the connection is.
+  const { org } = useOrg();
+  const admin = can(org, "manage_connectors");
+  const members = useMembers(orgId).data?.length ?? 0;
+  const teamOnly = !personalAllowed(def?.id ?? item?.def?.id);
+  const [forTeam, setForTeam] = useState(admin);
+  const theirs = item ? Boolean(item.ownerUserId) : !teamOnly && (!admin || !forTeam);
+  const forWhom = !item && !teamOnly && members > 1;
+  const mine = theirs ? { personal: true } : {};
   const fixed = item?.server?.serverUrl;
   const byAddress = fixed !== undefined || def === null || def.kind === "remote_mcp";
   const askUrl = fixed === undefined && def === null;
@@ -571,7 +619,7 @@ function ConnectStep({
   // reason in the sheet.
   const connected = async (id: string, shown: string, outcome: ConnectOutcome = "connected") => {
     successHaptic();
-    if (outcome === "connected") return onConnected(id, shown || shownName);
+    if (outcome === "connected") return onConnected(id, shown || shownName, theirs);
     const orgsBefore = githubOrgs ? qc.getQueryData<GitHubOrgAccess>(keys.githubAccess(orgId))?.orgs : null;
     const orgsNow = orgsBefore ? await access.refetch().then((r) => r.data?.orgs) : null;
     // The lists were read again on the way back: the account's own name and whether its provider named it.
@@ -646,6 +694,7 @@ function ConnectStep({
           ...(label ? { label } : {}),
           ...(connectionId ? { connectionId } : {}),
           ...(headers ? { headers } : {}),
+          ...mine,
         });
         if (res.status === "oauth") {
           if (res.pasteBack) return oops(t("mobile.connectors.computerOnly", { name: shownName }));
@@ -660,7 +709,7 @@ function ConnectStep({
         return await connected(res.server.id, res.server.label, res.outcome);
       }
       if (!def) return;
-      const authorizeUrl = await start.mutateAsync({ connector: def.id, returnTo: APP_OAUTH_RETURN });
+      const authorizeUrl = await start.mutateAsync({ connector: def.id, returnTo: APP_OAUTH_RETURN, ...mine });
       await signInWith(authorizeUrl);
     } catch (error) {
       failed(error);
@@ -684,12 +733,13 @@ function ConnectStep({
           ...(label ? { label } : {}),
           ...(connectionId ? { connectionId } : {}),
           ...(headers ? { headers } : {}),
+          ...mine,
         });
         if (res.status === "connected") return await connected(res.server.id, res.server.label, res.outcome);
         return fail();
       }
       if (!def) return;
-      const conn = await withKey.mutateAsync({ connector: def.id, apiKey: key.trim() });
+      const conn = await withKey.mutateAsync({ connector: def.id, apiKey: key.trim(), ...mine });
       // One account per catalog connector: connecting it again is its new sign-in.
       await connected(conn.id, name, reconnect ? "reconnected" : "connected");
     } catch (error) {
@@ -738,6 +788,28 @@ function ConnectStep({
   }
   return (
     <>
+      {forWhom ? (
+        <View style={styles.fieldBox}>
+          <Text variant="footnote" tone="faint">
+            {t("connectors.personal.forWhom")}
+          </Text>
+          {admin ? (
+            <Segmented
+              wide
+              items={[
+                { key: "personal", label: t("vault.tab.personal") },
+                { key: "team", label: t(modeKey(org, "vault.tab.team")) },
+              ]}
+              value={theirs ? "personal" : "team"}
+              onChange={(k) => setForTeam(k === "team")}
+            />
+          ) : (
+            <Text variant="small" tone="muted">
+              {t("vault.tab.personal")} · {t("connectors.personal.teamLocked")}
+            </Text>
+          )}
+        </View>
+      ) : null}
       {viaComposio && def ? (
         <Text variant="small" tone="muted">
           {composioConnectText(t, def)}

@@ -21,6 +21,7 @@ import {
 } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
+import { linkParts } from "@dougbot/client/lib/text-links";
 import {
   Avatar,
   Button,
@@ -52,6 +53,7 @@ import { useOrg } from "@/components/org-context";
 import { useEmojiLabels } from "@/components/Reactions";
 import { ConnectDialog, NewChatDialog, NumberDialog, useWhatsAppError } from "@/components/whatsapp/WhatsAppDialogs";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
+import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
 import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -121,6 +123,14 @@ function ContactWho({
       className="wa-conv__who-is"
       size="sm"
       aria-label={w.who.label}
+      // A person's mark before who they are: on a phone the mark alone (whatsapp.css), so the contact's name and
+      // number read whole; the list keeps the words.
+      renderValue={(o) => (
+        <span className="wa-who-is__value">
+          <Icon name="person" size={16} />
+          <span className="wa-who-is__label">{o.label}</span>
+        </span>
+      )}
       value={value}
       disabled={set.isPending}
       options={options}
@@ -260,12 +270,21 @@ function FileView({
     );
   }
   if (message.file && !gone && kind === "audio") {
-    // biome-ignore lint/a11y/useMediaCaption: a voice message someone sent has no captions to offer
-    return <audio className="wa-bubble__audio" src={url} controls preload="none" onError={() => setGone(true)} />;
+    return <WhatsAppVoice message={message} url={url} onGone={() => setGone(true)} />;
   }
   if (message.file && !gone && kind === "video") {
-    // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
-    return <video className="wa-bubble__video" src={url} controls preload="none" onError={() => setGone(true)} />;
+    // In its own shape (a phone's 9:16 stands tall), played in the bubble with its controls; only its head loads first.
+    return (
+      // biome-ignore lint/a11y/useMediaCaption: a video someone sent has no captions to offer
+      <video
+        className="wa-bubble__video"
+        src={url}
+        controls
+        playsInline
+        preload="metadata"
+        onError={() => setGone(true)}
+      />
+    );
   }
   const words = (
     <>
@@ -334,7 +353,7 @@ function Bubble({
           </span>
         )}
         {message.kind === "deleted" && <span className="wa-bubble__gone">{w.kind.deleted}</span>}
-        {message.body && <span className="wa-bubble__text">{message.body}</span>}
+        {message.body && <BubbleText text={message.body} />}
         <span className="wa-bubble__meta">
           {message.fromMe && author && <span className="wa-bubble__by">{w.sentBy(author)}</span>}
           <time>{formatTime(i18n.language, message.at)}</time>
@@ -1038,5 +1057,30 @@ export function WhatsAppPage({
         />
       )}
     </div>
+  );
+}
+
+/** A message's words with the addresses in it as links, opened in a new tab (the same rule as the phone's). */
+function BubbleText({ text }: { text: string }) {
+  const parts = useMemo(() => linkParts(text), [text]);
+  return (
+    <span className="wa-bubble__text">
+      {parts.map((part, i) =>
+        part.href ? (
+          <a
+            // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text, by position
+            key={i}
+            className="ac-link"
+            href={part.href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {part.text}
+          </a>
+        ) : (
+          part.text
+        ),
+      )}
+    </span>
   );
 }

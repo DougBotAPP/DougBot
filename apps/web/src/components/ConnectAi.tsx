@@ -10,6 +10,7 @@ import {
   useModels,
 } from "@dougbot/client";
 import { accountTitle, listsExisting } from "@dougbot/client/lib/ai-accounts";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorCode, errorText, keyRefusal } from "@dougbot/client/lib/errors";
 import { namesText, rosterText } from "@dougbot/client/lib/format";
@@ -279,7 +280,7 @@ export function ConnectAiProvider({
           onPairComputer={() => setPairing(true)}
         />
       )}
-      {pairing && <ConnectDialog start={PAIR_START} onClose={() => setPairing(false)} />}
+      {pairing && <ConnectDialog start={PAIR_START} stay={settingUp} onClose={() => setPairing(false)} />}
     </ConnectAiContext.Provider>
   );
 }
@@ -626,10 +627,10 @@ function ConnectAiDialog({
   // With no set, the agent whose computer the panel reads, "All agents" too (they're on that one's computer).
   const reader = heldReader ?? defaultTarget({ ...aimed, set: [] });
   const theirs = one !== undefined && one.ownerUserId !== me.user.id && !rightHand;
-  // The one agent the dialog is for: what the person already has comes first for it while it has no AI. An admin sees
-  // the accounts of someone else's agent, locked, and may give it a workspace key (ADR 0041 §4).
-  const mayUseKeys = can(org, "manage_agents");
+  // The one agent the dialog is for: what the person already has comes first for it while it has no AI. Who manages
+  // it sees the accounts of someone else's agent, locked, and may give it a workspace key (ADR 0041 §4).
   const forId = one?.id ?? (agents.length === 1 ? agents[0]?.id : undefined);
+  const mayUseKeys = managesAgent(forId ? dir.agentById.get(forId) : undefined);
   const forAgent = forId ? { id: forId, name: dir.agentById.get(forId)?.name ?? "" } : undefined;
   const gates = usePlanGates(org.id, reader ?? (theirs && mayUseKeys ? one?.id : undefined), poll);
   const credentials = useCredentials(org.id, mayUseKeys && forId !== undefined);
@@ -817,7 +818,9 @@ function ConnectAiDialog({
     onClose();
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } });
   };
-  const toComputers = settingUp ? undefined : onPairComputer;
+  // On the onboarding the pairing opens over this dialog too (and leaves for no page there, `stay`), for whoever may
+  // pair a computer; the panel then says the step goes on by itself once it is in (`pairsHere`).
+  const toComputers = settingUp && !can(org, "pair_computers") ? undefined : onPairComputer;
   const keySelect = mayAddKey && !keySaved && (
     <ProviderKeySelect
       value={draft.provider}
@@ -856,6 +859,7 @@ function ConnectAiDialog({
         mayAddKey={mayAddKey}
         onKey={() => setPicked("key")}
         onComputer={toComputers}
+        pairsHere={settingUp}
         onDone={() => {
           void qc.invalidateQueries({ queryKey: keys.aiAccounts(org.id) });
           done();
@@ -888,6 +892,7 @@ function ConnectAiDialog({
           setLogin(null);
         }}
         onComputer={toComputers}
+        pairsHere={settingUp}
         {...(team
           ? {
               // Any agent may be passed over, the last too; the end then says why it stayed without an AI.

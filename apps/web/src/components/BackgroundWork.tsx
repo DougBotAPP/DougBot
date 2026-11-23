@@ -1,5 +1,6 @@
 import { type Issue, type Message, useApprovals, useChannels, useMembers, type WorkView } from "@dougbot/client";
 import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import { workLine, workPlanProgress, workWaitsOnPerson } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
@@ -9,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { ApprovalAsk, ApprovalGroupAsk } from "@/components/ApprovalAsk";
+import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useChannelActions } from "@/components/channel-actions";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
@@ -29,9 +30,9 @@ function useWorkLine(work: WorkView, inUpdatesThread = false) {
   // A live work's minutes move every half minute.
   const now = new Date(useNow(live, 30_000));
   const agent = dir.agentById.get(work.agentId);
-  // As `mayStopRun` decides (who asked, the agent's owner, an admin); the server has the last word, said in a toast.
-  const canStop =
-    can(org, "manage_agents") || agent?.ownerUserId === me.user.id || work.requestedByUserId === me.user.id;
+  // As `mayStopRun` decides (who asked, the agent's owner, who manages it); the server has the last word, said in a
+  // toast.
+  const canStop = managesAgent(agent) || agent?.ownerUserId === me.user.id || work.requestedByUserId === me.user.id;
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(org.id, runId),
     onError: () => toast.show(t("work.stopFailed"), "error"),
@@ -96,7 +97,7 @@ function WorkApproval({ work }: { work: WorkView }) {
   const agent = dir.anyAgent(approval.agentId);
   if (items.length > 1)
     return <ApprovalGroupAsk items={items.map((a) => asOfNow(a))} agent={agent} members={members} />;
-  return <ApprovalAsk approval={approval} agent={agent} members={members} />;
+  return <ApprovalCompact approval={approval} agent={agent} members={members} />;
 }
 
 function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: boolean; inThread: boolean }) {

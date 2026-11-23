@@ -160,9 +160,16 @@ async function backend(desktop: Partial<DesktopStatus>, cloud = false) {
   return { state, api, fake, machines, machine: m, sockets: socketsFor() };
 }
 
+/**
+ * Ada as the server sends her to me, the way the app hands her to the dialog: with what I may do with her (whether I
+ * manage her, `canManage`, ADR 0085 addendum of 2026-11-17).
+ */
+const adaOf = async (b: Awaited<ReturnType<typeof backend>>) =>
+  (await b.api.agents.list(ORG_ID)).find((a) => a.id === ADA_ID) as Agent;
+
 async function dialog(desktop: Partial<DesktopStatus> = RUNNING, cloud = false) {
   const b = await backend(desktop, cloud);
-  const ada = b.state.agents.find((a) => a.id === ADA_ID) as Agent;
+  const ada = await adaOf(b);
   let closed = 0;
   const r = await renderPage(<ComputerDialog agent={ada} open onClose={() => closed++} />, {
     api: b.api,
@@ -357,7 +364,7 @@ describe("the agent's screen in the computer dialog", () => {
     const b = await backend({ ...RUNNING, canControl: false, controlRefusal: "owner_plan" }, true);
     b.state.scopes[ADA_ID] = [...(b.state.scopes[ADA_ID] ?? []), { connectionId: null, scope: "browser:use" }];
     b.fake.settings.set(ADA_ID, { allowedDomains: null, available: true, reason: null, detail: null, machine: null });
-    const ada = b.state.agents.find((a) => a.id === ADA_ID) as Agent;
+    const ada = await adaOf(b);
     await renderPage(<ComputerDialog agent={ada} open onClose={() => {}} />, {
       api: b.api,
       org: true,
@@ -386,7 +393,7 @@ describe("the agent's screen in the computer dialog", () => {
     b.state.roles = (b.state.roles ?? []).map((r) =>
       r.kind === "everyone" ? { ...r, permissions: r.permissions.filter((p) => p !== "own_computers") } : r,
     );
-    const ada = b.state.agents.find((a) => a.id === ADA_ID) as Agent;
+    const ada = await adaOf(b);
     await renderPage(<ComputerDialog agent={ada} open onClose={() => {}} />, {
       api: b.api,
       org: true,
@@ -858,7 +865,7 @@ describe("the agent's screen in the computer dialog", () => {
     const b = await backend(RUNNING);
     const mine = { ...controlOf(ADA_ID, "u-walter"), id: "h-mine" };
     b.fake.handoffs.set(mine.id, mine);
-    const ada = b.state.agents.find((a) => a.id === ADA_ID) as Agent;
+    const ada = await adaOf(b);
     await renderPage(<ComputerDialog agent={ada} open onClose={() => undefined} />, {
       api: b.api,
       org: true,
@@ -1418,7 +1425,7 @@ describe("the agent's screen in the computer dialog", () => {
     expect(screen().getByText("As telas estão desligadas no Servidor de casa. Ligue lá:")).toBeTruthy();
     // A system-mode computer's settings are its administrator's.
     expect(document.querySelector(".machine-command__code")?.textContent).toBe(
-      "sudo agentes-runner tools enable desktop",
+      "sudo dougbot-runner tools enable desktop",
     );
     expect(view().getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     cleanup();
@@ -1843,15 +1850,15 @@ describe("the dialog's size (computer.css)", () => {
     expect(desktop).toContain("--titlebar-h: calc(48px / var(--app-zoom, 1))");
   });
 
-  test("the desktop app: the ⌘K field stands midway between the window's edge and the work's sheet", async () => {
+  test("the desktop app: the ⌘K field stands midway in the bar, centred on the window", async () => {
     const desktop = await Bun.file(new URL("../src/desktop.css", import.meta.url).pathname).text();
-    const layout = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
-    // A 32px field centred in the 48px bar: 8px over it and 8px under it, the sheet starting right under the bar.
+    // A 32px glass pill centred in the 48px bar: 8px over it and 8px under it (docs/adr/doug-0055-redesign-vidro.md).
     expect(desktop).toContain("--titlebar-h: calc(48px / var(--app-zoom, 1))");
-    expect(desktop.split("\n.titlebar__search {")[1]?.split("}")[0]).toContain("height: var(--control-h-sm)");
-    expect(layout.split("\n.shell__work {")[1]?.split("}")[0]).toContain("padding: 8px 8px 8px 0");
-    const wide = desktop.split("@media (min-width: 761px) {\n  html[data-desktop] .titlebar {")[1]?.split("\n}\n")[0];
-    expect(wide).toContain("html[data-desktop] .shell__work {\n    padding-top: 0;");
+    const field = desktop.split("\n.titlebar__search {")[1]?.split("}")[0] ?? "";
+    expect(field).toContain("height: 32px");
+    // Centred on the window, whatever the Mac's buttons take on the left.
+    expect(field).toContain("translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2))");
+    expect(desktop.split("\n.titlebar {")[1]?.split("}")[0]).toContain("align-items: center");
   });
 
   test("a tablet keeps room for the Keyboard button: watching or in control, one screen size", async () => {

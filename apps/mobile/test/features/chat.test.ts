@@ -24,6 +24,7 @@ import {
   awayRun,
   buildRows,
   consultationsOf,
+  draftMessageOf,
   eventLineOf,
   hangsUnder,
   hidesBody,
@@ -50,7 +51,10 @@ import {
   reactionName,
   reactionPills,
   readMark,
+  runRequest,
+  soloRunCount,
   standsAlone,
+  stopNeedsChoice,
   stoppableInLine,
   TABLE_COL_MAX,
   TABLE_COL_MIN,
@@ -114,6 +118,24 @@ describe("timeline", () => {
     ]);
     const shape = rows.map((r) => (r.kind === "day" ? "day" : `${r.message.id}${r.grouped ? "+" : ""}`));
     expect(shape).toEqual(["day", "1", "day", "2", "3+", "4", "5", "6"]);
+  });
+
+  test("an approval's card with no words sits under its agent's words; nothing groups under the card", () => {
+    const agent = { type: "agent" as const, id: "doug" };
+    const rows = buildRows([
+      message({ id: "1", author: agent, body: "Só preciso de um ok seu:", createdAt: "2026-10-17T12:00:00.000Z" }),
+      message({ id: "2", author: agent, body: "", createdAt: "2026-10-17T12:00:30.000Z", meta: { approvalId: "a1" } }),
+      message({ id: "3", author: agent, body: "Depois disso", createdAt: "2026-10-17T12:01:00.000Z" }),
+      message({
+        id: "4",
+        author: agent,
+        body: "Com palavras",
+        createdAt: "2026-10-17T12:02:00.000Z",
+        meta: { approvalId: "a2" },
+      }),
+    ]);
+    const shape = rows.map((r) => (r.kind === "day" ? "day" : `${r.message.id}${r.grouped ? "+" : ""}`));
+    expect(shape).toEqual(["day", "1", "2+", "3", "4"]);
   });
 
   test("a run of one author's rows: start, mid, end, and solo for one alone (my bubbles' corners and time)", () => {
@@ -183,7 +205,7 @@ describe("timeline", () => {
   test("reading marks read up to the message posted last, wherever its place, and counts a reply placed above as new", async () => {
     const screen = await source("features/chat/ChatScreen.tsx");
     expect(screen).toContain("const postedNow = useMemo(() => lastPostedId(list), [list]);");
-    expect(screen).toContain("if (peeking || !member || !postedNow) return;");
+    expect(screen).toContain("if (peeking || !focused || !inFront || !member || !postedNow) return;");
     expect(screen).toContain("unseenBelow(scrollRows, seenKey, seenPostedId)");
   });
 
@@ -399,7 +421,8 @@ describe("working line", () => {
     expect(line).toContain(
       "{color || !someoneTypes(entries) || bothAtIt(entries) ? null : <TypingDots color={c.muted} />}",
     );
-    expect(line).toContain("{faces.length > 0 ? (");
+    // One agent at work shows its ring where its face would be (the redesign: its message above shows the face).
+    expect(line).toContain("{faces.length > 0 && !(step !== null && solo && !asking) ? (");
     expect(line).toContain('faces={{ typing: groupFaces("typing"), voice: groupFaces("recordingVoice") }}');
     const words = lines.slice(lines.indexOf("function BarWords("), lines.indexOf("function TypingDots("));
     expect(words).toContain("<RecordingBars color={c.muted} />");
@@ -589,10 +612,54 @@ describe("working line", () => {
     const line = lines.slice(lines.indexOf("export function WorkingLine("), lines.indexOf("type LinePiece"));
     expect(line).not.toContain("seeable");
     expect(line).toContain("const stopHere = stop?.runs ?? [];");
-    expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} place="word" />');
+    expect(line).toContain('<LineStop runs={stopHere} onStop={stop.onStop} about={stop.about} place="word" />');
     const screen = await source("features/chat/ChatScreen.tsx");
     expect(screen).toContain("const busy = busyRuns.length > 0;");
     expect(screen).toContain("const working = useMemo<ComposerWorking | null>(() => (busy ? {} : null), [busy]);");
+  });
+
+  test("one agent on two things at once (doug-0038): the line says how many, and its stop asks which", async () => {
+    const en = await translator("en");
+    const now = 1_000_000;
+    const task = run({
+      runId: "r1",
+      agentId: "ada",
+      status: "running",
+      startedAt: now - 300_000,
+      triggerMessageId: "m1",
+    });
+    const beside = run({ runId: "r2", agentId: "ada", status: "thinking", threadId: "m2", triggerMessageId: "m2" });
+    const entries = workingEntries([task, beside], [], name);
+    // One face, one name, but no one run's step or time: how many it is on instead.
+    expect(entries.filter((e) => e.type === "agent")).toHaveLength(1);
+    expect(awayRun(entries, [task, beside])).toBeUndefined();
+    expect(soloRunCount(entries, [task, beside])).toBe(2);
+    expect(en("taskManager.tasks", { count: 2 })).toBe("2 tasks");
+    // A guess before its run, a failed or ended one aren't a second thing at work.
+    const guess = run({ runId: "pending:ada:m3", agentId: "ada", provisional: true });
+    const failed = run({ runId: "r0", agentId: "ada", status: "failed" });
+    expect(awayRun(workingEntries([task, guess, failed], [], name), [task, guess, failed])?.runId).toBe("r1");
+    // Both are the line's to stop, and a tap asks which: each choice its own run.
+    expect(lineStops(entries, [task, beside], () => true).map((r) => r.runId)).toEqual(["r1", "r2"]);
+    expect(stopNeedsChoice([task, beside])).toBe(true);
+    expect(stopNeedsChoice([task, run({ runId: "s", agentId: "atlas" })])).toBe(false);
+    expect(stopNeedsChoice([task])).toBe(false);
+    // Each told apart by what it was asked, on one short line.
+    const messages = [
+      { id: "m1", body: "**Monta** a planilha de\n\nvendas do mês" },
+      { id: "m2", body: "e me manda o link do relatório de ontem que ficou pendente na pasta do financeiro" },
+    ];
+    expect(runRequest(task, messages)).toBe("Monta a planilha de vendas do mês");
+    expect(runRequest(beside, messages, 24)).toBe("e me manda o link do re…");
+    expect(runRequest(run({ runId: "x", agentId: "ada" }), messages)).toBeNull();
+    const lines = await source("features/chat/LiveRows.tsx");
+    const stop = lines.slice(lines.indexOf("export function LineStop("), lines.indexOf("export type RunAbout"));
+    expect(stop).toContain("const choice = stopNeedsChoice(live);");
+    expect(stop).toContain("onPress: () => stopNow(r)");
+    expect(stop).toContain('t("taskManager.actions.stopAllOf", { name: only })');
+    const screen = await source("features/chat/ChatScreen.tsx");
+    expect(screen).toContain("const aboutRun = useCallback((r: LiveRun) => runRequest(r, list), [list]);");
+    expect(screen).toContain("about={aboutRun}");
   });
 
   test("no row of its own while it works, writing or not: the line speaks; the reply rises in whole once posted", async () => {
@@ -817,6 +884,41 @@ describe("markdown", () => {
     });
     expect(parseBlocks("Aqui:\n```cha")).toEqual([{ kind: "paragraph", inline: [{ kind: "text", text: "Aqui:" }] }]);
     expect(parseBlocks("use `npm` e pronto `x`").map((b) => b.kind)).toEqual(["paragraph"]);
+  });
+  test("blocks: a card, map or pictures line stands alone and ends its paragraph (doug-0054)", () => {
+    const blocks = parseBlocks("Achei três:\n::card[p1, P2]\n::map[p1,p2]\ndepois\n- item\n::images[i1]");
+    expect(blocks.map((b) => b.kind)).toEqual(["paragraph", "answer", "answer", "paragraph", "bullet", "answer"]);
+    expect(blocks[1]).toEqual({ kind: "answer", directive: { kind: "card", refs: ["p1", "p2"] } });
+    expect(blocks[2]).toEqual({ kind: "answer", directive: { kind: "map", refs: ["p1", "p2"] } });
+    expect(blocks[5]).toEqual({ kind: "answer", directive: { kind: "images", refs: ["i1"] } });
+    // Not a line of its own, no ids, or inside code: words as written.
+    expect(parseBlocks("veja ::card[p1] aqui").map((b) => b.kind)).toEqual(["paragraph"]);
+    expect(parseBlocks("::card[nada]").map((b) => b.kind)).toEqual(["paragraph"]);
+    expect(parseBlocks("```\n::card[p1]\n```").map((b) => b.kind)).toEqual(["code"]);
+  });
+  test("a reply being written is the message it will be, its half-typed card line held back (doug-0054)", () => {
+    const run = {
+      runId: "r1",
+      agentId: "a1",
+      channelId: "c1",
+      threadId: "t1",
+      status: "running",
+      draft: { key: "k", text: "Achei:\n::card[p1]\n::ma" },
+    } as LiveRun;
+    const m = draftMessageOf(run, null, Date.parse("2026-11-21T10:00:00Z"));
+    expect(m).toMatchObject({
+      id: "live:r1",
+      channelId: "c1",
+      threadId: null,
+      author: { type: "agent", id: "a1" },
+      body: "Achei:\n::card[p1]\n",
+      agentRunId: null,
+      createdAt: "2026-11-21T10:00:00.000Z",
+    });
+    expect(draftMessageOf({ ...run, draft: { key: "k", text: "  " } })).toBeNull();
+    expect(draftMessageOf({ ...run, draft: { key: "k", text: "::car" } })).toBeNull();
+    expect(draftMessageOf({ ...run, status: "failed" })).toBeNull();
+    expect(draftMessageOf({ ...run, draft: undefined })).toBeNull();
   });
   test("blocks: a table right under a sentence, with inline marks in cells and numbers aligned right", () => {
     const blocks = parseBlocks(
@@ -1468,6 +1570,35 @@ describe("reading a conversation", () => {
   test("a thread view marks only its thread read, never its channel", () => {
     expect(readMark("c1", "t1")).toEqual({ kind: "thread", id: "t1" });
     expect(readMark("c1", null)).toEqual({ kind: "channel", id: "c1" });
+  });
+
+  test("only the screen in view reads: under another screen or with the app in the background nothing is marked, and coming back marks it", async () => {
+    const screen = await source("features/chat/ChatScreen.tsx");
+    const reading = screen.slice(
+      screen.indexOf("const peeking = useIsPreview();"),
+      screen.indexOf("// ── Older pages (channel view) ──"),
+    );
+    // `focused` is the screen's own, read once above (the new-messages line goes with it too).
+    expect(screen).toContain("const focused = useIsFocused();");
+    expect(reading).toContain("const inFront = useAppActive();");
+    expect(reading).toContain("if (peeking || !focused || !inFront || !member || !postedNow) return;");
+    // Both are among what the effect runs again on: back on the screen, or back in the app, it reads.
+    const again = reading.slice(reading.lastIndexOf("}, ["));
+    expect(again).toContain("focused, inFront,");
+    // In front means the app's state is "active", and it follows every change of it.
+    const active = await source("lib/useAppActive.ts");
+    expect(active).toContain('useState(AppState.currentState === "active")');
+    expect(active).toContain('AppState.addEventListener("change", (s) => setActive(s === "active"))');
+  });
+
+  test("a reply in one of the conversation's threads marks it read again", async () => {
+    const screen = await source("features/chat/ChatScreen.tsx");
+    const reading = screen.slice(
+      screen.indexOf("const peeking = useIsPreview();"),
+      screen.indexOf("// ── Older pages (channel view) ──"),
+    );
+    expect(reading).toContain("const threadReplies = useThreadActivity(orgId, channelId);");
+    expect(reading.slice(reading.lastIndexOf("}, ["))).toContain("postedNow, threadReplies]);");
   });
 });
 

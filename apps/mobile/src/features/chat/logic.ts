@@ -11,13 +11,20 @@ import type {
   TypingWho,
 } from "@dougbot/client";
 import { agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
-import { type ActivityEntry, barEntries, type barWords, markedPieces, markInk } from "@dougbot/client/lib/activity";
+import {
+  type ActivityEntry,
+  barEntries,
+  type barWords,
+  markedPieces,
+  markInk,
+  waitsForWords,
+} from "@dougbot/client/lib/activity";
 import { splitChannelRefs } from "@dougbot/client/lib/channel-refs";
 import type { ChatStyle, ChatTextSize } from "@dougbot/client/lib/chat-look";
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { loneIdRef, splitIdRefs } from "@dougbot/client/lib/id-refs";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
-import { detailsAt, MENTION, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
+import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
 import {
   answeredNotices,
@@ -36,6 +43,7 @@ import { secretRequestOf } from "@dougbot/client/lib/secret-requests";
 import { usagePauseCardOf } from "@dougbot/client/lib/usage-pause";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@dougbot/ui/agent/engine";
+import { type AnswerDirective, parseAnswerDirective, shownWhileWriting } from "@dougbot/ui/answer/cards";
 import type { TFunction } from "i18next";
 import { agentLook, previewOf } from "../shared/logic";
 import { continuesReply } from "./media";
@@ -50,8 +58,9 @@ import { continuesReply } from "./media";
 
 /** A message row's side inset, its avatar column and the gap to the words (MessageRow, LiveRows, the queue's turn). */
 export const MSG_INSET = 14;
-export const MSG_AVATAR = 34;
-export const MSG_GAP = 12;
+/** The redesign's face beside a reply (the mockups' `.bav.sm`): a 24-point tile, its words 10 after it. */
+export const MSG_AVATAR = 24;
+export const MSG_GAP = 10;
 /** Where a message's words start: event lines, receipts and what hangs under a message line up there. */
 export const MSG_TEXT = MSG_INSET + MSG_AVATAR + MSG_GAP;
 /** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`). */
@@ -90,15 +99,15 @@ export const quietInset = (look: InsetLook) => (look.faces ? MSG_TEXT : rowBodyI
 /**
  * A message's words per Tamanho do texto (`textSize`, packages/client/src/lib/chat-look.ts), in points, both systems
  * alike. The system's own text size (Dynamic Type, Android's font scale) multiplies them, up to `CHAT_TEXT_MAX_SCALE`.
- * `md`, the default, is iOS's body (17 on 24), the size people read comfortably in a chat on the phone; the steps
- * around it go two points each way. Lines about 1.4 times the size.
+ * `md`, the default, is the redesign's conversation (docs/adr/doug-0057-redesign-vidro-celular.md: 15.5 on 24, the
+ * mockups' `.say`); the steps around it go two points each way, lines about 1.55 times the size.
  */
 export const CHAT_TEXT: Record<ChatTextSize, { fontSize: number; lineHeight: number }> = {
-  xs: { fontSize: 13, lineHeight: 18 },
-  sm: { fontSize: 15, lineHeight: 21 },
-  md: { fontSize: 17, lineHeight: 24 },
-  lg: { fontSize: 19, lineHeight: 27 },
-  xl: { fontSize: 21, lineHeight: 29 },
+  xs: { fontSize: 11.5, lineHeight: 18 },
+  sm: { fontSize: 13.5, lineHeight: 21 },
+  md: { fontSize: 15.5, lineHeight: 24 },
+  lg: { fontSize: 17.5, lineHeight: 27 },
+  xl: { fontSize: 19.5, lineHeight: 30 },
 };
 /**
  * How far the system's text size may grow a message's words and the name over them: every Android scale (up to 2) and
@@ -111,9 +120,9 @@ export const chatNameOf = (text: ChatText) => ({
   fontSize: text.fontSize - 1,
   lineHeight: text.lineHeight - 2,
 });
-/** The time beside the name, on its line: two points under the words (15 at the default), never under 11. */
+/** The time beside the name, on its line: small and quiet (the mockups' 11.5 at the default), never under 10. */
 export const chatTimeOf = (text: ChatText) => ({
-  fontSize: Math.max(11, text.fontSize - 2),
+  fontSize: Math.max(10, text.fontSize - 4),
   lineHeight: text.lineHeight - 2,
 });
 /** Code, inline or in its card: the mono face runs wide, so two points under the words (15 on 23 at the default). */
@@ -208,6 +217,18 @@ export function standsAlone(m: Message) {
   );
 }
 
+/** An approval's card with no words of its own, right after its agent's own words (that agent, minutes apart). */
+export function cardUnderWords(prev: Message | null, m: Message): boolean {
+  return Boolean(
+    prev &&
+      m.meta?.approvalId &&
+      !(m.body ?? "").trim() &&
+      m.author.type === "agent" &&
+      !standsAlone(prev) &&
+      groupsWith(prev, m),
+  );
+}
+
 /**
  * Day dividers and messages, oldest first (the list draws them newest at the bottom). What a routine
  * found, told by its agent, stands alone with its own header; the report it answers folds into it, and a
@@ -237,10 +258,13 @@ export function buildRows(messages: Message[], hidden: (m: Message) => boolean =
       prev = null;
     }
     // A fast reply while its task works keeps its header ("enquanto trabalha"), and a reply to a message starts its
-    // own block under its quote, as on the web.
+    // own block under its quote, as on the web. An approval's card with no words of its own, right after its agent's
+    // words, sits under them in their column (the mockups' card under "Só preciso de um ok seu:"); nothing groups under
+    // a card.
     const grouped =
       !replyOf(m.meta) &&
       (continuesReply(prev, m) ||
+        cardUnderWords(prev, m) ||
         (!standsAlone(m) && !(prev && standsAlone(prev)) && !isTalkerReply(m.meta) && groupsWith(prev, m)));
     const last = rows.at(-1);
     const above = grouped && last?.kind === "message" ? last : undefined;
@@ -469,13 +493,58 @@ export function lineStops(entries: ActivityEntry[], runs: LiveRun[], canStop: (r
 }
 
 /**
- * The one agent the working line speaks for: its run, for its step, its time and its stop. None with several agents
- * (a question it asks keeps its phrase in the line).
+ * The runs of one agent at work here at once (docs/adr/doug-0038-parallel-work.md: a separate request starts beside
+ * a long task, up to three). A guess before its run has no run of its own yet, so it isn't counted.
+ */
+export const agentRunsAtWork = (runs: LiveRun[], agentId: string) =>
+  runs.filter(
+    (r) =>
+      r.agentId === agentId &&
+      !r.provisional &&
+      (r.status === "thinking" || r.status === "queued" || r.status === "running"),
+  );
+
+/**
+ * The one agent the working line speaks for: its run, for its step and its time. None with several agents (a question
+ * it asks keeps its phrase in the line), nor with one agent on two things at once (doug-0038): the line can't say
+ * whose step or time, so it says how many (`soloRunCount`), as the web's activity bar leaves them out.
  */
 export function awayRun(entries: ActivityEntry[], runs: LiveRun[]): LiveRun | undefined {
   const agents = entries.filter((e) => e.type === "agent");
   const solo = agents.length === 1 ? agents[0] : undefined;
-  return solo ? runs.find((r) => r.agentId === solo.id) : undefined;
+  if (!solo || agentRunsAtWork(runs, solo.id).length > 1) return undefined;
+  return runs.find((r) => r.agentId === solo.id);
+}
+
+/** How many things the one agent at work here does at once (0 with several agents or none). */
+export function soloRunCount(entries: ActivityEntry[], runs: LiveRun[]): number {
+  const agents = entries.filter((e) => e.type === "agent");
+  const solo = agents.length === 1 ? agents[0] : undefined;
+  return solo ? agentRunsAtWork(runs, solo.id).length : 0;
+}
+
+/**
+ * Whether one "Parar" covers two runs of one agent (doug-0038): a tap then asks which, each choice stopping its own
+ * run, never both by surprise. Several agents with one run each stop together, as before.
+ */
+export function stopNeedsChoice(runs: Pick<LiveRun, "agentId">[]): boolean {
+  return new Set(runs.map((r) => r.agentId)).size < runs.length;
+}
+
+/**
+ * What a run was asked, to tell two runs of one agent apart when stopping one: the message that started it, on one
+ * line and short. Null when this conversation doesn't have it.
+ */
+export function runRequest(
+  run: Pick<LiveRun, "triggerMessageId">,
+  messages: Pick<Message, "id" | "body">[],
+  max = 48,
+): string | null {
+  const id = run.triggerMessageId;
+  const body = id ? messages.find((m) => m.id === id)?.body : undefined;
+  const text = body ? plainLine(body, max * 2) : "";
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
 /**
@@ -742,7 +811,9 @@ export type Block =
   | { kind: "code"; lang: string; text: string }
   | { kind: "table"; header: Inline[][]; rows: Inline[][][]; align: TableAlign[] }
   /** Closed until tapped (the shared `detailsAt`, ADR 0147): `body` is Markdown of its own. */
-  | { kind: "details"; summary: Inline[]; body: string };
+  | { kind: "details"; summary: Inline[]; body: string }
+  /** A line of its own `::card[…]`, `::map[…]` or `::images[…]` (docs/adr/doug-0054-rich-answers.md): what a search found. */
+  | { kind: "answer"; directive: AnswerDirective };
 
 /** Widest a table's column gets at the default text size: a longer cell wraps inside it, at its words. */
 export const TABLE_COL_MAX = 280;
@@ -1001,6 +1072,13 @@ function textBlocks(chunk: string, out: Block[]) {
   };
   const lines = chunk.split("\n");
   for (let n = 0; n < lines.length; n++) {
+    // A card's, map's or pictures' line stands alone, ending the paragraph above it (docs/adr/doug-0054-rich-answers.md).
+    const answer = parseAnswerDirective(lines[n] ?? "");
+    if (answer) {
+      flush();
+      out.push({ kind: "answer", directive: answer });
+      continue;
+    }
     const table = tableAt(lines, n);
     if (table) {
       flush();
@@ -1069,6 +1147,30 @@ export const readMark = (channelId: string, threadId: string | null | undefined)
 export const messageRefWords = (t: TFunction, card: MessageCard) =>
   `${card.kind === "dm" ? `@${card.name}` : `#${card.name}`}${card.threadId ? ` › ${t("messageRefs.thread")}` : ""} › `;
 
+/**
+ * A reply being written (docs/adr/doug-0054-rich-answers.md): its live run's words so far as the message they will
+ * be, drawn where that message will land so nothing moves when it does. A card's line still being typed waits
+ * (`shownWhileWriting`). Null while there is nothing to read yet, or once the run is past writing. No run id: the row
+ * of a reply not posted yet has no reactions, tools or stop line of its own.
+ */
+export function draftMessageOf(run: LiveRun, threadId: string | null, now = Date.now()): Message | null {
+  const text = run.draft?.text ?? "";
+  if (!waitsForWords(run) || !text.trim()) return null;
+  const body = shownWhileWriting(text);
+  if (!body.trim()) return null;
+  return {
+    id: `live:${run.runId}`,
+    channelId: run.channelId,
+    threadId,
+    author: { type: "agent", id: run.agentId },
+    body,
+    mentionedAgentIds: [],
+    agentRunId: null,
+    meta: {},
+    createdAt: new Date(now).toISOString(),
+  };
+}
+
 /** Two taps this close on a message are its double tap (the thumbs up), on its words or on a receipt under them. */
 export const DOUBLE_TAP_MS = 300;
 
@@ -1100,4 +1202,41 @@ export function arrivalOf(args: {
     host: order[0]?.id ?? null,
     alsoIn: args.channels.filter((c) => c.isMember && c.name !== "general").map((c) => `#${c.name}`),
   };
+}
+
+/**
+ * The conversation's open offer: the newest agent message with several files (options to pick from, the mockups'
+ * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
+ */
+export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
+  const sorted = [...messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const m = sorted[i] as (typeof sorted)[number];
+    if (m.author.type === "person") return null;
+    const files = Array.isArray(m.meta?.artifacts) ? m.meta.artifacts : [];
+    if (m.author.type === "agent" && files.length >= 2) return m.id;
+  }
+  return null;
+}
+
+/** The file an agent marked among its options (`meta.pick`, `suggest_file`); null: the apps take the first picture. */
+export function pickOf(meta: Message["meta"] | null | undefined): string | null {
+  const pick = meta?.pick as { artifactId?: unknown } | undefined;
+  return typeof pick?.artifactId === "string" ? pick.artifactId : null;
+}
+
+/**
+ * How many of a message's own files its proof says were saved in the Drive (docs/adr/doug-0040-proof-on-delivery.md,
+ * `meta.proof` files): the "Salvei as 3 em Arquivos" line under its pictures.
+ */
+export function savedFilesOf(meta: Message["meta"] | null | undefined): number {
+  const files = new Set(
+    (Array.isArray(meta?.artifacts) ? (meta.artifacts as { id?: unknown }[]) : []).flatMap((a) =>
+      typeof a?.id === "string" ? [a.id] : [],
+    ),
+  );
+  const proof = Array.isArray(meta?.proof) ? (meta.proof as { kind?: unknown; ref?: unknown }[]) : [];
+  return new Set(
+    proof.filter((p) => p?.kind === "file" && typeof p.ref === "string" && files.has(p.ref)).map((p) => p.ref),
+  ).size;
 }

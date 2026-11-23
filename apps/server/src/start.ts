@@ -70,21 +70,25 @@ import {
   enableAccountStandIns,
   enableCaches,
   enableOperatorEvents,
+  enableSvgRasterizer,
   ensureRightHands,
   type GifKey,
   holdRunsForRestart,
   isAgentesCloud,
   isBlockedAddress,
   laneLimits,
+  loadDougTeamTexts,
   memoryBudget,
   meterComposio,
   moveIssueComments,
+  protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
   relayCredentials,
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  setDougTeamTexts,
   setMessageLinkBase,
   setPlatformCapDefault,
   setRestrictionNotices,
@@ -116,6 +120,7 @@ import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createLogger, type Logger } from "./logger";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { apnsKeyGaps, directPushSenders, liveActivitySender, phonePushMode, relayServeSender } from "./push-senders";
+import { createLiveSockets } from "./realtime/live";
 import { createMachineSockets } from "./realtime/machines";
 import { createStreamSockets } from "./realtime/streams";
 import { createRealtime, type SocketData } from "./realtime/ws";
@@ -176,7 +181,7 @@ export function applyBootSwitches(config: Config) {
  * (a warning, once) and keeps the bridge's portal off, so nobody's surprise is another operation's portal. With both
  * set, nothing of the embedded portal is made.
  */
-function approvalPortalAdapters(
+export function approvalPortalAdapters(
   config: Config,
   db: Parameters<typeof createEmbeddedApprovalPortal>[0]["db"],
   blobs: Parameters<typeof createEmbeddedApprovalPortal>[0]["blobs"],
@@ -301,6 +306,20 @@ async function boot(
     );
   }
 
+  // The Doug team's texts, kept out of the repository (docs/adr/doug-0063-protected-house-material.md): before the
+  // database steps, which turn rows made before into references to them. Without them the team is not offered.
+  if (config.DOUG_TEAM_TEXTS) {
+    try {
+      const texts = await loadDougTeamTexts(config.DOUG_TEAM_TEXTS, { token: config.DOUG_TEAM_TEXTS_TOKEN });
+      setDougTeamTexts(texts);
+      log.info("Doug team texts loaded", {
+        agents: Object.keys(texts.agents).length,
+        skills: Object.keys(texts.skills).length,
+      });
+    } catch (error) {
+      log.error("the Doug team's texts could not be read: the team is not offered", { error });
+    }
+  }
   const database = createDatabase({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX });
   await prepareDatabase(database, log, config.RUN_MIGRATIONS_ON_BOOT);
   // Best effort: a replica that boots before the migrations ran (RUN_MIGRATIONS_ON_BOOT=false) still starts.
@@ -607,8 +626,14 @@ async function boot(
     }),
   };
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
+  // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
+  if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
+  // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,
+  // before the hold below exists: declared first, nothing is held until it is made (ADR doug-0005).
+  let restartHold: ReturnType<typeof createRestartHold> | undefined;
   const workers = startWorkers({
     db: database.db,
+    house: engine.house,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
     context: engine.context,
@@ -626,7 +651,7 @@ async function boot(
       ? { opsReport: { to: config.OPS_REPORT_EMAIL, publicUrl: config.PUBLIC_URL } }
       : {}),
     outbox,
-    holdLong: () => restartHold.held(),
+    holdLong: () => restartHold?.held() ?? false,
     builtInDatabase: !database.client,
     companyRequestsRetentionDays: config.COMPANY_REQUESTS_RETENTION_DAYS,
     carry: carryDepsOf({
@@ -641,12 +666,13 @@ async function boot(
     log,
   });
   // A restart announced ahead (ADR doug-0005): no long job starts here, runs stop at their next step.
-  const restartHold = createRestartHold({
+  const hold = createRestartHold({
     longInFlight: () => workers.longInFlight(),
     runsHere: activeRunCount,
     holdRuns: holdRunsForRestart,
     log,
   });
+  restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
 
   const auth = createAuth({
@@ -665,7 +691,7 @@ async function boot(
     modules,
     client,
     draining: () => stopping,
-    restart: () => restartHold.state(),
+    restart: () => hold.state(),
     moduleContext: ctx,
     services: {
       db: database.db,
@@ -689,11 +715,14 @@ async function boot(
         speech: engine.speech,
         voice: engine.voice,
         liveVoice: engine.liveVoice,
+        house: engine.house,
         phone: engine.phone,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         gitProxy: engine.gitProxy,
         pushRelaySender: relayServeSender(direct),
+        live: engine.live,
+        liveDeps: engine.liveDeps,
       },
     },
     log,
@@ -702,6 +731,17 @@ async function boot(
   });
   if (!worker && !existsSync(webDir)) log.warn("web app not found; serving API only", { webDir });
 
+  // Live files' sockets (ADR 0196 §3): one per open spreadsheet, presentation or canvas.
+  const liveSockets = createLiveSockets({
+    db: database.db,
+    auth,
+    config,
+    pubsub: adapters.pubsub,
+    rateLimiter: adapters.rateLimiter,
+    docs: engine.live,
+    artifacts: engine.artifacts,
+    log,
+  });
   const realtime = createRealtime({
     db: database.db,
     auth,
@@ -712,6 +752,7 @@ async function boot(
     browserLive: engine.browserLive,
     liveVoice: engine.liveVoice,
     streams: createStreamSockets({ db: database.db, auth, config, broker: engine.streams }),
+    live: liveSockets,
   });
   const publicUrl = new URL(config.PUBLIC_URL);
   const ownHosts = ownHostsOnly
@@ -740,7 +781,7 @@ async function boot(
           modules: modules.map((m) => m.name),
           pingDatabase: database.ping,
           draining: () => stopping,
-          restart: () => restartHold.state(),
+          restart: () => hold.state(),
         }),
       })
     : Bun.serve<SocketData>({
@@ -806,6 +847,9 @@ async function boot(
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
     await engine.machineHub.stop();
     engine.streams.stop();
+    // People's live files open again on the next instance; what their apps sent that isn't stored yet goes again from
+    // their state vectors there. The documents stay here for the agents' tools in the runs still finishing.
+    liveSockets.stop();
     // Runs in progress get up to 20 s to finish; the rest are checkpointed and resume on the next instance. The other
     // jobs running here get as long, 5 s at least, then go back to the queue, due at once, instead of waiting out
     // their lease. A task's call cut by the stop is sent again to the next instance, which answers it from what is
@@ -824,6 +868,8 @@ async function boot(
     ]);
     if (interrupted.length > 0) log.info("runs handed back for the next instance", { runs: interrupted });
     if (handed > 0) log.info("jobs handed back for the next instance", { jobs: handed });
+    // What live files hold that isn't stored yet is stored, now that no run here changes them (ADR 0196 §4).
+    await engine.live.stop().catch((error: unknown) => log.warn("live files' last changes failed", { error }));
     // Browser tabs, left open so they saw those runs finish, reconnect to the next instance.
     await server?.stop(true);
     for (const module of modules) await module.onStop?.();
@@ -841,7 +887,7 @@ async function boot(
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
   // The deploy announces its restart ahead (ADR doug-0005); Windows has no SIGUSR2 (the desktop app's server).
-  if (process.platform !== "win32") process.on("SIGUSR2", () => restartHold.hold());
+  if (process.platform !== "win32") process.on("SIGUSR2", () => hold.hold());
   // Once it serves, a stray rejection or exception (a database blip under a callback nobody awaits) is logged
   // instead of ending the process with every run in progress. Not before: a failed boot must still exit, and a
   // rejected top-level `await startServer()` would come here and leave the process hanging.
@@ -879,6 +925,9 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
     }
   }
   await ensureMessagePartitions(database.db);
+  // The Doug team's material out of rows made before it was kept by reference (docs/adr/doug-0063-protected-house-material.md).
+  const protectedNow = await protectHouseMaterial(database.db);
+  if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
 }
 
 /** MillionSend (or another Resend-compatible API) when keyed, else SMTP when `SMTP_URL` is set, else only the log. */
@@ -898,7 +947,7 @@ function emailSender(config: Config, log: Logger): EmailSender {
 }
 
 /** Our bucket (S3_*) when configured, else a folder on this server (FILES_DIR), else Postgres. */
-function platformBlobStore(config: Config, db: Database) {
+export function platformBlobStore(config: Config, db: Database) {
   const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = config;
   if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) {
     return config.FILES_DIR ? createDiskBlobStore(config.FILES_DIR) : createPostgresBlobStore(db);

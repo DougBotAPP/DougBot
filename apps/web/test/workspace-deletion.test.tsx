@@ -87,7 +87,7 @@ async function open(
 
 describe("deleting a workspace (Configurações › Geral)", () => {
   test("only its owners get the card", async () => {
-    await open(`/org/${ORG_ID}/settings`);
+    await open(`/org/${ORG_ID}/settings/general`);
     const card = screen().getByRole("region", { name: "Apagar workspace" });
     expect(card.textContent).toContain(
       "Acme fica só para leitura para todos agora. Ele é apagado de vez depois de 7 dias.",
@@ -106,7 +106,7 @@ describe("deleting a workspace (Configurações › Geral)", () => {
 
   test("the name, typed with its invisible characters ignored, then the code from the email, before it deletes", async () => {
     // A co-owner put a zero-width space in the name: typing it plainly still confirms.
-    const { state, router } = await open(`/org/${ORG_ID}/settings`, { name: "Ac\u200bme" });
+    const { state, router } = await open(`/org/${ORG_ID}/settings/general`, { name: "Ac\u200bme" });
     const email = state.me?.user.email ?? "";
     await click(screen().getByRole("button", { name: "Apagar workspace…" }));
     await settle(4);
@@ -249,13 +249,27 @@ describe("a workspace being deleted opens as ever, read-only, under a line on to
   test("what would change it is greyed out or gone, and the line stays on top in Criar agente; the person's own stays", async () => {
     const frozen = () => document.querySelector("fieldset.settings__frozen");
     const pill = () => screen().queryByRole("group", { name: "Meu Início" });
-    // As ever first: Novo agente under the agents, Organizar and Widget on Início, Geral's fields.
-    await open(`/org/${ORG_ID}`);
-    expect(document.querySelector(".sidebar__new-agent")).toBeTruthy();
+    // As ever first: Time's "+" (a new agent, docs/adr/doug-0055-redesign-vidro.md), Organizar and Widget on Meu Início
+    // (what Início held), Geral's fields.
+    // Its menu offers "Criar agente" as ever; while deleting it doesn't (the "+" may stay for a new group).
+    const createsAgent = async () => {
+      const add = screen().queryByRole("button", { name: "Novo agente ou setor" });
+      if (!add) return false;
+      await act(async () => {
+        fireEvent.keyDown(add, { key: "Enter" });
+        fireEvent.keyUp(add, { key: "Enter" });
+      });
+      await settle(2);
+      const made = screen().queryByRole("menuitem", { name: "Criar agente" }) !== null;
+      await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
+      return made;
+    };
+    await open(`/org/${ORG_ID}/dashboards/home`);
+    expect(await createsAgent()).toBe(true);
     expect(pill()).toBeTruthy();
     cleanup();
-    await open(`/org/${ORG_ID}`, { deletion: deletion(soon(6)) });
-    expect(document.querySelector(".sidebar__new-agent")).toBeNull();
+    await open(`/org/${ORG_ID}/dashboards/home`, { deletion: deletion(soon(6)) });
+    expect(await createsAgent()).toBe(false);
     expect(pill()).toBeNull();
 
     cleanup();
@@ -331,7 +345,8 @@ describe("a workspace being deleted, at its end and in the desktop app", () => {
 describe("the workspace menu tells closed and same-named workspaces apart", () => {
   const rows = async () => {
     await act(async () => {
-      fireEvent.click(screen().getByRole("button", { name: /^Menu do workspace/ }));
+      // DougBot's head is me: my button opens the workspace's menu, the workspaces in it.
+      fireEvent.click(screen().getByRole("button", { name: /^Conta: / }));
     });
     await settle(4);
     return within(screen().getByRole("menu", { name: "Seus workspaces" })).getAllByRole("menuitem");
@@ -371,12 +386,18 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
   const OWN = "https://agentes.exemplo.com.br";
   const menuRows = async () => {
     await act(async () => {
-      fireEvent.click(screen().getByRole("button", { name: /^Menu do workspace/ }));
+      // DougBot's head is me: my button opens the workspace's menu, the workspaces in it.
+      fireEvent.click(screen().getByRole("button", { name: /^Conta: / }));
     });
     await settle(4);
     return within(screen().getByRole("menu", { name: "Seus workspaces" }));
   };
-  const text = (el: Element) => el.textContent?.replace(/\s+/g, " ").trim();
+  /** What a row says, without a workspace's mark (its initial, hidden from a screen reader). */
+  const text = (el: Element) => {
+    const copy = el.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return copy.textContent?.replace(/\s+/g, " ").trim();
+  };
   const names = (menu: ReturnType<typeof within>) => menu.getAllByRole("menuitem").map(text);
   /** The menu's items and its headings (matched by `heading`), in order: what sits under which server. */
   const lines = (menu: Element, heading: string) =>
@@ -408,7 +429,7 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     if (home) domWindow().happyDOM.setURL(home);
   });
 
-  test("by server with unread counts; another server's opens there; on agentes.chat, Adicionar workspace alone opens the app's window", async () => {
+  test("by server with unread counts; another server's opens there; on DougBot, Adicionar workspace alone opens the app's window", async () => {
     const asked = inDesktop(CLOUD_SERVER, OWN);
     await open(`/org/${ORG_ID}/issues`);
     const menu = await menuRows();
@@ -448,7 +469,7 @@ describe("the desktop app lists every server's workspaces (ADR 0154)", () => {
     expect(router.state.location.pathname).toBe("/onboarding");
   });
 
-  test("a personal workspace's account menu the same: Novo workspace under one's own server, not on agentes.chat", async () => {
+  test("a personal workspace's account menu the same: Novo workspace under one's own server, not on DougBot", async () => {
     const own = "agentes.exemplo.com.br · Seu servidor";
     const oficina = expect.stringMatching(/Oficina.*4/);
     for (const [here, other, servers] of [
@@ -512,7 +533,7 @@ describe("deleting your account (Configurações › Sua conta)", () => {
       },
     });
     const { router } = await open(`/org/${ORG_ID}/settings/account`, { state });
-    const card = screen().getByRole("region", { name: "Apagar" });
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
     // The kit's Tabs wrap the strip and the panel in a box that lays nothing out (`display: contents`).
     const cards = document.querySelectorAll(".settings__body .ac-tabpanel > .ac-card");
     expect(cards[cards.length - 1]).toBe(card);
@@ -537,12 +558,10 @@ describe("deleting your account (Configurações › Sua conta)", () => {
 
   test("the account menu doesn't offer it beside Sair", async () => {
     await open(`/org/${ORG_ID}/issues`);
-    // A Radix menu opens from the keyboard here (a pointer press, not a click, opens it with a mouse).
-    const account = screen().getByRole("button", { name: /^Conta: / });
-    account.focus();
-    await act(async () => fireEvent.keyDown(account, { key: "Enter" }));
+    // DougBot's head is me: my button opens the workspace's menu, "Você" in it with Sair.
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Conta: / })));
     await settle(2);
-    const menu = screen().getAllByRole("menu")[0] as HTMLElement;
+    const menu = screen().getByRole("menu", { name: "Você" });
     expect(within(menu).getByRole("menuitem", { name: "Sair" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: /Apagar/ })).toBeNull();
   });
@@ -648,12 +667,13 @@ describe("deleting your account (Configurações › Sua conta)", () => {
     expect(screen().getByRole("region", { name: "Sua conta inteira" })).toBeTruthy();
   });
 
-  test("Sua conta's last card: two plain buttons for an owner, the workspace's dialog opening in place", async () => {
+  test("Sua conta's last card: a plain button each to delete the account, reset and delete the workspace", async () => {
     const { router } = await open(`/org/${ORG_ID}/settings/account`);
-    const card = screen().getByRole("region", { name: "Apagar" });
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
     const ways = Array.from(card.querySelectorAll(".danger-pair__way"));
     expect(ways.map((w) => w.textContent)).toEqual([
       "Apaga a sua conta em 7 dias, em todos os workspaces.Apagar conta",
+      "Apaga o que foi feito nele e começa de novo, com as mesmas pessoas.Recomeçar o workspace",
       "Acme fica só para leitura para todos agora. Ele é apagado de vez depois de 7 dias.Apagar workspace",
     ]);
     // One sentence and one button each: no link out of the card, no "…" on a button.
@@ -675,6 +695,55 @@ describe("deleting your account (Configurações › Sua conta)", () => {
         .map((b) => b.textContent),
     ).toEqual(["Apagar conta"]);
     expect(within(card).queryAllByRole("link")).toEqual([]);
+  });
+
+  test("resetting: what goes and stays, the name and its own code; the card says it started", async () => {
+    const { state, services, router } = await open(`/org/${ORG_ID}/settings/account`);
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
+    await click(within(card).getByRole("button", { name: "Recomeçar o workspace" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Recomeçar Acme?" });
+    expect(dialog.textContent).toContain(
+      "Os agentes, as conversas, as DMs, os arquivos, as tarefas, as tarefas que se repetem e a memória",
+    );
+    expect(dialog.textContent).toContain(
+      "As pessoas, os cargos, os convites, as IAs, os computadores e os apps conectados",
+    );
+    expect(dialog.textContent).toContain("Acontece na hora e não tem volta.");
+    await type(within(dialog).getByLabelText("Digite Acme para confirmar"), "Acme");
+    await click(within(dialog).getByRole("button", { name: "Enviar código" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "orgs.resetCode").map((c) => c.args)).toEqual([[ORG_ID]]);
+    expect(state.calls.some((c) => c.method === "orgs.deletionCode")).toBe(false);
+    const submit = within(dialog).getByRole("button", { name: "Recomeçar workspace" });
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    await type(within(dialog).getByLabelText("Código do email"), "482913");
+    expect(submit.hasAttribute("disabled")).toBe(false);
+    await click(submit);
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "orgs.reset")?.args).toEqual([ORG_ID, { code: "482913" }]);
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(card.textContent).toContain("Recomeçando Acme…");
+    expect(within(card).getByRole("button", { name: "Recomeçar o workspace" }).hasAttribute("disabled")).toBe(true);
+    // Done (`org.reset` reads `GET /me` again): its owner is on to the onboarding, without a click.
+    const acme = state.me?.organizations.find((o) => o.id === ORG_ID);
+    if (acme) acme.onboarding = { step: "workspace", generalChannelId: "c-general" };
+    await act(async () => {
+      await services.queryClient.invalidateQueries();
+    });
+    await settle(8);
+    expect(router.state.location.pathname).toBe("/onboarding");
+  });
+
+  test("the longest workspace name the server takes: the card and the reset dialog keep it whole", async () => {
+    const name = "Northwind Industries Holdings: Planejamento Estratégico e Operações Regionais (LATAM 2027)";
+    await open(`/org/${ORG_ID}/settings/account`, { name });
+    const card = screen().getByRole("region", { name: "Recomeçar ou apagar" });
+    expect(card.textContent).toContain(name);
+    await click(within(card).getByRole("button", { name: "Recomeçar o workspace" }));
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: `Recomeçar ${name}?` });
+    expect(within(dialog).getByLabelText(`Digite ${name} para confirmar`)).toBeTruthy();
   });
 
   test("two with the same name in the dialog: told apart in what it says and in its links", async () => {

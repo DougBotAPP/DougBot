@@ -14,6 +14,8 @@ const { instanceTelemetry } = schema;
 export interface TelemetryReport {
   report: 1;
   instance: string;
+  /** The invitation's code (`TELEMETRY_INVITE`): only on a server installed from one. */
+  invite?: string;
   version: string;
   edition: "selfhost" | "cloud";
   install: "docker" | "native" | "desktop";
@@ -54,7 +56,7 @@ export interface TelemetryComputer {
 }
 
 /** What only the server process knows about itself. */
-export type TelemetryFacts = Pick<TelemetryReport, "version" | "edition" | "install" | "os" | "arch"> & {
+export type TelemetryFacts = Pick<TelemetryReport, "version" | "edition" | "install" | "os" | "arch" | "invite"> & {
   host: { size: MachineSize; container: boolean };
 };
 
@@ -66,10 +68,16 @@ const PROVIDER_ID = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const MAX_MODELS = 50;
 const MAX_COMPUTERS = 50;
 
-/** DougBot's own servers: their report always goes out, and nobody there has the switch. */
+/**
+ * DougBot's own servers (the shared one on `dougbot.app`, and the older `agentes.chat` hosts a server may still be
+ * on): their report always goes out, and nobody there has the switch. The apps already name `dougbot.app` as the
+ * Cloud (`CLOUD_SERVER`), so the engine reads it as one too.
+ */
+const CLOUD_DOMAINS = ["dougbot.app", "agentes.chat"] as const;
+
 export function isAgentesCloud(publicUrl: string) {
   const host = new URL(publicUrl).hostname;
-  return host === "agentes.chat" || host.endsWith(".agentes.chat");
+  return CLOUD_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
 /** Whether the report goes out: always on DougBot's own servers; elsewhere unless `TELEMETRY=off` or the switch is off. */
@@ -277,6 +285,7 @@ export async function buildTelemetryReport(
   return {
     report: 1,
     instance: state.instanceId,
+    ...(facts.invite ? { invite: facts.invite } : {}),
     version: facts.version,
     edition: facts.edition,
     install: facts.install,

@@ -25,6 +25,7 @@ import {
   CLOUD_AWAY_MS,
   CLOUD_INSTALL_WAIT_MS,
   catchUp,
+  cheapestWayOut,
   defaultChoice,
   defaultTarget,
   dimmedLine,
@@ -33,11 +34,14 @@ import {
   gateDims,
   gateLine,
   gateRechecks,
+  houseWayOut,
+  isStandInLine,
   keptCardState,
   kindOf,
   mayConnectAi,
   type NoAiCard,
   noAiCardOf,
+  noAiCardShown,
   noAiLineKey,
   noAiStatusKey,
   onlyOwnerReplies,
@@ -58,6 +62,7 @@ import {
   signInAgainPlan,
   signsInOnce,
   signsInPerAgent,
+  standInVia,
 } from "../src/lib/no-ai";
 import { LOGIN_PER_AGENT, OPENCODE_KEY_PLAN, providerFitsChoice, SHARED_SIGN_INS, signInKey } from "../src/lib/plans";
 
@@ -98,8 +103,6 @@ const brain = (over: Partial<AgentBrain> = {}): AgentBrain => ({
   brain: "model",
   model: null,
   effectiveModel: null,
-  fallback: true,
-  extraUsage: true,
   computer: { machineId: "m1", name: "MacBook", online: true },
   options: [option("claude_code"), option("codex")],
   machines: [],
@@ -411,7 +414,7 @@ describe("planGateWithoutAgent: a plan connected before its owner has any agent"
 
   test("a program that can't run says the server's reason, never a guess that it's on its way", () => {
     const noClaude = { ...MAC, brains: { claude_code: false, codex: true } };
-    const reasons = ["tool_off", "exec_off", "runner_old", "outdated", "not_installed", "not_reported"] as const;
+    const reasons = ["tool_off", "exec_off", "runner_old", "not_installed", "not_reported"] as const;
     for (const reason of reasons)
       expect(at({ computers: [{ ...noClaude, off: { claude_code: reason } }] }).gate).toEqual({
         state: "unsupported",
@@ -825,10 +828,6 @@ describe("why a plan can't sign in yet, in plain words (`gateLine`)", () => {
       text: "O Codex está sendo instalado no Computador da Acme. Isto muda sozinho quando terminar.",
       rechecks: true,
     });
-    expect(line(off("outdated"), "cloud")).toEqual({
-      text: "O Codex está sendo atualizado no Computador da Acme. Isto muda sozinho quando terminar.",
-      rechecks: true,
-    });
     const runner =
       "O programa do DougBot no Computador da Acme está desatualizado e a atualização já está a caminho. Isto muda sozinho quando ela terminar.";
     expect(line(off("runner_old"), "cloud")).toEqual({ text: runner, rechecks: true });
@@ -846,14 +845,6 @@ describe("why a plan can't sign in yet, in plain words (`gateLine`)", () => {
     });
   });
 
-  test("an outdated self-hosted Codex names the detected and minimum versions", () => {
-    const codexVersion = { detected: "0.149.0", minimum: "0.163.0" };
-    const status = line({ ...off("outdated"), codexVersion }, "selfhost");
-    expect(status?.text).toContain("Codex CLI");
-    expect(status?.text).toContain(codexVersion.detected);
-    expect(status?.text).toContain(codexVersion.minimum);
-  });
-
   test("a program not allowed there says it's on our side, and looks again only when asked", () => {
     expect(line(off("tool_off"), "cloud")).toEqual({
       text: "O Codex ainda não está liberado no Computador da Acme. Isso é do nosso lado: tente de novo mais tarde.",
@@ -868,7 +859,6 @@ describe("why a plan can't sign in yet, in plain words (`gateLine`)", () => {
       "runner_old",
       "tool_off",
       "not_installed",
-      "outdated",
       "not_reported",
       "keys",
     ] as const;
@@ -942,10 +932,13 @@ describe("a card says the real cause, not that the agent has no AI", () => {
   });
   const card = (reason: string, extra?: Record<string, unknown>) => noAiCardOf(meta(reason, extra));
 
-  test("Connect is for who can: the agent's owner, who manages agents or keys, nobody else", () => {
+  test("Connect is for who can: the agent's owner, who manages it or keys, nobody else", () => {
     const agent = { ownerUserId: "u1" };
     expect(mayConnectAi(agent, "u1", { permissions: [] })).toBe(true);
-    expect(mayConnectAi(agent, "u2", { permissions: ["manage_agents"] })).toBe(true);
+    // Who manages it, as the server sends the agent to them (`canManage`, ADR 0085 addendum of 2026-11-17).
+    expect(mayConnectAi({ ...agent, canManage: true }, "u2", { permissions: ["manage_agents"] })).toBe(true);
+    // "Edit agents" alone doesn't reach someone's private agent.
+    expect(mayConnectAi({ ...agent, canManage: false }, "u2", { permissions: ["manage_agents"] })).toBe(false);
     expect(mayConnectAi(agent, "u2", { permissions: ["manage_credentials"] })).toBe(true);
     expect(mayConnectAi(agent, "u2", { permissions: ["post"] })).toBe(false);
     expect(mayConnectAi(null, null, { permissions: [] })).toBe(false);
@@ -955,9 +948,28 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     expect(mayConnectAi(lodi, null, { permissions: [] })).toBe(false);
     expect(planLineFix("plan_not_shared", lodi, "u1", { permissions: [] })).toBe("connectMine");
     expect(planLineFix("plan_limit", lodi, "u1", { permissions: [] })).toBe("useKey");
-    expect(planLineFix("plan_limit", lodi, "u2", { permissions: ["manage_agents"] })).toBe("useKey");
+    expect(planLineFix("plan_limit", { ...lodi, canManage: true }, "u2", { permissions: ["manage_agents"] })).toBe(
+      "useKey",
+    );
     expect(planLineFix("plan_limit", lodi, "u2", { permissions: [] })).toBe("connectMine");
     expect(planLineFix("plan_limit", null, "u2", { permissions: [] })).toBeNull();
+    // Its card means nothing else could think (ADR doug-0003, addendum 2026-11-20): OpenCode's free models first, for
+    // who may connect, never for work nobody asked for, nor on any other agent's card.
+    expect(cheapestWayOut(lodi, "u2", { permissions: [] })).toBe("zen");
+    expect(cheapestWayOut(lodi, "u2", { permissions: [] }, "plan_limit")).toBe("zen");
+    expect(cheapestWayOut(lodi, "u2", { permissions: [] }, "plan_unattended")).toBeNull();
+    expect(cheapestWayOut(lodi, null, { permissions: [] })).toBeNull();
+    expect(cheapestWayOut({ ...lodi, builtin: null }, "u1", { permissions: [] })).toBeNull();
+    // The house AI (docs/adr/doug-0047-house-ai.md): turned on from the card by who may change it, or why it can't.
+    const house = { available: true, on: false, state: "off" as const, editable: true };
+    expect(houseWayOut(lodi, house)).toBe("turn_on");
+    expect(houseWayOut(lodi, { ...house, on: true, state: "empty" })).toBe("empty");
+    expect(houseWayOut(lodi, { ...house, on: true, state: "limit" })).toBe("limit");
+    expect(houseWayOut(lodi, { ...house, on: true, state: "ready" })).toBeNull();
+    expect(houseWayOut(lodi, { ...house, editable: false })).toBeNull();
+    expect(houseWayOut(lodi, { ...house, available: false })).toBeNull();
+    expect(houseWayOut(lodi, house, "plan_unattended")).toBeNull();
+    expect(houseWayOut({ ...lodi, builtin: null }, house)).toBeNull();
   });
 
   test("its computer with no such CLI, or no computer: the card and the agent's note each say so", () => {
@@ -1036,7 +1048,10 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     );
     const rightHand = { ownerUserId: "u1", builtin: "right_hand" as const };
     expect(planLineFix("plan_unattended", rightHand, "u1", { permissions: [] })).toBe("useKey");
-    expect(planLineFix("plan_unattended", rightHand, "u2", { permissions: ["manage_agents"] })).toBe("useKey");
+    // Who manages it (the server's `canManage` on the right hand).
+    expect(
+      planLineFix("plan_unattended", { ...rightHand, canManage: true }, "u2", { permissions: ["manage_agents"] }),
+    ).toBe("useKey");
     // A member's own plan never answers it: no Connect for them.
     expect(planLineFix("plan_unattended", rightHand, "u2", { permissions: [] })).toBeNull();
   });
@@ -1079,5 +1094,57 @@ describe("a notification of a body the server wrote", () => {
     );
     expect(latestText(instance.t, { text: "olha isso" })).toBe("olha isso");
     expect(latestText(instance.t, {})).toBeUndefined();
+  });
+});
+
+describe("the right hand's stand-in line (ADR 0137 §7, amended 2026-11-15)", () => {
+  const line = {
+    bodyCode: "right_hand_stand_in",
+    bodyParams: { via: "Claude da Ana", plan: "Claude Max", why: "needsComputer" },
+    noAi: {
+      agentId: "lodi",
+      forUserId: "walter",
+      reason: "no_computer",
+      standIn: { via: "Claude da Ana", plan: "Claude Max", why: "needsComputer" },
+      runId: "r",
+    },
+  };
+  test("is a line, never a no-AI card: no banner, no Connect", () => {
+    expect(isStandInLine(line)).toBe(true);
+    expect(noAiCardOf(line)).toEqual({
+      agentId: "lodi",
+      forUserId: null,
+      intent: "task",
+      standIn: { via: "Claude da Ana", plan: "Claude Max", why: "needsComputer" },
+    });
+    expect(noAiCardShown(line)).toBeNull();
+    const card = { bodyCode: "no_ai", noAi: { agentId: "lodi", reason: "no_key" } };
+    expect(isStandInLine(card)).toBe(false);
+    expect(noAiCardShown(card)).not.toBeNull();
+    // An unknown reason still reads as a line.
+    expect(noAiCardOf({ noAi: { agentId: "lodi", standIn: { via: "K", plan: "P", why: "??" } } })?.standIn?.why).toBe(
+      "cant",
+    );
+  });
+  test("its words in the reader's language, in previews too", () => {
+    expect(serverBody(enT, "Answered…", line, "en")).toBe("Answered with Claude da Ana: Claude Max needs a computer.");
+  });
+  test("the house AI is named in the reader's words (docs/adr/doug-0047-house-ai.md)", () => {
+    const via = "DougBot's reserve AI";
+    const housed = {
+      bodyCode: "right_hand_stand_in",
+      bodyParams: { via, plan: "Claude Max", why: "limit", house: "1" },
+      noAi: { agentId: "lodi", standIn: { via, plan: "Claude Max", why: "limit", house: true } },
+    };
+    // In Portuguese it is the house AI's own words, never the server's English name.
+    const ptI18n = i18next.createInstance();
+    void ptI18n.init({ lng: "pt-BR", resources, initAsync: false, interpolation: { escapeValue: false } });
+    expect(serverBody(ptI18n.t.bind(ptI18n), "Answered…", housed, "pt-BR")).toBe(
+      "Respondi com a IA reserva do DougBot: Claude Max chegou ao limite.",
+    );
+    const card = noAiCardOf(housed);
+    expect(card?.standIn).toEqual({ via, plan: "Claude Max", why: "limit", house: true });
+    expect(standInVia(enT, card?.standIn ?? { via })).toBe("DougBot's reserve AI");
+    expect(standInVia(enT, { via: "Claude da Ana" })).toBe("Claude da Ana");
   });
 });

@@ -240,6 +240,14 @@ export const portalLists = pgTable(
     client: text().notNull(),
     name: text().notNull(),
     kind: text().$type<"plan" | "materials">().notNull().default("plan"),
+    /**
+     * A schedule list's own week, its first and last day (`YYYY-MM-DD`): where a card carried into it goes and the
+     * range its head says (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22). Null: none set yet.
+     */
+    startsOn: text(),
+    endsOn: text(),
+    /** The workers' one pass took its week from its cards (`backfillListWeeks`); null: not yet. */
+    weekBackfilled: boolean().default(true),
     position: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

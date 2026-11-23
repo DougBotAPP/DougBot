@@ -101,10 +101,13 @@ export function dayBounds(at: Date, zone: string, days = 0): { from: Date; to: D
   return { from, to };
 }
 
-/** The workspace's Google Calendar connection the right hand may read, or null. */
+/**
+ * The workspace's Google Calendar connection the right hand may read, or null. The team's only: a person's own serves
+ * only runs they are behind (ADR 0099 addendum 2026-11-15), and a card is read by more than them.
+ */
 export async function calendarConnection(db: Database, orgId: string, agentId: string) {
   const found = (await activeConnections(db, orgId))
-    .filter((c) => presetForServer(c.serverUrl)?.id === "google-calendar" && c.status === "active")
+    .filter((c) => !c.ownerUserId && presetForServer(c.serverUrl)?.id === "google-calendar" && c.status === "active")
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   for (const c of found) {
     if (await hasScope(db, orgId, agentId, c.id, customScope(c.id, "read"))) return c;

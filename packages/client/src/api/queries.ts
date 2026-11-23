@@ -79,6 +79,7 @@ import { upsertMessage, withLocalCopies } from "../lib/timeline";
 import { listedText } from "../lib/voice";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { WikiAccess } from "../lib/wiki";
+import { liveRefOf } from "../live/types";
 import type { RealtimeConnection } from "../realtime/connection";
 import { readUnknownMembers, setOrgDeletion } from "../realtime/machines";
 import type { ApiClient } from "./client";
@@ -87,6 +88,7 @@ import { ApiError, type UploadOptions } from "./http";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import type {
+  Actor,
   AdminAsk,
   Agent,
   AgentAction,
@@ -110,6 +112,7 @@ import type {
   Approval,
   ApprovalCoverInput,
   ApprovalsLevel,
+  Artifact,
   ArtifactContent,
   ArtifactDetail,
   ArtifactFilters,
@@ -137,9 +140,12 @@ import type {
   DmRead,
   DmTarget,
   EndpointModel,
+  FileConversation,
+  FileConversationRef,
   ForeignMailbox,
   GifCategory,
   GifKey,
+  HouseAi,
   InstallableCli,
   InviteBatch,
   InviteLinkChoices,
@@ -189,7 +195,9 @@ import type {
   PortalOverview,
   PortalPlan,
   PortalSendInput,
+  PortalWeek,
   Proposal,
+  ProposalEdits,
   ReactionCount,
   ReminderInput,
   RequestHeader,
@@ -387,6 +395,30 @@ export const useServerTelemetry = () => {
   return useQuery({ queryKey: keys.telemetry, queryFn: () => api.system.telemetry() });
 };
 
+/**
+ * Whether a newer DougBot is published (ADR doug-0063): `null` for everyone but the installation's owner. Read again
+ * every 10 seconds while an update runs, every half hour otherwise.
+ */
+export const useServerUpdate = () => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.serverUpdate,
+    queryFn: () => api.system.serverUpdate(),
+    refetchInterval: (q) =>
+      q.state.data?.state === "requested" || q.state.data?.state === "updating" ? 10_000 : 30 * 60_000,
+    retry: false,
+  });
+};
+
+export function useRequestServerUpdate() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.system.requestServerUpdate(),
+    onSuccess: (update) => qc.setQueryData(keys.serverUpdate, update),
+  });
+}
+
 export function useSetServerTelemetry() {
   const api = useApi();
   const qc = useQueryClient();
@@ -542,6 +574,31 @@ export const useInviteCompany = () => {
   });
 };
 
+/** Whether the house AI stands in here, its switch and its monthly limit (docs/adr/doug-0047-house-ai.md). */
+export const useHouseAi = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.houseAi(orgId),
+    queryFn: () => api.houseAi.get(orgId),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+/** Turns the house AI on or off here, or sets its monthly limit (`configure`). */
+export const useSetHouseAi = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi> =>
+      api.houseAi.set(orgId, change),
+    onSuccess: (view) => {
+      qc.setQueryData(keys.houseAi(orgId), view);
+      // The Doug may think again with it: its no-AI cards read the AI status.
+      void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    },
+  });
+};
+
 /** Whether calls with agents and "Ouvir" work in this workspace (ADR doug-0006). */
 export const useLiveVoice = (orgId: string) => {
   const api = useApi();
@@ -684,6 +741,15 @@ export function useDeleteWorkspace(orgId: string) {
       });
       void qc.invalidateQueries({ queryKey: keys.me });
     },
+  });
+}
+
+/** Resets a workspace (owners): its apps read everything again when it is done (`org.reset`). */
+export function useResetWorkspace(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (proof: DeletionProofInput) => api.orgs.reset(orgId, proof),
+    meta: { silent: true },
   });
 }
 
@@ -939,6 +1005,10 @@ export function useRevokeInvitation(orgId: string) {
 
 // ── Agents ──────────────────────────────────────────────────────────────────
 
+/** The agents my lists and pickers name: a private agent (`listed: false`) stays out for whom it is unlisted. */
+const listedAgents = (list: Agent[]) => list.filter((a) => a.listed !== false);
+
+/** The team's agents my lists name (`listed`); the directories resolve every agent's name and face (`useAllAgents`). */
 export const useAgents = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
@@ -946,6 +1016,21 @@ export const useAgents = (orgId: string, enabled = true) => {
     queryFn: () => api.agents.list(orgId),
     staleTime: 30_000,
     enabled,
+    select: listedAgents,
+    ...BACK_TO_TAB,
+  });
+};
+
+/**
+ * Every agent of the team the server sent, unlisted ones too (`listed: false`): only for the directories, which name a
+ * message's author and open a link to its public card. A list or picker reads `useAgents`.
+ */
+export const useAllAgents = (orgId: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agents(orgId),
+    queryFn: () => api.agents.list(orgId),
+    staleTime: 30_000,
     ...BACK_TO_TAB,
   });
 };
@@ -1093,8 +1178,12 @@ export function useCreateProposedAgent(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ messageId, test }: { messageId: string; test?: boolean }) =>
-      api.agents.createProposed(orgId, messageId, test ? { test } : undefined),
+    mutationFn: ({ messageId, test, edits }: { messageId: string; test?: boolean; edits?: ProposalEdits }) =>
+      api.agents.createProposed(
+        orgId,
+        messageId,
+        test || edits ? { ...(test ? { test } : {}), ...(edits ? { edits } : {}) } : undefined,
+      ),
     onSuccess: ({ proposal }) => {
       cacheAgentProposal(qc, orgId, proposal, proposal);
       for (const key of [keys.agents(orgId), keys.channels(orgId), keys.routines(orgId)])
@@ -2013,6 +2102,8 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
   const replyTo = replyOf(meta)?.messageId;
   const attachments = artifactRefs(meta).map((r) => r.id);
   const media = messageMediaOf(meta);
+  // The quote bar of a live file's conversation (ADR 0199): the server adds the file's kind and title.
+  const about = liveRefOf(meta);
   return {
     body,
     clientId,
@@ -2022,6 +2113,9 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(threadId && meta?.[OPEN_THREAD] === true ? { openThread: true } : {}),
     ...(steer ? { steer } : {}),
     ...(media ? { media: postedMedia(media) } : {}),
+    ...(about
+      ? { liveRef: { artifactId: about.artifactId, ...(about.selection ? { selection: about.selection } : {}) } }
+      : {}),
   };
 }
 
@@ -2612,11 +2706,12 @@ export const useCatalog = () => {
   return useQuery({ queryKey: keys.catalog, queryFn: () => api.connectors.catalog(), staleTime: 10 * 60_000 });
 };
 
-export const useConnections = (orgId: string, enabled = true) => {
+/** `others`: also everyone else's personal ones (who manages connectors gets them, as read-only rows). */
+export const useConnections = (orgId: string, enabled = true, { others = false } = {}) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.connections(orgId),
-    queryFn: () => api.connectors.list(orgId),
+    queryKey: others ? [...keys.connections(orgId), "others"] : keys.connections(orgId),
+    queryFn: () => api.connectors.list(orgId, { others }),
     staleTime: 30_000,
     enabled,
   });
@@ -2626,7 +2721,7 @@ export function useConnectWithKey(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { connector: string; apiKey: string; label?: string }) =>
+    mutationFn: (input: { connector: string; apiKey: string; label?: string; personal?: boolean }) =>
       api.connectors.connectWithKey(orgId, input),
     // A new connection is every agent's: their access trees change too, and so do the repositories GitHub reaches.
     onSuccess: () =>
@@ -2641,8 +2736,8 @@ export function useConnectWithKey(orgId: string) {
 export function useStartOAuth(orgId: string) {
   const api = useApi();
   return useMutation({
-    mutationFn: ({ connector, returnTo }: { connector: string; returnTo: string }) =>
-      api.connectors.startOAuth(orgId, connector, { returnTo }),
+    mutationFn: ({ connector, returnTo, personal }: { connector: string; returnTo: string; personal?: boolean }) =>
+      api.connectors.startOAuth(orgId, connector, { returnTo, ...(personal ? { personal } : {}) }),
   });
 }
 
@@ -2735,6 +2830,37 @@ export function useSetAgentTwin(orgId: string, agentId: string) {
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
       ]);
     },
+  });
+}
+
+/** "Tirar de um agente": the agent loses every grant on the connection; its access tree and the lists change. */
+export function useTakeConnectionOffAgent(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ connectionId, agentId }: { connectionId: string; agentId: string }) =>
+      api.connectors.takeOffAgent(orgId, connectionId, agentId),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
+      ]),
+  });
+}
+
+/** Moves the person's own connection to the team: it leaves Pessoal for Equipe, and every member sees it. */
+export function useMoveConnectionToTeam(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.connectors.moveToTeam(orgId, id),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.access(orgId) }),
+      ]),
   });
 }
 
@@ -2917,11 +3043,11 @@ export const useMailProviders = (orgId: string, enabled = true) => {
 };
 
 /** The organization's mailboxes (no passwords), with the agents that use each. */
-export const useMailAccounts = (orgId: string, enabled = true) => {
+export const useMailAccounts = (orgId: string, enabled = true, { others = false } = {}) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.mailAccounts(orgId),
-    queryFn: () => api.mail.accounts(orgId),
+    queryKey: others ? [...keys.mailAccounts(orgId), "others"] : keys.mailAccounts(orgId),
+    queryFn: () => api.mail.accounts(orgId, { others }),
     enabled,
     staleTime: 30_000,
     retry: false,
@@ -4237,9 +4363,14 @@ export function useCorrectMessage(orgId: string) {
 
 // ── Invites, custom MCP ─────────────────────────────────────────────────────
 
-export const useCustomServers = (orgId: string, enabled = true) => {
+/** `others`: also everyone else's personal ones (who manages connectors gets them, as read-only rows). */
+export const useCustomServers = (orgId: string, enabled = true, { others = false } = {}) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.customServers(orgId), queryFn: () => api.customConnectors.list(orgId), enabled });
+  return useQuery({
+    queryKey: others ? [...keys.customServers(orgId), "others"] : keys.customServers(orgId),
+    queryFn: () => api.customConnectors.list(orgId, { others }),
+    enabled,
+  });
 };
 
 export function useCustomServerAction(orgId: string) {
@@ -4255,6 +4386,8 @@ export function useCustomServerAction(orgId: string) {
         returnTo: string;
         connectionId?: string;
         headers?: RequestHeader[];
+        /** The person's own connection, which any member adds (ADR 0099 addendum). */
+        personal?: boolean;
       }) => api.customConnectors.connect(orgId, input),
       // A new server is every agent's: their access trees change too.
       onSuccess: () => Promise.all([done(), qc.invalidateQueries({ queryKey: keys.access(orgId) })]),
@@ -4508,12 +4641,28 @@ export function useStartMigration(orgId: string) {
 }
 
 /**
+ * "Entregas da semana": the files the agents (or people) made on each of the last seven days, in this device's time
+ * zone, oldest first and today last. One count on the server: a busy week is counted whole.
+ */
+export function useArtifactsWeek(orgId: string, who: "agents" | "people", enabled = true) {
+  const api = useApi();
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return useQuery({
+    queryKey: keys.artifactWeek(orgId, who, tz),
+    queryFn: () => api.artifacts.week(orgId, who, tz),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/**
  * The Drive's files for `filters`, a page of 100 at a time (`fetchNextPage` while `hasNextPage`): `artifacts` is what
  * loaded so far, `counts` how many each kind has for these filters (kinds left out), from the first page.
  */
-export function useArtifacts(orgId: string, filters: ArtifactFilters) {
+export function useArtifacts(orgId: string, filters: ArtifactFilters, enabled = true) {
   const api = useApi();
   const query = useInfiniteQuery({
+    enabled,
     queryKey: keys.artifactList(orgId, filters),
     queryFn: ({ pageParam }) => api.artifacts.page(orgId, filters, pageParam || undefined),
     initialPageParam: "",
@@ -4538,6 +4687,26 @@ export const useArtifactTrash = (orgId: string) => {
     queryFn: () => api.artifacts.trash(orgId),
   });
 };
+
+/**
+ * Where a live file's conversation lives (ADR 0199): the one the file already carries, or, once `open`, the one the
+ * server makes on first use. Null until then. `useTaskConversation` for a file.
+ */
+export function useFileConversation(
+  orgId: string,
+  artifact: Pick<Artifact, "id" | "conversation">,
+  open: boolean,
+): FileConversationRef | null {
+  const api = useApi();
+  const made = useQuery({
+    queryKey: [...keys.artifact(orgId, artifact.id), "conversation"],
+    queryFn: () => api.artifacts.conversation(orgId, artifact.id),
+    enabled: open && !artifact.conversation,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const known: FileConversation | null | undefined = artifact.conversation;
+  return known ?? made.data ?? null;
+}
 
 export const useArtifact = (orgId: string, id: string | null, version?: number) => {
   const api = useApi();
@@ -5029,19 +5198,30 @@ export function useIssueAction(orgId: string) {
 
 /**
  * An agent picked for a task starts on it ("Pedir"). When it can't, the agent stays the task's, as the person picked
- * it, and the call rejects with why: the caller says it with the task's own words and offers to ask again, so it's
- * silent here (no second toast).
+ * it (first among `assignees`, the ones the task has), and the call rejects with why: the caller says it with the
+ * task's own words and offers to ask again, so it's silent here (no second toast).
  */
 export function useStartAgentOnTask(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
     meta: { silent: true },
-    mutationFn: async ({ issueId, agentId }: { issueId: string; agentId: string }) => {
+    mutationFn: async ({
+      issueId,
+      agentId,
+      assignees = [],
+    }: {
+      issueId: string;
+      agentId: string;
+      assignees?: Actor[];
+    }) => {
       try {
         return await api.issues.askAgent(orgId, issueId, agentId);
       } catch (error) {
-        await api.issues.update(orgId, issueId, { assignee: { type: "agent", id: agentId } }).catch(() => {});
+        const others = assignees.filter((a) => !(a.type === "agent" && a.id === agentId));
+        await api.issues
+          .update(orgId, issueId, { assignees: [{ type: "agent", id: agentId }, ...others] })
+          .catch(() => {});
         throw error;
       }
     },
@@ -5382,11 +5562,12 @@ export function useFeedbackOffer(
 // ── Agent access (tool tree) ─────────────────────────────────────────────────
 
 /** The agent's tool tree. `retry: false`: a 404 means the backend doesn't have it yet. */
-export const useAgentAccess = (orgId: string, agentId: string, enabled = true) => {
+/** `others`: someone else's personal connection the agent holds comes too, with no scopes (it can only go off). */
+export const useAgentAccess = (orgId: string, agentId: string, enabled = true, { others = false } = {}) => {
   const api = useApi();
   return useQuery({
-    queryKey: keys.agentAccess(orgId, agentId),
-    queryFn: () => api.access.get(orgId, agentId),
+    queryKey: others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
+    queryFn: () => api.access.get(orgId, agentId, { others }),
     enabled,
     retry: false,
   });
@@ -6520,16 +6701,30 @@ const sidebarToolOrderKey = (orgId: string, personal: boolean) =>
   [...keys.sidebarToolOrder(orgId), personal ? "personal" : "team"] as const;
 
 /** The sidebar's sections in my order in this workspace (the default of its mode until it loads). */
-export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] => {
+export const useSidebarOrder = (orgId: string, personal = false): SidebarSection[] =>
+  useSidebarOrderState(orgId, personal).order;
+
+/**
+ * My section order and whether I saved it (`saved`: true, false for the default, null while unknown: an older server, or
+ * before the answer). An app places the default for the workspace's state (a team with no clients' rooms shows its
+ * Time first); an order I saved stays mine.
+ */
+export function useSidebarOrderState(
+  orgId: string,
+  personal = false,
+): { order: SidebarSection[]; saved: boolean | null } {
   const api = useApi();
-  return (
-    useQuery({
-      queryKey: sidebarOrderKey(orgId, personal),
-      queryFn: () => api.orgs.sidebarOrder(orgId),
-      staleTime: 60_000,
-    }).data ?? [...sidebarSections(personal)]
-  );
-};
+  const data = useQuery({
+    queryKey: sidebarOrderKey(orgId, personal),
+    queryFn: async (): Promise<SidebarOrderState> =>
+      api.orgs.sidebarOrderState
+        ? api.orgs.sidebarOrderState(orgId)
+        : { order: await api.orgs.sidebarOrder(orgId), saved: null },
+    staleTime: 60_000,
+  }).data;
+  return data ?? { order: [...sidebarSections(personal)], saved: null };
+}
+type SidebarOrderState = { order: SidebarSection[]; saved: boolean | null };
 
 /** Saves my section order (`null`: the default): the sidebar changes at once and goes back if the server refuses. */
 export function useSetSidebarOrder(orgId: string, personal = false) {
@@ -6541,12 +6736,15 @@ export function useSetSidebarOrder(orgId: string, personal = false) {
     mutationFn: (order: SidebarSection[] | null) => api.orgs.setSidebarOrder(orgId, order),
     onMutate: async (order) => {
       await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<SidebarSection[]>(key);
-      qc.setQueryData<SidebarSection[]>(key, order ?? [...sidebarSections(personal)]);
+      const before = qc.getQueryData<SidebarOrderState>(key);
+      qc.setQueryData<SidebarOrderState>(key, {
+        order: order ?? [...sidebarSections(personal)],
+        saved: order !== null,
+      });
       return { before };
     },
     onError: (_error, _order, context) => qc.setQueryData(key, context?.before),
-    onSuccess: (order) => qc.setQueryData(key, order),
+    onSuccess: (saved, order) => qc.setQueryData<SidebarOrderState>(key, { order: saved, saved: order !== null }),
   });
 }
 
@@ -6922,12 +7120,48 @@ function part<
   return value as NonNullable<ApiClient[K]>;
 }
 
+/**
+ * A read that didn't reach the server (the network dropped, the server restarting) goes again: nothing else would
+ * send it until the conversation's next message, and its mark would stay meanwhile. A refusal is final.
+ */
+const retryRead = (count: number, error: unknown) => !(error instanceof ApiError && error.status < 500) && count < 3;
+
+/** Replies heard in each conversation's threads since this app started, per query client (`useThreadActivity`). */
+const threadActivity = new WeakMap<QueryClient, { counts: Map<string, number>; heard: Set<() => void> }>();
+
+function threadActivityOf(qc: QueryClient) {
+  const found = threadActivity.get(qc);
+  if (found) return found;
+  const made = { counts: new Map<string, number>(), heard: new Set<() => void>() };
+  threadActivity.set(qc, made);
+  return made;
+}
+
+/**
+ * Changes each time a thread of this conversation gets a reply that counts as unread for me (the server tells only
+ * a thread's followers and the people it mentions). Such a reply counts in the conversation's own mark too, and is
+ * no new message of its timeline: the screen showing the conversation reads it again on this.
+ */
+export function useThreadActivity(orgId: string, channelId: string): number {
+  const store = threadActivityOf(useQueryClient());
+  const subscribe = useCallback(
+    (heard: () => void) => {
+      store.heard.add(heard);
+      return () => void store.heard.delete(heard);
+    },
+    [store],
+  );
+  const read = () => store.counts.get(`${orgId}:${channelId}`) ?? 0;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 /** Marks a channel or DM read now; the channel and DM lists show it with no unread at once. */
 export function useMarkChannelRead(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
     meta: { silent: true },
+    retry: retryRead,
     mutationFn: (channelId: string) => api.dms.markRead(orgId, channelId),
     onMutate: (channelId) => clearUnread(qc, orgId, channelId),
     onSettled: () => {
@@ -7007,6 +7241,7 @@ export function useMarkThreadRead(orgId: string) {
   const qc = useQueryClient();
   return useMutation({
     meta: { silent: true },
+    retry: retryRead,
     // A client without reads (a test's fake) has nothing to mark.
     mutationFn: async (threadId: string) => api.reads?.markThreadRead(orgId, threadId),
     onMutate: (threadId) => clearThreadUnread(qc, orgId, threadId),
@@ -7018,11 +7253,16 @@ function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
   qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
 }
 
-/** The thread lists, the Threads mark, the channels (a thread's replies count there too) and the tasks read again. */
+/**
+ * The thread lists, the Threads mark, the channels and DMs (a thread's replies count there too) and the tasks read
+ * again.
+ */
 function refreshThreadUnread(qc: QueryClient, orgId: string) {
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
   void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+  void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
   void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
+  void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
 }
 
 /** How many threads I follow have a reply I haven't read (the Threads entry's mark); live via `applyUnreadEvent`. */
@@ -7053,6 +7293,26 @@ export function useUnreadTasks(orgId: string) {
 /** One task's unread replies and mentions of me in its conversation; none: zeros. */
 export function useTaskUnread(orgId: string, issueId: string) {
   const found = useUnreadTasks(orgId).data?.find((u) => u.issueId === issueId);
+  return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
+}
+
+/**
+ * The live files whose conversation has a reply I haven't read (ADR 0199), with the ones that mention me. Under the
+ * Drive's key, so whatever reads the Drive again reads it too; a notice about a file and my reads refresh it as well.
+ */
+export function useUnreadFiles(orgId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.unreadFiles(orgId),
+    queryFn: () => api.reads?.unreadFiles?.(orgId) ?? Promise.resolve([]),
+    enabled: Boolean(api.reads?.unreadFiles),
+    staleTime: 30_000,
+  });
+}
+
+/** One live file's unread replies and mentions of me in its conversation (its "Conversation" toggle); none: zeros. */
+export function useFileUnread(orgId: string, artifactId: string) {
+  const found = useUnreadFiles(orgId).data?.find((u) => u.artifactId === artifactId);
   return { unread: found?.unread ?? 0, mentions: found?.mentions ?? 0 };
 }
 
@@ -7092,7 +7352,20 @@ function readOncePerBurst(key: string, read: () => void) {
   );
 }
 
-/** A task changed, a reply in its conversation too (ADR 0145): the boards on screen read again, once per burst. */
+/**
+ * The conversation lists (their last lines and unread counts) read again once per burst, joined with the reads my own
+ * topic's `channel.activity` asks for (`applyUnreadEvent`): an open conversation read both lists at once for each of
+ * its messages, and everything drawn from them (the tab bar, the home, every conversation open) drew again each time.
+ */
+export function readConversationListsOncePerBurst(qc: QueryClient, orgId: string) {
+  readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
+  readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
+}
+
+/**
+ * A task changed, a reply in its conversation too (ADR 0145): the boards on screen read again, once per burst. A
+ * notice about a live file's conversation (ADR 0199) refreshes the file's unread marks and its page's conversation.
+ */
 export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: string }) {
   if (
     event.type === "issue.created" ||
@@ -7106,10 +7379,25 @@ export function applyIssueEvent(qc: QueryClient, orgId: string, event: { type: s
   // A task's conversation has no members to hear `channel.activity`: a notice about the task is my news of it.
   else if (event.type === "notification.upserted" && taskNoticeOf(event))
     readOncePerBurst(`${orgId}:unread-tasks`, () => void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) }));
+  // So has a live file's (ADR 0199): a notice about the file refreshes its unread marks and its conversation's line.
+  else if (event.type === "notification.upserted") {
+    const fileId = fileNoticeOf(event);
+    if (!fileId) return;
+    readOncePerBurst(`${orgId}:unread-files`, () => void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) }));
+    readOncePerBurst(
+      `${orgId}:file:${fileId}`,
+      () => void qc.invalidateQueries({ queryKey: keys.artifact(orgId, fileId), exact: true }),
+    );
+  }
 }
 
 const taskNoticeOf = (event: { type: string }) =>
   Boolean((event as { notification?: { source?: { issueId?: unknown } } }).notification?.source?.issueId);
+
+const fileNoticeOf = (event: { type: string }) => {
+  const id = (event as { notification?: { source?: { artifactId?: unknown } } }).notification?.source?.artifactId;
+  return typeof id === "string" ? id : null;
+};
 
 /**
  * My own topic's unread marks, on the web and the phone: a message in a conversation I'm in has its list read again
@@ -7125,11 +7413,16 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
       void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", e.channelId], refetchType: "none" });
     if (e.dm) readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
     else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
-    if (e.threadId)
+    if (e.threadId) {
+      const store = threadActivityOf(qc);
+      const key = `${orgId}:${e.channelId}`;
+      store.counts.set(key, (store.counts.get(key) ?? 0) + 1);
+      for (const heard of store.heard) heard();
       readOncePerBurst(
         `${orgId}:threads`,
         () => void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" }),
       );
+    }
   } else if (e.type === "channel.read") {
     clearUnread(qc, orgId, e.channelId);
     void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
@@ -7939,7 +8232,11 @@ export function useMovePortalCard(orgId: string, client: string) {
           rest.slice(i, i + 4).map((r) => portalOf(api).updateCard(orgId, r.cardId, { order: r.order })),
         );
       }
-      return portalOf(api).updateCard(orgId, input.cardId, { list: input.list, order: input.order });
+      return portalOf(api).updateCard(orgId, input.cardId, {
+        list: input.list,
+        order: input.order,
+        ...(input.date !== undefined ? { date: input.date } : {}),
+      });
     },
     meta: { silent: true },
     onMutate: async (input) => {
@@ -7947,7 +8244,7 @@ export function useMovePortalCard(orgId: string, client: string) {
       const before = qc.getQueryData<PortalPlan>(key);
       if (before) {
         const renumbered = renumberedInPlan(before, input.renumber ?? []);
-        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order));
+        qc.setQueryData<PortalPlan>(key, movedInPlan(renumbered, input.cardId, input.list, input.order, input.date));
       }
       return { before };
     },
@@ -8002,10 +8299,10 @@ export function usePortalLists(orgId: string, client: string) {
   const done = { meta: { silent: true }, onSettled: () => refreshPortal(qc, orgId) } as const;
   return {
     create: useMutation({
-      mutationFn: (input: string | { name: string; kind: PortalListKind }) =>
+      mutationFn: (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) =>
         typeof input === "string"
           ? portalOf(api).createList(orgId, client, input)
-          : portalOf(api).createList(orgId, client, input.name, input.kind),
+          : portalOf(api).createList(orgId, client, input.name, input.kind, input.week),
       ...done,
     }),
     /**
@@ -8013,15 +8310,22 @@ export function usePortalLists(orgId: string, client: string) {
      * end, so the order is set right after, from the schedule as it is now. The team moves it from there.
      */
     createFirst: useMutation({
-      mutationFn: async (input: string | { name: string; kind: PortalListKind }) => {
+      mutationFn: async (input: string | { name: string; kind: PortalListKind; week?: PortalWeek | null }) => {
         const portal = portalOf(api);
-        const { name, kind } = typeof input === "string" ? { name: input, kind: "plan" as const } : input;
-        const list = await portal.createList(orgId, client, name, kind);
+        const { name, kind, week } =
+          typeof input === "string" ? { name: input, kind: "plan" as const, week: null } : input;
+        const list = await portal.createList(orgId, client, name, kind, week);
         const plan = await portal.plan(orgId, client);
         const ids = [list.id, ...plan.lists.map((l) => l.id).filter((id) => id !== list.id)];
         if (ids.length > 1) await portal.orderLists(orgId, client, ids);
         return list;
       },
+      ...done,
+    }),
+    /** A schedule list's own week (null clears it). */
+    week: useMutation({
+      mutationFn: (input: { listId: string; week: PortalWeek | null }) =>
+        portalOf(api).setListWeek(orgId, input.listId, input.week),
       ...done,
     }),
     rename: useMutation({

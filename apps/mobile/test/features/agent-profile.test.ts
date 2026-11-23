@@ -5,6 +5,7 @@ import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { planLine } from "@dougbot/ui/plan-state";
 import { monthShare, TEAM_ORDER, teamNowOf, todayRows } from "../../src/features/agents/lite";
 import {
+  aiValue,
   byPlaybook,
   canEditMemories,
   type DidLine,
@@ -33,6 +34,17 @@ const work = (agentId: string, since: string): WorkItem => ({
   plan: null,
   since,
   waiting: false,
+});
+
+describe("Perfil: a IA numa linha", () => {
+  test("Automático alone when nothing is chosen; the AI, its model and a chosen effort otherwise", async () => {
+    const t = await translator("pt-BR");
+    expect(aiValue(t, { ai: "Automático", model: null, effort: null })).toBe("Automático");
+    expect(aiValue(t, { ai: "Claude", model: "Opus 5.5", effort: null })).toBe("Claude · Opus 5.5");
+    const withEffort = aiValue(t, { ai: "Claude", model: "Opus 5.5", effort: "high" });
+    expect(withEffort.startsWith("Claude · Opus 5.5 · ")).toBe(true);
+    expect(withEffort).not.toContain("agentPage.");
+  });
 });
 
 describe("Perfil: a função numa frase", () => {
@@ -337,8 +349,12 @@ describe("an agent that doesn't answer me", () => {
   const admin = { permissions: ["manage_agents", "talk_to_agents"] } as unknown as OrgSummary;
   const member = { permissions: ["talk_to_agents"] } as unknown as OrgSummary;
 
-  test("Conversar on its page opens the locked conversation for who manages agents, not for a member outside", () => {
-    expect(listsAgent(admin, kept)).toBe(true);
+  test("Conversar on its page opens the locked conversation for who manages it, not for a member outside", () => {
+    // The Agents list names it for who manages it (the server's `canManage`) and for who edits it; "Edit agents" alone
+    // doesn't reach someone's private agent (ADR 0085 addendum of 2026-11-17).
+    expect(listsAgent(admin, { ...kept, canManage: true })).toBe(true);
+    expect(listsAgent(admin, kept)).toBe(false);
+    expect(listsAgent(member, { ...kept, canEdit: true })).toBe(true);
     expect(listsAgent(member, kept)).toBe(false);
     expect(listsAgent(member, { ...kept, canTalk: true })).toBe(true);
   });

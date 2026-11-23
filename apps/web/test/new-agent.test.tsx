@@ -212,12 +212,13 @@ describe("Criar agente: steps", () => {
     expect(title()).toBe("Quem é");
     expect((screen().getByLabelText("Nome") as HTMLInputElement).value).toBe("Iris");
     expect((screen().getByLabelText("No chat") as HTMLInputElement).value).toBe("iris");
-    expect(screen().getByRole("button", { name: "Violeta" }).getAttribute("aria-pressed")).toBe("true");
-    expect(
-      screen()
-        .getByRole("button", { name: /^Headset/ })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    // The look starts from the bot the role draws (no shape picked: it comes from the name and the role), one choice
+    // marked in each of the picker's groups.
+    for (const group of ["Formato", "Cor", "Olhos", "Acessório"])
+      expect([
+        group,
+        within(screen().getByRole("group", { name: group })).getAllByRole("button", { pressed: true }).length,
+      ]).toEqual([group, 1]);
     const preview = screen().getByRole("complementary", { name: "Prévia do agente" });
     expect(preview.textContent).toContain("Iris");
     expect(preview.textContent).toContain("@iris");
@@ -430,6 +431,16 @@ describe("Criar agente: steps", () => {
     expect((screen().getByLabelText("No chat") as HTMLInputElement).value).toBe("ada-dev");
     await proceed();
     expect(title()).toBe("O que a Ada Maria faz");
+  });
+
+  test("someone else's private Ada, unlisted to me, still holds @ada: Dev starts as @ada-2's suggestion", async () => {
+    const state = seedState();
+    meWithRole(state, ["create_agents"]);
+    const ada = state.agents.find((a) => a.handle === "ada");
+    if (ada) Object.assign(ada, { ownerUserId: "u-other", audience: { mode: "owner", userIds: [] } });
+    await open(state);
+    await startAs("Dev");
+    expect(document.body.textContent).toContain("@ada já é de outro agente ou pessoa. Que tal @ada-2?");
   });
 
   test("an empty name and @ only complain after trying to go on", async () => {
@@ -1114,7 +1125,6 @@ describe("Criar agente: what gets created", () => {
       account: { id: "acc-1", label: "Claude", provider: null, mine: true, free: true },
       ownSignIn: false,
       effort: "high",
-      fallback: true,
     };
     await open(state);
     await startAs("Assistente");
@@ -1130,7 +1140,7 @@ describe("Criar agente: what gets created", () => {
     expect(state.calls.find((c) => c.method === "agents.setBrain")?.args).toEqual([
       ORG_ID,
       agentId,
-      { brain: "claude_code", account: "acc-1", model: "opus", effort: "high", contextTokens: null, fallback: true },
+      { brain: "claude_code", account: "acc-1", model: "opus", effort: "high", contextTokens: null },
     ]);
   });
 
@@ -1163,7 +1173,6 @@ describe("Criar agente: what gets created", () => {
       account: null,
       ownSignIn: true,
       effort: "high",
-      fallback: true,
     };
     const api = createFakeApi(state);
     fakeMachinesOf.get(api)?.setAiAccounts({
@@ -1659,12 +1668,12 @@ describe("Criar agente: nothing leaves the steps", () => {
     expect(pill.getAttribute("aria-checked") ?? String((pill as HTMLInputElement).checked)).toBe("true");
   });
 
-  test("Entra nos canais and Responsável: each help behind its ⓘ, the owner a plain select with no card around it", async () => {
+  test("Entra nos grupos and Responsável: each help behind its ⓘ, the owner a plain select with no card around it", async () => {
     await open();
     await startAs("QA");
     await proceed(3);
     expect(title()).toBe("Onde trabalha e com quem");
-    expect(hintOf("Entra nos canais").text).toBe("Entra agora. Dá para chamar em outros canais depois.");
+    expect(hintOf("Entra nos grupos").text).toBe("Entra agora. Dá para chamar em outros grupos depois.");
     expect(hintOf("Responsável").text).toBe("Recebe os avisos de orçamento e aprova as ações sensíveis.");
     const owner = screen().getByRole("combobox", { name: "Responsável" });
     expect(owner.closest(".ac-card")).toBeNull();

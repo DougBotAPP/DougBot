@@ -3,7 +3,7 @@ import { toolActivity } from "./activity";
 import { previewOf } from "./consultations";
 import { firstName, joinNames, lowerFirst } from "./format";
 import { autoUpdateText, talkerStatusText, workEndBody } from "./long-work";
-import { mediaKindOf, mediaWord } from "./media";
+import { hitText, mediaKindOf, mediaWord } from "./media";
 import { RIGHT_HAND_PLAN_LINES } from "./no-ai";
 import { githubLineKey } from "./notices";
 import { brainName } from "./outages";
@@ -19,6 +19,8 @@ const USAGE_NOTES = new Set([
   "plan_limit_cut_unknown",
   "plan_limit_wait",
   "plan_limit_wait_unknown",
+  "plan_limit_all_wait",
+  "plan_limit_all_wait_unknown",
   "plan_model_limit_wait",
   "plan_model_limit_wait_unknown",
   "plan_model_region_wait",
@@ -167,6 +169,13 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
           })
       : body;
   // Long work's own update of a silent work (ADR 0121): what it does now, in the reader's words.
+  // The right hand answered with another AI than its plan (`postStandInLine`): its line in the reader's words.
+  if (code === "right_hand_stand_in" && typeof params.why === "string")
+    return t(`chat.standIn.${params.why}`, {
+      via: params.house === "1" ? t("houseAi.via", { defaultValue: params.via }) : params.via,
+      plan: params.plan,
+      defaultValue: body,
+    });
   if (code === "work_auto_update") return autoUpdateText(t, params);
   // The autonomy brakes (ADR 0131): a working agent's status line, a proposal of costly work, the noise digest.
   if (code === "talker_status") return talkerStatusText(t, params, locale);
@@ -247,3 +256,15 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
 /** A message notification's snippet: a body the server wrote in the reader's language, else its text as it came. */
 export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null }) =>
   l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+
+/**
+ * A search hit's line (`hitText`), and for a body the server wrote ("Approval request: …", `meta.bodyCode`) its words in
+ * the reader's language, as the conversation's list says it.
+ */
+export function searchHitText(
+  t: TFunction,
+  hit: { snippet: string; mediaKind?: unknown; meta?: Record<string, unknown> | null },
+): string {
+  if (typeof hit.meta?.bodyCode === "string") return previewBody(t, hit.snippet, hit.meta, hit.mediaKind);
+  return hitText(t, { snippet: hit.snippet, mediaKind: mediaKindOf(hit.mediaKind) ?? undefined });
+}

@@ -3,6 +3,7 @@ import {
   AGENT_SORTS,
   AGENT_STYLES,
   agentDetail,
+  agentRights,
   agentView,
   announceMembers,
   audienceOf,
@@ -14,12 +15,15 @@ import {
   canViewCost,
   continuePausedRuns,
   continueRun,
+  editorsOf,
   GIF_RATINGS,
   getMembership,
   getOrgSettings,
   getRun,
   INVITE_CHOICES_MAX,
   INVITE_NOTE_MAX,
+  ISSUE_COLUMN_WIDTHS,
+  type ISSUE_LIST_COLUMNS,
   ISSUES_DONE,
   ISSUES_GROUPS,
   ISSUES_LAYOUTS,
@@ -42,7 +46,7 @@ import {
   memberStatus,
   myIssuesView,
   mySidebarItems,
-  mySidebarOrder,
+  mySidebarOrderState,
   mySidebarToolOrder,
   mySidebarView,
   orgOverview,
@@ -107,6 +111,7 @@ import { credentialOut } from "./credential-view";
 import {
   AgentAppearance,
   AgentAudience,
+  AgentEditors,
   ApprovalsLevel,
   CanceledReturn,
   ChatPrefs,
@@ -145,6 +150,19 @@ const IssueCardFields = z.object({
   label: z.boolean(),
 });
 
+const columnWidth = (column: (typeof ISSUE_LIST_COLUMNS)[number]) =>
+  z.number().int().min(ISSUE_COLUMN_WIDTHS[column].min).max(ISSUE_COLUMN_WIDTHS[column].max).optional();
+const IssueColumnWidths = {
+  title: columnWidth("title"),
+  project: columnWidth("project"),
+  label: columnWidth("label"),
+  priority: columnWidth("priority"),
+  due: columnWidth("due"),
+  criteria: columnWidth("criteria"),
+  pullRequest: columnWidth("pullRequest"),
+  assignee: columnWidth("assignee"),
+} satisfies Record<(typeof ISSUE_LIST_COLUMNS)[number], unknown>;
+
 const IssuesView = z
   .object({
     layout: z.enum(ISSUES_LAYOUTS),
@@ -159,10 +177,12 @@ const IssuesView = z
     showCanceled: z.boolean(),
     hideEmpty: z.boolean().default(false),
     collapsed: z.array(z.string().regex(ISSUES_VIEW_GROUP)).max(ISSUES_VIEW_MAX_COLLAPSED).default([]),
+    // Only the columns the person changed. A column the app doesn't know or a width past its column's ends: refused.
+    widths: z.strictObject(IssueColumnWidths).default({}),
   })
   .openapi("IssuesView", {
     description:
-      "How you look at Tarefas in one workspace: `board` or `list`, grouped by `stage`, `assignee` or `priority`, in `manual` order (the board's), by `priority`, by `due` date or by the last change (`updated`), what the cards show (`fields`), the assignee filter (`agent:<id>`, `person:<id>`, `none`), the priority filter and the label filter (empty: every task), which finished tasks show (`all`, `recent`: changed in the last 7 days, `hidden`), whether canceled tasks show, whether groups with no task show (`hideEmpty`), and the groups folded shut (`collapsed`: column ids, assignee keys or priorities).",
+      "How you look at Tarefas in one workspace: `board` or `list`, grouped by `stage`, `assignee` or `priority`, in `manual` order (the board's), by `priority`, by `due` date or by the last change (`updated`), what the cards show (`fields`), the assignee filter (`agent:<id>`, `person:<id>`, `none`), the priority filter and the label filter (empty: every task), which finished tasks show (`all`, `recent`: changed in the last 7 days, `hidden`), whether canceled tasks show, whether groups with no task show (`hideEmpty`), the groups folded shut (`collapsed`: column ids, assignee keys or priorities), and the widths given to the list's columns in pixels (`widths`: `title` and the card fields; only the ones changed, each between its column's least and most).",
   });
 
 const Settings = z
@@ -358,9 +378,13 @@ const AgentDetail = z
     audience: AgentAudience,
     audienceMode: z.enum(["everyone", "people", "owner"]),
     canTalk: z.boolean(),
+    canManage: z.boolean().openapi({ description: "Whether the current person manages it (as on the agent)." }),
+    canEdit: z.boolean().openapi({ description: "Whether the current person edits how it works (as on the agent)." }),
+    canManageRoutines: z.boolean().openapi({ description: "Whether the current person sets up its routines." }),
+    editors: AgentEditors,
     seesDetails: z.boolean().openapi({
       description:
-        "Whether the current person sees how it works (its owner, who manages agents, whoever it answers). Without it the instructions are empty and the month's numbers zero: only its public card.",
+        "Whether the current person sees how it works (who edits it and whoever it answers). Without it the instructions are empty and the month's numbers zero: only its public card.",
     }),
     appearance: AgentAppearance.nullable(),
     photo: z.string().nullable().openapi({
@@ -453,7 +477,7 @@ const ManagedTask = z
         from: z
           .object({
             channelId: z.uuid(),
-            channelKind: z.enum(["channel", "dm", "task"]),
+            channelKind: z.enum(["channel", "dm", "task", "file"]),
             channelName: z.string().nullable(),
             threadId: z.uuid().nullable(),
             messageId: z.uuid().nullable(),
@@ -700,7 +724,7 @@ export function managementRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/approvals-level",
       tags: ["Organization"],
       security,
-      summary: "Set how much the workspace's agents ask before acting (who manages agents)",
+      summary: "Set how much the workspace's agents ask before acting (owners and administrators)",
       description:
         "Every agent that follows the workspace takes the level at once; an agent with its own choice keeps it unless `everyAgent` is true, which clears every agent's own choice.",
       request: {
@@ -1047,11 +1071,21 @@ export function managementRoutes(deps: AppDeps) {
       security,
       summary: "The order of the sections in your sidebar in this workspace",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ order: SidebarOrder })), ...errors },
+      responses: {
+        200: json(
+          z.object({
+            order: SidebarOrder,
+            saved: z.boolean().openapi({
+              description: "Whether you saved this order; false: your workspace's default, which the apps may place.",
+            }),
+          }),
+        ),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ order: await mySidebarOrder(db, orgId, c.get("user").id) }, 200);
+      return c.json(await mySidebarOrderState(db, orgId, c.get("user").id), 200);
     },
   );
 
@@ -1594,6 +1628,8 @@ export function managementRoutes(deps: AppDeps) {
           audience: audienceOf(d.agent),
           audienceMode: d.agent.audienceMode,
           canTalk: canTalkTo(d.agent, userId, speakerOf(viewer)),
+          ...agentRights(d.agent, userId, viewer),
+          editors: seesDetails ? editorsOf(d.agent) : { userIds: [], roleIds: [] },
           seesDetails,
           appearance: v.appearance,
           photo: v.photo,
@@ -1938,7 +1974,7 @@ export function managementRoutes(deps: AppDeps) {
               .openapi({ description: "Calls the server pays for (Jev), not in the total." }),
             byKind: z.array(
               z.object({
-                kind: z.enum(["agent", "router", "embedding", "summary"]),
+                kind: z.enum(["agent", "router", "embedding", "summary", "image"]),
                 calls: z.number(),
                 partialCalls: z.number(),
                 inputTokens: z.number(),

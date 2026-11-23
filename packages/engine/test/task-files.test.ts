@@ -96,6 +96,10 @@ describe("a task an agent makes or changes takes the files it's about", () => {
     const ctx = await askWith(f.general.id, "coloca no backlog: um widget para usar durante a navegação", [print.id]);
     const out = await call(ctx, "create_issue", { title: "Widget flutuante", description: "Ideia de um widget." });
     expect(out.isError).toBeFalsy();
+    // What it did, as counts for the line under its step (`stepOutcome`): "Tarefa #1 criada".
+    expect(out.data?.outcome).toEqual({ code: "task_created", count: 1, n: 1 });
+    const changed = await call(ctx, "update_issue", { issue: "#1", priority: "high" });
+    expect(changed.data?.outcome).toEqual({ code: "task_updated", count: 1, n: 1 });
     expect(out.content).toContain('Attached "print.png"');
     expect(out.content).toContain("never its id");
     const made = await task(1);
@@ -201,7 +205,7 @@ describe("a task an agent makes or changes takes the files it's about", () => {
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     const print = await upload(dm.id);
     const ctx = await askWith(dm.id, "cria uma tarefa só para mim com esse print, para a Bia fazer", [print.id]);
-    const out = await call(ctx, "create_issue", { title: "Para a Bia", visible_to: "requester", assignee: "Bia" });
+    const out = await call(ctx, "create_issue", { title: "Para a Bia", visible_to: "requester", assignees: ["Bia"] });
     expect(out.isError).toBeFalsy();
     expect(out.content).toContain("Not attached");
     const made = await task(1);
@@ -270,9 +274,10 @@ describe("a task an agent makes or changes takes the files it's about", () => {
       f.org.id,
       { title: "relatorio.pdf", name: "relatorio.pdf", bytes: PNG, contentType: "application/pdf" },
     );
+    // Moved to the shared Drive: a file of the Drive itself is the whole workspace's when shared with everyone (ADR 0157).
     await f.db
       .update(schema.artifacts)
-      .set({ channelId: null, threadId: null })
+      .set({ channelId: null, threadId: null, share: "everyone", shareUserIds: [], shareRoleIds: [] })
       .where(eq(schema.artifacts.id, report.id));
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     const ctx = await askWith(dm.id, "cria uma tarefa só para mim com o relatório", []);

@@ -28,7 +28,16 @@ import {
 import { recordAgentActions, UNDO_WINDOW_MS } from "../agent-actions";
 import { type AgentDeletionDeps, deleteAgent } from "../agent-deletion";
 import { type Agent, getAgent, updateAgent } from "../agents";
-import { audienceNotice, canTalkTo, seesAgentDetails, speakerFor } from "../audience";
+import {
+  agentEditorIds,
+  agentManagerIds,
+  audienceNotice,
+  canTalkTo,
+  editsAgent,
+  managesAgent,
+  seesAgentDetails,
+  speakerFor,
+} from "../audience";
 import { recordAudit } from "../audit";
 import { caches, invalidateOrg } from "../cache";
 import { sha256 } from "../crypto";
@@ -54,6 +63,7 @@ import {
   type SettingLine,
   settingLines,
   settingsDeciders,
+  settingsGroup,
   settingsRows,
   type WantedLine,
 } from "../settings-proposals";
@@ -103,8 +113,9 @@ export const idleAgentSql = (since: Date) => sql`(
     and r.created_at >= ${since.toISOString()}::timestamptz)
   and not exists (select 1 from routines ro where ro.org_id = a.org_id and ro.agent_id = a.id
     and ro.active and ro.deleted_at is null)
-  and not exists (select 1 from issues i where i.org_id = a.org_id and i.assignee_type = 'agent'
-    and i.assignee_id = a.id::text and i.status not in ('done', 'canceled')))`;
+  and not exists (select 1 from issues i join issue_assignees ia on ia.issue_id = i.id
+    where ia.org_id = a.org_id and ia.assignee_type = 'agent' and ia.assignee_id = a.id::text
+      and i.status not in ('done', 'canceled')))`;
 export const LIGHT_WORK_REASON = "Its work is light enough for a smaller model.";
 /** The reasons the server writes itself: the agent reads them as they are, people through `whyCode`, in their language. */
 export const SERVER_REASONS: Record<string, "asked" | "budget" | "no_channel" | "idle" | "light_work"> = {
@@ -288,7 +299,10 @@ export async function proposalsWaitingFor(db: Database, actorId: string, orgId: 
   return (await listProposals(db, actorId, orgId, { status: "pending" })).filter((p) => p.canDecide).length;
 }
 
-/** Role and access are decided as on the agent's page: by who manages agents (its owner only takes access away). */
+/**
+ * Role and access are decided as on the agent's page (ADR 0085 addendum of 2026-11-17): its role by who edits it, its
+ * access by who manages it (its owner only takes access away); a team skill by who manages the team's skills.
+ */
 const isAgentSetting = (p: Pick<Proposal, "target">) =>
   p.target === "agent_role" || p.target === "agent_access" || p.target === "skill" || p.target === "agent_settings";
 
@@ -297,18 +311,35 @@ export const ownerDecides = (p: Pick<Proposal, "target" | "access">) =>
   p.target === "agent_instructions" || (p.target === "agent_access" && !p.access?.some((l) => l.on));
 
 /**
- * Who decides: who reviews memory (instructions), configures the workspace (org context) or manages agents
- * (role, access), plus the agent's owner when `ownerDecides`.
+ * Who edits the agent decides it (`editsAgent`, ADR 0085 addendum of 2026-11-17): its role, and a settings row of the
+ * `editor` group (which skills it has). Its owner always edits it, so they decide it too, as for `ownerDecides`.
+ */
+export const editorDecides = (p: Pick<Proposal, "target" | "settings">) =>
+  p.target === "agent_role" || (p.target === "agent_settings" && settingsGroup(p) === "editor");
+
+/**
+ * Who decides: who reviews memory (instructions), configures the workspace (org context) or manages the team's
+ * skills; for an agent's role who edits it (`agentEditorIds`), for its access who manages it (`agentManagerIds`), never
+ * who merely holds "Editar qualquer agente" over a private agent (ADR 0085 addendum of 2026-11-17). Plus who edits the
+ * agent for its instructions, and its owner when `ownerDecides`.
  */
 async function deciders(db: Database, p: Proposal) {
   if (p.target === "agent_settings") return settingsDeciders(db, p);
-  const key = isAgentSetting(p) ? "manage_agents" : p.target === "org_context" ? "configure" : "review_memory";
-  const admins = await db
-    .select({ userId: organizationMembers.userId })
-    .from(organizationMembers)
-    .where(and(eq(organizationMembers.orgId, p.orgId), maySql(p.orgId, organizationMembers.userId, key)));
-  const ids = new Set(admins.map((a) => a.userId));
-  if (p.agentId && ownerDecides(p)) {
+  const ids = new Set<string>();
+  if (p.agentId && (p.target === "agent_role" || p.target === "agent_access")) {
+    const who = p.target === "agent_role" ? agentEditorIds : agentManagerIds;
+    for (const id of await who(db, p.orgId, p.agentId)) ids.add(id);
+  } else {
+    const key = isAgentSetting(p) ? "manage_agents" : p.target === "org_context" ? "configure" : "review_memory";
+    const admins = await db
+      .select({ userId: organizationMembers.userId })
+      .from(organizationMembers)
+      .where(and(eq(organizationMembers.orgId, p.orgId), maySql(p.orgId, organizationMembers.userId, key)));
+    for (const a of admins) ids.add(a.userId);
+  }
+  if (p.agentId && p.target === "agent_instructions") {
+    for (const id of await agentEditorIds(db, p.orgId, p.agentId)) ids.add(id);
+  } else if (p.agentId && ownerDecides(p)) {
     const [agent] = await db.select({ owner: agents.ownerUserId }).from(agents).where(eq(agents.id, p.agentId));
     if (agent?.owner) ids.add(agent.owner);
   }
@@ -375,17 +406,27 @@ async function mayDecide(db: Database, actorId: string, p: Proposal, known?: Mem
   const membership = known ?? (await requirePermission(db, actorId, p.orgId, "read"));
   if (p.target === "agent_settings") return !(await unsentHidden(db, actorId, p)) && maySettle(db, actorId, p);
   if (isAgentSetting(p)) {
-    if (can(membership, "manage_agents")) return true;
-    return ownerDecides(p) && !!p.agentId && (await getAgent(db, p.orgId, p.agentId))?.ownerUserId === actorId;
+    // A team skill: who manages the team's skills. An agent's role: who edits it; its access: who manages it, its
+    // owner only taking access away (ADR 0085 addendum of 2026-11-17). With the agent gone, the workspace's key.
+    const agent = p.target !== "skill" && p.agentId ? await getAgent(db, p.orgId, p.agentId) : null;
+    if (!agent) return can(membership, "manage_agents");
+    if (managesAgent(agent, actorId, membership)) return true;
+    if (p.target === "agent_role") return editsAgent(agent, actorId, membership);
+    return ownerDecides(p) && agent.ownerUserId === actorId;
   }
   if (p.target === "org_context") return can(membership, "configure");
   // A file that runs on agents' computers is a skill change of its own: who manages skills, as an update from its
   // link that changes one (`approveSkillUpdate`).
   if (p.target === "skill" && p.skillPath && runsCode(p.skillPath)) return can(membership, "manage_agents");
   if (can(membership, "review_memory")) return true;
+  // Its instructions are how it works: who edits it (`editsAgent`), as on its page.
   if (p.target === "agent_instructions" && p.agentId) {
     const agent = await getAgent(db, p.orgId, p.agentId);
-    return agent?.ownerUserId === actorId && (await proposalsVisible(db, actorId, p.orgId, [p])).length > 0;
+    return (
+      !!agent &&
+      editsAgent(agent, actorId, membership) &&
+      (await proposalsVisible(db, actorId, p.orgId, [p])).length > 0
+    );
   }
   return false;
 }
@@ -500,11 +541,31 @@ export async function decideProposal(
     await checkPermissionText(options.judge, orgId, options.finalText);
   }
   const blobs = options.blobs && p.skillPath ? await pinBlobs(options.blobs, orgId) : options.blobs;
+  // An idea that is a routine (`routine`): accepting it makes the routine as the person, through the same path as the
+  // "Aprendi a fazer isso" offer (ADR 0120 addendum of 2026-11-20), and leaves the agent's text as it is.
+  const makesRoutine = decision === "accept" && p.routine !== null && p.agentId !== null;
+  if (makesRoutine && !options.pubsub) throw new ValidationError("Making a routine needs the server's events");
   const events = holdEvents(options.pubsub);
   const decided = await db.transaction(async (tx) => {
     const as = tx as unknown as Database;
     let status: Proposal["status"] = decision === "accept" ? "accepted" : "rejected";
-    if (decision === "accept" && p.target === "skill") {
+    // The routine's decision is claimed first, one statement that only a pending row passes, then the routine is made
+    // in the same transaction: two people pressing at once make one routine (the other is told it was decided), and
+    // a routine the person may not make (who manages, who talks to it) rolls the claim back.
+    let claimed: Proposal | undefined;
+    if (makesRoutine) {
+      [claimed] = await tx
+        .update(contextProposals)
+        .set({ status: "accepted", decidedByUserId: actorId, decidedAt: new Date() })
+        .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
+        .returning();
+      if (!claimed) throw new ConflictError("This proposal was already decided");
+      const { acceptRoutineOffer } = await import("../learned-line");
+      await acceptRoutineOffer({ db: as, pubsub: events.pubsub as PubSub }, actorId, orgId, {
+        ...p.routine,
+        agentId: p.agentId,
+      });
+    } else if (decision === "accept" && p.target === "skill") {
       if (!(await appliedToSkill({ db: as, blobs }, p))) status = "stale";
     } else if (decision === "accept" && p.target === "org_context") {
       const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId)).for("update");
@@ -542,16 +603,18 @@ export async function decideProposal(
         }
       } else if (!(await applied(as, actorId, p, agent, finalText))) status = "stale";
     }
-    const [row] = await tx
-      .update(contextProposals)
-      .set({
-        status,
-        decidedByUserId: actorId,
-        decidedAt: new Date(),
-        ...(status === "accepted" ? { proposedText: finalText } : {}),
-      })
-      .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
-      .returning();
+    const [row] = claimed
+      ? [claimed]
+      : await tx
+          .update(contextProposals)
+          .set({
+            status,
+            decidedByUserId: actorId,
+            decidedAt: new Date(),
+            ...(status === "accepted" ? { proposedText: finalText } : {}),
+          })
+          .where(and(eq(contextProposals.id, proposalId), eq(contextProposals.status, "pending")))
+          .returning();
     // Someone decided it while this waited for the agent: their decision stands.
     if (!row) throw new ConflictError("This proposal was already decided");
     if (status !== "stale")
@@ -568,7 +631,7 @@ export async function decideProposal(
           ...(p.target === "agent_settings" ? { via: p.proposedByAgentId, settings: p.settings } : {}),
         },
       });
-    if (status === "accepted" && (p.target === "agent_instructions" || p.target === "org_context"))
+    if (status === "accepted" && !makesRoutine && (p.target === "agent_instructions" || p.target === "org_context"))
       await carryOpenRows(tx, p, finalText);
     // The lesson now lives in the instructions (or the org context): its memory item leaves memory,
     // or the prompt would carry it twice.
@@ -1175,6 +1238,11 @@ export async function proposeChange(
     requesterId: string;
     /** The run, when the person who asked may have what they decide applied now (`ownWords`). */
     atOnce?: ToolContext;
+    /**
+     * The idea is a routine to make (`context_proposals.routine`): the proposer's own row carries it, and accepting it
+     * makes the routine instead of changing the text.
+     */
+    routine?: schema.ProposedRoutine;
   },
 ): Promise<{ proposals: (Proposal & { canDecide: boolean })[]; applied: Proposal[]; skipped: string[] }> {
   const { db } = deps;
@@ -1213,7 +1281,8 @@ export async function proposeChange(
       const who = `@${agent.handle}`;
       if (instructed.includes(id)) {
         const text = textChange(agent.instructions, `${who}'s instructions`, TEXT_MAX.instructions);
-        if (text) rows.push({ ...base, target: "agent_instructions", agentId: id, ...text });
+        const routine = input.routine && id === input.agentId ? { routine: input.routine } : {};
+        if (text) rows.push({ ...base, target: "agent_instructions", agentId: id, ...text, ...routine });
       }
       const role = roles
         .filter((r) => r.agentId === id)
@@ -1279,7 +1348,9 @@ export async function proposeChange(
   const applied: Proposal[] = [];
   for (const p of proposals) {
     const canDecide = await mayDecide(db, input.requesterId, p);
-    if (canDecide && input.atOnce && (await applyAsked(deps, input.atOnce, input.requesterId, p))) applied.push(p);
+    // A routine to make waits for a person's Criar rotina in Decisões: never made at once, as a text change would be.
+    if (canDecide && input.atOnce && !p.routine && (await applyAsked(deps, input.atOnce, input.requesterId, p)))
+      applied.push(p);
     else out.push({ ...p, canDecide });
   }
   await announce(deps, out);

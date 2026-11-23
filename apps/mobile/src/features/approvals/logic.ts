@@ -1,5 +1,6 @@
 import type { Approval } from "@dougbot/client";
 import { approvalCards } from "@dougbot/client/lib/approval-card";
+import { approvalAction as actionOf } from "@dougbot/client/lib/approval-kind";
 import { approvalWhy } from "@dougbot/client/lib/approval-origin";
 import { approvalValues } from "@dougbot/client/lib/approval-words";
 import { plainLine } from "@dougbot/client/lib/markdown";
@@ -64,4 +65,20 @@ export function approvalTable(
 export function approvalSaid(a: Pick<Approval, "why" | "trail">): string | null {
   const last = a.trail?.at(-1)?.text;
   return approvalWhy(a) || (last ? plainLine(last) : "") || null;
+}
+
+/** What goes out of the workspace when it is approved, for the button's words ("Pode postar", "Pode enviar"); null otherwise. */
+export function outgoingAct(a: Pick<Approval, "tool" | "scope">): "publish" | "send" | null {
+  const kind = actionOf(a);
+  return kind === "publish" || kind === "send" ? kind : null;
+}
+
+/**
+ * Whether a request's title names what it acts on in the agent's own words ('Post "Cacau e canela"'), for a card
+ * whose button already says the act: a publish or a send, short, never a server's raw title ("App: TOOL_NAME").
+ */
+export function actsOnTitle(a: Pick<Approval, "tool" | "scope" | "title">): boolean {
+  if (!outgoingAct(a)) return false;
+  const title = a.title.trim();
+  return title.length > 0 && title.length <= 80 && !title.includes(": ") && !/[A-Z]{2,}_[A-Z]/.test(title);
 }

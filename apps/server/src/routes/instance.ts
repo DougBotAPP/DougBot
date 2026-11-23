@@ -11,9 +11,15 @@ import type { AppDeps } from "./app/context";
 const API = 1;
 const MIN_API = 1;
 
+/**
+ * The product name the app API answers with. An app accepts this and the project's old name (`SERVER_NAMES` in
+ * `packages/client` `readInstance`), so a server and an app may be updated in either order.
+ */
+const INSTANCE_NAME = "dougbot" as const;
+
 const InstanceResponse = z
   .object({
-    name: z.literal("agentes.chat"),
+    name: z.literal(INSTANCE_NAME),
     version: z.string(),
     api: z.number().int().openapi({ description: "The app API contract this server speaks." }),
     minApi: z.number().int().openapi({ description: "The oldest app API contract it still serves." }),
@@ -33,6 +39,16 @@ const InstanceResponse = z
       description:
         "One of DougBot's own servers (`PUBLIC_URL` on DougBot): `/terms` and `/privacy` show DougBot Cloud's Terms and Privacy Policy. Any other server serves DougBot's own at `/termos`, `/privacidade`, `/terms` and `/privacy`, or sends them to its `TERMS_URL` and `PRIVACY_URL`.",
     }),
+    testflight: z
+      .object({
+        url: z.string().openapi({ example: "https://testflight.apple.com/join/AEMk4kub" }),
+        code: z.string().openapi({ example: "AEMk4kub" }),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "Where to get the iPhone app before the App Store lists it (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): the public TestFlight link and the code typed in TestFlight instead. Null: none to offer.",
+      }),
     client: z
       .object({
         name: z
@@ -75,7 +91,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
     const open = await signupOpen(deps.db, config, users);
     return c.json(
       {
-        name: "agentes.chat" as const,
+        name: INSTANCE_NAME,
         version,
         api: API,
         minApi: MIN_API,
@@ -85,10 +101,18 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         signup: open ? ("open" as const) : ("invite" as const),
         ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
         cloud: isAgentesCloud(config.PUBLIC_URL),
+        testflight: testflightOf(config.IOS_TESTFLIGHT_URL),
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
       },
       200,
     );
   });
+}
+
+/** The TestFlight link and its code, the link's last part (`off`: none). */
+export function testflightOf(url: string): { url: string; code: string } | null {
+  if (url === "off") return null;
+  const code = new URL(url).pathname.split("/").filter(Boolean).pop() ?? "";
+  return { url, code };
 }

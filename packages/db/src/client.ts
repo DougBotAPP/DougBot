@@ -79,17 +79,33 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
   for (const end of [...ends, all.length]) {
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
-  // This instance's own columns and tables (Zim), outside Drizzle's journal so the project's migrations keep their numbers.
+  // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
   if (upTo === undefined) for (const statement of EXTRA_COLUMNS) await session.execute(sql.raw(statement));
 }
+
+/**
+ * The original project's migration 0301_drive_files_shared (ADR 0157, amendment 2026-11-17): every file of the Drive
+ * itself made before a Drive file lived with its maker says it is shared with everyone, as it always was. Run once,
+ * with the columns of a live file's conversation in `EXTRA_COLUMNS` (docs/adr/doug-0048-live-files.md).
+ */
+export const DRIVE_FILES_SHARED = `UPDATE "artifacts" SET "share" = 'everyone', "share_user_ids" = '{}'::text[],
+        "share_role_ids" = '{}'::uuid[] WHERE "channel_id" IS NULL AND "share" <> 'everyone'`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "icon" text`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "photo" text`,
-  // An AI account's place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14).
+  // An idea that is a routine to make (`context_proposals.routine`, docs/adr/doug-0055-redesign-vidro.md).
+  `ALTER TABLE "context_proposals" ADD COLUMN IF NOT EXISTS "routine" jsonb`,
+  // An AI account's place in its owner's stand-in order (ADR doug-0003, addendum 2026-11-14); read only by the next line.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "stand_in_rank" integer`,
+  // Its place in the order of use (official migration 0288_next_account_order, ADR 0041 §6), one order with the
+  // stand-in one (ADR doug-0003, addendum 2026-11-20): a stand-in place moves over once and leaves the old column.
+  `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "use_order" integer`,
+  `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
+  // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
   // The Doug team made here (`organization_settings.doug_team`, docs/adr/doug-0030-time-doug.md).
@@ -202,6 +218,8 @@ export const EXTRA_COLUMNS = [
   // says, and the Drive file it became for a member's conversation with the agent.
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "seen" text`,
   `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "artifact_id" uuid`,
+  // Reactions on a message, by who reacted (docs/adr/doug-0034-whatsapp-files.md, addendum 2026-11-21).
+  `ALTER TABLE "whatsapp_messages" ADD COLUMN IF NOT EXISTS "reactions" jsonb`,
   // Live voice: calls with agents and messages told by voice (ADR doug-0006).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "voice" text`,
   `CREATE TABLE IF NOT EXISTS "live_voice_keys" (
@@ -645,6 +663,13 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_lists_org_client" ON "portal_lists" ("org_id", "client", "position")`,
+  // A schedule list's own week (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22).
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "starts_on" text`,
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "ends_on" text`,
+  // Whether the workers' one pass gave a list made before weeks existed its week (`backfillListWeeks`, never at boot:
+  // a card's date is tenant data). Null: not yet; lists made from now on are born marked.
+  `ALTER TABLE "portal_lists" ADD COLUMN IF NOT EXISTS "week_backfilled" boolean`,
+  `ALTER TABLE "portal_lists" ALTER COLUMN "week_backfilled" SET DEFAULT true`,
   `CREATE TABLE IF NOT EXISTS "portal_labels" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -710,6 +735,46 @@ export const EXTRA_COLUMNS = [
     "ended_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "phone_calls_org_id_created_at_index" ON "phone_calls" ("org_id", "created_at")`,
+  // Each person's own number for "Me ligue" (docs/adr/doug-0055-redesign-vidro.md).
+  `CREATE TABLE IF NOT EXISTS "person_phones" (
+    "user_id" text PRIMARY KEY NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "number" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  // A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md).
+  `CREATE TABLE IF NOT EXISTS "conversation_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "started_by" text REFERENCES "users"("id") ON DELETE set null,
+    "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "continues_id" uuid,
+    "spans" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "held_run_ids" jsonb NOT NULL DEFAULT '[]'::jsonb
+  )`,
+  `CREATE INDEX IF NOT EXISTS "conversation_sessions_org_id_channel_id_started_at_index" ON "conversation_sessions" ("org_id", "channel_id", "started_at")`,
+  // A closed session compacted into knowledge (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
+  `CREATE TABLE IF NOT EXISTS "session_summaries" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "session_id" uuid,
+    "closed_by" uuid NOT NULL,
+    "from_at" timestamp with time zone,
+    "until_at" timestamp with time zone NOT NULL,
+    "status" text NOT NULL DEFAULT 'pending',
+    "title" text,
+    "summary" text,
+    "digest" jsonb,
+    "distilled" jsonb,
+    "item_id" uuid,
+    "items" integer NOT NULL DEFAULT 0,
+    "last_error" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "session_summaries_closed_by_index" ON "session_summaries" ("closed_by")`,
+  `CREATE INDEX IF NOT EXISTS "session_summaries_org_id_channel_id_until_at_index" ON "session_summaries" ("org_id", "channel_id", "until_at")`,
   // The voice of the calls (docs/adr/doug-0035-phone-calls.md, addendum 2026-11-19): chosen per workspace, offered by
   // the line, and kept on each call with what it cost in credits.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text NOT NULL DEFAULT 'gpt-live'`,
@@ -776,6 +841,38 @@ export const EXTRA_COLUMNS = [
         WHERE t.assignee_id IS NOT NULL AND t.status IN ('todo', 'in_progress', 'in_review')
       ) AS q
       WHERE i.id = q.id;
+    END IF;
+  END $$`,
+  // Several assignees on a task (ADR 0188; the original project's migration 0281_issue_assignees, which this fork's
+  // journal can't take): made once, when the table comes, carrying each task's assignee over as the first of its list
+  // with its place in that assignee's queue (ADR doug-0022, addendum 2026-11-20); an archived agent or a person who
+  // left is not carried. Only once: nothing writes the old columns after, so reading them again would bring back
+  // someone taken off a task.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'issue_assignees'
+    ) THEN
+      CREATE TABLE "issue_assignees" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+        "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+        "issue_id" uuid NOT NULL REFERENCES "issues"("id") ON DELETE cascade,
+        "assignee_type" text NOT NULL,
+        "assignee_id" text NOT NULL,
+        "position" integer DEFAULT 0 NOT NULL,
+        "queue_position" double precision,
+        "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+        CONSTRAINT "issue_assignees_issueId_assigneeType_assigneeId_unique" UNIQUE("issue_id","assignee_type","assignee_id")
+      );
+      CREATE INDEX "issue_assignees_org_id_assignee_type_assignee_id_index"
+        ON "issue_assignees" USING btree ("org_id","assignee_type","assignee_id");
+      INSERT INTO "issue_assignees" ("org_id", "issue_id", "assignee_type", "assignee_id", "position", "queue_position")
+      SELECT i."org_id", i."id", i."assignee_type", i."assignee_id", 0, i."queue_position"
+      FROM "issues" i
+      WHERE i."assignee_id" IS NOT NULL
+        AND ((i."assignee_type" = 'agent' AND EXISTS (SELECT 1 FROM "agents" a
+            WHERE a."id"::text = i."assignee_id" AND a."org_id" = i."org_id" AND a."archived_at" IS NULL))
+          OR (i."assignee_type" = 'person' AND EXISTS (SELECT 1 FROM "organization_members" m
+            WHERE m."user_id" = i."assignee_id" AND m."org_id" = i."org_id")));
     END IF;
   END $$`,
   // A separate request sent while a run worked, left for after its task (ADR 0112 addendum 2026-11-18): the
@@ -856,6 +953,136 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "kanban_cards_list" ON "kanban_cards" ("list_id", "position")`,
   `CREATE INDEX IF NOT EXISTS "kanban_cards_board" ON "kanban_cards" ("board_id")`,
+  // A computer's last runner sockets that closed, why it went offline (the original project's migration 0308).
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "disconnects" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  // Live files (ADR 0196, 0199, 0200; the original project's migration 0300_live_files, without its image requests,
+  // since pictures are made by Zim Mídia here, docs/adr/doug-0048-live-files.md): the new kinds of file and channel,
+  // the documents, their changes and their pictures.
+  `ALTER TYPE "channel_kind" ADD VALUE IF NOT EXISTS 'file'`,
+  `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'spreadsheet'`,
+  `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'slides'`,
+  `ALTER TYPE "artifact_kind" ADD VALUE IF NOT EXISTS 'canvas'`,
+  `CREATE TABLE IF NOT EXISTS "live_docs" (
+    "artifact_id" uuid PRIMARY KEY NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "kind" text NOT NULL,
+    "state" text NOT NULL,
+    "state_bytes" integer DEFAULT 0 NOT NULL,
+    "head_seq" bigint DEFAULT 0 NOT NULL,
+    "compacted_seq" bigint DEFAULT 0 NOT NULL,
+    "preview" jsonb,
+    "edited_at" timestamp with time zone,
+    "edited_by_type" text,
+    "edited_by_id" text,
+    "edited_run_id" uuid,
+    "checkpoint_at" timestamp with time zone,
+    "checkpoint_seq" bigint DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "live_docs_org_id_index" ON "live_docs" USING btree ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "live_doc_updates" (
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "seq" bigint NOT NULL,
+    "update" text NOT NULL,
+    "bytes" integer NOT NULL,
+    "actor_type" text NOT NULL,
+    "actor_id" text,
+    "run_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "live_doc_updates_artifact_id_seq_pk" PRIMARY KEY("artifact_id","seq")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "live_doc_updates_org_id_index" ON "live_doc_updates" USING btree ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "live_assets" (
+    "id" uuid NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "artifact_id" uuid NOT NULL REFERENCES "artifacts"("id") ON DELETE CASCADE,
+    "storage_config_id" uuid,
+    "blob_key" text NOT NULL,
+    "content_type" text NOT NULL,
+    "size" integer NOT NULL,
+    "sha256" text NOT NULL,
+    "width" integer,
+    "height" integer,
+    "source" text NOT NULL,
+    "origin" jsonb,
+    "created_by_type" text,
+    "created_by_id" text,
+    "run_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "live_assets_artifact_id_id_pk" PRIMARY KEY("artifact_id","id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "live_assets_org_id_index" ON "live_assets" USING btree ("org_id")`,
+  // A live file's conversation (ADR 0199). Added together with the original project's 0301_drive_files_shared, run
+  // once with the columns: a file of the Drive itself now lives with its maker (ADR 0157, amendment 2026-11-17), and
+  // every Drive file made before says it is shared with everyone, as it always was.
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'artifacts' AND column_name = 'conversation_channel_id'
+    ) THEN
+      ALTER TABLE "artifacts" ADD COLUMN "conversation_channel_id" uuid
+        REFERENCES "channels"("id") ON DELETE SET NULL;
+      ALTER TABLE "artifacts" ADD COLUMN "conversation_root_id" uuid;
+      ${DRIVE_FILES_SHARED};
+    END IF;
+  END $$`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "artifacts_conversation_channel_id_index" ON "artifacts" USING btree ("conversation_channel_id")`,
+  // An agent's "Quem pode editar" (ADR 0085 addendum 2026-11-17): the original project's migration 0302_agent_editors.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "editor_user_ids" text[] DEFAULT '{}'::text[] NOT NULL`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "editor_role_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL`,
+  // Personal connections (ADR 0099 addendum 2026-11-15): the original project's migration 0299_personal_connections.
+  // A connection's person (null: the team's), a sign-in that makes a personal one, and one live connection per catalog
+  // connector for the team and one for each person: the old index is swapped once, when it doesn't name the owner yet.
+  `ALTER TABLE "connector_connections" ADD COLUMN IF NOT EXISTS "owner_user_id" text REFERENCES "users"("id") ON DELETE cascade`,
+  `ALTER TABLE "oauth_states" ADD COLUMN IF NOT EXISTS "personal" boolean DEFAULT false NOT NULL`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'connector_connections_one_active'
+        AND indexdef LIKE '%owner_user_id%') THEN
+      DROP INDEX IF EXISTS "connector_connections_one_active";
+      CREATE UNIQUE INDEX "connector_connections_one_active" ON "connector_connections" USING btree
+        ("org_id", "connector", coalesce("owner_user_id", '')) WHERE "connector_connections"."revoked_at" is null;
+    END IF;
+  END $$`,
+  // Resetting a workspace (ADR 0201): the original project's migration 0307_workspace_reset, the mark of a reset under
+  // way and who asked for it.
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_at" timestamp with time zone`,
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "reset_requested_by" text REFERENCES "users"("id") ON DELETE set null`,
+  // The house AI (docs/adr/doug-0047-house-ai.md): the workspace's switch and monthly limit, and each call's charge.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "house_ai" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "house_ai_monthly_credits" integer`,
+  `CREATE TABLE IF NOT EXISTS "house_ai_uses" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid,
+    "model" text NOT NULL,
+    "input_tokens" integer NOT NULL DEFAULT 0,
+    "cached_input_tokens" integer NOT NULL DEFAULT 0,
+    "output_tokens" integer NOT NULL DEFAULT 0,
+    "credits" integer NOT NULL DEFAULT 0,
+    "charged_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The Doug team's material kept by reference (docs/adr/doug-0063-protected-house-material.md): the template an agent
+  // runs with and the house skill a row is, whose text only the server reads when it builds a prompt.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "house_template" text`,
+  `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "house_skill" text`,
+  // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"): one link, one person,
+  // only the token's hash kept.
+  `CREATE TABLE IF NOT EXISTS "bug_report_invites" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "token_hash" text NOT NULL UNIQUE,
+    "label" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "used_at" timestamp with time zone,
+    "used_by_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "revoked_at" timestamp with time zone,
+    "last_seen_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -115,7 +115,8 @@ describe("Settings › Devices", () => {
     expect(iphone.querySelector(".dv-row__detail")?.textContent).toBe("Turn on Developer Mode");
     expect(iphone.querySelector(".dv-row__who")?.textContent).toBe("Same as its Mac");
     expect(rows[4]?.querySelector(".dv-status")?.textContent).toBe("Busy 1/1");
-    expect(rows[4]?.querySelector(".dv-row__owner")?.textContent).toBe("Workspace");
+    // The workspace's mark (its initial when it has no logo, hidden from a screen reader), then the word.
+    expect(rows[4]?.querySelector(".dv-row__owner")?.lastChild?.textContent).toBe("Workspace");
     expect(rows[6]?.querySelector(".dv-row__detail")?.textContent).toMatch(/^last seen /);
     expect(rows[7]?.querySelector(".dv-row__detail")?.textContent).toBe("with Ana's iMac");
     // The workspace computer has no menu.
@@ -210,7 +211,7 @@ describe("Connect a device", () => {
     // Served over plain http here: the app wouldn't take a link to it, so this computer gets its one line.
     await click(screen().getByRole("button", { name: /This computer/ }));
     const line = screen().getByRole("dialog", { name: "Connect a computer" });
-    expect(within(line).queryByRole("link", { name: "Open the agentes.chat app" })).toBeNull();
+    expect(within(line).queryByRole("link", { name: "Open the DougBot app" })).toBeNull();
   });
 
   test("this computer, from a browser: the app opens a link to this server, asks to join, the maker lets it in", async () => {
@@ -220,11 +221,11 @@ describe("Connect a device", () => {
     await click(screen().getByRole("button", { name: /This computer/ }));
     const dialog = screen().getByRole("dialog", { name: "This computer" });
     expect(calls(state, "devices.createLink")[0]?.args).toEqual([ORG_ID, "computer"]);
-    const app = within(dialog).getByRole("link", { name: "Open the agentes.chat app" });
+    const app = within(dialog).getByRole("link", { name: "Open the DougBot app" });
     expect(app.getAttribute("href")).toBe("dougbot://pair?server=https%3A%2F%2Fapp.agentes.chat&link=7KQ2-M9X1");
     expect(dialog.textContent).toContain("Waiting for the app on this computer…");
     expect(within(dialog).getByRole("heading", { name: "Don't have the app?" })).toBeTruthy();
-    expect(dialog.textContent).toContain("After installing, press Open the agentes.chat app again.");
+    expect(dialog.textContent).toContain("After installing, press Open the DougBot app again.");
 
     devices.setLink({ status: "asking", request: acmeDevices().requests[0] });
     await refetch(services);
@@ -466,7 +467,7 @@ describe("Connect a device", () => {
     await ask();
     const failed = dialog.querySelector('.dv-step[data-state="needs"]');
     expect(failed?.textContent).toContain(
-      "No phone paired in 2 minutes. If the camera scanned the code or the phone left the Wi-Fi, put it on the same Wi-Fi as Sam's MacBook Pro and scan from Wireless debugging. On that Mac, also turn on agentes.chat in System Settings › Privacy & Security › Local Network.",
+      "No phone paired in 2 minutes. If the camera scanned the code or the phone left the Wi-Fi, put it on the same Wi-Fi as Sam's MacBook Pro and scan from Wireless debugging. On that Mac, also turn on DougBot in System Settings › Privacy & Security › Local Network.",
     );
     await click(within(dialog).getByRole("button", { name: "Try again" }));
     expect(calls(state, "devices.startWifiPairing")).toHaveLength(2);
@@ -560,7 +561,7 @@ describe("Connect a device", () => {
     await click(within(dialog).getByRole("button", { name: "Usar um código de pareamento" }));
     expect(qr).toContain("Não pela câmera");
     expect(failed).toBe(
-      "Não deu para alcançar o celular. Coloque-o no mesmo Wi-Fi que Sam's MacBook Pro. Nesse Mac, ligue também o agentes.chat em Ajustes do Sistema › Privacidade e Segurança › Rede Local.",
+      "Não deu para alcançar o celular. Coloque-o no mesmo Wi-Fi que Sam's MacBook Pro. Nesse Mac, ligue também o DougBot em Ajustes do Sistema › Privacidade e Segurança › Rede Local.",
     );
     expect(within(dialog).getByLabelText("Endereço IP e porta")).toBeTruthy();
     expect(within(dialog).getByLabelText("Código de pareamento por Wi-Fi")).toBeTruthy();
@@ -623,7 +624,7 @@ describe("Connect a device", () => {
     );
     // A picture of that window, with the words macOS shows, so it's no surprise on the Mac.
     expect(step()?.querySelector(".dv-mac-ask")?.textContent).toContain(
-      "agentes.chat wants to put Xcode in use to connect iPhones.",
+      "DougBot wants to put Xcode in use to connect iPhones.",
     );
     await click(inStep().getByRole("button", { name: "Cancel" }));
     expect(calls(app.state, "devices.cancelXcodeFix")).toHaveLength(1);
@@ -654,7 +655,7 @@ describe("Connect a device", () => {
     // A Mac whose app is too old: update it, or the command.
     app.devices.setXcodeFix({ fix: null, update: true });
     await refetch(app.services);
-    expect(step()?.textContent).toContain("Update the agentes.chat app on Sam's MacBook Pro to fix it with one click.");
+    expect(step()?.textContent).toContain("Update the DougBot app on Sam's MacBook Pro to fix it with one click.");
     expect(step()?.querySelector(".machine-command")).toBeTruthy();
     expect(inStep().queryByRole("button", { name: "Fix it for me" })).toBeNull();
 
@@ -813,9 +814,9 @@ describe("an iPhone at Developer Mode", () => {
     expect(causes()[0]).toBe(
       "The iPhone hides the option until Xcode asks to show it. Open Xcode on Sam's MacBook Pro with the iPhone plugged in.",
     );
-    expect(causes()[2]).toContain("The agentes.chat app on Sam's MacBook Pro is out of date.");
+    expect(causes()[2]).toContain("The DougBot app on Sam's MacBook Pro is out of date.");
     expect(within(step()).getByRole("link", { name: "Download the app" }).getAttribute("href")).toContain("/download");
-    expect(step().querySelector(".dv-slow__list .machine-command__code")?.textContent).toBe("agentes-runner update");
+    expect(step().querySelector(".dv-slow__list .machine-command__code")?.textContent).toBe("dougbot-runner update");
 
     app.devices.set(devMode());
     await refetch(app.services);
@@ -1011,6 +1012,40 @@ describe("A device's page", () => {
   test("an iPhone follows its Mac", async () => {
     await open(`/org/${ORG_ID}/settings/devices/phones/${IPHONE}`);
     expect(document.querySelector(".settings-rows")?.textContent).toContain("Same as Sam's MacBook Pro");
+  });
+
+  test("a brought computer offline for a known cause: its way out names the command as code", async () => {
+    const app = await open(`/org/${ORG_ID}/settings/devices/${IMAC}`, (devices) => {
+      const list = acmeDevices();
+      const imac = list.devices.find((d) => d.id === IMAC);
+      if (imac?.status.kind !== "offline") throw new Error("fixture");
+      imac.status = { ...imac.status, cause: "unresponsive" };
+      devices.set(list);
+    });
+    const line = document.querySelector(".dv-statusline__text");
+    expect(line?.textContent).toContain("Run dougbot-runner doctor on it.");
+    expect(line?.querySelector("code.ac-inlinecode")?.textContent).toBe("dougbot-runner doctor");
+    // The longest translation keeps the command whole, with its own backticks never shown.
+    await showIn(app.services, "ru");
+    await settle(4);
+    const ru = document.querySelector(".dv-statusline__text");
+    expect(ru?.querySelector("code.ac-inlinecode")?.textContent).toBe("dougbot-runner doctor");
+    expect(ru?.textContent).not.toContain("`");
+    (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+  });
+
+  test("a computer's typed name in the line stays as typed: its backticks and asterisks mark nothing", async () => {
+    const name = "Ana's `iMac` **<b>2</b>**";
+    await open(`/org/${ORG_ID}/settings/devices/phones/p-ana-iphone`, (devices) => {
+      const list = acmeDevices();
+      const imac = list.devices.find((d) => d.id === IMAC);
+      if (!imac) throw new Error("fixture");
+      imac.name = name;
+      devices.set(list);
+    });
+    const line = document.querySelector(".dv-statusline__text");
+    expect(line?.textContent).toContain(`${name} is offline.`);
+    expect(line?.querySelector("code, b")).toBeNull();
   });
 
   test("spill-over on someone's computer: an admin may turn it off, never on", async () => {

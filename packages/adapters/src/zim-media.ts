@@ -137,7 +137,7 @@ export interface MediaGeneration {
 
 export interface MediaLedgerRow {
   id: number;
-  kind: "topup" | "reserve" | "release" | "adjust" | "call";
+  kind: "topup" | "reserve" | "release" | "adjust" | "call" | "ai";
   credits: number;
   balance_after: number;
   generation_id: string | null;
@@ -165,6 +165,8 @@ export interface ZimMedia {
     models: MediaModel[];
     packs: MediaPack[];
     calls?: Record<string, { creditsPerMinute: number }>;
+    /** The house AI's price in credits per million tokens (docs/adr/doug-0047-house-ai.md). */
+    ai?: Record<string, { creditsPerMillionTokens: { input: number; cachedInput: number; output: number } }>;
   }>;
   quote(request: MediaRequest): Promise<MediaQuote>;
   balance(orgId: string, withLedger?: boolean): Promise<{ balance: number; ledger?: MediaLedgerRow[] }>;
@@ -191,6 +193,21 @@ export interface ZimMedia {
   chargeCall(
     orgId: string,
     input: { idempotencyKey: string; engine: "qwen" | "qwen-live"; seconds: number },
+  ): Promise<{ credits: number; unpaid: number; balance: number; repeated: boolean }>;
+  /**
+   * One call of the house AI (docs/adr/doug-0047-house-ai.md), charged by its tokens from the same wallet. The same key
+   * charges once; the balance never goes below zero (`unpaid`); the fraction of a credit stays in the wallet for the
+   * next call, so a call never costs more than its tokens.
+   */
+  chargeAi(
+    orgId: string,
+    input: {
+      idempotencyKey: string;
+      model: "deepseek-flash";
+      inputTokens: number;
+      cachedInputTokens: number;
+      outputTokens: number;
+    },
   ): Promise<{ credits: number; unpaid: number; balance: number; repeated: boolean }>;
 }
 
@@ -329,5 +346,6 @@ export function createZimMedia(options: { url: string; secret: string; fetch?: t
     topupStatus: (orgId, id) => json("GET", `${org(orgId)}/topups/${encodeURIComponent(id)}`),
     topups: async (orgId) => (await json<{ topups: MediaTopup[] }>("GET", `${org(orgId)}/topups`)).topups,
     chargeCall: (orgId, input) => json("POST", `${org(orgId)}/calls`, input),
+    chargeAi: (orgId, input) => json("POST", `${org(orgId)}/ai`, input),
   };
 }

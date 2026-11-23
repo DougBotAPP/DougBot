@@ -71,6 +71,10 @@ const Skill = z
         "A personal skill's person: only they read and change it, and agents use it only on runs that person is behind. Null: the team's.",
     }),
     locked: z.boolean().openapi({ description: "Agents can't change it; never archived for disuse." }),
+    house: z.boolean().openapi({
+      description:
+        "A Doug team house skill: its text stays on the server, and `body` holds only the workspace's own additions (docs/adr/doug-0063-protected-house-material.md).",
+    }),
     useCount: z.number(),
     lastUsedAt: z.string().nullable(),
     autoUpdate: z.boolean().openapi({ description: "Read from its link every day and updated from it." }),
@@ -538,7 +542,7 @@ export function skillRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/skills/{skillId}/revert",
       tags,
       security,
-      summary: "Undo an agent's last change to its own skill (its owner or admins)",
+      summary: "Undo an agent's last change to its own skill (who edits that agent, or who manages the team's skills)",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
     }),
@@ -751,7 +755,7 @@ export function skillRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/agents/{agentId}/skills",
       tags,
       security,
-      summary: "Turn skills on or off for an agent (admins or its owner)",
+      summary: "Turn skills on or off for an agent (who edits it: its owner, who manages it, its editors)",
       request: {
         params: AgentParams,
         body: body(z.object({ skills: z.array(z.object({ skillId: z.uuid(), enabled: z.boolean() })).max(500) })),

@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { resources } from "@dougbot/i18n";
+import { brandTree } from "@dougbot/i18n/brand";
 import { LOCALES } from "@dougbot/i18n/locale";
 import { checkLocale } from "@dougbot/i18n/testing";
+import { uncodedCommands } from "../../../packages/i18n/test/command-code";
 import identical from "../../../packages/i18n/test/identical.json";
 import { leaves as entries } from "../../../packages/i18n/test/leaves";
 import { filesNamingMakers } from "../../../packages/i18n/test/maker-words";
@@ -94,6 +96,11 @@ test("no semicolon, no em dash in what the phone shows", () => {
   expect(trees.flatMap((tree) => unplainLeaves(tree))).toEqual([]);
 });
 
+test("every command, path and setting the phone shows is code", () => {
+  const trees = [featureKeysEn, featureKeysPtBR, mobileEn, mobilePtBR, nativeEn, nativePtBR];
+  expect(trees.flatMap((tree) => uncodedCommands(tree))).toEqual([]);
+});
+
 test("the phone's words are true in every setup", () => {
   const phone = (...trees: object[]) =>
     trees.flatMap((tree) => entries(tree).map(([k, v]): [string, string] => [`mobile.${k}`, String(v)]));
@@ -107,8 +114,8 @@ test("the phone's words are true in every setup", () => {
 test("the app's strings are added under `mobile` in every namespace", () => {
   const merged = withMobileKeys({ "pt-BR": { translation: { a: "1" } }, en: { translation: { a: "2" } } });
   expect(merged["pt-BR"]?.translation?.a).toBe("1");
-  expect(merged["pt-BR"]?.translation?.mobile).toMatchObject(mobilePtBR);
-  expect(merged.en?.translation?.mobile).toMatchObject(mobileEn);
+  expect(merged["pt-BR"]?.translation?.mobile).toMatchObject(brandTree(mobilePtBR));
+  expect(merged.en?.translation?.mobile).toMatchObject(brandTree(mobileEn));
 });
 
 test("the phone's language: the first one people can pick, else English", () => {

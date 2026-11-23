@@ -21,17 +21,21 @@
     "@dougbot/db": "workspace:*",
     "@dougbot/engine": "workspace:*",
     "@dougbot/i18n": "workspace:*",
+    "@dougbot/live": "workspace:*",
     "@dougbot/modules": "workspace:*",
     "@dougbot/providers": "workspace:*",
     "@dougbot/setup": "workspace:*",
     "@dougbot/tokens": "workspace:*",
+    "@dougbot/ui": "workspace:*",
     "@better-auth/expo": "^1.7.7",
     "@hono/zod-openapi": "^1.6.3",
     "@scalar/hono-api-reference": "^0.12.9",
     "better-auth": "^1.7.7",
     "hono": "^4.13.13",
-    "zod": "^4.6.5",
-    "@dougbot/ui": "workspace:*"
+    "lib0": "0.2.120",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",

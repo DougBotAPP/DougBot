@@ -2,8 +2,8 @@ import type { Agent, AgentAudience, AgentProposal } from "@dougbot/client";
 import {
   ApiError,
   useAgentProposal,
-  useAgents,
   useAiAccounts,
+  useAllAgents,
   useBrainMachines,
   useCatalog,
   useChannels,
@@ -40,7 +40,7 @@ import {
   newPlanAccountOption,
   planAccountOption,
 } from "@dougbot/client/lib/brain-picker";
-import { type ConnectedItem, itemName } from "@dougbot/client/lib/connected";
+import { type ConnectedItem, itemName, personalAllowed } from "@dougbot/client/lib/connected";
 import { errorText as failureText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { joinNames } from "@dougbot/client/lib/format";
@@ -319,7 +319,8 @@ function NewAgentFlow({
   const api = useApi();
   const members = useMembers(org.id);
   const roleList = useRoles(org.id);
-  const agents = useAgents(org.id);
+  // Every agent, unlisted ones too: a new one takes neither their names nor their handles.
+  const agents = useAllAgents(org.id);
   const models = useModels();
   const credentials = useCredentials(org.id);
   const channels = useChannels(org.id);
@@ -2078,7 +2079,7 @@ function NewAgentFlow({
           // Every connected app is a row of the step's list already.
           onCard={connectedApps}
           inList
-          canConnect={can(org, "manage_connectors")}
+          canConnect={(d) => can(org, "manage_connectors") || personalAllowed(d.id)}
           onUse={() => {}}
           onConnect={(def) => {
             keepForReturn();

@@ -5,6 +5,7 @@ setupDom();
 
 import type { DougTeamTemplate, DougTemplateMember } from "@dougbot/client";
 import type { OnboardingStepId } from "@dougbot/client/lib/onboarding";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createFakeApi, type FakeState, fakeDevicesOf, GENERAL_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -27,10 +28,10 @@ const click = async (el: Element, rounds = 10) => {
 };
 const calls = (state: FakeState, method: string) => state.calls.filter((c) => c.method === method);
 const heading = () => document.querySelector(".onb__title")?.textContent;
-/** The row of "Quem entra" whose name is `name` (its box, its face, its role). */
+/** The row of "Quem entra" whose name is `name`, as the screen shows it (its box, its face, its role). */
 const rowOf = (name: string) =>
   [...document.querySelectorAll(".onb-who__row")].find(
-    (r) => r.querySelector("b")?.textContent === name,
+    (r) => r.querySelector("b")?.textContent === shownName(name),
   ) as HTMLElement;
 
 /** A member of the Doug team's template, as `GET …/team-templates` lists it. */
@@ -128,7 +129,7 @@ describe('"Quem entra no seu time?", a company\'s team step', () => {
     const boxes = screen().getAllByRole("checkbox");
     expect(boxes.length).toBe((DOUG.members?.length ?? 1) - 1);
     for (const b of boxes) expect(b.getAttribute("data-state")).toBe("checked");
-    const lead = [...rows].find((r) => r.textContent?.includes("DOUG"));
+    const lead = [...rows].find((r) => r.textContent?.includes("Doug"));
     expect(lead?.querySelector("[role='checkbox']")).toBeNull();
     expect(lead?.textContent).toContain("Fica");
     const group = document.querySelector(".onb-who__team");
@@ -149,6 +150,24 @@ describe('"Quem entra no seu time?", a company\'s team step', () => {
     const [applied] = calls(state, "agents.applyTeamTemplate");
     expect(applied?.args[1]).toBe("doug");
     expect(applied?.args[3]).toEqual(["doug", "mark", "copywriter"]);
+  });
+
+  test("the business picked on the company step checks its agents and leaves the rest unchecked", async () => {
+    // docs/adr/doug-0051-team-by-business.md: a clinic starts without the traffic team, a tap away.
+    const state = atTeam({
+      context: "Clínica ou consultório",
+      dougTemplate: { ...DOUG, picks: { clinic: ["doug", "rosa"] } },
+    });
+    await openTeam(state);
+    expect(box("ROSA").getAttribute("data-state")).toBe("checked");
+    for (const name of ["MARK", "Copywriter", "Operador"])
+      expect(box(name).getAttribute("data-state")).toBe("unchecked");
+    expect(document.querySelector(".onb-who__counts dd")?.textContent).toBe("2");
+    // The person adds someone back; what they chose is what is made.
+    await click(box("MARK"), 6);
+    await click(button("Criar o time"), 20);
+    const [applied] = calls(state, "agents.applyTeamTemplate");
+    expect(applied?.args[3]).toEqual(["doug", "rosa", "mark", "copywriter", "operador"]);
   });
 
   test("an agent that needs a computer says so, with no way to connect one here", async () => {

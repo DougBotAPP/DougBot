@@ -6,16 +6,16 @@ import type {
   AiComputer,
   AiStatus,
   BrainUnavailable,
-  CodexVersionRequirement,
   ConnectIntent,
   Edition,
+  HouseAi,
   Machine,
   MachineAccount,
   MachineAccountKind,
   OrgStanding,
 } from "../api/types";
 import { ownSignInReady, ownSignIns, planWordOf } from "./ai-accounts";
-import { answersOthers, audienceOf } from "./audience";
+import { answersOthers, audienceOf, managesAgent } from "./audience";
 import { type BillingHold, billingHoldOf } from "./billing";
 import { type SetupView, setupPending } from "./computer";
 import { firstName } from "./format";
@@ -65,6 +65,40 @@ export interface NoAiCard {
   /** With `plans_not_yours`: whose the workspace's plans are (first name) and what they are ("Claude"). */
   owner?: string;
   plan?: string;
+  /**
+   * Not a card: the right hand answered with another AI than its plan (`postStandInLine`), a quiet line under its reply
+   * with "Change" (`isStandInLine`). No banner, Connect or "Answer now" goes with it.
+   */
+  standIn?: StandIn;
+}
+
+/** Why the right hand's own plan didn't answer, as its stand-in line says it (`chat.standIn.{why}`). */
+export type StandInWhy = "needsComputer" | "away" | "notShared" | "limit" | "cant";
+const STAND_IN_WHYS: ReadonlySet<string> = new Set<StandInWhy>(["needsComputer", "away", "notShared", "limit", "cant"]);
+
+/** The plan that answered for the Doug (`via`, "Claude da Ana"), the plan that couldn't ("Claude Max") and why. */
+export interface StandIn {
+  via: string;
+  plan: string;
+  why: StandInWhy;
+  /** The house AI answered (docs/adr/doug-0047-house-ai.md): `via` is named in the reader's words, `standInVia`. */
+  house?: true;
+}
+
+/** What answered, in the reader's words: the house AI by its name in each language, any other by its own. */
+export const standInVia = (t: TFunction, s: Pick<StandIn, "via" | "house">): string =>
+  s.house ? t("houseAi.via", { defaultValue: s.via }) : s.via;
+
+function standInOf(raw: unknown): StandIn | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.via !== "string" || typeof o.plan !== "string") return null;
+  return {
+    via: o.via,
+    plan: o.plan,
+    why: typeof o.why === "string" && STAND_IN_WHYS.has(o.why) ? (o.why as StandInWhy) : "cant",
+    ...(o.house === true ? { house: true as const } : {}),
+  };
 }
 
 /** Why the right hand's plan can't think for this message (`NoAiCard.planLine`). */
@@ -108,6 +142,8 @@ export function noAiCardOf(meta: Record<string, unknown> | null | undefined): No
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   if (typeof o.agentId !== "string") return null;
+  const standIn = standInOf(o.standIn);
+  if (standIn) return { agentId: o.agentId, forUserId: null, intent: "task", standIn };
   const signedOut = o.reason === "not_signed_in";
   const own =
     signedOut &&
@@ -138,6 +174,19 @@ export function noAiCardOf(meta: Record<string, unknown> | null | undefined): No
       : {}),
   };
 }
+
+/** An agent's message is the right hand's stand-in line (`NoAiCard.standIn`), not a card that it has no AI. */
+export const isStandInLine = (meta: Record<string, unknown> | null | undefined) =>
+  noAiCardOf(meta)?.standIn !== undefined;
+
+/** A real no-AI card: one that says the agent has no AI, never the stand-in line. */
+export const noAiCardShown = (meta: Record<string, unknown> | null | undefined) => {
+  const card = noAiCardOf(meta);
+  return card && !card.standIn ? card : null;
+};
+
+/** The stand-in line's words (`chat.standIn.{why}`, with `via` and `plan`). */
+export const standInKey = (why: StandInWhy) => `chat.standIn.${why}` as const;
 
 /**
  * "O Claude daqui é só de Walter" (`plans_not_yours`, ADR 0059 §3): whose the workspace's plans are when none serves
@@ -181,17 +230,18 @@ export const noAiLineKey = (card: Pick<NoAiCard, "own" | "signedOut" | "missing"
           ? "noAi.noComputer"
           : "noAi.agent";
 
-type ConnectingAgent = { ownerUserId?: string | null; builtin?: "right_hand" | null };
+type ConnectingAgent = { ownerUserId?: string | null; builtin?: "right_hand" | null; canManage?: boolean };
 
 /**
- * Who can set an agent's own AI: its owner (a plan), who manages agents (a workspace key) or keys. On the right hand
- * that is the workspace's AI, the one its background work (a widget's build) thinks with.
+ * Who can set an agent's own AI: its owner (a plan), who manages it (`managesAgent`: a workspace key, ADR 0085 addendum
+ * of 2026-11-17) or keys. On the right hand that is the workspace's AI, the one its background work (a widget's
+ * build) thinks with.
  */
 export const maySetAgentAi = (
   agent: ConnectingAgent | null | undefined,
   meId: string | null | undefined,
   org: Parameters<typeof can>[0],
-) => (!!meId && agent?.ownerUserId === meId) || can(org, "manage_agents") || can(org, "manage_credentials");
+) => (!!meId && agent?.ownerUserId === meId) || managesAgent(agent) || can(org, "manage_credentials");
 
 /** Who connects an agent's AI, for a person who may not: its owner (`owner`, by first name) or an admin. */
 export const noAiLockedLine = (t: TFunction, name: string, owner: string | null | undefined) =>
@@ -224,6 +274,38 @@ export function planLineFix(
   return line === "plan_not_shared" || line === "plans_not_yours" || !maySetAgentAi(agent, meId, org)
     ? "connectMine"
     : "useKey";
+}
+
+/**
+ * The cheapest way out of the Doug's no-AI card, offered before the others (ADR doug-0003, addendum 2026-11-20,
+ * item 7): OpenCode's free models (`zen`, ADR 0132), connected on the plan's own page of "Conectar uma IA". Only the
+ * Doug's card says it (it never stays without an AI while one exists, so its card means there is none), only to who may
+ * connect its AI, and never for work nobody asked for (`plan_unattended`), which only a key answers. Null otherwise.
+ */
+export function cheapestWayOut(
+  agent: ConnectingAgent | null | undefined,
+  meId: string | null | undefined,
+  org: Parameters<typeof can>[0],
+  line?: RightHandPlanLine | null,
+): "zen" | null {
+  if (!isRightHand(agent) || line === "plan_unattended") return null;
+  return mayConnectAi(agent, meId, org) ? "zen" : null;
+}
+
+/**
+ * The house AI on the Doug's no-AI card (docs/adr/doug-0047-house-ai.md), beside the cheapest way out: `turn_on` where
+ * the server has it and the workspace hasn't turned it on, `empty` where it is on and the wallet has no credits,
+ * `limit` where it reached the month's limit. Only the Doug's card, only to who may change it (`editable`), never for
+ * work nobody asked for (`plan_unattended`). Null otherwise.
+ */
+export function houseWayOut(
+  agent: ConnectingAgent | null | undefined,
+  house: Pick<HouseAi, "available" | "on" | "state" | "editable"> | null | undefined,
+  line?: RightHandPlanLine | null,
+): "turn_on" | "empty" | "limit" | null {
+  if (!isRightHand(agent) || line === "plan_unattended" || !house?.available || !house.editable) return null;
+  if (!house.on) return "turn_on";
+  return house.state === "empty" ? "empty" : house.state === "limit" ? "limit" : null;
 }
 
 /**
@@ -393,7 +475,6 @@ export type PlanGate =
       state: "unsupported";
       reason: BrainUnavailable | "keys";
       overdue?: boolean;
-      codexVersion?: CodexVersionRequirement;
     }
   /** `owner`: the viewer doesn't own the agent; `computer`: only whoever connected it adds a sign-in there. */
   | { state: "locked"; who: "owner" | "computer" }
@@ -420,11 +501,9 @@ export const unsupportedGate = (
   edition: Edition | null,
   setup: SetupView | null,
   now = Date.now(),
-  codexVersion?: CodexVersionRequirement,
 ): PlanGate => ({
   state: "unsupported",
   reason,
-  ...(reason === "outdated" && codexVersion ? { codexVersion } : {}),
   ...(edition === "cloud" && reason !== "tool_off" && installOverdue(setup, now) ? { overdue: true } : {}),
 });
 
@@ -462,8 +541,7 @@ export function planGate({
     return edition === "cloud" && !caughtUp ? { state: "preparing", view: null } : { state: "missing" };
   if (!brain.computer.online) return { state: "offline" };
   const option = brain.options.find((o) => o.kind === kindOf(choice));
-  if (!option?.available)
-    return unsupportedGate(option?.reason ?? "not_reported", edition, setup, now, option?.codexVersion);
+  if (!option?.available) return unsupportedGate(option?.reason ?? "not_reported", edition, setup, now);
   if (!brain.accountsSupported) return unsupportedGate("runner_old", edition, setup, now);
   if (isPlanId(choice) && !computer?.keys) return unsupportedGate("keys", edition, setup, now);
   if (!brain.canManageAccounts) return { state: "locked", who: "computer" };
@@ -517,7 +595,7 @@ export function planGateWithoutAgent({
   if (!computer.online) return { gate: { state: "offline" }, computer };
   if (computer.brains[kind] !== true)
     return {
-      gate: unsupportedGate(computer.off?.[kind] ?? "not_reported", edition, setup, now, computer.codexVersion),
+      gate: unsupportedGate(computer.off?.[kind] ?? "not_reported", edition, setup, now),
       computer,
     };
   if (isPlanId(choice) && !computer.keys) return { gate: unsupportedGate("keys", edition, setup, now), computer };
@@ -570,7 +648,6 @@ const CLOUD_REASON = {
   keys: "runnerOld",
   tool_off: "toolOff",
   not_installed: "installing",
-  outdated: "updating",
   // Said only past the wait: before it, the line says the computer is still looking.
   not_reported: "stuck",
   // The Cloud's computers run Linux, where every CLI runs: never said there.
@@ -639,8 +716,6 @@ export function gateLine(
     };
   if (gate.reason === "keys") return { text: t("aiAccounts.connect.needs.keys"), rechecks };
   if (gate.reason === "tool_off") return { text: t("brain.reasons.tool_offOne", { computer, program }), rechecks };
-  if (gate.reason === "outdated" && gate.codexVersion)
-    return { text: t("brain.reasons.outdatedCodex", { computer, ...gate.codexVersion }), rechecks };
   return { text: t(`brain.reasons.${gate.reason}`, { computer, program }), rechecks };
 }
 

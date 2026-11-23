@@ -9,6 +9,7 @@ import {
   useSetLiveVoiceLimit,
   useUpdateAgent,
 } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
   DEFAULT_HOUSE_VOICE,
@@ -19,7 +20,6 @@ import {
   liveVoiceInfo,
   liveVoiceLabel,
 } from "@dougbot/client/lib/live-voices";
-import { can } from "@dougbot/client/lib/permissions";
 import {
   Button,
   Card,
@@ -180,9 +180,12 @@ export function LiveVoiceCard() {
                     <Button size="sm" variant="ghost" onClick={() => setSteps(true)}>
                       {t("settings.rotate")}
                     </Button>
-                    <Button size="sm" variant="ghost" className="ac-btn--danger" onClick={() => setRemoving(true)}>
-                      {t("settings.remove")}
-                    </Button>
+                    {/* The voice messages' key is removed where it was saved, not here. */}
+                    {!view.sharedKey && (
+                      <Button size="sm" variant="ghost" className="ac-btn--danger" onClick={() => setRemoving(true)}>
+                        {t("settings.remove")}
+                      </Button>
+                    )}
                   </span>
                 )}
               </div>
@@ -418,7 +421,7 @@ function AgentCallNotes({ agent }: { agent: Agent }) {
   const update = useUpdateAgent(org.id, agent.id);
   const saved = agent.liveCallNotes ?? "";
   const [draft, setDraft] = useState(saved);
-  const mayEdit = can(org, "manage_agents") || agent.ownerUserId === me.user.id;
+  const mayEdit = managesAgent(agent) || agent.ownerUserId === me.user.id;
   const id = useId();
   return (
     <div className="agp-field">
@@ -462,7 +465,7 @@ function VoiceChoice({ agent, size }: { agent: Agent; size?: "sm" }) {
   const pending = update.isPending ? (house ? update.variables?.houseVoice : update.variables?.voice) : undefined;
   const chosen = pending ?? (house ? (agent.houseVoice ?? DEFAULT_HOUSE_VOICE) : (agent.voice ?? "marin"));
   const label = voiceLabel(chosen);
-  const mayEdit = can(org, "manage_agents") || agent.ownerUserId === me.user.id;
+  const mayEdit = managesAgent(agent) || agent.ownerUserId === me.user.id;
   return (
     <>
       <Button

@@ -1,10 +1,45 @@
 import { type CSSProperties, type HTMLAttributes, useSyncExternalStore } from "react";
 import { BRAND_NAME, brandName, subscribeBrand } from "../brand/doug";
+import { DOUG_LOGO_SVG } from "../brand/doug-logo.gen";
 import type { DougBotEstado } from "../brand/dougbot-avatar.js";
 import { cx } from "../cx";
 import { BotFace } from "./BotFace";
 
 const DOUG = { bot: "doug" } as const;
+
+/**
+ * The official logo (docs/adr/doug-0055-redesign-vidro.md): the green piece with the Doug peeking from its corner, drawn
+ * by the app icons' drawer (scripts/doug-logo.ts). An image, so the browser decodes it once for every place it shows.
+ */
+export const DOUG_LOGO_URL = `data:image/svg+xml;utf8,${encodeURIComponent(DOUG_LOGO_SVG)}`;
+
+/** The logo as a picture: the Doug's avatar everywhere and the product's mark. Decoration unless `label` says it. */
+export function DougLogoImage({
+  size,
+  className,
+  label,
+  fill = false,
+}: {
+  size?: number;
+  className?: string;
+  label?: string;
+  /** Fills its box (the mark's own size), so the picture never grows past it where no style sizes it. */
+  fill?: boolean;
+}) {
+  return (
+    <img
+      src={DOUG_LOGO_URL}
+      className={cx("db-logo", className)}
+      width={size}
+      height={size}
+      alt={label ?? ""}
+      aria-hidden={label ? undefined : true}
+      style={fill ? { width: "100%", height: "100%", display: "block" } : undefined}
+      draggable={false}
+      decoding="async"
+    />
+  );
+}
 
 /**
  * The Doug close up (IDENTIDADE.md §2–3): the product's mark, drawn by the identity's code, never an image. No light
@@ -29,7 +64,8 @@ export function DougMark({
     className: cx("ac-logo__mark", className),
     style: size ? { width: size, height: size, ...style } : style,
   };
-  const face = <BotFace bot={DOUG} estado={estado} guess={size ?? 32} semBrilho />;
+  // At rest the mark is the official logo; a state (the boot's Doug at work) keeps the drawn, living head.
+  const face = estado ? <BotFace bot={DOUG} estado={estado} guess={size ?? 32} semBrilho /> : <DougLogoImage fill />;
   return label ? (
     <span {...shared} role="img" aria-label={label}>
       {face}

@@ -60,7 +60,7 @@
   block-size: 1px;
   opacity: 0;
 }
-.companies__size:has(input:focus-visible) {
+html:not([data-pointer]) .companies__size:has(input:focus-visible) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
@@ -79,4 +79,36 @@
 .companies__done {
   display: flex;
   justify-content: flex-start;
+}
+
+/* The waiting list's one field: the email and its button on one line, the button under it on a phone. */
+.companies__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.companies__row {
+  display: flex;
+  gap: var(--space-2);
+}
+.companies__row .ac-input {
+  flex: 1;
+  min-width: 0;
+}
+.companies__row .ac-btn {
+  flex: none;
+}
+@media (max-width: 480px) {
+  .companies__row {
+    flex-direction: column;
+  }
+  .companies__row .ac-input {
+    flex: none;
+  }
+}
+.companies__privacy {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--ink2);
 }

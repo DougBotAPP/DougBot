@@ -29,10 +29,53 @@ config.resolver.unstable_enablePackageExports = true;
 
 // Libraries with module-level state (contexts, instances): one copy for the app and the shared packages,
 // or a hook from one copy can't see the provider of the other ("No QueryClient set").
-const SINGLETONS = ["react", "react-native", "@tanstack/react-query", "react-i18next", "i18next"];
+// Yjs checks its own types with instanceof, so live files (ADR 0196) need one copy of it and of lib0 and y-protocols.
+const SINGLETONS = [
+  "react",
+  "react-native",
+  "@tanstack/react-query",
+  "react-i18next",
+  "i18next",
+  "yjs",
+  "lib0",
+  "y-protocols",
+];
 const fromApp = path.join(projectRoot, "package.json");
 
+/**
+ * The screen harness (`bun run mobile:harness`, harness/README.md): the real app on the web against a fixture server,
+ * for looking at the screens without a phone. Only with `DOUGBOT_HARNESS=1` and only on the web; a build never sets
+ * it, so nothing under harness/ reaches the app.
+ */
+const harness = process.env.DOUGBOT_HARNESS === "1";
+const HARNESS_WEB = {
+  // expo-router's entry calls this to mount the app: the harness loads Skia's CanvasKit first.
+  "expo-router/build/renderRootComponent": "harness/entry.tsx",
+  // Native-only modules, as plain web stand-ins.
+  "expo-secure-store": "harness/web/secure-store.ts",
+  "react-native-webrtc": "harness/web/webrtc.ts",
+  "react-native-incall-manager": "harness/web/incall-manager.ts",
+  "react-native-safe-area-context": "harness/web/safe-area.tsx",
+};
+
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (harness && platform === "web" && HARNESS_WEB[moduleName] && !context.originModulePath.includes("/harness/")) {
+    return { type: "sourceFile", filePath: path.join(projectRoot, HARNESS_WEB[moduleName]) };
+  }
+  // The harness's call with an agent: live already, as the mockups' `voz` draws it (no microphone on the web).
+  if (
+    harness &&
+    platform === "web" &&
+    moduleName === "./phone-agent-call" &&
+    context.originModulePath.includes("/features/call/")
+  ) {
+    return { type: "sourceFile", filePath: path.join(projectRoot, "harness/web/phone-agent-call.ts") };
+  }
+  // lib0's react-native build of its randomness imports a package it doesn't depend on, and the phone has no
+  // global `crypto`: Yjs gets `getRandomValues` from expo-crypto instead (ADR 0196 §2).
+  if (moduleName === "lib0/webcrypto") {
+    return { type: "sourceFile", filePath: path.join(projectRoot, "src/lib/webcrypto.ts") };
+  }
   const singleton = SINGLETONS.some((name) => moduleName === name || moduleName.startsWith(`${name}/`));
   if (singleton && context.originModulePath !== fromApp) {
     return context.resolveRequest({ ...context, originModulePath: fromApp }, moduleName, platform);

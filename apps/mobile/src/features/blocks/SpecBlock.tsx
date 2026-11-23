@@ -18,7 +18,7 @@ import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type LayoutChangeEvent, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -30,11 +30,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { botDoAgente, corDoBot } from "@/brand/bots";
+import { openLink } from "@/lib/open-link";
 import { Button, fieldText, haptics, Segmented, Text, ToggleSwitch, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CARD_PAD } from "@/ui/rhythm";
 import { useTheme } from "@/ui/theme";
-
 import { ChartView } from "../chat/ChartCard";
 import { keepSize, keptHeightAfter, keptSize, PAST_RULE } from "../chat/kept-sizes";
 import { useLayoutKey } from "../chat/look";
@@ -242,7 +242,7 @@ export function SpecBlock({
   const openPlace = (to: BlockOpen) => {
     tapHaptic();
     const target = blockOpenPhone(to);
-    if (target?.kind === "outside") void Linking.openURL(target.href);
+    if (target?.kind === "outside") openLink(target.href);
     else if (target?.kind === "app") {
       const query = target.search ? `?${new URLSearchParams(target.search).toString()}` : "";
       router.push(`${target.path}${query}` as never);

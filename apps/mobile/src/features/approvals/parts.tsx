@@ -38,6 +38,7 @@ import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { fuseRemaining, genderOf, minutesLeft } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import {
+  actsOnTitle,
   approvalRisk,
   approvalSaid,
   approvalTable,
@@ -46,6 +47,7 @@ import {
   approveAlwaysLabel,
   approveAlwaysOffered,
   approveAlwaysToast,
+  outgoingAct,
 } from "./logic";
 
 /**
@@ -96,9 +98,18 @@ export function useOriginShort(a: Pick<Approval, "origin">) {
  * "mcp.higgsfield.ai: Generate image", which the details keep).
  */
 export function approvalHeadline(t: TFunction, a: Approval, locale: string) {
+  // What it acts on, in the agent's own words, when the act itself is one word the button says ('Post "Cacau e
+  // canela"' over "Pode postar", the mockups' card): never a server's raw title ("App: TOOL_NAME").
+  if (!a.email && actsOnTitle(a)) return a.title.trim();
   if (a.email || !a.connector) return approvalTitle(t, a);
   const doing = approvalDoing(t, a, locale);
   return doing.charAt(0).toLocaleUpperCase(locale) + doing.slice(1);
+}
+
+/** An approval's one button: "Pode postar" or "Pode enviar" for what goes out, Aprovar for the rest. */
+export function approveLabel(t: TFunction, a: Pick<Approval, "tool" | "scope">): string {
+  const goes = outgoingAct(a);
+  return goes ? t(`mobile.vidro.chat.approveAs.${goes}`) : t("mobile.approval.approve");
 }
 
 /**

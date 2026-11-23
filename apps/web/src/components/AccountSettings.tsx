@@ -5,7 +5,6 @@ import {
   useAiAccounts,
   useAuthConfig,
   useSetAgentStyle,
-  useSetChatPrefs,
   useSetShowActivity,
 } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
@@ -45,11 +44,12 @@ import { useAuth } from "@/auth/context";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
 import { ChangeAvatarDialog } from "@/components/AvatarBuilder";
 import { ChatLookSettings } from "@/components/ChatLookSettings";
-import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
+import { DeleteWorkspaceDialog, ResetWorkspaceDialog } from "@/components/DeleteWorkspace";
 import { PrefRow } from "@/components/NoticePrefs";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
+import { StartChoice } from "@/components/settings/StartChoice";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
@@ -89,7 +89,6 @@ export function AccountSection() {
   const plans = ownPlanLines(t, useAiAccounts(org.id).data, dir.agents, me.user.id);
   const showActivity = useSetShowActivity(org.id);
   const agentStyle = useSetAgentStyle(org.id);
-  const prefs = useSetChatPrefs(org.id);
   const toast = useToast();
   // Looking at your plans: their usage is looked up again (it comes back as `machine.updated`).
   useEffect(() => {
@@ -108,6 +107,9 @@ export function AccountSection() {
   const [, setAccount] = useOpenParam("account");
   const owner = org.role === "owner";
   const [deletingOrg, setDeletingOrg] = useOpenParam("delete");
+  const [resettingOrg, setResettingOrg] = useState(false);
+  // Started here: the way says so until the workspace starts over (`org.reset` reads every list again).
+  const [resetting, setResetting] = useState(false);
   const mine = dir.memberById.get(me.user.id);
   const zone = mine?.timezone || browserTimezone() || "UTC";
   return (
@@ -175,25 +177,10 @@ export function AccountSection() {
               }
             />
           )}
-          {/* Simple mode (docs/adr/doug-0045-simple-mode.md): theirs, per workspace, on every device. A server from
-              before it sends no `chatPrefs` and can't keep it. */}
-          {org.chatPrefs !== undefined && (
-            <PrefRow
-              id="account-advanced"
-              icon="settings"
-              label={t("simpleMode.toggle.label")}
-              hint={t("simpleMode.toggle.hint")}
-              control={
-                <Switch
-                  checked={showsAdvanced(org)}
-                  onCheckedChange={(on) =>
-                    prefs.mutate({ advanced: on }, { onError: () => toast.show(t("simpleMode.toggle.failed")) })
-                  }
-                  aria-label={t("simpleMode.toggle.label")}
-                />
-              }
-            />
-          )}
+          {/* "Ao abrir o app" (ADR 0108) is each person's own: with their account, out of Geral's six rows
+              (docs/adr/doug-0055-redesign-vidro.md). */}
+          <PrefRow id="account-start" icon="home" label={t("home.start.label")} control={<StartChoice />} />
+          {/* Modo Dev (doug-0045's choice, renamed) is in Ajustes › Geral now (docs/adr/doug-0055-redesign-vidro.md). */}
           <PrefRow
             id="account-phone"
             icon="phone"
@@ -320,11 +307,7 @@ export function AccountSection() {
       {org.chatPrefs !== undefined && !showsAdvanced(org) && <ChatLookSettings />}
       <LegalLinksCard />
       <Card aria-labelledby="account-delete" className="settings-danger">
-        <CardHeader
-          id="account-delete"
-          icon="trash"
-          title={t(owner ? "deleteAccount.card.title" : "deleteAccount.menu")}
-        />
+        <CardHeader id="account-delete" icon="trash" title={t(owner ? "resetOrg.cardTitle" : "deleteAccount.menu")} />
         <div className="danger-pair">
           <div className="danger-pair__way">
             <p className="small muted">{t("deleteAccount.card.text")}</p>
@@ -332,6 +315,16 @@ export function AccountSection() {
               {t("deleteAccount.menu")}
             </Button>
           </div>
+          {owner && (
+            <div className="danger-pair__way">
+              <p className="small muted">
+                {resetting ? t("resetOrg.resetting", { name: org.name }) : t("resetOrg.row.text")}
+              </p>
+              <Button size="sm" variant="danger" disabled={resetting} onClick={() => setResettingOrg(true)}>
+                {t("resetOrg.row.title")}
+              </Button>
+            </div>
+          )}
           {owner && (
             <div className="danger-pair__way">
               <p className="small muted">{t("deleteOrg.card.text", { name: org.name })}</p>
@@ -342,6 +335,17 @@ export function AccountSection() {
           )}
         </div>
         {owner && <DeleteWorkspaceDialog org={org} open={deletingOrg !== null} onClose={() => setDeletingOrg(null)} />}
+        {owner && (
+          <ResetWorkspaceDialog
+            org={org}
+            open={resettingOrg}
+            onClose={() => setResettingOrg(false)}
+            onStarted={() => {
+              setResettingOrg(false);
+              setResetting(true);
+            }}
+          />
+        )}
       </Card>
       <ProfileDialog focus={profile} onClose={() => setProfile(null)} />
       <OpenOnPhoneDialog open={phone} onClose={() => setPhone(false)} />

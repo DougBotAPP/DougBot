@@ -12,6 +12,14 @@ import { useModalSheet } from "@/hooks/useModalSheet";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 
 /**
+ * Opens the header's search from a menu ("···" › Buscar nesta conversa): once the menu has closed and handed the focus
+ * back to its trigger, so the field keeps it and typing goes there.
+ */
+export function focusSearchSoon(field: { current: { focus: () => void } | null } | undefined) {
+  window.setTimeout(() => field?.current?.focus(), 50);
+}
+
+/**
  * The conversation header's search (Discord's): an icon that opens, in place, a field whose mini menu offers the
  * filters and recent searches; Enter shows the results in the panel (`onOpen`). The field closes back to its icon on
  * Escape or when the focus leaves it with nothing in it, and stays while it holds words or a filter, or while its

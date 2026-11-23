@@ -16,7 +16,6 @@ import {
   DialogFooter,
   Icon,
   InfoHint,
-  PixelSpinner,
   ProviderLogo,
   Segmented,
 } from "@dougbot/ui";
@@ -34,7 +33,7 @@ import {
 import { agentsPageUrl } from "../../control/devices";
 import { homeServer } from "../../control/server";
 import { type Home, orgName } from "../../control/store";
-import { OrgTile } from "../../ui/bits";
+import { OrgTile, Spinner } from "../../ui/bits";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 
@@ -420,7 +419,7 @@ function AddAccountDialog({
           </div>
         )}
         <p className="dk-waitline dk-acct-wait">
-          <PixelSpinner size={14} color="sky" />
+          <Spinner size={14} color="sky" />
           <span className="dk-shimmer">
             {waiting ? t("desktop.prefs.accounts.waiting") : t("desktop.prefs.accounts.opening")}
           </span>

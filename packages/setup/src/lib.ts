@@ -3,6 +3,7 @@
  * the plan and the next steps. Everything that touches the disk, Docker or the terminal is in cli.ts.
  */
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
@@ -17,6 +18,9 @@ export const COMPOSE_URL = `${INSTALL_URL}/docker-compose.yml`;
 /** `INSTALL_DOCS_URL` in @dougbot/i18n, as text: this MIT package bundles none of the AGPL workspace. */
 export const GUIDE_URL = "https://dougbot.app/docs/install-on-a-server";
 export const ISSUES_URL = "https://github.com/DougBotAPP/dougbot/issues";
+/** The desktop app for Mac and Windows, and the iPhone app's public TestFlight link (doug-0055). */
+export const DOWNLOAD_URL = "https://dougbot.app/download";
+export const TESTFLIGHT_URL = "https://testflight.apple.com/join/AEMk4kub";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
 export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
 /**
@@ -30,8 +34,10 @@ export const brandText = (text: string): string =>
   text.replace(UPSTREAM_WORD, (_match, before: string) => `${before}${BRAND_NAME}`);
 /** The compose file's Tailscale serve config is inline (`configs.content`), which Compose reads from 2.23.1 on. */
 export const MIN_COMPOSE = "2.23.1";
-export const DEFAULT_HOSTNAME = "agentes";
-export const DEFAULT_TAG = "tag:agentes";
+export const DEFAULT_HOSTNAME = "dougbot";
+export const DEFAULT_TAG = "tag:dougbot";
+/** The name the compose file gave the server on the tailnet before the setup wrote one (`TS_HOSTNAME`'s default there). */
+export const LEGACY_HOSTNAME = "agentes";
 export const DEFAULT_TIMEOUT_S = 300;
 export const DEFAULT_EMAIL_API_URL = "https://api.millionsend.com";
 /** The names Compose looks for, in the order it prefers them: the setup reads the file Compose runs. */
@@ -86,6 +92,12 @@ export interface Options {
   requirements?: Requirement[];
   telemetry?: OnOff;
   typesafeKey?: string;
+  /** `--owner-claim`: the SHA-256 of the owner link's token, as OWNER_CLAIM_SHA256 (doug-0055). */
+  ownerClaim?: string;
+  /** `--invite`: the code of the DougBot invitation this install came from, as TELEMETRY_INVITE (the usage report). */
+  invite?: string;
+  /** `--operator-port`: the host port the operator API is published on, 127.0.0.1 only (doug-0055). */
+  operatorPort?: string;
   start: boolean;
   tailscaleStatus?: string;
   timeout: number;
@@ -110,6 +122,9 @@ const OPTIONS = {
   requirements: { type: "string" },
   telemetry: { type: "string" },
   "typesafe-key": { type: "string" },
+  "owner-claim": { type: "string" },
+  invite: { type: "string" },
+  "operator-port": { type: "string" },
   "no-start": { type: "boolean" },
   "tailscale-status": { type: "string" },
   timeout: { type: "string" },
@@ -120,10 +135,14 @@ const OPTIONS = {
 
 type OptionName = keyof typeof OPTIONS;
 
-/** `tailscale-key` → `AGENTES_SETUP_TAILSCALE_KEY`: every option can come from the environment too. */
-export const envName = (option: string) => `AGENTES_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
+/** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: every option can come from the environment too. */
+export const envName = (option: string) => `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
 
-/** Flags first, then `AGENTES_SETUP_*` variables; every value checked the way a typed answer is. */
+/** An option's variable, `DOUGBOT_SETUP_*`, or `AGENTES_SETUP_*` as scripts written before the DougBot name set it. */
+export const optionEnv = (env: Record<string, string | undefined>, option: string): string | undefined =>
+  env[envName(option)] ?? env[envName(option).replace(/^DOUGBOT_/, "AGENTES_")];
+
+/** Flags first, then `DOUGBOT_SETUP_*` variables; every value checked the way a typed answer is. */
 export function parseOptions(
   argv: string[],
   env: Record<string, string | undefined>,
@@ -135,10 +154,11 @@ export function parseOptions(
     return { error: `${(error as Error).message}. Run with --help for the options.` };
   }
   const text = (name: OptionName): string | undefined => {
-    const value = typeof values[name] === "string" ? (values[name] as string) : env[envName(name)];
+    const value = typeof values[name] === "string" ? (values[name] as string) : optionEnv(env, name);
     return value?.trim() || undefined;
   };
-  const flag = (name: OptionName) => values[name] === true || /^(1|true|yes)$/i.test(env[envName(name)]?.trim() ?? "");
+  const flag = (name: OptionName) =>
+    values[name] === true || /^(1|true|yes)$/i.test(optionEnv(env, name)?.trim() ?? "");
 
   const network = text("network");
   if (network !== undefined && !isOneOf(network, NETWORKS))
@@ -169,6 +189,9 @@ export function parseOptions(
     ["email-api-url", text("email-api-url"), httpUrlProblem],
     ["email-from", text("email-from"), emailFromProblem],
     ["typesafe-key", text("typesafe-key"), jevKeyProblem],
+    ["owner-claim", text("owner-claim"), ownerClaimProblem],
+    ["invite", text("invite"), inviteProblem],
+    ["operator-port", text("operator-port"), portProblem],
   ];
   for (const [name, value, problem] of checks) {
     const found = value === undefined ? null : problem(value);
@@ -192,6 +215,9 @@ export function parseOptions(
       ...(requirements ? { requirements } : {}),
       ...(telemetry ? { telemetry } : {}),
       ...optional("typesafeKey", text("typesafe-key")),
+      ...optional("ownerClaim", text("owner-claim")?.toLowerCase()),
+      ...optional("invite", text("invite")),
+      ...optional("operatorPort", text("operator-port")),
       start: !flag("no-start"),
       ...optional("tailscaleStatus", text("tailscale-status")),
       timeout,
@@ -254,12 +280,12 @@ export function tailscaleKeyProblem(key: string): string | null {
 }
 
 export const tagProblem = (tag: string) =>
-  /^tag:[A-Za-z0-9][A-Za-z0-9-]*$/.test(tag) ? null : "a tag looks like tag:agentes.";
+  /^tag:[A-Za-z0-9][A-Za-z0-9-]*$/.test(tag) ? null : "a tag looks like tag:dougbot.";
 
 export const hostnameProblem = (name: string) =>
   /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)
     ? null
-    : "a device name has lowercase letters, digits and dashes, like agentes.";
+    : "a device name has lowercase letters, digits and dashes, like dougbot.";
 
 /** "https://Chat.Example.com/" → "chat.example.com": people paste addresses as often as names. */
 export const normalizeDomain = (input: string) =>
@@ -319,7 +345,7 @@ function parseUrl(url: string): URL | null {
 
 /** The top of a .env the setup creates. */
 export const ENV_HEADER = `# DougBot settings, written by its installer (running it again is safe). The guide:
-# ${GUIDE_URL}. AGENTES_SECRET encrypts the keys stored in the
+# ${GUIDE_URL}. DOUGBOT_SECRET encrypts the keys stored in the
 # database: back it up apart from the database, and never change it.
 `;
 
@@ -460,23 +486,27 @@ export function withNetworkProfile(content: string, profile: Profile): string {
 /** What the compose file needs and the .env lacks: the master secret and the database password. */
 export function secretEntries(content: string | null): Record<string, string> {
   return {
-    ...(envValue(content, "AGENTES_SECRET") ? {} : { AGENTES_SECRET: randomBytes(48).toString("base64") }),
+    // AGENTES_SECRET is an older install's name for it (packages/config reads both): never a second one beside it.
+    ...(envValue(content, "DOUGBOT_SECRET") || envValue(content, "AGENTES_SECRET")
+      ? {}
+      : { DOUGBOT_SECRET: randomBytes(48).toString("base64") }),
     // Hex: the compose file puts it inside the database URL.
     ...(envValue(content, "POSTGRES_PASSWORD") ? {} : { POSTGRES_PASSWORD: randomBytes(24).toString("hex") }),
   };
 }
 
-/** Compose's limit for the app's container when `AGENTES_MEMORY` is unset (docker-compose.yml), in bytes. */
+/** Compose's limit for the app's container when `DOUGBOT_MEMORY` is unset (docker-compose.yml), in bytes. */
 const APP_MEMORY_DEFAULT = 8 * 1024 ** 3;
 
 /**
- * `AGENTES_MEMORY` for a machine without room for Compose's default: a limit above the machine's memory never fires, so
+ * `DOUGBOT_MEMORY` for a machine without room for Compose's default: a limit above the machine's memory never fires, so
  * the kernel's OOM killer picks among every process instead of Docker restarting the app alone. Three quarters of the
  * memory, the rest left to Postgres and the system. Nothing when the .env sets it or the default fits.
  */
 export function memoryEntries(content: string | null, memory: number): Record<string, string> {
-  if (envValue(content, "AGENTES_MEMORY") || memory >= APP_MEMORY_DEFAULT * 1.25) return {};
-  return { AGENTES_MEMORY: `${Math.max(1024, Math.floor((memory * 0.75) / 1024 ** 2))}m` };
+  if (envValue(content, "DOUGBOT_MEMORY") || envValue(content, "AGENTES_MEMORY") || memory >= APP_MEMORY_DEFAULT * 1.25)
+    return {};
+  return { DOUGBOT_MEMORY: `${Math.max(1024, Math.floor((memory * 0.75) / 1024 ** 2))}m` };
 }
 
 /**
@@ -502,6 +532,50 @@ export function envFlag(content: string | null, key: string): boolean | null {
 
 export const isTailnetUrl = (url: string | null) => /^https:\/\/[^/]+\.ts\.net\/?$/i.test(url ?? "");
 
+/**
+ * The server's name on the tailnet: the .env's `TS_HOSTNAME`; else, for a server an older compose file put on one,
+ * that file's default it joined under (kept, so its address doesn't change); else DougBot's.
+ */
+export function tailnetHostname(content: string | null, legacy = false): string {
+  const set = envValue(content, "TS_HOSTNAME");
+  if (set) return set;
+  return legacy && isTailnetUrl(envValue(content, "PUBLIC_URL")) ? LEGACY_HOSTNAME : DEFAULT_HOSTNAME;
+}
+
+/** The app's service in the compose file. */
+export const APP_SERVICE = "dougbot";
+/** Its name in the compose files before the DougBot name: an install that still has one keeps it. */
+export const LEGACY_APP_SERVICE = "agentes";
+export const appServiceOf = (compose: string | null): string =>
+  compose !== null &&
+  new RegExp(`^ {2}${LEGACY_APP_SERVICE}:`, "m").test(compose) &&
+  !new RegExp(`^ {2}${APP_SERVICE}:`, "m").test(compose)
+    ? LEGACY_APP_SERVICE
+    : APP_SERVICE;
+
+/** The .env names an older compose file read, each with the one the current file reads. */
+const RENAMED_KEYS = ["IMAGE", "MEMORY", "BACKUP_IMAGE", "SPEECH_IMAGE"].map((key) => [
+  `AGENTES_${key}`,
+  `DOUGBOT_${key}`,
+]);
+
+/**
+ * What an install made by an older compose file (`legacy`, `appServiceOf`) needs in .env to keep running on the
+ * current one: the database's user and name it was made with, and its settings under their new names. Only what
+ * isn't there yet; nothing for a new install.
+ */
+export function legacyEntries(content: string | null, legacy: boolean): Record<string, string> {
+  if (content === null || !legacy) return {};
+  const entries: Record<string, string> = {};
+  if (!envValue(content, "POSTGRES_USER")) entries.POSTGRES_USER = LEGACY_APP_SERVICE;
+  if (!envValue(content, "POSTGRES_DB")) entries.POSTGRES_DB = LEGACY_APP_SERVICE;
+  for (const [before, now] of RENAMED_KEYS) {
+    const value = envValue(content, before as string);
+    if (value && !envValue(content, now as string)) entries[now as string] = value;
+  }
+  return entries;
+}
+
 export const isLocalUrl = (url: string | null) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(url ?? "");
 
 // ── Tailscale ───────────────────────────────────────────────────────────────
@@ -526,7 +600,7 @@ export const PROBLEMS = {
   keyMissing: {
     check: "tailscale.key",
     error: "Tailscale needs an auth key to add this server to your tailnet.",
-    fix: `Generate one at ${TS.keys} ("Generate auth key") and pass it: --tailscale-key tskey-auth-… (or AGENTES_SETUP_TAILSCALE_KEY).`,
+    fix: `Generate one at ${TS.keys} ("Generate auth key") and pass it: --tailscale-key tskey-auth-… (or DOUGBOT_SETUP_TAILSCALE_KEY).`,
   },
   approval: {
     check: "tailscale.approval",
@@ -667,7 +741,7 @@ export function diagnoseCompose(output: string, platform: Platform): Problem | n
     return {
       check: "image",
       error: `Docker couldn't download ${refused}: the registry refused it.`,
-      fix: `It may be private: sign in with docker login ${registry} (with a token that can read packages), or set AGENTES_IMAGE in .env to an image this computer can download. Then run the setup again.`,
+      fix: `It may be private: sign in with docker login ${registry} (with a token that can read packages), or set DOUGBOT_IMAGE in .env to an image this computer can download. Then run the setup again.`,
     };
   }
   const busy = output.split("\n").find((line) => /port is already allocated|address already in use/i.test(line));
@@ -699,14 +773,14 @@ export function diagnoseCompose(output: string, platform: Platform): Problem | n
 }
 
 /** The lines after "Invalid configuration" in the app's log (read without Compose's prefix): what to fix in .env. */
-export function diagnoseAppLogs(logs: string): Problem | null {
+export function diagnoseAppLogs(logs: string, service = APP_SERVICE): Problem | null {
   const at = logs.lastIndexOf("Invalid configuration");
   if (at < 0) return null;
   const issues = [...logs.slice(at).matchAll(/^\s+- (.+)$/gm)].map((m) => (m[1] ?? "").trim()).slice(0, 5);
   return {
     check: "app.config",
     error: `The app refused its configuration${issues.length ? `: ${issues.join(". ")}` : ""}.`,
-    fix: "Fix those values in .env, then run the setup again. docker compose logs agentes shows the whole message.",
+    fix: `Fix those values in .env, then run the setup again. docker compose logs ${service} shows the whole message.`,
   };
 }
 
@@ -733,6 +807,68 @@ export function decideTelemetry(p: { flag?: OnOff; content: string | null; answe
   const now = telemetryOf(p.content);
   const value: OnOff = p.flag ?? now ?? (p.answer === false ? "off" : "on");
   return { ask: !p.flag && !now, value, kept: value === now, entries: value === now ? {} : { TELEMETRY: value } };
+}
+
+// ── Managed installs ────────────────────────────────────────────────────────
+// A server someone else provisions over SSH, without a terminal (docs/adr/doug-0055-plug-and-play-install.md): the
+// first account only through the owner link they hand over, and the operator API for their own panel on this machine.
+
+export const ownerClaimProblem = (value: string): string | null =>
+  /^[0-9a-f]{64}$/i.test(value) ? null : "the SHA-256 of the owner link's token, 64 hex characters.";
+
+export const inviteProblem = (value: string): string | null =>
+  /^[A-Za-z0-9_-]{8,64}$/.test(value) ? null : "the invitation's code, 8 to 64 letters, digits, - or _.";
+
+export const portProblem = (value: string): string | null =>
+  /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535 ? null : "a port, from 1 to 65535.";
+
+/**
+ * What the managed flags write into .env: OWNER_CLAIM_SHA256 when it differs, and an operator token only when .env has
+ * none, so a run again changes nothing and the panel's token stays the one it read.
+ */
+export function managedEntries(
+  content: string | null,
+  p: { ownerClaim?: string; operatorPort?: string; invite?: string },
+) {
+  return {
+    ...(p.invite && envValue(content, "TELEMETRY_INVITE") !== p.invite ? { TELEMETRY_INVITE: p.invite } : {}),
+    ...(p.ownerClaim && envValue(content, "OWNER_CLAIM_SHA256") !== p.ownerClaim
+      ? { OWNER_CLAIM_SHA256: p.ownerClaim }
+      : {}),
+    ...(p.operatorPort && !envValue(content, "OPERATOR_API_TOKEN")
+      ? { OPERATOR_API_TOKEN: randomBytes(48).toString("base64") }
+      : {}),
+  } as Record<string, string>;
+}
+
+/** The first line of the override `--operator-port` writes: a file without it is the person's own, never replaced. */
+export const OVERRIDE_MARK = "# Written by the DougBot setup (--operator-port).";
+
+/** Compose's override beside a compose file: `docker-compose.override.yml` beside `docker-compose.yml`. */
+export const overrideFileOf = (composeFile: string) => composeFile.replace(/\.(ya?ml)$/, ".override.$1");
+
+/** The operator API's listener (OPERATOR_API_PORT, 3001 by default) published on this machine's loopback only. */
+export function operatorOverride(hostPort: string, containerPort: string, service = APP_SERVICE): string {
+  return `${OVERRIDE_MARK}
+# The operator API (OPERATOR_API_TOKEN in .env) for automation on this machine only. It reaches every workspace:
+# never publish it past 127.0.0.1 nor put it behind your reverse proxy (SELF_HOSTING.md, Operator API).
+services:
+  ${service}:
+    ports:
+      - "127.0.0.1:${hostPort}:${containerPort}"
+`;
+}
+
+/** The iPhone app's TestFlight link the server offers (IOS_TESTFLIGHT_URL, DougBot's when unset) and its code. */
+export function testflightOf(content: string | null): { url: string; code: string } | null {
+  const url = envValue(content, "IOS_TESTFLIGHT_URL") || TESTFLIGHT_URL;
+  if (url === "off") return null;
+  try {
+    const code = new URL(url).pathname.split("/").filter(Boolean).pop();
+    return code ? { url, code } : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── Jev ─────────────────────────────────────────────────────────────────────
@@ -1011,9 +1147,28 @@ export function appOnThisMachine(content: string | null): string {
  * Simple mode (`ComputerOffer.simple`): the user every agent works as, without sudo, its home, and the token file its
  * service reads (a copy of `HOST_TOKEN_FILE` it owns).
  */
-export const SIMPLE_USER = "agentes";
+export const SIMPLE_USER_NAME = "dougbot";
+/** The user simple mode made before the DougBot name: a machine that has its runner keeps it, agents' files and all. */
+export const LEGACY_SIMPLE_USER = "agentes";
+export const simpleUserOn = (exists: (path: string) => boolean) =>
+  exists(`/home/${LEGACY_SIMPLE_USER}/.agentes-runner`) ? LEGACY_SIMPLE_USER : SIMPLE_USER_NAME;
+export const SIMPLE_USER = simpleUserOn(existsSync);
 export const SIMPLE_HOME = `/home/${SIMPLE_USER}`;
-export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/.agentes-runner`;
+/**
+ * The runner's names: DougBot's on a Linux computer the installer sets up now; the earlier ones where a runner already
+ * runs under them (its home, its service and every computer the desktop app finds keep them). The runner picks the
+ * same by the name of its own file (`apps/server/runner/names.ts`).
+ */
+export const RUNNER_NAMES = {
+  dougbot: { command: "dougbot-runner", dir: ".dougbot-runner", bundle: "dougbot-runner.mjs" },
+  legacy: { command: "agentes-runner", dir: ".agentes-runner", bundle: "agentes-runner.mjs" },
+} as const;
+export type RunnerNames = (typeof RUNNER_NAMES)[keyof typeof RUNNER_NAMES];
+/** In a Linux home, DougBot's unless the earlier runner's folder is there. */
+export const runnerNamesIn = (home: string, exists: (path: string) => boolean): RunnerNames =>
+  exists(join(home, RUNNER_NAMES.legacy.dir)) ? RUNNER_NAMES.legacy : RUNNER_NAMES.dougbot;
+export const SIMPLE_RUNNER_NAMES = runnerNamesIn(SIMPLE_HOME, existsSync);
+export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/${SIMPLE_RUNNER_NAMES.dir}`;
 export const SIMPLE_TOKEN_FILE = `${SIMPLE_HOME}/${HOST_TOKEN_FILE}`;
 
 /** What the question about simple mode says: why not each agent its own user, and what sharing one means. */
@@ -1239,29 +1394,42 @@ export function decideComputer(p: {
   };
 }
 
-/** The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them. */
-export const HOST_SERVICE = "agentes-runner";
+/**
+ * The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them.
+ * On a Mac and in system mode, the earlier names (`RUNNER_NAMES`); in simple mode, `computerFiles` says.
+ */
+export const HOST_SERVICE: string = RUNNER_NAMES.legacy.command;
 export const HOST_LAUNCHD_LABEL = "chat.agentes.runner";
 /** The root runner's home on Linux: a computer connected in system mode has its token in its config.json. */
 export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
 
-export function computerFiles(mac: boolean, home: string, runnerHome: string, simple = false) {
+export function computerFiles(
+  mac: boolean,
+  home: string,
+  runnerHome: string,
+  simple = false,
+  names: RunnerNames = SIMPLE_RUNNER_NAMES,
+) {
   if (simple) {
+    const runner = `${SIMPLE_HOME}/${names.dir}`;
     return {
-      service: `${SIMPLE_HOME}/.config/systemd/user/${HOST_SERVICE}.service`,
-      bundle: `${SIMPLE_RUNNER_HOME}/agentes-runner.mjs`,
-      command: `${SIMPLE_RUNNER_HOME}/bin/agentes-runner`,
+      unit: names.command as string,
+      service: `${SIMPLE_HOME}/.config/systemd/user/${names.command}.service`,
+      bundle: `${runner}/${names.bundle}`,
+      command: `${runner}/bin/${names.command}`,
       log: null,
     };
   }
   return mac
     ? {
+        unit: HOST_SERVICE,
         service: join(home, "Library", "LaunchAgents", `${HOST_LAUNCHD_LABEL}.plist`),
         bundle: join(runnerHome, "agentes-runner.mjs"),
         command: join(runnerHome, "bin", "agentes-runner"),
         log: hostLogFile(runnerHome),
       }
     : {
+        unit: HOST_SERVICE,
         service: `/etc/systemd/system/${HOST_SERVICE}.service`,
         bundle: "/opt/agentes-runner/agentes-runner.mjs",
         command: "/usr/local/bin/agentes-runner",
@@ -1319,7 +1487,7 @@ export const COMPUTER_PROBLEMS = {
   off: {
     check: "computer.off",
     error: "DougBot runs without this machine's token (HOST_COMPUTER_TOKEN in .env).",
-    fix: "Run docker compose up -d --force-recreate agentes, then the setup again.",
+    fix: "Run docker compose up -d --force-recreate, then the setup again.",
   },
   refused: {
     check: "computer.token",
@@ -1390,8 +1558,9 @@ export function privateStart(p: { domain: string; port: string; ssh: SshTarget }
 /**
  * The link the DougBot phone and desktop apps open on this server (the phone from the QR code). The web
  * app's "Abrir no celular" adds `&token=` for a one-time sign-in. SELF_HOSTING.md, "Your phone".
+ * `dougbot://` is the scheme both apps register first; an app that predates it still takes the old one.
  */
-export const appLink = (origin: string) => `agenteschat://connect?${new URLSearchParams({ server: origin })}`;
+export const appLink = (origin: string) => `dougbot://connect?${new URLSearchParams({ server: origin })}`;
 
 /** The phone app opens https servers only (a phone also reaches only its own localhost). */
 export const hasAppLink = (url: string) => url.startsWith("https://");
@@ -1406,8 +1575,12 @@ export function theEnd(p: {
   first?: string[];
   failed: Problem | null;
   ssh: SshTarget;
+  /** The iPhone app's TestFlight link and code (`testflightOf`); null: none to offer. */
+  testflight?: { url: string; code: string } | null;
+  claimed?: boolean;
 }) {
   const link = hasAppLink(p.url) ? appLink(p.url) : null;
+  const testflight = p.testflight ?? null;
   const steps = [
     ...(p.first ?? []),
     ...nextSteps({
@@ -1416,6 +1589,8 @@ export function theEnd(p: {
       firstRun: p.app?.firstRun ?? null,
       keyExpiry: p.keyExpiry,
       ssh: p.ssh,
+      testflight,
+      claimed: p.claimed ?? false,
     }),
   ];
   return {
@@ -1431,6 +1606,8 @@ export function theEnd(p: {
       ownerExists: p.app ? !p.app.firstRun : null,
       appLink: link,
       phoneLink: link,
+      desktopDownload: DOWNLOAD_URL,
+      testflight,
       ...p.choices,
       nextSteps: steps,
     },
@@ -1586,14 +1763,28 @@ export function nextSteps(p: {
   firstRun: boolean | null;
   keyExpiry: string | null;
   ssh: SshTarget;
+  testflight?: { url: string; code: string } | null;
+  /** OWNER_CLAIM_SHA256 is set: only the owner link makes the first account (doug-0055). */
+  claimed?: boolean;
 }): string[] {
   const steps: string[] = [];
-  const account = p.firstRun === false ? "sign in" : "create your account: the first one owns this instance";
+  const account =
+    p.firstRun === false
+      ? "sign in"
+      : p.claimed
+        ? "create the owner's account with the owner link (/owner#claim=…), the only way in until then"
+        : "create your account: the first one owns this instance";
+  // The iPhone app before the App Store lists it (doug-0055), then the desktop app opened on this server.
+  const phoneApp = p.testflight
+    ? `install the DougBot app (iPhone: install TestFlight from the App Store, then open ${p.testflight.url} on the iPhone or type the code ${p.testflight.code} in TestFlight)`
+    : "install the DougBot app";
+  const desktop = `Mac or Windows: install the DougBot app from ${DOWNLOAD_URL}, then open the App link above on that computer.`;
   if (p.network === "tailscale") {
     steps.push(`On a computer or phone signed in to your tailnet, open ${p.url} and ${account}.`);
     steps.push(
-      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and install the DougBot app. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
+      `Phone: install Tailscale (${TS.download}), sign in to your tailnet, and ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
     );
+    steps.push(desktop);
     steps.push(
       `People you invite need your tailnet too: invite them to it (${TS.users}, "Invite users"), or share this server with theirs (its … menu in ${TS.machines}, "Share").`,
     );
@@ -1606,8 +1797,9 @@ export function nextSteps(p: {
     steps.push(`Open ${p.url} and ${account}.`);
     if (hasAppLink(p.url)) {
       steps.push(
-        `Phone: point the camera at the QR code above, or on the DougBot app's sign-in screen ${SCAN_IN_APP}.`,
+        `Phone: ${phoneApp}. Then point the camera at the QR code above, or on the app's sign-in screen ${SCAN_IN_APP}.`,
       );
+      steps.push(desktop);
     }
   } else {
     const port = new URL(p.url).port || "80";

@@ -6,6 +6,7 @@ import {
   can,
   decideProposal,
   editContextItem,
+  editorDecides,
   ForbiddenError,
   getAgent,
   isHowTo,
@@ -169,6 +170,10 @@ const Proposal = z
     askedAt: z.string().nullable().openapi({
       description: 'When the person who asked sent it to whoever may decide it (`POST …/ask`, "Pedir a um admin").',
     }),
+    routine: z.object({ name: z.string() }).nullable().openapi({
+      description:
+        "An idea that is a routine to make (Decisões' team ideas): accepting it makes this routine as you, on the agent, and leaves its text as it is. Null: a change of text, role, access or settings.",
+    }),
     undoActionId: z.string().nullable().openapi({
       description:
         "`agent_settings` once applied: its receipt on the card, for Desfazer (`POST …/agent-actions/{id}/undo`).",
@@ -199,7 +204,10 @@ const Proposal = z
       .boolean()
       .openapi({ description: "What it was made against changed since (or its agent left); it can't be accepted." }),
     decider: z.union([
-      z.object({ type: z.literal("user"), userId: z.string(), name: z.string() }),
+      z.object({ type: z.literal("user"), userId: z.string(), name: z.string() }).openapi({
+        description:
+          "The agent's owner, besides who manages it: its instructions, role and skills (who edits it decides them, ADR 0085 addendum of 2026-11-17), or access it only loses.",
+      }),
       z.object({ type: z.literal("admins") }),
       z
         .object({ type: z.literal("account_owner") })
@@ -461,6 +469,7 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
         ? { userId: r.requestedByUserId, name: users.get(r.requestedByUserId) ?? "" }
         : null,
       askedAt: r.askedAt ? r.askedAt.toISOString() : null,
+      routine: r.routine ? { name: r.routine.name } : null,
       undoActionId: receiptOf.get(r.id) ?? null,
       title: TITLE[r.target](r.target === "skill" ? (r.access?.[0]?.label ?? "") : name),
       ...proposalWhy(r, sourceItems),
@@ -481,8 +490,10 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
             ? ("pending" as const)
             : ("refused" as const),
       stale: r.status === "stale",
+      // Its owner decides it beside who manages it (`ownerDecides`), or as who edits it (`editorDecides`, ADR 0085
+      // addendum of 2026-11-17): the apps name them.
       decider:
-        ownerDecides(r) && owner
+        (ownerDecides(r) || editorDecides(r)) && owner
           ? { type: "user" as const, userId: owner, name: users.get(owner) ?? "" }
           : r.target === "agent_settings" && settingsGroup(r) === "account"
             ? { type: "account_owner" as const }

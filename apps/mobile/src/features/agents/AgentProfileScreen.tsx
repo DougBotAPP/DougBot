@@ -5,14 +5,19 @@ import {
   useAgentForYou,
   useAiStatus,
   useApi,
+  useCatalog,
+  useConnections,
   useLiveVoice,
+  useMemory,
   useModels,
   useTeam,
   useUsage,
 } from "@dougbot/client";
+import { type Level, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
+import { approvalsLevelOf } from "@dougbot/client/lib/approvals-level";
 import { listsAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
-import { formatPercent, lowerFirst } from "@dougbot/client/lib/format";
+import { formatPercent } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { agentPlan, aiStateOf } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
@@ -31,9 +36,12 @@ import { openChangeAi } from "../ai/ChangeAiSheet";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { useCalls } from "../call/CallProvider";
+import { rightHandRole } from "../chat/header-line";
 import { LetMeTalkButton } from "../chat/ReachLines";
+import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useOpenDm } from "../new/useOpenDm";
 import { openRightHandSettings } from "../right-hand/SettingsScreen";
+import { useSetLevels } from "../settings/hooks";
 import { useColors, useDirectory, useErrorToast, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { showActionSheet } from "../shared/PickerSheet";
@@ -45,8 +53,8 @@ import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentSettings, useAskDoug, useOpenAgentSite } from "./elsewhere";
 import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
 import { monthShare, todayRows } from "./lite";
-import { canUse, didLines, plainRole, spendOf, spendWords } from "./logic";
-import { type ProfileSimple, type ProfileToday, ProfileView } from "./ProfileView";
+import { aiValue, canUse, didLines, plainRole, spendOf, spendWords } from "./logic";
+import { type ProfileApp, type ProfileHow, type ProfileSimple, type ProfileToday, ProfileView } from "./ProfileView";
 import { workTitle } from "./work";
 
 /**
@@ -94,6 +102,8 @@ function Profile({ id }: { id: string }) {
   const dougName = rightHandOf(dir.agents)?.name ?? "Doug";
   const detail = useAgentDetail(orgId, id);
   const access = useAgentAccess(orgId, id, details);
+  // Each app's account, for "Pode usar"'s second line (the mock's "Instagram · Café Aurora, Vento Sul").
+  const connections = useConnections(orgId, details).data;
   const usage = useUsage(orgId);
   const forYou = useAgentForYou(orgId, id);
   const team = useTeam(orgId).data?.agents ?? [];
@@ -110,18 +120,18 @@ function Profile({ id }: { id: string }) {
   const models = useModels().data?.models;
   // The effort is in "Quem pensa", which only its owner and admins load.
   const brainSetting = useAgentBrain(orgId, id, simpleMode && picksAi && !rightHand).data;
+  const catalog = useCatalog();
+  const levels = useSetLevels();
+  const memory = useMemory(orgId, id);
 
   const look = agentLook(agent);
   const name = agent?.name ?? detail.data?.name ?? "";
   const ownerId = agent?.ownerUserId ?? null;
   const roleName = (agent?.role || detail.data?.role || "").trim();
   const plain = plainRole(agent?.instructions || detail.data?.instructions);
-  // The right hand's one role name, as its row in Conversas and its conversation's header say it.
-  const role = rightHand
-    ? t("rightHand.labelCapitalized")
-    : [roleName || null, plain ? (roleName ? lowerFirst(plain, i18n.language) : plain) : null]
-        .filter(Boolean)
-        .join(" · ") || null;
+  // One line under the name (the mockup's "Faz as capas e posts do estúdio"): what it does in plain words, else its
+  // role's name; the right hand's one role word, as its conversation's header and its "···" sheet say it.
+  const role = rightHand ? (rightHandRole(roleName, t("rightHand.label")) ?? null) : plain || roleName || null;
 
   // "Este mês": on a plan its busiest window, else the budget (ADR 0063 §5); the usage page has the rest.
   const shown = usageShown(agent?.brain, detail.data?.budgetUsedPercent ?? 0);
@@ -193,6 +203,93 @@ function Profile({ id }: { id: string }) {
       .catch(failed);
   };
 
+  // Ligar (docs/adr/doug-0057-redesign-vidro-celular.md): live voice with this agent, or a phone call, which always goes through
+  // Doug (the right hand's `phone_call`, docs/adr/doug-0035-phone-calls.md), whatever profile it is asked from.
+  const dougId = rightHandOf(dir.agents)?.id ?? null;
+  const chooseCall = () => {
+    if (!dougId) {
+      call();
+      return;
+    }
+    showActionSheet(t("mobile.vidro.places.callTitle", { name }), [
+      { label: t("mobile.vidro.places.callVoice"), onPress: call },
+      {
+        label: t("mobile.vidro.places.callPhone"),
+        onPress: () => router.push({ pathname: "/phone-call" as never, params: { mode: "me", agentId: dougId } }),
+      },
+    ]);
+  };
+
+  // "Pode usar": every app connected for it, on or off, with its logo; who may change it flips it here (all of an
+  // app's tools on, or off), the rest reads it.
+  const resources = details && access.data ? resourcesOf(access.data).filter((r) => r.kind === "connector") : null;
+  const pending = levels.isPending ? levels.variables : undefined;
+  const apps: ProfileApp[] | null = resources
+    ? resources.map((r) => {
+        const asked = pending?.agentId === id ? pending.changes[r.id] : undefined;
+        const level = asked ?? levelOf(r);
+        const def = catalog.data?.connectors.find((d) => d.id === r.connector) ?? null;
+        const on = level !== "none";
+        // What it reaches there: the connection's account, and "só lê" when it only reads.
+        const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;
+        const sub = [level === "read" ? t("mobile.vidro.places.readOnly") : null, account].filter(Boolean).join(" · ");
+        return {
+          key: r.id,
+          label: r.label,
+          ...(sub ? { sub } : {}),
+          logo: <ConnectorIcon def={def} label={r.label} size={30} />,
+          on,
+          ...(manages
+            ? {
+                busy: levels.isPending,
+                onToggle: () =>
+                  levels.mutate(
+                    { agentId: id, changes: { [r.id]: (on ? "none" : "write") satisfies Level } },
+                    { onError: failed },
+                  ),
+              }
+            : {}),
+        };
+      })
+    : null;
+  const known = memory.data?.length;
+  const how: ProfileHow[] = [
+    {
+      key: "asks",
+      label: t("mobile.vidro.places.asksOk"),
+      value: t(`approvalsLevel.${approvalsLevelOf(agent)}.title`),
+      onPress: () => (rightHand ? openRightHandSettings() : openAgentSettings(id)),
+    },
+    {
+      key: "ai",
+      label: t("agentFront.ai"),
+      ...(agent
+        ? {
+            value: aiValue(
+              t,
+              exactAi(agent, {
+                t,
+                ...(models ? { models } : {}),
+                ...(aiStatus ? { status: aiStatus } : {}),
+                effort: brainSetting?.effort ?? null,
+              }),
+            ),
+          }
+        : {}),
+      ...(picksAi ? { onPress: () => openChangeAi(id) } : {}),
+    },
+    ...(details
+      ? [
+          {
+            key: "knows",
+            label: t("mobile.vidro.places.knows"),
+            ...(known !== undefined ? { value: t("mobile.vidro.places.things", { count: known }) } : {}),
+            onPress: () => router.push(`/memory?agent=${id}`),
+          },
+        ]
+      : []),
+  ];
+
   const thinks =
     agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
   const simple: ProfileSimple | undefined =
@@ -253,15 +350,15 @@ function Profile({ id }: { id: string }) {
   }
 
   const presence = status?.presence;
-  // The face under the bar, where the cover's art sat: the bar's 44 and 12 more.
-  const top = insets.top + 56;
+  // The face just under the bar's back button, as in the mockup.
+  const top = insets.top + 40;
   const talkable = details || !ownerId;
   return (
     <>
       <PushedHeader
         plate
         solid={false}
-        {...(details && !rightHand
+        {...(details && !rightHand && !simpleMode
           ? {
               right: (
                 <IconButton
@@ -287,7 +384,8 @@ function Profile({ id }: { id: string }) {
         name={name}
         what={role}
         state={
-          status
+          // "Disponível" says nothing the face doesn't: the line shows only while it works, waits or can't.
+          status && presence !== "online"
             ? {
                 text: status.line,
                 tone: presence === "working" ? "working" : presence === "waiting" ? "waiting" : "idle",
@@ -299,7 +397,7 @@ function Profile({ id }: { id: string }) {
             key: "call",
             icon: "handset",
             label: t("mobile.agentLite.call"),
-            onPress: call,
+            onPress: chooseCall,
             disabled: !calls || !talkable || agent?.canTalk === false,
           },
           {
@@ -329,6 +427,10 @@ function Profile({ id }: { id: string }) {
               : { none: t("team.reportsTo.none") }
         }
         {...(simple ? { simple } : {})}
+        doug={rightHand}
+        apps={apps}
+        how={how}
+        {...(simple?.uses?.onConnect ? { onConnectApps: simple.uses.onConnect } : {})}
         today={today}
         todayEmpty={t(`mobile.agentLite.todayEmpty${genderOf(name)}`, { name })}
         talk={

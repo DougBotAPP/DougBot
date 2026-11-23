@@ -16,7 +16,7 @@ const UPSTREAM = "agentes.chat";
 
 const ours = (sample: EmailTemplate): EmailTemplate =>
   JSON.parse(
-    JSON.stringify(sample).replaceAll("https://agentes.chat", HOME).replaceAll("@agentes.chat", "@zimcontent.com"),
+    JSON.stringify(sample).replaceAll("https://agentes.chat", HOME).replaceAll("@agentes.chat", "@dougbot.app"),
   ) as EmailTemplate;
 
 /** What a person reads of an HTML email: its text and the words read aloud for a picture, never an address. */
@@ -68,7 +68,7 @@ describe("emails under this instance's name", () => {
   });
 
   test("the name a person reads is ours: the sender, the subject and the footer", () => {
-    expect(defaultEmailFrom(HOME)).toBe(`${BRAND_NAME} <ping@time.zimcontent.com>`);
+    expect(defaultEmailFrom(HOME)).toBe(`${BRAND_NAME} <ping@dougbot.app>`);
     const invite = render(EMAIL_SAMPLES["invitation.en"] as EmailTemplate);
     expect(`${invite.subject}\n${invite.text}`).toContain(BRAND_NAME);
   });

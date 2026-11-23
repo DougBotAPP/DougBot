@@ -389,6 +389,45 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // "Entregas da semana" takes the time zone the device reads (`Intl.DateTimeFormat().resolvedOptions().timeZone`,
+  // "UTC" when it says nothing), which Postgres always knows; the phone's widget shows no error line for it and
+  // falls back to empty bars, so only an API client that sends a made-up name meets this.
+  // The apps ask a light copy only of an uploaded picture (its tile and viewer): only an API client meets this.
+  "artifact.not_picture",
+  // Only an agent marks a file a draft, and only its own (docs/adr/doug-0036-drive-folders.md): its tool call reads it.
+  "drive.draft_forbidden",
+  // The companies' request form (`/empresas`) checks these fields before it sends, in Portuguese as the server says
+  // them, and the team's list offers only its own steps; the list words a client code refused itself
+  // (`companies.list.codeTaken`, `codeInvalid`).
+  "consent_required",
+  "invalid_company",
+  "invalid_interests",
+  "invalid_message",
+  "invalid_team_size",
+  "invalid_status",
+  "client_code_taken",
+  "invalid_client_code",
+  // The Mídia page always sends its reference in the `file` field: only an API client meets this.
+  "media.ref_file",
+  // The phone line's card is only its owner's, and its voice picker offers only the voices there are.
+  "phone.not_owner",
+  "phone.engine_unknown",
+  // Sending one's own work to review has no screen yet: only an API client meets these.
+  "video_review.no_place",
+  "video_review.no_title",
+  "video_review.one_video",
+  // The WhatsApp screens word these themselves (`components/whatsapp/words.ts`, the phone's
+  // `features/whatsapp/logic.ts`), and their pickers offer only members, the portal's clients and usable numbers; the
+  // portal's notice comes from the portal's webhook, never from a person.
+  "whatsapp.new_chats_limit",
+  "whatsapp.no_doug",
+  "whatsapp.voice_off",
+  "whatsapp.unheard",
+  "whatsapp.recording_long",
+  "whatsapp.not_member",
+  "whatsapp.not_client",
+  "whatsapp.number_not_found",
+  "whatsapp.portal_disconnected",
   // A card's button that already ran (docs/adr/doug-0020-doug-sector-cards.md): the button shows "Feito" from the
   // block's state, and a late second press gets the card's own "didn't go through".
   "block_act.done",
@@ -436,6 +475,14 @@ const PLAIN_LINE = new Set([
   "video_review.too_large",
   "video_review.too_many_pages",
   "video_review.wrong_medium",
+  // A file's conversation (ADR 0199): the apps start one only on a live file, never offer a task's or a file's
+  // conversation to join, leave or rename, and build a message's `liveRef` from the selection themselves.
+  "artifact.no_conversation",
+  "channel.file_conversation",
+  "channel.task_conversation",
+  "message.live_ref",
+  // Only an agent writes an SVG picture (ADR 0196 §8): the refusal goes back to its tool call, never to a person.
+  "live.svg_invalid",
   // Only an agent names a project by a name that isn't one, and the pickers offer only projects that exist.
   "issue_project.unknown",
   "issue_project.not_found",
@@ -494,6 +541,8 @@ const PLAIN_LINE = new Set([
   "claude_auth.invalid",
   "claude_auth.unknown_org",
   "connector.key_too_short",
+  // A one-click connection is never offered "Passar para a equipe" (`connectionActs`), so only an API client meets this.
+  "connector.move_one_click",
   "connector.oauth_only",
   "connector.sensitive_tool",
   "context.changes_permissions",

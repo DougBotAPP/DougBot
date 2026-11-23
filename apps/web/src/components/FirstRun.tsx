@@ -26,7 +26,6 @@ import {
   type FirstRunStep,
   firstRunAiLabel,
   firstRunAppList,
-  firstRunAsks,
   firstRunBeats,
   firstRunDone,
   firstRunFact,
@@ -48,13 +47,12 @@ import { Button, Field, Icon, type IconName, Input, Locked } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SetupAsks, SetupCardView, StepDialog, useDoneSay } from "@/components/AgentSetup";
+import { SetupCardView, StepDialog, useDoneSay } from "@/components/AgentSetup";
 import { usePlanHold } from "@/components/ai/ConnectAiSteps";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { useConnectAi } from "@/components/ConnectAi";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorCatalog";
-import { useChannelActions } from "@/components/channel-actions";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useOrg } from "@/components/org-context";
 import { useFirstRunPowers } from "@/components/Standing";
@@ -105,7 +103,8 @@ export function useFirstRun(agent: Agent | undefined) {
     context: Boolean(detail.data?.context?.trim()),
     team: team.length > 0,
     ai: !held && (aiState === "ready" || aiState === "waiting"),
-    apps: live.length > 0,
+    // A person's own connection isn't the team's apps.
+    apps: live.some((c) => !c.ownerUserId),
     people: (members.data?.length ?? 1) > 1 || waiting.length > 0,
   };
   const done = agent?.setup && steps.length > 0 ? firstRunDone(agent.setup, facts) : new Set<FirstRunStep>();
@@ -140,7 +139,6 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
   const { org } = useOrg();
   const connect = useConnectAi();
   const invite = useInviteDialog();
-  const actions = useChannelActions();
   const catalog = useCatalog();
   const confirm = useConfirmSetup(org.id, agent.id);
   const run = useFirstRun(agent);
@@ -257,14 +255,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     if (!done.has("team") && steps.includes("team")) setTemplates(initial ? { initial } : {});
   };
 
-  // What to ask it. The team's first task is offered once, by the team card ("Primeira tarefa"), never here too.
-  const asks = firstRunAsks(done, held, team.length > 0)
-    ? (["fit", "who"] as const).map((k) => ({
-        label: t(modeKey(org, `agentSetup.firstRun.asks.${k}`)),
-        onClick: () => actions?.resend(t(modeKey(org, `agentSetup.firstRun.asks.${k}`))),
-      }))
-    : [];
-
+  // No ready-made asks under the card (docs/adr/doug-0055-redesign-vidro.md): the composer is where to start.
   return (
     <SetupCardView
       title={
@@ -277,7 +268,6 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
       place="dm"
       burstRef={burstRef}
       rows={rows}
-      foot={asks.length > 0 && <SetupAsks lead={t("agentSetup.firstRun.asks.lead")} asks={asks} />}
     >
       {open === "about" && (
         <AboutYouDialog

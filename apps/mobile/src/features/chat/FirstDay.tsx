@@ -15,10 +15,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Text, useReducedMotion } from "@/ui";
+import { Text, useReducedMotion } from "@/ui";
 import { AgentFace } from "../shared/Face";
 import { useColors } from "../shared/hooks";
-import { tapHaptic } from "../shared/parts";
 import { agentIntro, firstAskKind, firstAsks, isNewAgent } from "./intent";
 import { CHAT_TEXT_MAX_SCALE, chatNameOf, chatTimeOf, MSG_AVATAR, MSG_GAP, MSG_INSET } from "./logic";
 import { lookRows, useConversationLook } from "./look";
@@ -62,14 +61,14 @@ export function FirstDay({
   agent,
   bottomInset,
   keyboardLift,
-  onAsk,
 }: {
   agent: Agent;
   /** Room for the composer floating over the bottom. */
   bottomInset: number;
   /** How much of the composer's bottom padding hides behind the open keyboard. */
   keyboardLift: number;
-  onAsk: (text: string) => void;
+  /** Kept for callers: no ready-made asks under the greeting any more (the redesign's rule 1). */
+  onAsk?: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -82,8 +81,8 @@ export function FirstDay({
   const timeSize = look.text ? chatTimeOf(look.text) : undefined;
   const bubbled = look.style === "bubbles";
 
-  const kind = firstAskKind(agent);
-  const asks = useMemo(() => firstAsks(agent), [agent]);
+  const _kind = firstAskKind(agent);
+  const _asks = useMemo(() => firstAsks(agent), [agent]);
   const intro = agentIntro(agent);
   const person = firstName(me.data?.user.name ?? "");
   const hello = person
@@ -132,7 +131,7 @@ export function FirstDay({
   }, []);
 
   const wordsIn = useRise(shown, WORDS_RISE, plays);
-  const startIn = [
+  const _startIn = [
     useRise(start0, START_RISE[0], plays),
     useRise(start1, START_RISE[1], plays),
     useRise(start2, START_RISE[2], plays),
@@ -201,24 +200,6 @@ export function FirstDay({
                 body
               )}
             </Animated.View>
-            <View style={styles.starts}>
-              {asks.map((a, i) => {
-                const step = a.key.split(".")[1];
-                return (
-                  <Animated.View key={a.key} style={startIn[i]}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      label={t(`mobile.chat.intent.start.${kind}.${step}`)}
-                      onPress={() => {
-                        tapHaptic();
-                        onAsk(t(`mobile.chat.intent.first.${a.key}`));
-                      }}
-                    />
-                  </Animated.View>
-                );
-              })}
-            </View>
           </View>
         </View>
       </ScrollView>

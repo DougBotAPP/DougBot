@@ -33,8 +33,8 @@ import { ToastHost } from "@/ui";
 
 const ORG = "0198a4b2-0000-7000-8000-000000000001";
 /** A workspace where the person changes the board: the add and move ways show. */
-const SUMMARY = { id: ORG, name: "Zim", permissions: ["assign_work", "post"] } as unknown as OrgSummary;
-const CLIENT = "lexeer";
+const SUMMARY = { id: ORG, name: "Estúdio Farol", permissions: ["assign_work", "post"] } as unknown as OrgSummary;
+const CLIENT = "cafe-aurora";
 const origin = () => (Platform.OS === "web" ? window.location.origin : "");
 const day = (d: number) => new Date(Date.UTC(2026, 10, 17 + d, 15)).toISOString();
 
@@ -263,7 +263,7 @@ const CLIENTS: PortalClientSummary[] = [
     color: "orange",
   },
   { client: "padaria-sol", counts: counts({ todo: 2 }), open: 2, next: day(6), color: null },
-  { client: "zim", counts: counts({}), open: 0, next: null, color: "purple" },
+  { client: "farol", counts: counts({}), open: 0, next: null, color: "purple" },
   // The test client the team removes (ADR 9001, addendum 2026-11-18), with a name of its own.
   { client: "teste-ajustes", counts: counts({ todo: 1 }), open: 1, next: null, color: null, name: "Teste Ajustes" },
 ];
@@ -326,9 +326,9 @@ function fakeApi(): ApiClient {
     orgs: new Proxy(
       {
         members: async () => [
-          { userId: "u1", name: "Gabriel Zim", email: "", image: null, role: "owner", handle: "gabriel" },
+          { userId: "u1", name: "Ana Ribeiro", email: "", image: null, role: "owner", handle: "ana" },
           { userId: "u2", name: "Rosa Lima", email: "", image: null, role: "member", handle: "rosa" },
-          { userId: "u3", name: "Messi Duarte", email: "", image: null, role: "member", handle: "messi" },
+          { userId: "u3", name: "Diego Nunes", email: "", image: null, role: "member", handle: "messi" },
         ],
       },
       { get: (t, k) => (k in t ? t[k as keyof typeof t] : empty()) },
@@ -336,7 +336,7 @@ function fakeApi(): ApiClient {
     account: new Proxy(
       {
         authConfig: async () => ({ approvalPortal: true }),
-        me: async () => ({ user: { id: "0198a4b2-0000-7000-8000-0000000000aa", name: "Gabriel" }, organizations: [] }),
+        me: async () => ({ user: { id: "0198a4b2-0000-7000-8000-0000000000aa", name: "Ana" }, organizations: [] }),
       },
       { get: (t, k) => (k in t ? t[k as keyof typeof t] : empty()) },
     ),

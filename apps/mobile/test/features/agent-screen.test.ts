@@ -1,7 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { pointerInView, pointerShare, CURSOR_TAG_BELOW as TAG_BELOW } from "@dougbot/client";
 import { pointerStep, watchView } from "../../src/features/computer/agent-pointer";
-import { CURSOR_CELLS, cursorCells } from "../../src/features/computer/pixel-cursor";
+import { CURSOR_CELLS } from "../../src/features/computer/pixel-cursor";
 import {
   BUTTON,
   POINTER_MS,
@@ -355,19 +357,11 @@ describe("the camera over the agent's screen", () => {
 });
 
 describe("the person's cursor", () => {
-  test("its tip is the first cell, where a click lands, and it stays inside its box", () => {
-    const cells = cursorCells();
-    expect(cells[0]).toEqual({ x: 0, y: 0, tone: "rim" });
-    for (const c of cells) {
-      expect(c.x).toBeLessThan(CURSOR_CELLS.width);
-      expect(c.y).toBeLessThan(CURSOR_CELLS.height);
-    }
-  });
-
-  test("its body is dithered: both tones, and always the same drawing", () => {
-    const tones = new Set(cursorCells().map((c) => c.tone));
-    expect(tones).toEqual(new Set(["rim", "body", "light"]));
-    expect(cursorCells()).toEqual(cursorCells());
+  test("a clean arrow (no pixel art) whose tip is the box's corner, where a click lands", () => {
+    expect(CURSOR_CELLS).toEqual({ width: 13, height: 18 });
+    const drawing = readFileSync(join(import.meta.dir, "../../src/features/computer/PixelCursor.tsx"), "utf8");
+    expect(drawing).toContain('d="M0.6 0.6');
+    expect(drawing).not.toContain("BAYER");
   });
 });
 

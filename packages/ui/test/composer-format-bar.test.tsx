@@ -72,12 +72,13 @@ const select = (start: number, end: number) =>
   });
 
 describe("the composer's row", () => {
-  test("attach and emoji, the text, send, in that order, and no formatting button without a selection", () => {
-    render(<Box />);
+  test("the plus (attach and emoji in its menu), the text, send, in that order, and no formatting button without a selection", () => {
+    render(<Box plusLabel="Anexar e mais" />);
     const card = box().closest(".ac-composer") as HTMLElement;
     const row = card.querySelector(".ac-composer__row") as HTMLElement;
     const names = Array.from(row.querySelectorAll("button, textarea")).map((el) => el.getAttribute("aria-label"));
-    expect(names).toEqual(["Anexar arquivo", "Emoji", "Mensagem para #eng", "Enviar"]);
+    // The mock's bar (docs/adr/doug-0055-redesign-vidro.md): emoji moved into the "+" menu.
+    expect(names).toEqual(["Anexar e mais", "Mensagem para #eng", "Enviar"]);
     expect(bar()).toBeNull();
     for (const kind of FORMAT_KINDS) expect(body().queryByRole("button", { name: FORMAT[kind] })).toBeNull();
   });
@@ -111,10 +112,25 @@ describe("the composer's row", () => {
         askDelete: "Apagar",
         askKeep: "Manter",
       };
-      render(<Box voice={{ scope: "c", onTake: () => {}, onNotice: () => {}, labels }} />);
-      const row = document.querySelector(".ac-composer__row") as HTMLElement;
-      const names = Array.from(row.querySelectorAll("button, textarea")).map((el) => el.getAttribute("aria-label"));
-      expect(names).toEqual(["Anexar arquivo", "Emoji", "Mensagem para #eng", "Gravar áudio", "Enviar"]);
+      const voice = { scope: "c", onTake: () => {}, onNotice: () => {}, labels };
+      render(<Box voice={voice} />);
+      const row = () => document.querySelector(".ac-composer__row") as HTMLElement;
+      const names = () =>
+        Array.from(row().querySelectorAll("button, textarea")).map((el) => el.getAttribute("aria-label"));
+      expect(names()).toEqual(["Anexar arquivo", "Mensagem para #eng", "Gravar áudio", "Enviar"]);
+      // With dictation the microphone dictates, and a voice message starts from the "+" menu.
+      cleanup();
+      const dictation = {
+        state: "idle" as const,
+        onToggle: () => {},
+        labels: { start: "Ditar", stop: "Parar e escrever", working: "Escrevendo…" },
+      };
+      render(<Box voice={voice} dictation={dictation} plusLabel="Anexar e mais" />);
+      expect(names()).toEqual(["Anexar e mais", "Mensagem para #eng", "Ditar", "Enviar"]);
+      const plus = within(row()).getByRole("button", { name: "Anexar e mais" });
+      fireEvent.keyDown(plus, { key: "Enter" });
+      const items = Array.from(document.querySelectorAll("[role=menuitem]")).map((el) => el.textContent);
+      expect(items).toEqual(["Anexar arquivo", "Emoji", "Gravar áudio"]);
     } finally {
       const back = (on: object, name: string, was?: PropertyDescriptor) =>
         was ? Object.defineProperty(on, name, was) : Reflect.deleteProperty(on, name);

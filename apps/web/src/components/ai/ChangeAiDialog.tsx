@@ -1,6 +1,7 @@
 import type { Agent, AgentBrain } from "@dougbot/client";
 import { keys, useAgentBrain, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
 import { agentModelChip, type Intent, intentChoices, intentOptions, pricesInReais } from "@dougbot/client/lib/ai-panel";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { mayPickModel, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
@@ -25,7 +26,7 @@ const INTENT_ICON: Record<Intent, IconName> = { smart: "bulb", balanced: "swap",
 export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const may = mayPickModel(agent, me.user.id, can(org, "manage_agents"));
+  const may = mayPickModel(agent, me.user.id, managesAgent(agent));
   const brain = useAgentBrain(org.id, agent.id, may);
   const g = agentGrammar(agent.name);
   return (

@@ -1,6 +1,6 @@
 /**
- * `npx @agenteschat/setup`: from an empty directory to a running DougBot, on a tailnet by default.
- * Inside the app image (`docker run … agentes setup`) there is no Docker to drive, so it prepares the
+ * `curl -fsSL https://dougbot.app/install | sh`: from an empty directory to a running DougBot, on a tailnet by default.
+ * Inside the app image (`docker run … <image> setup`) there is no Docker to drive, so it prepares the
  * directory and prints the commands that finish the job.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -18,10 +18,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, totalmem } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import {
+  APP_SERVICE,
   appOnThisMachine,
+  appServiceOf,
   askableRequirements,
   COMPOSE_FILES,
   COMPOSE_URL,
@@ -36,6 +38,7 @@ import {
   connectedConfig,
   DEFAULT_EMAIL_API_URL,
   DEFAULT_HOSTNAME,
+  DEFAULT_TAG,
   decideComputer,
   decideTelemetry,
   diagnoseAppLogs,
@@ -47,11 +50,9 @@ import {
   type EmailChoice,
   ENV_HEADER,
   emailFromProblem,
-  envName,
   envValue,
   GUIDE_URL,
   HOST_LAUNCHD_LABEL,
-  HOST_SERVICE,
   HOST_TOKEN_FILE,
   hostState,
   httpUrlProblem,
@@ -62,15 +63,22 @@ import {
   isTailnetUrl,
   type JevChoice,
   jevStep,
+  LEGACY_APP_SERVICE,
   lastLine,
+  legacyEntries,
   MIN_COMPOSE,
+  managedEntries,
   memoryEntries,
   type Network,
   networkOf,
   normalizeDomain,
   type OnOff,
   type Options,
+  OVERRIDE_MARK,
+  operatorOverride,
+  optionEnv,
   outputLine,
+  overrideFileOf,
   PROBLEMS,
   type Problem,
   parseOptions,
@@ -101,8 +109,10 @@ import {
   type ThisMachine,
   TS,
   TYPESAFE_KEYS,
+  tailnetHostname,
   tailscaleKeyEntries,
   tailscaleKeyProblem,
+  testflightOf,
   theEnd,
   upsertEnv,
   versionAtLeast,
@@ -123,8 +133,8 @@ It asks only for what it needs and fills in only what's missing, so running it a
                                       Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
                                       stays as it is.
   --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
-  --tailscale-tag <tag:name>          The tag for an OAuth client secret (default tag:agentes)
-  --hostname <name>                   The server's name on the tailnet (default agentes)
+  --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${DEFAULT_TAG})
+  --hostname <name>                   The server's name on the tailnet (default ${DEFAULT_HOSTNAME})
   --domain <host>                     The public domain, with --network domain
   --email <skip|smtp|api>             Email for invitations and password resets (default skip)
   --smtp-url <url>                    smtps://user:password@smtp.example.com:465
@@ -142,6 +152,15 @@ It asks only for what it needs and fills in only what's missing, so running it a
                                       asking: ${REQUIREMENTS.join(", ")} (default: asked, yes each)
   --telemetry <on|off>                Send anonymous usage statistics to DougBot (default on)
   --typesafe-key <key>                TypeSafe key for Jev, or an OpenRouter key (sk-or-…), optional (${TYPESAFE_KEYS})
+  --owner-claim <sha256>              For a server you set up for someone else: the SHA-256 (64 hex) of
+                                      the owner link's token, as OWNER_CLAIM_SHA256. Only
+                                      <address>/owner#claim=<token> creates the first account.
+  --invite <code>                     The code of the DougBot invitation this install came from, as
+                                      TELEMETRY_INVITE: the daily usage report carries it, so who
+                                      invited you sees this server's counts. Never names or content.
+  --operator-port <port>              Turns on the operator API for your own automation: an
+                                      OPERATOR_API_TOKEN in .env (made once, never printed) and
+                                      docker-compose.override.yml publishing it on 127.0.0.1:<port>.
   --no-start                          Write .env and docker-compose.yml, start nothing
   --timeout <seconds>                 How long each wait may take (default 300)
   --tailscale-status <file|->         Finish from \`tailscale status --json\` (setup inside the image)
@@ -149,8 +168,8 @@ It asks only for what it needs and fills in only what's missing, so running it a
   --json                              No questions. The result as JSON on stdout, progress on stderr
   -h, --help
 
-Every option can come from the environment too: AGENTES_SETUP_<OPTION>, like
-AGENTES_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
+Every option can come from the environment too: DOUGBOT_SETUP_<OPTION>, like
+DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
 stdin, and an empty line or the end of the input takes the default.
 
 Guide: ${GUIDE_URL}`;
@@ -171,7 +190,7 @@ type App = { health: { status?: string; version?: string } & Record<string, unkn
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
   const parsed = parseOptions(argv, process.env);
   if ("error" in parsed) {
-    if (argv.includes("--json") || /^(1|true|yes)$/i.test(process.env[envName("json")]?.trim() ?? "")) {
+    if (argv.includes("--json") || /^(1|true|yes)$/i.test(optionEnv(process.env, "json")?.trim() ?? "")) {
       const result = { ok: false, check: "options", error: parsed.error, fix: "Run with --help for the options." };
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
@@ -518,7 +537,14 @@ function showTail(ui: Ui, output: string) {
 
 /** `docker compose up -d`, its output kept for `diagnoseCompose`. */
 async function composeUp(ui: Ui, services: string[] = []): Promise<void> {
-  const { code, output } = await streamed(ui, "docker", ["compose", "up", "-d", "--quiet-pull", ...services]);
+  const { code, output } = await streamed(ui, "docker", [
+    "compose",
+    "up",
+    "-d",
+    "--quiet-pull",
+    "--remove-orphans",
+    ...services,
+  ]);
   if (code === 0) return;
   showTail(ui, output);
   throw new SetupError(
@@ -546,12 +572,15 @@ Promise.all([get("/api/health"), get("/api/app/auth-config")]).then(
   () => process.exit(1),
 );`;
 
+/** The app's service in the compose file this run uses (`appServiceOf`): set once the file is there. */
+let appService = APP_SERVICE;
+
 /** Waits for /api/health, and for `until`; `notYet` is the failure when the app answers but `until` never holds. */
 async function waitForApp(timeoutS: number, until: (app: App) => boolean = () => true, notYet?: Problem): Promise<App> {
   const deadline = Date.now() + timeoutS * 1000;
   for (;;) {
     let healthy = false;
-    const probe = await exec("docker", ["compose", "exec", "-T", "agentes", "bun", "-e", APP_PROBE], 20_000);
+    const probe = await exec("docker", ["compose", "exec", "-T", appService, "bun", "-e", APP_PROBE], 20_000);
     if (probe.code === 0) {
       try {
         const app = JSON.parse(probe.stdout) as App;
@@ -561,7 +590,7 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
         // Not answering JSON yet.
       }
     } else {
-      const problem = diagnoseAppLogs(await logsOf("agentes"));
+      const problem = diagnoseAppLogs(await logsOf(appService), appService);
       if (problem) throw new SetupError(problem);
     }
     if (Date.now() > deadline) {
@@ -571,7 +600,7 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
           : {
               check: "app.health",
               error: `The app didn't answer /api/health within ${timeoutS} seconds.`,
-              fix: "docker compose logs agentes shows why. Run the setup again once it's fixed (--timeout waits longer).",
+              fix: `docker compose logs ${appService} shows why. Run the setup again once it's fixed (--timeout waits longer).`,
             },
       );
     }
@@ -678,13 +707,18 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
   Object.assign(entries, memoryEntries(content, machine.memory));
-  const hostname = opts.hostname ?? (envValue(content, "TS_HOSTNAME") || DEFAULT_HOSTNAME);
+  // A compose file from before the DougBot name made this install: its names stay (`legacyEntries`).
+  const legacy = composeFile !== null && appServiceOf(readOrNull(join(dir, composeFile))) === LEGACY_APP_SERVICE;
+  Object.assign(entries, legacyEntries(content, legacy));
+  const hostname = opts.hostname ?? tailnetHostname(content, legacy);
   const port = envValue(content, "HOST_PORT") || "3000";
   let tailscale: "given" | "env" | "joined" | "ask" | "missing" = "missing";
   let domain: string | null = null;
 
   if (network === "tailscale") {
-    if (opts.hostname) entries.TS_HOSTNAME = opts.hostname;
+    // Written down even when it is the default: the compose file's own default is the old name, kept for servers
+    // that joined under it before the setup wrote one.
+    if (opts.hostname || !envValue(content, "TS_HOSTNAME")) entries.TS_HOSTNAME = hostname;
     tailscale = opts.tailscaleKey
       ? "given"
       : envValue(content, "TS_AUTHKEY")
@@ -760,6 +794,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const jev = await jevStep({ flag: opts.typesafeKey, content, dryRun: opts.dryRun, check: (key) => checkJevKey(key) });
   if ("problem" in jev) throw new SetupError(jev.problem);
   Object.assign(entries, jev.entries);
+  // A managed install's (doug-0055): written before the app's first start, so only the owner link makes the owner.
+  Object.assign(entries, managedEntries(content, opts));
   if (jev.said?.ok) ui.ok(jev.said.text);
   else if (jev.said) ui.warn(jev.said.text);
   const choices: Choices = { computer, requirements, telemetry: telemetry.value, jev: jev.value };
@@ -784,6 +820,18 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     start: opts.start,
     image,
   });
+  if (opts.ownerClaim) {
+    // With the owner link's hash in .env the server has no first run to guard: it goes live on its domain at once.
+    const tunnel = plan.findIndex((step) => step.startsWith("owner: wait for the first account"));
+    if (tunnel >= 0) plan.splice(tunnel, 1);
+    plan.push("OWNER_CLAIM_SHA256: only the owner link creates the first account");
+  }
+  if (opts.invite) plan.push("TELEMETRY_INVITE: the invitation's code, carried by the daily usage report");
+  if (opts.operatorPort) {
+    plan.push(
+      `operator API: OPERATOR_API_TOKEN in .env${envValue(content, "OPERATOR_API_TOKEN") ? " (kept)" : " (made)"}, published on 127.0.0.1:${opts.operatorPort} by ${overrideFileOf(composeFile ?? "docker-compose.yml")}`,
+    );
+  }
   if (opts.dryRun) {
     ui.list("The plan (--dry-run: nothing is written or started)", plan);
     ui.ending = "";
@@ -804,6 +852,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   }
 
   await ensureComposeFile(ui, dir, composeFile, network);
+  appService = appServiceOf(readOrNull(join(dir, composeFile ?? "docker-compose.yml")));
+  if (opts.operatorPort) publishOperator(ui, dir, composeFile ?? "docker-compose.yml", opts.operatorPort, env.read());
 
   if (image || !opts.start) return printCommands(ui, image, network, domain, content, stop, choices);
   ui.gap();
@@ -844,6 +894,28 @@ const results = (c: Choices) => ({
   telemetry: c.telemetry,
   jev: c.jev,
 });
+
+/**
+ * `--operator-port`: the compose override that publishes the operator API on this machine's loopback (doug-0055).
+ * Written again only when it changes; an override the setup didn't write is the person's own, and stays.
+ */
+function publishOperator(ui: Ui, dir: string, composeFile: string, port: string, content: string | null) {
+  const name = overrideFileOf(composeFile);
+  const file = join(dir, name);
+  const inside = envValue(content, "OPERATOR_API_PORT") || "3001";
+  const body = operatorOverride(port, inside, appService);
+  const now = readOrNull(file);
+  if (now === body) return;
+  if (now !== null && !now.startsWith(OVERRIDE_MARK)) {
+    throw new SetupError({
+      check: "compose.override",
+      error: `${name} is your own, so the setup leaves it as it is.`,
+      fix: `Add "127.0.0.1:${port}:${inside}" under services.${appService}.ports in it, then run the setup again without --operator-port.`,
+    });
+  }
+  writeFileSync(file, body);
+  ui.ok(`${name}: the operator API on 127.0.0.1:${port}`);
+}
 
 /** A file readable by its owner only, like .env. */
 function saveSecret(file: string, content: string) {
@@ -1100,7 +1172,7 @@ function printCommands(
   choices: Choices,
 ): Result {
   const port = envValue(content, "HOST_PORT") || "3000";
-  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "AGENTES_IMAGE") || IMAGE} setup`;
+  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "DOUGBOT_IMAGE") || envValue(content, "AGENTES_IMAGE") || IMAGE} setup`;
   const start =
     image && network === "tailscale"
       ? [
@@ -1468,7 +1540,7 @@ async function setUpComputer(
   const files = computerFiles(computer.mac, homedir(), RUNNER_HOME, computer.simple);
   // Its unit's journal on Linux (the user unit's in simple mode), its log file on a Mac: since a time or an offset,
   // or the latest lines.
-  const unit = computer.simple ? [`_SYSTEMD_USER_UNIT=${HOST_SERVICE}.service`] : ["-u", HOST_SERVICE];
+  const unit = computer.simple ? [`_SYSTEMD_USER_UNIT=${files.unit}.service`] : ["-u", files.unit];
   const log = async (since: { at: number; offset: number } | null) =>
     files.log
       ? readFrom(files.log, since ? since.offset : null)
@@ -1511,7 +1583,8 @@ async function setUpComputer(
   }
   if (computer.kept) {
     ui.wait(`Checking ${what} as your agents' computer`);
-    const served = await fetch(`${computer.install.server}/runner/agentes-runner.mjs`, {
+    // The same file under either name: the one this computer's runner has.
+    const served = await fetch(`${computer.install.server}/runner/${basename(files.bundle)}`, {
       signal: AbortSignal.timeout(30_000),
     })
       .then((response) => (response.ok ? response.text() : null))
@@ -1519,8 +1592,8 @@ async function setUpComputer(
     const running = computer.mac
       ? succeeds("launchctl", ["print", `gui/${process.getuid?.() ?? 0}/${HOST_LAUNCHD_LABEL}`])
       : computer.simple
-        ? succeeds("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "is-active", "--quiet", HOST_SERVICE])
-        : succeeds("systemctl", ["is-active", "--quiet", HOST_SERVICE]);
+        ? succeeds("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "is-active", "--quiet", files.unit])
+        : succeeds("systemctl", ["is-active", "--quiet", files.unit]);
     const state = hostState(await log(null));
     if (computerUpToDate({ kept: true, running, state, installed: readOrNull(files.bundle), served })) {
       ui.ok(`Agents' computer: ${what}`);
@@ -1609,6 +1682,7 @@ async function finish(
       ui.fail(failed);
     }
   }
+  const envNow = readOrNull(join(process.cwd(), ".env"));
   const end = theEnd({
     network,
     url,
@@ -1618,6 +1692,8 @@ async function finish(
     first,
     failed,
     ssh: sshTarget(process.env),
+    testflight: testflightOf(envNow),
+    claimed: Boolean(envValue(envNow, "OWNER_CLAIM_SHA256")),
   });
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? "DougBot is up" : "DougBot's address");

@@ -1,5 +1,4 @@
 import type { Agent, RosterMember } from "@dougbot/client";
-import { greetingSuggestions } from "@dougbot/client/lib/chat";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -13,10 +12,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { WorkspaceSky } from "@/sky/Sky";
-import { Button, Text, useReducedMotion } from "@/ui";
+import { Text, useReducedMotion } from "@/ui";
 import { AgentFace, Face } from "../shared/Face";
 import { useMeId } from "../shared/hooks";
-import { tapHaptic } from "../shared/parts";
 
 /** The channels whose greeting already played while the app runs: the crew rises once, then just stands there. */
 const GREETED = new Set<string>();
@@ -72,25 +70,24 @@ export function ChannelHello({
   channelId,
   channel,
   topic,
-  agents,
   members,
   bottomInset,
   keyboardLift,
-  onAsk,
 }: {
   channelId: string;
   channel: string;
   /** What the channel is for, when someone wrote it. */
   topic?: string | null;
-  /** Its agents one may talk to, the first to greet first. */
-  agents: Agent[];
+  /** Its agents one may talk to (kept for callers: the greeting no longer offers starts with them). */
+  agents?: Agent[];
   /** Everyone in it (the roster): agents and people. */
   members: RosterMember[];
   /** Room for the composer floating over the bottom. */
   bottomInset: number;
   /** How much of the composer's bottom padding hides behind the open keyboard. */
   keyboardLift: number;
-  onAsk: (text: string) => void;
+  /** Kept for callers: no ready-made starts here any more (the redesign's rule 1). */
+  onAsk?: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const meId = useMeId();
@@ -102,16 +99,6 @@ export function ChannelHello({
     const people = members.filter((m) => m.type !== "agent" && m.id !== meId);
     return [...inAgents, ...people].slice(0, CREW);
   }, [members, meId]);
-
-  // Three starts dealt across the agents: one each while there are agents, then around again, each its own words.
-  const starts = useMemo(() => {
-    if (agents.length === 0) return [];
-    return [0, 1, 2].map((i) => {
-      const agent = agents[i % agents.length] as Agent;
-      const options = greetingSuggestions(t, agent.role);
-      return { agent, words: options[i] ?? options[0] ?? "" };
-    });
-  }, [agents, t]);
 
   // Decided once, on the first render: whether this visit is the channel's greeting.
   const [greets] = useState(() => !GREETED.has(channelId));
@@ -159,7 +146,6 @@ export function ChannelHello({
     useRise(f5, FACE_RISE[5], moves),
   ];
   const wordsIn = useRise(words, 6, moves);
-  const startIn = [useRise(s0, 5, moves), useRise(s1, 4, moves), useRise(s2, 4, moves)];
 
   // The composer rides the keyboard; the greeting gives way with it instead of staying under the keys.
   const keyboard = useReanimatedKeyboardAnimation();
@@ -203,37 +189,9 @@ export function ChannelHello({
             {line}
           </Text>
         </Animated.View>
-        {starts.length > 0 ? (
-          <View style={styles.starts}>
-            {starts.map((s, i) => (
-              <Animated.View key={`${s.agent.id}:${s.words}`} style={startIn[i]}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label={`${s.agent.name}, ${lowerFirst(s.words)}`}
-                  hint={t("mobile.chat.intent.sendHint")}
-                  leading={() => <AgentFace agentId={s.agent.id} size={20} />}
-                  onPress={() => {
-                    tapHaptic();
-                    onAsk(`@${s.agent.handle} ${s.words}`);
-                  }}
-                />
-              </Animated.View>
-            ))}
-          </View>
-        ) : null}
       </ScrollView>
     </Animated.View>
   );
-}
-
-/** After the agent's name the start goes on in lower case ("Bruno, resume o que rolou hoje"), unless it opens with an
- * acronym. */
-function lowerFirst(s: string) {
-  const first = s.charAt(0);
-  const second = s.charAt(1);
-  if (!first || (second && second === second.toUpperCase() && second !== second.toLowerCase())) return s;
-  return first.toLowerCase() + s.slice(1);
 }
 
 const styles = StyleSheet.create({

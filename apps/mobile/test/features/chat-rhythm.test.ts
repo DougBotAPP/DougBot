@@ -47,7 +47,7 @@ describe("one rhythm, the web's numbers (chat-rhythm-css.test.ts holds them to t
       ["chat/ChatMedia.tsx", ["wrap", "sticker"]],
       ["chat/issue-work.tsx", ["card"]],
       ["browser/TrailCard.tsx", ["card"]],
-      ["voice/VoiceMessage.tsx", ["box"]],
+      ["voice/VoicePlayer.tsx", ["frameBox"]],
       ["ai/UsagePauseCard.tsx", ["acts"]],
       ["chat/asks.tsx", ["done"]],
       ["chat/EventLine.tsx", ["line"]],

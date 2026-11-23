@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twins-merge";
+import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { invalidateOrg } from "./cache";
 import { type CarryDeps, carrySkill, connectionIn } from "./carry";
@@ -40,6 +41,8 @@ export const TWIN_PROFILE = [
   "voice",
   "liveCallNotes",
   "mediaReplies",
+  // The Doug template it runs with (docs/adr/doug-0063-protected-house-material.md): kept by every copy once one has it.
+  "houseTemplate",
 ] as const;
 type ProfileField = (typeof TWIN_PROFILE)[number];
 
@@ -285,8 +288,9 @@ export interface TwinView {
   craftOnly: boolean;
 }
 
-const mayManage = (m: Awaited<ReturnType<typeof getMembership>>, a: Pick<AgentRow, "ownerUserId">, userId: string) =>
-  !!m && (can(m, "manage_agents") || a.ownerUserId === userId);
+/** Its owner or who manages it (`ownsOrManagesAgent`, ADR 0085 addendum of 2026-11-17): a private copy stays theirs. */
+const mayManage = (m: Awaited<ReturnType<typeof getMembership>>, a: AgentRow, userId: string) =>
+  ownsOrManagesAgent(a, userId, m);
 
 async function agentFor(db: Database, orgId: string, agentId: string) {
   const [a] = await db
@@ -556,6 +560,11 @@ function syncedProfile(base: TwinBase["profile"], members: Member[], fence: Fenc
   for (const field of TWIN_PROFILE) {
     if (field === "liveCallNotes" && fence.on) {
       out[field] = base?.[field];
+      continue;
+    }
+    if (field === "houseTemplate") {
+      // A copy made before the material was protected has none: the reference is never taken away by the sync.
+      out[field] = members.find((m) => m.agent.houseTemplate)?.agent.houseTemplate ?? base?.[field] ?? null;
       continue;
     }
     if (field === "instructions") {
@@ -1043,10 +1052,12 @@ async function syncScopes(
     .from(agentScopes)
     .leftJoin(connectorConnections, eq(connectorConnections.id, agentScopes.connectionId))
     .where(inArray(agentScopes.agentId, ids));
+  // A grant on a person's own connection is theirs to give (ADR 0099 addendum 2026-11-15): it never travels to a copy.
   const usable = grants.filter((g) =>
     fence.on
       ? g.grant.connectionId === null
-      : g.grant.connectionId === null || (g.connection !== null && g.connection.revokedAt === null),
+      : g.grant.connectionId === null ||
+        (g.connection !== null && g.connection.revokedAt === null && g.connection.ownerUserId === null),
   );
   const keyOf = (connectionId: string | null, scope: string) => `${connectionId ?? ""}|${scope}`;
   const current = new Map<string, Set<string>>(ids.map((id) => [id, new Set<string>()]));
@@ -1132,6 +1143,7 @@ async function syncScopes(
         inArray(agentScopes.agentId, ids),
         or(isNull(agentScopes.connectionId), isNull(connectorConnections.revokedAt)),
         or(isNull(agentScopes.connectionId), sql`${connectorConnections.id} is not null`),
+        or(isNull(agentScopes.connectionId), isNull(connectorConnections.ownerUserId)),
       ),
     );
   const sets: Record<string, string[]> = {};

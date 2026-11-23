@@ -51,6 +51,7 @@ export {
   stickerSeed,
   WAVE_SECONDS,
 } from "./agent/stickers";
+export { fitView, mercator, placedPins } from "./answer/map";
 export {
   BRAIN_GRID,
   BRAIN_KINDS,
@@ -106,6 +107,13 @@ export {
   randomAppearance,
 } from "./components/AgentLook";
 export { AgentSticker, type AgentStickerProps } from "./components/AgentSticker";
+export {
+  AnswerBlock,
+  AnswerCardView,
+  AnswerSources,
+  type AnswerViews,
+  type AnswerWords,
+} from "./components/AnswerCards";
 export { ApprovalCard, type ApprovalCardProps, type ApprovalStatus } from "./components/ApprovalCard";
 export { type AutonomyKind, AutonomyPixels, drawAutonomy } from "./components/AutonomyPixels";
 export {
@@ -151,6 +159,7 @@ export {
 } from "./components/Chip";
 export { ChipField, type ChipFieldOption, type ChipFieldProps, type ChipFieldToken } from "./components/ChipField";
 export { CodeInput, type CodeInputProps } from "./components/CodeInput";
+export { codeAndBold } from "./components/CodeWords";
 export { ColorDot, dotTone } from "./components/ColorDot";
 export { ColorPicker, type ColorPickerLabels } from "./components/ColorPicker";
 export { CommandPalette, filterPalette, type PaletteItem } from "./components/CommandPalette";
@@ -158,6 +167,7 @@ export {
   Composer,
   type ComposerCommand,
   type ComposerCommands,
+  type ComposerDictation,
   ComposerFile,
   type ComposerFormatLabels,
   type ComposerMentions,
@@ -193,6 +203,7 @@ export {
   useUnsavedInDialog,
 } from "./components/Dialog";
 export { Diff, type DiffBlock, type DiffKind, type DiffLine, diffBlocks, diffLines } from "./components/Diff";
+export { DougFace } from "./components/DougFace";
 export { drawEffort, EffortPixels, type EffortStep } from "./components/EffortPixels";
 export {
   EMOJI_COLUMNS,
@@ -243,7 +254,7 @@ export { GroupHeading } from "./components/GroupHeading";
 export { type Hosting, HostingScene, type Place, PlaceScene } from "./components/HostingScene";
 export { HintLine, type HintLineProps, InfoHint, type InfoHintProps } from "./components/InfoHint";
 export { isApple, Kbd, modKey, shortcut } from "./components/Kbd";
-export { DougMark, Logo, LogoMark, type LogoProps } from "./components/Logo";
+export { DOUG_LOGO_URL, DougLogoImage, DougMark, Logo, LogoMark, type LogoProps } from "./components/Logo";
 export {
   GifPicker,
   type GifPickerLabels,

@@ -16,6 +16,17 @@ export function shQuote(value: string): string {
 }
 
 /**
+ * `address` without the slashes it ends with, read from the end. Not by `/\/+$/`: the address comes from outside (the
+ * server's settings, a request), and that pattern reads each run of slashes that doesn't end the text again from each
+ * of its slashes, quadratic in the run's length.
+ */
+export function withoutTrailingSlashes(address: string): string {
+  let end = address.length;
+  while (end > 0 && address.charAt(end - 1) === "/") end--;
+  return address.slice(0, end);
+}
+
+/**
  * The Bun a system-mode runner runs on, and any runner whose computer has no
  * Bun with `Bun.Terminal` (1.3.5 or newer), which screens and terminals
  * need: the one the repo builds and tests with (`packageManager` in
@@ -106,7 +117,9 @@ export const GOOGLE_APT = {
    * A systemd timer (`.timer`, `.service`) upgrading Chrome alone every 6 hours, written only when the installer
    * installed Chrome: a Debian without unattended upgrades would otherwise never update it.
    */
-  updates: "/etc/systemd/system/agentes-chrome-update",
+  updates: "/etc/systemd/system/dougbot-chrome-update",
+  /** Its name before the DougBot name: a computer that has it keeps it, so it never gets two. */
+  updatesBefore: "/etc/systemd/system/agentes-chrome-update",
   /** `--desktop`: hides Chrome's own menu entry, so the agents' menus don't offer a second Chrome on the default profile. */
   desktopEntry: "/usr/local/share/applications/google-chrome.desktop",
 } as const;
@@ -206,7 +219,7 @@ export const CODEX_EXE = "/usr/local/bin/codex";
  * whole computer as `--system` does; anywhere else, for the user who runs it.
  */
 export function installScript(publicUrl: string, options: { link?: string } = {}): string {
-  const server = shQuote(publicUrl.trim().replace(/\/+$/, ""));
+  const server = shQuote(withoutTrailingSlashes(publicUrl.trim()));
   const uids = DEFAULT_AGENT_UID_RANGE.join("-");
   const shaCases = Object.entries(RUNNER_BUN_SHA256)
     .map(([target, sha]) => `    ${target}) BUN_SHA256=${shQuote(sha)} ;;`)
@@ -247,6 +260,7 @@ CHROME_KEYRING=${shQuote(GOOGLE_APT.keyring)}
 CHROME_SOURCES=${shQuote(GOOGLE_APT.sources)}
 CHROME_URI=${shQuote(GOOGLE_APT.uri)}
 CHROME_UPDATES=${shQuote(GOOGLE_APT.updates)}
+if [ -f ${shQuote(`${GOOGLE_APT.updatesBefore}.timer`)} ]; then CHROME_UPDATES=${shQuote(GOOGLE_APT.updatesBefore)}; fi
 CHROME_DESKTOP=${shQuote(GOOGLE_APT.desktopEntry)}
 CHROME_NEEDED=${shQuote(CHROME_NEEDED)}
 
@@ -322,7 +336,7 @@ start_frame() {
 
 # Downloads the runner to $BUNDLE and writes $LAUNCHER (home $RUNNER_HOME, runtime $RUNTIME).
 get_runner() {
-  t_run "Downloading the runner from $SERVER" download "$SERVER/runner/agentes-runner.mjs" "$BUNDLE.download" || {
+  t_run "Downloading the runner from $SERVER" download "$SERVER/runner/\${BUNDLE##*/}" "$BUNDLE.download" || {
     t_tail "$T_LOG"
     die "download failed"
   }
@@ -340,8 +354,8 @@ get_runner() {
   } > "$LAUNCHER.new"
   chmod 755 "$LAUNCHER.new"
   mv -f "$LAUNCHER.new" "$LAUNCHER"
-  # The command under DougBot's name, beside the one every installed computer already has.
-  ln -sf "\${LAUNCHER##*/}" "\${LAUNCHER%/*}/dougbot-runner"
+  # The command under DougBot's name, beside the one a computer installed under the earlier names already has.
+  if [ "\${LAUNCHER##*/}" != dougbot-runner ]; then ln -sf "\${LAUNCHER##*/}" "\${LAUNCHER%/*}/dougbot-runner"; fi
   t_step "The runner, from $SERVER"
 }
 
@@ -911,11 +925,16 @@ install_system() {
 }
 
 install_user() {
-  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.agentes-runner}"
-  BUNDLE="$RUNNER_HOME/agentes-runner.mjs"
-  LAUNCHER="$RUNNER_HOME/bin/agentes-runner"
+  # DougBot's names on Linux (runner/names.ts); the earlier ones where a runner already has them, and on a Mac, whose
+  # desktop app finds a runner there.
+  NAMES=dougbot
+  if [ "$(uname -s)" != Linux ] || [ -d "$HOME/.agentes-runner" ]; then NAMES=agentes; fi
+  if [ -n "\${AGENTES_RUNNER_HOME:-}" ] && [ -f "$AGENTES_RUNNER_HOME/agentes-runner.mjs" ]; then NAMES=agentes; fi
+  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.$NAMES-runner}"
+  BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"
+  LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
-    die "this computer is connected by the agentes app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
+    die "this computer is connected by the DougBot desktop app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
   fi
   not_connected_for_host
   start_frame
@@ -970,7 +989,7 @@ install_user() {
     if [ "$NO_EXEC" -eq 1 ]; then set -- "$@" --no-exec; fi
     if [ -n "$WHEN_IDLE" ]; then set -- "$@" --when-idle; fi
     "$LAUNCHER" "$@" || die "installing this server's computer failed"
-    finish "$LAUNCHER"
+    finish "\${LAUNCHER%/*}/dougbot-runner"
     return 0
   fi
   connect
@@ -987,12 +1006,12 @@ install_user() {
   if [ "$SERVICE" -eq 1 ]; then
     if ! "$LAUNCHER" service install $WHEN_IDLE; then
       t_warn "Couldn't install the service. Start the runner yourself:"
-      t_cmd "$LAUNCHER start"
+      t_cmd "\${LAUNCHER%/*}/dougbot-runner start"
     fi
   else
     t_gap
     t_info "Start the runner (keep it running, for example in tmux):"
-    t_cmd "$LAUNCHER start"
+    t_cmd "\${LAUNCHER%/*}/dougbot-runner start"
   fi
 
   t_gap
@@ -1156,7 +1175,7 @@ export const RUNNER_BUN_WINDOWS_SHA256 = {
  * ASCII only (`psText`).
  */
 export function installScriptPowerShell(publicUrl: string, options: { link?: string } = {}): string {
-  const server = psQuote(publicUrl.trim().replace(/\/+$/, ""));
+  const server = psQuote(withoutTrailingSlashes(publicUrl.trim()));
   const sha = RUNNER_BUN_WINDOWS_SHA256;
   return `# DougBot runner installer for Windows: connects this computer to your organization.
 # Usage, with a link made under Settings > Devices: irm <server>/i/<code>/ps | iex
@@ -1189,7 +1208,7 @@ function Install-AgentesRunner {
   $RunnerHome = if ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
   $Config = Join-Path $RunnerHome 'config.json'
   if ((Test-Path $Config) -and ((Get-Content -Raw $Config) -match '"managedBy":\\s*"desktop"')) {
-    throw 'This computer is connected by the agentes app, so manage it there.'
+    throw 'This computer is connected by the DougBot desktop app, so manage it there.'
   }
   Write-Host ''
   Write-Host "$([char]0x250C)  DougBot: connect this computer" -ForegroundColor White

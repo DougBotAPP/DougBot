@@ -30,10 +30,10 @@ main() {
   COMPOSE_VERSION=5.5.1
   MIN_COMPOSE=2.23.1
   INSTALL_URL=https://dougbot.app/install
-  # DougBot's image is private while the official repository is by invitation (docs/adr/doug-0044-dougbot-official-repo.md):
-  # Docker signs in to its registry with the invited person's GitHub token first. 0 once the image is public.
+  # DougBot's image is public (since 2026-11-23; the repository stays by invitation, docs/adr/doug-0044-dougbot-official-repo.md):
+  # nobody signs in to pull it. 1 asks for a GitHub token first, as when the image was private; --github still signs in.
   REGISTRY=ghcr.io
-  REGISTRY_PRIVATE=1
+  REGISTRY_PRIVATE=0
   GUIDE=https://dougbot.app/docs/install-on-a-server
   DOCKER_DOCS=https://docs.docker.com/engine/install/
   BREW_INSTALL=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
@@ -209,12 +209,14 @@ main() {
   registry_login
 
   SETUP=''
-  if [ -n "${AGENTES_INSTALL_SETUP:-}" ]; then
-    case $AGENTES_INSTALL_SETUP in /*) ;; *) AGENTES_INSTALL_SETUP=$PWD/$AGENTES_INSTALL_SETUP ;; esac
-    [ -f "$AGENTES_INSTALL_SETUP" ] ||
-      die "AGENTES_INSTALL_SETUP is $AGENTES_INSTALL_SETUP, which isn't a file." \
+  # AGENTES_INSTALL_SETUP: its name before DougBot's, still read.
+  LOCAL_SETUP=${DOUGBOT_INSTALL_SETUP:-${AGENTES_INSTALL_SETUP:-}}
+  if [ -n "$LOCAL_SETUP" ]; then
+    case $LOCAL_SETUP in /*) ;; *) LOCAL_SETUP=$PWD/$LOCAL_SETUP ;; esac
+    [ -f "$LOCAL_SETUP" ] ||
+      die "DOUGBOT_INSTALL_SETUP is $LOCAL_SETUP, which isn't a file." \
         "Point it at a build of the setup (packages/setup/dist/index.js), or unset it."
-    SETUP=$AGENTES_INSTALL_SETUP
+    SETUP=$LOCAL_SETUP
   fi
 
   get_bun
@@ -248,10 +250,10 @@ main() {
   exec "$@" <"$SETUP_IN"
 }
 
-# Signs Docker in to DougBot's registry with the invited person's GitHub token (--github, DOUGBOT_GITHUB, or asked
-# for), once: Docker keeps it in this user's ~/.docker/config.json for every pull after, updates included.
+# Signs Docker in to DougBot's registry with a GitHub token (--github, DOUGBOT_GITHUB, or asked for while the image is
+# private), once: Docker keeps it in this user's ~/.docker/config.json for every pull after, updates included.
 registry_login() {
-  if [ "$REGISTRY_PRIVATE" != 1 ]; then return 0; fi
+  if [ "$REGISTRY_PRIVATE" != 1 ] && [ -z "$GITHUB_LOGIN" ]; then return 0; fi
   if [ -z "$GITHUB_LOGIN" ] && [ -f "${HOME:-}/.docker/config.json" ]; then
     # Shell built-ins only: Docker keeps the registry's name as a key of "auths" once it signed in there.
     while IFS= read -r line || [ -n "$line" ]; do
@@ -302,8 +304,9 @@ Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options] [setup option
 
   --dir <folder>      Where DougBot lives: /opt/dougbot as root, ~/dougbot otherwise.
   --github <user:token>
-                      Your GitHub user and a token that reads packages (read:packages), for
-                      DougBot's image; DOUGBOT_GITHUB does the same. Asked for when missing.
+                      Signs Docker in to DougBot's registry with your GitHub user and a token
+                      that reads packages (read:packages); DOUGBOT_GITHUB does the same. Not
+                      needed: the image is public.
   --yes               Start or install Docker without asking first: on Linux with Docker's own
                       script; on a Mac the Docker Desktop, OrbStack or Colima it finds, or
                       Colima with Homebrew.
@@ -317,7 +320,7 @@ Every other option goes to the setup, like --network local or --email skip (the 
 --help lists them). On Linux, --computer yes (this machine as your agents' computer) needs root:
 without it, this runs itself again with sudo. The guide: $GUIDE
 
-AGENTES_INSTALL_SETUP=<file> runs that build of the setup instead of the published one."
+DOUGBOT_INSTALL_SETUP=<file> runs that build of the setup instead of the published one."
 }
 
 die() {

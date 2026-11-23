@@ -17,7 +17,6 @@ import {
   Filters,
   Row,
   SCREEN_X,
-  SearchField,
   SectionHeader,
   Text,
   useReducedMotion,
@@ -38,6 +37,7 @@ import { genderOf } from "../shared/logic";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { SmallSearchField } from "../shell/TabScreen";
 import { agentFilters, inAgent, justLearned, mostUsed, searchMemories } from "./logic";
 
 const openMemory = (id: string) => router.push(`/memory/${id}`);
@@ -87,19 +87,12 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
           count: selected.weight,
         });
   return (
-    <PushedLargeTitle title={t("mobile.memory.title")}>
-      <Text variant="subhead" tone="muted" style={styles.lead}>
-        {t("mobile.memory.subtitle")}
-      </Text>
-      <View style={styles.search}>
-        <SearchField
-          value={q}
-          onChangeText={setQ}
-          placeholder={t("mobile.memory.search")}
-          accessibilityLabel={t("mobile.memory.search")}
-          returnKeyType="search"
-        />
-      </View>
+    // The redesign's top (rule 5): the small title with the small search beside it, nothing else above the chips.
+    <PushedLargeTitle
+      title={t("mobile.memory.title")}
+      keyboard
+      aside={<SmallSearchField value={q} onChangeText={setQ} placeholder={t("mobile.vidro.search")} />}
+    >
       {memories.isLoading ? <ActivityIndicator color={c.muted} style={styles.loading} /> : null}
       {memories.isError && !memories.data ? (
         <View style={styles.center}>
@@ -153,9 +146,11 @@ export function MemoryScreen({ agent: initialAgent }: { agent?: string } = {}) {
         </Animated.View>
       ) : selected ? (
         <Animated.View key="sky" {...fade}>
+          {/* Framed and still (taps only): every dot in sight at 390, a few names, the tapped one in full below. */}
           <StarCard
             label={t("mobile.memory.sky")}
             count={shown.length}
+            explore={false}
             map={map}
             selected={selected.id}
             onSelect={setPicked}

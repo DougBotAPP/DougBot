@@ -69,6 +69,12 @@ export interface McpPreset {
   account?: { tool: string; list?: string; id: readonly string[]; name: string; args?: Record<string, unknown> };
   /** The service through Composio (ADR 0107): the way it connects when no server of its own does. */
   composio?: ComposioWay;
+  /**
+   * What it does, as an agent names it when it doesn't know a brand ("media generation"): `request_connection` and the
+   * other "connect an app" tools find it by these too (`catalogConnector`), so a template's instructions can ask for
+   * the kind of service and get this one, without naming a vendor.
+   */
+  aliases?: readonly string[];
 }
 
 /** A service through Composio (ADR 0107 §3). */
@@ -977,6 +983,46 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     serverUrl: "https://mcp.frame.io/v1/mcp",
     // Its registration refuses any redirect but `localhost`, claude.ai's and chatgpt.com's (checked 2026-11-15).
     pasteBack: true,
+  },
+  {
+    // Zim Studio's own server (checked 2026-11-20: 401 with OAuth, `registration_endpoint`, PKCE S256, public clients,
+    // our redirect accepted). It makes images, videos, voice and marketing pieces paid in the account's credits, so its
+    // generators stay behind approval while its reads (balance, lists, a generation's state, the cost of one) are free.
+    id: "zimstudio",
+    category: "marketing",
+    label: "Zim Studio",
+    description: "Zim Studio images, videos, voices and marketing pieces, paid in its credits.",
+    icon: "zimstudio",
+    serverUrl: "https://mcp.zim.studio/mcp",
+    aliases: ["geração de mídia", "gerador de mídia", "media generation", "image generation", "video generation"],
+    readTools: [
+      "acompanhar_geracoes",
+      "buscar_midias",
+      "consultar_audio",
+      "consultar_conhecimento_de_trabalho",
+      "consultar_fluxo",
+      "consultar_geracao",
+      "consultar_imagens",
+      "consultar_projeto",
+      "consultar_storyboard",
+      "consultar_templates_de_imagem",
+      "estimar_custo",
+      "extrato",
+      "interpretar_pedido",
+      "listar_angulos",
+      "listar_conhecimentos",
+      "listar_formatos_de_marketing",
+      "listar_geracoes",
+      "listar_modelos",
+      "listar_personagens",
+      "listar_projetos",
+      "listar_vozes",
+      "orientar_criacao",
+      "relatorio_de_uso",
+      "saldo",
+      "sondar_video",
+      "ver_direcao_de_arte",
+    ],
   },
   {
     id: "millionsend",

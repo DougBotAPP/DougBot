@@ -1,9 +1,9 @@
-import { and, type Database, eq, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, lte, or, schema } from "@dougbot/db";
 import { ForbiddenError, ValidationError } from "./errors";
 import { can, requireActiveMembership } from "./organizations";
-import { queueOrder } from "./task-queue";
+import { queueJoin, queueOrder } from "./task-queue";
 
-const { issues, issueProjects } = schema;
+const { issues, issueAssignees, issueProjects } = schema;
 
 /** How many days ahead the agenda may reach, today included. */
 export const TEAM_AGENDA_DAYS_MAX = 14;
@@ -44,7 +44,8 @@ export function agendaEnd(from: string, days: number): string {
  * review, with or without a date), due by the last day, or with no date at all. Owners and administrators
  * only, who see every task (ADR 0151), so the read needs no audience filter. The portal's cards are tasks too (their
  * production day is the due date), so they show here as well. In each assignee's queue order (ADR doug-0022), never
- * by date: the order is the team's priority, the date stays on each task.
+ * by date: the order is the team's priority, the date stays on each task. A task with several assignees is one entry
+ * per assignee, each at its place in that one's queue.
  */
 export async function teamAgenda(
   db: Database,
@@ -67,20 +68,21 @@ export async function teamAgenda(
       status: issues.status,
       priority: issues.priority,
       dueDate: issues.dueDate,
-      assigneeType: issues.assigneeType,
-      assigneeId: issues.assigneeId,
+      assigneeType: issueAssignees.assigneeType,
+      assigneeId: issueAssignees.assigneeId,
       blocked: issues.blocked,
       projectName: issueProjects.name,
       projectColor: issueProjects.color,
     })
     .from(issues)
+    // One row per task and assignee: a task with several shows in each one's lane, at their own place (ADR 0188).
+    .innerJoin(issueAssignees, queueJoin)
     .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
     .where(
       and(
         eq(issues.orgId, orgId),
         inArray(issues.status, ["todo", "in_progress", "in_review"]),
-        inArray(issues.assigneeType, ["person", "agent"]),
-        sql`${issues.assigneeId} is not null`,
+        inArray(issueAssignees.assigneeType, ["person", "agent"]),
         or(lte(issues.dueDate, to), isNull(issues.dueDate), inArray(issues.status, ["in_progress", "in_review"])),
       ),
     )
@@ -96,7 +98,7 @@ export async function teamAgenda(
       status: r.status as TeamAgendaTask["status"],
       priority: r.priority,
       dueDate: r.dueDate,
-      assignee: { type: r.assigneeType as "person" | "agent", id: r.assigneeId as string },
+      assignee: { type: r.assigneeType as "person" | "agent", id: r.assigneeId },
       project: r.projectName ? { name: r.projectName, color: r.projectColor ?? "graphite" } : null,
       blocked: r.blocked !== null,
     })),

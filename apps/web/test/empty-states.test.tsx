@@ -37,7 +37,7 @@ const buttons = () => within(empty()).queryAllByRole("button");
 describe("first use: what the place gives, and the one next step", () => {
   test("Tarefas: the agent, one Nova tarefa, and Doug with the ask already written", async () => {
     const { router } = await go(fresh(), "issues");
-    expect(empty().querySelector(".ac-empty__agent canvas")).not.toBeNull();
+    expect(empty().querySelector(".ac-empty__agent .ac-sticker")).not.toBeNull();
     expect(title()).toBe("Dê dono e prazo ao trabalho");
     expect(screen().getAllByRole("button", { name: "Nova tarefa" })).toHaveLength(1);
     await click(within(empty()).getByRole("button", { name: "Peça ao Doug" }));
@@ -78,8 +78,12 @@ describe("who can't act gets an honest line and no button that fails", () => {
     expect(screen().queryByRole("button", { name: "Enviar arquivo" })).toBeNull();
   });
 
-  test("Conectores without manage_connectors", async () => {
+  test("Conectores without manage_connectors: their own to add on Pessoal, the team's to look at", async () => {
     await go(fresh(["read"]), "settings/connectors");
+    expect(title()).toBe("Conecte suas próprias contas");
+    expect(buttons().map((b) => b.textContent)).toEqual(["Conectar um app"]);
+    await act(async () => fireEvent.click(screen().getByRole("radio", { name: /Equipe/ })));
+    await settle(2);
     expect(title()).toBe("Veja o que os agentes podem usar");
     expect(buttons()).toEqual([]);
   });
@@ -117,7 +121,7 @@ describe("all clear: a calm win, nothing to do", () => {
     state.approvals = [];
     await go(state, "approvals");
     expect(title()).toBe("Tudo decidido");
-    expect(empty().querySelector(".ac-empty__agent canvas")).not.toBeNull();
+    expect(empty().querySelector(".ac-empty__agent .ac-sticker")).not.toBeNull();
     expect(buttons()).toEqual([]);
   });
 });

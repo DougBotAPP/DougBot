@@ -404,3 +404,32 @@ html:not([data-pointer]) .auth__quiet:focus-visible {
   color: var(--muted);
   text-wrap: pretty;
 }
+
+/* The onboarding's first question (`LanguageQuestion`): every language by its own name, two to a row. */
+.onb-lang {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.onb-lang__option {
+  min-height: var(--control-h-md, 40px);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.onb-lang__option:hover {
+  border-color: var(--line-strong);
+}
+.onb-lang__option[aria-checked="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+html:not([data-pointer]) .onb-lang__option:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}

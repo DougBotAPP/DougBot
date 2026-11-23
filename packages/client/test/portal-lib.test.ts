@@ -298,6 +298,9 @@ describe("the strategic schedule (ADR 9001 §8)", () => {
     expect(movedInPlan(plan(), "d", "l1", 1.5).lists[0]?.cards.map((c) => c.id)).toEqual(["a", "d", "b"]);
     expect(movedInPlan(plan(), "nope", "l1", 1)).toEqual(plan());
     expect(planCards(plan()).map((c) => c.id)).toEqual(["a", "b", "c", "d"]);
+    // Carried to another week with a new date: the card's date and its post date are the new one at once.
+    const dated = movedInPlan(plan(), "b", "l2", 0.5, "2026-12-12T10:00").lists[1]?.cards[0];
+    expect([dated?.id, dated?.date, dated?.postOn]).toEqual(["b", "2026-12-12T10:00", "2026-12-12T10:00"]);
   });
 
   test("the calendar: cards on the day their post goes out with the posts no card stands for, or on the day they are made", () => {

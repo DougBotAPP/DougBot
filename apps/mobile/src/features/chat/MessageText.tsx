@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
+import { AnswerBlock, type ReplyAnswers } from "./Answers";
 import { ChartCard } from "./ChartCard";
 import { CodeCard } from "./CodeCard";
 import { keepOpen, keptOpen } from "./kept-sizes";
@@ -25,6 +26,8 @@ export const MessageText = memo(function MessageText({
   everyone = false,
   ink,
   small = false,
+  mine = false,
+  answers,
 }: {
   body: string;
   muted?: boolean;
@@ -43,6 +46,16 @@ export const MessageText = memo(function MessageText({
   ink?: string;
   /** On a page, under a title: a step smaller than a conversation's words. */
   small?: boolean;
+  /**
+   * The person's own bubble: a point under the conversation's words (the mockups' `.mine` at 14.5 against the
+   * agent's 15.5), lines at about 1.45.
+   */
+  mine?: boolean;
+  /**
+   * An agent's reply: the cards its `::card`, `::map` and `::images` lines draw (docs/adr/doug-0054-rich-answers.md).
+   * Without them such a line reads as written.
+   */
+  answers?: ReplyAnswers | undefined;
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -51,7 +64,8 @@ export const MessageText = memo(function MessageText({
   const inked = ink ? { color: ink } : undefined;
   const variant = small ? "footnote" : "body";
   // In a conversation, the person's Tamanho do texto, which the system's text size grows up to its cap.
-  const sized = small ? null : look.text;
+  const base = small ? null : look.text;
+  const sized = base && mine ? { fontSize: base.fontSize - 1, lineHeight: base.lineHeight - 3 } : base;
   const line = small ? undefined : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
   const spans = (inline: Inline[]) => <Spans inline={inline} channelRefs={channelRefs} everyone={everyone} ink={ink} />;
@@ -60,6 +74,18 @@ export const MessageText = memo(function MessageText({
     <View style={styles.wrap}>
       {blocks.map((b, i) => {
         switch (b.kind) {
+          case "answer":
+            return answers ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+              <View key={i} style={ink ? [styles.cut, { backgroundColor: c.bg }] : undefined}>
+                <AnswerBlock directive={b.directive} answers={answers} />
+              </View>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+              <Text key={i} variant={variant} tone={tone} style={[line, inked]} selectable={selectable} {...fit}>
+                {`::${b.directive.kind}[${b.directive.refs.join(",")}]`}
+              </Text>
+            );
           case "code":
             // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
             return <Fenced key={i} lang={b.lang} text={b.text} accent={accent} />;
@@ -94,7 +120,14 @@ export const MessageText = memo(function MessageText({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <View key={i} style={ink ? [styles.cut, { backgroundColor: c.bg }] : undefined}>
-                <Details summary={b.summary} body={b.body} muted={muted} accent={accent} channelRefs={channelRefs} />
+                <Details
+                  summary={b.summary}
+                  body={b.body}
+                  muted={muted}
+                  accent={accent}
+                  channelRefs={channelRefs}
+                  answers={answers}
+                />
               </View>
             );
           case "quote":
@@ -134,12 +167,14 @@ function Details({
   muted,
   accent,
   channelRefs,
+  answers,
 }: {
   summary: Inline[];
   body: string;
   muted: boolean;
   accent?: AgentColorName;
   channelRefs?: Record<string, string>;
+  answers?: ReplyAnswers | undefined;
 }) {
   const c = useColors();
   const sized = useRowLook().text;
@@ -176,6 +211,7 @@ function Details({
           muted={muted}
           {...(accent ? { accent } : {})}
           {...(channelRefs ? { channelRefs } : {})}
+          answers={answers}
         />
       ) : null}
     </View>

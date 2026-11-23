@@ -29,7 +29,7 @@ const ORG = "0198a4b2-0000-7000-8000-000000000002";
 const ME = "0198a4b2-0000-7000-8000-0000000000aa";
 const SUMMARY = {
   id: ORG,
-  name: "Zim",
+  name: "Estúdio Farol",
   permissions: ["manage_agents", "manage_credentials", "post"],
 } as unknown as OrgSummary;
 
@@ -72,13 +72,13 @@ const account = (
   provider: null,
   keyHint: null,
   shared: true,
-  standInRank: rank,
+  useOrder: rank,
   machineId: "m1",
   computer: "Mac mini",
 });
 const ACCOUNTS = [
-  account("acc-claude", "claude_code", "Claude", "max", "Gabriel Zim", usage(62, 41, 15), null),
-  account("acc-chatgpt", "codex", "ChatGPT", "pro", "Gabriel Zim", usage(88, 70, 13), 1),
+  account("acc-claude", "claude_code", "Claude", "max", "Ana Ribeiro", usage(62, 41, 15), null),
+  account("acc-chatgpt", "codex", "ChatGPT", "pro", "Ana Ribeiro", usage(88, 70, 13), 1),
   account("acc-gemini", "antigravity", "Gemini", null, "Equipe", usage(12, 9, 18), 2),
 ];
 
@@ -166,8 +166,6 @@ const BRAIN: AgentBrain = {
   brain: "claude_code",
   model: "opus",
   effectiveModel: "opus",
-  fallback: false,
-  extraUsage: false,
   computer: { machineId: "m1", name: "Mac mini", online: true },
   options: OPTIONS,
   machines: [],
@@ -211,7 +209,7 @@ function fakeApi(): ApiClient {
   const part = (own: Record<string, unknown>) =>
     new Proxy(own, { get: (t, k) => (typeof k === "string" && k in t ? t[k] : empty()) });
   const own: Record<string, unknown> = {
-    account: part({ me: async () => ({ user: { id: ME, name: "Gabriel Zim" }, organizations: [] }) }),
+    account: part({ me: async () => ({ user: { id: ME, name: "Ana Ribeiro" }, organizations: [] }) }),
     agents: part({
       list: async () => AGENTS,
       former: async () => [],
@@ -225,12 +223,12 @@ function fakeApi(): ApiClient {
       members: async () => [
         {
           userId: ME,
-          name: "Gabriel Zim",
+          name: "Ana Ribeiro",
           email: "",
           image: null,
           role: "owner",
           joinedAt: now,
-          handle: "gabriel",
+          handle: "ana",
           timezone: "America/Sao_Paulo",
         },
       ],

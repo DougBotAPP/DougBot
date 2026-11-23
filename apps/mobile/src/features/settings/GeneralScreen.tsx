@@ -52,6 +52,7 @@ import { OrgAvatar } from "../shared/OrgAvatar";
 import { errorHaptic, goBack, MONO, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
+import { DevModeSwitch } from "./DevModeSwitch";
 import { missingIdeas, nameOnLeave, withIdea, zoneLabel } from "./logic";
 import { chooseAction, Gap, SettingsPage } from "./parts";
 
@@ -313,8 +314,10 @@ export function GeneralScreen() {
     </GroupedField>
   );
   const zoneField = (
+    // Stacked: "Fuso horário" and its ⓘ on one line over the zone (beside it, the label wrapped in two).
     <GroupedField
       key="zone"
+      stacked
       label={t("settings.timezone")}
       hint={{ name: t("common.about", { label: t("settings.timezone") }), text: t("settings.timezoneHelp") }}
       {...(editable ? { onPress: () => router.push("/settings/zone") } : {})}
@@ -337,7 +340,8 @@ export function GeneralScreen() {
       />
     </GroupedList>
   );
-  const approvals = can(org, "manage_agents") ? (
+  // The workspace's level reaches private agents too: owners and administrators only (ADR 0085 addendum of 2026-11-17).
+  const approvals = can(org, "administrator") ? (
     <>
       <WorkspaceApprovalsRow />
       <Gap />
@@ -456,6 +460,8 @@ export function GeneralScreen() {
 
       <TeamMemory />
       <UsageStatistics />
+      {/* Modo Dev lives in Geral (rule 4): each person's own, so it shows whoever opens the page. */}
+      <DevModeSwitch />
     </SettingsPage>
   );
 }

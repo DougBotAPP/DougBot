@@ -1,5 +1,6 @@
 import { channelTopic, chatActivityTopic, orgTopic, type PubSub, typingTopic, userTopic } from "@dougbot/adapters";
 import { modelProvider } from "@dougbot/providers";
+import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import { plainLines } from "@dougbot/ui/markdown";
 import type { AgentActionView } from "./agent-actions";
 import type { ConnectIntent } from "./ai-intent";
@@ -16,6 +17,7 @@ import { oneLine } from "./mail/text";
 import type { MessageMemory } from "./message-memories";
 import type { MessageView, ReactionCount } from "./messages";
 import { stripSentinel } from "./reply-policy";
+import type { RunPlanItem } from "./run-plan";
 import type { TeamProposalCard } from "./team-proposals";
 import { redactCredentials } from "./tool-detail";
 import type { WorkView } from "./works";
@@ -233,6 +235,13 @@ export type ChannelEvent =
       command?: string;
       /** On the end (`tool: null`): the tool answered with an error. Never the error itself (it can carry data). */
       failed?: boolean;
+      /**
+       * On an end that answered: what it came to in a few words (`stepResult`: the tool's own summary, else what it
+       * delivered), the line under the step in the agent's pane. Never its output.
+       */
+      result?: string;
+      /** On an end that did work: its counts (`stepOutcome`), which the apps put in words ("3 cartões movidos"). */
+      outcome?: { code: string; count: number; of?: number; n?: number };
       /** On a failed end: the gateway refused its arguments, the tool never ran. */
       slip?: boolean;
       /** On the end: it didn't run, it waits on a person (an approval, a question, a secret). */
@@ -263,6 +272,19 @@ export type ChannelEvent =
       tool: string;
       said?: string;
     }
+  /**
+   * A computer brain's plan for the run (Claude Code's TodoWrite, Codex's plan), whole, each time it changes: each
+   * step's words (the model's own, plain, one line) and whether it is done, under way now or still to come
+   * (`run-plan.ts`). Kept as the run's `context` step `plan`, so a reload shows it again.
+   */
+  | {
+      type: "agent.plan";
+      channelId: string;
+      threadId: string | null;
+      runId: string;
+      agentId: string;
+      plan: RunPlanItem[];
+    }
   /** What a computer command prints while it runs (throttled, ≤ 64 KB per call). */
   | {
       type: "agent.tool.output";
@@ -292,6 +314,23 @@ export type ChannelEvent =
     }
   /** It writes (a model call's first text): the apps say so; its words wait for the message that posts them whole. */
   | { type: "agent.typing"; channelId: string; threadId: string | null; agentId: string; runId: string }
+  /**
+   * The reply as it is written (docs/adr/doug-0054-rich-answers.md, ADR 0010 addendum 2026-11-21): once a stretch of
+   * its text reads as the answer, its words from `at` on (what the app holds is cut at `at`, then `text` follows), and
+   * the cards its lines name, each once. A new `key` is a new stretch: the app drops what it held, so after a call the
+   * agent made mid-way an empty one clears it. Its message, when posted, takes its place.
+   */
+  | {
+      type: "agent.draft";
+      channelId: string;
+      threadId: string | null;
+      agentId: string;
+      runId: string;
+      key: string;
+      at: number;
+      text: string;
+      cards?: AnswerCard[];
+    }
   /** A long work changed (ADR 0121): moved, updated, waiting, queued or ended. Its anchor's line redraws from `work`. */
   | {
       type: "agent.work";
@@ -555,6 +594,8 @@ export type ChannelEvent =
   | { type: "artifact.created" | "artifact.updated"; channelId: string; artifact: ArtifactView }
   /** A file was deleted (it shows as removed; restorable for 30 days). */
   | { type: "artifact.deleted"; channelId: string; artifactId: string }
+  /** Who is in a live file changed (ADR 0196 §5): its cards ask `…/live/presence` again. Ids only. */
+  | { type: "live.presence"; channelId: string; artifactId: string }
   /** Channel membership changed (agents carry `autoReply`). */
   | {
       type: "channel.member_added" | "channel.member_removed" | "channel.member_updated";
@@ -598,6 +639,17 @@ export type ChannelEvent =
     }
   /** A message was unpinned. */
   | { type: "message.unpinned"; channelId: string; messageId: string }
+  /**
+   * "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): someone started a session here (`started`, everyone's
+   * screen empties to it) or the one it closed was compacted (`summarized`, "Sessões anteriores" shows its summary).
+   */
+  | {
+      type: "conversation.session";
+      channelId: string;
+      sessionId: string;
+      change: "started" | "summarized";
+      startedByUserId?: string;
+    }
   /** A person read this DM up to `lastReadAt` (DMs between people only: "Visto"). */
   | { type: "channel.read"; channelId: string; userId: string; lastReadAt: string }
   /** An agent saved something to memory from this person's message: its current memory marks. */

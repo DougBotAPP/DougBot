@@ -98,7 +98,8 @@ describe("an agent's proposal of a new agent, in the chat", () => {
       "para decidir",
     ])
       expect(card.textContent).toContain(shown);
-    expect(card.querySelector(".ac-expiry-fuse")).not.toBeNull();
+    // The time left: a smooth silver line (docs/adr/doug-0055-redesign-vidro.md), no pixels.
+    expect(card.querySelector(".rq-fuse")).not.toBeNull();
     expect(card.textContent).not.toContain("server text");
     // Its name on one line, the handle and role on the next: never run together.
     const who = card.querySelector(".rq__wt");

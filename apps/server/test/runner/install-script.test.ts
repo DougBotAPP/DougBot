@@ -39,6 +39,7 @@ import {
   RUNNER_BUN_WINDOWS_SHA256,
   SYSTEM_BROWSER_DIR,
   shQuote,
+  withoutTrailingSlashes,
 } from "../../runner/install-script";
 import { launchdPlist, systemdUnit, windowsTaskCommand } from "../../runner/service";
 import { removeDirs, tempDir } from "./helpers";
@@ -105,19 +106,22 @@ mkdir -p "$dir/bun-linux-aarch64" && cp "$FAKE_BUN" "$dir/bun-linux-aarch64/bun"
     if (real) symlinkSync(real, path.join(sys, tool));
   }
   const log = path.join(root, "log");
+  // DougBot's names on Linux, the earlier ones on a Mac (names.ts).
+  const names = system === "Linux" ? "dougbot" : "agentes";
   return {
     home,
     fake,
     sys,
+    names,
     env: { PATH: `${fake}:${sys}`, HOME: home, LOG: log, FAKE_BUN: fetched },
-    pinned: path.join(home, ".agentes-runner/runtime/bun"),
+    pinned: path.join(home, `.${names}-runner/runtime/bun`),
     install(script: string, args: string[] = []) {
       const r = spawnSync("/bin/sh", ["-s", "--", ...args], {
         input: script,
         encoding: "utf8",
         env: { PATH: `${fake}:${sys}`, HOME: home, LOG: log, FAKE_BUN: fetched },
       });
-      const launcher = path.join(home, ".agentes-runner/bin/agentes-runner");
+      const launcher = path.join(home, `.${names}-runner/bin/${names}-runner`);
       return {
         status: r.status,
         out: `${r.stdout}${r.stderr}`,
@@ -134,12 +138,23 @@ test("shQuote survives single quotes", () => {
   expect(shQuote("it's")).toBe("'it'\\''s'");
 });
 
+test("the server's address loses the slashes it ends with, read once however long a run of them inside it", () => {
+  expect(withoutTrailingSlashes("https://a.example//")).toBe("https://a.example");
+  expect(withoutTrailingSlashes("https://a.example//x")).toBe("https://a.example//x");
+  expect(withoutTrailingSlashes("///")).toBe("");
+  const started = performance.now();
+  const run = `https://a.example${"/".repeat(200_000)}x`;
+  expect(installScript(` ${run}// `)).toContain(`SERVER='${run}'\n`);
+  expect(installScriptPowerShell(`${run}/`)).toContain(run);
+  expect(performance.now() - started).toBeLessThan(1000);
+});
+
 test("the install script quotes the server URL and is valid sh", () => {
   const script = installScript("https://agentes.chat/");
   expect(script.startsWith("#!/bin/sh\n")).toBe(true);
   expect(script).toContain("set -eu");
   expect(script).toContain("SERVER='https://agentes.chat'\n");
-  expect(script).toContain('"$SERVER/runner/agentes-runner.mjs"');
+  expect(script).toContain(`"$SERVER/runner/\${BUNDLE##*/}"`);
   expect(script).toContain("service install");
   // Device-code connection (ADR 0036 §5): no code from the site; `pair` shows one and waits for the confirmation.
   expect(script).not.toContain("--code");
@@ -176,7 +191,7 @@ test.skipIf(process.platform === "win32")(
     expect(r.runtime).toBe(path.join(pc.fake, "bun"));
     expect(r.log).not.toContain("oven-sh");
     expect(r.log).toContain(
-      `${path.join(pc.fake, "bun")} ${pc.home}/.agentes-runner/agentes-runner.mjs pair --server https://x.test`,
+      `${path.join(pc.fake, "bun")} ${pc.home}/.dougbot-runner/dougbot-runner.mjs pair --server https://x.test`,
     );
     pc = fakeComputer({ bun: fakeBun("1.3.1", false), homeBun: fakeBun("1.3.5", true), node: fakeNode("22.12.0") });
     expect(pc.install(matching).runtime).toBe(path.join(pc.home, ".bun/bin/bun"));
@@ -238,6 +253,36 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
+  "the runner's names: DougBot's on a new Linux computer, the earlier ones where a runner already is and on a Mac",
+  () => {
+    const fresh = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
+    const r = fresh.install(installScript("https://x.test"), ["--no-service"]);
+    expect(r.status).toBe(0);
+    expect(r.log).toContain("curl https://x.test/runner/dougbot-runner.mjs");
+    expect(existsSync(path.join(fresh.home, ".dougbot-runner/bin/dougbot-runner"))).toBe(true);
+    expect(existsSync(path.join(fresh.home, ".agentes-runner"))).toBe(false);
+    expect(readdirSync(path.join(fresh.home, ".dougbot-runner/bin"))).toEqual(["dougbot-runner"]);
+    expect(r.out).not.toContain("agentes");
+
+    const earlier = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
+    mkdirSync(path.join(earlier.home, ".agentes-runner"));
+    const again = earlier.install(installScript("https://x.test"), ["--no-service"]);
+    expect(again.status).toBe(0);
+    expect(again.log).toContain("curl https://x.test/runner/agentes-runner.mjs");
+    expect(readdirSync(path.join(earlier.home, ".agentes-runner/bin")).sort()).toEqual([
+      "agentes-runner",
+      "dougbot-runner",
+    ]);
+    expect(existsSync(path.join(earlier.home, ".dougbot-runner"))).toBe(false);
+
+    const mac = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) }, "Darwin");
+    expect(mac.install(installScript("https://x.test"), ["--no-service"]).status).toBe(0);
+    expect(existsSync(path.join(mac.home, ".agentes-runner/agentes-runner.mjs"))).toBe(true);
+  },
+  30_000,
+);
+
+test.skipIf(process.platform === "win32")(
   "without a terminal: the marks and whole lines, no line down the left, no color; a refusal in its words",
   () => {
     const pc = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
@@ -246,7 +291,7 @@ test.skipIf(process.platform === "win32")(
     expect(r.out).toStartWith("DougBot connect this computer\n◇  Bun 1.4.4 (");
     expect(r.out).toContain("◒  Downloading the runner from https://x.test\n◇  The runner, from https://x.test\n");
     expect(r.out).toContain(
-      `●  To use the dougbot-runner command, add it to your PATH:\n     export PATH="${pc.home}/.agentes-runner/bin:$PATH"\n`,
+      `●  To use the dougbot-runner command, add it to your PATH:\n     export PATH="${pc.home}/.dougbot-runner/bin:$PATH"\n`,
     );
     // How long it took, as term.ts's elapsed() writes it.
     expect(r.out).toMatch(/\nDone in \d+s\n$/);

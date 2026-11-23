@@ -162,7 +162,7 @@ export const agentRuns = pgTable(
     workingSince: timestamp({ withTimezone: true }),
     /**
      * The computer this run waits for (`waiting_input` with a computer brain
-     * and nothing to fall back on, ADR 0032 §5): queued again when it comes
+     * that can't answer now, ADR 0032 §5): queued again when it comes
      * back (`resumeRunsWaitingForMachine`). Null otherwise.
      */
     waitingMachineId: uuid(),
@@ -181,7 +181,7 @@ export const agentRuns = pgTable(
     background: boolean().notNull().default(false),
     /**
      * The brain this run actually thinks with (`model`, `claude_code`, `codex`): the agent's, a
-     * mission's override or a fallback. Null until its first turn. Shared code reads this, never
+     * mission's override, or the model brain an older release stood in with. Null until its first turn. Shared code reads this, never
      * the agent's stored brain.
      */
     brain: text(),
@@ -218,7 +218,11 @@ export const agentRuns = pgTable(
 );
 
 /** One step of a long work's plan, as the agent wrote it (ADR 0121 §4). */
-export type WorkPlanItem = { id: string; text: string; state: "todo" | "doing" | "done" };
+/**
+ * A long work's plan step (ADR 0121): plain text, its state, and what it found or uses in a few words ("18 posts em 3
+ * contas", "Planilhas Google"), which the apps show under the step. Rows from before `detail` have none.
+ */
+export type WorkPlanItem = { id: string; text: string; state: "todo" | "doing" | "done"; detail?: string };
 
 /**
  * Long work (ADR 0121): a run that stepped out of its conversation to keep working in the background, with its
@@ -536,6 +540,11 @@ export interface ApprovalApprovers {
   requesterDecides: boolean;
   /** Only `userIds` decide it, admins too: someone else asked to act in that person's own mailbox. */
   required?: boolean;
+  /**
+   * An action in one person's own connection: listed only to `userIds` and to who is in its conversation, never to
+   * admins or the agent's owner for being them (ADR 0099 addendum).
+   */
+  personal?: boolean;
 }
 
 /**

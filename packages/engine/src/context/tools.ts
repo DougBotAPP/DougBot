@@ -34,6 +34,7 @@ import { can, getMembership } from "../organizations";
 import { personWords, runReadOutsideById, UNASKED_DESTINATION, unaskedDestination } from "../outside";
 import { personBehindCall, wikiActorOfCall } from "../requester";
 import { isRightHandId, rightHandReader } from "../right-hand";
+import { parseSchedule } from "../schedule";
 import { agentSearchChannels, agentVisibleChannels, indexSource, searchForUser, searchVisible } from "../search";
 import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
@@ -71,7 +72,7 @@ import {
 import { kindFamily, overlap } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
-import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging } from "./summaries";
+import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
 const { agentRuns, contextItems, messages, outcomes } = schema;
 
@@ -877,7 +878,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "propose_instruction_change",
       description:
-        "When a person asks to change how agents work, propose it: your instructions (my_instructions), other agents' (agents: with their handles, all on one card), or what every agent should know now and later (org_context). Add a rule with change. To change or remove existing text, put the exact text in replaces and the new text in change (empty removes it). With target agents you can also give an agent a new role (roles) and turn an app on or off for it (access: a connected app by its name, or a built-in area such as browser:use; your own apps go through request_permission). When the person who asked may make the change and this turn read nothing from outside, it applies at once with Undo; else a person who may accepts it. Instructions: the agent's owner or someone who reviews memory. A role or an app: an admin who manages agents, or the agent's owner for an app only turned off. The org context: someone who reviews memory. Never tell the person only they can make the change: propose it. Not for routines: a change to what a routine does ('a rotina', 'when a new error comes in…') is `update_routine`.",
+        "When a person asks to change how agents work, propose it: your instructions (my_instructions), other agents' (agents: with their handles, all on one card), or what every agent should know now and later (org_context). Add a rule with change. To change or remove existing text, put the exact text in replaces and the new text in change (empty removes it). With target agents you can also give an agent a new role (roles) and turn an app on or off for it (access: a connected app by its name, or a built-in area such as browser:use; your own apps go through request_permission). When the person who asked may make the change and this turn read nothing from outside, it applies at once with Undo; else a person who may accepts it. Instructions: the agent's owner or someone who reviews memory. A role or an app: an admin who manages agents, or the agent's owner for an app only turned off. The org context: someone who reviews memory. Never tell the person only they can make the change: propose it. Not for routines: a change to what a routine does ('a rotina', 'when a new error comes in…') is `update_routine`. When your idea is work you would do on a schedule (you did it by hand again and again), add `routine` with target my_instructions: the card then offers Criar rotina, which makes that routine instead of changing your text (change says the idea in a line).",
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -920,6 +921,25 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             },
           },
           reason: { type: "string", maxLength: 500 },
+          routine: {
+            type: "object",
+            description:
+              "With target my_instructions: the routine accepting the idea makes, as create_routine would (in this conversation, or in channel).",
+            properties: {
+              name: { type: "string", minLength: 1, maxLength: 120 },
+              prompt: { type: "string", minLength: 1, maxLength: 10_000, description: "What each run does." },
+              schedule: {
+                type: "string",
+                minLength: 1,
+                maxLength: 300,
+                description:
+                  'When it runs, in the workspace\'s time zone: words in any language ("toda sexta às 17h") or a 5-field cron expression ("0 17 * * 5"). Cron always works.',
+              },
+              channel: { type: "string", maxLength: 80, description: "A channel by name to report in; default: here." },
+            },
+            required: ["name", "prompt", "schedule"],
+            additionalProperties: false,
+          },
         },
         required: ["target"],
         additionalProperties: false,
@@ -946,6 +966,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             return fail("Name the agents whose instructions change (agents), or give roles or access.");
           if (changesText && replaces === undefined && change.trim().length < 3)
             return fail("change needs the rule to add (at least 3 characters).");
+          if (input.routine !== undefined && target !== "my_instructions")
+            return fail("routine goes with target my_instructions: it is your own work to do on a schedule.");
+          const routine =
+            input.routine === undefined ? undefined : await routineDraft(ctx, deps, requester, input.routine);
+          if (typeof routine === "string") return fail(routine);
           const named = await agentsByHandle(ctx.db, ctx.orgId, [
             ...handles,
             ...roles.map((r) => r.agent),
@@ -975,6 +1000,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             access: lines.map((l) => ({ agentId: idOf(l.agent), lines: [l.line] })),
             rationale: str(input.reason),
             requesterId: requester,
+            ...(routine ? { routine } : {}),
             atOnce: (await ownWords(ctx)) === requester ? ctx : undefined,
           });
           const done = applied.length
@@ -1015,19 +1041,62 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
   return { name: "context", tools: async (ctx) => inWorkspaceWords(ctx.db, ctx.orgId, tools, personalWords(tools)) };
 }
 
-/** Who accepts a row the person who asked can't, for the agent to tell them (`deciders` in proposals.ts). */
+/**
+ * Who accepts a row the person who asked can't, for the agent to tell them (`deciders` in proposals.ts). Who edits the
+ * agent is its owner, who manages it and who its "Quem pode editar" names (ADR 0085 addendum of 2026-11-17).
+ */
 const decidedBy = (p: Proposal) =>
   p.target === "org_context"
     ? "someone who reviews memory (the org context)"
     : p.target === "agent_instructions"
-      ? "the agent's owner or someone who reviews memory (instructions)"
-      : ownerDecides(p)
-        ? "an admin who manages agents or the agent's owner (apps turned off)"
-        : `an admin who manages agents (${p.target === "agent_role" ? "a role" : "apps"})`;
+      ? "someone who edits the agent or reviews memory (instructions)"
+      : p.target === "agent_role"
+        ? "someone who edits the agent (a role)"
+        : ownerDecides(p)
+          ? "an admin who manages the agent or the agent's owner (apps turned off)"
+          : "an admin who manages the agent (apps)";
 
 /** Memory tools only act on a person's request in the current turn (never on tool, webhook or document text). */
 /** The person behind the run (`authority.ts`); null for a routine's work and unattended runs. */
 const personRequester = (ctx: ToolContext): Promise<string | null> => personBehindCall(ctx);
+
+/**
+ * The routine an idea makes when a person accepts it (Decisões' Criar rotina, `context_proposals.routine`): its
+ * schedule read as `create_routine` reads one (`parseSchedule` in the person's zone, `checkFrequency`), reporting in
+ * this conversation or a channel the person is in. A string is the refusal the agent reads.
+ */
+async function routineDraft(
+  ctx: ToolContext,
+  deps: ContextDeps,
+  requester: string | null,
+  raw: unknown,
+): Promise<schema.ProposedRoutine | string> {
+  if (!requester)
+    return "A routine comes only with a person's request, and nobody is behind this run: propose the change without it.";
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const prompt = str(r.prompt).trim();
+  if (!prompt) return "Say in the routine's prompt what each run does.";
+  const { checkFrequency, routineTimezone } = await import("../routines");
+  const { channelTarget, conversationOf } = await import("../schedule-tools");
+  const timezone = await routineTimezone(ctx.db, requester, ctx.orgId);
+  const read = await parseSchedule(schedulesOf(deps), { orgId: ctx.orgId, phrase: str(r.schedule), timezone });
+  if (!read.ok) return `The routine's schedule: ${read.error}`;
+  if (!read.rule)
+    return 'The routine\'s schedule: say it as days and a time ("toda sexta às 17h", "0 17 * * 5"); this one is a cron a card can\'t make.';
+  const rule = read.rule as unknown as Record<string, unknown>;
+  try {
+    const channel = str(r.channel).trim() ? await channelTarget(ctx, requester, str(r.channel)) : null;
+    const where = channel ? { channelId: channel.target.channelId, threadId: null } : await conversationOf(ctx);
+    checkFrequency(
+      { triggerType: "schedule", rule, cron: read.cron || null, timezone: read.timezone },
+      { type: "conversation", ...where },
+    );
+    const name = str(r.name).trim() || prompt.split("\n")[0] || "Routine";
+    return { name: name.slice(0, 120), prompt: prompt.slice(0, 10_000), rule, ...where };
+  } catch (error) {
+    return `The routine: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
 
 export const READ_CONVERSATION_TOOL = "read_conversation";
 const CONVERSATION_MAX = 40;
@@ -1798,6 +1867,8 @@ async function ownPastSteps(
         )})
         and r.created_at > now() - make_interval(days => ${STEP_DAYS})
         and s.kind = 'tool_call'
+        -- A call in a person's own connection, input and all, is theirs alone: never another run's to read.
+        and coalesce(s.data->>'personal', '') <> 'true'
         and coalesce(s.data->>'name', '') not in (${sql.join(
           STEP_NOISE.map((n) => sql`${n}`),
           sql`, `,

@@ -8,9 +8,9 @@ import {
   widgetWaiting,
   widgetWaitText,
 } from "@dougbot/client";
+import { managesAgent } from "@dougbot/client/lib/audience";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { maySetAgentAi, noAiLockedLine, planKeyIntent } from "@dougbot/client/lib/no-ai";
-import { can } from "@dougbot/client/lib/permissions";
 import { type AgentColor, Icon, PixelSpinner } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -230,8 +230,9 @@ function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const openComputer = useOpenComputer();
-  const owner = dir.anyAgent(agentId)?.ownerUserId === me.user.id;
-  const fix = widgetWaitFix(wait, { admin: can(org, "manage_agents"), owner });
+  const agent = dir.anyAgent(agentId);
+  const owner = agent?.ownerUserId === me.user.id;
+  const fix = widgetWaitFix(wait, { admin: managesAgent(agent), owner });
   const watches = useDesktopStatus(org.id, agentId, { enabled: fix === "openComputer" }).isSuccess;
   const stop = (e: MouseEvent) => e.stopPropagation();
   if (fix === "openComputer")

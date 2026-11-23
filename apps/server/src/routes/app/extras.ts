@@ -6,7 +6,10 @@ import type {
   GifKey,
   GitHubAppSettings,
   GitProxyDeps,
+  HouseAi,
   JevKey,
+  LiveDeps,
+  LiveDocs,
   LiveVoiceDeps,
   McpConnect,
   ModelGateway,
@@ -22,6 +25,7 @@ import type {
   VoiceDeps,
   WhatsAppAgentDeps,
 } from "@dougbot/engine";
+import type { GoogleSignIn } from "../google-relay";
 
 /**
  * Backend services the app API needs beyond the core deps (owned by the
@@ -48,6 +52,8 @@ export interface AppExtras {
   gitProxy?: GitProxyDeps;
   /** Outbound HTTP to GitHub for the desktop app's releases (ADR 0036; tests inject a fake GitHub). */
   desktopFetch?: typeof fetch;
+  /** The published image's registry and GitHub's compare, for the owner's update button (tests fake them). */
+  updateFetch?: typeof fetch;
   /** The agent browser's live view (ADR 0040): handoff changes switch its stream; absent = handoffs only. */
   browserLive?: BrowserLive;
   /** Agents' desktop and terminal streams on this server (ADR 0058): who watches; absent = none counted. */
@@ -61,6 +67,11 @@ export interface AppExtras {
    * `FIREBASE_SERVICE_ACCOUNT` and `APNS_KEY`, null = no relay.
    */
   pushRelaySender?: PushSender | null;
+  /**
+   * Google for the sign-in relay (docs/adr/doug-0061-google-relay.md, `GOOGLE_RELAY_SERVE`); absent = Better Auth's
+   * Google provider with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+   */
+  googleSignIn?: GoogleSignIn;
   /** The installation's Jev key, for its owner's routes (ADR 0073); absent = those routes answer 404. */
   jevKey?: JevKey;
   /**
@@ -75,6 +86,8 @@ export interface AppExtras {
   voice?: VoiceDeps;
   /** Live voice with GPT-Live (ADR doug-0006): keys, sessions and voice rooms; absent: those routes answer 404. */
   liveVoice?: LiveVoiceDeps;
+  /** The house AI (docs/adr/doug-0047-house-ai.md); null or absent: this server has none. */
+  house?: HouseAi | null;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */
   phone?: PhoneDeps;
   /** Videos sent for the team's review (docs/adr/doug-0007-video-review.md); absent: those routes answer 404. */
@@ -84,4 +97,8 @@ export interface AppExtras {
    * instructions from a direction (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-17); absent: no gateway.
    */
   whatsappAgent?: WhatsAppAgentDeps;
+  /** Live files (ADR 0196): the documents this process hosts; absent: their routes answer 500. */
+  live?: LiveDocs;
+  /** What the live files' engine functions take (creating one, its pictures, office files, ADR 0198). */
+  liveDeps?: LiveDeps;
 }

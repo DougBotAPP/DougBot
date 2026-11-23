@@ -17,8 +17,11 @@ export function setMessageLinkBase(publicUrl: string) {
 /** A page of this workspace in the web app (`/team`, `/settings/members`), as an agent links a person to it. */
 export const appPageLink = (orgId: string, path: string) => `${base}/org/${orgId}${path}`;
 
-/** The Cloud's domain: an address under it is our own app wherever this server runs. */
-const PRODUCT_HOST = "agentes.chat";
+/**
+ * The Cloud's domains: an address under either is our own app wherever this server runs. `dougbot.app` is DougBot's
+ * own (the apps' `CLOUD_SERVER`); `agentes.chat` stays for a server still on the project this one comes from.
+ */
+const PRODUCT_HOSTS = ["dougbot.app", "agentes.chat"] as const;
 
 /** A loopback `PUBLIC_URL` (a self-host's default): there, on the agent's computer, it is some other app. */
 const LOOPBACK = /^(localhost|127(\.\d+){3}|\[::1\])$/;
@@ -32,7 +35,7 @@ export function namesOwnApp(text: string): boolean {
   const own = new URL(base).hostname;
   const loopback = LOOPBACK.test(own);
   if (!loopback && text.includes(base)) return true;
-  const hosts = !loopback && own.includes(".") ? [PRODUCT_HOST, own] : [PRODUCT_HOST];
+  const hosts = !loopback && own.includes(".") ? [...PRODUCT_HOSTS, own] : [...PRODUCT_HOSTS];
   return text
     .normalize("NFKC")
     .replace(/[\u3002\uff61]/g, ".")

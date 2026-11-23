@@ -52,9 +52,11 @@ import { type AppleTokenRevoker, createAuth } from "../src/auth";
 import { buildEngine } from "../src/engine";
 import { createHumanCheck } from "../src/http/human-check";
 import { createLogger } from "../src/logger";
+import { createLiveSockets } from "../src/realtime/live";
 import { createMachineSockets } from "../src/realtime/machines";
 import { createStreamSockets } from "../src/realtime/streams";
 import { createRealtime, type SocketData } from "../src/realtime/ws";
+import type { GoogleSignIn } from "../src/routes/google-relay";
 
 export const ORIGIN = "http://localhost:3000";
 
@@ -97,6 +99,8 @@ export async function createTestServer(
     appleRevoke?: AppleTokenRevoker;
     /** Fake GitHub for the desktop app's releases. */
     desktopFetch?: typeof fetch;
+    /** Fake registry and GitHub for the owner's update button. */
+    updateFetch?: typeof fetch;
     /** Fake mail adapters (Composio, IMAP); absent = no email connectors. */
     mail?: MailAdapters;
     /** Fake database driver (ADR 0039); absent = no database connector. */
@@ -151,6 +155,10 @@ export async function createTestServer(
      * absent: a server with none, as without `DOUG_CLIENT_CODE`.
      */
     client?: ClientOverrides | null;
+    /** The Google relay this server signs in through (docs/adr/doug-0061-google-relay.md); absent = none answers. */
+    googleRelayFetch?: typeof fetch;
+    /** Google for the relay this server runs (`GOOGLE_RELAY_SERVE`); absent = Better Auth's, which needs the network. */
+    googleSignIn?: GoogleSignIn;
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -246,6 +254,7 @@ export async function createTestServer(
     rateLimiter: adapters.rateLimiter,
     humanCheck: adapters.humanCheck,
     pubsub: adapters.pubsub,
+    http: options.googleRelayFetch,
   });
   const app = createApp({
     edition: "selfhost",
@@ -274,6 +283,7 @@ export async function createTestServer(
         sandbox: engine.sandbox,
         gitProxy: engine.gitProxy,
         desktopFetch: options.desktopFetch,
+        updateFetch: options.updateFetch,
         browserLive: engine.browserLive,
         router: engine.router,
         streams: engine.streams,
@@ -282,10 +292,25 @@ export async function createTestServer(
         githubApp: engine.githubApp,
         speech: engine.speech,
         voice: engine.voice,
+        house: engine.house,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
+        live: engine.live,
+        liveDeps: engine.liveDeps,
+        phone: engine.phone,
+        ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       },
     },
+    log,
+  });
+  const live = createLiveSockets({
+    db,
+    auth,
+    config,
+    pubsub: adapters.pubsub,
+    rateLimiter: adapters.rateLimiter,
+    docs: engine.live,
+    artifacts: engine.artifacts,
     log,
   });
   const realtime = createRealtime({
@@ -297,12 +322,15 @@ export async function createTestServer(
     machines: createMachineSockets(engine.machineHub),
     browserLive: engine.browserLive,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
+    live,
   });
   const server = {
     db,
     close: async () => {
       await engine.machineHub.stop();
       engine.streams.stop();
+      live.stop();
+      await engine.live.stop();
       await close();
       // The test file keeps this server in a variable until the process ends (the app with all its routes, some
       // 240 thousand objects, a few MB each), and a run holds a few thousand of them: once the test is over, what the

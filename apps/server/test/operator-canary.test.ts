@@ -119,6 +119,8 @@ const KEPT: Record<string, string[]> = {
   operator_events: ["type", "user_id", "data"],
   waitlist_entries: ["email"],
   early_access_invitations: ["email"],
+  // `/reportabug`'s invitations: the operator's own words for whom each was made, shown back in their panel.
+  bug_report_invites: ["label"],
   signup_settings: ["mode"],
   claude_auth_settings: ["method", "rollout"],
   connector_usage_days: ["connector", "via", "tool"],
@@ -284,7 +286,7 @@ beforeAll(async () => {
     },
   });
   // A server that provisions computers lists the workspaces waiting for one: the only read its setting changes.
-  const config = { ...t.config, MACHINE_PROVISIONING: "external" as const };
+  const config: typeof t.config = { ...t.config, MACHINE_PROVISIONING: "external" as const };
   const app = createOperatorApp({ db: t.db, config, version: "test", log: createLogger("error") }, TOKEN, READ);
   const as = (token: string) => async (path: string) =>
     app.request(`/api/operator/v1${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -298,6 +300,22 @@ beforeAll(async () => {
   await signUp(owner, "owner@acme.test");
   org = await seedOrg(owner);
   const { orgId, agentId, channelId } = org;
+  // The workspace takes bug reports, by invitation: one link used, one waiting (docs/adr/doug-0064-report-a-bug.md).
+  config.BUG_REPORTS_ORG_ID = orgId;
+  config.BUG_REPORTS_AGENT_ID = agentId;
+  const [someone] = await db.select({ id: schema.users.id }).from(schema.users).limit(1);
+  await db.insert(schema.bugReportInvites).values([
+    {
+      id: Bun.randomUUIDv7(),
+      orgId,
+      tokenHash: "canary-token-hash-used",
+      label: "Zeca, dev parceiro",
+      usedAt: new Date(),
+      usedByUserId: someone?.id ?? null,
+      lastSeenAt: new Date(),
+    },
+    { id: Bun.randomUUIDv7(), orgId, tokenHash: "canary-token-hash-waiting", label: null },
+  ]);
   await grantScopes(db, orgId, agentId, [
     { connectionId: null, scope: "test:read" },
     { connectionId: null, scope: "test:write" },
@@ -726,6 +744,50 @@ beforeAll(async () => {
     authorType: "person",
     authorId: ownerId,
   });
+  // A live file's document and a picture in it (ADR 0196): its meters read their sizes, never what they hold.
+  await db.insert(schema.liveDocs).values({
+    orgId,
+    artifactId: file?.id ?? "",
+    kind: "document",
+    state: "canary-live-state",
+    stateBytes: 17,
+    editedByType: "person",
+    editedById: ownerId,
+  });
+  await db.insert(schema.liveAssets).values({
+    id: crypto.randomUUID(),
+    orgId,
+    artifactId: file?.id ?? "",
+    blobKey: "canary-live-blob",
+    contentType: "image/png",
+    size: 12,
+    sha256: "canary-live-digest",
+    source: "upload",
+    origin: { url: "https://example.com/canary-live-picture.png", credit: "canary credit" },
+    createdByType: "person",
+    createdById: ownerId,
+  });
+  // The approval portal's files (docs/adr/doug-0031-embedded-approval-portal.md): the storage meter reads their sizes,
+  // never their names.
+  const [portalPost] = await db
+    .insert(schema.portalPosts)
+    .values({ orgId, client: "canary-portal-client", title: "canary portal post", caption: "canary caption" })
+    .returning();
+  await db.insert(schema.portalPostFiles).values({
+    orgId,
+    postId: portalPost?.id ?? "",
+    name: "canary-portal-file.png",
+    contentType: "image/png",
+    size: 9,
+    blobKey: "canary-portal-blob",
+  });
+  await db.insert(schema.portalUploads).values({
+    orgId,
+    name: "canary-portal-upload.mp4",
+    contentType: "video/mp4",
+    size: 11,
+    blobKey: "canary-portal-upload-blob",
+  });
   await db.insert(schema.skillFiles).values({
     orgId,
     skillId: skill?.id ?? "",
@@ -845,6 +907,7 @@ beforeAll(async () => {
     "/waitlist",
     "/waitlist/next?limit=200",
     "/early-access/invitations?limit=200",
+    "/bug-invites",
     `/analytics?${days}`,
     `/analytics/connectors/github?${days}`,
     `/analytics/connectors/gmail?${days}`,

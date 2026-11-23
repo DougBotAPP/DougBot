@@ -5,15 +5,18 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
 import {
   BarPressable,
   Button,
   Count,
   coverBarOptions,
   fonts,
+  Glass,
   GROUPED_ROW,
   GroupedList,
+  type HeaderAction,
   HeaderCapsule,
   HeaderSlot,
   type HeaderSlotStore,
@@ -24,10 +27,12 @@ import {
   Text,
   ToggleSwitch,
   textLineOf,
+  useHeaderActionOptions,
   useHeaderSlot,
   useScrollUnderPushedOptions,
   useTheme,
 } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 import { withAlpha } from "@/ui/palette";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
@@ -149,7 +154,7 @@ function ActionRow({ item: it, leading }: { item: ActionItem; leading: ReactNode
             ? markTerms(it.label, it.marks).map((part, k) =>
                 part.mark ? (
                   // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text
-                  <Text key={k} variant="body" style={{ backgroundColor: withAlpha(c.info, 0.22) }}>
+                  <Text key={k} variant="body" style={{ backgroundColor: withAlpha(c.info, 0.3) }}>
                     {part.text}
                   </Text>
                 ) : (
@@ -195,14 +200,17 @@ const liquidGlass = IOS && !needsHeaderBlur(Platform.OS, Platform.Version);
  * the right actions float in a `HeaderCapsule` and the back button is a round plate (`usePushedOptions`);
  * its opaque bar takes the screen's color (`grouped`), so no band shows above a grouped gray screen.
  * `action` is a word on the right that saves (Conta's "OK"): the system's bar button on iOS (prominent on
- * iOS 26), our small primary button on Android.
+ * iOS 26), our small primary button on Android. `actions`: buttons as the system's own bar buttons (a live file's bar,
+ * ADR 0196), in place of `right` and `action`.
  */
 export function PushedHeader({
   title,
   subtitle,
   right,
   action,
+  actions,
   plate = false,
+  glass = false,
   solid = true,
   grouped = false,
 }: {
@@ -210,8 +218,18 @@ export function PushedHeader({
   subtitle?: string;
   right?: ReactNode;
   action?: HeaderWordAction;
+  /**
+   * Buttons on the right as the system's own bar buttons (iOS; a `menu` opens the system's menu from the button), our
+   * icon buttons in a capsule on Android (`useHeaderActionOptions`).
+   */
+  actions?: HeaderAction[];
   /** Over a sky cover: a clear bar, the back button over the art. */
   plate?: boolean;
+  /**
+   * The redesign's top bar (docs/adr/doug-0057-redesign-vidro-celular.md): content scrolls under real glass (a blur on
+   * iOS and the web, the stage's own tint on Android), one of the few blurred layers the redesign allows.
+   */
+  glass?: boolean;
   solid?: boolean;
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
@@ -219,6 +237,10 @@ export function PushedHeader({
   const { colors } = useTheme();
   const scrollUnder = useScrollUnderPushedOptions();
   const barTone = grouped && Platform.OS === "android" ? colors.grouped : null;
+  // On the web (only the screen harness runs the app there, harness/README.md) the stack draws its own bar, 64 tall;
+  // it is drawn at the iPhone's 44 under the status bar, so the harness shows the phone's screen and not the web's.
+  const insets = useSafeAreaInsets();
+  const webBar = Platform.OS === "web" ? insets.top + IOS_NAV_BAR : null;
   const text = typeof title === "string" ? title : "";
   const titleNode = useHeaderSlot(typeof title === "string" ? null : title);
   const rightNode = useHeaderSlot(right);
@@ -231,12 +253,22 @@ export function PushedHeader({
   });
   const word = action?.label ?? null;
   const wordOff = action?.disabled ?? false;
+  const actionOptions = useHeaderActionOptions({ right: actions });
+  const hasActions = (actions?.length ?? 0) > 0;
   // Stable options: `setOptions` runs when the title, subtitle or the presence of actions change, not on
   // every render of the screen (a conversation re-renders while agents stream).
   const options = useMemo<NativeStackNavigationOptions>(
     () => ({
-      ...(plate ? coverBarOptions : solid ? {} : scrollUnder),
+      ...(glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
+      ...(webBar !== null
+        ? {
+            headerStyle: {
+              ...((glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder).headerStyle as object),
+              height: webBar,
+            } as NativeStackNavigationOptions["headerStyle"],
+          }
+        : null),
       title: text,
       headerTitle: custom
         ? () => <HeaderTitle text={text} node={titleNode} subtitle={subtitle} beside={word !== null} />
@@ -272,11 +304,53 @@ export function PushedHeader({
               </View>
             )
           : undefined,
+      ...(hasActions ? actionOptions : null),
     }),
-    [plate, solid, scrollUnder, barTone, text, custom, subtitle, titleNode, hasRight, rightNode, word, wordOff],
+    [
+      plate,
+      glass,
+      solid,
+      scrollUnder,
+      barTone,
+      webBar,
+      text,
+      custom,
+      subtitle,
+      titleNode,
+      hasRight,
+      rightNode,
+      word,
+      wordOff,
+      hasActions,
+      actionOptions,
+    ],
   );
   return <Stack.Screen options={options} />;
 }
+
+/** The redesign's glass top bar (`PushedHeader glass`): transparent, with the glass drawn behind it. */
+const glassBarOptions: NativeStackNavigationOptions = {
+  headerTransparent: true,
+  headerShadowVisible: false,
+  headerStyle: { backgroundColor: "transparent" },
+  headerBackground: () => <TopBarGlass />,
+};
+
+/**
+ * The glass behind a top bar: a real blur under the stage's tint where the platform blurs cheaply (iOS, the web), the
+ * tint alone elsewhere (Android, reduced transparency), so what scrolls under the bar reads as frosted, never as words
+ * through it. No hairline at its foot (the mockups' bars end in the glass itself).
+ */
+export function TopBarGlass() {
+  const { scheme } = useTheme();
+  return (
+    <Glass intensity={50} style={StyleSheet.absoluteFill} tint={topBarTint(scheme)} opaque={topBarOpaque(scheme)} />
+  );
+}
+
+const topBarTint = (scheme: "light" | "dark") =>
+  scheme === "dark" ? "rgba(7, 8, 7, 0.72)" : "rgba(238, 240, 236, 0.74)";
+const topBarOpaque = (scheme: "light" | "dark") => (scheme === "dark" ? "#0B0C0B" : "#EEF0EC");
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */
 export interface HeaderWordAction {
@@ -385,19 +459,29 @@ const styles = StyleSheet.create({
   mono: { fontFamily: MONO, fontSize: 13 },
   headerTitle: { alignItems: Platform.OS === "ios" ? "center" : "flex-start", minWidth: 0 },
   titleText: { fontWeight: "600" },
-  headerRight: { flexDirection: "row", alignItems: "center" },
+  // The web's bar (the harness) sets its right side at the edge; the phone's own bars hold their inset.
+  headerRight: { flexDirection: "row", alignItems: "center", ...(Platform.OS === "web" ? { marginRight: 14 } : null) },
 });
 
 /**
- * A raised, neutral surface (the cards inside messages): raised background, the e1 shadow (e2 for what
- * asks for you: an approval) and lit top edge.
+ * A card's surface (the cards inside messages and on every feature screen): the redesign's glass without a blur
+ * (docs/adr/doug-0057-redesign-vidro-celular.md), its fill as one translucent step and its rim as a per-side border,
+ * bright on top. No box shadow: on iOS every one is an offscreen layer redrawn each frame (`surfaces.ts`). `e2` (what
+ * asks for you: an approval) is the same glass; the card's own words say it waits.
  */
-export function useSurface(elevation: "e1" | "e2" = "e1") {
-  const { colors, shadows } = useTheme();
-  return useMemo(
-    () => ({ backgroundColor: colors.raised, boxShadow: `${shadows[elevation]}, ${shadows.top}` }),
-    [colors.raised, shadows, elevation],
-  );
+export function useSurface(_elevation: "e1" | "e2" = "e1") {
+  const { scheme } = useTheme();
+  return useMemo(() => glassSurface(scheme), [scheme]);
+}
+
+/** The glass card as one style: a flat translucent fill and the rim (`useSurface`, `GlassCard` without its gradient). */
+export function glassSurface(scheme: "light" | "dark") {
+  const look = glassLook(scheme, "card");
+  return {
+    backgroundColor: scheme === "dark" ? "rgba(236, 240, 244, 0.055)" : "rgba(255, 255, 255, 0.78)",
+    ...look.rim,
+    borderWidth: look.rimWidth,
+  };
 }
 
 /** Agents inside stop moving while the screen is not showing (another screen is on top). */

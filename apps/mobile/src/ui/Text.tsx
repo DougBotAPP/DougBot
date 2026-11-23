@@ -25,6 +25,7 @@ export type TextVariant =
   | "small"
   | "footnote"
   | "label"
+  | "eyebrow"
   | "caption";
 export type TextTone = "ink" | "ink2" | "muted" | "faint" | "danger" | "ok";
 
@@ -45,6 +46,7 @@ const DEFAULT_TONE: Record<TextVariant, TextTone> = {
   small: "muted",
   footnote: "muted",
   label: "faint",
+  eyebrow: "faint",
   caption: "faint",
 };
 
@@ -104,7 +106,7 @@ const TITLE_WEIGHT = weights.extrabold;
 const VARIANT_STYLE: Record<TextVariant, [TypeStyle, Weight?]> = {
   display: ["largeTitle", TITLE_WEIGHT],
   display2: ["title1", TITLE_WEIGHT],
-  title2: ["title2", weights.semibold],
+  title2: ["title2", TITLE_WEIGHT],
   title: ["headline"],
   body: ["body"],
   callout: ["callout"],
@@ -112,27 +114,25 @@ const VARIANT_STYLE: Record<TextVariant, [TypeStyle, Weight?]> = {
   small: ["subhead"],
   footnote: ["footnote"],
   label: ["footnote", weights.semibold],
+  eyebrow: ["caption2", weights.medium],
   caption: ["caption"],
 };
 
 /**
- * Variants: display 34 bold (the large titles), display2 28 bold (a question or a heading inside a screen:
- * "O que você precisa?", an empty state), title2 22 semibold, title 17 semibold (headline), body 17/22,
- * callout 16/21, subhead/small 15/20, footnote 13/18, label 13 semibold, caption 12/16 (iOS HIG sizes;
- * Material 3 on Android). All in the system font, so titles sit with the rest of the OS.
+ * Variants, the redesign's sizes (docs/adr/doug-0057-redesign-vidro-celular.md): display 22 (a page's title), display2
+ * 18 (a sheet's title, a heading inside a screen) and title2 16 (a conversation's name) in Manrope 800 drawn tight; title
+ * 15 semibold (a row's name), body 14.5/21, callout 15.5/24 (a conversation's words), subhead/small 13.5/19, footnote
+ * 12.5/17, label 12.5 semibold, caption 12/16 in Inter; eyebrow the mockups' section label: 10.5, spaced capitals.
  */
 export function variantStyle(variant: TextVariant): TextStyle {
   const [style, weight] = VARIANT_STYLE[variant];
   const base = systemText(style, weight);
-  if (variant === "display" || variant === "display2")
-    return { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.035 * (base.fontSize ?? 34) };
-  if (variant === "title2")
-    return {
-      ...base,
-      fontFamily: DB_FONTES.titulo700,
-      fontWeight: "700",
-      letterSpacing: -0.02 * (base.fontSize ?? 22),
-    };
+  if (variant === "display")
+    return { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.03 * (base.fontSize ?? 22) };
+  if (variant === "display2" || variant === "title2")
+    return { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.02 * (base.fontSize ?? 18) };
+  if (variant === "eyebrow")
+    return { ...base, textTransform: "uppercase", letterSpacing: 0.14 * (base.fontSize ?? 10.5) };
   return base;
 }
 
@@ -142,6 +142,7 @@ const base0 = (variant: TextVariant) => variantStyle(variant);
 const MAX_SCALE: Partial<Record<TextVariant, number>> = {
   display: CHROME_MAX_SCALE,
   display2: CHROME_MAX_SCALE,
+  eyebrow: CHROME_MAX_SCALE,
   caption: CHROME_MAX_SCALE,
 };
 

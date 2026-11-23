@@ -1,10 +1,12 @@
+import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { type LodiPrefs, lodiPrefsOf } from "../lib/right-hand-prefs";
-import { CLOUD_SERVER } from "../lib/server";
+import { CLOUD_SERVER, withoutTrailingSlashes } from "../lib/server";
+import { createLiveApi } from "../live/api";
 import type { MediaGenerationView, MediaOverview, MediaRef, MediaTopup } from "../media/types";
 import { consultSeeds } from "../realtime/consults";
 import { steerStore } from "../realtime/steer";
@@ -27,6 +29,7 @@ import type {
   WhatsAppAccount,
   WhatsAppBrain,
   WhatsAppChatPage,
+  WhatsAppFileSent,
   WhatsAppInstructionsDraft,
   WhatsAppMessagePage,
   WhatsAppOverview,
@@ -89,6 +92,8 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
+  BugReportDesk,
   CalendarEvent,
   CalendarRange,
   CarryResult,
@@ -139,6 +144,7 @@ import type {
   EndpointModel,
   FeedbackFile,
   FeedbackOffer,
+  FileConversationRef,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -150,6 +156,7 @@ import type {
   GitHubRepositories,
   Health,
   HostComputer,
+  HouseAi,
   IdRef,
   ImportedFile,
   ImportedSource,
@@ -177,11 +184,11 @@ import type {
   LearnedSkill,
   LegalFacts,
   LiveActivityStart,
-  LiveRoom,
   LiveSession,
   LiveSessionStart,
   LiveSpeakerPick,
   LiveVoice,
+  LiveVoiceRoom,
   Machine,
   MachineAccess,
   MachineAccount,
@@ -220,6 +227,7 @@ import type {
   NotificationCount,
   NotificationPage,
   OpenConsult,
+  OpenedBugReport,
   Organization,
   OrgOverview,
   OrgPlanUsage,
@@ -254,6 +262,7 @@ import type {
   ReactionCount,
   Reminder,
   RemovalPreview,
+  ReportPulls,
   RightHandApprovals,
   RoleMailLoss,
   Ronda,
@@ -274,6 +283,7 @@ import type {
   SectorPill,
   SeparateOperation,
   ServerTelemetry,
+  ServerUpdate,
   SidebarItem,
   SidebarItems,
   SidebarSection,
@@ -303,6 +313,7 @@ import type {
   ThreadPage,
   TrashedArtifact,
   UndoAllResult,
+  UnreadFile,
   UnreadTask,
   UsageQueue,
   UsageReport,
@@ -333,6 +344,8 @@ const filterQuery = (f: SearchFilterInput | undefined) =>
 
 const pageBody = (to: PageTarget) => (typeof to === "string" ? { url: to } : to);
 const org = (orgId: string) => `/api/app/organizations/${enc(orgId)}`;
+/** `?others=1`: a list that also holds everyone else's personal connections (who manages connectors gets them). */
+const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?others=1" : "");
 /** The most agents one `POST …/agent-setup` takes (the server's `SETUP_AGENTS_MAX`). */
 const SETUP_AGENTS_PER_CALL = 200;
 
@@ -383,7 +396,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
   // DougBot itself, for its public answers (the desktop app's newest build): another origin, no cookie.
   const cloud = createRequester({ baseUrl: CLOUD_SERVER, ...(options.fetch ? { fetch: options.fetch } : {}) });
   /** Prefix for URLs the platform opens itself (file links); "" on the web. */
-  const base = (options.baseUrl ?? "").replace(/\/+$/, "");
+  const base = withoutTrailingSlashes(options.baseUrl ?? "");
   const nullOn = async <T>(status: number, run: () => Promise<T>): Promise<T | null> => {
     try {
       return await run();
@@ -434,6 +447,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       markThreadRead: (orgId, threadId) => request<void>(`${org(orgId)}/threads/${enc(threadId)}/read`, { json: {} }),
       unreadThreads: async (orgId) => (await request<{ count: number }>(`${org(orgId)}/unread-threads`)).count,
       unreadTasks: async (orgId) => (await request<{ tasks: UnreadTask[] }>(`${org(orgId)}/unread-tasks`)).tasks,
+      unreadFiles: async (orgId) => (await request<{ files: UnreadFile[] }>(`${org(orgId)}/unread-files`)).files,
     },
     working: {
       list: async (orgId) => (await request<{ runs: WorkingRun[] }>(`${org(orgId)}/active-runs`)).runs,
@@ -447,7 +461,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     mail: {
       providers: (orgId) => request<MailProviders>(`${org(orgId)}/mail/providers`),
-      accounts: async (orgId) => (await request<{ accounts: MailAccount[] }>(`${org(orgId)}/mail/accounts`)).accounts,
+      accounts: async (orgId, options) =>
+        (await request<{ accounts: MailAccount[] }>(`${org(orgId)}/mail/accounts${othersQuery(options)}`)).accounts,
       connectImap: async (orgId, input) =>
         (await request<{ account: MailAccount }>(`${org(orgId)}/mail/accounts/imap`, { json: input })).account,
       connectComposio: (orgId, input) =>
@@ -606,6 +621,32 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       removeConnection: (orgId, connectionId) =>
         request<void>(`${org(orgId)}/vault/connections/${enc(connectionId)}`, { method: "DELETE" }),
     },
+    sessions: {
+      list: (orgId, channelId) =>
+        request<{ sessions: ConversationSession[] }>(`${org(orgId)}/channels/${enc(channelId)}/sessions`),
+      start: (orgId, channelId) =>
+        request<{ session: ConversationSession | null }>(`${org(orgId)}/channels/${enc(channelId)}/sessions`, {
+          json: {},
+        }),
+      messages: (orgId, channelId, sessionId) =>
+        request<SessionMessages>(`${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/messages`),
+      reopen: (orgId, channelId, sessionId) =>
+        request<{ session: ConversationSession | null }>(
+          `${org(orgId)}/channels/${enc(channelId)}/sessions/${enc(sessionId)}/reopen`,
+          { json: {} },
+        ),
+    },
+    phoneCalls: {
+      ready: (orgId) => request<PhoneCallReadiness>(`${org(orgId)}/phone-calls/ready`),
+      request: (orgId, input) =>
+        request<{ call: PhoneCall; channelId: string; messageId: string }>(`${org(orgId)}/phone-calls`, {
+          json: input,
+        }),
+      get: (orgId, callId) => request<PhoneCall>(`${org(orgId)}/phone-calls/${enc(callId)}`),
+      myNumber: () => request<{ number: string | null }>("/api/app/account/phone"),
+      saveMyNumber: (number) =>
+        request<{ number: string | null }>("/api/app/account/phone", { method: "PUT", json: { number } }),
+    },
     videoReviews: {
       list: (orgId) => request<{ reviews: VideoReviewSummary[] }>(`${org(orgId)}/video-reviews`),
       get: (orgId, reviewId) => request<VideoReview>(`${org(orgId)}/video-reviews/${enc(reviewId)}`),
@@ -692,21 +733,40 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ read: number }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/read`, {
           json: {},
         }),
-      typing: (orgId, accountId, chatId, typing) =>
+      typing: (orgId, accountId, chatId, typing, recording) =>
         request<{ told: boolean }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/chats/${enc(chatId)}/typing`, {
-          json: { typing },
+          json: recording ? { typing, recording } : { typing },
         }),
-      sendFile: (orgId, accountId, input) => {
+      sendFile: (orgId, accountId, input, upload) => {
+        // The fields first: the server reads them before the file, which goes to its disk as it arrives.
         const form = new FormData();
-        form.set("file", input.file, input.fileName);
-        form.set("chatId", input.chatId);
-        if (input.caption) form.set("caption", input.caption);
-        if (input.voice) form.set("voice", "true");
-        return files.upload<{ chatId: string; kind: string }>(
+        form.append("chatId", input.chatId);
+        if (input.caption) form.append("caption", input.caption);
+        if (input.voice) form.append("voice", "true");
+        if (input.asDocument) form.append("as", "document");
+        if (input.replyToId) form.append("replyToId", input.replyToId);
+        form.append("file", input.file, input.fileName);
+        return files.upload<WhatsAppFileSent>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/files`,
           form,
+          "POST",
+          upload ?? {},
         );
       },
+      react: (orgId, accountId, messageId, emoji) =>
+        request<{ emoji: string }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/reaction`,
+          { json: { emoji } },
+        ),
+      deleteMessage: (orgId, accountId, messageId) =>
+        request<{ deleted: boolean }>(`${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}`, {
+          method: "DELETE",
+        }),
+      forward: (orgId, accountId, messageId, chatIds) =>
+        request<{ chatIds: string[] }>(
+          `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/messages/${enc(messageId)}/forward`,
+          { json: { chatIds } },
+        ),
       stickers: (orgId, accountId) =>
         request<{ stickers: { messageId: string; at: string }[] }>(
           `${org(orgId)}/whatsapp/accounts/${enc(accountId)}/stickers`,
@@ -782,7 +842,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       legal: () => request<LegalFacts>("/api/app/legal"),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       setTelemetry: (enabled) => request<ServerTelemetry>("/api/app/telemetry", { method: "PUT", json: { enabled } }),
+      serverUpdate: () => nullOn(404, () => request<ServerUpdate>("/api/app/server-update")),
+      requestServerUpdate: () => request<ServerUpdate>("/api/app/server-update", { method: "POST", json: {} }),
       sendFeedback: (input) => request<void>("/api/app/feedback", { json: input }),
+      bugReportDesk: () => nullOn(404, () => request<BugReportDesk>("/api/app/bug-reports")),
+      openBugReport: () => request<OpenedBugReport>("/api/app/bug-reports", { json: {} }),
+      bugReportPulls: () => request<ReportPulls>("/api/app/bug-reports/pulls"),
+      enterBugDesk: () =>
+        request<{ outcome: "joined" | "member" }>("/api/app/bug-reports/enter", { method: "POST", json: {} }),
+      bugDeskNow: async () => (await request<{ peers: BugDeskPeer[] }>("/api/app/bug-reports/now")).peers,
+      claimBugInvite: (token) =>
+        request<{ outcome: "joined" | "member" }>("/api/app/bug-reports/invites/claim", { json: { token } }),
       uploadFeedbackFile: (file) => {
         const form = new FormData();
         form.append("file", file, file.name);
@@ -891,6 +961,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       deleteWorkspace: async (orgId, input = {}) =>
         (await request<{ deletion: { dueAt: string } }>(`${org(orgId)}/deletion`, { json: input })).deletion,
       restore: (orgId) => request<void>(`${org(orgId)}/deletion`, { method: "DELETE" }),
+      resetCode: (orgId) => request<CodeSent>(`${org(orgId)}/reset/code`, { json: {} }),
+      reset: async (orgId, input = {}) =>
+        (await request<{ reset: { startedAt: string } }>(`${org(orgId)}/reset`, { json: input })).reset,
       setAvatar: (orgId, input) =>
         request<{ avatarUrl: string }>(`${org(orgId)}/me/avatar`, { method: "PUT", json: input }),
       removeAvatar: (orgId) => request<void>(`${org(orgId)}/me/avatar`, { method: "DELETE" }),
@@ -918,6 +991,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ items: SidebarItems }>(`${org(orgId)}/me/sidebar`, { method: "PUT", json: { items } })).items,
       sidebarOrder: async (orgId) =>
         (await request<{ order: SidebarSection[] }>(`${org(orgId)}/me/sidebar/order`)).order,
+      sidebarOrderState: async (orgId) => {
+        const got = await request<{ order: SidebarSection[]; saved?: boolean }>(`${org(orgId)}/me/sidebar/order`);
+        // A server from before `saved`: an order other than the default is one the person saved.
+        return { order: got.order, saved: got.saved ?? null };
+      },
       setSidebarOrder: async (orgId, order) =>
         (
           await request<{ order: SidebarSection[] }>(`${org(orgId)}/me/sidebar/order`, {
@@ -1091,7 +1169,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       createProposed: (orgId, messageId, options) =>
         request<{ agent: Agent; proposal: AgentProposal; ai: SuggestedAi["kind"]; testChannelId?: string | null }>(
           `${org(orgId)}/agent-proposals/${enc(messageId)}/create`,
-          { json: options?.test ? { test: true } : {} },
+          { json: { ...(options?.test ? { test: true } : {}), ...(options?.edits ? { edits: options.edits } : {}) } },
         ),
       askProposal: (orgId, messageId) =>
         request<AgentProposal>(`${org(orgId)}/agent-proposals/${enc(messageId)}/ask`, { json: {} }),
@@ -1290,6 +1368,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
     },
+    houseAi: {
+      get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
+      set: (orgId, change) => request<HouseAi>(`${org(orgId)}/house-ai`, { method: "PUT", json: change }),
+    },
     liveVoice: {
       get: (orgId) => request<LiveVoice>(`${org(orgId)}/live-voice`),
       saveKey: (orgId, apiKey) => request<LiveVoice>(`${org(orgId)}/live-voice`, { method: "PUT", json: { apiKey } }),
@@ -1303,9 +1385,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       endSession: (orgId, sessionId) =>
         request<void>(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/end`, { json: {} }),
       channelRoom: (orgId, channelId) =>
-        request<{ room: LiveRoom | null }>(`${org(orgId)}/channels/${enc(channelId)}/live-room`),
+        request<{ room: LiveVoiceRoom | null }>(`${org(orgId)}/channels/${enc(channelId)}/live-room`),
       joinRoom: (orgId, channelId, agentIds, options) =>
-        request<LiveRoom>(`${org(orgId)}/channels/${enc(channelId)}/live-room`, {
+        request<LiveVoiceRoom>(`${org(orgId)}/channels/${enc(channelId)}/live-room`, {
           json: { agentIds, ...options },
         }),
       saveCallNotes: (orgId, notes) =>
@@ -1319,10 +1401,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ invited: string[]; refused: string[] }>(`${org(orgId)}/live-rooms/${enc(roomId)}/invite`, {
           json: { userIds, language },
         }),
-      ping: (orgId, roomId) => request<LiveRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
+      ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
       end: (orgId, roomId) =>
-        request<{ room: LiveRoom | null }>(`${org(orgId)}/live-rooms/${enc(roomId)}/end`, { json: {} }),
+        request<{ room: LiveVoiceRoom | null }>(`${org(orgId)}/live-rooms/${enc(roomId)}/end`, { json: {} }),
       signal: (orgId, roomId, to, data) =>
         request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/signal`, { json: { to, data } }),
       lines: (orgId, roomId, lines) =>
@@ -1349,6 +1431,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (input.text?.trim()) form.set("text", input.text);
         if (input.attachments?.length) form.set("attachments", JSON.stringify(input.attachments));
         return files.upload<{ clipId: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice`, form);
+      },
+      dictate: (orgId, channelId, input) => {
+        const form = new FormData();
+        form.set("file", input.blob, input.blob.type.startsWith("audio/webm") ? "voice.webm" : "voice.m4a");
+        form.set("durationMs", String(Math.max(1, Math.round(input.durationMs))));
+        if (input.language) form.set("language", input.language);
+        return files.upload<{ text: string }>(`${org(orgId)}/channels/${enc(channelId)}/voice/dictate`, form);
       },
     },
     chat: {
@@ -1491,7 +1580,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     connectors: {
       catalog: () => request<ConnectorCatalog>("/api/app/connectors/catalog"),
-      list: async (orgId) => (await request<{ connections: Connection[] }>(`${org(orgId)}/connectors`)).connections,
+      list: async (orgId, options) =>
+        (await request<{ connections: Connection[] }>(`${org(orgId)}/connectors${othersQuery(options)}`)).connections,
       connectWithKey: (orgId, input) => request<Connection>(`${org(orgId)}/connectors`, { json: input }),
       startOAuth: async (orgId, connector, input) =>
         (
@@ -1509,6 +1599,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         ),
       rename: (orgId, connectionId, label) =>
         request<Connection>(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "PATCH", json: { label } }),
+      takeOffAgent: (orgId, connectionId, agentId) =>
+        request<void>(`${org(orgId)}/connectors/${enc(connectionId)}/agents/${enc(agentId)}`, { method: "DELETE" }),
+      moveToTeam: (orgId, connectionId) =>
+        request<Connection>(`${org(orgId)}/connectors/${enc(connectionId)}`, {
+          method: "PATCH",
+          json: { personal: false },
+        }),
       disconnect: (orgId, connectionId) =>
         request<void>(`${org(orgId)}/connectors/${enc(connectionId)}`, { method: "DELETE" }),
     },
@@ -1794,9 +1891,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<SkillSettings>(`${org(orgId)}/skill-settings`, { method: "PUT", json: input }),
     },
     access: {
-      get: (orgId, agentId) => request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access`),
-      set: (orgId, agentId, input) =>
-        request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access`, { method: "PUT", json: input }),
+      get: (orgId, agentId, options) =>
+        request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access${othersQuery(options)}`),
+      set: (orgId, agentId, input, options) =>
+        request<AgentAccess>(`${org(orgId)}/agents/${enc(agentId)}/access${othersQuery(options)}`, {
+          method: "PUT",
+          json: input,
+        }),
     },
     invites: {
       createLink: (orgId, choices) => request<InviteLinkMade>(`${org(orgId)}/invite-links`, { json: choices ?? {} }),
@@ -1843,8 +1944,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<ArtifactPage>(`${org(orgId)}/artifacts`, { query: artifactQuery(filters) })).artifacts,
       page: (orgId, filters = {}, cursor) =>
         request<ArtifactPage>(`${org(orgId)}/artifacts`, { query: { ...artifactQuery(filters), cursor } }),
+      week: async (orgId, who, tz) =>
+        (await request<{ days: number[] }>(`${org(orgId)}/artifacts/week`, { query: { who, tz } })).days,
       get: (orgId, id, version) =>
         request<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}`, { query: { version } }),
+      conversation: (orgId, id) =>
+        request<FileConversationRef>(`${org(orgId)}/artifacts/${enc(id)}/conversation`, { method: "POST" }),
       keep: (orgId, id) => request<Artifact>(`${org(orgId)}/artifacts/${enc(id)}/keep`, { method: "POST" }),
       reply: (orgId, id, text, clientId) =>
         request<{ id: string }>(`${org(orgId)}/artifacts/${enc(id)}/reply`, {
@@ -2070,12 +2175,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       plan: (orgId, client) => request<PortalPlan>(`${org(orgId)}/portal/clients/${enc(client)}/plan`),
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
       pipeline: (orgId) => request<PortalPipeline>(`${org(orgId)}/portal/pipeline`),
+      pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,
       toSchedule: (orgId) => request<{ items: PortalItem[] }>(`${org(orgId)}/portal/to-schedule`),
       tasks: async (orgId) => (await request<{ tasks: PortalTaskRef[] }>(`${org(orgId)}/portal/tasks`)).tasks,
-      createList: async (orgId, client, name, kind) =>
+      createList: async (orgId, client, name, kind, week) =>
         (
           await request<{ list: PortalList }>(`${org(orgId)}/portal/clients/${enc(client)}/lists`, {
-            json: { name, ...(kind ? { kind } : {}) },
+            json: { name, ...(kind ? { kind } : {}), ...(week ? { week } : {}) },
           })
         ).list,
       orderLists: async (orgId, client, ids) =>
@@ -2090,6 +2196,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           await request<{ list: PortalList }>(`${org(orgId)}/portal/lists/${enc(listId)}`, {
             method: "PATCH",
             json: { name },
+          })
+        ).list,
+      setListWeek: async (orgId, listId, week) =>
+        (
+          await request<{ list: PortalList }>(`${org(orgId)}/portal/lists/${enc(listId)}`, {
+            method: "PATCH",
+            json: { week },
           })
         ).list,
       setListKind: async (orgId, listId, kind) =>
@@ -2180,6 +2293,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         });
       },
     },
+    live: createLiveApi(request, { upload: files.upload, base }),
     missions: ((): HttpApi["missions"] => {
       const one = (orgId: string, missionId: string) => `${org(orgId)}/missions/${enc(missionId)}`;
       return {
@@ -2435,7 +2549,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
     },
     customConnectors: {
-      list: async (orgId) => (await request<{ servers: CustomServer[] }>(`${org(orgId)}/connectors/custom`)).servers,
+      list: async (orgId, options) =>
+        (await request<{ servers: CustomServer[] }>(`${org(orgId)}/connectors/custom${othersQuery(options)}`)).servers,
       connect: (orgId, input) => request<CustomConnectStart>(`${org(orgId)}/connectors/custom`, { json: input }),
       refresh: (orgId, serverId) =>
         request<CustomServer>(`${org(orgId)}/connectors/custom/${enc(serverId)}/refresh`, { json: {} }),

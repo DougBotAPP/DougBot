@@ -36,6 +36,7 @@ export const EXTERNAL = [
   "@electric-sql/pglite-pgvector",
   "@electric-sql/pglite-tools",
   "libpg-query",
+  "@resvg/resvg-wasm",
 ];
 
 /** Package targets, and the name of Bun's build for each (install.sh pins the same ones). */
@@ -68,7 +69,7 @@ export const packageName = (version: string, target: Target) => `agentes-native-
 
 /** The launcher people and services run: the package's own Bun on its server. */
 export const LAUNCHER = `#!/bin/sh
-# agentes.chat without Docker: this package's Bun runs its server.
+# DougBot without Docker: this package's Bun runs its server.
 here=$(cd "$(dirname "$0")" && pwd -P)
 exec "$here/../runtime/bun" "$here/../server/native.js" "$@"
 `;
@@ -157,6 +158,8 @@ export async function buildFolders(out: string, version: string) {
     metafile: true,
   });
   if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
+  // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
+  cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
 
   const server = join(base, "server");
   const built = await Bun.build({
@@ -172,7 +175,10 @@ export async function buildFolders(out: string, version: string) {
   // Read beside the bundle, as from the packages' own folders (`../migrations`, `../assets`).
   cpSync(join(ROOT, "packages/db/migrations"), join(server, "migrations"), runtimeOnly);
   cpSync(join(ROOT, "packages/engine/assets"), join(server, "assets"), { recursive: true });
-  const from = { "libpg-query": join(ROOT, "packages/engine") } as Record<string, string>;
+  const from = {
+    "libpg-query": join(ROOT, "packages/engine"),
+    "@resvg/resvg-wasm": join(ROOT, "packages/engine"),
+  } as Record<string, string>;
   for (const name of EXTERNAL) copyPackage(name, from[name] ?? join(ROOT, "packages/db"), server);
 
   mkdirSync(join(base, "bin"));

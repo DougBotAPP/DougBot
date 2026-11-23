@@ -12,6 +12,12 @@ export interface GlassProps {
   solid?: boolean;
   /** The system's Liquid Glass where iOS has it (iOS 26), like the bar's own buttons; the blur before it. */
   liquid?: boolean;
+  /** Liquid Glass that answers a touch (the default); off for a surface that only holds things. */
+  interactive?: boolean;
+  /** The tint over the blur (the theme's glass by default): a top bar takes the stage's own. */
+  tint?: string;
+  /** Where there is no blur (Android, `solid`): this fill instead of the theme's opaque glass. */
+  opaque?: string;
   children?: ReactNode;
 }
 
@@ -22,14 +28,26 @@ export const liquidHere = Platform.OS === "ios" && isLiquidGlassAvailable();
  * The design system's glass (bars, sheets, toasts): a real blur under the theme's glass tint on iOS; an
  * opaque surface on Android, where blur is slow and weak.
  */
-export function Glass({ style, intensity = 60, solid = false, liquid = false, children }: GlassProps) {
+export function Glass({
+  style,
+  intensity = 60,
+  solid = false,
+  liquid = false,
+  interactive = true,
+  tint,
+  opaque,
+  children,
+}: GlassProps) {
   const { colors, scheme } = useTheme();
   // The web is only the visual board (`prancha/`): it draws the iPhone's blur with the browser's own.
   if (!solid && Platform.OS === "web")
     return (
       <View
         style={[
-          { backgroundColor: colors.glass, backdropFilter: `blur(${Math.round(intensity / 4)}px) saturate(180%)` },
+          {
+            backgroundColor: tint ?? colors.glass,
+            backdropFilter: `blur(${Math.round(intensity / 4)}px) saturate(180%)`,
+          },
           style,
         ]}
       >
@@ -37,10 +55,17 @@ export function Glass({ style, intensity = 60, solid = false, liquid = false, ch
       </View>
     );
   if (solid || Platform.OS !== "ios")
-    return <View style={[{ backgroundColor: solid ? colors.bg : colors.glassSolid }, style]}>{children}</View>;
+    return (
+      <View style={[{ backgroundColor: opaque ?? (solid ? colors.bg : colors.glassSolid) }, style]}>{children}</View>
+    );
   if (liquid && liquidHere)
     return (
-      <GlassView glassEffectStyle="regular" isInteractive colorScheme={scheme} style={[{ overflow: "hidden" }, style]}>
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive={interactive}
+        colorScheme={scheme}
+        style={[{ overflow: "hidden" }, style]}
+      >
         {children}
       </GlassView>
     );
@@ -51,7 +76,7 @@ export function Glass({ style, intensity = 60, solid = false, liquid = false, ch
         tint={scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight"}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? colors.glass }]} />
       {children}
     </View>
   );

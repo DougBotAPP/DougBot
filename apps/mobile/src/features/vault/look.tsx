@@ -9,9 +9,11 @@ import { useTheme } from "@/ui/theme";
 import { CLIPBOARD_CLEAR_MS, itemTile, parseFavorites, stillOurs, toggleFavorite } from "./logic";
 
 /*
- * Senhas drawn the way the password managers people know draw it: their blue-black (or light gray) screen, the round
- * vault switcher, colored category tiles, the item in a sheet with its fields in one card. And what goes with it: a
- * copy that leaves the clipboard on its own, and the items starred on this phone.
+ * Senhas drawn the way the password managers people know draw it, on the redesign's stage (docs/adr/doug-0057-redesign-vidro-celular.md:
+ * the night's near-black or the light stage, the brand's lime for what is a link, rule 7: no blue): the round vault
+ * switcher and the search in clear glass on the light stage (rule 10: no gray wells), colored category tiles, the item
+ * in a sheet with its fields in one card. And what goes with it: a copy that leaves the clipboard on its own, and the
+ * items starred on this phone.
  */
 
 export function useVaultLook() {
@@ -20,36 +22,40 @@ export function useVaultLook() {
 }
 
 const DARK = {
-  bg: "#0F1115",
-  pill: "#1C2027",
-  pillInk: "#AEB6C2",
-  ink: "#EEF1F5",
-  sub: "#A1AAB6",
-  card: "#171A20",
-  sep: "#232831",
-  sheet: "#1A1D23",
-  field: "#22262E",
-  fieldSep: "#2C313A",
-  label: "#6FB2FF",
-  link: "#4DA3FF",
-  chip: "#22262E",
-  face: "#3A3F48",
+  bg: "#0B0C0B",
+  pill: "rgba(255, 255, 255, 0.07)",
+  /** The pill's and the search's rim: none on the night (its faint plate is enough). */
+  pillRim: "transparent",
+  pillInk: "#B4B8B0",
+  ink: "#F2F3EF",
+  sub: "#A3A79F",
+  card: "#151614",
+  sep: "#252723",
+  sheet: "#171816",
+  field: "#20221F",
+  fieldSep: "#2C2E2A",
+  label: "#C5FF52",
+  link: "#9CFA05",
+  chip: "#20221F",
+  face: "#3A3D37",
 };
 const LIGHT: typeof DARK = {
-  bg: "#F2F2F7",
-  pill: "#E3E5EA",
-  pillInk: "#4A505A",
-  ink: "#111418",
-  sub: "#5C6470",
+  bg: "#EEF0EC",
+  // Clear glass: white with a bright rim, never a gray well.
+  pill: "rgba(255, 255, 255, 0.62)",
+  pillRim: "rgba(255, 255, 255, 0.95)",
+  pillInk: "#4A4D47",
+  ink: "#111311",
+  sub: "#5A5E57",
   card: "#FFFFFF",
-  sep: "#E3E5EA",
-  sheet: "#F2F2F7",
+  sep: "#E2E5DF",
+  sheet: "#EEF0EC",
   field: "#FFFFFF",
-  fieldSep: "#E3E5EA",
-  label: "#0A6CD6",
-  link: "#0A6CD6",
+  fieldSep: "#E2E5DF",
+  label: "#336B00",
+  link: "#336B00",
   chip: "#FFFFFF",
-  face: "#D5D9E0",
+  face: "#D6DAD2",
 };
 
 export const vaultText = {

@@ -110,9 +110,20 @@ describe("loadConfig", () => {
       expect(error).toBeInstanceOf(ConfigError);
       const issues = (error as ConfigError).issues.join("\n");
       expect(issues).toContain("DATABASE_URL is required");
-      expect(issues).toContain("AGENTES_SECRET is required");
+      expect(issues).toContain("DOUGBOT_SECRET is required");
       expect(issues).toContain("PORT:");
     }
+  });
+
+  test("the master secret under DougBot's name, or an older install's AGENTES_SECRET: one value", () => {
+    const secret = "d".repeat(48);
+    const { AGENTES_SECRET: _, ...bare } = valid;
+    expect(loadConfig({ ...bare, DOUGBOT_SECRET: secret }).AGENTES_SECRET).toBe(secret);
+    expect(loadConfig({ ...bare, AGENTES_SECRET: secret }).DOUGBOT_SECRET).toBe(secret);
+    expect(loadConfig({ ...bare, AGENTES_SECRET: secret, DOUGBOT_SECRET: secret }).AGENTES_SECRET).toBe(secret);
+    expect(() => loadConfig({ ...bare, AGENTES_SECRET: secret, DOUGBOT_SECRET: "e".repeat(48) })).toThrow(
+      /different values/,
+    );
   });
 
   test("rejects a short secret and a non-postgres URL", () => {
@@ -249,7 +260,7 @@ describe("loadConfig", () => {
 
   test("the usage report is on unless TELEMETRY says off (on/off, or any yes/no word)", () => {
     expect(loadConfig(valid).TELEMETRY).toBe("on");
-    expect(loadConfig(valid).TELEMETRY_URL).toBe("https://dougbot.app/api/telemetry");
+    expect(loadConfig(valid).TELEMETRY_URL).toBe("https://painel.dougbot.app/v1/report");
     expect(loadConfig({ ...valid, TELEMETRY: "off" }).TELEMETRY).toBe("off");
     expect(loadConfig({ ...valid, TELEMETRY: "false" }).TELEMETRY).toBe("off");
     expect(loadConfig({ ...valid, TELEMETRY: "on" }).TELEMETRY).toBe("on");

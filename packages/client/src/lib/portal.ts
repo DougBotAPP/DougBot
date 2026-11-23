@@ -21,6 +21,12 @@ import { errorText } from "./errors";
 import { previewKindOfName } from "./files";
 
 /**
+ * A portal card's id as an address carries it (`?card=`): the bridge's (`c-…`) or the server's own portal's UUID
+ * (ADR 9001 §18), the same two the server's routes take.
+ */
+export const PORTAL_CARD_ID = /^(?:c-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
  * The approval portal's board (ADR 9001), as the apps show it: the columns in order, what each status reads as, what
  * a send may carry. The server decides which column a post is in; this only orders and words what it sent.
  */
@@ -211,6 +217,7 @@ export function portalErrorText(t: TFunction, error: unknown, locale?: string): 
     if (error.code === "portal.refused" && error.message) return error.message;
     if (error.code === "portal.unavailable") return t("portal.unavailable");
     if (error.code === "portal.off") return t("portal.off.title");
+    if (error.code === "portal.no_weeks") return t("portal.plan.weekUnsupported");
   }
   return errorText(t, error, locale);
 }
@@ -337,10 +344,23 @@ export const planCards = (plan: Pick<PortalPlan, "lists" | "unlisted">): PlanCar
 ];
 
 /** The schedule with one card in another list or place: what a move shows before the portal answers. */
-export function movedInPlan(plan: PortalPlan, cardId: string, list: string | null, order: number): PortalPlan {
+export function movedInPlan(
+  plan: PortalPlan,
+  cardId: string,
+  list: string | null,
+  order: number,
+  date?: string | null,
+): PortalPlan {
   const card = planCards(plan).find((c) => c.id === cardId);
   if (!card) return plan;
-  const moved = { ...card, list, order };
+  // A new date with the move (a card carried to another week): a card the portal doesn't have yet, so its post date
+  // too. Null: its date cleared (an undo back to a card that had none).
+  const moved =
+    date === null
+      ? { ...card, list, order, date: null, postOn: null }
+      : date
+        ? { ...card, list, order, date, postOn: date }
+        : { ...card, list, order };
   const without = (cards: PlanCard[]) => cards.filter((c) => c.id !== cardId);
   const withIt = (cards: PlanCard[]) => [...without(cards), moved].sort((a, b) => a.order - b.order);
   const known = list !== null && plan.lists.some((l) => l.id === list);
@@ -351,12 +371,17 @@ export function movedInPlan(plan: PortalPlan, cardId: string, list: string | nul
   };
 }
 
-/** A card's move: its list, its order there, and the list's other cards numbered again when the drop needed it. */
+/**
+ * A card's move: its list, its order there, and the list's other cards numbered again when the drop needed it; `date`,
+ * a new post date that goes with it (a card carried to another week, docs/adr/doug-0057-redesign-vidro-celular.md).
+ */
 export type PortalMove = {
   cardId: string;
   list: string | null;
   order: number;
   renumber?: readonly { cardId: string; order: number }[];
+  /** Null clears it (an undo back to a card with no date yet). */
+  date?: string | null;
 };
 
 /** The schedule with some cards' orders changed (a list numbered again), before the portal answers. */
@@ -683,3 +708,51 @@ export const portalWithResponsible = (members: readonly string[], id: string): s
 export const portalTaskNumbers = (
   tasks: readonly Pick<PortalTaskRef, "cardId" | "number">[] | undefined,
 ): Map<string, number> => new Map((tasks ?? []).map((ref) => [ref.cardId, ref.number]));
+
+/** Letters and digits only, no accents, lower case: "Café Aurora" and "cafe-aurora" read alike. */
+const plainName = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * Whether a team workspace's groups read as its clients' rooms ("Clientes") or as its groups ("Grupos"), the web's
+ * sidebar and the phone's home alike (docs/adr/doug-0055-redesign-vidro.md): "Clientes" only where the workspace has
+ * the approval portal (`portalHere`) and one of its groups is a portal client's room (`clientRoomOf`). `clients`: the
+ * portal's clients, undefined while they load (then nothing moves: as clients); `failed`: their read failed (none).
+ */
+export function groupsAreClients(
+  channels: readonly { name: string; displayName?: string | null }[],
+  at: {
+    team: boolean;
+    portalOn: boolean;
+    clients: readonly { client: string; name?: string | null }[] | undefined;
+    failed: boolean;
+  },
+): boolean {
+  if (!at.team) return false;
+  const known = !at.portalOn || at.clients !== undefined || at.failed;
+  if (!known) return true;
+  const clients = at.clients;
+  return Boolean(clients && channels.some((c) => clientRoomOf(c, clients)));
+}
+
+/**
+ * The portal client a group is the room of (docs/adr/doug-0055-redesign-vidro.md): no column ties them, so the client
+ * whose key or name the group's name or shown name holds ("Café Aurora" in #cafe-aurora); null for any other group
+ * (#general, a team's HQ). The sidebar's "Clientes" and the conversation header's portal pills read it.
+ */
+export function clientRoomOf<C extends { client: string; name?: string | null }>(
+  channel: { name: string; displayName?: string | null },
+  clients: readonly C[],
+): C | null {
+  const here = [plainName(channel.name), plainName(channel.displayName ?? "")].filter(Boolean);
+  return (
+    clients.find((c) => {
+      const keys = [plainName(c.client), plainName(c.name ?? "")].filter((k) => k.length >= 3);
+      return keys.some((k) => here.some((h) => h === k || h.includes(k)));
+    }) ?? null
+  );
+}

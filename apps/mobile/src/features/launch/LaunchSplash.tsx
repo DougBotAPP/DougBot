@@ -1,30 +1,36 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
+import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
+import { LAUNCH_MOTION, launchFrame, type TileBox } from "@dougbot/ui/motion/launch";
+import { BlurMask, Canvas, RoundedRect } from "@shopify/react-native-skia";
 import { useNetworkState } from "expo-network";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useFrameCallback,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SvgXml } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
-import { svgDoBot } from "@/brand/bots";
 import { DB_FONTES } from "@/brand/tokens";
+import { TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
+import { DougFace } from "@/ui/motion/DougFace";
+import { PAGE_X } from "@/ui/rhythm";
 import { useReducedMotion, useTheme } from "@/ui/theme";
-import { LAUNCH, LOGO, NATIVE_IMAGE, waitLine } from "./logic";
+import { LAUNCH, LOGO, waitLine } from "./logic";
 
-/** The agent's canvas: room around the body for the turn and the breath. */
-const BOX = Math.ceil(LOGO * 1.5);
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
-const PAD = (BOX - LOGO) / 2;
-/** Room above the panel when it waits on the person. */
-const PX = 4;
-const SPRITE_CELLS = 9;
+/** The header's small logo the tile lands on (`TabTop`: 28 at the page's side, centered in its `TOP_ROW`). */
+const HEADER_LOGO = 28;
 
 export interface LaunchSplashProps {
-  /** The session and the organization are known: it may leave (after its minimum). */
+  /** The session and the organization are known: it may leave (at once: nothing waits for the intro). */
   ready: boolean;
   /** The brand fonts are in (the name waits for them). */
   fontsReady: boolean;
@@ -34,23 +40,26 @@ export interface LaunchSplashProps {
   onDone: () => void;
   /**
    * What it waits on when the person can act on it (a server that doesn't answer: the reason and its buttons).
-   * The agent goes up, the sky with it, and this comes in at the bottom; the splash still leaves once ready.
+   * The logo goes up and this comes in at the bottom; the splash still leaves once ready.
    */
   waiting?: ReactNode;
-  /** The agent's eyes closed (nothing is happening; open while it checks again). */
+  /** The Doug's eyes closed (nothing is happening; open while it checks again). */
   eyesClosed?: boolean;
-  /** The sky at dusk: the app waits on a team's own server, not the Cloud (its sky says which fell silent). */
+  /** Kept for the callers: DougBot's stage has no sky. */
   dusk?: boolean;
+  /** The app opens on a screen with the header's logo (signed in): the tile flies into it. Else it lifts and fades. */
+  toHeader?: boolean;
 }
 
 /**
- * Opening the app. It starts exactly on the native launch image (the logo
- * agent centered, 120 pt image), then the pixel sky rises from the bottom with little agents going up in it,
- * the agent lifts and looks at them, and the name comes in. Once the app is ready (and at least 0.9 s have
- * played) the agent and the name go up and out, the sky sinks and the screen fades into the app. Slow: one
- * line says it's connecting; no network: one line says so. Waiting on the person (`waiting`: a server that
- * doesn't answer) the agent goes up and closes its eyes, the sprites keep above the panel that comes in at the
- * bottom, and the splash stays until the app is ready. Reduced motion: the logo still, a short fade.
+ * Opening the app (docs/adr/doug-0060-animations.md). It starts exactly on the native launch image: the green glass
+ * tile, empty and small. The tile pops up on a spring with a soft lime glow; then the Doug rises into it until his
+ * head fills it, peeking (the official logo), blinks and settles. As soon as the app is ready (never waiting for any of
+ * that) the tile flies into the header's small logo while the stage under it fades into the home, his eyes smiling on
+ * the way. Ready by the intro's end, the whole of it is 0.9 s; ready at once, only the 0.36 s flight. One clock on the
+ * UI thread (`launchFrame`), stopped while he only idles. Slow: one line says it's connecting; no network: one line
+ * says so. Waiting on the person (`waiting`: a server that doesn't answer) the logo goes up and closes its eyes, the
+ * panel comes in at the bottom. Reduced motion: still; the Doug fades into the tile, a short fade out.
  */
 export function LaunchSplash({
   ready,
@@ -59,10 +68,10 @@ export function LaunchSplash({
   onDone,
   waiting,
   eyesClosed,
-  dusk = false,
+  toHeader = false,
 }: LaunchSplashProps) {
   const { t } = useTranslation();
-  const { colors: c, scheme } = useTheme();
+  const { colors: c } = useTheme();
   const reduced = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -71,84 +80,113 @@ export function LaunchSplash({
   const network = useNetworkState();
   const offline = network.isConnected === false || network.isInternetReachable === false;
 
-  // Its own timers (the agents' clock can start paused): the minimum, and when to say why it waits.
-  const [played, setPlayed] = useState(reduced);
   const [late, setLate] = useState(false);
+  const [introDone, setIntroDone] = useState(reduced);
   useEffect(() => {
-    const min = setTimeout(() => setPlayed(true), LAUNCH.min * 1000);
     const why = setTimeout(() => setLate(true), LAUNCH.lineAfter * 1000);
+    const intro = setTimeout(() => setIntroDone(true), LAUNCH_MOTION.intro);
     return () => {
-      clearTimeout(min);
       clearTimeout(why);
+      clearTimeout(intro);
     };
   }, []);
   // Once it starts leaving it goes, whatever happens next.
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
-    if (ready && played) setLeaving(true);
-  }, [ready, played]);
+    if (ready) setLeaving(true);
+  }, [ready]);
   const asking = Boolean(waiting) && !leaving;
   const line = leaving || asking ? null : waitLine(late, offline);
 
-  const level = useSharedValue(0);
-  const lift = useSharedValue(0);
-  const away = useSharedValue(0);
-  const name = useSharedValue(0);
-  const lineIn = useSharedValue(0);
-  const shown = useSharedValue(1);
-  // Waiting on the person: the agent up (0 → 1), the panel in, and where the sprites start (above the panel).
+  const from: TileBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
+  const to: TileBox | null = toHeader
+    ? { x: PAGE_X, y: insets.top + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
+    : null;
+  const raise = height * (0.5 - LAUNCH.waitingAgent);
+
+  // The clock: runs through the intro and the flight, stopped while he only idles (his own blinks then).
+  const clock = useSharedValue(0);
+  const leave = useSharedValue(false);
+  const exitAt = useSharedValue(-1);
+  const sent = useSharedValue(false);
+  const sleepy = useSharedValue(false);
   const up = useSharedValue(0);
-  const floor = useSharedValue(0.95);
-  const [panelTop, setPanelTop] = useState<number | null>(null);
-
+  const lineIn = useSharedValue(0);
   useEffect(() => {
-    if (reduced) return;
-    const rise = { duration: LAUNCH.rise * 1000, easing: Easing.out(Easing.cubic) };
-    level.value = withTiming(LAUNCH.sky, rise);
-    lift.value = withTiming(1, rise);
-    name.value = withDelay(LAUNCH.nameAt * 1000, withTiming(1, { duration: 350 }));
-  }, [reduced, level, lift, name]);
-
+    leave.value = leaving;
+  }, [leaving, leave]);
+  useEffect(() => {
+    sleepy.value = Boolean(offline || eyesClosed) && !leaving;
+  }, [offline, eyesClosed, leaving, sleepy]);
   useEffect(() => {
     lineIn.value = withTiming(line ? 1 : 0, { duration: 300 });
   }, [line, lineIn]);
-
-  // Only once it has waited on the person: an ordinary launch keeps its own rise.
-  const asked = useRef(false);
   useEffect(() => {
-    if (leaving || (!asking && !asked.current)) return;
-    asked.current = asking;
-    const move = { duration: reduced ? 0 : 450, easing: Easing.inOut(Easing.cubic) };
-    up.value = withTiming(asking ? 1 : 0, move);
-    if (!reduced) level.value = withTiming(asking ? LAUNCH.waitingSky : LAUNCH.sky, move);
-    // The sprites rise from just above the panel (a sprite's height and a little more), so none crosses its text.
-    const above = panelTop === null ? 0.95 : (panelTop - SPRITE_CELLS * PX - 12) / height;
-    floor.value = withTiming(asking ? Math.min(0.95, above) : 0.95, move);
-  }, [asking, leaving, reduced, panelTop, height, up, level, floor]);
+    if (leaving) return;
+    up.value = withTiming(asking ? 1 : 0, { duration: reduced ? 0 : 450, easing: Easing.inOut(Easing.cubic) });
+  }, [asking, leaving, reduced, up]);
 
   const done = useRef(onDone);
   done.current = onDone;
   const finish = useCallback(() => done.current(), []);
-  useEffect(() => {
-    if (!leaving) return;
-    const end = (finished?: boolean) => {
-      "worklet";
-      if (finished) scheduleOnRN(finish);
-    };
-    if (reduced) {
-      shown.value = withTiming(0, { duration: LAUNCH.reducedExit * 1000 }, end);
-      return;
-    }
-    // The handover into the app, one gesture: the agent lifts away toward the top (where the app's bar will be) as
-    // the sky sinks to the horizon and the splash thins out over the screen under it, so the home is seen arriving
-    // through it rather than cut to. On-screen moves on the strong ease-in-out, the fade on ease-out.
-    const ms = LAUNCH.exit * 1000;
-    away.value = withTiming(1, { duration: ms * 0.6, easing: EASE_IN_OUT });
-    level.value = withTiming(0, { duration: ms, easing: EASE_IN_OUT });
-    shown.value = withDelay(ms * 0.25, withTiming(0, { duration: ms * 0.75, easing: EASE_OUT }, end));
-  }, [leaving, reduced, away, level, shown, finish]);
+  useFrameCallback((f) => {
+    clock.value += f.timeSincePreviousFrame ?? 16;
+    if (leave.value && exitAt.value < 0) exitAt.value = clock.value;
+  }, !introDone || leaving);
 
-  // The native image goes once this first frame is laid out (it looks the same).
+  const fx = from.x;
+  const fy = from.y;
+  const fs = from.size;
+  const tx = to?.x ?? 0;
+  const ty = to?.y ?? 0;
+  const ts = to?.size ?? 0;
+  const hasTo = to !== null;
+  const frame = useDerivedValue(() => {
+    const start = { x: fx, y: fy - raise * up.value, size: fs };
+    const f = launchFrame(
+      clock.value,
+      exitAt.value < 0 ? null : exitAt.value,
+      start,
+      hasTo ? { x: tx, y: ty, size: ts } : null,
+      reduced,
+    );
+    return f;
+  });
+  useAnimatedReaction(
+    () => frame.value.done,
+    (over) => {
+      if (!over || sent.value) return;
+      sent.value = true;
+      scheduleOnRN(finish);
+    },
+  );
+  const face = useDerivedValue<DougFaceName>(() => (sleepy.value ? "sleeping" : frame.value.face));
+  const head = useDerivedValue(() => frame.value.head);
+  const headOpacity = useDerivedValue(() => frame.value.headOpacity);
+  const glow = useAnimatedStyle(() => ({
+    opacity: frame.value.glow,
+    transform: [{ scale: frame.value.glowScale }],
+  }));
+  const blink = useDerivedValue(() => frame.value.blink);
+  const open = useDerivedValue(() => frame.value.open);
+  const lookY = useDerivedValue(() => frame.value.lookY);
+
+  const stage = useAnimatedStyle(() => ({ opacity: frame.value.stage }));
+  // Scaled about its middle by the transform: moved by half the change so the box lands where the frame says.
+  const tile = useAnimatedStyle(() => {
+    const f = frame.value;
+    const grow = (fs * f.scale - fs) / 2;
+    return {
+      opacity: f.tileOpacity,
+      transform: [{ translateX: f.x - fx + grow }, { translateY: f.y - fy + grow }, { scale: f.scale }],
+    };
+  });
+  const words = useAnimatedStyle(() => ({ transform: [{ translateY: -raise * up.value }] }));
+  const nameStyle = useAnimatedStyle(() => ({ opacity: frame.value.name }));
+  const lineStyle = useAnimatedStyle(() => ({ opacity: lineIn.value * frame.value.name }));
+  const panelStyle = useAnimatedStyle(() => ({ opacity: up.value * frame.value.stage }));
+
+  // The native image goes once this first frame is laid out (they look the same).
   const shownOnce = useRef(false);
   const onLayout = () => {
     if (shownOnce.current) return;
@@ -156,35 +194,10 @@ export function LaunchSplash({
     requestAnimationFrame(onShown);
   };
 
-  // The Doug, drawn by the identity's code (never an image): his eyes open at rest; leaving, they smile (he
-  // finished); with nothing happening (no network, nobody answers) they close. The same drawing as the native
-  // launch image.
-  const estado = leaving ? "terminou" : offline || eyesClosed ? "dormindo" : "ok";
-  const svgId = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const doug = useMemo(
-    () => svgDoBot({ bot: "doug", estado, tamanho: NATIVE_IMAGE, perto: false, brilho: scheme === "dark", id: svgId }),
-    [estado, scheme, svgId],
-  );
-
-  const overlay = useAnimatedStyle(() => ({ opacity: shown.value }));
-  const raise = height * (0.5 - LAUNCH.waitingAgent);
-  const mark = useAnimatedStyle(() => ({
-    opacity: 1 - away.value,
-    transform: [
-      { translateY: -LAUNCH.lift * lift.value - raise * up.value - 96 * away.value },
-      { scale: 1 - 0.3 * away.value },
-    ],
-  }));
-  const panelStyle = useAnimatedStyle(() => ({ opacity: up.value * (1 - away.value) }));
-  const nameStyle = useAnimatedStyle(() => ({ opacity: name.value }));
-  const lineStyle = useAnimatedStyle(() => ({ opacity: lineIn.value }));
-  // DougBot's stage has no sky (`dusk` stays in the props for the callers).
-  void dusk;
   const lineText = line ? t(`mobile.splash.${line}`) : "";
-
   return (
-    <Animated.View
-      style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, overlay]}
+    <View
+      style={StyleSheet.absoluteFill}
       pointerEvents={leaving ? "none" : "auto"}
       onLayout={onLayout}
       // One element for screen readers, except while it waits on the person: then its buttons are reachable.
@@ -192,15 +205,10 @@ export function LaunchSplash({
       accessibilityLabel={lineText ? `${product}. ${lineText}` : product}
       accessibilityLiveRegion="polite"
     >
-      <Animated.View
-        style={[styles.mark, { left: width / 2 - BOX / 2, top: height / 2 - BOX / 2 }, mark]}
-        pointerEvents="none"
-      >
-        <View style={styles.agent}>
-          <SvgXml xml={doug} width={NATIVE_IMAGE} height={NATIVE_IMAGE} />
-        </View>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, stage]} />
+      <Animated.View style={[styles.words, { top: from.y + LOGO + 18 }, words]} pointerEvents="none">
         {fontsReady ? (
-          <Animated.View style={[styles.name, reduced ? styles.still : nameStyle]}>
+          <Animated.View style={nameStyle}>
             {/* The signature's name, live text: Doug in Manrope 800, Bot in 500, one color (IDENTIDADE.md §3). */}
             <RNText allowFontScaling={false} style={[styles.word, { color: c.ink }]}>
               <RNText allowFontScaling={false} style={styles.doug}>
@@ -216,29 +224,63 @@ export function LaunchSplash({
           </Text>
         </Animated.View>
       </Animated.View>
+      <Animated.View
+        style={[styles.tile, { left: from.x, top: from.y, width: LOGO, height: LOGO }, tile]}
+        pointerEvents="none"
+      >
+        {/* The tile's soft lime glow as it pops: drawn once, moved by opacity and scale only. */}
+        <Animated.View style={[styles.glow, glow]} pointerEvents="none">
+          <TileGlow size={LOGO} />
+        </Animated.View>
+        <DougFace
+          size={LOGO}
+          art="logo"
+          alive={introDone && !leaving}
+          drive={{ face, head, headOpacity, blink, open, lookY }}
+        />
+      </Animated.View>
       {waiting ? (
         <Animated.View
           style={[styles.panel, { paddingBottom: insets.bottom + 24 }, panelStyle]}
           pointerEvents={asking ? "auto" : "none"}
         >
-          <View onLayout={(e) => setPanelTop(height - insets.bottom - 24 - e.nativeEvent.layout.height)}>
-            {waiting}
-          </View>
+          {waiting}
         </Animated.View>
       ) : null}
-    </Animated.View>
+    </View>
+  );
+}
+
+/** How far the glow reaches past the tile, and how soft it is. */
+const GLOW_REACH = 28;
+const GLOW_BLUR = 16;
+
+/** A rounded tile of lime light, blurred: the glow behind the tile (Skia, static). */
+function TileGlow({ size }: { size: number }) {
+  const side = size + GLOW_REACH * 2;
+  return (
+    <Canvas style={{ width: side, height: side }}>
+      <RoundedRect
+        x={GLOW_REACH}
+        y={GLOW_REACH}
+        width={size}
+        height={size}
+        r={Math.round(size * 0.28)}
+        color="rgba(156, 250, 5, 0.55)"
+      >
+        <BlurMask blur={GLOW_BLUR} style="normal" />
+      </RoundedRect>
+    </Canvas>
   );
 }
 
 const styles = StyleSheet.create({
-  mark: { position: "absolute", width: BOX, height: BOX },
-  agent: { width: BOX, height: BOX, alignItems: "center", justifyContent: "center" },
-  // Under the body (the canvas has room around it), centered on the agent.
-  name: { position: "absolute", top: PAD + LOGO + 18, left: BOX / 2 - 160, width: 320, alignItems: "center" },
+  tile: { position: "absolute" },
+  glow: { position: "absolute", left: -GLOW_REACH, top: -GLOW_REACH },
+  words: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   word: { fontFamily: DB_FONTES.titulo500, fontWeight: "500", fontSize: 30, lineHeight: 38, letterSpacing: -1.05 },
   doug: { fontFamily: DB_FONTES.titulo800, fontWeight: "800" },
-  line: { position: "absolute", top: PAD + LOGO + 64, left: BOX / 2 - 160, width: 320, alignItems: "center" },
+  line: { marginTop: 8, width: 320, alignItems: "center" },
   center: { textAlign: "center" },
   panel: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 24 },
-  still: { opacity: 1 },
 });

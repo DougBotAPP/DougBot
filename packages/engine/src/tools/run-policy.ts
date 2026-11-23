@@ -189,6 +189,8 @@ const HERE = new Set([
   "ask_choices",
   // One short line before slow work, in this conversation (ADR 0207).
   "say_now",
+  // The option it would use among the files its reply offers (`meta.pick`).
+  "suggest_file",
   "share_artifact",
   "propose_mission",
   "browser_ask_person",
@@ -230,6 +232,8 @@ const READS = new Set([
   "get_context",
   "web_search",
   "web_fetch",
+  "image_search",
+  "place_search",
   "list_dashboards",
   "list_boards",
   "read_board",
@@ -380,7 +384,10 @@ export function toolKind(tool: PolicyTool): ToolKind {
     tool.name === "withdraw_request" ||
     tool.name === "set_reply_style" ||
     tool.name === "commit_co_author" ||
-    tool.name === "wait_for_device"
+    tool.name === "wait_for_device" ||
+    tool.name === "ignore_usage_limit" ||
+    // The goal of the work (docs/adr/doug-0042-goal-of-the-work.md): kept in the run, nothing changes outside it.
+    (tool.name === "set_goal" && tool.scope === "")
   )
     return { kind: "self" };
   // Long work (ADR 0121): the run's own work only; who may go to the background is the tool source's.
@@ -537,7 +544,7 @@ export function widgetUpFront(tool: PolicyTool): boolean {
   const what = toolKind(tool);
   if (what.kind === "widget") return true;
   if (tool.connectionId) return what.kind === "read" || what.kind === "directory";
-  return tool.name === "web_search" || tool.name === "web_fetch";
+  return tool.name === "web_search" || tool.name === "web_fetch" || tool.name === "place_search";
 }
 
 /** Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. */

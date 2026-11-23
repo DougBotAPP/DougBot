@@ -3,16 +3,12 @@
  * (Folders, Tools, Activity, Advanced). Everything about this computer acts through the runners; nothing is
  * granted from the site.
  */
-import { CLOUD_SERVER } from "@dougbot/client/lib/server";
 import { CountChip, Icon, type IconName } from "@dougbot/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useHost, useSnapshot } from "../app";
-import { serverName } from "../control/server";
+import { useSnapshot } from "../app";
 import { pairedHomes } from "../control/store";
-import { macStateOf } from "../control/tray";
-import { readPref, useLocalServer, useOnShown, useUpdateCheck, writePref } from "../hooks";
-import { BrandFace, MacPortrait } from "../ui/bits";
+import { readPref, useOnShown, useUpdateCheck, writePref } from "../hooks";
 import { Activity } from "./prefs/Activity";
 import { Advanced } from "./prefs/Advanced";
 import { Folders } from "./prefs/Folders";
@@ -39,36 +35,22 @@ const isTab = (v: unknown): v is PrefTab => [...APP_TABS, ...DEVICE_TABS, UPDATE
 
 export function Prefs() {
   const { t } = useTranslation();
-  const host = useHost();
   const snap = useSnapshot();
   const update = useUpdateCheck(false);
   const [tab, setTab] = useState<PrefTab>(() => {
     const asked = readPref<string | null>("prefsTab", null);
     return isTab(asked) ? asked : "general";
   });
-  const [current, setCurrent] = useState<string | null>(null);
-  const local = useLocalServer();
-  const readCurrent = () => {
-    void host
-      .servers()
-      .then((l) => setCurrent(l.current))
-      .catch(() => {});
-  };
-
   // The popover can ask for a tab ("See what's new", "Manage servers…").
   useOnShown("prefs", () => {
     const asked = readPref<string | null>("prefsTab", null);
     if (isTab(asked)) setTab(asked);
     writePref("prefsTab", null);
     void update.check();
-    readCurrent();
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again when the server here's address moves, or it leaves
-  useEffect(readCurrent, [host, local.publicUrl, local.run]);
 
   const homes = pairedHomes(snap);
   const works = homes.length > 0;
-  const machine = homes.find((h) => h.status?.machine)?.status?.machine?.name ?? "DougBot"; // DougBot: product name
   const folderCount = homes.reduce((n, h) => n + (h.access?.folders.length ?? 0), 0);
   // A tab of this computer asked for while no agents work here: General instead.
   const shown: PrefTab = works || !DEVICE_TABS.some((d) => d.id === tab) ? tab : "general";
@@ -89,19 +71,8 @@ export function Prefs() {
   return (
     <div className="dk-prefs">
       <nav className="dk-pnav" aria-label={t("desktop.prefs.nav.label")}>
-        <div className="dk-pnav__who">
-          {works ? <MacPortrait state={macStateOf(homes)} /> : <BrandFace size="md" />}
-          <span className="dk-pnav__whotext">
-            <b>{works ? machine : "DougBot"}</b>
-            <small>
-              {works
-                ? t("desktop.orgCount", { count: homes.length })
-                : current === CLOUD_SERVER
-                  ? t("desktop.servers.cloudSub")
-                  : current && serverName(current)}
-            </small>
-          </span>
-        </div>
+        {/* The window's title alone, as the web's Ajustes: who this computer is lives in Geral's first card. */}
+        <h1 className="dk-pnav__title">{t("desktop.windowTitle.prefs")}</h1>
         {APP_TABS.map(navButton)}
         {works && (
           <>

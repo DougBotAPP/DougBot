@@ -47,37 +47,27 @@ const open = async (path: string, prepare?: (fake: FakeDashboards) => void, stat
 };
 const section = (name: string) => screen().getByRole("region", { name });
 
-describe("Dashboards: in the sidebar's More, and the list (ADR 0135 §14)", () => {
-  test("More opens the Dashboards page, which then shows under More, on a board's page too", async () => {
-    const { router } = await open(`/org/${ORG_ID}/home`, (fake) => {
+describe("Dashboards: in the sidebar, and the list (ADR 0135 §14)", () => {
+  test("Painéis is a tile of Ferramentas: it opens the list, and Ferramentas stays marked on a board's page", async () => {
+    // The redesign (docs/adr/doug-0055-redesign-vidro.md): every tool that had a sidebar row is a tile of Ferramentas,
+    // and the place that holds it stays marked while one of its pages is open.
+    const { router } = await open(`/org/${ORG_ID}/tools`, (fake) => {
       fake.addBoard({ id: "dash-m", title: "Metas", audience: "workspace" });
     });
-    const tools = [...nav().querySelectorAll(".sidebar__tools > a.sidebar__item .sidebar__item-label")].map(
-      (l) => l.textContent,
-    );
-    expect(tools).not.toContain("Painéis");
-    const active = () =>
-      [...nav().querySelectorAll('.sidebar__more-active > [data-status="active"] .sidebar__item-label')].map(
-        (l) => l.textContent,
-      );
-    expect(active()).toEqual([]);
-    await click(within(nav()).getByRole("button", { name: "Mais" }));
-    await settle(3);
-    const more = screen().getByRole("dialog", { name: "Mais" });
-    const row = within(more).getByRole("link", { name: /Painéis/ });
-    expect(row.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
-    expect(row.textContent).toContain("Números e gráficos que os agentes mantêm em dia");
-    await click(row);
+    const tools = () => nav().querySelector('.places a[data-place="tools"]') as HTMLElement;
+    const tile = document.querySelector<HTMLElement>('.tools-tile[data-tool="dashboards"]') as HTMLElement;
+    expect(tile.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
+    await click(tile);
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dashboards`);
     expect(screen().getByRole("heading", { name: "Painéis", level: 1 })).toBeTruthy();
-    expect(active()).toEqual(["Painéis"]);
+    expect(tools().getAttribute("aria-current")).toBe("page");
     await act(() =>
       router.navigate({ to: "/org/$orgId/dashboards/$dashboardId", params: { orgId: ORG_ID, dashboardId: "dash-m" } }),
     );
     await settle(6);
     expect(screen().getByRole("heading", { name: "Metas", level: 1 })).toBeTruthy();
-    expect(active()).toEqual(["Painéis"]);
+    expect(tools().getAttribute("aria-current")).toBe("page");
   });
 
   test("My Home first, then the workspace's, the roles' and only mine, each card with who made it", async () => {
@@ -348,8 +338,9 @@ describe("a board on Início (ADR 0135 §18)", () => {
     expect(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Tirar do Início" })).toBeTruthy();
   });
 
-  test("Início shows the board with See all; Dashboards marks it and My Home is a page", async () => {
-    await open(`/org/${ORG_ID}/home`, (fake) => {
+  test("Meu Início shows the board with See all; Dashboards marks it and My Home is a page", async () => {
+    // Meu Início is what Início was (docs/adr/doug-0055-redesign-vidro.md): the board chosen for it shows there.
+    await open(`/org/${ORG_ID}/dashboards/home`, (fake) => {
       metas(fake);
       fake.homeDashboardId = "dash-m";
     });

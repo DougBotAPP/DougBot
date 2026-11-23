@@ -1,0 +1,158 @@
+/* Ferramentas (docs/adr/doug-0055-redesign-vidro.md): glass tiles, two to four a row, each its icon on a clear pill, a
+   count at its corner, its name and what it is for. Fake glass (vidro.css's `.vd-card`): no blur per tile. */
+.tools-page {
+  padding: 22px 28px 28px;
+}
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tools-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 112px;
+  padding: 14px 16px 16px;
+  color: var(--vd-ink);
+  text-decoration: none;
+}
+/* No lift on hover: a tile that moves under the pointer on its edge loses and regains its hover every frame. */
+html:not([data-pointer]) .tools-tile:focus-visible {
+  outline: 2px solid var(--vd-accent);
+  outline-offset: 2px;
+}
+.tools-tile__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: auto;
+  border-radius: 11px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--vd-ink);
+}
+.tools-tile__count {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-family: var(--db-f-titulo);
+  font-weight: 800;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.tools-tile__name {
+  margin-top: 14px;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.tools-tile__hint {
+  color: var(--vd-ink-3);
+  font-size: 12.5px;
+  line-height: 1.35;
+  /* An empty line while its numbers load keeps the tile's height. */
+  min-height: 1.35em;
+}
+@media (max-width: 760px) {
+  .tools-page {
+    padding: 16px;
+  }
+  .tools-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tools-tile {
+    transition: none;
+  }
+}
+/* At a phone's width, the mock's tiles: one line of hint, about 90 high, 10 apart. */
+@media (max-width: 760px) {
+  .tools-grid {
+    gap: 10px;
+  }
+  .tools-tile {
+    min-height: 0;
+    padding: 12px 12px 12px;
+    gap: 2px;
+  }
+  .tools-tile__icon {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 14px;
+    border-radius: 9px;
+  }
+  .tools-tile__name {
+    font-size: 14px;
+  }
+  .tools-tile__hint {
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 760px) {
+  .tools-tile__icon {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 10px;
+  }
+  .tools-tile__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 760px) {
+  .tools-page .ac-pagehead__row {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .tools-page .ac-pagehead__actions {
+    margin: 0;
+  }
+  .tools-grid {
+    align-items: start;
+  }
+  .tools-tile {
+    height: auto;
+  }
+  .tools-tile__icon {
+    margin-bottom: 8px;
+  }
+  .tools-tile__name {
+    line-height: 18px;
+  }
+}
+
+/* A phone's two columns: a tile alone in the last row takes the row, its icon beside its name and line. */
+@media (max-width: 760px) {
+  .tools-grid > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .tools-grid > li:last-child:nth-child(odd) > .tools-tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+  .tools-grid > li:last-child:nth-child(odd) .tools-tile__icon {
+    grid-row: 1 / 3;
+    margin: 0;
+  }
+  .tools-grid > li:last-child:nth-child(odd) .tools-tile__name {
+    margin: 0;
+  }
+}
+
+/* "Mais": the tools after the mock's eight tiles, under their own small label, past the first screen. */
+.tools-more {
+  margin: 22px 0 0;
+}

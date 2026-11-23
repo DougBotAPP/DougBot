@@ -51,7 +51,7 @@
       "certificate": "El certificado de {{host}} no es válido. Habla con quien administra el servidor.",
       "notAgentes": "{{host}} no es un servidor de agentes.chat. Revisa la dirección.",
       "serverTooOld": "{{host}} necesita una actualización para funcionar con esta app.",
-      "appTooOld": "Actualiza la app de agentes para usar {{host}}.",
+      "appTooOld": "Actualiza la app de DougBot para usar {{host}}.",
       "down": {
         "line": "{{host}} no respondió.",
         "text": "Puede estar caído o fuera de tu red. La app se abre sola cuando vuelva.",
@@ -81,6 +81,12 @@
       "cameraText": "Solo se usa para leer el código QR.",
       "allow": "Permitir la cámara",
       "settings": "Abrir Configuración"
+    },
+    "qr": {
+      "title": "¿Ya usas DougBot en la computadora?",
+      "scan": "Escanear código QR",
+      "where": "En la computadora: tu foto › {{settings}} › {{pair}}",
+      "email": "Entrar con correo"
     }
   },
   "org": {

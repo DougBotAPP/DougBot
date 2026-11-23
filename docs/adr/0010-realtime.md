@@ -34,3 +34,7 @@
 ## Addendum 2026-11-19: one line before slow work (ADR 0207)
 
 A reply still shows whole, once, at the end, and nothing an agent writes streams into the chat. The one exception is a line that is not part of the reply: before work that takes a while, an agent may post one short line of what it will do (`say_now`, ADR 0207), at most once per run, whole and at once, as a message of its own (`meta.sayNow`). It carries no run id and the apps don't take it for the reply: the run's working row and the person's receipt stay until the reply, which doesn't repeat the line.
+
+## Addendum 2026-11-21: the reply written live (docs/adr/doug-0054-rich-answers.md)
+
+Once a stretch of an agent's text reads as the answer (280 characters, or a card line), its words go out as they come as `agent.draft` (`key`, `at`, `text`, `cards`), and the apps draw them in the place its message will take; the message replaces them when posted. Short text before a call still never shows as words, and a call made mid-way clears what showed. An app from before ignores the event.

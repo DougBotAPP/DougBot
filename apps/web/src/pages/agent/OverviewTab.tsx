@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSetupCard } from "@/components/AgentSetup";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { ownsOrManages } from "@/lib/agent-edit";
 import { CardHead, useAgentEdit } from "./context";
 import { Ficha } from "./Ficha";
 import { ReadOnlyNote, RunIcon, runWhere } from "./pieces";
@@ -31,12 +32,12 @@ export function OverviewTab() {
   const { agent, g, viewer, goTo, can, ownerFirst } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);
   const proposals = useProposals(org.id);
-  const runs = useRuns(org.id, agent.id, viewer !== "member");
+  const runs = useRuns(org.id, agent.id, ownsOrManages(viewer));
   const channels = useChannels(org.id);
   const pending = pendingOnAgent(proposals.data ?? [], agent.id);
   const approvals = detail.data?.pendingApprovals ?? 0;
   const recent = (runs.data ?? []).slice(0, RECENT);
-  const decides = viewer !== "member";
+  const decides = ownsOrManages(viewer);
   return (
     <>
       <ReadOnlyNote />
@@ -110,9 +111,10 @@ export function OverviewTab() {
               </Button>
             }
           />
+          {agent.houseInstructions && <p className="muted">{t("agent.houseInstructions")}</p>}
           {agent.instructions.trim() ? (
             <p className="agp-prose">{excerpt(agent.instructions, DOES_PREVIEW)}</p>
-          ) : (
+          ) : agent.houseInstructions ? null : (
             <p className="muted">{t("agent.noInstructions", g)}</p>
           )}
         </Card>
