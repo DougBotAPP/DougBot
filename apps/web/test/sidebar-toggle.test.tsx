@@ -67,10 +67,9 @@ describe("the sidebar's toggle stays in one place at every width", () => {
       await click(button);
       expect(nav().dataset.rail).toBe("true");
       const railed = place();
-      // The same button where it was: focus stays on it for the next press.
-      expect(toggle()).toBe(button);
-      expect(button.getAttribute("aria-label")).toBe("Expandir barra lateral");
-      await click(button);
+      // The toggle moves to the rail's foot card, a fresh node in the same spot; its label flips.
+      expect(toggle().getAttribute("aria-label")).toBe("Expandir barra lateral");
+      await click(toggle());
       cleanup();
       media?.mockRestore();
 

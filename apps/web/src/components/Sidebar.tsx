@@ -587,11 +587,13 @@ export function Sidebar() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(OPEN_LAYER)) return;
       e.preventDefault();
-      // Focus on a row the rail hides would be lost: back to the toggle (the title bar's, in the Mac app).
-      if (sideRef.current?.contains(document.activeElement)) {
-        document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
-      }
+      // Focus on a row the rail hides would be lost: back to the toggle (the title bar's, in the Mac app). The fold
+      // swaps the toggle for the rail's own node, so the focus goes after it, on the one now on screen.
+      const hadFocus = sideRef.current?.contains(document.activeElement) ?? false;
       closeTabletSidebar();
+      // The rail's toggle mounts on the commit this state change makes: focus it once React has painted it.
+      if (hadFocus)
+        requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus());
     };
     // Not the title bar's toggle: its click closes it after the press.
     const onOutside = (e: Event) => {
