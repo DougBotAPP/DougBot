@@ -249,6 +249,18 @@ export interface ReportPull {
   linkedAt: string;
 }
 
+/** Another partner developer on `/reportabug` now (docs/adr/doug-0064-report-a-bug.md, "who else is on"). */
+export interface BugDeskPeer {
+  id: string;
+  /** Their first name. */
+  name: string;
+  /** Their current session's title; null while they haven't written in it. */
+  title: string | null;
+  /** The agent is at work on their report. */
+  working: boolean;
+  seenAt: string;
+}
+
 export interface ReportPulls {
   pulls: ReportPull[];
   /** The commit the server runs, when it knows. */

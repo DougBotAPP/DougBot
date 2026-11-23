@@ -40,8 +40,11 @@ export const EARLY_ACCESS_RESEND_AFTER_MS = 2 * 60_000;
 export const EARLY_ACCESS_INVITE_MAX = 200;
 /** Entries one import may carry. */
 export const WAITLIST_IMPORT_MAX = 5000;
-/** What `randomToken(32)` makes: 256 bits in 43 base64url characters. */
-export const EARLY_ACCESS_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * What `randomToken(32)` makes: 256 bits in 43 base64url characters. A bug reports' invitation (24 bytes, 32
+ * characters) rides the same way into sign-up (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation").
+ */
+export const EARLY_ACCESS_TOKEN = /^(?:[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/;
 /** The password sign-up's header with the link's token (mirrored in `@dougbot/client/lib/guards`). */
 export const EARLY_ACCESS_HEADER = "x-early-access";
 

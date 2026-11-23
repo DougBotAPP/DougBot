@@ -25,6 +25,7 @@ import type {
   Availability,
   BrainMachine,
   BrandView,
+  BugDeskPeer,
   BugReportDesk,
   CarrySource,
   Channel,
@@ -475,6 +476,8 @@ export interface FakeState {
   bugReportDesk?: BugReportDesk;
   /** `system.bugReportPulls`: the pull requests the desk's agent opened for me. */
   bugReportPulls?: ReportPulls;
+  /** `system.bugDeskNow`: the other partners on the page now. */
+  bugDeskNow?: BugDeskPeer[];
   /** `system.claimBugInvite`: the one invitation that works here; spent by its first use. */
   bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
@@ -1639,6 +1642,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         return { orgId: desk.workspace.id, agentId: desk.agent.id, channelId: state.channels[0]?.id ?? "" };
       },
       bugReportPulls: async () => state.bugReportPulls ?? { pulls: [], commit: null },
+      bugDeskNow: async () => state.bugDeskNow ?? [],
       claimBugInvite: async (token) => {
         log("system.claimBugInvite", token);
         const desk = state.bugReportDesk;

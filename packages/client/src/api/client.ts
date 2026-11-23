@@ -136,6 +136,7 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugDeskPeer,
   BugReportDesk,
   CalendarEvent,
   CalendarEventInput,
@@ -507,6 +508,8 @@ export interface ApiClient {
     bugReportPulls(): Promise<ReportPulls>;
     /** Spends a `/reportabug` invitation on me: I join the bug reports' workspace, for good. */
     claimBugInvite(token: string): Promise<{ outcome: "joined" | "member" }>;
+    /** The other partner developers on the page now; asking keeps me on the list (members only). */
+    bugDeskNow(): Promise<BugDeskPeer[]>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.

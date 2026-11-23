@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import {
+  bugDeskNow,
   bugReportDesk,
   bugReportDeskView,
   bugReportPulls,
@@ -17,6 +18,8 @@ import {
   reporterTopic,
   revokeBugInvite,
   revokeBugInvites,
+  signupAdmission,
+  startSession,
   touchBugReporter,
 } from "../src";
 import { addUser, type Fixture, setup } from "./fixtures";
@@ -279,5 +282,79 @@ describe('partner developers by invitation (addendum "by invitation")', () => {
     list = await listBugInvites({ db: f.db, fetch: noGitHub }, desk, null);
     expect(list.map((i) => i.state)).toEqual(["revoked", "revoked"]);
     expect(await revokeBugInvite({ db: f.db }, desk, "00000000-0000-7000-8000-000000000000")).toBeNull();
+  });
+});
+
+describe('who else is on the page now (addendum "who else is on")', () => {
+  test("the other partners seen in the last minutes, by first name, with what they work on and whether the agent is at it", async () => {
+    f = await setup();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const zeca = await addUser(f.db, "Zeca Souza");
+    const rita = await addUser(f.db, "Rita");
+    const ana = await addUser(f.db, "Ana");
+    const made = await createBugInvites(f.db, desk, ["Zeca", "Rita", "Ana"]);
+    for (const [i, who] of [zeca, rita, ana].entries()) await claimBugInvite(f.db, desk, who.id, made[i]?.token ?? "");
+    const now = new Date();
+    await touchBugReporter(f.db, desk, zeca.id, now);
+    await touchBugReporter(f.db, desk, rita.id, new Date(now.getTime() - 60_000));
+    // Ana left the page ten minutes ago: not on now.
+    await touchBugReporter(f.db, desk, ana.id, new Date(now.getTime() - 10 * 60_000));
+
+    // Zeca reported a bug, and a new session after it; the agent is at work on the new one.
+    const { channelId } = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
+    const say = (body: string) =>
+      f.db
+        .insert(schema.messages)
+        .values({ orgId: f.org.id, channelId, authorType: "person", authorUserId: zeca.id, body });
+    await say("A prévia do PDF não abre");
+    await startSession(f.db, zeca.id, f.org.id, channelId);
+    const [asked] = await say("O botão de enviar não faz nada no Safari").returning({ id: schema.messages.id });
+    if (!asked) throw new Error("the report is in");
+    await f.db.insert(schema.agentRuns).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId,
+      threadRootId: asked.id,
+      triggerMessageId: asked.id,
+      trigger: "dm",
+      hop: 1,
+      status: "running",
+      startedAt: new Date(),
+      heartbeatAt: new Date(),
+    });
+
+    const seenByRita = await bugDeskNow(f.db, desk, rita.id, now);
+    expect(seenByRita).toEqual([
+      {
+        id: zeca.id,
+        name: "Zeca",
+        title: "O botão de enviar não faz nada no Safari",
+        working: true,
+        seenAt: now.toISOString(),
+      },
+    ]);
+    // Zeca sees Rita, who hasn't written yet; nobody sees themselves.
+    expect(await bugDeskNow(f.db, desk, zeca.id, now)).toMatchObject([
+      { id: rita.id, name: "Rita", title: null, working: false },
+    ]);
+    // Revoked, Rita is gone from the list.
+    await revokeBugInvite({ db: f.db }, desk, made[1]?.id ?? "");
+    expect(await bugDeskNow(f.db, desk, zeca.id, now)).toEqual([]);
+  });
+});
+
+describe('an invitation opens sign-up where it is closed (addendum "by invitation")', () => {
+  test("an unspent link lets a new address make its account; spent or revoked, it doesn't", async () => {
+    f = await setup();
+    const desk = { orgId: f.org.id, agentId: f.agent.id };
+    const closed = { allowSignup: false, ownerByLink: false };
+    const [one, two] = await createBugInvites(f.db, desk, ["Zeca", "Rita"]);
+    expect(await signupAdmission(f.db, "zeca@example.com", closed)).toBeNull();
+    expect(await signupAdmission(f.db, "zeca@example.com", closed, { access: one?.token })).toBe("bug_invite");
+    const zeca = await addUser(f.db, "zeca");
+    await claimBugInvite(f.db, desk, zeca.id, one?.token ?? "");
+    expect(await signupAdmission(f.db, "outro@example.com", closed, { access: one?.token })).toBeNull();
+    await revokeBugInvites(f.db, desk);
+    expect(await signupAdmission(f.db, "rita@example.com", closed, { access: two?.token })).toBeNull();
   });
 });

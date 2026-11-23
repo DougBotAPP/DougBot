@@ -563,7 +563,7 @@ export async function signupOpenToAll(db: Database, policy: SignupPolicy) {
 }
 
 /** Why a sign-up may go ahead (`signupAdmission`). */
-export type SignupAdmission = "open" | "first" | "invitation" | "early_access";
+export type SignupAdmission = "open" | "first" | "invitation" | "early_access" | "bug_invite";
 
 /**
  * Who may create an account (ADR 0006, ADR 0078): the first account may always register (there is no other way
@@ -598,8 +598,27 @@ export async function signupAdmission(
     )
     .limit(1);
   if (invite) return "invitation";
+  // A partner developer's invitation to report bugs (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"):
+  // whoever holds an unspent one may make the account it is then spent on, whatever their address.
+  if (options.access && (await bugInviteOpen(db, options.access))) return "bug_invite";
   const link = await earlyAccessLink(db, options.access);
   return link && link.expiresAt > now && link.email === stored ? "early_access" : null;
+}
+
+/** Whether a bug reports' invitation with this token is made, unspent and not revoked. */
+async function bugInviteOpen(db: Database, token: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.bugReportInvites.id })
+    .from(schema.bugReportInvites)
+    .where(
+      and(
+        eq(schema.bugReportInvites.tokenHash, sha256(token)),
+        isNull(schema.bugReportInvites.usedAt),
+        isNull(schema.bugReportInvites.revokedAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function isSignupAllowed(db: Database, email: string, policy: SignupPolicy, now = new Date()) {

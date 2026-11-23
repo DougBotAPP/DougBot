@@ -192,8 +192,8 @@ operator invites, one by one:
   its invitations are.
 - **The operator's panel.** `GET`/`POST /api/operator/v1/bug-invites` and `POST …/{id}/revoke`: make links (each
   answered once, with its address), list them as pending, accepted, producing (the agent opened at least one pull
-  request for that person) or revoked, with the person, their last visit (`touchBugReporter`, at most every five
-  minutes) and their pull requests opened, merged and in production. The label is the operator's own words, the only
+  request for that person) or revoked, with the person, their last visit (`touchBugReporter`, at most once a
+  minute) and their pull requests opened, merged and in production. The label is the operator's own words, the only
   text of the table a read returns (the canary's `KEPT`). The same from the image: `main.ts bug-invites <n> [--revoke]`.
 - **Proof.** The partner has no access to the repository: they know a fix is right by what the agent shows. The
   conversation shows the files on each message whole (a screenshot as a picture that opens full size, a recording with
@@ -205,3 +205,16 @@ operator invites, one by one:
 - **First visit.** A five-step tour (`ReportTour`): what the agent does, how to tell it a bug (words, a voice message,
   screenshots pasted or dropped, a screen recording), the proof it sends back, the pull requests and what runs where,
   and the sessions. Seen once per browser (a per-viewer convenience); the header's "?" opens it again.
+- **Sign-up opens with the link.** Where sign-up is closed, someone new following a link could not make the account
+  it would be spent on. The link's token now rides into sign-up as an early-access token does (`x-early-access`, the
+  OAuth state, the Google relay's state): `signupAdmission` reads an unspent, unrevoked invitation as `bug_invite`, for
+  any address, and the login and sign-up pages take it from their `redirect` (`bugInviteAccess`). Spent or revoked, it
+  opens nothing.
+
+## Addendum 2026-11-23: who else is on
+
+The page's sidebar says which other partners have it open now ("No time agora"), by first name, each with their
+current session's title (`currentSessionTitle`: its first line, or what a reopened one carries) and whether the agent
+is at work on it, so two people don't chase the same bug. `GET /api/app/bug-reports/now` (members only) answers it and
+counts as a visit: the page asks every 30 s, last seen is written once a minute, and seen in the last three minutes
+(`ON_NOW_MS`) is on now. Only the title leaves a person's conversation, never the conversation itself.
