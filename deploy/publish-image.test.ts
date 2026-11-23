@@ -1,0 +1,153 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dir, "..");
+const dir = mkdtempSync(join(tmpdir(), "dougbot-publish-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const identity = {
+  GIT_AUTHOR_NAME: "test",
+  GIT_AUTHOR_EMAIL: "test@example.com",
+  GIT_COMMITTER_NAME: "test",
+  GIT_COMMITTER_EMAIL: "test@example.com",
+};
+
+function git(cwd: string, ...args: string[]): string {
+  const run = Bun.spawnSync(["git", ...args], { cwd, env: { ...process.env, ...identity } });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+  return run.stdout.toString().trim();
+}
+
+// A stand-in for docker that records every call. The state's files say what buildx answers: `builder` (it exists),
+// `platforms` (what it can build) and `published` (the platforms under the pushed tag).
+const stubDocker = `#!/usr/bin/env bash
+set -euo pipefail
+state=$STUB_STATE
+printf '%s\\n' "docker $*" >>"$state/calls"
+case "$*" in
+"buildx inspect --bootstrap "*) echo "Name: $3"; echo "Platforms: $(cat "$state/platforms")" ;;
+"buildx inspect "*) [[ -f $state/builder ]] ;;
+"buildx create "*) touch "$state/builder" ;;
+"buildx imagetools inspect "*)
+  echo "Name: $4"
+  while read -r p; do echo "  Platform:    $p"; done <"$state/published" ;;
+esac
+`;
+
+let runs = 0;
+function machine(opts: { builder?: boolean; platforms: string; published?: string[] }) {
+  runs += 1;
+  const repo = join(dir, `repo-${runs}`);
+  const state = join(dir, `state-${runs}`);
+  const bin = join(dir, `bin-${runs}`);
+  mkdirSync(join(repo, "deploy"), { recursive: true });
+  mkdirSync(state);
+  mkdirSync(bin);
+  copyFileSync(join(root, "deploy/publish-image.sh"), join(repo, "deploy/publish-image.sh"));
+  git(repo, "init", "--quiet");
+  git(repo, "add", "-A");
+  git(repo, "commit", "--quiet", "-m", "first");
+  const commit = git(repo, "rev-parse", "HEAD");
+  writeFileSync(join(bin, "docker"), stubDocker);
+  chmodSync(join(bin, "docker"), 0o755);
+  writeFileSync(join(state, "calls"), "");
+  writeFileSync(join(state, "platforms"), opts.platforms);
+  writeFileSync(join(state, "published"), `${(opts.published ?? []).join("\n")}\n`);
+  if (opts.builder) writeFileSync(join(state, "builder"), "");
+  return {
+    commit,
+    publish(args: string[] = []) {
+      const run = Bun.spawnSync(["bash", join(repo, "deploy/publish-image.sh"), ...args], {
+        cwd: dir,
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state },
+      });
+      const calls = readFileSync(join(state, "calls"), "utf8").split("\n").filter(Boolean);
+      return { code: run.exitCode, out: `${run.stdout}${run.stderr}`, calls };
+    },
+  };
+}
+
+const amd64WithArm = "linux/amd64, linux/amd64/v2, linux/arm64, linux/386";
+
+describe("deploy/publish-image.sh", () => {
+  test("first run: makes its builder, then pushes one tag for amd64 and arm64 with the commit in the image", () => {
+    const at = machine({ platforms: amd64WithArm, published: ["linux/amd64", "linux/arm64", "unknown/unknown"] });
+    const { code, out, calls } = at.publish();
+    expect(out).toContain(
+      `Published ghcr.io/dougbotapp/dougbot:doug-${at.commit} and :latest for linux/amd64,linux/arm64.`,
+    );
+    expect(code).toBe(0);
+    expect(calls).toEqual([
+      "docker buildx inspect dougbot-multiarch",
+      "docker buildx create --name dougbot-multiarch --driver docker-container",
+      "docker buildx inspect --bootstrap dougbot-multiarch",
+      `docker buildx build --builder dougbot-multiarch --platform linux/amd64,linux/arm64 --build-arg DOUG_COMMIT=${at.commit} --tag ghcr.io/dougbotapp/dougbot:doug-${at.commit} --tag ghcr.io/dougbotapp/dougbot:latest --output type=image,push=true .`,
+      "docker buildx imagetools inspect ghcr.io/dougbotapp/dougbot:latest",
+    ]);
+  });
+
+  test("a builder that exists is reused; a platform marked with * still counts", () => {
+    const at = machine({
+      builder: true,
+      platforms: "linux/amd64*, linux/arm64*",
+      published: ["linux/amd64", "linux/arm64/v8"],
+    });
+    const { code, calls } = at.publish();
+    expect(code).toBe(0);
+    expect(calls.some((c) => c.startsWith("docker buildx create"))).toBe(false);
+  });
+
+  test("without the emulation for arm64 it stops before building and says how to install it", () => {
+    const at = machine({ builder: true, platforms: "linux/amd64, linux/amd64/v2, linux/386" });
+    const { code, out, calls } = at.publish();
+    expect(code).toBe(1);
+    expect(out).toContain("This machine can't build linux/arm64");
+    expect(out).toContain("apt-get install -y qemu-user-static binfmt-support");
+    expect(calls.some((c) => c.startsWith("docker buildx build"))).toBe(false);
+  });
+
+  test("a push whose tag lacks a platform fails", () => {
+    const at = machine({ builder: true, platforms: amd64WithArm, published: ["linux/amd64", "unknown/unknown"] });
+    const { code, out } = at.publish();
+    expect(code).toBe(1);
+    expect(out).toContain("ghcr.io/dougbotapp/dougbot:latest was published without linux/arm64.");
+  });
+
+  test("--dry-run builds every platform and pushes nothing", () => {
+    const at = machine({ builder: true, platforms: amd64WithArm });
+    const { code, out, calls } = at.publish(["--dry-run"]);
+    expect(code).toBe(0);
+    expect(out).toContain("dry run: nothing pushed");
+    expect(calls.find((c) => c.startsWith("docker buildx build"))).toContain("--output type=image,push=false .");
+    expect(calls.some((c) => c.includes("imagetools"))).toBe(false);
+  });
+
+  test("anything else is refused", () => {
+    const { code, out } = machine({ platforms: amd64WithArm }).publish(["--force"]);
+    expect(code).toBe(2);
+    expect(out).toContain("usage: deploy/publish-image.sh [--dry-run]");
+  });
+});
+
+// The Dockerfile's half of it: Bun runs only on the building machine's platform, so the other platform's image never
+// needs Bun under QEMU (an amd64 Bun crashes there on boot, and builds under it are fragile).
+describe("Dockerfile for every platform", () => {
+  const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
+  const [build = "", image = ""] = dockerfile.split(/^FROM oven\/bun:[\d.]+\n/m);
+
+  test("the build stage runs on the builder's platform and installs the packages for the image's", () => {
+    expect(build).toMatch(/^FROM --platform=\$BUILDPLATFORM oven\/bun:[\d.]+ AS build$/m);
+    expect(build).toContain("ARG TARGETARCH");
+    expect(build).toContain('bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$(');
+  });
+
+  test("the image's stage copies the build and runs no Bun while building", () => {
+    expect(image).toContain("COPY --from=build /app /app");
+    const runs = image.match(/^RUN .*$/gm) ?? [];
+    expect(runs.length).toBeGreaterThan(0);
+    // The bun user (`-o bun`) is fine; the bun program as a command isn't.
+    for (const run of runs) expect(run).not.toMatch(/(^RUN|&&|;|\|)\s*bunx?\s/);
+  });
+});
