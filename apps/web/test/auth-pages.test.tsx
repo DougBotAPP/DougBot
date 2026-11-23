@@ -299,6 +299,23 @@ describe("Entrar (e-mail primeiro)", () => {
     }
   });
 
+  test("on a server of one's own the sign-in also offers Trocar, and opens on that server's address", async () => {
+    const state = seedState({ me: null, instance: { cloud: false } });
+    await renderApp("/login", { api: authApi(ACCOUNT, { state }).api, auth: createFakeAuth().auth });
+    await settle(4);
+    const line = document.querySelector(".auth__place") as HTMLElement;
+    expect(line.textContent).toContain("Entrando em ");
+    await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Trocar de servidor" })));
+    await settle(2);
+    const sheet = screen().getByRole("dialog", { name: "Onde fica o seu workspace?" });
+    expect(
+      within(sheet)
+        .getByRole("radio", { name: /No seu servidor/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect((within(sheet).getByLabelText("Endereço do servidor") as HTMLInputElement).value).not.toBe("");
+  });
+
   test("a misspelled webmail domain gets a one-click fix", async () => {
     const { api } = authApi(ACCOUNT);
     await renderApp("/login", { api, auth: createFakeAuth().auth });
