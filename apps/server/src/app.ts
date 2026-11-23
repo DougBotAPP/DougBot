@@ -70,6 +70,7 @@ import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
 import { secretRoutes } from "./routes/app/secrets";
 import { sectorCardRoutes } from "./routes/app/sector-cards";
+import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
@@ -260,6 +261,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", kanbanRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
+    api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
     api.route("/app", jevRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));

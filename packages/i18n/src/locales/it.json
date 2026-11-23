@@ -25256,5 +25256,19 @@
     },
     "searchShort": "Cerca",
     "yourTeam": "Il tuo team"
+  },
+  "serverUpdate": {
+    "label": "Aggiorna",
+    "title": "Aggiorna DougBot",
+    "from": "Dalla versione {{from}} alla {{to}}",
+    "to": "Nuova versione: {{to}}",
+    "what": "Prima fa un backup del database e aspetta che gli agenti finiscano il passo in corso.",
+    "changes": "Cosa è cambiato",
+    "now": "Aggiorna ora",
+    "requested": "Richiesto. Il server inizia entro un minuto.",
+    "updating": "Aggiornamento in corso. DougBot torna tra qualche minuto.",
+    "done": "DougBot è aggiornato.",
+    "failed": "L'aggiornamento non è partito, e il server è tornato alla versione precedente.",
+    "setup": "Per aggiornare da qui, esegui questo una volta nella cartella di DougBot sul server:"
   }
 }

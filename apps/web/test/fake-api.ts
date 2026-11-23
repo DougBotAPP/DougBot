@@ -97,6 +97,7 @@ import type {
   SecretRequest,
   SeparateOperation,
   ServerTelemetry,
+  ServerUpdate,
   SidebarItem,
   SidebarItems,
   SidebarSection,
@@ -466,6 +467,8 @@ export interface FakeState {
   setupResults?: Record<string, Omit<AgentSetupResult, "agentId">>;
   /** `system.telemetry`: the usage report's switch; unset = I'm not the installation's owner (null). */
   telemetry?: ServerTelemetry;
+  /** `system.serverUpdate`: the installation's update (ADR doug-0063); unset = not the owner (null). */
+  serverUpdate?: ServerUpdate;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
   /**
@@ -1594,6 +1597,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!state.telemetry) throw new ApiError(404, "not_found", "Not found");
         state.telemetry = { ...state.telemetry, enabled };
         return state.telemetry;
+      },
+      serverUpdate: async () => state.serverUpdate ?? null,
+      requestServerUpdate: async () => {
+        log("system.requestServerUpdate");
+        if (!state.serverUpdate) throw new ApiError(404, "not_found", "Not found");
+        state.serverUpdate = { ...state.serverUpdate, state: "requested", since: new Date().toISOString() };
+        return state.serverUpdate;
       },
       sendFeedback: async (input) => {
         log("system.sendFeedback", input);

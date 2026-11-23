@@ -20,6 +20,25 @@ export interface Health {
   edition: Edition;
 }
 
+/** Whether a newer DougBot is published, for the installation's owner (`GET /api/app/server-update`, ADR doug-0063). */
+export interface ServerUpdate {
+  /** This server's commit; null when its image doesn't say. */
+  current: string | null;
+  /** The newest published image's commit, when it says. */
+  latest: string | null;
+  /** A newer image is published. */
+  available: boolean;
+  /** How many commits behind, when the source says. */
+  behind: number | null;
+  /** The newest changes' first lines, newest first. */
+  changes: string[];
+  /** The machine's updater answered in the last minutes: the button works. */
+  updater: boolean;
+  state: "idle" | "requested" | "updating" | "done" | "failed";
+  /** When the state last changed. */
+  since: string | null;
+}
+
 /** The usage report's switch, for the installation's owner (`GET /api/app/telemetry`). */
 export interface ServerTelemetry {
   /** The owner's switch. */

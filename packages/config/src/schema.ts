@@ -128,6 +128,35 @@ export const envVars = {
     section: "Server",
     example: "2026.10.31.4",
   },
+  DOUG_COMMIT: {
+    schema: z
+      .string()
+      .regex(/^[0-9a-f]{7,40}$/, "must be a git commit")
+      .optional(),
+    description:
+      "The commit of the official repository this image was built from. The Dockerfile sets it from its `DOUG_COMMIT` build argument; set it by hand only on an image built without it. The owner's update button compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Unset: this server doesn't know its version, and any published image with a commit is offered as newer.",
+    section: "Server",
+    example: "fd3e405a272758ed9d67a0b533b9da906cf3edfe",
+  },
+  UPDATES: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "Look for a newer published image (`UPDATE_IMAGE`) every few hours and offer the installation's owner the update in the app, which the machine's updater (`deploy/update/doug-update.sh`) carries out (docs/adr/doug-0063-update-from-the-app.md). `off`: no check and no button. Only Docker installs with `FILES_DIR` have it; never on DougBot's own servers.",
+    section: "Server",
+  },
+  UPDATE_IMAGE: {
+    schema: z
+      .string()
+      .regex(/^[a-z0-9.-]+(:\d+)?\/[a-z0-9._/-]+:[\w.-]+$/, "must be an image such as ghcr.io/org/name:tag")
+      .default("ghcr.io/dougbotapp/dougbot:latest"),
+    description:
+      "The published image `UPDATES` compares this server with, read from its registry without an account (a registry that hands out anonymous pull tokens at `/token`, as ghcr.io does). Set it to your own image when you run a modified version.",
+    section: "Server",
+    example: "ghcr.io/your-org/your-fork:latest",
+  },
   // Mirror: PUBLIC_SOURCE_URL in packages/client/src/lib/about.ts.
   SOURCE_URL: {
     schema: z.url().default("https://github.com/DougBotAPP/dougbot"),

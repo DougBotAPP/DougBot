@@ -2435,6 +2435,20 @@ export const ptBR = {
       why: "Mesmo com a aba fechada. Você muda quando quiser em <link>Notificações</link>.",
     },
   },
+  serverUpdate: {
+    label: "Atualizar",
+    title: "Atualizar o DougBot",
+    from: "Da versão {{from}} para a {{to}}",
+    to: "Versão nova: {{to}}",
+    what: "Antes de trocar, ele faz backup do banco e espera os agentes terminarem o passo em que estão.",
+    changes: "O que mudou",
+    now: "Atualizar agora",
+    requested: "Pedido. O servidor começa em até um minuto.",
+    updating: "Atualizando. O DougBot volta em alguns minutos.",
+    done: "DougBot atualizado.",
+    failed: "A atualização não subiu, e o servidor voltou para a versão anterior.",
+    setup: "Para atualizar por aqui, rode uma vez na pasta do DougBot no servidor:",
+  },
   shell: {
     /** The person's own card on the workspace's full-screen menu (DougBot). */
     you: "Você",

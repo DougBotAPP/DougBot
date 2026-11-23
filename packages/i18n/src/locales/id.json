@@ -23823,5 +23823,19 @@
     },
     "searchShort": "Cari",
     "yourTeam": "Tim kamu"
+  },
+  "serverUpdate": {
+    "label": "Perbarui",
+    "title": "Perbarui DougBot",
+    "from": "Dari versi {{from}} ke {{to}}",
+    "to": "Versi baru: {{to}}",
+    "what": "Sebelumnya ia mencadangkan database dan menunggu para agen menyelesaikan langkah yang sedang dikerjakan.",
+    "changes": "Yang berubah",
+    "now": "Perbarui sekarang",
+    "requested": "Diminta. Server mulai dalam satu menit.",
+    "updating": "Sedang memperbarui. DougBot kembali dalam beberapa menit.",
+    "done": "DougBot sudah terbaru.",
+    "failed": "Pembaruan tidak berjalan, dan server kembali ke versi sebelumnya.",
+    "setup": "Untuk memperbarui dari sini, jalankan ini sekali di folder DougBot di server:"
   }
 }
