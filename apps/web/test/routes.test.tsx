@@ -24,13 +24,17 @@ afterEach(() => {
 });
 
 describe("route guards", () => {
-  test("signed out: / shows the company landing page, sign-in on the cloud, sign-up on first run", async () => {
-    // The fake server is on the Cloud by default (`instance.cloud`): a server of one's own shows the landing page.
-    const signedOut = (authConfig: { firstRun?: boolean }, cloud = false) =>
-      createFakeApi(seedState({ me: null, authConfig, instance: { cloud } }));
+  test("signed out: / shows the landing page only where LANDING_PAGE is on, sign-in elsewhere, sign-up on first run", async () => {
+    // The fake server is on the Cloud by default (`instance.cloud`): DougBot's own site (`landingPage`) shows the
+    // landing page; a company's own server opens sign-in.
+    const signedOut = (authConfig: { firstRun?: boolean; landingPage?: boolean }, cloud = false) =>
+      createFakeApi(seedState({ me: null, authConfig: { landingPage: true, ...authConfig }, instance: { cloud } }));
     const { router } = await renderApp("/", { api: signedOut({}) });
     expect(router.state.location.pathname).toBe("/");
     expect(screen().getAllByRole("heading", { name: /Seu braço direito/ }).length).toBeGreaterThan(0);
+    cleanup();
+    const own = await renderApp("/", { api: signedOut({ landingPage: false }) });
+    expect(own.router.state.location.pathname).toBe("/login");
     cleanup();
     const cloud = await renderApp("/", { api: signedOut({}, true) });
     expect(cloud.router.state.location.pathname).toBe("/login");

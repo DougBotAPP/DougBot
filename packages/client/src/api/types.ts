@@ -248,6 +248,8 @@ export interface AuthConfig {
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.
    */
+  /** `/` shows the landing page to whoever isn't signed in (`LANDING_PAGE`); otherwise sign-in. */
+  landingPage?: boolean;
   companyRequests?: boolean;
 }
 

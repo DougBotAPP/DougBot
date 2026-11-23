@@ -467,6 +467,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "One of DougBot's own servers (`cloud` in `GET /api/instance`): the apps show no About screen there, which every other server shows.",
             }),
+            landingPage: z.boolean().openapi({
+              description:
+                "`/` shows DougBot's landing page to whoever isn't signed in (`LANDING_PAGE`); otherwise it opens sign-in.",
+            }),
             companyRequests: z.boolean().openapi({
               description:
                 "The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests (the companies that asked for DougBot on `/empresas`) is theirs.",
@@ -519,6 +523,7 @@ export function accountRoutes(deps: AppDeps) {
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
           zimMedia: Boolean(deps.adapters.zimMedia),
           cloud: isAgentesCloud(config.PUBLIC_URL),
+          landingPage: config.LANDING_PAGE,
           companyRequests: await signedInOwner(c),
           turnstileSiteKey: deps.adapters.humanCheck?.siteKey ?? null,
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
