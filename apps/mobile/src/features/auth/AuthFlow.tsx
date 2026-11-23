@@ -1,5 +1,6 @@
 import { invitationQuery, type SignInOptions, type SignInProvider, useApi, useAuthConfig } from "@dougbot/client";
 import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@dougbot/client/lib/human-check";
+import { CLOUD_SERVER, serverHost } from "@dougbot/client/lib/server";
 import {
   emailTypoFix,
   isEmail,
@@ -15,9 +16,10 @@ import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "
 import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, type TextInput, View } from "react-native";
 import { PixelOrbit } from "@/agent/PixelOrbit";
+import { API_URL } from "@/config";
 import { useLaunched } from "@/features/launch/launched";
 import { authClient } from "@/lib/auth";
-import { setServer, useServerToReturn } from "@/lib/server";
+import { serverUrl, setServer, useServer, useServerToReturn } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { signUpHere } from "@/lib/store";
 import { AuthField } from "@/ui/auth/AuthField";
@@ -29,11 +31,15 @@ import { AuthFootLine } from "@/ui/auth/ServerLine";
 import { Shake } from "@/ui/auth/Shake";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
 import { Button } from "@/ui/Button";
+import { DougLogo } from "@/ui/DougLogo";
 import { haptics } from "@/ui/haptics";
+import { Icon } from "@/ui/Icon";
 import { LineIcon } from "@/ui/LineIcon";
 import { Locked } from "@/ui/Locked";
 import { router } from "@/ui/navigation";
+import { OptionTile } from "@/ui/OptionTile";
 import { Text } from "@/ui/Text";
+import { useTheme } from "@/ui/theme";
 import { rememberConfirmationSent } from "./confirmation";
 import { useHumanCheck } from "./HumanCheck";
 import {
@@ -62,14 +68,31 @@ import { firstSignInStep } from "./where";
 /** The e-mail this phone last signed in with: the next sign-in starts with it (kept on signing out). */
 export const LAST_EMAIL = "last-email";
 
+/**
+ * Set once the person said where their DougBot is ("Onde fica o seu DougBot?"), kept on signing out: the question is
+ * asked once, before anything else, so an account on one's own server is never looked for on the Doug's.
+ */
+export const SERVER_CHOSEN = "server-chosen";
+
 /** How often the e-mail's lookup tries again while there is no connection. */
 const OFFLINE_RETRY_MS = 5000;
 /** The no-connection line: the orbit on the first line of its words. */
 const OFFLINE_LINE = { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 8 } as const;
+/** "Onde fica o seu DougBot?": each choice a row, its face (the logo, or a server on a chip) the size of a list's. */
+const WHERE_FACE = 44;
+const WHERE_ROW = { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 4 } as const;
+const WHERE_ICON = {
+  width: WHERE_FACE,
+  height: WHERE_FACE,
+  borderRadius: 12,
+  alignItems: "center",
+  justifyContent: "center",
+} as const;
 /** "Entrar com e-mail" under the QR code's line: 24 from it (the stack's 8 and 16), apart from the main action. */
 const QR_EMAIL = { alignItems: "center", marginTop: 16 } as const;
 
 type Step =
+  | "where"
   | "qr"
   | "email"
   | "password"
@@ -84,6 +107,7 @@ type Step =
 
 /** Where the back button goes from each step (`null`: leave the screen, if there is somewhere to go). */
 const BACK: Record<Step, Step | null> = {
+  where: null,
   qr: null,
   email: null,
   password: "email",
@@ -132,8 +156,17 @@ export function AuthFlow({
   // Entrar leads with the computer's QR code (it brings the right server and the account); read once, so the e-mail
   // reached from it goes back to it.
   const [opening] = useState(() =>
-    firstSignInStep({ start, email: initialEmail, invitation: waiting !== null, viaEmail }),
+    firstSignInStep({
+      start,
+      email: initialEmail,
+      invitation: waiting !== null,
+      viaEmail,
+      // Said before, or already shown by use: an e-mail signed in here, a server of one's own set.
+      chosen: readValueSync(SERVER_CHOSEN) !== null || readValueSync(LAST_EMAIL) !== null || serverUrl() !== API_URL,
+    }),
   );
+  const { colors } = useTheme();
+  const server = useServer();
   const [step, setStep] = useState<Step>(opening);
   // How this phone signed in last, read once: the e-mail's Continuar carries "Último usado" as a provider's button does.
   const [lastWay] = useState(lastSignIn);
@@ -392,6 +425,7 @@ export function AuthFlow({
   // Steps without a subtitle: their field and buttons say it (the new password's meter gives the minimum).
   const who = email.trim();
   const bubble: Record<Step, [string, string?]> = {
+    where: [t("mobile.auth.where.title"), t("mobile.auth.where.lead")],
     qr: [t("mobile.auth.qr.title")],
     email:
       start === "up"
@@ -403,7 +437,8 @@ export function AuthFlow({
     // New here: the name and the password on one screen, like the invitation's "Só falta você".
     name: [t("mobile.auth.flow.signUp"), who],
     newPassword: [first ? t("auth.flow.newPasswordNamed", { name: first }) : t("auth.flow.newPassword"), who],
-    closed: [t("auth.flow.closed"), t("auth.flow.closedLead")],
+    // The phone can always change servers: the likely case first, an account on one's own server, not this one.
+    closed: [t("auth.flow.closedOn", { server: serverHost(server) }), t("auth.flow.closedOnLead")],
     expired: [
       t("auth.flow.expired"),
       config.data?.supportEmail
@@ -418,7 +453,26 @@ export function AuthFlow({
   const strongLead = lead === who && who !== "";
 
   const backTo =
-    step === "forgot" && !options?.password ? "email" : step === "email" && opening === "qr" ? "qr" : BACK[step];
+    step === "forgot" && !options?.password
+      ? "email"
+      : opening === "where" && (step === "qr" || step === "email")
+        ? "where"
+        : step === "email" && opening === "qr"
+          ? "qr"
+          : BACK[step];
+
+  /** The Doug's server: the e-mail next (on it already, as the build's own; moved to it otherwise). */
+  const chooseCloud = () => {
+    void writeValue(SERVER_CHOSEN, "cloud");
+    if (serverUrl() !== CLOUD_SERVER) void setServer(CLOUD_SERVER);
+    go("email");
+  };
+  /** One's own server: its address (or the QR code its computer shows), then the e-mail there. */
+  const chooseOwn = () => {
+    void writeValue(SERVER_CHOSEN, "own");
+    go("email");
+    router.push("/server");
+  };
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
   const returnTo = useServerToReturn();
@@ -470,6 +524,42 @@ export function AuthFlow({
         )
       }
     >
+      {step === "where" ? (
+        <View style={{ gap: 12 }}>
+          {(["cloud", "own"] as const).map((where) => {
+            const name = t(`mobile.auth.where.${where}`);
+            const text = t(`mobile.auth.where.${where}Text`);
+            return (
+              <OptionTile
+                key={where}
+                pressed={false}
+                label={`${name}. ${text}`}
+                onPress={where === "cloud" ? chooseCloud : chooseOwn}
+              >
+                <View style={WHERE_ROW}>
+                  {where === "cloud" ? (
+                    <DougLogo size={WHERE_FACE} />
+                  ) : (
+                    <View style={[WHERE_ICON, { backgroundColor: colors.chip }]}>
+                      <Icon name="server" size={22} color={colors.ink} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="callout" tone="ink" style={{ fontWeight: "600" }}>
+                      {name}
+                    </Text>
+                    <Text variant="footnote" tone="muted">
+                      {text}
+                    </Text>
+                  </View>
+                  <Icon name="right" size={15} color={colors.faint} />
+                </View>
+              </OptionTile>
+            );
+          })}
+        </View>
+      ) : null}
+
       {step === "qr" ? (
         <>
           {/* The one main action: the camera, then the computer's code signs the phone in on its own server. */}
@@ -634,7 +724,22 @@ export function AuthFlow({
         </>
       ) : null}
 
-      {step === "closed" || step === "expired" || step === "noPassword" ? (
+      {step === "closed" ? (
+        <>
+          <Button
+            variant="primary"
+            wide
+            label={t("auth.flow.otherServer")}
+            onPress={() => {
+              void writeValue(SERVER_CHOSEN, "own");
+              router.push("/server");
+            }}
+          />
+          <Quiet label={t("auth.flow.fixEmail")} onPress={() => go("email")} />
+        </>
+      ) : null}
+
+      {step === "expired" || step === "noPassword" ? (
         <Button variant="secondary" wide label={t("auth.flow.otherEmail")} onPress={() => go("email")} />
       ) : null}
 

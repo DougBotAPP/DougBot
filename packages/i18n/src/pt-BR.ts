@@ -674,8 +674,17 @@ export const ptBR = {
       nameLooksLikePassword: "Isso parece uma senha. Aqui vai o seu nome.",
       newPassword: "Agora uma senha.",
       newPasswordNamed: "Boa, {{name}}. Agora uma senha.",
-      closed: "Esse e-mail ainda não tem conta.",
-      closedLead: "O cadastro está fechado. Peça um convite a quem administra o seu workspace.",
+      closed: "Não achei esse e-mail aqui.",
+      closedLead: "Peça um convite a quem já usa o DougBot com você.",
+      /** The same in the desktop app, which can change servers: `server` is the host it looked on (dougbot.app). */
+      closedOn: "Não achei esse e-mail em {{server}}.",
+      closedOnLead:
+        "Se o seu DougBot fica em outro endereço, entre por lá. Se não, peça um convite a quem já usa com você.",
+      /** Opens the app's choice of servers. */
+      otherServer: "Meu DougBot fica em outro endereço",
+      fixEmail: "Corrigir o e-mail",
+      /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
+      closedRefused: "Esse e-mail ainda não tem conta aqui. Peça um convite a quem já usa o DougBot com você.",
       expired: "Este convite expirou.",
       expiredLead: "Peça um novo em {{email}}.",
       expiredLeadAsk: "Peça um novo a quem convidou você.",

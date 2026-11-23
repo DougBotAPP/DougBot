@@ -681,8 +681,18 @@ export const en = {
       nameLooksLikePassword: "That looks like a password. Your name goes here.",
       newPassword: "Now a password.",
       newPasswordNamed: "Great, {{name}}. Now a password.",
-      closed: "This email has no account yet.",
-      closedLead: "Sign-up is closed. Ask whoever manages your workspace for an invitation.",
+      closed: "I couldn't find this email here.",
+      closedLead: "Ask someone who already uses DougBot with you for an invitation.",
+      /** The same in the desktop app, which can change servers: `server` is the host it looked on (dougbot.app). */
+      closedOn: "I couldn't find this email on {{server}}.",
+      closedOnLead:
+        "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation.",
+      /** Opens the app's choice of servers. */
+      otherServer: "My DougBot is at another address",
+      fixEmail: "Fix the email",
+      /** A sign-in (a provider's, or a sign-up) refused because this e-mail has no account and sign-up is closed. */
+      closedRefused:
+        "This email has no account here yet. Ask someone who already uses DougBot with you for an invitation.",
       expired: "This invitation expired.",
       expiredLead: "Ask for a new one at {{email}}.",
       expiredLeadAsk: "Ask whoever invited you for a new one.",
