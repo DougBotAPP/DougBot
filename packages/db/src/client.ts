@@ -1065,6 +1065,20 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"): one link, one person,
+  // only the token's hash kept.
+  `CREATE TABLE IF NOT EXISTS "bug_report_invites" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "token_hash" text NOT NULL UNIQUE,
+    "label" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "used_at" timestamp with time zone,
+    "used_by_user_id" text REFERENCES "users"("id") ON DELETE set null,
+    "revoked_at" timestamp with time zone,
+    "last_seen_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

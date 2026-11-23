@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createBugInvites } from "@dougbot/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -17,7 +18,7 @@ test("bug reports: no desk, no route", async () => {
   expect((await ana("/api/app/bug-reports", { json: {} })).status).toBe(404);
 });
 
-test("bug reports: someone from outside opens one, joins as a member and gets their DM with the agent", async () => {
+test("bug reports: someone from outside comes in through an invitation, then opens one and gets their DM with the agent", async () => {
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -34,6 +35,21 @@ test("bug reports: someone from outside opens one, joins as a member and gets th
     channelId: null,
     voice: false,
   });
+
+  // By invitation only (addendum "by invitation"): without one the door is shut.
+  const shut = await zeca("/api/app/bug-reports", { json: {} });
+  expect(shut.status).toBe(403);
+  expect(((await shut.json()) as { error: { code: string } }).error.code).toBe("bug_report.invite_only");
+  const [invite] = await createBugInvites(t.db, { orgId, agentId }, ["Zeca"]);
+  const bad = await zeca("/api/app/bug-reports/invites/claim", { json: { token: "not-the-invitation" } });
+  expect(bad.status).toBe(404);
+  const claimed = await zeca("/api/app/bug-reports/invites/claim", { json: { token: invite?.token } });
+  expect(await claimed.json()).toEqual({ outcome: "joined" });
+  // The same link opened by someone else: spent.
+  const rita = browser(t);
+  await signUp(rita, "rita@example.com");
+  const spent = await rita("/api/app/bug-reports/invites/claim", { json: { token: invite?.token } });
+  expect(spent.status).toBe(409);
 
   const opened = await zeca("/api/app/bug-reports", { json: {} });
   expect(opened.status).toBe(200);

@@ -475,6 +475,8 @@ export interface FakeState {
   bugReportDesk?: BugReportDesk;
   /** `system.bugReportPulls`: the pull requests the desk's agent opened for me. */
   bugReportPulls?: ReportPulls;
+  /** `system.claimBugInvite`: the one invitation that works here; spent by its first use. */
+  bugInviteToken?: string;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
   /**
@@ -1637,6 +1639,18 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         return { orgId: desk.workspace.id, agentId: desk.agent.id, channelId: state.channels[0]?.id ?? "" };
       },
       bugReportPulls: async () => state.bugReportPulls ?? { pulls: [], commit: null },
+      claimBugInvite: async (token) => {
+        log("system.claimBugInvite", token);
+        const desk = state.bugReportDesk;
+        if (!desk) throw new ApiError(404, "not_found", "Not found");
+        if (desk.member) return { outcome: "member" as const };
+        if (token !== state.bugInviteToken) {
+          throw new ApiError(404, "bug_report.invite_invalid", "This invitation doesn't exist");
+        }
+        desk.member = true;
+        state.bugInviteToken = undefined;
+        return { outcome: "joined" as const };
+      },
       decideFeedbackOffer: async (orgId, messageId, decision) => {
         log("system.decideFeedbackOffer", orgId, messageId, decision);
         const offer = state.messages.find((m) => m.id === messageId)?.meta?.feedbackOffer as FeedbackOffer;

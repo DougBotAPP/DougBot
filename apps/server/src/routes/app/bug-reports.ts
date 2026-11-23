@@ -1,10 +1,13 @@
 import {
+  androidApkUpdatedAt,
   bugReportDesk,
   bugReportDeskView,
   bugReportPulls,
+  claimBugInvite,
   NotFoundError,
   openBugReport,
   TooManyError,
+  touchBugReporter,
   voiceOn,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -60,6 +63,10 @@ const ReportPulls = z
   .object({
     pulls: z.array(ReportPull),
     commit: z.string().nullable().openapi({ description: "The commit this server runs (`DOUG_COMMIT`), if known." }),
+    version: z.string().nullable().openapi({ description: "This server's version (`APP_VERSION`)." }),
+    androidUpdatedAt: z.string().nullable().openapi({
+      description: "When the Android APK was last published; null when it can't be read.",
+    }),
   })
   .openapi("ReportPulls");
 
@@ -92,8 +99,10 @@ export function bugReportRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const found = desk();
-      const view = await bugReportDeskView(db, found, c.get("user").id);
+      const userId = c.get("user").id;
+      const view = await bugReportDeskView(db, found, userId);
       if (!view) throw new NotFoundError("This server takes no bug reports");
+      if (view.member) await touchBugReporter(db, found, userId);
       const speech = deps.extras?.voice;
       return c.json({ ...view, voice: speech ? await voiceOn(speech, found.orgId) : false }, 200);
     },
@@ -106,7 +115,7 @@ export function bugReportRoutes(deps: AppDeps) {
       tags,
       summary: "Open a bug report",
       description:
-        "Makes me a member of the bug reports' workspace (as I am when already in) and opens my DM with its agent. The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
+        "Opens my DM with the bug reports' agent; only for a member, who came in through an invitation (403 `bug_report.invite_only`). The page then uploads the pictures and the recording to that DM (`channelId`) and posts the report there, which starts the agent. 429 past twenty an hour.",
       security,
       responses: {
         200: json(OpenedBugReport),
@@ -128,6 +137,36 @@ export function bugReportRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/bug-reports/invites/claim",
+      tags,
+      summary: "Come in through an invitation",
+      description:
+        'Spends a `/reportabug` invitation (`?convite=`) on me: I join the bug reports\' workspace as a member, for good (docs/adr/doug-0064-report-a-bug.md, addendum "by invitation"). Already in: `member`, and the link stays unspent. 404 `bug_report.invite_invalid` (unknown or revoked), 409 `bug_report.invite_used`, 429 past twenty tries an hour.',
+      security,
+      request: {
+        body: { content: { "application/json": { schema: z.object({ token: z.string().min(8).max(200) }) } } },
+      },
+      responses: {
+        200: json(z.object({ outcome: z.enum(["joined", "member"]) }).openapi("BugInviteClaim")),
+        401: errors[401],
+        404: errors[404],
+        409: errors[409],
+        429: errorResponse("Too many tries for now (`rate_limited`)"),
+      },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      const found = desk();
+      if (!(await adapters.rateLimiter.consume(`bug-invite:${userId}`, OPENS_PER_HOUR)).allowed)
+        throw new TooManyError("Too many tries for now");
+      const { token } = c.req.valid("json");
+      return c.json({ outcome: await claimBugInvite(db, found, userId, token) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "get",
       path: "/bug-reports/pulls",
       tags,
@@ -139,8 +178,11 @@ export function bugReportRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const commit = config.DOUG_COMMIT || null;
-      const pulls = await bugReportPulls({ db }, desk(), c.get("user").id, commit);
-      return c.json({ pulls, commit }, 200);
+      const [pulls, androidUpdatedAt] = await Promise.all([
+        bugReportPulls({ db }, desk(), c.get("user").id, commit),
+        androidApkUpdatedAt(),
+      ]);
+      return c.json({ pulls, commit, version: config.APP_VERSION || null, androidUpdatedAt }, 200);
     },
   );
 

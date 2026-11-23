@@ -1,10 +1,12 @@
 import {
+  ApiError,
   type ConversationSession,
   newClientId,
   type ReportPull,
   runsInChannel,
   sessionTitle,
   useApi,
+  useDesktopLatest,
   useMe,
   workingSinceOf,
 } from "@dougbot/client";
@@ -33,6 +35,7 @@ import { LoadingLine } from "@/components/Loading";
 import { signOutByHand } from "@/hooks/useSignOut";
 import { RealtimeProvider, useStreams } from "@/realtime/context";
 import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
+import { ReportTour, useTour } from "./report-bug/ReportTour";
 import "./report-bug.css";
 
 interface Picked {
@@ -327,6 +330,82 @@ function LiveSessionList(props: Omit<Parameters<typeof ReportSessionList>[0], "w
   return <ReportSessionList {...rest} working={useWorkingSince(channelId)} />;
 }
 
+/** Takes `?convite=` off the address once it was spent, so a reload or a shared link doesn't carry it. */
+function dropInviteFromAddress() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("convite")) return;
+  url.searchParams.delete("convite");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+}
+
+/**
+ * What runs where, at the card's foot: the site's version and commit, the newest Mac and Windows apps (the same answer
+ * the download page reads) and when the Android APK was last published.
+ */
+function ReportVersions({
+  commit,
+  version,
+  android,
+}: {
+  commit: string | null;
+  version: string | null;
+  android: string | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const mac = useDesktopLatest("darwin", "aarch64").data;
+  const windows = useDesktopLatest("windows", "x86_64").data;
+  const day = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" });
+  const none = t("bugReport.versionUnknown");
+  const site = [version, commit ? commit.slice(0, 7) : null].filter(Boolean).join(" · ") || none;
+  const rows: {
+    key: string;
+    icon: "globe" | "computerMac" | "computerWindows" | "phone";
+    label: string;
+    value: string;
+    href?: string;
+  }[] = [
+    {
+      key: "site",
+      icon: "globe",
+      label: t("bugReport.versionSite"),
+      value: site,
+      href: commit ? `https://github.com/DougBotAPP/dougbot/commit/${commit}` : undefined,
+    },
+    { key: "mac", icon: "computerMac", label: t("bugReport.versionMac"), value: mac?.version ?? none },
+    { key: "windows", icon: "computerWindows", label: t("bugReport.versionWindows"), value: windows?.version ?? none },
+    {
+      key: "android",
+      icon: "phone",
+      label: t("bugReport.versionAndroid"),
+      value: android ? t("bugReport.androidUpdated", { date: day.format(new Date(android)) }) : none,
+    },
+  ];
+  return (
+    <div className="t3-card__group">
+      <h2 className="t3-card__label">{t("bugReport.versions")}</h2>
+      <dl className="t3-versions">
+        {rows.map((r) => (
+          <div key={r.key} className="t3-versions__row">
+            <dt>
+              <Icon name={r.icon} size={14} />
+              {r.label}
+            </dt>
+            <dd>
+              {r.href ? (
+                <a href={r.href} target="_blank" rel="noreferrer">
+                  {r.value}
+                </a>
+              ) : (
+                r.value
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /** Where a pull request is, as the reporter reads it: open, merged and waiting for the deploy, in production, closed. */
 export function pullStage(pr: ReportPull): "open" | "merged" | "deployed" | "closed" | "unknown" {
   if (pr.state === "merged") return pr.deployed ? "deployed" : "merged";
@@ -367,6 +446,23 @@ export function ReportBugPage() {
   const api = useApi();
   const queryClient = useQueryClient();
   const desk = useQuery({ queryKey: ["bug-report-desk"], queryFn: () => api.system.bugReportDesk() });
+  // `?convite=`: a partner developer's invitation (addendum "by invitation"), spent on whoever is signed in.
+  const [invite] = useState(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("convite"),
+  );
+  const claim = useMutation({
+    mutationFn: (token: string) => api.system.claimBugInvite(token),
+    onSuccess: async () => {
+      dropInviteFromAddress();
+      await queryClient.invalidateQueries({ queryKey: ["bug-report-desk"] });
+    },
+  });
+  const outside = desk.data ? !desk.data.member : false;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page knows the person is outside
+  useEffect(() => {
+    if (invite && outside && claim.isIdle) claim.mutate(invite);
+  }, [invite, outside]);
+  const tour = useTour(Boolean(desk.data?.member));
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Picked[]>([]);
   const [notice, setNotice] = useState<VoiceNotice | null>(null);
@@ -513,6 +609,42 @@ export function ReportBugPage() {
     );
   }
 
+  if (outside) {
+    const code = claim.error instanceof ApiError ? claim.error.code : null;
+    const checking = Boolean(invite) && (claim.isIdle || claim.isPending);
+    return (
+      <CenteredLayout narrow>
+        {checking ? (
+          <div className="t3-gate">
+            <LoadingLine />
+            <p>{t("bugReport.inviteChecking")}</p>
+          </div>
+        ) : (
+          <EmptyState
+            icon="lock"
+            title={t(
+              code === "bug_report.invite_used"
+                ? "bugReport.inviteUsed"
+                : code === "bug_report.invite_invalid"
+                  ? "bugReport.inviteInvalid"
+                  : "bugReport.inviteOnlyTitle",
+            )}
+          >
+            <p>{claim.isError && !code ? errorText(t, claim.error, i18n.language) : t("bugReport.inviteOnlyText")}</p>
+            {me && (
+              <p className="t3-gate__who">
+                {t("bugReport.signedInAs", { email: me.email })}{" "}
+                <Button type="button" size="sm" variant="ghost" disabled={leaving} onClick={() => void leave()}>
+                  {t("auth.signOut")}
+                </Button>
+              </p>
+            )}
+          </EmptyState>
+        )}
+      </CenteredLayout>
+    );
+  }
+
   const { agent } = desk.data;
   // A new session is worth starting once the current one has something in it (or the conversation never had one).
   const canStartFresh = Boolean(conversation && api.sessions) && (current === null || current.messages > 0 || earlier);
@@ -643,6 +775,15 @@ export function ReportBugPage() {
             /
           </span>
           <h1 className="t3-head__title">{title}</h1>
+          <button
+            type="button"
+            className="t3-icon"
+            aria-label={t("bugReport.tour.open")}
+            title={t("bugReport.tour.open")}
+            onClick={tour.show}
+          >
+            <Icon name="question" size={16} />
+          </button>
           <button
             type="button"
             className="t3-icon t3-head__panel"
@@ -795,8 +936,14 @@ export function ReportBugPage() {
               </span>
             </div>
           )}
+          <ReportVersions
+            commit={pullsQuery.data?.commit ?? null}
+            version={pullsQuery.data?.version ?? null}
+            android={pullsQuery.data?.androidUpdatedAt ?? null}
+          />
         </div>
       </aside>
+      {tour.open && <ReportTour agentName={agent.name} onClose={tour.done} />}
     </div>
   );
   return conversation ? <RealtimeProvider orgId={conversation.orgId}>{layout}</RealtimeProvider> : layout;

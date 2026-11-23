@@ -52983,6 +52983,141 @@
   "bugReport.pullStage.unknown": {
     "value": "See it on GitHub"
   },
+  "bugReport.inviteChecking": {
+    "value": "Checking your invitation\u2026"
+  },
+  "bugReport.inviteOnlyTitle": {
+    "value": "By invitation only"
+  },
+  "bugReport.inviteOnlyText": {
+    "value": "This page is for invited partner developers. Ask whoever runs DougBot for an invitation link."
+  },
+  "bugReport.inviteUsed": {
+    "value": "This invitation was already used"
+  },
+  "bugReport.inviteInvalid": {
+    "value": "This invitation is no longer valid"
+  },
+  "bugReport.signedInAs": {
+    "value": "You signed in as {{email}}."
+  },
+  "bugReport.versions": {
+    "value": "What's live"
+  },
+  "bugReport.versionSite": {
+    "value": "Website"
+  },
+  "bugReport.versionMac": {
+    "value": "Mac app"
+  },
+  "bugReport.versionWindows": {
+    "value": "Windows app"
+  },
+  "bugReport.versionAndroid": {
+    "value": "Android app"
+  },
+  "bugReport.androidUpdated": {
+    "value": "updated {{date}}"
+  },
+  "bugReport.versionUnknown": {
+    "value": "\u2014"
+  },
+  "bugReport.pictureAlt": {
+    "value": "Picture: {{name}}"
+  },
+  "bugReport.tour.open": {
+    "value": "How it works"
+  },
+  "bugReport.tour.skip": {
+    "value": "Skip the tour"
+  },
+  "bugReport.tour.back": {
+    "value": "Back"
+  },
+  "bugReport.tour.next": {
+    "value": "Next"
+  },
+  "bugReport.tour.done": {
+    "value": "Get started"
+  },
+  "bugReport.tour.step": {
+    "value": "Step {{n}} of {{total}}"
+  },
+  "bugReport.tour.welcome.title": {
+    "value": "Welcome to the team, partner developer"
+  },
+  "bugReport.tour.welcome.text": {
+    "value": "Here you tell a DougBot problem and {{name}}, a coding agent, fixes it in the official repository while you watch."
+  },
+  "bugReport.tour.welcome.p1": {
+    "value": "It makes a branch, fixes it, runs the tests and opens the pull request in your name."
+  },
+  "bugReport.tour.welcome.p2": {
+    "value": "You don't need to clone anything or have access to the code."
+  },
+  "bugReport.tour.welcome.p3": {
+    "value": "Merging stays with DougBot's owner, after a review."
+  },
+  "bugReport.tour.tell.title": {
+    "value": "Tell it the fastest way"
+  },
+  "bugReport.tour.tell.text": {
+    "value": "Show what happened. The more visual, the faster the fix."
+  },
+  "bugReport.tour.tell.p1": {
+    "value": "Write, or record a voice message with the microphone."
+  },
+  "bugReport.tour.tell.p2": {
+    "value": "Paste a screenshot with Ctrl+V or drop pictures and videos anywhere on the page."
+  },
+  "bugReport.tour.tell.p3": {
+    "value": "Use Record the screen to show the bug happening."
+  },
+  "bugReport.tour.proof.title": {
+    "value": "It shows you the proof"
+  },
+  "bugReport.tour.proof.text": {
+    "value": "You see each of {{name}}'s steps live, and it sends you screenshots and videos of the result."
+  },
+  "bugReport.tour.proof.p1": {
+    "value": "For a visual bug, it sends the before and after."
+  },
+  "bugReport.tour.proof.p2": {
+    "value": "If something isn't right, answer in the conversation and it adjusts."
+  },
+  "bugReport.tour.proof.p3": {
+    "value": "It may also ask you for a screenshot or a test when it needs one."
+  },
+  "bugReport.tour.pulls.title": {
+    "value": "Your pull requests, from start to live"
+  },
+  "bugReport.tour.pulls.text": {
+    "value": "The panel on the right lists every pull request it opened for you."
+  },
+  "bugReport.tour.pulls.p1": {
+    "value": "Open: in review. Merged: waiting for the deploy."
+  },
+  "bugReport.tour.pulls.p2": {
+    "value": "In production: the fix is live on the website."
+  },
+  "bugReport.tour.pulls.p3": {
+    "value": "At the bottom: what is live, the website and each app (Mac, Windows, Android)."
+  },
+  "bugReport.tour.sessions.title": {
+    "value": "One problem per session"
+  },
+  "bugReport.tour.sessions.text": {
+    "value": "Each new problem starts in a new session, as in a coding tool."
+  },
+  "bugReport.tour.sessions.p1": {
+    "value": "Use New session for another bug: {{name}} starts fresh."
+  },
+  "bugReport.tour.sessions.p2": {
+    "value": "Earlier sessions stay on the side to reopen."
+  },
+  "bugReport.tour.sessions.p3": {
+    "value": "This tour comes back with the ? button at the top."
+  },
   "feedback.mark": {
     "value": "Beta"
   },

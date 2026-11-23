@@ -176,3 +176,32 @@ that doesn't know its commit doesn't say. A link a person pasted is not the agen
 The page also lets the person sign out (Sair, beside their name: the session ends and the page asks for a sign-in
 again, coming back here), and wears the Doug where the harness wore its own: the Doug's mark in the thread rows and
 the breadcrumb, and the send button in the Doug's green (`--db-verde-botao`).
+
+## Addendum 2026-11-23: by invitation, with proof
+
+The page was open to anyone who signed in: the first report made them a member. It is now for partner developers the
+operator invites, one by one:
+
+- **Invitations.** `bug_report_invites` (made at boot by `EXTRA_COLUMNS`): one row per link, only the SHA-256 of its
+  token kept, so a link is shown once, when made. The first signed-in person to open `/reportabug?convite=<token>`
+  joins the desk's workspace as a member for good (`claimBugInvite`, one transaction: two people at once, one gets in,
+  the other reads `bug_report.invite_used`); someone already in keeps the link unspent. `openBugReport` no longer joins
+  anyone: whoever isn't a member reads `bug_report.invite_only`, and the page says the access is by invitation, with
+  Sair to change account. Revoking one ends its link and takes whoever came in through it out of the workspace
+  (`removeMember`, by the workspace's owner; their conversation stays). The table is kept by a workspace's reset, as
+  its invitations are.
+- **The operator's panel.** `GET`/`POST /api/operator/v1/bug-invites` and `POST …/{id}/revoke`: make links (each
+  answered once, with its address), list them as pending, accepted, producing (the agent opened at least one pull
+  request for that person) or revoked, with the person, their last visit (`touchBugReporter`, at most every five
+  minutes) and their pull requests opened, merged and in production. The label is the operator's own words, the only
+  text of the table a read returns (the canary's `KEPT`). The same from the image: `main.ts bug-invites <n> [--revoke]`.
+- **Proof.** The partner has no access to the repository: they know a fix is right by what the agent shows. The
+  conversation shows the files on each message whole (a screenshot as a picture that opens full size, a recording with
+  its player, anything else as a link), and the agent's instructions ask for before-and-after screenshots of every
+  visual fix, sent with `upload_file`, and proof of any other fix (the tests that passed, the screen that now works).
+- **What runs where.** The card's foot says the site's version and commit, the newest Mac and Windows apps (the
+  download page's answer) and when the Android APK was last published (its `Last-Modified`, since the APK carries no
+  version the server can read without downloading it).
+- **First visit.** A five-step tour (`ReportTour`): what the agent does, how to tell it a bug (words, a voice message,
+  screenshots pasted or dropped, a screen recording), the proof it sends back, the pull requests and what runs where,
+  and the sessions. Seen once per browser (a per-viewer convenience); the header's "?" opens it again.

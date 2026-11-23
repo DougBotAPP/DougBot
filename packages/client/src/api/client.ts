@@ -505,6 +505,8 @@ export interface ApiClient {
     openBugReport(): Promise<OpenedBugReport>;
     /** The pull requests the bug reports' agent opened for me, and which of them run on this server. */
     bugReportPulls(): Promise<ReportPulls>;
+    /** Spends a `/reportabug` invitation on me: I join the bug reports' workspace, for good. */
+    claimBugInvite(token: string): Promise<{ outcome: "joined" | "member" }>;
     /**
      * A report an agent offered under its reply (`meta.feedbackOffer`): I send it or put it away, once. Answers with
      * the offer as it stands.
