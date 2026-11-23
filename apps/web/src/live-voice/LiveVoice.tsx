@@ -29,6 +29,7 @@ import { CaptionsIcon, HandsetIcon, MicOffIcon } from "./icons";
 import { ListenCall } from "./listen";
 import { VoicePreview } from "./preview";
 import { type Caption, RoomCall, type Who } from "./room";
+import { VoiceWave } from "./VoiceWave";
 import "./live-voice.css";
 
 /*
@@ -431,6 +432,7 @@ function RoomStage({
           />
         ))}
       </div>
+      <VoiceWave read={call.spectrum} className="lv-wave--stage" />
       <div className="lv-captions" aria-live="polite">
         {recent.map((c: Caption) => (
           <p
@@ -615,6 +617,7 @@ function ListenBar({ session, onClose }: { session: ListenSession; onClose: () =
         )}
       </div>
       <span className="lv-listen__text">{line}</span>
+      <VoiceWave read={session.call.spectrum} pitch={5} className="lv-wave--bar" />
       {state.phase !== "failed" && state.phase !== "ended" && !state.asking && (
         <Button size="sm" variant="ghost" icon="mic" onClick={() => void session.call.ask()}>
           {t("liveVoice.listen.ask")}
@@ -999,6 +1002,7 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
       {...float.handlers}
       aria-label={t("liveVoice.agentCall.title", { name })}
     >
+      {!done && <VoiceWave read={call.spectrum} pitch={5} className="lv-wave--bar" />}
       <div ref={ref} className="lv-callbar__face">
         <AgentAvatar agentId={agentId} name={name} size="sm" />
       </div>

@@ -13,6 +13,7 @@ import {
   namedAgent,
 } from "@dougbot/client/lib/live-floor";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
+import { foldBands } from "./voice-wave";
 
 /**
  * A voice room in this browser (ADR doug-0006). People reach each other directly (a WebRTC connection between each pair,
@@ -158,6 +159,16 @@ export class RoomCall {
   }
   /** How loud each one is now, 0 to 1 (read each frame by the tiles). */
   level = (who: Who) => this.levels.get(who) ?? 0;
+  private bins: Uint8Array<ArrayBuffer> | null = null;
+  /** Each voice's spectrum now, for the stage's wave (`VoiceWave`): one's own in `me`, everyone else's in `them`. */
+  spectrum = (me: Float32Array, them: Float32Array) => {
+    if (!this.ctx) return;
+    for (const [who, analyser] of this.analysers) {
+      if (this.bins?.length !== analyser.frequencyBinCount) this.bins = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(this.bins);
+      foldBands(this.bins, this.ctx.sampleRate, who === `person:${this.o.me}` ? me : them);
+    }
+  };
   get isHost() {
     return this.state.room?.hostUserId === this.o.me;
   }
@@ -948,7 +959,7 @@ export class RoomCall {
   private watch(who: Who, source: AudioNode) {
     if (!this.ctx) return;
     const analyser = this.ctx.createAnalyser();
-    analyser.fftSize = 512;
+    analyser.fftSize = 1024;
     analyser.smoothingTimeConstant = 0.6;
     source.connect(analyser);
     this.analysers.set(who, analyser);
