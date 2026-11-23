@@ -10,9 +10,9 @@ describe("links in a message", () => {
       { text: "www.zim.com.br", href: "https://www.zim.com.br" },
       { text: "." },
     ]);
-    expect(linkParts("escreve pra ana@zim.com")).toEqual([
+    expect(linkParts("escreve pra ana@farol.example")).toEqual([
       { text: "escreve pra " },
-      { text: "ana@zim.com", href: "mailto:ana@zim.com" },
+      { text: "ana@farol.example", href: "mailto:ana@farol.example" },
     ]);
     expect(linkParts("(https://en.wikipedia.org/wiki/Foo_(bar))")).toEqual([
       { text: "(" },

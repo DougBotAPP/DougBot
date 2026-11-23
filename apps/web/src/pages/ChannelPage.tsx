@@ -6141,7 +6141,7 @@ function AddToChannelOffer({ channelId, agentId, onDone }: { channelId: string; 
   );
 }
 
-/** Doug: the composer names a group by its shown name when it has one ("LEXEER"), else by `#name` as before. */
+/** Doug: the composer names a group by its shown name when it has one ("Café Aurora"), else by `#name` as before. */
 function composerName(c: { name: string; displayName?: string | null }) {
   return c.displayName?.trim() ? channelTitle(c) : `#${c.name}`;
 }

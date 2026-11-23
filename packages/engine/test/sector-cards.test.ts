@@ -67,7 +67,7 @@ async function workspace(options: { calendar?: boolean } = {}) {
       orgId: f.org.id,
       accountId: account.id,
       jid: "5511988887777@s.whatsapp.net",
-      name: "Lexeer",
+      name: "Café Aurora",
       lastAt: new Date(NOW.getTime() - 10 * 60_000),
       lastText: "Quanto custa uma reforma?",
       unread: 4,
@@ -164,7 +164,7 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
       .from(schema.messages)
       .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.id, done.messageId as string)));
     expect(sent?.authorUserId).toBe(f.owner.id);
-    expect(sent?.body).toContain("Lexeer");
+    expect(sent?.body).toContain("Café Aurora");
     expect(sent?.channelId).toBe(w.dm.id);
     await expect(runBlockAct(w.deps, f.owner.id, f.org.id, id, "reply")).rejects.toThrow("already done");
     const state = await getBlockState(w.deps, f.owner.id, f.org.id, id, 1);

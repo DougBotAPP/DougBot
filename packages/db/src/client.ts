@@ -79,7 +79,7 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
   for (const end of [...ends, all.length]) {
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
-  // This instance's own columns and tables (Zim), outside Drizzle's journal so the project's migrations keep their numbers.
+  // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
   if (upTo === undefined) for (const statement of EXTRA_COLUMNS) await session.execute(sql.raw(statement));
 }
 
