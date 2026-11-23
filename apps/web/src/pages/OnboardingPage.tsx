@@ -54,6 +54,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { localePatch, rememberLocale } from "@/i18n";
+import { asksLanguage, LanguageQuestion } from "@/pages/onboarding/LanguageQuestion";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -288,6 +289,8 @@ export function OnboardingPage() {
   useEffect(() => setPolling(step === "ai"), [step]);
   // Before the workspace exists, what it is for comes first.
   const asking = orgId === null && !forTeam;
+  // The language comes first, asked once on this browser (`LanguageQuestion`), before anything about the workspace.
+  const [languageAsked, setLanguageAsked] = useState(() => !asksLanguage());
   // On that question the chosen answer's agents look at the pointer (`PurposeScene`, its `data-gaze`).
   useEffect(() => {
     if (!asking) return;
@@ -723,6 +726,8 @@ export function OnboardingPage() {
         : dougComing.map((m) => ({ name: m.name, role: m.role, look: undefined, fresh: true }))),
   ];
   const crew = lodi ? [lodi, ...team] : team;
+
+  if (asking && !languageAsked) return <LanguageQuestion onDone={() => setLanguageAsked(true)} />;
 
   return (
     <div className="onb onb--rail">
