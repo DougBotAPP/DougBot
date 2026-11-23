@@ -11,6 +11,8 @@ import {
   eventsOfAnswer,
   getBlockState,
   openDm,
+  pressBlockButton,
+  pushBlockOf,
   runBlockAct,
   type SectorCardDeps,
   sectorPills,
@@ -170,6 +172,20 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
     const state = await getBlockState(w.deps, f.owner.id, f.org.id, id, 1);
     expect(state.state._acted).toEqual({ reply: "done" });
     await expect(runBlockAct(w.deps, f.owner.id, f.org.id, id, "nope")).rejects.toThrow("does nothing");
+  });
+
+  test("on the lock screen: the card's buttons carry their action, run only through it, and leave once done", async () => {
+    const w = await workspace();
+    const message = await showSectorCard(w.deps, f.owner.id, f.org.id, w.hand, "whatsapp");
+    const id = (message.meta.artifacts as { id: string }[])[0]?.id as string;
+    const before = await pushBlockOf(w.deps, f.org.id, message.id, "pt-BR");
+    expect(before?.buttons.map((b) => b.act)).toEqual(["reply", "mine"]);
+    const key = before?.buttons[0]?.key as string;
+    // A notification's press of a server action never goes around it (its checks, once only).
+    await expect(pressBlockButton(w.deps, f.owner.id, f.org.id, id, { version: 1, key })).rejects.toThrow("acts");
+    await runBlockAct(w.deps, f.owner.id, f.org.id, id, "reply");
+    const after = await pushBlockOf(w.deps, f.org.id, message.id, "pt-BR");
+    expect(after?.buttons.map((b) => b.act)).toEqual(["mine"]);
   });
 
   test("Eu respondo: only the card's person; the number's agent stays out of that conversation", async () => {

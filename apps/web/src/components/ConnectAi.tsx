@@ -280,7 +280,7 @@ export function ConnectAiProvider({
           onPairComputer={() => setPairing(true)}
         />
       )}
-      {pairing && <ConnectDialog start={PAIR_START} onClose={() => setPairing(false)} />}
+      {pairing && <ConnectDialog start={PAIR_START} stay={settingUp} onClose={() => setPairing(false)} />}
     </ConnectAiContext.Provider>
   );
 }
@@ -818,7 +818,9 @@ function ConnectAiDialog({
     onClose();
     void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } });
   };
-  const toComputers = settingUp ? undefined : onPairComputer;
+  // On the onboarding the pairing opens over this dialog too (and leaves for no page there, `stay`), for whoever may
+  // pair a computer; the panel then says the step goes on by itself once it is in (`pairsHere`).
+  const toComputers = settingUp && !can(org, "pair_computers") ? undefined : onPairComputer;
   const keySelect = mayAddKey && !keySaved && (
     <ProviderKeySelect
       value={draft.provider}
@@ -857,6 +859,7 @@ function ConnectAiDialog({
         mayAddKey={mayAddKey}
         onKey={() => setPicked("key")}
         onComputer={toComputers}
+        pairsHere={settingUp}
         onDone={() => {
           void qc.invalidateQueries({ queryKey: keys.aiAccounts(org.id) });
           done();
@@ -889,6 +892,7 @@ function ConnectAiDialog({
           setLogin(null);
         }}
         onComputer={toComputers}
+        pairsHere={settingUp}
         {...(team
           ? {
               // Any agent may be passed over, the last too; the end then says why it stayed without an AI.

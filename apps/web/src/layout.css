@@ -941,6 +941,39 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
   flex-direction: column;
   gap: var(--space-2);
 }
+/*
+ * The foot's tools (Uso, the owner's update: docs/adr/doug-0063-update-from-the-app.md): bare 32px icons in one row,
+ * 8 apart, the update at the far end in the accent, where a code editor keeps its own.
+ */
+.sidebar__footbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.sidebar__footbar > .sidebar__footbar-update {
+  margin-left: auto;
+}
+/* Over the bare icons' muted ink (their rule comes later in this file). */
+.sidebar .sidebar__footbar-btn.sidebar__footbar-update.ac-btn,
+.sidebar .sidebar__footbar-btn.sidebar__footbar-update.ac-btn:hover {
+  color: var(--client-accent);
+}
+/* The update's dialog: what it brings as a plain list, the setup command under its sentence. */
+.server-update__changes ul {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.server-update__setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.server-update__setup > p {
+  margin: 0;
+}
 .sidebar__user {
   display: flex;
   gap: 10px;
@@ -3658,7 +3691,14 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   flex: none;
   width: 1em;
   height: 1em;
-  margin-top: calc((1lh - 1em) / 2);
+  /* A 1.4 line first: lh where the browser has it (@supports below). */
+  margin-top: 0.2em;
+}
+@supports (top: 1lh) {
+  .id-ref > .ac-icon,
+  .file-ref > .ac-icon {
+    margin-top: calc((1lh - 1em) / 2);
+  }
 }
 /* A known service's address (LinkPill): the #channel pill, led by the service's logo. The logo is in the flow, its own
    box beside the words with a clear gap, so it never covers a letter: a logo laid over the padding did, by the width
@@ -3679,10 +3719,16 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   flex: none;
   width: 1em;
   height: 1em;
-  margin-top: calc((1lh - 1em) / 2);
+  /* A 1.4 line first: lh where the browser has it (@supports below). */
+  margin-top: 0.2em;
   background: var(--connector-color, var(--ink));
   -webkit-mask: var(--connector-icon) center / contain no-repeat;
   mask: var(--connector-icon) center / contain no-repeat;
+}
+@supports (top: 1lh) {
+  .link-pill__mark {
+    margin-top: calc((1lh - 1em) / 2);
+  }
 }
 /* A deep brand color (Jira's blue) sinks into a dark plate. */
 [data-theme="dark"] .link-pill__mark {
@@ -6588,7 +6634,7 @@ html:not([data-pointer]) .sidebar__jump:focus-visible {
 }
 /* The same 32px box as the field beside it, a bare icon until hovered (Agora's too, beside the bell in a personal
    workspace). */
-:is(.sidebar__collapse, .sidebar__agora).ac-btn {
+:is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {
   flex: none;
   width: var(--control-h-sm);
   height: var(--control-h-sm);
@@ -6597,7 +6643,7 @@ html:not([data-pointer]) .sidebar__jump:focus-visible {
   box-shadow: none;
   color: var(--muted);
 }
-:is(.sidebar__collapse, .sidebar__agora).ac-btn:hover {
+:is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn:hover {
   background: var(--plate);
   box-shadow: none;
   color: var(--ink);
@@ -7867,7 +7913,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 }
 /* ⌘K, Agora and the toggle are the rail's 40px tiles, like its items. */
 .sidebar[data-rail="true"] .sidebar__jump,
-.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora).ac-btn {
+.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {
   height: var(--control-h-md);
   width: var(--control-h-md);
   border-radius: var(--control-r-md);
@@ -13385,7 +13431,28 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
   line-height: 17px;
   color: var(--faint);
 }
-.sidebar[data-rail="true"] :is(.sidebar__see-all, .sidebar__pins-end, .sidebar__section-count) {
+/* "Grupos" after the clients' rooms in the same part (#general, a team's HQs): a small line as the parts' own titles. */
+.sidebar__subhead {
+  margin: 10px 8px 2px 12px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 14px;
+  text-transform: uppercase;
+}
+/* A part's label while what it is still loads (the clients' rooms or the groups): a quiet bar the word's size, the
+   words kept for screen readers only, so the label never flips from one word to the other. */
+.sidebar__label--wait {
+  display: inline-block;
+  width: 52px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  color: transparent;
+}
+.sidebar[data-rail="true"] :is(.sidebar__see-all, .sidebar__pins-end, .sidebar__section-count, .sidebar__subhead) {
   display: none;
 }
 /* More: the other tools in a panel beside the sidebar, each with a line on what it is for. */
@@ -13823,11 +13890,12 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   .sidebar__block[data-section="tools"] > .sidebar__grip {
     height: 36px;
   }
-  .sidebar:not([data-rail="true"]) :is(.sidebar__jump, .sidebar__collapse.ac-btn, .sidebar__agora.ac-btn) {
+  .sidebar:not([data-rail="true"])
+    :is(.sidebar__jump, .sidebar__collapse.ac-btn, .sidebar__agora.ac-btn, .sidebar__footbar-btn.ac-btn) {
     height: var(--control-h-md);
     border-radius: var(--control-r-md);
   }
-  .sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora).ac-btn {
+  .sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {
     width: var(--control-h-md);
   }
   .sidebar:not([data-rail="true"]) :is(.sidebar__head-collapse.ac-btn, .sidebar__org--person .sidebar__bell) {
@@ -14026,10 +14094,11 @@ html:not([data-pointer]) button.ac-typing__step:focus-visible {
   box-shadow: var(--focus-ring);
   border-radius: 4px;
 }
-/* Its steps over the bar: the reply's own block, flat on the popover's glass, scrolling past half the window. */
+/* Its steps over the bar: the reply's own block, flat on the popover's glass, scrolling past the room the window
+   leaves it on its side (the kit's popover cap: a fixed one could cut it under that room, layer-room-css.test.ts). */
 .ac-typing__steps.ac-popover {
   width: min(420px, calc(100vw - 24px));
-  max-height: min(60vh, 480px);
+  max-height: var(--radix-popover-content-available-height);
   padding: var(--space-1);
   overflow-y: auto;
 }

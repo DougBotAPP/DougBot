@@ -4,6 +4,7 @@ import { eq, schema } from "@dougbot/db";
 import {
   drainOutbox,
   endLiveActivity,
+  joinChannel,
   LIVE_ACTIVITY_MAX_MS,
   liveActivityStartFor,
   liveProgress,
@@ -90,6 +91,21 @@ describe("Live Activities (the lock screen)", () => {
       registerLiveActivity(f.db, bia.id, f.org.id, { runId: start.runId, token: TOKEN, locale: "pt-BR" }),
     ).rejects.toThrow();
     expect(await f.db.select().from(schema.liveActivities)).toEqual([]);
+
+    // Bia's own run can't take over the owner's activity token.
+    await joinChannel(f.db, bia.id, f.org.id, f.general.id);
+    await drainOutbox(f.db, f.handlers);
+    await registerLiveActivity(f.db, f.owner.id, f.org.id, { runId: start.runId, token: TOKEN, locale: "pt-BR" });
+    const hers = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, f.general.id, {
+      body: "@dev outra coisa",
+    });
+    const herStart = await liveActivityStartFor(f.db, bia.id, f.org.id, hers.id, "pt-BR");
+    if (!herStart) throw new Error("no run");
+    await expect(
+      registerLiveActivity(f.db, bia.id, f.org.id, { runId: herStart.runId, token: TOKEN, locale: "pt-BR" }),
+    ).rejects.toThrow();
+    const [row] = await f.db.select().from(schema.liveActivities);
+    expect(row).toMatchObject({ userId: f.owner.id, runId: start.runId });
   });
 
   test("an activity Apple says is gone, one ended on the phone, and one past eight hours are sent no more", async () => {

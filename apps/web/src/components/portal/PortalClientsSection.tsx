@@ -2,7 +2,18 @@ import { type PortalClientAccount, type PortalClientColor, type PortalContact, u
 import { can } from "@dougbot/client/lib/permissions";
 import { portalErrorText } from "@dougbot/client/lib/portal";
 import { readyLocales } from "@dougbot/i18n/locale";
-import { Button, Card, Dialog, DialogFooter, Field, Input, Select, SettingNote, SettingsSection } from "@dougbot/ui";
+import {
+  Button,
+  Card,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Field,
+  Input,
+  Select,
+  SettingNote,
+  SettingsSection,
+} from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -330,67 +341,69 @@ function ClientEditorDialog({
       closeLabel={t("common.close")}
       width={480}
     >
-      <div className="portal-clients__fields">
-        {!client && (
-          <Field label={t("portalClients.id")}>
-            <Input value={id} onChange={(e) => setId(e.target.value)} />
+      <DialogBody>
+        <div className="portal-clients__fields">
+          {!client && (
+            <Field label={t("portalClients.id")}>
+              <Input value={id} onChange={(e) => setId(e.target.value)} />
+            </Field>
+          )}
+          <Field label={t("portalClients.name")}>
+            <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </Field>
-        )}
-        <Field label={t("portalClients.name")}>
-          <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        </Field>
-        <Field
-          label={t("portalClients.localeLabel")}
-          hint={{ name: t("portalClients.localeLabel"), text: t("portalClients.localeHint") }}
-        >
-          <Select
-            value={locale || "none"}
-            onValueChange={(value) => setLocale(value === "none" ? "" : value)}
-            options={[
-              { value: "none", label: t("portalClients.localeOwner") },
-              ...readyLocales().map((l) => ({ value: l.code, label: l.native })),
-            ]}
-          />
-        </Field>
-      </div>
-      <div className="portal-clients__contacts-edit">
-        {contacts.map((c, i) => (
-          <div key={c.id || `new-${i}`} className="portal-clients__contact-edit">
-            <Input
-              value={c.name}
-              placeholder={t("portalClients.contactName")}
-              aria-label={t("portalClients.contactName")}
-              onChange={(e) => setContact(i, { name: e.target.value })}
+          <Field
+            label={t("portalClients.localeLabel")}
+            hint={{ name: t("portalClients.localeLabel"), text: t("portalClients.localeHint") }}
+          >
+            <Select
+              value={locale || "none"}
+              onValueChange={(value) => setLocale(value === "none" ? "" : value)}
+              options={[
+                { value: "none", label: t("portalClients.localeOwner") },
+                ...readyLocales().map((l) => ({ value: l.code, label: l.native })),
+              ]}
             />
-            <Input
-              value={c.email}
-              placeholder={t("portalClients.email")}
-              aria-label={t("portalClients.email")}
-              onChange={(e) => setContact(i, { email: e.target.value })}
-            />
-            <Input
-              value={c.whatsapp}
-              placeholder={t("portalClients.whatsapp")}
-              aria-label={t("portalClients.whatsapp")}
-              onChange={(e) => setContact(i, { whatsapp: e.target.value })}
-            />
-            <Button
-              variant="ghost"
-              iconOnly
-              icon="close"
-              aria-label={t("portalClients.dropContact")}
-              onClick={() => drop(i)}
-            />
-          </div>
-        ))}
-        {contacts.length < 10 && (
-          <Button variant="link" icon="plus" onClick={add}>
-            {t("portalClients.addContact")}
-          </Button>
-        )}
-      </div>
+          </Field>
+        </div>
+        <div className="portal-clients__contacts-edit">
+          {contacts.map((c, i) => (
+            <div key={c.id || `new-${i}`} className="portal-clients__contact-edit">
+              <Input
+                value={c.name}
+                placeholder={t("portalClients.contactName")}
+                aria-label={t("portalClients.contactName")}
+                onChange={(e) => setContact(i, { name: e.target.value })}
+              />
+              <Input
+                value={c.email}
+                placeholder={t("portalClients.email")}
+                aria-label={t("portalClients.email")}
+                onChange={(e) => setContact(i, { email: e.target.value })}
+              />
+              <Input
+                value={c.whatsapp}
+                placeholder={t("portalClients.whatsapp")}
+                aria-label={t("portalClients.whatsapp")}
+                onChange={(e) => setContact(i, { whatsapp: e.target.value })}
+              />
+              <Button
+                variant="ghost"
+                iconOnly
+                icon="close"
+                aria-label={t("portalClients.dropContact")}
+                onClick={() => drop(i)}
+              />
+            </div>
+          ))}
+          {contacts.length < 10 && (
+            <Button variant="link" icon="plus" onClick={add}>
+              {t("portalClients.addContact")}
+            </Button>
+          )}
+        </div>
+      </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={saving}>
+        <Button onClick={onClose} disabled={saving}>
           {t("common.cancel")}
         </Button>
         <Button variant="primary" loading={saving} onClick={submit} disabled={!name.trim()}>

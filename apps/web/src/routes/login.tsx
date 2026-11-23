@@ -1,5 +1,5 @@
 import { authConfigQuery, invitationQuery, meQuery } from "@dougbot/client";
-import { safeRedirect, signInFor } from "@dougbot/client/lib/guards";
+import { bugInviteAccess, safeRedirect, signInFor } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { fallBackToAccount } from "@/lib/accounts";
 import { AuthPage } from "@/pages/AuthPage";
@@ -42,6 +42,7 @@ export const Route = createFileRoute("/login")({
         start="in"
         redirect={search.redirect}
         email={search.email}
+        access={bugInviteAccess(search.redirect)}
         refused={search.error}
         adding={search.add === true}
       />

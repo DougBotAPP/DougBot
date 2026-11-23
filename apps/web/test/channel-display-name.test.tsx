@@ -5,6 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -47,7 +48,7 @@ describe("a channel's display name and photo, like a group's", () => {
 
   test("the channel's settings save the display name (blank clears it) and send or remove the photo", async () => {
     const state = await go();
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
+    await fromHeader("Configurações do grupo");
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
     expect(dialog.textContent).toContain("O nome técnico (#eng) continua valendo para mencionar.");
@@ -70,7 +71,7 @@ describe("a channel's display name and photo, like a group's", () => {
 
   test("with a photo: Trocar foto and Remover foto, which takes it off", async () => {
     const state = await go(named);
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do grupo" }));
+    await fromHeader("Configurações do grupo");
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "Engenharia & Deploy" });
     expect(within(dialog).getByRole("button", { name: "Trocar foto" })).toBeTruthy();

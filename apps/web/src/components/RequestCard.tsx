@@ -5,7 +5,6 @@ import {
   DougOutline,
   EventPill,
   EventPillMore,
-  ExpiryFuse,
   Icon,
   type IconName,
   InfoHint,
@@ -19,6 +18,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
   type Ref,
+  type RefObject,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -94,6 +94,29 @@ const AskRegistryContext = createContext<AskRegistry | null>(null);
  * never read as in view there. Without one, a card registers nothing.
  */
 export const AskRegistryProvider = AskRegistryContext.Provider;
+
+/**
+ * A card that says a request in its own way (the conversation's approval card, ApprovalAsk.tsx) registers it as
+ * RequestCard does: while it waits for the viewer, the bar above the composer says it once it leaves the screen.
+ */
+export function useAskRegistration(root: RefObject<HTMLElement | null>, mine: boolean, ask: PendingAsk) {
+  const registry = useContext(AskRegistryContext);
+  const { id, kind, agentId, runId, what } = ask;
+  useEffect(() => {
+    const el = root.current;
+    if (registry && mine && el) registry.put(el, { id, kind, agentId, runId, what });
+  }, [registry, mine, id, kind, agentId, runId, what, root]);
+  useEffect(() => {
+    const el = root.current;
+    if (!registry || !mine || !el) return;
+    return () => registry.drop(el);
+  }, [registry, mine, root]);
+}
+
+/** Around a request shown away from the conversation's list (a dialog over it): it registers nothing there. */
+export function OutsideAsks({ children }: { children: ReactNode }) {
+  return <AskRegistryContext.Provider value={null}>{children}</AskRegistryContext.Provider>;
+}
 
 const NO_ASKS: readonly PendingAsk[] = [];
 
@@ -712,10 +735,14 @@ export function WaitMark({ still = false }: { still?: boolean }) {
 }
 
 /** The footer's right end: the fuse burning down to the expiry, and its words. */
-export function RequestFuse({ left, agent, text }: { left: number; agent: Agent | undefined; text: ReactNode }) {
+export function RequestFuse({ left, text }: { left: number; agent?: Agent | undefined; text: ReactNode }) {
+  // The time left as a thin smooth line in the ink's silver (docs/adr/doug-0055-redesign-vidro.md: no pixels, no red).
+  const share = Math.max(0, Math.min(1, left));
   return (
     <>
-      <ExpiryFuse left={left} color={colorOf(agent)} />
+      <span className="rq-fuse" aria-hidden="true">
+        <i style={{ width: `${Math.round(share * 100)}%` }} />
+      </span>
       {text}
     </>
   );

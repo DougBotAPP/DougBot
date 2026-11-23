@@ -21,12 +21,14 @@ below covers them without knowing what they say.
 ### 1. A live block's buttons on the notification
 
 A push about a message (`agent_reply`, `dm`, `mention`, `thread_reply`) whose block has an `actions` part carries the
-block's first two buttons that do something (`set`, `draw` or `say`), then "Abrir". The mapping from a block to the
+block's first two buttons that do something without opening a screen (`set`, `draw`, `say`, or a server action `act`
+not done yet, docs/adr/doug-0020-doug-sector-cards.md §4), then "Abrir". The mapping from a block to the
 notification's buttons is one function, `notificationButtonsOf` (`packages/engine/src/push-actions.ts`): the first
 `actions` part, as the block shows now (a button hidden by its `when` is no button), depth first through rows and cards.
 
 - **Ids, not words, in the data.** The push's data gets `blockId` and `blockVersion` (ids, as ADR 0035 §4 asks); each
-  button's id is `block:<its key in the block>`; "Abrir" is `open`.
+  button's id is `block:<its key in the block>`, or `act:<its action>` for a button with a server action; "Abrir" is
+  `open`.
 - **Words beside the data.** The buttons' words come in the push's own `actions` field, under a category named for those
   words (`doug.block.<hash>`): the same words make the same category.
 - **iPhone.** An alert with buttons is `mutable-content`: the app's notification service extension
@@ -46,6 +48,11 @@ as the block shows it now, as the person, through the calls a tap in the block m
 `replyToBlock`. The same checks hold: the person sees the conversation and may post there. A press may reach the app
 twice (the response listener, then a later launch), so its `clientId` (`p:<notification>:<key>`) makes the message
 once, as any resend.
+
+A button with a server action (`act`) is not pressed there: `…/press` refuses it. Its press calls the action's own
+endpoint, `POST /api/app/organizations/{orgId}/blocks/{artifactId}/acts/{act}` (`runBlockAct`, doug-0020 §4), as the
+app's tap does: only the person the card is for, who may post where it is, and once (a second press is
+`409 block_act.done`, which the phone takes as done). Once done, the button leaves the notifications that follow.
 
 The app sends it with the session it already has, before any screen: `startPushButtons` runs at launch (an iPhone
 starts the app in the background for a button that doesn't open it; Android's background task gets the press). A

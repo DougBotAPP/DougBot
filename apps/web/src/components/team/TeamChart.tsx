@@ -3,6 +3,7 @@ import { useRoles } from "@dougbot/client";
 import { agentSections } from "@dougbot/client/lib/agent-groups";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   type ChartNode,
   chartByPerson,
@@ -89,7 +90,7 @@ function AgentNode({
     >
       <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
       <span className="team-node__text">
-        <b className={agent.role ? "ac-captop" : undefined}>{agent.name}</b>
+        <b className={agent.role ? "ac-captop" : undefined}>{shownName(agent.name)}</b>
         {agent.role && <span className="muted">{agent.role}</span>}
       </span>
       <span
