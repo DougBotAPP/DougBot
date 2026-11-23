@@ -23190,7 +23190,13 @@
     "earlier": "Wcześniejsza sesja. Kontynuuj ją, aby znów w niej pisać.",
     "reopen": "Kontynuuj tę sesję",
     "backToCurrent": "Wróć do bieżącej",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} pracuje · {{time}}",
+    "worked": "Pracował {{time}} · kroki: {{steps}}",
+    "plan": "Plan",
+    "output": "Wynik",
+    "emptyTitle": "Co się zepsuło?",
+    "emptyText": "Opisz błąd, wklej zrzuty ekranu lub nagraj ekran. {{name}} otwiera gałąź w repozytorium, naprawia błąd i przekazuje ci pull request."
   },
   "feedback": {
     "mark": "Beta",

@@ -1,58 +1,58 @@
-/* `/reportabug` (docs/adr/doug-0064-report-a-bug.md): the title, the composer, the tools and Send in one column, 16
-   apart as a form's fields are. Files dragged anywhere over the page show one outline over all of it. */
-.reportbug {
+/* `/reportabug` (docs/adr/doug-0064-report-a-bug.md, addendum "a harness"): laid out as a coding agent's harness. The
+   sessions down the side, the session's title, repository and pull requests on top, the timeline with the agent's
+   work log in the middle, the composer at the bottom. On a phone the side opens over the page. */
+.harness {
   display: grid;
-  grid-template-columns: minmax(0, 600px);
-  justify-content: center;
-  gap: var(--space-6);
+  grid-template-columns: 264px minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--bg);
 }
-/* With more than one session, their list sits beside the column, as a coding session's list does; above it on a phone. */
-.reportbug[data-sessions] {
-  grid-template-columns: 220px minmax(0, 1fr);
-}
-@media (max-width: 760px) {
-  .reportbug[data-sessions] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.reportbug__main {
+.harness__side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  overflow-y: auto;
 }
-.reportbug__title {
+.harness__brand {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
+  padding: 0 var(--space-2);
+  font-weight: 700;
 }
-.reportbug__sessions {
+.harness__sessions {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.reportbug__sessions ul {
-  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-1);
+}
+.harness__sessions ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.reportbug__sessions-title {
+.harness__label {
   margin: 0;
+  padding: 0 var(--space-2);
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
-.reportbug__session {
+.harness__session {
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: 100%;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-item);
   background: transparent;
@@ -61,63 +61,236 @@
   text-align: left;
   cursor: pointer;
 }
-.reportbug__session:hover {
+.harness__session:hover {
   background: var(--surface-raised);
 }
-.reportbug__session[aria-current] {
+.harness__session[aria-current] {
   background: var(--surface-sunken);
 }
-.reportbug__session-name {
+.harness__session-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.reportbug__session-when {
+.harness__session-when,
+.harness__muted {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.reportbug__pulls {
+.harness__me {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  padding: var(--space-3) var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.harness__me-name {
+  font-weight: 600;
+}
+.harness__main {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.harness__head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--line);
 }
-.reportbug__pull {
+.harness__menu {
+  display: none;
+}
+.harness__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.harness__repo,
+.harness__pull {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-item);
   background: var(--surface-raised);
   color: inherit;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
-  font-weight: 600;
   text-decoration: none;
 }
-.reportbug__pull:hover {
+.harness__pull {
+  font-weight: 600;
+}
+.harness__pull:hover {
   background: var(--surface-sunken);
 }
-.reportbug__earlier {
+.harness__scroll {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6);
+}
+.harness__timeline,
+.harness__hero,
+.harness__foot > * {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+.harness__timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.harness__hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: 18vh;
+  text-align: center;
+}
+.harness__hero h2 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+}
+/* The person's message in a bubble on the right; the agent's answer plain, full width, as a harness reads. */
+.harness__message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.harness__message[data-mine] {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-item);
+  background: var(--surface-sunken);
+}
+.harness__author {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.harness__worked,
+.harness__status,
+.harness__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* The work log of a run at work: one card, its time, plan and steps, then its answer as it is written. */
+.harness__work {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-item);
+  background: var(--surface);
 }
-.reportbug__head {
+.harness__status {
+  color: inherit;
+}
+.harness__plan {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
-.reportbug__lead {
-  margin: 0;
-  color: var(--muted);
+.harness__plan .harness__label {
+  padding: 0;
 }
-.reportbug__tools {
+.harness__plan ul,
+.harness__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.harness__plan li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.harness__plan li[data-state="done"] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.harness__plan li[data-state="now"] {
+  font-weight: 600;
+}
+.harness__step[data-state="fail"] {
+  color: var(--danger);
+}
+.harness__said {
+  color: var(--text);
+}
+.harness__cmd {
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-item);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.harness__output {
+  width: 100%;
+}
+.harness__output summary {
+  cursor: pointer;
+}
+.harness__output pre {
+  max-height: 240px;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-item);
+  background: var(--surface-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.harness__answer {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.harness__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.harness__tools {
   flex-wrap: wrap;
   align-items: center;
 }
-.reportbug__hint {
-  color: var(--muted);
-  font-size: var(--text-sm);
+.harness__earlier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
-.reportbug__drop {
-  position: fixed;
+.harness__drop {
+  position: absolute;
   inset: var(--space-4);
   z-index: var(--z-scrim);
   display: grid;
@@ -129,41 +302,41 @@
   font-weight: 600;
   pointer-events: none;
 }
-/* The conversation with the agent, between the title and the composer: the person's messages on the right, the
-   agent's on the left with its name, as a chat reads. */
-.reportbug__conversation {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+.harness__scrim {
+  display: none;
 }
-.reportbug__message {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-item);
-  background: var(--surface-raised);
-  overflow-wrap: anywhere;
-}
-.reportbug__message[data-mine] {
-  align-self: flex-end;
-  max-width: 85%;
-  background: var(--surface-sunken);
-}
-.reportbug__author {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.reportbug__note {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  gap: var(--space-1);
-}
-.reportbug__working {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
+@media (max-width: 760px) {
+  .harness {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .harness__side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: var(--z-dialog);
+    width: min(300px, 85vw);
+    transform: translateX(-100%);
+    transition: transform 160ms ease;
+  }
+  .harness[data-side] .harness__side {
+    transform: none;
+  }
+  .harness[data-side] .harness__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-scrim);
+    display: block;
+    border: 0;
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+  }
+  .harness__menu {
+    display: inline-flex;
+  }
+  .harness__head,
+  .harness__scroll,
+  .harness__foot {
+    padding-inline: var(--space-4);
+  }
+  .harness__repo {
+    display: none;
+  }
 }

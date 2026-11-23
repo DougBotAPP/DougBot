@@ -22508,6 +22508,12 @@ export const ptBR = {
     reopen: "Continuar esta sessão",
     backToCurrent: "Voltar para a atual",
     pullRequest: "PR #{{n}}",
+    workingFor: "{{name}} trabalhando · {{time}}",
+    worked: "Trabalhou por {{time}} · passos: {{steps}}",
+    plan: "Plano",
+    output: "Saída",
+    emptyTitle: "O que quebrou?",
+    emptyText: "Conte o bug, cole prints ou grave a tela. {{name}} abre uma branch no repositório, corrige e te entrega a PR.",
   },
   feedback: {
     mark: "Beta",

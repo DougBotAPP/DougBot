@@ -21322,7 +21322,13 @@
     "earlier": "Sesi sebelumnya. Lanjutkan untuk menulis di sana lagi.",
     "reopen": "Lanjutkan sesi ini",
     "backToCurrent": "Kembali ke sesi saat ini",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} sedang bekerja · {{time}}",
+    "worked": "Bekerja {{time}} · langkah: {{steps}}",
+    "plan": "Rencana",
+    "output": "Keluaran",
+    "emptyTitle": "Apa yang rusak?",
+    "emptyText": "Ceritakan bug-nya, tempel tangkapan layar atau rekam layar. {{name}} membuka branch di repositori, memperbaikinya, dan memberimu pull request."
   },
   "feedback": {
     "mark": "Beta",

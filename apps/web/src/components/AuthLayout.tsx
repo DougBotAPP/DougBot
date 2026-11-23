@@ -30,12 +30,11 @@ export function AuthShell({ children, languages = true }: { children: ReactNode;
 }
 
 /** Centered card of the invitation and onboarding pages. */
-export function CenteredLayout({ narrow, wide, children }: { narrow?: boolean; wide?: boolean; children: ReactNode }) {
-  const size = narrow ? " center__card--narrow" : wide ? " center__card--wide" : "";
+export function CenteredLayout({ narrow, children }: { narrow?: boolean; children: ReactNode }) {
   return (
     <div className="center">
       <Logo size={24} />
-      <main className={`center__card${size}`}>{children}</main>
+      <main className={narrow ? "center__card center__card--narrow" : "center__card"}>{children}</main>
     </div>
   );
 }

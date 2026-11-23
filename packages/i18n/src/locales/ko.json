@@ -21212,7 +21212,13 @@
     "earlier": "이전 세션입니다. 이어서 하면 다시 대화할 수 있어요.",
     "reopen": "이 세션 이어서 하기",
     "backToCurrent": "현재 세션으로 돌아가기",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} 작업 중 · {{time}}",
+    "worked": "{{time}} 작업 · 단계: {{steps}}",
+    "plan": "계획",
+    "output": "출력",
+    "emptyTitle": "무엇이 고장 났나요?",
+    "emptyText": "버그를 설명하고, 스크린샷을 붙이거나 화면을 녹화하세요. {{name}}이(가) 저장소에 브랜치를 만들어 고치고 풀 리퀘스트를 전달합니다."
   },
   "feedback": {
     "mark": "Beta",

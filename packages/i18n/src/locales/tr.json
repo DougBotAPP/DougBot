@@ -21801,7 +21801,13 @@
     "earlier": "Önceki bir oturum. Orada yeniden yazmak için devam ettirin.",
     "reopen": "Bu oturuma devam et",
     "backToCurrent": "Geçerli oturuma dön",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} çalışıyor · {{time}}",
+    "worked": "{{time}} çalıştı · adım: {{steps}}",
+    "plan": "Plan",
+    "output": "Çıktı",
+    "emptyTitle": "Ne bozuldu?",
+    "emptyText": "Hatayı anlatın, ekran görüntüsü yapıştırın veya ekranınızı kaydedin. {{name}} depoda bir dal açar, düzeltir ve size pull request'i teslim eder."
   },
   "feedback": {
     "mark": "Beta",

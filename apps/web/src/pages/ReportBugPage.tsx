@@ -1,4 +1,4 @@
-import { type ConversationSession, type Message, newClientId, sessionTitle, useApi } from "@dougbot/client";
+import { type ConversationSession, newClientId, sessionTitle, useApi, useMe } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes } from "@dougbot/client/lib/files";
 import {
@@ -9,6 +9,7 @@ import {
   type ComposerVoice,
   EmptyState,
   Icon,
+  Logo,
   type VoiceNotice,
   type VoiceTake,
 } from "@dougbot/ui";
@@ -17,7 +18,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredLayout } from "@/components/AuthLayout";
 import { LoadingLine } from "@/components/Loading";
-import { Markdown } from "@/lib/markdown";
+import { RealtimeProvider } from "@/realtime/context";
+import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import "./report-bug.css";
 
 interface Picked {
@@ -147,31 +149,8 @@ function useDropAnywhere(onFiles: (files: File[]) => void, off: boolean) {
   return over && !off;
 }
 
-/** How often the page asks for new messages and whether the agent still works: a conversation's pace, not a feed's. */
-const POLL_MS = 2500;
-
-/** Where a person's reports go: their DM with the desk's agent. */
-interface Conversation {
-  orgId: string;
-  channelId: string;
-}
-
-/** The pull requests an agent's messages link to, by number, oldest first: what the session got fixed. */
-const PULL_LINK = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/g;
-export function pullRequestsIn(messages: Message[]): { n: number; url: string }[] {
-  const found = new Map<number, string>();
-  for (const m of messages) {
-    if (m.author.type !== "agent") continue;
-    for (const hit of m.body.matchAll(PULL_LINK)) {
-      const n = Number(hit[1]);
-      if (!found.has(n)) found.set(n, hit[0]);
-    }
-  }
-  return [...found].map(([n, url]) => ({ n, url }));
-}
-
 /**
- * The conversation's sessions, the current one first, as a coding session's list: each problem is a session of its
+ * The conversation's sessions, the current one first, as a coding harness's list: each problem is a session of its
  * own ("Nova sessão", docs/adr/doug-0056-conversation-sessions.md), and the agent starts each one fresh. Empty while
  * the conversation never had a second one, or where the server keeps no sessions.
  */
@@ -184,83 +163,11 @@ function useReportSessions(conversation: Conversation | null) {
         ? (await api.sessions.list(conversation.orgId, conversation.channelId)).sessions
         : [],
     enabled: Boolean(conversation),
-    refetchInterval: POLL_MS * 4,
+    refetchInterval: 30_000,
   });
 }
 
-/**
- * One session of the person's conversation with the agent, on the page itself: what they sent, what the agent
- * answered, the pull requests it opened, and while it works, a line that says so. The current session follows the
- * conversation live; an earlier one reads as it was. The workspace behind it never shows.
- */
-function ReportConversation({
-  conversation,
-  session,
-  agentName,
-}: {
-  conversation: Conversation;
-  /** Null: the conversation never had a second session, so it is all one. */
-  session: ConversationSession | null;
-  agentName: string;
-}) {
-  const { t } = useTranslation();
-  const api = useApi();
-  const { orgId, channelId } = conversation;
-  const live = session === null || session.current;
-  const sessionKey = session ? (session.id ?? "first") : "all";
-  const messages = useQuery({
-    queryKey: ["bug-report-messages", channelId, sessionKey],
-    queryFn: async () =>
-      session && api.sessions
-        ? (await api.sessions.messages(orgId, channelId, session.id ?? "first")).messages
-        : api.chat.messages(orgId, channelId, { limit: 100 }),
-    refetchInterval: live ? POLL_MS : false,
-  });
-  const working = useQuery({
-    queryKey: ["bug-report-working", orgId],
-    queryFn: async () => (await api.working?.list(orgId)) ?? [],
-    refetchInterval: POLL_MS,
-    enabled: live,
-  });
-  const end = useRef<HTMLDivElement>(null);
-  const shown = [...(messages.data ?? [])]
-    .filter((m) => m.threadId === null && (m.body.trim() !== "" || m.meta?.voice || m.meta?.artifacts))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const busy = live && (working.data ?? []).some((run) => run.channelId === channelId && !run.background);
-  const pulls = pullRequestsIn(shown);
-  const last = shown.at(-1)?.id;
-  // Follows the conversation as it grows, as a chat does; the "working" line coming or going moves the end too.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `busy` changes where the end is, not what the effect reads
-  useEffect(() => {
-    if (last) end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [last, busy]);
-  if (shown.length === 0 && !busy) return null;
-  return (
-    <section className="reportbug__conversation" aria-label={t("bugReport.conversation", { name: agentName })}>
-      {pulls.length > 0 && (
-        <div className="reportbug__pulls">
-          {pulls.map((pr) => (
-            <a key={pr.n} className="reportbug__pull ac-iconline" href={pr.url} target="_blank" rel="noreferrer">
-              <Icon name="pullRequest" size={14} />
-              {t("bugReport.pullRequest", { n: pr.n })}
-            </a>
-          ))}
-        </div>
-      )}
-      {shown.map((m) => (
-        <ReportMessage key={m.id} message={m} agentName={agentName} />
-      ))}
-      {busy && (
-        <p className="reportbug__working" aria-live="polite">
-          {t("bugReport.working", { name: agentName })}
-        </p>
-      )}
-      <div ref={end} />
-    </section>
-  );
-}
-
-/** The sessions beside the conversation: the current one first, then the earlier ones, each opened with a click. */
+/** The sessions down the side: the current one first, then the earlier ones, each opened with a click. */
 function ReportSessionList({
   sessions,
   viewing,
@@ -278,8 +185,8 @@ function ReportSessionList({
     minute: "2-digit",
   });
   return (
-    <nav className="reportbug__sessions" aria-label={t("bugReport.sessions")}>
-      <h2 className="reportbug__sessions-title">{t("bugReport.sessions")}</h2>
+    <nav className="harness__sessions" aria-label={t("bugReport.sessions")}>
+      <h2 className="harness__label">{t("bugReport.sessions")}</h2>
       <ul>
         {sessions.map((s) => {
           const key = s.id ?? "first";
@@ -288,12 +195,12 @@ function ReportSessionList({
             <li key={key}>
               <button
                 type="button"
-                className="reportbug__session"
+                className="harness__session"
                 aria-current={open || undefined}
                 onClick={() => onView(s)}
               >
-                <span className="reportbug__session-name">{sessionTitle(s) ?? t("bugReport.untitled")}</span>
-                <span className="reportbug__session-when">
+                <span className="harness__session-name">{sessionTitle(s) ?? t("bugReport.untitled")}</span>
+                <span className="harness__session-when">
                   {s.current ? t("bugReport.current") : day.format(new Date(s.startedAt))}
                 </span>
               </button>
@@ -302,29 +209,6 @@ function ReportSessionList({
         })}
       </ul>
     </nav>
-  );
-}
-
-function ReportMessage({ message, agentName }: { message: Message; agentName: string }) {
-  const { t } = useTranslation();
-  const mine = message.author.type === "person";
-  const files = Array.isArray(message.meta?.artifacts) ? message.meta.artifacts.length : 0;
-  const voice = Boolean(message.meta?.voice);
-  return (
-    <article className="reportbug__message" data-mine={mine || undefined}>
-      <span className="reportbug__author">{mine ? t("bugReport.you") : agentName}</span>
-      {message.body.trim() !== "" ? (
-        <Markdown source={message.body} variant="message" />
-      ) : (
-        voice && <p className="reportbug__note">{t("voice.word")}</p>
-      )}
-      {files > 0 && (
-        <p className="reportbug__note ac-iconline">
-          <Icon name="attach" size={14} />
-          {t("bugReport.filesSent", { n: files })}
-        </p>
-      )}
-    </article>
   );
 }
 
@@ -347,6 +231,11 @@ export function ReportBugPage() {
   const [opened, setOpened] = useState<Conversation | null>(null);
   /** The earlier session being read (its id, `first` for the first); null: the current one. */
   const [viewing, setViewing] = useState<string | null>(null);
+  /** The pull requests the shown session's agent linked, for the header. */
+  const [pulls, setPulls] = useState<{ n: number; url: string }[]>([]);
+  /** On a phone, the sessions open over the page. */
+  const [side, setSide] = useState(false);
+  const me = useMe().data?.user;
 
   const add = (more: File[]) => {
     setFiles((now) => [
@@ -400,7 +289,6 @@ export function ReportBugPage() {
       setOpened({ orgId: done.orgId, channelId: done.channelId });
       void queryClient.invalidateQueries({ queryKey: ["bug-report-messages", done.channelId] });
       void queryClient.invalidateQueries({ queryKey: ["bug-report-sessions", done.channelId] });
-      void queryClient.invalidateQueries({ queryKey: ["bug-report-working", done.orgId] });
     },
   });
   const conversation: Conversation | null =
@@ -412,6 +300,7 @@ export function ReportBugPage() {
   const earlier = shownSession !== null && !shownSession.current;
   const afterSession = async () => {
     setViewing(null);
+    setSide(false);
     if (!conversation) return;
     await queryClient.invalidateQueries({ queryKey: ["bug-report-sessions", conversation.channelId] });
     await queryClient.invalidateQueries({ queryKey: ["bug-report-messages", conversation.channelId] });
@@ -453,7 +342,7 @@ export function ReportBugPage() {
 
   const { agent } = desk.data;
   // A new session is worth starting once the current one has something in it (or the conversation never had one).
-  const canStartFresh = Boolean(conversation && api.sessions) && !earlier && (current === null || current.messages > 0);
+  const canStartFresh = Boolean(conversation && api.sessions) && (current === null || current.messages > 0 || earlier);
   const something = text.trim().length > 0 || files.length > 0;
   const submit = () => {
     if (something && !busy && !screen.recording) send.mutate(null);
@@ -501,46 +390,99 @@ export function ReportBugPage() {
           />
         ))
       : undefined;
+  // What the session is about: its summary's title or its first words; a fresh one is a new session.
+  const fresh0 = current !== null && current.messages === 0 && !earlier;
+  const title =
+    (shownSession && sessionTitle(shownSession)) ||
+    (fresh0 || !conversation ? t("bugReport.newSession") : t("bugReport.title"));
+  const showTimeline = conversation !== null && !fresh0;
 
   return (
-    <CenteredLayout wide>
-      <div className="reportbug" data-dragging={dropping || undefined} data-sessions={list.length > 1 || undefined}>
-        {list.length > 1 && (
+    <div className="harness" data-side={side || undefined}>
+      <aside className="harness__side">
+        <div className="harness__brand">
+          <Logo size={20} />
+          <span>{t("bugReport.title")}</span>
+        </div>
+        <Button
+          type="button"
+          variant="primary"
+          icon="pen"
+          disabled={!canStartFresh || busy || fresh.isPending}
+          onClick={() => (earlier ? setViewing(null) : fresh.mutate())}
+        >
+          {t("bugReport.newSession")}
+        </Button>
+        {list.length > 0 && (
           <ReportSessionList
             sessions={list}
             viewing={viewing}
-            onView={(picked) => setViewing(picked.current ? null : (picked.id ?? "first"))}
+            onView={(picked) => {
+              setViewing(picked.current ? null : (picked.id ?? "first"));
+              setSide(false);
+            }}
           />
         )}
-        <div className="reportbug__main">
-          <header className="reportbug__head">
-            <div className="reportbug__title">
-              <h1 className="page-title">{t("bugReport.title")}</h1>
-              {canStartFresh && (
-                <Button
-                  type="button"
-                  size="sm"
-                  icon="pen"
-                  disabled={busy || fresh.isPending}
-                  onClick={() => fresh.mutate()}
-                >
-                  {t("bugReport.newSession")}
-                </Button>
-              )}
+        {me && (
+          <div className="harness__me">
+            <span className="harness__me-name">{me.name}</span>
+            <span className="harness__muted">{me.email}</span>
+          </div>
+        )}
+      </aside>
+      {side && (
+        <button
+          type="button"
+          className="harness__scrim"
+          aria-label={t("common.close")}
+          onClick={() => setSide(false)}
+        />
+      )}
+      <main className="harness__main" data-dragging={dropping || undefined}>
+        <header className="harness__head">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            icon="sidebar"
+            className="harness__menu"
+            aria-label={t("bugReport.sessions")}
+            onClick={() => setSide(true)}
+          />
+          <h1 className="harness__title">{title}</h1>
+          <span className="harness__repo">
+            <Icon name="repo" size={14} />
+            DougBotAPP/dougbot
+          </span>
+          {pulls.map((pr) => (
+            <a key={pr.n} className="harness__pull" href={pr.url} target="_blank" rel="noreferrer">
+              <Icon name="pullRequest" size={14} />
+              {t("bugReport.pullRequest", { n: pr.n })}
+            </a>
+          ))}
+        </header>
+        <div className="harness__scroll">
+          {showTimeline && conversation ? (
+            <RealtimeProvider orgId={conversation.orgId}>
+              <ReportTimeline
+                key={shownSession ? (shownSession.id ?? "first") : "all"}
+                conversation={conversation}
+                session={shownSession}
+                agentName={agent.name}
+                onPulls={setPulls}
+              />
+            </RealtimeProvider>
+          ) : (
+            <div className="harness__hero">
+              <h2>{t("bugReport.emptyTitle")}</h2>
+              <p className="harness__muted">{t("bugReport.emptyText", { name: agent.name })}</p>
             </div>
-            <p className="reportbug__lead">{t("bugReport.lead", { name: agent.name })}</p>
-          </header>
-          {conversation && (
-            <ReportConversation
-              key={shownSession ? (shownSession.id ?? "first") : "all"}
-              conversation={conversation}
-              session={shownSession}
-              agentName={agent.name}
-            />
           )}
+        </div>
+        <footer className="harness__foot">
           {earlier && shownSession ? (
-            <div className="reportbug__earlier">
-              <p className="reportbug__lead">{t("bugReport.earlier")}</p>
+            <div className="harness__earlier">
+              <p className="harness__muted">{t("bugReport.earlier")}</p>
               <div className="ac-acts">
                 <Button
                   type="button"
@@ -563,7 +505,7 @@ export function ReportBugPage() {
                 onChange={setText}
                 onSend={submit}
                 label={t("bugReport.title")}
-                placeholder={t(conversation && current?.messages !== 0 ? "bugReport.askMore" : "bugReport.ask")}
+                placeholder={t(showTimeline ? "bugReport.askMore" : "bugReport.ask")}
                 sendLabel={t("bugReport.send")}
                 attachLabel={t("bugReport.attach")}
                 plusLabel={t("bugReport.attach")}
@@ -574,7 +516,7 @@ export function ReportBugPage() {
                 disabled={busy}
                 voice={voice}
               />
-              <div className="ac-acts reportbug__tools">
+              <div className="ac-acts harness__tools">
                 {canRecord() &&
                   (screen.recording ? (
                     <Button type="button" size="sm" variant="danger" icon="stop" onClick={screen.stop}>
@@ -585,7 +527,7 @@ export function ReportBugPage() {
                       {t("bugReport.record")}
                     </Button>
                   ))}
-                <span className="reportbug__hint" aria-live="polite">
+                <span className="harness__muted" aria-live="polite">
                   {busy && files.length > 0 && sent < files.length
                     ? t("bugReport.sending", { done: sent, total: files.length })
                     : t("bugReport.dropAnywhere")}
@@ -599,13 +541,13 @@ export function ReportBugPage() {
           {(fresh.isError || reopen.isError) && (
             <Alert>{errorText(t, fresh.error ?? reopen.error, i18n.language)}</Alert>
           )}
-        </div>
-      </div>
-      {dropping && (
-        <div className="reportbug__drop" aria-hidden="true">
-          <span>{t("bugReport.dropHere")}</span>
-        </div>
-      )}
-    </CenteredLayout>
+        </footer>
+        {dropping && (
+          <div className="harness__drop" aria-hidden="true">
+            <span>{t("bugReport.dropHere")}</span>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
