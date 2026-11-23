@@ -37,7 +37,7 @@ environment, and the computer holds only keys derived for its own ids.
 **Setting a computer up is the owner's, once:** the door at `/usr/local/sbin/dougbot-admin` (root, 0755), the key lines
 from `admin-key <workspace or computer id>` (`apps/server/src/main.ts`, `docker compose run --rm agentes admin-key …`)
 in `/etc/dougbot/admin.key`, and one sudoers rule naming the door alone:
-`<runner user> ALL=(root) NOPASSWD: /usr/local/sbin/dougbot-admin`. A computer without it answers
+`<runner user> ALL=(root) NOPASSWD: /usr/local/sbin/dougbot-admin`. `scripts/host/install-admin-door.sh <compose folder> <workspace id>` does all of it as root, once. A computer without it answers
 `ADMIN_DOOR_MISSING`, which tells the agent to say so in one line, never the command.
 
 The right hand reads it in "# How you resolve" (docs/adr/doug-0041-doug-defaults.md, addendum 2026-11-23).
