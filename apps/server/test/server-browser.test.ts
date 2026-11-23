@@ -1,0 +1,175 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { connect } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { createServerBrowser, parseAnswer, sessionOf, webAddress } from "../src/server-browser/driver";
+import { type BrowserProxy, forwardedHead, startBrowserProxy, targetOf } from "../src/server-browser/proxy";
+
+/** The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): its proxy and its driver. */
+
+const cleanup: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const c of cleanup.splice(0)) await c();
+});
+
+/** Sends `head` to the proxy and reads its whole answer (it closes after a refusal). */
+async function ask(proxy: BrowserProxy, head: string): Promise<string> {
+  const port = Number(new URL(proxy.url).port);
+  return new Promise((resolve, reject) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    let heard = "";
+    socket.on("data", (d) => {
+      heard += d.toString();
+    });
+    socket.on("end", () => resolve(heard));
+    socket.on("error", reject);
+    socket.write(head);
+  });
+}
+
+const auth = (proxy: BrowserProxy) => {
+  const u = new URL(proxy.url);
+  return `Proxy-Authorization: Basic ${Buffer.from(`${u.username}:${u.password}`).toString("base64")}`;
+};
+
+test("a CONNECT and an absolute http request name their host and port; nothing else does", () => {
+  expect(targetOf("CONNECT", "example.com:443")).toEqual({ host: "example.com", port: 443 });
+  expect(targetOf("CONNECT", "[::1]:443")).toEqual({ host: "::1", port: 443 });
+  expect(targetOf("GET", "http://Example.com/a?b=1")).toEqual({ host: "example.com", port: 80, path: "/a?b=1" });
+  expect(targetOf("GET", "/relative")).toBeNull();
+  expect(targetOf("GET", "ftp://example.com/")).toBeNull();
+  expect(targetOf("GET", "http://user:pw@example.com/")).toBeNull();
+});
+
+test("a forwarded request loses the proxy's credentials and closes after its answer", () => {
+  const head = forwardedHead(
+    ["GET http://a.test/x HTTP/1.1", "Host: a.test", "Proxy-Authorization: Basic abc", "Connection: keep-alive"],
+    "/x",
+  );
+  expect(head).toBe("GET /x HTTP/1.1\r\nHost: a.test\r\nConnection: close\r\n\r\n");
+});
+
+test("the proxy asks for its password, and never connects to a private address", async () => {
+  const connected: string[] = [];
+  const proxy = await startBrowserProxy({
+    resolve: async (host) => (host === "inside.test" ? ["10.0.0.5"] : ["93.184.215.14"]),
+    connectTo: (address, port) => {
+      connected.push(`${address}:${port}`);
+      return connect({ host: "127.0.0.1", port: 9 });
+    },
+  });
+  cleanup.push(() => proxy.close());
+  expect(await ask(proxy, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")).toStartWith(
+    "HTTP/1.1 407",
+  );
+  for (const target of ["127.0.0.1:443", "localhost:443", "169.254.169.254:80", "inside.test:443", "[::1]:443"]) {
+    const answer = await ask(proxy, `CONNECT ${target} HTTP/1.1\r\n${auth(proxy)}\r\n\r\n`);
+    expect(answer).toStartWith("HTTP/1.1 403");
+  }
+  expect(await ask(proxy, `CONNECT example.com:22 HTTP/1.1\r\n${auth(proxy)}\r\n\r\n`)).toStartWith("HTTP/1.1 403");
+  expect(connected).toEqual([]);
+});
+
+test("a public host is reached at the address that was checked", async () => {
+  const upstream = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data(socket, data) {
+        if (data.toString().startsWith("GET /hello")) socket.end("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi");
+      },
+    },
+  });
+  cleanup.push(() => upstream.stop(true));
+  const connected: string[] = [];
+  const proxy = await startBrowserProxy({
+    resolve: async () => ["93.184.215.14"],
+    connectTo: (address, port) => {
+      connected.push(`${address}:${port}`);
+      return connect({ host: "127.0.0.1", port: upstream.port });
+    },
+  });
+  cleanup.push(() => proxy.close());
+  const answer = await ask(
+    proxy,
+    `GET http://example.com/hello HTTP/1.1\r\nHost: example.com\r\n${auth(proxy)}\r\n\r\n`,
+  );
+  expect(answer).toContain("hi");
+  expect(connected).toEqual(["93.184.215.14:80"]);
+});
+
+test("session names fit a socket's path; only web addresses open; answers are read from the last JSON line", () => {
+  expect(sessionOf("org:doug:person")).toMatch(/^d[0-9a-f]{20}$/);
+  expect(sessionOf("a")).not.toBe(sessionOf("b"));
+  expect(webAddress("https://a.test/")).toBe(true);
+  for (const bad of [
+    "file:///etc/passwd",
+    "chrome://settings",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "https://u:p@a.test/",
+  ])
+    expect(webAddress(bad)).toBe(false);
+  expect(parseAnswer('warning\n{"success":true,"data":{"a":1}}', "", 0)).toEqual({ success: true, data: { a: 1 } });
+  expect(parseAnswer("", "Chrome failed to start\n", 1)).toEqual({
+    success: false,
+    data: null,
+    error: "Chrome failed to start",
+  });
+});
+
+test("the driver runs only the screen layer's commands, with this server's environment left out", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "srvbrowser-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const calls: { args: string[]; env: Record<string, string> }[] = [];
+  process.env.DOUG_TEST_SECRET = "must-not-leak";
+  cleanup.push(() => {
+    delete process.env.DOUG_TEST_SECRET;
+  });
+  const browser = createServerBrowser({
+    bin: "/bin/false",
+    dir,
+    proxy: { url: "http://dougbot:pw@127.0.0.1:1", close: async () => {} },
+    maxSessions: 1,
+    spawn: async (args, env) => {
+      calls.push({ args, env });
+      return { success: true, data: {} };
+    },
+  });
+  const link = browser.link("org:doug:ana");
+  expect(await link.act({ command: "open", args: ["file:///etc/passwd"], timeoutSeconds: 5 })).toMatchObject({
+    ok: false,
+  });
+  expect(await link.act({ command: "screenshot", args: ["/etc/x.png"], timeoutSeconds: 5 })).toMatchObject({
+    ok: false,
+  });
+  expect(
+    await link.act({ command: "open", args: ["https://a.test", "--cdp", "9222"], timeoutSeconds: 5 }),
+  ).toMatchObject({
+    ok: false,
+  });
+  expect(calls).toEqual([]);
+  expect(await link.act({ command: "wait", args: ["--load", "domcontentloaded"], timeoutSeconds: 5 })).toEqual({
+    ok: true,
+    data: {},
+  });
+  const [first] = calls;
+  expect(first?.args).toContain("--proxy");
+  expect(first?.args.slice(-3)).toEqual(["wait", "--load", "domcontentloaded"]);
+  expect(Object.values(first?.env ?? {})).not.toContain("must-not-leak");
+  expect(Object.keys(first?.env ?? {}).sort()).toEqual(
+    ["AGENT_BROWSER_HEADLESS", "AGENT_BROWSER_NO_WEBMCP", "AGENT_BROWSER_SOCKET_DIR", "HOME", "PATH"].sort(),
+  );
+  // A second person's browser past the limit closes the first one's Chrome.
+  await browser.link("org:doug:bia").act({ command: "snapshot", args: [], timeoutSeconds: 5 });
+  expect(calls.some((c) => c.args.join(" ") === `--session ${sessionOf("org:doug:ana")} --json close`)).toBe(true);
+});
+
+test("the image ships the agent-browser release the runner pins, checked by its hash", async () => {
+  const { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION } = await import("@dougbot/adapters");
+  const dockerfile = await Bun.file(path.join(import.meta.dir, "../../../Dockerfile")).text();
+  expect(dockerfile).toContain(`/releases/download/v${AGENT_BROWSER_VERSION}/agent-browser-`);
+  expect(dockerfile).toContain(`target=linux-x64; sha=${AGENT_BROWSER_SHA256["linux-x64"]}`);
+  expect(dockerfile).toContain(`target=linux-arm64; sha=${AGENT_BROWSER_SHA256["linux-arm64"]}`);
+});

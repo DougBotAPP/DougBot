@@ -749,7 +749,14 @@ const NO_JUDGE: Judge = {
  * are typed by the runner from what `request_secret` delivered: the value
  * never reaches the server.
  */
-export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { readPage: BrowserPageReader } {
+/** The agent's browser on its computer for another tool's plan (`seatLink`). */
+export type SeatBrowserLink =
+  | { ok: true; link: BrowserLink; where: string; scope: string }
+  | { ok: false; text: string; noComputer?: true };
+
+export function createBrowserToolSource(
+  deps: BrowserToolDeps,
+): ToolSource & { readPage: BrowserPageReader; seatLink(ctx: ToolContext): Promise<SeatBrowserLink> } {
   const hub = deps.machines?.hub;
   const judge = deps.judge ?? NO_JUDGE;
   const targets = deps.targets ?? createTargetCache();
@@ -833,9 +840,9 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
         /** Its tabs at its last answer; undefined from a runner that doesn't say. */
         tabs: () => BrowserTabs | undefined;
       }
-    | { ok: false; text: string }
+    | { ok: false; text: string; noComputer?: true }
   > {
-    if (!hub) return { ok: false, text: "Connected computers are not available on this server." };
+    if (!hub) return { ok: false, text: "Connected computers are not available on this server.", noComputer: true };
     const caller = hub;
     // `own`: a web search's page never goes to a shared, signed-in profile, nor takes its turn.
     const profileId = opts.own ? null : await runBrowserProfile(ctx.db, ctx);
@@ -870,7 +877,7 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
       };
     } else {
       const own = await machineOf(ctx);
-      if (!own.available) return { ok: false, text: browserUnavailableText(own) };
+      if (!own.available) return { ok: false, text: browserUnavailableText(own), noComputer: true };
       status = own;
     }
     const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
@@ -879,7 +886,8 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
     try {
       scope = await machineScope(caller, ctx, status.machineId);
     } catch (error) {
-      if (error instanceof SandboxUnavailableError) return { ok: false, text: error.message };
+      // The right hand with no seat on that computer for this run (ADR 0175).
+      if (error instanceof SandboxUnavailableError) return { ok: false, text: error.message, noComputer: true };
       throw error;
     }
     const setup: BrowserSetup = {};
@@ -2057,6 +2065,21 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
   return {
     name: "browser",
     readPage,
+    /**
+     * The agent's own browser on its computer for another tool's plan (the Doug's `web_task`,
+     * docs/adr/doug-0062-doug-server-browser.md): its link and where it runs, or why not, with `noComputer` when the
+     * agent has no computer for this run at all (none, none of its own, no seat, offline) rather than one that refused.
+     */
+    async seatLink(ctx: ToolContext): Promise<SeatBrowserLink> {
+      const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
+      if (!isAllowed(toolAccess(granted, { name: "browser_do", scope: BROWSER_SCOPE })))
+        return { ok: false, text: "The browser is off for you.", noComputer: true };
+      const linked = await linkFor(ctx, { own: true });
+      if (!linked.ok) return linked;
+      if (!linked.status.online)
+        return { ok: false, text: `${linked.status.machineName} is offline.`, noComputer: true };
+      return { ok: true, link: linked.link, where: linked.status.machineName, scope: await seenKey(ctx) };
+    },
     async tools(ctx) {
       if (!hub) return [];
       // Most agents have no browser: the cached grants decide before any machine lookup. Without them the

@@ -105,6 +105,7 @@ import {
   createUsageToolSource,
   createVaultToolSource,
   createVideoReviewToolSource,
+  createWebTaskToolSource,
   createWebToolSource,
   createWhatsAppToolSource,
   createWikiToolSource,
@@ -155,6 +156,7 @@ import {
   resolveSummaryModel,
   type SandboxDeps,
   type ScheduleReader,
+  type ServerBrowser,
   type SkillDeps,
   type StorageDeps,
   setLiveExporter,
@@ -229,6 +231,8 @@ export interface EngineOptions {
   };
   /** Error reports (ADR 0104) for failures nothing logs: learning's (`reportLearnFailure`). */
   errors?: ErrorReporter;
+  /** The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md); absent: none. */
+  serverBrowser?: ServerBrowser | null;
 }
 
 /**
@@ -277,6 +281,8 @@ export function buildEngine(o: EngineOptions) {
     providers: o.modelProviders,
     platformCredentials: adapters.platformCredentials,
     house,
+    // The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the server's OpenRouter key for it.
+    navigatorKey: config.NAVIGATOR_OPENROUTER_KEY ?? null,
     onBudgetThreshold: async (e) => {
       await notifyOwnerOnBudget(adapters.pubsub, db)(e);
       await queueBudgetEmail(db, config.PUBLIC_URL, e);
@@ -497,6 +503,16 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     vault,
   });
+  // The Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md): a fast navigator plans, Jev finds and checks,
+  // in the Doug's seat when it has one for the run, else in the server's own browser.
+  const webTask = createWebTaskToolSource({
+    gateway,
+    judge: context.judge,
+    vision,
+    serverBrowser: o.serverBrowser ?? null,
+    seatLink: (ctx) => browserTools.seatLink(ctx),
+    models: config.NAVIGATOR_MODELS.split(","),
+  });
   // The workspace's cap of live background works (ADR 0121 §7).
   setWorkOrgCap(config.AGENT_WORK_MAX_PER_ORG);
   const tools = createToolGateway({
@@ -690,6 +706,7 @@ export function buildEngine(o: EngineOptions) {
         publicUrl: config.PUBLIC_URL,
       }),
       browserTools,
+      webTask,
       // Reading the web, for every agent and run (ADR 0109): a search service when configured, else the agent's
       // own browser, else DuckDuckGo's HTML page.
       createWebToolSource({
