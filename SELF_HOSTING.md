@@ -10,7 +10,7 @@ third, Tailscale, puts it on your private network with HTTPS. Migrations run whe
 Everything it keeps is in Postgres, except uploaded files, which the compose file stores in a volume.
 
 `PUBLIC_URL` must be the exact address people open, scheme, host and port included
-(`https://agentes.tail1234.ts.net`, `https://chat.example.com`, or `http://localhost:3000` on your
+(`https://dougbot.tail1234.ts.net`, `https://chat.example.com`, or `http://localhost:3000` on your
 own machine). The setup writes it for you. Sign-in cookies, the only browser origin allowed to change
 anything, and every link the app sends come from it. Opened at any other address, sign-in fails with
 "Invalid origin" and saving fails with `bad_origin`. To reach the same instance at more than one
@@ -18,7 +18,7 @@ address (the machine's LAN IP and a tunnel hostname, say), list the others in
 `EXTRA_TRUSTED_ORIGINS`, comma-separated; `PUBLIC_URL` stays trusted either way.
 
 The server needs no model key of its own. Each organization adds its own keys (Claude, OpenAI,
-Gemini, DeepSeek, Kimi, Z.ai, MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**. Keys are stored encrypted with a key derived from `AGENTES_SECRET` and are
+Gemini, DeepSeek, Kimi, Z.ai, MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**. Keys are stored encrypted with a key derived from `DOUGBOT_SECRET` and are
 never sent to browsers.
 
 **Requirements**
@@ -43,7 +43,7 @@ never sent to browsers.
 <summary><b>Quick start (about 10 minutes)</b></summary>
 
 You end up with DougBot on your Tailscale network (your tailnet), at
-`https://agentes.<your-tailnet>.ts.net` with a real certificate. Only devices signed in to your
+`https://dougbot.<your-tailnet>.ts.net` with a real certificate. Only devices signed in to your
 tailnet can open it: no domain, no open port, nothing on the public internet.
 
 1. **Tailscale.** No tailnet yet? Sign up at https://login.tailscale.com/start. Install Tailscale on
@@ -52,7 +52,7 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
 2. **MagicDNS and HTTPS.** Open https://console.tailscale.com/admin/dns. If you see
    **Enable MagicDNS**, click it. Under **HTTPS Certificates**, click **Enable HTTPS** and confirm.
    The server's name and your tailnet's go into a public certificate log; the setup's `--hostname`
-   names the server something other than `agentes`. Done when the page shows both on.
+   names the server something other than `dougbot`. Done when the page shows both on.
 3. **An auth key.** Open https://console.tailscale.com/admin/settings/keys and click
    **Generate auth key**. Leave **Reusable** and **Ephemeral** off, turn **Pre-approved** on if you
    see it, and click **Generate key**. Copy the key (`tskey-auth-…`): it's shown once, and works once.
@@ -74,16 +74,16 @@ tailnet can open it: no domain, no open port, nothing on the public internet.
    more. Done when it prints:
 
    ```
-   ◇  On your tailnet as agentes.tail1234.ts.net
-   ◇  .env: PUBLIC_URL=https://agentes.tail1234.ts.net
+   ◇  On your tailnet as dougbot.tail1234.ts.net
+   ◇  .env: PUBLIC_URL=https://dougbot.tail1234.ts.net
    ◇  HTTPS certificate ready
    ◇  DougBot <version> is up
    ◇  Agents' computer: this machine
    │
    ●  DougBot is up
-   │    https://agentes.tail1234.ts.net
+   │    https://dougbot.tail1234.ts.net
    │
-   │    App:  agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net
+   │    App:  dougbot://connect?server=https%3A%2F%2Fdougbot.tail1234.ts.net
    ```
 
    then that link's QR code for your phone, what to do next, and `└  Done`.
@@ -148,7 +148,7 @@ keeps `.env` and fills in only what's missing, asking with your current answers 
 one's container (Caddy or Tailscale), which `docker compose up` alone would leave running.
 
 `docker compose ps` shows the app as `healthy` once it answers `/api/health`, and
-`docker compose logs -f agentes` shows what it is doing.
+`docker compose logs -f dougbot` shows what it is doing.
 
 </details>
 
@@ -194,7 +194,7 @@ the registry and GitHub's public list of changes (docs/adr/doug-0063-update-from
 If the app can't reach the server, open the Tailscale app, check that it's connected, and try again.
 **Back to DougBot**, on the screen **Change** opens, goes back to dougbot.app.
 
-The QR code is a link, `agenteschat://connect?server=<the address, URL-encoded>`, the one the setup
+The QR code is a link, `dougbot://connect?server=<the address, URL-encoded>`, the one the setup
 prints as **App**. The web app's adds `&token=<a one-time sign-in>`, which works once, within 3
 minutes, for whoever scans it: show it to your own phone only.
 
@@ -215,11 +215,11 @@ Run anyway**). `/download` shows each step with pictures. Then:
 
 1. On its first screen, under **Sign in to DougBot**, click **Use your own server**, then
    **Connect to my server**.
-2. Type your address (`https://agentes.<your-tailnet>.ts.net`), or click **Use** next to one the app
+2. Type your address (`https://dougbot.<your-tailnet>.ts.net`), or click **Use** next to one the app
    found: it looks on this computer and, when Tailscale is connected, on your tailnet. Plain http works
    only for an instance on the same computer (`http://127.0.0.1:…`), which the app then opens at the
    address it gives itself (`PUBLIC_URL`, such as `http://localhost:3000`): it accepts sign-ins only there.
-3. Sign in, as in the browser. The link the setup prints at the end (`agenteschat://connect?…`) does
+3. Sign in, as in the browser. The link the setup prints at the end (`dougbot://connect?…`) does
    steps 1 and 2 for you; the app shows the address in large type and asks before it connects.
 
 **Servers** in the app's Preferences (and its menus) switches between instances; each keeps its own
@@ -287,18 +287,18 @@ commands.
 (step 3), or an OAuth client secret, created once, which installs with nobody at the console:
 
 1. On https://console.tailscale.com/admin/acls, add the tag under `"tagOwners"` and save:
-   `"tag:agentes": ["autogroup:admin"]`.
+   `"tag:dougbot": ["autogroup:admin"]`.
 2. On https://console.tailscale.com/admin/settings/trust-credentials, click **Credential**, choose
-   **OAuth**, give **Auth Keys** Write access with the tag `tag:agentes`, and click
+   **OAuth**, give **Auth Keys** Write access with the tag `tag:dougbot`, and click
    **Generate credential**. The secret starts with `tskey-client-`.
 
-A server added with it joins as `tag:agentes`, approved, with a key that never expires. If your
-tailnet policy file limits who reaches what, let your people reach `tag:agentes` on port 443.
+A server added with it joins as `tag:dougbot`, approved, with a key that never expires. If your
+tailnet policy file limits who reaches what, let your people reach `tag:dougbot` on port 443.
 
 **The command**, in an empty directory on the server:
 
 ```sh
-AGENTES_SETUP_TAILSCALE_KEY='tskey-client-…' npx -y @dougbot/setup --network tailscale --email skip --json
+DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' npx -y @dougbot/setup --network tailscale --email skip --json
 ```
 
 No Node.js or Docker on the server? As root, the installer gets what's missing and then runs the
@@ -309,10 +309,10 @@ setup's plan as JSON comes from the setup itself, with `--dry-run --json`: throu
 server the installer set up, the setup command it printed, with `--dry-run --json`.
 
 ```sh
-curl -fsSL https://dougbot.app/install | AGENTES_SETUP_TAILSCALE_KEY='tskey-client-…' sh -s -- --yes --network tailscale --email skip --json
+curl -fsSL https://dougbot.app/install | DOUGBOT_SETUP_TAILSCALE_KEY='tskey-client-…' sh -s -- --yes --network tailscale --email skip --json
 ```
 
-- Every answer is a flag or an `AGENTES_SETUP_<OPTION>` variable; `--help` lists them, and a flag
+- Every answer is a flag or an `DOUGBOT_SETUP_<OPTION>` variable; `--help` lists them, and a flag
   wins over a variable. With `--json` nothing is asked: a missing answer is a failed check, and the
   two yes/no questions take their defaults. The server becomes its agents' computer where it can be
   (on Linux as root, with systemd built with `BPF_FRAMEWORK`, apt-get and 4 GB of memory or more, in simple
@@ -323,7 +323,7 @@ curl -fsSL https://dougbot.app/install | AGENTES_SETUP_TAILSCALE_KEY='tskey-clie
   2: a wrong option.
 - `--dry-run --json` returns the plan and changes nothing.
 - After a failure, do what `fix` says and run the same command again: it keeps what's done.
-- An OAuth client with another tag: `--tailscale-tag tag:<name>` (default `tag:agentes`).
+- An OAuth client with another tag: `--tailscale-tag tag:<name>` (default `tag:dougbot`).
 - Without `--json` and without a terminal, answers are read from stdin, one per line; an empty line
   or the end of the input takes the default.
 - Setting it up for someone else (docs/adr/doug-0055-plug-and-play-install.md):
@@ -342,16 +342,16 @@ Done:
 {
   "ok": true,
   "network": "tailscale",
-  "url": "https://agentes.tail1234.ts.net",
+  "url": "https://dougbot.tail1234.ts.net",
   "health": { "status": "ok", "version": "…", "edition": "selfhost" },
   "ownerExists": false,
-  "appLink": "agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net",
-  "phoneLink": "agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net",
+  "appLink": "dougbot://connect?server=https%3A%2F%2Fdougbot.tail1234.ts.net",
+  "phoneLink": "dougbot://connect?server=https%3A%2F%2Fdougbot.tail1234.ts.net",
   "desktopDownload": "https://dougbot.app/download",
   "testflight": { "url": "https://testflight.apple.com/join/AEMk4kub", "code": "AEMk4kub" },
   "computer": "on",
   "telemetry": "on",
-  "nextSteps": ["On a computer or phone signed in to your tailnet, open https://agentes.tail1234.ts.net and create your account: the first one owns this instance.", "…"]
+  "nextSteps": ["On a computer or phone signed in to your tailnet, open https://dougbot.tail1234.ts.net and create your account: the first one owns this instance.", "…"]
 }
 ```
 
@@ -378,11 +378,11 @@ A failure names the check, what happened and the fix:
 | --- | --- | --- |
 | Docker | `docker compose version --short` | `2.23.1` or newer |
 | On the tailnet | `docker compose exec -T tailscale tailscale status --json` | `"BackendState": "Running"`, and the address under `"CertDomains"` |
-| HTTPS proxy | `docker compose exec -T tailscale tailscale serve status` | `https://agentes.<tailnet>.ts.net`, with `/` proxied to `http://agentes:3000` |
-| Address | `grep '^PUBLIC_URL=' .env` | `PUBLIC_URL=https://agentes.<tailnet>.ts.net` |
+| HTTPS proxy | `docker compose exec -T tailscale tailscale serve status` | `https://dougbot.<tailnet>.ts.net`, with `/` proxied to `http://dougbot:3000` |
+| Address | `grep '^PUBLIC_URL=' .env` | `PUBLIC_URL=https://dougbot.<tailnet>.ts.net` |
 | App | `curl -fsS http://127.0.0.1:3000/api/health` | `{"status":"ok",…}` |
-| End to end, from a device in the tailnet | `curl -fsS https://agentes.<tailnet>.ts.net/api/health` | the same |
-| Containers | `docker compose ps` | `postgres`, `agentes` and `tailscale` up and `healthy` |
+| End to end, from a device in the tailnet | `curl -fsS https://dougbot.<tailnet>.ts.net/api/health` | the same |
+| Containers | `docker compose ps` | `postgres`, `dougbot` and `tailscale` up and `healthy` |
 
 **Troubleshooting.** `check` names what failed:
 
@@ -397,7 +397,7 @@ A failure names the check, what happened and the fix:
 | `tailscale.serve`, `tailscale.cert` | The HTTPS proxy or its certificate didn't come up | `docker compose logs tailscale`. After many tries, Let's Encrypt makes one name wait. |
 | `port` | Another program uses the app's port, or 80 and 443 for a public domain | `HOST_PORT=3001` in `.env`, or stop that program. |
 | `app.config` | The app refused a value in `.env` | The values `error` names. |
-| `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs agentes`, or `tailscale`. |
+| `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs dougbot`, or `tailscale`. |
 | `computer` | `--computer yes` on a machine that can't be the agents' computer, said before Docker or any question: sign-up is open, a provisioner gives workspaces their computers, no root or no systemd on Linux, or it's already connected as a computer. Or one of the first two was turned on after a yes, and DougBot won't start with the token | What `fix` says, or `--computer no`. |
 | `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u agentes-runner` on Linux, `~/.agentes-runner/runner.log` on a Mac. On any computer you connected, `agentes-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
 
@@ -534,7 +534,7 @@ laptop. By hand, in an empty directory:
 
 ```sh
 curl -fsSLO https://dougbot.app/install/docker-compose.yml
-(umask 077 && printf 'AGENTES_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=http://localhost:3000\n' "$(openssl rand -base64 48)" "$(openssl rand -hex 24)" > .env)
+(umask 077 && printf 'DOUGBOT_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=http://localhost:3000\n' "$(openssl rand -base64 48)" "$(openssl rand -hex 24)" > .env)
 docker compose up -d
 ```
 
@@ -543,7 +543,7 @@ open http://localhost:3000 and create the owner account.
 
 `.env` holds three values:
 
-- `AGENTES_SECRET` signs sessions and encrypts every key organizations store (model providers,
+- `DOUGBOT_SECRET` signs sessions and encrypts every key organizations store (model providers,
   connectors, mailboxes, databases). Back it up apart from the database: a database restored without
   it has all of those keys unreadable.
 - `POSTGRES_PASSWORD` goes into the database URL the compose file builds, so it stays hex.
@@ -680,10 +680,10 @@ tar -xzf agentes-native-1.4.0-linux-x64.tar.gz -C ~/.agentes/app --strip-compone
 ~/.agentes/app/1.4.0/bin/agentes-server --data ~/.agentes
 ```
 
-The first start makes the folder (readable by you only) and its `.env`, with a new `AGENTES_SECRET`
+The first start makes the folder (readable by you only) and its `.env`, with a new `DOUGBOT_SECRET`
 and a free port from 4310, migrates the database and answers at `http://127.0.0.1:4310` (it prints the
 address; `PORT` in `.env` changes it). Open it and create the owner account: the first account owns the
-installation, unless `OWNER_CLAIM_SHA256` keeps it for an owner link (Configuration, Sign-up). `AGENTES_SECRET`
+installation, unless `OWNER_CLAIM_SHA256` keeps it for an owner link (Configuration, Sign-up). `DOUGBOT_SECRET`
 encrypts the keys organizations store: it travels with the folder in a backup, and changing it makes
 them unreadable.
 
@@ -738,7 +738,7 @@ version's `service install`:
    the new install's `.env`, put the `AGENTES_SECRET` of `~/.agentes/.env`, then start only the
    database, `docker compose up -d postgres`.
 3. Restore into it, still empty:
-   `docker compose exec -T postgres psql -U agentes -d agentes -v ON_ERROR_STOP=1 < agentes.sql`.
+   `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.
 4. Start the app, `docker compose up -d`, copy the uploaded files into its volume, and give them to
    the app's user (the copy arrives as root's):
    `docker compose cp ~/.agentes/files/. agentes:/data/files/`, then
@@ -810,12 +810,12 @@ account must exist first.
 1. On https://console.tailscale.com/admin/acls, expand the **Funnel** section and click
    **Add Funnel to policy**. It covers your members' devices. A server added with an OAuth client
    secret is tagged: add its tag to the rule's `"target"`, as in
-   `{ "target": ["autogroup:member", "tag:agentes"], "attr": ["funnel"] }`.
+   `{ "target": ["autogroup:member", "tag:dougbot"], "attr": ["funnel"] }`.
 2. Set `TAILSCALE_FUNNEL=true` in `.env` (exactly `true` or `false`: Compose refuses any other
    value) and run `docker compose up -d`.
 
 Check it from outside the tailnet, a phone on mobile data with Tailscale off for example:
-`https://agentes.<your-tailnet>.ts.net/api/health` answers `{"status":"ok",…}`. Public DNS for the
+`https://dougbot.<your-tailnet>.ts.net/api/health` answers `{"status":"ok",…}`. Public DNS for the
 address can take up to 10 minutes. Without the policy rule, the address stays private with no error
 anywhere, so that check is the one to trust. `TAILSCALE_FUNNEL=false` and `docker compose up -d`
 make it private again.
@@ -833,12 +833,12 @@ ones a self-hosted instance usually touches:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PUBLIC_URL` | `http://localhost:3000` | The exact address people open. |
-| `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://agentes.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
-| `AGENTES_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. |
+| `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://dougbot.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
+| `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
-| `AGENTES_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
+| `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
-| `AGENTES_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
+| `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
@@ -859,7 +859,7 @@ ones a self-hosted instance usually touches:
 | `EMAIL_ART` | `auto` | Where emails get their pictures (the logo, agents' faces): from this server's `/email/` when its address is public, else attached to each message. `attach` always attaches them, for a public address people outside still can't open (an access proxy, a VPN, an IP allowlist). |
 | `FILES_DIR` | `/data/files`, set by the compose file | Folder for uploaded files, on the `files` volume. |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | | Files in an S3-compatible bucket instead, when all four are set. `S3_REGION` (default `auto`); `S3_PATH_STYLE=true` for MinIO and Garage. |
-| `RUN_MIGRATIONS_ON_BOOT` | `true` | `false` only if you run `docker compose run --rm agentes migrate` yourself before each start. |
+| `RUN_MIGRATIONS_ON_BOOT` | `true` | `false` only if you run `docker compose run --rm dougbot migrate` yourself before each start. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `LOG_FORMAT` | `json` | `gcp` for Google Cloud Logging (`severity` and `message`). |
 | `TELEMETRY` | `on` | `off` stops the anonymous usage report (Optional services and what they receive). |
@@ -902,7 +902,7 @@ The link works once, so treat it like a password until you've used it. `OWNER_KE
 same for the desktop app that runs the server on its own computer.
 
 **Email.** Without `SMTP_URL` or `MILLIONSEND_API_KEY`, the app writes each email to its log instead
-of sending it (`docker compose logs agentes | grep 'email (not sent'`), so an invitation link can
+of sending it (`docker compose logs dougbot | grep 'email (not sent'`), so an invitation link can
 still be copied from there; email verification and password reset stay off. With either set, it
 sends invitations, codes for asking to join through a link, email verification, password reset
 links, and budget and approval alerts. `MILLIONSEND_API_KEY` wins when both are set.
@@ -910,7 +910,7 @@ links, and budget and approval alerts. `MILLIONSEND_API_KEY` wins when both are 
 **Password reset** needs email, so it shows only with `SMTP_URL` or `MILLIONSEND_API_KEY` set: "Forgot
 my password" on the sign-in page emails a link to the web app's reset page (`/reset-password`).
 
-**WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. There is no image to pull: build one from its source, `git clone --recurse-submodules -b develop https://github.com/fmedeiros95/evolution-go && docker build -t evolution-go:local evolution-go` (`WHATSAPP_GATEWAY_IMAGE` names another). Then add `whatsapp` to `COMPOSE_PROFILES`, set `WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://agentes:3000` and a long random `WHATSAPP_GATEWAY_KEY`, and `docker compose up -d`. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres, which the backup's dump of the app's database doesn't include: they hold the sessions, so after a restore each number reads a new QR code. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
+**WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. There is no image to pull: build one from its source, `git clone --recurse-submodules -b develop https://github.com/fmedeiros95/evolution-go && docker build -t evolution-go:local evolution-go` (`WHATSAPP_GATEWAY_IMAGE` names another). Then add `whatsapp` to `COMPOSE_PROFILES`, set `WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000` and a long random `WHATSAPP_GATEWAY_KEY`, and `docker compose up -d`. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres, which the backup's dump of the app's database doesn't include: they hold the sessions, so after a restore each number reads a new QR code. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
 
 **Changing an account's email** (Settings › Your account › Email). With email set up, the person types the new
 address, then a code sent to the current one, or signs in again when they can't open that inbox (or when the account
@@ -923,7 +923,7 @@ except one a sign-in provider confirmed, which needs email to change.
 
 **Voice messages.** People hold the microphone and send audio; agents read its words, and the audio's words stay hidden until someone opens them on that message. The microphone shows only with a speech engine. As the server's owner, pick a provider and paste its key in **Settings**, or set it in the environment: `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`, `SONIOX_API_KEY`, `GROQ_API_KEY`, `OPENAI_SPEECH_API_KEY` or `DEEPINFRA_API_KEY`, with `SPEECH_ENGINES` for the order they are tried. With any of these, the audio goes to that provider to become text. DeepInfra is the cheapest of them, with the same Whisper as Groq. `LOCAL_SPEECH_URL` points at a server of your own that speaks the OpenAI format (Speaches, a local Whisper or Parakeet), and the audio stays with you: `LOCAL_SPEECH_API_KEY` if it asks for a key, and `LOCAL_SPEECH_WARM=on` if it loads its model on demand and can start when someone presses the microphone (`POST <LOCAL_SPEECH_URL>/warm`). Every request to it names the workspace in `X-Agentes-Org`, and one that takes more than half a minute plus twice the recording goes to the next engine. A self-hosted server has no limit on minutes. Engines hear the language in the audio: the app's language goes only to Soniox, as a hint.
 
-**Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as DougBot's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
+**Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as DougBot's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `DOUGBOT_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `DOUGBOT_SPEECH_IMAGE=agentes-speech:local`.
 
 Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAYS` (90 by default; 0 keeps them forever). A daily sweep then deletes the audio; the message and its words stay for agents and search, and the player says the recording is gone.
 
@@ -1065,7 +1065,7 @@ could only read, work an agent said it would do and didn't, a hand-off or a pers
 limit, a background task that failed at its start) and where they acted for nothing (runs that ended without a
 word, answered only a thanks, or were woken with nothing to do, with their tokens and cost), against the daily
 average of the 7 days before. Workspace names and counts only, never what anyone wrote.
-`docker compose exec agentes bun run report:autonomy` prints the same table at any time (`--day 2026-10-30`
+`docker compose exec dougbot bun run report:autonomy` prints the same table at any time (`--day 2026-10-30`
 for another day, `--org <workspace id>` for one workspace).
 
 </details>
@@ -1101,7 +1101,7 @@ report replaces it. These are all its fields:
 
 It never holds messages, files, names, emails, hostnames, paths, prompts, IP addresses, the sites agents'
 browsers visit, or ids of workspaces, people or computers (the request itself comes from your server's
-address, as any request does). `docker compose run --rm agentes telemetry` (without Docker,
+address, as any request does). `docker compose run --rm dougbot telemetry` (without Docker,
 `agentes-server telemetry`) prints exactly the next report, whether it is on or off, and sends nothing.
 In the app, **Settings → General → Usage statistics → See what is sent** shows the same. Turn it off
 either way:
@@ -1221,7 +1221,7 @@ There are two ways to set the app up:
 - **From Settings.** The server's owner opens **Settings → Connectors** and, on the card **This server's GitHub
   app**, chooses **Create the app on GitHub**. GitHub creates the app under their GitHub account with everything
   filled in, and sends them back; the app's keys are kept sealed in the database (they open only with this
-  `AGENTES_SECRET`). To own it under a GitHub organization, transfer it on GitHub afterwards. Only the server's
+  `DOUGBOT_SECRET`). To own it under a GitHub organization, transfer it on GitHub afterwards. Only the server's
   owner sees the card. The phone app's **Create in the browser** opens it on the web.
 - **With environment variables** (they win when set): register a GitHub App by hand and set `GITHUB_APP_ID`,
   `GITHUB_APP_PRIVATE_KEY` (the PEM, raw or base64), `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`,
@@ -1637,7 +1637,7 @@ A computer on your server never measures or reports its public address: only a w
 <summary><b>AI: plans and keys</b></summary>
 
 **API keys.** Each organization adds its own provider keys in **Settings → AI and usage**. They are
-stored encrypted with a key derived from `AGENTES_SECRET`, never sent back to a browser, and every
+stored encrypted with a key derived from `DOUGBOT_SECRET`, never sent back to a browser, and every
 model call goes through the server, which records its usage and cost per agent.
 
 **Jev (optional).** Jev is a fast model by TypeSafe that DougBot asks small questions: who should
@@ -1722,7 +1722,7 @@ on its own.
 Migrations run when the new version starts, so that is the whole upgrade for a small instance. The
 compose file runs `ghcr.io/dougbotapp/dougbot:latest`, the latest release, for amd64 and arm64;
 `:1.2.3` and `:1.2` tags exist alongside it, and `:edge` is built from every push to `main` that
-passes CI. To hold a version, set `AGENTES_IMAGE` in `.env` to a version tag or a digest
+passes CI. To hold a version, set `DOUGBOT_IMAGE` in `.env` to a version tag or a digest
 (`ghcr.io/dougbotapp/dougbot@sha256:…`), and keep that version's compose file. This prints the digest you have:
 
 ```sh
@@ -1734,7 +1734,7 @@ keeps serving instead of a new one that won't start:
 
 ```sh
 docker compose pull
-docker compose run --rm agentes migrate
+docker compose run --rm dougbot migrate
 docker compose up -d
 ```
 
@@ -1764,7 +1764,7 @@ progress. Stop the app first: runs get up to 20 s to finish, and the rest are sa
 starts again.
 
 ```sh
-docker compose stop agentes
+docker compose stop dougbot
 sudo reboot
 ```
 
@@ -1801,7 +1801,7 @@ app is up:
 
 ```yaml
   agentes-worker:
-    image: "${AGENTES_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
+    image: "${DOUGBOT_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
     env_file: .env
     environment:
       DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
@@ -1833,7 +1833,7 @@ process at a time (a job whose process stopped mid-way runs again once its lease
 written for), so each worker adds as many jobs at once as the app runs. Each process keeps up to
 `DATABASE_POOL_MAX` connections (20), plus one it listens on: keep their sum under Postgres's
 `max_connections` (100 in the compose file's Postgres). Before a reboot, stop the worker with the app
-(`docker compose stop agentes agentes-worker`). A worker on another computer needs the app's files
+(`docker compose stop dougbot agentes-worker`). A worker on another computer needs the app's files
 where it can reach them (`S3_*`, or Postgres without `FILES_DIR`), and one on the app's computer
 outside Docker a `PORT` of its own. The built-in database (on this computer, without Docker) belongs
 to one process and takes no worker.
@@ -1879,7 +1879,7 @@ runs as an unprivileged user, so on a host whose umask is stricter than 022, clo
 <summary><b>Backups and restore</b></summary>
 
 An instance is three things: the database, the `files` volume (uploaded files, with the compose
-file's `FILES_DIR`), and `AGENTES_SECRET`. Keep the secret apart from the dumps: a dump restored
+file's `FILES_DIR`), and `DOUGBOT_SECRET`. Keep the secret apart from the dumps: a dump restored
 without it has every stored key (model providers, connectors, mailboxes, databases) unreadable, and
 anyone who holds both can read those keys.
 
@@ -1923,7 +1923,7 @@ from the last 26 hours (the interval plus 2), and `docker compose logs backup` s
 `S3_*` values also serve file storage when `S3_BUCKET` is set, so the key then needs both buckets.
 Outside R2, set `S3_PROVIDER` to rclone's name for the store (`AWS`, `Minio`, `Other` and so on) and
 `S3_REGION` if it needs one. The service runs `ghcr.io/agentes-chat/backup`, published with each
-release under the app's tags; `AGENTES_BACKUP_IMAGE` holds a version the way `AGENTES_IMAGE` does.
+release under the app's tags; `DOUGBOT_BACKUP_IMAGE` holds a version the way `DOUGBOT_IMAGE` does.
 
 ```sh
 docker compose run --rm backup now     # a dump right away, before a big upgrade for example
@@ -1938,7 +1938,7 @@ files in the `files` volume need the commands below.
 ```sh
 (
   umask 077
-  docker compose exec -T postgres pg_dump -U agentes -Fc agentes > agentes-$(date +%F).dump
+  docker compose exec -T postgres pg_dump -U dougbot -Fc agentes > agentes-$(date +%F).dump
   docker compose run --rm --no-deps -T --entrypoint tar agentes czf - -C /data/files . > files-$(date +%F).tar.gz
 )
 ```
@@ -1966,17 +1966,17 @@ A dump without `.age` is ready as it comes down:
 Then:
 
 ```sh
-docker compose stop agentes
-docker compose exec -T postgres dropdb -U agentes --force agentes
-docker compose exec -T postgres createdb -U agentes agentes
-docker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes-2026-10-20.dump
+docker compose stop dougbot
+docker compose exec -T postgres dropdb -U dougbot --force agentes
+docker compose exec -T postgres createdb -U dougbot agentes
+docker compose exec -T postgres pg_restore -U dougbot -d dougbot --exit-on-error < agentes-2026-10-20.dump
 docker compose run --rm --no-deps -T --entrypoint tar agentes xzf - -C /data/files < files-2026-10-20.tar.gz
 ```
 
 Only when both restores finish without an error, start the app:
 
 ```sh
-docker compose start agentes
+docker compose start dougbot
 ```
 
 On a new server: the compose file and the old `.env`, `docker compose up -d --wait postgres`, the

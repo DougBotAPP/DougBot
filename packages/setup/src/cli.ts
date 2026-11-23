@@ -1,6 +1,6 @@
 /**
- * `npx @agenteschat/setup`: from an empty directory to a running DougBot, on a tailnet by default.
- * Inside the app image (`docker run … agentes setup`) there is no Docker to drive, so it prepares the
+ * `curl -fsSL https://dougbot.app/install | sh`: from an empty directory to a running DougBot, on a tailnet by default.
+ * Inside the app image (`docker run … <image> setup`) there is no Docker to drive, so it prepares the
  * directory and prints the commands that finish the job.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -21,7 +21,9 @@ import { homedir, totalmem } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import {
+  APP_SERVICE,
   appOnThisMachine,
+  appServiceOf,
   askableRequirements,
   COMPOSE_FILES,
   COMPOSE_URL,
@@ -36,6 +38,7 @@ import {
   connectedConfig,
   DEFAULT_EMAIL_API_URL,
   DEFAULT_HOSTNAME,
+  DEFAULT_TAG,
   decideComputer,
   decideTelemetry,
   diagnoseAppLogs,
@@ -47,7 +50,6 @@ import {
   type EmailChoice,
   ENV_HEADER,
   emailFromProblem,
-  envName,
   envValue,
   GUIDE_URL,
   HOST_LAUNCHD_LABEL,
@@ -62,7 +64,9 @@ import {
   isTailnetUrl,
   type JevChoice,
   jevStep,
+  LEGACY_APP_SERVICE,
   lastLine,
+  legacyEntries,
   MIN_COMPOSE,
   managedEntries,
   memoryEntries,
@@ -73,6 +77,7 @@ import {
   type Options,
   OVERRIDE_MARK,
   operatorOverride,
+  optionEnv,
   outputLine,
   overrideFileOf,
   PROBLEMS,
@@ -105,6 +110,7 @@ import {
   type ThisMachine,
   TS,
   TYPESAFE_KEYS,
+  tailnetHostname,
   tailscaleKeyEntries,
   tailscaleKeyProblem,
   testflightOf,
@@ -128,8 +134,8 @@ It asks only for what it needs and fills in only what's missing, so running it a
                                       Without it, a PUBLIC_URL of your own in .env (nginx, a tunnel)
                                       stays as it is.
   --tailscale-key <key>               Auth key (tskey-auth-…) or OAuth client secret (tskey-client-…)
-  --tailscale-tag <tag:name>          The tag for an OAuth client secret (default tag:agentes)
-  --hostname <name>                   The server's name on the tailnet (default agentes)
+  --tailscale-tag <tag:name>          The tag for an OAuth client secret (default ${DEFAULT_TAG})
+  --hostname <name>                   The server's name on the tailnet (default ${DEFAULT_HOSTNAME})
   --domain <host>                     The public domain, with --network domain
   --email <skip|smtp|api>             Email for invitations and password resets (default skip)
   --smtp-url <url>                    smtps://user:password@smtp.example.com:465
@@ -163,8 +169,8 @@ It asks only for what it needs and fills in only what's missing, so running it a
   --json                              No questions. The result as JSON on stdout, progress on stderr
   -h, --help
 
-Every option can come from the environment too: AGENTES_SETUP_<OPTION>, like
-AGENTES_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
+Every option can come from the environment too: DOUGBOT_SETUP_<OPTION>, like
+DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
 stdin, and an empty line or the end of the input takes the default.
 
 Guide: ${GUIDE_URL}`;
@@ -185,7 +191,7 @@ type App = { health: { status?: string; version?: string } & Record<string, unkn
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
   const parsed = parseOptions(argv, process.env);
   if ("error" in parsed) {
-    if (argv.includes("--json") || /^(1|true|yes)$/i.test(process.env[envName("json")]?.trim() ?? "")) {
+    if (argv.includes("--json") || /^(1|true|yes)$/i.test(optionEnv(process.env, "json")?.trim() ?? "")) {
       const result = { ok: false, check: "options", error: parsed.error, fix: "Run with --help for the options." };
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
@@ -532,7 +538,14 @@ function showTail(ui: Ui, output: string) {
 
 /** `docker compose up -d`, its output kept for `diagnoseCompose`. */
 async function composeUp(ui: Ui, services: string[] = []): Promise<void> {
-  const { code, output } = await streamed(ui, "docker", ["compose", "up", "-d", "--quiet-pull", ...services]);
+  const { code, output } = await streamed(ui, "docker", [
+    "compose",
+    "up",
+    "-d",
+    "--quiet-pull",
+    "--remove-orphans",
+    ...services,
+  ]);
   if (code === 0) return;
   showTail(ui, output);
   throw new SetupError(
@@ -560,12 +573,15 @@ Promise.all([get("/api/health"), get("/api/app/auth-config")]).then(
   () => process.exit(1),
 );`;
 
+/** The app's service in the compose file this run uses (`appServiceOf`): set once the file is there. */
+let appService = APP_SERVICE;
+
 /** Waits for /api/health, and for `until`; `notYet` is the failure when the app answers but `until` never holds. */
 async function waitForApp(timeoutS: number, until: (app: App) => boolean = () => true, notYet?: Problem): Promise<App> {
   const deadline = Date.now() + timeoutS * 1000;
   for (;;) {
     let healthy = false;
-    const probe = await exec("docker", ["compose", "exec", "-T", "agentes", "bun", "-e", APP_PROBE], 20_000);
+    const probe = await exec("docker", ["compose", "exec", "-T", appService, "bun", "-e", APP_PROBE], 20_000);
     if (probe.code === 0) {
       try {
         const app = JSON.parse(probe.stdout) as App;
@@ -575,7 +591,7 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
         // Not answering JSON yet.
       }
     } else {
-      const problem = diagnoseAppLogs(await logsOf("agentes"));
+      const problem = diagnoseAppLogs(await logsOf(appService), appService);
       if (problem) throw new SetupError(problem);
     }
     if (Date.now() > deadline) {
@@ -585,7 +601,7 @@ async function waitForApp(timeoutS: number, until: (app: App) => boolean = () =>
           : {
               check: "app.health",
               error: `The app didn't answer /api/health within ${timeoutS} seconds.`,
-              fix: "docker compose logs agentes shows why. Run the setup again once it's fixed (--timeout waits longer).",
+              fix: `docker compose logs ${appService} shows why. Run the setup again once it's fixed (--timeout waits longer).`,
             },
       );
     }
@@ -692,13 +708,18 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
   Object.assign(entries, memoryEntries(content, machine.memory));
-  const hostname = opts.hostname ?? (envValue(content, "TS_HOSTNAME") || DEFAULT_HOSTNAME);
+  // A compose file from before the DougBot name made this install: its names stay (`legacyEntries`).
+  const legacy = composeFile !== null && appServiceOf(readOrNull(join(dir, composeFile))) === LEGACY_APP_SERVICE;
+  Object.assign(entries, legacyEntries(content, legacy));
+  const hostname = opts.hostname ?? tailnetHostname(content, legacy);
   const port = envValue(content, "HOST_PORT") || "3000";
   let tailscale: "given" | "env" | "joined" | "ask" | "missing" = "missing";
   let domain: string | null = null;
 
   if (network === "tailscale") {
-    if (opts.hostname) entries.TS_HOSTNAME = opts.hostname;
+    // Written down even when it is the default: the compose file's own default is the old name, kept for servers
+    // that joined under it before the setup wrote one.
+    if (opts.hostname || !envValue(content, "TS_HOSTNAME")) entries.TS_HOSTNAME = hostname;
     tailscale = opts.tailscaleKey
       ? "given"
       : envValue(content, "TS_AUTHKEY")
@@ -832,6 +853,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   }
 
   await ensureComposeFile(ui, dir, composeFile, network);
+  appService = appServiceOf(readOrNull(join(dir, composeFile ?? "docker-compose.yml")));
   if (opts.operatorPort) publishOperator(ui, dir, composeFile ?? "docker-compose.yml", opts.operatorPort, env.read());
 
   if (image || !opts.start) return printCommands(ui, image, network, domain, content, stop, choices);
@@ -882,14 +904,14 @@ function publishOperator(ui: Ui, dir: string, composeFile: string, port: string,
   const name = overrideFileOf(composeFile);
   const file = join(dir, name);
   const inside = envValue(content, "OPERATOR_API_PORT") || "3001";
-  const body = operatorOverride(port, inside);
+  const body = operatorOverride(port, inside, appService);
   const now = readOrNull(file);
   if (now === body) return;
   if (now !== null && !now.startsWith(OVERRIDE_MARK)) {
     throw new SetupError({
       check: "compose.override",
       error: `${name} is your own, so the setup leaves it as it is.`,
-      fix: `Add "127.0.0.1:${port}:${inside}" under services.agentes.ports in it, then run the setup again without --operator-port.`,
+      fix: `Add "127.0.0.1:${port}:${inside}" under services.${appService}.ports in it, then run the setup again without --operator-port.`,
     });
   }
   writeFileSync(file, body);
@@ -1151,7 +1173,7 @@ function printCommands(
   choices: Choices,
 ): Result {
   const port = envValue(content, "HOST_PORT") || "3000";
-  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "AGENTES_IMAGE") || IMAGE} setup`;
+  const setup = `docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD":/work -w /work ${envValue(content, "DOUGBOT_IMAGE") || envValue(content, "AGENTES_IMAGE") || IMAGE} setup`;
   const start =
     image && network === "tailscale"
       ? [
