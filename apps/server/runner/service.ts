@@ -370,10 +370,10 @@ export function startUserUnit(
 }
 
 /** What an install says once its service started, or was asked to restart when idle. */
-const startedLine = (file: string, how: "started" | "asked") =>
+const startedLine = (_file: string, how: "started" | "asked") =>
   how === "asked"
-    ? `Installed ${file}. The runner restarts into it once nothing runs there.`
-    : `Installed ${file} and started it.`;
+    ? "The runner's service is installed. The runner restarts into it once nothing runs there."
+    : "The runner's service is installed and running.";
 
 /** Writes the launchd agent (`launchdPlistPath`) and loads it again. Says what failed and returns false. */
 export function startLaunchAgent(

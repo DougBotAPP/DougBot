@@ -926,7 +926,7 @@ install_user() {
   BUNDLE="$RUNNER_HOME/agentes-runner.mjs"
   LAUNCHER="$RUNNER_HOME/bin/agentes-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
-    die "this computer is connected by the agentes app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
+    die "this computer is connected by the DougBot desktop app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
   fi
   not_connected_for_host
   start_frame
@@ -981,7 +981,7 @@ install_user() {
     if [ "$NO_EXEC" -eq 1 ]; then set -- "$@" --no-exec; fi
     if [ -n "$WHEN_IDLE" ]; then set -- "$@" --when-idle; fi
     "$LAUNCHER" "$@" || die "installing this server's computer failed"
-    finish "$LAUNCHER"
+    finish "\${LAUNCHER%/*}/dougbot-runner"
     return 0
   fi
   connect
@@ -998,12 +998,12 @@ install_user() {
   if [ "$SERVICE" -eq 1 ]; then
     if ! "$LAUNCHER" service install $WHEN_IDLE; then
       t_warn "Couldn't install the service. Start the runner yourself:"
-      t_cmd "$LAUNCHER start"
+      t_cmd "\${LAUNCHER%/*}/dougbot-runner start"
     fi
   else
     t_gap
     t_info "Start the runner (keep it running, for example in tmux):"
-    t_cmd "$LAUNCHER start"
+    t_cmd "\${LAUNCHER%/*}/dougbot-runner start"
   fi
 
   t_gap
@@ -1200,7 +1200,7 @@ function Install-AgentesRunner {
   $RunnerHome = if ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
   $Config = Join-Path $RunnerHome 'config.json'
   if ((Test-Path $Config) -and ((Get-Content -Raw $Config) -match '"managedBy":\\s*"desktop"')) {
-    throw 'This computer is connected by the agentes app, so manage it there.'
+    throw 'This computer is connected by the DougBot desktop app, so manage it there.'
   }
   Write-Host ''
   Write-Host "$([char]0x250C)  DougBot: connect this computer" -ForegroundColor White

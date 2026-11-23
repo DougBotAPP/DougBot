@@ -40,6 +40,13 @@ export class ConfigError extends Error {
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
   const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, env[key] === "" ? undefined : env[key]]));
+  // The master secret's DougBot name, or the one an older install's .env has: one value, read as both.
+  if (raw.DOUGBOT_SECRET && raw.AGENTES_SECRET && raw.DOUGBOT_SECRET !== raw.AGENTES_SECRET) {
+    throw new ConfigError([
+      "DOUGBOT_SECRET and AGENTES_SECRET are both set, to different values: keep the one this server has always used and remove the other",
+    ]);
+  }
+  raw.DOUGBOT_SECRET ??= raw.AGENTES_SECRET;
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(
@@ -50,7 +57,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       }),
     );
   }
-  const config = result.data;
+  const config: Config = { ...result.data, AGENTES_SECRET: result.data.DOUGBOT_SECRET };
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with ALLOW_SIGNUP=true: this server's computer runs agents on the machine itself, so people join only by invitation",
@@ -173,7 +180,7 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
   return loadConfig({
     NODE_ENV: "test",
     DATABASE_URL: "postgres://unused/test",
-    AGENTES_SECRET: "test-secret-".padEnd(48, "x"),
+    DOUGBOT_SECRET: "test-secret-".padEnd(48, "x"),
     PUBLIC_URL: "http://localhost:3000",
     ...overrides,
   });
