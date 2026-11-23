@@ -640,6 +640,7 @@
       "closed": "このメールアドレスはここで見つかりませんでした。",
       "closedLead": "すでに一緒に DougBot を使っている人に招待を頼んでください。",
       "closedOn": "このメールアドレスは {{server}} で見つかりませんでした。",
+      "closedOnDevice": "この{{device}}の DougBot ではこのメールアドレスが見つかりませんでした。",
       "closedOnLead": "DougBot が別のアドレスにある場合は、そちらでログインしてください。そうでなければ、すでに一緒に使っている人に招待を頼んでください。",
       "otherServer": "DougBot は別のアドレスにあります",
       "fixEmail": "メールアドレスを直す",

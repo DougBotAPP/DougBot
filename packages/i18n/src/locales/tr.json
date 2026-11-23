@@ -654,6 +654,7 @@
       "closed": "Bu e-postayı burada bulamadım.",
       "closedLead": "DougBot’u seninle zaten kullanan birinden davet iste.",
       "closedOn": "Bu e-postayı {{server}} üzerinde bulamadım.",
+      "closedOnDevice": "Bu e-postayı bu {{device}} üzerindeki DougBot’ta bulamadım.",
       "closedOnLead": "DougBot’un başka bir adresteyse oradan giriş yap. Değilse, onu seninle zaten kullanan birinden davet iste.",
       "otherServer": "DougBot’um başka bir adreste",
       "fixEmail": "E-postayı düzelt",

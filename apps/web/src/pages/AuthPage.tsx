@@ -476,7 +476,10 @@ export function AuthPage({
     newPassword: [first ? t("auth.flow.newPasswordNamed", { name: first }) : t("auth.flow.newPassword")],
     // In the app, where the server can change, the likely case first: an account on one's own server, not this one.
     closed: otherServer
-      ? [t("auth.flow.closedOn", { server: placeName }), t("auth.flow.closedOnLead")]
+      ? [
+          local ? t("auth.flow.closedOnDevice") : t("auth.flow.closedOn", { server: placeName }),
+          t("auth.flow.closedOnLead"),
+        ]
       : [t("auth.flow.closed"), t("auth.flow.closedLead")],
     expired: [
       t("auth.flow.expired"),

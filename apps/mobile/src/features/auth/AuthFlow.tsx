@@ -461,18 +461,28 @@ export function AuthFlow({
           ? "qr"
           : BACK[step];
 
+  // Another server set from the question or from "no account here" (the address screen, the QR code): the e-mail
+  // next, on that server.
+  const lastServer = useRef(server);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `go` is this render's; the change of server is the trigger
+  useEffect(() => {
+    if (server === lastServer.current) return;
+    lastServer.current = server;
+    if (step === "where" || step === "closed") go("email");
+  }, [server, step]);
+
   /** The Doug's server: the e-mail next (on it already, as the build's own; moved to it otherwise). */
   const chooseCloud = () => {
     void writeValue(SERVER_CHOSEN, "cloud");
     if (serverUrl() !== CLOUD_SERVER) void setServer(CLOUD_SERVER);
     go("email");
   };
-  /** One's own server: its address (or the QR code its computer shows), then the e-mail there. */
-  const chooseOwn = () => {
-    void writeValue(SERVER_CHOSEN, "own");
-    go("email");
-    router.push("/server");
-  };
+  /**
+   * One's own server: its address (or the QR code its computer shows). Nothing is kept until the server changes
+   * (a server other than the build's counts as chosen): back from the address screen without one, the question is
+   * still there.
+   */
+  const chooseOwn = () => router.push("/server");
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
   const returnTo = useServerToReturn();
@@ -726,15 +736,7 @@ export function AuthFlow({
 
       {step === "closed" ? (
         <>
-          <Button
-            variant="primary"
-            wide
-            label={t("auth.flow.otherServer")}
-            onPress={() => {
-              void writeValue(SERVER_CHOSEN, "own");
-              router.push("/server");
-            }}
-          />
+          <Button variant="primary" wide label={t("auth.flow.otherServer")} onPress={() => router.push("/server")} />
           <Quiet label={t("auth.flow.fixEmail")} onPress={() => go("email")} />
         </>
       ) : null}

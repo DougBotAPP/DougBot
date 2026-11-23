@@ -668,6 +668,7 @@
       "closed": "No encontré este correo aquí.",
       "closedLead": "Pide una invitación a alguien que ya use DougBot contigo.",
       "closedOn": "No encontré este correo en {{server}}.",
+      "closedOnDevice": "No encontré este correo en el DougBot de esta {{device}}.",
       "closedOnLead": "Si tu DougBot está en otra dirección, entra por ahí. Si no, pide una invitación a alguien que ya lo use contigo.",
       "otherServer": "Mi DougBot está en otra dirección",
       "fixEmail": "Corregir el correo",

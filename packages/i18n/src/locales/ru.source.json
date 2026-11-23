@@ -1574,6 +1574,9 @@
   "auth.flow.closedOn": {
     "value": "I couldn't find this email on {{server}}."
   },
+  "auth.flow.closedOnDevice": {
+    "value": "I couldn't find this email on the DougBot on this {{device}}."
+  },
   "auth.flow.closedOnLead": {
     "value": "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation."
   },

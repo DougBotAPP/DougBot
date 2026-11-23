@@ -685,6 +685,8 @@ export const en = {
       closedLead: "Ask someone who already uses DougBot with you for an invitation.",
       /** The same in the desktop app, which can change servers: `server` is the host it looked on (dougbot.app). */
       closedOn: "I couldn't find this email on {{server}}.",
+      /** The same when the server is the one the desktop app runs on this computer. */
+      closedOnDevice: "I couldn't find this email on the DougBot on this {{device}}.",
       closedOnLead:
         "If your DougBot lives at another address, sign in there. If not, ask someone who already uses it with you for an invitation.",
       /** Opens the app's choice of servers. */

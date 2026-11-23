@@ -640,6 +640,7 @@
       "closed": "여기서 이 이메일을 찾지 못했어요.",
       "closedLead": "이미 함께 DougBot을 쓰는 사람에게 초대를 요청하세요.",
       "closedOn": "{{server}}에서 이 이메일을 찾지 못했어요.",
+      "closedOnDevice": "이 {{device}}의 DougBot에서 이 이메일을 찾지 못했어요.",
       "closedOnLead": "DougBot이 다른 주소에 있다면 그곳에서 로그인하세요. 아니라면 이미 함께 쓰는 사람에게 초대를 요청하세요.",
       "otherServer": "제 DougBot은 다른 주소에 있어요",
       "fixEmail": "이메일 고치기",

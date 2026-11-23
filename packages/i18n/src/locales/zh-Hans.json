@@ -640,6 +640,7 @@
       "closed": "这里没有找到这个邮箱。",
       "closedLead": "请已经和你一起使用 DougBot 的人邀请你。",
       "closedOn": "在 {{server}} 上没有找到这个邮箱。",
+      "closedOnDevice": "在这台{{device}}上的 DougBot 中没有找到这个邮箱。",
       "closedOnLead": "如果你的 DougBot 在另一个地址，请到那里登录。如果不是，请已经和你一起使用它的人邀请你。",
       "otherServer": "我的 DougBot 在另一个地址",
       "fixEmail": "修改邮箱",

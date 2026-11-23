@@ -654,6 +654,7 @@
       "closed": "Ik heb dit e-mailadres hier niet gevonden.",
       "closedLead": "Vraag een uitnodiging aan iemand die DougBot al met je gebruikt.",
       "closedOn": "Ik heb dit e-mailadres niet gevonden op {{server}}.",
+      "closedOnDevice": "Ik heb dit e-mailadres niet gevonden in de DougBot op deze {{device}}.",
       "closedOnLead": "Staat je DougBot op een ander adres, log daar dan in. Zo niet, vraag dan een uitnodiging aan iemand die hem al met je gebruikt.",
       "otherServer": "Mijn DougBot staat op een ander adres",
       "fixEmail": "E-mailadres verbeteren",

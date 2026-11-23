@@ -678,6 +678,8 @@ export const ptBR = {
       closedLead: "Peça um convite a quem já usa o DougBot com você.",
       /** The same in the desktop app, which can change servers: `server` is the host it looked on (dougbot.app). */
       closedOn: "Não achei esse e-mail em {{server}}.",
+      /** The same when the server is the one the desktop app runs on this computer. */
+      closedOnDevice: "Não achei esse e-mail no DougBot deste {{device}}.",
       closedOnLead:
         "Se o seu DougBot fica em outro endereço, entre por lá. Se não, peça um convite a quem já usa com você.",
       /** Opens the app's choice of servers. */

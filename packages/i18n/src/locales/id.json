@@ -640,6 +640,7 @@
       "closed": "Saya tidak menemukan email ini di sini.",
       "closedLead": "Minta undangan dari orang yang sudah memakai DougBot bersamamu.",
       "closedOn": "Saya tidak menemukan email ini di {{server}}.",
+      "closedOnDevice": "Saya tidak menemukan email ini di DougBot pada {{device}} ini.",
       "closedOnLead": "Jika DougBot-mu ada di alamat lain, masuk dari sana. Jika tidak, minta undangan dari orang yang sudah memakainya bersamamu.",
       "otherServer": "DougBot saya ada di alamat lain",
       "fixEmail": "Perbaiki email",
