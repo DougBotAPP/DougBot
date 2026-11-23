@@ -15,6 +15,8 @@ import { Text } from "@/ui/Text";
 
 /** How long the token's session gets to arrive before the screen says so (never a screen that waits forever). */
 const SIGN_IN_WAIT_MS = 15_000;
+/** The sign-in at its e-mail step, past the QR code it would otherwise lead with. */
+const EMAIL_SIGN_IN = { pathname: "/sign-in", params: { via: "email" } } as const;
 
 /**
  * A connect link, `agenteschat://connect?server=…[&token=…]` (the web app's QR code, the self-host setup):
@@ -85,8 +87,9 @@ export default function Connect() {
       setBusy(false);
       return setRefused(true);
     }
-    // Signed in there already: its workspaces; otherwise its sign-in.
-    router.replace(signedInServers().includes(check.server) ? "/" : "/sign-in");
+    // Signed in there already: its workspaces; otherwise its sign-in, at the e-mail (a code was just read, and the
+    // sign-in's first screen would only send the person back to the camera).
+    router.replace(signedInServers().includes(check.server) ? "/" : EMAIL_SIGN_IN);
   };
 
   const problem = check && !check.ok ? t(problemText(check.problem, target), { host }) : null;
@@ -113,7 +116,12 @@ export default function Connect() {
         </Text>
       ) : null}
       {stuck ? (
-        <Button variant="primary" wide label={t("mobile.common.continue")} onPress={() => router.replace("/sign-in")} />
+        <Button
+          variant="primary"
+          wide
+          label={t("mobile.common.continue")}
+          onPress={() => router.replace(EMAIL_SIGN_IN)}
+        />
       ) : problem ? (
         <Button variant="primary" wide label={t("mobile.common.retry")} onPress={() => setAttempt((a) => a + 1)} />
       ) : (

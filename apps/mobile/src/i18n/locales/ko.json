@@ -80,6 +80,12 @@
       "cameraText": "QR 코드를 읽을 때만 사용해요.",
       "allow": "카메라 허용",
       "settings": "설정 열기"
+    },
+    "qr": {
+      "title": "컴퓨터에서 DougBot을 쓰고 있나요?",
+      "scan": "QR 코드 스캔",
+      "where": "컴퓨터에서: 내 사진 › {{settings}} › {{pair}}",
+      "email": "이메일로 로그인"
     }
   },
   "org": {

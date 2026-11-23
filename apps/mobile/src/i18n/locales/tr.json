@@ -81,6 +81,12 @@
       "cameraText": "Yalnızca QR kodu okumak için kullanılır.",
       "allow": "Kameraya izin ver",
       "settings": "Ayarlar'ı aç"
+    },
+    "qr": {
+      "title": "DougBot'u bilgisayarda kullanıyor musunuz?",
+      "scan": "QR kodunu tara",
+      "where": "Bilgisayarda: fotoğrafınız › {{settings}} › {{pair}}",
+      "email": "E-postayla giriş yap"
     }
   },
   "org": {
