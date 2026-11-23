@@ -1,9 +1,10 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { caches } from "./cache";
 import { openDm, personAgentDmKey } from "./dms";
 import { can, getMembership, joinOrganization, type Membership } from "./organizations";
 
-const { agents, channels, organizations } = schema;
+const { agents, channels, organizations, users } = schema;
 
 /**
  * Report a bug (docs/adr/doug-0064-report-a-bug.md): `/reportabug` is a door into one workspace the operator set aside
@@ -82,9 +83,20 @@ export async function bugReportDeskView(
 }
 
 /**
+ * Who reported, as the DM's topic, which the agent reads with the conversation (`context.ts`): the name and the address
+ * the person signed in with, so the agent makes them the author of its commits and names them in the pull request
+ * (docs/adr/doug-0064-report-a-bug.md, addendum "the reporter signs"). Git's own form, `Name <address>`.
+ */
+export function reporterTopic(person: { name: string; email: string }): string {
+  const name = person.name.replace(/[<>\n\r]/g, " ").trim() || person.email;
+  return `Bug report by: ${name} <${person.email}>`;
+}
+
+/**
  * Opens a report: the person joins the desk's workspace as a member (kept as they are when already in; a full or
  * closed workspace refuses, as any join does) and gets their DM with the agent, opened as they would open it, so the
- * agent's audience still decides. The page then uploads the files to that DM and posts the report there.
+ * agent's audience still decides. Its topic says who reported (`reporterTopic`). The page then uploads the files to that
+ * DM and posts the report there.
  */
 export async function openBugReport(
   deps: { db: Database; pubsub?: PubSub },
@@ -96,5 +108,15 @@ export async function openBugReport(
     await db.transaction((tx) => joinOrganization(tx, desk.orgId, userId, "member"));
   }
   const channel = await openDm(db, userId, desk.orgId, { agentId: desk.agentId }, { pubsub: deps.pubsub });
+  const [person] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
+  const topic = person ? reporterTopic(person) : null;
+  // Kept in step with the account: a name changed since the last report signs the next commits.
+  if (topic && channel.topic !== topic) {
+    await db
+      .update(channels)
+      .set({ topic })
+      .where(and(eq(channels.orgId, desk.orgId), eq(channels.id, channel.id)));
+    caches.channels.delete(`${desk.orgId}:${channel.id}`);
+  }
   return { orgId: desk.orgId, agentId: desk.agentId, channelId: channel.id };
 }
