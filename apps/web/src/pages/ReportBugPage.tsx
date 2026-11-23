@@ -553,7 +553,8 @@ export function ReportBugPage() {
   const pullsQuery = useQuery({
     queryKey: ["bug-report-pulls"],
     queryFn: () => api.system.bugReportPulls(),
-    enabled: Boolean(conversation),
+    // A member reads it before the first report too: the panel's versions come with it.
+    enabled: Boolean(conversation || desk.data?.member),
     refetchInterval: 60_000,
   });
   const pullsKey = pulls.map((p) => p.n).join(",");
