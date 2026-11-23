@@ -3,6 +3,8 @@ import { Button, Chip } from "@dougbot/ui";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
+import { inDesktopApp } from "@/lib/desktop";
+import { navigateAway } from "@/lib/navigate";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { GitHubMark } from "./GitHubMark";
 
@@ -41,12 +43,26 @@ export const rememberSignIn = (method: SignInProvider | "email") => {
   storage.remove(STORAGE_KEYS.signedOut);
 };
 
+/**
+ * Google through DougBot's site (docs/adr/doug-0061-google-relay.md): on a server with no Google client of its own,
+ * only in a browser (the Mac app's window keeps its own sign-in through the browser, out of the relay for now).
+ */
+function useGoogleRelay(): boolean {
+  const config = useAuthConfig();
+  return config.data?.googleRelay === true && !config.data.socialProviders.google && !inDesktopApp();
+}
+
+/** Where "Continue with Google" goes through the relay: the server's start, which comes back to `callbackURL`. */
+export const googleRelayStart = (callbackURL: string, earlyAccess?: string) =>
+  `/api/auth/google-relay/start?${new URLSearchParams({ redirect: callbackURL, ...(earlyAccess ? { access: earlyAccess } : {}) })}`;
+
 /** The providers the server has configured, or only `only` (an account linked to them). */
 export function useSocialProviders(only?: SignInProvider[]): SignInProvider[] {
   const config = useAuthConfig();
+  const relay = useGoogleRelay();
   const on = config.data?.socialProviders;
   if (!on) return [];
-  return ORDER.filter((p) => on[p] && (!only || only.includes(p)));
+  return ORDER.filter((p) => (on[p] || (p === "google" && relay)) && (!only || only.includes(p)));
 }
 
 /**
@@ -80,6 +96,7 @@ export function SocialButtons({
 }) {
   const { t } = useTranslation();
   const auth = useAuth();
+  const relay = useGoogleRelay();
   const last = lastSignIn();
   const lastId = useId();
   if (providers.length === 0) return null;
@@ -99,7 +116,8 @@ export function SocialButtons({
             aria-describedby={last === p ? lastId : undefined}
             onClick={() => {
               rememberSignIn(p);
-              if (onSocial) onSocial(p);
+              if (p === "google" && relay) navigateAway(googleRelayStart(callbackURL, earlyAccess));
+              else if (onSocial) onSocial(p);
               else void auth.signInSocial(p, callbackURL, earlyAccess);
             }}
           >

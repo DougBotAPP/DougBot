@@ -289,6 +289,29 @@ export const envVars = {
     section: "Sign-in",
     secret: true,
   },
+  GOOGLE_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "“Continue with Google” with no Google client of your own (docs/adr/doug-0061-google-relay.md): a server without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, whose `PUBLIC_URL` is https, sends Google sign-in through DougBot's site, which holds the Google client and hands back only who signed in. DougBot's site then learns which Google account signs in to which server address, and keeps it a few minutes at most. Default: `https://dougbot.app`. `off` turns it off; a Google client of your own always takes its place.",
+    section: "Sign-in",
+  },
+  GOOGLE_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs the Google sign-in relay at `/api/google-relay` for other servers (docs/adr/doug-0061-google-relay.md), with this server's `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: DougBot's own site only. The Google client needs `{PUBLIC_URL}/api/google-relay/callback` among its redirect URIs. `on` without a Google client serves nothing.",
+    section: "Sign-in",
+  },
   GITHUB_CLIENT_ID: {
     schema: z.string().optional(),
     description:

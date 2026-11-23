@@ -56,6 +56,7 @@ import { createLiveSockets } from "../src/realtime/live";
 import { createMachineSockets } from "../src/realtime/machines";
 import { createStreamSockets } from "../src/realtime/streams";
 import { createRealtime, type SocketData } from "../src/realtime/ws";
+import type { GoogleSignIn } from "../src/routes/google-relay";
 
 export const ORIGIN = "http://localhost:3000";
 
@@ -152,6 +153,10 @@ export async function createTestServer(
      * absent: a server with none, as without `DOUG_CLIENT_CODE`.
      */
     client?: ClientOverrides | null;
+    /** The Google relay this server signs in through (docs/adr/doug-0061-google-relay.md); absent = none answers. */
+    googleRelayFetch?: typeof fetch;
+    /** Google for the relay this server runs (`GOOGLE_RELAY_SERVE`); absent = Better Auth's, which needs the network. */
+    googleSignIn?: GoogleSignIn;
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -247,6 +252,7 @@ export async function createTestServer(
     rateLimiter: adapters.rateLimiter,
     humanCheck: adapters.humanCheck,
     pubsub: adapters.pubsub,
+    http: options.googleRelayFetch,
   });
   const app = createApp({
     edition: "selfhost",
@@ -289,6 +295,7 @@ export async function createTestServer(
         live: engine.live,
         liveDeps: engine.liveDeps,
         phone: engine.phone,
+        ...(options.googleSignIn ? { googleSignIn: options.googleSignIn } : {}),
       },
     },
     log,

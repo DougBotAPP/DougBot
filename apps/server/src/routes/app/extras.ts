@@ -25,6 +25,7 @@ import type {
   VoiceDeps,
   WhatsAppAgentDeps,
 } from "@dougbot/engine";
+import type { GoogleSignIn } from "../google-relay";
 
 /**
  * Backend services the app API needs beyond the core deps (owned by the
@@ -64,6 +65,11 @@ export interface AppExtras {
    * `FIREBASE_SERVICE_ACCOUNT` and `APNS_KEY`, null = no relay.
    */
   pushRelaySender?: PushSender | null;
+  /**
+   * Google for the sign-in relay (docs/adr/doug-0061-google-relay.md, `GOOGLE_RELAY_SERVE`); absent = Better Auth's
+   * Google provider with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+   */
+  googleSignIn?: GoogleSignIn;
   /** The installation's Jev key, for its owner's routes (ADR 0073); absent = those routes answer 404. */
   jevKey?: JevKey;
   /**

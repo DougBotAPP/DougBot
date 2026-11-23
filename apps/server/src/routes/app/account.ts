@@ -402,6 +402,10 @@ export function accountRoutes(deps: AppDeps) {
         200: json(
           z.object({
             socialProviders: z.object({ google: z.boolean(), github: z.boolean(), apple: z.boolean() }),
+            googleRelay: z.boolean().openapi({
+              description:
+                "Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md): the web's button goes to `/api/auth/google-relay/start`.",
+            }),
             signupOpen: z
               .boolean()
               .openapi({ description: "Offer the sign-up form (invited people can always sign up)." }),
