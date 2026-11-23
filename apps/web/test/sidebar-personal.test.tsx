@@ -119,15 +119,15 @@ describe("a personal workspace's sidebar", () => {
       "Início",
       "Esperando você",
       "Propostas de melhoria",
-      "Repetições",
+      "Rotinas",
       "Drive",
       "Calendário",
       "Tarefas",
-      "Threads",
+      "Quadros",
       "Equipe",
       "Wiki",
       "Painéis",
-      "Gerenciador de tarefas",
+      "Atividade dos agentes",
     ]);
     expect(within(menu).getByRole("button", { name: /Ir para…/ })).toBeTruthy();
     const tasks = within(menu).getByRole("link", { name: /Tarefas/ });

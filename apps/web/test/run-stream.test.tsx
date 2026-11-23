@@ -125,13 +125,13 @@ describe("live row and Parar", () => {
     await ev({ type: "agent.run", ...ids, status: "done" });
     await settle(4);
     const reply = document.querySelector('[data-message-id="m-reply"]') as HTMLElement;
-    expect(reply.querySelector(".ac-msg__text")?.textContent).toBe("Deu 2.");
+    expect(reply.querySelector(".ac-msg__text .md")?.textContent).toBe("Deu 2.");
     const head = reply.querySelector(".ac-tools__head") as HTMLElement;
     expect(head.getAttribute("aria-expanded")).toBe("false");
     await act(async () => fireEvent.click(head));
     const lines = [...reply.querySelectorAll<HTMLElement>("button.ac-tools__row")];
     expect(lines).toHaveLength(2);
-    expect(lines.at(-1)?.textContent).toContain("Rodou 1 linha de python · saída 2 B");
+    expect(lines.at(-1)?.textContent).toContain("Rodou 1 linha de python · saída 2 bytes");
   });
 
   test("Parar: one click on the composer's stop, its row goes, then its stopped message: 'You stopped Ada | Continue'", async () => {

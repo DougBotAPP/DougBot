@@ -89,10 +89,11 @@ describe("finding the settings", () => {
     ]);
   });
 
-  test("the account card is one button, no gear beside it (settings open from its menu and the workspace's)", async () => {
+  test("the tools end with a Configurações link, the team sidebar's way into the settings", async () => {
     await go("issues");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    expect(within(nav).queryByRole("link", { name: "Configurações" })).toBeNull();
+    const link = within(nav).getByRole("link", { name: "Configurações" });
+    expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/settings`);
   });
 
   test("every section has its own URL, with the sub-nav marking it", async () => {
