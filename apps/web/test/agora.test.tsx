@@ -190,9 +190,11 @@ describe("the button", () => {
     const row = nav().querySelector(".sidebar__jump-row") as HTMLElement;
     expect([...row.children].map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
       "sidebar__jump",
-      "Agora",
-      "Minimizar barra lateral",
+      "Ferramentas",
     ]);
+    // Agora sits on the brand's line, beside the bell and the collapse.
+    const acts = nav().querySelector(".sidebar__brand-acts") as HTMLElement;
+    expect(acts.querySelector(".sidebar__agora")).toBe(agora());
     expect(agora().dataset.mark).toBe("idle");
     expect(agora().getAttribute("title")).toBe("Nenhum agente trabalhando agora");
     // No count on it: the bell and "Esperando você" count.
@@ -248,7 +250,7 @@ describe("the list", () => {
     expect(yours.querySelector(".tm-hit small")?.textContent).toBe("#eng › Revisar o PR #231");
     expect(yours.querySelector(".agora-row__time")?.textContent).toBe("3 min");
 
-    expect(rowOf("Ada esperando o plano").querySelector(".tm-hit small")?.textContent).toBe("Repetição «Backups»");
+    expect(rowOf("Ada esperando o plano").querySelector(".tm-hit small")?.textContent).toBe("Rotina «Backups»");
     const back = rowOf(`Ada retorno às ${formatTime("pt-BR", view.followUps?.[0]?.at ?? "")}`);
     expect(back.querySelector(".tm-hit small")?.textContent).toBe("#general › rever o deploy de hoje");
     // A return says when it comes, not for how long.
@@ -260,7 +262,7 @@ describe("the list", () => {
     expect(hit.getAttribute("aria-description")).toContain("#general › Corrigir o link de cancelar");
 
     // The work the reader may not see, counted; then the task manager.
-    expect(within(list()).getByText("Mais 1 tarefa em conversas que você não vê.")).toBeTruthy();
+    expect(within(list()).getByText("Mais 1 trabalho em conversas que você não vê.")).toBeTruthy();
     expect(within(list()).getByRole("link", { name: "Abrir o gerenciador" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/task-manager`,
     );
@@ -306,7 +308,7 @@ describe("the list", () => {
 
     expect(await menuOf(rowOf("Atlas ajudando a Ada"))).toEqual(["Ver passos", "Parar"]);
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Parar" }));
-    const ask = within(list()).getByRole("alertdialog", { name: "Parar a tarefa de Atlas?" });
+    const ask = within(list()).getByRole("alertdialog", { name: "Parar o trabalho de Atlas?" });
     // Work Ada handed it: she is told, and won't ask again on her own.
     expect(ask.textContent).toContain("Se parar, Ada fica sabendo que você parou");
     act(() => {
@@ -357,7 +359,7 @@ describe("the list", () => {
     expect(agora().dataset.mark).toBe("working");
     await click(agora());
     expect(within(list()).queryByText("Nenhum agente trabalhando agora.")).toBeNull();
-    expect(within(list()).getByText("Mais 1 tarefa em conversas que você não vê.")).toBeTruthy();
+    expect(within(list()).getByText("Mais 1 trabalho em conversas que você não vê.")).toBeTruthy();
   });
 
   test("what else waits on you leads to Esperando você, with the sidebar's count", async () => {
@@ -496,9 +498,9 @@ describe("the list", () => {
 describe("the rail and the Mac app", () => {
   test("its box is the collapse's: 32 beside ⌘K, the rail's 40px tile, 40 under a finger; the title bar keeps ⌘K centred", () => {
     const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
-    expect(css).toContain(":is(.sidebar__collapse, .sidebar__agora).ac-btn {");
-    expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
-    expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
+    expect(css).toContain(":is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {");
+    expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {');
+    expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {');
     const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
     expect(desktop).toContain("--titlebar-end: calc(var(--control-h-sm) + 12px);");
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
@@ -509,12 +511,11 @@ describe("the rail and the Mac app", () => {
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     try {
       expect(nav().dataset.rail).toBe("true");
-      const row = nav().querySelector(".sidebar__jump-row") as HTMLElement;
-      expect([...row.children].map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
-        "sidebar__jump",
-        "Agora",
-        "Expandir barra lateral",
-      ]);
+      // In the rail, Agora is a tile in the foot's one card, under Go to…, with the toggle below it.
+      const card = nav().querySelector(".sidebar__me--rail") as HTMLElement;
+      const labels = [...card.children].map((c) => c.getAttribute("aria-label") ?? c.className);
+      expect(labels).toContain("Agora");
+      expect(card.querySelector(".sidebar__agora")).not.toBeNull();
     } finally {
       await click(within(nav()).getByRole("button", { name: "Expandir barra lateral" }));
     }

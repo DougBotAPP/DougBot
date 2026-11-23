@@ -58,7 +58,7 @@ describe("an agent's page", () => {
   test("Conectar opens the apps to connect right there, not a settings page", async () => {
     const { router } = await go(`agents/${ADA_ID}`);
     await click(screen().getByRole("button", { name: "Conectar" }));
-    expect(screen().getByRole("dialog", { name: "Adicionar conector" })).toBeTruthy();
+    expect(screen().getByRole("dialog", { name: "Conectar um app" })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
   });
 
@@ -90,25 +90,25 @@ describe("an agent's page", () => {
 describe("the settings", () => {
   test("Conta, Equipe, Apps conectados and Uso e plano, then Avançado; with no section named, the first", async () => {
     const { router } = await go("settings", simple(seedState({ authConfig: { cloud: false } })));
-    expect(rows()).toEqual(["Conta", "Equipe", "Apps conectados", "Uso e plano", "Avançado"]);
-    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Conta");
+    expect(rows()).toEqual(["Equipe", "Apps conectados", "Uso e plano", "Conta", "Avançado"]);
+    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Equipe");
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
     await click(within(nav()).getByRole("button", { name: "Avançado" }));
     expect(rows()).toContain("Workspace");
-    expect(rows()).toContain("Auditoria");
+    expect(rows()).toContain("Histórico");
   });
 
   test("Equipe holds the people, the invitations and the roles", async () => {
     await go("settings/roles");
     expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Equipe");
-    expect(tabs()).toEqual(["Membros", "Convites", "Cargos"]);
+    expect(tabs()).toEqual(["Membros", "GIFs e figurinhas", "Convites", "Cargos", "Importar e exportar"]);
   });
 
   test("a section under Avançado opens by its address, with Avançado open", async () => {
     await go("settings/audit");
     const advanced = within(nav()).getByRole("button", { name: "Avançado" });
     expect(advanced.getAttribute("aria-expanded")).toBe("true");
-    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Auditoria");
+    expect(nav().querySelector('[aria-current="page"]')?.lastChild?.textContent).toBe("Histórico");
   });
 
   test("Mostrar opções avançadas in Sua conta saves the choice and brings the usual list back", async () => {
