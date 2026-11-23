@@ -141,8 +141,8 @@ export type NewAgentStart = (
 /**
  * The setup a new agent starts with (ADR 0094), where it can think for it: the API's while its model runs (`usable`,
  * as `usableModels` says), with its key where the person sees it (`keys`, else the workspace's default); a plan only
- * for an agent of the person's own, on their account with room for one more agent or on a computer they connected
- * (its own sign-in). Its Autonomia goes with it where the person could set it by hand: their own agent, or any agent
+ * for an agent of the person's own, on an account with room for one more agent that is theirs or serves the whole
+ * workspace ("Todos usam", ADR 0059 §3), or on a computer they connected (its own sign-in). Its Autonomia goes with it where the person could set it by hand: their own agent, or any agent
  * for an admin (`admin`). Null: "Automático" on the API, as before.
  */
 export function newAgentStart(
@@ -157,7 +157,8 @@ export function newAgentStart(
     return { brain: "model", model: s.model, key, contextTokens: s.contextTokens, ...autonomy };
   }
   if (!o.ownerIsMe || !s.computer) return null;
-  if (s.account ? !(s.account.mine && s.account.free) : !s.ownSignIn) return null;
+  if (s.account ? !((s.account.mine || s.account.servesEveryone === true) && s.account.free) : !s.ownSignIn)
+    return null;
   return {
     brain: s.brain,
     machineId: s.computer.machineId,

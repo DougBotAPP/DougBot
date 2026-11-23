@@ -1372,6 +1372,10 @@ export const NewAgentSetup = z
         label: z.string(),
         provider: z.string().nullable(),
         mine: z.boolean(),
+        servesEveryone: z.boolean().openapi({
+          description:
+            "It serves the whole workspace (Todos usam): it thinks for anyone's agent, not only its owner's.",
+        }),
         free: z.boolean().openapi({
           description: "It can think for one more agent (made for all its owner's agents, or used by none).",
         }),

@@ -165,7 +165,7 @@ describe("a new agent starts with the last setup", () => {
     expect(newAgentStart(null, mine)).toBeNull();
   });
 
-  test("a plan only for an agent of the person's own, on their account with room or their computer's sign-in", () => {
+  test("a plan only for an agent of the person's own, on an account with room or their computer's sign-in", () => {
     expect(newAgentStart(plan, mine)).toEqual({
       brain: "claude_code",
       machineId: "m1",
@@ -182,6 +182,11 @@ describe("a new agent starts with the last setup", () => {
     expect(newAgentStart(plan, { ...mine, ownerIsMe: false })).toBeNull();
     const theirs = { ...plan, account: { id: "acc", label: "Claude", provider: null, mine: false, free: true } };
     expect(newAgentStart(theirs, mine)).toBeNull();
+    // A teammate's plan that serves the whole workspace ("Todos usam") thinks for the person's new agent too.
+    const everyone = { ...plan, account: { ...theirs.account, servesEveryone: true } };
+    expect(newAgentStart(everyone, mine)).toMatchObject({ account: { id: "acc" }, input: { account: "acc" } });
+    expect(newAgentStart({ ...everyone, account: { ...everyone.account, free: false } }, mine)).toBeNull();
+    expect(newAgentStart({ ...theirs, account: { ...theirs.account, servesEveryone: false } }, mine)).toBeNull();
     const taken = { ...plan, account: { id: "acc", label: "Claude", provider: null, mine: true, free: false } };
     expect(newAgentStart(taken, mine)).toBeNull();
     expect(newAgentStart({ ...plan, account: null, ownSignIn: false }, mine)).toBeNull();

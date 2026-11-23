@@ -447,8 +447,10 @@ function takesAccount(
   if (setup.account) {
     const a = c.account;
     if (!a || a.kind !== setup.brain) return skip("failed");
-    // A plan thinks only for its owner's agents (ADR 0059 §3).
-    if (!a.ownerId || a.ownerId !== t.ownerUserId)
+    // A plan thinks for its owner's agents, and for anyone's while it serves the whole workspace (ADR 0059 §3, amended
+    // 2026-11-12), as `setAgentBrain` decides: "Só eu" keeps it to its owner's.
+    const serves = a.ownerId === t.ownerUserId || a.serves === "everyone";
+    if (!a.ownerId || !t.ownerUserId || !serves)
       return skip("account_owner", a.ownerName ? { owner: a.ownerName } : undefined);
     const other = a.shared ? -1 : a.usedByIds.findIndex((id) => id !== t.id);
     if (other >= 0) return skip("account_single", { agent: a.usedBy[other] ?? "" });
@@ -475,8 +477,10 @@ export interface NewAgentSetup {
     id: string;
     label: string;
     provider: string | null;
-    /** The caller's own: a plan thinks only for its owner's agents. */
+    /** The caller's own. */
     mine: boolean;
+    /** It serves the whole workspace ("Todos usam", ADR 0059 §3): it thinks for anyone's agent, not only its owner's. */
+    servesEveryone: boolean;
     /** It can think for one more agent: made for all of its owner's agents there, or thinking for none. */
     free: boolean;
   } | null;
@@ -535,6 +539,7 @@ export async function getNewAgentSetup(
           label: listed.label,
           provider: listed.provider,
           mine: listed.mine,
+          servesEveryone: listed.serves === "everyone",
           free: listed.shared || listed.usedByIds.length === 0,
         }
       : null,

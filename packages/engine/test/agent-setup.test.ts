@@ -34,7 +34,8 @@ const ANAS = "0193dddd-0000-4000-8000-0000000000a1";
 const BIAS = "0193dddd-0000-4000-8000-0000000000b1";
 
 /**
- * Ana's MacBook (Claude Code) with her account for all of her agents there, and Bia's GLM Coding plan; a PC of Ana's.
+ * Ana's MacBook (Claude Code) with her account for all of her agents there, kept to her ("Só eu", ADR 0059 §3), and
+ * Bia's GLM Coding plan; a PC of Ana's.
  * Dev and Theo are Ana's on the MacBook (the API), Lia hers on the PC; Zoe is Bia's, on her plan. Caio is an admin.
  */
 async function world() {
@@ -68,6 +69,7 @@ async function world() {
       status: "active",
       createdBy: fx.owner.id,
       shared: true,
+      serves: "owner",
     },
     {
       id: BIAS,
@@ -255,15 +257,23 @@ describe("Usar em outros agentes", () => {
       autonomy: null,
     });
 
-    // Ana's plan thinks only for her agents: an admin gives it to hers (Theo), never to Bia's Zoe.
+    // Ana's plan serves the whole workspace ("Todos usam", ADR 0059 §3): an admin gives it to her Theo and to Bia's
+    // Zoe too, as Zoe's own page does.
+    await fx.db.update(schema.machineAccounts).set({ serves: "everyone" }).where(eq(schema.machineAccounts.id, ANAS));
     const byAdmin = (setup: AgentSetupInput) =>
       applyAgentSetup(deps, caio.id, fx.org.id, { setup, agentIds: [w.theo, w.zoe], preview: true });
     expect(await byAdmin(ANA_CLAUDE(w.mac))).toEqual([
       { agentId: w.theo, status: "applied" },
+      { agentId: w.zoe, status: "applied" },
+    ]);
+    // The MacBook's own sign-in still thinks only for the agents of whoever connected it.
+    expect(await byAdmin({ ...ANA_CLAUDE(w.mac), account: null })).toEqual([
+      { agentId: w.theo, status: "applied" },
       { agentId: w.zoe, status: "skipped", reason: "account_owner", params: { owner: "ana" } },
     ]);
-    // So does the MacBook's own sign-in: she connected it.
-    expect(await byAdmin({ ...ANA_CLAUDE(w.mac), account: null })).toEqual([
+    // Kept to Ana ("Só eu"): only her agents.
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, ANAS));
+    expect(await byAdmin(ANA_CLAUDE(w.mac))).toEqual([
       { agentId: w.theo, status: "applied" },
       { agentId: w.zoe, status: "skipped", reason: "account_owner", params: { owner: "ana" } },
     ]);
@@ -297,6 +307,22 @@ describe("Usar em outros agentes", () => {
 describe("Usar em outros agentes on someone else's plan (ADR 0059 §5)", () => {
   const planJobs = (w: Awaited<ReturnType<typeof world>>) =>
     w.fx.db.select().from(schema.outbox).where(eq(schema.outbox.kind, PLAN_OPENED_JOB));
+
+  test("a member puts their own agent on a teammate's plan that serves everyone; not once it is kept to its owner", async () => {
+    const w = await world();
+    const { fx, deps, bia } = w;
+    await fx.db.update(schema.machineAccounts).set({ serves: "everyone" }).where(eq(schema.machineAccounts.id, ANAS));
+    const use = () => applyAgentSetup(deps, bia.id, fx.org.id, { setup: ANA_CLAUDE(w.mac), agentIds: [w.zoe] });
+    expect(await use()).toEqual([{ agentId: w.zoe, status: "applied" }]);
+    expect(await w.row(w.zoe)).toMatchObject({ brain: "claude_code", brainAccountId: ANAS, brainModel: "opus" });
+
+    await fx.db.update(schema.agents).set({ brainAccountId: BIAS }).where(eq(schema.agents.id, w.zoe));
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, ANAS));
+    expect(await use()).toEqual([
+      { agentId: w.zoe, status: "skipped", reason: "model_missing", params: { plan: "GLM Coding", model: "Opus 5.5" } },
+    ]);
+    expect(await w.row(w.zoe)).toMatchObject({ brainAccountId: BIAS });
+  });
 
   test("an admin letting more people talk to Ana's agent on her plan: the preview says so, and Ana gets an email", async () => {
     const w = await world();
@@ -336,13 +362,22 @@ describe("new agents start with the last setup", () => {
       key: null,
       contextTokens: null,
       computer: { machineId: w.mac, name: "MacBook" },
-      account: { id: ANAS, label: "Claude", provider: null, mine: true, free: true },
+      account: { id: ANAS, label: "Claude", provider: null, mine: true, servesEveryone: false, free: true },
       ownSignIn: true,
       effort: "high",
       autonomy: null,
     });
-    // Anyone else sees whose it is: a plan thinks only for its owner's agents.
-    expect((await getNewAgentSetup(deps, caio.id, fx.org.id))?.account).toMatchObject({ mine: false });
+    // Anyone else sees whose it is, and whether it thinks for their agents too ("Todos usam").
+    expect((await getNewAgentSetup(deps, caio.id, fx.org.id))?.account).toMatchObject({
+      mine: false,
+      servesEveryone: false,
+    });
+    await fx.db.update(schema.machineAccounts).set({ serves: "everyone" }).where(eq(schema.machineAccounts.id, ANAS));
+    expect((await getNewAgentSetup(deps, caio.id, fx.org.id))?.account).toMatchObject({
+      mine: false,
+      servesEveryone: true,
+    });
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, ANAS));
     await expect(getNewAgentSetup(deps, bia.id, fx.org.id)).rejects.toBeInstanceOf(ForbiddenError);
 
     // An API model chosen for an agent on the API is a choice too.
