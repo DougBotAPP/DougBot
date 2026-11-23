@@ -650,7 +650,7 @@ export async function sendWhatsAppSticker(
     .select({ id: schema.whatsappMessages.id, raw: schema.whatsappMessages.raw, kind: schema.whatsappMessages.kind })
     .from(schema.whatsappMessages)
     .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.id, input.messageId)));
-  if (!source || source.kind !== "sticker" || !whatsappFileMessage(source.raw)) {
+  if (source?.kind !== "sticker" || !whatsappFileMessage(source.raw)) {
     throw new ValidationError("That message isn't a sticker of this number");
   }
   const expires = Date.now() + STICKER_LINK_MS;

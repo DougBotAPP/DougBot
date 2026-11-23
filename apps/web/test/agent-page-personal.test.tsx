@@ -58,7 +58,15 @@ describe("a personal workspace's agent page", () => {
     await settle(4);
     expect(router.state.location.search).toMatchObject({ tab: "usage" });
     // The tab opened from there joins the bar while open.
-    expect(tabNames()).toEqual(["Visão geral", "Como ele trabalha", "Memória", "Pode usar", "Ajustes", "Avançado", "Uso"]);
+    expect(tabNames()).toEqual([
+      "Visão geral",
+      "Como ele trabalha",
+      "Memória",
+      "Pode usar",
+      "Ajustes",
+      "Avançado",
+      "Uso",
+    ]);
   });
 
   test("Can use shows its apps; the built-in areas and skills are in Advanced", async () => {

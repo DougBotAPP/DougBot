@@ -52,15 +52,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LanguageSelect } from "@/components/LanguageSelect";
-import { localePatch, rememberLocale } from "@/i18n";
-import { asksLanguage, LanguageQuestion } from "@/pages/onboarding/LanguageQuestion";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountDialog } from "@/components/DeleteAccount";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { ErrorState } from "@/components/Loading";
 import { COMPACT_QUERY, DESKTOP_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { OrgProvider } from "@/components/org-context";
@@ -69,6 +67,7 @@ import { BootSplash, OnboardingHorizon, OnboardingProgress } from "@/components/
 import { StepRail } from "@/components/StepRail";
 import { ZonePicker } from "@/components/ZoneSelect";
 import { useSignOut } from "@/hooks/useSignOut";
+import { localePatch, rememberLocale } from "@/i18n";
 import { ARRIVAL_BETA_ONLY, ARRIVAL_PARAM } from "@/lib/arrival";
 import { sendNewLink } from "@/lib/email-confirmation";
 import { lookOf } from "@/lib/look";
@@ -78,6 +77,7 @@ import { usePlanOffer } from "@/lib/plan-offer";
 import { returnPlace } from "@/lib/return-to";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { asksLanguage, LanguageQuestion } from "@/pages/onboarding/LanguageQuestion";
 import { AiHost, AiStage, AiStep } from "./onboarding/AiStep";
 import { OnboardingPreview, type PreviewAgent } from "./onboarding/OnboardingPreview";
 import { PeopleStep } from "./onboarding/PeopleStep";
@@ -741,7 +741,9 @@ export function OnboardingPage() {
             <LanguageSelect
               signedIn
               align={phone ? "end" : "start"}
-              onPick={(choice) => void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))}
+              onPick={(choice) =>
+                void api.account.updateMe(localePatch(choice)).catch(() => rememberLocale(choice, true))
+              }
             />
           </span>
           <Menu
