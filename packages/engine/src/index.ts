@@ -426,6 +426,7 @@ export * from "./voice";
 export * from "./waiting";
 export * from "./waitlist";
 export * from "./web-push";
+export * from "./web-task";
 export * from "./web-tools";
 export * from "./webhooks";
 export * from "./whatsapp/accounts";

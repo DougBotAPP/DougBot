@@ -1,0 +1,289 @@
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { BrowserBatchCommand } from "@dougbot/adapters";
+import type { BrowserLink, BrowserReply, ScreenImage, ServerBrowser } from "@dougbot/engine";
+import type { BrowserProxy } from "./proxy";
+
+/**
+ * The server's browser (docs/adr/doug-0062-doug-server-browser.md): `agent-browser` run by this process, one headless
+ * Chrome per key (a person's place for the Doug, or a workspace's shared one), each with a profile folder of its own.
+ * Its Chrome reaches the web only through the proxy (`proxy.ts`); its processes get an environment with nothing of
+ * this server's (no key, no database address); the commands are the screen layer's own (`browser/surface.ts`), and
+ * an `open` goes only to an http(s) address.
+ */
+
+/** What `agent-browser` answers to one command (`--json`). */
+interface Answer {
+  success: boolean;
+  data: unknown;
+  error?: string;
+}
+
+/** The commands the screen layer sends (`actionCommands`, `LOOK`, the settles) and the capture's: nothing else runs. */
+const COMMANDS: ReadonlySet<string> = new Set([
+  "open",
+  "back",
+  "press",
+  "scroll",
+  "wait",
+  "click",
+  "hover",
+  "check",
+  "uncheck",
+  "fill",
+  "select",
+  "mouse",
+  "keyboard",
+  "eval",
+  "snapshot",
+]);
+
+/** The flags those commands come with (a wait's load and timeout, a script in base64): no global one. */
+const FLAGS_OF: Readonly<Record<string, readonly string[]>> = { wait: ["--load", "--timeout"], eval: ["-b"] };
+
+/** A Chrome nobody used for this long closes by itself (`--idle-timeout`). */
+const IDLE = "10m";
+/** Longest one command may take. */
+const COMMAND_MAX_SECONDS = 120;
+
+export interface ServerBrowserOptions {
+  bin: string;
+  /** Profiles and downloads, one folder per key. */
+  dir: string;
+  proxy: BrowserProxy;
+  /** Most Chromes open at once: past it, the one used longest ago closes. */
+  maxSessions: number;
+  log?: { warn(message: string, data?: Record<string, unknown>): void };
+  /** Tests: runs one `agent-browser` call. */
+  spawn?: (args: string[], env: Record<string, string>, timeoutMs: number) => Promise<Answer>;
+}
+
+/** Where `agent-browser` is: the option, the image's copy, then the PATH; null when none is found. */
+export function findAgentBrowser(configured?: string): string | null {
+  const candidates = [configured, "/usr/local/bin/agent-browser"].filter((p): p is string => Boolean(p));
+  for (const p of candidates) if (existsSync(p)) return p;
+  const found = Bun.which("agent-browser");
+  return found ?? null;
+}
+
+/** A key's session name: short (a socket's path has at most 103 bytes) and the same for the same key. */
+export const sessionOf = (key: string) => `d${createHash("sha256").update(key).digest("hex").slice(0, 20)}`;
+
+/** Only a web address is opened: never `file:`, `chrome:`, `data:` or `javascript:`. */
+export function webAddress(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+/** One answer from `agent-browser`'s output: its JSON line, or why it failed. */
+export function parseAnswer(stdout: string, stderr: string, exitCode: number | null): Answer {
+  const text = stdout.trim();
+  for (const candidate of [text, text.split("\n").at(-1) ?? ""]) {
+    if (!candidate) continue;
+    try {
+      const v = JSON.parse(candidate) as { success?: unknown; data?: unknown; error?: unknown };
+      if (typeof v.success === "boolean") {
+        return { success: v.success, data: v.data ?? null, ...(typeof v.error === "string" ? { error: v.error } : {}) };
+      }
+    } catch {
+      // not JSON
+    }
+  }
+  const why = (stderr.trim() || text).split("\n").find((l) => l.trim()) ?? `agent-browser exited with ${exitCode}`;
+  return { success: false, data: null, error: why.slice(0, 2000) };
+}
+
+function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    const marker = bytes[i + 1] as number;
+    const length = ((bytes[i + 2] as number) << 8) | (bytes[i + 3] as number);
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return {
+        height: ((bytes[i + 5] as number) << 8) | (bytes[i + 6] as number),
+        width: ((bytes[i + 7] as number) << 8) | (bytes[i + 8] as number),
+      };
+    }
+    i += 2 + length;
+  }
+  return null;
+}
+
+const STALE = /stale|unknown ref|ref\b.*\b(not found|no longer|invalid)|no element (for|matches) ref/i;
+const failure = (error: string): BrowserReply => ({
+  ok: false,
+  text: STALE.test(error)
+    ? `stale_ref: ${error}\nThe page changed, so that number no longer points at anything: name the element in words.`
+    : `The browser said: ${error}`,
+});
+
+export function createServerBrowser(options: ServerBrowserOptions): ServerBrowser & { close(): Promise<void> } {
+  // A short folder for the daemons' sockets, whatever `dir` is.
+  const sockets = path.join(os.tmpdir(), `dbb-${process.getuid?.() ?? 0}`);
+  const home = path.join(options.dir, "home");
+  for (const d of [options.dir, sockets, home]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  /** Sessions with a Chrome, the most recently used last. */
+  const open = new Map<string, number>();
+
+  // Nothing of this process's environment: a page that broke out of Chrome finds no key in its own.
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+    HOME: home,
+    AGENT_BROWSER_SOCKET_DIR: sockets,
+    AGENT_BROWSER_HEADLESS: "1",
+    AGENT_BROWSER_NO_WEBMCP: "1",
+    ...(process.env.AGENT_BROWSER_EXECUTABLE_PATH
+      ? { AGENT_BROWSER_EXECUTABLE_PATH: process.env.AGENT_BROWSER_EXECUTABLE_PATH }
+      : {}),
+  };
+
+  const spawn =
+    options.spawn ??
+    (async (args: string[], e: Record<string, string>, timeoutMs: number): Promise<Answer> => {
+      const p = Bun.spawn([options.bin, ...args], { env: e, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+      const timer = setTimeout(() => p.kill(), timeoutMs);
+      try {
+        const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+        const code = await p.exited;
+        return parseAnswer(out, err, code);
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+
+  /** Every call names its session's own profile, downloads and the proxy: a launch always has them. */
+  const flags = (session: string) => [
+    "--session",
+    session,
+    "--profile",
+    path.join(options.dir, "profiles", session),
+    "--download-path",
+    path.join(options.dir, "downloads", session),
+    "--proxy",
+    options.proxy.url,
+    // Chrome skips a proxy for loopback by default: this sends loopback through it too, where it is refused.
+    "--proxy-bypass",
+    "<-loopback>",
+    "--args",
+    // No UDP around the proxy (WebRTC), and no /dev/shm, which a container keeps at 64 MB.
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp,--webrtc-ip-handling-policy=disable_non_proxied_udp,--disable-dev-shm-usage",
+    "--idle-timeout",
+    IDLE,
+    "--json",
+  ];
+
+  async function closeSession(session: string) {
+    open.delete(session);
+    await spawn(["--session", session, "--json", "close"], env, 15_000).catch(() => undefined);
+  }
+
+  /** Marks the session used; past the limit, the one used longest ago closes. */
+  async function touch(session: string) {
+    open.delete(session);
+    open.set(session, Date.now());
+    while (open.size > options.maxSessions) {
+      const oldest = open.keys().next().value as string;
+      await closeSession(oldest);
+    }
+  }
+
+  async function run(session: string, command: string, args: string[], seconds: number): Promise<Answer> {
+    mkdirSync(path.join(options.dir, "profiles", session), { recursive: true, mode: 0o700 });
+    mkdirSync(path.join(options.dir, "downloads", session), { recursive: true, mode: 0o700 });
+    await touch(session);
+    const timeoutMs = Math.min(COMMAND_MAX_SECONDS, Math.max(1, seconds)) * 1000 + 5000;
+    return spawn([...flags(session), command, ...args], env, timeoutMs);
+  }
+
+  function refusal(c: BrowserBatchCommand): string | null {
+    if (!COMMANDS.has(c.command)) return `${c.command} isn't a command of this browser`;
+    const flagsOk = FLAGS_OF[c.command] ?? [];
+    if (c.args.some((a) => a.startsWith("-") && !flagsOk.includes(a))) return "that flag isn't taken here";
+    if (c.command === "open" && !webAddress(c.args[0] ?? "")) return "only http and https addresses open here";
+    return null;
+  }
+
+  async function act(session: string, c: BrowserBatchCommand): Promise<BrowserReply> {
+    const refused = refusal(c);
+    if (refused) return { ok: false, text: refused };
+    const r = await run(session, c.command, c.args, c.timeoutSeconds);
+    return r.success ? { ok: true, data: r.data } : failure(r.error || "the command failed");
+  }
+
+  async function capture(session: string): Promise<ScreenImage | null> {
+    const file = path.join(options.dir, `capture-${randomUUID()}.jpg`);
+    try {
+      const shot = await run(
+        session,
+        "screenshot",
+        [file, "--annotate", "--screenshot-format", "jpeg", "--screenshot-quality", "70"],
+        20,
+      );
+      if (!shot.success || !existsSync(file)) return null;
+      const bytes = new Uint8Array(readFileSync(file));
+      const size = jpegSize(bytes);
+      // What Jev takes: each side 280 to 1568 pixels.
+      if (!size || size.width < 280 || size.height < 280 || size.width > 1568 || size.height > 1568) return null;
+      const sized = await run(session, "eval", ["[innerWidth, innerHeight]"], 5);
+      const inner = (sized.data as { result?: unknown } | null)?.result;
+      const viewport =
+        Array.isArray(inner) && typeof inner[0] === "number" && typeof inner[1] === "number"
+          ? { width: inner[0], height: inner[1] }
+          : size;
+      const annotations = (shot.data as { annotations?: unknown[] } | null)?.annotations ?? [];
+      const marks = annotations.flatMap((a) => {
+        const m = a as { ref?: string; number?: number; role?: string; name?: string; box?: Record<string, number> };
+        if (!m.ref || !m.box) return [];
+        return [
+          {
+            ref: m.ref.replace(/^@/, ""),
+            number: m.number ?? 0,
+            role: m.role ?? "",
+            ...(m.name ? { name: m.name } : {}),
+            box: { x: m.box.x ?? 0, y: m.box.y ?? 0, width: m.box.width ?? 0, height: m.box.height ?? 0 },
+          },
+        ];
+      });
+      return { data: Buffer.from(bytes).toString("base64"), width: size.width, height: size.height, viewport, marks };
+    } catch (error) {
+      options.log?.warn("server browser: capture failed", { error: String(error).slice(0, 200) });
+      return null;
+    } finally {
+      rmSync(file, { force: true });
+    }
+  }
+
+  return {
+    link(key: string): BrowserLink {
+      const session = sessionOf(key);
+      return {
+        act: (c) => act(session, c),
+        async batch(commands) {
+          const out: BrowserReply[] = [];
+          for (const c of commands) {
+            const r = await act(session, c);
+            out.push(r);
+            if (!r.ok && !c.tolerate) break;
+          }
+          return out;
+        },
+        capture: () => capture(session),
+      };
+    },
+    async close() {
+      for (const session of [...open.keys()]) await closeSession(session);
+      await options.proxy.close();
+    },
+  };
+}

@@ -43,23 +43,26 @@ export const seatUserOf = (owner: string | null | false | undefined): string | n
 const machines = () => import("./machines");
 const sandbox = () => import("./sandbox");
 
+/**
+ * What every "no computer" refusal adds (docs/adr/doug-0062-doug-server-browser.md): a website's task needs none, so
+ * it isn't handed to another agent for want of one.
+ */
+const WEB_INSTEAD = " If it is a task on a website, use web_task instead: it needs no computer.";
+
 /** A call with no place on the workspace's computer: no conversation behind it, or a person who is not a member. */
-export const NO_SEAT_MESSAGE =
-  "You have no computer for this: the person behind it is not a member of this workspace, or the call belongs to no conversation. Hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), and never ask the person to try again here.";
+export const NO_SEAT_MESSAGE = `You have no computer for this: the person behind it is not a member of this workspace, or the call belongs to no conversation. Hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), and never ask the person to try again here.${WEB_INSTEAD}`;
 
 /**
  * A run whose work one person alone reads and that this person did not ask for (`runSeat`): a routine's, or one an
  * event or another agent woke in their own conversation.
  */
-export const UNASKED_SEAT_MESSAGE =
-  "You have no computer for this: a person's place on the computer is used only for what that person asks you themselves in their private conversation with you, and nobody asked for this run (a routine's, or one an event or another agent woke). Hand the work to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), or say what is waiting so the person can ask you for it in that conversation.";
+export const UNASKED_SEAT_MESSAGE = `You have no computer for this: a person's place on the computer is used only for what that person asks you themselves in their private conversation with you, and nobody asked for this run (a routine's, or one an event or another agent woke). Hand the work to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), or say what is waiting so the person can ask you for it in that conversation.${WEB_INSTEAD}`;
 
 /** Why a run has no seat, as it reads it: nobody asked for it where one person alone reads, or it has no conversation. */
 export const noSeatMessage = (ctx: { channelId?: string }) => (ctx.channelId ? UNASKED_SEAT_MESSAGE : NO_SEAT_MESSAGE);
 
 /** The workspace has no computer of its own connected: the right hand has none either. */
-export const NO_HOME_MESSAGE =
-  "You have no computer here: this workspace has no computer of its own connected. An admin connects one in Settings, under Computers: say so. Until then hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it) when one does, and never ask the person to try again.";
+export const NO_HOME_MESSAGE = `You have no computer here: this workspace has no computer of its own connected. An admin connects one in Settings, under Computers: say so. Until then hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it) when one does, and never ask the person to try again.${WEB_INSTEAD}`;
 
 /** Another computer of the workspace (one a person brought, a phone's host): the right hand has no seat there. */
 export const notHomeMessage = (computer: string) =>
@@ -67,7 +70,7 @@ export const notHomeMessage = (computer: string) =>
 
 /** A computer where every agent works as the same OS user can't keep people's seats apart. */
 export const notSystemMessage = (computer: string) =>
-  `You have no computer on ${computer}: it runs every agent as one user, so it can't keep each person's files and sign-ins apart. Hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), and never ask the person to try again.`;
+  `You have no computer on ${computer}: it runs every agent as one user, so it can't keep each person's files and sign-ins apart. Hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), and never ask the person to try again.${WEB_INSTEAD}`;
 
 /**
  * A new seat's id. The computer names an OS user from an id's first 8 letters and digits and never frees one, so the

@@ -380,8 +380,12 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
  * prompt). Everything else is loaded when the run needs it.
  */
 export const CORE_GROUPS: ReadonlySet<string> = new Set(["", "context", "memory", "skills"]);
-/** `vault_list` too (ADR 0144): an agent looks in the Vault before it asks a person for a password, a key or an address. */
-const CORE_TOOLS: ReadonlySet<string> = new Set(["read_wiki_page", "search_wiki", "vault_list"]);
+/**
+ * `vault_list` too (ADR 0144): an agent looks in the Vault before it asks a person for a password, a key or an address.
+ * And the Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md), listed to it alone: a website's task is what
+ * it is asked most, so it is in hand from the first turn, never behind a search for tools.
+ */
+const CORE_TOOLS: ReadonlySet<string> = new Set(["read_wiki_page", "search_wiki", "vault_list", "web_task"]);
 
 /**
  * Tools of the core groups that few runs use (token-trim B3): a group of their own, loaded on demand like any other.

@@ -124,6 +124,7 @@ import { createRealtime, type SocketData } from "./realtime/ws";
 import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
+import { startServerBrowser } from "./server-browser";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
@@ -520,11 +521,17 @@ async function boot(
   if (missing.length > 0) {
     log.warn("emails' pictures not found: they won't show", { dir: join(webDir, "email"), missing });
   }
+  // The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): off without agent-browser or Chrome.
+  const serverBrowser = await startServerBrowser(config, log).catch((error: unknown) => {
+    log.warn("server browser didn't start", { error: String(error) });
+    return null;
+  });
   const engine = buildEngine({
     db: database.db,
     config,
     adapters,
     modelProviders,
+    serverBrowser,
     onTiming: (name, ms, attrs) => log.info("latency", { metric: name, ms, ...attrs }),
     onRunProfile: (p) => log.debug("run profile", p),
     emailArt,
@@ -856,6 +863,8 @@ async function boot(
     // Browser tabs, left open so they saw those runs finish, reconnect to the next instance.
     await server?.stop(true);
     for (const module of modules) await module.onStop?.();
+    // The Doug's Chromes close with the server; their profiles stay for the next one.
+    await serverBrowser?.close().catch(() => undefined);
     await adapters.pubsub.close?.();
     await database.close();
     await log.flush(EXIT_FLUSH_MS);

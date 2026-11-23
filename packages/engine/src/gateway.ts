@@ -69,6 +69,11 @@ export interface ModelGatewayDeps {
    * `HOUSE_AI_CREDENTIAL`, and each call is charged to the workspace's wallet. Absent: no house AI.
    */
   house?: HouseAi | null;
+  /**
+   * The server's OpenRouter key for the Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): a call with
+   * `navigator` uses it, else the workspace's own OpenRouter key. Absent: only the workspace's.
+   */
+  navigatorKey?: string | null;
   now?: () => Date;
   /** Embeddings for search (optional: without it search is full-text only). */
   embeddings?: GatewayEmbeddings;
@@ -128,6 +133,12 @@ export interface GatewayCall {
   notes?: ModelRequest["notes"];
   /** The agent's conversation, the same on each of its calls (`StreamOptions.session`). */
   session?: string;
+  /**
+   * The Doug's navigator (docs/adr/doug-0062-doug-server-browser.md): the call runs at this OpenRouter model on the
+   * navigator's key (`navigatorKey`, else the workspace's OpenRouter key), reserved, priced and recorded against the
+   * agent's budget like its own calls.
+   */
+  navigator?: { model: string };
   onDelta(text: string): void;
   signal?: AbortSignal;
 }
@@ -343,6 +354,14 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   const agentKey = (agent: Agent, provider: string) =>
     resolveKey(agent.orgId, provider, pinnedKey(agent.model) ?? agent.credentialId);
   const orgKey = (orgId: string, provider: string, model: string) => resolveKey(orgId, provider, pinnedKey(model));
+  /** The navigator's key: the server's own for it, else the workspace's OpenRouter key (never a platform key). */
+  const navigatorKeyFor = async (orgId: string): Promise<Key> => {
+    if (deps.navigatorKey) return { apiKey: deps.navigatorKey, credentialId: null };
+    const defaultId = await orgDefaultCredentialId(orgId, "openrouter");
+    const credential = defaultId ? await decryptCredential(db, deps.keyWrappers, orgId, defaultId) : null;
+    if (credential?.provider === "openrouter") return keyOf(credential, defaultId) as Key;
+    throw noKey("openrouter");
+  };
 
   /**
    * A model's entry from the catalog or OpenRouter's list (read first when due), or why there is none. Called once
@@ -739,6 +758,14 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * No call is made and no key is decrypted: a page load must not unwrap every
      * key (a network call per key with a KMS wrapper).
      */
+    /** Whether the Doug's navigator has a key for this workspace (`navigatorKey`, else its OpenRouter key). */
+    async navigatorReady(orgId: string): Promise<boolean> {
+      return navigatorKeyFor(orgId).then(
+        () => true,
+        () => false,
+      );
+    },
+
     async hasModelCredential(agent: Pick<Agent, "orgId" | "model" | "credentialId">): Promise<boolean> {
       const provider = modelProvider(agent.model);
       if (!provider || !deps.providers[provider]) return false;
@@ -767,11 +794,16 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           : await getAgent(db, call.orgId, call.agentId);
       if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
       // Every agent has a budget: its own, else the organization's default.
-      const agent = await withEffectiveBudget(db, row);
+      const budgeted = await withEffectiveBudget(db, row);
+      const navigator = call.navigator;
+      if (navigator && !isOpenRouterModel(navigator.model))
+        throw new ValidationError(`The navigator runs on OpenRouter models, not ${navigator.model}`);
+      // The navigator's call: the agent's budget at the navigator's model, never the agent's own key.
+      const agent = navigator ? { ...budgeted, model: navigator.model, credentialId: null } : budgeted;
       const providerId = modelProvider(agent.model);
       if (!providerId) throw new ValidationError(`Model ${agent.model} is not in the catalog`);
       const provider = providerFor(providerId);
-      const key = await agentKey(agent, providerId);
+      const key = navigator ? await navigatorKeyFor(agent.orgId) : await agentKey(agent, providerId);
       const info = await infoFor(agent.orgId, agent.model);
 
       const request: ModelRequest = {
