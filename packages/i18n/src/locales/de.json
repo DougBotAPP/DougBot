@@ -21872,7 +21872,13 @@
     "earlier": "Eine frühere Sitzung. Setzen Sie sie fort, um dort weiterzuschreiben.",
     "reopen": "Diese Sitzung fortsetzen",
     "backToCurrent": "Zurück zur aktuellen",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} arbeitet · {{time}}",
+    "worked": "Hat {{time}} gearbeitet · Schritte: {{steps}}",
+    "plan": "Plan",
+    "output": "Ausgabe",
+    "emptyTitle": "Was ist kaputt?",
+    "emptyText": "Beschreiben Sie den Fehler, fügen Sie Screenshots ein oder nehmen Sie Ihren Bildschirm auf. {{name}} öffnet einen Branch im Repository, behebt ihn und liefert Ihnen den Pull Request."
   },
   "feedback": {
     "mark": "Beta",

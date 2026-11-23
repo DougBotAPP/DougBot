@@ -46,8 +46,10 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
     const { state, agent } = withDesk();
     const { router } = await renderApp("/reportabug", { api: createFakeApi(state) });
     await settle(6);
-    expect(screen().getByRole("heading", { name: "Reportar um bug" })).toBeTruthy();
-    expect(screen().getByText(`${agent.name} lê e já começa a corrigir. Você acompanha tudo aqui.`)).toBeTruthy();
+    // A harness's empty session: what broke, and who fixes it on the repository.
+    expect(screen().getByRole("heading", { name: "Nova sessão" })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "O que quebrou?" })).toBeTruthy();
+    expect(screen().getByText("DougBotAPP/dougbot")).toBeTruthy();
     const send = () => screen().getByRole("button", { name: "Enviar e começar a corrigir" }) as HTMLButtonElement;
     expect(send().disabled).toBe(true);
 
@@ -124,7 +126,7 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
 
 describe("/reportabug's sessions, as a coding session's (docs/adr/doug-0056-conversation-sessions.md)", () => {
   test("pull requests are read from the agent's links, once each", async () => {
-    const { pullRequestsIn } = await import("@/pages/ReportBugPage");
+    const { pullRequestsIn } = await import("@/pages/report-bug/ReportTimeline");
     const said = (type: "agent" | "person", body: string) => ({ author: { type }, body }) as unknown as Message;
     expect(
       pullRequestsIn([
@@ -209,5 +211,51 @@ describe("/reportabug's sessions, as a coding session's (docs/adr/doug-0056-conv
     await click(screen().getByRole("button", { name: "Continuar esta sessão" }));
     await settle(4);
     expect(calls).toEqual(["start", "reopen:first"]);
+  });
+});
+
+describe("/reportabug's work log, live as a harness shows it", () => {
+  test("the agent's plan, its steps, the commands it ran with what they printed, and its answer as it is written", async () => {
+    const { state, agent } = withDesk();
+    const channelId = state.channels[0]?.id;
+    if (!channelId || !state.bugReportDesk) throw new Error("the seed has a channel");
+    state.bugReportDesk.channelId = channelId;
+    state.bugReportDesk.member = true;
+    const r = await renderApp("/reportabug", { api: createFakeApi(state) });
+    await settle(6);
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    await settle(2);
+    const ev = (event: Record<string, unknown>) =>
+      act(async () => socket.push({ type: "event", channelId, event: { channelId, ...event } }));
+    const ids = { threadId: null, runId: "r-fix", agentId: agent.id };
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await ev({
+      type: "agent.plan",
+      ...ids,
+      plan: [
+        { text: "Reproduzir o bug", state: "done" },
+        { text: "Corrigir a tela de login", state: "now" },
+      ],
+    });
+    await ev({ type: "agent.step", ...ids, tool: "Read", said: "Vou ler a tela de login" });
+    await ev({
+      type: "agent.tool",
+      ...ids,
+      tool: "permission_prompt",
+      toolUseId: "t1",
+      command: "cd /home/agentes/agentes/dougbot-bugs/dev-1/dougbot && git checkout -B fix/login origin/main",
+    });
+    await ev({ type: "agent.tool.output", ...ids, toolUseId: "t1", stream: "stdout", text: "Switched to a new branch" });
+    await ev({ type: "agent.draft", ...ids, key: "k1", at: 0, text: "Achei a causa: o botão some." });
+    await settle(4);
+    const log = screen().getByRole("region", { name: `${agent.name} está trabalhando nisso…` });
+    expect(log.textContent).toContain("Reproduzir o bug");
+    expect(log.textContent).toContain("Corrigir a tela de login");
+    expect(log.textContent).toContain("Vou ler a tela de login");
+    // The command shows without the computer's own folders.
+    expect(log.textContent).toContain("cd ~/dougbot && git checkout -B fix/login origin/main");
+    expect(log.textContent).not.toContain("/home/agentes");
+    expect(log.textContent).toContain("Achei a causa: o botão some.");
   });
 });

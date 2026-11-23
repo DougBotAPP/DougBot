@@ -22056,7 +22056,13 @@
     "earlier": "Een eerdere sessie. Ga ermee verder om er weer te praten.",
     "reopen": "Deze sessie voortzetten",
     "backToCurrent": "Terug naar de huidige",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} is bezig · {{time}}",
+    "worked": "Werkte {{time}} · stappen: {{steps}}",
+    "plan": "Plan",
+    "output": "Uitvoer",
+    "emptyTitle": "Wat is er kapot?",
+    "emptyText": "Beschrijf de bug, plak screenshots of neem je scherm op. {{name}} opent een branch in de repository, lost het op en levert je de pull request."
   },
   "feedback": {
     "mark": "Beta",

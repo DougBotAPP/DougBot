@@ -22608,7 +22608,13 @@
     "earlier": "Une session précédente. Reprenez-la pour y parler à nouveau.",
     "reopen": "Reprendre cette session",
     "backToCurrent": "Revenir à l’actuelle",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} travaille · {{time}}",
+    "worked": "A travaillé {{time}} · étapes : {{steps}}",
+    "plan": "Plan",
+    "output": "Sortie",
+    "emptyTitle": "Qu’est-ce qui ne marche pas ?",
+    "emptyText": "Décrivez le bug, collez des captures ou enregistrez votre écran. {{name}} ouvre une branche dans le dépôt, corrige et vous livre la pull request."
   },
   "feedback": {
     "mark": "Beta",

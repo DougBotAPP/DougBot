@@ -21220,7 +21220,13 @@
     "earlier": "以前のセッションです。続けると、もう一度ここで話せます。",
     "reopen": "このセッションを続ける",
     "backToCurrent": "現在のセッションに戻る",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}}が作業中 · {{time}}",
+    "worked": "{{time}}作業 · ステップ: {{steps}}",
+    "plan": "計画",
+    "output": "出力",
+    "emptyTitle": "何が壊れましたか？",
+    "emptyText": "バグを説明し、スクリーンショットを貼るか画面を録画してください。{{name}}がリポジトリにブランチを作り、修正してプルリクエストを渡します。"
   },
   "feedback": {
     "mark": "Beta",

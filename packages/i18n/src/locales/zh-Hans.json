@@ -21405,7 +21405,13 @@
     "earlier": "这是之前的会话。继续它即可再次在其中对话。",
     "reopen": "继续此会话",
     "backToCurrent": "返回当前会话",
-    "pullRequest": "PR #{{n}}"
+    "pullRequest": "PR #{{n}}",
+    "workingFor": "{{name}} 正在工作 · {{time}}",
+    "worked": "工作了 {{time}} · 步骤：{{steps}}",
+    "plan": "计划",
+    "output": "输出",
+    "emptyTitle": "哪里坏了？",
+    "emptyText": "描述这个 bug，粘贴截图或录制屏幕。{{name}} 会在仓库里开一个分支，修好它，并把拉取请求交给你。"
   },
   "feedback": {
     "mark": "Beta",

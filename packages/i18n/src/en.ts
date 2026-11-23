@@ -22597,6 +22597,12 @@ export const en = {
     backToCurrent: "Back to the current one",
     /** The pull request the agent opened, read from its link ({{n}}: its number). */
     pullRequest: "PR #{{n}}",
+    workingFor: "{{name}} is working · {{time}}",
+    worked: "Worked for {{time}} · steps: {{steps}}",
+    plan: "Plan",
+    output: "Output",
+    emptyTitle: "What broke?",
+    emptyText: "Tell the bug, paste screenshots or record your screen. {{name}} opens a branch on the repository, fixes it and hands you the pull request.",
   },
   feedback: {
     /** The small label at the end of the Send feedback row. */

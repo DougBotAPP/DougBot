@@ -98,3 +98,17 @@ A browser's screen recording (MediaRecorder's WebM) says no length up front, whi
 second; the glance now reads the file through once, copied and never decoded, to find the length
 (`reachedOf` in `packages/adapters/src/video-glance.ts`), and a longer video gets more frames (`framesFor`, one per
 five seconds, from four to eight).
+
+## Addendum 2026-11-23: a harness
+
+The page is laid out as a coding agent's harness (the layout of T3 Code, MIT, redrawn with this design system's own
+pieces, none of its code): the sessions down the side with "Nova sessão" and who is signed in, the session's title,
+the repository and its pull requests on top, the timeline in the middle and the composer at the bottom. On a phone
+the side opens over the page.
+
+While the agent works, the timeline shows its work log live through the conversation's socket (`RealtimeProvider` and
+`useChannelRealtime` around `ReportTimeline`, `apps/web/src/pages/report-bug/`): its plan (`agent.plan`), each step of
+its computer brain kept in order (`agent.step`, which the live store keeps only the latest of: `useStepTrail`), the
+commands it ran with what they printed (`agent.tool`, `agent.tool.output`), and its answer as it is written
+(`agent.draft`). A saved answer says how long it worked and in how many steps (`meta.work`). Commands show without the
+computer's own folders (`tidyCommand`); the server already masks credentials in them.

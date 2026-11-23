@@ -52929,6 +52929,24 @@
   "bugReport.pullRequest": {
     "value": "PR #{{n}}"
   },
+  "bugReport.workingFor": {
+    "value": "{{name}} is working · {{time}}"
+  },
+  "bugReport.worked": {
+    "value": "Worked for {{time}} · steps: {{steps}}"
+  },
+  "bugReport.plan": {
+    "value": "Plan"
+  },
+  "bugReport.output": {
+    "value": "Output"
+  },
+  "bugReport.emptyTitle": {
+    "value": "What broke?"
+  },
+  "bugReport.emptyText": {
+    "value": "Tell the bug, paste screenshots or record your screen. {{name}} opens a branch on the repository, fixes it and hands you the pull request."
+  },
   "feedback.mark": {
     "value": "Beta"
   },
