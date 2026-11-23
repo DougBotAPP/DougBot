@@ -22482,7 +22482,7 @@ export const ptBR = {
   /** The feedback form behind the Beta mark (ADR 0160): what the person writes goes by email. */
   bugReport: {
     title: "Reportar um bug",
-    lead: "{{name}} lê em {{workspace}} e já começa a corrigir.",
+    lead: "{{name}} lê e já começa a corrigir. Você acompanha tudo aqui.",
     ask: "O que aconteceu e o que você esperava? Escreva ou grave um áudio.",
     attach: "Adicionar prints ou vídeo",
     record: "Gravar a tela",
@@ -22495,6 +22495,11 @@ export const ptBR = {
     closedText: "Tente de novo mais tarde.",
     dropAnywhere: "Solte prints ou vídeos em qualquer lugar da página.",
     dropHere: "Solte para pôr no relato",
+    askMore: "Responda ou conte outro bug.",
+    you: "Você",
+    working: "{{name}} está trabalhando nisso…",
+    conversation: "Sua conversa com {{name}}",
+    filesSent: "Arquivos anexados: {{n}}",
   },
   feedback: {
     mark: "Beta",

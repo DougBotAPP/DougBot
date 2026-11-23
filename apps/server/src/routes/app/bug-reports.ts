@@ -13,6 +13,12 @@ const BugReportDesk = z
     agent: z.object({ id: z.uuid(), name: z.string(), handle: z.string() }),
     workspace: z.object({ id: z.uuid(), name: z.string() }),
     member: z.boolean().openapi({ description: "Whether the person is already in the workspace." }),
+    channelId: z
+      .uuid()
+      .nullable()
+      .openapi({
+        description: "My DM with the agent, where my reports went: the page shows it. Null before the first.",
+      }),
     voice: z.boolean().openapi({
       description:
         "Whether a recording of the person's voice can go with the report: this server makes out speech and the workspace takes voice messages (ADR 0100).",

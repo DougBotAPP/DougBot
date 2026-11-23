@@ -35,3 +35,41 @@
   font-weight: 600;
   pointer-events: none;
 }
+/* The conversation with the agent, between the title and the composer: the person's messages on the right, the
+   agent's on the left with its name, as a chat reads. */
+.reportbug__conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.reportbug__message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-item);
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+.reportbug__message[data-mine] {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--surface-sunken);
+}
+.reportbug__author {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.reportbug__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  gap: var(--space-1);
+}
+.reportbug__working {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

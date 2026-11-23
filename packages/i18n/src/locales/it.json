@@ -22591,7 +22591,7 @@
   },
   "bugReport": {
     "title": "Segnala un bug",
-    "lead": "{{name}} lo legge in {{workspace}} e inizia subito a correggerlo.",
+    "lead": "{{name}} lo legge e inizia subito a correggerlo. Segui tutto qui.",
     "ask": "Cosa è successo e cosa ti aspettavi? Scrivilo o registra un audio.",
     "attach": "Aggiungi immagini o un video",
     "record": "Registra lo schermo",
@@ -22603,7 +22603,12 @@
     "closedTitle": "Le segnalazioni di bug non sono ancora aperte",
     "closedText": "Riprova più tardi.",
     "dropAnywhere": "Trascina immagini o video in qualsiasi punto della pagina.",
-    "dropHere": "Rilascia per aggiungere alla segnalazione"
+    "dropHere": "Rilascia per aggiungere alla segnalazione",
+    "askMore": "Rispondi o segnala un altro bug.",
+    "you": "Tu",
+    "working": "{{name}} ci sta lavorando…",
+    "conversation": "La tua conversazione con {{name}}",
+    "filesSent": "File allegati: {{n}}"
   },
   "feedback": {
     "mark": "Beta",

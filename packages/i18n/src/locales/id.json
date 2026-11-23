@@ -21297,7 +21297,7 @@
   },
   "bugReport": {
     "title": "Laporkan bug",
-    "lead": "{{name}} membacanya di {{workspace}} dan langsung mulai memperbaiki.",
+    "lead": "{{name}} membacanya dan langsung mulai memperbaiki. Anda bisa mengikuti semuanya di sini.",
     "ask": "Apa yang terjadi, dan apa yang Anda harapkan? Ketik atau rekam suara Anda.",
     "attach": "Tambahkan gambar atau video",
     "record": "Rekam layar",
@@ -21309,7 +21309,12 @@
     "closedTitle": "Laporan bug belum dibuka",
     "closedText": "Coba lagi nanti.",
     "dropAnywhere": "Taruh gambar atau video di mana saja di halaman.",
-    "dropHere": "Lepas untuk menambahkan ke laporan"
+    "dropHere": "Lepas untuk menambahkan ke laporan",
+    "askMore": "Balas, atau laporkan bug lain.",
+    "you": "Anda",
+    "working": "{{name}} sedang mengerjakannya…",
+    "conversation": "Percakapan Anda dengan {{name}}",
+    "filesSent": "File terlampir: {{n}}"
   },
   "feedback": {
     "mark": "Beta",

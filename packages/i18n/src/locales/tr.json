@@ -21776,7 +21776,7 @@
   },
   "bugReport": {
     "title": "Hata bildir",
-    "lead": "{{name}} bunu {{workspace}} içinde okur ve hemen düzeltmeye başlar.",
+    "lead": "{{name}} okur ve hemen düzeltmeye başlar. Her şeyi buradan takip edersin.",
     "ask": "Ne oldu, ne bekliyordun? Yaz ya da sesini kaydet.",
     "attach": "Görsel veya video ekle",
     "record": "Ekranı kaydet",
@@ -21788,7 +21788,12 @@
     "closedTitle": "Hata bildirimleri henüz açık değil",
     "closedText": "Daha sonra tekrar dene.",
     "dropAnywhere": "Görselleri veya videoları sayfanın herhangi bir yerine bırak.",
-    "dropHere": "Bildirime eklemek için bırak"
+    "dropHere": "Bildirime eklemek için bırak",
+    "askMore": "Yanıtla ya da başka bir hata bildir.",
+    "you": "Sen",
+    "working": "{{name}} üzerinde çalışıyor…",
+    "conversation": "{{name}} ile konuşman",
+    "filesSent": "Ekli dosyalar: {{n}}"
   },
   "feedback": {
     "mark": "Beta",

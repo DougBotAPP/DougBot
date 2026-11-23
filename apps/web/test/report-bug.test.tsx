@@ -29,6 +29,7 @@ const withDesk = (voice = true) => {
     agent: { id: agent.id, name: agent.name, handle: agent.handle },
     workspace: { id: ORG_ID, name: "Acme" },
     member: false,
+    channelId: null,
     voice,
   };
   return { state, agent };
@@ -41,12 +42,12 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
     expect(screen().getByText("Os relatos de bug ainda não estão abertos")).toBeTruthy();
   });
 
-  test("the words and a picture go to the agent's DM, which opens", async () => {
+  test("the words and a picture go to the agent's DM, shown on the page itself", async () => {
     const { state, agent } = withDesk();
     const { router } = await renderApp("/reportabug", { api: createFakeApi(state) });
     await settle(6);
     expect(screen().getByRole("heading", { name: "Reportar um bug" })).toBeTruthy();
-    expect(screen().getByText(`${agent.name} lê em Acme e já começa a corrigir.`)).toBeTruthy();
+    expect(screen().getByText(`${agent.name} lê e já começa a corrigir. Você acompanha tudo aqui.`)).toBeTruthy();
     const send = () => screen().getByRole("button", { name: "Enviar e começar a corrigir" }) as HTMLButtonElement;
     expect(send().disabled).toBe(true);
 
@@ -65,7 +66,11 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
     expect(post?.args).toContainEqual(
       expect.objectContaining({ body: "O botão de enviar não faz nada no Safari", attachments: [expect.any(String)] }),
     );
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${agent.id}`);
+    // The page stays: the box empties and the conversation shows the report, never the workspace behind it.
+    expect(router.state.location.pathname).toBe("/reportabug");
+    expect((screen().getByRole("textbox", { name: "Reportar um bug" }) as HTMLTextAreaElement).value).toBe("");
+    const conversation = screen().getByRole("region", { name: `Sua conversa com ${agent.name}` });
+    expect(conversation.textContent).toContain("O botão de enviar não faz nada no Safari");
   });
 
   test("a file dropped anywhere on the page joins the report, and no microphone without voice", async () => {
@@ -89,7 +94,7 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
 
   test("a voice message goes as in a chat: its Send sends the report, with the typed words and the files", async () => {
     restore = fakeMicrophone();
-    const { state, agent } = withDesk();
+    const { state } = withDesk();
     const api = createFakeApi(state);
     const sent: VoiceInput[] = [];
     api.voice.send = async (_org, _channel, input) => {
@@ -113,6 +118,6 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
     expect(sent[0]?.text).toBe("no Safari");
     expect(sent[0]?.attachments).toHaveLength(1);
     expect(state.calls.some((c) => c.method === "chat.post")).toBe(false);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${agent.id}`);
+    expect(router.state.location.pathname).toBe("/reportabug");
   });
 });

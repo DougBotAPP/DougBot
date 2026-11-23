@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { bugReportDesk, bugReportDeskView, getMembership, listDms, openBugReport } from "../src";
+import { bugReportDesk, bugReportDeskView, getMembership, hidesBugDesk, listDms, openBugReport } from "../src";
 import { addUser, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -29,6 +29,7 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
       agent: { id: f.agent.id, name: f.agent.name, handle: f.agent.handle },
       workspace: { id: f.org.id, name: f.org.name },
       member: false,
+      channelId: null,
     });
 
     const opened = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
@@ -36,7 +37,7 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
     expect((await getMembership(f.db, zeca.id, f.org.id))?.role).toBe("member");
     const dms = await listDms(f.db, zeca.id, f.org.id);
     expect(dms.map((d) => [d.channelId, d.with.type, d.with.id])).toEqual([[opened.channelId, "agent", f.agent.id]]);
-    expect((await bugReportDeskView(f.db, desk, zeca.id))?.member).toBe(true);
+    expect(await bugReportDeskView(f.db, desk, zeca.id)).toMatchObject({ member: true, channelId: opened.channelId });
 
     const again = await openBugReport({ db: f.db, pubsub: f.pubsub }, desk, zeca.id);
     expect(again.channelId).toBe(opened.channelId);
@@ -53,5 +54,14 @@ describe("the bug reports' desk (docs/adr/doug-0064-report-a-bug.md)", () => {
     await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     const zeca = await addUser(f.db, "zeca");
     expect(await bugReportDeskView(f.db, { orgId: f.org.id, agentId: f.agent.id }, zeca.id)).toBeNull();
+  });
+
+  test("only who just reports there doesn't see the workspace among theirs", () => {
+    const desk = { orgId: "o", agentId: "a" };
+    const member = { orgId: "o", role: "member" as const, permissions: new Set<never>() };
+    expect(hidesBugDesk(desk, member)).toBe(true);
+    expect(hidesBugDesk(desk, { ...member, role: "owner" })).toBe(false);
+    expect(hidesBugDesk(desk, { ...member, orgId: "other" })).toBe(false);
+    expect(hidesBugDesk(null, member)).toBe(false);
   });
 });

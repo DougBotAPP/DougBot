@@ -1,9 +1,9 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
-import { openDm } from "./dms";
-import { getMembership, joinOrganization } from "./organizations";
+import { openDm, personAgentDmKey } from "./dms";
+import { can, getMembership, joinOrganization, type Membership } from "./organizations";
 
-const { agents, organizations } = schema;
+const { agents, channels, organizations } = schema;
 
 /**
  * Report a bug (docs/adr/doug-0064-report-a-bug.md): `/reportabug` is a door into one workspace the operator set aside
@@ -26,11 +26,26 @@ export function bugReportDesk(config: {
   return orgId && agentId ? { orgId, agentId } : null;
 }
 
-/** What the page shows before anything is sent: who answers, and whether the person is already in. */
+/**
+ * For whoever only reports, the desk's workspace is not a workspace of theirs: the page is all they see of it, so the
+ * apps don't list it (`GET /me`). Its owner and whoever manages its agents keep it, to follow the reports there.
+ */
+export function hidesBugDesk(
+  desk: BugReportDesk | null,
+  membership: Pick<Membership, "orgId" | "role" | "permissions">,
+): boolean {
+  return (
+    desk !== null && membership.orgId === desk.orgId && membership.role !== "owner" && !can(membership, "manage_agents")
+  );
+}
+
+/** What the page shows before anything is sent: who answers, whether the person is in, and their conversation. */
 export interface BugReportDeskView {
   agent: { id: string; name: string; handle: string };
   workspace: { id: string; name: string };
   member: boolean;
+  /** The person's DM with the agent, where their reports went; null before the first. */
+  channelId: string | null;
 }
 
 /** The desk as the page shows it, or null when its agent or workspace is gone (archived, deleted). */
@@ -51,10 +66,18 @@ export async function bugReportDeskView(
     .innerJoin(organizations, eq(organizations.id, agents.orgId))
     .where(and(eq(agents.id, desk.agentId), eq(agents.orgId, desk.orgId), isNull(agents.archivedAt)));
   if (!row) return null;
+  const member = (await getMembership(db, userId, desk.orgId)) !== null;
+  const [dm] = member
+    ? await db
+        .select({ id: channels.id })
+        .from(channels)
+        .where(and(eq(channels.orgId, desk.orgId), eq(channels.dmKey, personAgentDmKey(userId, desk.agentId))))
+    : [];
   return {
     agent: { id: row.agentId, name: row.agentName, handle: row.handle },
     workspace: { id: row.orgId, name: row.orgName },
-    member: (await getMembership(db, userId, desk.orgId)) !== null,
+    member,
+    channelId: dm?.id ?? null,
   };
 }
 

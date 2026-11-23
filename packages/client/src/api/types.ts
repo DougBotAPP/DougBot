@@ -224,6 +224,8 @@ export interface BugReportDesk {
   workspace: { id: string; name: string };
   /** Whether I am already in its workspace. */
   member: boolean;
+  /** My DM with the agent, where my reports went; null before the first. */
+  channelId: string | null;
   /** Whether a recording of my voice can go with a report (sent as a voice message, its words made out, ADR 0100). */
   voice: boolean;
 }

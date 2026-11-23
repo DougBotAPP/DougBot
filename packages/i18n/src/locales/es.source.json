@@ -52828,7 +52828,7 @@
     "value": "Report a bug"
   },
   "bugReport.lead": {
-    "value": "{{name}} reads it in {{workspace}} and starts fixing right away."
+    "value": "{{name}} reads it and starts fixing right away. You follow it all here."
   },
   "bugReport.ask": {
     "value": "What happened, and what did you expect? Type it or record your voice."
@@ -52865,6 +52865,21 @@
   },
   "bugReport.dropHere": {
     "value": "Drop to add to the report"
+  },
+  "bugReport.askMore": {
+    "value": "Reply, or tell another bug."
+  },
+  "bugReport.you": {
+    "value": "You"
+  },
+  "bugReport.working": {
+    "value": "{{name}} is working on it…"
+  },
+  "bugReport.conversation": {
+    "value": "Your conversation with {{name}}"
+  },
+  "bugReport.filesSent": {
+    "value": "Files attached: {{n}}"
   },
   "feedback.mark": {
     "value": "Beta"
