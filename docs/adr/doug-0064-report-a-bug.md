@@ -112,3 +112,12 @@ its computer brain kept in order (`agent.step`, which the live store keeps only 
 commands it ran with what they printed (`agent.tool`, `agent.tool.output`), and its answer as it is written
 (`agent.draft`). A saved answer says how long it worked and in how many steps (`meta.work`). Commands show without the
 computer's own folders (`tidyCommand`); the server already masks credentials in them.
+
+## Addendum 2026-11-23: the reporter signs
+
+The pull request carries the name of whoever reported: opening a report sets the DM's topic to `Bug report by: Name
+<address>` (`reporterTopic`, git's own form, the name and the address the person signed in with, kept in step with
+the account), and a DM's topic now reaches the agent with the conversation ("A direct conversation (topic: …)" in
+`context.ts`). The agent's instructions make that person the author of its commits (`git commit --author`) and name
+them at the top of the pull request; the committer stays the account that pushes. The address goes into the
+repository's history, so the person's own GitHub profile shows the commit when that address is one of theirs.
