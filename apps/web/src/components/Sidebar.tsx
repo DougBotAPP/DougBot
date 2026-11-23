@@ -62,6 +62,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, upperFirst } from "@dougbot/client/lib/format";
 import { waitingAgents } from "@dougbot/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@dougbot/client/lib/permissions";
+import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import {
   AVAILABILITIES,
   agentFaceWord,
@@ -181,6 +182,7 @@ import { OpenOnPhoneDialog } from "./OpenOnPhone";
 import { useOrg } from "./org-context";
 import { StatusLine } from "./Presence";
 import { ChannelPhoto, MyFace, OrgMark } from "./ProfilePhoto";
+import { ServerUpdateButton } from "./ServerUpdate";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
 import {
   SIDEBAR_TOOLS,
@@ -711,6 +713,19 @@ export function Sidebar() {
   // DougBot's team sidebar (the owner's choice of 2026-11-15): the tools as named rows under Go to…, the ones the
   // team opens all day (Início, Portal, Revisão, Tarefas, Configurações); everything else in the grid beside Go to….
   // Revisão comes right after Portal (what clients approve, then what the team reviews), the rest in the person's order.
+  // Uso at the sidebar's foot: Configurações › Uso, which every member opens (settings-sections.ts).
+  const usageName = t(settingsSectionNameKey(org, "usage"));
+  const usageButton = (
+    <Button
+      variant="ghost"
+      iconOnly
+      icon="chart"
+      className="sidebar__footbar-btn"
+      aria-label={usageName}
+      title={usageName}
+      onClick={() => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: "usage" } })}
+    />
+  );
   const toolRows = (
     <div className="sidebar__group sidebar__tools sidebar__nav">
       <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__item">
@@ -1200,6 +1215,14 @@ export function Sidebar() {
               {t("sidebarAgents.working", { count: working })}
             </span>
           )}
+          {/* The foot's tools, as in a code editor's: Uso, and the owner's update when a newer DougBot is published
+              (docs/adr/doug-0063-update-from-the-app.md). The rail keeps them in its card below. */}
+          {!rail && (
+            <div className="sidebar__footbar">
+              {usageButton}
+              <ServerUpdateButton className="sidebar__footbar-btn sidebar__footbar-update" />
+            </div>
+          )}
           {/* The full sidebar creates from the Agentes header's + (always shown on touch screens); the rail has no
               headers. */}
           {rail && createAgentItem.length > 0 && <CreateAgentTile onOpen={newAgent} />}
@@ -1207,6 +1230,8 @@ export function Sidebar() {
               workspace's full-screen one: the rail has no workspace mark on top), the bell, Go to… and the toggle. */}
           {rail && (
             <div className="sidebar__me sidebar__me--rail" ref={headRef}>
+              <ServerUpdateButton className="sidebar__footbar-btn sidebar__footbar-update" />
+              {usageButton}
               <AgoraButton below={compact} className="sidebar__agora" />
               <Button {...collapseProps} className="sidebar__collapse" />
               <Button

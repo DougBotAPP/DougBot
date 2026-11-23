@@ -59687,5 +59687,41 @@
   },
   "places.tiles.approvalsHint": {
     "value": "what was decided"
+  },
+  "serverUpdate.label": {
+    "value": "Update"
+  },
+  "serverUpdate.title": {
+    "value": "Update DougBot"
+  },
+  "serverUpdate.from": {
+    "value": "From version {{from}} to {{to}}"
+  },
+  "serverUpdate.to": {
+    "value": "New version: {{to}}"
+  },
+  "serverUpdate.what": {
+    "value": "It backs up the database first and waits for the agents to finish the step they're on."
+  },
+  "serverUpdate.changes": {
+    "value": "What changed"
+  },
+  "serverUpdate.now": {
+    "value": "Update now"
+  },
+  "serverUpdate.requested": {
+    "value": "Asked. The server starts within a minute."
+  },
+  "serverUpdate.updating": {
+    "value": "Updating. DougBot is back in a few minutes."
+  },
+  "serverUpdate.done": {
+    "value": "DougBot is up to date."
+  },
+  "serverUpdate.failed": {
+    "value": "The update didn't come up, and the server went back to the previous version."
+  },
+  "serverUpdate.setup": {
+    "value": "To update from here, run this once in DougBot's folder on the server:"
   }
 }

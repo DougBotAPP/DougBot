@@ -153,6 +153,29 @@ one's container (Caddy or Tailscale), which `docker compose up` alone would leav
 </details>
 
 <details>
+<summary><b>Updates from the app</b></summary>
+
+The server looks for a newer published image (`UPDATE_IMAGE`, DougBot's `ghcr.io/dougbotapp/dougbot:latest` by
+default) at most every 3 hours while the owner has the app open. When there is one, the installation's owner sees an arrow at the foot of the sidebar: it
+opens what changed and **Update now**. The server can't replace its own container, so a small updater on the machine
+does it, run every minute by a systemd timer. Turn it on once, in the folder with `docker-compose.yml` and `.env`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DougBotAPP/dougbot/main/deploy/update/doug-update.sh -o doug-update.sh
+sudo sh doug-update.sh install
+```
+
+An update backs the database up into `backups/` (the last 7 kept), pulls the new image, tells the server to stop at a
+stopping point (each agent finishes the step it is on, 15 minutes at most), swaps the container and, if the new one
+isn't healthy within 3 minutes, goes back to the image it had. `update.log` in the same folder says what happened.
+`sudo sh doug-update.sh now` updates right away, and `sudo sh doug-update.sh uninstall` turns the timer off.
+`UPDATES=off` hides the button and stops the check. Without the updater, `docker compose pull && docker compose up -d`
+still updates by hand. The updater reaches the server only through `docker compose exec`, and the server only reads
+the registry and GitHub's public list of changes (docs/adr/doug-0063-update-from-the-app.md).
+
+</details>
+
+<details>
 <summary><b>Your phone</b></summary>
 
 1. Install the Tailscale app (https://tailscale.com/download/ios or
@@ -1112,7 +1135,11 @@ the desktop app's own updates: a check at start and every 6 hours
 one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
 for its newest version from the browser (Connect a computer, above, says what that request carries).
-The instance itself downloads nothing from DougBot.
+The instance itself downloads nothing from DougBot. With `UPDATES` on (the default) it reads, at most every 3 hours while the owner has the app
+open, the newest image's description from its registry (`https://ghcr.io/v2/dougbotapp/dougbot/…`, without an account) and,
+when the owner opens the update, the list of changes from GitHub's public API
+(`https://api.github.com/repos/DougBotAPP/dougbot/compare/…`). Neither request carries anything about the instance
+beyond what any download does.
 
 **Help pages.** The app's help links ("How computers work", "About this computer") open the public docs at
 `https://dougbot.app/docs`, in the reader's language (`/pt/docs`, `/zh/docs`, `/fr/docs`…), the same pages for

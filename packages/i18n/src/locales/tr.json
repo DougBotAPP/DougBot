@@ -24373,5 +24373,19 @@
     },
     "searchShort": "Ara",
     "yourTeam": "Ekibin"
+  },
+  "serverUpdate": {
+    "label": "Güncelle",
+    "title": "DougBot'u güncelle",
+    "from": "{{from}} sürümünden {{to}} sürümüne",
+    "to": "Yeni sürüm: {{to}}",
+    "what": "Önce veritabanını yedekler ve ajanların bulundukları adımı bitirmesini bekler.",
+    "changes": "Neler değişti",
+    "now": "Şimdi güncelle",
+    "requested": "İstendi. Sunucu bir dakika içinde başlar.",
+    "updating": "Güncelleniyor. DougBot birkaç dakika içinde döner.",
+    "done": "DougBot güncel.",
+    "failed": "Güncelleme açılmadı ve sunucu önceki sürüme döndü.",
+    "setup": "Buradan güncellemek için sunucudaki DougBot klasöründe bunu bir kez çalıştırın:"
   }
 }

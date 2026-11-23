@@ -19,9 +19,14 @@ RUN bun install --frozen-lockfile \
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
+# The commit this image was built from (`--build-arg DOUG_COMMIT=$(git rev-parse HEAD)`): the owner's update button
+# compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Last, so it never costs the
+# layers above their cache.
+ARG DOUG_COMMIT=""
 ENV NODE_ENV=production \
     WEB_DIR=/app/apps/web/dist \
-    PORT=3000
+    PORT=3000 \
+    DOUG_COMMIT=$DOUG_COMMIT
 USER bun
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s \

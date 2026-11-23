@@ -24445,5 +24445,19 @@
     },
     "searchShort": "Suchen",
     "yourTeam": "Dein Team"
+  },
+  "serverUpdate": {
+    "label": "Aktualisieren",
+    "title": "DougBot aktualisieren",
+    "from": "Von Version {{from}} auf {{to}}",
+    "to": "Neue Version: {{to}}",
+    "what": "Vorher sichert es die Datenbank und wartet, bis die Agenten ihren aktuellen Schritt beendet haben.",
+    "changes": "Was sich geändert hat",
+    "now": "Jetzt aktualisieren",
+    "requested": "Angefragt. Der Server beginnt innerhalb einer Minute.",
+    "updating": "Wird aktualisiert. DougBot ist in ein paar Minuten zurück.",
+    "done": "DougBot ist aktuell.",
+    "failed": "Das Update ist nicht hochgefahren, und der Server ist zur vorherigen Version zurückgekehrt.",
+    "setup": "Um von hier zu aktualisieren, führe das einmal im DougBot-Ordner auf dem Server aus:"
   }
 }

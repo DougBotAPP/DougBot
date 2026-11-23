@@ -24629,5 +24629,19 @@
     },
     "searchShort": "Zoeken",
     "yourTeam": "Je team"
+  },
+  "serverUpdate": {
+    "label": "Bijwerken",
+    "title": "DougBot bijwerken",
+    "from": "Van versie {{from}} naar {{to}}",
+    "to": "Nieuwe versie: {{to}}",
+    "what": "Eerst maakt het een back-up van de database en wacht het tot de agenten hun huidige stap af hebben.",
+    "changes": "Wat er veranderd is",
+    "now": "Nu bijwerken",
+    "requested": "Gevraagd. De server begint binnen een minuut.",
+    "updating": "Bezig met bijwerken. DougBot is over een paar minuten terug.",
+    "done": "DougBot is bijgewerkt.",
+    "failed": "De update kwam niet op, en de server is teruggegaan naar de vorige versie.",
+    "setup": "Om hier bij te werken, voer dit één keer uit in de map van DougBot op de server:"
   }
 }

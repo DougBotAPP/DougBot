@@ -23906,5 +23906,19 @@
     },
     "searchShort": "搜索",
     "yourTeam": "你的团队"
+  },
+  "serverUpdate": {
+    "label": "更新",
+    "title": "更新 DougBot",
+    "from": "从版本 {{from}} 到 {{to}}",
+    "to": "新版本：{{to}}",
+    "what": "它会先备份数据库，并等智能体完成手头的这一步。",
+    "changes": "更新内容",
+    "now": "立即更新",
+    "requested": "已请求。服务器会在一分钟内开始。",
+    "updating": "正在更新。DougBot 几分钟后回来。",
+    "done": "DougBot 已是最新。",
+    "failed": "更新没有启动，服务器已回到之前的版本。",
+    "setup": "要从这里更新，请在服务器上的 DougBot 文件夹中运行一次："
   }
 }

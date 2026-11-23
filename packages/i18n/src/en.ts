@@ -2531,6 +2531,20 @@ export const en = {
       why: "Even with the tab closed. Change it anytime in <link>Notifications</link>.",
     },
   },
+  serverUpdate: {
+    label: "Update",
+    title: "Update DougBot",
+    from: "From version {{from}} to {{to}}",
+    to: "New version: {{to}}",
+    what: "It backs up the database first and waits for the agents to finish the step they're on.",
+    changes: "What changed",
+    now: "Update now",
+    requested: "Asked. The server starts within a minute.",
+    updating: "Updating. DougBot is back in a few minutes.",
+    done: "DougBot is up to date.",
+    failed: "The update didn't come up, and the server went back to the previous version.",
+    setup: "To update from here, run this once in DougBot's folder on the server:",
+  },
   shell: {
     /** The person's own card on the workspace's full-screen menu (DougBot). */
     you: "You",
