@@ -167,6 +167,7 @@ export {
   Composer,
   type ComposerCommand,
   type ComposerCommands,
+  type ComposerDictation,
   ComposerFile,
   type ComposerFormatLabels,
   type ComposerMentions,
@@ -202,6 +203,7 @@ export {
   useUnsavedInDialog,
 } from "./components/Dialog";
 export { Diff, type DiffBlock, type DiffKind, type DiffLine, diffBlocks, diffLines } from "./components/Diff";
+export { DougFace } from "./components/DougFace";
 export { drawEffort, EffortPixels, type EffortStep } from "./components/EffortPixels";
 export {
   EMOJI_COLUMNS,
@@ -252,7 +254,7 @@ export { GroupHeading } from "./components/GroupHeading";
 export { type Hosting, HostingScene, type Place, PlaceScene } from "./components/HostingScene";
 export { HintLine, type HintLineProps, InfoHint, type InfoHintProps } from "./components/InfoHint";
 export { isApple, Kbd, modKey, shortcut } from "./components/Kbd";
-export { DougMark, Logo, LogoMark, type LogoProps } from "./components/Logo";
+export { DOUG_LOGO_URL, DougLogoImage, DougMark, Logo, LogoMark, type LogoProps } from "./components/Logo";
 export {
   GifPicker,
   type GifPickerLabels,
