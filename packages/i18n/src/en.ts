@@ -2417,7 +2417,7 @@ export const en = {
       night: "Doug",
       moon: "Good night",
       sky: "White",
-      peekNight: "Peeking",
+      peekNight: "Front",
       peekSky: "Wink",
     },
   },

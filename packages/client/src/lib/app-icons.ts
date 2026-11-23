@@ -54,7 +54,7 @@ export interface MadeIcon {
 }
 
 /** The made icon a new pick starts from: the shipped icon's ground, color, face and pose. */
-export const DEFAULT_MADE_ICON: MadeIcon = { ground: "day", color: "green", face: "normal", pose: "front" };
+export const DEFAULT_MADE_ICON: MadeIcon = { ground: "day", color: "green", face: "normal", pose: "peek" };
 
 const within = <T extends string>(list: readonly T[], value: string | undefined): T | undefined =>
   (list as readonly string[]).includes(value ?? "") ? (value as T) : undefined;
