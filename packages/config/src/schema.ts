@@ -1373,6 +1373,18 @@ export const envVars = {
       "Off by default: dougbot.app takes relayed feedback only once its `FEEDBACK_EMAIL` is set (docs/adr/doug-0044-dougbot-official-repo.md). On: what a person writes in the feedback form goes to the DougBot team, who make the app (`FEEDBACK_URL`), and the form says so. Only when someone presses Send, and only that message: their text, their name and address to answer them, the workspace's name, the app's version and the pictures they added, never a conversation (https://dougbot.app/docs/install-on-a-server#data). `false`: the apps show no form.",
     section: "Operator",
   },
+  BUG_REPORTS_ORG_ID: {
+    schema: z.uuid().optional(),
+    description:
+      "Unset by default. The workspace behind `/reportabug` (docs/adr/doug-0064-report-a-bug.md): whoever signs in there and sends a report joins it as a member and talks with `BUG_REPORTS_AGENT_ID` in their own DM. Make it a workspace only for this, whose members' base role reads nothing else. Needs `BUG_REPORTS_AGENT_ID`; with either unset the page says it isn't open here.",
+    section: "Operator",
+  },
+  BUG_REPORTS_AGENT_ID: {
+    schema: z.uuid().optional(),
+    description:
+      "Unset by default. The agent of `BUG_REPORTS_ORG_ID` that takes the reports from `/reportabug` (docs/adr/doug-0064-report-a-bug.md): its audience must take every member, and it fixes on its own computer and opens a pull request; merging stays an approval for a person.",
+    section: "Operator",
+  },
   FEEDBACK_INBOX: {
     schema: z.stringbool().default(true),
     description:

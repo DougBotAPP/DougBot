@@ -21845,6 +21845,22 @@
       "later": "Nicht jetzt"
     }
   },
+  "bugReport": {
+    "title": "Fehler melden",
+    "lead": "{{name}} liest ihn in {{workspace}} und beginnt sofort mit der Behebung.",
+    "ask": "Was ist passiert und was hast du erwartet? Schreib es oder nimm eine Sprachnachricht auf.",
+    "attach": "Bilder oder ein Video hinzufügen",
+    "record": "Bildschirm aufnehmen",
+    "stop": "Aufnahme beenden {{time}}",
+    "recordFailed": "Die Aufnahme ist nicht gestartet. Versuch es noch einmal oder füge eine Videodatei hinzu.",
+    "remove": "{{name}} entfernen",
+    "send": "Senden und mit der Behebung beginnen",
+    "sending": "Dateien werden gesendet: {{done}} von {{total}}",
+    "closedTitle": "Fehlermeldungen sind noch nicht geöffnet",
+    "closedText": "Versuch es später noch einmal.",
+    "dropAnywhere": "Zieh Bilder oder Videos irgendwo auf die Seite.",
+    "dropHere": "Loslassen, um es zur Meldung hinzuzufügen"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Feedback senden",

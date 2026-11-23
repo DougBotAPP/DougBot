@@ -21295,6 +21295,22 @@
       "later": "Nanti saja"
     }
   },
+  "bugReport": {
+    "title": "Laporkan bug",
+    "lead": "{{name}} membacanya di {{workspace}} dan langsung mulai memperbaiki.",
+    "ask": "Apa yang terjadi, dan apa yang Anda harapkan? Ketik atau rekam suara Anda.",
+    "attach": "Tambahkan gambar atau video",
+    "record": "Rekam layar",
+    "stop": "Hentikan rekaman {{time}}",
+    "recordFailed": "Rekaman tidak dimulai. Coba lagi atau tambahkan file video.",
+    "remove": "Hapus {{name}}",
+    "send": "Kirim dan mulai perbaiki",
+    "sending": "Mengirim file {{done}} dari {{total}}",
+    "closedTitle": "Laporan bug belum dibuka",
+    "closedText": "Coba lagi nanti.",
+    "dropAnywhere": "Taruh gambar atau video di mana saja di halaman.",
+    "dropHere": "Lepas untuk menambahkan ke laporan"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Kirim masukan",

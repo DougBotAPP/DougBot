@@ -92,6 +92,7 @@ import type {
   BrandView,
   BrowserHandoff,
   BrowserProfile,
+  BugReportDesk,
   CalendarEvent,
   CalendarRange,
   CarryResult,
@@ -225,6 +226,7 @@ import type {
   NotificationCount,
   NotificationPage,
   OpenConsult,
+  OpenedBugReport,
   Organization,
   OrgOverview,
   OrgPlanUsage,
@@ -841,6 +843,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       serverUpdate: () => nullOn(404, () => request<ServerUpdate>("/api/app/server-update")),
       requestServerUpdate: () => request<ServerUpdate>("/api/app/server-update", { method: "POST", json: {} }),
       sendFeedback: (input) => request<void>("/api/app/feedback", { json: input }),
+      bugReportDesk: () => nullOn(404, () => request<BugReportDesk>("/api/app/bug-reports")),
+      openBugReport: () => request<OpenedBugReport>("/api/app/bug-reports", { json: {} }),
       uploadFeedbackFile: (file) => {
         const form = new FormData();
         form.append("file", file, file.name);

@@ -28,6 +28,7 @@ import { auditRoutes } from "./routes/app/audit";
 import { billingRoutes } from "./routes/app/billing";
 import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
+import { bugReportRoutes } from "./routes/app/bug-reports";
 import { calendarRoutes } from "./routes/app/calendar";
 import { carryRoutes } from "./routes/app/carry";
 import { channelRoutes } from "./routes/app/channels";
@@ -264,6 +265,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
     api.route("/app", jevRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
+    api.route("/app", bugReportRoutes(deps));
     api.route("/app", gifKeyRoutes(deps));
     api.route("/app", companyRequestRoutes(deps));
     api.route("/app", speechKeyRoutes(deps));

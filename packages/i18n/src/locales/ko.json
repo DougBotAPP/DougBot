@@ -21185,6 +21185,22 @@
       "later": "나중에"
     }
   },
+  "bugReport": {
+    "title": "버그 신고",
+    "lead": "{{name}}이(가) {{workspace}}에서 확인하고 바로 수정을 시작합니다.",
+    "ask": "무슨 일이 있었고, 무엇을 기대했나요? 입력하거나 음성으로 녹음하세요.",
+    "attach": "이미지 또는 동영상 추가",
+    "record": "화면 녹화",
+    "stop": "녹화 중지 {{time}}",
+    "recordFailed": "녹화가 시작되지 않았습니다. 다시 시도하거나 동영상 파일을 추가하세요.",
+    "remove": "{{name}} 빼기",
+    "send": "보내고 수정 시작",
+    "sending": "파일 보내는 중 {{done}}/{{total}}",
+    "closedTitle": "버그 신고는 아직 열려 있지 않습니다",
+    "closedText": "나중에 다시 시도하세요.",
+    "dropAnywhere": "이미지나 동영상을 페이지 어디에나 끌어다 놓으세요.",
+    "dropHere": "놓아서 신고에 추가"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "피드백 보내기",

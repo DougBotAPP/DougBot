@@ -21774,6 +21774,22 @@
       "later": "Şimdi değil"
     }
   },
+  "bugReport": {
+    "title": "Hata bildir",
+    "lead": "{{name}} bunu {{workspace}} içinde okur ve hemen düzeltmeye başlar.",
+    "ask": "Ne oldu, ne bekliyordun? Yaz ya da sesini kaydet.",
+    "attach": "Görsel veya video ekle",
+    "record": "Ekranı kaydet",
+    "stop": "Kaydı durdur {{time}}",
+    "recordFailed": "Kayıt başlamadı. Tekrar dene veya bir video dosyası ekle.",
+    "remove": "{{name}} kaldır",
+    "send": "Gönder ve düzeltmeye başla",
+    "sending": "Dosyalar gönderiliyor {{done}}/{{total}}",
+    "closedTitle": "Hata bildirimleri henüz açık değil",
+    "closedText": "Daha sonra tekrar dene.",
+    "dropAnywhere": "Görselleri veya videoları sayfanın herhangi bir yerine bırak.",
+    "dropHere": "Bildirime eklemek için bırak"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Geri bildirim gönder",

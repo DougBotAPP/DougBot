@@ -21378,6 +21378,22 @@
       "later": "暂时不用"
     }
   },
+  "bugReport": {
+    "title": "报告错误",
+    "lead": "{{name}} 会在 {{workspace}} 中查看，并立即开始修复。",
+    "ask": "发生了什么？你原本期望怎样？可以输入，也可以录一段语音。",
+    "attach": "添加图片或视频",
+    "record": "录制屏幕",
+    "stop": "停止录制 {{time}}",
+    "recordFailed": "录制没有开始。请重试，或添加一个视频文件。",
+    "remove": "移除 {{name}}",
+    "send": "发送并开始修复",
+    "sending": "正在发送文件 {{done}}/{{total}}",
+    "closedTitle": "错误报告尚未开放",
+    "closedText": "请稍后再试。",
+    "dropAnywhere": "把图片或视频拖到页面任意位置即可。",
+    "dropHere": "松开以加入报告"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "发送反馈",

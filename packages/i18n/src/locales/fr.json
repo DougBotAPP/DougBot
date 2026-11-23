@@ -22581,6 +22581,22 @@
       "later": "Pas maintenant"
     }
   },
+  "bugReport": {
+    "title": "Signaler un bug",
+    "lead": "{{name}} le lit dans {{workspace}} et commence à corriger tout de suite.",
+    "ask": "Que s’est-il passé, et qu’attendiez-vous ? Écrivez-le ou enregistrez votre voix.",
+    "attach": "Ajouter des images ou une vidéo",
+    "record": "Enregistrer l’écran",
+    "stop": "Arrêter l’enregistrement {{time}}",
+    "recordFailed": "L’enregistrement n’a pas démarré. Réessayez ou ajoutez un fichier vidéo.",
+    "remove": "Retirer {{name}}",
+    "send": "Envoyer et commencer à corriger",
+    "sending": "Envoi des fichiers {{done}} sur {{total}}",
+    "closedTitle": "Les signalements de bugs ne sont pas encore ouverts",
+    "closedText": "Réessayez plus tard.",
+    "dropAnywhere": "Déposez des images ou des vidéos n’importe où sur la page.",
+    "dropHere": "Déposez pour ajouter au signalement"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Envoyer un retour",

@@ -25,6 +25,7 @@ import type {
   Availability,
   BrainMachine,
   BrandView,
+  BugReportDesk,
   CarrySource,
   Channel,
   ChannelCategory,
@@ -469,6 +470,8 @@ export interface FakeState {
   telemetry?: ServerTelemetry;
   /** `system.serverUpdate`: the installation's update (ADR doug-0063); unset = not the owner (null). */
   serverUpdate?: ServerUpdate;
+  /** `system.bugReportDesk`: who takes bug reports (`/reportabug`); unset = this server takes none (null). */
+  bugReportDesk?: BugReportDesk;
   /** `system.jev`: the installation's Jev key; unset = I'm not its owner on a self-hosted server (null). */
   jev?: JevKey;
   /**
@@ -1621,6 +1624,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       dropFeedbackFile: async (id) => {
         log("system.dropFeedbackFile", id);
+      },
+      bugReportDesk: async () => state.bugReportDesk ?? null,
+      openBugReport: async () => {
+        log("system.openBugReport");
+        const desk = state.bugReportDesk;
+        if (!desk) throw new ApiError(404, "not_found", "Not found");
+        // The DM is the workspace's first channel here: what the page does with it is upload and post.
+        return { orgId: desk.workspace.id, agentId: desk.agent.id, channelId: state.channels[0]?.id ?? "" };
       },
       decideFeedbackOffer: async (orgId, messageId, decision) => {
         log("system.decideFeedbackOffer", orgId, messageId, decision);

@@ -1,0 +1,77 @@
+# doug-0064: Report a bug, and an agent starts fixing it
+
+Status: accepted (2026-11-23) · This instance's own · Builds on ADR 0160 (feedback from the apps), ADR 0033 and 0156
+(the GitHub App), ADR 0025 and 0059 (computers and their AI accounts), ADR 0173 (approvals) and doug-0061 (Google
+sign-in through DougBot's site)
+
+## Context
+
+The feedback form (ADR 0160) sends an email. Someone then has to read it, reproduce the bug, fix it and open a pull
+request. We want the person who saw the bug to hand it straight to an agent that starts at once: they write what
+happened, add screenshots or a recording of their screen, and watch the agent work, the way a coding harness shows its
+steps. A person still decides what gets merged.
+
+Everything this needs already exists: Google sign-in, DMs with an agent that answer every message and show the run's
+steps, uploads up to 2 GB, agents that see a video's frames, Claude Code on a connected computer, the GitHub App that
+opens pull requests, and approvals for sensitive actions such as a merge. What is missing is a door from outside a
+workspace.
+
+## Decision
+
+**`/reportabug` is a door into one workspace the operator sets aside for bug reports, and to one agent there.**
+
+- `BUG_REPORTS_ORG_ID` and `BUG_REPORTS_AGENT_ID` (both, or the page says reports aren't open) name the workspace
+  and the agent (`bugReportDesk` in `packages/engine/src/bug-reports.ts`).
+- The page (`apps/web/src/pages/ReportBugPage.tsx`, route `routes/reportabug.tsx`) asks a signed-out person to sign in
+  first. The sign-in page offers Google (doug-0061) and comes back here. It writes in the kit's `Composer`, as a chat
+  does, and takes:
+  - pictures and videos picked, pasted, or dropped anywhere on the page (a listener on the window, with one outline
+    over the whole page while files are dragged; what the box itself took isn't added twice);
+  - a recording of the screen made in the browser (`getDisplayMedia` + `MediaRecorder`: WebM, MP4 on Safari; the
+    browser's own "Stop sharing" ends it too), only where the browser can record one;
+  - a voice message, recorded and sent as in a chat with the composer's recorder (pause, listen back): its Send
+    sends the report. It goes as a voice message (ADR 0100): the words typed beside it and the files ride in the same
+    message, and the server makes out what was said before the message is posted, so the agent reads the
+    words and the recording stays playable in the DM. The microphone shows only where `GET /api/app/bug-reports`
+    says `voice` (the server has a speech engine and the workspace takes voice messages, `voiceOn`). The person's
+    fair use of voice is the same as anywhere (`voiceAllowed`).
+- Sending calls `POST /api/app/bug-reports` (`apps/server/src/routes/app/bug-reports.ts`, at most 20 an hour per
+  person). `openBugReport` makes the person a plain member of the workspace through `joinOrganization`, so a full or
+  closed workspace refuses as any join does and someone already in keeps their role. It then opens their DM with the
+  agent through `openDm`, so the agent's audience still decides who may talk to it. The page uploads the files to that
+  DM with the existing upload route, posts the words with them as attachments (or sends the voice message with
+  both), and opens the DM. The agent is already at work there.
+- `GET /api/app/bug-reports` tells the page who answers, in which workspace, and whether a voice recording can go
+  (404 without a desk).
+
+**Each report is a DM, never a shared channel.** Reports can carry screenshots of someone's own workspace, so nobody
+reads another person's reports. Owners and administrators do not read DMs either (ADR 0151). The agent's work shows
+in that DM as in any other conversation: its steps, what it delivered (doug-0040), and the pull request's link.
+
+**Merging stays a person's decision.** The page and the route don't touch the repository. What the agent may do is the
+agent's own setting, and the operator keeps merging behind a person: Approvals on "Ask" (never "Never ask", and no
+"Always approve" for a merge, ADR 0173), and a GitHub App installation that can push branches and open pull requests,
+with the default branch protected.
+
+## Setting it up (dougbot.app)
+
+1. Make a workspace only for this. Its members' base role (`everyone`) reads nothing it shouldn't: no public channels
+   but the ones meant for reporters, and no creating channels or inviting.
+2. Make the agent: Claude Code on a computer of its own (ADR 0025), signed in to the team's AI account. Give it a
+   checkout of the repository, the GitHub App's repository (ADR 0156), "Run code", and an audience of every member.
+   Its instructions: reproduce from the report and its files, fix on a new branch, run the tests the project names,
+   open a pull request that links back to the report, answer in the DM with what changed, and never merge.
+3. Set `BUG_REPORTS_ORG_ID` and `BUG_REPORTS_AGENT_ID` and restart.
+
+That computer receives instructions from strangers. It holds no secret beyond what the agent's work needs: no
+production `.env`, no vault, no keys of other services. The GitHub App's grant is the only way the agent reaches the
+repository.
+
+## Consequences
+
+- Anyone who can sign in to the server can become a member of that workspace by sending a report. That is the point,
+  and also why the workspace must be one set aside for this, with a base role that shows nothing else.
+- The model calls are the agent's, paid by its account or key and capped by its budget. A personal subscription
+  (Claude Pro or Max) is meant for its holder's own use. A desk open to the public runs on an API key of the
+  organization's.
+- Several reports from one person go to the same DM, one after another, as in any conversation with an agent.

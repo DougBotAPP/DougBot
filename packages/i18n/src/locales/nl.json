@@ -22029,6 +22029,22 @@
       "later": "Niet nu"
     }
   },
+  "bugReport": {
+    "title": "Een bug melden",
+    "lead": "{{name}} leest het in {{workspace}} en begint meteen met oplossen.",
+    "ask": "Wat gebeurde er en wat verwachtte je? Typ het of neem je stem op.",
+    "attach": "Afbeeldingen of een video toevoegen",
+    "record": "Scherm opnemen",
+    "stop": "Opname stoppen {{time}}",
+    "recordFailed": "De opname is niet gestart. Probeer het opnieuw of voeg een videobestand toe.",
+    "remove": "{{name}} verwijderen",
+    "send": "Versturen en beginnen met oplossen",
+    "sending": "Bestanden versturen {{done}} van {{total}}",
+    "closedTitle": "Bugmeldingen zijn nog niet geopend",
+    "closedText": "Probeer het later opnieuw.",
+    "dropAnywhere": "Sleep afbeeldingen of video’s ergens op de pagina.",
+    "dropHere": "Loslaten om aan de melding toe te voegen"
+  },
   "feedback": {
     "mark": "Beta",
     "open": "Feedback sturen",

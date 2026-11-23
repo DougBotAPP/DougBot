@@ -1,0 +1,49 @@
+import { afterEach, expect, test } from "bun:test";
+import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+
+let t: TestServer;
+afterEach(async () => {
+  const current = t;
+  t = undefined as unknown as TestServer;
+  await current?.close();
+});
+
+test("bug reports: no desk, no route", async () => {
+  t = await createTestServer();
+  const ana = browser(t);
+  expect((await ana("/api/app/bug-reports")).status).toBe(401);
+  await signUp(ana, "ana@example.com");
+  expect((await ana("/api/app/bug-reports")).status).toBe(404);
+  expect((await ana("/api/app/bug-reports", { json: {} })).status).toBe(404);
+});
+
+test("bug reports: someone from outside opens one, joins as a member and gets their DM with the agent", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  // The operator points the desk at that workspace and its agent (`BUG_REPORTS_ORG_ID`, `BUG_REPORTS_AGENT_ID`).
+  Object.assign(t.config, { BUG_REPORTS_ORG_ID: orgId, BUG_REPORTS_AGENT_ID: agentId });
+
+  const zeca = browser(t);
+  await signUp(zeca, "zeca@example.com");
+  expect(await (await zeca("/api/app/bug-reports")).json()).toEqual({
+    agent: { id: agentId, name: "Dev", handle: "dev" },
+    workspace: { id: orgId, name: "Acme" },
+    member: false,
+    voice: false,
+  });
+
+  const opened = await zeca("/api/app/bug-reports", { json: {} });
+  expect(opened.status).toBe(200);
+  const { channelId, ...rest } = (await opened.json()) as { channelId: string; orgId: string; agentId: string };
+  expect(rest).toEqual({ orgId, agentId });
+  expect((await (await zeca("/api/app/bug-reports")).json()) as { member: boolean }).toMatchObject({ member: true });
+
+  // The report goes to that DM, as any message does, and only Zeca and the agent are in it.
+  const posted = await zeca(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+    json: { body: "The send button does nothing on Safari" },
+  });
+  expect(posted.status).toBe(201);
+  expect((await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`)).status).toBe(403);
+});

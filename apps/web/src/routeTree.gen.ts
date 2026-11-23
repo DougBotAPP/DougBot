@@ -22,6 +22,7 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ReportabugRouteImport } from './routes/reportabug'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TermosRouteImport } from './routes/termos'
@@ -146,6 +147,11 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportabugRoute = ReportabugRouteImport.update({
+  id: '/reportabug',
+  path: '/reportabug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -472,6 +478,7 @@ export interface FileRoutesByFullPath {
   '/owner': typeof OwnerRoute
   '/privacidade': typeof PrivacidadeRoute
   '/privacy': typeof PrivacyRoute
+  '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/termos': typeof TermosRoute
@@ -547,6 +554,7 @@ export interface FileRoutesByTo {
   '/owner': typeof OwnerRoute
   '/privacidade': typeof PrivacidadeRoute
   '/privacy': typeof PrivacyRoute
+  '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/termos': typeof TermosRoute
@@ -622,6 +630,7 @@ export interface FileRoutesById {
   '/owner': typeof OwnerRoute
   '/privacidade': typeof PrivacidadeRoute
   '/privacy': typeof PrivacyRoute
+  '/reportabug': typeof ReportabugRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/termos': typeof TermosRoute
@@ -699,6 +708,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/privacidade'
     | '/privacy'
+    | '/reportabug'
     | '/reset-password'
     | '/signup'
     | '/termos'
@@ -774,6 +784,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/privacidade'
     | '/privacy'
+    | '/reportabug'
     | '/reset-password'
     | '/signup'
     | '/termos'
@@ -848,6 +859,7 @@ export interface FileRouteTypes {
     | '/owner'
     | '/privacidade'
     | '/privacy'
+    | '/reportabug'
     | '/reset-password'
     | '/signup'
     | '/termos'
@@ -924,6 +936,7 @@ export interface RootRouteChildren {
   OwnerRoute: typeof OwnerRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   PrivacyRoute: typeof PrivacyRoute
+  ReportabugRoute: typeof ReportabugRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   TermosRoute: typeof TermosRoute
@@ -1032,6 +1045,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reportabug': {
+      id: '/reportabug'
+      path: '/reportabug'
+      fullPath: '/reportabug'
+      preLoaderRoute: typeof ReportabugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -1575,6 +1595,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRoute: OwnerRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   PrivacyRoute: PrivacyRoute,
+  ReportabugRoute: ReportabugRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   TermosRoute: TermosRoute,

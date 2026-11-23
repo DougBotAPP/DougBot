@@ -218,6 +218,23 @@ export interface FeedbackFile {
   contentType: string;
 }
 
+/** Who takes bug reports on this server (`/reportabug`, docs/adr/doug-0064-report-a-bug.md). */
+export interface BugReportDesk {
+  agent: { id: string; name: string; handle: string };
+  workspace: { id: string; name: string };
+  /** Whether I am already in its workspace. */
+  member: boolean;
+  /** Whether a recording of my voice can go with a report (sent as a voice message, its words made out, ADR 0100). */
+  voice: boolean;
+}
+
+/** A report just opened: my DM with the desk's agent, where the files and the words go. */
+export interface OpenedBugReport {
+  orgId: string;
+  agentId: string;
+  channelId: string;
+}
+
 export interface AuthConfig {
   socialProviders: { google: boolean; github: boolean; apple?: boolean };
   /**

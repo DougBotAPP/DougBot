@@ -1,0 +1,37 @@
+/* `/reportabug` (docs/adr/doug-0064-report-a-bug.md): the title, the composer, the tools and Send in one column, 16
+   apart as a form's fields are. Files dragged anywhere over the page show one outline over all of it. */
+.reportbug {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.reportbug__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.reportbug__lead {
+  margin: 0;
+  color: var(--muted);
+}
+.reportbug__tools {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.reportbug__hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.reportbug__drop {
+  position: fixed;
+  inset: var(--space-4);
+  z-index: var(--z-scrim);
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-item);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  pointer-events: none;
+}
