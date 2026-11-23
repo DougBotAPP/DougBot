@@ -499,8 +499,12 @@ describe("the rail and the Mac app", () => {
   test("its box is the collapse's: 32 beside ⌘K, the rail's 40px tile, 40 under a finger; the title bar keeps ⌘K centred", () => {
     const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
     expect(css).toContain(":is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {");
-    expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {');
-    expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {');
+    expect(css).toContain(
+      '.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {',
+    );
+    expect(css).toContain(
+      '.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora, .sidebar__footbar-btn).ac-btn {',
+    );
     const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
     expect(desktop).toContain("--titlebar-end: calc(var(--control-h-sm) + 12px);");
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");

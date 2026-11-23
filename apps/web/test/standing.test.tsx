@@ -152,9 +152,7 @@ describe("a billing hold (ADR 0079): its own words, and its fix for whoever runs
     expect(banner().querySelector(".outage__icon")).toBeNull();
     // Not back from paying: nothing to wait for, so `/me` isn't asked again.
     expect(meEvery(services.queryClient)).not.toContain(5000);
-    await act(async () =>
-      fireEvent.click(within(banner()).getByRole("button", { name: "Ver planos do DougBot" })),
-    );
+    await act(async () => fireEvent.click(within(banner()).getByRole("button", { name: "Ver planos do DougBot" })));
     await settle(4);
     expect(state.calls.find((c) => c.method === "orgs.billingLink")?.args).toEqual([ORG_ID, "hold"]);
     expect(left).toEqual(["https://billing.example.com/link?t=hold"]);

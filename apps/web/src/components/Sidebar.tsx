@@ -592,8 +592,7 @@ export function Sidebar() {
       const hadFocus = sideRef.current?.contains(document.activeElement) ?? false;
       closeTabletSidebar();
       // The rail's toggle mounts on the commit this state change makes: focus it once React has painted it.
-      if (hadFocus)
-        requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus());
+      if (hadFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus());
     };
     // Not the title bar's toggle: its click closes it after the press.
     const onOutside = (e: Event) => {

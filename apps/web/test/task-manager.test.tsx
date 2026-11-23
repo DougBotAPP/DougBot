@@ -1459,7 +1459,9 @@ describe("what holds the waiting work", () => {
 
   test("today's count, then up to three causes, the most held first, each with its count and one way out", async () => {
     await openStrip(full());
-    expect(strip()?.querySelector(".tm-causes__today")?.textContent).toBe("Hoje: 142 trabalhos concluídos · 5 esperando");
+    expect(strip()?.querySelector(".tm-causes__today")?.textContent).toBe(
+      "Hoje: 142 trabalhos concluídos · 5 esperando",
+    );
     const rows = causes();
     expect(rows).toHaveLength(3);
     // My own full plan in its tasks' words, as their rows and the phone say it: never the usage meter's.

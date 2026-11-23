@@ -230,10 +230,7 @@ describe("Calendário: views, moves and series", () => {
     const stack = col.querySelector(".cal-week__runs") as HTMLElement;
     // Two runs, then "+1 tarefa que se repete": a stack shows two rows at most.
     const rows = [...stack.querySelectorAll<HTMLElement>(".cal-chip--run")];
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
-      "Rotina Diária 1, 05:00",
-      "Rotina Diária 2, 05:01",
-    ]);
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Rotina Diária 1, 05:00", "Rotina Diária 2, 05:01"]);
     expect(rows[0]?.querySelector(".cal-chip__title > .ac-who:first-child .ac-avatar--agent")).not.toBeNull();
     expect(rows[0]?.getAttribute("title")).toBe("Diária 1 · Ada · 05:00");
     // The meeting sits beside the stack; the runs' column is the narrow one, so the meeting keeps room for its name.
