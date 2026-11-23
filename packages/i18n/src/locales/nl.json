@@ -22048,7 +22048,15 @@
     "you": "Jij",
     "working": "{{name}} is ermee bezig…",
     "conversation": "Je gesprek met {{name}}",
-    "filesSent": "Bijgevoegde bestanden: {{n}}"
+    "filesSent": "Bijgevoegde bestanden: {{n}}",
+    "sessions": "Sessies",
+    "newSession": "Nieuwe sessie",
+    "current": "Huidig",
+    "untitled": "Sessie zonder titel",
+    "earlier": "Een eerdere sessie. Ga ermee verder om er weer te praten.",
+    "reopen": "Deze sessie voortzetten",
+    "backToCurrent": "Terug naar de huidige",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",

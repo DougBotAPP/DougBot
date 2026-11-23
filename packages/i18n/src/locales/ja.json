@@ -21212,7 +21212,15 @@
     "you": "あなた",
     "working": "{{name}} が対応中…",
     "conversation": "{{name}} との会話",
-    "filesSent": "添付ファイル: {{n}}"
+    "filesSent": "添付ファイル: {{n}}",
+    "sessions": "セッション",
+    "newSession": "新しいセッション",
+    "current": "現在",
+    "untitled": "無題のセッション",
+    "earlier": "以前のセッションです。続けると、もう一度ここで話せます。",
+    "reopen": "このセッションを続ける",
+    "backToCurrent": "現在のセッションに戻る",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",

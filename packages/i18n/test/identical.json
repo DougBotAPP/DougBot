@@ -400,7 +400,8 @@
       "places.workspaces.line",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "portal.typesLower.story"
+      "portal.typesLower.story",
+      "bugReport.pullRequest"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -750,7 +751,8 @@
       "places.widgets.what.review",
       "settings.section.start",
       "places.settings.devTag",
-      "portal.typesLower.reel"
+      "portal.typesLower.reel",
+      "bugReport.pullRequest"
     ],
     "fr": [
       "channel.answers.sources",
@@ -1343,7 +1345,9 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "portal.typesLower.image",
-      "portal.typesLower.story"
+      "portal.typesLower.story",
+      "bugReport.pullRequest",
+      "bugReport.sessions"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -1909,7 +1913,8 @@
       "places.widgets.title",
       "places.widgets.what.review",
       "places.tiles.team",
-      "places.settings.devTag"
+      "places.settings.devTag",
+      "bugReport.pullRequest"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2376,7 +2381,8 @@
       "places.tiles.team",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "portal.typesLower.story"
+      "portal.typesLower.story",
+      "bugReport.pullRequest"
     ],
     "nl": [
       "liveVoice.phoneLine.gptLive",
@@ -3119,7 +3125,8 @@
       "places.tiles.agents",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "portal.typesLower.story"
+      "portal.typesLower.story",
+      "bugReport.pullRequest"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -3355,7 +3362,8 @@
       "live.slides.link.placeholder",
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
-      "places.settings.devTag"
+      "places.settings.devTag",
+      "bugReport.pullRequest"
     ],
     "ko": [
       "liveVoice.phoneLine.gptLive",
@@ -3585,7 +3593,8 @@
       "live.slides.link.placeholder",
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
-      "places.settings.devTag"
+      "places.settings.devTag",
+      "bugReport.pullRequest"
     ],
     "zh-Hans": [
       "liveVoice.phoneLine.gptLive",
@@ -3804,7 +3813,8 @@
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
-      "portal.typesLower.reel"
+      "portal.typesLower.reel",
+      "bugReport.pullRequest"
     ],
     "id": [
       "liveVoice.phoneLine.gptLive",
@@ -4203,7 +4213,8 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "portal.typesLower.carousel",
-      "portal.typesLower.story"
+      "portal.typesLower.story",
+      "bugReport.pullRequest"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -4475,7 +4486,8 @@
       "places.widgets.kind.whatsapp",
       "places.settings.devTag",
       "portal.typesLower.reel",
-      "portal.typesLower.carousel"
+      "portal.typesLower.carousel",
+      "bugReport.pullRequest"
     ],
     "pl": [
       "liveVoice.phoneLine.gptLive",
@@ -4864,7 +4876,8 @@
       "places.widgets.kind.portal",
       "places.widgets.kind.whatsapp",
       "places.tiles.agents",
-      "places.settings.devTag"
+      "places.settings.devTag",
+      "bugReport.pullRequest"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
@@ -5095,7 +5108,8 @@
       "live.shell.formats.md",
       "places.dev.webhooksSub",
       "places.widgets.kind.whatsapp",
-      "places.settings.devTag"
+      "places.settings.devTag",
+      "bugReport.pullRequest"
     ]
   },
   "mobile-base": {

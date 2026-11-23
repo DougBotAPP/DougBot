@@ -21864,7 +21864,15 @@
     "you": "Du",
     "working": "{{name}} arbeitet daran…",
     "conversation": "Deine Unterhaltung mit {{name}}",
-    "filesSent": "Angehängte Dateien: {{n}}"
+    "filesSent": "Angehängte Dateien: {{n}}",
+    "sessions": "Sitzungen",
+    "newSession": "Neue Sitzung",
+    "current": "Aktuell",
+    "untitled": "Sitzung ohne Titel",
+    "earlier": "Eine frühere Sitzung. Setzen Sie sie fort, um dort weiterzuschreiben.",
+    "reopen": "Diese Sitzung fortsetzen",
+    "backToCurrent": "Zurück zur aktuellen",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",

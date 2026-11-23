@@ -83,3 +83,18 @@ the title (`ReportConversation`, read every 2.5 s with `chat.messages` and `work
 agent works, and the composer goes on in the same DM. Coming back finds it there (`GET /api/app/bug-reports` answers
 the DM's `channelId`). `GET /me` leaves the desk's workspace out for a plain member (`hidesBugDesk`): its owner and
 whoever manages agents keep it, to follow every report there.
+
+## Addendum 2026-11-23: sessions, as a coding session's
+
+Each problem is a session of its own, as in a coding agent's harness: the page lists the conversation's sessions
+beside it once there is more than one (`ReportSessionList`, from `GET …/sessions`), "Nova sessão" starts a fresh one
+(the conversation's own sessions, docs/adr/doug-0056-conversation-sessions.md: the agent reads only what came after
+it), an earlier one reads as it was and "Continuar esta sessão" reopens it. The pull requests the agent linked in a
+session show above it as "PR #N" (`pullRequestsIn`), so the person sees which one fixed what they reported. The agent's
+instructions ask it to name the reporter in the pull request, which is how the reviewer knows who reported what.
+
+Pictures and videos reach the agent through `read_artifact`, a video as frames spread over it and its sound in words.
+A browser's screen recording (MediaRecorder's WebM) says no length up front, which left one frame at its first
+second; the glance now reads the file through once, copied and never decoded, to find the length
+(`reachedOf` in `packages/adapters/src/video-glance.ts`), and a longer video gets more frames (`framesFor`, one per
+five seconds, from four to eight).

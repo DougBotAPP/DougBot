@@ -21397,7 +21397,15 @@
     "you": "你",
     "working": "{{name}} 正在处理…",
     "conversation": "你与 {{name}} 的对话",
-    "filesSent": "附件：{{n}}"
+    "filesSent": "附件：{{n}}",
+    "sessions": "会话",
+    "newSession": "新会话",
+    "current": "当前",
+    "untitled": "未命名会话",
+    "earlier": "这是之前的会话。继续它即可再次在其中对话。",
+    "reopen": "继续此会话",
+    "backToCurrent": "返回当前会话",
+    "pullRequest": "PR #{{n}}"
   },
   "feedback": {
     "mark": "Beta",

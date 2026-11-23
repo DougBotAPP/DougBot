@@ -22587,6 +22587,16 @@ export const en = {
     conversation: "Your conversation with {{name}}",
     /** Under a sent message: how many files went with it ({{n}}). */
     filesSent: "Files attached: {{n}}",
+    /** Beside the conversation, as a coding session's list: each problem in a session of its own. */
+    sessions: "Sessions",
+    newSession: "New session",
+    current: "Current",
+    untitled: "Untitled session",
+    earlier: "An earlier session. Continue it to talk there again.",
+    reopen: "Continue this session",
+    backToCurrent: "Back to the current one",
+    /** The pull request the agent opened, read from its link ({{n}}: its number). */
+    pullRequest: "PR #{{n}}",
   },
   feedback: {
     /** The small label at the end of the Send feedback row. */

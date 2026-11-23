@@ -52881,6 +52881,30 @@
   "bugReport.filesSent": {
     "value": "Files attached: {{n}}"
   },
+  "bugReport.sessions": {
+    "value": "Sessions"
+  },
+  "bugReport.newSession": {
+    "value": "New session"
+  },
+  "bugReport.current": {
+    "value": "Current"
+  },
+  "bugReport.untitled": {
+    "value": "Untitled session"
+  },
+  "bugReport.earlier": {
+    "value": "An earlier session. Continue it to talk there again."
+  },
+  "bugReport.reopen": {
+    "value": "Continue this session"
+  },
+  "bugReport.backToCurrent": {
+    "value": "Back to the current one"
+  },
+  "bugReport.pullRequest": {
+    "value": "PR #{{n}}"
+  },
   "feedback.mark": {
     "value": "Beta"
   },

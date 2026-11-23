@@ -52,6 +52,10 @@ p {
 .center__card--narrow {
   max-width: 480px;
 }
+/* A page with a list beside its column (`/reportabug`'s sessions). */
+.center__card--wide {
+  max-width: 880px;
+}
 .page-title {
   margin: 0;
   font-size: 28px;
