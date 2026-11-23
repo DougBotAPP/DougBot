@@ -800,7 +800,13 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     start: opts.start,
     image,
   });
-  if (opts.ownerClaim) plan.push("OWNER_CLAIM_SHA256: only the owner link creates the first account");
+  if (opts.ownerClaim) {
+    // With the owner link's hash in .env the server has no first run to guard: it goes live on its domain at once.
+    const tunnel = plan.findIndex((step) => step.startsWith("owner: wait for the first account"));
+    if (tunnel >= 0) plan.splice(tunnel, 1);
+    plan.push("OWNER_CLAIM_SHA256: only the owner link creates the first account");
+  }
+  if (opts.invite) plan.push("TELEMETRY_INVITE: the invitation's code, carried by the daily usage report");
   if (opts.operatorPort) {
     plan.push(
       `operator API: OPERATOR_API_TOKEN in .env${envValue(content, "OPERATOR_API_TOKEN") ? " (kept)" : " (made)"}, published on 127.0.0.1:${opts.operatorPort} by ${overrideFileOf(composeFile ?? "docker-compose.yml")}`,
