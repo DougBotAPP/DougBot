@@ -2241,6 +2241,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       // As the server: an order never saved is the default of the workspace's mode (ADR 0159).
       sidebarOrder: async (orgId) => [...(state.sidebarOrder ?? sidebarSections(personalOrg(orgId)))],
+      sidebarOrderState: async (orgId) => ({
+        order: [...(state.sidebarOrder ?? sidebarSections(personalOrg(orgId)))],
+        saved: state.sidebarOrder !== undefined,
+      }),
       setSidebarOrder: async (orgId, order) => {
         log("orgs.setSidebarOrder", orgId, order);
         state.sidebarOrder = order ? [...order] : undefined;

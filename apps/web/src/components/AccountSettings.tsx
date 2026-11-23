@@ -5,7 +5,6 @@ import {
   useAiAccounts,
   useAuthConfig,
   useSetAgentStyle,
-  useSetChatPrefs,
   useSetShowActivity,
 } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
@@ -50,6 +49,7 @@ import { PrefRow } from "@/components/NoticePrefs";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
+import { StartChoice } from "@/components/settings/StartChoice";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
@@ -89,7 +89,6 @@ export function AccountSection() {
   const plans = ownPlanLines(t, useAiAccounts(org.id).data, dir.agents, me.user.id);
   const showActivity = useSetShowActivity(org.id);
   const agentStyle = useSetAgentStyle(org.id);
-  const prefs = useSetChatPrefs(org.id);
   const toast = useToast();
   // Looking at your plans: their usage is looked up again (it comes back as `machine.updated`).
   useEffect(() => {
@@ -178,25 +177,10 @@ export function AccountSection() {
               }
             />
           )}
-          {/* Simple mode (docs/adr/doug-0045-simple-mode.md): theirs, per workspace, on every device. A server from
-              before it sends no `chatPrefs` and can't keep it. */}
-          {org.chatPrefs !== undefined && (
-            <PrefRow
-              id="account-advanced"
-              icon="settings"
-              label={t("simpleMode.toggle.label")}
-              hint={t("simpleMode.toggle.hint")}
-              control={
-                <Switch
-                  checked={showsAdvanced(org)}
-                  onCheckedChange={(on) =>
-                    prefs.mutate({ advanced: on }, { onError: () => toast.show(t("simpleMode.toggle.failed")) })
-                  }
-                  aria-label={t("simpleMode.toggle.label")}
-                />
-              }
-            />
-          )}
+          {/* "Ao abrir o app" (ADR 0108) is each person's own: with their account, out of Geral's six rows
+              (docs/adr/doug-0055-redesign-vidro.md). */}
+          <PrefRow id="account-start" icon="home" label={t("home.start.label")} control={<StartChoice />} />
+          {/* Modo Dev (doug-0045's choice, renamed) is in Ajustes › Geral now (docs/adr/doug-0055-redesign-vidro.md). */}
           <PrefRow
             id="account-phone"
             icon="phone"

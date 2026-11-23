@@ -227,7 +227,7 @@ describe("in the channel", () => {
     const lineOf = (text: string) =>
       (screen().getByText(text).closest(".ac-msg") as HTMLElement).querySelector(".run-canceled") as HTMLElement;
     const lodi = lineOf("Comecei o relatório.");
-    expect(lodi.textContent).toContain("Lodi parou a Ada");
+    expect(lodi.textContent).toContain("Doug parou a Ada");
     expect(lodi.textContent).not.toContain("Você");
     expect(within(lodi).getByRole("button", { name: "Continuar" })).toBeTruthy();
     expect(lineOf("Comecei os testes.").textContent).toContain("João parou a Ada");
@@ -283,9 +283,8 @@ describe("in the channel", () => {
       }),
     );
     await settle(3);
-    expect(document.querySelector('.ac-typing[data-active="true"] .ac-typing__text')?.textContent).toBe(
-      "Ada pensando…",
-    );
+    // At work: its quiet line under the last message (docs/adr/doug-0055-redesign-vidro.md).
+    expect(document.querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
     expect(line().textContent).toContain("Você parou a Ada");
     expect(within(line()).queryByRole("button", { name: "Continuar" })).toBeNull();
   });

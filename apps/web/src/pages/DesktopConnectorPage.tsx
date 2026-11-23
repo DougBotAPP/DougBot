@@ -1,10 +1,10 @@
 import { ApiError, useCompleteOAuth } from "@dougbot/client";
 import { errorCode, oauthReturnText } from "@dougbot/client/lib/errors";
 import { safeRedirect } from "@dougbot/client/lib/guards";
+import { DougMark } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell } from "@/components/AuthLayout";
 import { DESKTOP_MAIL_STATE } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
@@ -74,7 +74,7 @@ export function DesktopConnectorPage({
     <AuthShell>
       <div className="auth__form">
         <header className="auth__ask">
-          <AgentAvatar name="DougBot" size="lg" state="writing" />
+          <DougMark size={44} className="auth__mark" data-busy />
           <div className="auth__bubble" aria-live="polite">
             <h1 className="auth__title">{t("auth.desktop.connecting")}</h1>
           </div>

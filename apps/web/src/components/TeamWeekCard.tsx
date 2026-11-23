@@ -31,6 +31,8 @@ import {
   teamWeekRowState,
   teamWeekRowText,
   teamWeekTitleKey,
+  waitingNowOf,
+  withWaitingNow,
 } from "@dougbot/client/lib/team-week";
 import { Button, Icon, Popover } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,6 +44,7 @@ import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { CardApproval } from "@/components/RightHandApprovalsCard";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import "./team-week.css";
@@ -87,7 +90,10 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
   const [applying, setApplying] = useState(false);
   const locale = i18n.language;
   const lodi = dir.agents.find(isRightHand);
-  const rows = card.rows.map((row) => ({
+  // Today's day card says what waits on the person now, Decisões' own count, on its tile and its row alike.
+  const decisions = useDecisionsCount();
+  const waitingNow = waitingNowOf(card, message.createdAt, decisions);
+  const rows = withWaitingNow(card.rows, waitingNow).map((row) => ({
     row,
     state: teamWeekRowState(card, row, {
       proposals,
@@ -149,7 +155,7 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
         <div className="tw__stats">
           <Stat value={String(stats.done)} label={t("teamWeek.stat.done")} />
           <Stat value={String(stats.stuck)} label={t("teamWeek.stat.stuck")} warn={stats.stuck > 0} />
-          <Stat value={String(stats.waiting)} label={t("teamWeek.stat.waiting")} warn={stats.waiting > 0} />
+          <Stat value={String(waitingNow)} label={t("teamWeek.stat.waiting")} warn={waitingNow > 0} />
           {/* The workspace's money: only on an administrator's card. */}
           {stats.budgetNanoUsd > 0 && (
             <Stat

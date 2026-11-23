@@ -207,9 +207,11 @@ test("out of view, the conversation's bar says who asks: the right hand, with wh
     ask(state, "ap-a", "Metas do trimestre", true);
     ask(state, "ap-b", "Riscos", true);
     await go(withDigest(state, ["ap-a", "ap-b"]));
-    const bar = document.querySelector(".ac-typing") as HTMLElement;
-    expect(bar.hasAttribute("data-ask")).toBe(true);
-    expect(bar.textContent).toContain("Lodi espera sua autorização");
+    // The redesign says it under the last message, not in the bar (docs/adr/doug-0055-redesign-vidro.md): the card
+    // itself is what waits, and the line points at it.
+    const bar = document.querySelector(".vd-inl--ask") as HTMLElement;
+    expect(bar.getAttribute("role")).toBe("status");
+    expect(bar.textContent).toContain("Doug espera sua autorização");
     expect(bar.textContent).toContain("2 pedidos de rotina");
     expect(bar.textContent).not.toContain("Agente");
   } finally {
