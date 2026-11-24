@@ -35,7 +35,7 @@ async function channelRun(body = "@dev quantos pedidos entraram hoje?") {
 }
 
 test("an approval is asked with the action itself: its card is the question, never a text before it", async () => {
-  expect(HOW_YOU_WORK).toContain("is asked with the action itself: write what and why, then call its tool");
+  expect(HOW_YOU_WORK).toContain("is asked by calling its tool with what and why written beside it");
   expect(HOW_YOU_WORK).toContain("a yes in the chat approves nothing, and they would be asked twice");
   expect(HOW_YOU_WORK).not.toContain("don't call its tool or `ask_user` for it");
   const [askUser] = await createAskUserToolSource().tools({} as never);
@@ -44,9 +44,11 @@ test("an approval is asked with the action itself: its card is the question, nev
 });
 
 test("a question gets its answer directly, never 'already answered', with the earlier message linked", () => {
-  expect(CONTINUE_THE_CONVERSATION).toContain("A question asked of you gets its answer, even one an earlier message");
+  expect(CONTINUE_THE_CONVERSATION).toContain(
+    "A question asked of you gets its answer directly, even one an earlier message holds",
+  );
   expect(CONTINUE_THE_CONVERSATION).toContain("never with 'already answered' or 'as I said'");
-  expect(CONTINUE_THE_CONVERSATION).toContain("link that message without implying they missed it");
+  expect(CONTINUE_THE_CONVERSATION).toContain("link it, never with 'already answered' or 'as I said'");
 });
 
 test("numbers are computed with code, kept in their source's units and currency, and the whole source is read", () => {
@@ -62,9 +64,9 @@ test("with tools: a chart without being asked, earlier messages linked, question
     (await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true, askUser: true })).system,
   );
   expect(text).toContain("Numbers you compare (categories, periods, a trend, a ranking, parts of a whole) get a chart");
-  expect(text).toContain("To a message, also one you only mention ('in my report this morning'), paste its link");
-  expect(text).toContain("what you need answered before going on goes on that card, not in your text");
-  expect(text).toContain("Never for an approval an action's card asks");
+  expect(text).toContain("to a message, paste its link (search_context gives it)");
+  expect(text).toContain("The question goes on its card, not in your text too");
+  expect(text).toContain("never for an approval an action's card asks");
   expect(text).toContain("Mention another agent with @handle only to ask it to act; to credit or cite it, write its");
 });
 
@@ -82,8 +84,10 @@ test("an ok, a thanks or an 'I'll wait' gets at most a reaction; a question card
   expect(text).toContain(
     '"ok, go ahead", "I\'ll wait"; in Portuguese "valeu", "perfeito", "ok, pode seguir", "aguardo"',
   );
-  expect(text).toContain("Never react and also reply, not even to say what you'll do next");
-  expect(text).toContain("Never for an approval an action's card asks, and never the question in your text too.");
+  expect(text).toContain("reply instead of reacting");
+  expect(text).toContain(
+    "The question goes on its card, not in your text too; never for an approval an action's card asks.",
+  );
 });
 
 test("with other agents in the channel: ask them with ask_agent, never restate, correct in private", async () => {

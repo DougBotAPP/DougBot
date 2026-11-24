@@ -1,7 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, asc, eq, schema, sql } from "@dougbot/db";
 import { createFakeJudge, createJobHandlers, drainOutbox, postPersonMessage } from "../src";
-import { ackLanguage, answersAgentQuestion, asksForWork, isSmallTalk, pickAckLine } from "../src/quick-ack";
+import {
+  acceptedProposal,
+  ackLanguage,
+  answersAgentQuestion,
+  asksForWork,
+  isGoAheadWord,
+  isSmallTalk,
+  pickAckLine,
+} from "../src/quick-ack";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -118,6 +126,12 @@ test("a yes to the agent's own question is the go-ahead for work, not small talk
   expect(answersAgentQuestion(["agent: Pronto, os 3 posts estão no Drive."])).toBe(false);
   expect(answersAgentQuestion(["agent: Quer ajuda?", "person: oi"])).toBe(false);
   expect(answersAgentQuestion([])).toBe(false);
+  // Only a yes or a no can answer it: a greeting or a thanks never reads the conversation.
+  for (const yes of ["sim", "ok", "Fechado!", "isso", "@dev certo", "👍"]) expect(isGoAheadWord(yes)).toBe(true);
+  for (const no of ["oi", "valeu", "obrigado", "bom dia", "kkk"]) expect(isGoAheadWord(no)).toBe(false);
+  // The judge sizes the proposal it accepts, never the word.
+  expect(acceptedProposal("sim", ["agent: Quer que eu crie os 3 posts?"])).toContain("crie os 3 posts");
+  expect(acceptedProposal("sim", ["agent: Pronto."])).toBeNull();
 });
 
 test("a yes after the agent asked is sized like the work it starts: its judges are asked", async () => {

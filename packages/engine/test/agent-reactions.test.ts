@@ -80,7 +80,7 @@ describe("react (reaction instead of reply)", () => {
     const request = f.provider.calls[0]?.request as ModelRequest;
     expect(request.tools?.map((t) => t.name)).toContain("react");
     expect(systemText(request.system)).toContain("react with one fitting emoji using `react`");
-    expect(systemText(request.system)).toContain("Never react and also reply");
+    expect(systemText(request.system)).toContain("reply instead of reacting");
     expect((await agentMessages()).map((m) => m.body)).toEqual(["Os builds rodam no GitHub Actions."]);
   });
 

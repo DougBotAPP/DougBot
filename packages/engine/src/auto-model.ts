@@ -143,10 +143,7 @@ export function atLeast(choice: AutoChoice, floor: ModelTier): AutoChoice {
   return { ...choice, tier: floor, reason: `${choice.reason} Raised to the ${floor} tier: the run acts with tools.` };
 }
 
-async function judgeAutoModel(
-  judge: Judge,
-  input: Parameters<typeof chooseAutoModel>[1],
-): Promise<AutoChoice> {
+async function judgeAutoModel(judge: Judge, input: Parameters<typeof chooseAutoModel>[1]): Promise<AutoChoice> {
   const about =
     "An AI agent of a team (`agent`) is about to work on `message` (`recent` is what was said before it; `run` says whether a routine started it in the background, whether it is part of a mission, whether it works on a computer with files and a shell, and whether it has tools). Missions and code work usually need more; greetings and quick questions the least.";
   let timer: ReturnType<typeof setTimeout> | undefined;

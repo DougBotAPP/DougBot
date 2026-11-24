@@ -45,7 +45,32 @@ export function isSmallTalk(body: string, meta?: Record<string, unknown> | null)
  */
 export function answersAgentQuestion(recent: readonly string[]): boolean {
   const last = recent.at(-1);
-  return last !== undefined && last.startsWith("agent:") && /[?？¿]/u.test(last);
+  return last?.startsWith("agent:") === true && /[?？¿]/u.test(last);
+}
+
+/** A yes or a no: the words that can answer the agent's question. A greeting or a thanks never does. */
+const GO_AHEAD =
+  /^(?:ok(?:ay)?|okk+|certo|fechado|show|top|perfeito|massa|legal|isso|sim|n[aã]o|beleza|blz|beleza então|entendi|yes|no|sure|got it|k|👍)$/i;
+
+/** Whether small talk is a yes or a no (`GO_AHEAD`), the only kind worth reading the conversation for. */
+export function isGoAheadWord(body: string): boolean {
+  const text = body
+    .replace(/@[a-z0-9_-]+/gi, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/[!.?,;~…\s]+$/u, "")
+    .replace(/\s+/g, " ");
+  return GO_AHEAD.test(text);
+}
+
+/**
+ * What a go-ahead is sized by: the agent's proposal it accepts, with the person's word ("sim"), so the judge sizes the
+ * work and not the word. `null` when `answersAgentQuestion` doesn't hold.
+ */
+export function acceptedProposal(message: string, recent: readonly string[]): string | null {
+  if (!answersAgentQuestion(recent)) return null;
+  const proposal = (recent.at(-1) ?? "").replace(/^agent:\s*/, "");
+  return `The person answered "${message.trim()}" to the agent's proposal, so the work is what it proposed: ${proposal}`;
 }
 
 const LINES: Record<"pt" | "en", readonly string[]> = {
