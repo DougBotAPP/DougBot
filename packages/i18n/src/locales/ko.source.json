@@ -8453,6 +8453,15 @@
   "teamWeek.stat.waiting": {
     "value": "wait for you"
   },
+  "rightHand.action.set_whatsapp_agent": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "rightHand.action.set_whatsapp_agent_quiet": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "rightHand.action.set_whatsapp_agent_none": {
+    "value": "Leave the WhatsApp number <b>{{number}}</b> to people only"
+  },
   "teamWeek.stat.budget": {
     "value": "of {{budget}} this month"
   },
@@ -10500,6 +10509,15 @@
   },
   "agentActions.issueFields.githubUrl": {
     "value": "the GitHub link"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_quiet": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_none": {
+    "value": "Left the WhatsApp number <b>{{number}}</b> to people only"
   },
   "agentActions.issueFields.criteria": {
     "value": "the criteria"

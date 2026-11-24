@@ -3559,6 +3559,9 @@ export const ptBR = {
       update_workspace: "Mudar o workspace <b>{{name}}</b>",
       set_action_check_on: "Ligar a conferência do que o time já fez",
       set_action_check_off: "Desligar a conferência do que o time já fez",
+      set_whatsapp_agent: "Passar o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, respondendo aos contatos",
+      set_whatsapp_agent_quiet: "Passar o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, ainda sem responder",
+      set_whatsapp_agent_none: "Deixar o WhatsApp <b>{{number}}</b> só com as pessoas",
       invite_people: "Convidar <b>{{emails}}</b> para o workspace.",
       /** Under it: the roles every address gets ("Vendas e Suporte"). `count`: how many roles. */
       invite_roles_one: "Com o cargo {{roles}}.",
@@ -4547,6 +4550,10 @@ export const ptBR = {
       changed_update_workspace: "Mudei o workspace <b>{{name}}</b>",
       changed_set_action_check_on: "Liguei a conferência do que o time já fez",
       changed_set_action_check_off: "Desliguei a conferência do que o time já fez",
+      changed_set_whatsapp_agent: "Passei o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, respondendo aos contatos",
+      changed_set_whatsapp_agent_quiet:
+        "Passei o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, ainda sem responder",
+      changed_set_whatsapp_agent_none: "Deixei o WhatsApp <b>{{number}}</b> só com as pessoas",
       changed_invite_people: "Convidei <b>{{invited}}</b> para o workspace",
       changed_remove_ai_key: "Apaguei a chave de API <b>{{name}}</b>",
     },
