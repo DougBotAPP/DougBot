@@ -451,8 +451,12 @@ export function RealtimeProvider({
     const conn = new RealtimeConnection({
       url: realtimeUrl(window.location, orgId),
       createSocket,
-      // Spread out in a browser; at once in React's act() environment (tests), like the frames.
-      catchUpSpreadMs: batchFrames() ? undefined : 0,
+      // A background tab's lost socket comes back slowly (`checkAlive` on showing times it again): the old tabs a
+      // restart dropped don't all dial at once, and they still get their notifications within a minute.
+      hidden: () => document.visibilityState === "hidden",
+      // Spread out in a browser; in React's act() environment (tests), like the frames, at once: catch-ups, and
+      // reconnects within half a second.
+      ...(batchFrames() ? {} : { catchUpSpreadMs: 0, backoffMs: [500] }),
     });
     // A reconnect is often a deploy: is this tab still on the app the server serves?
     const offReconnect = conn.onReconnect(() => void checkAppVersion());
@@ -585,7 +589,8 @@ export function RealtimeProvider({
     });
     conn.start();
     setConnection(conn);
-    // Back from a sleep or a network change, the socket may be dead while it still says open: check it now.
+    // Back from a sleep or a network change, the socket may be dead while it still says open: check it now (and a
+    // reconnect still waiting dials within the first step).
     const wake = () => {
       if (document.visibilityState === "visible") conn.checkAlive();
     };
