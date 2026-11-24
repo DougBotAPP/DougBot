@@ -788,6 +788,19 @@ export const envVars = {
     section: "Chat",
     secret: true,
   },
+  WHATSAPP_AGENT_NEW_CHATS_FROM: {
+    schema: z
+      .string()
+      .regex(
+        /^\s*\d{8,15}(\s*,\s*\d{8,15})*\s*$/,
+        "must be numbers' digits only, with their country code, separated by commas",
+      )
+      .optional(),
+    description:
+      "The only connected WhatsApp numbers an agent may start a conversation from, writing first to a phone number that never talked to them (`whatsapp_send` with `phone`, a person approving each message): their digits only, country code first, separated by commas. Empty: agents only write into conversations a number already has. Each start counts against the number's own limit of new conversations a day, the same one the app spends.",
+    section: "Chat",
+    example: "13212048550",
+  },
   WHATSAPP_GATEWAY_URL: {
     schema: z.url().optional(),
     description:

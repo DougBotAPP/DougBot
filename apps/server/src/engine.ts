@@ -630,6 +630,11 @@ export function buildEngine(o: EngineOptions) {
               mayStartChat: async (account) =>
                 (await adapters.rateLimiter.consume(`whatsapp-new:${account.id}`, WHATSAPP_NEW_CHATS_PER_NUMBER))
                   .allowed,
+              // Only from the numbers the server allows (doug-0004 addendum 2026-11-24): none when unset.
+              newChatsFrom: (config.WHATSAPP_AGENT_NEW_CHATS_FROM ?? "")
+                .split(",")
+                .map((n) => n.trim())
+                .filter(Boolean),
             }
           : null,
       ),

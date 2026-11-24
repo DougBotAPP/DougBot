@@ -140,4 +140,5 @@ that conversation; one it never did is started with a text (a file only after it
 made). Starting one spends the same count the app's own does, 20 a day per number (`whatsapp.new_chats_limit`,
 doug-0001), so the ban risk stays where doug-0001 put it whoever writes first; a server that gives the tools no count
 (`WhatsAppToolDeps.mayStartChat`) starts none. Each send is still one approval card a person decides, and never a
-routine's.
+routine's. Only the numbers in `WHATSAPP_AGENT_NEW_CHATS_FROM` (digits, comma-separated) start one: unset, none
+does, and a number the agent may not see stays out of reach even when listed.

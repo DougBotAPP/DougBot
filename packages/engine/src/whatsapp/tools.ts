@@ -19,6 +19,11 @@ import { storeWhatsAppMessage } from "./inbound";
 export type WhatsAppToolDeps = WhatsAppDeps & {
   artifacts?: ArtifactDeps;
   mayStartChat?: (account: WhatsAppAccountRow) => Promise<boolean>;
+  /**
+   * The only numbers (digits, country code first) an agent may start a conversation from
+   * (`WHATSAPP_AGENT_NEW_CHATS_FROM`, doug-0004 addendum 2026-11-24). Absent or empty: an agent starts none.
+   */
+  newChatsFrom?: string[];
 };
 
 /**
@@ -410,6 +415,12 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           else {
             // A conversation the number starts: a text opens it, then any file goes into it.
             if (!text) return { content: "A new conversation starts with a text.", isError: true };
+            if (!account.phone || !(deps.newChatsFrom ?? []).includes(account.phone)) {
+              return {
+                content: `"${account.label}" may not start conversations: only the numbers this server allows do.`,
+                isError: true,
+              };
+            }
             if (!deps.mayStartChat || !(await deps.mayStartChat(account))) {
               return {
                 content: `"${account.label}" started as many conversations as it may today; it only continues the ones it has until tomorrow.`,

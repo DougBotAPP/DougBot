@@ -297,13 +297,19 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(elsewhere?.isError).toBe(true);
   });
 
-  test("a phone number starts a conversation, within the number's count of new ones a day", async () => {
+  test("a phone number starts a conversation, from an allowed number, within its count of new ones a day", async () => {
     f = await setup({ reply });
     const { deps, gateway, hears } = await number();
     const { chatId } = await hears("oi");
     let left = 1;
     const ctx = ctxFor({ runId: Bun.randomUUIDv7() });
-    const withCount = { ...deps, mayStartChat: async () => left-- > 0 };
+    // Only from a number the server allows: another one starts nothing and spends nothing.
+    const notListed = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["13212048550"] };
+    const refused = (await toolsFor(notListed, ctx)).find((t) => t.name === "whatsapp_send");
+    expect((await refused?.execute({ phone: "+34910775775", text: "Olá!" }, ctx))?.isError).toBe(true);
+    expect(left).toBe(1);
+    expect(gateway.calls.filter((c) => c.op === "send")).toHaveLength(0);
+    const withCount = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511911112222"] };
     const send = (await toolsFor(withCount, ctx)).find((t) => t.name === "whatsapp_send");
     // A number it already talks to goes into that conversation and spends nothing.
     const known = await send?.execute({ phone: "+55 11 99999-0000", text: "de novo" }, ctx);
