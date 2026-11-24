@@ -138,7 +138,8 @@ import {
  *   sent the page to /sorry ("unusual traffic"), while the same Chrome started
  *   by the runner and attached reached the account check and the results.
  *   Sites' own rules still apply: a challenge goes to a person through the
- *   help request, never solved by the agent.
+ *   help request, never solved by the agent. On a Mac it starts through
+ *   `open -g` (`launchChromeBehind`), so it never takes the person's screen.
  * - Commands run one at a time per session (the daemon does too: a read waits
  *   behind the agent's command). A read never starts Chrome: it needs the
  *   session's Chrome running, and checks the page is reachable unless the
@@ -1038,6 +1039,153 @@ export async function launchChrome(
   // one still running would hold the profile.
   await exited;
   throw new ChromeStartError("Chrome didn't open its debugging port in time", output.trim());
+}
+
+/** macOS's `open`, which starts an app through Launch Services. */
+const MAC_OPEN = "/usr/bin/open";
+/** A Chrome started through `open` that no process shows by then didn't start. */
+const BEHIND_SEEN_MS = 5000;
+
+/** The app bundle `exe` runs from (`/Applications/Google Chrome.app`), or null. */
+export function macAppOf(exe: string): string | null {
+  return /^(.+\.app)\/Contents\/MacOS\/[^/]+$/.exec(exe)?.[1] ?? null;
+}
+
+/**
+ * The main process of the Chrome on `profile` among `ps` lines (`<pid> <command>`), or null: its helpers
+ * (`--type=`) left out, and a profile whose path only starts like this one's isn't it.
+ */
+export function chromeMainPid(ps: string, profile: string): number | null {
+  const flag = `--user-data-dir=${profile}`;
+  for (const line of ps.split("\n")) {
+    const row = /^\s*(\d+)\s+(.*)$/.exec(line);
+    const command = row?.[2] ?? "";
+    if (!row || / --type=/.test(command)) continue;
+    const at = command.indexOf(flag);
+    if (at < 0) continue;
+    const next = command[at + flag.length];
+    if (next === undefined || next === " ") return Number(row[1]);
+  }
+  return null;
+}
+
+/**
+ * On a Mac, the agent's headless Chrome started through Launch Services in the background (`open -g -j -n`), never
+ * as the runner's child: Google Chrome started from its binary takes the front of the person's screen as it starts,
+ * as any app does, and an agent's Chrome starts again often (after its idle time, on an update, short of memory),
+ * so the person's own window kept losing the keyboard to a Chrome with nothing to show. `open` gives no process,
+ * so its pid is found by its profile (`chromeMainPid`) and its exit by asking after it. Anything this can't start
+ * that way (a headed Chrome, a fixed debugging port, no `.app`, an `open` that fails, as with no one signed in to
+ * the Mac's screen) starts the usual way (`launchChrome`).
+ */
+export async function launchChromeBehind(
+  exe: string,
+  args: string[],
+  profile: string,
+  env?: Record<string, string>,
+  open: string = MAC_OPEN,
+  app: string | null = macAppOf(exe),
+): Promise<OwnChrome> {
+  const fixed = args.some((a) => a.startsWith("--remote-debugging-port=") && a !== "--remote-debugging-port=0");
+  if (!app || env || fixed || !args.includes("--headless=new")) return launchChrome(exe, args, profile, env);
+  const portFile = path.join(profile, "DevToolsActivePort");
+  const log = path.join(profile, "agentes-start.log");
+  await Promise.all([rm(portFile, { force: true }), rm(log, { force: true })]);
+  const opened = await new Promise<boolean>((resolve) => {
+    const child = spawn(open, ["-g", "-j", "-n", "-a", app, "--stderr", log, "--args", ...args], {
+      stdio: "ignore",
+    }) as unknown as EventEmitter;
+    child.once("error", () => resolve(false));
+    child.once("exit", (code: number | null) => resolve(code === 0));
+  });
+  if (!opened) return launchChrome(exe, args, profile, env);
+  const said = async () => (await readFile(log, "utf8").catch(() => "")).trim().slice(-4000);
+  const find = () => {
+    const out = spawnSync("ps", ["-A", "-o", "pid=", "-o", "command="], {
+      encoding: "utf8",
+      timeout: QUICK_TIMEOUT_MS,
+    });
+    return chromeMainPid(out.stdout ?? "", profile);
+  };
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const begun = Date.now();
+  let pid: number | null = null;
+  let looked = 0;
+  while (Date.now() - begun < CHROME_START_MS) {
+    // `ps` once every few rounds; the port file every round.
+    if (pid === null ? Date.now() - looked >= 500 : !alive(pid)) {
+      if (pid !== null) {
+        const detail = await said();
+        const inUse = /ProcessSingleton/.test(detail);
+        throw new ChromeStartError(
+          `Chrome closed while starting${inUse ? " (another Chrome is using this profile)" : ""}`,
+          detail,
+          [],
+          inUse,
+        );
+      }
+      looked = Date.now();
+      pid = find();
+      if (pid === null && Date.now() - begun >= BEHIND_SEEN_MS) {
+        throw new ChromeStartError("Chrome closed while starting", await said());
+      }
+    }
+    const [first = "", second = ""] = (await readFile(portFile, "utf8").catch(() => "")).split("\n");
+    const port = Number(first);
+    const wsPath = second.trim();
+    if (pid !== null && Number.isInteger(port) && port > 0 && port < 65536) {
+      const main = pid;
+      let gone = false;
+      const exited = new Promise<void>((resolve) => {
+        const tick = setInterval(() => {
+          if (alive(main)) return;
+          gone = true;
+          clearInterval(tick);
+          resolve();
+        }, 500);
+      });
+      const kill = () => {
+        if (gone) return;
+        try {
+          process.kill(main, "SIGTERM");
+        } catch {
+          return;
+        }
+        const timer = setTimeout(() => {
+          if (gone) return;
+          try {
+            process.kill(main, "SIGKILL");
+          } catch {
+            // gone
+          }
+        }, CHROME_KILL_MS);
+        (timer as { unref?: () => void }).unref?.();
+      };
+      return {
+        pid: main,
+        port,
+        kill,
+        exited,
+        ...(/^\/devtools\/browser\/[\w-]+$/.test(wsPath) ? { wsPath } : {}),
+      };
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (pid !== null) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // gone
+    }
+  }
+  throw new ChromeStartError("Chrome didn't open its debugging port in time", await said());
 }
 
 /** Keys pressed and released at once: `press` fills in their codes and text. */
@@ -3248,7 +3396,7 @@ export class BrowserManager {
         );
         throw new RunnerError("browser_unavailable", CHROME_FAILURES.outdated);
       }
-      const start = this.opts.startChrome ?? launchChrome;
+      const start = this.opts.startChrome ?? (process.platform === "darwin" ? launchChromeBehind : launchChrome);
       await this.clearStaleLock(profile);
       // A Chrome that only restarts or moves to or from the desktop keeps to its one page.
       const reopened = running || profileSession ? null : this.reopenedTabs(profile, allowed);
