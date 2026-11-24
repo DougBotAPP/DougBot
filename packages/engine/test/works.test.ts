@@ -601,6 +601,22 @@ test("updates: 5 minutes apart unless important (then a minute), the promise cla
   expect(tooFast.ok).toBe(false);
 });
 
+test("the agent's estimate: when it should be done, sent to the apps, and set again by an update", async () => {
+  f = await setup();
+  const run = await working("@dev roda a migração");
+  const before = Date.now();
+  const { work } = await moved(run, { estimateMin: 5 });
+  const at = work.estimateAt?.getTime() ?? 0;
+  expect(at).toBeGreaterThanOrEqual(before + 5 * 60_000);
+  expect(at).toBeLessThan(before + 6 * 60_000);
+  const t0 = new Date();
+  const again = await postWorkUpdate(deps(), run.id, { text: "Metade feita.", estimateMin: 2 }, t0);
+  expect(again.ok && again.work.estimateAt?.getTime()).toBe(t0.getTime() + 2 * 60_000);
+  // Without one, an update keeps it as it was; a work that didn't say has none.
+  const other = await working("@dev outra coisa");
+  expect((await moved(other)).work.estimateAt).toBeNull();
+});
+
 test("waiting: no timer while it waits, the line says on what, and it starts over on resume", async () => {
   f = await setup();
   const run = await working("@dev roda a migração");

@@ -6,19 +6,26 @@ export type WorkLineTone = "working" | "waiting" | "queued" | "done" | "failed" 
 
 /**
  * A long work's line (ADR 0121), under the agent's "Vou cuidar disso" and on its card: how it stands
- * ("Em segundo plano · 12 min · próximo update em ~8 min"), the latest update as a second line, and its
- * actions (Tarefa #42, Parar, Ver resultado). Plain text that wraps: nothing is cut.
+ * ("Em segundo plano · est. 5 min"), the latest update as a second line, and its actions (Tarefa #42, Parar, Ver
+ * resultado). Plain text that wraps: nothing is cut. `quiet` (under a message, docs/adr/doug-0066-background-line.md):
+ * one line with no plate, its `next`, update and actions showing only while the message is hovered or focused; what
+ * it waits to hear always shows.
  */
 export function WorkLine({
   tone,
   text,
+  next,
   update,
   question,
   actions,
+  quiet,
   className,
 }: {
   tone: WorkLineTone;
   text: string;
+  /** When the next update comes: after the line ("· próximo update em ~8 min"). */
+  next?: string | null;
+  quiet?: boolean;
   /** The latest update, plain text. */
   update?: string | null;
   /** What it waits to hear: two lines at most, all of it on hover. */
@@ -28,14 +35,20 @@ export function WorkLine({
   className?: string;
 }) {
   return (
-    <div className={cx("ac-iconline", "ac-workline", `ac-workline--${tone}`, className)} role="status">
+    <div
+      className={cx("ac-iconline", "ac-workline", `ac-workline--${tone}`, quiet && "ac-workline--quiet", className)}
+      role="status"
+    >
       <span className="ac-workline__mark" aria-hidden="true">
         {tone === "working" ? <Spinner size={14} /> : <WorkMark tone={tone} />}
       </span>
       <div className="ac-workline__body">
         <p className="ac-workline__text">
-          <span>{text}</span>
-          {actions}
+          <span>
+            {text}
+            {next ? <span className="ac-workline__next"> · {next}</span> : null}
+          </span>
+          {actions ? <span className="ac-workline__actions">{actions}</span> : null}
         </p>
         {question ? (
           <p className="ac-workline__question" title={question}>

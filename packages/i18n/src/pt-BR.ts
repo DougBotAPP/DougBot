@@ -19020,6 +19020,8 @@ export const ptBR = {
     },
     line: {
       working: "Em segundo plano · {{duration}}",
+      /** O que falta pela estimativa do agente (docs/adr/doug-0066-background-line.md). */
+      estimate: "Em segundo plano · est. {{duration}}",
       next: "próximo update em ~{{minutes}} min",
       nextSoon: "próximo update a qualquer momento",
       queued: "Na fila · começa quando um dos trabalhos de {{agent}} terminar ({{position}}º na fila)",

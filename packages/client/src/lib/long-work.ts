@@ -29,8 +29,13 @@ export type WorkTone = "working" | "waiting" | "queued" | "done" | "failed" | "s
 
 export interface WorkLineView {
   tone: WorkTone;
-  /** The line itself. */
+  /**
+   * The line itself, compact: "Em segundo plano · est. 5 min" (docs/adr/doug-0066-background-line.md). Under a
+   * message, `next`, the update and Parar show only on hover; the card shows them all.
+   */
   text: string;
+  /** While it works, when the next update comes: "próximo update em ~8 min". */
+  next: string | null;
   /** The latest update, as a second line (the agent's words, or the server's in the reader's language). */
   update: string | null;
   /** What it waits to hear, in place of that update: the question it asked. */
@@ -75,7 +80,7 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
   const question = asked ? { ...asked, text: plainLines(asked.text).join(" ") || asked.text } : null;
   // The last update is news only while it works: once over, the report says where it ended.
   const update = over || question || c.inUpdatesThread ? null : (w.lastUpdate?.text ?? null);
-  const base = { task, stop, threadId: w.threadId, update, question };
+  const base = { task, stop, threadId: w.threadId, update, question, next: null };
   const took = workDuration(t, (w.finishedAt ? Date.parse(w.finishedAt) : now.getTime()) - since);
   if (w.status === "done")
     return {
@@ -132,13 +137,29 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
   const wait = w.state ? waits[w.state] : undefined;
   if (wait) return { ...base, tone: "waiting", text: say(wait), result: null };
   const next = w.nextUpdateAt ? Date.parse(w.nextUpdateAt) - now.getTime() : null;
-  const parts = [say("work.line.working", { duration: workDuration(t, now.getTime() - since) })];
-  if (next !== null)
-    parts.push(
-      next > 60_000 ? say("work.line.next", { minutes: Math.round(next / 60_000) }) : say("work.line.nextSoon"),
-    );
-  return { ...base, tone: "working", text: parts.join(" · "), result: null };
+  // The agent's estimate while it holds; past it (or without one), how long it has worked.
+  const left = w.estimateAt ? Date.parse(w.estimateAt) - now.getTime() : null;
+  const text =
+    left !== null && left > 0
+      ? say("work.line.estimate", { duration: workDuration(t, left) })
+      : say("work.line.working", { duration: workDuration(t, now.getTime() - since) });
+  return {
+    ...base,
+    tone: "working",
+    text,
+    next:
+      next === null
+        ? null
+        : next > 60_000
+          ? say("work.line.next", { minutes: Math.round(next / 60_000) })
+          : say("work.line.nextSoon"),
+    result: null,
+  };
 }
+
+/** The whole line, as the card shows it: "Em segundo plano · est. 5 min · próximo update em ~8 min". */
+export const workLineText = (view: Pick<WorkLineView, "text" | "next">) =>
+  view.next ? `${view.text} · ${view.next}` : view.text;
 
 /** Held on a person's answer or approval, whose card is in its thread: its line opens the thread, whatever else does. */
 export const workWaitsOnPerson = (w: Pick<WorkView, "state">) =>
@@ -149,13 +170,14 @@ export const workIsOver = (w: Pick<WorkView, "status">) =>
   w.status === "done" || w.status === "failed" || w.status === "canceled";
 
 /**
- * The anchor's words once the work is over: the promise of the next update goes, since the line under it now says how
- * it ended ("Terminou em 38 min"). The server's own anchor has a version without it; an agent's keeps all but a last
- * sentence that promises a time ("O próximo update deve sair em ~10 min.").
+ * The anchor's words. The server's own (`work_auto_moved`: "Isso vai levar um tempo…") show nothing: the line under it
+ * says it is in the background (docs/adr/doug-0066-background-line.md). Once the work is over, an agent's keep all but
+ * a last sentence that promises a time ("O próximo update deve sair em ~10 min."), since the line now says how it
+ * ended ("Terminou em 38 min").
  */
-export function workAnchorBody(t: TFunction, body: string, meta: Record<string, unknown> | undefined, w: WorkView) {
+export function workAnchorBody(_t: TFunction, body: string, meta: Record<string, unknown> | undefined, w: WorkView) {
+  if (meta?.bodyCode === "work_auto_moved") return "";
   if (!workIsOver(w)) return body;
-  if (meta?.bodyCode === "work_auto_moved") return loose(t)("chat.body.work_auto_movedOver", { defaultValue: body });
   const kept = body.replace(/(^|[.!?…]\s+)[^.!?…\n]*~\s?\d+\s?min[^.!?…\n]*[.!?…]?\s*$/i, "$1").trim();
   return kept || body;
 }

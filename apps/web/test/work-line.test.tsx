@@ -27,6 +27,7 @@ const work = (over: Partial<WorkView> = {}): WorkView => ({
   startedAt: new Date().toISOString(),
   finishedAt: null,
   nextUpdateAt: null,
+  estimateAt: null,
   lastUpdate: { text: "Revisei a lista.", at: new Date().toISOString(), seq: 1 },
   question: { text: QUESTION, messageId: "ask" },
   plan: [],

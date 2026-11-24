@@ -2,7 +2,7 @@ import { type Issue, type Message, useApprovals, useChannels, useMembers, type W
 import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import { workLine, workPlanProgress, workWaitsOnPerson } from "@dougbot/client/lib/long-work";
+import { workLine, workLineText, workPlanProgress, workWaitsOnPerson } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -107,8 +107,10 @@ function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: bo
   const { view, stop, t } = useWorkLine(work, inThread);
   return (
     <WorkLine
+      quiet
       tone={view.tone}
       text={view.text}
+      next={view.next}
       update={view.update}
       question={view.question?.text}
       actions={
@@ -194,7 +196,7 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
     <div className="issue-work-block">
       <WorkLine
         tone={view.tone}
-        text={view.text}
+        text={workLineText(view)}
         update={view.update ? `${t("work.lastUpdate")}: ${view.update}` : null}
         question={view.question?.text}
         actions={

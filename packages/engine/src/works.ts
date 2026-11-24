@@ -51,6 +51,8 @@ export const WORK_LIMITS = {
   nextMin: 5,
   nextMax: 20,
   nextDefault: 10,
+  /** The agent's estimate of how long the work takes, in minutes (`estimate_minutes`). */
+  estimateMax: 600,
   /** A live work this old without a card gets one (§4). */
   cardAfterMs: 15 * 60_000,
   /** After the nudge, how long before the server posts the update itself. */
@@ -85,6 +87,12 @@ export const workTopic = (runId: string) => `run-work:${runId}`;
 /** Where a work's updates go: its anchor's own thread, or the thread the ask was in. */
 export const updatesThreadOf = (w: Pick<WorkRow, "ownThread" | "anchorMessageId" | "homeThreadId">) =>
   w.ownThread ? w.anchorMessageId : w.homeThreadId;
+
+/** When an estimate of `n` minutes from `now` ends; null for no estimate (or one out of range). */
+const estimateEnd = (n: unknown, now: Date) =>
+  typeof n === "number" && Number.isFinite(n) && n >= 1
+    ? new Date(now.getTime() + Math.min(WORK_LIMITS.estimateMax, Math.round(n)) * 60_000)
+    : null;
 
 const clampNext = (n: unknown) =>
   Math.min(
@@ -144,6 +152,8 @@ export interface WorkView {
   startedAt: string;
   finishedAt: string | null;
   nextUpdateAt: string | null;
+  /** When the agent expects to be done; null: it didn't say. */
+  estimateAt: string | null;
   lastUpdate: { text: string; at: string; seq: number } | null;
   /** Waiting on an answer: what its run asked (the first if it asked several), and the message that holds the card. */
   question: { text: string; messageId: string | null; requestedForUserId: string | null } | null;
@@ -292,6 +302,7 @@ export async function workViews(db: Executor, orgId: string, ids: string[]): Pro
       startedAt: w.startedAt.toISOString(),
       finishedAt: w.finishedAt?.toISOString() ?? null,
       nextUpdateAt: w.nextUpdateAt?.toISOString() ?? null,
+      estimateAt: w.estimateAt?.toISOString() ?? null,
       lastUpdate:
         w.lastUpdateText && w.updateSeq > 0
           ? { text: w.lastUpdateText, at: w.lastUpdateAt.toISOString(), seq: w.updateSeq }
@@ -375,6 +386,8 @@ export interface MoveInput {
   /** The agent's line to the people (plain text); empty on an automatic move (the apps word it). */
   say?: string;
   nextUpdateMin?: number;
+  /** How long the agent expects it to take, in minutes. */
+  estimateMin?: number;
   plan?: WorkPlanItem[] | null;
   /** A number: link that issue as the card. Any other value is ignored: every named work gets a card (§4). */
   card?: boolean | number;
@@ -441,6 +454,8 @@ export async function moveToBackground(
         requestedByUserId: requester,
         lastUpdateAt: now,
         nextUpdateAt: queued ? null : new Date(now.getTime() + next * 60_000),
+        // Waiting in line it hasn't started: its estimate would run out before it does.
+        estimateAt: queued ? null : estimateEnd(input.estimateMin, now),
         startedAt: now,
       })
       .returning();
@@ -626,7 +641,14 @@ export type UpdateOutcome = { ok: true; message: Message; work: WorkRow } | { ok
 export async function postWorkUpdate(
   deps: { db: Database; pubsub?: PubSub },
   runId: string,
-  input: { text: string; nextUpdateMin?: number; plan?: WorkPlanItem[] | null; important?: boolean },
+  input: {
+    text: string;
+    nextUpdateMin?: number;
+    /** A new estimate of what is left, in minutes. */
+    estimateMin?: number;
+    plan?: WorkPlanItem[] | null;
+    important?: boolean;
+  },
   now = new Date(),
 ): Promise<UpdateOutcome> {
   const text = plainText(input.text, WORK_LIMITS.updateMax);
@@ -669,6 +691,7 @@ export async function postWorkUpdate(
         lastUpdateText: text,
         nextUpdateAt: locked.status === "live" ? new Date(now.getTime() + next * 60_000) : null,
         ...(input.plan ? { plan: input.plan } : {}),
+        ...(input.estimateMin !== undefined ? { estimateAt: estimateEnd(input.estimateMin, now) } : {}),
         updatedAt: now,
       })
       .where(and(eq(agentWorks.id, locked.id), eq(agentWorks.updateSeq, locked.updateSeq)))

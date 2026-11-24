@@ -6,6 +6,7 @@ import {
   workAnchorBody,
   workContinuable,
   workLine,
+  workLineText,
   workStatusText,
   workWaitsOnPerson,
 } from "@dougbot/client/lib/long-work";
@@ -32,6 +33,7 @@ const work = (over: Partial<WorkView> = {}): WorkView => ({
   startedAt: ago(12),
   finishedAt: null,
   nextUpdateAt: new Date(NOW.getTime() + 8 * 60_000).toISOString(),
+  estimateAt: null,
   lastUpdate: { text: "Esquema lido; migrando as tabelas.", at: ago(2), seq: 1 },
   plan: [],
   issue: { id: "i42", number: 42 },
@@ -49,7 +51,10 @@ describe("the line under 'Vou cuidar disso' (phone and web share it)", () => {
   test("every state, in pt-BR", async () => {
     const t = await translator("pt-BR");
     const live = workLine(t, work(), ctx);
-    expect(live.text).toBe("Em segundo plano · 12 min · próximo update em ~8 min");
+    // Compact (docs/adr/doug-0066-background-line.md): the next update apart, the card joins them.
+    expect(live.text).toBe("Em segundo plano · 12 min");
+    expect(live.next).toBe("próximo update em ~8 min");
+    expect(workLineText(live)).toBe("Em segundo plano · 12 min · próximo update em ~8 min");
     expect(live.update).toBe("Esquema lido; migrando as tabelas.");
     // Inside the thread its updates go to, they are the messages under it: the line doesn't repeat the last one.
     const inThread = workLine(t, work(), { ...ctx, inUpdatesThread: true });
@@ -127,8 +132,21 @@ describe("the line under 'Vou cuidar disso' (phone and web share it)", () => {
 
   test("in English, and a long work's hours", async () => {
     const t = await translator("en");
-    expect(workLine(t, work({ startedAt: ago(80) }), { ...ctx, locale: "en" }).text).toBe(
+    expect(workLineText(workLine(t, work({ startedAt: ago(80) }), { ...ctx, locale: "en" }))).toBe(
       "In the background · 1 h 20 min · next update in about 8 min",
+    );
+  });
+
+  test("the agent's estimate while it holds, then how long it has worked", async () => {
+    const t = await translator("pt-BR");
+    const soon = (m: number) => new Date(NOW.getTime() + m * 60_000).toISOString();
+    expect(workLine(t, work({ estimateAt: soon(5) }), ctx).text).toBe("Em segundo plano · est. 5 min");
+    expect(workLine(t, work({ estimateAt: soon(90) }), ctx).text).toBe("Em segundo plano · est. 1 h 30 min");
+    // Past it, the time it has taken: never a negative estimate.
+    expect(workLine(t, work({ estimateAt: ago(1) }), ctx).text).toBe("Em segundo plano · 12 min");
+    const en = await translator("en");
+    expect(workLine(en, work({ estimateAt: soon(5) }), { ...ctx, locale: "en" }).text).toBe(
+      "In the background · est. 5 min",
     );
   });
 
@@ -257,13 +275,13 @@ describe("a finished work's anchor (ADR 0121, owner decisions)", () => {
     const said = "Vou cuidar disso em segundo plano. Te aviso aqui. O próximo update deve sair em ~10 min.";
     const auto = { bodyCode: "work_auto_moved", bodyParams: { minutes: "10" } };
     expect(workAnchorBody(t, said, {}, work())).toBe(said);
+    expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work())).toBe("");
     for (const status of ["done", "failed", "canceled"] as const) {
       expect(workAnchorBody(t, said, {}, work({ status, state: null }))).toBe(
         "Vou cuidar disso em segundo plano. Te aviso aqui.",
       );
-      expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work({ status, state: null }))).toBe(
-        "Isso vai levar um tempo, então sigo em segundo plano. Te aviso aqui.",
-      );
+      // The server's own words never show: the line under it says it (docs/adr/doug-0066-background-line.md).
+      expect(workAnchorBody(t, serverBody(t, "x", auto), auto, work({ status, state: null }))).toBe("");
     }
     // Nothing else of the agent's words goes.
     expect(workAnchorBody(t, "Vou cuidar disso.", {}, work({ status: "done", state: null }))).toBe("Vou cuidar disso.");

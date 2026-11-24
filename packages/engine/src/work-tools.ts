@@ -77,7 +77,7 @@ export async function workMayStart(ctx: ToolContext) {
 export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
   const move: ToolDefinition = {
     name: WORK_IN_BACKGROUND_TOOL,
-    description: `Move what you are doing to the background, so this conversation is free again and the people can ask you other things meanwhile. Use it first for anything that takes more than ~2 minutes or several rounds of tools; never for a quick answer. \`say\`: one short line in their language that you're on it, without a time: the line under it shows when the next update comes, and when it finished. \`title\`: a few words naming the work. It goes on the Tasks board as a card under that title, in progress while you work and done when you finish; \`card_issue\` links an issue you already have instead of a new card, and \`description\` is what the card says. Then keep working: post progress with ${POST_UPDATE_TOOL}, and your final message is your report.`,
+    description: `Move what you are doing to the background, so this conversation is free again and the people can ask you other things meanwhile. Use it first for anything that takes more than ~2 minutes or several rounds of tools; never for a quick answer. \`say\`: a few words in their language confirming what you understood, as a person would ("Entendido, vou com a 1ª."): no plan, no "in the background", no time; the line under it says it is in the background and how long. \`estimate_minutes\`: how long you expect it to take; the line shows it ("est. 5 min"). \`title\`: a few words naming the work. It goes on the Tasks board as a card under that title, in progress while you work and done when you finish; \`card_issue\` links an issue you already have instead of a new card, and \`description\` is what the card says. Then keep working: post progress with ${POST_UPDATE_TOOL}, and your final message is your report.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -85,6 +85,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
         title: { type: "string", minLength: 1, maxLength: WORK_LIMITS.titleMax },
         say: { type: "string", minLength: 1, maxLength: WORK_LIMITS.sayMax },
         next_update_minutes: { type: "integer", minimum: WORK_LIMITS.nextMin, maximum: WORK_LIMITS.nextMax },
+        estimate_minutes: { type: "integer", minimum: 1, maximum: WORK_LIMITS.estimateMax },
         plan: planSchema,
         // Every work gets a card now; kept so a call that still sends it isn't refused.
         card: { type: "boolean" },
@@ -111,6 +112,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
         title: str(input.title),
         say: str(input.say),
         nextUpdateMin: next,
+        ...(typeof input.estimate_minutes === "number" ? { estimateMin: input.estimate_minutes } : {}),
         plan: cleanPlan(input.plan),
         ...(cardIssue !== undefined ? { card: cardIssue } : {}),
         ...(typeof input.description === "string" ? { description: input.description } : {}),
@@ -127,13 +129,14 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
   };
   const update: ToolDefinition = {
     name: POST_UPDATE_TOOL,
-    description: `Only in background work (after ${WORK_IN_BACKGROUND_TOOL}): post one short progress line where people follow it (what's done, what's next), at most every 5 minutes. \`next_update_minutes\` (5–20, default 10) is your next promise: keep it. \`plan\` replaces your plan's steps. \`important\` for a blocker, an early result or a changed plan (still at most one a minute). Plain text, no markdown, no mentions.`,
+    description: `Only in background work (after ${WORK_IN_BACKGROUND_TOOL}): post one short progress line where people follow it (what's done, what's next), at most every 5 minutes. \`next_update_minutes\` (5–20, default 10) is your next promise: keep it. \`plan\` replaces your plan's steps. \`estimate_minutes\`: what is left, when your first estimate changed. \`important\` for a blocker, an early result or a changed plan (still at most one a minute). Plain text, no markdown, no mentions.`,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         text: { type: "string", minLength: 1, maxLength: WORK_LIMITS.updateMax },
         next_update_minutes: { type: "integer", minimum: WORK_LIMITS.nextMin, maximum: WORK_LIMITS.nextMax },
+        estimate_minutes: { type: "integer", minimum: 1, maximum: WORK_LIMITS.estimateMax },
         plan: planSchema,
         important: { type: "boolean" },
       },
@@ -147,6 +150,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       const out = await postWorkUpdate({ db: ctx.db, pubsub: deps.pubsub }, run.id, {
         text: str(input.text),
         ...(typeof input.next_update_minutes === "number" ? { nextUpdateMin: input.next_update_minutes } : {}),
+        ...(typeof input.estimate_minutes === "number" ? { estimateMin: input.estimate_minutes } : {}),
         plan: cleanPlan(input.plan),
         important: input.important === true,
       });

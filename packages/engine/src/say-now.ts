@@ -119,7 +119,7 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
   const tool: ToolDefinition = {
     name: SAY_NOW_TOOL,
     description:
-      'Posts one short line in this conversation at once, before work that takes a while: what you\'ll do, in their language ("Bora! Vou abrir o navegador e já te mando."). Never a result, a time, a question or a request for a key: your final message brings the result.',
+      'Posts one short line in this conversation at once, before work that takes a while: a few words that you got it, in their language, as a person would ("Entendido, vou com a 1ª.", "Bora, já te mando."). Not your plan or the steps you\'ll take. Never a result, a time, a question or a request for a key: your final message brings the result.',
     scope: "",
     inputSchema: {
       type: "object",

@@ -5592,7 +5592,13 @@ export const TimelineMessage = memo(function TimelineMessage({
               />
             )}
             {/* A "Responder" thread went on from here: its line (opens the panel). */}
-            {threadLine && <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />}
+            {threadLine && (
+              <ThreadReplyLine
+                thread={threadLine.thread}
+                count={threadLine.count}
+                workShown={Boolean(m.longWork && !workOver)}
+              />
+            )}
             {feedback && (
               <MessageFeedback
                 messageId={m.id}
