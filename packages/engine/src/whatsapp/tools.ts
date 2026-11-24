@@ -7,12 +7,19 @@ import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../too
 import { untrustedBlock } from "../untrusted";
 import { accountToken, publishWhatsAppChanged, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
 import { whatsappAgentState } from "./agent";
-import { WHATSAPP_TEXT_MAX } from "./conversations";
+import { deliverWhatsAppText, WHATSAPP_TEXT_MAX, whatsappJidOf } from "./conversations";
 import { fetchWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_FILE_KINDS, whatsappFileName } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
 
-/** The tools' deps: the Drive too, for files both ways (docs/adr/doug-0034-whatsapp-files.md). */
-export type WhatsAppToolDeps = WhatsAppDeps & { artifacts?: ArtifactDeps };
+/**
+ * The tools' deps: the Drive too, for files both ways (docs/adr/doug-0034-whatsapp-files.md), and the count of
+ * conversations a number starts in a day, the app's own (`whatsapp.new_chats_limit`, doug-0001): without it, an agent
+ * starts none.
+ */
+export type WhatsAppToolDeps = WhatsAppDeps & {
+  artifacts?: ArtifactDeps;
+  mayStartChat?: (account: WhatsAppAccountRow) => Promise<boolean>;
+};
 
 /**
  * The bridge between the workspace and its WhatsApp numbers (docs/adr/doug-0004-whatsapp-bridge.md): an agent in
@@ -330,14 +337,21 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_send",
     description:
-      "Send a message, as the number, into an existing WhatsApp conversation on a number you may see (never a new contact): text, a file from the Drive (a picture, a video, an audio that goes as a voice message, a PDF or any document), or both (the text goes as the file's caption). A person approves it first. Write like a person on a phone: short, plain, in the contact's language, no Markdown. It goes as yours: the number's agent reads it in the conversation afterwards.",
+      "Send a message, as the number, on a number you may see: into a conversation it has (`conversation`), or to a phone number with its country code (`phone`), which starts one when the number never talked to it (a text first; a number starts at most 20 a day, since writing first to strangers is what WhatsApp bans numbers for). Text, a file from the Drive (a picture, a video, an audio that goes as a voice message, a PDF or any document), or both (the text goes as the file's caption). A person approves it first. Write like a person on a phone: short, plain, in the contact's language, no Markdown. It goes as yours: the number's agent reads it in the conversation afterwards.",
     scope: "",
     sensitive: true,
     inputSchema: {
       type: "object",
-      required: ["conversation"],
       properties: {
         conversation: { type: "string", description: "The conversation's id." },
+        phone: {
+          type: "string",
+          description: "Instead of a conversation: the phone number with its country code, e.g. +34910775775.",
+        },
+        number: {
+          type: "string",
+          description: "With `phone`, when you see more than one number: which one sends (its label or id).",
+        },
         text: { type: "string", description: "The message, as the contact will read it; with a file, its caption." },
         file: {
           type: "string",
@@ -361,16 +375,87 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
       try {
         const gateway = deps.gateway;
         if (!gateway) return { content: "WhatsApp is off on this server.", isError: true };
-        const found = await chatIn(ctx, await whatsappNumbersFor(ctx), str(input.conversation));
-        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
-        const { chat, account } = found;
-        if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
-        const text = str(input.text);
+        const numbers = await whatsappNumbersFor(ctx);
+        let text = str(input.text);
         const fileId = str(input.file);
         if (!text && !fileId) return { content: "Write the message or name the file.", isError: true };
         if (text.length > WHATSAPP_TEXT_MAX) {
           return { content: `A message has at most ${WHATSAPP_TEXT_MAX} characters.`, isError: true };
         }
+        const phone = str(input.phone);
+        let found: Awaited<ReturnType<typeof chatIn>>;
+        if (phone && !str(input.conversation)) {
+          const picked = pickNumber(numbers, str(input.number));
+          if (picked.length === 0) return { content: "No such number you may see.", isError: true };
+          if (picked.length > 1) {
+            return {
+              content: `Say which number sends (\`number\`): ${picked.map((n) => `"${n.label}"`).join(", ")}.`,
+              isError: true,
+            };
+          }
+          const account = picked[0] as WhatsAppAccountRow;
+          if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
+          let jid: string;
+          try {
+            jid = whatsappJidOf(phone);
+          } catch {
+            return { content: "Write the phone number with its country code.", isError: true };
+          }
+          const [known] = await ctx.db
+            .select()
+            .from(schema.whatsappChats)
+            .where(and(eq(schema.whatsappChats.accountId, account.id), eq(schema.whatsappChats.jid, jid)))
+            .limit(1);
+          if (known) found = { chat: known, account };
+          else {
+            // A conversation the number starts: a text opens it, then any file goes into it.
+            if (!text) return { content: "A new conversation starts with a text.", isError: true };
+            if (!deps.mayStartChat || !(await deps.mayStartChat(account))) {
+              return {
+                content: `"${account.label}" started as many conversations as it may today; it only continues the ones it has until tomorrow.`,
+                isError: true,
+              };
+            }
+            const { sent, stored } = await deliverWhatsAppText(
+              deps,
+              account,
+              { to: jid, text },
+              { agentId: ctx.agentId },
+            );
+            if (!stored.fresh) {
+              await ctx.db
+                .update(schema.whatsappMessages)
+                .set({ sentByAgentId: ctx.agentId })
+                .where(
+                  and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, sent.id)),
+                );
+            }
+            const [chat] = await ctx.db
+              .select()
+              .from(schema.whatsappChats)
+              .where(eq(schema.whatsappChats.id, stored.chatId));
+            if (!chat) throw new Error("whatsapp chat not stored");
+            if (!fileId) {
+              await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+              return {
+                content: `Started a conversation with ${phoneOf(jid)} on "${account.label}" (conversation ${chat.id}).`,
+                data: {
+                  whatsappChatId: chat.id,
+                  whatsappMessageId: sent.id,
+                  outcome: stepOutcomeOf("messages_sent", 1),
+                },
+              };
+            }
+            // The text went already: the file follows without a caption.
+            found = { chat, account };
+            text = "";
+          }
+        } else {
+          found = await chatIn(ctx, numbers, str(input.conversation));
+        }
+        if (!found) return { content: "No such conversation on a number you may see.", isError: true };
+        const { chat, account } = found;
+        if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         if (fileId) {
           if (!UUID.test(fileId)) return { content: "Name the file by its artifact id.", isError: true };
           const sent = await sendWhatsAppArtifact(

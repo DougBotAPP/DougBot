@@ -177,6 +177,7 @@ import {
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { hookConfig, whatsappVoiceOut } from "./routes/app/context";
+import { WHATSAPP_NEW_CHATS_PER_NUMBER } from "./routes/app/whatsapp";
 import { version } from "./version";
 
 /** Why `/api/terminal` closes (with 4404) where sessions are screened (ADR 0076 §7). */
@@ -625,6 +626,10 @@ export function buildEngine(o: EngineOptions) {
               hookBase: (config.WHATSAPP_HOOK_URL ?? config.PUBLIC_URL).replace(/\/+$/, ""),
               // Files both ways: opened from a conversation, sent from the Drive (docs/adr/doug-0034-whatsapp-files.md).
               artifacts,
+              // The same count the app's own "new conversation" spends for this number (`whatsapp.new_chats_limit`).
+              mayStartChat: async (account) =>
+                (await adapters.rateLimiter.consume(`whatsapp-new:${account.id}`, WHATSAPP_NEW_CHATS_PER_NUMBER))
+                  .allowed,
             }
           : null,
       ),

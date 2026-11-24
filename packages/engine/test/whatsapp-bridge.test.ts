@@ -296,6 +296,39 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     const elsewhere = await send?.execute({ conversation: Bun.randomUUIDv7(), text: "oi" }, ctx);
     expect(elsewhere?.isError).toBe(true);
   });
+
+  test("a phone number starts a conversation, within the number's count of new ones a day", async () => {
+    f = await setup({ reply });
+    const { deps, gateway, hears } = await number();
+    const { chatId } = await hears("oi");
+    let left = 1;
+    const ctx = ctxFor({ runId: Bun.randomUUIDv7() });
+    const withCount = { ...deps, mayStartChat: async () => left-- > 0 };
+    const send = (await toolsFor(withCount, ctx)).find((t) => t.name === "whatsapp_send");
+    // A number it already talks to goes into that conversation and spends nothing.
+    const known = await send?.execute({ phone: "+55 11 99999-0000", text: "de novo" }, ctx);
+    expect(known?.data?.whatsappChatId).toBe(chatId);
+    expect(left).toBe(1);
+    const started = await send?.execute({ phone: "+34910775775", text: "Olá!" }, ctx);
+    expect(started?.isError).toBeFalsy();
+    expect(gateway.calls.filter((c) => c.op === "send").map((c) => c.to)).toContain("34910775775@s.whatsapp.net");
+    const [chat] = await f.db
+      .select()
+      .from(schema.whatsappChats)
+      .where(eq(schema.whatsappChats.jid, "34910775775@s.whatsapp.net"));
+    const [msg] = await f.db
+      .select()
+      .from(schema.whatsappMessages)
+      .where(eq(schema.whatsappMessages.chatId, chat?.id ?? ""));
+    expect(msg?.sentByAgentId).toBe(f.agent.id);
+    const past = await send?.execute({ phone: "+34910775776", text: "Olá!" }, ctx);
+    expect(past?.isError).toBe(true);
+    const noText = await send?.execute({ phone: "+34910775777", file: Bun.randomUUIDv7() }, ctx);
+    expect(noText?.isError).toBe(true);
+    // Without the count, an agent starts none.
+    const bare = (await toolsFor(deps, ctx)).find((t) => t.name === "whatsapp_send");
+    expect((await bare?.execute({ phone: "+34910775778", text: "Olá!" }, ctx))?.isError).toBe(true);
+  });
 });
 
 describe("a prompt within a plan's route", () => {
