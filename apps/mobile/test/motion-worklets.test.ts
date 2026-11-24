@@ -154,6 +154,15 @@ const CALLS: Record<string, Record<string, unknown[][]>> = {
       [2, 5, 340],
       [9, 5, 340],
     ],
+    tabLightCenter: [
+      [2, 5, 340],
+      [0, 0, 340],
+    ],
+    createTileIn: [
+      [0, 0],
+      [0.6, 1],
+      [1, 3],
+    ],
     messageEnters: [
       [2000, 1000, false],
       [2000, 1000, true],

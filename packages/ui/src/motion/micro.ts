@@ -22,6 +22,40 @@ export function tabPillX(index: number, count: number, width: number): number {
   return (width / count) * i;
 }
 
+/**
+ * The tab bar's light (docs/adr/doug-0060-animations.md, addendum 2026-11-24): a short line on the bar's top edge over
+ * the chosen tab, a soft round glow around it. It moves as two ends on two springs, the end in front fast and the one
+ * behind slow, so it stretches toward the tab it goes to and gathers there.
+ */
+export const TAB_LIGHT = {
+  width: 22,
+  glow: 96,
+  lead: { damping: 20, stiffness: 420, mass: 0.7 } as SpringSpec,
+  trail: { damping: 22, stiffness: 160, mass: 0.9 } as SpringSpec,
+} as const;
+
+/** Where the light's middle stands for tab `index` of `count` in a row `width` wide: the tab's middle. */
+export function tabLightCenter(index: number, count: number, width: number): number {
+  "worklet";
+  if (count <= 0) return 0;
+  return tabPillX(index, count, width) + width / count / 2;
+}
+
+/**
+ * The tab bar's "+" opening into the Create panel: the bar itself grows up into it on this spring, the "+" turns into
+ * an "×", and the tiles come in one after the other, `CREATE_STAGGER` apart on the open's 0…1, rising `CREATE_RISE`.
+ */
+export const CREATE_SPRING: SpringSpec = { damping: 22, stiffness: 240, mass: 0.9 };
+export const CREATE_STAGGER = 0.08;
+export const CREATE_RISE = 10;
+
+/** How far tile `i` has come in (0…1) when the panel is `open` (0…1) of the way open. */
+export function createTileIn(open: number, i: number): number {
+  "worklet";
+  const k = (open - 0.35 - i * CREATE_STAGGER) / 0.4;
+  return k <= 0 ? 0 : k >= 1 ? 1 : k;
+}
+
 /** A pressed card: down to this scale, its rim brighter by `PRESS_RIM` (0…1 of the bright rim over the card's own). */
 export const PRESS_SCALE = 0.98;
 export const PRESS_RIM = 0.55;

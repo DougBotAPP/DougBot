@@ -65,3 +65,21 @@ a mid Android) and Reduce Motion / `prefers-reduced-motion` turns everything int
   old image for its first frame.
 - Previews of every animation, rendered frame by frame from these functions over the approved mock screens, are made
   by `render-previews.ts` in the redesign mocks' `animacoes/` folder.
+
+## Addendum 2026-11-24: the tab bar's light and its "+"
+
+The phone's tab bar takes two motions from a bottom-navigation study the owner chose:
+
+- **The light.** The chosen tab is no longer a sliding glass pill but a short line on the bar's top edge with a soft
+  round glow around it, a radial gradient with no edge that spills a little over the bar's top (`TAB_LIGHT`, `tabLightCenter` in `motion/micro.ts`, drawn by `ui/motion/TabLight.tsx`). Its two
+  ends ride two springs, the front one quick and the back one slow, so it stretches toward the tab it goes to and
+  gathers there; transform only. The chosen glyph rises 7 points and its word fades in under it: only the chosen tab
+  shows its word, the others are glyphs (each keeps its name for screen readers). Reduced motion: the light fades
+  across and the word fades.
+- **The "+".** After the five places, past a thin rule, a 48 round iridescent "+" (the bar's main action, 8 from its
+  edge). A tap grows the bar itself up into the Create panel (`CREATE_SPRING`), the corners going from the bar's half
+  height to 28, the screen dimmed behind it; the "+" turns into an "×" and its colors a half turn, the tabs fade, and
+  the title and tiles come in one after the other (`createTileIn`, `CREATE_STAGGER`, `CREATE_RISE`). The tiles are a
+  conversation (opening "New", which still holds everything to start) and up to three of task, routine, channel and
+  agent this person may start, with "New"'s own words and colors (`useCreatePanel` in `features/new/useCreateTiles.ts`).
+  A tap outside, the "×", Android's back or a tile puts it away. "New" left the top bar, since the bar's "+" replaces it.

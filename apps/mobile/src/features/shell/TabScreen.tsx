@@ -108,17 +108,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
           </View>
         </PressScale>
         <View style={styles.right}>
-          <PressScale
-            onPress={() => router.push("/new")}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.vidro.new")}
-            hitSlop={5}
-            style={styles.round}
-          >
-            <GlassCard kind="clear" radius={17} style={styles.roundFace}>
-              <Icon name="plus" size={17} color={ink.ink} />
-            </GlassCard>
-          </PressScale>
+          {/* "New" left the top bar for the tab bar's "+" (its Create panel, docs/adr/doug-0060-animations.md). */}
           <PressScale
             onPress={() => router.push("/settings-sheet")}
             accessibilityRole="button"
