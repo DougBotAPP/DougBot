@@ -449,9 +449,11 @@ describe("a run of an agent on Automático", () => {
       await drainOutbox(f.db, f.handlers);
       return systemText(f.provider.calls.at(-1)?.request.system ?? "");
     };
-    expect(await ask("@dev oi")).toContain(QUICK_TURN_NOTE);
+    expect(await ask("@dev que horas é a reunião?")).toContain(QUICK_TURN_NOTE);
     answer.effort = "high";
-    expect(await ask("@dev oi de novo")).not.toContain("# A quick turn");
+    expect(await ask("@dev e a pauta dela?")).not.toContain("# A quick turn");
+    // Small talk never asks the judge (doug-0037): it is a quick turn whatever the judge would say.
+    expect(await ask("@dev oi")).toContain(QUICK_TURN_NOTE);
     answer.tier = "medium";
     answer.effort = "low";
     expect(await ask("@dev revisa o PR")).not.toContain("# A quick turn");

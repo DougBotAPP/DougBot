@@ -3378,7 +3378,9 @@ async function executeRunInner(
         source: choice.source,
       };
       later(() => addRunStep(db, run, "context", { autoModel: chosen }));
-      if (choice.source === "judge" && choice.tier === "small" && choice.effort === "low" && !run.background)
+      // Small talk (doug-0037, no judge asked) is the quickest turn there is, so it reads the note too.
+      const quick = choice.source === "judge" || choice.source === "small_talk";
+      if (quick && choice.tier === "small" && choice.effort === "low" && !run.background)
         t.system = [...t.system, { turn: true, found: true, text: QUICK_TURN_NOTE } as ContextBlock];
       later(() => saveTranscript(db, t));
     }

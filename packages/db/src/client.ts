@@ -533,7 +533,6 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "agent_budget_periods_org_id_period_start_index" ON "agent_budget_periods" USING btree ("org_id","period_start")`,
   `CREATE INDEX IF NOT EXISTS "agent_run_steps_tool_call_run_idx" ON "agent_run_steps" USING btree ("run_id","seq") WHERE "agent_run_steps"."kind" = 'tool_call'`,
   `CREATE INDEX IF NOT EXISTS "agent_runs_org_id_brain_session_id_index" ON "agent_runs" USING btree ("org_id","brain_session_id") WHERE "agent_runs"."brain_session_id" is not null`,
-  `CREATE INDEX IF NOT EXISTS "agent_scopes_connection_id_index" ON "agent_scopes" USING btree ("connection_id") WHERE "agent_scopes"."connection_id" is not null`,
   // The approval portal kept in this server (docs/adr/doug-0031-embedded-approval-portal.md, `schema/portal.ts`).
   // The WhatsApp number its notices go out as, and how long two notices of the same client wait to become one.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "portal_notice_number" uuid`,
@@ -1092,6 +1091,13 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  `CREATE INDEX IF NOT EXISTS "agent_scopes_connection_id_index" ON "agent_scopes" USING btree ("connection_id") WHERE "agent_scopes"."connection_id" is not null`,
+  // The same for the project's 0297_operator_events_covering and 0318_sweep_indexes (the operator's events by day,
+  // the inbox sweep and the routine run reaper), until the project's numbered migrations reach them here.
+  `CREATE INDEX IF NOT EXISTS "operator_events_created_at_type_org" ON "operator_events" USING btree ("created_at","type","org_id")`,
+  `CREATE STATISTICS IF NOT EXISTS "operator_events_day_type_org" (ndistinct) ON (("created_at" at time zone 'utc')::date), "type", "org_id" FROM "operator_events"`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_inbox_idx" ON "agent_runs" USING btree ("status") WHERE cardinality("agent_runs"."pending_message_ids") + cardinality("agent_runs"."after_message_ids") > 0`,
+  `CREATE INDEX IF NOT EXISTS "routine_runs_open_idx" ON "routine_runs" USING btree ("status","created_at") WHERE "routine_runs"."finished_at" is null`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

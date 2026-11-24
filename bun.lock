@@ -12,7 +12,7 @@
     },
     "apps/desktop": {
       "name": "@dougbot/desktop",
-      "version": "0.8.11",
+      "version": "0.8.12",
       "dependencies": {
         "@dougbot/adapters": "workspace:*",
         "@dougbot/client": "workspace:*",
@@ -125,7 +125,7 @@
     },
     "apps/server": {
       "name": "@dougbot/server",
-      "version": "0.1.2",
+      "version": "0.1.11",
       "dependencies": {
         "@better-auth/expo": "^1.7.7",
         "@dougbot/adapters": "workspace:*",
