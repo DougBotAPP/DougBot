@@ -49,26 +49,26 @@ export function AgentProfileSimple({
     else void navigate({ to: "/org/$orgId/team", params: { orgId: org.id } });
   };
   return (
-    <div className={cx("page page--full agp", panel && "agp--panel")}>
+    <div className={cx("page page--full agps", panel && "agps--panel")}>
       {!panel && (
-        <div className="agp-top">
-          <button type="button" className="agp-back" aria-label={t("common.back")} onClick={back}>
+        <div className="agps-top">
+          <button type="button" className="agps-back" aria-label={t("common.back")} onClick={back}>
             <Icon name="chevronLeft" size={20} />
           </button>
         </div>
       )}
-      <header className="agp-who">
-        <span className="agp-face">
+      <header className="agps-who">
+        <span className="agps-face">
           <AgentAvatar agentId={agent.id} size="xl" name={agent.name} />
         </span>
-        <h1 className="agp-name">{shownName(agent.name)}</h1>
-        {agent.role && <p className="agp-role">{agent.role}</p>}
-        <div className="agp-acts">
+        <h1 className="agps-name">{shownName(agent.name)}</h1>
+        {agent.role && <p className="agps-role">{agent.role}</p>}
+        <div className="agps-acts">
           {!panel && opensDm(agent) && (
             <Link
               to="/org/$orgId/dm/agent/$agentId"
               params={{ orgId: org.id, agentId: agent.id }}
-              className="agp-btn agp-btn--primary"
+              className="agps-btn agps-btn--primary"
             >
               {t("agent.chat")}
             </Link>
@@ -78,8 +78,8 @@ export function AgentProfileSimple({
       </header>
       <CanUse agent={agent} />
       <HowItWorks agent={agent} onOpen={onOpen} />
-      <div className="agp-more">
-        <button type="button" className="agp-more__link" onClick={() => onOpen("settings")}>
+      <div className="agps-more">
+        <button type="button" className="agps-more__link" onClick={() => onOpen("settings")}>
           {t("settings.advanced")}
           <Icon name="chevronRight" size={14} />
         </button>
@@ -117,7 +117,7 @@ function CallButton({ agent }: { agent: Agent }) {
     <>
       <button
         type="button"
-        className="agp-btn"
+        className="agps-btn"
         disabled={!channelId || busy}
         onClick={() => {
           if (!channelId) return;
@@ -166,25 +166,25 @@ function CanUse({ agent }: { agent: Agent }) {
   };
   if (access.isLoading) return null;
   return (
-    <section className="agp-sec" aria-labelledby="agp-uses">
-      <h2 className="agp-label" id="agp-uses">
+    <section className="agps-sec" aria-labelledby="agps-uses">
+      <h2 className="agps-label" id="agps-uses">
         {t("agentFront.canUse")}
       </h2>
       {apps.length === 0 ? (
-        <p className="agp-empty">{t("agentPage.overview.noConnectors")}</p>
+        <p className="agps-empty">{t("agentPage.overview.noConnectors")}</p>
       ) : (
-        <ul className="agp-card">
+        <ul className="agps-card">
           {apps.map((r) => {
             const name = resourceName(t, r, items);
             const on = (levels[r.id] ?? "none") !== "none";
             const account = items.get(r.connectionId ?? "")?.account ?? null;
             return (
-              <li key={r.id} className="agp-row">
-                <span className="agp-row__mark">
+              <li key={r.id} className="agps-row">
+                <span className="agps-row__mark">
                   <ResourceIcon resource={r} items={items} name={name} />
                 </span>
-                <span className="agp-row__text">
-                  <span className="agp-row__name">{name}</span>
+                <span className="agps-row__text">
+                  <span className="agps-row__name">{name}</span>
                   {account && <small>{account}</small>}
                 </span>
                 <Switch
@@ -254,25 +254,25 @@ function HowItWorks({ agent, onOpen }: { agent: Agent; onOpen: (tab: AgentTab, s
   const row = (label: string, value: string | null, onClick: (() => void) | null) => {
     const inner = (
       <>
-        <span className="agp-row__name">{label}</span>
-        {value !== null && <span className="agp-row__value">{value}</span>}
-        {onClick && <Icon name="chevronRight" size={14} className="agp-row__go" />}
+        <span className="agps-row__name">{label}</span>
+        {value !== null && <span className="agps-row__value">{value}</span>}
+        {onClick && <Icon name="chevronRight" size={14} className="agps-row__go" />}
       </>
     );
     return onClick ? (
-      <button type="button" className="agp-row agp-row--link" onClick={onClick}>
+      <button type="button" className="agps-row agps-row--link" onClick={onClick}>
         {inner}
       </button>
     ) : (
-      <div className="agp-row">{inner}</div>
+      <div className="agps-row">{inner}</div>
     );
   };
   return (
-    <section className="agp-sec" aria-labelledby="agp-works">
-      <h2 className="agp-label" id="agp-works">
+    <section className="agps-sec" aria-labelledby="agps-works">
+      <h2 className="agps-label" id="agps-works">
         {t("agentProfile.works")}
       </h2>
-      <div className="agp-card">
+      <div className="agps-card">
         {row(t("agentProfile.asks"), asksValue, manages ? () => setAsks(true) : null)}
         {row(t("agentFront.ai"), aiValue, picksAi ? () => setPicking(true) : null)}
         {row(t("agentProfile.knows", g), memory.isLoading ? null : t("agentProfile.knowsCount", { count: known }), () =>

@@ -59,14 +59,22 @@ export function AgentPanel({
     >
       <Button
         size="sm"
+        variant="ghost"
         iconOnly
         icon="close"
-        className="agp-glass thread-panel__close"
+        className="thread-panel__close"
         aria-label={t("common.close")}
         title={t("common.close")}
         onClick={request}
       />
-      <div className="thread-panel__page">
+      {/* Scrolled, a band of the panel's own ground holds the × so nothing passes under it (threads.css). */}
+      <div
+        className="thread-panel__page"
+        onScroll={(e) => {
+          const scrolled = e.currentTarget.scrollTop > 0;
+          e.currentTarget.parentElement?.toggleAttribute("data-scrolled", scrolled);
+        }}
+      >
         <AgentPage
           agentId={agentId}
           tab={shown}

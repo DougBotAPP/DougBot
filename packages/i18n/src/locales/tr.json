@@ -7894,6 +7894,8 @@
     "subtitle_other": "{{org}} içinde kimler var: {{people}} kişi ve {{agents}} ajan.",
     "subtitlePersonal_one": "Burada kimler var: {{people}} kişi ve {{agents}} ajan.",
     "subtitlePersonal_other": "Burada kimler var: {{people}} kişi ve {{agents}} ajan.",
+    "agentsCount_one": "{{count}} ajan",
+    "agentsCount_other": "{{count}} ajan",
     "inviteTitle": "Kişileri davet et",
     "copyInviteLink": "Davet bağlantısını kopyala",
     "emailsPlaceholder": "ad@sirket.com",

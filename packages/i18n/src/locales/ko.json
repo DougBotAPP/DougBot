@@ -7657,6 +7657,7 @@
     "title": "멤버",
     "subtitle_other": "{{org}} 구성원: 사람 {{people}}명, 에이전트 {{agents}}개.",
     "subtitlePersonal_other": "여기 있는 구성원: 사람 {{people}}명, 에이전트 {{agents}}개.",
+    "agentsCount_other": "에이전트 {{count}}명",
     "inviteTitle": "사람 초대",
     "copyInviteLink": "초대 링크 복사",
     "emailsPlaceholder": "name@company.com",

@@ -7973,6 +7973,8 @@
     "subtitle_other": "Wie er bij {{org}} horen: {{people}} mensen en {{agents}} agents.",
     "subtitlePersonal_one": "Wie er hier is: {{people}} persoon en {{agents}} agents.",
     "subtitlePersonal_other": "Wie er hier is: {{people}} mensen en {{agents}} agents.",
+    "agentsCount_one": "{{count}} agent",
+    "agentsCount_other": "{{count}} agents",
     "inviteTitle": "Mensen uitnodigen",
     "copyInviteLink": "Uitnodigingslink kopiëren",
     "emailsPlaceholder": "naam@bedrijf.nl",

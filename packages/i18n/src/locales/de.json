@@ -7934,6 +7934,8 @@
     "subtitle_other": "Wer zu {{org}} gehört: {{people}} Personen und {{agents}} Agenten.",
     "subtitlePersonal_one": "Wer hier ist: {{people}} Person und {{agents}} Agenten.",
     "subtitlePersonal_other": "Wer hier ist: {{people}} Personen und {{agents}} Agenten.",
+    "agentsCount_one": "{{count}} Agent",
+    "agentsCount_other": "{{count}} Agenten",
     "inviteTitle": "Personen einladen",
     "copyInviteLink": "Einladungslink kopieren",
     "emailsPlaceholder": "name@firma.de",

@@ -756,6 +756,7 @@
       "bugReport.plan"
     ],
     "fr": [
+      "members.agentsCount",
       "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -2389,6 +2390,7 @@
       "bugReport.output"
     ],
     "nl": [
+      "members.agentsCount",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -4496,6 +4498,7 @@
       "bugReport.plan"
     ],
     "pl": [
+      "members.agentsCount",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",

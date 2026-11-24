@@ -155,9 +155,13 @@ export function AgentPage(props: AgentPageProps) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agent = dir.agentById.get(props.agentId);
-  // Only the full profile (Ajustes, or the right hand's page) edits, so only it asks before closing; every other view
-  // here, the agent's lean page included, closes on the request.
-  const full = Boolean(agent && !dir.loading && seesDetails(agent) && (props.tab !== undefined || isRightHand(agent)));
+  // As it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now and its day; Ajustes holds the rest.
+  // With Modo Dev on the right hand keeps its own page; in simple mode it has the mock's profile like every agent
+  // (docs/adr/doug-0055-redesign-vidro.md).
+  const front = props.tab === undefined && (!agent || !isRightHand(agent) || !showsAdvanced(org));
+  // Only the full profile (Ajustes, or the right hand's page with Modo Dev on) edits, so only it asks before closing;
+  // every other view here, the agent's lean page and simple profile included, closes on the request.
+  const full = Boolean(agent && !dir.loading && seesDetails(agent) && !front);
   const closeRef = useRef(props.onClose);
   closeRef.current = full ? undefined : props.onClose;
   useEffect(() => {
@@ -188,10 +192,7 @@ export function AgentPage(props: AgentPageProps) {
     );
   }
   if (!seesDetails(agent)) return <AgentPublicCard agent={agent} />;
-  // As it opens (docs/adr/doug-0017-agents-lean.md): who it is, how it is now and its day; Ajustes holds the rest.
-  // With Modo Dev on the right hand keeps its own page; in simple mode it has the mock's profile like every agent
-  // (docs/adr/doug-0055-redesign-vidro.md).
-  if (props.tab === undefined && (!isRightHand(agent) || !showsAdvanced(org)))
+  if (front)
     return (
       <AgentFront
         key={agent.id}

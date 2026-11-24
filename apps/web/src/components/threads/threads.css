@@ -1051,9 +1051,30 @@ html:not([data-pointer]) .thread-line:focus-visible {
    cover's own buttons, a page's header and the tabs stuck under it make room for it. */
 .thread-panel__close {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: 14px;
   right: 14px;
+}
+/* Over an agent's cover the × is glass, as the cover's own buttons; anywhere else a plain header glyph. */
+.thread-panel:has(.agp-cover) > .thread-panel__close {
+  background: var(--sky-glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 1px var(--sky-line);
+  color: var(--sky-ink);
+}
+/* Once the page scrolls, a band of the panel's ground holds the ×: a card or a switch never passes under it. */
+.thread-panel--wide[data-scrolled]::before {
+  content: "";
+  position: absolute;
+  /* Over a row's own raised end (a switch's cell is 1), under the × (3). */
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(14px + var(--control-h-sm) + var(--space-2));
+  background: linear-gradient(var(--pane) 75%, transparent);
+  pointer-events: none;
 }
 /* The cover's buttons end the buttons' own 6px before the × (14px in, one small control wide). */
 .thread-panel--wide .agp-cover__acts {
