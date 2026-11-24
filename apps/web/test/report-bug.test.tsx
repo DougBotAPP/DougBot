@@ -91,10 +91,11 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
     await settle(2);
     expect(screen().queryByText("Solte para pôr no relato")).toBeNull();
     expect(screen().getByText("bug.webm")).toBeTruthy();
-    // Something else than a picture or a video stays out.
+    // Any file drops in, as the attach button takes any file: a log or a document too, not only pictures and videos.
     const doc = new File(["x"], "notas.txt", { type: "text/plain" });
     await act(async () => fireEvent.drop(document.body, { dataTransfer: { types: ["Files"], files: [doc] } }));
-    expect(screen().queryByText("notas.txt")).toBeNull();
+    await settle(2);
+    expect(screen().getByText("notas.txt")).toBeTruthy();
   });
 
   test("a voice message goes as in a chat: its Send sends the report, with the typed words and the files", async () => {
