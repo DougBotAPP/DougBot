@@ -125,9 +125,6 @@ function useScreenRecorder(onDone: (file: File) => void) {
   return { recording, seconds: seconds ?? 0, failed, start, stop };
 }
 
-/** Files a person drags in from anywhere on the page: pictures and videos, as the report takes them. */
-const taken = (files: File[]) => files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
-
 /**
  * A file dragged over the page, wherever it is, shows the drop's outline and lands in the report when let go. What a
  * field already took (the box's own drop) isn't added twice.
@@ -509,7 +506,7 @@ export function ReportBugPage() {
   const add = (more: File[]) => {
     setFiles((now) => [
       ...now,
-      ...taken(more).map((file) => ({
+      ...more.map((file) => ({
         key: newClientId(),
         file,
         preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
