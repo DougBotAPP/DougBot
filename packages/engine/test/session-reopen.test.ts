@@ -8,6 +8,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   reopenSession,
+  sessionMessages,
   startSession,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -104,5 +105,38 @@ describe("reopening an earlier session", () => {
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
     await reopenFlow(f.general.id, bia.id, "@dev Faz o relatório da semana e manda pro cliente");
+  });
+
+  test("a run held by the pencil answers late, and its answer comes back with the session it reopens", async () => {
+    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const asked = await say(f.owner.id, dm.id, "Arruma o soltar arquivo na caixa de mensagem");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, asked.id));
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    const other = await say(f.owner.id, dm.id, "Outro assunto agora");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, other.id));
+    // The held run finishes after the pencil: its answer is the first session's.
+    await f.db.transaction((tx) =>
+      insertMessage(tx, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: asked.id, hop: 1 },
+        body: "A PR #39 está aberta",
+      }),
+    );
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, asked.id));
+    await tick();
+
+    const reopened = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+    await tick();
+    const shown = JSON.stringify(await sessionMessages(f.db, f.owner.id, f.org.id, dm.id, reopened?.id ?? ""));
+    expect(shown).toContain("A PR #39 está aberta");
+    expect(shown).not.toContain("Outro assunto agora");
+    const again = await say(f.owner.id, dm.id, "E a PR, já dá pra mesclar?");
+    const back = await contextOf(again);
+    expect(back).toContain("A PR #39 está aberta");
+    expect(back).toContain("Arruma o soltar arquivo");
+    expect(back).not.toContain("Outro assunto agora");
   });
 });

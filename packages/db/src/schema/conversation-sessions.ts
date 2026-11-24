@@ -6,6 +6,10 @@ import { organizations } from "./tenancy";
 export interface SessionSpan {
   from: string;
   until: string;
+  /** Runs held from the session before: their messages inside the stretch are not this one's. */
+  skip?: string[];
+  /** Runs the stretch's session closed with still at work: their messages after `until` are its own too. */
+  late?: string[];
 }
 
 /**

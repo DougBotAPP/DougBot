@@ -22612,7 +22612,7 @@ export const en = {
     newSession: "New session",
     current: "Current",
     untitled: "Untitled session",
-    earlier: "An earlier session. Continue it to talk there again.",
+    earlier: "An earlier session. Write here to go on with it.",
     reopen: "Continue this session",
     backToCurrent: "Back to the current one",
     /** The pull request the agent opened, read from its link ({{n}}: its number). */

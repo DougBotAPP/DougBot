@@ -21220,7 +21220,7 @@
     "newSession": "새 세션",
     "current": "현재",
     "untitled": "제목 없는 세션",
-    "earlier": "이전 세션입니다. 이어서 하면 다시 대화할 수 있어요.",
+    "earlier": "이전 세션입니다. 여기에 쓰면 이어서 진행합니다.",
     "reopen": "이 세션 이어서 하기",
     "backToCurrent": "현재 세션으로 돌아가기",
     "pullRequest": "PR #{{n}}",

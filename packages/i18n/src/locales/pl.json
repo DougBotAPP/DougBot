@@ -23198,7 +23198,7 @@
     "newSession": "Nowa sesja",
     "current": "Bieżąca",
     "untitled": "Sesja bez tytułu",
-    "earlier": "Wcześniejsza sesja. Kontynuuj ją, aby znów w niej pisać.",
+    "earlier": "Wcześniejsza sesja. Napisz tutaj, aby ją kontynuować.",
     "reopen": "Kontynuuj tę sesję",
     "backToCurrent": "Wróć do bieżącej",
     "pullRequest": "PR #{{n}}",

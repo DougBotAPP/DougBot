@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { ApiClient, ConversationSession, Message } from "@dougbot/client";
+import { type ApiClient, type ConversationSession, latestOfChains, type Message } from "@dougbot/client";
 import { fakeMicrophone } from "@dougbot/ui/testing";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
@@ -141,7 +141,7 @@ describe("/reportabug's sessions, as a coding session's (docs/adr/doug-0056-conv
     ).toEqual([{ n: 21, url: "https://github.com/DougBotAPP/dougbot/pull/21" }]);
   });
 
-  test("the sessions list beside the conversation, a new one, and an earlier one read and continued", async () => {
+  test("the sessions list beside the conversation, a new one, and an earlier one read and continued by writing in it", async () => {
     const { state, agent } = withDesk();
     const channelId = state.channels[0]?.id;
     if (!channelId || !state.bugReportDesk) throw new Error("the seed has a channel");
@@ -213,10 +213,41 @@ describe("/reportabug's sessions, as a coding session's (docs/adr/doug-0056-conv
         .getByRole("link", { name: /^PR #7/ })
         .getAttribute("href"),
     ).toBe("https://github.com/DougBotAPP/dougbot/pull/7");
-    expect(screen().queryByRole("textbox", { name: "Reportar um bug" })).toBeNull();
-    await click(screen().getByRole("button", { name: "Continuar esta sessão" }));
-    await settle(4);
+    // Writing there goes on with it: it becomes the current session again, and the message lands in it.
+    const box = screen().getByRole("textbox", { name: "Reportar um bug" });
+    await act(async () => fireEvent.change(box, { target: { value: "Voltou a cair" } }));
+    await click(screen().getByRole("button", { name: "Enviar e começar a corrigir" }));
+    await settle(6);
     expect(calls).toEqual(["start", "reopen:first"]);
+  });
+});
+
+describe("/reportabug lists a conversation once", () => {
+  test("a session someone went on with is listed as the later one alone", () => {
+    const at = (h: number) => `2026-11-23T${String(h).padStart(2, "0")}:00:00.000Z`;
+    const base = { title: "x", messages: 1, heldRunIds: [], current: false };
+    const sessions: ConversationSession[] = [
+      {
+        ...base,
+        id: "s4",
+        startedAt: at(4),
+        endedAt: null,
+        current: true,
+        spans: [{ from: at(2), until: at(3) }],
+        continuesId: "s2",
+      },
+      {
+        ...base,
+        id: "s3",
+        startedAt: at(3),
+        endedAt: at(4),
+        spans: [{ from: new Date(0).toISOString(), until: at(2) }],
+        continuesId: null,
+      },
+      { ...base, id: "s2", startedAt: at(2), endedAt: at(3), spans: [], continuesId: null },
+      { ...base, id: null, startedAt: at(1), endedAt: at(2), spans: [], continuesId: null },
+    ];
+    expect(latestOfChains(sessions).map((s) => s.id)).toEqual(["s4", "s3"]);
   });
 });
 

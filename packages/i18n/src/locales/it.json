@@ -22624,7 +22624,7 @@
     "newSession": "Nuova sessione",
     "current": "Attuale",
     "untitled": "Sessione senza titolo",
-    "earlier": "Una sessione precedente. Riprendila per scriverci di nuovo.",
+    "earlier": "Una sessione precedente. Scrivi qui per continuarla.",
     "reopen": "Riprendi questa sessione",
     "backToCurrent": "Torna a quella attuale",
     "pullRequest": "PR #{{n}}",
