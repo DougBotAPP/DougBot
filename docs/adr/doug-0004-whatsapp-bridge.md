@@ -47,7 +47,7 @@ never more than that person reads in the app. A routine's run reads too. Their d
 connected here, so no agent offers a connector for them.
 
 **It writes only with a person's approval** (`whatsapp_send`, `sensitive`, run policy `elsewhere`): a text, as the
-number, into a conversation that already exists (never a new contact, the ban risk of doug-0001), stored as the
+number, into a conversation that already exists (a new contact only since the addendum of 2026-11-24), stored as the
 agent's message, so the number's agent reads it as its own and the day's caps count it. Never a routine's.
 
 ## Consequences
@@ -130,3 +130,14 @@ The number's own AI, when it has one, is step (a) of the order in ADR doug-0003,
 still answers (its name, instructions, memory, skills, budget), and if the number's AI can't think now, the stand-in
 accounts of the person whose AI it is (the owner of its account) answer in their order, then the workspace's API key. A
 model's long prompt reaches a plan standing in for it in the bounded form a plan's route takes (`routePrompt`).
+
+## Addendum 2026-11-24: an agent starts a conversation by phone number
+
+"Never a new contact" kept agents from what a person on the number already does in the app (`POST …/messages` with
+`phone`), and sent them asking how. `whatsapp_send` now takes `phone` (with its country code) in place of
+`conversation`, and `number` (label or id) when the run sees more than one: a number it already talks to goes into
+that conversation; one it never did is started with a text (a file only after it, into the conversation the text
+made). Starting one spends the same count the app's own does, 20 a day per number (`whatsapp.new_chats_limit`,
+doug-0001), so the ban risk stays where doug-0001 put it whoever writes first; a server that gives the tools no count
+(`WhatsAppToolDeps.mayStartChat`) starts none. Each send is still one approval card a person decides, and never a
+routine's.
