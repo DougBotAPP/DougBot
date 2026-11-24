@@ -2581,6 +2581,13 @@
     "members": "Üyeler",
     "channels": "Kanallar",
     "channelsPersonal": "Grup sohbetleri",
+    "groupsName": {
+      "rename": "Yeniden adlandır",
+      "title": "Bu bölüme ad ver",
+      "label": "Ad",
+      "example": "Örneğin Müşteriler ya da Projeler. Yalnızca sen görürsün, tüm cihazlarında.",
+      "restore": "“{{name}}” kullan"
+    },
     "agents": "Ajanlar",
     "directMessages": "Doğrudan mesajlar",
     "createAgent": "Ajan oluştur",
@@ -5886,6 +5893,14 @@
     "groupHead_other": "<b>{{name}}</b> tek seferde {{count}} şey istedi",
     "readsOnly": "Yalnızca okuma",
     "technical": "Teknik ayrıntılar",
+    "fields": {
+      "type": "Tür",
+      "title": "Başlık",
+      "client": "Müşteri",
+      "caption": "Altyazı",
+      "date": "Tarih",
+      "channel": "Grup"
+    },
     "summary_one": "Sizi bekleyen {{count}} istek",
     "summary_other": "Sizi bekleyen {{count}} istek",
     "urgent": "en acil olanın süresi {{time}} içinde doluyor",

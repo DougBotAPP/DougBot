@@ -6278,6 +6278,21 @@
   "shell.channelsPersonal": {
     "value": "Group conversations"
   },
+  "shell.groupsName.rename": {
+    "value": "Rename"
+  },
+  "shell.groupsName.title": {
+    "value": "Name this section"
+  },
+  "shell.groupsName.label": {
+    "value": "Name"
+  },
+  "shell.groupsName.example": {
+    "value": "Such as Clients or Projects. Only you see it, on all your devices."
+  },
+  "shell.groupsName.restore": {
+    "value": "Use “{{name}}”"
+  },
   "shell.agents": {
     "value": "Agents"
   },
@@ -14357,6 +14372,24 @@
   },
   "approvals.technical": {
     "value": "Technical details"
+  },
+  "approvals.fields.type": {
+    "value": "Type"
+  },
+  "approvals.fields.title": {
+    "value": "Title"
+  },
+  "approvals.fields.client": {
+    "value": "Client"
+  },
+  "approvals.fields.caption": {
+    "value": "Caption"
+  },
+  "approvals.fields.date": {
+    "value": "Date"
+  },
+  "approvals.fields.channel": {
+    "value": "Group"
   },
   "approvals.summary": {
     "value": {

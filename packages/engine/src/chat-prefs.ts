@@ -63,7 +63,15 @@ export interface ChatPrefs {
    * entry show; absent, simple mode. Kept here for the same reason (theirs alone, per workspace, every device).
    */
   advanced?: boolean;
+  /**
+   * What this person calls the sidebar's groups (the owner, 24 November 2026: "Clientes", "Projetos"; unset, the app's
+   * "Grupos"). Kept here for the same reason (theirs alone, per workspace, every device); an empty name goes back to it.
+   */
+  groupsName?: string;
 }
+
+/** A groups name at most this long: a section's heading, one line in the sidebar. */
+export const GROUPS_NAME_MAX = 32;
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown) => (list.includes(v as T) ? (v as T) : undefined);
 
@@ -80,6 +88,10 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
     advanced: typeof o.advanced === "boolean" ? o.advanced : undefined,
+    groupsName:
+      typeof o.groupsName === "string" && o.groupsName.trim()
+        ? o.groupsName.trim().slice(0, GROUPS_NAME_MAX)
+        : undefined,
     homeHidden: Array.isArray(o.homeHidden)
       ? [...new Set(o.homeHidden.filter((s): s is HomeSection => HOME_SECTIONS.includes(s as HomeSection)))]
       : undefined,

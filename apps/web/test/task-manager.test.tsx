@@ -23,6 +23,7 @@ import { keys, TASK_MANAGER_POLL_MS } from "@dougbot/client";
 import { formatTime } from "@dougbot/client/lib/format";
 import { usageWhenShort } from "@dougbot/client/lib/plan-usage";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { narrowForDock } from "./dock-window";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -1142,11 +1143,23 @@ describe("an agent's tasks beside its DM", () => {
   });
 
   test("the panel floats over the DM, its scrim closes it; no pill in a channel, nor for an agent with nothing on", async () => {
+    // Floating is a narrower window's; on a wide one the panel stands beside the DM.
     await open(withDm({ taskManager: busy() }), `dm/agent/${ADA_ID}`);
     await click(screen().getByRole("button", { name: PILL }));
-    const panel = screen().getByRole("complementary", { name: "Trabalhos de Ada" });
-    await click(panel.previousElementSibling as HTMLElement);
-    expect(screen().queryByRole("complementary", { name: "Trabalhos de Ada" })).toBeNull();
+    expect(screen().getByRole("complementary", { name: "Trabalhos de Ada" }).classList).toContain(
+      "thread-panel--docked",
+    );
+    cleanup();
+    const restore = narrowForDock();
+    try {
+      await open(withDm({ taskManager: busy() }), `dm/agent/${ADA_ID}`);
+      await click(screen().getByRole("button", { name: PILL }));
+      const panel = screen().getByRole("complementary", { name: "Trabalhos de Ada" });
+      await click(panel.previousElementSibling as HTMLElement);
+      expect(screen().queryByRole("complementary", { name: "Trabalhos de Ada" })).toBeNull();
+    } finally {
+      restore();
+    }
     cleanup();
     await open(seedState({ taskManager: busy() }), `c/${ENG_ID}`);
     expect(document.querySelector(".tm-pill")).toBeNull();

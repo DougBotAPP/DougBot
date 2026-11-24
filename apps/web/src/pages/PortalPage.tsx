@@ -125,7 +125,7 @@ function PortalHere() {
         <Button
           variant="primary"
           icon="send"
-          className="portal-send"
+          className="portal-send-btn"
           title={t("portal.send")}
           onClick={() => setSending({ card: null })}
         >

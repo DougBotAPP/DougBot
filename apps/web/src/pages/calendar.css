@@ -120,12 +120,13 @@ html:not([data-pointer]) .cal-week__daybtn:focus-visible {
 }
 .cal-week__day[data-today] .cal-week__num {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   box-shadow: none;
 }
-/* The light theme has no black blocks (docs/adr/doug-0055-redesign-vidro.md): today's day is green glass there, in
-   the week, the month, the agenda and the small month beside them. */
-[data-theme="light"]
+/* Today's day is the lime glass in both themes (docs/adr/doug-0055-redesign-vidro.md), in the week, the month, the
+   agenda and the small month beside them: the ink block it was took the page's ground as its number's colour, which
+   the glass made light, so in dark the number vanished into a white disc. */
+[data-theme]
 :is(
   .cal-week__day[data-today] .cal-week__num,
   .cal-month__cell[data-today] .cal-month__num,
@@ -810,7 +811,7 @@ html:not([data-pointer]) .cal-band:focus-visible {
 }
 .cal-month__cell[data-today] .cal-month__num {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .cal-month__more {
   align-self: flex-start;
@@ -884,7 +885,7 @@ html:not([data-pointer]) .cal-band:focus-visible {
   height: 30px;
   border-radius: var(--radius-full);
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .cal-agenda__list {
   display: flex;
@@ -963,7 +964,7 @@ html:not([data-pointer]) .cal-band:focus-visible {
 }
 .cal-mini__day[data-today] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 html:not([data-pointer]) .cal-mini__day:focus-visible {
   outline: none;

@@ -1006,7 +1006,7 @@ html:not([data-pointer]) .brw-kc:focus-visible {
   height: 18px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   font-size: 11px;
   font-style: normal;
   font-weight: 650;

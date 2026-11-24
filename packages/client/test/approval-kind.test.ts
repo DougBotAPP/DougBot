@@ -474,3 +474,31 @@ describe("a request the agent asked for again, and a connector's message", () =>
     ]);
   });
 });
+
+describe("a request's values in the reader's words", () => {
+  const card = {
+    params: {
+      type: "carousel",
+      title: "Carrossel de dezembro",
+      artifact_ids: ["01a20c85-d151-7015-a577-549f2d5654fe"],
+      card_id: "0c3d9f3a-1b2c-4d5e-8f90-123456789abc",
+    },
+    connector: null,
+    email: null,
+  };
+  test("ids leave the simple screens, labels come from the reader's language", () => {
+    const words: Record<string, string> = { type: "Tipo", title: "Título" };
+    expect(approvalValues(card, { long: true, ids: false, label: (k) => words[k] })).toEqual([
+      ["Tipo", "carousel"],
+      ["Título", "Carrossel de dezembro"],
+    ]);
+  });
+  test("Modo Dev keeps them, by their field's own name", () => {
+    expect(approvalValues(card, { long: true }).map(([label]) => label)).toEqual([
+      "Type",
+      "Title",
+      "Artifact ids",
+      "Card id",
+    ]);
+  });
+});

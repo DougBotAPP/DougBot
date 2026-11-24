@@ -420,9 +420,13 @@
 }
 .portal-views {
   flex: none;
+  margin: 0 0 0 auto;
+}
+/* A plain row of buttons; the segmented control (Quadro | Calendário) keeps its track's inset, or its chosen pill ran
+   over the track's rim and its options sat 4 px off centre. */
+.portal-views:not(.ac-seg) {
   display: flex;
   gap: var(--space-2);
-  margin: 0 0 0 auto;
   padding: 0;
   border: 0;
 }
@@ -2297,8 +2301,10 @@ html:not([data-pointer]) .portal-tile:focus-visible {
   line-height: 17px;
   color: var(--vd-accent);
 }
+/* 36 tall through the control's own measure, so its options (36 less the 4 inset each side) are as tall as the chosen
+   pill and their words sit in its middle: a bare `height` left the options at the default 32, 4 below the track. */
 [data-theme] .page.portal .portal-tabs .ac-seg {
-  height: 36px;
+  --seg-h: 36px;
 }
 [data-theme] .page.portal .portal-tabs .ac-seg > .ac-seg__item {
   flex: 1 1 0;

@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, within } from "@testing-library/react";
-import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, fakePortalOf, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -30,7 +30,7 @@ async function go(portal: boolean) {
   await settle(10);
 }
 
-describe("Clientes holds the clients' rooms only (docs/adr/doug-0055-redesign-vidro.md)", () => {
+describe("the groups' part: Grupos, or the person's own word for it, with the clients' rooms first", () => {
   test("a workspace with no client rooms (a new one, #general and its HQs): the part is Grupos", async () => {
     await go(false);
     const { title, rows } = part();
@@ -40,7 +40,7 @@ describe("Clientes holds the clients' rooms only (docs/adr/doug-0055-redesign-vi
     expect(rows).not.toContain("Grupos");
   });
 
-  test("while the portal's clients load the part's title is a quiet bar, neither word, then the right one", async () => {
+  test("while the portal's clients load the part's title is a quiet bar, then Grupos: the clients lead it", async () => {
     const state = seedState({ authConfig: { approvalPortal: true } });
     const api = createFakeApi(state);
     (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
@@ -58,46 +58,44 @@ describe("Clientes holds the clients' rooms only (docs/adr/doug-0055-redesign-vi
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(10);
     const head = () => nav().querySelector('[data-section="channels"] .sidebar__section-head') as HTMLElement;
-    expect(head().textContent).not.toContain("Clientes");
     expect(head().textContent).not.toContain("Grupos");
     expect(head().querySelector(".sidebar__label--wait")).not.toBeNull();
     await act(async () => release());
     await settle(10);
-    expect(head().textContent).toContain("Clientes");
+    expect(head().textContent).toContain("Grupos");
+    expect(head().textContent).not.toContain("Clientes");
     expect(head().querySelector(".sidebar__label--wait")).toBeNull();
   });
 
-  test("a clients' read that fails leaves the bar for Grupos at once; a later read that works brings Clientes", async () => {
+  test("a clients' read that fails leaves the bar for Grupos at once", async () => {
     const state = seedState({ authConfig: { approvalPortal: true } });
     const api = createFakeApi(state);
-    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
     const portal = api.portal as NonNullable<typeof api.portal>;
-    const read = portal.overview.bind(portal);
-    let failing = true;
-    portal.overview = async (orgId) => {
-      if (failing) throw new Error("the portal didn't answer");
-      return read(orgId);
+    portal.overview = async () => {
+      throw new Error("the portal didn't answer");
     };
-    const { services } = await renderApp(`/org/${ORG_ID}/home`, { api });
+    await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(10);
     const head = () => nav().querySelector('[data-section="channels"] .sidebar__section-head') as HTMLElement;
     expect(head().querySelector(".sidebar__label--wait")).toBeNull();
     expect(head().textContent).toContain("Grupos");
-    // The minute's read again (`usePortalOverview` keeps reading after a failure that isn't "the portal is off").
-    failing = false;
-    await act(
-      async () =>
-        void (await services.queryClient.refetchQueries({
-          queryKey: ["org", ORG_ID, "portal", "overview"],
-          type: "all",
-        })),
-    );
-    await settle(10);
-    expect(head().textContent).toContain("Clientes");
   });
 
-  test("with a client's room: Clientes lists it, the team's other groups follow under a Grupos line", async () => {
+  test("with a client's room under Grupos: it leads, the team's other groups follow with no second Grupos", async () => {
     await go(true);
+    const { title, rows } = part();
+    expect(title).toContain("Grupos");
+    expect(rows.indexOf("general")).toBeGreaterThan(rows.indexOf("eng"));
+    expect(rows).not.toContain("Grupos");
+  });
+
+  test("named by the person (Clientes, from its header's Renomear): the other groups follow under a Grupos line", async () => {
+    const state = seedState({ authConfig: { approvalPortal: true } });
+    withChatPrefs(state, { groupsName: "Clientes" });
+    const api = createFakeApi(state);
+    (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(10);
     const { title, rows } = part();
     expect(title).toContain("Clientes");
     const line = rows.indexOf("Grupos");

@@ -2641,6 +2641,13 @@
     "members": "Membri",
     "channels": "Canali",
     "channelsPersonal": "Conversazioni di gruppo",
+    "groupsName": {
+      "rename": "Rinomina",
+      "title": "Dai un nome a questa sezione",
+      "label": "Nome",
+      "example": "Come Clienti o Progetti. Lo vedi solo tu, su tutti i tuoi dispositivi.",
+      "restore": "Usa “{{name}}”"
+    },
     "agents": "Agenti",
     "directMessages": "Messaggi diretti",
     "createAgent": "Crea agente",
@@ -6085,6 +6092,14 @@
     "groupHead_other": "<b>{{name}}</b> ha chiesto {{count}} cose in una volta",
     "readsOnly": "Sola lettura",
     "technical": "Dettagli tecnici",
+    "fields": {
+      "type": "Tipo",
+      "title": "Titolo",
+      "client": "Cliente",
+      "caption": "Didascalia",
+      "date": "Data",
+      "channel": "Gruppo"
+    },
     "summary_one": "{{count}} richiesta ti aspetta",
     "summary_many": "{{count}} richieste ti aspettano",
     "summary_other": "{{count}} richieste ti aspettano",

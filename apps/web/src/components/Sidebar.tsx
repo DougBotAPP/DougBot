@@ -40,8 +40,6 @@ import {
   useSidebarItems,
   useSkills,
   useTasksUnread,
-  useVideoReviews,
-  useWhatsApp,
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
 import { WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
@@ -182,6 +180,7 @@ import { openPalette } from "./CommandMenu";
 import { DeleteAccountDialog } from "./DeleteAccount";
 import { MenuEntries } from "./DesktopMenus";
 import { useAgentMenu, useChannelMenu, usePersonMenu } from "./entity-menus";
+import { GroupsNameDialog } from "./GroupsNameDialog";
 import { useInviteDialog } from "./invite/InviteDialog";
 import { useNow } from "./missions/MissionBits";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "./NavDrawer";
@@ -216,9 +215,7 @@ import {
   toggleSidebar,
   useSidebarCollapsed,
 } from "./shell-events";
-import { useReviewWords } from "./video-review/words";
 import { openElsewhere, useWorkspaceLook, WorkspaceSwitcher } from "./WorkspaceSwitcher";
-import { WhatsAppMark } from "./whatsapp/WhatsAppMark";
 
 /** An agent's sky for its busy chip (`.sidebar__busy`): both themes, the CSS picks one. */
 const selectionSky = (color: AgentColor) =>
@@ -633,6 +630,19 @@ export function Sidebar() {
     toggleFocus.current = document.activeElement?.matches("[data-sidebar-toggle]") ?? false;
     toggleCollapsed();
   };
+  // The sidebar's toggle, in one place at every width: beside ⌘K (beside the bell in a personal workspace), under them
+  // in the rail. In a phone's drawer it closes the drawer.
+  const collapseLabel = compact ? t("shell.closeNav") : collapsed ? t("shell.expandNav") : t("shell.collapseNav");
+  const collapseProps = {
+    variant: "ghost",
+    iconOnly: true,
+    icon: "sidebar",
+    "data-sidebar-toggle": "",
+    "aria-label": collapseLabel,
+    title: collapseLabel,
+    "aria-expanded": compact || !collapsed,
+    onClick: compact ? () => drawer?.close({ restoreFocus: true }) : onToggle,
+  } as const;
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the rail flips
   useLayoutEffect(() => {
     if (!toggleFocus.current) return;
@@ -658,8 +668,26 @@ export function Sidebar() {
 
   // The person's order of the sections (SidebarOrder.tsx); a section with nothing to show leaves no line.
   const sectionOrder = useSectionOrder(orgId, personal, useTeamFirst(orgId, personal));
+  // A team's groups go by the name the person gave them ("Clientes", "Projetos"), "Grupos" until then; their header's
+  // menu renames them (GroupsNameDialog).
+  const groupsName = !personal ? org.chatPrefs?.groupsName : undefined;
+  const [namingGroups, setNamingGroups] = useState(false);
   const sectionMenu = (id: SectionKey) =>
-    entityMenu(() => [{ kind: "header", label: sectionName(t, id, personal) }, ...sectionOrder.entries(id)]);
+    entityMenu(() => [
+      { kind: "header", label: id === "channels" && groupsName ? groupsName : sectionName(t, id, personal) },
+      ...(id === "channels" && !personal
+        ? [
+            {
+              kind: "item" as const,
+              id: "rename-groups",
+              label: t("shell.groupsName.rename"),
+              icon: "edit" as IconName,
+              run: () => setNamingGroups(true),
+            },
+          ]
+        : []),
+      ...sectionOrder.entries(id),
+    ]);
   // What the headers' + and the sidebar's own menu (right click on its empty space) create, each as far as the role allows.
   const item = (id: string, label: string, icon: IconName, run: () => void): MenuEntry => ({
     kind: "item",
@@ -713,6 +741,7 @@ export function Sidebar() {
       {/* DougBot: the right hand heads the faces on top, so the list doesn't name it twice. */}
       {rightHand && (rail || personal) && (
         <RightHandRow
+          rail={rail}
           agent={rightHand}
           unread={rightHandDm?.unread ?? 0}
           onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
@@ -722,25 +751,6 @@ export function Sidebar() {
       {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
       {loose.map(agentRow)}
     </>
-  );
-  // The tools each person keeps in sight; the rest open beside the sidebar from More. Doug draws them as a dock: a
-  // glass bar of icons (after Nordus's footer nav), each named on hover and to a screen reader, Configurações last.
-  const whatsapp = useWhatsApp(orgId).data;
-  const whatsappShown =
-    !!whatsapp?.on && !hiddenTools.includes("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
-  // Revisão (docs/adr/doug-0007-video-review.md), with how many wait: always in sight on a server that has it, since
-  // anyone of the team sends their own work from it (docs/adr/doug-0015-team-work-review.md).
-  const reviewsQuery = useVideoReviews(orgId);
-  const reviews = reviewsQuery.data ?? [];
-  const reviewsOn = reviewsQuery.isSuccess;
-  const reviewsWaiting = reviews.filter((r) => r.status === "in_review").length;
-  const reviewWords = useReviewWords();
-  const reviewRow = reviewsOn && !hiddenTools.includes("review") && (
-    <Link to="/org/$orgId/review" params={{ orgId }} className="sidebar__item" title={reviewWords.title}>
-      <Icon name="video" />
-      <span className="sidebar__item-label">{reviewWords.title}</span>
-      {reviewsWaiting > 0 && <CountBadge>{reviewsWaiting}</CountBadge>}
-    </Link>
   );
   // Uso at the sidebar's foot: Configurações › Uso, which every member opens (settings-sections.ts).
   const usageName = t(settingsSectionNameKey(org, "usage"));
@@ -755,31 +765,15 @@ export function Sidebar() {
       onClick={() => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: "usage" } })}
     />
   );
+  // The rail's head (the owner, 24 November 2026, after Grok's): Início, then the toggle that opens the sidebar again.
+  // The tools and places are the open sidebar's; the rail keeps the faces.
   const dock = (
-    <div className="sidebar__group sidebar__tools sidebar__dock">
+    <div className="sidebar__group sidebar__tools sidebar__dock sidebar__rail-head">
       <Link to="/org/$orgId/home" params={{ orgId }} className="sidebar__item" title={railTip("home")}>
         <Icon name="home" />
         <span className="sidebar__item-label">{t("shell.home")}</span>
       </Link>
-      <ToolList items={listed} row={toolRow} />
-      {/* WhatsApp, this instance's own: in sight for anyone with a number, and for who may connect the first one. */}
-      {whatsappShown && (
-        <Link to="/org/$orgId/whatsapp" params={{ orgId }} className="sidebar__item" title="WhatsApp">
-          <WhatsAppMark size={18} />
-          <span className="sidebar__item-label">WhatsApp</span>
-        </Link>
-      )}
-      {reviewRow}
-      <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={() => setCustomizing(true)} />
-      <Link
-        to="/org/$orgId/settings"
-        params={{ orgId }}
-        className="sidebar__item sidebar__dock-settings"
-        title={t("shell.settings")}
-      >
-        <Icon name="settings" />
-        <span className="sidebar__item-label">{t("shell.settings")}</span>
-      </Link>
+      <Button {...collapseProps} className="sidebar__collapse" />
     </div>
   );
   // The people I talk to, under Time after the agents in a team's sidebar (the rail keeps their own section).
@@ -799,15 +793,12 @@ export function Sidebar() {
     <section
       className="sidebar__group sidebar__section sidebar__section--part sidebar__fixed"
       data-open="true"
-      aria-labelledby="sidebar-fixed-label"
+      // No "Fixado" title (the owner, 24 November 2026): the Doug leads the list on its own, the one to talk to first.
+      aria-label={t("places.fixed")}
     >
-      <div className="sidebar__section-head">
-        <span className="sidebar__label sidebar__fixed-label" id="sidebar-fixed-label">
-          {t("places.fixed")}
-        </span>
-      </div>
       {rightHand && (
         <RightHandRow
+          rail={rail}
           agent={rightHand}
           unread={rightHandDm?.unread ?? 0}
           onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
@@ -826,8 +817,7 @@ export function Sidebar() {
             <ToolList items={listed} row={toolRow} />
           </div>
         )
-      : // The full sidebar keeps its dock fixed at the foot (below); the rail keeps it in its list.
-        rail && dock,
+      : null,
     channels: channelsShown && (
       <SidebarChannels
         channels={listedChannels}
@@ -839,7 +829,7 @@ export function Sidebar() {
         headProps={sectionMenu("channels")}
         addEntries={[...newChannelItem, ...newCategoryItem, ...archivedItem]}
         pinned={pins.channels}
-        faces={!rail && !personal ? { rightHandId: rightHand?.id ?? null } : undefined}
+        faces={!personal ? { rightHandId: rightHand?.id ?? null } : undefined}
       />
     ),
     agents: (dir.loading ||
@@ -1096,19 +1086,6 @@ export function Sidebar() {
       )}
     </Link>
   );
-  // The sidebar's toggle, in one place at every width: beside ⌘K (beside the bell in a personal workspace), under them
-  // in the rail. In a phone's drawer it closes the drawer.
-  const collapseLabel = compact ? t("shell.closeNav") : collapsed ? t("shell.expandNav") : t("shell.collapseNav");
-  const collapseProps = {
-    variant: "ghost",
-    iconOnly: true,
-    icon: "sidebar",
-    "data-sidebar-toggle": "",
-    "aria-label": collapseLabel,
-    title: collapseLabel,
-    "aria-expanded": compact || !collapsed,
-    onClick: compact ? () => drawer?.close({ restoreFocus: true }) : onToggle,
-  } as const;
   // The product's name on top: the client's, on a server deployed for one (ADR doug-0032).
   const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   // DougBot's head opens the workspace's own menu from the person's.
@@ -1153,6 +1130,7 @@ export function Sidebar() {
     >
       <div className="sidebar__top">
         <WorkspaceSky part="side" rail={rail} />
+        {rail && !personal && dock}
         {/* The signature on top (IDENTIDADE.md §3): the Doug close up and the name, no box. */}
         {!rail &&
           (personal ? (
@@ -1210,7 +1188,13 @@ export function Sidebar() {
             list below gets the room. */}
         {heroRow}
         {fixedBlock}
-        {sectionOrder.order.filter((id) => blocks[id]).map((id) => sectionOrder.block(id, blocks[id], !rail))}
+        {/* The rail leads with the faces (the owner, 24 November 2026): the agents, the Doug first, then the groups. */}
+        {(rail
+          ? [...sectionOrder.order].sort((a, b) => Number(b === "agents") - Number(a === "agents"))
+          : sectionOrder.order
+        )
+          .filter((id) => blocks[id])
+          .map((id) => sectionOrder.block(id, blocks[id], !rail))}
       </div>
       {/* A section kept below the fold with its rows (`useKeepWithNext`): a cue at the list's foot that goes to it. */}
       {belowFold && !rail && (
@@ -1228,6 +1212,7 @@ export function Sidebar() {
       )}
 
       <ArchivedChannelsDialog open={showArchived} onClose={() => setShowArchived(false)} />
+      <GroupsNameDialog open={namingGroups} onClose={() => setNamingGroups(false)} />
       <NewChannelDialog
         open={creatingChannel !== false}
         onOpenChange={(open) => setCreatingChannel(open)}
@@ -1270,7 +1255,8 @@ export function Sidebar() {
                   title={t("shell.settings")}
                   aria-label={t("shell.settings")}
                 >
-                  <Icon name="cog" size={18} />
+                  {/* 16, as every icon of the foot's one row (vidro.css). */}
+                  <Icon name="cog" size={16} />
                 </Link>
               </span>
             </div>
@@ -1291,20 +1277,14 @@ export function Sidebar() {
           {rail && (
             <div className="sidebar__me sidebar__me--rail" ref={headRef}>
               <ServerUpdateButton className="sidebar__footbar-btn sidebar__footbar-update" />
-              {usageButton}
               <AgoraButton below={compact} className="sidebar__agora" />
-              <Button {...collapseProps} className="sidebar__collapse" />
-              <Button
-                variant="ghost"
-                iconOnly
-                icon="search"
-                className="sidebar__rail-jump"
-                aria-label={t("palette.jump")}
-                title={t("palette.jump")}
-                onClick={openPalette}
-              />
               {bell}
-              <AccountMenu onWorkspace={() => setWorkspaceOpen(true)} actions={accountActions} />
+              {/* The face holds the rest (the owner, 24 November 2026): Go to…, Uso and the settings are in its menu. */}
+              <AccountMenu
+                onWorkspace={() => setWorkspaceOpen(true)}
+                actions={accountActions}
+                rail={{ jump: openPalette, usage: usageName }}
+              />
               <WorkspaceMenu
                 summary={summary}
                 control={{ open: workspaceOpen, onOpenChange: setWorkspaceOpen, anchor: headRef }}
@@ -1899,9 +1879,9 @@ function SidebarChannels({
         label={
           !clientsKnown
             ? t("common.loadingList")
-            : !team || !hasClients
-              ? t(modeKey(org, "shell.channels"))
-              : t("places.clients")
+            : team
+              ? (org.chatPrefs?.groupsName ?? t("shell.channels"))
+              : t(modeKey(org, "shell.channels"))
         }
         pending={!clientsKnown}
         sections={sections}
@@ -1916,9 +1896,12 @@ function SidebarChannels({
         {pinnedChannels.map((c) => row(c, true))}
         {pinnedChannels.length > 0 && (loose.length > 0 || shown.length > 0) && <hr className="sidebar__pins-end" />}
         {looseClients.map((c) => row(c))}
+        {/* The groups that are no client's, under their own word unless the section already says it. */}
         {looseGroups.length > 0 && (
           <>
-            <p className="sidebar__subhead">{t("shell.channels")}</p>
+            {(org.chatPrefs?.groupsName ?? t("shell.channels")) !== t("shell.channels") && (
+              <p className="sidebar__subhead">{t("shell.channels")}</p>
+            )}
             {looseGroups.map((c) => row(c))}
           </>
         )}
@@ -2458,11 +2441,14 @@ function RightHandRow({
   unread,
   onPrefetch,
   onOpen,
+  rail = false,
 }: {
   agent: Agent;
   unread: number;
   onPrefetch: () => void;
   onOpen: () => void;
+  /** In the rail its face is the Doug drawn whole, round as the others', never the square logo. */
+  rail?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -2496,7 +2482,7 @@ function RightHandRow({
       data-unread={unread > 0}
       data-right-hand=""
     >
-      <AgentAvatar agentId={a.id} name={a.name} size="sm" presence={shown?.presence ?? null} />
+      <AgentAvatar agentId={a.id} name={a.name} size="sm" presence={shown?.presence ?? null} logo={!rail} />
       <span className="sidebar__item-text">
         <span className="sidebar__item-label ac-captop">{shownName(a.name)}</span>
         {doing ? (
@@ -2656,9 +2642,12 @@ function AccountMenu({
   sub,
   onWorkspace,
   actions,
+  rail,
 }: {
   personal?: boolean;
   head?: boolean;
+  /** At the rail's foot: what left the rail for this menu (the owner, 24 November 2026), Go to… and Uso by its name. */
+  rail?: { jump: () => void; usage: string };
   /** Opens the workspace's full-screen menu, which holds the account's actions too ("Você"): from the head, and as an
    * item of the menu at the rail's foot. */
   onWorkspace?: () => void;
@@ -2873,6 +2862,20 @@ function AccountMenu({
         )}
         <PlanNearLimitItem />
         <MenuSeparator />
+        {rail && (
+          <>
+            <MenuItem icon="search" onSelect={rail.jump}>
+              {t("palette.jump")}
+            </MenuItem>
+            <MenuItem icon="chart" onSelect={() => openSettings("usage")}>
+              {rail.usage}
+            </MenuItem>
+            <MenuItem icon="settings" onSelect={() => openSettings()}>
+              {t("shell.settings")}
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
         {/* A phone has no room beside the menu for another one: there the choices are in it. */}
         {compact ? (
           <>
@@ -2898,10 +2901,17 @@ function AccountMenu({
             {t("settings.section.support")}
           </MenuItem>
         ) : null}
-        {/* In a personal workspace: every section, what a team's workspace menu opens. In a team's: Your account. */}
-        <MenuItem icon="settings" onSelect={() => openSettings(personal ? undefined : "account")}>
-          {t("shell.settings")}
-        </MenuItem>
+        {/* In a personal workspace: every section, what a team's workspace menu opens. In a team's: Your account (the
+            rail's menu has the workspace's settings above). */}
+        {rail ? (
+          <MenuItem icon="person" onSelect={() => openSettings("account")}>
+            {t("settings.section.account")}
+          </MenuItem>
+        ) : (
+          <MenuItem icon="settings" onSelect={() => openSettings(personal ? undefined : "account")}>
+            {t("shell.settings")}
+          </MenuItem>
+        )}
         {import.meta.env.DEV && (
           <MenuItem icon="grid" onSelect={() => void navigate({ to: "/dev/gallery" })}>
             {t("shell.gallery")}

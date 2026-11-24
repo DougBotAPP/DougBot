@@ -511,6 +511,7 @@ export { useNow } from "./hooks/useNow";
 export { type ScrollSides, useScrollSides } from "./hooks/useScrollSides";
 export { useStripScroll } from "./hooks/useStripScroll";
 export { Icon, type IconName, type IconProps, iconNames, icons } from "./icons/Icon";
+export { installHoverPill } from "./motion/hover-pill";
 export { driveFolder, initialsOf, isIdHandle } from "./names";
 export {
   BGS as PERSON_BACKGROUNDS,

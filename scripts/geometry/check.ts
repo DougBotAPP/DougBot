@@ -309,6 +309,7 @@ export const SELF_TESTED = [
   "barend",
   "countfill",
   "calstack",
+  "segpill",
   "bleed",
   "stampout",
   "stampover",

@@ -2523,6 +2523,13 @@
     "members": "成员",
     "channels": "频道",
     "channelsPersonal": "群组对话",
+    "groupsName": {
+      "rename": "重命名",
+      "title": "为此分区命名",
+      "label": "名称",
+      "example": "例如“客户”或“项目”。只有你能看到，在你的所有设备上生效。",
+      "restore": "使用“{{name}}”"
+    },
     "agents": "智能体",
     "directMessages": "私信",
     "createAgent": "创建智能体",
@@ -5700,6 +5707,14 @@
     "groupHead_other": "<b>{{name}}</b> 一次请求了 {{count}} 项",
     "readsOnly": "只读",
     "technical": "技术细节",
+    "fields": {
+      "type": "类型",
+      "title": "标题",
+      "client": "客户",
+      "caption": "说明文字",
+      "date": "日期",
+      "channel": "群组"
+    },
     "summary_other": "{{count}} 个请求等你处理",
     "urgent": "最紧急的一个 {{time}}后过期",
     "nothing": "目前没有需要你处理的事项。",

@@ -2634,6 +2634,14 @@ export const ptBR = {
     members: "Membros",
     channels: "Grupos",
     channelsPersonal: "Conversas em grupo",
+    /** What a person calls the sidebar's groups, from their header's menu (GroupsNameDialog). */
+    groupsName: {
+      rename: "Renomear",
+      title: "Nome desta seção",
+      label: "Nome",
+      example: "Como Clientes ou Projetos. Só você vê, em todos os seus aparelhos.",
+      restore: "Usar “{{name}}”",
+    },
     agents: "Agentes",
     directMessages: "Mensagens diretas",
     createAgent: "Criar agente",
@@ -6183,6 +6191,15 @@ export const ptBR = {
     groupHead_other: "<b>{{name}}</b> pediu {{count}} coisas de uma vez",
     readsOnly: "Só lê",
     technical: "Detalhes técnicos",
+    /** A request's values, labelled by what they are when their field is one of these (else the field's own name). */
+    fields: {
+      type: "Tipo",
+      title: "Título",
+      client: "Cliente",
+      caption: "Legenda",
+      date: "Data",
+      channel: "Grupo",
+    },
     summary_one: "{{count}} pedido esperando você",
     summary_other: "{{count}} pedidos esperando você",
     urgent: "o mais urgente expira em {{time}}",

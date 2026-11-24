@@ -273,6 +273,8 @@ export function approvalValues(
     long = false,
     code = true,
     locale,
+    label,
+    ids = true,
   }: {
     max?: number;
     long?: boolean;
@@ -280,6 +282,10 @@ export function approvalValues(
     code?: boolean;
     /** Numbers in the locale's format ("97.000"); grouped from five digits, so a year or an id stays as is. */
     locale?: string;
+    /** A field's name in the reader's words (`approvals.fields.*`); none: the field's own name, humanized. */
+    label?: (key: string) => string | undefined;
+    /** False leaves out the values that are only ids (a file's, a card's): they say nothing to a person. */
+    ids?: boolean;
   } = {},
 ): [string, string][] {
   // Grouped from five digits by hand: Hermes reads `useGrouping` as a boolean, so "min2" would group a year.
@@ -298,13 +304,16 @@ export function approvalValues(
       if (top && k === skip) continue;
       if (!code && typeof v === "string" && isCodeKey(k)) continue;
       if (letter && (k === "subject" || k === "to" || (BODY_KEYS as readonly string[]).includes(k))) continue;
+      const name = label?.(k) ?? humanize(k);
       if (plain(v)) {
         const text = typeof v === "number" && formatNumber ? formatNumber(v) : String(v).trim();
-        if (text && (long || (text.length <= 60 && !isUuid(text)))) out.push([humanize(k), text]);
+        if (!ids && isUuid(text)) continue;
+        if (text && (long || (text.length <= 60 && !isUuid(text)))) out.push([name, text]);
       } else if (Array.isArray(v) && v.length > 0 && v.every(plain)) {
+        if (!ids && v.every((x) => isUuid(String(x).trim()))) continue;
         // A list of names (the branches to delete) is one value; on a card it is cut, never left out.
         const text = v.map(String).join(", ");
-        out.push([humanize(k), long || text.length <= 60 ? text : `${text.slice(0, 59)}…`]);
+        out.push([name, long || text.length <= 60 ? text : `${text.slice(0, 59)}…`]);
       } else if (top && v && typeof v === "object" && !Array.isArray(v)) walk(v as Record<string, unknown>, false);
     }
   };

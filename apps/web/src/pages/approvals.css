@@ -213,7 +213,7 @@ html:not([data-pointer]) .ap-conn-mark:focus-visible {
   border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   background: var(--ink);
   box-shadow: var(--e2);
 }

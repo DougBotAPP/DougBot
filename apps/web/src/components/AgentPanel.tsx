@@ -53,6 +53,7 @@ export function AgentPanel({
   return (
     <SidePanel
       inAddress
+      dock
       className="thread-panel--wide"
       label={t("agentPage.panel.label", agentGrammar(name))}
       onClose={request}

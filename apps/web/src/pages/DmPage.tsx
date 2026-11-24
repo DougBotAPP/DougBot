@@ -158,6 +158,19 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             {agent && !rightHand && <ComputerButton agent={agent} queueOnly={side?.docked && seesDetails(agent)} />}
             {/* The same field as a channel's, held to this DM. */}
             <HeaderSearch channelId={dm.data.channelId} onOpen={onSearch} searching={searching} dm />
+            {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice call is the composer's waveform. */}
+            <ConversationPill
+              channelId={dm.data.channelId}
+              more={
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
+                    {t("places.header.search")}
+                  </MenuItem>
+                </>
+              }
+            />
+            {/* Details on the right, after "···" (the owner, 24 November 2026); the pane closes from inside too. */}
             {side && (
               <Button
                 size="sm"
@@ -171,18 +184,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 onClick={side.toggle}
               />
             )}
-            {/* New session and "···" (docs/adr/doug-0055-redesign-vidro.md); the voice call is the composer's waveform. */}
-            <ConversationPill
-              channelId={dm.data.channelId}
-              more={
-                <>
-                  <MenuSeparator />
-                  <MenuItem icon="search" onSelect={() => focusSearchSoon(headerSearch?.field)}>
-                    {t("places.header.search")}
-                  </MenuItem>
-                </>
-              }
-            />
           </div>
         </div>
       </header>

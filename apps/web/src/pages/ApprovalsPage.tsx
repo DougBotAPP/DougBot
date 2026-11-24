@@ -714,6 +714,10 @@ export function ConnectorMark({ approval }: { approval: Approval }) {
 /** A value longer than this (a message, a command with its flags) takes a row of its own in the details, whole. */
 const LONG_VALUE = 80;
 
+/** The fields a request's values are labelled by in the reader's words (`approvals.fields`). */
+const FIELDS = ["type", "title", "client", "caption", "date", "channel"] as const;
+const isField = (key: string): key is (typeof FIELDS)[number] => (FIELDS as readonly string[]).includes(key);
+
 export function ExactAction({
   approval,
   max,
@@ -731,7 +735,15 @@ export function ExactAction({
   const full = max === undefined;
   // Code (a script, a query, a command) is never a value here: the agent's own words say what it does, and the code
   // itself reads behind "Detalhes técnicos", with its lines kept.
-  const values = approvalValues(approval, full ? { long: true, code: false } : { max, code: false });
+  // Fields in the reader's words where they are common ones, and ids (a file's, a card's) only for Modo Dev.
+  const label = (key: string) => {
+    const k = key.replace(/_id$/, "");
+    return isField(k) ? t(`approvals.fields.${k}`) : undefined;
+  };
+  const values = approvalValues(
+    approval,
+    full ? { long: true, code: false, label, ids: !simple } : { max, code: false, label, ids: !simple },
+  );
   const code = full ? approvalCode(approval) : [];
   // A code action: which language it runs in says nothing to its reader (it is in the technical details), and its
   // saved keys go by what they are.

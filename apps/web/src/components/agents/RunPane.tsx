@@ -31,11 +31,14 @@ export function RunPane({
   channelId,
   idle,
   screen,
+  onClose,
 }: {
   agent: Agent;
   channelId: string;
   idle: ReactNode;
   screen: ReactNode;
+  /** Hides the pane, from inside it (the owner, 24 November 2026: closing belongs to the pane that opened). */
+  onClose?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -53,18 +56,32 @@ export function RunPane({
   const title = subject ? subject.charAt(0).toLocaleUpperCase(i18n.language) + subject.slice(1) : shownName(agent.name);
   return (
     <div className="vd-runpane">
-      <Segmented
-        size="sm"
-        block
-        label={t("places.run.tabs")}
-        value={tab}
-        onValueChange={(v) => setTab(v as Tab)}
-        options={[
-          { value: "now", label: t("places.run.now") },
-          { value: "screen", label: t("places.run.screen") },
-          { value: "files", label: t("places.run.files") },
-        ]}
-      />
+      <div className="vd-runpane__tabs">
+        <Segmented
+          size="sm"
+          block
+          label={t("places.run.tabs")}
+          value={tab}
+          onValueChange={(v) => setTab(v as Tab)}
+          options={[
+            { value: "now", label: t("places.run.now") },
+            { value: "screen", label: t("places.run.screen") },
+            { value: "files", label: t("places.run.files") },
+          ]}
+        />
+        {onClose && (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="close"
+            className="vd-runpane__close"
+            aria-label={t("agentSide.hide")}
+            title={t("agentSide.hide")}
+            onClick={onClose}
+          />
+        )}
+      </div>
       {tab === "now" &&
         (run ? (
           <>

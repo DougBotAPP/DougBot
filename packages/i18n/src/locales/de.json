@@ -2581,6 +2581,13 @@
     "members": "Mitglieder",
     "channels": "Kanäle",
     "channelsPersonal": "Gruppenunterhaltungen",
+    "groupsName": {
+      "rename": "Umbenennen",
+      "title": "Diesen Bereich benennen",
+      "label": "Bezeichnung",
+      "example": "Zum Beispiel Kunden oder Projekte. Nur du siehst es, auf all deinen Geräten.",
+      "restore": "„{{name}}“ verwenden"
+    },
     "agents": "Agenten",
     "directMessages": "Direktnachrichten",
     "createAgent": "Agent erstellen",
@@ -5904,6 +5911,14 @@
     "groupHead_other": "<b>{{name}}</b> hat um {{count}} Sachen auf einmal gebeten",
     "readsOnly": "Nur lesen",
     "technical": "Technische Details",
+    "fields": {
+      "type": "Typ",
+      "title": "Titel",
+      "client": "Kunde",
+      "caption": "Bildunterschrift",
+      "date": "Datum",
+      "channel": "Gruppe"
+    },
     "summary_one": "{{count}} Anfrage wartet auf dich",
     "summary_other": "{{count}} Anfragen warten auf dich",
     "urgent": "die dringendste läuft in {{time}} ab",

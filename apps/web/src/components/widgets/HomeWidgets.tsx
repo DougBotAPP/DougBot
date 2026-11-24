@@ -44,6 +44,8 @@ import { usePortalOn } from "../SidebarSetup";
  */
 
 const HOLD_MS = 500;
+/** How wide a card fades where the row cuts it, at most, while it moves. */
+const EDGE_FADE = 40;
 const LINKS: Record<HomeWidget, string> = {
   decisions: "/org/$orgId/waiting",
   changes: "/org/$orgId/portal",
@@ -216,7 +218,9 @@ export function HomeWidgets() {
   const pages = widgetPages(list);
   const put = (next: HomeWidget[]) => save.mutate({ homeWidgets: next });
 
-  // The dots follow the swipe, read once a frame.
+  // The dots follow the swipe, read once a frame, and so do the edges' fades: a card leaving the row fades out instead of
+  // being cut on a hard line. They grow as the row leaves a snap point and are gone once it rests on one, so a page at
+  // rest shows its cards whole (written straight to the style: no render per frame).
   useEffect(() => {
     const el = track.current;
     if (!el) return;
@@ -225,7 +229,13 @@ export function HomeWidgets() {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+        const w = Math.max(1, el.clientWidth);
+        setPage(Math.round(el.scrollLeft / w));
+        const into = el.scrollLeft % w;
+        const fade = Math.min(EDGE_FADE, into, w - into);
+        const end = el.scrollWidth - w - el.scrollLeft;
+        el.style.setProperty("--fade-start", `${el.scrollLeft > 0.5 ? fade : 0}px`);
+        el.style.setProperty("--fade-end", `${end > 0.5 ? fade : 0}px`);
       });
     };
     el.addEventListener("scroll", onScroll, { passive: true });

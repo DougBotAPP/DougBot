@@ -129,14 +129,14 @@ html:not([data-pointer]) button.mi-pill:focus-visible {
 }
 .mi-pill--need {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 button.mi-pill--need:hover {
   background: var(--ink);
   filter: brightness(1.12);
 }
 .mi-pill--need .ac-icon {
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .mi-pills {
   display: flex;
@@ -167,7 +167,7 @@ button.mi-pill--need:hover {
   justify-content: center;
   border-radius: 10px;
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .mi-decided {
   display: flex;
@@ -345,7 +345,7 @@ a.mi-ref:hover code {
 .mi-box--on {
   background: var(--ink);
   box-shadow: none;
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .mi-plan__note {
   margin: 8px 16px 0 40px;
@@ -647,7 +647,7 @@ a.mi-ref:hover code {
 }
 .mi-session__icon[data-state="done"] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 /* Running: the agent's own pixel orbit, no ring around it. */
 .mi-session__icon[data-state="running"] {

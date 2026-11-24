@@ -14,7 +14,7 @@ const OVER_SHEETS = ".ac-toasts, .ni-wrap";
  * from a thread) was opened from inside it, gone by then: the focus goes back to what opened the first. Nothing left
  * of either (a popover's row): the conversation's composer, as Esc does (`useEscClose`).
  */
-export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: string) {
+export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: string, on = true) {
   // Read on the first render, before a field inside takes the focus (`autoFocus`). The page itself (a sheet the URL
   // opened, after a menu let the focus go) is no opener: the one it replaced, or the composer, is.
   const [opener] = useState(() => {
@@ -23,7 +23,7 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
   });
   useEffect(() => {
     const el = sheet.current;
-    if (!el) return;
+    if (!el || !on) return;
     const replaced = handedOver;
     const behind: HTMLElement[] = [];
     for (let node: HTMLElement | null = el; node && node !== document.body; node = node.parentElement) {
@@ -52,5 +52,5 @@ export function useModalSheet(sheet: RefObject<HTMLElement | null>, keep?: strin
         if (handedOver === back) handedOver = null;
       });
     };
-  }, [sheet, keep, opener]);
+  }, [sheet, keep, opener, on]);
 }

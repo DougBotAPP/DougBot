@@ -2737,6 +2737,14 @@ export const en = {
     channels: "Groups",
     /** The channels' section in a personal workspace's sidebar (ADR 0159). */
     channelsPersonal: "Group conversations",
+    /** What a person calls the sidebar's groups, from their header's menu (GroupsNameDialog). */
+    groupsName: {
+      rename: "Rename",
+      title: "Name this section",
+      label: "Name",
+      example: "Such as Clients or Projects. Only you see it, on all your devices.",
+      restore: "Use “{{name}}”",
+    },
     agents: "Agents",
     directMessages: "Direct messages",
     createAgent: "Create agent",
@@ -6338,6 +6346,15 @@ export const en = {
     groupHead_other: "<b>{{name}}</b> asked for {{count}} things in one go",
     readsOnly: "Read only",
     technical: "Technical details",
+    /** A request's values, labelled by what they are when their field is one of these (else the field's own name). */
+    fields: {
+      type: "Type",
+      title: "Title",
+      client: "Client",
+      caption: "Caption",
+      date: "Date",
+      channel: "Group",
+    },
     summary_one: "{{count}} request waiting for you",
     summary_other: "{{count}} requests waiting for you",
     urgent: "the most urgent expires in {{time}}",

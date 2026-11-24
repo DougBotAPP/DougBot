@@ -1,5 +1,6 @@
 /**
- * A short burst of pixels (and a few pixel agents) from a point on screen,
+ * A short burst of pixels from a point on screen (no pixel agents: they were
+ * the original project's mark, not this product's),
  * for the moments that unblock work (an approval). It draws for about a
  * second on a fixed canvas around the point (so the element that started it
  * may re-render or go away) and then removes it. Reduced motion or no 2D
@@ -20,8 +21,8 @@ interface Particle {
   sprite: boolean;
 }
 
-/** `at` in viewport coordinates; `tones` the agent's colors; `body` the little agents' body (their eyes are white). */
-export function pixelBurst(at: { x: number; y: number }, tones: readonly string[], body: string) {
+/** `at` in viewport coordinates; `tones` the agent's colors; `_body` kept for callers, from when little agents flew too. */
+export function pixelBurst(at: { x: number; y: number }, tones: readonly string[], _body?: string) {
   if (prefersReducedMotion() || typeof requestAnimationFrame !== "function" || typeof document === "undefined") return;
   const canvas = document.createElement("canvas");
   const ctx = context2d(canvas);
@@ -55,17 +56,6 @@ export function pixelBurst(at: { x: number; y: number }, tones: readonly string[
       sprite: false,
     });
   }
-  for (let i = 0; i < 3; i++)
-    parts.push({
-      x: cx + (Math.random() - 0.5) * 30 - 4,
-      y: cy - 4,
-      vx: (Math.random() - 0.5) * 10,
-      vy: -18 - Math.random() * 10,
-      life: 1.5,
-      color: body,
-      size: 1,
-      sprite: true,
-    });
   let last = performance.now();
   let alive = parts;
   const frame = (now: number) => {

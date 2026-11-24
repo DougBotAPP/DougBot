@@ -1206,7 +1206,7 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
     height: 22px;
     border-radius: 50%;
     background: var(--ink);
-    color: var(--bg);
+    color: var(--on-ink, var(--bg));
     box-shadow: 0 0 0 2px var(--presence-ring, var(--raised));
   }
 }
@@ -1580,7 +1580,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   max-width: min(280px, calc(100vw - 24px));
   padding: var(--space-1) var(--space-2);
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   border-radius: var(--radius-sm);
   box-shadow: var(--e2);
   font-size: 12px;
@@ -5594,7 +5594,7 @@ html:not([data-pointer]) .ac-btn:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .ac-btn--primary {
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, var(--bg)) 0%, var(--ink) 100%);
   box-shadow:
     inset 0 1px 0 var(--b1-light),
@@ -5992,7 +5992,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 }
 .ac-countchip--strong {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 /* On the track the chip needs its own tone; on the raised pill the usual sunken one. */
 .ac-seg__item .ac-countchip {
@@ -7480,7 +7480,7 @@ html:not([data-pointer]) .ac-react:focus-visible {
   font-weight: 600;
   cursor: pointer;
   background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, var(--bg)) 0%, var(--ink) 100%);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   box-shadow:
     inset 0 1px 0 var(--b1-light),
     0 1px 2px rgba(0, 0, 0, 0.18);
@@ -7500,7 +7500,7 @@ html:not([data-pointer]) .ac-react:focus-visible {
 /* Off, it stays the primary square, only dimmed (not the generic disabled gray). */
 .ac-composer__send.ac-btn:disabled {
   background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 82%, var(--bg)) 0%, var(--ink) 100%);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .ac-composer__send:active:not(:disabled) {
   transform: scale(0.96);
@@ -7743,7 +7743,7 @@ html:not([data-pointer]) .ac-composer__send:focus-visible {
   border: 0;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   cursor: pointer;
   transition: transform 0.2s var(--spring);
 }
@@ -8117,7 +8117,7 @@ button.ac-voice__play:active {
   padding: 2px 7px;
   border-radius: 7px;
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -10222,7 +10222,7 @@ html:not([data-pointer]) .ac-filtertoggle:focus-visible {
 /* Pressed (and a FilterChip with a value): filled neutral, like "Todas 6". */
 .ac-filtertoggle[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 .ac-filtertoggle[aria-pressed="true"] .ac-icon {
@@ -10231,7 +10231,7 @@ html:not([data-pointer]) .ac-filtertoggle:focus-visible {
 .ac-filtertoggle[aria-pressed="true"] .ac-countchip,
 .ac-filter--active .ac-countchip {
   background: color-mix(in srgb, var(--bg) 20%, transparent);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 
 /* Filter chips (v2): controls of the ruler that read their value; filled neutral when set */
@@ -10258,7 +10258,7 @@ html:not([data-pointer]) .ac-filtertoggle:focus-visible {
 }
 .ac-filter--active {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 .ac-filter--active:hover {
@@ -10266,7 +10266,7 @@ html:not([data-pointer]) .ac-filtertoggle:focus-visible {
 }
 .ac-filter--active .ac-filter__clear {
   background: color-mix(in srgb, var(--bg) 20%, transparent);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .ac-filter--active .ac-filter__clear:hover {
   background: color-mix(in srgb, var(--bg) 32%, transparent);
@@ -13143,7 +13143,7 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
 }
 .ac-answer-map__pin[data-on] .ac-answer-map__bubble {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 .ac-answer-map__dot {
   width: 8px;

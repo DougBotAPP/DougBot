@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { narrowForDock } from "./dock-window";
 import {
   ADA_ID,
   createFakeApi,
@@ -212,16 +213,31 @@ describe("the profile in the panel closes", () => {
   });
 
   test("an agent's public card closes too, by its ×, and by a click on its scrim", async () => {
-    const state = seedState();
-    if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.seesDetails = false;
-    const { trigger, panel } = await openAda(state);
-    await click(within(panel).getByRole("button", { name: "Fechar" }));
-    expect(screen().queryByRole("complementary", PANEL)).toBeNull();
-    await click(trigger);
-    await click(screen().getByRole("complementary", PANEL).previousElementSibling as HTMLElement);
-    expect(screen().queryByRole("complementary", PANEL)).toBeNull();
+    // The scrim is a narrower window's: on a wide one the card stands beside the conversation (below).
+    const restore = narrowForDock();
+    try {
+      const state = seedState();
+      if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+      const ada = state.agents.find((a) => a.id === ADA_ID);
+      if (ada) ada.seesDetails = false;
+      const { trigger, panel } = await openAda(state);
+      await click(within(panel).getByRole("button", { name: "Fechar" }));
+      expect(screen().queryByRole("complementary", PANEL)).toBeNull();
+      await click(trigger);
+      await click(screen().getByRole("complementary", PANEL).previousElementSibling as HTMLElement);
+      expect(screen().queryByRole("complementary", PANEL)).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  test("on a wide window it stands beside the conversation: no scrim, nothing behind it out of reach", async () => {
+    const { panel } = await openAda(seedState());
+    expect(panel.classList.contains("thread-panel--docked")).toBe(true);
+    expect(panel.parentElement?.classList.contains("channel__body")).toBe(true);
+    expect(document.querySelector(".thread-panel__scrim")).toBeNull();
+    expect(document.querySelector("[inert]")).toBeNull();
+    expect(panel.contains(document.activeElement)).toBe(true);
   });
 
   test("Doug's, for an admin (its settings, no tabs): its × and Esc close it", async () => {
