@@ -432,6 +432,7 @@ import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useDockPanels } from "@/hooks/useDockPanels";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -1951,6 +1952,9 @@ function ChannelView({
   };
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
   const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
+  // A pane open beside the conversation on a wide window (`SidePanel`'s `dock`) takes the right column: the DM's side
+  // and the members column step aside while it is open, so the conversation never shares the row with two columns.
+  const panelDocked = useDockPanels() && Boolean(profile || (tasksOpen && tasksAgentId) || panel || searchOpen);
   // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -3330,6 +3334,7 @@ function ChannelView({
                     />
                   ) : panel || searchOpen ? (
                     <SidePanel
+                      dock
                       inAddress={Boolean(panel)}
                       label={t(panel ? "threads.side.label" : "searchPage.panel.label")}
                       onClose={() => {
@@ -3385,8 +3390,8 @@ function ChannelView({
                       <AgentSidebar agent={dmAgent} onClose={dmSidebar.closeSheet} channelId={channel.id} />
                     )
                   )}
-                  {side && dmAgent && side.docked && !dmSidebar.sheet ? (
-                    <AgentSidebar agent={dmAgent} channelId={channel.id} />
+                  {panelDocked ? null : side && dmAgent && side.docked && !dmSidebar.sheet ? (
+                    <AgentSidebar agent={dmAgent} channelId={channel.id} onHide={side.toggle} />
                   ) : (
                     !chrome &&
                     membersColumn.column && (

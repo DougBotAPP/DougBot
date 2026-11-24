@@ -2523,6 +2523,13 @@
     "members": "メンバー",
     "channels": "チャンネル",
     "channelsPersonal": "グループ会話",
+    "groupsName": {
+      "rename": "名前を変更",
+      "title": "このセクションの名前",
+      "label": "名前",
+      "example": "「クライアント」や「プロジェクト」など。あなただけに、すべてのデバイスで表示されます。",
+      "restore": "「{{name}}」に戻す"
+    },
     "agents": "エージェント",
     "directMessages": "ダイレクトメッセージ",
     "createAgent": "エージェントを作成",
@@ -5697,6 +5704,14 @@
     "groupHead_other": "<b>{{name}}</b>が{{count}}件をまとめて依頼しました",
     "readsOnly": "読み取りのみ",
     "technical": "技術的な詳細",
+    "fields": {
+      "type": "種類",
+      "title": "タイトル",
+      "client": "クライアント",
+      "caption": "キャプション",
+      "date": "日付",
+      "channel": "グループ"
+    },
     "summary_other": "あなたの対応待ちのリクエスト {{count}}件",
     "urgent": "最も急ぎのものはあと{{time}}で期限切れ",
     "nothing": "今あなたの対応待ちのものはありません。",

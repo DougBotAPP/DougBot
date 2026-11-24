@@ -369,7 +369,7 @@ button.wiki-folder-row__act:hover {
 }
 .wiki-tag[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   box-shadow: none;
 }
 html:not([data-pointer]) .wiki-tag:focus-visible {

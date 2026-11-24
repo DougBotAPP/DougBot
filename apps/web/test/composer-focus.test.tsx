@@ -6,6 +6,7 @@ setupDom();
 import type { Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
+import { narrowForDock } from "./dock-window";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -131,6 +132,8 @@ test("on a touch screen nothing takes the focus: its keyboard would open over th
 });
 
 test("a letter typed on the conversation goes into the box; Space, arrows and shortcuts stay the page's", async () => {
+  // A window too narrow to dock the agent's page (`useDockPanels`): it floats over a scrim that closes it.
+  undo = narrowForDock();
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
   await settle(8);
   const el = box("Mensagem para #eng");

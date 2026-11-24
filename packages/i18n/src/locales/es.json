@@ -2640,6 +2640,13 @@
     "members": "Miembros",
     "channels": "Grupos",
     "channelsPersonal": "Conversaciones en grupo",
+    "groupsName": {
+      "rename": "Cambiar nombre",
+      "title": "Nombrar esta sección",
+      "label": "Nombre",
+      "example": "Como Clientes o Proyectos. Solo tú lo ves, en todos tus dispositivos.",
+      "restore": "Usar «{{name}}»"
+    },
     "agents": "Agentes",
     "directMessages": "Mensajes directos",
     "createAgent": "Crear agente",
@@ -6077,6 +6084,14 @@
     "groupHead_other": "<b>{{name}}</b> pidió {{count}} cosas de una vez",
     "readsOnly": "Solo lectura",
     "technical": "Detalles técnicos",
+    "fields": {
+      "type": "Tipo",
+      "title": "Título",
+      "client": "Cliente",
+      "caption": "Pie de foto",
+      "date": "Fecha",
+      "channel": "Grupo"
+    },
     "summary_one": "{{count}} solicitud te espera",
     "summary_many": "{{count}} solicitudes te esperan",
     "summary_other": "{{count}} solicitudes te esperan",

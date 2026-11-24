@@ -74,6 +74,11 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   who?: AgenteParaBot;
   /** The bot's state, when the caller knows it better than `state` and `presence` (a reply that just ended). */
   estado?: DougBotEstado;
+  /**
+   * The Doug as its official logo (the green piece it peeks from). Off, it is drawn whole as the other agents are: where
+   * the faces are round and alone (the rail, the owner, 24 November 2026: "o Doug cortou, tá ficando quadrado").
+   */
+  logo?: boolean;
 }
 
 /** The size each class draws at before the face measures itself. */
@@ -217,6 +222,7 @@ export function Avatar({
   framed,
   who,
   estado,
+  logo = true,
   className,
   style,
   ...rest
@@ -269,7 +275,7 @@ export function Avatar({
       {...rest}
     >
       {bot ? (
-        spec.bot === "doug" && !imageUrl ? (
+        logo && spec.bot === "doug" && !imageUrl ? (
           // The Doug's own avatar is the official logo, everywhere (docs/adr/doug-0055-redesign-vidro.md).
           <DougLogoImage className="ac-bot ac-bot--logo" />
         ) : imageUrl && !photoFailed ? (

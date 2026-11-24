@@ -296,6 +296,20 @@
 .places__item[aria-current="page"] > .ac-icon {
   color: var(--vd-accent);
 }
+/* Compact on a desk (the owner, 24 November 2026: the search lower and the menu's rows closer): the kit's small control,
+   32, for the search and each place, with the places' 2 between them. A phone's drawer keeps the 38 a finger needs. */
+@media (min-width: 761px) and (pointer: fine) {
+  .sidebar__search {
+    min-height: 32px;
+    padding-block: 5px;
+    /* The top's own 10 is the gap to the places; its 10 more left an empty band under the search. */
+    margin-bottom: 0;
+  }
+  .places__item {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+}
 .places__label {
   flex: 1;
   min-width: 0;
@@ -1163,6 +1177,24 @@ button.vd-fold {
   /* Room for the "−" above the cards, so it is never clipped. */
   padding-top: 10px;
   margin-top: -10px;
+  /* A card the row cuts while it moves fades out at the edge; the widths come from the scroll (HomeWidgets.tsx), 0 at
+     rest. */
+  --fade-start: 0px;
+  --fade-end: 0px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
 }
 .vd-widgets__track::-webkit-scrollbar {
   display: none;
@@ -1466,6 +1498,21 @@ button.vd-fold {
   /* Full width as the mock's, never grown down the pane's column. */
   flex: none;
 }
+/* The tabs and the pane's own close beside them, on one line. */
+.vd-runpane__tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.vd-runpane__tabs > .ac-seg {
+  flex: 1;
+  min-width: 0;
+}
+.vd-runpane__close {
+  flex: none;
+  border-radius: 999px;
+}
 .vd-runpane__head {
   display: flex;
   align-items: center;
@@ -1563,7 +1610,7 @@ button.vd-fold {
 }
 /* The pane is the third glass panel (fake glass), beside the conversation. */
 @media (min-width: 761px) {
-  [data-theme] .dm-side:not(.dm-side--float) {
+  [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
     margin: 0 0 0 12px;
     padding: 14px;
     border: 1.5px solid transparent;
@@ -1580,17 +1627,19 @@ button.vd-fold {
    own glass steps back, the conversation's glass is drawn once behind its header and messages (a grid item of its own,
    so it costs no extra DOM), and the pane takes the full height beside it. */
 @media (min-width: 761px) {
-  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float)) {
+  [data-theme]
+    .shell__pages:has(.shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) {
+  [data-theme] .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float))::before {
+  [data-theme]
+    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
     content: "";
     grid-column: 1;
     grid-row: 1 / -1;
@@ -1602,14 +1651,18 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > * {
+  [data-theme]
+    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
+    > * {
     grid-column: 1;
     position: relative;
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > .channel__header {
+  [data-theme]
+    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
+    > .channel__header {
     grid-row: 1;
   }
-  [data-theme] .shell__main--chat > .channel__body:has(> .dm-side:not(.dm-side--float)) {
+  [data-theme] .shell__main--chat > .channel__body:has(> :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
     display: contents;
   }
   [data-theme] .shell__main--chat > .channel__body > .channel__col {
@@ -1617,16 +1670,31 @@ button.vd-fold {
     grid-row: 2;
     min-height: 0;
   }
-  [data-theme] .shell__main--chat > .channel__body > .dm-side:not(.dm-side--float) {
+  [data-theme] .shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
     grid-column: 2;
     grid-row: 1 / -1;
     width: 340px;
     min-height: 0;
   }
+  /* A thread, search or a task docked there (SidePanel's `dock`): wider than the DM's side, its own padding. */
+  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked {
+    width: 480px;
+    padding: 0;
+    overflow: hidden;
+  }
+  /* An agent's page there: as wide as it floated (threads.css' 560 for the page beside its conversation). */
+  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked.thread-panel--wide {
+    width: 560px;
+  }
+  /* The agent's lean page is one centred column: it takes no more than that column and its margins. */
+  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked:has(> .thread-panel__page > .agps) {
+    width: 460px;
+  }
 }
 
 /* The conversation's measures at a desk's width, the mock's own (desk.html): a 76 header (16 around a 44 head), the
-   messages 24 under it in a 660 column, a 56 composer bar. */
+   messages 24 under it across the panel (the mock's centered 660 column left a wide empty margin on wide windows, so
+   the conversation fills the panel as before the redesign), a 56 composer bar. */
 @media (min-width: 761px) {
   [data-theme] .shell__main--chat > .channel__header {
     min-height: 76px;
@@ -1889,17 +1957,6 @@ html[data-theme] .ac-composer .ac-btn {
     grid-row: 1;
     align-self: center;
     margin: 0;
-  }
-}
-
-/* The conversation reads in a centered column, as the mock: the messages and the composer 660 wide, the rest of the
-   panel left as glass. Padding, not a max-width on each message, so the scroller still fills the panel. */
-@media (min-width: 1100px) {
-  [data-theme] .shell__main--chat .channel__col > .channel__messages {
-    padding-inline: max(16px, calc((100% - 660px) / 2));
-  }
-  [data-theme] .shell__main--chat .channel__col > .channel__composer {
-    padding-inline: max(16px, calc((100% - 660px) / 2));
   }
 }
 
@@ -2671,13 +2728,26 @@ html[data-theme] .ac-composer .ac-btn {
 }
 .vd-boot__logo {
   display: block;
-  width: 72px;
-  height: 72px;
-  clip-path: inset(0 round 17px);
+  width: 84px;
+  height: 84px;
+  transform-origin: 50% 85%;
   transform: scale(0.56);
   animation:
     vd-boot-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
-    vd-boot-breathe 2.4s ease-in-out 0.9s infinite;
+    vd-boot-hop 3.2s cubic-bezier(0.45, 0, 0.25, 1) 0.5s infinite;
+}
+/* His shadow on the ground under him: it narrows and fades as he goes up. */
+.vd-boot__shadow {
+  width: 46px;
+  height: 8px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  filter: blur(3px);
+  animation: vd-boot-shadow 3.2s cubic-bezier(0.45, 0, 0.25, 1) 0.5s infinite;
+}
+[data-theme="light"] .vd-boot__shadow {
+  background: rgba(13, 14, 12, 0.22);
 }
 .vd-boot__glow {
   position: absolute;
@@ -2690,7 +2760,9 @@ html[data-theme] .ac-composer .ac-btn {
   background: #9cfa05;
   filter: blur(28px);
   opacity: 0;
-  animation: vd-boot-glow 0.6s ease-out forwards;
+  animation:
+    vd-boot-glow 0.6s ease-out forwards,
+    vd-boot-pulse 3.6s ease-in-out 0.6s infinite;
 }
 .vd-boot__name {
   font-family: var(--db-f-titulo);
@@ -2725,26 +2797,206 @@ html[data-theme] .ac-composer .ac-btn {
     transform: scale(1.3);
   }
 }
+/* The slow pulse while it waits: the glow swells and fades, about a breath every 3.6 s. */
+@keyframes vd-boot-pulse {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.45);
+  }
+}
 @keyframes vd-boot-name {
   to {
     opacity: 1;
     transform: none;
   }
 }
-@keyframes vd-boot-breathe {
+/* The Doug by himself (no tile) hops while it loads: he crouches, springs up stretched with a small tilt, lands with a
+   squash, settles and breathes before the next one. His eyes blink and look around on their own (DougFace). */
+@keyframes vd-boot-hop {
   0%,
   100% {
+    transform: translateY(0) rotate(0) scale(1);
+  }
+  10% {
+    transform: translateY(0) rotate(0) scale(1.08, 0.9);
+  }
+  24% {
+    transform: translateY(-16px) rotate(-4deg) scale(0.95, 1.06);
+  }
+  34% {
+    transform: translateY(-18px) rotate(0) scale(1);
+  }
+  46% {
+    transform: translateY(0) rotate(2deg) scale(1.1, 0.88);
+  }
+  54% {
+    transform: translateY(-3px) rotate(0) scale(0.97, 1.03);
+  }
+  62% {
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    transform: translateY(0) scale(1.015, 0.985);
+  }
+}
+@keyframes vd-boot-shadow {
+  0%,
+  62%,
+  100% {
     transform: scale(1);
+    opacity: 1;
+  }
+  10%,
+  46% {
+    transform: scale(1.12, 1);
+    opacity: 1;
+  }
+  34% {
+    transform: scale(0.6);
+    opacity: 0.45;
+  }
+}
+@keyframes vd-boot-name {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The Doug by himself (no tile) sways while it loads: up and tilted one way, down, up and the other way, a little
+   squash as he lands. His eyes blink on their own (DougFace). */
+@keyframes vd-boot-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0) scale(1);
+  }
+  22% {
+    transform: translateY(-7px) rotate(-4deg) scale(1.02, 0.98);
   }
   50% {
-    transform: translateY(-3px);
+    transform: translateY(-2px) rotate(0) scale(1);
+  }
+  72% {
+    transform: translateY(-7px) rotate(4deg) scale(0.98, 1.02);
+  }
+  94% {
+    transform: translateY(0) rotate(0) scale(1.04, 0.96);
+  }
+}
+/* The workspace out of focus behind it (BootGhost): its two panels as shapes, deeply blurred. */
+.vd-boot__ghost {
+  position: absolute;
+  inset: 16px;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 16px;
+  opacity: 0;
+  animation: vd-boot-ghost 0.5s ease-out forwards;
+  pointer-events: none;
+}
+/* The frost over it is a backdrop blur, drawn at full resolution (a filter on the shapes came out blocky in Safari). */
+.vd-boot__frost {
+  position: absolute;
+  inset: 0;
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+  pointer-events: none;
+}
+.vd-boot__ghost i {
+  display: block;
+  flex: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.vd-boot__side,
+.vd-boot__main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.vd-boot__ws {
+  height: 56px;
+}
+.vd-boot__field {
+  height: 40px;
+  margin-bottom: 6px;
+}
+.vd-boot__ghost .vd-boot__place {
+  height: 36px;
+  width: 80%;
+  background: rgba(255, 255, 255, 0.04);
+}
+.vd-boot__ghost .vd-boot__place--on {
+  width: 100%;
+  background: rgba(197, 255, 82, 0.16);
+}
+.vd-boot__ghost .vd-boot__row {
+  height: 44px;
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.vd-boot__main {
+  padding: 28px;
+  gap: 16px;
+}
+.vd-boot__title {
+  width: 32%;
+  height: 34px;
+}
+.vd-boot__cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.vd-boot__ghost .vd-boot__card {
+  height: 150px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.vd-boot__ghost .vd-boot__line {
+  height: 56px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+}
+[data-theme="light"] .vd-boot__ghost i,
+[data-theme="light"] :is(.vd-boot__side, .vd-boot__main) {
+  background: rgba(13, 14, 12, 0.06);
+  border-color: rgba(13, 14, 12, 0.08);
+}
+@media (max-width: 760px) {
+  .vd-boot__ghost {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vd-boot__side {
+    display: none;
+  }
+}
+@keyframes vd-boot-ghost {
+  to {
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .vd-boot__ghost {
+    opacity: 1;
+    animation: none;
+  }
   .vd-boot__logo,
   .vd-boot__name {
     transform: none;
     opacity: 1;
+    animation: none;
+  }
+  .vd-boot__glow,
+  .vd-boot__shadow {
     animation: none;
   }
   .vd-boot__glow {
@@ -2986,19 +3238,21 @@ html[data-theme] .ac-composer .ac-btn {
 .vd-inl {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   font-size: 13.5px;
   color: var(--vd-ink-2);
 }
+/* The working line's ring: the size of the line's capitals and a hair over (12 with a 2 stroke), never a disc that
+   outweighs the words beside it (the owner, 24 November 2026: "diminui o loading"). */
 .vd-inl__ring {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: conic-gradient(#9cfa05 0 50%, color-mix(in srgb, var(--vd-ink) 20%, transparent) 0);
-  -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
-  mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  -webkit-mask: radial-gradient(circle, transparent 3.6px, #000 4.1px);
+  mask: radial-gradient(circle, transparent 3.6px, #000 4.1px);
   animation: vd-inl-turn 1.1s linear infinite;
 }
 .vd-inl__text {
@@ -3155,7 +3409,11 @@ html[data-theme] .ac-composer .ac-btn {
    others quiet. Under them "Usar a 1ª" and "Mudar algo", and what was saved. */
 .pick-file {
   position: relative;
-  border-radius: 14px;
+  border-radius: 16px;
+}
+/* An option's cover has four round corners: the message tile's square tail corner left the lime rim off it. */
+.artifact-cards[data-options] .pick-file .artifact-tile {
+  border-radius: 16px;
 }
 .artifact-cards[data-options] .pick-file[data-picked] {
   box-shadow:
@@ -3840,4 +4098,1223 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: -4px;
   border-radius: 999px;
+}
+
+/* ── Real glass (the owner, 24 November 2026: "eu pedi VIDRO, glassmorphism"). Over the faked glass above: the panels
+   are see-through and blur a lit ground behind them. The blur sits on a ::before behind each panel, never on the panel
+   itself, so a panel never becomes the containing block of the fixed menus and popovers inside it. Cards inside a
+   panel are a lighter glass with the same edge and no blur of their own (the panel behind them is already frosted). ── */
+:root,
+[data-theme="dark"] {
+  --vd-ground-art:
+    var(--vd-grain),
+    radial-gradient(
+      700px 560px at 4% -6%,
+      rgba(156, 250, 5, 0.09) 0.0%,
+      rgba(156, 250, 5, 0.0861) 8.5%,
+      rgba(156, 250, 5, 0.0759) 17.0%,
+      rgba(156, 250, 5, 0.0615) 25.5%,
+      rgba(156, 250, 5, 0.045) 34.0%,
+      rgba(156, 250, 5, 0.0285) 42.5%,
+      rgba(156, 250, 5, 0.0141) 51.0%,
+      rgba(156, 250, 5, 0.0039) 59.5%,
+      rgba(156, 250, 5, 0) 68.0%
+    ),
+    radial-gradient(
+      900px 700px at 22% 30%,
+      rgba(160, 166, 172, 0.12) 0.0%,
+      rgba(160, 166, 172, 0.1148) 8.5%,
+      rgba(160, 166, 172, 0.1012) 17.0%,
+      rgba(160, 166, 172, 0.082) 25.5%,
+      rgba(160, 166, 172, 0.06) 34.0%,
+      rgba(160, 166, 172, 0.038) 42.5%,
+      rgba(160, 166, 172, 0.0187) 51.0%,
+      rgba(160, 166, 172, 0.0052) 59.5%,
+      rgba(160, 166, 172, 0) 68.0%
+    ),
+    radial-gradient(
+      800px 680px at 102% 38%,
+      rgba(196, 204, 214, 0.2) 0.0%,
+      rgba(196, 204, 214, 0.1914) 8.5%,
+      rgba(196, 204, 214, 0.1688) 17.0%,
+      rgba(196, 204, 214, 0.1367) 25.5%,
+      rgba(196, 204, 214, 0.1) 34.0%,
+      rgba(196, 204, 214, 0.0633) 42.5%,
+      rgba(196, 204, 214, 0.0312) 51.0%,
+      rgba(196, 204, 214, 0.0086) 59.5%,
+      rgba(196, 204, 214, 0) 68.0%
+    ),
+    radial-gradient(
+      1000px 640px at 42% 118%,
+      rgba(150, 156, 162, 0.16) 0.0%,
+      rgba(150, 156, 162, 0.1531) 8.5%,
+      rgba(150, 156, 162, 0.135) 17.0%,
+      rgba(150, 156, 162, 0.1094) 25.5%,
+      rgba(150, 156, 162, 0.08) 34.0%,
+      rgba(150, 156, 162, 0.0506) 42.5%,
+      rgba(150, 156, 162, 0.025) 51.0%,
+      rgba(150, 156, 162, 0.0069) 59.5%,
+      rgba(150, 156, 162, 0) 68.0%
+    ),
+    radial-gradient(
+      560px 440px at 62% 8%,
+      rgba(255, 255, 255, 0.08) 0.0%,
+      rgba(255, 255, 255, 0.0766) 8.5%,
+      rgba(255, 255, 255, 0.0675) 17.0%,
+      rgba(255, 255, 255, 0.0547) 25.5%,
+      rgba(255, 255, 255, 0.04) 34.0%,
+      rgba(255, 255, 255, 0.0253) 42.5%,
+      rgba(255, 255, 255, 0.0125) 51.0%,
+      rgba(255, 255, 255, 0.0034) 59.5%,
+      rgba(255, 255, 255, 0) 68.0%
+    );
+  /* A fine grain over every gradient: a display shows 256 steps per color, so a long dark gradient shows bands; the grain
+     breaks them (dithering). Static, one 128×128 tile of uniform noise at 3%. */
+  --vd-grain: url("data:image/png;base64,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");
+  /* A step darker (the owner, 24 November 2026: "o fundo um pouquinho mais escuro"). */
+  --vd-pane: rgba(12, 13, 12, 0.6);
+  --vd-pane-sheen: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.11),
+    rgba(255, 255, 255, 0.03) 38%,
+    rgba(255, 255, 255, 0.015) 62%,
+    rgba(255, 255, 255, 0.06)
+  );
+  --vd-edge: rgba(255, 255, 255, 0.26) rgba(255, 255, 255, 0.08) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.16);
+  --vd-pane-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+    inset 0 -24px 48px -32px rgba(255, 255, 255, 0.05), 0 30px 60px -24px rgba(0, 0, 0, 0.7);
+  --vd-chip: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.025) 55%,
+    rgba(255, 255, 255, 0.05)
+  );
+  --vd-chip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 32px -20px rgba(0, 0, 0, 0.6);
+}
+[data-theme="light"] {
+  --vd-ground-art:
+    var(--vd-grain),
+    radial-gradient(
+      700px 560px at 4% -6%,
+      rgba(156, 250, 5, 0.14) 0.0%,
+      rgba(156, 250, 5, 0.134) 8.5%,
+      rgba(156, 250, 5, 0.1181) 17.0%,
+      rgba(156, 250, 5, 0.0957) 25.5%,
+      rgba(156, 250, 5, 0.07) 34.0%,
+      rgba(156, 250, 5, 0.0443) 42.5%,
+      rgba(156, 250, 5, 0.0219) 51.0%,
+      rgba(156, 250, 5, 0.006) 59.5%,
+      rgba(156, 250, 5, 0) 68.0%
+    ),
+    radial-gradient(
+      900px 700px at 22% 30%,
+      rgba(176, 182, 188, 0.3) 0.0%,
+      rgba(176, 182, 188, 0.2871) 8.5%,
+      rgba(176, 182, 188, 0.2531) 17.0%,
+      rgba(176, 182, 188, 0.2051) 25.5%,
+      rgba(176, 182, 188, 0.15) 34.0%,
+      rgba(176, 182, 188, 0.0949) 42.5%,
+      rgba(176, 182, 188, 0.0469) 51.0%,
+      rgba(176, 182, 188, 0.0129) 59.5%,
+      rgba(176, 182, 188, 0) 68.0%
+    ),
+    radial-gradient(
+      800px 680px at 102% 38%,
+      rgba(170, 180, 194, 0.48) 0.0%,
+      rgba(170, 180, 194, 0.4594) 8.5%,
+      rgba(170, 180, 194, 0.405) 17.0%,
+      rgba(170, 180, 194, 0.3281) 25.5%,
+      rgba(170, 180, 194, 0.24) 34.0%,
+      rgba(170, 180, 194, 0.1519) 42.5%,
+      rgba(170, 180, 194, 0.075) 51.0%,
+      rgba(170, 180, 194, 0.0206) 59.5%,
+      rgba(170, 180, 194, 0) 68.0%
+    ),
+    radial-gradient(
+      1000px 640px at 42% 118%,
+      rgba(160, 166, 174, 0.4) 0.0%,
+      rgba(160, 166, 174, 0.3828) 8.5%,
+      rgba(160, 166, 174, 0.3375) 17.0%,
+      rgba(160, 166, 174, 0.2734) 25.5%,
+      rgba(160, 166, 174, 0.2) 34.0%,
+      rgba(160, 166, 174, 0.1266) 42.5%,
+      rgba(160, 166, 174, 0.0625) 51.0%,
+      rgba(160, 166, 174, 0.0172) 59.5%,
+      rgba(160, 166, 174, 0) 68.0%
+    ),
+    radial-gradient(
+      560px 440px at 62% 8%,
+      rgba(255, 255, 255, 0.9) 0.0%,
+      rgba(255, 255, 255, 0.8613) 8.5%,
+      rgba(255, 255, 255, 0.7594) 17.0%,
+      rgba(255, 255, 255, 0.6152) 25.5%,
+      rgba(255, 255, 255, 0.45) 34.0%,
+      rgba(255, 255, 255, 0.2848) 42.5%,
+      rgba(255, 255, 255, 0.1406) 51.0%,
+      rgba(255, 255, 255, 0.0387) 59.5%,
+      rgba(255, 255, 255, 0) 68.0%
+    );
+  --vd-pane: rgba(255, 255, 255, 0.42);
+  --vd-pane-sheen: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.7),
+    rgba(255, 255, 255, 0.2) 40%,
+    rgba(255, 255, 255, 0.08) 62%,
+    rgba(255, 255, 255, 0.4)
+  );
+  --vd-edge: rgba(255, 255, 255, 0.95) rgba(255, 255, 255, 0.55) rgba(255, 255, 255, 0.4) rgba(255, 255, 255, 0.85);
+  --vd-pane-shadow:
+    inset 0 1.5px 0 #fff, inset 0 0 18px rgba(255, 255, 255, 0.45), 0 0 0 0.5px rgba(13, 14, 12, 0.08),
+    0 24px 48px -24px rgba(20, 30, 10, 0.28);
+  --vd-chip: linear-gradient(155deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.4) 55%, rgba(255, 255, 255, 0.6));
+  --vd-chip-shadow: inset 0 1.5px 0 #fff, 0 0 0 0.5px rgba(13, 14, 12, 0.08), 0 12px 24px -16px rgba(20, 30, 10, 0.25);
+}
+
+/* The panels: the sidebar, the page, the docked pane, the conversation's panel beside it, the composer. */
+/* Positioned for the blur's layer, at no weight: a panel that already has a place (the phone's sidebar is a fixed
+   drawer, a composer may be sticky) keeps it. */
+/* (The phone's rules sit in a cascade layer, which any rule here outranks whatever its weight: so the sidebar is
+   positioned only at a desk's width, where it is a panel; on the phone it is the fixed drawer, positioned already.) */
+:where([data-theme] .shell__pages, .vd-glass) {
+  position: relative;
+}
+@media (min-width: 761px) {
+  :where([data-theme] .sidebar) {
+    position: relative;
+  }
+}
+[data-theme] :is(.sidebar, .shell__pages, .ac-composer),
+.vd-glass {
+  isolation: isolate;
+  border: 1px solid;
+  border-color: var(--vd-edge);
+  background: none;
+  box-shadow: var(--vd-pane-shadow);
+}
+@media (min-width: 761px) {
+  [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
+  [data-theme]
+    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))::before {
+    border: 1px solid;
+    border-color: var(--vd-edge);
+    background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+    box-shadow: var(--vd-pane-shadow);
+  }
+  [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+    isolation: isolate;
+  }
+}
+[data-theme] :is(.sidebar, .shell__pages, .ac-composer)::before,
+.vd-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  /* The grain and the sheen on the blur's own layer: painted on the panel they would sit under it and be frosted away. */
+  background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+  pointer-events: none;
+}
+[data-theme] .ac-composer:focus-within {
+  box-shadow:
+    var(--vd-pane-shadow),
+    0 0 0 1px color-mix(in srgb, var(--vd-accent) 35%, transparent);
+}
+/* With the pane docked the page steps back (its glass is the conversation's panel). */
+@media (min-width: 761px) {
+  [data-theme]
+    .shell__pages:has(.shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+  [data-theme]
+    .shell__pages:has(
+      .shell__main--chat > .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked)
+    )::before {
+    content: none;
+  }
+}
+
+/* Cards inside a panel: a lighter glass, the same lit edge, no blur of their own. */
+[data-theme] :is(.ac-card, .live-block, .rh-cards > .rq),
+.vd-card,
+.vd-apc {
+  border: 1px solid;
+  border-color: var(--vd-edge);
+  background: var(--vd-chip);
+  box-shadow: var(--vd-chip-shadow);
+}
+
+/* A browser without backdrop blur (or with it turned off) gets a denser pane, so text never sits on the bare glow. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="dark"] {
+    --vd-pane: rgba(14, 16, 14, 0.86);
+  }
+  [data-theme="light"] {
+    --vd-pane: rgba(250, 251, 249, 0.86);
+  }
+}
+/* Reduced transparency (and more contrast) keep the glass, as the owner asked (24 November 2026: the glass is the
+   product's look): a denser pane, so less of the ground shows through and the words keep their contrast, and in more
+   contrast a brighter edge. The blur stays. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="dark"] {
+    --vd-pane: rgba(14, 16, 14, 0.7);
+  }
+  [data-theme="light"] {
+    --vd-pane: rgba(250, 251, 249, 0.72);
+  }
+}
+@media (prefers-contrast: more) {
+  [data-theme="dark"] {
+    --vd-edge: rgba(255, 255, 255, 0.42) rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.14) rgba(255, 255, 255, 0.3);
+  }
+  [data-theme="light"] {
+    --vd-edge: rgba(13, 14, 12, 0.22) rgba(13, 14, 12, 0.14) rgba(13, 14, 12, 0.12) rgba(13, 14, 12, 0.18);
+  }
+}
+
+/* Words on an ink block (today's day, a step's number, a solid badge) are the ground's colour, opaque: `--bg` turns
+   see-through inside the panels below, and words in it vanished into their block. Every such word reads
+   `var(--on-ink, var(--bg))`. */
+[data-theme] {
+  --on-ink: var(--vd-base);
+}
+
+/* Inside a glass panel the app's own fills turn see-through, so the page and its cards show the frosted ground
+   instead of the old opaque grays. Scoped to the panels: dialogs and menus drawn outside them stay solid. */
+[data-theme="dark"] :is(.sidebar, .shell__pages, .dm-side) {
+  /* Fields are glass too: their fill was resolved once at the root from the opaque grays and inherited as a black
+     block into every panel (search boxes, selects, filter toggles). */
+  --field-bg: rgba(255, 255, 255, 0.04);
+  --field-line: rgba(255, 255, 255, 0.1);
+  --pane: transparent;
+  --bg: transparent;
+  --surface: transparent;
+  --raised: rgba(255, 255, 255, 0.045);
+  --surface-raised: rgba(255, 255, 255, 0.045);
+  --raised-2: rgba(255, 255, 255, 0.07);
+  --sunken: rgba(255, 255, 255, 0.02);
+  --surface-sunken: rgba(255, 255, 255, 0.02);
+}
+[data-theme="light"] :is(.sidebar, .shell__pages, .dm-side) {
+  --field-bg: rgba(255, 255, 255, 0.6);
+  --field-line: rgba(13, 14, 12, 0.12);
+  --pane: transparent;
+  --bg: transparent;
+  --surface: transparent;
+  --raised: rgba(255, 255, 255, 0.55);
+  --surface-raised: rgba(255, 255, 255, 0.55);
+  --raised-2: rgba(255, 255, 255, 0.7);
+}
+
+/* The composer's line: the words, the + and the buttons share one middle line (the owner, 24 November 2026: the
+   placeholder sat 4 px low, aligned to the bottom of the 42 px voice button). */
+[data-theme] .ac-composer__row {
+  align-items: center;
+}
+
+/* The rail (the sidebar shrunk to its icons): one column, every control a 40 px pill on the rail's middle line, the
+   foot's tools in a 48 px glass pill as the dock above, its counts on the icon's top-right corner, never over it. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar[data-rail="true"] {
+    padding-inline: 9px;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__foot {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__me--rail {
+    box-sizing: border-box;
+    width: 48px;
+    min-width: 48px;
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    margin: 0;
+    border-radius: 24px;
+    background: var(--vd-pill);
+    box-shadow: var(--vd-pill-shadow);
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__me.sidebar__me--rail > :is(button, a, .ac-btn) {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    margin: 0;
+    padding: 0;
+    border-radius: 999px;
+    inset: auto;
+    transform: none;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__me--rail > .sidebar__user {
+    width: 40px;
+    height: 40px;
+  }
+  [data-theme] .sidebar[data-rail="true"] :is(.sidebar__item, .sidebar__bell) > :is(.ac-count, .sidebar__unread) {
+    position: absolute;
+    top: 3px;
+    right: 1px;
+    left: auto;
+    bottom: auto;
+    margin: 0;
+    transform: none;
+  }
+  /* A row in the rail is its face alone: its name, role and working dots belong to the open sidebar. */
+  [data-theme] .sidebar[data-rail="true"] .sidebar__item {
+    justify-content: center;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__item > .sidebar__item-text {
+    display: none;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__create {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    border-radius: 999px;
+  }
+}
+
+/* ── Fluid pills (the owner, 24 November 2026): every choice is a pill, and what the pointer, the keyboard and a press
+   do moves like glass: a hover pill slides between items (`installHoverPill`, packages/ui/src/motion/hover-pill.ts), a
+   press sinks the pill a little and it springs back, menus grow out of their trigger on a spring. Transform and opacity
+   only, so the compositor does the work. ── */
+:root {
+  --vd-glide: cubic-bezier(0.3, 1.25, 0.45, 1);
+  --vd-glide-dur: 340ms;
+  /* A chosen pill's move to a new choice: slow at the start and the end, so the eye follows it from one item to the
+     next, a small settle past the end (the owner, 24 November 2026: the front-loaded glide read as a jump). */
+  --vd-slide: cubic-bezier(0.45, 0, 0.15, 1.08);
+  --vd-slide-dur: 460ms;
+}
+.vd-hover-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  opacity: 0;
+  transform-origin: center;
+  transition:
+    transform var(--vd-glide-dur) var(--vd-glide),
+    width var(--vd-glide-dur) var(--vd-glide),
+    height var(--vd-glide-dur) var(--vd-glide),
+    border-radius var(--vd-glide-dur) var(--out),
+    opacity 180ms var(--out);
+}
+.vd-hover-pill[data-shown="true"] {
+  opacity: 1;
+}
+/* The items keep their own chosen look; their own hover wash gives way to the pill. */
+.vd-hp-host
+:is(.places__item, .sidebar__item, .ac-menu__item, .ac-tab, .ac-seg__item, .ac-btn):is(:hover, [data-highlighted]):not(
+  [aria-current="page"],
+  [data-status="active"],
+  [aria-selected="true"],
+  [data-state="active"],
+  .active
+) {
+  background: transparent;
+  box-shadow: none;
+}
+.vd-hp-host :is(.places__item, .sidebar__item, .ac-menu__item, .ac-tab, .ac-seg__item) {
+  z-index: 1;
+}
+/* Pills, not boxes: the sidebar's places and rows, the rail's icons. */
+html[data-theme] :is(.places__item, .sidebar__item, .sidebar__create),
+html[data-theme] .ac-menu .ac-menu__item {
+  border-radius: 999px;
+}
+/* A press sinks the pill and lets it spring back. */
+:is(.places__item, .sidebar__item, .ac-menu__item, .ac-tab, .ac-seg__item, .ac-btn, .vd-voice) {
+  transition-property: background-color, color, box-shadow, transform;
+  transition-duration: var(--dur-fast), var(--dur-fast), var(--dur-fast), var(--vd-glide-dur);
+  transition-timing-function: var(--out), var(--out), var(--out), var(--vd-glide);
+}
+:is(.places__item, .sidebar__item, .ac-menu__item, .ac-tab, .ac-seg__item, .ac-btn):active:not(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  transform: scale(0.96);
+  transition-duration: var(--dur-fast), var(--dur-fast), var(--dur-fast), 90ms;
+}
+/* Menus, selects and popovers grow out of their trigger on a spring. */
+@keyframes vd-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ac-menu:is([data-state="open"], [data-state="delayed-open"]) {
+  animation: vd-grow 300ms var(--vd-glide) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-hover-pill {
+    transition: opacity 120ms linear;
+  }
+  :is(.places__item, .sidebar__item, .ac-menu__item, .ac-tab, .ac-seg__item, .ac-btn):active {
+    transform: none;
+  }
+  .ac-menu:is([data-state="open"], [data-state="delayed-open"]) {
+    animation: none;
+  }
+}
+
+/* The chosen pill (`placeChosen` in hover-pill.ts): it wears the open item's look and slides to the next one; the item
+   under it goes clear. */
+.vd-chosen-pill {
+  /* Its own layer: the compositor moves it, so a page drawing at the same time never stutters the slide. */
+  will-change: transform;
+  background: var(--vd-chosen);
+  box-shadow: var(--vd-pill-shadow);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform var(--vd-slide-dur) var(--vd-slide),
+    width var(--vd-slide-dur) var(--vd-slide),
+    height var(--vd-slide-dur) var(--vd-slide),
+    opacity 180ms var(--out);
+}
+.vd-chosen-pill[data-shown="true"] {
+  opacity: 1;
+}
+html[data-theme]
+  .vd-cp-host
+  :is(
+    .places__item[aria-current="page"],
+    .sidebar__item.active,
+    .sidebar__item[aria-current="page"],
+    .sidebar__item[data-status="active"]
+  ),
+html[data-theme]
+  .vd-cp-host
+  :is(
+    .places__item[aria-current="page"],
+    .sidebar__item.active,
+    .sidebar__item[aria-current="page"],
+    .sidebar__item[data-status="active"]
+  ):hover {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-chosen-pill {
+    transition: opacity 120ms linear;
+  }
+}
+
+/* The list under the places starts 8 below them, never 4 over them: its top fade read as rows under Ferramentas. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar:not([data-rail="true"]) > .sidebar__top + .sidebar__scroll {
+    margin-top: 8px;
+  }
+}
+
+/* What floats over a panel's scrolling content (the approval's action bar, its sticky head) is frosted glass of its
+   own: with the panel's fills see-through, it would show the words passing under it. */
+[data-theme="dark"] :is(.ap-bar--float, .ap-review__head) {
+  --vd-float-fill: rgba(18, 20, 18, 0.95);
+}
+[data-theme="light"] :is(.ap-bar--float, .ap-review__head) {
+  --vd-float-fill: rgba(250, 251, 249, 0.95);
+}
+[data-theme] :is(.ap-bar--float, .ap-review__head) {
+  z-index: 3;
+  background: var(--vd-pane-sheen), var(--vd-float-fill);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+}
+
+/* The foot in one low row (the owner, 24 November 2026: "todos os ícones menores, um do lado do outro, e o mais abaixo
+   possível", so the agents get the room): the person, then every icon at 28 with 16 glyphs, Uso beside the gear instead
+   of on a row of its own, the line above the row, 8 from the window's foot. The rail keeps its own column. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar:not([data-rail="true"]) {
+    padding-bottom: 8px;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot {
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    padding-top: 6px;
+    border-top: 1px solid var(--vd-hair);
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot > .sidebar__person {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-top: 0;
+    padding: 0 2px;
+    border-top: 0;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot > .sidebar__footbar {
+    display: contents;
+  }
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__foot
+    :is(.sidebar__me-acts > *, .sidebar__footbar-btn.ac-btn) {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+  }
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__foot
+    :is(.sidebar__me-acts > *, .sidebar__footbar-btn)
+    > :is(svg, .ac-icon) {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* The foot's four icons always in sight, a step smaller (26, glyphs at 14), and in the owner's order from the right
+   (24 November 2026): the notifications, the settings, Uso, then the agents at work, which moves while anyone works.
+   The person's row and its icons lend their items to the foot's row, so one order holds the four. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot > .sidebar__person,
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__me-acts {
+    display: contents;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__org-button {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-right: 4px;
+  }
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__foot
+    :is(.sidebar__agora, .sidebar__bell, .sidebar__gear, .sidebar__footbar-btn.ac-btn) {
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    min-height: 26px;
+    opacity: 1;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__agora {
+    order: 1;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__footbar-btn {
+    order: 2;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__gear {
+    order: 3;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__bell {
+    order: 4;
+  }
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__foot
+    :is(.sidebar__agora, .sidebar__bell, .sidebar__gear, .sidebar__footbar-btn)
+    > :not(.ac-count) {
+    scale: 0.875;
+  }
+  /* At work: in the accent, not the quiet silver, and breathing (a spinner already turns on its own). */
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__agora[data-working] {
+    filter: none;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__agora[data-working] :is(svg, .ac-icon) {
+    color: var(--vd-accent);
+    filter: none;
+  }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__foot
+    .sidebar__agora[data-working]:not([data-mark="working"])
+    > * {
+    animation: vd-at-work 1.4s ease-in-out infinite;
+  }
+}
+@keyframes vd-at-work {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+/* The bell's count, a small tag on its corner, so the bell still shows under it. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__foot .sidebar__bell > .sidebar__unread {
+    top: -5px;
+    right: -7px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 16px;
+  }
+}
+
+/* The list, tighter: the team's rows as short as the groups' (a face's 56 pill made the team twice as tall as the
+   rest), the Doug's own row kept as it is; 4 between two parts instead of 10; and 16 under the last row, so the list
+   ends with some air over the foot instead of touching its line. */
+@media (min-width: 761px) {
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__scroll
+    .sidebar__item:has(> .ac-avatar):not([data-right-hand]) {
+    min-height: 0;
+    padding-block: 6px;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__block + .sidebar__block {
+    margin-top: 4px;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll {
+    padding-bottom: 16px;
+  }
+}
+
+/* The rail after Grok's (the owner, 24 November 2026): on top the toggle that opens the sidebar again and Início; then
+   the faces, larger (a 40 face in a 48 pill), the agents first with the Doug on top, then the groups; at the foot who
+   works now, the bell and the person, whose menu holds the rest. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar[data-rail="true"]:not([data-personal]) .sidebar__top {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 14px;
+    gap: 0;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__rail-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0 0 10px;
+    border-top: 0;
+    border-bottom: 1px solid var(--vd-hair);
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__rail-head > :is(.ac-btn, .sidebar__item) {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+  }
+  [data-theme] .sidebar[data-rail="true"]:not([data-personal]) .sidebar__scroll {
+    padding-top: 10px;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__section-body {
+    gap: 6px;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__section-body .sidebar__item {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 999px;
+  }
+  [data-theme]
+    .sidebar[data-rail="true"]
+    .sidebar__section-body
+    .sidebar__item
+    > :is(.ac-avatar, .sidebar__channel-photo) {
+    width: 40px;
+    height: 40px;
+  }
+  /* A group's pair as large as an agent's face: who spoke last at 34, the Doug's corner at 18. */
+  [data-theme] .sidebar[data-rail="true"] .sidebar__section-body .sidebar__pair {
+    width: 40px;
+    height: 40px;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__section-body .sidebar__pair > .ac-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  [data-theme] .sidebar[data-rail="true"] .sidebar__section-body .sidebar__pair-second .ac-avatar {
+    width: 18px;
+    height: 18px;
+  }
+  /* The agents and the groups: one line between them, as the rail has no headers. */
+  [data-theme] .sidebar[data-rail="true"] .sidebar__block + .sidebar__block {
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--vd-hair);
+  }
+}
+
+/* Segmented controls (the agent panel's Agora · Tela · Arquivos and every other): the chosen pill slides to the new
+   choice as the sidebar's does, and 4 between the choices, so the hover pill never touches the chosen one (the owner,
+   24 November 2026: "muito coladas uma na outra"). */
+[data-theme] .ac-seg {
+  gap: 4px;
+}
+[data-theme] .ac-seg__pill {
+  will-change: transform;
+  transition:
+    transform var(--vd-slide-dur) var(--vd-slide),
+    width var(--vd-slide-dur) var(--vd-slide);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme] .ac-seg__pill {
+    transition: none;
+  }
+}
+
+/* Nothing over the words (the owner, 24 November 2026): a section's drag grip sits in the sidebar's 12 edge, left of the
+   title, never on its first letter; and a row whose actions show (Add people, Settings, "···") ends its words before
+   them, with the "…", instead of the icons lying on the text. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__grip, .sidebar__tool-grip) {
+    left: -12px;
+    width: 12px;
+  }
+  [data-theme]
+    .sidebar:not([data-rail="true"])
+    .sidebar__row:is(:hover, :focus-within)
+    > .sidebar__item
+    > .sidebar__item-text {
+    padding-right: calc(var(--row-acts-w, 56px) + 6px);
+  }
+}
+
+/* The member card (ProfileCard): no dark band from before the glass (its pixel sky is off, which left a flat black
+   strip). The top is a soft lit wash of the card's own glass with the lime barely in it, the face on a plate of the
+   card's base, the ⋯ a glass pill. */
+[data-theme] .mcard__banner {
+  flex-basis: 72px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--vd-accent) 14%, transparent), transparent 60%),
+    var(--vd-glass);
+  box-shadow: inset 0 -1px 0 var(--vd-hair);
+}
+[data-theme] .mcard__face {
+  background: var(--vd-base);
+  box-shadow: 0 0 0 1px var(--vd-hair);
+}
+[data-theme] .mcard__act.ac-btn {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+
+/* The task manager's "Tempo" warms as a task goes on: a faint lime wash in the glass, never the old warning olive
+   block that read as a solid green tile behind the clock. */
+[data-theme] .tm {
+  --tm-heat: color-mix(in srgb, var(--vd-accent) 16%, transparent);
+}
+
+/* The step-by-step pages' rail (onboarding, Criar agente): the sidebar's glass, never the flat black column it was. */
+[data-theme] .onb__rail {
+  border-right: 1px solid var(--vd-hair);
+  background: var(--vd-grain), var(--vd-pane-sheen), var(--vd-pane);
+}
+
+/* The workspace switcher says it opens (the owner, 24 November 2026: "uma flechinha do lado do nome"): the chevron
+   right after the brand and the workspace's name, not at the pill's end where the sidebar's collapse shows. */
+@media (min-width: 761px) {
+  [data-theme] .vd-wspill--brand .vd-wspill__text {
+    flex: 0 1 auto;
+  }
+  [data-theme] .vd-wspill--brand .vd-wspill__chev,
+  [data-theme] .sidebar:is(:hover, :focus-within) .vd-wspill--brand .vd-wspill__chev {
+    display: block;
+    opacity: 1;
+    margin-left: -4px;
+    color: var(--vd-ink-3);
+  }
+}
+
+/* Menus (every dropdown, select and the right-click menu): the kit's measure (ui-polish rule 12), 4 around the rows,
+   2 between them, the rows pills of 32 under a corner of 20 = 16 + 4, concentric. The 12 around them was the glass's
+   first take for rows of corner 8, and left pill rows floating loose in a wide frame. Popovers that hold words and
+   controls of their own keep their room. */
+[data-theme] .ac-menu:not(.ac-popover),
+[data-theme] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item) {
+  --pad: 4px;
+  --menu-pad: 4px;
+}
+/* The workspace list: the same frame, its rows concentric with it (20 less 4), the plus tile with its row (16 less 8). */
+[data-theme] .vd-wsmenu {
+  --pad: 0px;
+  padding: 0;
+}
+.vd-wsmenu__in {
+  padding: 4px;
+}
+.vd-wsmenu__head {
+  padding: 8px 8px 6px;
+}
+.vd-wsmenu__row {
+  border-radius: 16px;
+}
+/* Its separator is a straight hairline between the rows, 8 in from the sides: a border on the rounded row drew an arc. */
+.vd-wsmenu__add {
+  position: relative;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 0;
+  border-radius: 16px;
+}
+.vd-wsmenu__add::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: 8px;
+  left: 8px;
+  height: 1px;
+  background: var(--vd-hair);
+  pointer-events: none;
+}
+.vd-wsmenu__plus {
+  border-radius: 8px;
+}
+
+/* A face's presence dot (online, busy, away): a little past the face's corner, never over the face or the Doug's logo,
+   in a ring of the ground it stands on so it reads as cut out of the face. On every face: alone, in a group's pair. */
+[data-theme] .ac-avatar--bot > .ac-avatar__badge {
+  right: -3px;
+  bottom: -3px;
+}
+[data-theme] .ac-avatar--bot > .ac-avatar__badge .ac-presence {
+  box-shadow: 0 0 0 2px var(--presence-ring, var(--vd-base));
+}
+[data-theme] .ac-avatar--bot > .ac-avatar__badge .ac-presence:is([data-presence="offline"], [data-presence="hidden"]) {
+  box-shadow:
+    inset 0 0 0 1.25px var(--db-texto-3),
+    0 0 0 2px var(--presence-ring, var(--vd-base));
+}
+/* Two faces standing for a group (a client's row, a group's header): a group has no presence of its own, and each
+   face's dot fell under the other face or over the Doug's logo. Their dots go; the faces' own presence is in the
+   people and agents' rows. */
+[data-theme] :is(.sidebar__pair, .channel__faces) .ac-avatar__badge {
+  display: none;
+}
+
+/*
+ * Motion pass (2026-11-24): everything a person touches answers with motion, transform and opacity where it can.
+ * One soft curve for things that arrive (`--vd-in`), the glide spring for things that move to a place
+ * (`--vd-glide`), exits faster than entrances. prefers-reduced-motion keeps colour fades only.
+ */
+:root {
+  --vd-in: cubic-bezier(0.16, 1, 0.3, 1);
+  --vd-in-dur: 280ms;
+  --vd-out-dur: 160ms;
+  /* `height: auto` can be animated (Chrome 129+; elsewhere it stays instant). */
+  interpolate-size: allow-keywords;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The sidebar narrowing to its rail and back: the width glides, the content fades in once it changed shape. */
+  .sidebar {
+    transition:
+      flex-basis 320ms var(--drawer),
+      width 320ms var(--drawer),
+      min-width 320ms var(--drawer);
+  }
+  .sidebar[data-rail="true"] > * {
+    animation: vd-rail-in 260ms var(--vd-in) both;
+  }
+  .sidebar:not([data-rail="true"]) > * {
+    animation: vd-side-in 260ms var(--vd-in) both;
+  }
+
+  /* A sidebar section opening and closing: its rows grow and fold instead of popping. */
+  .sidebar__section-body > :is(.sidebar__item, .sidebar__row) {
+    transition:
+      height 240ms var(--vd-in),
+      min-height 240ms var(--vd-in),
+      padding-block 240ms var(--vd-in),
+      opacity 200ms var(--vd-in),
+      transform 240ms var(--vd-in),
+      display 240ms allow-discrete;
+    animation: none;
+  }
+  @starting-style {
+    .sidebar__section-body > :is(.sidebar__item, .sidebar__row) {
+      height: 0;
+      min-height: 0;
+      padding-block: 0;
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  .sidebar__section[data-open="false"]
+    .sidebar__section-body
+    > :is(.sidebar__item, .sidebar__row):not(
+      [data-status="active"],
+      :has(> [data-status="active"]),
+      [data-right-hand]
+    ) {
+    height: 0;
+    min-height: 0;
+    padding-block: 0;
+    opacity: 0;
+    transform: translateY(-4px);
+    overflow: hidden;
+    transition-duration: 180ms, 180ms, 180ms, 120ms, 180ms, 180ms;
+  }
+
+  /* The page: the main column rises in a little more softly. */
+  .shell__main:not(.thread-panel__chat, [data-continues]) {
+    animation: vd-page-in var(--vd-in-dur) var(--vd-in) both;
+  }
+
+  /* The agent's docked panel slides in from its edge. */
+  .members-side.dm-side {
+    animation: vd-panel-in 300ms var(--vd-in) both;
+  }
+
+  /* Dialogs: a soft rise and settle; the scrim fades with them. */
+  @media (min-width: 641px) {
+    .ac-dialog[data-state="open"],
+    .ac-details[data-state="open"] {
+      animation: vd-dialog-in var(--vd-in-dur) var(--vd-in) both;
+    }
+  }
+  .ac-dialog__scrim[data-state="open"] {
+    animation: ac-fade-in 220ms var(--vd-in) both;
+  }
+
+  /* A menu's rows follow it in, one after the other. */
+  .ac-menu:is([data-state="open"], [data-state="delayed-open"])
+  > :is(.ac-menu__item, [role="menuitem"], [role="option"]) {
+    animation: vd-row-in 260ms var(--vd-in) both;
+  }
+  .ac-menu > :nth-child(2) {
+    animation-delay: 15ms;
+  }
+  .ac-menu > :nth-child(3) {
+    animation-delay: 30ms;
+  }
+  .ac-menu > :nth-child(4) {
+    animation-delay: 45ms;
+  }
+  .ac-menu > :nth-child(5) {
+    animation-delay: 60ms;
+  }
+  .ac-menu > :nth-child(n + 6) {
+    animation-delay: 75ms;
+  }
+
+  /* Switches: the knob glides on the spring and stretches while held, the track's colour follows. */
+  .ac-switch {
+    transition:
+      background-color 200ms var(--out),
+      box-shadow 200ms var(--out);
+  }
+  .ac-switch__thumb {
+    transition:
+      transform var(--vd-glide-dur) var(--vd-glide),
+      width 180ms var(--vd-in);
+  }
+  .ac-switch:active:not(:disabled) .ac-switch__thumb {
+    width: 20px;
+  }
+  .ac-switch[data-state="checked"]:active:not(:disabled) .ac-switch__thumb {
+    transform: translateX(12px);
+  }
+
+  /* Cards you can open lift a hair under the pointer. */
+  .ac-card--interactive:hover {
+    transform: translateY(-1px);
+  }
+  .ac-card--interactive:active {
+    transform: scale(0.99);
+    transition-duration: 0.2s, 90ms;
+  }
+
+  /* Counts appear with a little pop instead of blinking in. */
+  :is(.ac-count, .ac-countchip, .sidebar__unread) {
+    transition:
+      transform 260ms var(--vd-glide),
+      opacity 160ms var(--out),
+      background-color var(--dur-fast) var(--out),
+      color var(--dur-fast) var(--out);
+  }
+  @starting-style {
+    :is(.ac-count, .ac-countchip, .sidebar__unread) {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  /* Fields: the focus ring and border ease in rather than switching. */
+  :is(.ac-input, .ac-textarea, .ac-select__trigger, .ac-composer) {
+    transition:
+      border-color var(--dur-base) var(--out),
+      box-shadow var(--dur-base) var(--out),
+      background-color var(--dur-base) var(--out);
+  }
+
+  /* Icon glyphs inside buttons answer the press with the button. */
+  .ac-btn:active:not(:disabled) > .ac-icon {
+    transform: scale(0.92);
+  }
+  .ac-btn > .ac-icon {
+    transition: transform var(--vd-glide-dur) var(--vd-glide);
+  }
+}
+@keyframes vd-rail-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes vd-side-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@keyframes vd-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes vd-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes vd-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 10px)) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes vd-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+/* The open row's pin: a lime bar on the list's edge with a soft glow (Discord's place, the brand's light), the unread
+   pill's place and shape grown to the row's middle. */
+@media (min-width: 761px) {
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item::before {
+    content: "";
+    position: absolute;
+    left: -12px;
+    top: 50%;
+    width: 4px;
+    height: 0;
+    margin-top: 0;
+    border-radius: 0 4px 4px 0;
+    background: var(--db-verde-acento, var(--agent));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--db-verde-acento, var(--agent)) 55%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      height 260ms var(--vd-glide, var(--out)),
+      margin-top 260ms var(--vd-glide, var(--out)),
+      opacity 160ms var(--out);
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item[data-unread="true"]::before {
+    height: 8px;
+    margin-top: -4px;
+    opacity: 1;
+  }
+  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item[data-status="active"]::before {
+    opacity: 0;
+  }
+  /* The open row's pin is one element that slides from row to row (`syncPin` in hover-pill.ts). */
+  [data-theme] .vd-side-pin {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    width: 4px;
+    height: 24px;
+    border-radius: 0 4px 4px 0;
+    background: var(--db-verde-acento, var(--agent));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--db-verde-acento, var(--agent)) 55%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform;
+    transition:
+      transform var(--vd-slide-dur) var(--vd-slide),
+      opacity 160ms var(--out);
+  }
+  [data-theme] .vd-side-pin[data-shown="true"] {
+    opacity: 1;
+  }
+  [data-theme] .sidebar[data-rail="true"] .vd-side-pin {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme] .sidebar .sidebar__scroll .sidebar__item::before {
+    transition: opacity 120ms linear;
+  }
+}
+
+/* The ground a step darker in dark (the owner, 24 November 2026): a veil over its lights, the glass over it darker too. */
+[data-theme="dark"] body,
+[data-theme="dark"] .shell,
+[data-theme="dark"] .auth {
+  background: linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)), var(--vd-ground-art), var(--vd-ground);
+  background-attachment: fixed;
+}
+
+/* Squarer (the owner, 24 November 2026: "reduz o arredondado, deixa mais quadrada", and the dropdowns redone): the
+   kit's corner, 30% of a row's height, and frames concentric with what they hold (the row's 12 plus the 4 around it).
+   Menus and selects 16 with rows 12; the workspace list the same; the chat's notices and request cards 16; the
+   no-AI banner 20. */
+html[data-theme] .ac-menu .ac-menu__item,
+html[data-theme] .ac-menu .ac-mo__item,
+[data-theme] .vd-wsmenu__row,
+[data-theme] .vd-wsmenu__add {
+  border-radius: 12px;
+}
+[data-theme] .ac-menu:not(.ac-popover),
+[data-theme] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item),
+[data-theme] .vd-wsmenu {
+  border-radius: 16px;
+}
+[data-theme] .ac-eventpill__frame,
+[data-theme] .ac-eventpill__frame:has(.ac-eventpill__actions),
+[data-theme] .setup-cl {
+  border-radius: 16px;
+}
+[data-theme] .noai-banner {
+  border-radius: 20px;
 }

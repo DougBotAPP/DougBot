@@ -128,9 +128,6 @@ describe("what a member's sidebar lists", () => {
 });
 
 describe("Equipe, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md)", () => {
-  const team = () =>
-    within(nav().querySelector(".sidebar__tools") as HTMLElement).getByRole("link", { name: "Equipe" });
-
   test("a tile of Ferramentas, which is marked while the page is open", async () => {
     await go(acme("owner"), "tools");
     // Its tile by the mock's name, Time, among the first tiles (a lone last one takes the row).
@@ -144,13 +141,14 @@ describe("Equipe, a tile of Ferramentas (docs/adr/doug-0055-redesign-vidro.md)",
     expect(within(nav()).getByRole("link", { name: "Ferramentas" }).getAttribute("aria-current")).toBe("page");
   });
 
-  test("the icon rail keeps it with the other tools", async () => {
+  test("the icon rail leaves it to Ferramentas, with the other tools", async () => {
     await go(acme("owner"));
     const toggle = () => within(nav()).getByRole("button", { name: /barra lateral$/ });
     await act(async () => fireEvent.click(toggle()));
     try {
       expect(nav().getAttribute("data-rail")).toBe("true");
-      expect(team()).toBeTruthy();
+      // The rail lists no tools (the owner, 24 November 2026, a Grok-like rail): Equipe is a tile of Ferramentas.
+      expect(within(nav()).queryByRole("link", { name: "Equipe" })).toBeNull();
     } finally {
       // The rail is kept for the whole page, not per render: back to the full sidebar for the other tests.
       await act(async () => fireEvent.click(toggle()));

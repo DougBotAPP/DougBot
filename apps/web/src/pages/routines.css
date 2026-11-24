@@ -208,7 +208,7 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   border-radius: 6px;
   font-size: 11px;
   font-weight: 700;
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   background: var(--ink);
   white-space: nowrap;
 }
@@ -550,7 +550,7 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
 }
 .routine-details__nexts span:first-child {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
   font-weight: 600;
 }
 .routine-own {
@@ -721,7 +721,7 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
 }
 .routine-runs__node--ok {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 /* Dark's red, amber and blue are light: each takes its ink (the card's color on red, as a count does), not white. */
 .routine-runs__node--failed {

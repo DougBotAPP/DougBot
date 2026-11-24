@@ -2383,6 +2383,45 @@
      * `min-height`): what a wrapped title draws past it, the page measures and lays out again (`TimeGrid`'s heights),
      * which a captured screen never ran, so only the slots are held here.
      */
+    /**
+     * A segmented control (Quadro | Calendário, Agora · Tela · Arquivos): its chosen pill stands as far from the track's
+     * rim on every side, never on it or past it, and each option's words sit in the track's middle. A size set on the
+     * track alone (a bare `height`, a padding of 0) leaves the options their default size and the pill on the rim.
+     */
+    segpill(out) {
+      for (const seg of document.body.querySelectorAll(".ac-seg")) {
+        if (!seen(seg)) continue;
+        const pill = seg.querySelector(":scope > .ac-seg__pill");
+        const t = seg.getBoundingClientRect();
+        const s = style(seg);
+        const top = t.top + parseFloat(s.borderTopWidth);
+        const bottom = t.bottom - parseFloat(s.borderBottomWidth);
+        const mid = (top + bottom) / 2;
+        if (pill && style(pill).opacity !== "0" && pill.getBoundingClientRect().width > 0) {
+          const q = pill.getBoundingClientRect();
+          const gaps = [q.top - top, bottom - q.bottom];
+          const off = Math.abs(gaps[0] - gaps[1]) > PLATE_DIFF || Math.min(...gaps) < 1 || q.left - t.left < 1;
+          if (off)
+            out.push({
+              rule: "segpill",
+              node: seg,
+              el: sig(seg),
+              top: +gaps[0].toFixed(1),
+              bottom: +gaps[1].toFixed(1),
+              left: +(q.left - t.left).toFixed(1),
+            });
+        }
+        for (const item of seg.querySelectorAll(":scope > .ac-seg__item")) {
+          const r = item.getBoundingClientRect();
+          if (!r.height) continue;
+          const d = (r.top + r.bottom) / 2 - mid;
+          if (Math.abs(d) > PLATE_DIFF) {
+            out.push({ rule: "segpill", node: seg, el: sig(seg), item: sig(item), off: +d.toFixed(1) });
+            break;
+          }
+        }
+      }
+    },
     calstack(out) {
       const slot = (el) => {
         const r = el.getBoundingClientRect();

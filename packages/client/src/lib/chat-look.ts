@@ -62,6 +62,8 @@ export interface ChatPrefs {
   homeWidgets?: HomeWidget[];
   /** "Mostrar opções avançadas" (`showsAdvanced` in simple-mode.ts); absent: simple mode. */
   advanced?: boolean;
+  /** What this person calls the sidebar's groups; unset or empty, the app's own word. */
+  groupsName?: string;
 }
 
 /**

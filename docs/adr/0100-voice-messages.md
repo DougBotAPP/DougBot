@@ -195,3 +195,16 @@ Every voice note, in the app's conversations and on WhatsApp, is one component (
 button, smooth rounded bars with the played part in lime and a dot, scrub by dragging or tapping, the clock under it,
 the speed only while it plays, and in the app's conversations the words under it; mine on my bubble's glass, anyone
 else's on the neutral glass (`bubbleGlass`). The pixel wave of ADR 0100's first phone version is gone.
+
+## Addendum (2026-11-24): on the phone, the microphone always sends audio
+
+The owner asked that what they say to an agent go as audio, not as dictated text: the agent already reads the words,
+which the server makes out (`voice.transcribe`). The phone's microphone no longer dictates
+(`apps/mobile/src/features/voice/useDictation.tsx`):
+
+- **a tap records a voice message hands free**: the take starts locked, as a hold slid up would, and the trash or send
+  (the same button) end it;
+- **a hold records as before**: let go and it goes, slide left to drop it, slide up to lock it.
+
+Both go through `queueVoice`. The server's `POST …/voice/dictate` stays for older builds; the phone no longer calls it.
+The web's microphone already recorded voice messages and is unchanged.

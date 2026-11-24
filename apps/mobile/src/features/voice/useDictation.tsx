@@ -13,14 +13,11 @@ import { File } from "expo-file-system";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { authedFetch } from "@/lib/auth";
 import { caught, showCaught } from "@/lib/caught";
-import { placeKey } from "@/lib/server";
-import { serverOf } from "@/lib/server-choice";
 import { haptics, Icon, PressScale, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { COMPOSER_FIELD } from "@/ui/Composer";
 import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
@@ -38,7 +35,7 @@ const RECORDING: RecordingOptions = {
 };
 /** The field's buttons and their inset (`Composer`'s numbers). */
 const { button: BUTTON, inset: INSET, gap: GAP, radius: RADIUS } = COMPOSER_FIELD;
-/** A press this long on the microphone records a voice message; a tap dictates. */
+/** A press this long on the microphone is a hold (WhatsApp's); shorter, a tap that records hands free. */
 const HOLD_MS = 260;
 /** How far the finger slides on the held microphone: left to drop the take, up to lock it (as WhatsApp's). */
 export const SLIDE_CANCEL = 110;
@@ -48,7 +45,7 @@ const GROW = 0.25;
 /** The bars a voice message keeps of its loudness (`meta.voice.peaks`). */
 const PEAKS = 64;
 
-export type DictationPhase = "idle" | "recording" | "transcribing" | "message";
+export type DictationPhase = "idle" | "message";
 
 /** What a hold on the microphone means where the finger is now. */
 export function holdAt(dx: number, dy: number): "hold" | "cancel" | "lock" {
@@ -79,17 +76,16 @@ const removeFile = (uri: string | null) => {
 };
 
 /**
- * The microphone of the conversation's field (ADR 0100 and its addendum of 2026-11-17; the recording strip of
- * docs/adr/doug-0057-redesign-vidro-celular.md):
+ * The microphone of the conversation's field (ADR 0100 and its addendum of 2026-11-24; the recording strip of
+ * docs/adr/doug-0057-redesign-vidro-celular.md). It always records a voice message: what goes is the audio, and the
+ * agent reads its words, which the server makes out (`voice.transcribe`). Nothing is dictated into the field.
  *
- * - **a tap dictates**, as the system's own: the live wave and the clock take the field's place, the × throws it away and
- *   the same button stops it; the recording goes to the server's speech engine (`POST …/voice/dictate`) and its words
- *   come into the field at the caret (`onWords`), to read and send as text. Nothing is kept.
- * - **a hold records a voice message**, as WhatsApp's: let go and it goes (through `queueVoice`, which keeps it until the
- *   server took it); slide left to drop it; slide up to lock it, then the trash or send end it.
+ * - **a tap records hands free**: the take starts locked, and the trash or send (the same button) end it;
+ * - **a hold records as WhatsApp's**: let go and it goes; slide left to drop it; slide up to lock it.
  *
- * Both draw on the field's own glass: a small red dot, the clock, and the microphone's level as rounded lime bars,
- * moved on the UI thread from the recorder's metering (`METER_MS`). Null where voice is off.
+ * Either way it goes through `queueVoice`, which keeps it until the server took it. Both draw on the field's own glass:
+ * a small red dot, the clock, and the microphone's level as rounded lime bars, moved on the UI thread from the
+ * recorder's metering (`METER_MS`). Null where voice is off.
  */
 export function useDictation(input: {
   orgId: string;
@@ -101,9 +97,8 @@ export function useDictation(input: {
   threadId?: string | null;
   /** Who records (the bubble's author until the server's message replaces it). */
   authorId?: string | null;
-  onWords: (words: string) => void;
 }): { mic: React.ReactNode; overlay: React.ReactNode | null; active: boolean } | null {
-  const { orgId, channelId, enabled, threadId = null, authorId = null, onWords } = input;
+  const { orgId, channelId, enabled, threadId = null, authorId = null } = input;
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const qc = useQueryClient();
@@ -126,10 +121,10 @@ export function useDictation(input: {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   /** The recorder is starting; what the person did meanwhile (`ending`) ends it as soon as it records. */
   const starting = useRef(false);
-  const ending = useRef<"stop" | "cancel" | MicEvent | null>(null);
+  const ending = useRef<"cancel" | MicEvent | null>(null);
   const say = (key: string) => toast({ title: t(key), icon: "mic" });
-  const latest = useRef({ onWords, allowed, say, t, language: i18n.language });
-  latest.current = { onWords, allowed, say, t, language: i18n.language };
+  const latest = useRef({ allowed, say, t, language: i18n.language });
+  latest.current = { allowed, say, t, language: i18n.language };
 
   const setPhase = useCallback((next: DictationPhase) => {
     phaseRef.current = next;
@@ -169,7 +164,7 @@ export function useDictation(input: {
       ending.current = "cancel";
       return;
     }
-    if (phaseRef.current !== "recording" && phaseRef.current !== "message") return;
+    if (phaseRef.current !== "message") return;
     haptics.light();
     removeFile(await stopRecorder());
     reset();
@@ -182,7 +177,7 @@ export function useDictation(input: {
     if (!uri || length < VOICE_MIN_MS) {
       removeFile(uri);
       reset();
-      latest.current.say("mobile.voice.tooShort");
+      latest.current.say("voice.tooShort");
       return;
     }
     haptics.light();
@@ -230,61 +225,11 @@ export function useDictation(input: {
     [cancel, sendMessage, setMic],
   );
 
-  const stop = useCallback(async () => {
-    if (starting.current) {
-      ending.current = "stop";
-      return;
-    }
-    if (phaseRef.current !== "recording") return;
-    const length = ms.current;
-    setPhase("transcribing");
-    const uri = await stopRecorder();
-    const { say, language, onWords: put } = latest.current;
-    if (!uri || length < VOICE_MIN_MS) {
-      removeFile(uri);
-      reset();
-      return;
-    }
-    haptics.light();
-    try {
-      const form = new FormData();
-      // Expo's FormData takes a part with `bytes()` (see `outbox.ts`), never React Native's `{ uri }`.
-      const file = new File(uri);
-      form.append("file", { name: "dictation.m4a", type: "audio/mp4", bytes: () => file.bytes() } as unknown as Blob);
-      form.append("durationMs", String(Math.round(length)));
-      form.append("language", language.slice(0, 2));
-      const place = placeKey();
-      const res = await authedFetch(
-        `${serverOf(place)}/api/app/organizations/${orgId}/channels/${channelId}/voice/dictate`,
-        { method: "POST", body: form },
-        place,
-      );
-      const body = (await res.json().catch(() => null)) as { text?: string; error?: { code?: string } } | null;
-      if (res.ok && typeof body?.text === "string") {
-        if (body.text.trim()) put(body.text.trim());
-        else say("mobile.voice.noWords");
-      } else if (body?.error?.code === "voice_limit") {
-        haptics.warning();
-        say("voice.limit");
-      } else {
-        haptics.warning();
-        say("mobile.voice.dictationFailed");
-      }
-    } catch {
-      haptics.warning();
-      say("mobile.voice.dictationFailed");
-    } finally {
-      removeFile(uri);
-      reset();
-    }
-  }, [channelId, orgId, reset, setPhase, stopRecorder]);
-
   const tickNow = useCallback(() => {
     const status = recorder.getStatus();
-    // A call or Siri took the microphone: what was said goes (transcribed, or sent).
+    // A call or Siri took the microphone: what was said goes.
     if (!status.isRecording && status.durationMillis > 0) {
-      if (phaseRef.current === "message") onMic("full");
-      else void stop();
+      onMic("full");
       return;
     }
     ms.current = status.durationMillis;
@@ -293,11 +238,8 @@ export function useDictation(input: {
     levels.value = pushLevel(levels.value, level);
     const whole = Math.floor(ms.current / 1000);
     setSeconds((s) => (s === whole ? s : whole));
-    if (ms.current >= VOICE_MAX_MS) {
-      if (phaseRef.current === "message") onMic("full");
-      else void stop();
-    }
-  }, [levels, onMic, recorder, stop]);
+    if (ms.current >= VOICE_MAX_MS) onMic("full");
+  }, [levels, onMic, recorder]);
   const tick = useCallback(() => {
     // On a timer: whatever it throws stops the recording, never the app (`showCaught`).
     try {
@@ -309,106 +251,81 @@ export function useDictation(input: {
   }, [tickNow, stopTimer]);
 
   /** Starts the recorder; false when it couldn't (no microphone, or the question was asked now). */
-  const begin = useCallback(
-    async (as: "recording" | "message") => {
-      const { say } = latest.current;
-      if (latest.current.allowed === false) {
-        haptics.warning();
-        say("voice.limit");
-        return false;
+  const begin = useCallback(async () => {
+    const { say } = latest.current;
+    if (latest.current.allowed === false) {
+      haptics.warning();
+      say("voice.limit");
+      return false;
+    }
+    const known = await getRecordingPermissionsAsync();
+    if (!known.granted) {
+      const asked = known.canAskAgain ? await requestRecordingPermissionsAsync() : known;
+      if (!asked.granted && !asked.canAskAgain) {
+        const { t: tr } = latest.current;
+        Alert.alert(tr("voice.micBlocked"), tr("voice.micBlockedHint"), [
+          { text: tr("voice.notNow"), style: "cancel" },
+          { text: tr("voice.openSettings"), onPress: () => void Linking.openSettings() },
+        ]);
       }
-      const known = await getRecordingPermissionsAsync();
-      if (!known.granted) {
-        const asked = known.canAskAgain ? await requestRecordingPermissionsAsync() : known;
-        if (!asked.granted && !asked.canAskAgain) {
-          const { t: tr } = latest.current;
-          Alert.alert(tr("voice.micBlocked"), tr("voice.micBlockedHint"), [
-            { text: tr("voice.notNow"), style: "cancel" },
-            { text: tr("voice.openSettings"), onPress: () => void Linking.openSettings() },
-          ]);
+      // Asked now: the next touch records.
+      return false;
+    }
+    haptics.medium();
+    levels.value = [];
+    all.current = [];
+    setPhase("message");
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    timer.current = setInterval(tick, METER_MS);
+    return true;
+  }, [levels, recorder, setPhase, tick]);
+
+  /** A take starts: held (`hold`), or hands free from a tap (`locked`). */
+  const startMessage = useCallback(
+    async (as: "hold" | "locked") => {
+      if (phaseRef.current !== "idle" || starting.current) return;
+      ending.current = null;
+      starting.current = true;
+      setMic(as);
+      try {
+        if (!(await begin())) {
+          starting.current = false;
+          reset();
+          return;
         }
-        // Asked now: the next touch records.
-        return false;
+      } catch {
+        starting.current = false;
+        haptics.warning();
+        latest.current.say("voice.notSent");
+        await stopRecorder();
+        reset();
+        return;
       }
-      haptics.medium();
-      levels.value = [];
-      all.current = [];
-      setPhase(as);
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      timer.current = setInterval(tick, METER_MS);
-      return true;
+      starting.current = false;
+      const early = ending.current;
+      if (early === "release" || early === "cancel") {
+        removeFile(await stopRecorder());
+        reset();
+        if (early === "release") latest.current.say("mobile.voice.holdToRecord");
+      }
     },
-    [levels, recorder, setPhase, tick],
+    [begin, reset, setMic, stopRecorder],
   );
 
-  const start = useCallback(async () => {
-    if (phaseRef.current !== "idle" || starting.current) return;
-    ending.current = null;
-    starting.current = true;
-    try {
-      if (!(await begin("recording"))) {
-        starting.current = false;
-        reset();
-        return;
-      }
-    } catch {
-      starting.current = false;
-      haptics.warning();
-      latest.current.say("mobile.voice.dictationFailed");
-      await stopRecorder();
-      reset();
-      return;
-    }
-    starting.current = false;
-    // Tapped again while the recorder was starting.
-    if (ending.current === "cancel") await cancel();
-    else if (ending.current === "stop") await stop();
-  }, [begin, cancel, reset, stop, stopRecorder]);
-
-  const startMessage = useCallback(async () => {
-    if (phaseRef.current !== "idle" || starting.current) return;
-    ending.current = null;
-    starting.current = true;
-    setMic("hold");
-    try {
-      if (!(await begin("message"))) {
-        starting.current = false;
-        reset();
-        return;
-      }
-    } catch {
-      starting.current = false;
-      haptics.warning();
-      latest.current.say("voice.notSent");
-      await stopRecorder();
-      reset();
-      return;
-    }
-    starting.current = false;
-    const early = ending.current;
-    if (early === "release" || early === "cancel") {
-      removeFile(await stopRecorder());
-      reset();
-      if (early === "release") latest.current.say("mobile.voice.holdToRecord");
-    }
-  }, [begin, reset, setMic, stopRecorder]);
-
-  // Sent to the background: what was said is transcribed or sent, as when the person stops it.
+  // Sent to the background: what was said goes, as when the person sends it.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "background") return;
-      if (phaseRef.current === "recording") void stop();
-      else if (phaseRef.current === "message") onMic("full");
+      if (state === "background" && phaseRef.current === "message") onMic("full");
     });
     return () => sub.remove();
-  }, [onMic, stop]);
+  }, [onMic]);
   // Leaving the conversation: a recording nobody finished is kept nowhere.
   useEffect(
     () => () => {
       stopTimer();
-      if (phaseRef.current === "recording" || phaseRef.current === "message") {
+      if (phaseRef.current === "message") {
         void recorder
           .stop()
           .then(() => removeFile(recorder.uri ?? null))
@@ -418,15 +335,14 @@ export function useDictation(input: {
     [recorder, stopTimer],
   );
 
-  // The microphone's two gestures: a tap (dictate, stop, or send a locked message) and a hold (a voice message).
+  // The microphone's two gestures: a tap (record hands free, or send a locked take) and a hold (record while held).
   const decided = useSharedValue(0);
   // Whatever a press throws stops the recording, never the app (`caught`).
   const tapNow = caught("dictation.press", () => {
-    if (phaseRef.current === "recording") void stop();
-    else if (phaseRef.current === "message" && micRef.current === "locked") onMic("send");
-    else if (phaseRef.current === "idle") void start();
+    if (phaseRef.current === "message" && micRef.current === "locked") onMic("send");
+    else if (phaseRef.current === "idle") void startMessage("locked");
   });
-  const holdStart = () => void startMessage();
+  const holdStart = () => void startMessage("hold");
   const holdEvent = (event: MicEvent) => onMic(event);
   const tap = useTapGesture({
     onDeactivate: (e) => {
@@ -471,35 +387,22 @@ export function useDictation(input: {
 
   if (!enabled) return null;
 
-  const dictating = phase === "recording";
-  const transcribing = phase === "transcribing";
   const message = phase === "message";
   const held = message && mic === "hold";
   const locked = message && mic === "locked";
   const green = glassLook(scheme, "green");
 
-  const micNode = transcribing ? (
-    <View style={[styles.button, styles.center]} accessibilityLabel={t("mobile.voice.transcribing")}>
-      <ActivityIndicator size="small" color={c.muted} />
-    </View>
-  ) : (
+  const micNode = (
     <MicKey
       gesture={gesture}
       grown={held}
       reduced={reduced}
       dx={dx}
       dy={dy}
-      label={
-        dictating
-          ? t("mobile.voice.stopDictating")
-          : locked
-            ? t("mobile.voice.sendTake")
-            : `${t("mobile.voice.dictate")}. ${t("mobile.voice.holdToRecord")}`
-      }
-      fill={dictating ? null : held || locked ? green : null}
-      ink={dictating ? c.bg : held || locked ? green.ink : c.muted}
-      plate={dictating ? c.ink : null}
-      icon={dictating ? "stop" : locked ? "send" : "mic"}
+      label={locked ? t("mobile.voice.sendTake") : `${t("voice.record")}. ${t("mobile.voice.holdToRecord")}`}
+      fill={held || locked ? green : null}
+      ink={held || locked ? green.ink : c.muted}
+      icon={locked ? "send" : "mic"}
       lock={held ? <LockPill dy={dy} /> : null}
     />
   );
@@ -509,21 +412,7 @@ export function useDictation(input: {
       {voiceClock(seconds * 1000)}
     </Text>
   );
-  const overlay = dictating ? (
-    <View style={styles.overlay} accessibilityLiveRegion="polite">
-      <GlassRound
-        label={t("mobile.voice.cancelDictating")}
-        onPress={() => void cancel()}
-        icon="x"
-        ink={c.ink2}
-        scheme={scheme}
-      />
-      <View style={styles.wave}>
-        <LiveWave levels={levels} />
-      </View>
-      {clock}
-    </View>
-  ) : message ? (
+  const overlay = message ? (
     <View
       style={styles.overlay}
       accessibilityLiveRegion="polite"
@@ -554,18 +443,12 @@ export function useDictation(input: {
         </SlideHint>
       ) : null}
     </View>
-  ) : transcribing ? (
-    <View style={styles.overlay} accessibilityLiveRegion="polite">
-      <Text variant="subhead" tone="muted" numberOfLines={1} style={styles.transcribing}>
-        {t("mobile.voice.transcribing")}
-      </Text>
-    </View>
   ) : null;
 
   return { mic: micNode, overlay, active: phase !== "idle" };
 }
 
-/** A round button of clear glass on the field (the × of a dictation, the trash of a locked message). */
+/** A round button of clear glass on the field (the trash of a locked message). */
 export function GlassRound({
   label,
   onPress,
@@ -617,7 +500,6 @@ function MicKey({
   label,
   fill,
   ink,
-  plate,
   icon,
   lock,
 }: {
@@ -629,8 +511,7 @@ function MicKey({
   label: string;
   fill: ReturnType<typeof glassLook> | null;
   ink: string;
-  plate: string | null;
-  icon: "mic" | "stop" | "send";
+  icon: "mic" | "send";
   lock: React.ReactNode;
 }) {
   const grow = useSharedValue(0);
@@ -653,12 +534,7 @@ function MicKey({
           accessible
           accessibilityRole="button"
           accessibilityLabel={label}
-          style={[
-            styles.button,
-            fill ? glassBox(fill, BUTTON / 2) : null,
-            plate ? { backgroundColor: plate } : null,
-            style,
-          ]}
+          style={[styles.button, fill ? glassBox(fill, BUTTON / 2) : null, style]}
         >
           {fill ? (
             <LinearGradient
@@ -671,7 +547,7 @@ function MicKey({
             />
           ) : null}
           <View style={styles.center}>
-            <Icon name={icon} size={icon === "stop" ? 18 : 20} color={ink} />
+            <Icon name={icon} size={20} color={ink} />
           </View>
         </Animated.View>
       </GestureDetector>
@@ -726,7 +602,6 @@ const styles = StyleSheet.create({
   lead: { flexDirection: "row", alignItems: "center", gap: 7 },
   wave: { flex: 1, minWidth: 0, height: BUTTON, flexDirection: "row", alignItems: "center" },
   time: { flexShrink: 0, fontVariant: ["tabular-nums"], fontWeight: "600" },
-  transcribing: { flex: 1, minWidth: 0, lineHeight: BUTTON, paddingLeft: 4 },
   lock: {
     position: "absolute",
     bottom: BUTTON + 14,

@@ -8,7 +8,14 @@ import "./styles.css";
 import { authConfigQuery, createApiClient, createSnapshot, keys, type Me, meQuery, outbox } from "@dougbot/client";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
-import { holdSkies, installLiquidGlass, installTitleTips, setClientProductName, trackInput } from "@dougbot/ui";
+import {
+  holdSkies,
+  installHoverPill,
+  installLiquidGlass,
+  installTitleTips,
+  setClientProductName,
+  trackInput,
+} from "@dougbot/ui";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
 import { backToSignIn } from "./app/unauthorized";
@@ -90,6 +97,7 @@ trackInput();
 installTitleTips();
 // Doug: the glass pieces' rims bend what is behind them where the browser can (Chromium); elsewhere, blur only.
 installLiquidGlass();
+installHoverPill();
 const toasts = createToastStore();
 // The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
 installSounds();

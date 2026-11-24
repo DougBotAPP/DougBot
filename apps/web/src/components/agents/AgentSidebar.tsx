@@ -71,10 +71,13 @@ const ROWS = 3;
 export function AgentSidebar({
   agent,
   onClose,
+  onHide,
   channelId,
 }: {
   agent: Agent;
   onClose?: () => void;
+  /** Docked beside the chat: hides it, from the pane's own close beside its tabs. */
+  onHide?: () => void;
   /** The conversation beside it: the pane shows its run (Agora), the agent's screen (Tela) and files (Arquivos). */
   channelId?: string;
 }) {
@@ -106,6 +109,7 @@ export function AgentSidebar({
       agent={agent}
       channelId={channelId}
       idle={body}
+      onClose={onClose ?? onHide}
       screen={
         isRightHand(agent) || !seesDetails(agent) ? (
           <p className="vd-muted">{t("places.run.noScreen")}</p>
@@ -124,23 +128,38 @@ export function AgentSidebar({
       </aside>
     );
   }
-  return <FloatingSide onClose={onClose}>{pane}</FloatingSide>;
+  return (
+    <FloatingSide onClose={onClose} closes={!channelId}>
+      {pane}
+    </FloatingSide>
+  );
 }
 
-function FloatingSide({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function FloatingSide({
+  onClose,
+  closes = true,
+  children,
+}: {
+  onClose: () => void;
+  /** Its own close in the corner; off where the pane inside has one beside its tabs. */
+  closes?: boolean;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
   useEscClose(onClose);
   return (
     <SidePanel className="dm-side dm-side--float" label={t("agentSide.label")} onClose={onClose}>
-      <Button
-        size="sm"
-        iconOnly
-        icon="close"
-        className="agp-glass dm-side__close"
-        aria-label={t("common.close")}
-        title={t("common.close")}
-        onClick={onClose}
-      />
+      {closes && (
+        <Button
+          size="sm"
+          iconOnly
+          icon="close"
+          className="agp-glass dm-side__close"
+          aria-label={t("common.close")}
+          title={t("common.close")}
+          onClick={onClose}
+        />
+      )}
       <div className="dm-side__scroll">{children}</div>
     </SidePanel>
   );

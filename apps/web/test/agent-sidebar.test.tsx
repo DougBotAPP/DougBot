@@ -155,7 +155,8 @@ describe("the toggle", () => {
     expect(float.classList.contains("dm-side--float")).toBe(true);
     expect(float.parentElement?.querySelector(":scope > .thread-panel__scrim")).toBeTruthy();
     expect(localStorage.getItem(KEY)).toBeNull();
-    await act(async () => fireEvent.click(within(float).getByRole("button", { name: "Fechar" })));
+    // Its own X sits beside the tabs, inside the panel (the owner, 24 November 2026), not on its corner.
+    await act(async () => fireEvent.click(within(float).getByRole("button", { name: "Esconder detalhes" })));
     expect(side()).toBeNull();
   });
 

@@ -4,8 +4,14 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { narrowForDock } from "./dock-window";
 import { createFakeApi, fakeAgentBrain, LODI_ID, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+
+const afterThis: (() => void)[] = [];
+afterEach(() => {
+  for (const undo of afterThis.splice(0)) undo();
+});
 
 /**
  * ADR 0137 §11: "Sua IA" is every person's, the workspace's AI is the admins', and every row of Doug's settings has the
@@ -337,6 +343,9 @@ describe("the agent's page beside its conversation", () => {
   const panel = () => document.querySelector(".thread-panel--wide") as HTMLElement | null;
 
   test("floats over a scrim, takes the focus, and gives it back on Esc", async () => {
+    // A window too narrow to dock it (`useDockPanels`): wider, the page stands beside the conversation.
+    const restore = narrowForDock();
+    afterThis.push(restore);
     const opener = await openPanel();
     const side = panel() as HTMLElement;
     expect(side.previousElementSibling?.classList.contains("thread-panel__scrim")).toBe(true);

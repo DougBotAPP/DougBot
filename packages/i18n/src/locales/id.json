@@ -2523,6 +2523,13 @@
     "members": "Anggota",
     "channels": "Kanal",
     "channelsPersonal": "Percakapan grup",
+    "groupsName": {
+      "rename": "Ganti nama",
+      "title": "Beri nama bagian ini",
+      "label": "Nama",
+      "example": "Misalnya Klien atau Proyek. Hanya kamu yang melihatnya, di semua perangkatmu.",
+      "restore": "Pakai “{{name}}”"
+    },
     "agents": "Agen",
     "directMessages": "Pesan langsung",
     "createAgent": "Buat agen",
@@ -5712,6 +5719,14 @@
     "groupHead_other": "<b>{{name}}</b> meminta {{count}} hal sekaligus",
     "readsOnly": "Hanya baca",
     "technical": "Detail teknis",
+    "fields": {
+      "type": "Jenis",
+      "title": "Judul",
+      "client": "Klien",
+      "caption": "Keterangan",
+      "date": "Tanggal",
+      "channel": "Grup"
+    },
     "summary_other": "{{count}} permintaan menunggumu",
     "urgent": "yang paling mendesak kedaluwarsa dalam {{time}}",
     "nothing": "Tidak ada yang menunggumu saat ini.",

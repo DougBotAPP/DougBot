@@ -63,6 +63,18 @@ Discord-style layout
 34. Unread is a bold name and a left pill. A red count only for mentions.
 35. The left sidebar has one "Mensagens diretas" section. The pinned bar under the header stays.
 
+The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2026, each rule from a real defect)
+36. Nothing covers a conversation on a wide window: a side pane opened beside it (a thread, search, an agent's page, its tasks) stands beside it as its own column from 1280 (`SidePanel` with `dock`), floating over a scrim only on narrower windows. One right column at a time: the DM's side and the members column step aside while a pane is docked.
+37. Words on a solid block (today's date, a step's number, a filled badge) read `var(--on-ink, var(--bg))`, never `var(--bg)`: `--bg` is see-through inside the glass panels and the words vanish. Today and the current step are lime glass in both themes. `apps/web/test/vidro-rules.test.ts` holds it.
+38. A segmented control is sized through `--seg-h` and `--seg-in`, never a bare `height` or `padding` on its track: its chosen pill stands as far from the rim on every side and the words sit in its middle. Geometry rule `segpill` and the vidro rules test hold it.
+39. Every dropdown, select and right-click menu keeps rule 12 in the glass: 4 around the rows, 2 between, the corner the row's plus 4 (pill rows of 32 under a 20). A separator is a straight hairline between rows, never a border on a rounded row.
+40. A presence dot stands a little past its face's corner, in a 2 px ring of the ground, never over the face or the Doug's logo. Two faces standing for a group show no dot.
+41. A working line's ring is the size of the line's capitals (12, a 2 stroke), never a disc that outweighs the words.
+42. Fields are glass inside glass panels. A token computed from tokens a panel overrides (`--field-bg` from `--sunken`) is computed once at the root: re-declare it in the panel's scope too.
+43. One class names one thing. A button sharing its class with a dialog's body (`portal-send`) took the body's column and stacked its icon over its words.
+44. Only the brand's colours on a chart or a meter: lines silver, lime for now and today. An agent's own colour stays on its face.
+45. Simple screens show no ids and no field names in another language: a request's values are labelled in the reader's words (`approvals.fields`), ids only with Modo Dev.
+
 ## Routine for every UI change
 
 1. A big batch (many screens or reports): show proposals first, with the before, the after and the reporter's exact words per item. Build after the go-ahead.

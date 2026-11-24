@@ -138,7 +138,7 @@ export function AgentTasksPanel({
   ];
 
   return (
-    <SidePanel className="tm-agentpanel" label={title} onClose={onClose}>
+    <SidePanel dock className="tm-agentpanel" label={title} onClose={onClose}>
       <header className="channel__header thread-head thread-head--panel">
         <span className="thread-head__who">
           <OpensAgent agentId={agentId}>

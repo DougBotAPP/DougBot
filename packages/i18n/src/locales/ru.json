@@ -2700,6 +2700,13 @@
     "members": "Участники",
     "channels": "Каналы",
     "channelsPersonal": "Групповые беседы",
+    "groupsName": {
+      "rename": "Переименовать",
+      "title": "Название раздела",
+      "label": "Название",
+      "example": "Например, Клиенты или Проекты. Видите только вы, на всех своих устройствах.",
+      "restore": "Вернуть «{{name}}»"
+    },
     "agents": "Агенты",
     "directMessages": "Личные сообщения",
     "createAgent": "Создать агента",
@@ -6290,6 +6297,14 @@
     "groupHead_other": "<b>{{name}}</b> просит сразу {{count}} действия",
     "readsOnly": "Только чтение",
     "technical": "Технические подробности",
+    "fields": {
+      "type": "Тип",
+      "title": "Название",
+      "client": "Клиент",
+      "caption": "Подпись",
+      "date": "Дата",
+      "channel": "Группа"
+    },
     "summary_one": "{{count}} запрос ждёт вас",
     "summary_few": "{{count}} запроса ждут вас",
     "summary_many": "{{count}} запросов ждут вас",

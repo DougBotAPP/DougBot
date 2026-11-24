@@ -101,7 +101,7 @@
 }
 .wb-pill > button[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-ink, var(--bg));
 }
 html:not([data-pointer]) .wb-pill > button:focus-visible {
   outline: none;

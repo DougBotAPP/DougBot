@@ -63,7 +63,6 @@ import { ErrorState, LoadingList } from "@/components/Loading";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
-import { colorOf } from "@/components/Sky";
 import {
   heatOf,
   ProgramStack,
@@ -456,7 +455,9 @@ export function TaskManagerPage({
               tasks={tasksOf(all, id)}
               hidden={hiddenCount(hidden, id)}
               line={lines.get(id) ?? quiet}
-              color={colorOf(dir.anyAgent(id))}
+              // Only the brand's colours on a chart (doug-0055 §11): every card's line is the same silver, the
+              // agent's own colour stays on its face.
+              color="graphite"
               lineLabel={t("taskManager.activityOf", { name: nameOf(id) })}
               pressed={card === id}
               onPress={() => {

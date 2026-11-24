@@ -116,6 +116,8 @@ export function AgoraButton({ below = false, size, className }: { below?: boolea
             iconOnly
             className={cx("agora-btn", className)}
             data-mark={glyph.mark}
+            // Someone at work, whatever the mark says first: the sidebar's foot keeps it moving (vidro.css).
+            data-working={glyph.working > 0 || undefined}
             aria-label={t("agora.label")}
             // Its state for screen readers off the keys' focus too (the tip says it on hover and focus).
             aria-description={tip.replaceAll("\n", ". ")}

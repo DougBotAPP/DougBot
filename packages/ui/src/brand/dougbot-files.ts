@@ -1,4 +1,3 @@
-import { DOUG_LOGO_SVG } from "./doug-logo.gen";
 import DougBot from "./dougbot-avatar.js";
 
 /** The browser tab's icon: the Doug close up, no light on the floor (IDENTIDADE.md §3), fixed ids. */
@@ -10,11 +9,12 @@ export const dougFavicon = () =>
  * corner, docs/adr/doug-0055-redesign-vidro.md) with the product's name under it, as the app's opening shows them.
  */
 export const dougBoot = () => {
-  const logo = DOUG_LOGO_SVG.replace(/^<svg /, '<svg class="boot__logo" role="img" aria-label="DougBot" ')
-    .replace(/ width="1024" height="1024"/, "")
-    .replace(/ id="([^"]+)"/g, ' id="bt$1"')
-    .replace(/url\(#([^)]+)\)/g, "url(#bt$1)");
-  return `${logo}<b class="boot__name">DougBot</b>`;
+  // The Doug alone, his loose head in green glass (no tile), so the boot screen can animate him by himself (the owner,
+  // 24 November 2026: "só o bonequinho, não o quadrado"). Its eyes are the two ink rects the page blinks.
+  const head = DougBot.avatar({ bot: "doug", peca: false, id: "bt" })
+    .replace(/^<svg /, '<svg class="boot__logo" ')
+    .replace(/ role="img" aria-label="[^"]*"><title>[^<]*<\/title>/, ' role="img" aria-label="DougBot">');
+  return `${head}<b class="boot__name">DougBot</b>`;
 };
 
 /**

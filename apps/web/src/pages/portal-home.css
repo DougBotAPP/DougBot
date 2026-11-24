@@ -290,7 +290,7 @@ html:not([data-pointer]) .ph-reply--scheduled:focus-visible {
   .ph-chips > :nth-child(4) {
     display: none;
   }
-  .page.portal:has(.ph) .portal-send {
+  .page.portal:has(.ph) .portal-send-btn {
     display: none;
   }
   .page.portal:has(.ph) .ph-search {

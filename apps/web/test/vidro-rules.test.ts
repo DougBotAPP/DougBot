@@ -1,0 +1,74 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+/**
+ * Rules of the glass (docs/adr/doug-0055-redesign-vidro.md) a stylesheet can break without any screen test seeing it,
+ * read from the CSS itself. Each one came from a defect on a real screen (the owner's QA, 24 November 2026).
+ */
+
+const ROOT = join(import.meta.dir, "../../..");
+const DIRS = ["apps/web/src", "packages/ui/src"];
+
+function cssFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) out.push(...cssFiles(path));
+    else if (name.endsWith(".css")) out.push(path);
+  }
+  return out;
+}
+
+const sheets = DIRS.flatMap((d) => cssFiles(join(ROOT, d))).map((path) => ({
+  path: relative(ROOT, path),
+  css: readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, ""),
+}));
+
+/** Every `selector { body }` of a sheet, innermost blocks (inside @media too). */
+const rulesOf = (css: string) =>
+  [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? "").trim(), body: m[2] ?? "" }));
+
+describe("the glass's rules in every stylesheet", () => {
+  test("words on an ink block read --on-ink: --bg is see-through inside the glass panels and the words vanished", () => {
+    const found = sheets.flatMap(({ path, css }) =>
+      [...css.matchAll(/(?<![-\w])color:\s*var\(--bg\)/g)].map((m) => `${path}: ${m[0]}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  test("a segmented control is sized by --seg-h, never a bare height on its track: its options kept the default size", () => {
+    const found = sheets.flatMap(({ path, css }) =>
+      path.endsWith("packages/ui/src/styles/components.css")
+        ? []
+        : rulesOf(css)
+            .filter(
+              ({ selector, body }) =>
+                selector.split(",").some((s) => /\.ac-seg(?![\w-])[^\s>+~()]*$/.test(s.trim())) &&
+                /(^|[;\s])(height|min-height)\s*:/.test(body),
+            )
+            .map(({ selector }) => `${path}: ${selector.slice(-80)}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  test("a menu keeps the kit's 4 around its rows: no padding of its own outside the kit and the glass", () => {
+    const OWNERS = [
+      "packages/ui/src/styles/components.css",
+      "packages/ui/src/styles/doug.css",
+      "packages/ui/src/styles/vidro.css",
+    ];
+    const found = sheets.flatMap(({ path, css }) =>
+      OWNERS.some((o) => path.endsWith(o))
+        ? []
+        : rulesOf(css)
+            .filter(
+              ({ selector, body }) =>
+                selector.split(",").some((s) => /\.ac-menu(?![\w-])(--dropdown|--select|--at)?\s*$/.test(s.trim())) &&
+                /(^|[;\s])padding(-inline|-block)?\s*:/.test(body),
+            )
+            .map(({ selector }) => `${path}: ${selector.slice(-80)}`),
+    );
+    expect(found).toEqual([]);
+  });
+});

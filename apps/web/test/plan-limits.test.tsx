@@ -234,10 +234,15 @@ describe("IA e uso › Contas with many accounts and long names", () => {
 describe("the account menu: a plan near its limit", () => {
   test("under 80%: no line, the menu as it was", async () => {
     await go("settings", onPlans(), [{ ...TEAM, usage: used(12, 79) }]);
+    // The sidebar is the rail here: its avatar's menu also holds Ir para…, the usage and Configurações, and its own
+    // settings read "Sua conta" (the rail's foot keeps only Agora, the bell and the avatar).
     expect(names(await openMenu())).toEqual([
+      "Ir para…",
+      "IA e uso",
+      "Configurações",
       "Definir status",
       "Editar perfil",
-      "Configurações",
+      "Sua conta",
       "Menu do workspace Acme",
       "Sair",
     ]);
@@ -256,9 +261,12 @@ describe("the account menu: a plan near its limit", () => {
     const menu = await openMenu();
     expect(names(menu)).toEqual([
       "Claude TeamQuase no limite",
+      "Ir para…",
+      "IA e uso",
+      "Configurações",
       "Definir status",
       "Editar perfil",
-      "Configurações",
+      "Sua conta",
       "Menu do workspace Acme",
       "Sair",
     ]);

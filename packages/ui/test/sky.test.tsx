@@ -26,7 +26,15 @@ import {
 } from "../src";
 import { PIXEL_ART } from "../src/brand/doug";
 import { CLEAR_PX } from "../src/sky/engine";
-import { type CalmZone, lightToward, opaque, placeSprite, riseColumn, spriteNear } from "../src/sky/math";
+import {
+  type CalmZone,
+  lightToward,
+  opaque,
+  PIXEL_AGENTS_SHOWN,
+  placeSprite,
+  riseColumn,
+  spriteNear,
+} from "../src/sky/math";
 
 afterEach(() => cleanup());
 
@@ -272,7 +280,8 @@ describe("the sky's loop", () => {
   });
 });
 
-describe("pixel agents and what stands on the sky", () => {
+// Pixel agents are off on this product (`PIXEL_AGENTS_SHOWN`): their placement is kept, untested until they return.
+describe.skipIf(!PIXEL_AGENTS_SHOWN)("pixel agents and what stands on the sky", () => {
   /** A sky of 100×60 sky pixels (4 CSS pixels each) with a face on it at sky pixels 40–60 × 20–40. */
   async function faceSky(reduced: boolean, extra: Partial<SkyOptions> = {}) {
     await new Promise((r) => setTimeout(r, 50));

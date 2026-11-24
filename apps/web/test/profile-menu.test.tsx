@@ -113,17 +113,21 @@ describe("the account menu", () => {
     expect(head?.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("online");
     expect(names(within(menu).getAllByRole("menuitem"))).toEqual([
       "Trocar foto",
+      // The rail's avatar holds what its foot no longer shows (the owner, 24 November 2026, a Grok-like rail).
+      "Ir para…",
+      "IA e uso",
+      "Configurações",
       "Definir status",
       "Editar perfil",
-      "Configurações",
+      "Sua conta",
       "Menu do workspace Acme",
       "Sair",
     ]);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Trocar foto");
     await press("ArrowDown");
-    expect(document.activeElement?.textContent).toBe("Definir status");
+    expect(document.activeElement?.textContent).toBe("Ir para…");
     await press("ArrowDown");
-    expect(document.activeElement?.textContent).toBe("Editar perfil");
+    expect(document.activeElement?.textContent).toBe("IA e uso");
     await press("Escape");
     expect(screen().queryByRole("menu")).toBeNull();
     expect(document.activeElement === row).toBe(true);
@@ -171,8 +175,8 @@ describe("the account menu", () => {
     const menu = await openMenu();
     expect(menu.querySelector(".profile-menu__head")?.textContent).toContain("@walter · Ocupado");
     expect(menu.querySelector(".profile-menu__line")?.textContent).toBe("📅Em reuniãoAté você mudar");
-    // Past my face, the first row.
-    await press("ArrowDown");
+    // Past my face and the rail's Ir para…, IA e uso and Configurações: Definir status.
+    for (let i = 0; i < 4; i++) await press("ArrowDown");
     await press("ArrowRight");
     const status = screen().getAllByRole("menu")[1] as HTMLElement;
     expect(within(status).getByRole("menuitemradio", { name: "Ocupado" }).getAttribute("aria-checked")).toBe("true");
@@ -293,9 +297,12 @@ describe("the account menu", () => {
     expect(state.calls.some((c) => c.method === "orgs.updateMe")).toBe(false);
   });
 
-  test("Configurações opens Sua conta in the settings", async () => {
+  test("Sua conta opens your account in the settings; Configurações, the settings", async () => {
     const { router } = await go();
     await click(within(await openMenu()).getByRole("menuitem", { name: "Configurações" }));
+    await settle(4);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings`);
+    await click(within(await openMenu()).getByRole("menuitem", { name: "Sua conta" }));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/account`);
     expect(screen().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
@@ -304,15 +311,15 @@ describe("the account menu", () => {
   test("the rail has no workspace mark on top: its menu opens from mine, the full-screen one with me in it", async () => {
     await go();
     const nav = screen().getByRole("navigation", { name: /./ });
-    // The list starts on top: no workspace button and no Go to… row there; Go to… and the toggle are in my card,
-    // under the foot's tools (Uso, the update: docs/adr/doug-0063-update-from-the-app.md).
+    // The list starts on top: no workspace button and no Go to… row there; Início and the toggle head the rail, and
+    // Go to… is in my menu; my card at the foot is Agora, the bell and me (under the update when it shows).
     expect(nav.querySelector(".sidebar__top .sidebar__org-button, .sidebar__top .sidebar__jump")).toBeNull();
     const card = nav.querySelector(".sidebar__me--rail") as HTMLElement;
     expect(
       [...card.querySelectorAll("a, button")]
         .filter((b) => !b.classList.contains("sidebar__footbar-btn"))
         .map((b) => b.getAttribute("aria-label")?.replace(/:.*/, "")),
-    ).toEqual(["Agora", "Expandir barra lateral", "Ir para…", "Notificações", "Conta"]);
+    ).toEqual(["Agora", "Notificações", "Conta"]);
     await click(within(await openMenu()).getByRole("menuitem", { name: "Menu do workspace Acme" }));
     await settle(4);
     const sheet = screen().getByRole("dialog");

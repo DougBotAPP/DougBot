@@ -6,6 +6,7 @@ import {
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
   CHAT_TONES,
+  GROUPS_NAME_MAX,
   HOME_SECTIONS,
   HOME_WIDGETS,
   ONBOARDING_STEPS,
@@ -178,6 +179,10 @@ export const ChatPrefs = z
     advanced: z.boolean().optional().openapi({
       description:
         "Show advanced options: every card of an agent's page and every settings entry (docs/adr/doug-0045-simple-mode.md); absent: simple mode.",
+    }),
+    groupsName: z.string().trim().max(GROUPS_NAME_MAX).optional().openapi({
+      description:
+        'What this person calls the sidebar\'s groups ("Clientes", "Projetos"); absent or empty: the app\'s own word.',
     }),
   })
   .openapi("ChatPrefs");

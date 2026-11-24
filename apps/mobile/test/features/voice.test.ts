@@ -116,22 +116,16 @@ describe("dictation", () => {
     expect(spliceWords("a\n", 2, "b")).toEqual({ text: "a\nb", caret: 3 });
   });
 
-  test("one tap dictates, the same button stops, the × throws it away; a hold records a voice message", () => {
+  test("a tap records a voice message hands free and the same button sends it; a hold records while held", () => {
     const d = src("features/voice/useDictation.tsx");
-    expect(d).toContain('if (phaseRef.current === "recording") void stop();');
-    expect(d).toContain('else if (phaseRef.current === "idle") void start();');
-    expect(d).toContain("onPress={() => void cancel()}");
+    // The microphone never dictates: what goes is the audio, and the server gives the agent its words (ADR 0100).
+    expect(d).not.toContain("/voice/dictate`");
+    expect(d).toContain('if (phaseRef.current === "message" && micRef.current === "locked") onMic("send");');
+    expect(d).toContain('else if (phaseRef.current === "idle") void startMessage("locked");');
+    expect(d).toContain('const holdStart = () => void startMessage("hold");');
     // The hold is WhatsApp's: let go sends, left drops, up locks (`micNext`, `holdAt`).
     expect(d).toContain("activateAfterLongPress: HOLD_MS");
-    // A tap while the recorder starts ends it as soon as it records, never leaving it on.
-    expect(d).toMatch(/if \(starting\.current\) \{\s*ending\.current = "stop";/);
-    expect(d).toMatch(
-      /if \(ending\.current === "cancel"\) await cancel\(\);\s*else if \(ending\.current === "stop"\) await stop\(\);/,
-    );
-    // The words come from the server's engine and go into the field; the file never stays.
-    expect(d).toContain("/voice/dictate`");
-    expect(d).toMatch(/if \(body\.text\.trim\(\)\) put\(body\.text\.trim\(\)\);/);
-    expect(d).toMatch(/finally \{\s*removeFile\(uri\);\s*reset\(\);/);
+    expect(d).toContain('onPress={() => onMic("drop")}');
   });
 
   test("the field puts the words at the caret and steps its buttons aside while dictating", () => {
@@ -145,8 +139,7 @@ describe("dictation", () => {
       composer.indexOf("<SendButton"),
     );
     const screen = src("features/chat/ChatScreen.tsx");
-    expect(screen).toContain("const onWords = useCallback((text: string) => setInsert({ text, at: Date.now() }), []);");
-    expect(screen).toContain("<Composer {...composer} dictation={dictation} insert={insert} />");
+    expect(screen).toContain("<Composer {...composer} dictation={dictation} />");
   });
 });
 

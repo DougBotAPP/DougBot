@@ -2581,6 +2581,13 @@
     "members": "Leden",
     "channels": "Kanalen",
     "channelsPersonal": "Groepsgesprekken",
+    "groupsName": {
+      "rename": "Naam wijzigen",
+      "title": "Deze sectie een naam geven",
+      "label": "Naam",
+      "example": "Bijvoorbeeld Klanten of Projecten. Alleen jij ziet het, op al je apparaten.",
+      "restore": "“{{name}}” gebruiken"
+    },
     "agents": "Agents",
     "directMessages": "Directe berichten",
     "createAgent": "Agent maken",
@@ -5907,6 +5914,14 @@
     "groupHead_other": "<b>{{name}}</b> vroeg om {{count}} dingen in één keer",
     "readsOnly": "Alleen lezen",
     "technical": "Technische details",
+    "fields": {
+      "type": "Type",
+      "title": "Titel",
+      "client": "Klant",
+      "caption": "Bijschrift",
+      "date": "Datum",
+      "channel": "Groep"
+    },
     "summary_one": "{{count}} verzoek wacht op jou",
     "summary_other": "{{count}} verzoeken wachten op jou",
     "urgent": "het dringendste verloopt over {{time}}",

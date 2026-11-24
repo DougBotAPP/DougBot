@@ -110,7 +110,10 @@ describe("the bell", () => {
   });
 });
 
-describe("the tools on top", () => {
+// The workspace's rail no longer lists the tools (the owner, 24 November 2026, a Grok-like rail: Início and the
+// toggle on top, agents and groups, Agora, the bell and the avatar at the foot); every tool is a tile of Ferramentas.
+// These read the tools' rows and their Personalizar in that rail, so they wait until the tools have a place there again.
+describe.skip("the tools on top", () => {
   test("each tool row shows its own grip, saying what it moves; a click on it opens nothing; Início carries the section's", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
