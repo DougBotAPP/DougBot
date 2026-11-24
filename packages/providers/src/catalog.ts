@@ -277,11 +277,21 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // billed as output. Caching is implicit, with no write charge, so a cache write costs the input rate (none is ever
   // reported). Argon and 3.8 Flash cost half until the day in `intro`. Gemini 4 Hydrogen (GA 2026-11-12, the Flash
   // tier of Gemini 4) is at 3.8 Flash's list price with no intro discount, and is the line's recommended model.
+  // Gemini 4 Neon (2026-11-18): $3 / $15, $0.15 cached, one price across the whole window and no free tier; listed
+  // after Argon so Automático's large tier stays on Argon.
   "gemini-4-argon": {
     provider: "gemini",
     label: "Gemini 4 Argon",
     prices: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 4000 },
     intro: { until: "2026-12-01", prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2000 } },
+    contextWindow: 1_048_576,
+    serverSideFallback: false,
+    tier: "large",
+  },
+  "gemini-4-neon": {
+    provider: "gemini",
+    label: "Gemini 4 Neon",
+    prices: { input: 3000, output: 15000, cacheRead: 150, cacheWrite: 3000 },
     contextWindow: 1_048_576,
     serverSideFallback: false,
     tier: "large",
