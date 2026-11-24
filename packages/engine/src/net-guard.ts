@@ -278,14 +278,36 @@ const resolveAddresses: ResolveAddresses = (host) => lookup(host, { all: true, v
 const internalName = (host: string) =>
   host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal");
 
-/** A request's body as bytes: what the guarded fetch sends (strings, bytes and form parameters). */
-function bodyBytes(body: RequestInit["body"]): Uint8Array | null {
+/**
+ * A request's body as bytes, or a file sent as it is read (a `Blob`, which `Bun.file` is: a workspace's own bucket
+ * gets uploads of up to 2 GB this way, never held whole in memory). Strings, bytes and form parameters otherwise.
+ */
+function bodyBytes(body: RequestInit["body"]): Uint8Array | Blob | null {
   if (body === undefined || body === null) return null;
+  if (body instanceof Blob) return body;
   if (typeof body === "string") return new TextEncoder().encode(body);
   if (body instanceof URLSearchParams) return new TextEncoder().encode(body.toString());
   if (body instanceof Uint8Array) return body;
   if (body instanceof ArrayBuffer) return new Uint8Array(body);
   throw new TypeError("This request body isn't supported here");
+}
+
+/** Writes a file into a request as it is read, waiting on the socket when it's full; a failed read ends the request. */
+async function sendFile(req: ReturnType<typeof httpsRequest>, file: Blob) {
+  const reader = file.stream().getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (req.destroyed) return;
+      if (!req.write(value)) await new Promise<void>((go) => req.once("drain", go).once("close", go));
+    }
+    req.end();
+  } catch (error) {
+    req.destroy(error instanceof Error ? error : new Error(String(error)));
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 /**
@@ -296,7 +318,7 @@ function bodyBytes(body: RequestInit["body"]): Uint8Array | null {
  * name that changes after the check (DNS rebinding) can't move it. A redirect is never followed: it fails as with
  * `redirect: "error"`, or comes back as the 3xx answer itself with `redirect: "manual"`. A refused address throws
  * `OutboundAddressError`, which callers tell from a network failure (a `TypeError`, as `fetch` throws); `signal`
- * aborts the request. Bodies: strings, bytes and form parameters.
+ * aborts the request. Bodies: strings, bytes, form parameters and files (`Blob`), the last streamed.
  */
 export function publicHttpsFetch(
   options: { resolve?: ResolveAddresses; request?: typeof httpsRequest } = {},
@@ -330,7 +352,7 @@ export function publicHttpsFetch(
     new Headers(init.headers).forEach((value, name) => {
       headers[name] = value;
     });
-    if (body) headers["content-length"] = String(body.byteLength);
+    if (body) headers["content-length"] = String(body instanceof Blob ? body.size : body.byteLength);
     const signal = init.signal ?? undefined;
     if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
     const send = options.request ?? (await import("node:https")).request;
@@ -387,7 +409,8 @@ export function publicHttpsFetch(
       req.on("error", (error) =>
         reject(error instanceof DOMException || error?.name === "AbortError" ? error : new TypeError(error.message)),
       );
-      req.end(body ?? undefined);
+      if (body instanceof Blob) void sendFile(req, body);
+      else req.end(body ?? undefined);
     });
   };
   return guarded as typeof fetch;
