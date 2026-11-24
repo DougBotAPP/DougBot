@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, asc, eq, schema, sql } from "@dougbot/db";
 import { createFakeJudge, createJobHandlers, drainOutbox, postPersonMessage } from "../src";
-import { ackLanguage, asksForWork, isSmallTalk, pickAckLine } from "../src/quick-ack";
+import { ackLanguage, answersAgentQuestion, asksForWork, isSmallTalk, pickAckLine } from "../src/quick-ack";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -110,4 +110,31 @@ test("small talk asks no judge at all: no line, no tool groups, no work to size"
   expect(await agentMessages()).toHaveLength(1);
   expect(judgeKinds()).not.toContain("quick_ack");
   expect(judgeKinds()).not.toContain("tool_groups");
+});
+
+test("a yes to the agent's own question is the go-ahead for work, not small talk", () => {
+  expect(answersAgentQuestion(["person: faz uma campanha de natal", "agent: Quer que eu crie os 3 posts?"])).toBe(true);
+  expect(answersAgentQuestion(["agent: Prefere segunda ou terça？"])).toBe(true);
+  expect(answersAgentQuestion(["agent: Pronto, os 3 posts estão no Drive."])).toBe(false);
+  expect(answersAgentQuestion(["agent: Quer ajuda?", "person: oi"])).toBe(false);
+  expect(answersAgentQuestion([])).toBe(false);
+});
+
+test("a yes after the agent asked is sized like the work it starts: its judges are asked", async () => {
+  let turn = 0;
+  f = await setup({
+    contextTools: true,
+    toolsOnDemand: true,
+    judge: () => undefined,
+    reply: () => ({ chunks: [turn++ === 0 ? "Quer que eu crie os 3 posts da campanha?" : "Feito."] }),
+  });
+  const handlers = createJobHandlers({ ...f.jobDeps, quickAck: true });
+  const say = async (body: string) => {
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
+    await drainOutbox(f.db, handlers);
+  };
+  await say("@dev pensa numa campanha de natal");
+  const before = judgeKinds().filter((k) => k === "tool_groups").length;
+  await say("@dev sim");
+  expect(judgeKinds().filter((k) => k === "tool_groups").length).toBeGreaterThan(before);
 });

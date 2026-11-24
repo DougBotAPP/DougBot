@@ -125,8 +125,27 @@ export async function chooseAutoModel(
     computer: boolean;
     /** It has tools beyond the conversation. */
     tools: boolean;
+    /**
+     * The least tier the run may get (docs/adr/doug-0052-smart-routing.md, addendum 2026-11-24): work that acts with
+     * tools, and the right hand coordinating the team, never thinks on the smallest model. A judge's lower pick is raised.
+     */
+    floor?: ModelTier;
     timeoutMs?: number;
   },
+): Promise<AutoChoice> {
+  const choice = await judgeAutoModel(judge, input);
+  return input.floor ? atLeast(choice, input.floor) : choice;
+}
+
+/** `choice` raised to `floor` when it is below it, saying so in its reason. */
+export function atLeast(choice: AutoChoice, floor: ModelTier): AutoChoice {
+  if (MODEL_TIERS.indexOf(choice.tier) >= MODEL_TIERS.indexOf(floor)) return choice;
+  return { ...choice, tier: floor, reason: `${choice.reason} Raised to the ${floor} tier: the run acts with tools.` };
+}
+
+async function judgeAutoModel(
+  judge: Judge,
+  input: Parameters<typeof chooseAutoModel>[1],
 ): Promise<AutoChoice> {
   const about =
     "An AI agent of a team (`agent`) is about to work on `message` (`recent` is what was said before it; `run` says whether a routine started it in the background, whether it is part of a mission, whether it works on a computer with files and a shell, and whether it has tools). Missions and code work usually need more; greetings and quick questions the least.";

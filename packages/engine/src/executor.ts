@@ -290,7 +290,15 @@ import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
 import { createProgressLine, progressWords } from "./progress-line";
 import { ASK_USER_TOOL, QUESTION_MAX_CHARS, questionResult } from "./questions";
-import { ackLanguage, ackMeta, asksForWork, isSmallTalk, pickAckLine, quickAckNote } from "./quick-ack";
+import {
+  ackLanguage,
+  ackMeta,
+  answersAgentQuestion,
+  asksForWork,
+  isSmallTalk,
+  pickAckLine,
+  quickAckNote,
+} from "./quick-ack";
 import {
   endsWithSentinel,
   isSentinelOnly,
@@ -1983,8 +1991,15 @@ async function executeRunInner(
     recentRead ??= recentForJudge(db, run).catch(() => [] as string[]);
     return recentRead;
   };
-  // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037).
-  const smallTalk = needsContext && isSmallTalk(trigger?.body ?? topTrigger?.body ?? "", (trigger ?? topTrigger)?.meta);
+  // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037). A "sim" or an
+  // "ok" to the agent's own question is the go-ahead for work, sized like any request (doug-0052, addendum 2026-11-24).
+  const smallTalkWords =
+    needsContext && isSmallTalk(trigger?.body ?? topTrigger?.body ?? "", (trigger ?? topTrigger)?.meta);
+  const smallTalkKnown: Promise<boolean> = smallTalkWords
+    ? recentMessages()
+        .then((recent) => !answersAgentQuestion(recent))
+        .catch(() => true)
+    : Promise.resolve(false);
   // "Automático": the judge picks the run's model tier and effort while the context is built; the
   // choice is applied once the brain is known, before the first model call. Never blocks: no answer in time
   // is medium/medium.
@@ -2005,16 +2020,21 @@ async function executeRunInner(
           mission,
           computer: brainOf(agent.brain) !== "model",
           tools: granted.length > 0,
+          // Work with tools never thinks on the smallest model (doug-0052, addendum 2026-11-24).
+          ...(granted.length > 0 || isRightHand(agent) ? { floor: "medium" as const } : {}),
         }),
       )
       .catch(() => fallbackChoice("error"));
   };
   const autoAsked =
-    needsContext && autoWanted(agent) ? (smallTalk ? Promise.resolve(SMALL_TALK_CHOICE) : askAuto()) : null;
+    needsContext && autoWanted(agent)
+      ? smallTalkKnown.then((smallTalk) => (smallTalk ? SMALL_TALK_CHOICE : askAuto()))
+      : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   const judging: Promise<void> | null =
     needsContext && deps.toolsOnDemand && judge && granted.length > 0 && !every
       ? (async () => {
+          const smallTalk = await smallTalkKnown;
           const [recent, kept, live] = await Promise.all([
             smallTalk ? [] : recentMessages(),
             keptToolGroups(db, run, granted).catch(() => [] as string[]),
@@ -2060,7 +2080,7 @@ async function executeRunInner(
     judge &&
     trigger &&
     asker &&
-    !smallTalk &&
+    !smallTalkWords &&
     run.turns === 0 &&
     !run.background &&
     !run.workId &&

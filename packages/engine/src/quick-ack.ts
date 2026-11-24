@@ -38,6 +38,16 @@ export function isSmallTalk(body: string, meta?: Record<string, unknown> | null)
   return NO_WORDS.test(text) || SMALL_TALK.test(text);
 }
 
+/**
+ * Whether the message just before a short reply is an agent's question ("Quer que eu crie os 3 posts?"): a "sim", an
+ * "ok" or a "fechado" then is the go-ahead for that work, never small talk, so the run is sized as the work it starts
+ * (docs/adr/doug-0052-smart-routing.md, addendum 2026-11-24). `recent` as `recentForJudge` reads it, oldest first.
+ */
+export function answersAgentQuestion(recent: readonly string[]): boolean {
+  const last = recent.at(-1);
+  return last !== undefined && last.startsWith("agent:") && /[?？¿]/u.test(last);
+}
+
 const LINES: Record<"pt" | "en", readonly string[]> = {
   pt: [
     "Deixa comigo.",
