@@ -22,6 +22,7 @@ export type WhatsAppToolDeps = WhatsAppDeps & {
   /**
    * The only numbers (digits, country code first) an agent may start a conversation from
    * (`WHATSAPP_AGENT_NEW_CHATS_FROM`, doug-0004 addendum 2026-11-24). Absent or empty: an agent starts none.
+   * `number=handle` keeps that number's new conversations to that one agent; a bare number, to any agent that sees it.
    */
   newChatsFrom?: string[];
 };
@@ -47,6 +48,21 @@ const when = (at: Date | null) => (at ? at.toISOString().slice(0, 16).replace("T
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Case-insensitive "holds these words", accents as typed. */
 const ilike = (column: Parameters<typeof eq>[0], pattern: string) => sql`${column} ilike ${pattern}`;
+/** Whether this agent may start a conversation from this number: listed, and the number's own agent when one is named. */
+async function mayStartFrom(ctx: ToolContext, allowed: string[] | undefined, phone: string | null) {
+  if (!phone) return false;
+  const handles = (allowed ?? []).flatMap((entry) => {
+    const [number, handle] = entry.split("=").map((part) => part.trim());
+    return number === phone ? [(handle ?? "").replace(/^@/, "").toLowerCase()] : [];
+  });
+  if (handles.length === 0) return false;
+  if (handles.includes("")) return true;
+  const [agent] = await ctx.db
+    .select({ handle: schema.agents.handle })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.id, ctx.agentId), eq(schema.agents.orgId, ctx.orgId)));
+  return agent !== undefined && handles.includes(agent.handle.toLowerCase());
+}
 const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : null);
 
 /** The numbers this run may see: the agent's own, and those of the person behind it. */
@@ -415,9 +431,9 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           else {
             // A conversation the number starts: a text opens it, then any file goes into it.
             if (!text) return { content: "A new conversation starts with a text.", isError: true };
-            if (!account.phone || !(deps.newChatsFrom ?? []).includes(account.phone)) {
+            if (!(await mayStartFrom(ctx, deps.newChatsFrom, account.phone))) {
               return {
-                content: `"${account.label}" may not start conversations: only the numbers this server allows do.`,
+                content: `"${account.label}" may not start conversations for you: only the numbers this server allows, each for its own agent, do.`,
                 isError: true,
               };
             }

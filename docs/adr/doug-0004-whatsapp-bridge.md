@@ -141,4 +141,6 @@ made). Starting one spends the same count the app's own does, 20 a day per numbe
 doug-0001), so the ban risk stays where doug-0001 put it whoever writes first; a server that gives the tools no count
 (`WhatsAppToolDeps.mayStartChat`) starts none. Each send is still one approval card a person decides, and never a
 routine's. Only the numbers in `WHATSAPP_AGENT_NEW_CHATS_FROM` (digits, comma-separated) start one: unset, none
-does, and a number the agent may not see stays out of reach even when listed.
+does, and a number the agent may not see stays out of reach even when listed. A number written `number=handle`
+starts one only for that agent (by its current @handle), so a number shared by a person with several agents still
+writes first for one of them alone.
