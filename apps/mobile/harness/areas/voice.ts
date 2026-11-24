@@ -153,7 +153,7 @@ export const VOICE_FIXTURES: Fixture[] = [
     ],
   }),
   get(`/channels/${DM_ROSA}/active-runs`, { runs: [] }),
-  // Recording is allowed here: a hold on the composer's microphone records a voice message, a tap dictates.
+  // Recording is allowed here: the composer's microphone records a voice message (a tap hands free, a hold while held).
   get("/voice/allowed", { allowed: true }),
   get("/dms", {
     dms: [
