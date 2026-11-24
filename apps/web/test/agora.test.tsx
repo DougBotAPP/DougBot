@@ -510,20 +510,21 @@ describe("the rail and the Mac app", () => {
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
   });
 
-  test("the rail: Agora leads the card at its foot, the toggle under it", async () => {
+  test("the rail: Agora leads the card at its foot, then the bell and me (the toggle is on top, under Início)", async () => {
     await go(seedState());
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     try {
       expect(nav().dataset.rail).toBe("true");
-      // DougBot: the rail has nothing on top; Agora, the toggle, Ir para…, the bell and me are one card at its foot,
-      // under the foot's tools (Uso, the update) when they show.
+      // DougBot (the owner, 24 November 2026, a Grok-like rail): Início and the toggle on top; Agora, the bell and me
+      // one card at its foot, under the update when it shows. Ir para…, the usage and Configurações are in my menu.
       const card = nav().querySelector(".sidebar__me--rail") as HTMLElement;
       const own = [...card.children].filter((c) => !c.classList.contains("sidebar__footbar-btn"));
       expect(own.slice(0, 3).map((c) => c.getAttribute("aria-label") ?? c.className)).toEqual([
         "Agora",
-        "Expandir barra lateral",
-        "Ir para…",
+        "Notificações",
+        "Conta: Walter · Online",
       ]);
+      expect(nav().querySelector(".sidebar__rail-head .sidebar__collapse")).toBeTruthy();
     } finally {
       await click(within(nav()).getByRole("button", { name: "Expandir barra lateral" }));
     }

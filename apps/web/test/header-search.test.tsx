@@ -5,8 +5,14 @@ setupDom();
 
 import { keys, messagesQuery } from "@dougbot/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { narrowForDock } from "./dock-window";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { headerSearchBox, renderApp, screen, settle } from "./render";
+
+const afterThis: (() => void)[] = [];
+afterEach(() => {
+  for (const undo of afterThis.splice(0)) undo();
+});
 
 afterEach(() => {
   cleanup();
@@ -166,6 +172,8 @@ describe("the header search (Discord's)", () => {
   });
 
   test("Enter floats the results over the window, words marked; Ir para shows the message and closes them", async () => {
+    // A window too narrow to dock them (`useDockPanels`): wider, the results stand beside the conversation.
+    afterThis.push(narrowForDock());
     const state = seeded();
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);

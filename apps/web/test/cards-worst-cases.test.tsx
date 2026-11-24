@@ -265,9 +265,10 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     expect(within(header).getByRole("heading", { level: 1, name: LONG_AGENT })).toBeTruthy();
     // As the mock (docs/adr/doug-0055-redesign-vidro.md): the docked pane shows its tasks, so no tasks pill here.
     expect(acts.querySelector(".tm-pill")).toBeNull();
-    // Then the conversation's glass pill: the pencil and "···" (docs/adr/doug-0055-redesign-vidro.md).
-    expect(acts.lastElementChild?.matches(".vd-convpill")).toBe(true);
-    expect(acts.lastElementChild?.previousElementSibling?.matches(".dm-side-toggle")).toBe(true);
+    // Then the conversation's glass pill (the pencil and "···", docs/adr/doug-0055-redesign-vidro.md), and the side
+    // panel's toggle last, beside the "···" (the owner, 24 November 2026).
+    expect(acts.lastElementChild?.matches(".dm-side-toggle")).toBe(true);
+    expect(acts.lastElementChild?.previousElementSibling?.matches(".vd-convpill")).toBe(true);
   });
 
   test("a channel: its name, then the glass pill (docs/adr/doug-0055-redesign-vidro.md: the rest is in its ···)", async () => {
