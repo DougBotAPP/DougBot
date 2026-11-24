@@ -242,6 +242,12 @@ const QUICK_TIMEOUT_MS = 15_000;
 /** One input command on the relay: a click or a key answers in milliseconds. */
 const INPUT_TIMEOUT_MS = 5_000;
 /**
+ * One mouse event on the tab's own socket: Chrome answers it once the page took it, in milliseconds. A tab whose
+ * mouse doesn't answer in this (seen on a Mac's headless Chrome, in a sign-in popup whose keys still answered) gets
+ * its mouse by script from then on (`mouseScript`), and nothing waits on it again.
+ */
+const MOUSE_ACK_MS = 1_500;
+/**
  * How long the daemon may still be busy with the agent's command a person's taking control cut off. The daemon runs
  * one command at a time behind one lock, the relay's too, and runs a command to its end even when its client is gone
  * (checked in 0.39.1's source): an element it waits for gives up after 25 s (its default timeout, below its CLI's
@@ -1390,6 +1396,78 @@ const TAKES_TEXT = `(() => { let e = document.activeElement; while (e && e.shado
 const FOCUSED_FIELD = `(() => { const e = document.activeElement; if (!e || !${TEXT_FIELD}) throw new Error("agentes:not_text"); return true; })()`;
 
 /**
+ * A person's mouse event done by script on the page, for a tab whose DevTools mouse doesn't answer
+ * (`PageLink.mouseByScript`): the element under the point (through open shadow roots and same-origin frames) gets the
+ * pointer and mouse events a press and a release make, a press focuses it (a field then takes the person's keys,
+ * which still go as DevTools keys), a release on the element pressed clicks it (`click()`: links, buttons and boxes
+ * do what they do), and the wheel scrolls what is under the point. Moves do nothing: hovering only shows things.
+ * The events are the page's own (`isTrusted` false), so a page that only takes real ones ignores them; the person's
+ * keys (Tab, Enter) reach it all the same. Null for a command that isn't a mouse event.
+ */
+export function mouseScript(command: Record<string, unknown>): string | null {
+  if (command.action !== "input_mouse") return null;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const args = JSON.stringify({
+    type: String(command.type ?? ""),
+    x: num(command.x),
+    y: num(command.y),
+    button: command.button === "right" ? 2 : command.button === "middle" ? 1 : 0,
+    clickCount: num(command.clickCount),
+    deltaX: num(command.deltaX),
+    deltaY: num(command.deltaY),
+    modifiers: num(command.modifiers),
+  });
+  return `((a) => {
+  if (a.type === "mouseMoved") return true;
+  let doc = document, x = a.x, y = a.y, el = null;
+  for (let depth = 0; depth < 8; depth++) {
+    el = doc.elementFromPoint(x, y);
+    while (el && el.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; }
+    if (!el || !/^I?FRAME$/.test(el.tagName)) break;
+    let inner = null; try { inner = el.contentDocument; } catch (e) {}
+    if (!inner) break;
+    const r = el.getBoundingClientRect(); x -= r.left + el.clientLeft; y -= r.top + el.clientTop; doc = inner;
+  }
+  if (!el) return false;
+  const view = doc.defaultView || window;
+  const mods = { altKey: !!(a.modifiers & 1), ctrlKey: !!(a.modifiers & 2), metaKey: !!(a.modifiers & 4), shiftKey: !!(a.modifiers & 8) };
+  const at = { bubbles: true, cancelable: true, composed: true, view, clientX: x, clientY: y, button: a.button, ...mods };
+  const fire = (type, Kind, extra) => { try { return el.dispatchEvent(new Kind(type, { ...at, ...extra })); } catch (e) { return true; } };
+  const P = view.PointerEvent || view.MouseEvent;
+  if (a.type === "mouseWheel") {
+    if (!fire("wheel", view.WheelEvent || view.MouseEvent, { deltaX: a.deltaX, deltaY: a.deltaY })) return true;
+    let s = el;
+    while (s && s !== doc.documentElement) { const st = view.getComputedStyle(s); if (/(auto|scroll)/.test(st.overflowY + st.overflowX) && (s.scrollHeight > s.clientHeight || s.scrollWidth > s.clientWidth)) break; s = s.parentElement; }
+    (s && s !== doc.documentElement ? s : view).scrollBy(a.deltaX, a.deltaY);
+    return true;
+  }
+  const key = "__dougbotPressed";
+  if (a.type === "mousePressed") {
+    fire("pointerdown", P, { pointerId: 1, pointerType: "mouse", isPrimary: true, buttons: 1 << a.button });
+    const go = fire("mousedown", view.MouseEvent, { detail: a.clickCount, buttons: 1 << a.button });
+    if (go) {
+      const f = el.closest ? el.closest("input,textarea,select,button,a[href],[tabindex],[contenteditable]") : null;
+      (f || el).focus && (f || el).focus({ preventScroll: true });
+    }
+    window[key] = el;
+    return true;
+  }
+  if (a.type === "mouseReleased") {
+    fire("pointerup", P, { pointerId: 1, pointerType: "mouse", isPrimary: true, buttons: 0 });
+    fire("mouseup", view.MouseEvent, { detail: a.clickCount, buttons: 0 });
+    const pressed = window[key]; window[key] = null;
+    if (pressed && pressed !== el && !(pressed.contains && pressed.contains(el)) && !(el.contains && el.contains(pressed))) return true;
+    if (a.button === 2) { fire("contextmenu", view.MouseEvent, { detail: 1 }); return true; }
+    if (a.button !== 0) { fire("auxclick", view.MouseEvent, { detail: 1 }); return true; }
+    if (a.clickCount >= 2) fire("dblclick", view.MouseEvent, { detail: a.clickCount });
+    else if (el.click) el.click(); else fire("click", view.MouseEvent, { detail: 1 });
+    return true;
+  }
+  return false;
+})(${args})`;
+}
+
+/**
  * What `fill` does once its field at `at` is clicked: selects what it holds, so the first key replaces it. Clearing
  * it the way `agent-browser fill` does sends the page an `input` event no key made (`isTrusted` false). Throws when
  * the focus isn't on that field (a disabled one takes no click): the keys would go to another.
@@ -1767,6 +1845,11 @@ interface PageLink {
   failedAt?: number;
   nextId: number;
   waiting: Map<number, (answer: Record<string, unknown> | null) => void>;
+  /**
+   * Its mouse didn't answer (`MOUSE_ACK_MS`): the person's mouse goes by script for as long as the link lasts
+   * (`mouseScript`). Never back to DevTools' mouse there: an event Chrome still holds could come after it.
+   */
+  mouseByScript?: boolean;
 }
 
 /** A DevTools target id as Chrome makes them: anything else never goes into a socket's address. */
@@ -1849,6 +1932,8 @@ export interface BrowserManagerOptions {
   frameRoom?: (agentId: string) => boolean;
   /** Tests: how long one input command waits for the relay (`INPUT_TIMEOUT_MS`). */
   inputTimeoutMs?: number;
+  /** Tests: how long one mouse event waits on the tab's socket before its mouse goes by script (`MOUSE_ACK_MS`). */
+  mouseAckMs?: number;
   /** Tests: how long a frame waits for `room` at most (`SOURCE_ACK_MS`). */
   sourceAckMs?: number;
   /** Tests: starts the agent's Chrome (default: `launchChrome`). */
@@ -5291,9 +5376,22 @@ export class BrowserManager {
     const calls = pageCalls(command);
     const link = calls ? await this.pageLink(session, stream) : null;
     if (!calls || !link) return this.relayAnswer(stream.port, command, session);
+    const script = mouseScript(command);
+    if (script && link.mouseByScript) return this.mouseByScript(link, script);
     let last: Record<string, unknown> = {};
     for (const call of calls) {
-      const answer = await this.pageCall(link, call, this.opts.inputTimeoutMs ?? INPUT_TIMEOUT_MS);
+      const timeoutMs = script
+        ? (this.opts.mouseAckMs ?? MOUSE_ACK_MS)
+        : (this.opts.inputTimeoutMs ?? INPUT_TIMEOUT_MS);
+      const answer = await this.pageCall(link, call, timeoutMs);
+      // The tab's mouse doesn't answer though its socket is open: by script from now on, this event too.
+      if (!answer && script && link.open && stream.page === link) {
+        link.mouseByScript = true;
+        this.opts.log(
+          `browser: ${session.name}'s tab took no mouse event in ${timeoutMs} ms, its mouse goes by script`,
+        );
+        return this.mouseByScript(link, script);
+      }
       if (!answer || answer.error !== undefined) return null;
       last = isRecord(answer.result) ? answer.result : {};
     }
@@ -5301,6 +5399,18 @@ export class BrowserManager {
     // As the relay answers an `evaluate`: its value under `data.result`.
     if (last.exceptionDetails !== undefined) return null;
     return { success: true, data: { result: isRecord(last.result) ? last.result.value : undefined } };
+  }
+
+  /** A person's mouse event done by script on the tab (`mouseScript`): null when the page didn't run it. */
+  private async mouseByScript(link: PageLink, script: string): Promise<Record<string, unknown> | null> {
+    const answer = await this.pageCall(
+      link,
+      { method: "Runtime.evaluate", params: { expression: script, returnByValue: true, userGesture: true } },
+      this.opts.inputTimeoutMs ?? INPUT_TIMEOUT_MS,
+    );
+    const result = answer && isRecord(answer.result) ? answer.result : null;
+    if (!result || answer?.error !== undefined || result.exceptionDetails !== undefined) return null;
+    return { success: true };
   }
 
   /**
