@@ -49,6 +49,7 @@ import {
   captureTime,
   chromeCandidates,
   chromeLaunchArgs,
+  chromeMainPid,
   chromeName,
   chromeUserAgent,
   chromeVersion,
@@ -64,6 +65,8 @@ import {
   isWebPage,
   jpegSize,
   launchChrome,
+  launchChromeBehind,
+  macAppOf,
   NAME_CONTROLS,
   type OwnChrome,
   readableDisplay,
@@ -1331,6 +1334,66 @@ test.if(posix)("a started Chrome's browser endpoint comes from the second line o
   // A port alone, or anything else on the second line, gives no endpoint: its traffic isn't counted.
   expect(await start("45679")).not.toHaveProperty("wsPath");
   expect(await start("45680\\nws://elsewhere/devtools/browser/x")).not.toHaveProperty("wsPath");
+});
+
+test("on a Mac, the agent's Chrome is found by its profile and its app bundle", () => {
+  expect(macAppOf("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")).toBe(
+    "/Applications/Google Chrome.app",
+  );
+  expect(macAppOf("/usr/bin/google-chrome")).toBeNull();
+  const ps = [
+    "  101 /A.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/p/agent-1",
+    "  102 /A.app/Contents/Frameworks/Helper --type=renderer --user-data-dir=/p/agent",
+    "  103 /A.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/p/agent about:blank",
+  ].join("\n");
+  expect(chromeMainPid(ps, "/p/agent")).toBe(103);
+  expect(chromeMainPid(ps, "/p/agent-1")).toBe(101);
+  expect(chromeMainPid(ps, "/p/other")).toBeNull();
+});
+
+/** A fake `open`: `-a <app> … --stderr <file> … --args <args>` runs `<app> <args>` in the background and returns. */
+const FAKE_OPEN = [
+  "#!/bin/sh",
+  'while [ "$1" != "-a" ]; do shift; done',
+  "app=$2; shift 2; log=/dev/null",
+  'while [ "$1" != "--args" ]; do [ "$1" = "--stderr" ] && log=$2; shift; done',
+  "shift",
+  '"$app" "$@" 2>"$log" &',
+].join("\n");
+
+test.if(posix)("on a Mac, the agent's Chrome starts through `open` in the background, never in front", async () => {
+  const dir = tempDir("chrome-behind-");
+  dirs.push(dir);
+  const open = path.join(dir, "open");
+  writeFileSync(open, `${FAKE_OPEN}\n`, { mode: 0o755 });
+  const exe = path.join(dir, "chrome");
+  const args = ["--headless=new", `--user-data-dir=${dir}`];
+  // As Chrome does: the port file, then it runs (its command line stays, with the profile on it).
+  writeFileSync(
+    exe,
+    `#!/bin/sh\nprintf "45678\\n/devtools/browser/abc-1" > "${dir}/DevToolsActivePort"\nsleep 30 &\nwait\n`,
+    { mode: 0o755 },
+  );
+  const chrome = await launchChromeBehind(exe, args, dir, undefined, open, exe);
+  expect(chrome).toMatchObject({ port: 45678, wsPath: "/devtools/browser/abc-1" });
+  expect(() => process.kill(chrome.pid, 0)).not.toThrow();
+  chrome.kill();
+  await chrome.exited;
+  expect(() => process.kill(chrome.pid, 0)).toThrow();
+
+  // One that closes as it starts says so, and a profile another Chrome holds as Chrome says it.
+  writeFileSync(
+    exe,
+    "#!/bin/sh\nsleep 0.7\necho 'Failed to create a ProcessSingleton for your profile directory.' >&2\nexit 21\n",
+    { mode: 0o755 },
+  );
+  const err = await launchChromeBehind(exe, args, dir, undefined, open, exe).then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(ChromeStartError);
+  expect((err as ChromeStartError).profile).toBe(true);
+  expect((err as ChromeStartError).detail).toContain("ProcessSingleton");
 });
 
 test.if(posix)("a fixed CDP port accepts only its owned listener and ignores a stale port file", async () => {
