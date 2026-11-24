@@ -1114,8 +1114,12 @@ function PlanSteps({
   const everyone = target === ALL_AGENTS;
   // The agents it moved onto the plan (the login each thinks with), one being moved, one whose move failed.
   const [assigned, setAssigned] = useState<Record<string, MachineAccount>>({});
+  // "Sign in again" on "All agents" whose agents all think with this plan already: each one signs in once more (the
+  // login may have ended without the status knowing, and the person may want another account for all of them).
+  const [again, setAgain] = useState(false);
+  const wasDone = (a: PlanSetAgent) => a.done && !again;
   // Whom it signs in for, in order: of "All agents", those that weren't on this plan before it moved them.
-  const todo = everyone ? forWhom.filter((a) => !a.done || assigned[a.id]) : forWhom;
+  const todo = everyone ? forWhom.filter((a) => !wasDone(a) || assigned[a.id]) : forWhom;
   const [saving, setSaving] = useState(0);
   const [failed, setFailed] = useState<{ agentId: string; account: MachineAccount } | null>(null);
   const [sent, setSent] = useState(false);
@@ -1300,6 +1304,14 @@ function PlanSteps({
               })
             : thinksWithLine(t, view?.scope, agent.name, account?.label ?? "")}
         </SettingNote>
+        {/* Nothing was left to sign in: the way to sign in again, with the same or another account, stays. */}
+        {everyone && !allDone && (
+          <span className="ac-acts">
+            <Button size="sm" onClick={() => setAgain(true)}>
+              {t("connectAi.signAgain", { plan: brand })}
+            </Button>
+          </span>
+        )}
         {foot}
       </>
     );
@@ -1396,7 +1408,7 @@ function PlanSteps({
   const turn = everyone && !coding && !once ? todo.find((a) => !assigned[a.id] && !skipped.includes(a.id)) : undefined;
   const sameAs = Object.values(assigned).find((a) => a.email)?.email ?? undefined;
   const stateOf = (a: PlanSetAgent) =>
-    a.done || assigned[a.id]
+    wasDone(a) || assigned[a.id]
       ? "done"
       : !missed.includes(a.id) && (coding || once ? sent : a.id === turn?.id)
         ? "now"
@@ -1412,7 +1424,7 @@ function PlanSteps({
     todo.some((a) => assigned[a.id]) ||
     todo.filter((a) => !assigned[a.id] && !skipped.includes(a.id)).length > 1;
   const faceOf = (a: PlanAgent): FaceState =>
-    assigned[a.id] || forWhom.find((x) => x.id === a.id)?.done
+    assigned[a.id] || (!again && forWhom.find((x) => x.id === a.id)?.done)
       ? "done"
       : skipped.includes(a.id) || (a.id === turn?.id && endWhy)
         ? "failed"

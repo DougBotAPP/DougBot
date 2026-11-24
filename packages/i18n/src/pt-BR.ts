@@ -4094,6 +4094,7 @@ export const ptBR = {
     once: "Um login só para todos.",
     onceHint: "Todos dividem os limites do seu plano.",
     use: "Usar {{label}}",
+    signAgain: "Entrar de novo no {{plan}}",
     another: "Outra conta",
     /** Before a new sign-in, where the person already has an account of that plan on that computer (`reusableAccount`). */
     reuse: {

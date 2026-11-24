@@ -2348,6 +2348,20 @@
       "why": "タブを閉じていても届きます。<link>通知</link>でいつでも変更できます。"
     }
   },
+  "serverUpdate": {
+    "label": "アップデート",
+    "title": "DougBot をアップデート",
+    "from": "バージョン {{from}} から {{to}} へ",
+    "to": "新しいバージョン: {{to}}",
+    "what": "先にデータベースをバックアップし、エージェントが今のステップを終えるのを待ちます。",
+    "changes": "変更点",
+    "now": "今すぐアップデート",
+    "requested": "受け付けました。1分以内にサーバーが始めます。",
+    "updating": "アップデート中です。数分で DougBot が戻ります。",
+    "done": "DougBot は最新です。",
+    "failed": "アップデートが起動せず、サーバーは前のバージョンに戻りました。",
+    "setup": "ここからアップデートするには、サーバーの DougBot フォルダで一度これを実行してください:"
+  },
   "shell": {
     "you": "あなた",
     "otherChannels": "その他のチャンネル",
@@ -2569,6 +2583,7 @@
     "options": "エージェントのオプション",
     "add": "新しいエージェントまたは部署",
     "order": "並び順",
+    "noAi": "AIなし",
     "sort": {
       "recent": "最新のメッセージ",
       "arranged": "ワークスペースの順",
@@ -2592,8 +2607,7 @@
     "talksOnlyMore_other": "{{name}} とほか {{count}} 件とだけ話します",
     "changeGroup": "部署を移動",
     "newGroupWith": "{{name}} を含む新しい部署",
-    "dmsEmpty": "メンバーとの会話はここに表示されます。",
-    "noAi": "AIなし"
+    "dmsEmpty": "メンバーとの会話はここに表示されます。"
   },
   "sidebarPins": {
     "pin": "上部に固定",
@@ -3766,6 +3780,7 @@
     "once": "全員まとめて1回ログインします。",
     "onceHint": "プランの上限はみんなで共有します。",
     "use": "{{label}}を使う",
+    "signAgain": "{{plan}}に再度ログイン",
     "another": "別のアカウント",
     "reuse": {
       "active": "{{label}}はすでにここにあります。もう一度ログインするか、別のアカウントを使ってください。",
@@ -15857,8 +15872,8 @@
       "sharingForbidden": "閲覧できる人を変えられるのは、ファイルの会話にいる人だけです。",
       "sharingEmpty": "閲覧できる人を選んでください。",
       "sharingTooMany": "選べるのは最大{{max}}人と{{max}}個のロールです。",
-      "timeZone": "リストからタイムゾーンを選んでください（地域名で、オフセットではありません）。",
-      "notInDrive": "これは会話の中だけにあるため、共有できません。"
+      "notInDrive": "これは会話の中だけにあるため、共有できません。",
+      "timeZone": "リストからタイムゾーンを選んでください（地域名で、オフセットではありません）。"
     },
     "kanban": {
       "name": "名前を付けてください。",
@@ -17419,6 +17434,8 @@
       "org": "ワークスペース"
     },
     "section": {
+      "start": "一般",
+      "developer": "開発者",
       "account": "アカウント",
       "notifications": "通知",
       "download": "DougBotのアプリ",
@@ -17448,15 +17465,15 @@
       "about": "DougBot について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー",
-      "start": "一般",
-      "developer": "開発者"
+      "membersPersonal": "メンバー"
     },
     "advanced": "詳細設定",
     "tab": {
       "account": "プロフィール"
     },
     "sectionText": {
+      "start": "会社の基本情報です。残りは Doug に頼んでください。",
+      "developer": "技術的な設定: MCP コネクタ、キー、Webhook、コンピューター、エージェントごとのツール、技術履歴。",
       "account": "あなたのプロフィールと、アプリの表示設定。",
       "notifications": "ここで通知として届くもの。受信トレイにはすべてが残ります。",
       "download": "パソコンでもスマートフォンでも、同じアカウントで同じワークスペース。",
@@ -17486,9 +17503,7 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
-      "start": "会社の基本情報です。残りは Doug に頼んでください。",
-      "developer": "技術的な設定: MCP コネクタ、キー、Webhook、コンピューター、エージェントごとのツール、技術履歴。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
     },
     "support": {
       "title": "サポートに連絡",
@@ -18732,6 +18747,8 @@
       "welcome_member": "{{org}}に参加しましたね。**ここでは何を担当していますか？** 教えてもらえれば、最初のエージェントを一緒に設定します。",
       "first_task_ask": "まずは実際の仕事から始めましょう。**毎週やっている面倒な作業をひとつ教えてください。** 今ここで片付けます。気に入ってもらえたら、毎週こちらで引き受けます。",
       "action_open_page": "画面を開く",
+      "phone_call_self": "{{to}} であなたに発信中",
+      "phone_call_someone": "{{name}} に発信中",
       "calendar_proposal": "予定の提案: {{title}}",
       "action_workspace": "ワークスペースの変更を提案しました",
       "agent_proposal": "新しいエージェントを提案しました: {{name}}",
@@ -18759,9 +18776,7 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。",
-      "phone_call_self": "{{to}} であなたに発信中",
-      "phone_call_someone": "{{name}} に発信中"
+      "stuck": "行き詰まったため、完了前に停止しました。"
     }
   },
   "builtinTools": {
@@ -21364,6 +21379,10 @@
     }
   },
   "mediaGen": {
+    "off": {
+      "title": "ここではメディアが設定されていません",
+      "text": "画像や動画の生成にはメディアサービスが必要ですが、まだ設定されていません。"
+    },
     "title": "メディア",
     "subtitle": "AIで画像と動画を生成。ワークスペースのクレジットで支払います",
     "credits_other": "{{formatted}} クレジット",
@@ -21496,10 +21515,6 @@
       "askAboveHint": "これより高い生成はチャットで承認リクエストになります。空欄なら求めません。",
       "never": "求めない",
       "spent": "今月 {{monthly}} クレジット中 {{spent}} を使用"
-    },
-    "off": {
-      "title": "ここではメディアが設定されていません",
-      "text": "画像や動画の生成にはメディアサービスが必要ですが、まだ設定されていません。"
     }
   },
   "portalClients": {
@@ -21553,6 +21568,10 @@
     "board": "ボード",
     "allClients": "すべてのクライアント",
     "unavailable": "承認ポータルが今は応答していません。",
+    "soon": {
+      "line": "ここで、クライアント専用のリンクを使って、投稿や動画をクライアントと一緒に承認できるようになります。",
+      "when": "近日公開"
+    },
     "stale": "ポータルが応答していません。{{time}} に読み込んだデータを表示しています。",
     "staleNoTime": "ポータルが応答していません。最後に読み込んだデータを表示しています。",
     "queued_other": "{{count}} 件の変更がポータルへの反映を待っています。",
@@ -21570,6 +21589,12 @@
       "posted": "投稿済み"
     },
     "types": {
+      "reel": "リール",
+      "carousel": "カルーセル",
+      "image": "画像",
+      "story": "ストーリー"
+    },
+    "typesLower": {
       "reel": "リール",
       "carousel": "カルーセル",
       "image": "画像",
@@ -21898,16 +21923,6 @@
       "empty": "Driveにアップロードされたファイルはありません。",
       "more": "さらに表示",
       "add_other": "{{count}} 件のファイルを追加"
-    },
-    "soon": {
-      "line": "ここで、クライアント専用のリンクを使って、投稿や動画をクライアントと一緒に承認できるようになります。",
-      "when": "近日公開"
-    },
-    "typesLower": {
-      "reel": "リール",
-      "carousel": "カルーセル",
-      "image": "画像",
-      "story": "ストーリー"
     }
   },
   "dougTeam": {
@@ -23429,6 +23444,7 @@
     }
   },
   "reviewHome": {
+    "moreActions": "その他の操作",
     "chipsLabel": "表示する内容",
     "todo": "確認待ち",
     "todoCount": "確認待ち · {{count}}",
@@ -23462,8 +23478,7 @@
     "emptyChanges": "修正中のものはありません",
     "emptyChangesText": "修正を依頼されたものは、次のバージョンまでここで待ちます。",
     "emptyApproved": "まだ承認されたものはありません",
-    "emptyApprovedText": "チームが承認したものはここに表示されます。",
-    "moreActions": "その他の操作"
+    "emptyApprovedText": "チームが承認したものはここに表示されます。"
   },
   "portalHome": {
     "views": "表示する内容",
@@ -23506,6 +23521,7 @@
     },
     "requests": "依頼",
     "proposals": "提案",
+    "history": "これまでの決定",
     "search": "検索",
     "clearSearch": "検索をクリア",
     "showAll": "すべて表示",
@@ -23533,21 +23549,48 @@
       "all": "すべて見る",
       "accept": "受け入れる",
       "accepted": "受け入れました。",
-      "openTip": "提案の全文を見る",
       "makeRoutine": "ルーティンを作成",
-      "routineMade": "ルーティンを作成しました。"
-    },
-    "history": "これまでの決定"
+      "routineMade": "ルーティンを作成しました。",
+      "openTip": "提案の全文を見る"
+    }
   },
   "places": {
+    "yourTeam": "あなたのチーム",
+    "accountSheet": {
+      "title": "アカウントとワークスペース",
+      "company": "会社",
+      "switch": "切り替え"
+    },
     "nav": "場所",
+    "settingsTitle": "設定",
+    "workspaces": {
+      "title": "あなたのワークスペース",
+      "line_other": "{{brand}} · ワークスペース {{n}} 件",
+      "add": "ワークスペースを追加するか、別のアカウントでログイン"
+    },
+    "header": {
+      "portal": "クライアントポータル",
+      "plan": "スケジュール",
+      "search": "この会話を検索",
+      "materials": "素材",
+      "stages": "段階別"
+    },
+    "composer": {
+      "agent": "{{name}} と話す",
+      "agent_female": "{{name}} と話す",
+      "person": "{{name}} と話す",
+      "channel": "{{name}} と話す",
+      "group": "グループと話す"
+    },
     "conversations": "会話",
     "portal": "ポータル",
     "decisions": "決定",
     "review": "レビュー",
     "tools": "ツール",
     "portalWaiting": "ポータルでチームを待っている項目があります",
+    "reviewWaiting_other": "レビュー待ちの動画 {{count}} 本",
     "search": "検索または依頼",
+    "searchShort": "検索",
     "fixed": "ピン留め",
     "clients": "クライアント",
     "team": "チーム",
@@ -23580,14 +23623,28 @@
       "wikiHint": "チームが知っていること",
       "taskManagerHint": "各エージェントの作業",
       "proposalsHint": "承認待ちのアイデア",
+      "approvalsHint": "決定済みのこと",
       "notificationsHint": "起きたことすべて",
       "memoryHint": "エージェントが学んだこと",
       "doing_other": "{{count}}件が進行中",
       "auto_other": "{{count}}件が自動",
       "today_other": "今日{{count}}件",
       "agents_other": "エージェント{{count}}人",
-      "people_other": "メンバー{{count}}人",
-      "approvalsHint": "決定済みのこと"
+      "people_other": "メンバー{{count}}人"
+    },
+    "memory": {
+      "title": "メモリー",
+      "search": "記憶を検索",
+      "all": "すべて",
+      "sky": "星座",
+      "skyLabel": "各エージェントと学んだこと。緑：今日使用。",
+      "recent": "さっき学んだこと",
+      "mostUsed": "よく使われるもの",
+      "noMatch": "該当する記憶はありません。",
+      "empty": "まだ何も学んでいません。会話でエージェントに教えたことがここに表示されます。",
+      "open": "開く",
+      "line_other": "{{name}} · {{count}} 回使用",
+      "agentLine_other": "{{count}} 件の記憶"
     },
     "session": {
       "new": "新しいセッション",
@@ -23596,9 +23653,9 @@
       "earlier": "以前のセッション",
       "none": "以前のセッションはまだありません。鉛筆で新しいセッションを始められます。",
       "untitled": "無題のセッション",
+      "messages_other": "{{count}} 件のメッセージ",
       "continue": "このセッションを続ける",
       "reopened": "セッションを再開しました",
-      "messages_other": "{{count}} 件のメッセージ",
       "startedBy": "{{name}}さんが新しいセッションを始めました",
       "startedByYou": "新しいセッションを始めました",
       "startedNote": "エージェントはここでゼロから始めます。それまでの大事なことは記憶に残ります。",
@@ -23631,12 +23688,15 @@
       "go": "今すぐ電話",
       "cardTitle": "{{who}} への電話",
       "calling": "{{number}} に発信中…",
+      "ended_other": "終了 · {{count}} 分",
       "failed": "応答がありませんでした",
       "showTranscript": "会話を見る",
-      "hideTranscript": "会話を隠す",
-      "ended_other": "終了 · {{count}} 分"
+      "hideTranscript": "会話を隠す"
     },
     "settings": {
+      "valueChange": "変更",
+      "valueEdit": "編集",
+      "devTag": "DEV",
       "entry": {
         "start": "一般",
         "members": "メンバーとエージェント",
@@ -23656,15 +23716,6 @@
       "voiceSub": "ライブ音声と Doug の電話回線",
       "portal": "クライアントポータル",
       "portalSub": "クライアントとそのリンク",
-      "approvals": "自分の承認を求める",
-      "approvalsSub": "公開・送信・支出の前に",
-      "notifications": "通知",
-      "notificationsSub": "判断とクライアントの依頼",
-      "devMode": "開発モード",
-      "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。",
-      "valueChange": "変更",
-      "valueEdit": "編集",
       "valueSee": "見る",
       "brand": "ブランド",
       "brandSub": "色・トーン・ガイド",
@@ -23674,6 +23725,8 @@
       "brandAudience": "対象",
       "brandFiles": "ファイル",
       "brandOpen": "ガイドを開く",
+      "approvals": "自分の承認を求める",
+      "approvalsSub": "公開・送信・支出の前に",
       "approvalsLevel": {
         "always": "すべて",
         "risky": "重要なことだけ",
@@ -23689,9 +23742,13 @@
         "light": "常にライト",
         "dark": "常にダーク"
       },
+      "notifications": "通知",
+      "notificationsSub": "判断とクライアントの依頼",
       "notificationsOn": "オン",
       "notificationsOff": "オフ",
-      "devTag": "DEV"
+      "devMode": "開発モード",
+      "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
+      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -23702,6 +23759,9 @@
       "webhooksSub": "POST /api/hooks/…",
       "computers": "コンピューター",
       "computersSub": "エージェントのデスクトップとターミナル",
+      "computersOnline": "{{count}} 台オンライン · エージェントのデスクトップとターミナル",
+      "mcpCount_other": "{{count}} 件のサーバー · {{names}}",
+      "valueOpen": "開く",
       "tools": "エージェントごとのツール",
       "toolsSub": "各コネクタでの各エージェントの権限",
       "history": "技術履歴",
@@ -23713,10 +23773,7 @@
       "storage": "ストレージ",
       "storageSub": "ファイルの保存先",
       "import": "インポートとエクスポート",
-      "importSub": "ワークスペースのデータを取り込む・持ち出す",
-      "computersOnline": "{{count}} 台オンライン · エージェントのデスクトップとターミナル",
-      "mcpCount_other": "{{count}} 件のサーバー · {{names}}",
-      "valueOpen": "開く"
+      "importSub": "ワークスペースのデータを取り込む・持ち出す"
     },
     "widgets": {
       "title": "ウィジェット",
@@ -23767,21 +23824,11 @@
     },
     "decisionsPage": {
       "changes": "クライアントからの変更依頼",
-      "open": "開く",
-      "adjusting_other": "ポータルで依頼された変更 {{count}} 件"
+      "adjusting_other": "ポータルで依頼された変更 {{count}} 件",
+      "open": "開く"
     },
     "run": {
-      "tabs": "エージェントがしていること",
-      "now": "今",
-      "screen": "画面",
-      "files": "ファイル",
-      "working": "作業中",
-      "thinking": "考え中",
-      "stop": "停止",
-      "idea": "アイデアを伝える",
-      "noFiles": "この会話ではまだ何も作られていません。",
-      "noScreen": "ここには専用のコンピューターがありません。",
-      "since_other": "{{count}} 分前に開始",
+      "planAt": "{{at}}/{{of}}",
       "outcome": {
         "cards_created_other": "カード{{count}}件を作成",
         "cards_updated_other": "カード{{count}}件を更新",
@@ -23797,64 +23844,18 @@
         "messages_sent_other": "メッセージ{{count}}件を送信",
         "results_found_other": "{{count}}件の結果"
       },
-      "planAt": "{{at}}/{{of}}"
+      "tabs": "エージェントがしていること",
+      "now": "今",
+      "screen": "画面",
+      "files": "ファイル",
+      "working": "作業中",
+      "since_other": "{{count}} 分前に開始",
+      "thinking": "考え中",
+      "stop": "停止",
+      "idea": "アイデアを伝える",
+      "noFiles": "この会話ではまだ何も作られていません。",
+      "noScreen": "ここには専用のコンピューターがありません。"
     },
-    "reviewWaiting_other": "レビュー待ちの動画 {{count}} 本",
-    "portalRing": "{{pct}}% 承認済み",
-    "memory": {
-      "title": "メモリー",
-      "search": "記憶を検索",
-      "all": "すべて",
-      "sky": "星座",
-      "skyLabel": "各エージェントと学んだこと。緑：今日使用。",
-      "recent": "さっき学んだこと",
-      "mostUsed": "よく使われるもの",
-      "noMatch": "該当する記憶はありません。",
-      "empty": "まだ何も学んでいません。会話でエージェントに教えたことがここに表示されます。",
-      "open": "開く",
-      "line_other": "{{name}} · {{count}} 回使用",
-      "agentLine_other": "{{count}} 件の記憶"
-    },
-    "settingsTitle": "設定",
-    "workspaces": {
-      "title": "あなたのワークスペース",
-      "line_other": "{{brand}} · ワークスペース {{n}} 件",
-      "add": "ワークスペースを追加するか、別のアカウントでログイン"
-    },
-    "header": {
-      "portal": "クライアントポータル",
-      "plan": "スケジュール",
-      "search": "この会話を検索",
-      "materials": "素材",
-      "stages": "段階別"
-    },
-    "composer": {
-      "agent": "{{name}} と話す",
-      "agent_female": "{{name}} と話す",
-      "person": "{{name}} と話す",
-      "channel": "{{name}} と話す",
-      "group": "グループと話す"
-    },
-    "accountSheet": {
-      "title": "アカウントとワークスペース",
-      "company": "会社",
-      "switch": "切り替え"
-    },
-    "searchShort": "検索",
-    "yourTeam": "あなたのチーム"
-  },
-  "serverUpdate": {
-    "label": "アップデート",
-    "title": "DougBot をアップデート",
-    "from": "バージョン {{from}} から {{to}} へ",
-    "to": "新しいバージョン: {{to}}",
-    "what": "先にデータベースをバックアップし、エージェントが今のステップを終えるのを待ちます。",
-    "changes": "変更点",
-    "now": "今すぐアップデート",
-    "requested": "受け付けました。1分以内にサーバーが始めます。",
-    "updating": "アップデート中です。数分で DougBot が戻ります。",
-    "done": "DougBot は最新です。",
-    "failed": "アップデートが起動せず、サーバーは前のバージョンに戻りました。",
-    "setup": "ここからアップデートするには、サーバーの DougBot フォルダで一度これを実行してください:"
+    "portalRing": "{{pct}}% 承認済み"
   }
 }

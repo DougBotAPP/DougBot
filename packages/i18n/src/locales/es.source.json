@@ -1706,6 +1706,9 @@
   "auth.desktop.refusedLead": {
     "value": "Go back to the app to try again."
   },
+  "auth.desktop.backToApp": {
+    "value": "Back to the DougBot app"
+  },
   "auth.refused.cancelled": {
     "value": "Sign-in was cancelled."
   },
@@ -2386,6 +2389,27 @@
   },
   "companies.landing.join.points.three": {
     "value": "Your email, only for the invitation"
+  },
+  "companies.landing.join.emailLabel": {
+    "value": "Your email"
+  },
+  "companies.landing.join.submit": {
+    "value": "Join the list"
+  },
+  "companies.landing.join.privacy": {
+    "value": "We use your email only to send the invitation. <link>Privacy</link>"
+  },
+  "companies.landing.join.doneTitle": {
+    "value": "You're on the list."
+  },
+  "companies.landing.join.doneLead": {
+    "value": "Confirm with the link we just emailed you. The invitation arrives there."
+  },
+  "companies.landing.join.confirmedTitle": {
+    "value": "Email confirmed."
+  },
+  "companies.landing.join.confirmedLead": {
+    "value": "Your spot is saved. The invitation arrives in your email."
   },
   "companies.landing.foot.line": {
     "value": "Your right hand, with an AI team."
@@ -5768,6 +5792,42 @@
   "webPushAsk.inline.why": {
     "value": "Even with the tab closed. Change it anytime in <link>Notifications</link>."
   },
+  "serverUpdate.label": {
+    "value": "Update"
+  },
+  "serverUpdate.title": {
+    "value": "Update DougBot"
+  },
+  "serverUpdate.from": {
+    "value": "From version {{from}} to {{to}}"
+  },
+  "serverUpdate.to": {
+    "value": "New version: {{to}}"
+  },
+  "serverUpdate.what": {
+    "value": "It backs up the database first and waits for the agents to finish the step they're on."
+  },
+  "serverUpdate.changes": {
+    "value": "What changed"
+  },
+  "serverUpdate.now": {
+    "value": "Update now"
+  },
+  "serverUpdate.requested": {
+    "value": "Asked. The server starts within a minute."
+  },
+  "serverUpdate.updating": {
+    "value": "Updating. DougBot is back in a few minutes."
+  },
+  "serverUpdate.done": {
+    "value": "DougBot is up to date."
+  },
+  "serverUpdate.failed": {
+    "value": "The update didn't come up, and the server went back to the previous version."
+  },
+  "serverUpdate.setup": {
+    "value": "To update from here, run this once in DougBot's folder on the server:"
+  },
   "shell.you": {
     "value": "You"
   },
@@ -5782,6 +5842,18 @@
   },
   "shell.titleBar.forward": {
     "value": "Forward"
+  },
+  "shell.titleBar.minimize": {
+    "value": "Minimize"
+  },
+  "shell.titleBar.maximize": {
+    "value": "Maximize"
+  },
+  "shell.titleBar.restore": {
+    "value": "Restore"
+  },
+  "shell.titleBar.close": {
+    "value": "Close"
   },
   "shell.unshown": {
     "value": "Couldn't be shown"
@@ -6391,6 +6463,9 @@
   },
   "sidebarAgents.order": {
     "value": "Order"
+  },
+  "sidebarAgents.noAi": {
+    "value": "no AI yet"
   },
   "sidebarAgents.sort.recent": {
     "value": "Latest message"
@@ -9411,6 +9486,9 @@
   },
   "connectAi.use": {
     "value": "Use {{label}}"
+  },
+  "connectAi.signAgain": {
+    "value": "Sign in to {{plan}} again"
   },
   "connectAi.another": {
     "value": "Another account"
@@ -12870,6 +12948,15 @@
   "approval.seeDetails": {
     "value": "See details"
   },
+  "approval.go.post": {
+    "value": "Post it"
+  },
+  "approval.go.send": {
+    "value": "Send it"
+  },
+  "approval.seeFirst": {
+    "value": "See first"
+  },
   "approval.notNow": {
     "value": "Not now"
   },
@@ -13247,6 +13334,12 @@
   },
   "approval.titles.github.delete_repository": {
     "value": "Delete the repository {{repo}}"
+  },
+  "home.apps.title": {
+    "value": "Use DougBot on your Mac, Windows PC and iPhone"
+  },
+  "home.apps.action": {
+    "value": "See the apps"
   },
   "home.greeting.morning": {
     "value": "Good morning, {{name}}"
@@ -14967,6 +15060,33 @@
   },
   "agentFront.failed": {
     "value": "didn't finish"
+  },
+  "agentProfile.works": {
+    "value": "How it works"
+  },
+  "agentProfile.asks": {
+    "value": "Asks your OK"
+  },
+  "agentProfile.knows": {
+    "value": "What it already knows"
+  },
+  "agentProfile.knowsCount": {
+    "value": {
+      "one": "{{count}} thing",
+      "other": "{{count}} things"
+    }
+  },
+  "agentProfile.uses": {
+    "value": "{{name}} can use {{app}}"
+  },
+  "agentProfile.revokeTitle": {
+    "value": "Take {{app}} away from {{name}}?"
+  },
+  "agentProfile.revokeText": {
+    "value": "{{name}} stops using {{app}} now. You can give it back anytime."
+  },
+  "agentProfile.revoke": {
+    "value": "Take away"
   },
   "teamNow.title": {
     "value": "Your team now"
@@ -27858,6 +27978,27 @@
   "editors.access.levelOf": {
     "value": "What {{name}} can do"
   },
+  "composer.plus": {
+    "value": "Attach and more"
+  },
+  "composer.dictation.start": {
+    "value": "Dictate"
+  },
+  "composer.dictation.stop": {
+    "value": "Stop and write it in"
+  },
+  "composer.dictation.working": {
+    "value": "Writing down what you said…"
+  },
+  "composer.dictation.blocked": {
+    "value": "The microphone is blocked for this site. Allow it in the browser to dictate."
+  },
+  "composer.dictation.nothing": {
+    "value": "Nothing was heard. Try again a little closer to the microphone."
+  },
+  "composer.dictation.failed": {
+    "value": "Couldn't turn what you said into text. Try again."
+  },
   "composer.commands": {
     "value": "Commands"
   },
@@ -32029,6 +32170,15 @@
   "artifacts.kind.choices": {
     "value": "Choices"
   },
+  "artifacts.kind.spreadsheet": {
+    "value": "Spreadsheet"
+  },
+  "artifacts.kind.slides": {
+    "value": "Presentation"
+  },
+  "artifacts.kind.canvas": {
+    "value": "Canvas"
+  },
   "artifacts.version": {
     "value": "v{{version}}"
   },
@@ -32574,6 +32724,15 @@
   },
   "drive.kindMany.choices": {
     "value": "Choices"
+  },
+  "drive.kindMany.spreadsheet": {
+    "value": "Spreadsheets"
+  },
+  "drive.kindMany.slides": {
+    "value": "Presentations"
+  },
+  "drive.kindMany.canvas": {
+    "value": "Canvases"
   },
   "drive.view": {
     "value": "View"
@@ -37232,6 +37391,36 @@
   "toolNames.label.share_artifact": {
     "value": "Share file"
   },
+  "toolNames.label.read_spreadsheet": {
+    "value": "Read spreadsheet"
+  },
+  "toolNames.label.edit_spreadsheet": {
+    "value": "Edit spreadsheet"
+  },
+  "toolNames.label.create_presentation": {
+    "value": "Create presentation"
+  },
+  "toolNames.label.read_presentation": {
+    "value": "Read presentation"
+  },
+  "toolNames.label.edit_presentation": {
+    "value": "Edit presentation"
+  },
+  "toolNames.label.create_canvas": {
+    "value": "Create canvas"
+  },
+  "toolNames.label.read_canvas": {
+    "value": "Read canvas"
+  },
+  "toolNames.label.edit_canvas": {
+    "value": "Edit canvas"
+  },
+  "toolNames.label.read_document": {
+    "value": "Read document"
+  },
+  "toolNames.label.edit_document": {
+    "value": "Edit document"
+  },
   "toolNames.label.upload_file": {
     "value": "Upload file"
   },
@@ -37270,6 +37459,9 @@
   },
   "toolNames.label.web_fetch": {
     "value": "Read web page"
+  },
+  "toolNames.label.image_search": {
+    "value": "Search for pictures"
   },
   "toolNames.label.create_routine": {
     "value": "Create routine"
@@ -39624,6 +39816,27 @@
   "errors.phone.noCredits": {
     "value": "The house voice is paid in credits, which aren't available here."
   },
+  "errors.phone.aboutLong": {
+    "value": "That's too long. Say what the call is for in a few words."
+  },
+  "errors.phone.aboutNeeded": {
+    "value": "Say what the call is for."
+  },
+  "errors.phone.noDoug": {
+    "value": "This workspace has no Doug to make the call."
+  },
+  "errors.phone.noLine": {
+    "value": "This workspace has no phone line connected yet."
+  },
+  "errors.phone.notAllowed": {
+    "value": "Only the workspace's owners and admins can ask for calls."
+  },
+  "errors.phone.numberInvalid": {
+    "value": "Write the number with its country code, like +1 415 555 0100."
+  },
+  "errors.phone.numberNeeded": {
+    "value": "Your number is needed once, with its country code."
+  },
   "errors.review.noConversation": {
     "value": "The conversation this work came from was archived."
   },
@@ -40076,6 +40289,57 @@
   },
   "errors.drive.folderName": {
     "value": "Give the folder a name."
+  },
+  "errors.live.readOnly": {
+    "value": "This file is read-only now, so it can't be changed."
+  },
+  "errors.live.tooLarge": {
+    "value": "This file is at its size limit. Remove something from it first."
+  },
+  "errors.live.assetTooLarge": {
+    "value": "The picture is over {{max}} MB, the limit per picture."
+  },
+  "errors.live.assetType": {
+    "value": "Only pictures go in this file: PNG, JPEG, WebP or GIF."
+  },
+  "errors.live.liveOnly": {
+    "value": "This file is changed right where it is, so it can't be replaced as a whole."
+  },
+  "errors.office.unreadable": {
+    "value": "This file couldn't be opened here. It may be damaged. Download it to open it in its own app."
+  },
+  "errors.office.tooLarge": {
+    "value": "This file is too large to open here. Download it to see it in its own app."
+  },
+  "errors.office.unsupported": {
+    "value": "Files like this one can only be downloaded."
+  },
+  "errors.office.encrypted": {
+    "value": "This file is protected with a password, so only its own app opens it."
+  },
+  "errors.office.tooLargeToEdit": {
+    "value": "This file is too large to edit here. You can still see it and download it."
+  },
+  "errors.images.noModel": {
+    "value": "To make images, add an OpenAI, Gemini or OpenRouter key in the workspace settings."
+  },
+  "errors.images.modelUnavailable": {
+    "value": "This image AI isn't available in the workspace anymore. Choose another one."
+  },
+  "errors.images.reference": {
+    "value": "Choose up to 4 images on this canvas to start from."
+  },
+  "errors.images.notCanvas": {
+    "value": "Images can only be made on a canvas."
+  },
+  "errors.images.rate": {
+    "value": "You asked for a lot of images in the last hour. Try again in a little while."
+  },
+  "errors.images.personLimit": {
+    "value": "You reached your AI usage limit for this month."
+  },
+  "errors.images.provider": {
+    "value": "The AI couldn't do it right now. Try again in a little while."
   },
   "errors.device.notLinkMaker": {
     "value": "Only the person who made the link can let this computer join."
@@ -43937,6 +44201,12 @@
   "settings.group.org": {
     "value": "Workspace"
   },
+  "settings.section.start": {
+    "value": "General"
+  },
+  "settings.section.developer": {
+    "value": "Developer"
+  },
   "settings.section.account": {
     "value": "Your account"
   },
@@ -44032,6 +44302,12 @@
   },
   "settings.tab.account": {
     "value": "Profile"
+  },
+  "settings.sectionText.start": {
+    "value": "The basics of the company. Ask the Doug for the rest."
+  },
+  "settings.sectionText.developer": {
+    "value": "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history."
   },
   "settings.sectionText.account": {
     "value": "Your profile and how the app looks for you."
@@ -44701,6 +44977,9 @@
   },
   "settings.kinds.summary": {
     "value": "Summaries"
+  },
+  "settings.kinds.image": {
+    "value": "Images"
   },
   "settings.usageCalls": {
     "value": {
@@ -47404,6 +47683,12 @@
   "chat.body.action_open_page": {
     "value": "Open a screen"
   },
+  "chat.body.phone_call_self": {
+    "value": "Calling you at {{to}}"
+  },
+  "chat.body.phone_call_someone": {
+    "value": "Calling {{name}}"
+  },
   "chat.body.calendar_proposal": {
     "value": "Event proposal: {{title}}"
   },
@@ -47622,6 +47907,78 @@
   },
   "builtinTools.trash_artifacts.description": {
     "value": "Moves files it made and nobody needs to the trash (30 days to restore)."
+  },
+  "builtinTools.read_spreadsheet.label": {
+    "value": "Read spreadsheet"
+  },
+  "builtinTools.read_spreadsheet.description": {
+    "value": "Reads a spreadsheet's cells and formulas."
+  },
+  "builtinTools.read_presentation.label": {
+    "value": "Read presentation"
+  },
+  "builtinTools.read_presentation.description": {
+    "value": "Reads a presentation's slides and notes."
+  },
+  "builtinTools.read_canvas.label": {
+    "value": "Read canvas"
+  },
+  "builtinTools.read_canvas.description": {
+    "value": "Reads what is on a canvas: images, notes and text."
+  },
+  "builtinTools.create_spreadsheet.label": {
+    "value": "Create spreadsheet"
+  },
+  "builtinTools.create_spreadsheet.description": {
+    "value": "Makes a spreadsheet, with its first rows."
+  },
+  "builtinTools.edit_spreadsheet.label": {
+    "value": "Edit spreadsheet"
+  },
+  "builtinTools.edit_spreadsheet.description": {
+    "value": "Changes cells, formulas, formats, rows and sheets while people watch."
+  },
+  "builtinTools.create_presentation.label": {
+    "value": "Create presentation"
+  },
+  "builtinTools.create_presentation.description": {
+    "value": "Makes a presentation with its slides."
+  },
+  "builtinTools.edit_presentation.label": {
+    "value": "Edit presentation"
+  },
+  "builtinTools.edit_presentation.description": {
+    "value": "Changes slides, their text, pictures, charts and notes while people watch."
+  },
+  "builtinTools.create_canvas.label": {
+    "value": "Create canvas"
+  },
+  "builtinTools.create_canvas.description": {
+    "value": "Makes a canvas for images, notes and ideas."
+  },
+  "builtinTools.edit_canvas.label": {
+    "value": "Edit canvas"
+  },
+  "builtinTools.edit_canvas.description": {
+    "value": "Adds and moves notes, text, pictures and arrows."
+  },
+  "builtinTools.read_document.label": {
+    "value": "Read document"
+  },
+  "builtinTools.read_document.description": {
+    "value": "Reads a document's text, block by block."
+  },
+  "builtinTools.edit_document.label": {
+    "value": "Edit document"
+  },
+  "builtinTools.edit_document.description": {
+    "value": "Writes, rewrites and formats a document's text while people watch."
+  },
+  "builtinTools.generate_image.label": {
+    "value": "Generate images"
+  },
+  "builtinTools.generate_image.description": {
+    "value": "Makes images with the workspace's media credits. They land in the Drive, and on a live file when asked."
   },
   "builtinTools.list_issues.label": {
     "value": "View tasks"
@@ -52257,6 +52614,27 @@
   "share.savedConversation": {
     "value": "Only the conversation sees the file now."
   },
+  "share.onlyYou": {
+    "value": "Only you"
+  },
+  "share.onlyMaker": {
+    "value": "Only {{name}}"
+  },
+  "share.onlyYouLink": {
+    "value": "Only you can open this link."
+  },
+  "share.onlyMakerLink": {
+    "value": "Only {{name}} can open this link."
+  },
+  "share.readOnlyDrive": {
+    "value": "Only who made the file and administrators change who sees it."
+  },
+  "share.savedOnlyYou": {
+    "value": "Only you see the file now."
+  },
+  "share.savedOnlyMaker": {
+    "value": "Only {{name}} sees the file now."
+  },
   "share.undo": {
     "value": "Undo"
   },
@@ -53005,7 +53383,7 @@
     "value": "See it on GitHub"
   },
   "bugReport.inviteChecking": {
-    "value": "Checking your invitation\u2026"
+    "value": "Checking your invitation…"
   },
   "bugReport.inviteOnlyTitle": {
     "value": "By invitation only"
@@ -53041,7 +53419,7 @@
     "value": "updated {{date}}"
   },
   "bugReport.versionUnknown": {
-    "value": "\u2014"
+    "value": "—"
   },
   "bugReport.pictureAlt": {
     "value": "Picture: {{name}}"
@@ -53270,6 +53648,12 @@
   },
   "feedback.offer.askFirst": {
     "value": "Ask before sending"
+  },
+  "mediaGen.off.title": {
+    "value": "Media isn't set up here"
+  },
+  "mediaGen.off.text": {
+    "value": "Making images and videos needs the media service, and it hasn't been set up yet."
   },
   "mediaGen.title": {
     "value": "Media"
@@ -53742,6 +54126,12 @@
   "portal.unavailable": {
     "value": "The approval portal isn't answering right now."
   },
+  "portal.soon.line": {
+    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  },
+  "portal.soon.when": {
+    "value": "Coming soon"
+  },
   "portal.stale": {
     "value": "The portal isn't answering. Showing what was read at {{time}}."
   },
@@ -53792,6 +54182,18 @@
   },
   "portal.types.story": {
     "value": "Story"
+  },
+  "portal.typesLower.reel": {
+    "value": "reel"
+  },
+  "portal.typesLower.carousel": {
+    "value": "carousel"
+  },
+  "portal.typesLower.image": {
+    "value": "image"
+  },
+  "portal.typesLower.story": {
+    "value": "story"
   },
   "portal.status.sent": {
     "value": "Sent"
@@ -54884,204 +55286,6 @@
   },
   "dougTeam.brand.tones.educativo": {
     "value": "Educational"
-  },
-  "artifacts.kind.spreadsheet": {
-    "value": "Spreadsheet"
-  },
-  "artifacts.kind.slides": {
-    "value": "Presentation"
-  },
-  "artifacts.kind.canvas": {
-    "value": "Canvas"
-  },
-  "drive.kindMany.spreadsheet": {
-    "value": "Spreadsheets"
-  },
-  "drive.kindMany.slides": {
-    "value": "Presentations"
-  },
-  "drive.kindMany.canvas": {
-    "value": "Canvases"
-  },
-  "toolNames.label.read_spreadsheet": {
-    "value": "Read spreadsheet"
-  },
-  "toolNames.label.edit_spreadsheet": {
-    "value": "Edit spreadsheet"
-  },
-  "toolNames.label.create_presentation": {
-    "value": "Create presentation"
-  },
-  "toolNames.label.read_presentation": {
-    "value": "Read presentation"
-  },
-  "toolNames.label.edit_presentation": {
-    "value": "Edit presentation"
-  },
-  "toolNames.label.create_canvas": {
-    "value": "Create canvas"
-  },
-  "toolNames.label.read_canvas": {
-    "value": "Read canvas"
-  },
-  "toolNames.label.edit_canvas": {
-    "value": "Edit canvas"
-  },
-  "toolNames.label.read_document": {
-    "value": "Read document"
-  },
-  "toolNames.label.edit_document": {
-    "value": "Edit document"
-  },
-  "toolNames.label.image_search": {
-    "value": "Search for pictures"
-  },
-  "errors.live.readOnly": {
-    "value": "This file is read-only now, so it can't be changed."
-  },
-  "errors.live.tooLarge": {
-    "value": "This file is at its size limit. Remove something from it first."
-  },
-  "errors.live.assetTooLarge": {
-    "value": "The picture is over {{max}} MB, the limit per picture."
-  },
-  "errors.live.assetType": {
-    "value": "Only pictures go in this file: PNG, JPEG, WebP or GIF."
-  },
-  "errors.live.liveOnly": {
-    "value": "This file is changed right where it is, so it can't be replaced as a whole."
-  },
-  "errors.office.unreadable": {
-    "value": "This file couldn't be opened here. It may be damaged. Download it to open it in its own app."
-  },
-  "errors.office.tooLarge": {
-    "value": "This file is too large to open here. Download it to see it in its own app."
-  },
-  "errors.office.unsupported": {
-    "value": "Files like this one can only be downloaded."
-  },
-  "errors.office.encrypted": {
-    "value": "This file is protected with a password, so only its own app opens it."
-  },
-  "errors.office.tooLargeToEdit": {
-    "value": "This file is too large to edit here. You can still see it and download it."
-  },
-  "errors.images.noModel": {
-    "value": "To make images, add an OpenAI, Gemini or OpenRouter key in the workspace settings."
-  },
-  "errors.images.modelUnavailable": {
-    "value": "This image AI isn't available in the workspace anymore. Choose another one."
-  },
-  "errors.images.reference": {
-    "value": "Choose up to 4 images on this canvas to start from."
-  },
-  "errors.images.notCanvas": {
-    "value": "Images can only be made on a canvas."
-  },
-  "errors.images.rate": {
-    "value": "You asked for a lot of images in the last hour. Try again in a little while."
-  },
-  "errors.images.personLimit": {
-    "value": "You reached your AI usage limit for this month."
-  },
-  "errors.images.provider": {
-    "value": "The AI couldn't do it right now. Try again in a little while."
-  },
-  "settings.kinds.image": {
-    "value": "Images"
-  },
-  "builtinTools.read_spreadsheet.label": {
-    "value": "Read spreadsheet"
-  },
-  "builtinTools.read_spreadsheet.description": {
-    "value": "Reads a spreadsheet's cells and formulas."
-  },
-  "builtinTools.read_presentation.label": {
-    "value": "Read presentation"
-  },
-  "builtinTools.read_presentation.description": {
-    "value": "Reads a presentation's slides and notes."
-  },
-  "builtinTools.read_canvas.label": {
-    "value": "Read canvas"
-  },
-  "builtinTools.read_canvas.description": {
-    "value": "Reads what is on a canvas: images, notes and text."
-  },
-  "builtinTools.create_spreadsheet.label": {
-    "value": "Create spreadsheet"
-  },
-  "builtinTools.create_spreadsheet.description": {
-    "value": "Makes a spreadsheet, with its first rows."
-  },
-  "builtinTools.edit_spreadsheet.label": {
-    "value": "Edit spreadsheet"
-  },
-  "builtinTools.edit_spreadsheet.description": {
-    "value": "Changes cells, formulas, formats, rows and sheets while people watch."
-  },
-  "builtinTools.create_presentation.label": {
-    "value": "Create presentation"
-  },
-  "builtinTools.create_presentation.description": {
-    "value": "Makes a presentation with its slides."
-  },
-  "builtinTools.edit_presentation.label": {
-    "value": "Edit presentation"
-  },
-  "builtinTools.edit_presentation.description": {
-    "value": "Changes slides, their text, pictures, charts and notes while people watch."
-  },
-  "builtinTools.create_canvas.label": {
-    "value": "Create canvas"
-  },
-  "builtinTools.create_canvas.description": {
-    "value": "Makes a canvas for images, notes and ideas."
-  },
-  "builtinTools.edit_canvas.label": {
-    "value": "Edit canvas"
-  },
-  "builtinTools.edit_canvas.description": {
-    "value": "Adds and moves notes, text, pictures and arrows."
-  },
-  "builtinTools.read_document.label": {
-    "value": "Read document"
-  },
-  "builtinTools.read_document.description": {
-    "value": "Reads a document's text, block by block."
-  },
-  "builtinTools.edit_document.label": {
-    "value": "Edit document"
-  },
-  "builtinTools.edit_document.description": {
-    "value": "Writes, rewrites and formats a document's text while people watch."
-  },
-  "builtinTools.generate_image.label": {
-    "value": "Generate images"
-  },
-  "builtinTools.generate_image.description": {
-    "value": "Makes images with the workspace's media credits. They land in the Drive, and on a live file when asked."
-  },
-  "share.onlyYou": {
-    "value": "Only you"
-  },
-  "share.onlyMaker": {
-    "value": "Only {{name}}"
-  },
-  "share.onlyYouLink": {
-    "value": "Only you can open this link."
-  },
-  "share.onlyMakerLink": {
-    "value": "Only {{name}} can open this link."
-  },
-  "share.readOnlyDrive": {
-    "value": "Only who made the file and administrators change who sees it."
-  },
-  "share.savedOnlyYou": {
-    "value": "Only you see the file now."
-  },
-  "share.savedOnlyMaker": {
-    "value": "Only {{name}} sees the file now."
   },
   "live.slides.rail.label": {
     "value": "Slides"
@@ -58707,587 +58911,8 @@
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
   },
-  "companies.landing.join.emailLabel": {
-    "value": "Your email"
-  },
-  "companies.landing.join.submit": {
-    "value": "Join the list"
-  },
-  "companies.landing.join.privacy": {
-    "value": "We use your email only to send the invitation. <link>Privacy</link>"
-  },
-  "companies.landing.join.doneTitle": {
-    "value": "You're on the list."
-  },
-  "companies.landing.join.doneLead": {
-    "value": "Confirm with the link we just emailed you. The invitation arrives there."
-  },
-  "companies.landing.join.confirmedTitle": {
-    "value": "Email confirmed."
-  },
-  "companies.landing.join.confirmedLead": {
-    "value": "Your spot is saved. The invitation arrives in your email."
-  },
-  "places.nav": {
-    "value": "Places"
-  },
-  "places.conversations": {
-    "value": "Conversations"
-  },
-  "places.portal": {
-    "value": "Portal"
-  },
-  "places.decisions": {
-    "value": "Decisions"
-  },
-  "places.review": {
-    "value": "Review"
-  },
-  "places.tools": {
-    "value": "Tools"
-  },
-  "places.portalWaiting": {
-    "value": "Something in the portal waits for the team"
-  },
-  "places.reviewWaiting": {
-    "value": {
-      "one": "{{count}} video to review",
-      "other": "{{count}} videos to review"
-    }
-  },
-  "places.search": {
-    "value": "Search or ask"
-  },
-  "places.fixed": {
-    "value": "Pinned"
-  },
-  "places.clients": {
-    "value": "Clients"
-  },
-  "places.team": {
-    "value": "Team"
-  },
-  "places.toolsLead": {
-    "value": "Everything the team uses, in one place."
-  },
-  "places.toolHint.whatsapp": {
-    "value": "Your numbers' conversations"
-  },
-  "places.toolHint.notifications": {
-    "value": "Everything that happened, in order"
-  },
-  "places.session.new": {
-    "value": "New session"
-  },
-  "places.session.started": {
-    "value": "New session. The agent starts fresh, and its memory stays."
-  },
-  "places.session.more": {
-    "value": "More"
-  },
-  "places.session.earlier": {
-    "value": "Earlier sessions"
-  },
-  "places.session.none": {
-    "value": "No earlier sessions yet. The pencil starts a new one."
-  },
-  "places.session.untitled": {
-    "value": "Untitled session"
-  },
-  "places.session.messages": {
-    "value": {
-      "one": "{{count}} message",
-      "other": "{{count}} messages"
-    }
-  },
-  "places.session.continue": {
-    "value": "Continue this session"
-  },
-  "places.session.reopened": {
-    "value": "Session reopened"
-  },
-  "places.session.startedBy": {
-    "value": "{{name}} started a new session"
-  },
-  "places.session.startedByYou": {
-    "value": "You started a new session"
-  },
-  "places.session.startedNote": {
-    "value": "The agents start fresh here. What mattered before stays in their memory."
-  },
-  "places.session.notAllowed": {
-    "value": "Only people who can write in this conversation can start a new session in it."
-  },
-  "places.session.summarizing": {
-    "value": "Writing this session's summary…"
-  },
-  "places.session.summaryFailed": {
-    "value": "This session's summary couldn't be written. Its messages are all here."
-  },
-  "places.session.decided": {
-    "value": "Decided"
-  },
-  "places.session.stillOpen": {
-    "value": "Still open"
-  },
-  "places.session.files": {
-    "value": "Files"
-  },
-  "places.session.messagesTitle": {
-    "value": "Messages"
-  },
-  "places.session.lateReply": {
-    "value": "{{name}} answered in the previous session"
-  },
-  "places.session.lateReplyOpen": {
-    "value": "View"
-  },
-  "places.call.me": {
-    "value": "Call me"
-  },
-  "places.call.other": {
-    "value": "Call someone"
-  },
-  "places.call.you": {
-    "value": "you"
-  },
-  "places.call.noLineTitle": {
-    "value": "The Doug has no phone line yet"
-  },
-  "places.call.noLineOwner": {
-    "value": "Connect your calling service once in Settings › AI and plan › Voice and the Doug can call."
-  },
-  "places.call.noLineMember": {
-    "value": "An owner of the workspace connects the phone line. Ask them."
-  },
-  "places.call.notAllowed": {
-    "value": "Only owners and admins ask the Doug for calls."
-  },
-  "places.call.toMine": {
-    "value": "The Doug calls you at {{number}}."
-  },
-  "places.call.myNumber": {
-    "value": "Your number"
-  },
-  "places.call.myNumberHint": {
-    "value": "With the country code. Saved for next time."
-  },
-  "places.call.number": {
-    "value": "Number"
-  },
-  "places.call.name": {
-    "value": "Who"
-  },
-  "places.call.aboutMine": {
-    "value": "About what? (optional)"
-  },
-  "places.call.about": {
-    "value": "What the call is for"
-  },
-  "places.call.setUp": {
-    "value": "Connect the line"
-  },
-  "places.call.go": {
-    "value": "Call now"
-  },
-  "places.call.cardTitle": {
-    "value": "Call to {{who}}"
-  },
-  "places.call.calling": {
-    "value": "Calling {{number}}…"
-  },
-  "places.call.ended": {
-    "value": {
-      "one": "Ended · {{count}} min",
-      "other": "Ended · {{count}} min"
-    }
-  },
-  "places.call.failed": {
-    "value": "Nobody answered"
-  },
-  "places.call.showTranscript": {
-    "value": "See the conversation"
-  },
-  "places.call.hideTranscript": {
-    "value": "Hide the conversation"
-  },
-  "places.settings.entry.start": {
-    "value": "General"
-  },
-  "places.settings.entry.members": {
-    "value": "People and agents"
-  },
-  "places.settings.entry.connectors": {
-    "value": "Connected apps"
-  },
-  "places.settings.entry.usage": {
-    "value": "AI and plan"
-  },
-  "places.settings.entry.account": {
-    "value": "Your account"
-  },
-  "places.settings.entry.developer": {
-    "value": "Developer"
-  },
-  "places.settings.devOnLead": {
-    "value": "Dev mode is on: the technical settings are in Developer, with the same look."
-  },
-  "places.settings.company": {
-    "value": "Company"
-  },
-  "places.settings.companySub": {
-    "value": "{{name}} · logo, name and time zone"
-  },
-  "places.settings.about": {
-    "value": "About the company"
-  },
-  "places.settings.aboutSub": {
-    "value": "What every agent knows before working"
-  },
-  "places.settings.media": {
-    "value": "GIFs and stickers"
-  },
-  "places.settings.mediaSub": {
-    "value": "What agents send in the chat"
-  },
-  "places.settings.voice": {
-    "value": "Voice and calls"
-  },
-  "places.settings.voiceSub": {
-    "value": "Live voice and the Doug's phone line"
-  },
-  "places.settings.portal": {
-    "value": "Clients' portal"
-  },
-  "places.settings.portalSub": {
-    "value": "Your clients and their links"
-  },
-  "places.settings.approvals": {
-    "value": "Ask for my approval"
-  },
-  "places.settings.approvalsSub": {
-    "value": "Before posting, sending or spending"
-  },
-  "places.settings.notifications": {
-    "value": "Notifications"
-  },
-  "places.settings.notificationsSub": {
-    "value": "Decisions and client requests"
-  },
-  "places.settings.devMode": {
-    "value": "Dev mode"
-  },
-  "places.settings.devModeOff": {
-    "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
-  },
-  "places.settings.devModeOn": {
-    "value": "On for you. The other members keep the simple mode."
-  },
-  "places.dev.mcp": {
-    "value": "MCP connectors"
-  },
-  "places.dev.mcpSub": {
-    "value": "The servers your agents reach, and how"
-  },
-  "places.dev.keys": {
-    "value": "API keys and credentials"
-  },
-  "places.dev.keysSub": {
-    "value": "Kept sealed, never shown"
-  },
-  "places.dev.webhooks": {
-    "value": "Webhooks and routines by event"
-  },
-  "places.dev.webhooksSub": {
-    "value": "POST /api/hooks/…"
-  },
-  "places.dev.computers": {
-    "value": "Computers"
-  },
-  "places.dev.computersSub": {
-    "value": "The agents' desktops and terminals"
-  },
-  "places.dev.tools": {
-    "value": "Tools per agent"
-  },
-  "places.dev.toolsSub": {
-    "value": "Each agent's scopes in each connector"
-  },
-  "places.dev.history": {
-    "value": "Technical history"
-  },
-  "places.dev.historySub": {
-    "value": "Tool calls, costs and errors"
-  },
-  "places.dev.skills": {
-    "value": "Skills"
-  },
-  "places.dev.skillsSub": {
-    "value": "The team's SKILL.md files"
-  },
-  "places.dev.vault": {
-    "value": "Vault"
-  },
-  "places.dev.vaultSub": {
-    "value": "Logins, keys and contacts"
-  },
-  "places.dev.storage": {
-    "value": "Storage"
-  },
-  "places.dev.storageSub": {
-    "value": "Where the files are kept"
-  },
-  "places.dev.import": {
-    "value": "Import and export"
-  },
-  "places.dev.importSub": {
-    "value": "Bring or take the workspace's data"
-  },
-  "places.widgets.title": {
-    "value": "Widgets"
-  },
-  "places.widgets.add": {
-    "value": "+ Widget"
-  },
-  "places.widgets.dragHint": {
-    "value": "Drag to reorder"
-  },
-  "places.widgets.done": {
-    "value": "Done"
-  },
-  "places.widgets.edit": {
-    "value": "Edit"
-  },
-  "places.widgets.remove": {
-    "value": "Remove {{name}}"
-  },
-  "places.widgets.pages": {
-    "value": "Widget pages"
-  },
-  "places.widgets.page": {
-    "value": "Page {{n}} of {{count}}"
-  },
-  "places.widgets.addTitle": {
-    "value": "Add a widget"
-  },
-  "places.widgets.addHint": {
-    "value": "Tap to add or remove."
-  },
-  "places.widgets.waiting": {
-    "value": "waiting"
-  },
-  "places.widgets.fromClients": {
-    "value": "from clients"
-  },
-  "places.widgets.working": {
-    "value": "working"
-  },
-  "places.widgets.today": {
-    "value": "today"
-  },
-  "places.widgets.open": {
-    "value": "open"
-  },
-  "places.widgets.toReview": {
-    "value": "to review"
-  },
-  "places.widgets.delivered": {
-    "value": "delivered"
-  },
-  "places.widgets.new": {
-    "value": "new"
-  },
-  "places.widgets.automatic": {
-    "value": "automatic"
-  },
-  "places.widgets.kind.decisions": {
-    "value": "Decisions"
-  },
-  "places.widgets.kind.changes": {
-    "value": "Changes"
-  },
-  "places.widgets.kind.working": {
-    "value": "Team now"
-  },
-  "places.widgets.kind.agenda": {
-    "value": "Today's agenda"
-  },
-  "places.widgets.kind.portal": {
-    "value": "Portal"
-  },
-  "places.widgets.kind.review": {
-    "value": "Review"
-  },
-  "places.widgets.kind.deliveries": {
-    "value": "This week's deliveries"
-  },
-  "places.widgets.kind.aiUsage": {
-    "value": "AI use"
-  },
-  "places.widgets.kind.whatsapp": {
-    "value": "WhatsApp"
-  },
-  "places.widgets.kind.tasks": {
-    "value": "Tasks"
-  },
-  "places.widgets.kind.routines": {
-    "value": "Routines"
-  },
-  "places.widgets.what.decisions": {
-    "value": "Important decisions"
-  },
-  "places.widgets.what.changes": {
-    "value": "Clients' change requests"
-  },
-  "places.widgets.what.working": {
-    "value": "Who is working"
-  },
-  "places.widgets.what.agenda": {
-    "value": "Your calendar"
-  },
-  "places.widgets.what.portal": {
-    "value": "Approvals"
-  },
-  "places.widgets.what.review": {
-    "value": "Videos"
-  },
-  "places.widgets.what.deliveries": {
-    "value": "The agents' files in the Drive"
-  },
-  "places.widgets.what.aiUsage": {
-    "value": "Of the plan"
-  },
-  "places.widgets.what.whatsapp": {
-    "value": "New conversations"
-  },
-  "places.widgets.what.tasks": {
-    "value": "What waits on you"
-  },
-  "places.widgets.what.routines": {
-    "value": "Running on their own"
-  },
-  "places.decisionsPage.changes": {
-    "value": "Clients' change requests"
-  },
-  "places.decisionsPage.adjusting": {
-    "value": {
-      "one": "{{count}} change asked in the portal",
-      "other": "{{count}} changes asked in the portal"
-    }
-  },
-  "places.decisionsPage.open": {
-    "value": "Open"
-  },
-  "places.run.tabs": {
-    "value": "What the agent is doing"
-  },
-  "places.run.now": {
-    "value": "Now"
-  },
-  "places.run.screen": {
-    "value": "Screen"
-  },
-  "places.run.files": {
-    "value": "Files"
-  },
-  "places.run.working": {
-    "value": "working now"
-  },
-  "places.run.since": {
-    "value": {
-      "one": "started {{count}} min ago",
-      "other": "started {{count}} min ago"
-    }
-  },
-  "places.run.thinking": {
-    "value": "Thinking"
-  },
-  "places.run.stop": {
-    "value": "Stop"
-  },
-  "places.run.idea": {
-    "value": "Give an idea"
-  },
-  "places.run.noFiles": {
-    "value": "Nothing made in this conversation yet."
-  },
-  "places.run.noScreen": {
-    "value": "No computer of its own here."
-  },
-  "settings.section.start": {
-    "value": "General"
-  },
-  "settings.section.developer": {
-    "value": "Developer"
-  },
-  "settings.sectionText.start": {
-    "value": "The basics of the company. Ask the Doug for the rest."
-  },
-  "settings.sectionText.developer": {
-    "value": "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history."
-  },
-  "chat.body.phone_call_self": {
-    "value": "Calling you at {{to}}"
-  },
-  "places.portalRing": {
-    "value": "{{pct}}% approved"
-  },
-  "chat.body.phone_call_someone": {
-    "value": "Calling {{name}}"
-  },
-  "places.toolHint.memory": {
-    "value": "What the agents learned from the team"
-  },
-  "places.memory.title": {
-    "value": "Memory"
-  },
-  "places.memory.search": {
-    "value": "Search the memories"
-  },
-  "places.memory.all": {
-    "value": "All"
-  },
-  "places.memory.sky": {
-    "value": "Constellation"
-  },
-  "places.memory.skyLabel": {
-    "value": "Each agent with what it learned. Green: used today."
-  },
-  "places.memory.recent": {
-    "value": "Learned just now"
-  },
-  "places.memory.mostUsed": {
-    "value": "Most used"
-  },
-  "places.memory.noMatch": {
-    "value": "No memory with that."
-  },
-  "places.memory.empty": {
-    "value": "Nothing learned yet. What you teach the agents in a conversation shows here."
-  },
-  "places.memory.open": {
-    "value": "Open"
-  },
-  "places.memory.line": {
-    "value": {
-      "one": "{{name}} · used {{count}} time",
-      "other": "{{name}} · used {{count}} times"
-    }
-  },
-  "places.memory.agentLine": {
-    "value": {
-      "one": "{{count}} memory",
-      "other": "{{count}} memories"
-    }
-  },
-  "places.settingsTitle": {
-    "value": "Settings"
-  },
-  "places.settings.valueChange": {
-    "value": "Change"
-  },
-  "places.settings.valueEdit": {
-    "value": "Edit"
+  "reviewHome.moreActions": {
+    "value": "More actions"
   },
   "reviewHome.chipsLabel": {
     "value": "What to show"
@@ -59493,6 +59118,9 @@
   "decisionsPage.proposals": {
     "value": "Proposals"
   },
+  "decisionsPage.history": {
+    "value": "What was decided before"
+  },
   "decisionsPage.search": {
     "value": "Search"
   },
@@ -59519,6 +59147,9 @@
   },
   "decisionsPage.act.fold": {
     "value": "Close"
+  },
+  "decisionsPage.act.portal": {
+    "value": "Send to the portal"
   },
   "decisionsPage.changes.title": {
     "value": "Clients' change requests"
@@ -59556,8 +59187,32 @@
   "decisionsPage.ideas.accepted": {
     "value": "Accepted."
   },
+  "decisionsPage.ideas.makeRoutine": {
+    "value": "Create routine"
+  },
+  "decisionsPage.ideas.routineMade": {
+    "value": "Routine created."
+  },
   "decisionsPage.ideas.openTip": {
     "value": "See the whole proposal"
+  },
+  "places.yourTeam": {
+    "value": "Your team"
+  },
+  "places.accountSheet.title": {
+    "value": "Your account and workspace"
+  },
+  "places.accountSheet.company": {
+    "value": "Company"
+  },
+  "places.accountSheet.switch": {
+    "value": "Switch"
+  },
+  "places.nav": {
+    "value": "Places"
+  },
+  "places.settingsTitle": {
+    "value": "Settings"
   },
   "places.workspaces.title": {
     "value": "Your workspaces"
@@ -59595,17 +59250,74 @@
   "places.composer.channel": {
     "value": "Talk to {{name}}"
   },
-  "shell.titleBar.minimize": {
-    "value": "Minimize"
+  "places.composer.group": {
+    "value": "Talk to the group"
   },
-  "shell.titleBar.maximize": {
-    "value": "Maximize"
+  "places.conversations": {
+    "value": "Conversations"
   },
-  "shell.titleBar.restore": {
-    "value": "Restore"
+  "places.portal": {
+    "value": "Portal"
   },
-  "shell.titleBar.close": {
-    "value": "Close"
+  "places.decisions": {
+    "value": "Decisions"
+  },
+  "places.review": {
+    "value": "Review"
+  },
+  "places.tools": {
+    "value": "Tools"
+  },
+  "places.portalWaiting": {
+    "value": "Something in the portal waits for the team"
+  },
+  "places.reviewWaiting": {
+    "value": {
+      "one": "{{count}} video to review",
+      "other": "{{count}} videos to review"
+    }
+  },
+  "places.search": {
+    "value": "Search or ask"
+  },
+  "places.searchShort": {
+    "value": "Search"
+  },
+  "places.fixed": {
+    "value": "Pinned"
+  },
+  "places.clients": {
+    "value": "Clients"
+  },
+  "places.team": {
+    "value": "Team"
+  },
+  "places.toolsLead": {
+    "value": "Everything the team uses, in one place."
+  },
+  "places.toolHint.whatsapp": {
+    "value": "Your numbers' conversations"
+  },
+  "places.toolHint.notifications": {
+    "value": "Everything that happened, in order"
+  },
+  "places.toolHint.memory": {
+    "value": "What the agents learned from the team"
+  },
+  "places.pick.use": {
+    "value": "Use #{{n}}"
+  },
+  "places.pick.change": {
+    "value": "Change something"
+  },
+  "places.pick.useReply": {
+    "value": "Go with #{{n}}."
+  },
+  "places.pick.saved": {
+    "value": "Saved all {{count}} to Files"
+  },
+  "places.pick.savedOne": {
+    "value": "Saved to Files"
   },
   "places.tiles.routines": {
     "value": "Routines"
@@ -59627,6 +59339,39 @@
   },
   "places.tiles.mediaHint": {
     "value": "images and videos"
+  },
+  "places.tiles.issuesIdle": {
+    "value": "nothing in progress"
+  },
+  "places.tiles.routinesIdle": {
+    "value": "none switched on"
+  },
+  "places.tiles.calendarIdle": {
+    "value": "nothing today"
+  },
+  "places.tiles.whatsappHint": {
+    "value": "your numbers' chats"
+  },
+  "places.tiles.kanbanHint": {
+    "value": "schedules and boards"
+  },
+  "places.tiles.wikiHint": {
+    "value": "what the team knows"
+  },
+  "places.tiles.taskManagerHint": {
+    "value": "what each agent is doing"
+  },
+  "places.tiles.proposalsHint": {
+    "value": "ideas to approve"
+  },
+  "places.tiles.approvalsHint": {
+    "value": "what was decided"
+  },
+  "places.tiles.notificationsHint": {
+    "value": "everything that happened"
+  },
+  "places.tiles.memoryHint": {
+    "value": "what the agents learned"
   },
   "places.tiles.doing": {
     "value": {
@@ -59658,107 +59403,242 @@
       "other": "{{count}} people"
     }
   },
-  "places.tiles.issuesIdle": {
-    "value": "nothing in progress"
+  "places.memory.title": {
+    "value": "Memory"
   },
-  "places.tiles.routinesIdle": {
-    "value": "none switched on"
+  "places.memory.search": {
+    "value": "Search the memories"
   },
-  "places.tiles.calendarIdle": {
-    "value": "nothing today"
+  "places.memory.all": {
+    "value": "All"
   },
-  "places.tiles.whatsappHint": {
-    "value": "your numbers' chats"
+  "places.memory.sky": {
+    "value": "Constellation"
   },
-  "places.tiles.kanbanHint": {
-    "value": "schedules and boards"
+  "places.memory.skyLabel": {
+    "value": "Each agent with what it learned. Green: used today."
   },
-  "places.tiles.wikiHint": {
-    "value": "what the team knows"
+  "places.memory.recent": {
+    "value": "Learned just now"
   },
-  "places.tiles.taskManagerHint": {
-    "value": "what each agent is doing"
+  "places.memory.mostUsed": {
+    "value": "Most used"
   },
-  "places.tiles.proposalsHint": {
-    "value": "ideas to approve"
+  "places.memory.noMatch": {
+    "value": "No memory with that."
   },
-  "places.tiles.notificationsHint": {
-    "value": "everything that happened"
+  "places.memory.empty": {
+    "value": "Nothing learned yet. What you teach the agents in a conversation shows here."
   },
-  "places.tiles.memoryHint": {
-    "value": "what the agents learned"
+  "places.memory.open": {
+    "value": "Open"
   },
-  "approval.go.post": {
-    "value": "Post it"
-  },
-  "approval.go.send": {
-    "value": "Send it"
-  },
-  "approval.seeFirst": {
-    "value": "See first"
-  },
-  "composer.plus": {
-    "value": "Attach and more"
-  },
-  "composer.dictation.start": {
-    "value": "Dictate"
-  },
-  "composer.dictation.stop": {
-    "value": "Stop and write it in"
-  },
-  "composer.dictation.working": {
-    "value": "Writing down what you said…"
-  },
-  "composer.dictation.blocked": {
-    "value": "The microphone is blocked for this site. Allow it in the browser to dictate."
-  },
-  "composer.dictation.nothing": {
-    "value": "Nothing was heard. Try again a little closer to the microphone."
-  },
-  "composer.dictation.failed": {
-    "value": "Couldn't turn what you said into text. Try again."
-  },
-  "places.pick.use": {
-    "value": "Use #{{n}}"
-  },
-  "places.pick.change": {
-    "value": "Change something"
-  },
-  "places.pick.useReply": {
-    "value": "Go with #{{n}}."
-  },
-  "places.pick.saved": {
-    "value": "Saved all {{count}} to Files"
-  },
-  "places.pick.savedOne": {
-    "value": "Saved to Files"
-  },
-  "agentProfile.works": {
-    "value": "How it works"
-  },
-  "agentProfile.asks": {
-    "value": "Asks your OK"
-  },
-  "agentProfile.knows": {
-    "value": "What it already knows"
-  },
-  "agentProfile.knowsCount": {
+  "places.memory.line": {
     "value": {
-      "one": "{{count}} thing",
-      "other": "{{count}} things"
+      "one": "{{name}} · used {{count}} time",
+      "other": "{{name}} · used {{count}} times"
     }
   },
-  "agentProfile.uses": {
-    "value": "{{name}} can use {{app}}"
+  "places.memory.agentLine": {
+    "value": {
+      "one": "{{count}} memory",
+      "other": "{{count}} memories"
+    }
   },
-  "agentProfile.revokeTitle": {
-    "value": "Take {{app}} away from {{name}}?"
+  "places.session.new": {
+    "value": "New session"
   },
-  "agentProfile.revokeText": {
-    "value": "{{name}} stops using {{app}} now. You can give it back anytime."
+  "places.session.started": {
+    "value": "New session. The agent starts fresh, and its memory stays."
   },
-  "agentProfile.revoke": {
-    "value": "Take away"
+  "places.session.more": {
+    "value": "More"
+  },
+  "places.session.earlier": {
+    "value": "Earlier sessions"
+  },
+  "places.session.none": {
+    "value": "No earlier sessions yet. The pencil starts a new one."
+  },
+  "places.session.untitled": {
+    "value": "Untitled session"
+  },
+  "places.session.messages": {
+    "value": {
+      "one": "{{count}} message",
+      "other": "{{count}} messages"
+    }
+  },
+  "places.session.continue": {
+    "value": "Continue this session"
+  },
+  "places.session.reopened": {
+    "value": "Session reopened"
+  },
+  "places.session.startedBy": {
+    "value": "{{name}} started a new session"
+  },
+  "places.session.startedByYou": {
+    "value": "You started a new session"
+  },
+  "places.session.startedNote": {
+    "value": "The agents start fresh here. What mattered before stays in their memory."
+  },
+  "places.session.notAllowed": {
+    "value": "Only people who can write in this conversation can start a new session in it."
+  },
+  "places.session.summarizing": {
+    "value": "Writing this session's summary…"
+  },
+  "places.session.summaryFailed": {
+    "value": "This session's summary couldn't be written. Its messages are all here."
+  },
+  "places.session.decided": {
+    "value": "Decided"
+  },
+  "places.session.stillOpen": {
+    "value": "Still open"
+  },
+  "places.session.files": {
+    "value": "Files"
+  },
+  "places.session.messagesTitle": {
+    "value": "Messages"
+  },
+  "places.session.lateReply": {
+    "value": "{{name}} answered in the previous session"
+  },
+  "places.session.lateReplyOpen": {
+    "value": "View"
+  },
+  "places.call.me": {
+    "value": "Call me"
+  },
+  "places.call.other": {
+    "value": "Call someone"
+  },
+  "places.call.you": {
+    "value": "you"
+  },
+  "places.call.noLineTitle": {
+    "value": "The Doug has no phone line yet"
+  },
+  "places.call.noLineOwner": {
+    "value": "Connect your calling service once in Settings › AI and plan › Voice and the Doug can call."
+  },
+  "places.call.noLineMember": {
+    "value": "An owner of the workspace connects the phone line. Ask them."
+  },
+  "places.call.notAllowed": {
+    "value": "Only owners and admins ask the Doug for calls."
+  },
+  "places.call.toMine": {
+    "value": "The Doug calls you at {{number}}."
+  },
+  "places.call.myNumber": {
+    "value": "Your number"
+  },
+  "places.call.myNumberHint": {
+    "value": "With the country code. Saved for next time."
+  },
+  "places.call.number": {
+    "value": "Number"
+  },
+  "places.call.name": {
+    "value": "Who"
+  },
+  "places.call.aboutMine": {
+    "value": "About what? (optional)"
+  },
+  "places.call.about": {
+    "value": "What the call is for"
+  },
+  "places.call.setUp": {
+    "value": "Connect the line"
+  },
+  "places.call.go": {
+    "value": "Call now"
+  },
+  "places.call.cardTitle": {
+    "value": "Call to {{who}}"
+  },
+  "places.call.calling": {
+    "value": "Calling {{number}}…"
+  },
+  "places.call.ended": {
+    "value": {
+      "one": "Ended · {{count}} min",
+      "other": "Ended · {{count}} min"
+    }
+  },
+  "places.call.failed": {
+    "value": "Nobody answered"
+  },
+  "places.call.showTranscript": {
+    "value": "See the conversation"
+  },
+  "places.call.hideTranscript": {
+    "value": "Hide the conversation"
+  },
+  "places.settings.valueChange": {
+    "value": "Change"
+  },
+  "places.settings.valueEdit": {
+    "value": "Edit"
+  },
+  "places.settings.devTag": {
+    "value": "DEV"
+  },
+  "places.settings.entry.start": {
+    "value": "General"
+  },
+  "places.settings.entry.members": {
+    "value": "People and agents"
+  },
+  "places.settings.entry.connectors": {
+    "value": "Connected apps"
+  },
+  "places.settings.entry.usage": {
+    "value": "AI and plan"
+  },
+  "places.settings.entry.account": {
+    "value": "Your account"
+  },
+  "places.settings.entry.developer": {
+    "value": "Developer"
+  },
+  "places.settings.devOnLead": {
+    "value": "Dev mode is on: the technical settings are in Developer, with the same look."
+  },
+  "places.settings.company": {
+    "value": "Company"
+  },
+  "places.settings.companySub": {
+    "value": "{{name}} · logo, name and time zone"
+  },
+  "places.settings.about": {
+    "value": "About the company"
+  },
+  "places.settings.aboutSub": {
+    "value": "What every agent knows before working"
+  },
+  "places.settings.media": {
+    "value": "GIFs and stickers"
+  },
+  "places.settings.mediaSub": {
+    "value": "What agents send in the chat"
+  },
+  "places.settings.voice": {
+    "value": "Voice and calls"
+  },
+  "places.settings.voiceSub": {
+    "value": "Live voice and the Doug's phone line"
+  },
+  "places.settings.portal": {
+    "value": "Clients' portal"
+  },
+  "places.settings.portalSub": {
+    "value": "Your clients and their links"
   },
   "places.settings.valueSee": {
     "value": "See"
@@ -59787,6 +59667,12 @@
   "places.settings.brandOpen": {
     "value": "Open the guide"
   },
+  "places.settings.approvals": {
+    "value": "Ask for my approval"
+  },
+  "places.settings.approvalsSub": {
+    "value": "Before posting, sending or spending"
+  },
   "places.settings.approvalsLevel.always": {
     "value": "Everything"
   },
@@ -59814,11 +59700,50 @@
   "places.settings.themeSub.dark": {
     "value": "Always dark"
   },
+  "places.settings.notifications": {
+    "value": "Notifications"
+  },
+  "places.settings.notificationsSub": {
+    "value": "Decisions and client requests"
+  },
   "places.settings.notificationsOn": {
     "value": "On"
   },
   "places.settings.notificationsOff": {
     "value": "Off"
+  },
+  "places.settings.devMode": {
+    "value": "Dev mode"
+  },
+  "places.settings.devModeOff": {
+    "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
+  },
+  "places.settings.devModeOn": {
+    "value": "On for you. The other members keep the simple mode."
+  },
+  "places.dev.mcp": {
+    "value": "MCP connectors"
+  },
+  "places.dev.mcpSub": {
+    "value": "The servers your agents reach, and how"
+  },
+  "places.dev.keys": {
+    "value": "API keys and credentials"
+  },
+  "places.dev.keysSub": {
+    "value": "Kept sealed, never shown"
+  },
+  "places.dev.webhooks": {
+    "value": "Webhooks and routines by event"
+  },
+  "places.dev.webhooksSub": {
+    "value": "POST /api/hooks/…"
+  },
+  "places.dev.computers": {
+    "value": "Computers"
+  },
+  "places.dev.computersSub": {
+    "value": "The agents' desktops and terminals"
   },
   "places.dev.computersOnline": {
     "value": "{{count}} online · the agents' desktops and terminals"
@@ -59832,83 +59757,179 @@
   "places.dev.valueOpen": {
     "value": "Open"
   },
-  "mediaGen.off.title": {
-    "value": "Media isn't set up here"
+  "places.dev.tools": {
+    "value": "Tools per agent"
   },
-  "mediaGen.off.text": {
-    "value": "Making images and videos needs the media service, and it hasn't been set up yet."
+  "places.dev.toolsSub": {
+    "value": "Each agent's scopes in each connector"
   },
-  "decisionsPage.history": {
-    "value": "What was decided before"
+  "places.dev.history": {
+    "value": "Technical history"
   },
-  "decisionsPage.act.portal": {
-    "value": "Send to the portal"
+  "places.dev.historySub": {
+    "value": "Tool calls, costs and errors"
   },
-  "home.apps.title": {
-    "value": "Use DougBot on your Mac, Windows PC and iPhone"
+  "places.dev.skills": {
+    "value": "Skills"
   },
-  "home.apps.action": {
-    "value": "See the apps"
+  "places.dev.skillsSub": {
+    "value": "The team's SKILL.md files"
   },
-  "portal.soon.line": {
-    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  "places.dev.vault": {
+    "value": "Vault"
   },
-  "portal.soon.when": {
-    "value": "Coming soon"
+  "places.dev.vaultSub": {
+    "value": "Logins, keys and contacts"
   },
-  "places.accountSheet.title": {
-    "value": "Your account and workspace"
+  "places.dev.storage": {
+    "value": "Storage"
   },
-  "places.accountSheet.company": {
-    "value": "Company"
+  "places.dev.storageSub": {
+    "value": "Where the files are kept"
   },
-  "places.accountSheet.switch": {
-    "value": "Switch"
+  "places.dev.import": {
+    "value": "Import and export"
   },
-  "decisionsPage.ideas.makeRoutine": {
-    "value": "Create routine"
+  "places.dev.importSub": {
+    "value": "Bring or take the workspace's data"
   },
-  "decisionsPage.ideas.routineMade": {
-    "value": "Routine created."
+  "places.widgets.title": {
+    "value": "Widgets"
   },
-  "errors.phone.aboutLong": {
-    "value": "That's too long. Say what the call is for in a few words."
+  "places.widgets.add": {
+    "value": "+ Widget"
   },
-  "errors.phone.aboutNeeded": {
-    "value": "Say what the call is for."
+  "places.widgets.dragHint": {
+    "value": "Drag to reorder"
   },
-  "errors.phone.noDoug": {
-    "value": "This workspace has no Doug to make the call."
+  "places.widgets.done": {
+    "value": "Done"
   },
-  "errors.phone.noLine": {
-    "value": "This workspace has no phone line connected yet."
+  "places.widgets.edit": {
+    "value": "Edit"
   },
-  "errors.phone.notAllowed": {
-    "value": "Only the workspace's owners and admins can ask for calls."
+  "places.widgets.remove": {
+    "value": "Remove {{name}}"
   },
-  "errors.phone.numberInvalid": {
-    "value": "Write the number with its country code, like +1 415 555 0100."
+  "places.widgets.pages": {
+    "value": "Widget pages"
   },
-  "errors.phone.numberNeeded": {
-    "value": "Your number is needed once, with its country code."
+  "places.widgets.page": {
+    "value": "Page {{n}} of {{count}}"
   },
-  "places.settings.devTag": {
-    "value": "DEV"
+  "places.widgets.addTitle": {
+    "value": "Add a widget"
   },
-  "portal.typesLower.reel": {
-    "value": "reel"
+  "places.widgets.addHint": {
+    "value": "Tap to add or remove."
   },
-  "portal.typesLower.carousel": {
-    "value": "carousel"
+  "places.widgets.waiting": {
+    "value": "waiting"
   },
-  "portal.typesLower.image": {
-    "value": "image"
+  "places.widgets.fromClients": {
+    "value": "from clients"
   },
-  "portal.typesLower.story": {
-    "value": "story"
+  "places.widgets.working": {
+    "value": "working"
   },
-  "places.searchShort": {
-    "value": "Search"
+  "places.widgets.today": {
+    "value": "today"
+  },
+  "places.widgets.open": {
+    "value": "open"
+  },
+  "places.widgets.toReview": {
+    "value": "to review"
+  },
+  "places.widgets.delivered": {
+    "value": "delivered"
+  },
+  "places.widgets.new": {
+    "value": "new"
+  },
+  "places.widgets.automatic": {
+    "value": "automatic"
+  },
+  "places.widgets.kind.decisions": {
+    "value": "Decisions"
+  },
+  "places.widgets.kind.changes": {
+    "value": "Changes"
+  },
+  "places.widgets.kind.working": {
+    "value": "Team now"
+  },
+  "places.widgets.kind.agenda": {
+    "value": "Today's agenda"
+  },
+  "places.widgets.kind.portal": {
+    "value": "Portal"
+  },
+  "places.widgets.kind.review": {
+    "value": "Review"
+  },
+  "places.widgets.kind.deliveries": {
+    "value": "This week's deliveries"
+  },
+  "places.widgets.kind.aiUsage": {
+    "value": "AI use"
+  },
+  "places.widgets.kind.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "places.widgets.kind.tasks": {
+    "value": "Tasks"
+  },
+  "places.widgets.kind.routines": {
+    "value": "Routines"
+  },
+  "places.widgets.what.decisions": {
+    "value": "Important decisions"
+  },
+  "places.widgets.what.changes": {
+    "value": "Clients' change requests"
+  },
+  "places.widgets.what.working": {
+    "value": "Who is working"
+  },
+  "places.widgets.what.agenda": {
+    "value": "Your calendar"
+  },
+  "places.widgets.what.portal": {
+    "value": "Approvals"
+  },
+  "places.widgets.what.review": {
+    "value": "Videos"
+  },
+  "places.widgets.what.deliveries": {
+    "value": "The agents' files in the Drive"
+  },
+  "places.widgets.what.aiUsage": {
+    "value": "Of the plan"
+  },
+  "places.widgets.what.whatsapp": {
+    "value": "New conversations"
+  },
+  "places.widgets.what.tasks": {
+    "value": "What waits on you"
+  },
+  "places.widgets.what.routines": {
+    "value": "Running on their own"
+  },
+  "places.decisionsPage.changes": {
+    "value": "Clients' change requests"
+  },
+  "places.decisionsPage.adjusting": {
+    "value": {
+      "one": "{{count}} change asked in the portal",
+      "other": "{{count}} changes asked in the portal"
+    }
+  },
+  "places.decisionsPage.open": {
+    "value": "Open"
+  },
+  "places.run.planAt": {
+    "value": "{{at}} of {{of}}"
   },
   "places.run.outcome.cards_created": {
     "value": {
@@ -59982,61 +60003,43 @@
       "other": "{{count}} results"
     }
   },
-  "auth.desktop.backToApp": {
-    "value": "Back to the DougBot app"
+  "places.run.tabs": {
+    "value": "What the agent is doing"
   },
-  "places.run.planAt": {
-    "value": "{{at}} of {{of}}"
+  "places.run.now": {
+    "value": "Now"
   },
-  "sidebarAgents.noAi": {
-    "value": "no AI yet"
+  "places.run.screen": {
+    "value": "Screen"
   },
-  "reviewHome.moreActions": {
-    "value": "More actions"
+  "places.run.files": {
+    "value": "Files"
   },
-  "places.composer.group": {
-    "value": "Talk to the group"
+  "places.run.working": {
+    "value": "working now"
   },
-  "places.yourTeam": {
-    "value": "Your team"
+  "places.run.since": {
+    "value": {
+      "one": "started {{count}} min ago",
+      "other": "started {{count}} min ago"
+    }
   },
-  "places.tiles.approvalsHint": {
-    "value": "what was decided"
+  "places.run.thinking": {
+    "value": "Thinking"
   },
-  "serverUpdate.label": {
-    "value": "Update"
+  "places.run.stop": {
+    "value": "Stop"
   },
-  "serverUpdate.title": {
-    "value": "Update DougBot"
+  "places.run.idea": {
+    "value": "Give an idea"
   },
-  "serverUpdate.from": {
-    "value": "From version {{from}} to {{to}}"
+  "places.run.noFiles": {
+    "value": "Nothing made in this conversation yet."
   },
-  "serverUpdate.to": {
-    "value": "New version: {{to}}"
+  "places.run.noScreen": {
+    "value": "No computer of its own here."
   },
-  "serverUpdate.what": {
-    "value": "It backs up the database first and waits for the agents to finish the step they're on."
-  },
-  "serverUpdate.changes": {
-    "value": "What changed"
-  },
-  "serverUpdate.now": {
-    "value": "Update now"
-  },
-  "serverUpdate.requested": {
-    "value": "Asked. The server starts within a minute."
-  },
-  "serverUpdate.updating": {
-    "value": "Updating. DougBot is back in a few minutes."
-  },
-  "serverUpdate.done": {
-    "value": "DougBot is up to date."
-  },
-  "serverUpdate.failed": {
-    "value": "The update didn't come up, and the server went back to the previous version."
-  },
-  "serverUpdate.setup": {
-    "value": "To update from here, run this once in DougBot's folder on the server:"
+  "places.portalRing": {
+    "value": "{{pct}}% approved"
   }
 }

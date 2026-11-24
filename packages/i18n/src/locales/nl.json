@@ -2404,6 +2404,20 @@
       "why": "Ook met het tabblad dicht. Pas het aan wanneer je wilt via <link>Meldingen</link>."
     }
   },
+  "serverUpdate": {
+    "label": "Bijwerken",
+    "title": "DougBot bijwerken",
+    "from": "Van versie {{from}} naar {{to}}",
+    "to": "Nieuwe versie: {{to}}",
+    "what": "Eerst maakt het een back-up van de database en wacht het tot de agenten hun huidige stap af hebben.",
+    "changes": "Wat er veranderd is",
+    "now": "Nu bijwerken",
+    "requested": "Gevraagd. De server begint binnen een minuut.",
+    "updating": "Bezig met bijwerken. DougBot is over een paar minuten terug.",
+    "done": "DougBot is bijgewerkt.",
+    "failed": "De update kwam niet op, en de server is teruggegaan naar de vorige versie.",
+    "setup": "Om hier bij te werken, voer dit één keer uit in de map van DougBot op de server:"
+  },
   "shell": {
     "you": "Jij",
     "otherChannels": "Andere kanalen",
@@ -2633,6 +2647,7 @@
     "options": "Opties voor agents",
     "add": "Nieuwe agent of afdeling",
     "order": "Volgorde",
+    "noAi": "zonder AI",
     "sort": {
       "recent": "Laatste bericht",
       "arranged": "Die van de werkruimte",
@@ -2660,8 +2675,7 @@
     "talksOnlyMore_other": "praat alleen met {{name}} en {{count}} anderen",
     "changeGroup": "Naar afdeling verplaatsen",
     "newGroupWith": "Nieuwe afdeling met {{name}}",
-    "dmsEmpty": "Je gesprekken met mensen verschijnen hier.",
-    "noAi": "zonder AI"
+    "dmsEmpty": "Je gesprekken met mensen verschijnen hier."
   },
   "sidebarPins": {
     "pin": "Bovenaan vastzetten",
@@ -3900,6 +3914,7 @@
     "once": "Eén login voor allemaal.",
     "onceHint": "Ze delen allemaal de limieten van je abonnement.",
     "use": "{{label}} gebruiken",
+    "signAgain": "Opnieuw inloggen bij {{plan}}",
     "another": "Een ander account",
     "reuse": {
       "active": "Je hebt {{label}} hier al. Log er opnieuw op in, of gebruik een ander account.",
@@ -16499,8 +16514,8 @@
       "sharingForbidden": "Alleen wie in het gesprek van het bestand zit, verandert wie het ziet.",
       "sharingEmpty": "Kies wie het ziet.",
       "sharingTooMany": "Kies hoogstens {{max}} mensen en {{max}} rollen.",
-      "timeZone": "Kies een tijdzone uit de lijst (de naam van de regio, nooit de afwijking).",
-      "notInDrive": "Dit bestaat alleen in zijn gesprek, dus het kan niet worden gedeeld."
+      "notInDrive": "Dit bestaat alleen in zijn gesprek, dus het kan niet worden gedeeld.",
+      "timeZone": "Kies een tijdzone uit de lijst (de naam van de regio, nooit de afwijking)."
     },
     "kanban": {
       "name": "Geef het een naam.",
@@ -18080,6 +18095,8 @@
       "org": "Werkruimte"
     },
     "section": {
+      "start": "Algemeen",
+      "developer": "Ontwikkelaar",
       "account": "Je account",
       "notifications": "Meldingen",
       "download": "Apps van DougBot",
@@ -18109,15 +18126,15 @@
       "about": "Over DougBot",
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
-      "membersPersonal": "Mensen",
-      "start": "Algemeen",
-      "developer": "Ontwikkelaar"
+      "membersPersonal": "Mensen"
     },
     "advanced": "Geavanceerd",
     "tab": {
       "account": "Profiel"
     },
     "sectionText": {
+      "start": "De basis van het bedrijf. Vraag Doug om de rest.",
+      "developer": "De technische instellingen: MCP-connectors, sleutels, webhooks, computers, hulpmiddelen per agent en de technische geschiedenis.",
       "account": "Je profiel en hoe de app er voor jou uitziet.",
       "notifications": "Wat je hier als melding bereikt. De inbox bewaart alles.",
       "download": "Dezelfde workspace op je computer en je telefoon, met je account.",
@@ -18147,9 +18164,7 @@
       "usagePersonal": "Hoeveel AI je agents gebruiken, en je abonnement.",
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
-      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
-      "start": "De basis van het bedrijf. Vraag Doug om de rest.",
-      "developer": "De technische instellingen: MCP-connectors, sleutels, webhooks, computers, hulpmiddelen per agent en de technische geschiedenis."
+      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles."
     },
     "support": {
       "title": "Support bereiken",
@@ -19420,6 +19435,8 @@
       "welcome_member": "Je bent net bij {{org}} gekomen. **Waar houd je je hier mee bezig?** Vertel het me en ik stel samen met jou je eerste agent in.",
       "first_task_ask": "Laten we met iets echts beginnen: **geef me een saaie taak die je elke week doet.** Ik doe hem hier, nu meteen, en als het goed uitpakt kan ik hem elke week van je overnemen.",
       "action_open_page": "Een scherm openen",
+      "phone_call_self": "Belt je op {{to}}",
+      "phone_call_someone": "Belt {{name}}",
       "calendar_proposal": "Voorstel voor een afspraak: {{title}}",
       "action_workspace": "Stelde een wijziging in de werkruimte voor",
       "agent_proposal": "Nieuwe agent voorgesteld: {{name}}",
@@ -19450,9 +19467,7 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
-      "phone_call_self": "Belt je op {{to}}",
-      "phone_call_someone": "Belt {{name}}"
+      "stuck": "Ik liep vast en stopte voordat ik klaar was."
     }
   },
   "builtinTools": {
@@ -22201,6 +22216,10 @@
     }
   },
   "mediaGen": {
+    "off": {
+      "title": "Media is hier niet ingesteld",
+      "text": "Afbeeldingen en video's maken vraagt de mediadienst, en die is nog niet ingesteld."
+    },
     "title": "Media",
     "subtitle": "Maak afbeeldingen en video's met AI, betaald met de credits van de werkruimte",
     "credits_one": "{{formatted}} credit",
@@ -22341,10 +22360,6 @@
       "askAboveHint": "Iets wat meer kost wordt een goedkeuringsverzoek in de chat. Leeg: vraagt nooit.",
       "never": "Vraagt nooit",
       "spent": "{{spent}} van {{monthly}} credits gebruikt deze maand"
-    },
-    "off": {
-      "title": "Media is hier niet ingesteld",
-      "text": "Afbeeldingen en video's maken vraagt de mediadienst, en die is nog niet ingesteld."
     }
   },
   "portalClients": {
@@ -22398,6 +22413,10 @@
     "board": "Bord",
     "allClients": "Alle klanten",
     "unavailable": "Het goedkeuringsportaal reageert nu niet.",
+    "soon": {
+      "line": "Hier keur je posts en video's goed met je klanten, via een link die alleen van hen is.",
+      "when": "Binnenkort"
+    },
     "stale": "Het portaal reageert niet. Je ziet de gegevens van {{time}}.",
     "staleNoTime": "Het portaal reageert niet. Je ziet de laatst gelezen gegevens.",
     "queued_one": "{{count}} wijziging wacht om het portaal te bereiken.",
@@ -22420,6 +22439,12 @@
       "carousel": "Carrousel",
       "image": "Afbeelding",
       "story": "Story"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrousel",
+      "image": "afbeelding",
+      "story": "story"
     },
     "status": {
       "sent": "Verstuurd",
@@ -22755,16 +22780,6 @@
       "more": "Meer tonen",
       "add_one": "{{count}} bestand toevoegen",
       "add_other": "{{count}} bestanden toevoegen"
-    },
-    "soon": {
-      "line": "Hier keur je posts en video's goed met je klanten, via een link die alleen van hen is.",
-      "when": "Binnenkort"
-    },
-    "typesLower": {
-      "reel": "reel",
-      "carousel": "carrousel",
-      "image": "afbeelding",
-      "story": "story"
     }
   },
   "dougTeam": {
@@ -24312,6 +24327,7 @@
     }
   },
   "reviewHome": {
+    "moreActions": "Meer acties",
     "chipsLabel": "Wat tonen",
     "todo": "Te bekijken",
     "todoCount": "Te bekijken · {{count}}",
@@ -24345,8 +24361,7 @@
     "emptyChanges": "Niets in aanpassing",
     "emptyChangesText": "Wat om wijzigingen is gevraagd, wacht hier op de volgende versie.",
     "emptyApproved": "Nog niets goedgekeurd",
-    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier.",
-    "moreActions": "Meer acties"
+    "emptyApprovedText": "Wat het team goedkeurt, verschijnt hier."
   },
   "portalHome": {
     "views": "Wat tonen",
@@ -24391,6 +24406,7 @@
     },
     "requests": "Verzoeken",
     "proposals": "Voorstellen",
+    "history": "Wat al besloten is",
     "search": "Zoeken",
     "clearSearch": "Zoekopdracht wissen",
     "showAll": "Alles tonen",
@@ -24418,21 +24434,50 @@
       "all": "Alles bekijken",
       "accept": "Accepteren",
       "accepted": "Geaccepteerd.",
-      "openTip": "Het hele voorstel bekijken",
       "makeRoutine": "Routine maken",
-      "routineMade": "Routine gemaakt."
-    },
-    "history": "Wat al besloten is"
+      "routineMade": "Routine gemaakt.",
+      "openTip": "Het hele voorstel bekijken"
+    }
   },
   "places": {
+    "yourTeam": "Je team",
+    "accountSheet": {
+      "title": "Je account en de workspace",
+      "company": "Bedrijf",
+      "switch": "Wisselen"
+    },
     "nav": "Plekken",
+    "settingsTitle": "Instellingen",
+    "workspaces": {
+      "title": "Je werkruimtes",
+      "line_one": "{{brand}} · {{n}} werkruimte",
+      "line_other": "{{brand}} · {{n}} werkruimtes",
+      "add": "Een werkruimte toevoegen of inloggen op een ander account"
+    },
+    "header": {
+      "portal": "Klantportaal",
+      "plan": "Planning",
+      "search": "Zoeken in dit gesprek",
+      "materials": "Materialen",
+      "stages": "Per fase"
+    },
+    "composer": {
+      "agent": "Praat met {{name}}",
+      "agent_female": "Praat met {{name}}",
+      "person": "Praat met {{name}}",
+      "channel": "Praat met {{name}}",
+      "group": "Praat met de groep"
+    },
     "conversations": "Gesprekken",
     "portal": "Portaal",
     "decisions": "Beslissingen",
     "review": "Beoordeling",
     "tools": "Hulpmiddelen",
     "portalWaiting": "Er wacht iets in het portaal op het team",
+    "reviewWaiting_one": "{{count}} video om te beoordelen",
+    "reviewWaiting_other": "{{count}} video's om te beoordelen",
     "search": "Zoeken of vragen",
+    "searchShort": "Zoeken",
     "fixed": "Vastgezet",
     "clients": "Klanten",
     "team": "Team",
@@ -24465,6 +24510,7 @@
       "wikiHint": "wat het team weet",
       "taskManagerHint": "wat elke agent doet",
       "proposalsHint": "ideeën om goed te keuren",
+      "approvalsHint": "wat al besloten is",
       "notificationsHint": "alles wat er gebeurde",
       "memoryHint": "wat de agents leerden",
       "doing_one": "{{count}} nu bezig",
@@ -24476,8 +24522,23 @@
       "agents_one": "{{count}} agent",
       "agents_other": "{{count}} agents",
       "people_one": "{{count}} persoon",
-      "people_other": "{{count}} personen",
-      "approvalsHint": "wat al besloten is"
+      "people_other": "{{count}} personen"
+    },
+    "memory": {
+      "title": "Geheugen",
+      "search": "Zoeken in de herinneringen",
+      "all": "Alles",
+      "sky": "Sterrenbeeld",
+      "skyLabel": "Elke agent met wat hij heeft geleerd. Groen: vandaag gebruikt.",
+      "recent": "Net geleerd",
+      "mostUsed": "Meest gebruikt",
+      "noMatch": "Geen herinnering met dat.",
+      "empty": "Nog niets geleerd. Wat je de agents in een gesprek leert, verschijnt hier.",
+      "open": "Openen",
+      "line_one": "{{name}} · {{count}} keer gebruikt",
+      "line_other": "{{name}} · {{count}} keer gebruikt",
+      "agentLine_one": "{{count}} herinnering",
+      "agentLine_other": "{{count}} herinneringen"
     },
     "session": {
       "new": "Nieuwe sessie",
@@ -24486,10 +24547,10 @@
       "earlier": "Eerdere sessies",
       "none": "Nog geen eerdere sessies. Het potlood start een nieuwe.",
       "untitled": "Sessie zonder titel",
-      "continue": "Deze sessie voortzetten",
-      "reopened": "Sessie heropend",
       "messages_one": "{{count}} bericht",
       "messages_other": "{{count}} berichten",
+      "continue": "Deze sessie voortzetten",
+      "reopened": "Sessie heropend",
       "startedBy": "{{name}} is een nieuwe sessie begonnen",
       "startedByYou": "Je bent een nieuwe sessie begonnen",
       "startedNote": "De agents beginnen hier opnieuw. Wat eerder belangrijk was, blijft in hun geheugen.",
@@ -24522,13 +24583,16 @@
       "go": "Nu bellen",
       "cardTitle": "Gesprek met {{who}}",
       "calling": "{{number}} bellen…",
+      "ended_one": "Beëindigd · {{count}} min",
+      "ended_other": "Beëindigd · {{count}} min",
       "failed": "Niemand nam op",
       "showTranscript": "Gesprek bekijken",
-      "hideTranscript": "Gesprek verbergen",
-      "ended_one": "Beëindigd · {{count}} min",
-      "ended_other": "Beëindigd · {{count}} min"
+      "hideTranscript": "Gesprek verbergen"
     },
     "settings": {
+      "valueChange": "Wijzigen",
+      "valueEdit": "Bewerken",
+      "devTag": "DEV",
       "entry": {
         "start": "Algemeen",
         "members": "Mensen en agents",
@@ -24548,15 +24612,6 @@
       "voiceSub": "Live stem en de telefoonlijn van Doug",
       "portal": "Klantenportaal",
       "portalSub": "Je klanten en hun links",
-      "approvals": "Om mijn goedkeuring vragen",
-      "approvalsSub": "Voor publiceren, versturen of uitgeven",
-      "notifications": "Meldingen",
-      "notificationsSub": "Beslissingen en verzoeken van klanten",
-      "devMode": "Dev-modus",
-      "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
-      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus.",
-      "valueChange": "Wijzigen",
-      "valueEdit": "Bewerken",
       "valueSee": "Bekijken",
       "brand": "Merk",
       "brandSub": "Kleuren, tone of voice en gids",
@@ -24566,6 +24621,8 @@
       "brandAudience": "Voor wie",
       "brandFiles": "Bestanden",
       "brandOpen": "Gids openen",
+      "approvals": "Om mijn goedkeuring vragen",
+      "approvalsSub": "Voor publiceren, versturen of uitgeven",
       "approvalsLevel": {
         "always": "Alles",
         "risky": "Alleen het belangrijke",
@@ -24581,9 +24638,13 @@
         "light": "Altijd licht",
         "dark": "Altijd donker"
       },
+      "notifications": "Meldingen",
+      "notificationsSub": "Beslissingen en verzoeken van klanten",
       "notificationsOn": "Aan",
       "notificationsOff": "Uit",
-      "devTag": "DEV"
+      "devMode": "Dev-modus",
+      "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
+      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus."
     },
     "dev": {
       "mcp": "MCP-connectors",
@@ -24594,6 +24655,10 @@
       "webhooksSub": "POST /api/hooks/…",
       "computers": "Computers",
       "computersSub": "De desktops en terminals van de agents",
+      "computersOnline": "{{count}} online · bureaublad en terminal van de agenten",
+      "mcpCount_one": "{{count}} gekoppelde server · {{names}}",
+      "mcpCount_other": "{{count}} gekoppelde servers · {{names}}",
+      "valueOpen": "Openen",
       "tools": "Hulpmiddelen per agent",
       "toolsSub": "De rechten van elke agent in elke connector",
       "history": "Technische geschiedenis",
@@ -24605,11 +24670,7 @@
       "storage": "Opslag",
       "storageSub": "Waar de bestanden staan",
       "import": "Importeren en exporteren",
-      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen",
-      "computersOnline": "{{count}} online · bureaublad en terminal van de agenten",
-      "mcpCount_one": "{{count}} gekoppelde server · {{names}}",
-      "mcpCount_other": "{{count}} gekoppelde servers · {{names}}",
-      "valueOpen": "Openen"
+      "importSub": "Gegevens van de werkruimte binnenhalen of meenemen"
     },
     "widgets": {
       "title": "Widgets",
@@ -24660,23 +24721,12 @@
     },
     "decisionsPage": {
       "changes": "Wijzigingsverzoeken van klanten",
-      "open": "Openen",
       "adjusting_one": "{{count}} wijziging gevraagd in het portaal",
-      "adjusting_other": "{{count}} wijzigingen gevraagd in het portaal"
+      "adjusting_other": "{{count}} wijzigingen gevraagd in het portaal",
+      "open": "Openen"
     },
     "run": {
-      "tabs": "Wat de agent doet",
-      "now": "Nu",
-      "screen": "Scherm",
-      "files": "Bestanden",
-      "working": "nu aan het werk",
-      "thinking": "Denkt na",
-      "stop": "Stoppen",
-      "idea": "Idee geven",
-      "noFiles": "Nog niets gemaakt in dit gesprek.",
-      "noScreen": "Hier geen eigen computer.",
-      "since_one": "{{count}} min geleden begonnen",
-      "since_other": "{{count}} min geleden begonnen",
+      "planAt": "{{at}} van {{of}}",
       "outcome": {
         "cards_created_one": "1 kaart gemaakt",
         "cards_created_other": "{{count}} kaarten gemaakt",
@@ -24703,68 +24753,19 @@
         "results_found_one": "1 resultaat",
         "results_found_other": "{{count}} resultaten"
       },
-      "planAt": "{{at}} van {{of}}"
+      "tabs": "Wat de agent doet",
+      "now": "Nu",
+      "screen": "Scherm",
+      "files": "Bestanden",
+      "working": "nu aan het werk",
+      "since_one": "{{count}} min geleden begonnen",
+      "since_other": "{{count}} min geleden begonnen",
+      "thinking": "Denkt na",
+      "stop": "Stoppen",
+      "idea": "Idee geven",
+      "noFiles": "Nog niets gemaakt in dit gesprek.",
+      "noScreen": "Hier geen eigen computer."
     },
-    "reviewWaiting_one": "{{count}} video om te beoordelen",
-    "reviewWaiting_other": "{{count}} video's om te beoordelen",
-    "portalRing": "{{pct}}% goedgekeurd",
-    "memory": {
-      "title": "Geheugen",
-      "search": "Zoeken in de herinneringen",
-      "all": "Alles",
-      "sky": "Sterrenbeeld",
-      "skyLabel": "Elke agent met wat hij heeft geleerd. Groen: vandaag gebruikt.",
-      "recent": "Net geleerd",
-      "mostUsed": "Meest gebruikt",
-      "noMatch": "Geen herinnering met dat.",
-      "empty": "Nog niets geleerd. Wat je de agents in een gesprek leert, verschijnt hier.",
-      "open": "Openen",
-      "line_one": "{{name}} · {{count}} keer gebruikt",
-      "line_other": "{{name}} · {{count}} keer gebruikt",
-      "agentLine_one": "{{count}} herinnering",
-      "agentLine_other": "{{count}} herinneringen"
-    },
-    "settingsTitle": "Instellingen",
-    "workspaces": {
-      "title": "Je werkruimtes",
-      "line_one": "{{brand}} · {{n}} werkruimte",
-      "line_other": "{{brand}} · {{n}} werkruimtes",
-      "add": "Een werkruimte toevoegen of inloggen op een ander account"
-    },
-    "header": {
-      "portal": "Klantportaal",
-      "plan": "Planning",
-      "search": "Zoeken in dit gesprek",
-      "materials": "Materialen",
-      "stages": "Per fase"
-    },
-    "composer": {
-      "agent": "Praat met {{name}}",
-      "agent_female": "Praat met {{name}}",
-      "person": "Praat met {{name}}",
-      "channel": "Praat met {{name}}",
-      "group": "Praat met de groep"
-    },
-    "accountSheet": {
-      "title": "Je account en de workspace",
-      "company": "Bedrijf",
-      "switch": "Wisselen"
-    },
-    "searchShort": "Zoeken",
-    "yourTeam": "Je team"
-  },
-  "serverUpdate": {
-    "label": "Bijwerken",
-    "title": "DougBot bijwerken",
-    "from": "Van versie {{from}} naar {{to}}",
-    "to": "Nieuwe versie: {{to}}",
-    "what": "Eerst maakt het een back-up van de database en wacht het tot de agenten hun huidige stap af hebben.",
-    "changes": "Wat er veranderd is",
-    "now": "Nu bijwerken",
-    "requested": "Gevraagd. De server begint binnen een minuut.",
-    "updating": "Bezig met bijwerken. DougBot is over een paar minuten terug.",
-    "done": "DougBot is bijgewerkt.",
-    "failed": "De update kwam niet op, en de server is teruggegaan naar de vorige versie.",
-    "setup": "Om hier bij te werken, voer dit één keer uit in de map van DougBot op de server:"
+    "portalRing": "{{pct}}% goedgekeurd"
   }
 }
