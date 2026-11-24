@@ -1957,6 +1957,37 @@ describe("All agents: one plan for the team, a login per agent", () => {
     expect(calls(state, "machines.beginAccountLogin")).toHaveLength(0);
   });
 
+  test("every agent already on Claude: All agents offers Sign in again, and the sign-in asks for each agent in turn", async () => {
+    const { state, machines, dialog, choose, services } = await connect({ crew: true });
+    const crew = [ADA_ID, ATLAS_ID, LIA_ID];
+    const CLAUDE: AgentBrainLine = { kind: "claude_code", model: null };
+    for (const a of state.agents) if (crew.includes(a.id)) a.brain = CLAUDE;
+    state.aiStatus = { any: true, agents: crew.map((agentId) => ({ agentId, state: "ready" })) };
+    await act(async () => {
+      await services.queryClient.invalidateQueries({ queryKey: keys.agents(ORG_ID) });
+      await services.queryClient.invalidateQueries({ queryKey: keys.aiStatus(ORG_ID) });
+    });
+    await settle(4);
+    await choose("Claude");
+    const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
+    // Nothing to sign in, but the way to sign in again (a login that ended, or another account) is there.
+    expect(shownText(panel)).toContain("Ada, Atlas e Lia agora pensam com Claude.");
+    expect(calls(state, "machines.beginAccountLogin")).toHaveLength(0);
+    const again = within(panel).getByRole("button", { name: "Entrar de novo no Claude" });
+    machines?.endLogin("login_1", { state: "done", account: { ...claudeMax, id: "acct_1" } });
+    await click(again);
+    // Every agent is to sign in again: whose turn, in order, and the sign-in itself.
+    expect(within(panel).queryByRole("button", { name: "Entrar de novo no Claude" })).toBeNull();
+    expect(facesOf(panel)).toEqual(["now", "next", "next"]);
+    expect(shownText(panel)).toContain("Entre no Claude para a Ada");
+    await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar no Claude" })));
+    await settle(8);
+    expect(calls(state, "machines.beginAccountLogin")).toHaveLength(1);
+    const [, who, input] = calls(state, "agents.setBrain")[0]?.args ?? [];
+    expect(who).toBe(ADA_ID);
+    expect(input).toMatchObject({ brain: "claude_code", account: "acct_1" });
+  });
+
   test("ChatGPT for all, once one login per agent holds: one sign-in at a time, the faces ticking", async () => {
     const was = LOGIN_PER_AGENT.codex;
     (LOGIN_PER_AGENT as { codex: boolean }).codex = true;

@@ -2461,6 +2461,20 @@
       "why": "Incluso con la pestaña cerrada. Cámbialo cuando quieras en <link>Notificaciones</link>."
     }
   },
+  "serverUpdate": {
+    "label": "Actualizar",
+    "title": "Actualizar DougBot",
+    "from": "De la versión {{from}} a la {{to}}",
+    "to": "Versión nueva: {{to}}",
+    "what": "Antes hace una copia de la base de datos y espera a que los agentes terminen el paso en el que están.",
+    "changes": "Qué cambió",
+    "now": "Actualizar ahora",
+    "requested": "Pedido. El servidor empieza en menos de un minuto.",
+    "updating": "Actualizando. DougBot vuelve en unos minutos.",
+    "done": "DougBot está al día.",
+    "failed": "La actualización no arrancó, y el servidor volvió a la versión anterior.",
+    "setup": "Para actualizar desde aquí, ejecuta esto una vez en la carpeta de DougBot en el servidor:"
+  },
   "shell": {
     "you": "Tú",
     "otherChannels": "Otros grupos",
@@ -2698,6 +2712,7 @@
     "options": "Opciones de Agentes",
     "add": "Nuevo agente o departamento",
     "order": "Orden",
+    "noAi": "sin IA",
     "sort": {
       "recent": "Último mensaje",
       "arranged": "El del espacio de trabajo",
@@ -2729,8 +2744,7 @@
     "talksOnlyMore_other": "solo habla con {{name}} y {{count}} más",
     "changeGroup": "Mover a departamento",
     "newGroupWith": "Nuevo departamento con {{name}}",
-    "dmsEmpty": "Tus conversaciones con personas aparecen aquí.",
-    "noAi": "sin IA"
+    "dmsEmpty": "Tus conversaciones con personas aparecen aquí."
   },
   "sidebarPins": {
     "pin": "Fijar arriba",
@@ -4018,6 +4032,7 @@
     "once": "Un solo inicio de sesión para todos.",
     "onceHint": "Todos comparten los límites de tu plan.",
     "use": "Usar {{label}}",
+    "signAgain": "Entrar de nuevo en {{plan}}",
     "another": "Otra cuenta",
     "reuse": {
       "active": "Ya tienes {{label}} aquí. Vuelve a iniciar sesión en ella o usa otra cuenta.",
@@ -16892,8 +16907,8 @@
       "sharingForbidden": "Solo quien está en la conversación del archivo cambia quién lo ve.",
       "sharingEmpty": "Elige quién lo ve.",
       "sharingTooMany": "Elige como máximo {{max}} personas y {{max}} roles.",
-      "timeZone": "Elige una zona horaria de la lista (el nombre de la región, nunca el desfase).",
-      "notInDrive": "Esto vive solo en su conversación, así que no se puede compartir."
+      "notInDrive": "Esto vive solo en su conversación, así que no se puede compartir.",
+      "timeZone": "Elige una zona horaria de la lista (el nombre de la región, nunca el desfase)."
     },
     "kanban": {
       "name": "Ponle un nombre.",
@@ -18492,6 +18507,8 @@
       "org": "Espacio de trabajo"
     },
     "section": {
+      "start": "General",
+      "developer": "Desarrollador",
       "account": "Tu cuenta",
       "notifications": "Notificaciones",
       "download": "Apps de DougBot",
@@ -18521,15 +18538,15 @@
       "about": "Acerca de DougBot",
       "generalPersonal": "Sobre ti",
       "keysPersonal": "IA y apps",
-      "membersPersonal": "Personas",
-      "start": "General",
-      "developer": "Desarrollador"
+      "membersPersonal": "Personas"
     },
     "advanced": "Avanzado",
     "tab": {
       "account": "Perfil"
     },
     "sectionText": {
+      "start": "Lo básico de la empresa. Pide el resto a Doug.",
+      "developer": "Los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, herramientas por agente y el historial técnico.",
       "account": "Tu perfil y cómo se ve la app para ti.",
       "notifications": "Lo que te llega como aviso aquí. La bandeja de entrada guarda todo.",
       "download": "El mismo workspace en la computadora y en el teléfono, con tu cuenta.",
@@ -18559,9 +18576,7 @@
       "usagePersonal": "Cuánta IA usan tus agentes, y tu plan.",
       "connectorsPersonal": "Tus apps y servidores MCP, conectados una vez para tus agentes.",
       "membersPersonal": "Quién está aquí contigo.",
-      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
-      "start": "Lo básico de la empresa. Pide el resto a Doug.",
-      "developer": "Los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, herramientas por agente y el historial técnico."
+      "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -19847,6 +19862,8 @@
       "welcome_member": "Acabas de entrar en {{org}}. **¿De qué te encargas aquí?** Cuéntame y creo tu primer agente contigo.",
       "first_task_ask": "Empecemos por algo real: **pásame una tarea aburrida que hagas cada semana.** La hago aquí mismo, ahora, y si queda como te gusta puedo encargarme de ella cada semana.",
       "action_open_page": "Abrir una pantalla",
+      "phone_call_self": "Llamándote al {{to}}",
+      "phone_call_someone": "Llamando a {{name}}",
       "calendar_proposal": "Propuesta de evento: {{title}}",
       "action_workspace": "Propuso un cambio en el espacio de trabajo",
       "agent_proposal": "Propuso un nuevo agente: {{name}}",
@@ -19880,9 +19897,7 @@
       },
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
-      "stuck": "Me trabé y me detuve antes de terminar.",
-      "phone_call_self": "Llamándote al {{to}}",
-      "phone_call_someone": "Llamando a {{name}}"
+      "stuck": "Me trabé y me detuve antes de terminar."
     }
   },
   "builtinTools": {
@@ -22604,6 +22619,10 @@
     }
   },
   "mediaGen": {
+    "off": {
+      "title": "Los medios no están configurados aquí",
+      "text": "Crear imágenes y videos necesita el servicio de medios, y todavía no está configurado."
+    },
     "title": "Medios",
     "subtitle": "Genera imágenes y videos con IA, pagados con los créditos del espacio de trabajo",
     "credits_one": "{{formatted}} crédito",
@@ -22752,10 +22771,6 @@
       "askAboveHint": "Una generación más cara se convierte en una solicitud de aprobación en el chat. Vacío: nunca pide.",
       "never": "Nunca pide",
       "spent": "{{spent}} de {{monthly}} créditos usados este mes"
-    },
-    "off": {
-      "title": "Los medios no están configurados aquí",
-      "text": "Crear imágenes y videos necesita el servicio de medios, y todavía no está configurado."
     }
   },
   "portalClients": {
@@ -22809,6 +22824,10 @@
     "board": "Tablero",
     "allClients": "Todos los clientes",
     "unavailable": "El portal de aprobación no responde en este momento.",
+    "soon": {
+      "line": "Aquí vas a aprobar posts y videos con tus clientes, con un enlace solo para ellos.",
+      "when": "Muy pronto"
+    },
     "stale": "El portal no responde. Mostrando los datos de {{time}}.",
     "staleNoTime": "El portal no responde. Mostrando la última lectura.",
     "queued_one": "{{count}} cambio esperando llegar al portal.",
@@ -22832,6 +22851,12 @@
       "carousel": "Carrusel",
       "image": "Imagen",
       "story": "Historia"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carrusel",
+      "image": "imagen",
+      "story": "historia"
     },
     "status": {
       "sent": "Enviado",
@@ -23178,16 +23203,6 @@
       "add_one": "Agregar {{count}} archivo",
       "add_many": "Agregar {{count}} archivos",
       "add_other": "Agregar {{count}} archivos"
-    },
-    "soon": {
-      "line": "Aquí vas a aprobar posts y videos con tus clientes, con un enlace solo para ellos.",
-      "when": "Muy pronto"
-    },
-    "typesLower": {
-      "reel": "reel",
-      "carousel": "carrusel",
-      "image": "imagen",
-      "story": "historia"
     }
   },
   "dougTeam": {
@@ -24759,6 +24774,7 @@
     }
   },
   "reviewHome": {
+    "moreActions": "Más acciones",
     "chipsLabel": "Qué mostrar",
     "todo": "Por ver",
     "todoCount": "Por ver · {{count}}",
@@ -24792,8 +24808,7 @@
     "emptyChanges": "Nada en cambios",
     "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
     "emptyApproved": "Nada aprobado todavía",
-    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
-    "moreActions": "Más acciones"
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
   },
   "portalHome": {
     "views": "Qué mostrar",
@@ -24840,6 +24855,7 @@
     },
     "requests": "Pedidos",
     "proposals": "Propuestas",
+    "history": "Lo que ya se decidió",
     "search": "Buscar",
     "clearSearch": "Borrar la búsqueda",
     "showAll": "Mostrar todo",
@@ -24867,21 +24883,52 @@
       "all": "Ver todas",
       "accept": "Aceptar",
       "accepted": "Aceptada.",
-      "openTip": "Ver la propuesta completa",
       "makeRoutine": "Crear rutina",
-      "routineMade": "Rutina creada."
-    },
-    "history": "Lo que ya se decidió"
+      "routineMade": "Rutina creada.",
+      "openTip": "Ver la propuesta completa"
+    }
   },
   "places": {
+    "yourTeam": "Tu equipo",
+    "accountSheet": {
+      "title": "Tu cuenta y el workspace",
+      "company": "Empresa",
+      "switch": "Cambiar"
+    },
     "nav": "Lugares",
+    "settingsTitle": "Configuración",
+    "workspaces": {
+      "title": "Tus espacios de trabajo",
+      "line_one": "{{brand}} · {{n}} espacio de trabajo",
+      "line_many": "{{brand}} · {{n}} espacios de trabajo",
+      "line_other": "{{brand}} · {{n}} espacios de trabajo",
+      "add": "Añadir un espacio de trabajo o entrar en otra cuenta"
+    },
+    "header": {
+      "portal": "Portal del cliente",
+      "plan": "Cronograma",
+      "search": "Buscar en esta conversación",
+      "materials": "Materiales",
+      "stages": "Por etapa"
+    },
+    "composer": {
+      "agent": "Habla con {{name}}",
+      "agent_female": "Habla con {{name}}",
+      "person": "Habla con {{name}}",
+      "channel": "Habla con {{name}}",
+      "group": "Habla con el grupo"
+    },
     "conversations": "Conversaciones",
     "portal": "Portal",
     "decisions": "Decisiones",
     "review": "Revisión",
     "tools": "Herramientas",
     "portalWaiting": "Algo en el portal espera al equipo",
+    "reviewWaiting_one": "{{count}} video para revisar",
+    "reviewWaiting_many": "{{count}} videos para revisar",
+    "reviewWaiting_other": "{{count}} videos para revisar",
     "search": "Buscar o pedir",
+    "searchShort": "Buscar",
     "fixed": "Fijado",
     "clients": "Clientes",
     "team": "Equipo",
@@ -24914,6 +24961,7 @@
       "wikiHint": "lo que sabe el equipo",
       "taskManagerHint": "lo que hace cada agente",
       "proposalsHint": "ideas para aprobar",
+      "approvalsHint": "lo que ya se decidió",
       "notificationsHint": "todo lo que pasó",
       "memoryHint": "lo que aprendieron los agentes",
       "doing_one": "{{count}} en curso",
@@ -24925,8 +24973,25 @@
       "agents_one": "{{count}} agente",
       "agents_other": "{{count}} agentes",
       "people_one": "{{count}} persona",
-      "people_other": "{{count}} personas",
-      "approvalsHint": "lo que ya se decidió"
+      "people_other": "{{count}} personas"
+    },
+    "memory": {
+      "title": "Memoria",
+      "search": "Buscar en los recuerdos",
+      "all": "Todo",
+      "sky": "Constelación",
+      "skyLabel": "Cada agente con lo que aprendió. Verde: usado hoy.",
+      "recent": "Aprendido hace poco",
+      "mostUsed": "Más usados",
+      "noMatch": "Ningún recuerdo con eso.",
+      "empty": "Nada aprendido todavía. Lo que enseñas a los agentes en una conversación aparece aquí.",
+      "open": "Abrir",
+      "line_one": "{{name}} · usado {{count}} vez",
+      "line_many": "{{name}} · usado {{count}} veces",
+      "line_other": "{{name}} · usado {{count}} veces",
+      "agentLine_one": "{{count}} recuerdo",
+      "agentLine_many": "{{count}} recuerdos",
+      "agentLine_other": "{{count}} recuerdos"
     },
     "session": {
       "new": "Nueva sesión",
@@ -24935,11 +25000,11 @@
       "earlier": "Sesiones anteriores",
       "none": "Aún no hay sesiones anteriores. El lápiz empieza una nueva.",
       "untitled": "Sesión sin título",
-      "continue": "Continuar esta sesión",
-      "reopened": "Sesión reabierta",
       "messages_one": "{{count}} mensaje",
       "messages_many": "{{count}} mensajes",
       "messages_other": "{{count}} mensajes",
+      "continue": "Continuar esta sesión",
+      "reopened": "Sesión reabierta",
       "startedBy": "{{name}} empezó una nueva sesión",
       "startedByYou": "Empezaste una nueva sesión",
       "startedNote": "Los agentes empiezan de cero aquí. Lo que importaba antes queda en su memoria.",
@@ -24972,14 +25037,17 @@
       "go": "Llamar ahora",
       "cardTitle": "Llamada a {{who}}",
       "calling": "Llamando al {{number}}…",
-      "failed": "Nadie respondió",
-      "showTranscript": "Ver la conversación",
-      "hideTranscript": "Ocultar la conversación",
       "ended_one": "Terminó · {{count}} min",
       "ended_many": "Terminó · {{count}} min",
-      "ended_other": "Terminó · {{count}} min"
+      "ended_other": "Terminó · {{count}} min",
+      "failed": "Nadie respondió",
+      "showTranscript": "Ver la conversación",
+      "hideTranscript": "Ocultar la conversación"
     },
     "settings": {
+      "valueChange": "Cambiar",
+      "valueEdit": "Editar",
+      "devTag": "DEV",
       "entry": {
         "start": "General",
         "members": "Personas y agentes",
@@ -24999,15 +25067,6 @@
       "voiceSub": "Voz en vivo y la línea telefónica de Doug",
       "portal": "Portal de clientes",
       "portalSub": "Tus clientes y sus enlaces",
-      "approvals": "Pedir mi aprobación",
-      "approvalsSub": "Antes de publicar, enviar o gastar",
-      "notifications": "Notificaciones",
-      "notificationsSub": "Decisiones y pedidos de clientes",
-      "devMode": "Modo dev",
-      "devModeOff": "Muestra los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, registros",
-      "devModeOn": "Activado para ti. Los demás miembros siguen en el modo simple.",
-      "valueChange": "Cambiar",
-      "valueEdit": "Editar",
       "valueSee": "Ver",
       "brand": "Marca",
       "brandSub": "Colores, tono de voz y guía",
@@ -25017,6 +25076,8 @@
       "brandAudience": "Para quién",
       "brandFiles": "Archivos",
       "brandOpen": "Abrir la guía",
+      "approvals": "Pedir mi aprobación",
+      "approvalsSub": "Antes de publicar, enviar o gastar",
       "approvalsLevel": {
         "always": "Todo",
         "risky": "Solo lo importante",
@@ -25032,9 +25093,13 @@
         "light": "Siempre claro",
         "dark": "Siempre oscuro"
       },
+      "notifications": "Notificaciones",
+      "notificationsSub": "Decisiones y pedidos de clientes",
       "notificationsOn": "Activadas",
       "notificationsOff": "Desactivadas",
-      "devTag": "DEV"
+      "devMode": "Modo dev",
+      "devModeOff": "Muestra los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, registros",
+      "devModeOn": "Activado para ti. Los demás miembros siguen en el modo simple."
     },
     "dev": {
       "mcp": "Conectores MCP",
@@ -25045,6 +25110,11 @@
       "webhooksSub": "POST /api/hooks/…",
       "computers": "Computadoras",
       "computersSub": "Los escritorios y terminales de los agentes",
+      "computersOnline": "{{count}} en línea · escritorio y terminal de los agentes",
+      "mcpCount_one": "{{count}} servidor · {{names}}",
+      "mcpCount_many": "{{count}} servidores · {{names}}",
+      "mcpCount_other": "{{count}} servidores · {{names}}",
+      "valueOpen": "Abrir",
       "tools": "Herramientas por agente",
       "toolsSub": "Los permisos de cada agente en cada conector",
       "history": "Historial técnico",
@@ -25056,12 +25126,7 @@
       "storage": "Almacenamiento",
       "storageSub": "Dónde se guardan los archivos",
       "import": "Importar y exportar",
-      "importSub": "Traer o llevar los datos del espacio de trabajo",
-      "computersOnline": "{{count}} en línea · escritorio y terminal de los agentes",
-      "mcpCount_one": "{{count}} servidor · {{names}}",
-      "mcpCount_many": "{{count}} servidores · {{names}}",
-      "mcpCount_other": "{{count}} servidores · {{names}}",
-      "valueOpen": "Abrir"
+      "importSub": "Traer o llevar los datos del espacio de trabajo"
     },
     "widgets": {
       "title": "Widgets",
@@ -25112,25 +25177,13 @@
     },
     "decisionsPage": {
       "changes": "Pedidos de cambio de los clientes",
-      "open": "Abrir",
       "adjusting_one": "{{count}} cambio pedido en el portal",
       "adjusting_many": "{{count}} cambios pedidos en el portal",
-      "adjusting_other": "{{count}} cambios pedidos en el portal"
+      "adjusting_other": "{{count}} cambios pedidos en el portal",
+      "open": "Abrir"
     },
     "run": {
-      "tabs": "Lo que hace el agente",
-      "now": "Ahora",
-      "screen": "Pantalla",
-      "files": "Archivos",
-      "working": "trabajando ahora",
-      "thinking": "Pensando",
-      "stop": "Detener",
-      "idea": "Dar una idea",
-      "noFiles": "Aún no se hizo nada en esta conversación.",
-      "noScreen": "Aquí no tiene computadora propia.",
-      "since_one": "empezó hace {{count}} min",
-      "since_many": "empezó hace {{count}} min",
-      "since_other": "empezó hace {{count}} min",
+      "planAt": "{{at}} de {{of}}",
       "outcome": {
         "cards_created_one": "1 tarjeta creada",
         "cards_created_many": "{{count}} tarjetas creadas",
@@ -25168,72 +25221,20 @@
         "results_found_many": "{{count}} resultados",
         "results_found_other": "{{count}} resultados"
       },
-      "planAt": "{{at}} de {{of}}"
+      "tabs": "Lo que hace el agente",
+      "now": "Ahora",
+      "screen": "Pantalla",
+      "files": "Archivos",
+      "working": "trabajando ahora",
+      "since_one": "empezó hace {{count}} min",
+      "since_many": "empezó hace {{count}} min",
+      "since_other": "empezó hace {{count}} min",
+      "thinking": "Pensando",
+      "stop": "Detener",
+      "idea": "Dar una idea",
+      "noFiles": "Aún no se hizo nada en esta conversación.",
+      "noScreen": "Aquí no tiene computadora propia."
     },
-    "reviewWaiting_one": "{{count}} video para revisar",
-    "reviewWaiting_many": "{{count}} videos para revisar",
-    "reviewWaiting_other": "{{count}} videos para revisar",
-    "portalRing": "{{pct}}% aprobado",
-    "memory": {
-      "title": "Memoria",
-      "search": "Buscar en los recuerdos",
-      "all": "Todo",
-      "sky": "Constelación",
-      "skyLabel": "Cada agente con lo que aprendió. Verde: usado hoy.",
-      "recent": "Aprendido hace poco",
-      "mostUsed": "Más usados",
-      "noMatch": "Ningún recuerdo con eso.",
-      "empty": "Nada aprendido todavía. Lo que enseñas a los agentes en una conversación aparece aquí.",
-      "open": "Abrir",
-      "line_one": "{{name}} · usado {{count}} vez",
-      "line_many": "{{name}} · usado {{count}} veces",
-      "line_other": "{{name}} · usado {{count}} veces",
-      "agentLine_one": "{{count}} recuerdo",
-      "agentLine_many": "{{count}} recuerdos",
-      "agentLine_other": "{{count}} recuerdos"
-    },
-    "settingsTitle": "Configuración",
-    "workspaces": {
-      "title": "Tus espacios de trabajo",
-      "line_one": "{{brand}} · {{n}} espacio de trabajo",
-      "line_many": "{{brand}} · {{n}} espacios de trabajo",
-      "line_other": "{{brand}} · {{n}} espacios de trabajo",
-      "add": "Añadir un espacio de trabajo o entrar en otra cuenta"
-    },
-    "header": {
-      "portal": "Portal del cliente",
-      "plan": "Cronograma",
-      "search": "Buscar en esta conversación",
-      "materials": "Materiales",
-      "stages": "Por etapa"
-    },
-    "composer": {
-      "agent": "Habla con {{name}}",
-      "agent_female": "Habla con {{name}}",
-      "person": "Habla con {{name}}",
-      "channel": "Habla con {{name}}",
-      "group": "Habla con el grupo"
-    },
-    "accountSheet": {
-      "title": "Tu cuenta y el workspace",
-      "company": "Empresa",
-      "switch": "Cambiar"
-    },
-    "searchShort": "Buscar",
-    "yourTeam": "Tu equipo"
-  },
-  "serverUpdate": {
-    "label": "Actualizar",
-    "title": "Actualizar DougBot",
-    "from": "De la versión {{from}} a la {{to}}",
-    "to": "Versión nueva: {{to}}",
-    "what": "Antes hace una copia de la base de datos y espera a que los agentes terminen el paso en el que están.",
-    "changes": "Qué cambió",
-    "now": "Actualizar ahora",
-    "requested": "Pedido. El servidor empieza en menos de un minuto.",
-    "updating": "Actualizando. DougBot vuelve en unos minutos.",
-    "done": "DougBot está al día.",
-    "failed": "La actualización no arrancó, y el servidor volvió a la versión anterior.",
-    "setup": "Para actualizar desde aquí, ejecuta esto una vez en la carpeta de DougBot en el servidor:"
+    "portalRing": "{{pct}}% aprobado"
   }
 }

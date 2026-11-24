@@ -4208,6 +4208,7 @@ export const en = {
     onceHint: "They all share your plan's limits.",
     /** An account of this plan the person already has on that computer, for all of their agents there. */
     use: "Use {{label}}",
+    signAgain: "Sign in to {{plan}} again",
     another: "Another account",
     /** Before a new sign-in, where the person already has an account of that plan on that computer (`reusableAccount`). */
     reuse: {

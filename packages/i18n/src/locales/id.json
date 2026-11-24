@@ -2348,6 +2348,20 @@
       "why": "Bahkan saat tab ditutup. Ubah kapan saja di <link>Notifikasi</link>."
     }
   },
+  "serverUpdate": {
+    "label": "Perbarui",
+    "title": "Perbarui DougBot",
+    "from": "Dari versi {{from}} ke {{to}}",
+    "to": "Versi baru: {{to}}",
+    "what": "Sebelumnya ia mencadangkan database dan menunggu para agen menyelesaikan langkah yang sedang dikerjakan.",
+    "changes": "Yang berubah",
+    "now": "Perbarui sekarang",
+    "requested": "Diminta. Server mulai dalam satu menit.",
+    "updating": "Sedang memperbarui. DougBot kembali dalam beberapa menit.",
+    "done": "DougBot sudah terbaru.",
+    "failed": "Pembaruan tidak berjalan, dan server kembali ke versi sebelumnya.",
+    "setup": "Untuk memperbarui dari sini, jalankan ini sekali di folder DougBot di server:"
+  },
   "shell": {
     "you": "Kamu",
     "otherChannels": "Kanal lain",
@@ -2569,6 +2583,7 @@
     "options": "Opsi agen",
     "add": "Agen atau departemen baru",
     "order": "Urutan",
+    "noAi": "tanpa AI",
     "sort": {
       "recent": "Pesan terakhir",
       "arranged": "Urutan ruang kerja",
@@ -2592,8 +2607,7 @@
     "talksOnlyMore_other": "hanya berbicara dengan {{name}} dan {{count}} lainnya",
     "changeGroup": "Pindahkan ke departemen",
     "newGroupWith": "Departemen baru dengan {{name}}",
-    "dmsEmpty": "Percakapanmu dengan orang muncul di sini.",
-    "noAi": "tanpa AI"
+    "dmsEmpty": "Percakapanmu dengan orang muncul di sini."
   },
   "sidebarPins": {
     "pin": "Sematkan di atas",
@@ -3775,6 +3789,7 @@
     "once": "Satu proses masuk untuk semuanya.",
     "onceHint": "Semuanya berbagi batas paketmu.",
     "use": "Pakai {{label}}",
+    "signAgain": "Masuk lagi ke {{plan}}",
     "another": "Akun lain",
     "reuse": {
       "active": "Kamu sudah punya {{label}} di sini. Masuk lagi ke akun itu, atau pakai akun lain.",
@@ -15911,8 +15926,8 @@
       "sharingForbidden": "Hanya yang ada di percakapan file ini yang bisa mengubah siapa yang melihatnya.",
       "sharingEmpty": "Pilih siapa yang melihat.",
       "sharingTooMany": "Pilih paling banyak {{max}} orang dan {{max}} peran.",
-      "timeZone": "Pilih zona waktu dari daftar (nama wilayah, bukan selisih waktu).",
-      "notInDrive": "Ini hanya ada di percakapannya, jadi tidak bisa dibagikan."
+      "notInDrive": "Ini hanya ada di percakapannya, jadi tidak bisa dibagikan.",
+      "timeZone": "Pilih zona waktu dari daftar (nama wilayah, bukan selisih waktu)."
     },
     "kanban": {
       "name": "Beri nama.",
@@ -17473,6 +17488,8 @@
       "org": "Ruang kerja"
     },
     "section": {
+      "start": "Umum",
+      "developer": "Pengembang",
       "account": "Akunmu",
       "notifications": "Notifikasi",
       "download": "Aplikasi DougBot",
@@ -17502,15 +17519,15 @@
       "about": "Tentang DougBot",
       "generalPersonal": "Tentang kamu",
       "keysPersonal": "AI dan aplikasi",
-      "membersPersonal": "Orang",
-      "start": "Umum",
-      "developer": "Pengembang"
+      "membersPersonal": "Orang"
     },
     "advanced": "Lanjutan",
     "tab": {
       "account": "Profil"
     },
     "sectionText": {
+      "start": "Dasar-dasar perusahaan. Minta sisanya ke Doug.",
+      "developer": "Pengaturan teknis: konektor MCP, kunci, webhook, komputer, alat per agen, dan riwayat teknis.",
       "account": "Profilmu dan tampilan aplikasi untukmu.",
       "notifications": "Apa yang sampai padamu sebagai notifikasi di sini. Kotak masuk menyimpan semuanya.",
       "download": "Workspace yang sama di komputer dan ponsel, dengan akunmu.",
@@ -17540,9 +17557,7 @@
       "usagePersonal": "Seberapa banyak AI yang dipakai agen-agenmu, dan paketmu.",
       "connectorsPersonal": "Aplikasi dan server MCP-mu, dihubungkan sekali untuk agen-agenmu.",
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
-      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
-      "start": "Dasar-dasar perusahaan. Minta sisanya ke Doug.",
-      "developer": "Pengaturan teknis: konektor MCP, kunci, webhook, komputer, alat per agen, dan riwayat teknis."
+      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya."
     },
     "support": {
       "title": "Hubungi dukungan",
@@ -18786,6 +18801,8 @@
       "welcome_member": "Anda baru saja bergabung dengan {{org}}. **Apa yang Anda tangani di sini?** Beri tahu saya dan saya siapkan agen pertama Anda bersama Anda.",
       "first_task_ask": "Kita mulai dari sesuatu yang nyata: **berikan saya satu tugas membosankan yang Anda kerjakan setiap minggu.** Saya kerjakan sekarang juga di sini, dan kalau hasilnya sesuai, saya bisa mengambil alih setiap minggu.",
       "action_open_page": "Buka layar",
+      "phone_call_self": "Menelepon kamu di {{to}}",
+      "phone_call_someone": "Menelepon {{name}}",
       "calendar_proposal": "Usulan acara: {{title}}",
       "action_workspace": "Mengusulkan perubahan di ruang kerja",
       "agent_proposal": "Mengusulkan agen baru: {{name}}",
@@ -18813,9 +18830,7 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai.",
-      "phone_call_self": "Menelepon kamu di {{to}}",
-      "phone_call_someone": "Menelepon {{name}}"
+      "stuck": "Aku macet dan berhenti sebelum selesai."
     }
   },
   "builtinTools": {
@@ -21466,6 +21481,10 @@
     }
   },
   "mediaGen": {
+    "off": {
+      "title": "Media belum disiapkan di sini",
+      "text": "Membuat gambar dan video perlu layanan media, dan layanan itu belum disiapkan."
+    },
     "title": "Media",
     "subtitle": "Buat gambar dan video dengan AI, dibayar dengan kredit ruang kerja",
     "credits_other": "{{formatted}} kredit",
@@ -21598,10 +21617,6 @@
       "askAboveHint": "Pembuatan yang lebih mahal menjadi permintaan persetujuan di chat. Kosong: tidak pernah meminta.",
       "never": "Tidak pernah meminta",
       "spent": "{{spent}} dari {{monthly}} kredit terpakai bulan ini"
-    },
-    "off": {
-      "title": "Media belum disiapkan di sini",
-      "text": "Membuat gambar dan video perlu layanan media, dan layanan itu belum disiapkan."
     }
   },
   "portalClients": {
@@ -21655,6 +21670,10 @@
     "board": "Papan",
     "allClients": "Semua klien",
     "unavailable": "Portal persetujuan sedang tidak merespons.",
+    "soon": {
+      "line": "Di sini kamu akan menyetujui postingan dan video bersama klienmu, lewat tautan khusus untuk mereka.",
+      "when": "Segera hadir"
+    },
     "stale": "Portal tidak merespons. Menampilkan data yang dibaca pada {{time}}.",
     "staleNoTime": "Portal tidak merespons. Menampilkan data terakhir yang dibaca.",
     "queued_other": "{{count}} perubahan menunggu sampai ke portal.",
@@ -21676,6 +21695,12 @@
       "carousel": "Carousel",
       "image": "Gambar",
       "story": "Story"
+    },
+    "typesLower": {
+      "reel": "reel",
+      "carousel": "carousel",
+      "image": "gambar",
+      "story": "story"
     },
     "status": {
       "sent": "Terkirim",
@@ -22000,16 +22025,6 @@
       "empty": "Belum ada file yang diunggah di Drive.",
       "more": "Tampilkan lebih banyak",
       "add_other": "Tambah {{count}} file"
-    },
-    "soon": {
-      "line": "Di sini kamu akan menyetujui postingan dan video bersama klienmu, lewat tautan khusus untuk mereka.",
-      "when": "Segera hadir"
-    },
-    "typesLower": {
-      "reel": "reel",
-      "carousel": "carousel",
-      "image": "gambar",
-      "story": "story"
     }
   },
   "dougTeam": {
@@ -23532,6 +23547,7 @@
     }
   },
   "reviewHome": {
+    "moreActions": "Tindakan lain",
     "chipsLabel": "Yang ditampilkan",
     "todo": "Untuk dilihat",
     "todoCount": "Untuk dilihat · {{count}}",
@@ -23565,8 +23581,7 @@
     "emptyChanges": "Tidak ada yang sedang direvisi",
     "emptyChangesText": "Karya yang diminta revisi menunggu versi berikutnya di sini.",
     "emptyApproved": "Belum ada yang disetujui",
-    "emptyApprovedText": "Yang disetujui tim muncul di sini.",
-    "moreActions": "Tindakan lain"
+    "emptyApprovedText": "Yang disetujui tim muncul di sini."
   },
   "portalHome": {
     "views": "Yang ditampilkan",
@@ -23609,6 +23624,7 @@
     },
     "requests": "Permintaan",
     "proposals": "Usulan",
+    "history": "Yang sudah diputuskan",
     "search": "Cari",
     "clearSearch": "Hapus pencarian",
     "showAll": "Tampilkan semua",
@@ -23636,21 +23652,48 @@
       "all": "Lihat semua",
       "accept": "Terima",
       "accepted": "Diterima.",
-      "openTip": "Lihat usulan lengkapnya",
       "makeRoutine": "Buat rutinitas",
-      "routineMade": "Rutinitas dibuat."
-    },
-    "history": "Yang sudah diputuskan"
+      "routineMade": "Rutinitas dibuat.",
+      "openTip": "Lihat usulan lengkapnya"
+    }
   },
   "places": {
+    "yourTeam": "Tim kamu",
+    "accountSheet": {
+      "title": "Akunmu dan workspace",
+      "company": "Perusahaan",
+      "switch": "Ganti"
+    },
     "nav": "Tempat",
+    "settingsTitle": "Pengaturan",
+    "workspaces": {
+      "title": "Ruang kerjamu",
+      "line_other": "{{brand}} · {{n}} ruang kerja",
+      "add": "Tambah ruang kerja atau masuk ke akun lain"
+    },
+    "header": {
+      "portal": "Portal klien",
+      "plan": "Jadwal",
+      "search": "Cari di percakapan ini",
+      "materials": "Materi",
+      "stages": "Per tahap"
+    },
+    "composer": {
+      "agent": "Bicara dengan {{name}}",
+      "agent_female": "Bicara dengan {{name}}",
+      "person": "Bicara dengan {{name}}",
+      "channel": "Bicara dengan {{name}}",
+      "group": "Bicara dengan grup"
+    },
     "conversations": "Percakapan",
     "portal": "Portal",
     "decisions": "Keputusan",
     "review": "Tinjauan",
     "tools": "Alat",
     "portalWaiting": "Ada yang menunggu tim di portal",
+    "reviewWaiting_other": "{{count}} video untuk ditinjau",
     "search": "Cari atau minta",
+    "searchShort": "Cari",
     "fixed": "Disematkan",
     "clients": "Klien",
     "team": "Tim",
@@ -23683,14 +23726,28 @@
       "wikiHint": "yang diketahui tim",
       "taskManagerHint": "yang dikerjakan tiap agen",
       "proposalsHint": "ide untuk disetujui",
+      "approvalsHint": "yang sudah diputuskan",
       "notificationsHint": "semua yang terjadi",
       "memoryHint": "yang dipelajari agen",
       "doing_other": "{{count}} sedang dikerjakan",
       "auto_other": "{{count}} otomatis",
       "today_other": "{{count}} hari ini",
       "agents_other": "{{count}} agen",
-      "people_other": "{{count}} orang",
-      "approvalsHint": "yang sudah diputuskan"
+      "people_other": "{{count}} orang"
+    },
+    "memory": {
+      "title": "Memori",
+      "search": "Cari di ingatan",
+      "all": "Semua",
+      "sky": "Rasi bintang",
+      "skyLabel": "Setiap agen dengan apa yang dipelajarinya. Hijau: dipakai hari ini.",
+      "recent": "Baru saja dipelajari",
+      "mostUsed": "Paling sering dipakai",
+      "noMatch": "Tidak ada ingatan dengan itu.",
+      "empty": "Belum ada yang dipelajari. Apa yang kamu ajarkan ke agen dalam percakapan muncul di sini.",
+      "open": "Buka",
+      "line_other": "{{name}} · dipakai {{count}} kali",
+      "agentLine_other": "{{count}} ingatan"
     },
     "session": {
       "new": "Sesi baru",
@@ -23699,9 +23756,9 @@
       "earlier": "Sesi sebelumnya",
       "none": "Belum ada sesi sebelumnya. Pensil memulai sesi baru.",
       "untitled": "Sesi tanpa judul",
+      "messages_other": "{{count}} pesan",
       "continue": "Lanjutkan sesi ini",
       "reopened": "Sesi dibuka lagi",
-      "messages_other": "{{count}} pesan",
       "startedBy": "{{name}} memulai sesi baru",
       "startedByYou": "Anda memulai sesi baru",
       "startedNote": "Agen mulai dari awal di sini. Yang penting sebelumnya tetap ada di ingatan mereka.",
@@ -23734,12 +23791,15 @@
       "go": "Telepon sekarang",
       "cardTitle": "Panggilan ke {{who}}",
       "calling": "Menelepon {{number}}…",
+      "ended_other": "Selesai · {{count}} mnt",
       "failed": "Tidak ada yang menjawab",
       "showTranscript": "Lihat percakapan",
-      "hideTranscript": "Sembunyikan percakapan",
-      "ended_other": "Selesai · {{count}} mnt"
+      "hideTranscript": "Sembunyikan percakapan"
     },
     "settings": {
+      "valueChange": "Ubah",
+      "valueEdit": "Edit",
+      "devTag": "DEV",
       "entry": {
         "start": "Umum",
         "members": "Orang dan agen",
@@ -23759,15 +23819,6 @@
       "voiceSub": "Suara langsung dan saluran telepon Doug",
       "portal": "Portal klien",
       "portalSub": "Klien kamu dan tautan mereka",
-      "approvals": "Minta persetujuan saya",
-      "approvalsSub": "Sebelum memublikasikan, mengirim, atau membelanjakan",
-      "notifications": "Notifikasi",
-      "notificationsSub": "Keputusan dan permintaan klien",
-      "devMode": "Mode dev",
-      "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
-      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana.",
-      "valueChange": "Ubah",
-      "valueEdit": "Edit",
       "valueSee": "Lihat",
       "brand": "Merek",
       "brandSub": "Warna, nada bicara, dan panduan",
@@ -23777,6 +23828,8 @@
       "brandAudience": "Untuk siapa",
       "brandFiles": "Berkas",
       "brandOpen": "Buka panduan",
+      "approvals": "Minta persetujuan saya",
+      "approvalsSub": "Sebelum memublikasikan, mengirim, atau membelanjakan",
       "approvalsLevel": {
         "always": "Semua",
         "risky": "Hanya yang penting",
@@ -23792,9 +23845,13 @@
         "light": "Selalu terang",
         "dark": "Selalu gelap"
       },
+      "notifications": "Notifikasi",
+      "notificationsSub": "Keputusan dan permintaan klien",
       "notificationsOn": "Aktif",
       "notificationsOff": "Nonaktif",
-      "devTag": "DEV"
+      "devMode": "Mode dev",
+      "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
+      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana."
     },
     "dev": {
       "mcp": "Konektor MCP",
@@ -23805,6 +23862,9 @@
       "webhooksSub": "POST /api/hooks/…",
       "computers": "Komputer",
       "computersSub": "Desktop dan terminal para agen",
+      "computersOnline": "{{count}} online · desktop dan terminal para agen",
+      "mcpCount_other": "{{count}} server · {{names}}",
+      "valueOpen": "Buka",
       "tools": "Alat per agen",
       "toolsSub": "Cakupan setiap agen di setiap konektor",
       "history": "Riwayat teknis",
@@ -23816,10 +23876,7 @@
       "storage": "Penyimpanan",
       "storageSub": "Tempat file disimpan",
       "import": "Impor dan ekspor",
-      "importSub": "Bawa masuk atau keluar data ruang kerja",
-      "computersOnline": "{{count}} online · desktop dan terminal para agen",
-      "mcpCount_other": "{{count}} server · {{names}}",
-      "valueOpen": "Buka"
+      "importSub": "Bawa masuk atau keluar data ruang kerja"
     },
     "widgets": {
       "title": "Widget",
@@ -23870,21 +23927,11 @@
     },
     "decisionsPage": {
       "changes": "Permintaan perubahan dari klien",
-      "open": "Buka",
-      "adjusting_other": "{{count}} perubahan diminta di portal"
+      "adjusting_other": "{{count}} perubahan diminta di portal",
+      "open": "Buka"
     },
     "run": {
-      "tabs": "Yang sedang dikerjakan agen",
-      "now": "Sekarang",
-      "screen": "Layar",
-      "files": "File",
-      "working": "sedang bekerja",
-      "thinking": "Berpikir",
-      "stop": "Hentikan",
-      "idea": "Beri ide",
-      "noFiles": "Belum ada yang dibuat di percakapan ini.",
-      "noScreen": "Tidak ada komputer sendiri di sini.",
-      "since_other": "mulai {{count}} mnt lalu",
+      "planAt": "{{at}} dari {{of}}",
       "outcome": {
         "cards_created_other": "{{count}} kartu dibuat",
         "cards_updated_other": "{{count}} kartu diperbarui",
@@ -23900,64 +23947,18 @@
         "messages_sent_other": "{{count}} pesan terkirim",
         "results_found_other": "{{count}} hasil"
       },
-      "planAt": "{{at}} dari {{of}}"
+      "tabs": "Yang sedang dikerjakan agen",
+      "now": "Sekarang",
+      "screen": "Layar",
+      "files": "File",
+      "working": "sedang bekerja",
+      "since_other": "mulai {{count}} mnt lalu",
+      "thinking": "Berpikir",
+      "stop": "Hentikan",
+      "idea": "Beri ide",
+      "noFiles": "Belum ada yang dibuat di percakapan ini.",
+      "noScreen": "Tidak ada komputer sendiri di sini."
     },
-    "reviewWaiting_other": "{{count}} video untuk ditinjau",
-    "portalRing": "{{pct}}% disetujui",
-    "memory": {
-      "title": "Memori",
-      "search": "Cari di ingatan",
-      "all": "Semua",
-      "sky": "Rasi bintang",
-      "skyLabel": "Setiap agen dengan apa yang dipelajarinya. Hijau: dipakai hari ini.",
-      "recent": "Baru saja dipelajari",
-      "mostUsed": "Paling sering dipakai",
-      "noMatch": "Tidak ada ingatan dengan itu.",
-      "empty": "Belum ada yang dipelajari. Apa yang kamu ajarkan ke agen dalam percakapan muncul di sini.",
-      "open": "Buka",
-      "line_other": "{{name}} · dipakai {{count}} kali",
-      "agentLine_other": "{{count}} ingatan"
-    },
-    "settingsTitle": "Pengaturan",
-    "workspaces": {
-      "title": "Ruang kerjamu",
-      "line_other": "{{brand}} · {{n}} ruang kerja",
-      "add": "Tambah ruang kerja atau masuk ke akun lain"
-    },
-    "header": {
-      "portal": "Portal klien",
-      "plan": "Jadwal",
-      "search": "Cari di percakapan ini",
-      "materials": "Materi",
-      "stages": "Per tahap"
-    },
-    "composer": {
-      "agent": "Bicara dengan {{name}}",
-      "agent_female": "Bicara dengan {{name}}",
-      "person": "Bicara dengan {{name}}",
-      "channel": "Bicara dengan {{name}}",
-      "group": "Bicara dengan grup"
-    },
-    "accountSheet": {
-      "title": "Akunmu dan workspace",
-      "company": "Perusahaan",
-      "switch": "Ganti"
-    },
-    "searchShort": "Cari",
-    "yourTeam": "Tim kamu"
-  },
-  "serverUpdate": {
-    "label": "Perbarui",
-    "title": "Perbarui DougBot",
-    "from": "Dari versi {{from}} ke {{to}}",
-    "to": "Versi baru: {{to}}",
-    "what": "Sebelumnya ia mencadangkan database dan menunggu para agen menyelesaikan langkah yang sedang dikerjakan.",
-    "changes": "Yang berubah",
-    "now": "Perbarui sekarang",
-    "requested": "Diminta. Server mulai dalam satu menit.",
-    "updating": "Sedang memperbarui. DougBot kembali dalam beberapa menit.",
-    "done": "DougBot sudah terbaru.",
-    "failed": "Pembaruan tidak berjalan, dan server kembali ke versi sebelumnya.",
-    "setup": "Untuk memperbarui dari sini, jalankan ini sekali di folder DougBot di server:"
+    "portalRing": "{{pct}}% disetujui"
   }
 }
