@@ -7698,6 +7698,7 @@
     "title": "成员",
     "subtitle_other": "{{org}} 的成员：{{people}} 人和 {{agents}} 个智能体。",
     "subtitlePersonal_other": "这里有：{{people}} 人和 {{agents}} 个智能体。",
+    "agentsCount_other": "{{count}} 个智能体",
     "inviteTitle": "邀请成员",
     "copyInviteLink": "复制邀请链接",
     "emailsPlaceholder": "name@company.com",

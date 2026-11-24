@@ -7688,6 +7688,7 @@
     "title": "Anggota",
     "subtitle_other": "Siapa saja yang ada di {{org}}: {{people}} orang dan {{agents}} agen.",
     "subtitlePersonal_other": "Siapa yang ada di sini: {{people}} orang dan {{agents}} agen.",
+    "agentsCount_other": "{{count}} agen",
     "inviteTitle": "Undang orang",
     "copyInviteLink": "Salin tautan undangan",
     "emailsPlaceholder": "nama@perusahaan.com",

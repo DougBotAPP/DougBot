@@ -8207,6 +8207,8 @@
     "subtitlePersonal_one": "Chi c'è qui: {{people}} persona e {{agents}} agenti.",
     "subtitlePersonal_many": "Chi c'è qui: {{people}} persone e {{agents}} agenti.",
     "subtitlePersonal_other": "Chi c'è qui: {{people}} persone e {{agents}} agenti.",
+    "agentsCount_one": "{{count}} agente",
+    "agentsCount_other": "{{count}} agenti",
     "inviteTitle": "Invita persone",
     "copyInviteLink": "Copia link di invito",
     "emailsPlaceholder": "nome@azienda.com",

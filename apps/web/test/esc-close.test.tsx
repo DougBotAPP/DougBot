@@ -10,7 +10,7 @@ import { DESKTOP_QUERY } from "@/components/NavDrawer";
 import { useEscClose } from "@/hooks/useEscClose";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { holdsText } from "@/lib/keys";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, LODI_ID, ORG_ID, seedState, withChatPrefs, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -266,4 +266,40 @@ test("the agent's page in the panel closes on Esc too", async () => {
   await esc();
   await settle(4);
   expect(profile()).toBeNull();
+});
+
+// The right hand in simple mode opens on its simple profile, not on the full page that asks before closing: its ×, Esc
+// and the scrim used to do nothing at all.
+test("the right hand's simple profile in the panel closes on its ×, on Esc and on the scrim", async () => {
+  media = spyOn(window, "matchMedia").mockImplementation(
+    (q: string) =>
+      ({
+        matches: q === DESKTOP_QUERY,
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+  // Simple mode: Modo Dev off.
+  const state = withChatPrefs(withRightHand(seedState()), { advanced: false });
+  await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  await settle(8);
+  const panel = () => document.querySelector(".thread-panel:not([data-leaving])");
+  const open = async () => {
+    await act(async () => requestAgentPanel(LODI_ID));
+    await settle(6);
+    expect(panel()?.querySelector(".agps")).toBeTruthy();
+  };
+  await open();
+  await act(async () => fireEvent.click(panel()?.querySelector(".thread-panel__close") as HTMLElement));
+  await settle(4);
+  expect(panel()).toBeNull();
+  await open();
+  await esc();
+  await settle(4);
+  expect(panel()).toBeNull();
+  await open();
+  await act(async () => fireEvent.click(document.querySelector(".thread-panel__scrim") as HTMLElement));
+  await settle(4);
+  expect(panel()).toBeNull();
 });

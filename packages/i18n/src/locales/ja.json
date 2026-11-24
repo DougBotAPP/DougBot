@@ -7660,6 +7660,7 @@
     "title": "メンバー",
     "subtitle_other": "{{org}}のメンバー: {{people}}人とエージェント{{agents}}体。",
     "subtitlePersonal_other": "ここにいるのは: {{people}}人とエージェント{{agents}}体。",
+    "agentsCount_other": "エージェント{{count}}件",
     "inviteTitle": "人を招待",
     "copyInviteLink": "招待リンクをコピー",
     "emailsPlaceholder": "name@company.com",
