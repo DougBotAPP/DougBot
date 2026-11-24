@@ -725,3 +725,19 @@ describe("a run of an agent on Automático", () => {
     );
   });
 });
+
+describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
+  test("work with tools never thinks on the smallest model; a pick at or above the floor stays", async () => {
+    const small = createFakeJudge((kind, id) =>
+      kind === "auto_model" ? (id === "tier" ? "small" : "low") : undefined,
+    );
+    const raised = await chooseAutoModel(small, { ...input, floor: "medium" });
+    expect(raised).toMatchObject({ tier: "medium", effort: "low", source: "judge" });
+    expect(raised.reason).toContain("Raised to the medium tier");
+    expect(await chooseAutoModel(small, input)).toMatchObject({ tier: "small" });
+    const large = createFakeJudge((kind, id) =>
+      kind === "auto_model" ? (id === "tier" ? "large" : "high") : undefined,
+    );
+    expect(await chooseAutoModel(large, { ...input, floor: "medium" })).toMatchObject({ tier: "large" });
+  });
+});

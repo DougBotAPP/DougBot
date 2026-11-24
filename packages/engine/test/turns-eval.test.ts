@@ -128,8 +128,12 @@ const size = (r: ModelRequest) =>
  * with `place_search` beside the other searches, add about 1,100 (52,215; 52,662 on the Cloud).
  * A plan step's `detail` (what it found or used, docs/adr/doug-0057-redesign-vidro-celular.md), in both work tools'
  * plans, adds about 172 (52,387; 52,834 on the Cloud).
+ *
+ * The rules' diet of 2026-11-24 (docs/adr/doug-0052-smart-routing.md, addendum): each rule said once, the style ones
+ * cut, the work ones kept, came to 45,402 (45,849 on the Cloud). The ceiling now holds that, with little room: a new
+ * line pays for itself by cutting another, never by raising this number.
  */
-const OI_CEILING_CHARS = 52_850;
+const OI_CEILING_CHARS = 46_000;
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

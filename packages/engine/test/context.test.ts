@@ -110,7 +110,7 @@ test("system prompt carries org context, agent instructions and channel; history
   expect(systemText(ctx.system)).toContain("#general");
   expect(systemText(ctx.system)).toContain("Dev (@dev, agent)");
   // A #name links the channel: agents may point people to one.
-  expect(systemText(ctx.system)).toContain("write its name with # (#engineering): it shows as a link to it");
+  expect(systemText(ctx.system)).toContain("write its name with # (#engineering)");
   // No tools: nothing to investigate with, so no "How you work".
   expect(systemText(ctx.system)).not.toContain("# How you work");
   const withTools = systemText(
@@ -159,7 +159,7 @@ test("every brain reads that it carries one conversation on: no name up front, n
     expect(text).toContain("- Keep it as short as the news, and about as long as the message you answer");
   }
   expect(CONTINUE_THE_CONVERSATION).toContain("Don't open with the person's name");
-  expect(CONTINUE_THE_CONVERSATION).toContain("don't repeat what you or others already said here");
+  expect(CONTINUE_THE_CONVERSATION).toContain("repeat what was already said here");
   expect(CONTINUE_THE_CONVERSATION).toContain("say only what changed");
 });
 

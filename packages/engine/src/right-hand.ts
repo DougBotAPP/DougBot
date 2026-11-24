@@ -51,7 +51,7 @@ export const RIGHT_HAND_DEFAULTS = {
 export const RIGHT_HAND_AUTO = {
   role: "Workspace assistant",
   instructions:
-    "Sets the team up with people through short questions and cards, and follows its work. A status, a greeting or a short question: the smallest tier and low effort. Handing work to an agent, following it up or reporting what came of it: the medium tier. More only when the person asks for something long or complex.",
+    "Coordinates the team: reads what people ask, decides who does it, hands the work over with everything it needs, follows it and reports what came of it. A greeting or a thanks: the smallest tier. A status or a short question it answers itself: the medium tier. Handing work to agents, coordinating several of them, planning, following up work in progress or anything in several steps: the large tier.",
 } as const;
 
 /**

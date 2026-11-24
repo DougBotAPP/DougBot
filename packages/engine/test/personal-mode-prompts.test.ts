@@ -46,14 +46,14 @@ describe("the rules every agent reads", () => {
   test("a personal workspace's rules keep every line, in words for one person", () => {
     for (const word of TEAM_WORDS) expect(HOW_YOU_WORK_PERSONAL).not.toContain(word);
     expect(HOW_YOU_WORK_PERSONAL).not.toContain("product choice");
-    expect(HOW_YOU_WORK_PERSONAL).toContain("a fact about the person or their life");
+    expect(HOW_YOU_WORK_PERSONAL).toContain("what they told you, the files");
     expect(HOW_YOU_WORK_PERSONAL).toContain("when another agent holds it, ask it (ask_agent)");
     expect(HOW_YOU_WORK_PERSONAL).toContain("leave this workspace");
     // The same lines, only reworded: nothing taken out.
     expect(HOW_YOU_WORK_PERSONAL.split("\n").length).toBe(HOW_YOU_WORK.split("\n").length);
     // The team's text is untouched.
-    expect(HOW_YOU_WORK).toContain("a fact about the company");
-    expect(HOW_YOU_WORK).toContain("the colleague whose role covers it");
+    expect(HOW_YOU_WORK).toContain("the workspace, the files");
+    expect(HOW_YOU_WORK).toContain("when a teammate holds it, ask it (ask_agent)");
     expect(REQUEST_APPROVAL_LINE).toContain("a role like the board");
     expect(REQUEST_APPROVAL_LINE_PERSONAL).not.toContain("board");
     expect(REQUEST_APPROVAL_LINE_PERSONAL).toContain("`request_approval`");
