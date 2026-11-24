@@ -14,7 +14,8 @@ every frame: builds 20 to 25 stalled the GPU with three inset shadows on Início
 ## Decision
 
 1. **Five places, our own bar.** The system tab bar (NativeTabs) gives way to `expo-router/js-tabs` with our
-   `FloatingTabBar`: Conversas, Portal, Decisões, Revisão, Ferramentas, exactly. A dot where something waits. Routes keep
+   `FloatingTabBar`: Conversas, Portal, Decisões, Revisão, Ferramentas, exactly, then a "+" that opens the Create panel
+   (addendum of 2026-11-24 in docs/adr/doug-0060-animations.md). A dot where something waits. Routes keep
    their names (`/activity` is Decisões, `/reviews` Revisão), Ferramentas is new (`/tools`), the old Ajustes tab stays
    reachable by address (`href: null`). Portal shows only where the approval portal is this workspace's, as before.
 2. **The top of every place** (`features/shell/TabScreen.tsx`): the official logo (`DougLogo`, the peek icon drawn by

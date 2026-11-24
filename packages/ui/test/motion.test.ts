@@ -27,11 +27,14 @@ import {
   CONFETTI_MS,
   checkDrawn,
   confettiPiece,
+  createTileIn,
   importantApproval,
   messageEnters,
   SEND_POP,
   SEND_POP_MS,
   sendPop,
+  TAB_LIGHT,
+  tabLightCenter,
   tabPillX,
   toastNod,
 } from "../src/motion/micro";
@@ -324,6 +327,20 @@ describe("small motions", () => {
     expect(tabPillX(9, 5, 340)).toBe(272);
     expect(tabPillX(-1, 5, 340)).toBe(0);
     expect(tabPillX(0, 0, 340)).toBe(0);
+  });
+
+  test("the tab light stands on the chosen tab's middle, its front end quicker than its back", () => {
+    expect(tabLightCenter(0, 5, 340)).toBe(34);
+    expect(tabLightCenter(2, 5, 340)).toBe(170);
+    expect(tabLightCenter(9, 5, 340)).toBe(306);
+    expect(tabLightCenter(0, 0, 340)).toBe(0);
+    expect(TAB_LIGHT.lead.stiffness).toBeGreaterThan(TAB_LIGHT.trail.stiffness);
+  });
+
+  test("the Create panel's tiles come in one after the other, all in once it is open", () => {
+    expect(createTileIn(0, 0)).toBe(0);
+    expect(createTileIn(0.5, 0)).toBeGreaterThan(createTileIn(0.5, 2));
+    for (const i of [0, 1, 2, 3]) expect(createTileIn(1, i)).toBe(1);
   });
 
   test("only messages that arrive rise in, and none with reduced motion", () => {

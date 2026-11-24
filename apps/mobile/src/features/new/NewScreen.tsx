@@ -243,7 +243,7 @@ export function NewScreen() {
 }
 
 /** Each thing to start has a color of its own, so it is found without reading. */
-const CREATE_LOOK: Record<Exclude<CreateItem, "invite">, { icon: IconName; color: AgentPresetColor }> = {
+export const CREATE_LOOK: Record<Exclude<CreateItem, "invite">, { icon: IconName; color: AgentPresetColor }> = {
   agent: { icon: "agent", color: "violet" },
   channel: { icon: "hash", color: "sky" },
   task: { icon: "checkc", color: "green" },
