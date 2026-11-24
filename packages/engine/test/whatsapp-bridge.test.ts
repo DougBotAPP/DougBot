@@ -308,8 +308,19 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     const refused = (await toolsFor(notListed, ctx)).find((t) => t.name === "whatsapp_send");
     expect((await refused?.execute({ phone: "+34910775775", text: "Olá!" }, ctx))?.isError).toBe(true);
     expect(left).toBe(1);
+    // A number kept to another agent starts nothing for this one either.
+    const elsewhere = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511911112222=piseiro"] };
+    const kept = (await toolsFor(elsewhere, ctx)).find((t) => t.name === "whatsapp_send");
+    const keptOut = await kept?.execute({ phone: "+34910775775", text: "Olá!" }, ctx);
+    expect(keptOut?.isError).toBe(true);
+    expect(keptOut?.content).toContain("may not start conversations");
+    expect(left).toBe(1);
     expect(gateway.calls.filter((c) => c.op === "send")).toHaveLength(0);
-    const withCount = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511911112222"] };
+    const withCount = {
+      ...deps,
+      mayStartChat: async () => left-- > 0,
+      newChatsFrom: ["13212048550=doug", `5511911112222=@${f.agent.handle.toUpperCase()}`],
+    };
     const send = (await toolsFor(withCount, ctx)).find((t) => t.name === "whatsapp_send");
     // A number it already talks to goes into that conversation and spends nothing.
     const known = await send?.execute({ phone: "+55 11 99999-0000", text: "de novo" }, ctx);
