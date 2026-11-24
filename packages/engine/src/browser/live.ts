@@ -73,6 +73,8 @@ const KEEPALIVE_PARALLEL = 5;
  * and a stop/start on the computer each time made the view flap.
  */
 export const STREAM_STOP_DELAY_MS = 10_000;
+/** How long a person's input keeps the stream in control without a view of theirs counted (`AgentLive.drivenAt`). */
+const DRIVEN_MS = 60_000;
 /** A person's input is gathered this long and sent to the computer as one batch. */
 export const INPUT_BATCH_MS = 25;
 /** How long the runner gets to dial a live view's socket; meanwhile, and without one, frames come as before. */
@@ -287,6 +289,12 @@ interface AgentLive {
   /** The mode the runner was last asked for; null = not streaming. */
   mode: BrowserStreamMode | null;
   controllerUserId: string | null;
+  /**
+   * When the person in control last put input through here (`sendInput`): they drive the page even when no view of
+   * theirs is in `viewers` (a view whose watch came back on another state, a card that kept the socket's watch while
+   * its own view went), and the stream must run in control for the computer to take their input.
+   */
+  drivenAt: number | null;
   handoff: BrowserHandoffView | null;
   /** The open handoff of the agent's desktop while its browser runs there (ADR 0058 §5). */
   shared: BrowserHandoffView | null;
@@ -389,12 +397,17 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     }
   };
 
-  /** The mode the stream should run in now: control while the person in control watches. */
+  /**
+   * The mode the stream should run in now: control while the person in control watches, or puts input through
+   * (`drivenAt`, for `DRIVEN_MS`). A runner in watch mode drops every input as not reaching the page, so a person
+   * in control whose view isn't counted here would get "nothing was clicked" on every click.
+   */
   const wanted = (state: AgentLive): BrowserStreamMode | null => {
     if (state.viewers.size === 0) return null;
     const controller = controllerOf(state);
-    const driving = controller && [...state.viewers].some((v) => v.userId === controller);
-    return driving ? "control" : "watch";
+    const watching = !!controller && [...state.viewers].some((v) => v.userId === controller);
+    const typing = !!state.controllerUserId && state.drivenAt !== null && Date.now() - state.drivenAt < DRIVEN_MS;
+    return watching || typing ? "control" : "watch";
   };
 
   /**
@@ -673,7 +686,10 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
   const applyHandoff = (state: AgentLive, row: BrowserHandoffRow | null) => {
     const open = row && (row.status === "pending" || row.status === "active") ? row : null;
     state.handoff = open ? handoffView(open) : null;
-    state.controllerUserId = open?.status === "active" ? open.controllerUserId : null;
+    const controller = open?.status === "active" ? open.controllerUserId : null;
+    // Another person in control (or none): the last one's input no longer drives the stream.
+    if (controller !== state.controllerUserId) state.drivenAt = null;
+    state.controllerUserId = controller;
     // Control ended or nobody holds it: an old grace no longer applies.
     if (state.grace && !state.controllerUserId) {
       clearTimeout(state.grace);
@@ -996,6 +1012,7 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
           viewSeq: null,
           mode: null,
           controllerUserId: null,
+          drivenAt: null,
           handoff: null,
           shared: null,
           page: null,
@@ -1066,6 +1083,8 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
         current.unsubscribe.delete(viewer);
         const controller = current.controllerUserId;
         if (controller === viewer.userId && ![...current.viewers].some((v) => v.userId === controller)) {
+          // Their view went: they no longer drive it until their next input.
+          current.drivenAt = null;
           startGrace(agentId, current, controller);
         }
         void sync(agentId, current).finally(() => forget(agentId, current));
@@ -1139,6 +1158,12 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
       }
       // The person in control is here: their grace moves on (a write at most every 30 s).
       await touchFor(agentId, open.id, userId).catch(() => {});
+      // Their input drives the stream here: it runs in control before the input goes (the computer drops input on a
+      // stream in watch mode), also when no view of theirs is counted in this state.
+      if (state && live.get(agentId) === state && state.machineId === open.machineId && ofBrowser(open.screen)) {
+        state.drivenAt = Date.now();
+        if (state.mode !== null && state.mode !== "control") await sync(agentId, state);
+      }
       let scope: AgentScope;
       if (profileId) scope = profileScope(profileId);
       else {

@@ -1727,6 +1727,27 @@ describe("live view", () => {
     live.close();
   });
 
+  test("input from the person in control runs the stream in control first, even with no view of theirs counted here", async () => {
+    await start();
+    const { hub, calls } = fakeHub();
+    const live = createBrowserLive({ db: f.db, pubsub: f.pubsub, hub });
+    const admin = await addMember(f.db, f.org.id, "admin", "bia");
+    // Only someone else's view is here: the stream runs to watch.
+    await live.watch(viewer(admin.id).viewer, f.org.id, f.agent.id);
+    await startTakeover(live.handoffDeps, f.owner.id, f.org.id, f.agent.id);
+    expect(streams(calls).at(-1)).toMatchObject({ op: "browser.stream.start", mode: "watch" });
+
+    expect(await live.sendInput(f.owner.id, f.org.id, f.agent.id, [{ kind: "text", text: "a" }])).toMatchObject({
+      refused: false,
+    });
+    const asked = calls.filter((c) => c.op === "browser.stream.start" || c.op === "browser.input");
+    expect(asked.slice(-2)).toMatchObject([{ op: "browser.stream.start", mode: "control" }, { op: "browser.input" }]);
+    // A change of view meanwhile keeps it in control while they drive.
+    await live.watch(viewer(admin.id).viewer, f.org.id, f.agent.id);
+    expect(streams(calls).at(-1)).toMatchObject({ mode: "control" });
+    live.close();
+  });
+
   test("input the computer couldn't put on the page comes back as failed: the view says so", async () => {
     await start();
     const { hub } = fakeHub((r) => (r.op === "browser.input" ? { accepted: 0, failed: 1 } : undefined));
