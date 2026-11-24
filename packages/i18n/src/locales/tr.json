@@ -21809,7 +21809,7 @@
     "newSession": "Yeni oturum",
     "current": "Geçerli",
     "untitled": "Başlıksız oturum",
-    "earlier": "Önceki bir oturum. Orada yeniden yazmak için devam ettirin.",
+    "earlier": "Önceki bir oturum. Devam etmek için buraya yazın.",
     "reopen": "Bu oturuma devam et",
     "backToCurrent": "Geçerli oturuma dön",
     "pullRequest": "PR #{{n}}",

@@ -171,9 +171,7 @@ export function inSessionSql(window: SessionWindow, runId?: string): SQL {
           )}))`,
         ) as SQL)
       : ownStretch;
-  const carried = window.spans.map((s) =>
-    and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
-  );
+  const carried = window.spans.map(spanSql);
   const scoped = or(own, ...carried) as SQL;
   return runId ? (or(scoped, eq(messages.agentRunId, runId)) as SQL) : scoped;
 }
@@ -320,6 +318,14 @@ function ownedSql(from: Date | null, until: Date | null, own: readonly string[],
 /** The runs a session closed with still at work: the next session's held runs that weren't held into it already. */
 const lateRunsOf = (own: readonly string[], next: readonly string[] | undefined) =>
   (next ?? []).filter((id) => !own.includes(id));
+
+/**
+ * A carried stretch as its session owned it: without what runs held from the session before posted in it, and with
+ * what its own runs posted after it closed, so a reopened session comes back with the answer that landed late.
+ */
+function spanSql(span: SessionSpan): SQL {
+  return ownedSql(new Date(span.from), new Date(span.until), span.skip ?? [], span.late ?? []);
+}
 
 /** The first thing a person said in a session's own stretch, and how many top-level messages it owns. */
 async function stretchFacts(
@@ -470,9 +476,7 @@ export async function sessionMessages(
     lateRunsOf(session.heldRunIds, next?.heldRunIds),
   );
   // What a reopened session carries comes back whole.
-  const carried = session.spans.map((s) =>
-    and(gte(messages.createdAt, new Date(s.from)), lt(messages.createdAt, new Date(s.until))),
-  );
+  const carried = session.spans.map(spanSql);
   const rows = await db
     .select()
     .from(messages)
@@ -491,8 +495,21 @@ export async function sessionMessages(
 }
 
 /** The stretches an earlier session holds: its own and the ones it carries, oldest first (it has an end). */
-function stretchesOf(session: ConversationSession): SessionSpan[] {
-  return [...session.spans, { from: session.startedAt, until: session.endedAt ?? new Date().toISOString() }];
+function stretchesOf(session: ConversationSession, late: readonly string[]): SessionSpan[] {
+  return [
+    ...session.spans,
+    ownSpan(session.startedAt, session.endedAt ?? new Date().toISOString(), session.heldRunIds, late),
+  ];
+}
+
+/** A stretch with the runs that change what it owns, written only when there are any. */
+function ownSpan(from: string, until: string, skip: readonly string[], late: readonly string[]): SessionSpan {
+  return {
+    from,
+    until,
+    ...(skip.length > 0 ? { skip: [...skip] } : {}),
+    ...(late.length > 0 ? { late: [...late] } : {}),
+  };
 }
 
 /**
@@ -511,9 +528,12 @@ export async function reopenSession(
   const sessions = await listSessions(db, userId, orgId, channelId);
   const session = sessions.find((s) => s.id === sessionId && !s.current);
   if (!session) throw new NotFoundError("Session not found");
+  // The session that closed it: its held runs that weren't this one's answered here after the boundary.
+  const next = sessions.find((s) => s.startedAt === session.endedAt);
+  const late = lateRunsOf(session.heldRunIds, next?.heldRunIds);
   const spans =
     session.id === null
-      ? [{ from: new Date(0).toISOString(), until: session.endedAt ?? new Date().toISOString() }]
-      : stretchesOf(session);
+      ? [ownSpan(new Date(0).toISOString(), session.endedAt ?? new Date().toISOString(), [], late)]
+      : stretchesOf(session, late);
   return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
 }

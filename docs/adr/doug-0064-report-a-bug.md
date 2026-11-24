@@ -236,3 +236,9 @@ The operator's panel lists every pull request the agent opened, for anyone, with
 /api/operator/v1/bug-pulls` (`listDeskPulls`: each member's `bugReportPulls`, without the title, which the panel reads
 from GitHub itself). Merging, closing and sending production its update are the panel's own, with its own GitHub
 token and the host's updater; this server only says what is there.
+
+## Addendum 2026-11-24: going back to a session is writing in it
+
+As a harness's threads: an earlier session opened from the list has the composer, and the first message sent there
+reopens it (doug-0056) before it posts, with no "Continue this session" step. A session someone went on with is listed
+once, as the later session alone (`latestOfChains`), so going back never shows a second chat for the same problem.

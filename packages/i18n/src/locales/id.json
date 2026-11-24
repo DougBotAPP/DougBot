@@ -21330,7 +21330,7 @@
     "newSession": "Sesi baru",
     "current": "Saat ini",
     "untitled": "Sesi tanpa judul",
-    "earlier": "Sesi sebelumnya. Lanjutkan untuk menulis di sana lagi.",
+    "earlier": "Sesi sebelumnya. Tulis di sini untuk melanjutkannya.",
     "reopen": "Lanjutkan sesi ini",
     "backToCurrent": "Kembali ke sesi saat ini",
     "pullRequest": "PR #{{n}}",

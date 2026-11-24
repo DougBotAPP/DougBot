@@ -120,3 +120,12 @@ they are posted:
   pending reads the reply with the rest, as before.
 - **Which runs take a new message.** A message after the pencil never joins a run of the session before
   (`inCurrentSession` in `run-scope.ts`), and a run reads only its own session's other runs (`inSessionOf`).
+
+## Addendum 2026-11-24: a reopened session brings back what its runs said late
+
+A run held by the pencil answers in the session it started in, even after the boundary. Reopening that session used
+to carry only its time stretch, so the late answer (the pull request the run had just opened, say) stayed out of the
+reopened session, on screen and in the agent's reading. A carried stretch now keeps the runs that change what it owns:
+`skip`, the runs held from the session before it (their messages inside it are not its own), and `late`, the runs it
+closed with still at work (their messages after it are). Both are optional in `SessionSpan`, so older rows read as
+before; `spanSql` applies them on the server and `inSpan` in the apps.

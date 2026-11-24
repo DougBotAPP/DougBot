@@ -21880,7 +21880,7 @@
     "newSession": "Neue Sitzung",
     "current": "Aktuell",
     "untitled": "Sitzung ohne Titel",
-    "earlier": "Eine frühere Sitzung. Setzen Sie sie fort, um dort weiterzuschreiben.",
+    "earlier": "Eine frühere Sitzung. Schreib hier, um darin weiterzumachen.",
     "reopen": "Diese Sitzung fortsetzen",
     "backToCurrent": "Zurück zur aktuellen",
     "pullRequest": "PR #{{n}}",

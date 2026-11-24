@@ -8,6 +8,17 @@ import type { Message } from "../api/types";
 export interface SessionSpan {
   from: string;
   until: string;
+  /** Runs held from the session before: their messages inside the stretch are not the carried session's. */
+  skip?: string[];
+  /** Runs the carried session closed with still at work: their messages after `until` came back with it. */
+  late?: string[];
+}
+
+/** Whether a message is in a carried stretch: inside it and not a held run's, or a late reply of one of its runs. */
+export function inSpan(message: { createdAt: string; agentRunId?: string | null }, span: SessionSpan): boolean {
+  const run = message.agentRunId ?? null;
+  if (message.createdAt >= span.until) return Boolean(run && span.late?.includes(run));
+  return message.createdAt >= span.from && !(run && span.skip?.includes(run));
 }
 
 export interface ConversationSession {
@@ -104,7 +115,7 @@ export function inCurrentSession(
 ): boolean {
   if (!current) return true;
   const at = message.createdAt;
-  if (current.spans.some((s) => at >= s.from && at < s.until)) return true;
+  if (current.spans.some((s) => inSpan(message, s))) return true;
   if (at < current.startedAt) return false;
   return !(message.agentRunId && current.heldRunIds.includes(message.agentRunId));
 }
@@ -160,4 +171,18 @@ export function sessionOfRun(
     if (next?.heldRunIds.includes(runId) && !s.heldRunIds.includes(runId)) return s;
   }
   return null;
+}
+
+/**
+ * The sessions as threads: a session someone went on with later (reopened) is that later one now, so only the latest
+ * of each chain is listed, and going back to a conversation never shows it twice.
+ */
+export function latestOfChains(sessions: readonly ConversationSession[]): ConversationSession[] {
+  const goneOn = new Set<string>();
+  for (const s of sessions) {
+    if (s.continuesId) goneOn.add(s.continuesId);
+    // The first session has no id: a session that carries a stretch from the beginning went on with it.
+    else if (s.spans.some((span) => new Date(span.from).getTime() === 0)) goneOn.add("first");
+  }
+  return sessions.filter((s) => !goneOn.has(s.id ?? "first"));
 }

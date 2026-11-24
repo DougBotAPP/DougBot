@@ -22521,7 +22521,7 @@ export const ptBR = {
     newSession: "Nova sessão",
     current: "Atual",
     untitled: "Sessão sem título",
-    earlier: "Uma sessão anterior. Continue para falar nela de novo.",
+    earlier: "Uma sessão anterior. Escreva aqui para continuar nela.",
     reopen: "Continuar esta sessão",
     backToCurrent: "Voltar para a atual",
     pullRequest: "PR #{{n}}",

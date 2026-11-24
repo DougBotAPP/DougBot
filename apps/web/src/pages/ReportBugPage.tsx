@@ -1,6 +1,7 @@
 import {
   ApiError,
   type ConversationSession,
+  latestOfChains,
   newClientId,
   type ReportPull,
   runsInChannel,
@@ -523,6 +524,9 @@ export function ReportBugPage() {
     /** `take`: a voice recording sent as it is in a chat, the moment its Send is pressed; null: the words alone. */
     mutationFn: async (take: VoiceTake | null) => {
       const opened = await api.system.openBugReport();
+      // Writing in an earlier session goes on with it, as a harness's thread: it becomes the current one again first.
+      if (earlier && shownSession && api.sessions)
+        await api.sessions.reopen(opened.orgId, opened.channelId, shownSession.id ?? "first");
       const attachments: string[] = [];
       setSent(0);
       for (const picked of files) {
@@ -553,6 +557,7 @@ export function ReportBugPage() {
       setFiles([]);
       setText("");
       setOpened({ orgId: done.orgId, channelId: done.channelId });
+      setViewing(null);
       void queryClient.invalidateQueries({ queryKey: ["bug-report-messages", done.channelId] });
       void queryClient.invalidateQueries({ queryKey: ["bug-report-sessions", done.channelId] });
     },
@@ -574,7 +579,7 @@ export function ReportBugPage() {
     if (pullsKey) void queryClient.invalidateQueries({ queryKey: ["bug-report-pulls"] });
   }, [pullsKey]);
   const allPulls = mergePulls(pullsQuery.data?.pulls ?? [], pulls);
-  const list = sessions.data ?? [];
+  const list = latestOfChains(sessions.data ?? []);
   const current = list.find((s) => s.current) ?? null;
   const shownSession = viewing === null ? current : (list.find((s) => (s.id ?? "first") === viewing) ?? current);
   const earlier = shownSession !== null && !shownSession.current;
@@ -589,14 +594,6 @@ export function ReportBugPage() {
   const fresh = useMutation({
     mutationFn: async () => {
       if (conversation && api.sessions) await api.sessions.start(conversation.orgId, conversation.channelId);
-    },
-    onSuccess: afterSession,
-  });
-  // An earlier session, continued: it becomes the current one again, its messages back in the agent's reading.
-  const reopen = useMutation({
-    mutationFn: async (session: ConversationSession) => {
-      if (conversation && api.sessions)
-        await api.sessions.reopen(conversation.orgId, conversation.channelId, session.id ?? "first");
     },
     onSuccess: afterSession,
   });
@@ -823,75 +820,63 @@ export function ReportBugPage() {
           )}
         </div>
         <footer className="t3-dock">
-          {earlier && shownSession ? (
+          {earlier && (
             <div className="t3-earlier">
               <p>{t("bugReport.earlier")}</p>
               <div className="ac-acts">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  disabled={reopen.isPending}
-                  onClick={() => reopen.mutate(shownSession)}
-                >
-                  {t("bugReport.reopen")}
-                </Button>
                 <Button type="button" size="sm" onClick={() => setViewing(null)}>
                   {t("bugReport.backToCurrent")}
                 </Button>
               </div>
             </div>
-          ) : (
-            <>
-              <div className="t3-composer">
-                <Composer
-                  value={text}
-                  onChange={setText}
-                  onSend={submit}
-                  label={t("bugReport.title")}
-                  placeholder={t(showTimeline ? "bugReport.askMore" : "bugReport.ask")}
-                  sendLabel={t("bugReport.send")}
-                  attachLabel={t("bugReport.attach")}
-                  plusLabel={t("bugReport.attach")}
-                  onFiles={add}
-                  attachments={chips}
-                  canSendEmpty={files.length > 0}
-                  sendBlocked={busy || screen.recording}
-                  disabled={busy}
-                  voice={voice}
-                />
-                <div className="t3-composer__extras">
-                  {canRecord() &&
-                    (screen.recording ? (
-                      <button type="button" className="t3-chip" data-tone="danger" onClick={screen.stop}>
-                        <Icon name="stop" size={14} />
-                        {t("bugReport.stop", { time: clock(screen.seconds) })}
-                      </button>
-                    ) : (
-                      <button type="button" className="t3-chip" disabled={busy} onClick={() => void screen.start()}>
-                        <Icon name="video" size={14} />
-                        {t("bugReport.record")}
-                      </button>
-                    ))}
-                  <span className="t3-chip t3-chip--still">
-                    <Icon name="brainClaudeCode" size={14} />
-                    {agent.name}
-                  </span>
-                </div>
-              </div>
-              <p className="t3-dock__hint" aria-live="polite">
-                {busy && files.length > 0 && sent < files.length
-                  ? t("bugReport.sending", { done: sent, total: files.length })
-                  : t("bugReport.dropAnywhere")}
-              </p>
-              {screen.failed && <Alert>{t("bugReport.recordFailed")}</Alert>}
-              {notice && <Alert>{t(notice === "blocked" ? "voice.blockedWeb" : `voice.${notice}`)}</Alert>}
-              {send.isError && <Alert>{errorText(t, send.error, i18n.language)}</Alert>}
-            </>
           )}
-          {(fresh.isError || reopen.isError) && (
-            <Alert>{errorText(t, fresh.error ?? reopen.error, i18n.language)}</Alert>
-          )}
+
+          <div className="t3-composer">
+            <Composer
+              value={text}
+              onChange={setText}
+              onSend={submit}
+              label={t("bugReport.title")}
+              placeholder={t(showTimeline ? "bugReport.askMore" : "bugReport.ask")}
+              sendLabel={t("bugReport.send")}
+              attachLabel={t("bugReport.attach")}
+              plusLabel={t("bugReport.attach")}
+              onFiles={add}
+              attachments={chips}
+              canSendEmpty={files.length > 0}
+              sendBlocked={busy || screen.recording}
+              disabled={busy}
+              voice={voice}
+            />
+            <div className="t3-composer__extras">
+              {canRecord() &&
+                (screen.recording ? (
+                  <button type="button" className="t3-chip" data-tone="danger" onClick={screen.stop}>
+                    <Icon name="stop" size={14} />
+                    {t("bugReport.stop", { time: clock(screen.seconds) })}
+                  </button>
+                ) : (
+                  <button type="button" className="t3-chip" disabled={busy} onClick={() => void screen.start()}>
+                    <Icon name="video" size={14} />
+                    {t("bugReport.record")}
+                  </button>
+                ))}
+              <span className="t3-chip t3-chip--still">
+                <Icon name="brainClaudeCode" size={14} />
+                {agent.name}
+              </span>
+            </div>
+          </div>
+          <p className="t3-dock__hint" aria-live="polite">
+            {busy && files.length > 0 && sent < files.length
+              ? t("bugReport.sending", { done: sent, total: files.length })
+              : t("bugReport.dropAnywhere")}
+          </p>
+          {screen.failed && <Alert>{t("bugReport.recordFailed")}</Alert>}
+          {notice && <Alert>{t(notice === "blocked" ? "voice.blockedWeb" : `voice.${notice}`)}</Alert>}
+          {send.isError && <Alert>{errorText(t, send.error, i18n.language)}</Alert>}
+
+          {fresh.isError && <Alert>{errorText(t, fresh.error, i18n.language)}</Alert>}
         </footer>
         {dropping && (
           <div className="t3-drop" aria-hidden="true">
