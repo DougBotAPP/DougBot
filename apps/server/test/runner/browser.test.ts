@@ -67,6 +67,7 @@ import {
   launchChrome,
   launchChromeBehind,
   macAppOf,
+  mouseScript,
   NAME_CONTROLS,
   type OwnChrome,
   readableDisplay,
@@ -1125,6 +1126,46 @@ describe("a person takes control while the agent's pointer and keys are going", 
     }
   });
 
+  test.if(posix)(
+    "a tab whose mouse never answers gets the person's mouse by script, and their keys as before",
+    async () => {
+      const pages: MutePage[] = [];
+      const t = setup({
+        mouseAckMs: 20,
+        connectPage: (url) => {
+          const p = new MutePage(url);
+          pages.push(p);
+          queueMicrotask(() => p.onopen?.());
+          return p;
+        },
+      });
+      await t.act("open", ["https://shop.example.com"]);
+      t.page({});
+      await t.manager.streamStart(dev, "control");
+      (t.sockets.at(-1) as FakeSocket).push({
+        type: "tabs",
+        tabs: [{ targetId: "AB12CD34", url: "https://accounts.example.com/", active: true }],
+      });
+      const click = [
+        { kind: "mouse", type: "mousePressed", x: 5, y: 6, button: "left", clickCount: 1 },
+        { kind: "mouse", type: "mouseReleased", x: 5, y: 6, button: "left", clickCount: 1 },
+      ] as const;
+      expect(await t.manager.input(dev, [...click])).toEqual({ accepted: 2 });
+      const page = pages[0] as MutePage;
+      // One DevTools mouse event went unanswered; the rest is by script, the keys still as keys.
+      expect(page.calls.filter((c) => c.method === "Input.dispatchMouseEvent")).toHaveLength(1);
+      const scripts = page.calls.filter((c) => c.method === "Runtime.evaluate").map((c) => String(c.params.expression));
+      expect(scripts).toHaveLength(2);
+      expect(scripts[0]).toContain('"type":"mousePressed"');
+      expect(scripts[1]).toContain('"type":"mouseReleased"');
+      expect(await t.manager.input(dev, [...click, { kind: "key", type: "keyDown", key: "Shift" }])).toEqual({
+        accepted: 3,
+      });
+      expect(page.calls.filter((c) => c.method === "Input.dispatchMouseEvent")).toHaveLength(1);
+      expect(page.calls.at(-1)?.method).toBe("Input.dispatchKeyEvent");
+    },
+  );
+
   test.if(posix)("a tab whose socket can't open: the input goes on the daemon's relay as before", async () => {
     const relay = fakeRelay();
     const t = setup({
@@ -1177,6 +1218,26 @@ class FakePage extends FakeSocket {
     queueMicrotask(() => this.push({ id: msg.id, result }));
   }
 }
+
+/** A tab whose mouse events Chrome never answers (seen on a Mac's headless Chrome); everything else answers. */
+class MutePage extends FakePage {
+  override send(data: string) {
+    const msg = JSON.parse(data) as { id: number; method: string; params: Record<string, unknown> };
+    if (msg.method !== "Input.dispatchMouseEvent") return super.send(data);
+    this.calls.push({ method: msg.method, params: msg.params });
+  }
+}
+
+test("a mouse event by script finds what is under the point, focuses on a press and clicks on the release", () => {
+  const command = (type: string) => ({ action: "input_mouse", type, x: 5, y: 6, button: "left", clickCount: 1 });
+  expect(mouseScript({ action: "press", key: "a" })).toBeNull();
+  const press = mouseScript(command("mousePressed")) as string;
+  expect(press).toContain("elementFromPoint");
+  expect(press).toContain('"x":5,"y":6');
+  // Valid JavaScript as sent.
+  expect(() => new Function(`return ${press}`)).not.toThrow();
+  expect(mouseScript(command("mouseReleased"))).toContain('"type":"mouseReleased"');
+});
 
 test("after a hover the pointer goes straight to the next element, and curves again once it left", async () => {
   const t = setup();
