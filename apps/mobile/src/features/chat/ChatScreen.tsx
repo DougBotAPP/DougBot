@@ -3143,11 +3143,9 @@ const ChatComposer = memo(function ChatComposer({
   authorId: string | null;
   voiceOn: boolean;
 }) {
-  // The dictated words go into the field at the caret, each time with a new request.
-  const [insert, setInsert] = useState<{ text: string; at: number } | null>(null);
-  const onWords = useCallback((text: string) => setInsert({ text, at: Date.now() }), []);
-  const dictation = useDictation({ orgId, channelId, agentId, threadId, authorId, enabled: voiceOn, onWords });
-  return <Composer {...composer} dictation={dictation} insert={insert} />;
+  // The microphone records a voice message: the audio goes, and the agent reads its words (ADR 0100).
+  const dictation = useDictation({ orgId, channelId, agentId, threadId, authorId, enabled: voiceOn });
+  return <Composer {...composer} dictation={dictation} />;
 });
 
 /**
