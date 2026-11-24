@@ -410,6 +410,9 @@ describe("the header search (Discord's)", () => {
   });
 
   test("back from a hit's thread: the focus returns to its Ir para", async () => {
+    // The results and the thread both float here (`useDockPanels`): a thread never docks, so on a wide window the
+    // results would change their place on the way back.
+    afterThis.push(narrowForDock());
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seeded()) });
     await settle(6);
     box();

@@ -19978,6 +19978,23 @@
   },
   "agentSide": {
     "label": "세부 정보",
+    "now": {
+      "title": "지금",
+      "alsoTitle": "함께 진행 중",
+      "free": "지금은 한가해요. 진행 중인 일이 없어요.",
+      "dm": "다이렉트 대화",
+      "conversation": "{{where}}의 대화",
+      "status": {
+        "queued": "대기 중",
+        "running": "작업 중",
+        "waiting_approval": "승인 대기 중",
+        "waiting_input": "답변 대기 중"
+      },
+      "plan": "{{total}}단계 중 {{done}}단계",
+      "back": "{{time}}에 {{where}}(으)로 돌아옴",
+      "pace": "지난 1시간의 속도",
+      "today": "오늘 완료"
+    },
     "show": "세부 정보 표시",
     "hide": "세부 정보 숨기기",
     "seeAll": "모두 보기",

@@ -324,7 +324,9 @@ describe("what the viewer sees", () => {
       ["Te mostrar antes de enviar", "next"],
     ]);
     const css = await Bun.file(new URL("../../../packages/ui/src/styles/vidro.css", import.meta.url)).text();
-    expect(css).toMatch(/\.vd-timeline__step\[data-state="next"\] \{\s*color: var\(--vd-ink-3\);/);
+    expect(css).toMatch(
+      /\.vd-timeline__step\[data-state="next"\] \.vd-timeline__text > span \{\s*color: var\(--vd-ink-3\);/,
+    );
   });
 
   test("whoever may watch: the picture, Assumir o controle, the eye", async () => {

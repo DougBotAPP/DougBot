@@ -19986,6 +19986,23 @@
   },
   "agentSide": {
     "label": "詳細",
+    "now": {
+      "title": "いま",
+      "alsoTitle": "ほかに進行中",
+      "free": "いまは空いています。進行中の作業はありません。",
+      "dm": "ダイレクト",
+      "conversation": "{{where}} での会話",
+      "status": {
+        "queued": "待機中",
+        "running": "作業中",
+        "waiting_approval": "承認待ち",
+        "waiting_input": "返答待ち"
+      },
+      "plan": "{{total}} 手順中 {{done}}",
+      "back": "{{time}} に {{where}} へ戻ります",
+      "pace": "直近1時間のペース",
+      "today": "今日の完了"
+    },
     "show": "詳細を表示",
     "hide": "詳細を非表示",
     "seeAll": "すべて見る",

@@ -1954,7 +1954,9 @@ function ChannelView({
   const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
   // A pane open beside the conversation on a wide window (`SidePanel`'s `dock`) takes the right column: the DM's side
   // and the members column step aside while it is open, so the conversation never shares the row with two columns.
-  const panelDocked = useDockPanels() && Boolean(profile || (tasksOpen && tasksAgentId) || panel || searchOpen);
+  // A thread never docks: it opens over the page, large, as it always did (the owner, 24 November 2026: beside the
+  // conversation it was too narrow to read).
+  const panelDocked = useDockPanels() && Boolean(profile || (tasksOpen && tasksAgentId) || (searchOpen && !panel));
   // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -3334,7 +3336,7 @@ function ChannelView({
                     />
                   ) : panel || searchOpen ? (
                     <SidePanel
-                      dock
+                      dock={!panel}
                       inAddress={Boolean(panel)}
                       label={t(panel ? "threads.side.label" : "searchPage.panel.label")}
                       onClose={() => {

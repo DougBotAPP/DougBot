@@ -8,6 +8,7 @@ import {
   useDesktopPicture,
   useIssues,
   useRoutines,
+  useTaskManager,
   useUsage,
 } from "@dougbot/client";
 import {
@@ -86,6 +87,7 @@ export function AgentSidebar({
   const body = (
     <ErrorBoundary resetKey={agent} fallback={() => null}>
       <AgentHead agent={agent} />
+      {channelId && <AgentNow agent={agent} />}
       {isRightHand(agent) ? (
         // No computer of its own, and each person's DM thinks with their own plan (ADR 0137 §11).
         <Section title={t("agentSide.thinks")} hint={mineHint}>
@@ -109,6 +111,7 @@ export function AgentSidebar({
       agent={agent}
       channelId={channelId}
       idle={body}
+      elsewhere={(runId) => <AgentNow agent={agent} except={runId} />}
       onClose={onClose ?? onHide}
       screen={
         isRightHand(agent) || !seesDetails(agent) ? (
@@ -480,6 +483,137 @@ function ThinksSection({ agent }: { agent: Agent }) {
         )}
       </dl>
     </Section>
+  );
+}
+
+/** Today's start, where the reader is: what the agent finished "today". */
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+};
+
+/**
+ * What the agent is doing now, in depth (the owner, 24 November 2026: "o que ele está fazendo agora de forma mais
+ * deeply"): every task of his across the workspace (where, how it stands, how far its plan is, since when), the
+ * returns he promised, his pace over the last hour and what he finished today. The task manager's own read (ADR 0128),
+ * so it shows only what the reader may see. `except`: the run the pane already shows step by step.
+ */
+function AgentNow({ agent, except }: { agent: Agent; except?: string }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const view = useTaskManager(org.id, { since: startOfToday() }).data;
+  if (!view) return null;
+  const tasks = view.tasks.filter((x) => x.agentId === agent.id && x.runId !== except);
+  const returns = (view.followUps ?? []).filter((x) => x.agentId === agent.id).slice(0, 3);
+  const done = view.ended.filter((x) => x.agentId === agent.id);
+  const pace = view.activity[agent.id] ?? [];
+  const busy = pace.some((n) => n > 0);
+  const where = (x: { channelKind: string; channelName: string | null }) =>
+    x.channelKind === "dm" || !x.channelName ? t("agentSide.now.dm") : `#${x.channelName}`;
+  const what = (x: {
+    label: string | null;
+    subject?: string | null;
+    routine: { name: string } | null;
+    channelKind: string;
+    channelName: string | null;
+  }) => {
+    const own = x.subject?.trim() || x.label?.trim() || x.routine?.name;
+    if (own) return own;
+    // A DM with nothing to name it: "Conversa direta", never "Conversa em conversa direta".
+    if (x.channelKind === "dm" || !x.channelName) {
+      const dm = t("agentSide.now.dm");
+      return dm.charAt(0).toLocaleUpperCase(i18n.language) + dm.slice(1);
+    }
+    return t("agentSide.now.conversation", { where: where(x) });
+  };
+  // Its place under its words, unless its words already say it.
+  const placeOf = (x: Parameters<typeof what>[0]) =>
+    what(x).toLowerCase().includes(where(x).toLowerCase()) ? [] : [where(x)];
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const top = Math.max(1, ...pace);
+  const paceBars = busy && (
+    <div className="vd-now__pace" role="img" aria-label={t("agentSide.now.pace")}>
+      <span className="vd-now__bars" aria-hidden="true">
+        {pace.map((n, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: one bar per minute, always 60 in order
+          <i key={i} style={{ height: `${Math.max(6, Math.round((n / top) * 100))}%` }} data-on={n > 0} />
+        ))}
+      </span>
+      <small>{t("agentSide.now.pace")}</small>
+    </div>
+  );
+  // Beside a run the pane already shows: only his other work, and his pace under it.
+  if (except && tasks.length === 0 && returns.length === 0) {
+    return paceBars ? <div className="vd-now__alone">{paceBars}</div> : null;
+  }
+  return (
+    <>
+      <Section title={except ? t("agentSide.now.alsoTitle") : t("agentSide.now.title")}>
+        {tasks.length === 0 ? (
+          !except && <p className="vd-muted">{t("agentSide.now.free")}</p>
+        ) : (
+          <ul className="dm-side__rows vd-now">
+            {tasks.map((x) => {
+              const since = x.startedAt ?? x.createdAt;
+              return (
+                <li key={x.runId} className="vd-now__task" data-state={x.status}>
+                  <span className="vd-now__dot" aria-hidden="true" />
+                  <span className="vd-now__text">
+                    <b>{what(x)}</b>
+                    <small>
+                      {[
+                        ...placeOf(x),
+                        t(`agentSide.now.status.${x.status}`),
+                        relativeTime(t, i18n.language, since),
+                      ].join(" · ")}
+                    </small>
+                    {x.plan && x.plan.total > 0 && (
+                      <span className="vd-now__plan">
+                        <span
+                          className="vd-now__bar"
+                          style={{ width: `${Math.round((x.plan.done / x.plan.total) * 100)}%` }}
+                        />
+                        <small>{t("agentSide.now.plan", { done: x.plan.done, total: x.plan.total })}</small>
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {returns.length > 0 && (
+          <ul className="dm-side__rows vd-now">
+            {returns.map((r) => (
+              <li key={r.messageId} className="vd-now__task" data-state="return">
+                <Icon name="clock" size={14} />
+                <span className="vd-now__text">
+                  <b>{r.about}</b>
+                  <small>{t("agentSide.now.back", { where: where(r), time: time(r.at) })}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {paceBars}
+      </Section>
+      {!except && done.length > 0 && (
+        <Section title={t("agentSide.now.today")} count={done.length}>
+          <ul className="dm-side__rows vd-now">
+            {done.slice(0, 4).map((x) => (
+              <li key={x.runId} className="vd-now__task" data-state={x.status}>
+                <Icon name={x.status === "done" ? "check" : "close"} size={14} />
+                <span className="vd-now__text">
+                  <b>{what(x)}</b>
+                  <small>{[...placeOf(x), time(x.finishedAt)].join(" · ")}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </>
   );
 }
 

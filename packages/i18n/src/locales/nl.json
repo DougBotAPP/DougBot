@@ -20781,6 +20781,23 @@
   },
   "agentSide": {
     "label": "Details",
+    "now": {
+      "title": "Nu",
+      "alsoTitle": "Ook bezig",
+      "free": "Nu vrij. Niets bezig.",
+      "dm": "direct gesprek",
+      "conversation": "Gesprek in {{where}}",
+      "status": {
+        "queued": "in de wachtrij",
+        "running": "aan het werk",
+        "waiting_approval": "wacht op goedkeuring",
+        "waiting_input": "wacht op antwoord"
+      },
+      "plan": "{{done}} van {{total}} stappen",
+      "back": "Terug in {{where}} om {{time}}",
+      "pace": "Tempo in het afgelopen uur",
+      "today": "Vandaag gedaan"
+    },
     "show": "Details tonen",
     "hide": "Details verbergen",
     "seeAll": "Alles bekijken",

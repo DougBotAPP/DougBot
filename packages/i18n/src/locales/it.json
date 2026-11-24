@@ -21316,6 +21316,23 @@
   },
   "agentSide": {
     "label": "Dettagli",
+    "now": {
+      "title": "Adesso",
+      "alsoTitle": "Anche in corso",
+      "free": "Libero ora. Niente in corso.",
+      "dm": "conversazione diretta",
+      "conversation": "Conversazione in {{where}}",
+      "status": {
+        "queued": "in coda",
+        "running": "al lavoro",
+        "waiting_approval": "in attesa di approvazione",
+        "waiting_input": "in attesa di risposta"
+      },
+      "plan": "{{done}} di {{total}} passaggi",
+      "back": "Torna in {{where}} alle {{time}}",
+      "pace": "Ritmo nell'ultima ora",
+      "today": "Fatto oggi"
+    },
     "show": "Mostra dettagli",
     "hide": "Nascondi dettagli",
     "seeAll": "Vedi tutte",

@@ -21173,6 +21173,23 @@
   },
   "agentSide": {
     "label": "Detalles",
+    "now": {
+      "title": "Ahora",
+      "alsoTitle": "También en curso",
+      "free": "Libre ahora. Nada en curso.",
+      "dm": "conversación directa",
+      "conversation": "Conversación en {{where}}",
+      "status": {
+        "queued": "en cola",
+        "running": "trabajando",
+        "waiting_approval": "esperando aprobación",
+        "waiting_input": "esperando respuesta"
+      },
+      "plan": "{{done}} de {{total}} pasos",
+      "back": "Vuelve en {{where}} a las {{time}}",
+      "pace": "Ritmo en la última hora",
+      "today": "Hecho hoy"
+    },
     "show": "Mostrar detalles",
     "hide": "Ocultar detalles",
     "seeAll": "Ver todas",
