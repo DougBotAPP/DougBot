@@ -66,13 +66,25 @@ type FakeReply = { status: number; headers?: Record<string, string>; body?: stri
 function fakeHttps(answer: FakeReply | ((options: Record<string, unknown>) => FakeReply)) {
   const sent: { options: Record<string, unknown>; body: unknown }[] = [];
   const request = ((options: Record<string, unknown>, callback: (res: unknown) => void) => {
-    const req = new EventEmitter() as EventEmitter & { end(body?: unknown): void; destroy(error?: Error): void };
+    const req = new EventEmitter() as EventEmitter & {
+      end(body?: unknown): void;
+      write(chunk: Uint8Array): boolean;
+      destroy(error?: Error): void;
+      destroyed: boolean;
+    };
+    const written: Uint8Array[] = [];
+    req.destroyed = false;
+    // A file is written in pieces, then `end()` with nothing: the body is what was written.
+    req.write = (chunk) => {
+      written.push(chunk);
+      return true;
+    };
     req.destroy = (error) => {
       if (error) req.emit("error", error);
       req.emit("close");
     };
     req.end = (body) => {
-      sent.push({ options, body });
+      sent.push({ options, body: body ?? (written.length ? Buffer.concat(written) : undefined) });
       const reply = typeof answer === "function" ? answer(options) : answer;
       const res = Object.assign(new EventEmitter(), {
         statusCode: reply.status,
@@ -92,6 +104,22 @@ function fakeHttps(answer: FakeReply | ((options: Record<string, unknown>) => Fa
   }) as unknown as typeof httpsRequest;
   return { request, sent };
 }
+
+test("publicHttpsFetch sends a file (a workspace's own bucket upload) with its size, as it reads it", async () => {
+  const https = fakeHttps({ status: 200 });
+  const guarded = publicHttpsFetch({
+    resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+    request: https.request,
+  });
+  const file = new Blob([new Uint8Array(200_000).fill(7), "end"]);
+  const res = await guarded("https://bucket.acme.example/orgs/a/file.png", { method: "PUT", body: file });
+  expect(res.status).toBe(200);
+  const [first] = https.sent;
+  expect(first?.options).toMatchObject({ method: "PUT", headers: { "content-length": "200003" } });
+  const body = first?.body as Uint8Array;
+  expect(body.byteLength).toBe(200_003);
+  expect(new TextDecoder().decode(body.subarray(200_000))).toBe("end");
+});
 
 const refusal = (work: Promise<unknown>) => work.then(() => null).catch((e: unknown) => e);
 
