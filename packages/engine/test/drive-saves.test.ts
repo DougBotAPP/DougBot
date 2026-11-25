@@ -180,6 +180,18 @@ async function savesBoth(ctx: ToolContext, reach: string, extra: Record<string, 
 
 const BOTH = ["Relatório", "relatorio.pdf"];
 
+test("upload_file with attach false keeps the file in the Drive and off the reply", async () => {
+  await world();
+  const ctx = ctxOf(await runAfter(f.agent.id, f.general.id, "@dev salva"));
+  const shown = await call(ctx, "upload_file", { path: "relatorio.pdf" });
+  const kept = await call(ctx, "upload_file", { path: "relatorio.pdf", title: "Cópia em alta", attach: false });
+  expect(shown.data?.artifact).toBeDefined();
+  expect(kept.isError).toBeFalsy();
+  expect(kept.data?.artifact).toBeUndefined();
+  expect(kept.content).toContain("not attached to your reply");
+  expect(await titles(f.owner.id)).toEqual(["Cópia em alta", "relatorio.pdf"]);
+});
+
 describe("where a saved file lands, and who finds it", () => {
   test("a public channel: everyone, and the result says so", async () => {
     const { bob } = await world();

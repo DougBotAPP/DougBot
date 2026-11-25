@@ -60,6 +60,19 @@ test("people upload files as is: download with the real name and type, versions,
   expect(part.headers.get("content-disposition")).toStartWith("attachment;");
   expect(part.headers.get("content-security-policy")).toBe("sandbox");
   expect(new Uint8Array(await part.arrayBuffer())).toEqual(PDF.subarray(1, 5));
+  // Only the part is read from the store: a video's every part read the whole file through the server before.
+  const store = t.platformBlobs;
+  const get = store.get.bind(store);
+  let whole = 0;
+  store.get = async (key) => {
+    whole++;
+    return get(key);
+  };
+  const again = await api(`/artifacts/${a.id}/file`, { headers: { range: "bytes=2-3" } });
+  expect(again.status).toBe(206);
+  expect(new Uint8Array(await again.arrayBuffer())).toEqual(PDF.subarray(2, 4));
+  expect(whole).toBe(0);
+  store.get = get;
   const past = await api(`/artifacts/${a.id}/file`, { headers: { range: `bytes=${PDF.byteLength}-` } });
   expect(past.status).toBe(416);
   expect(past.headers.get("content-range")).toBe(`bytes */${PDF.byteLength}`);

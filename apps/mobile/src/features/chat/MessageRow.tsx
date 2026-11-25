@@ -153,6 +153,7 @@ import {
   missionLinkOf,
   missionPlanOf,
   nameInk,
+  offersOptions,
   pickOf,
   questionOf,
   reactionPills,
@@ -1056,7 +1057,8 @@ function RowBody({
                 files={files}
                 {...(isAgent
                   ? {
-                      pick: pickOf(meta),
+                      // Options only when it marked one (`offersOptions`): several files alone are a delivery.
+                      ...(offersOptions(meta) ? { pick: pickOf(meta) } : {}),
                       saved: savedFilesOf(meta),
                       ...(offer?.messageId === m.id
                         ? { onUse: (n: number) => offer.use(m, n), onChange: () => offer.change(m) }

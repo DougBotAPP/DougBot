@@ -302,17 +302,15 @@ export function RequestCard({
   const ended = over || Boolean(answer);
   // Nothing waits on the viewer once it is decided.
   const mine = waitsOnMe && !ended;
-  // No dependency list: its height is read after every draw, so the answered card starts from the last one.
+  // Only the draw that ends a waiting card reads a height: reading one after every draw of every card forced a layout
+  // of the conversation each time, and a conversation holds many decided cards.
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el) return;
-    const height = el.offsetHeight;
-    if (!ended) {
-      if (height) waitingHeights.set(id, height);
-      return;
-    }
+    if (!el || !ended) return;
     const from = waitingHeights.get(id);
+    if (from === undefined) return;
     waitingHeights.delete(id);
+    const height = el.offsetHeight;
     if (!from || !height || from === height || prefersReducedMotion() || !el.animate) return;
     el.animate(
       [
@@ -322,6 +320,17 @@ export function RequestCard({
       { duration: SETTLE_MS, easing: "ease-out" },
     );
   });
+  // A waiting card's height, kept by the observer as it changes (after layout, never forcing one).
+  useEffect(() => {
+    const el = root.current;
+    if (!el || ended || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      const h = entry?.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
+      if (h) waitingHeights.set(id, Math.round(h));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ended, id]);
   // A waiting card that left the screen for good (scrolled out of a long list) is no start for a later one.
   useEffect(() => () => void waitingHeights.delete(id), [id]);
   // Waiting for the viewer: in the conversation's list, with what the bar says (kept current in place).

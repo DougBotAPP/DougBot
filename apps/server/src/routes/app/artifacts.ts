@@ -8,6 +8,7 @@ import {
   answerChoices,
   artifactDownload,
   artifactFile,
+  artifactFileRange,
   artifactPicture,
   artifactsMadeByDay,
   artifactThumbnail,
@@ -816,6 +817,44 @@ export function artifactRoutes(deps: AppDeps) {
     const orgId = c.req.param("orgId");
     const artifactId = c.req.param("artifactId");
     const exported = version ? null : await liveExport(userId, orgId, artifactId, asked);
+    const headers = (contentType: string, filename: string) => ({
+      "content-type": contentType,
+      "content-disposition": attachmentDisposition(filename),
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      // no-transform: no proxy rewrites the bytes (Cloudflare's email obfuscation edits text/html).
+      "cache-control": "private, no-store, no-transform",
+      "accept-ranges": "bytes",
+    });
+    // An uploaded file's part (a video playing): only those bytes from the store, never the whole file each time.
+    const range = c.req.header("range");
+    const part =
+      exported || asked
+        ? null
+        : await artifactFileRange(
+            artifacts(),
+            userId,
+            orgId,
+            artifactId,
+            { version: version ? Number(version) : undefined },
+            range,
+          );
+    if (part && "bad" in part) {
+      return new Response(null, {
+        status: 416,
+        headers: { "accept-ranges": "bytes", "content-range": `bytes */${part.size}` },
+      });
+    }
+    if (part) {
+      return new Response(part.body as Uint8Array<ArrayBuffer>, {
+        status: 206,
+        headers: {
+          ...headers(part.contentType, part.filename),
+          "content-length": String(part.body.length),
+          "content-range": `bytes ${part.part.start}-${part.part.start + part.body.length - 1}/${part.size}`,
+        },
+      });
+    }
     const file =
       exported ??
       (await artifactFile(artifacts(), userId, orgId, artifactId, {

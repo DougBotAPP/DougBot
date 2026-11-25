@@ -1239,12 +1239,17 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). To turn a text file into a native document, table, page or diagram, use export_file instead.`,
+      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). To turn a text file into a native document, table, page or diagram, use export_file instead. A delivery for people to review is one file on your reply: one video, the one to watch (the web version). Other copies of it (a high-quality master, a comparison sheet, the stills) go with attach false, saved in the Drive and named in your reply in words, never as more files beside it: several files on one reply read as options to pick from.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",
         properties: {
           path: { ...pathProp, description: "File or folder inside the workspace" },
+          attach: {
+            type: "boolean",
+            description:
+              "false: saved in the Drive only, not attached to your reply (a high-quality copy, a comparison sheet beside the one file people review). Default true.",
+          },
           title: { type: "string", maxLength: 200 },
           artifact_id: { type: "string", minLength: 36, maxLength: 36 },
           note: { type: "string", maxLength: 500 },
@@ -1291,8 +1296,13 @@ export function createSandboxToolSource(
           );
           const done = await uploadedFile(deps.db, row);
           if (!done) return { content: `Failed: ${row.error ?? "the upload did not finish"}`, isError: true };
+          const landed = await fileLanded(deps.artifacts, ctx, done.id, input);
+          const saved = `Uploaded ${path} as "${done.title}" (file, ${formatBytes(done.size)}), artifact ${done.id}, version ${done.version}.`;
+          // Kept in the Drive alone: no card on the reply (the files people review stay one).
+          if (input.attach === false)
+            return { content: `${saved} Saved in the Drive, not attached to your reply. ${landed}` };
           return {
-            content: `Uploaded ${path} as "${done.title}" (file, ${formatBytes(done.size)}), artifact ${done.id}, version ${done.version}. ${await fileLanded(deps.artifacts, ctx, done.id, input)}`,
+            content: `${saved} ${landed}`,
             data: { artifact: { id: done.id, version: done.version, title: done.title } },
           };
         } catch (error) {

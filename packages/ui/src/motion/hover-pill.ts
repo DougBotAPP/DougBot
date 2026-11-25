@@ -277,7 +277,16 @@ export function installHoverPill(doc: Document = document): () => void {
       }
     }
   };
-  const watch = new MutationObserver(() => {
+  // Only a change in or around the lists it draws on looks again: any class changing anywhere in the app (a message,
+  // a presence dot, a reply being written) used to start four rounds of layout reads, a lag on a busy workspace.
+  const WATCHED = `${CHOSEN.map(([h]) => h).join(", ")}, .sidebar`;
+  const touches = (n: Node) =>
+    n.nodeType === 1 && Boolean((n as Element).closest(WATCHED) || (n as Element).querySelector(WATCHED));
+  const watch = new MutationObserver((records) => {
+    const near = records.some(
+      (r) => touches(r.target) || Array.from(r.addedNodes).some(touches) || Array.from(r.removedNodes).some(touches),
+    );
+    if (!near) return;
     watchSizes();
     settle();
   });

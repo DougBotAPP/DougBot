@@ -5,6 +5,7 @@ import {
   type GlanceVideo,
   type PubSub,
   type SpeechEngine,
+  StorageError,
 } from "@dougbot/adapters";
 import {
   and,
@@ -29,6 +30,7 @@ import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-read
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
+import { rangePart } from "./byte-range";
 import { answersAgentsOnly, peopleSee } from "./consultations";
 import { isAgentOnlyDm, openDm } from "./dms";
 import { markdownToDocx } from "./docx";
@@ -3263,6 +3265,48 @@ export async function artifactFile(
   options: { version?: number; format?: ArtifactFileFormat } = {},
 ): Promise<{ body: Uint8Array; contentType: string; filename: string }> {
   return artifactFileAs(deps, { type: "person", userId }, orgId, artifactId, options);
+}
+
+/**
+ * An uploaded file's part a `Range` asks for (a video in the chat): only those bytes read from the store where it
+ * reads parts (S3, the disk), so a player's first reads and jumps never pull the whole file through the server each
+ * time (every part of a 40 MB video read all 40 MB before). Null when there is no part to serve here (no range, a
+ * kind that isn't an uploaded file): the caller answers the whole file as before. `"bad"`: a part past its end (416).
+ */
+export async function artifactFileRange(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  options: { version?: number },
+  range: string | undefined,
+): Promise<
+  | { body: Uint8Array; contentType: string; filename: string; size: number; part: { start: number; end: number } }
+  | { bad: true; size: number }
+  | null
+> {
+  if (!range) return null;
+  const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
+  if (a.kind !== "file") return null;
+  const v = await versionRow(deps.db, a, options.version);
+  const part = rangePart(range, v.size);
+  if (part === null) return null;
+  if (part === "bad") return { bad: true, size: v.size };
+  const filename = v.fileName ?? fileName(a, v.version, "bin");
+  const contentType = fileContentType(filename, v.contentType);
+  const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
+  if (store.getRange) {
+    const read = await store.getRange(v.blobKey, part.start, part.end).catch((error: unknown) => {
+      if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+      throw error;
+    });
+    if (read === "bad") return { bad: true, size: v.size };
+    if (!read) throw new NotFoundError("The stored file is missing");
+    return { body: read.body, contentType, filename, size: read.total, part };
+  }
+  const whole = await store.get(v.blobKey);
+  if (!whole) throw new NotFoundError("The stored file is missing");
+  return { body: whole.body.subarray(part.start, part.end + 1), contentType, filename, size: whole.body.length, part };
 }
 
 /**
