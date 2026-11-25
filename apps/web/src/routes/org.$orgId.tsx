@@ -30,7 +30,7 @@ import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
-import { DeletingBanner, HoldBanner, SuspendedScreen } from "@/components/Standing";
+import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
 import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
 import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
 import { HeaderSearchProvider } from "@/hooks/useWorkspaceSearch";
@@ -161,6 +161,7 @@ function OrgLayout() {
                           {membership.deletion && <DeletingBanner />}
                           {!focused && !membership.deletion && (
                             <>
+                              <UpdatingBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />

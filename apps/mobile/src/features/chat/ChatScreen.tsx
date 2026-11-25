@@ -1984,7 +1984,8 @@ function Chat({
             onPins={openPins}
             onMembers={channel && !dm ? openMembers : undefined}
             onSearch={searchPlace ? openSearch : undefined}
-            onSessions={() => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />)}
+            // Sessions are a person's conversation with an agent: a group is everyone's (the owner, 25 November 2026).
+            onSessions={dm ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined}
             onPhoneCall={(mode) =>
               router.push({
                 pathname: "/phone-call",
@@ -2044,7 +2045,7 @@ function Chat({
             room: CHAT_TOP_PILL_ROOM,
             node: (
               <ChatTopPill
-                {...(isThread ? {} : { onNew: () => newSession.mutate() })}
+                {...(isThread || !dm ? {} : { onNew: () => newSession.mutate() })}
                 newBusy={newSession.isPending}
                 onMore={openOptions}
               />

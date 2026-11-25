@@ -3009,8 +3009,6 @@ function ChannelView({
                                   sessionStart={sessionStart}
                                   lateLines={lateLines}
                                 />
-                                {/* Under the last message: the quiet line of what an agent is doing (ActivityBar). */}
-                                <div className="vd-inl-slot" ref={setInlineSlot} />
                                 {/* A thread's root is on screen from the channel: only its replies are loading. */}
                                 {thread && messages.isPlaceholderData && thread.replyCount > 0 && (
                                   <LoadingConversation count={Math.min(thread.replyCount, 6)} />
@@ -3054,6 +3052,9 @@ function ChannelView({
                           </div>
                         )}
                         <div className="channel__composer">
+                          {/* Right over the box: the quiet line of what an agent is doing (ActivityBar), small, with
+                              its three dots (the owner, 25 November 2026: "isso podia tá aqui embaixo, menor"). */}
+                          <div className="vd-inl-slot" ref={setInlineSlot} />
                           <ConnectionBanner status={status} />
                           {!intro && !org.deletion && (
                             <NoAiBanner agentIds={channelAgents.map((a) => a.id)} dmAgentId={chrome?.dmAgentId} />
@@ -4719,7 +4720,11 @@ function InlineWorkLine({
   const position = planPosition(run.plan);
   return (
     <div className="vd-inl" role="status">
-      <span className="vd-inl__ring" aria-hidden="true" />
+      <span className="vd-inl__dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
       <span className="vd-inl__text">
         {name && <b>{name}</b>}
         {name && " · "}

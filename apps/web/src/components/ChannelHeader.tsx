@@ -167,6 +167,7 @@ export function ChannelHeader({
           {isMember ? (
             <ConversationPill
               channelId={channel.id}
+              sessions={false}
               more={
                 <>
                   <MenuSeparator />

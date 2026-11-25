@@ -40,7 +40,19 @@ import { useOrg } from "./org-context";
  * pencil starts a new session (docs/adr/doug-0056-conversation-sessions.md) and "···" holds the earlier sessions and the
  * Doug's phone calls ("Me ligue", "Ligar para alguém"), then whatever the header adds (`more`).
  */
-export function ConversationPill({ channelId, more }: { channelId: string; more?: ReactNode }) {
+export function ConversationPill({
+  channelId,
+  more,
+  sessions = true,
+}: {
+  channelId: string;
+  more?: ReactNode;
+  /**
+   * The pencil and "Sessões anteriores": a person's conversation with an agent only. A group is everyone's, and starting
+   * it over for all its people was never asked there (the owner, 25 November 2026).
+   */
+  sessions?: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -53,24 +65,26 @@ export function ConversationPill({ channelId, more }: { channelId: string; more?
   const fresh = sessionFresh(current, loaded);
   return (
     <div className="vd-convpill">
-      <button
-        type="button"
-        className="vd-convpill__btn vd-convpill__btn--new"
-        aria-label={t("places.session.new")}
-        title={t("places.session.new")}
-        disabled={start.isPending || fresh}
-        onClick={() =>
-          start.mutate(undefined, {
-            onSuccess: () => {
-              toast.show(t("places.session.started"), "info");
-              document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus();
-            },
-            onError: (e) => toast.show(errorText(t, e), "error"),
-          })
-        }
-      >
-        <Icon name="edit" size={18} />
-      </button>
+      {sessions && (
+        <button
+          type="button"
+          className="vd-convpill__btn vd-convpill__btn--new"
+          aria-label={t("places.session.new")}
+          title={t("places.session.new")}
+          disabled={start.isPending || fresh}
+          onClick={() =>
+            start.mutate(undefined, {
+              onSuccess: () => {
+                toast.show(t("places.session.started"), "info");
+                document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus();
+              },
+              onError: (e) => toast.show(errorText(t, e), "error"),
+            })
+          }
+        >
+          <Icon name="edit" size={18} />
+        </button>
+      )}
       <Menu
         align="end"
         label={t("places.session.more")}
@@ -85,10 +99,14 @@ export function ConversationPill({ channelId, more }: { channelId: string; more?
           </button>
         }
       >
-        <MenuItem icon="clock" onSelect={() => setOpen("sessions")}>
-          {t("places.session.earlier")}
-        </MenuItem>
-        <MenuSeparator />
+        {sessions && (
+          <>
+            <MenuItem icon="clock" onSelect={() => setOpen("sessions")}>
+              {t("places.session.earlier")}
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
         <MenuItem icon="phone" onSelect={() => setOpen("me")}>
           {t("places.call.me")}
         </MenuItem>

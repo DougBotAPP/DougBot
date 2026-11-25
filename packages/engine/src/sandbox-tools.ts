@@ -183,6 +183,9 @@ export { secretSite } from "./secret-request-tool";
  * ADR 0029): every part (split on `&&`, `||`, `;`, `|`, newlines) starts with
  * a reading command, with no redirection, substitution or `-exec`/`-delete`.
  */
+/** A file name a player plays (`upload_file`'s word about the review). */
+const VIDEO_NAME = /\.(mp4|mov|m4v|webm|mkv)$/i;
+
 export function isReadOnlyCommand(command: string): boolean {
   if (/[<>`]|\$\(|-exec\b|-delete\b|-i\b/.test(command)) return false;
   const parts = command
@@ -1239,7 +1242,7 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). To turn a text file into a native document, table, page or diagram, use export_file instead. A delivery for people to review is one file on your reply: one video, the one to watch (the web version). Other copies of it (a high-quality master, a comparison sheet, the stills) go with attach false, saved in the Drive and named in your reply in words, never as more files beside it: several files on one reply read as options to pick from.`,
+      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). To turn a text file into a native document, table, page or diagram, use export_file instead. A video you edited (a cut, a finished edit, a new version of one) is reviewed, not attached: upload it with attach false, then send_for_review with its artifact_id (its next version with review_id), and the conversation gets the review's card, which opens the player where people approve it or pin notes to a second. What a model generated (generate_video, generate_image) stays a file. Other copies (a high-quality master, a comparison sheet, the stills) go with attach false too, named in your reply in words, never as more files beside it: several files on one reply read as options to pick from.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",
@@ -1297,12 +1300,19 @@ export function createSandboxToolSource(
           const done = await uploadedFile(deps.db, row);
           if (!done) return { content: `Failed: ${row.error ?? "the upload did not finish"}`, isError: true };
           const landed = await fileLanded(deps.artifacts, ctx, done.id, input);
+          // A video shared here: if it's an edit for people to approve, it belongs in the review (its card opens the
+          // player), never as a file on the reply (docs/adr/doug-0067-edits-go-to-review.md).
+          const reviewNote =
+            ctx.runId && !ctx.background && VIDEO_NAME.test(done.name)
+              ? ` If this video is your edit for people to approve, send it with send_for_review (artifact_id ${done.id}${input.attach === false ? "" : "; upload it with attach false so it isn't on your reply too"}): the conversation gets the review's card and its player.`
+              : "";
           const saved = `Uploaded ${path} as "${done.title}" (file, ${formatBytes(done.size)}), artifact ${done.id}, version ${done.version}.`;
           // Kept in the Drive alone: no card on the reply (the files people review stay one).
-          if (input.attach === false)
-            return { content: `${saved} Saved in the Drive, not attached to your reply. ${landed}` };
+          if (input.attach === false) {
+            return { content: `${saved} Saved in the Drive, not attached to your reply. ${landed}${reviewNote}` };
+          }
           return {
-            content: `${saved} ${landed}`,
+            content: `${saved} ${landed}${reviewNote}`,
             data: { artifact: { id: done.id, version: done.version, title: done.title } },
           };
         } catch (error) {

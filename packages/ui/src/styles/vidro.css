@@ -1759,10 +1759,9 @@ button.vd-fold {
   [data-theme] .shell__main--chat .channel__composer {
     padding-bottom: 20px;
   }
-  /* The working line right under the last message, as the mock's "Montando a planilha". */
+  /* The working line right over the composer. */
   [data-theme] .shell__main--chat .vd-inl-list {
-    margin-top: -12px;
-    padding-top: 0;
+    padding-inline: 12px;
   }
 }
 /* A message's time at its end shows when the pointer rests on it or it has focus, as the mock's clean lines (a name
@@ -3276,17 +3275,50 @@ html[data-theme] .ac-composer .ac-btn {
 .vd-inl-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  /* The words' left edge: the row's 8px, the face, the 8px gap (the redesign's rows). */
-  padding: 4px 8px 10px calc(var(--name-face) + 16px);
+  gap: 4px;
+  /* Right over the composer, from its words' edge (the box's 16 and its "+"). */
+  padding: 0 16px 6px;
 }
 .vd-inl {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  font-size: 13.5px;
-  color: var(--vd-ink-2);
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--vd-ink-3);
+}
+/* Thinking's three dots, one after the other (the line of what an agent does). */
+.vd-inl__dots {
+  flex: none;
+  display: inline-flex;
+  gap: 3px;
+  padding-inline: 2px;
+}
+.vd-inl__dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--vd-accent, #9cfa05);
+  animation: vd-inl-dot 1.2s ease-in-out infinite;
+}
+.vd-inl__dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.vd-inl__dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes vd-inl-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
 }
 /* The working line's ring: the size of the line's capitals and a hair over (12 with a 2 stroke), never a disc that
    outweighs the words beside it (the owner, 24 November 2026: "diminui o loading"). */
@@ -3332,7 +3364,8 @@ html[data-theme] .ac-composer .ac-btn {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vd-inl__ring {
+  .vd-inl__ring,
+  .vd-inl__dots i {
     animation: none;
   }
 }
