@@ -197,7 +197,8 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     const avatar = card("Resumo da semana").querySelector(".ac-avatar--agent") as HTMLElement;
     expect(avatar.getAttribute("data-accessory")).toBe("hat");
     // DougBot: the agent is its bot drawn by code, its color on the face (IDENTIDADE.md §8).
-    expect(avatar.querySelector(".ac-bot > svg")).not.toBeNull();
+    // Drawn in the page, or its picture at a small size (BotFace: the same drawing, its blurs painted once).
+    expect(avatar.querySelector(".ac-bot > svg, .ac-bot > img.ac-bot__img")).not.toBeNull();
     expect(avatar.style.getPropertyValue("--bot-cor")).toBeTruthy();
   });
 });

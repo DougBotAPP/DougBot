@@ -102,7 +102,7 @@ export function useKeepWithNext(
     };
     const place = () => {
       const blocks = Array.from(el.children) as HTMLElement[];
-      for (const b of blocks) b.style.removeProperty("margin-top");
+      for (const b of blocks) if (b.style.marginTop) b.style.removeProperty("margin-top");
       const box = el.getBoundingClientRect();
       const fold = box.top + el.clientHeight;
       for (const b of blocks) {
@@ -117,14 +117,31 @@ export function useKeepWithNext(
       }
       check();
     };
-    place();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    // Once a frame, after the browser lays out anyway: placed at once on every change of the sidebar (an unread count,
+    // a presence dot) and checked on every scroll event, it forced the page's layout two times each.
+    let frame = 0;
+    let wants: "place" | "check" | null = null;
+    const later = (what: "place" | "check") => {
+      if (wants !== "place") wants = what;
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          const run = wants;
+          wants = null;
+          if (run === "place") place();
+          else if (run === "check") check();
+        });
+    };
+    later("place");
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => later("place"));
     ro?.observe(el);
     for (const child of Array.from(el.children)) ro?.observe(child);
-    el.addEventListener("scroll", check, { passive: true });
+    const scrolled = () => later("check");
+    el.addEventListener("scroll", scrolled, { passive: true });
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       ro?.disconnect();
-      el.removeEventListener("scroll", check);
+      el.removeEventListener("scroll", scrolled);
     };
   }, [ref, parts, ...deps]);
   return below;
