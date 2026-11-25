@@ -30,16 +30,13 @@ export async function requireUserIn(context: RouterContext, href: string, orgId:
  * they are DougBot's documents (`own`); and with no page set, there is none (`none`), as before.
  */
 /**
- * `/empresas`, the company request form: self-hosting's alone (ADR doug-0033). On agentes.chat Cloud the server serves
- * no route (`registerCompanyRequests`) and no list, so the page is not offered either: it answers `false` there and the
- * route reads it as a page that does not exist, the same on every other server that shows it.
+ * `/empresas`, the company request form: self-hosting's alone (ADR doug-0033). The server says where it shows
+ * (`landingPage`, `landingPageOn`), and registers the form's routes only there.
  */
 export async function showsCompanyRequests(context: RouterContext): Promise<boolean> {
-  const [instance, config] = await Promise.all([
-    context.queryClient.ensureQueryData(instanceQuery(context.api)),
-    context.queryClient.ensureQueryData(authConfigQuery(context.api)),
-  ]);
-  return !instance.cloud && !config.cloud && config.landingPage === true;
+  // The server decides (`landingPage`), the Cloud's public site included: it registers the form's routes only there.
+  const config = await context.queryClient.ensureQueryData(authConfigQuery(context.api));
+  return config.landingPage === true;
 }
 
 export async function legalPage(context: RouterContext, kind: LegalKind): Promise<"cloud" | "own" | "none"> {

@@ -37,7 +37,10 @@ describe("route guards", () => {
     const own = await renderApp("/", { api: signedOut({ landingPage: false }) });
     expect(own.router.state.location.pathname).toBe("/login");
     cleanup();
-    const cloud = await renderApp("/", { api: signedOut({}, true) });
+    // The Cloud's public site (dougbot.app) shows it too when its server says so; another Cloud server, sign-in.
+    const site = await renderApp("/", { api: signedOut({}, true) });
+    expect(site.router.state.location.pathname).toBe("/");
+    const cloud = await renderApp("/", { api: signedOut({ landingPage: false }, true) });
     expect(cloud.router.state.location.pathname).toBe("/login");
     expect(screen().getByRole("heading", { name: "Oi. Qual é o seu e-mail?" })).toBeTruthy();
     cleanup();

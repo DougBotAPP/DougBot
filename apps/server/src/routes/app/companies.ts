@@ -199,10 +199,19 @@ const erase = createRoute({
  * The public part is self-hosting's alone: DougBot's own servers register no route and serve no page, so a
  * company that asks there finds nothing (`registerCompanyRequests` answers nothing when `isAgentesCloud`).
  */
+/**
+ * Whether `/` is the landing page with its company form (`LANDING_PAGE`). Unset, it is on only where this server is
+ * the Google relay, which only DougBot's public site serves. Set, it decides, also on a server read as the Cloud: the
+ * public site is on `dougbot.app` and shows its landing there.
+ */
+export function landingPageOn(config: AppDeps["config"]): boolean {
+  return config.LANDING_PAGE ?? config.GOOGLE_RELAY_SERVE === "on";
+}
+
 export function registerCompanyRequests(api: OpenAPIHono, deps: AppDeps) {
   const { config } = deps;
-  // DougBot's own servers offer the form nowhere: no route, no page (`companiesPage`).
-  if (isAgentesCloud(config.PUBLIC_URL)) return;
+  // DougBot's own servers offer the form nowhere (no route, no page), except the one that shows the landing.
+  if (isAgentesCloud(config.PUBLIC_URL) && !landingPageOn(config)) return;
   const { rateLimiter, humanCheck } = deps.adapters;
 
   api.openapi(join, async (c) => {
