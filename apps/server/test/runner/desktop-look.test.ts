@@ -6,6 +6,7 @@ import path from "node:path";
 import { DESKTOP_SIZE } from "@dougbot/adapters/machine-protocol";
 import {
   BROWSER_WM_CLASS,
+  chromeIcon,
   desktopName,
   execArg,
   KEEPER_FILE,
@@ -21,7 +22,9 @@ import {
   lookId,
   lookSettings,
   lookTheme,
+  T3_CODE_WM_CLASS,
   TERMINAL_NOTE_ENV,
+  t3Code,
 } from "../../runner/desktop-look";
 import { removeDirs, tempDir } from "./helpers";
 
@@ -276,6 +279,73 @@ test("the dock's CSS: glass and a hairline rounded at both ends, a mark under ea
   background-size: 16px 3px;
 }
 `);
+});
+
+test("Browser shows Chrome's own icon where Chrome is installed: on the dock, the menu and its wait", () => {
+  const chrome = "/opt/google/chrome/product_logo_32.png";
+  // The dock's 32 px first, a larger one where it is missing, Chromium's in the theme; none: the look's own globe.
+  expect(chromeIcon((f) => f.startsWith("/opt/google/chrome/"))).toBe(chrome);
+  expect(chromeIcon((f) => f === "/opt/google/chrome/product_logo_256.png")).toBe(
+    "/opt/google/chrome/product_logo_256.png",
+  );
+  expect(chromeIcon((f) => f.endsWith("/chromium.png"))).toBe("/usr/share/icons/hicolor/48x48/apps/chromium.png");
+  expect(chromeIcon(() => false)).toBeNull();
+  const o = look({ browserIcon: chrome });
+  expect(textOf("/h", o, ".local/share/applications/agentes-browser.desktop")).toContain(`\nIcon=${chrome}\n`);
+  expect(textOf("/h", o, ".config/xfce4/panel/launcher-6/browser.desktop")).toContain(`\nIcon=${chrome}\n`);
+  expect(textOf("/h", o, ".local/share/applications/agentes-wait.desktop")).toContain(`\nIcon=${chrome}\n`);
+  // The note that says why it didn't open keeps its warning.
+  expect(textOf("/h", o, ".local/share/applications/agentes-note.desktop")).toContain("\nIcon=dialog-warning\n");
+  // A desktop on a computer with Chrome takes the new icon: its look's id changes with it.
+  expect(lookId("/h", o)).not.toBe(lookId("/h", look()));
+});
+
+test("a programmer's dock pins T3 Code after Terminal where the computer has it", () => {
+  // A package's command with its icon in the theme, else the AppImage in /opt/t3code with its icon beside it.
+  expect(t3Code((f) => f === "/usr/bin/t3code")).toEqual({
+    exec: ["/usr/bin/t3code", "--disable-gpu", "--password-store=basic"],
+    icon: "t3code",
+  });
+  const opt = (f: string) => f.startsWith("/opt/t3code/");
+  expect(t3Code(opt)).toEqual({
+    exec: ["/opt/t3code/T3-Code.AppImage", "--disable-gpu", "--password-store=basic"],
+    icon: "/opt/t3code/t3code.png",
+  });
+  expect(t3Code((f) => f === "/opt/t3code/T3-Code.AppImage")).toBeNull();
+  expect(t3Code(() => false)).toBeNull();
+  const coding = t3Code(opt);
+  const entry = [
+    "[Desktop Entry]",
+    "Type=Application",
+    "Name=T3 Code",
+    "Exec=/opt/t3code/T3-Code.AppImage --disable-gpu --password-store=basic",
+    "Icon=/opt/t3code/t3code.png",
+    `StartupWMClass=${T3_CODE_WM_CLASS}`,
+    "StartupNotify=true",
+    "Categories=X-Xfce-Toplevel;",
+    "",
+  ].join("\n");
+  const docklike = look({ dock: "docklike", coding });
+  expect(textOf("/h", docklike, ".config/xfce4/panel/docklike-7.rc")).toContain(
+    "pinned=agentes-browser;agentes-files;agentes-terminal;agentes-t3code;\n",
+  );
+  expect(textOf("/h", docklike, ".local/share/applications/agentes-t3code.desktop")).toBe(entry);
+  expect(textOf("/h", docklike, ".config/menus/xfce-applications.menu")).toContain(
+    "<Filename>agentes-terminal.desktop</Filename>\n    <Filename>agentes-t3code.desktop</Filename>",
+  );
+  const panel = look({ coding });
+  expect(dockPlugins(textOf("/h", panel, `${XFCONF}/xfce4-panel.xml`))).toEqual([
+    "applicationsmenu-1",
+    "separator-2",
+    "launcher-6",
+    "launcher-3",
+    "launcher-4",
+    "launcher-8",
+    "tasklist-5",
+  ]);
+  expect(textOf("/h", panel, ".config/xfce4/panel/launcher-8/t3code.desktop")).toBe(entry);
+  // Anyone else's dock has none of it.
+  expect(paths("/h", look()).some((f) => f.includes("t3code"))).toBe(false);
 });
 
 test("Browser: the runner's own command with the desktop's socket, nothing else; Exec quoted as the spec says", () => {

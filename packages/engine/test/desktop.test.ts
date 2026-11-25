@@ -464,6 +464,8 @@ describe("the agents frame (protocol 9)", () => {
           look: { color: "rose", eyes: "happy", accessory: "crown" },
           // On a model, its shell has no sandbox of its own: its containers service may run (ADR 0169).
           containers: true,
+          // Its role ("Dev") says programmer: its desktop's dock pins T3 Code (ADR 0058 §15 addendum 2026-11-24).
+          coder: true,
         },
       ],
     });

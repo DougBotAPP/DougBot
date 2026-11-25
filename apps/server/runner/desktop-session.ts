@@ -29,6 +29,7 @@ import {
 import type { Launcher } from "./agent-users";
 import { BROWSER_SOCKET, closeBrowser, serveBrowser } from "./desktop-browser";
 import {
+  chromeIcon,
   desktopName,
   KEEPER_STATE,
   type LookOptions,
@@ -36,6 +37,7 @@ import {
   lookDock,
   lookTheme,
   TERMINAL_NOTE_ENV,
+  t3Code,
 } from "./desktop-look";
 import { RunnerError } from "./errors";
 import { resolveCommand } from "./executors";
@@ -973,12 +975,12 @@ export class DesktopSessions {
 
   /**
    * The agents this computer serves now (the server's list, at each connection and change): the desktops of the
-   * others stop (`stopAll`), and each running one takes its agent's current name and handle.
+   * others stop (`stopAll`), and each running one takes its agent's current name, handle and whether it codes.
    */
   serve(agents: readonly AgentScope[]) {
-    for (const { id, handle, name } of agents) {
+    for (const { id, handle, name, coder } of agents) {
       const d = this.desktops.get(id);
-      if (d) this.current(d, { id, handle, ...(name === undefined ? {} : { name }) });
+      if (d) this.current(d, { id, handle, ...(name === undefined ? {} : { name }), ...(coder ? { coder } : {}) });
     }
     return this.stopAll(new Set(agents.map((a) => a.id)));
   }
@@ -1425,7 +1427,9 @@ export class DesktopSessions {
    * handle, and one taken back from an earlier runner may be stale, its folder since moved to a new handle.
    */
   private current(d: Desktop, agent: AgentScope) {
-    if (desktopName(agent) !== desktopName(d.agent)) d.refresh.look = false;
+    if (desktopName(agent) !== desktopName(d.agent) || Boolean(agent.coder) !== Boolean(d.agent.coder)) {
+      d.refresh.look = false;
+    }
     d.agent = agent;
     d.refresh.current = true;
   }
@@ -1440,6 +1444,8 @@ export class DesktopSessions {
       shell: user.env.SHELL ?? "",
       browser: [...this.runner, "desktop-browser", browserSocket(passwd)],
       shared: this.opts.shared?.() ?? null,
+      browserIcon: chromeIcon(exists),
+      coding: agent.coder ? t3Code(exists) : null,
     };
   }
 

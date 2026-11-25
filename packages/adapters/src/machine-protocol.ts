@@ -2431,6 +2431,8 @@ export interface MachineAgent {
   id: string;
   handle: string;
   name: string;
+  /** A programmer, as `AgentScope.coder`: the list keeps a running desktop's dock as the requests have it. */
+  coder?: boolean;
   look?: { color?: string; eyes?: string; accessory?: string };
   /** Protocol 33: language of the responsible person; absent falls back to English. */
   locale?: string;
@@ -2607,6 +2609,12 @@ export interface AgentScope {
    * lines its commits end with. The runner hands them to git in the agent's own processes alone (`co-authors.ts`).
    */
   coAuthors?: string[];
+  /**
+   * The agent is a programmer (its role says so: `isCoderRole` in the engine's `coder-role.ts`): its desktop's dock
+   * pins T3 Code where the computer has it (ADR 0058 §15 addendum 2026-11-24). Optional: a runner that doesn't know
+   * it leaves the dock as it was.
+   */
+  coder?: boolean;
 }
 
 /** What the server asks. Paths are always relative to the workspace (the agent's folder when `agent` is set). */
