@@ -9,6 +9,7 @@ import {
   useComputerSetup,
   useRestoreAccount,
   useRestoreWorkspace,
+  useServerUpdating,
 } from "@dougbot/client";
 import { billingHoldOf } from "@dougbot/client/lib/billing";
 import { computerEdition } from "@dougbot/client/lib/computer";
@@ -99,6 +100,22 @@ export function useFirstRunPowers(): FirstRunPowers {
     // Waiting for its first plan (`usePlanHold`'s rule): a lapsed one keeps its rows, and this banner says the fix.
     waitsForPlan: planHoldOf(computerEdition(setup.data), org.standing) === "payment",
   };
+}
+
+/** "O DougBot está atualizando": while the server holds new agent work for an update (ADR doug-0005). */
+export function UpdatingBanner() {
+  const { t } = useTranslation();
+  if (!useServerUpdating()) return null;
+  return (
+    <section className="outages" aria-label={t("standing.updating")}>
+      <div className="outage hold-banner" role="status">
+        <Spinner size={16} />
+        <span className="outage__text">
+          <b>{t("standing.updating")}</b>
+        </span>
+      </div>
+    </section>
+  );
 }
 
 export function HoldBanner() {

@@ -129,3 +129,10 @@ reopened session, on screen and in the agent's reading. A carried stretch now ke
 `skip`, the runs held from the session before it (their messages inside it are not its own), and `late`, the runs it
 closed with still at work (their messages after it are). Both are optional in `SessionSpan`, so older rows read as
 before; `spanSql` applies them on the server and `inSpan` in the apps.
+
+## Addendum 2026-11-25: sessions are a conversation with an agent, not a group's
+
+Asked by the owner: "grupo não era pra ter iniciar nova sessão, é grupo". A group's header has no pencil and its "···"
+no "Sessões anteriores" (`ConversationPill`'s `sessions`, off in `ChannelHeader`; the phone's `ChatScreen` offers both
+only in a DM). A DM with an agent keeps them. The routes stay as they are, so a session started in a group before keeps
+its boundary.

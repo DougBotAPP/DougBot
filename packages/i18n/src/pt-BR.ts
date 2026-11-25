@@ -20651,6 +20651,8 @@ export const ptBR = {
     },
   },
   standing: {
+    /** While the server holds new work for an update (`/api/health` `restart`). */
+    updating: "O DougBot está atualizando. Pedidos novos começam em 1 ou 2 minutos, e nada se perde.",
     paused: "Os agentes deste workspace estão pausados para uma revisão.",
     suspended: "Este workspace está indisponível por enquanto.",
     createRefused: "Você não pode criar um workspace agora.",

@@ -89,6 +89,8 @@ async function world(reply?: Reply) {
   machineId = computer.paired.machineId;
   await grantScopes(f.db, f.org.id, f.agent.id, [...DRIVE, ...WIKI]);
   computer.runner.files.set("relatorio.pdf", PDF);
+  computer.runner.files.set("corte.mp4", PDF);
+  computer.runner.files.set("corte2.mp4", PDF);
   computerFiles = () => computer.runner.files;
   return { bob: await addMember(f.db, f.org.id, "member", "bob") };
 }
@@ -190,6 +192,19 @@ test("upload_file with attach false keeps the file in the Drive and off the repl
   expect(kept.data?.artifact).toBeUndefined();
   expect(kept.content).toContain("not attached to your reply");
   expect(await titles(f.owner.id)).toEqual(["Cópia em alta", "relatorio.pdf"]);
+});
+
+test("an uploaded video points the agent to the review, a document doesn't", async () => {
+  await world();
+  const ctx = ctxOf(await runAfter(f.agent.id, f.general.id, "@dev manda o corte"));
+  const video = await call(ctx, "upload_file", { path: "corte.mp4", attach: false });
+  expect(video.isError).toBeFalsy();
+  expect(video.content).toContain("send_for_review");
+  expect(video.content).not.toContain("upload it with attach false");
+  const shown = await call(ctx, "upload_file", { path: "corte2.mp4" });
+  expect(shown.content).toContain("upload it with attach false");
+  const doc = await call(ctx, "upload_file", { path: "relatorio.pdf" });
+  expect(doc.content).not.toContain("send_for_review");
 });
 
 describe("where a saved file lands, and who finds it", () => {

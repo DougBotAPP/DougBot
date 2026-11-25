@@ -11,23 +11,39 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, deps: readonl
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Written only when it changes: a rewrite of the same value still restyles the list.
+    const set = (key: string, on: boolean) => {
+      const v = String(on);
+      if (el.dataset[key] !== v) el.dataset[key] = v;
+    };
     const edges = () => {
       if (axis === "x") {
-        el.dataset.fadeStart = String(el.scrollLeft > 1);
-        el.dataset.fadeEnd = String(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+        set("fadeStart", el.scrollLeft > 1);
+        set("fadeEnd", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
         return;
       }
-      el.dataset.fadeTop = String(el.scrollTop > 1);
-      el.dataset.fadeBottom = String(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+      set("fadeTop", el.scrollTop > 1);
+      set("fadeBottom", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
     };
-    edges();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(edges);
+    // Read once a frame, after the browser lays out anyway: read at once on every change of the list (the sidebar's,
+    // with each unread count), it forced a layout of the page each time.
+    let frame = 0;
+    const later = () => {
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          edges();
+        });
+    };
+    later();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(later);
     ro?.observe(el);
     for (const child of Array.from(el.children)) ro?.observe(child);
-    el.addEventListener("scroll", edges, { passive: true });
+    el.addEventListener("scroll", later, { passive: true });
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       ro?.disconnect();
-      el.removeEventListener("scroll", edges);
+      el.removeEventListener("scroll", later);
     };
   }, [ref, axis, ...deps]);
 }

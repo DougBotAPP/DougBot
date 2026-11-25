@@ -20742,6 +20742,8 @@ export const en = {
     },
   },
   standing: {
+    /** While the server holds new work for an update (`/api/health` `restart`). */
+    updating: "DougBot is updating. New requests start in a minute or two, and nothing is lost.",
     paused: "Agents in this workspace are paused for review.",
     suspended: "This workspace is unavailable for now.",
     createRefused: "You can't create a workspace right now.",

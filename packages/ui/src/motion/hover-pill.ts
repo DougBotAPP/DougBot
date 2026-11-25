@@ -288,7 +288,11 @@ export function installHoverPill(doc: Document = document): () => void {
     );
     if (!near) return;
     watchSizes();
-    settle();
+    // The chosen item changing (a new page, the rail) settles over a few frames; anything else (an unread count, a
+    // presence dot) looks once.
+    const chose = records.some((r) => r.type === "attributes" && r.attributeName !== "class");
+    if (chose) settle();
+    else schedule();
   });
   watch.observe(doc.documentElement, {
     subtree: true,

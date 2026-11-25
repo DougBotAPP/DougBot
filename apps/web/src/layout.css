@@ -1116,6 +1116,15 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   background: var(--surface);
 }
+/* The name's line takes the header's width, so its buttons end at the header's right edge (`.ac-actline` grows the
+   name), never next to the name. */
+.channel__header > .channel__line {
+  flex: 1 1 0%;
+}
+/* The name keeps its own width (the glass header sets it), so the buttons take the spare room before them. */
+.channel__header > .channel__line > .channel__acts {
+  margin-inline-start: auto;
+}
 /* Its reset at no weight, so a rise to the face's top (`.ac-captop`) wins it. */
 :where(.channel__title) {
   margin: 0;

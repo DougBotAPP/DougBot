@@ -389,6 +389,22 @@ export const useHealth = () => {
   return useQuery({ queryKey: keys.health, queryFn: () => api.system.health(), staleTime: 5 * 60_000 });
 };
 
+/**
+ * Whether the server is updating now (`/api/health`'s `restart`, ADR doug-0005): read every 20 s, so the apps can say
+ * why agents' new work waits for a minute or two (the owner, 25 November 2026).
+ */
+export const useServerUpdating = () => {
+  const api = useApi();
+  const health = useQuery({
+    queryKey: [...keys.health, "restart"],
+    queryFn: () => api.system.health(),
+    refetchInterval: 20_000,
+    refetchIntervalInBackground: false,
+    retry: false,
+  });
+  return health.data?.restart !== undefined;
+};
+
 /** The usage report's switch: `null` for everyone but the installation's owner. */
 export const useServerTelemetry = () => {
   const api = useApi();

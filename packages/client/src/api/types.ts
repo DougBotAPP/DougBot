@@ -18,6 +18,11 @@ export interface Health {
   status: "ok" | "degraded";
   version: string;
   edition: Edition;
+  /**
+   * A restart announced ahead (ADR doug-0005): `waiting` while the server holds new agent work for an update, `ready`
+   * just before it swaps; absent otherwise.
+   */
+  restart?: "waiting" | "ready";
 }
 
 /** Whether a newer DougBot is published, for the installation's owner (`GET /api/app/server-update`, ADR doug-0063). */
