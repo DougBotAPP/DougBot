@@ -21887,6 +21887,17 @@
       "cardToPlan": "“{{title}}” kembali ke jadwal, di daftar {{list}}.",
       "newListName": "Umum"
     },
+    "production": {
+      "tab": "Produksi",
+      "finance": "Keuangan",
+      "financeHint": "Hanya administrator yang melihat bagian ini.",
+      "toFinance": "Pindahkan ke Keuangan",
+      "toProduction": "Kembali ke produksi",
+      "movedToFinance": "“{{name}}” pindah ke Keuangan.",
+      "movedToProduction": "“{{name}}” kembali ke produksi.",
+      "useProduction": "Papan produksi (tanpa tanggal)",
+      "useSchedule": "Jadwal mingguan"
+    },
     "plan": {
       "tab": "Jadwal strategis",
       "tabShort": "Jadwal",

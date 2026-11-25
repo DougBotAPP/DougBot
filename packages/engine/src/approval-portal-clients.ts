@@ -774,7 +774,17 @@ export interface PortalClientNaming {
   names: Map<string, string>;
   /** The clients the team hid. */
   hidden: Set<string>;
+  /** The clients whose board is one of production states, with no dates (ADR 9001 §21). */
+  modes: Map<string, PortalBoardMode>;
 }
+
+/**
+ * A client's board (ADR 9001 §21): `schedule`, the strategic schedule by week and date (every client's until the team
+ * says otherwise), or `production`, a board of the work's states (asked, being made, in adjustment, delivered) with
+ * no week and no date.
+ */
+export const PORTAL_BOARD_MODES = ["schedule", "production"] as const;
+export type PortalBoardMode = (typeof PORTAL_BOARD_MODES)[number];
 
 export async function portalClientNaming(db: Database, orgId: string): Promise<PortalClientNaming> {
   const rows = await db
@@ -782,11 +792,13 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
       client: portalClientSettings.client,
       name: portalClientSettings.displayName,
       hiddenAt: portalClientSettings.hiddenAt,
+      mode: portalClientSettings.boardMode,
     })
     .from(portalClientSettings)
     .where(eq(portalClientSettings.orgId, orgId));
   const names = new Map<string, string>();
   const hidden = new Set<string>();
+  const modes = new Map<string, PortalBoardMode>();
   // The name the team gave on the board (`display_name`) first, else the one typed in "Clientes do portal"
   // (`portal_clients.name`, the server's own portal); the slug's only when neither is known.
   const kept = await db
@@ -800,8 +812,9 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
   for (const row of rows) {
     if (row.name) names.set(row.client, row.name);
     if (row.hiddenAt) hidden.add(row.client);
+    if (row.mode === "production") modes.set(row.client, "production");
   }
-  return { names, hidden };
+  return { names, hidden, modes };
 }
 
 /** The name a person typed, tidied: one line, spaces collapsed; empty is no name (back to the slug's). */
@@ -816,7 +829,11 @@ export function portalClientNameOf(input: string | null): string | null {
 
 async function settingFor(db: Database, orgId: string, client: string) {
   const [row] = await db
-    .select({ name: portalClientSettings.displayName, hiddenAt: portalClientSettings.hiddenAt })
+    .select({
+      name: portalClientSettings.displayName,
+      hiddenAt: portalClientSettings.hiddenAt,
+      mode: portalClientSettings.boardMode,
+    })
     .from(portalClientSettings)
     .where(and(eq(portalClientSettings.orgId, orgId), eq(portalClientSettings.client, client)));
   return row ?? null;
@@ -848,6 +865,38 @@ export async function setPortalClientName(
     details: { client, from: before, to: name },
   });
   return name;
+}
+
+/**
+ * Sets a client's board (ADR 9001 §21), audited: `production` for a board of states with no dates, `schedule` back to
+ * the strategic schedule. Only how the apps draw the client's lists changes: its lists and cards stay as they are.
+ */
+export async function setPortalClientMode(
+  db: Database,
+  orgId: string,
+  client: string,
+  mode: PortalBoardMode,
+  userId: string,
+): Promise<PortalBoardMode> {
+  const before: PortalBoardMode =
+    (await settingFor(db, orgId, client))?.mode === "production" ? "production" : "schedule";
+  if (before === mode) return mode;
+  const boardMode = mode === "production" ? ("production" as const) : null;
+  await db
+    .insert(portalClientSettings)
+    .values({ orgId, client, boardMode, updatedBy: userId })
+    .onConflictDoUpdate({
+      target: [portalClientSettings.orgId, portalClientSettings.client],
+      set: { boardMode, updatedBy: userId, updatedAt: new Date() },
+    });
+  await recordAudit(db, {
+    orgId,
+    actor: { type: "person", id: userId },
+    action: "portal.client_mode_set",
+    target: { type: "portal_client", id: client },
+    details: { client, from: before, to: mode },
+  });
+  return mode;
 }
 
 /** Hides a client from every list of the apps, or shows it again, audited. Nothing changes at the portal. */

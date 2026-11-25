@@ -21970,6 +21970,17 @@
       "cardToPlan": "“{{title}}”已移回排期表的“{{list}}”列表。",
       "newListName": "通用"
     },
+    "production": {
+      "tab": "制作",
+      "finance": "财务",
+      "financeHint": "只有管理员能看到这一部分。",
+      "toFinance": "移到财务",
+      "toProduction": "移回制作",
+      "movedToFinance": "“{{name}}”已移到财务。",
+      "movedToProduction": "“{{name}}”已移回制作。",
+      "useProduction": "制作看板（无日期）",
+      "useSchedule": "按周排期"
+    },
     "plan": {
       "tab": "策略排期表",
       "tabShort": "排期表",

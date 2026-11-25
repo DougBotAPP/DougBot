@@ -23067,6 +23067,18 @@ export const ptBR = {
       cardToPlan: "“{{title}}” voltou para o cronograma, na lista {{list}}.",
       newListName: "Geral",
     },
+    /** O quadro de produção de um cliente e o Financeiro privado dele (ADR 9001 §21). */
+    production: {
+      tab: "Produção",
+      finance: "Financeiro",
+      financeHint: "Só administradores veem esta parte.",
+      toFinance: "Mover para o Financeiro",
+      toProduction: "Voltar para a produção",
+      movedToFinance: "“{{name}}” foi para o Financeiro.",
+      movedToProduction: "“{{name}}” voltou para a produção.",
+      useProduction: "Quadro de produção (sem datas)",
+      useSchedule: "Cronograma por semana",
+    },
     plan: {
       tab: "Cronograma estratégico",
       tabShort: "Cronograma",

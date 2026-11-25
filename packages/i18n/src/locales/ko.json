@@ -21777,6 +21777,17 @@
       "cardToPlan": "“{{title}}”이(가) 일정의 {{list}} 리스트로 돌아왔어요.",
       "newListName": "일반"
     },
+    "production": {
+      "tab": "제작",
+      "finance": "재무",
+      "financeHint": "이 부분은 관리자만 볼 수 있습니다.",
+      "toFinance": "재무로 이동",
+      "toProduction": "제작으로 되돌리기",
+      "movedToFinance": "“{{name}}”이(가) 재무로 이동했습니다.",
+      "movedToProduction": "“{{name}}”이(가) 제작으로 돌아왔습니다.",
+      "useProduction": "제작 보드(날짜 없음)",
+      "useSchedule": "주간 일정"
+    },
     "plan": {
       "tab": "전략 일정",
       "tabShort": "일정",

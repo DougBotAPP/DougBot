@@ -73,7 +73,7 @@ export const planCard = (
   review: CardReview | null = null,
 ): PlanCard => {
   const item = card.item ? items.get(card.item) : undefined;
-  const own = card.item || card.done || card.material ? null : review;
+  const own = card.item || card.done || card.material || card.finance ? null : review;
   return {
     ...card,
     stage: cardStage(card, item, own),
@@ -148,7 +148,7 @@ export async function myPortalWork(
   queue: ReadonlyMap<string, number> = new Map(),
 ): Promise<MyPortalWork> {
   const [items, all] = await Promise.all([portal.items(), portal.cards()]);
-  const cards = all.filter((card) => card.members.includes(member) && !card.material);
+  const cards = all.filter((card) => card.members.includes(member) && !card.material && !card.finance);
   const [reviews, place] = await Promise.all([reviewsOf(cards), schedulePlace(portal, cards)]);
   const byKey = new Map(items.map((item) => [`${item.client}/${item.id}`, item]));
   const today = portalDay(now, timeZone);
@@ -422,7 +422,7 @@ export async function portalPipeline(
     const item = card.item ? byKey.get(`${card.client}/${card.item}`) : undefined;
     if (item) carded.add(`${item.client}/${item.id}`);
     const plan = planCard(card, new Map(item ? [[item.id, item]] : []), reviews.get(card.id) ?? null);
-    if (plan.stage === "posted" || card.material) continue;
+    if (plan.stage === "posted" || card.material || card.finance) continue;
     entries.push({
       client: card.client,
       kind: "card",

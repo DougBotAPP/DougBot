@@ -109,9 +109,10 @@ export interface PortalClientLooks {
 
 /**
  * Where a list lives (ADR 9001 §20): the strategic schedule (`plan`, usually a week), or the client's materials
- * (`materials`: logins, links, references the team keeps for the client, which are nobody's work).
+ * (`materials`: logins, links, references the team keeps for the client, which are nobody's work), or the client's
+ * finance (`finance`, ADR 9001 §21: what is to be charged and what was paid), which only administrators see.
  */
-export const PORTAL_LIST_KINDS = ["plan", "materials"] as const;
+export const PORTAL_LIST_KINDS = ["plan", "materials", "finance"] as const;
 export type PortalListKind = (typeof PORTAL_LIST_KINDS)[number];
 
 /** A list of a client's: a week of the strategic schedule, or a shelf of the client's materials. */
@@ -213,6 +214,11 @@ export interface PortalCard {
    * card is, so moving it (or its list) changes it.
    */
   material: boolean;
+  /**
+   * In a list of the client's finance (ADR 9001 §21): private to administrators, never work. Read from where the card
+   * is, like `material`.
+   */
+  finance: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -523,10 +529,14 @@ const weekOut = (week: PortalWeek | null) => (week ? { inicio: week.from, fim: w
 const listOf = (wire: Wire): PortalList => ({
   id: String(wire.id),
   name: text(wire.nome) ?? "",
-  kind: wire.secao === "materiais" ? "materials" : "plan",
+  kind: wire.secao === "materiais" ? "materials" : wire.secao === "financeiro" ? "finance" : "plan",
   week: weekOf(wire.semana),
 });
-const LIST_KIND_OUT: Record<PortalListKind, string> = { plan: "cronograma", materials: "materiais" };
+const LIST_KIND_OUT: Record<PortalListKind, string> = {
+  plan: "cronograma",
+  materials: "materiais",
+  finance: "financeiro",
+};
 const labelOf = (wire: Wire): PortalLabel => ({
   id: String(wire.id),
   name: text(wire.nome) ?? "",
@@ -568,6 +578,7 @@ function cardOf(wire: Wire): PortalCard {
     task: text(wire.tarefa),
     done: wire.concluido === true,
     material: wire.material === true,
+    finance: wire.financeiro === true,
     createdAt: Math.round(Number(wire.criado) * 1000) || 0,
     updatedAt: Math.round(Number(wire.atualizado) * 1000) || 0,
   };
@@ -862,10 +873,16 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
     },
     cards: async (client) => {
       check();
-      const shelves = new Set([...lists.values()].flat().flatMap((l) => (l.kind === "materials" ? [l.id] : [])));
+      const all = [...lists.values()].flat();
+      const shelves = new Set(all.flatMap((l) => (l.kind === "materials" ? [l.id] : [])));
+      const finance = new Set(all.flatMap((l) => (l.kind === "finance" ? [l.id] : [])));
       return [...cards.values()]
         .filter((card) => !client || card.client === client)
-        .map((card) => ({ ...card, material: !!card.list && shelves.has(card.list) }));
+        .map((card) => ({
+          ...card,
+          material: !!card.list && shelves.has(card.list),
+          finance: !!card.list && finance.has(card.list),
+        }));
     },
     createCard: async (client, input) => {
       check();
@@ -892,6 +909,7 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
         task: null,
         done: false,
         material: false,
+        finance: false,
         ...input,
         createdAt: count,
         updatedAt: count,

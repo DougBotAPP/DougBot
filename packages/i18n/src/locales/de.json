@@ -22451,6 +22451,17 @@
       "cardToPlan": "„{{title}}“ ist wieder im Zeitplan, in der Liste {{list}}.",
       "newListName": "Allgemein"
     },
+    "production": {
+      "tab": "Produktion",
+      "finance": "Finanzen",
+      "financeHint": "Nur Administratoren sehen diesen Teil.",
+      "toFinance": "Zu Finanzen verschieben",
+      "toProduction": "Zurück zur Produktion",
+      "movedToFinance": "„{{name}}“ ist jetzt in Finanzen.",
+      "movedToProduction": "„{{name}}“ ist wieder in der Produktion.",
+      "useProduction": "Produktionsboard (ohne Daten)",
+      "useSchedule": "Wochenplan"
+    },
     "plan": {
       "tab": "Strategischer Zeitplan",
       "tabShort": "Zeitplan",

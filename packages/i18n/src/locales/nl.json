@@ -22635,6 +22635,17 @@
       "cardToPlan": "“{{title}}” staat weer in de planning, in de lijst {{list}}.",
       "newListName": "Algemeen"
     },
+    "production": {
+      "tab": "Productie",
+      "finance": "Financiën",
+      "financeHint": "Alleen beheerders zien dit deel.",
+      "toFinance": "Naar Financiën verplaatsen",
+      "toProduction": "Terug naar productie",
+      "movedToFinance": "“{{name}}” staat nu bij Financiën.",
+      "movedToProduction": "“{{name}}” is terug in productie.",
+      "useProduction": "Productiebord (zonder datums)",
+      "useSchedule": "Weekplanning"
+    },
     "plan": {
       "tab": "Strategische planning",
       "tabShort": "Planning",

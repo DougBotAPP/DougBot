@@ -22380,6 +22380,17 @@
       "cardToPlan": "“{{title}}” takvime, {{list}} listesine geri döndü.",
       "newListName": "Genel"
     },
+    "production": {
+      "tab": "Üretim",
+      "finance": "Finans",
+      "financeHint": "Bu bölümü yalnızca yöneticiler görür.",
+      "toFinance": "Finans'a taşı",
+      "toProduction": "Üretime geri al",
+      "movedToFinance": "“{{name}}” Finans'a taşındı.",
+      "movedToProduction": "“{{name}}” üretime geri döndü.",
+      "useProduction": "Üretim panosu (tarihsiz)",
+      "useSchedule": "Haftalık takvim"
+    },
     "plan": {
       "tab": "Stratejik takvim",
       "tabShort": "Takvim",

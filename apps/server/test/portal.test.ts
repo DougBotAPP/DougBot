@@ -118,6 +118,7 @@ test("the overview counts each client's columns and the board puts every post in
     color: null,
     logo: null,
     name: null,
+    mode: "schedule",
   });
   expect(overview.clients[1]).toMatchObject({ open: 0, counts: { posted: 1 } });
 

@@ -193,7 +193,9 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     };
   };
 
-  const cardOf = (card: typeof portalCards.$inferSelect, shelf: boolean): PortalCard => ({
+  /** The client's lists that hold no work, by kind: its materials (ADR 9001 §20) and its finance (§21). */
+  type Shelves = { materials: Set<string>; finance: Set<string> };
+  const cardOf = (card: typeof portalCards.$inferSelect, shelves: Shelves): PortalCard => ({
     id: card.id,
     client: card.client,
     title: card.title,
@@ -216,20 +218,22 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
     item: card.item,
     task: card.task,
     done: card.done,
-    material: shelf,
+    material: !!card.list && shelves.materials.has(card.list),
+    finance: !!card.list && shelves.finance.has(card.list),
     createdAt: seconds(card.createdAt),
     updatedAt: seconds(card.updatedAt),
   });
 
-  const shelvesOf = async (orgId: string) =>
-    new Set(
-      (
-        await db
-          .select({ id: portalLists.id })
-          .from(portalLists)
-          .where(and(eq(portalLists.orgId, orgId), eq(portalLists.kind, "materials")))
-      ).map((l) => l.id),
-    );
+  const shelvesOf = async (orgId: string): Promise<Shelves> => {
+    const rows = await db
+      .select({ id: portalLists.id, kind: portalLists.kind })
+      .from(portalLists)
+      .where(and(eq(portalLists.orgId, orgId), inArray(portalLists.kind, ["materials", "finance"])));
+    return {
+      materials: new Set(rows.flatMap((l) => (l.kind === "materials" ? [l.id] : []))),
+      finance: new Set(rows.flatMap((l) => (l.kind === "finance" ? [l.id] : []))),
+    };
+  };
 
   const jobOf = (job: typeof portalJobs.$inferSelect): PortalJob => ({
     id: job.id,
@@ -353,7 +357,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
             .orderBy(asc(portalCards.order))
         : await db.select().from(portalCards).where(eq(portalCards.orgId, orgId)).orderBy(asc(portalCards.order));
       const shelves = await shelvesOf(orgId);
-      return rows.map((card) => cardOf(card, !!card.list && shelves.has(card.list)));
+      return rows.map((card) => cardOf(card, shelves));
     },
 
     createCard: async (client, input) => {
@@ -400,7 +404,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         })
         .returning();
       if (!card) throw new ApprovalPortalError(500, "The card could not be made");
-      return cardOf(card, false);
+      return cardOf(card, await shelvesOf(orgId));
     },
 
     updateCard: async (id, input) => {
@@ -433,7 +437,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .returning();
       if (!card) throw new ApprovalPortalError(404, "card not found");
       const shelves = await shelvesOf(orgId);
-      return cardOf(card, !!card.list && shelves.has(card.list));
+      return cardOf(card, shelves);
     },
 
     deleteCard: async (id) => {
@@ -455,7 +459,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(eq(portalCards.id, cardId))
         .returning();
       const shelves = await shelvesOf(orgId);
-      return cardOf(saved ?? { ...card, comments: next }, !!card.list && shelves.has(card.list));
+      return cardOf(saved ?? { ...card, comments: next }, shelves);
     },
 
     deleteComment: async (cardId, commentId) => {
@@ -472,7 +476,7 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(eq(portalCards.id, cardId))
         .returning();
       const shelves = await shelvesOf(orgId);
-      return cardOf(saved ?? { ...card, comments: next }, !!card.list && shelves.has(card.list));
+      return cardOf(saved ?? { ...card, comments: next }, shelves);
     },
 
     lists: async (client) => {

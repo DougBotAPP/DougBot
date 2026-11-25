@@ -21785,6 +21785,17 @@
       "cardToPlan": "「{{title}}」をスケジュールのリスト「{{list}}」に戻しました。",
       "newListName": "全般"
     },
+    "production": {
+      "tab": "制作",
+      "finance": "経理",
+      "financeHint": "この部分は管理者だけが見られます。",
+      "toFinance": "経理へ移動",
+      "toProduction": "制作に戻す",
+      "movedToFinance": "「{{name}}」を経理に移しました。",
+      "movedToProduction": "「{{name}}」を制作に戻しました。",
+      "useProduction": "制作ボード（日付なし）",
+      "useSchedule": "週ごとのスケジュール"
+    },
     "plan": {
       "tab": "戦略スケジュール",
       "tabShort": "スケジュール",

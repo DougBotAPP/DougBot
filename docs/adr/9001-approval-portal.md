@@ -211,6 +211,27 @@ the client sent back and what is ready.
       other part's under its own heading. A list's menu moves it, with its cards, to the other part.
     - Logins kept here are as safe as a card's description: anyone who reads the portal reads them. The Vault
       (ADR 0144) stays the place for a secret an agent uses.
+21. **A production board, and a client's finance that only administrators see** (2026-11-25). Some clients don't
+    plan by week: work arrives as requests (from their own board, synced by a routine) and the team follows it by
+    state, then charges for what it delivered.
+    - **A client's board has a mode**, kept on this side with its name (`portal_client_settings.board_mode`,
+      `PUT …/portal/clients/{client}/mode`, `assign_work`, audited as `portal.client_mode_set`): `schedule`, the
+      strategic schedule (every client's, as before), or `production`. The overview returns it (`mode`). A production
+      board is the same schedule's board with its lists as states (e.g. Solicitados, Em produção, Em ajuste,
+      Entregues): no calendar, no list's week, no dates and no stage on a card; the tab says "Produção".
+    - **A list may be the client's finance** (`kind: "finance"`, the bridge's `secao: "financeiro"`), e.g. A cobrar
+      and Pago. Its cards carry `finance`, read from where the card is, like `material`. They close the schedule's
+      board under a "Financeiro" heading, so a delivered card is dragged straight there. An administrator moves a
+      list into the finance, or back, from the list's menu.
+    - **Only administrators.** Every member's route reads the portal through `withoutFinance` unless the caller holds
+      `administrator`, and every agent's tool and card always does: finance lists and cards are left out of every read
+      (plan, board, pipeline, each one's work, cards), and a change to one, or a move into one, is refused as if it
+      didn't exist (`portal.refused`). Reordering what one sees keeps each finance list in its place. The bridge
+      records no event of a finance card, so its title never reaches the event feed.
+    - **Nobody's work.** A finance card is out of the overview's counts, the pipeline and each one's work, and gets no
+      task; the task it had (the work was delivered) is closed as done. Nothing about it is said anywhere.
+    - **The overview lists every client the portal has**: one with a post, a card (even one delivered, done or on a
+      shelf), a colour or a logo, with its zeros when nothing is open.
 
 ## Consequences
 

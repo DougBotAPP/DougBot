@@ -173,6 +173,7 @@ import {
   warmAgentBrowser,
   withComposio,
   withJudgeFallback,
+  withoutFinance,
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
@@ -376,6 +377,8 @@ export function buildEngine(o: EngineOptions) {
     resolveHost: o.resolveHost,
   };
   const artifacts: ArtifactDeps = { db, blobs: createBlobStoreResolver(storage), pubsub: adapters.pubsub };
+  // What agents (and the reviews they send from) read of the portal: never a client's finance (ADR 9001 §21).
+  const agentsPortal = adapters.approvalPortal ? withoutFinance(adapters.approvalPortal) : null;
   const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
@@ -386,7 +389,7 @@ export function buildEngine(o: EngineOptions) {
     publicUrl: config.PUBLIC_URL,
     // A light copy of every version for phones, where ffmpeg is installed (the image has it).
     lightCopy: createFfmpegLightCopy(),
-    portal: adapters.approvalPortal ?? null,
+    portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
     whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,
     // An editor's master is copied from disk; its approved final gets a backup copy when one is set (doug-0012).
@@ -584,7 +587,7 @@ export function buildEngine(o: EngineOptions) {
         ...artifacts,
         pubsub: adapters.pubsub,
         connectors: connectorDeps,
-        portal: adapters.approvalPortal ?? null,
+        portal: agentsPortal,
       }),
       // Background runs (routines) speak only through it, with a GIF where the agent may send one (ADR 0091).
       createHandOffToolSource({
@@ -598,7 +601,7 @@ export function buildEngine(o: EngineOptions) {
       createArtifactToolSource(artifacts),
       // The approval portal's board and `send_for_approval` (ADR 9001): listed only with a portal.
       createPortalToolSource({
-        portal: adapters.approvalPortal ?? null,
+        portal: agentsPortal,
         artifacts,
         // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded

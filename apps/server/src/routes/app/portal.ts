@@ -14,11 +14,13 @@ import {
   can,
   cancelPortalTask,
   cardReviews,
+  getMembership,
   getPortalClient,
   listPortalClients,
   makeClientLink,
   memberPortalPicture,
   myPortalWork,
+  PORTAL_BOARD_MODES,
   PORTAL_COLUMNS,
   PORTAL_SEND_FILES,
   PORTAL_WHEN,
@@ -51,6 +53,7 @@ import {
   setAfterApprove,
   setPortalClientHidden,
   setPortalClientLogo,
+  setPortalClientMode,
   setPortalClientName,
   setPortalNoticeNumber,
   startPortalAgent,
@@ -58,6 +61,7 @@ import {
   TEAM_APPROVAL_NOTE,
   USER_LOCALES,
   upsertPortalClient,
+  withoutFinance,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -65,6 +69,7 @@ import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
 import {
   type AppDeps,
+  type AppEnv,
   body,
   createAppRouter,
   errors,
@@ -178,6 +183,9 @@ const Card = z
     task: z.string().nullable().openapi({ description: "The workspace task that stands for it (its id)." }),
     done: z.boolean().openapi({ description: "Finished without going through the portal: history, nothing to make." }),
     material: z.boolean().openapi({ description: "In a list of the client's materials: kept for reference, no work." }),
+    finance: z
+      .boolean()
+      .openapi({ description: "In a list of the client's finance: administrators alone ever read it (ADR 9001 §21)." }),
     createdAt: z.number(),
     updatedAt: z.number(),
   })
@@ -212,7 +220,7 @@ const ListId = portalId("l");
 const LabelId = portalId("e");
 const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
   description:
-    "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work.",
+    "`plan`: a list of the strategic schedule. `materials`: the client's materials (logins, links), no work. `finance`: the client's finance (to charge, paid), seen by administrators alone (ADR 9001 §21).",
 });
 /** A day that exists, `YYYY-MM-DD` (never "2027-02-30"). */
 const Day = z
@@ -322,6 +330,18 @@ export function portalRoutes(deps: AppDeps) {
   };
 
   /**
+   * The portal as the caller may see it (ADR 9001 §21): whole for an administrator, without the clients' finance for
+   * everyone else, in every read and every change. Null: this server has no portal.
+   */
+  const portalFor = async (c: Context<AppEnv>) => {
+    const portal = adapters.approvalPortal;
+    if (!portal) return null;
+    const orgId = c.req.param("orgId");
+    const membership = orgId ? await getMembership(db, c.get("user").id, orgId) : null;
+    return can(membership, "administrator") ? portal : withoutFinance(portal);
+  };
+
+  /**
    * After a person changed a card: its task follows at once instead of at the worker's next pass, and an agent the
    * person just put first on it starts on the task (ADR 9001 §11). Never fails the change: the worker's pass repairs.
    */
@@ -400,6 +420,10 @@ export function portalRoutes(deps: AppDeps) {
                   .string()
                   .nullable()
                   .openapi({ description: "The name the team gave the client; null: the one its id reads as." }),
+                mode: z.enum(PORTAL_BOARD_MODES).openapi({
+                  description:
+                    "`schedule`: the strategic schedule, by week and date. `production`: a board of the work's states, no dates (ADR 9001 §21).",
+                }),
               }),
             ),
             hidden: z
@@ -416,7 +440,7 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         const [summaries, naming] = await Promise.all([
@@ -431,6 +455,7 @@ export function portalRoutes(deps: AppDeps) {
                 ...summary,
                 logo: summary.logo ? portalLogoPath(orgId, summary.client, summary.logo) : null,
                 name: naming.names.get(summary.client) ?? null,
+                mode: naming.modes.get(summary.client) ?? ("schedule" as const),
               })),
             hidden: [...naming.hidden].sort().map((client) => ({ client, name: naming.names.get(client) ?? null })),
             state: await portal.state(),
@@ -474,7 +499,7 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => c.json(await portalBoard(portal, client, reviewsOf(orgId)), 200))();
@@ -507,7 +532,7 @@ export function portalRoutes(deps: AppDeps) {
       const { client, ...input } = c.req.valid("json");
       const user = c.get("user");
       await requireChangePermission(db, user.id, orgId, "assign_work");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
@@ -535,7 +560,7 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
       await requireChangePermission(db, user.id, orgId, "assign_work");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
@@ -565,7 +590,7 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId, cardId } = c.req.valid("param");
       const user = c.get("user");
       await requireChangePermission(db, user.id, orgId, "assign_work");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
@@ -627,7 +652,7 @@ export function portalRoutes(deps: AppDeps) {
       if (!(await adapters.rateLimiter.consume(`portal-send:${user.id}`, PORTAL_SENDS_PER_PERSON)).allowed) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
@@ -657,7 +682,7 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, jobId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
@@ -727,7 +752,7 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
       await requireChangePermission(db, user.id, orgId, "assign_work");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
@@ -760,7 +785,7 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
       await requireChangePermission(db, user.id, orgId, "assign_work");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
         await portal.scheduleItem(client, itemId, c.req.valid("json").scheduledFor, user.id);
@@ -790,7 +815,7 @@ export function portalRoutes(deps: AppDeps) {
       const { orgId, client, itemId } = c.req.valid("param");
       const user = c.get("user");
       await requireChangePermission(db, user.id, orgId, "administrator");
-      const portal = adapters.approvalPortal;
+      const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       const note = c.req.valid("json").note || undefined;
       try {
@@ -812,11 +837,11 @@ export function portalRoutes(deps: AppDeps) {
   // ── The strategic schedule (ADR 9001 §8) ──────────────────────────────────────────────────────────────────────
 
   /** One typed handler for a portal call: off, the call, or the portal's refusal as an answer. */
-  const guarded = async <C extends Context, T>(
+  const guarded = async <C extends Context<AppEnv>, T>(
     c: C,
     run: (portal: NonNullable<typeof adapters.approvalPortal>) => Promise<T>,
   ) => {
-    const portal = adapters.approvalPortal;
+    const portal = await portalFor(c);
     if (!portal) return { ok: false as const, response: portalOff(c) };
     try {
       return { ok: true as const, value: await run(portal) };
@@ -1290,6 +1315,31 @@ export function portalRoutes(deps: AppDeps) {
       if (!adapters.approvalPortal) return portalOff(c);
       await setPortalClientHidden(db, orgId, client, c.req.valid("json").hidden, user.id);
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/portal/clients/{client}/mode",
+      tags,
+      security,
+      summary: "Set a client's board: the strategic schedule by week, or production states with no dates (assign_work)",
+      description:
+        "ADR 9001 §21. Only how the apps draw the client's lists changes: its lists and cards stay as they are.",
+      request: {
+        params: OrgParams.extend({ client: ClientId }),
+        body: body(z.object({ mode: z.enum(PORTAL_BOARD_MODES) })),
+      },
+      responses: { 200: json(z.object({ mode: z.enum(PORTAL_BOARD_MODES) })), ...errors, 404: off },
+    }),
+    async (c) => {
+      const { orgId, client } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      if (!adapters.approvalPortal) return portalOff(c);
+      const mode = await setPortalClientMode(db, orgId, client, c.req.valid("json").mode, user.id);
+      return c.json({ mode }, 200);
     },
   );
 

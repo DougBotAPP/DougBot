@@ -448,7 +448,7 @@ async function onePass(
   // Read over every card, whichever this pass looks at: a card's place never depends on which pass reads it.
   const place = await schedulePlace(
     portal,
-    allCards.filter((card) => !card.material),
+    allCards.filter((card) => !card.material && !card.finance),
   );
   const rows = await db
     .select()
@@ -476,6 +476,14 @@ async function onePass(
     try {
       const stage = stageOf(card, items);
       const row = byCard.get(card.id);
+      if (card.finance) {
+        // A client's finance (ADR 9001 §21) is private and nobody's work: it gets no task, nothing of it is said
+        // anywhere, and the task it had (the work was delivered) is closed as done.
+        if (row && row.status !== "done" && row.status !== "canceled") {
+          await updateIssue({ db, pubsub: deps.pubsub }, who.script, orgId, row.id, { status: "done" });
+        }
+        continue;
+      }
       if (card.material) {
         // A client's material (ADR 9001 §20) is nobody's work: it gets no task, and an open one is put aside, marked
         // so it opens again if the card goes back to the schedule.

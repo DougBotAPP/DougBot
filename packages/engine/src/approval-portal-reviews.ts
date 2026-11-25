@@ -33,9 +33,9 @@ const AT_PORTAL = sql`coalesce(${videoReviews.delivery}->>'state', '') not in ('
 export async function cardReviews(
   db: Database,
   orgId: string,
-  cards: Pick<PortalCard, "id" | "item" | "done" | "material">[],
+  cards: (Pick<PortalCard, "id" | "item" | "done" | "material"> & { finance?: boolean })[],
 ): Promise<Map<string, CardReview>> {
-  const open = new Set(cards.filter((c) => !c.item && !c.done && !c.material).map((c) => c.id));
+  const open = new Set(cards.filter((c) => !c.item && !c.done && !c.material && !c.finance).map((c) => c.id));
   const found = new Map<string, CardReview>();
   if (open.size === 0) return found;
   const rows = await db
