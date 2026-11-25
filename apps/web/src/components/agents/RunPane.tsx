@@ -30,12 +30,15 @@ export function RunPane({
   agent,
   channelId,
   idle,
+  elsewhere,
   screen,
   onClose,
 }: {
   agent: Agent;
   channelId: string;
   idle: ReactNode;
+  /** While a run is shown here: the agent's other work, given the run's id to leave out. */
+  elsewhere?: (runId: string) => ReactNode;
   screen: ReactNode;
   /** Hides the pane, from inside it (the owner, 24 November 2026: closing belongs to the pane that opened). */
   onClose?: () => void;
@@ -138,6 +141,7 @@ export function RunPane({
               )}
             </ol>
             <RunScreen channelId={channelId} since={run.startedAt ?? null} />
+            {elsewhere?.(run.runId)}
             <div className="vd-runpane__acts">
               {canStop(run) && (
                 <Button onClick={() => stop(run)} className="vd-runpane__btn">
@@ -265,11 +269,12 @@ function RunFiles({ channelId }: { channelId: string }) {
   const files = useArtifacts(org.id, { channelId }).artifacts ?? [];
   if (files.length === 0) return <p className="vd-muted">{t("places.run.noFiles")}</p>;
   return (
+    // Each file as the chat shows it: its picture (an image, a video's frame, a page) on top, its name and when under
+    // it, two to a row; a click opens it (the owner, 24 November 2026: files you can see, as the Drive's grid).
     <ul className="vd-runfiles">
-      {files.slice(0, 50).map((f) => (
+      {files.slice(0, 40).map((f) => (
         <li key={f.id}>
-          <Icon name="file" size={16} />
-          <span>{f.title}</span>
+          <ArtifactCard artifact={{ id: f.id, title: f.title }} />
         </li>
       ))}
     </ul>

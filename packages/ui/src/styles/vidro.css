@@ -1528,59 +1528,95 @@ button.vd-fold {
   color: var(--vd-ink-3);
   font-size: 12px;
 }
+/* The run's steps (RunPane): a rail of dots and words. Each dot sits on its title's first line, the line runs from
+   one dot to the next (lime where the work went, a hairline where it still goes), and nothing touches the pane's
+   edge: the scroll column clips at it, so the rail keeps 6 px for the ring and its glow. */
 .vd-timeline {
-  position: relative;
-  margin: 0;
-  padding: 0;
+  margin: 4px 0 0;
+  padding: 0 0 0 6px;
   list-style: none;
-}
-.vd-timeline::before {
-  content: "";
-  position: absolute;
-  left: 10px;
-  top: 12px;
-  bottom: 14px;
-  width: 1.5px;
-  background: linear-gradient(#9cfa05, rgba(156, 250, 5, 0.3) 55%, var(--vd-hair));
+  display: flex;
+  flex-direction: column;
 }
 .vd-timeline__step {
+  --dot: 20px;
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 0;
-  font-weight: 500;
+  display: grid;
+  grid-template-columns: var(--dot) minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: 0 0 18px;
+}
+.vd-timeline__step:last-child {
+  padding-bottom: 4px;
+}
+/* The line to the next step, from under this dot to the next one's top. */
+.vd-timeline__step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--dot) / 2 - 1px);
+  top: calc(var(--dot) + 4px);
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--vd-hair);
+}
+.vd-timeline__step[data-state="done"]:not(:last-child)::before {
+  background: linear-gradient(rgba(156, 250, 5, 0.7), rgba(156, 250, 5, 0.35));
 }
 .vd-timeline__dot {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
+  width: var(--dot);
+  height: var(--dot);
+  /* On the title's first line (20 px). */
+  margin-top: 0;
   border-radius: 50%;
-  background: var(--vd-base);
-  box-shadow: 0 0 0 1px var(--vd-hair);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vd-ink) 22%, transparent);
+  color: var(--vd-on-green);
 }
 .vd-timeline__step[data-state="done"] .vd-timeline__dot {
-  background: rgba(156, 250, 5, 0.15);
-  color: var(--vd-accent);
-  box-shadow: 0 0 0 1px rgba(156, 250, 5, 0.4);
+  background: var(--vd-accent);
+  box-shadow: 0 0 10px rgba(156, 250, 5, 0.35);
+}
+.vd-timeline__step[data-state="done"] .vd-timeline__dot .ac-icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
 }
 .vd-timeline__step[data-state="run"] .vd-timeline__dot {
+  background: rgba(156, 250, 5, 0.12);
   box-shadow:
-    0 0 0 1.5px #9cfa05,
-    0 0 14px rgba(156, 250, 5, 0.5);
-}
-/* A step of its plan still to come (`agent.plan`): the empty dot, its words quiet. */
-.vd-timeline__step[data-state="next"] {
-  color: var(--vd-ink-3);
+    inset 0 0 0 2px var(--vd-accent),
+    0 0 12px rgba(156, 250, 5, 0.45);
 }
 .vd-timeline__step[data-state="run"] .vd-timeline__dot::after {
   content: "";
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #9cfa05;
+  background: var(--vd-accent);
+  animation: vd-step-beat 1.4s ease-in-out infinite;
+}
+/* A step of its plan still to come (`agent.plan`): the empty dot, its words quiet. */
+.vd-timeline__step[data-state="next"] .vd-timeline__text > span {
+  color: var(--vd-ink-3);
+}
+@keyframes vd-step-beat {
+  50% {
+    transform: scale(0.6);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-timeline__step[data-state="run"] .vd-timeline__dot::after {
+    animation: none;
+  }
+}
+/* The run's head: the agent's face and what it works on, kept off the clipped edge like the rail. */
+.vd-runpane__head {
+  padding-left: 4px;
 }
 .vd-runpane__acts {
   display: flex;
@@ -1591,22 +1627,23 @@ button.vd-fold {
   flex: 1;
   border-radius: 999px;
 }
+/* The pane's files: a grid of the chat's file tiles, two to a row, each its picture over its name. */
 .vd-runfiles {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .vd-runfiles li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: var(--vd-pill);
-  box-shadow: var(--vd-pill-shadow);
+  min-width: 0;
+}
+.vd-runfiles .artifact-tile {
+  --tile-w: 100%;
+  --tile-cover: 120px;
+  width: 100%;
+  max-width: 100%;
 }
 /* The pane is the third glass panel (fake glass), beside the conversation. */
 @media (min-width: 761px) {
@@ -3028,16 +3065,24 @@ html[data-theme] .ac-composer .ac-btn {
   text-wrap: balance;
 }
 
-/* The pane's step: its words, and the app under them in grey (the mock's "Planilhas Google"). */
+/* The pane's step: its words (14/20, the dot's line), the app or what it came to under them in grey. */
 .vd-timeline__text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
+}
+.vd-timeline__text > span {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--vd-ink);
+  overflow-wrap: anywhere;
 }
 .vd-timeline__text > small {
   color: var(--vd-ink-3);
-  font-size: 11.5px;
+  font-size: 12.5px;
+  line-height: 16px;
   font-weight: 500;
 }
 /* What the agent has on its screen as it works (RunPane `RunScreen`): its file's card in a small window frame. */
@@ -5044,10 +5089,10 @@ html[data-theme]
       min-width 320ms var(--drawer);
   }
   .sidebar[data-rail="true"] > * {
-    animation: vd-rail-in 260ms var(--vd-in) both;
+    animation: vd-rail-in 260ms var(--vd-in) backwards;
   }
   .sidebar:not([data-rail="true"]) > * {
-    animation: vd-side-in 260ms var(--vd-in) both;
+    animation: vd-side-in 260ms var(--vd-in) backwards;
   }
 
   /* A sidebar section opening and closing: its rows grow and fold instead of popping. */
@@ -5088,19 +5133,21 @@ html[data-theme]
 
   /* The page: the main column rises in a little more softly. */
   .shell__main:not(.thread-panel__chat, [data-continues]) {
-    animation: vd-page-in var(--vd-in-dur) var(--vd-in) both;
+    animation: vd-page-in var(--vd-in-dur) var(--vd-in) backwards;
   }
 
   /* The agent's docked panel slides in from its edge. */
   .members-side.dm-side {
-    animation: vd-panel-in 300ms var(--vd-in) both;
+    animation: vd-panel-in 300ms var(--vd-in) backwards;
   }
 
   /* Dialogs: a soft rise and settle; the scrim fades with them. */
   @media (min-width: 641px) {
-    .ac-dialog[data-state="open"],
+    /* No fill: once in, the dialog's own placement rules again (a full-screen one sets `transform: none`, which a
+       held last frame would override and pull it to the top left). */
+    .ac-dialog[data-state="open"]:not(.is-full),
     .ac-details[data-state="open"] {
-      animation: vd-dialog-in var(--vd-in-dur) var(--vd-in) both;
+      animation: vd-dialog-in var(--vd-in-dur) var(--vd-in);
     }
   }
   .ac-dialog__scrim[data-state="open"] {
@@ -5110,7 +5157,7 @@ html[data-theme]
   /* A menu's rows follow it in, one after the other. */
   .ac-menu:is([data-state="open"], [data-state="delayed-open"])
   > :is(.ac-menu__item, [role="menuitem"], [role="option"]) {
-    animation: vd-row-in 260ms var(--vd-in) both;
+    animation: vd-row-in 260ms var(--vd-in) backwards;
   }
   .ac-menu > :nth-child(2) {
     animation-delay: 15ms;
@@ -5317,4 +5364,327 @@ html[data-theme] .ac-menu .ac-mo__item,
 }
 [data-theme] .noai-banner {
   border-radius: 20px;
+}
+
+/* The agent's pane (doug-0055): his face, name, role and status centred over the pane (the owner, 24 November 2026). */
+[data-theme] .dm-side__head {
+  align-items: center;
+  text-align: center;
+}
+[data-theme] .dm-side__head .dm-side__status {
+  justify-content: center;
+}
+/* "Agora" in depth (AgentNow): each task a dot in its state's colour, its words, its plan as a thin bar; the last hour's
+   pace as 60 small bars. */
+.vd-now {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vd-now__task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.vd-now__task > .ac-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--vd-ink-3);
+}
+.vd-now__task[data-state="done"] > .ac-icon {
+  color: var(--vd-accent);
+}
+.vd-now__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--vd-ink-3);
+}
+.vd-now__task[data-state="running"] .vd-now__dot {
+  background: var(--vd-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--vd-accent) 60%, transparent);
+  animation: vd-now-pulse 1.6s ease-in-out infinite;
+}
+.vd-now__task:is([data-state="waiting_approval"], [data-state="waiting_input"]) .vd-now__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--vd-accent);
+}
+.vd-now__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.vd-now__text b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vd-now__text small {
+  color: var(--vd-ink-3);
+}
+.vd-now__plan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.vd-now__plan::before {
+  content: "";
+  height: 4px;
+  border-radius: 2px;
+  background: var(--vd-hair);
+}
+.vd-now__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--vd-accent);
+  transition: width 400ms var(--vd-in, var(--out));
+}
+.vd-now__pace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0 2px;
+}
+.vd-now__pace small {
+  color: var(--vd-ink-3);
+}
+.vd-now__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 28px;
+}
+.vd-now__bars i {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 1px;
+  background: var(--vd-hair);
+}
+.vd-now__bars i[data-on="true"] {
+  background: color-mix(in srgb, var(--vd-accent) 75%, transparent);
+}
+@keyframes vd-now-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vd-now__task[data-state="running"] .vd-now__dot {
+    animation: none;
+  }
+}
+.vd-now__alone {
+  padding: 0 0 8px;
+}
+
+/* The toast, redone in the vidro (the owner, 24 November 2026: "cadê o redesign da notificação"): a glass card with
+   the kit's squarer corner, its tone as a round tile with its mark, the words beside it, the × inside, and a thin line
+   along its foot running out until it goes. It rises in on the glide and sinks out. */
+[data-theme] .ac-toasts {
+  right: 20px;
+  bottom: 20px;
+  gap: 10px;
+  max-width: min(400px, calc(100% - 32px));
+}
+[data-theme] .ac-toast {
+  --toast-tone: var(--vd-ink-2);
+  position: relative;
+  align-items: center;
+  gap: 12px;
+  min-width: min(320px, calc(100vw - 32px));
+  padding: 10px 8px 10px 10px;
+  overflow: hidden;
+  border-radius: 16px;
+  background-image: none;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  box-shadow:
+    var(--vd-shadow),
+    0 18px 40px -18px rgba(0, 0, 0, 0.6);
+}
+[data-theme] .ac-toast--success {
+  --toast-tone: var(--vd-accent);
+}
+[data-theme] .ac-toast--info {
+  --toast-tone: var(--vd-ink-2);
+}
+[data-theme] .ac-toast--warning {
+  --toast-tone: var(--vd-accent);
+}
+[data-theme] .ac-toast--error {
+  --toast-tone: #ff6b5e;
+}
+.ac-toast__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--toast-tone);
+  background: color-mix(in srgb, var(--toast-tone) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--toast-tone) 30%, transparent);
+}
+[data-theme] .ac-toast > .ac-actline > .ac-toast__text {
+  margin-block: 0;
+}
+[data-theme] .ac-toast .ac-toast__title {
+  font-weight: 650;
+}
+[data-theme] .ac-toast .ac-toast__detail {
+  color: var(--vd-ink-3);
+}
+[data-theme] .ac-toast > .ac-toast__close {
+  margin: 0;
+  border-radius: 10px;
+  color: var(--vd-ink-3);
+}
+[data-theme] .ac-toast > .ac-toast__close:hover {
+  color: var(--vd-ink);
+  background: var(--vd-pill);
+}
+.ac-toast__timer {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--toast-tone);
+  opacity: 0.55;
+  transform-origin: left center;
+  animation: vd-toast-timer linear forwards;
+}
+@keyframes vd-toast-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme] .ac-toast {
+    transition:
+      opacity 220ms var(--out),
+      transform 380ms var(--vd-glide);
+  }
+  @starting-style {
+    [data-theme] .ac-toast {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+    }
+  }
+  [data-theme] .ac-toast[data-leaving] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition-duration: 140ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-toast__timer {
+    display: none;
+  }
+}
+
+/* A group's head, redone (the owner, 24 November 2026): its two faces as one mark (the first 32, the second 20 on its
+   corner with the panel's ring), the name at 16 with a chevron saying it opens, who is in it under it; the whole head is
+   one button (`.channel__head-hit`) to the group's details, with the glass pill under the pointer. */
+[data-theme] .channel__head-text {
+  position: relative;
+  border-radius: 14px;
+  transition: background-color var(--dur-fast) var(--out);
+}
+[data-theme] .channel__head-text:has(> .channel__head-hit) {
+  margin: -6px -10px;
+  padding: 6px 10px;
+}
+[data-theme] .channel__head-text:has(> .channel__head-hit:hover) {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+}
+.channel__head-hit {
+  all: unset;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+html:not([data-pointer]) .channel__head-hit:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+[data-theme] .channel__head-text:has(> .channel__faces) {
+  column-gap: 12px;
+}
+[data-theme] .channel__faces {
+  width: 40px;
+  height: 40px;
+}
+[data-theme] .channel__faces > .ac-avatar:first-child {
+  width: 32px;
+  height: 32px;
+}
+[data-theme] .channel__faces > .ac-avatar:nth-child(2) {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  box-shadow: 0 0 0 2.5px var(--vd-base);
+}
+[data-theme] .channel__head-text:has(> .channel__faces) .channel__title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.channel__title-more {
+  flex: none;
+  color: var(--vd-ink-3);
+  transition: transform var(--dur-fast) var(--out);
+}
+[data-theme] .channel__head-text:has(> .channel__head-hit:hover) .channel__title-more {
+  color: var(--vd-ink);
+  transform: translateX(2px);
+}
+[data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
+  font-size: 12.5px;
+  line-height: 16px;
+}
+
+/* The composer's button as Instagram's (the owner, 24 November 2026): with nothing written, the microphone (record a
+   voice message, or dictate) and no send; as soon as there is something to send, the send alone takes its place,
+   popping in. The microphone stays while it records or dictates, and the send while an agent works (it stops it). */
+.ac-composer:has(.ac-composer__send[data-ready])
+.ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"]) {
+  display: none;
+}
+.ac-composer:has(.ac-composer__mic) .ac-composer__send:not([data-ready]) {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-composer__send[data-ready],
+  .ac-composer__mic {
+    animation: vd-swap-in 220ms var(--vd-glide, var(--out));
+  }
+}
+@keyframes vd-swap-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+  }
 }

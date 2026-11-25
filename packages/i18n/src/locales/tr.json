@@ -20540,6 +20540,23 @@
   },
   "agentSide": {
     "label": "Ayrıntılar",
+    "now": {
+      "title": "Şimdi",
+      "alsoTitle": "Ayrıca sürüyor",
+      "free": "Şu an boşta. Süren bir iş yok.",
+      "dm": "doğrudan sohbet",
+      "conversation": "{{where}} içindeki sohbet",
+      "status": {
+        "queued": "sırada",
+        "running": "çalışıyor",
+        "waiting_approval": "onay bekliyor",
+        "waiting_input": "yanıt bekliyor"
+      },
+      "plan": "{{done}}/{{total}} adım",
+      "back": "{{time}} saatinde {{where}} içine dönecek",
+      "pace": "Son bir saatteki tempo",
+      "today": "Bugün yapılanlar"
+    },
     "show": "Ayrıntıları göster",
     "hide": "Ayrıntıları gizle",
     "seeAll": "Tümünü gör",

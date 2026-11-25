@@ -21223,6 +21223,24 @@ export const ptBR = {
   },
   agentSide: {
     label: "Detalhes",
+    /** "Agora" in the agent's pane: his work across the workspace, his returns, his pace and his day. */
+    now: {
+      title: "Agora",
+      alsoTitle: "Também em andamento",
+      free: "Livre agora. Nada em andamento.",
+      dm: "conversa direta",
+      conversation: "Conversa em {{where}}",
+      status: {
+        queued: "na fila",
+        running: "trabalhando",
+        waiting_approval: "esperando aprovação",
+        waiting_input: "esperando resposta",
+      },
+      plan: "{{done}} de {{total}} passos",
+      back: "Volta em {{where}} às {{time}}",
+      pace: "Ritmo na última hora",
+      today: "Feito hoje",
+    },
     show: "Mostrar detalhes",
     hide: "Esconder detalhes",
     seeAll: "Ver todas",

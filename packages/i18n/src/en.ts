@@ -21271,6 +21271,24 @@ export const en = {
   },
   agentSide: {
     label: "Details",
+    /** "Agora" in the agent's pane: his work across the workspace, his returns, his pace and his day. */
+    now: {
+      title: "Now",
+      alsoTitle: "Also under way",
+      free: "Free now. Nothing under way.",
+      dm: "direct conversation",
+      conversation: "Conversation in {{where}}",
+      status: {
+        queued: "queued",
+        running: "working",
+        waiting_approval: "waiting for approval",
+        waiting_input: "waiting for an answer",
+      },
+      plan: "{{done}} of {{total}} steps",
+      back: "Back in {{where}} at {{time}}",
+      pace: "Pace over the last hour",
+      today: "Done today",
+    },
     show: "Show details",
     hide: "Hide details",
     seeAll: "See all",

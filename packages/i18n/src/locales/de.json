@@ -20611,6 +20611,23 @@
   },
   "agentSide": {
     "label": "Details",
+    "now": {
+      "title": "Jetzt",
+      "alsoTitle": "Außerdem in Arbeit",
+      "free": "Gerade frei. Nichts in Arbeit.",
+      "dm": "Direktnachricht",
+      "conversation": "Unterhaltung in {{where}}",
+      "status": {
+        "queued": "in der Warteschlange",
+        "running": "arbeitet",
+        "waiting_approval": "wartet auf Freigabe",
+        "waiting_input": "wartet auf Antwort"
+      },
+      "plan": "{{done}} von {{total}} Schritten",
+      "back": "Zurück in {{where}} um {{time}}",
+      "pace": "Tempo in der letzten Stunde",
+      "today": "Heute erledigt"
+    },
     "show": "Details anzeigen",
     "hide": "Details ausblenden",
     "seeAll": "Alle ansehen",

@@ -20157,6 +20157,23 @@
   },
   "agentSide": {
     "label": "详情",
+    "now": {
+      "title": "现在",
+      "alsoTitle": "同时进行中",
+      "free": "现在空闲，没有进行中的工作。",
+      "dm": "私聊",
+      "conversation": "{{where}} 中的对话",
+      "status": {
+        "queued": "排队中",
+        "running": "工作中",
+        "waiting_approval": "等待批准",
+        "waiting_input": "等待回复"
+      },
+      "plan": "{{done}}/{{total}} 步",
+      "back": "{{time}} 回到 {{where}}",
+      "pace": "最近一小时的节奏",
+      "today": "今天完成"
+    },
     "show": "显示详情",
     "hide": "隐藏详情",
     "seeAll": "查看全部",

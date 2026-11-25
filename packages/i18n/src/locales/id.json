@@ -20088,6 +20088,23 @@
   },
   "agentSide": {
     "label": "Detail",
+    "now": {
+      "title": "Sekarang",
+      "alsoTitle": "Juga sedang berjalan",
+      "free": "Sedang luang. Tidak ada yang berjalan.",
+      "dm": "percakapan langsung",
+      "conversation": "Percakapan di {{where}}",
+      "status": {
+        "queued": "dalam antrean",
+        "running": "sedang bekerja",
+        "waiting_approval": "menunggu persetujuan",
+        "waiting_input": "menunggu jawaban"
+      },
+      "plan": "{{done}} dari {{total}} langkah",
+      "back": "Kembali di {{where}} pukul {{time}}",
+      "pace": "Ritme satu jam terakhir",
+      "today": "Selesai hari ini"
+    },
     "show": "Tampilkan detail",
     "hide": "Sembunyikan detail",
     "seeAll": "Lihat semua",

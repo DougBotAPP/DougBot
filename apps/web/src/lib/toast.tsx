@@ -139,7 +139,19 @@ export function ToastProvider({
               role={toast.tone === "error" ? "alert" : "status"}
               data-leaving={toast.leaving || undefined}
             >
-              <Icon name={toast.tone === "error" || toast.tone === "warning" ? "alert" : "check"} />
+              {/* The tone's own mark in a round tile of its colour (the vidro toast, 24 November 2026). */}
+              <span className="ac-toast__badge" aria-hidden="true">
+                <Icon
+                  name={
+                    toast.tone === "error" || toast.tone === "warning"
+                      ? "alert"
+                      : toast.tone === "info"
+                        ? "info"
+                        : "check"
+                  }
+                  size={16}
+                />
+              </span>
               {/* Actions that don't fit beside the words go under them, the × stays beside the first line. */}
               <span className="ac-actline">
                 <span className="ac-toast__text">
@@ -180,6 +192,10 @@ export function ToastProvider({
               >
                 <Icon name="close" size={16} />
               </button>
+              {/* How long it stays: a thin line along its foot that runs out as it goes. */}
+              {!toast.leaving && (
+                <span className="ac-toast__timer" aria-hidden="true" style={{ animationDuration: `${TOAST_MS}ms` }} />
+              )}
             </div>
           ))}
         </div>,

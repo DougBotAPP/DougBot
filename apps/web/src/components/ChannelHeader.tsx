@@ -99,6 +99,7 @@ export function ChannelHeader({
               faces.length === 0 && <Icon name="channel" className="channel__title-hash" />
             )}
             <span>{channelTitle(channel)}</span>
+            <Icon name="chevronRight" size={14} className="channel__title-more" />
           </h1>
           {who ? (
             <span className="channel__topic channel__who">
@@ -111,6 +112,15 @@ export function ChannelHeader({
               </span>
             )
           )}
+          {/* The whole head opens the group's details (its description, members and settings), as a DM's opens the
+              agent's page (the owner, 24 November 2026). Over the head, so the heading stays a heading. */}
+          <button
+            type="button"
+            className="channel__head-hit"
+            aria-label={settings}
+            title={settings}
+            onClick={onDetails}
+          />
         </div>
         <div className="channel__acts">
           <QueueButton machineId={queueMachine} />

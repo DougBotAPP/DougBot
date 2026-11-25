@@ -50343,6 +50343,45 @@
   "agentSide.label": {
     "value": "Details"
   },
+  "agentSide.now.title": {
+    "value": "Now"
+  },
+  "agentSide.now.alsoTitle": {
+    "value": "Also under way"
+  },
+  "agentSide.now.free": {
+    "value": "Free now. Nothing under way."
+  },
+  "agentSide.now.dm": {
+    "value": "direct conversation"
+  },
+  "agentSide.now.conversation": {
+    "value": "Conversation in {{where}}"
+  },
+  "agentSide.now.status.queued": {
+    "value": "queued"
+  },
+  "agentSide.now.status.running": {
+    "value": "working"
+  },
+  "agentSide.now.status.waiting_approval": {
+    "value": "waiting for approval"
+  },
+  "agentSide.now.status.waiting_input": {
+    "value": "waiting for an answer"
+  },
+  "agentSide.now.plan": {
+    "value": "{{done}} of {{total}} steps"
+  },
+  "agentSide.now.back": {
+    "value": "Back in {{where}} at {{time}}"
+  },
+  "agentSide.now.pace": {
+    "value": "Pace over the last hour"
+  },
+  "agentSide.now.today": {
+    "value": "Done today"
+  },
   "agentSide.show": {
     "value": "Show details"
   },
