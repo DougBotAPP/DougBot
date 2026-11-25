@@ -23,7 +23,16 @@ import { COMPOSER_FIELD } from "@/ui/Composer";
 import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
 import { queueVoice } from "./outbox";
-import { barsOf, METER_MS, type MicEvent, type MicPhase, meterLevel, micNext, pushLevel } from "./player-rules";
+import {
+  barsOf,
+  METER_MS,
+  type MicEvent,
+  type MicPhase,
+  meterLevel,
+  micNext,
+  micReplay,
+  pushLevel,
+} from "./player-rules";
 
 /** Speech, small: one channel, levels on for the wave. */
 const RECORDING: RecordingOptions = {
@@ -119,9 +128,13 @@ export function useDictation(input: {
   const dy = useSharedValue(0);
   const ms = useRef(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  /** The recorder is starting; what the person did meanwhile (`ending`) ends it as soon as it records. */
+  /**
+   * The recorder is starting; what the person did meanwhile (`early`: slid up to lock, let go, slid away) is played
+   * back in order as soon as it records. A lock dropped here left the take held with no finger on it and nothing
+   * that could end it.
+   */
   const starting = useRef(false);
-  const ending = useRef<"cancel" | MicEvent | null>(null);
+  const early = useRef<MicEvent[]>([]);
   const say = (key: string) => toast({ title: t(key), icon: "mic" });
   const latest = useRef({ allowed, say, t, language: i18n.language });
   latest.current = { allowed, say, t, language: i18n.language };
@@ -143,7 +156,7 @@ export function useDictation(input: {
     all.current = [];
     levels.value = [];
     ms.current = 0;
-    ending.current = null;
+    early.current = [];
     setSeconds(0);
     setMic("idle");
     setPhase("idle");
@@ -161,7 +174,7 @@ export function useDictation(input: {
 
   const cancel = useCallback(async () => {
     if (starting.current) {
-      ending.current = "cancel";
+      early.current.push("cancel");
       return;
     }
     if (phaseRef.current !== "message") return;
@@ -209,18 +222,20 @@ export function useDictation(input: {
   const onMic = useCallback(
     (event: MicEvent) => {
       if (starting.current) {
-        // Let go or slid before the recorder started: no recording, only the hint is owed.
-        if (event === "release" || event === "cancel") ending.current = event;
+        // Before the recorder started: kept, and played back once it records (`startMessage`).
+        early.current.push(event);
         return;
       }
       if (phaseRef.current !== "message") return;
       const next = micNext(micRef.current, event);
       if (next.phase === "locked" && micRef.current !== "locked") haptics.medium();
+      // Set first: the release that follows a slide away finds the take already ended, not still held.
+      setMic(next.phase);
       if (next.outcome === "send") void sendMessage();
       else if (next.outcome === "drop") {
         haptics.firm();
         void cancel();
-      } else setMic(next.phase);
+      }
     },
     [cancel, sendMessage, setMic],
   );
@@ -286,7 +301,7 @@ export function useDictation(input: {
   const startMessage = useCallback(
     async (as: "hold" | "locked") => {
       if (phaseRef.current !== "idle" || starting.current) return;
-      ending.current = null;
+      early.current = [];
       starting.current = true;
       setMic(as);
       try {
@@ -304,11 +319,17 @@ export function useDictation(input: {
         return;
       }
       starting.current = false;
-      const early = ending.current;
-      if (early === "release" || early === "cancel") {
+      // What happened while it started, in order: locked stays locked; let go or slid away, nothing worth keeping.
+      const { phase: now, outcome } = micReplay(as, early.current.splice(0));
+      if (outcome) {
         removeFile(await stopRecorder());
         reset();
-        if (early === "release") latest.current.say("mobile.voice.holdToRecord");
+        if (outcome === "send") latest.current.say("mobile.voice.holdToRecord");
+        return;
+      }
+      if (now !== micRef.current) {
+        if (now === "locked") haptics.medium();
+        setMic(now);
       }
     },
     [begin, reset, setMic, stopRecorder],
@@ -339,7 +360,9 @@ export function useDictation(input: {
   const decided = useSharedValue(0);
   // Whatever a press throws stops the recording, never the app (`caught`).
   const tapNow = caught("dictation.press", () => {
-    if (phaseRef.current === "message" && micRef.current === "locked") onMic("send");
+    // A tap on a take whose finger is gone sends it, held or locked: a take is never left with no way to end it.
+    if (phaseRef.current === "message" && micRef.current !== "idle")
+      onMic(micRef.current === "locked" ? "send" : "release");
     else if (phaseRef.current === "idle") void startMessage("locked");
   });
   const holdStart = () => void startMessage("hold");
@@ -376,11 +399,12 @@ export function useDictation(input: {
     },
     onDeactivate: () => {
       "worklet";
-      const was = decided.value;
       decided.value = 0;
       dx.value = withSpring(0);
       dy.value = withSpring(0);
-      if (was === 0) scheduleOnRN(holdEvent, "release");
+      // Always told: after a lock or a slide away it changes nothing (`micNext`), and a lock still waiting on the
+      // recorder needs the release after it, in order.
+      scheduleOnRN(holdEvent, "release");
     },
   });
   const gesture = useExclusiveGestures(hold, tap);
