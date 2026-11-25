@@ -242,3 +242,11 @@ token and the host's updater; this server only says what is there.
 As a harness's threads: an earlier session opened from the list has the composer, and the first message sent there
 reopens it (doug-0056) before it posts, with no "Continue this session" step. A session someone went on with is listed
 once, as the later session alone (`latestOfChains`), so going back never shows a second chat for the same problem.
+
+## Addendum 2026-11-25: a private repository needs a read token
+
+The repository went private, and GitHub answers a private repository's pull requests only with a key: every pull
+request read `unknown` on the page, and merged ones never read as in production, in `/bug-pulls` either, so the
+operator's panel counted them as merged and not live. `BUG_REPORTS_GITHUB_TOKEN`, a token that reads pull requests and
+contents, goes on every call the desk makes to GitHub (`BugReportDesk.githubToken`), which also lifts the 60 calls an
+hour GitHub allows an address without a key. Unset, the desk calls without a key, as before.

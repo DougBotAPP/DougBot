@@ -1468,6 +1468,13 @@ export const envVars = {
       "Unset by default. The agent of `BUG_REPORTS_ORG_ID` that takes the reports from `/reportabug` (docs/adr/doug-0064-report-a-bug.md): its audience must take every member, and it fixes on its own computer and opens a pull request; merging stays an approval for a person.",
     section: "Operator",
   },
+  BUG_REPORTS_GITHUB_TOKEN: {
+    schema: z.string().min(1).optional(),
+    secret: true,
+    description:
+      "Unset by default. A GitHub token that reads the pull requests of the repository `/reportabug`'s agent fixes, for when that repository is private (docs/adr/doug-0064-report-a-bug.md): without it GitHub answers nothing there, and no pull request reads as merged or in production, on the page or in the operator's `/bug-pulls`. Read access to pull requests and contents is enough.",
+    section: "Operator",
+  },
   FEEDBACK_INBOX: {
     schema: z.stringbool().default(true),
     description:
