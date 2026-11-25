@@ -1,5 +1,5 @@
 import type { ArtifactRef, Message } from "@dougbot/client";
-import { pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
+import { offersOptions, pickOf, savedFilesOf } from "@dougbot/client/lib/file-pick";
 import { Button, Icon } from "@dougbot/ui";
 import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +19,8 @@ export function PickedFiles({ message, refs }: { message: Message; refs: Artifac
   const { t } = useTranslation();
   const actions = useChannelActions();
   const open = useContext(OpenPickContext) === message.id;
-  const options = message.author.type === "agent" && refs.length >= 2;
+  // Options only when the agent marked the one it would use: several files alone are a delivery, shown as files.
+  const options = message.author.type === "agent" && refs.length >= 2 && offersOptions(message.meta);
   const marked = pickOf(message.meta);
   const chosen = options ? (refs.find((r) => r.id === marked) ?? refs[0]) : undefined;
   const n = chosen ? refs.indexOf(chosen) + 1 : 1;

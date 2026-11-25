@@ -123,25 +123,28 @@ export function installLiquidGlass(doc: Document = document): () => void {
     for (const entry of entries) fit(entry.target as HTMLElement);
   });
   const watched = new WeakSet<Element>();
-  const scan = () => {
-    for (const el of doc.querySelectorAll<HTMLElement>(LENS_SELECTOR)) {
-      if (watched.has(el)) continue;
-      watched.add(el);
-      // Fitted at once too: the observer only reports on rendered frames.
-      fit(el);
-      sizes.observe(el);
-    }
+  // Fitted by the observer, which reports after layout and before the frame is painted: fitting here too forced a
+  // layout for every piece found.
+  const take = (el: HTMLElement) => {
+    if (watched.has(el)) return;
+    watched.add(el);
+    sizes.observe(el);
   };
-  // Only a new element can bring a piece: text arriving (a reply as it is written) searches nothing.
+  const scan = (from: ParentNode) => {
+    if (from instanceof win.HTMLElement && from.matches(LENS_SELECTOR)) take(from);
+    for (const el of from.querySelectorAll<HTMLElement>(LENS_SELECTOR)) take(el);
+  };
+  // Only a new element can bring a piece, and only inside what was added: text arriving (a reply as it is written)
+  // searches nothing, and a new message no longer searches the whole page.
   const tree = new win.MutationObserver((records) => {
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (node.nodeType === 1) return scan();
+        if (node.nodeType === 1) scan(node as Element);
       }
     }
   });
   tree.observe(doc.body, { childList: true, subtree: true });
-  scan();
+  scan(doc);
   root.dataset.glassLens = "";
   return () => {
     tree.disconnect();

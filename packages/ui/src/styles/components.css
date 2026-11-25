@@ -7910,6 +7910,21 @@ button.ac-voice__play:active {
 .ac-video[data-full] {
   border-radius: 0;
 }
+/* Full screen: the player and its video fill the screen, whatever box the chat's tile gave them (its 320 x 180 media
+   stayed in a corner of a black screen). */
+.ac-video:fullscreen,
+.ac-video[data-full] {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  box-shadow: none;
+}
+.ac-video:fullscreen .ac-video__media,
+.ac-video[data-full] .ac-video__media {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
 .ac-video[data-hide] {
   cursor: none;
 }

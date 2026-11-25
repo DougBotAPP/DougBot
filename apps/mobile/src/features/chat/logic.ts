@@ -1205,7 +1205,19 @@ export function arrivalOf(args: {
 }
 
 /**
- * The conversation's open offer: the newest agent message with several files (options to pick from, the mockups'
+ * Whether an agent's reply offers its files as options: only when it marked the one it would use (`suggest_file`,
+ * `meta.pick`) among two or more it carries. Several files alone are a delivery (a video and its high-quality copy, a
+ * contact sheet), never a choice: reading every reply with two files as one put "Usar a 1ª" under deliveries.
+ */
+export function offersOptions(meta: Message["meta"] | null | undefined): boolean {
+  const m = meta as { artifacts?: unknown; pick?: { artifactId?: unknown } } | null | undefined;
+  const files = Array.isArray(m?.artifacts) ? (m.artifacts as { id?: unknown }[]) : [];
+  const pick = m?.pick?.artifactId;
+  return files.length >= 2 && typeof pick === "string" && files.some((f) => f?.id === pick);
+}
+
+/**
+ * The conversation's open offer: the newest agent message that offers its files as options (`offersOptions`) (options to pick from, the mockups'
  * covers) that no person has answered since. Only it shows "Usar a 1ª" and "Mudar algo": an older offer was answered.
  */
 export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "meta" | "createdAt">[]): string | null {
@@ -1213,8 +1225,7 @@ export function openPickOf(messages: readonly Pick<Message, "id" | "author" | "m
   for (let i = sorted.length - 1; i >= 0; i--) {
     const m = sorted[i] as (typeof sorted)[number];
     if (m.author.type === "person") return null;
-    const files = Array.isArray(m.meta?.artifacts) ? m.meta.artifacts : [];
-    if (m.author.type === "agent" && files.length >= 2) return m.id;
+    if (m.author.type === "agent" && offersOptions(m.meta)) return m.id;
   }
   return null;
 }

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import DougBot, { type DougBotEstado, type DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import { cx } from "../cx";
 
@@ -28,16 +28,15 @@ export function BotFace({
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const [px, setPx] = useState(guess);
-  useLayoutEffect(() => {
+  // Read by the observer alone, which reports after layout and before the frame is painted: reading `clientWidth`
+  // here forced a layout of the whole page for every face mounted, seconds for a conversation or a sidebar of agents.
+  useEffect(() => {
     const el = box.current;
-    if (!el) return;
-    const read = () => {
-      const w = el.clientWidth;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry?.contentBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width ?? 0;
       if (w > 0) setPx(Math.round(w));
-    };
-    read();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(read);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

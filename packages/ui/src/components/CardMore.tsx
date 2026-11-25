@@ -36,15 +36,25 @@ export function useCardCut(body: RefObject<HTMLElement | null>, enabled = true):
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const size = new ResizeObserver(measure);
+    // Several changes in one frame (a list filling in) measure once, in the next frame.
+    let frame = 0;
+    const later = () => {
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          measure();
+        });
+    };
+    const size = new ResizeObserver(later);
     size.observe(el);
     for (const child of el.children) size.observe(child);
     const rows = new MutationObserver(() => {
       for (const child of el.children) size.observe(child);
-      measure();
+      later();
     });
     rows.observe(el, { childList: true, subtree: true });
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       size.disconnect();
       rows.disconnect();
     };

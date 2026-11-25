@@ -5,7 +5,14 @@ import type { ConversationSession } from "@dougbot/client";
 import type { ToolItem, ToolLine } from "@dougbot/client/lib/work";
 import { bubbleGlass } from "../../src/features/chat/bubble-glass";
 import { liveVoiceReady } from "../../src/features/chat/live-voice";
-import { BUBBLES_FACE, BUBBLES_GAP, openPickOf, pickOf, savedFilesOf } from "../../src/features/chat/logic";
+import {
+  BUBBLES_FACE,
+  BUBBLES_GAP,
+  offersOptions,
+  openPickOf,
+  pickOf,
+  savedFilesOf,
+} from "../../src/features/chat/logic";
 import {
   ALL_ID,
   afterSession,
@@ -272,12 +279,19 @@ describe("an agent's options (the grupo mockup's covers)", () => {
     createdAt: at,
   });
 
-  test("the open offer is the newest agent message with several files nobody answered", () => {
-    expect(openPickOf([person("p1", "1"), agent("m1", "2", files), agent("m2", "3")])).toBe("m1");
+  test("the open offer is the newest agent message offering its files as options nobody answered", () => {
+    const offer = { ...files, pick: { artifactId: "b" } };
+    expect(openPickOf([person("p1", "1"), agent("m1", "2", offer), agent("m2", "3")])).toBe("m1");
     // A person answered: the offer is closed.
-    expect(openPickOf([agent("m1", "2", files), person("p2", "4")])).toBeNull();
+    expect(openPickOf([agent("m1", "2", offer), person("p2", "4")])).toBeNull();
     // One file is no offer.
-    expect(openPickOf([agent("m1", "2", { artifacts: [{ id: "a" }] })])).toBeNull();
+    expect(openPickOf([agent("m1", "2", { artifacts: [{ id: "a" }], pick: { artifactId: "a" } })])).toBeNull();
+    // Several files with no mark are a delivery (a video, its high-quality copy, a contact sheet), not options.
+    expect(openPickOf([agent("m1", "2", files)])).toBeNull();
+    expect(offersOptions(files)).toBe(false);
+    expect(offersOptions(offer)).toBe(true);
+    // A mark on a file the reply doesn't carry offers nothing.
+    expect(offersOptions({ ...files, pick: { artifactId: "elsewhere" } })).toBe(false);
   });
 
   test("the marked file, and how many of its files the proof saved in the Drive", () => {
