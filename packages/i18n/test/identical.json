@@ -1353,7 +1353,8 @@
       "bugReport.plan",
       "approvals.fields.type",
       "approvals.fields.client",
-      "approvals.fields.date"
+      "approvals.fields.date",
+      "portal.production.tab"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",

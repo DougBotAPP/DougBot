@@ -184,6 +184,7 @@ import type {
   PhoneEngine,
   PhoneLine,
   PortalBoard,
+  PortalBoardMode,
   PortalCard,
   PortalCardInput,
   PortalCardState,
@@ -8462,6 +8463,35 @@ export function useSetPortalClientName(orgId: string) {
       rememberPortalClientNames(context.before);
     },
     onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
+/**
+ * A client's board (ADR 9001 §21): the schedule by week, or production states with no dates. It shows at once
+ * wherever the overview is read, and goes back if the server refuses.
+ */
+export function useSetPortalClientMode(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ client, mode }: { client: string; mode: PortalBoardMode }) => {
+      const set = portalOf(api).setClientMode;
+      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
+      return set(orgId, client, mode);
+    },
+    onMutate: async ({ client, mode }) => {
+      await qc.cancelQueries({ queryKey: keys.portalOverview(orgId) });
+      const before = qc.getQueryData<PortalOverview>(keys.portalOverview(orgId));
+      qc.setQueryData<PortalOverview>(keys.portalOverview(orgId), (was) =>
+        was ? { ...was, clients: was.clients.map((c) => (c.client === client ? { ...c, mode } : c)) } : was,
+      );
+      return { before };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before) qc.setQueryData(keys.portalOverview(orgId), context.before);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.portalOverview(orgId) }),
   });
 }
 

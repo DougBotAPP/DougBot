@@ -23192,6 +23192,18 @@ export const en = {
       cardToPlan: "“{{title}}” is back in the schedule, in the list {{list}}.",
       newListName: "General",
     },
+    /** A client's production board and its private finance (ADR 9001 §21). */
+    production: {
+      tab: "Production",
+      finance: "Finance",
+      financeHint: "Only administrators see this part.",
+      toFinance: "Move to Finance",
+      toProduction: "Back to production",
+      movedToFinance: "“{{name}}” went to Finance.",
+      movedToProduction: "“{{name}}” is back in production.",
+      useProduction: "Production board (no dates)",
+      useSchedule: "Weekly schedule",
+    },
     plan: {
       tab: "Strategic schedule",
       tabShort: "Schedule",

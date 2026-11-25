@@ -120,7 +120,9 @@ const emptyCounts = (): Record<PortalColumn, number> => ({
 
 /**
  * Every client with its counts per column, the ones with the most open work first. A card not sent yet counts where
- * the team's review puts it (`cardStage`): approved by the team, under Approved.
+ * the team's review puts it (`cardStage`): approved by the team, under Approved. A client is listed once the portal
+ * has anything of it (a post, a card, even one delivered or on a shelf, a colour or a logo), so one with nothing
+ * open right now still shows, with its zeros (ADR 9001 §21).
  */
 export async function portalOverview(
   portal: ApprovalPortal,
@@ -152,11 +154,14 @@ export async function portalOverview(
       summary.next = item.scheduledFor;
     }
   }
-  // A card that was sent is counted as its post, in the portal's column. A client's material is nobody's work.
+  // A card that was sent is counted as its post, in the portal's column. A client's material is nobody's work, and
+  // its finance too (ADR 9001 §21).
   for (const card of cards) {
-    if (card.item || card.done || card.material) continue;
-    of(card.client).counts[cardStage(card, undefined, reviews.get(card.id) ?? null)] += 1;
+    const summary = of(card.client);
+    if (card.item || card.done || card.material || card.finance) continue;
+    summary.counts[cardStage(card, undefined, reviews.get(card.id) ?? null)] += 1;
   }
+  for (const client of [...Object.keys(looks.colors), ...Object.keys(looks.logos)]) of(client);
   for (const summary of byClient.values()) {
     summary.open = PORTAL_COLUMNS.reduce((sum, c) => sum + (c === "posted" ? 0 : summary.counts[c]), 0);
   }
@@ -179,7 +184,7 @@ export async function portalBoard(
     items: { approval: [], adjusting: [], approved: [], scheduled: [], posted: [] },
   };
   for (const card of cards) {
-    if (card.item || card.done || card.material) continue;
+    if (card.item || card.done || card.material || card.finance) continue;
     board.cards[card.state].push({ ...card, review: reviews.get(card.id) ?? null });
   }
   for (const item of items) {

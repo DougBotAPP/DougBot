@@ -254,6 +254,8 @@ export const portalClientSettings = pgTable(
     displayName: text(),
     /** When the team hid the client from every list (ADR 9001, addendum 2026-11-18); null: shown. */
     hiddenAt: timestamp({ withTimezone: true }),
+    /** The client's board (ADR 9001 §21): null, the strategic schedule by week; "production", states with no dates. */
+    boardMode: text().$type<"production">(),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

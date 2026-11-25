@@ -23208,6 +23208,17 @@
       "cardToPlan": "“{{title}}” è tornata nel calendario, nella lista {{list}}.",
       "newListName": "Generale"
     },
+    "production": {
+      "tab": "Produzione",
+      "finance": "Finanze",
+      "financeHint": "Solo gli amministratori vedono questa parte.",
+      "toFinance": "Sposta in Finanze",
+      "toProduction": "Torna alla produzione",
+      "movedToFinance": "“{{name}}” è passata in Finanze.",
+      "movedToProduction": "“{{name}}” è tornata in produzione.",
+      "useProduction": "Bacheca di produzione (senza date)",
+      "useSchedule": "Calendario settimanale"
+    },
     "plan": {
       "tab": "Calendario strategico",
       "tabShort": "Calendario",

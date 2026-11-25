@@ -23051,6 +23051,17 @@
       "cardToPlan": "“{{title}}” volvió al cronograma, en la lista {{list}}.",
       "newListName": "Varios"
     },
+    "production": {
+      "tab": "Producción",
+      "finance": "Finanzas",
+      "financeHint": "Solo los administradores ven esta parte.",
+      "toFinance": "Mover a Finanzas",
+      "toProduction": "Volver a producción",
+      "movedToFinance": "“{{name}}” pasó a Finanzas.",
+      "movedToProduction": "“{{name}}” volvió a producción.",
+      "useProduction": "Tablero de producción (sin fechas)",
+      "useSchedule": "Cronograma semanal"
+    },
     "plan": {
       "tab": "Cronograma estratégico",
       "tabShort": "Cronograma",

@@ -9233,6 +9233,11 @@ export interface PortalCard {
   done: boolean;
   /** In a list of the client's materials (ADR 9001 §20): kept for reference, never work. */
   material: boolean;
+  /**
+   * In a list of the client's finance (ADR 9001 §21): only an administrator ever gets one. Absent (a server from
+   * before): no.
+   */
+  finance?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -9252,7 +9257,13 @@ export interface PortalComment {
 }
 
 /** Where a list lives: the strategic schedule, or the client's materials (logins, links: no work). */
-export type PortalListKind = "plan" | "materials";
+export type PortalListKind = "plan" | "materials" | "finance";
+
+/**
+ * A client's board (ADR 9001 §21): `schedule`, the strategic schedule by week and date; `production`, the work's
+ * states (asked, being made, in adjustment, delivered) with no dates.
+ */
+export type PortalBoardMode = "schedule" | "production";
 
 /** A list of a client's: a week of the strategic schedule, or a shelf of the client's materials. */
 /** A schedule list's own week: its first and last day, `YYYY-MM-DD`. */
@@ -9393,6 +9404,8 @@ export interface PortalClientSummary {
   logo?: string | null;
   /** The name the team gave it (ADR 9001, addendum 2026-11-18); null or absent: the one its id reads as. */
   name?: string | null;
+  /** Its board (ADR 9001 §21); absent (a server from before): the schedule. */
+  mode?: PortalBoardMode;
 }
 
 /** A contact of a client, told when a post waits on them (the installation's own portal, docs/adr/doug-0031). */

@@ -1,5 +1,12 @@
 import type { Channel, PortalCard } from "@dougbot/client";
-import { isPortalOff, useChannels, usePortalBoard, usePortalOverview, usePortalPlan } from "@dougbot/client";
+import {
+  isPortalOff,
+  useChannels,
+  usePortalBoard,
+  usePortalOverview,
+  usePortalPlan,
+  useSetPortalClientMode,
+} from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
@@ -114,6 +121,9 @@ function PortalHere() {
   const clients = overview.data?.clients ?? [];
   const totals = portalTotals(clients);
   const summary = clients.find((c) => c.client === client);
+  // A production board (ADR 9001 §21): its lists are the work's states, with no calendar and no dates.
+  const production = summary?.mode === "production";
+  const setMode = useSetPortalClientMode(org.id);
   const group = client ? clientGroupOf(channels ?? [], client, summary?.name ?? null) : undefined;
   const known = clients.map((c) => c.client);
   // On a client's page the mock keeps one action, "+ Lista", where there are lists (the schedule and the materials);
@@ -200,6 +210,13 @@ function PortalHere() {
         <MenuItem icon="send" onSelect={() => setSending({ card: null })}>
           {t("portal.send")}
         </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          icon={production ? "calendar" : "layers"}
+          onSelect={() => setMode.mutate({ client, mode: production ? "schedule" : "production" })}
+        >
+          {t(production ? "portal.production.useSchedule" : "portal.production.useProduction")}
+        </MenuItem>
       </ClientColorMenu>
     ) : (
       <Menu align="end" label={t("places.session.more")} trigger={trigger}>
@@ -215,7 +232,7 @@ function PortalHere() {
         meta={
           client
             ? tab === "plan"
-              ? t("portal.plan.tab")
+              ? t(production ? "portal.production.tab" : "portal.plan.tab")
               : summary
                 ? t("portal.open", { count: summary.open })
                 : false
@@ -271,7 +288,7 @@ function PortalHere() {
                   // On the materials, a card or a list dragged onto it goes back to the schedule (ADR 9001 §20).
                   label: (
                     <span data-drop-away={changes && tab === "materials" ? "plan" : undefined}>
-                      {t("portal.plan.tabShort")}
+                      {t(production ? "portal.production.tab" : "portal.plan.tabShort")}
                     </span>
                   ),
                 },
@@ -295,7 +312,7 @@ function PortalHere() {
                 the same menu (the mock's row has no "···"). */}
             {clientMenu(moreButton)}
             {/* The schedule's two views, at the end of its tabs' row: its lists, or a calendar. */}
-            {tab === "plan" && (
+            {tab === "plan" && !production && (
               <Segmented
                 className="portal-views"
                 label={t("portal.plan.view")}
@@ -347,6 +364,7 @@ function PortalHere() {
                 onOpen={openCard}
                 onSend={(sent) => setSending({ card: sent })}
                 section={tab === "materials" ? "materials" : "plan"}
+                production={production}
               />
             ) : (
               <PortalBoard

@@ -245,6 +245,7 @@ import type {
   PlanServes,
   Poll,
   PortalBoard,
+  PortalBoardMode,
   PortalCard,
   PortalClientAccount,
   PortalClientsList,
@@ -2240,6 +2241,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ name: string | null }>(`${org(orgId)}/portal/clients/${enc(client)}/name`, {
           method: "PUT",
           json: { name },
+        }),
+      setClientMode: (orgId, client, mode) =>
+        request<{ mode: PortalBoardMode }>(`${org(orgId)}/portal/clients/${enc(client)}/mode`, {
+          method: "PUT",
+          json: { mode },
         }),
       setClientHidden: (orgId, client, hidden) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/hidden`, { method: "PUT", json: { hidden } }),

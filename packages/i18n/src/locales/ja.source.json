@@ -54678,6 +54678,33 @@
   "portal.materials.newListName": {
     "value": "General"
   },
+  "portal.production.tab": {
+    "value": "Production"
+  },
+  "portal.production.finance": {
+    "value": "Finance"
+  },
+  "portal.production.financeHint": {
+    "value": "Only administrators see this part."
+  },
+  "portal.production.toFinance": {
+    "value": "Move to Finance"
+  },
+  "portal.production.toProduction": {
+    "value": "Back to production"
+  },
+  "portal.production.movedToFinance": {
+    "value": "“{{name}}” went to Finance."
+  },
+  "portal.production.movedToProduction": {
+    "value": "“{{name}}” is back in production."
+  },
+  "portal.production.useProduction": {
+    "value": "Production board (no dates)"
+  },
+  "portal.production.useSchedule": {
+    "value": "Weekly schedule"
+  },
   "portal.plan.tab": {
     "value": "Strategic schedule"
   },

@@ -74,7 +74,7 @@ export function listFor(
   day: string | null,
   lists: Pick<PortalList, "id" | "name" | "kind" | "week">[],
 ): string | null {
-  const plan = lists.filter((l) => l.kind !== "materials");
+  const plan = lists.filter((l) => l.kind === "plan");
   if (kept?.list && plan.some((l) => l.id === kept.list)) return kept.list;
   if (!day) return null;
   const found = plan.find((l) => {

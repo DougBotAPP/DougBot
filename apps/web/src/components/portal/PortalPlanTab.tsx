@@ -18,6 +18,10 @@ import { PortalNotices } from "./PortalNotices";
  *
  * With `section="materials"`, the client's materials instead (ADR 9001 §20): the lists the team keeps logins, links
  * and references in, on the same board with no calendar and no stages; nothing there is anyone's work.
+ *
+ * A client on a production board (`production`, ADR 9001 §21) has no calendar and no dates: its lists are the work's
+ * states. The client's finance lists, which the server sends an administrator alone, close the schedule's board under
+ * their own heading, so a delivered card is dragged straight to "to charge".
  */
 export function PortalPlanTab({
   client,
@@ -26,6 +30,7 @@ export function PortalPlanTab({
   onOpen,
   onSend,
   section = "plan",
+  production = false,
 }: {
   client: string;
   view: "board" | "calendar";
@@ -34,6 +39,8 @@ export function PortalPlanTab({
   /** A card the team approved in Review, sent from its face. */
   onSend?: (card: PlanCard) => void;
   section?: PortalListKind;
+  /** The client's board is one of production states, with no dates. */
+  production?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -45,11 +52,15 @@ export function PortalPlanTab({
   // Each part shows its own lists; the cards in no list belong to the schedule.
   const shown: PortalPlan = {
     ...plan.data,
-    lists: plan.data.lists.filter((l) => l.kind === section),
+    // The finance lists (an administrator's alone) end the schedule's board, after its own lists.
+    lists: [
+      ...plan.data.lists.filter((l) => l.kind === section),
+      ...(materials ? [] : plan.data.lists.filter((l) => l.kind === "finance")),
+    ],
     unlisted: materials ? [] : plan.data.unlisted,
     loose: materials ? [] : plan.data.loose,
   };
-  const elsewhere = plan.data.lists.filter((l) => l.kind !== section);
+  const elsewhere = plan.data.lists.filter((l) => (materials ? l.kind !== section : l.kind === "materials"));
   const empty = shown.lists.length === 0 && shown.unlisted.length === 0;
   const openItem = (next: PortalItem) => {
     if (changes) return setItem(next);
@@ -60,7 +71,7 @@ export function PortalPlanTab({
     <div className="portal-plan">
       <PortalNotices state={plan.data.state} />
       {materials && !empty && <p className="muted portal-plan__hint">{t("portal.materials.intro")}</p>}
-      {view === "calendar" && !materials ? (
+      {view === "calendar" && !materials && !production ? (
         <PlanCalendar plan={shown} onOpen={onOpen} onItem={openItem} />
       ) : (
         <>
@@ -88,6 +99,7 @@ export function PortalPlanTab({
               onSend={onSend}
               section={section}
               elsewhere={elsewhere}
+              production={production}
             />
           )}
         </>

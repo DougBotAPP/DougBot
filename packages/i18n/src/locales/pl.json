@@ -23797,6 +23797,17 @@
       "cardToPlan": "Karta „{{title}}” wróciła do harmonogramu, na listę {{list}}.",
       "newListName": "Ogólne"
     },
+    "production": {
+      "tab": "Produkcja",
+      "finance": "Finanse",
+      "financeHint": "Tę część widzą tylko administratorzy.",
+      "toFinance": "Przenieś do Finansów",
+      "toProduction": "Wróć do produkcji",
+      "movedToFinance": "„{{name}}” trafiła do Finansów.",
+      "movedToProduction": "„{{name}}” wróciła do produkcji.",
+      "useProduction": "Tablica produkcji (bez dat)",
+      "useSchedule": "Harmonogram tygodniowy"
+    },
     "plan": {
       "tab": "Harmonogram strategiczny",
       "tabShort": "Harmonogram",

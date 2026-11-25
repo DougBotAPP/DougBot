@@ -1,5 +1,6 @@
 import type { PlanCard, PortalLabel, PortalList, PortalListKind, PortalPlan, PortalWeek } from "@dougbot/client";
 import { useMovePortalCard, useMovePortalCardAcross, usePortalLists, useSavePortalCard } from "@dougbot/client";
+import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_NO_LIST,
   portalChecks,
@@ -26,7 +27,7 @@ import {
   MenuItem,
   MenuSeparator,
 } from "@dougbot/ui";
-import { useId, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { contextMenuHandler, type MenuEntry } from "@/lib/context-menu";
@@ -48,7 +49,14 @@ import { MemberFaces } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { LabelChip, stageWords } from "./stage";
 
-type Column = { id: string; name: string; cards: PlanCard[]; list: boolean; week?: PortalWeek | null };
+type Column = {
+  id: string;
+  name: string;
+  cards: PlanCard[];
+  list: boolean;
+  week?: PortalWeek | null;
+  kind?: PortalListKind;
+};
 
 const dayParts = (day: string) => {
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
@@ -113,6 +121,10 @@ export type CardMoveTo = { id: string; name: string; group: string; away: boolea
  * of that part, and `elsewhere` the other part's, so a card's menus (its "…" and a right click) move it to any list of
  * either, and a list's menu moves it, with its cards, to the other part. Dragged onto the other part's tab, a card
  * goes there (`useMovePortalCardAcross`) and a list goes there with its cards.
+ *
+ * A client's finance lists (ADR 9001 §21; the server sends them to an administrator alone) end the schedule's board
+ * under their own heading, in the same drag; an administrator moves a list there, or back, from its menu. On a
+ * production board (`production`) the lists are the work's states: no week, no dates, no stage on a card.
  */
 export function PlanBoard({
   plan,
@@ -121,6 +133,7 @@ export function PlanBoard({
   onSend,
   section = "plan",
   elsewhere = [],
+  production = false,
 }: {
   plan: PortalPlan;
   changes: boolean;
@@ -129,6 +142,8 @@ export function PlanBoard({
   onSend?: (card: PlanCard) => void;
   section?: PortalListKind;
   elsewhere?: (PortalList & { cards: PlanCard[] })[];
+  /** The client's board is one of production states, with no dates (ADR 9001 §21). */
+  production?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -150,7 +165,21 @@ export function PlanBoard({
       : []),
   ];
   const nameOf = (id: string) => columns.find((c) => c.id === id)?.name ?? "";
-  const soonest = section === "plan" ? soonestOf(columns.flatMap((c) => c.cards)) : null;
+  const soonest = section === "plan" && !production ? soonestOf(columns.flatMap((c) => c.cards)) : null;
+  const admin = can(org, "administrator");
+  const firstFinance = columns.find((c) => c.kind === "finance")?.id ?? null;
+  /** A list into the client's finance, or out of it back to the schedule (administrators: ADR 9001 §21). */
+  const sendFinance = (list: { id: string; name: string }, into: boolean) =>
+    lists.kind.mutate(
+      { listId: list.id, kind: into ? "finance" : "plan" },
+      {
+        onError: failed,
+        onSuccess: () =>
+          toast.show(
+            t(into ? "portal.production.movedToFinance" : "portal.production.movedToProduction", { name: list.name }),
+          ),
+      },
+    );
   const here = t(section === "materials" ? "portal.materials.tab" : "portal.plan.tab");
   const there = t(section === "materials" ? "portal.plan.tab" : "portal.materials.tab");
   const otherKind: PortalListKind = section === "materials" ? "plan" : "materials";
@@ -272,122 +301,145 @@ export function PlanBoard({
       <BoardFrame className="plan-board">
         {columns.map((col, i) => {
           const movable = changes && col.list && renaming !== col.id;
+          const finance = col.kind === "finance";
           return (
-            <BoardColumn
-              key={col.id}
-              className="plan-col"
-              name={col.name}
-              sub={section === "plan" && col.list ? listDays(i18n.language, col.week) : null}
-              count={dnd.count(col.id)}
-              countKey={col.id}
-              over={dnd.over === col.id}
-              data-list={col.list ? col.id : undefined}
-              data-lifted={listDrag.lifted === col.id || undefined}
-              data-list-drop={listDrag.drop?.id === col.id ? listDrag.drop.where : undefined}
-              headProps={movable ? { ...listDrag.head(col.id), "data-grab": "" } : undefined}
-              title={
-                renaming === col.id ? (
-                  <ListName
-                    label={t("portal.plan.listName")}
-                    start={col.name}
-                    onDone={(name) => {
-                      setRenaming(null);
-                      if (name && name !== col.name) lists.rename.mutate({ listId: col.id, name }, { onError: failed });
-                    }}
-                  />
-                ) : changes && col.list ? (
-                  <h2>
-                    <button
-                      type="button"
-                      className="plan-col__name"
-                      title={t("portal.plan.rename")}
-                      onClick={() => setRenaming(col.id)}
+            <Fragment key={col.id}>
+              {col.id === firstFinance && (
+                <section className="plan-finance-head" aria-label={t("portal.production.finance")}>
+                  <span className="plan-finance-head__name">{t("portal.production.finance")}</span>
+                  <span className="plan-finance-head__hint">{t("portal.production.financeHint")}</span>
+                </section>
+              )}
+              <BoardColumn
+                className="plan-col"
+                data-finance={finance || undefined}
+                name={col.name}
+                sub={
+                  section === "plan" && col.list && !production && !finance ? listDays(i18n.language, col.week) : null
+                }
+                count={dnd.count(col.id)}
+                countKey={col.id}
+                over={dnd.over === col.id}
+                data-list={col.list ? col.id : undefined}
+                data-lifted={listDrag.lifted === col.id || undefined}
+                data-list-drop={listDrag.drop?.id === col.id ? listDrag.drop.where : undefined}
+                headProps={movable ? { ...listDrag.head(col.id), "data-grab": "" } : undefined}
+                title={
+                  renaming === col.id ? (
+                    <ListName
+                      label={t("portal.plan.listName")}
+                      start={col.name}
+                      onDone={(name) => {
+                        setRenaming(null);
+                        if (name && name !== col.name)
+                          lists.rename.mutate({ listId: col.id, name }, { onError: failed });
+                      }}
+                    />
+                  ) : changes && col.list ? (
+                    <h2>
+                      <button
+                        type="button"
+                        className="plan-col__name"
+                        title={t("portal.plan.rename")}
+                        onClick={() => setRenaming(col.id)}
+                      >
+                        {col.name}
+                      </button>
+                    </h2>
+                  ) : undefined
+                }
+                headEnd={
+                  movable && (
+                    <Menu
+                      align="end"
+                      trigger={
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconOnly
+                          icon="more"
+                          aria-label={t("portal.plan.listActions", { name: col.name })}
+                        />
+                      }
                     >
-                      {col.name}
-                    </button>
-                  </h2>
-                ) : undefined
-              }
-              headEnd={
-                movable && (
-                  <Menu
-                    align="end"
-                    trigger={
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        iconOnly
-                        icon="more"
-                        aria-label={t("portal.plan.listActions", { name: col.name })}
-                      />
-                    }
-                  >
-                    <MenuItem icon="edit" onSelect={() => setRenaming(col.id)}>
-                      {t("portal.plan.rename")}
-                    </MenuItem>
-                    {section === "plan" && (
-                      <MenuItem icon="calendar" onSelect={() => setWeekOf(col)}>
-                        {t("portal.plan.week")}
+                      <MenuItem icon="edit" onSelect={() => setRenaming(col.id)}>
+                        {t("portal.plan.rename")}
                       </MenuItem>
-                    )}
-                    <MenuItem icon="chevronLeft" disabled={i === 0} onSelect={() => shift(col.id, -1)}>
-                      {t("portal.plan.moveLeft")}
-                    </MenuItem>
-                    <MenuItem
-                      icon="chevronRight"
-                      disabled={i === plan.lists.length - 1}
-                      onSelect={() => shift(col.id, 1)}
-                    >
-                      {t("portal.plan.moveRight")}
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem icon={otherKind === "materials" ? "archive" : "calendar"} onSelect={() => sendList(col)}>
-                      {t(otherKind === "materials" ? "portal.materials.toMaterials" : "portal.materials.toPlan")}
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem icon="trash" danger onSelect={() => setDeleting(col)}>
-                      {t("portal.plan.deleteList")}
-                    </MenuItem>
-                  </Menu>
-                )
-              }
-            >
-              <CardSlots
-                group={col.id}
-                dnd={dnd}
-                empty={t("portal.empty.column")}
-                render={(card, picked) => (
-                  <PlanCardFace
-                    card={card}
-                    labels={plan.labels}
-                    soon={card.id === soonest}
-                    outside={section === "plan" && outsideWeek(card, col.week)}
-                    picked={picked}
-                    drag={changes ? { ...dnd.card(card, col.id), help: helpId } : undefined}
-                    onOpen={() => onOpen(card.id)}
-                    onSend={changes && onSend ? () => onSend(card) : undefined}
-                    onDelete={changes ? () => setDeletingCard(card) : undefined}
-                    moves={
-                      changes
-                        ? [
-                            ...columns
-                              .filter((c) => c.id !== col.id)
-                              .map((c) => ({ id: c.id, name: c.name, group: here, away: false, cards: c.cards })),
-                            ...elsewhere.map((c) => ({
-                              id: c.id,
-                              name: c.name,
-                              group: there,
-                              away: true,
-                              cards: c.cards,
-                            })),
-                          ].map(({ cards, ...c }) => ({ ...c, go: () => moveTo(card, c.id, cards.length) }))
-                        : []
-                    }
-                  />
-                )}
-              />
-              {changes && col.list && <AddCard client={plan.client} list={col.id} cards={col.cards} />}
-            </BoardColumn>
+                      {section === "plan" && !production && !finance && (
+                        <MenuItem icon="calendar" onSelect={() => setWeekOf(col)}>
+                          {t("portal.plan.week")}
+                        </MenuItem>
+                      )}
+                      <MenuItem icon="chevronLeft" disabled={i === 0} onSelect={() => shift(col.id, -1)}>
+                        {t("portal.plan.moveLeft")}
+                      </MenuItem>
+                      <MenuItem
+                        icon="chevronRight"
+                        disabled={i === plan.lists.length - 1}
+                        onSelect={() => shift(col.id, 1)}
+                      >
+                        {t("portal.plan.moveRight")}
+                      </MenuItem>
+                      <MenuSeparator />
+                      {!finance && (
+                        <MenuItem
+                          icon={otherKind === "materials" ? "archive" : "calendar"}
+                          onSelect={() => sendList(col)}
+                        >
+                          {t(otherKind === "materials" ? "portal.materials.toMaterials" : "portal.materials.toPlan")}
+                        </MenuItem>
+                      )}
+                      {admin && section === "plan" && (
+                        <MenuItem icon={finance ? "layers" : "lock"} onSelect={() => sendFinance(col, !finance)}>
+                          {t(finance ? "portal.production.toProduction" : "portal.production.toFinance")}
+                        </MenuItem>
+                      )}
+                      <MenuSeparator />
+                      <MenuItem icon="trash" danger onSelect={() => setDeleting(col)}>
+                        {t("portal.plan.deleteList")}
+                      </MenuItem>
+                    </Menu>
+                  )
+                }
+              >
+                <CardSlots
+                  group={col.id}
+                  dnd={dnd}
+                  empty={t("portal.empty.column")}
+                  render={(card, picked) => (
+                    <PlanCardFace
+                      card={card}
+                      labels={plan.labels}
+                      soon={card.id === soonest}
+                      outside={section === "plan" && !production && outsideWeek(card, col.week)}
+                      stageless={production || finance}
+                      picked={picked}
+                      drag={changes ? { ...dnd.card(card, col.id), help: helpId } : undefined}
+                      onOpen={() => onOpen(card.id)}
+                      onSend={changes && onSend ? () => onSend(card) : undefined}
+                      onDelete={changes ? () => setDeletingCard(card) : undefined}
+                      moves={
+                        changes
+                          ? [
+                              ...columns
+                                .filter((c) => c.id !== col.id)
+                                .map((c) => ({ id: c.id, name: c.name, group: here, away: false, cards: c.cards })),
+                              ...elsewhere.map((c) => ({
+                                id: c.id,
+                                name: c.name,
+                                group: there,
+                                away: true,
+                                cards: c.cards,
+                              })),
+                            ].map(({ cards, ...c }) => ({ ...c, go: () => moveTo(card, c.id, cards.length) }))
+                          : []
+                      }
+                    />
+                  )}
+                />
+                {changes && col.list && <AddCard client={plan.client} list={col.id} cards={col.cards} />}
+              </BoardColumn>
+            </Fragment>
           );
         })}
         {changes && (
@@ -577,6 +629,7 @@ export function PlanCardFace({
   labels,
   soon = false,
   outside = false,
+  stageless = false,
   picked = false,
   drag,
   moves = [],
@@ -590,6 +643,8 @@ export function PlanCardFace({
   soon?: boolean;
   /** Already with the client, its date outside its list's week (`outsideWeek`): "fora da semana". */
   outside?: boolean;
+  /** On a production board or in the finance the list says where the card is: no stage of its own. */
+  stageless?: boolean;
   picked?: boolean;
   drag?: CardDrag;
   moves?: CardMoveTo[];
@@ -764,7 +819,7 @@ export function PlanCardFace({
       facts={facts}
       people={<MemberFaces ids={card.members} className="portal-card__who" />}
     >
-      {!card.material && (
+      {!card.material && !stageless && (
         <span className="plan-card__stage" data-stage={card.stage}>
           {stageWords(t, card.stage, card.review)}
         </span>

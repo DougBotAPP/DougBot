@@ -23200,6 +23200,17 @@
       "cardToPlan": "« {{title}} » est revenue dans le planning, dans la liste {{list}}.",
       "newListName": "Général"
     },
+    "production": {
+      "tab": "Production",
+      "finance": "Finances",
+      "financeHint": "Seuls les administrateurs voient cette partie.",
+      "toFinance": "Déplacer vers Finances",
+      "toProduction": "Revenir à la production",
+      "movedToFinance": "« {{name}} » est passée dans Finances.",
+      "movedToProduction": "« {{name}} » est revenue en production.",
+      "useProduction": "Tableau de production (sans dates)",
+      "useSchedule": "Calendrier par semaine"
+    },
     "plan": {
       "tab": "Planning stratégique",
       "tabShort": "Planning",
