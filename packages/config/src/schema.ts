@@ -1480,9 +1480,9 @@ export const envVars = {
     section: "Operator",
   },
   LANDING_PAGE: {
-    schema: z.stringbool().default(false),
+    schema: z.stringbool().optional(),
     description:
-      "Whether `/` shows DougBot's own landing page (the waiting list and the company request) to whoever isn't signed in. Default `false`: `/` opens sign-in, as a company's own server should. Only the server that is DougBot's public site turns it on.",
+      "Whether `/` shows DougBot's own landing page (the waiting list and the company request) to whoever isn't signed in. Unset: on only where `GOOGLE_RELAY_SERVE` is on, since only DougBot's public site serves that relay; elsewhere `/` opens sign-in, as a company's own server should. `true` or `false` decides it outright.",
     section: "Operator",
   },
   COMPANY_REQUESTS_NOTIFY_EMAIL: {

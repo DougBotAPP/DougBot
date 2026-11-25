@@ -532,7 +532,7 @@ export function accountRoutes(deps: AppDeps) {
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
           zimMedia: Boolean(deps.adapters.zimMedia),
           cloud: isAgentesCloud(config.PUBLIC_URL),
-          landingPage: config.LANDING_PAGE,
+          landingPage: config.LANDING_PAGE ?? config.GOOGLE_RELAY_SERVE === "on",
           companyRequests: await signedInOwner(c),
           turnstileSiteKey: deps.adapters.humanCheck?.siteKey ?? null,
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
