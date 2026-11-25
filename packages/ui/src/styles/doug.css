@@ -1834,11 +1834,17 @@ img.ac-logo__mark {
   height: 100%;
   line-height: 0;
 }
-.ac-bot > svg {
+.ac-bot > svg,
+.ac-bot > .ac-bot__img {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+.ac-bot > .ac-bot__img {
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .ac-bot--photo {
   position: relative;

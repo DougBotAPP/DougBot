@@ -108,10 +108,10 @@ export function installLiquidGlass(doc: Document = document): () => void {
   doc.body.prepend(holder);
   const made = new Set<string>();
 
-  const fit = (el: HTMLElement) => {
-    const rect = el.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return;
-    const { width, height } = lensSize(rect.width, rect.height);
+  // The size the observer reports (its border box), never read again here: a read forced the page's layout.
+  const fit = (el: HTMLElement, w: number, h: number) => {
+    if (w < 1 || h < 1) return;
+    const { width, height } = lensSize(w, h);
     const id = lensId(width, height);
     if (!made.has(id)) {
       made.add(id);
@@ -120,7 +120,14 @@ export function installLiquidGlass(doc: Document = document): () => void {
     el.style.setProperty("--dg-lens", `url(#${id})`);
   };
   const sizes = new win.ResizeObserver((entries) => {
-    for (const entry of entries) fit(entry.target as HTMLElement);
+    for (const entry of entries) {
+      const box = entry.borderBoxSize?.[0];
+      fit(
+        entry.target as HTMLElement,
+        box ? box.inlineSize : entry.contentRect.width,
+        box ? box.blockSize : entry.contentRect.height,
+      );
+    }
   });
   const watched = new WeakSet<Element>();
   // Fitted by the observer, which reports after layout and before the frame is painted: fitting here too forced a
