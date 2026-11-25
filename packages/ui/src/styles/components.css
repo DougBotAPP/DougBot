@@ -7279,6 +7279,54 @@ html:not([data-pointer]) .ac-workline__action:focus-visible {
   cursor: default;
   text-decoration: none;
 }
+/* `display: contents`: the actions sit in the line's own flex row, as before they had a wrapper. */
+.ac-workline__actions {
+  display: contents;
+}
+/*
+ * Under a message (docs/adr/doug-0066-background-line.md): one quiet line, no plate. When the next update comes, the
+ * last update and the actions show while the message is hovered or holds the focus; on a touch screen, always.
+ */
+.ac-workline--quiet {
+  margin-top: 6px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  gap: 8px;
+}
+.ac-workline--quiet .ac-workline__mark {
+  width: 14px;
+  height: 14px;
+}
+.ac-workline--quiet .ac-workline__text {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .ac-workline--quiet :is(.ac-workline__next, .ac-workline__update),
+  .ac-workline--quiet .ac-workline__actions > * {
+    opacity: 0;
+    transition: opacity 0.15s var(--out);
+  }
+  .ac-workline--quiet .ac-workline__update {
+    display: none;
+  }
+  :is(.ac-msg:hover, .ac-msg:focus-within) .ac-workline--quiet :is(.ac-workline__next, .ac-workline__update),
+  :is(.ac-msg:hover, .ac-msg:focus-within) .ac-workline--quiet .ac-workline__actions > *,
+  .ac-workline--quiet:is(:hover, :focus-within) :is(.ac-workline__next, .ac-workline__update),
+  .ac-workline--quiet:is(:hover, :focus-within) .ac-workline__actions > * {
+    opacity: 1;
+  }
+  :is(.ac-msg:hover, .ac-msg:focus-within) .ac-workline--quiet .ac-workline__update,
+  .ac-workline--quiet:is(:hover, :focus-within) .ac-workline__update {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-workline--quiet :is(.ac-workline__next, .ac-workline__update),
+  .ac-workline--quiet .ac-workline__actions > * {
+    transition: none;
+  }
+}
 .ac-workplan {
   margin-top: 12px;
 }

@@ -186,14 +186,14 @@ export function howYouWork(level: ApprovalsLevel, personal: boolean): string {
  * answer never goes there.
  */
 export const WORK_IN_BACKGROUND_LINE =
-  "- Work likely to take more than ~2 minutes or several rounds of tools (builds, migrations, investigations, multi-file changes, reports): call work_in_background first, its `say` one short line in their language without a time. Set `card` when it is substantial (over ~15 min, 3 or more steps, a deliverable someone will look at). Quick answers never go to the background; never poll your own work.";
+  '- Work likely to take more than ~2 minutes or several rounds of tools (builds, migrations, investigations, multi-file changes, reports): call work_in_background first: its `say` a few words in their language confirming what you understood, as a person would ("Entendido, vou com a 1ª."), with no plan, no "in the background" and no time, and its `estimate_minutes` how long you expect it to take (the line under it shows both). Set `card` when it is substantial (over ~15 min, 3 or more steps, a deliverable someone will look at). Quick answers never go to the background; never poll your own work.';
 
 /**
  * Before slow work (ADR 0207): the line of "How you work" for a run whose conversation people read as it goes, with
  * `say_now` listed. The result still goes in the reply; a quick answer gets no line first.
  */
 export const SAY_NOW_LINE =
-  "- Before work that takes more than a few seconds, say in one short line what you'll do (say_now, in the same response as your first work call); your final message brings the result. Never for a quick answer, nor with work_in_background.";
+  '- Before work that takes more than a few seconds, say in a few words that you got it, as a person would ("Entendido, vou com a 1ª."), not your plan or steps (say_now, in the same response as your first work call); your final message brings the result. Never for a quick answer, nor with work_in_background.';
 
 export const finishWhatYouStart = (followUp: boolean) =>
   `- Finish what you start. Carry a task to the end in this turn: the request is the go-ahead for every step it needs. Never end your turn on a promise ('vou checar de novo', 'te aviso quando terminar'): do it now. ${

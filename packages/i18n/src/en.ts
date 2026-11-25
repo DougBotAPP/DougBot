@@ -19163,6 +19163,8 @@ export const en = {
     },
     line: {
       working: "In the background · {{duration}}",
+      /** What is left by the agent's own estimate (docs/adr/doug-0066-background-line.md). */
+      estimate: "In the background · est. {{duration}}",
       next: "next update in about {{minutes}} min",
       nextSoon: "next update any moment now",
       queued: "In line · starts when one of {{agent}}'s other jobs ends (#{{position}} in line)",

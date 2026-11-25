@@ -89,14 +89,27 @@ function OpenThread({
  * work handed off from it included) and for how long, else the last reply's time. Opens the thread in the panel beside
  * the channel; pressed while open there.
  */
-export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: number }) {
+export function ThreadReplyLine({
+  thread,
+  count,
+  workShown,
+}: {
+  thread: ThreadInfo;
+  count: number;
+  /**
+   * Its root is background work still going, whose own line says it works (docs/adr/doug-0066-background-line.md):
+   * this line doesn't say it again.
+   */
+  workShown?: boolean;
+}) {
   const { t } = useTranslation();
   const view = useChannelThreadsView();
   // A run in the thread right now (the list's `working` lags until it refetches): its agent's orbit.
   const liveAgent = useStreams(
     (s) => runsInChannel(s, thread.channelId).find((r) => r.threadId === thread.id && r.status !== "failed")?.agentId,
   );
-  const state = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
+  const found = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
+  const state = workShown && found === "working" ? null : found;
   const people = thread.participants.flatMap((p) => (p.id ? [{ type: p.type, id: p.id }] : []));
   const at = thread.lastMessage?.createdAt ?? thread.lastActivityAt;
   // A thread a task holds says so where people see it, in the channel (ADR doug-0018).

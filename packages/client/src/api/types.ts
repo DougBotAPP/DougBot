@@ -3261,6 +3261,8 @@ export interface WorkView {
   startedAt: string;
   finishedAt: string | null;
   nextUpdateAt: string | null;
+  /** When the agent expects to be done; null: it didn't say. */
+  estimateAt: string | null;
   lastUpdate: { text: string; at: string; seq: number } | null;
   /** Waiting on an answer: what its run asked, the message that holds the card, and who it is for. */
   question?: { text: string; messageId: string | null; requestedForUserId?: string | null } | null;

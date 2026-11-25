@@ -257,6 +257,11 @@ export const agentWorks = pgTable(
     lastUpdateText: text(),
     /** When the promised update is due; null while it waits on something (no check-in runs). */
     nextUpdateAt: timestamp({ withTimezone: true }),
+    /**
+     * When the agent expects to be done (`estimate_minutes`), for the line's "est. 5 min"; null: it didn't say. Made by
+     * `EXTRA_COLUMNS` (docs/adr/doug-0066-background-line.md).
+     */
+    estimateAt: timestamp({ withTimezone: true }),
     resultMessageId: uuid(),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp({ withTimezone: true }),
