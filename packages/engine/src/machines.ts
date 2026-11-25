@@ -20,6 +20,7 @@ import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./a
 import { type AuditEntry, recordAudit } from "./audit";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
+import { isCoderRole } from "./coder-role";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { can, requireActiveMembership, requirePermission } from "./organizations";
@@ -701,6 +702,7 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       id: agents.id,
       handle: agents.handle,
       name: agents.name,
+      role: agents.role,
       appearance: agents.appearance,
       brain: agents.brain,
       account: agents.brainAccountId,
@@ -762,6 +764,8 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       ...(extra.length > 0 ? { accounts: extra } : {}),
       // Where a sandbox of its CLI's own is what holds its turns, a containers service outside it would be a way out.
       ...(a.builtin !== RIGHT_HAND && !isSandboxedBrain(a.brain) ? { containers: true } : {}),
+      // A programmer's desktop pins T3 Code (ADR 0058 §15 addendum 2026-11-24), as `AgentScope.coder` says.
+      ...(isCoderRole(a.role) ? { coder: true } : {}),
     };
   });
   // The right hand's seats (ADR 0175) live on the workspace's own computer, each listed like an agent of its own.

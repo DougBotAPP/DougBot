@@ -1220,7 +1220,8 @@ describe("tools on a connected machine", () => {
       url: `http://localhost:3000/api/machines/uploads/${row?.id}`,
     });
     // Every request says which agent it's for (the runner keeps each agent in its own folder) and its name (protocol 9);
-    // a command, the agent's own line its commits end with (protocol 63, ADR 0156).
+    // a command, the agent's own line its commits end with (protocol 63, ADR 0156); a programmer by its role, its
+    // desktop's dock pins T3 Code (ADR 0058 §15 addendum 2026-11-24).
     const requests = runner.sent.filter((s) => s.type === "request");
     expect(requests.length).toBeGreaterThan(3);
     expect(requests.some((r) => r.op === "exec")).toBe(true);
@@ -1229,6 +1230,7 @@ describe("tools on a connected machine", () => {
         id: f.agent.id,
         handle: "dev",
         name: "Dev",
+        coder: true,
         ...(r.op === "exec" ? { coAuthors: ["Co-authored-by: Dev <noreply@dougbot.app>"] } : {}),
       });
     }
@@ -1236,7 +1238,7 @@ describe("tools on a connected machine", () => {
     await setAgentCoAuthor(f.db, f.org.id, false);
     await call(ctx, "run_code", { language: "python", code: "print(1)" });
     const last = runner.sent.filter((s) => s.type === "request" && s.op === "exec").at(-1);
-    expect(last?.agent).toEqual({ id: f.agent.id, handle: "dev", name: "Dev" });
+    expect(last?.agent).toEqual({ id: f.agent.id, handle: "dev", name: "Dev", coder: true });
     await setAgentCoAuthor(f.db, f.org.id, true);
 
     const status = await call(ctx, "computer_status", {});

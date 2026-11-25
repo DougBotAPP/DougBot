@@ -14,8 +14,9 @@ import { xmlEscape, xmlUnescape } from "./xml";
 /**
  * The agents' desktops' own look (ADR 0058 §15), in the DougBot identity: its wallpaper (the stage, the team behind
  * the glass counter, the signature) and a dock of dark glass floating at the bottom center (the Doug, which opens the
- * apps menu, then Browser, Files and Terminal with the look's own icons), one workspace, no top panel and no desktop
- * icons, Orchis's light theme where it is installed.
+ * apps menu, then Browser, Files and Terminal with the look's own icons; Browser with Chrome's own where Chrome is
+ * installed, since it opens the agent's Chrome; then T3 Code on a programmer's desktop, ADR 0058 §15 addendum
+ * 2026-11-24), one workspace, no top panel and no desktop icons, Orchis's light theme where it is installed.
  *
  * - It is XFCE's own settings, written into the desktop session's HOME only (the agent's own home in system
  *   mode, `<agent folder>/.agentes/home` otherwise), by the agent's own process (`LOOK_SCRIPT`): never the
@@ -75,7 +76,44 @@ export interface LookOptions {
   browser: string[];
   /** The computer's shared folder (ADR 0115): a bookmark in the file manager's side pane. */
   shared?: string | null;
+  /** Chrome's own icon where Chrome is installed (`chromeIcon`): Browser opens the agent's Chrome, so it shows it. */
+  browserIcon?: string | null;
+  /** T3 Code, pinned after Terminal on a programmer's desktop (`AgentScope.coder`) where it is installed (`t3Code`). */
+  coding?: CodingApp | null;
 }
+
+/** A coding app installed on the computer: its command line and its icon (a file's absolute path or a theme name). */
+export interface CodingApp {
+  exec: string[];
+  icon: string;
+}
+
+/**
+ * Chrome's own logo files, as Google's Linux package installs them (`google-chrome-stable`, which the runner's
+ * installer sets up: install-script.ts), the dock's 32 px first; then Chromium's in the icon theme.
+ */
+const CHROME_ICONS = [
+  ...[32, 48, 64, 128, 256].map((size) => `/opt/google/chrome/product_logo_${size}.png`),
+  ...["chromium", "chromium-browser"].map((name) => `/usr/share/icons/hicolor/48x48/apps/${name}.png`),
+];
+
+export const chromeIcon = (exists: (path: string) => boolean) => CHROME_ICONS.find(exists) ?? null;
+
+/**
+ * T3 Code (an Electron app, github.com/pingdotgg/t3code) where it is installed for the whole computer: a package's
+ * `t3code` with its icon in the theme, or its AppImage put in `/opt/t3code` with its icon beside it. No GPU on the
+ * agents' X server, and no keyring: Electron's own flags for both, as the app's own desktop service runs it.
+ */
+const T3_CODE_FLAGS = ["--disable-gpu", "--password-store=basic"];
+const T3_CODE_INSTALLS: { exec: string; icon: string; needs: string[] }[] = [
+  { exec: "/usr/bin/t3code", icon: "t3code", needs: [] },
+  { exec: "/opt/t3code/T3-Code.AppImage", icon: "/opt/t3code/t3code.png", needs: ["/opt/t3code/t3code.png"] },
+];
+
+export const t3Code = (exists: (path: string) => boolean): CodingApp | null => {
+  const found = T3_CODE_INSTALLS.find((i) => exists(i.exec) && i.needs.every(exists));
+  return found ? { exec: [found.exec, ...T3_CODE_FLAGS], icon: found.icon } : null;
+};
 
 /** The agent's name as its desktop shows it: the name viewers see, the terminal's prompt. */
 export const desktopName = (agent: Pick<AgentScope, "name" | "handle">) =>
@@ -142,7 +180,7 @@ const DOCK_RADIUS = 16;
  */
 const HAIRLINE_ON_GLASS = "rgb(38, 38, 38)";
 
-/** Browser, Files and Terminal, in the dock's and the menu's order. */
+/** Browser, Files and Terminal (and T3 Code for a programmer), in the dock's and the menu's order. */
 interface DockApp {
   /** Its desktop id, without `.desktop`. */
   id: string;
@@ -171,12 +209,18 @@ export const execArg = (arg: string) =>
  */
 const ownIcon = (home: string, file: keyof typeof APP_ICONS) => `${home}/${LOOK_DIR}/${file}`.replace(/\\/g, "\\\\");
 
-const dockApps = (home: string, browser: string[]): DockApp[] => [
+/** A desktop entry's Icon: a theme's name as it is, a file's path with its `\` escaped. */
+const iconValue = (icon: string) => icon.replace(/\\/g, "\\\\");
+
+/** T3 Code's windows have this class (its own desktop entry's StartupWMClass): the dock shows them on its launcher. */
+export const T3_CODE_WM_CLASS = "t3code";
+
+const dockApps = (home: string, o: Pick<LookOptions, "browser" | "browserIcon" | "coding">): DockApp[] => [
   {
     id: "agentes-browser",
     name: "Browser",
-    exec: browser.map(execArg).join(" "),
-    icon: ownIcon(home, "browser.png"),
+    exec: o.browser.map(execArg).join(" "),
+    icon: o.browserIcon ? iconValue(o.browserIcon) : ownIcon(home, "browser.png"),
     wmClass: BROWSER_WM_CLASS,
     notify: false,
   },
@@ -196,6 +240,18 @@ const dockApps = (home: string, browser: string[]): DockApp[] => [
     wmClass: "Xfce4-terminal",
     notify: true,
   },
+  ...(o.coding
+    ? [
+        {
+          id: "agentes-t3code",
+          name: "T3 Code",
+          exec: o.coding.exec.map(execArg).join(" "),
+          icon: iconValue(o.coding.icon),
+          wmClass: T3_CODE_WM_CLASS,
+          notify: true,
+        },
+      ]
+    : []),
 ];
 
 /** Top level only (X-Xfce-Toplevel): none of the menu's categories lists them a second time. */
@@ -238,6 +294,10 @@ const LAUNCHERS = [
 ];
 const TASKLIST = 5;
 const DOCKLIKE_PLUGIN = 7;
+/** T3 Code's launcher, after Terminal, on a programmer's dock (`LookOptions.coding`). */
+const CODING_LAUNCHER = { plugin: 8, file: "t3code.desktop" };
+
+const launchersOf = (coding: boolean) => (coding ? [...LAUNCHERS, CODING_LAUNCHER] : LAUNCHERS);
 
 const launcherPlugin = ({ plugin, file }: (typeof LAUNCHERS)[number]) =>
   `    <property name="plugin-${plugin}" type="string" value="launcher">
@@ -248,7 +308,9 @@ const launcherPlugin = ({ plugin, file }: (typeof LAUNCHERS)[number]) =>
 `;
 
 /** The panel's own: a launcher each, then a button for each window, flat, no labels. */
-const PANEL_PLUGINS = `${LAUNCHERS.map(launcherPlugin).join("")}    <property name="plugin-${TASKLIST}" type="string" value="tasklist">
+const panelPlugins = (
+  coding: boolean,
+) => `${launchersOf(coding).map(launcherPlugin).join("")}    <property name="plugin-${TASKLIST}" type="string" value="tasklist">
       <property name="show-labels" type="bool" value="false"/>
       <property name="grouping" type="bool" value="false"/>
       <property name="include-all-workspaces" type="bool" value="false"/>
@@ -264,12 +326,13 @@ const PANEL_PLUGINS = `${LAUNCHERS.map(launcherPlugin).join("")}    <property na
  * It reserves no room of its own: xfwm4's margin_bottom keeps maximized windows 60 px above the bottom. No gap
  * before the windows: a separator there would also stand in the empty dock, off its center.
  */
-const panel = (home: string, dock: LookDock) => {
-  const ids = dock === "docklike" ? [1, 2, DOCKLIKE_PLUGIN] : [1, 2, ...LAUNCHERS.map((l) => l.plugin), TASKLIST];
+const panel = (home: string, dock: LookDock, coding: boolean) => {
+  const ids =
+    dock === "docklike" ? [1, 2, DOCKLIKE_PLUGIN] : [1, 2, ...launchersOf(coding).map((l) => l.plugin), TASKLIST];
   const own =
     dock === "docklike"
       ? `    <property name="plugin-${DOCKLIKE_PLUGIN}" type="string" value="docklike"/>\n`
-      : PANEL_PLUGINS;
+      : panelPlugins(coding);
   return `<?xml version="1.0" encoding="UTF-8"?>
 
 <channel name="xfce4-panel" version="1.0">
@@ -600,17 +663,18 @@ interface LookFile {
 
 /** Every file of the look, by its path under HOME. */
 export function lookFiles(home: string, o: LookOptions): LookFile[] {
-  const apps = dockApps(home, o.browser);
+  const apps = dockApps(home, o);
+  const coding = Boolean(o.coding);
   const bash = path.basename(o.shell) === "bash" ? o.shell : null;
   const dock: [string, string][] =
     o.dock === "docklike"
       ? [[`.config/xfce4/panel/docklike-${DOCKLIKE_PLUGIN}.rc`, dockSettings(apps)]]
-      : LAUNCHERS.map((l, i) => [
+      : launchersOf(coding).map((l, i) => [
           `.config/xfce4/panel/launcher-${l.plugin}/${l.file}`,
           desktopEntry(apps[i] as DockApp),
         ]);
   const files: [string, string | Buffer][] = [
-    [`${XFCONF}/xfce4-panel.xml`, panel(home, o.dock)],
+    [`${XFCONF}/xfce4-panel.xml`, panel(home, o.dock, coding)],
     [`${XFCONF}/xfce4-desktop.xml`, backdrop(home)],
     [`${XFCONF}/xfwm4.xml`, windowManager(o.theme)],
     [`${XFCONF}/xsettings.xml`, settings(o.theme)],
@@ -623,7 +687,10 @@ export function lookFiles(home: string, o: LookOptions): LookFile[] {
     [".config/menus/xfce-applications.menu", menu(apps)],
     [".local/share/desktop-directories/xfce-network.directory", INTERNET_MENU],
     ...apps.map((app): [string, string] => [`.local/share/applications/${app.id}.desktop`, desktopEntry(app)]),
-    [`.local/share/applications/${WAIT_WM_CLASS}.desktop`, noteEntry(apps[0] as DockApp, WAIT_WM_CLASS, BROWSER_ICON)],
+    [
+      `.local/share/applications/${WAIT_WM_CLASS}.desktop`,
+      noteEntry(apps[0] as DockApp, WAIT_WM_CLASS, o.browserIcon ? iconValue(o.browserIcon) : BROWSER_ICON),
+    ],
     [`.local/share/applications/${NOTE_WM_CLASS}.desktop`, noteEntry(apps[0] as DockApp, NOTE_WM_CLASS, NOTE_ICON)],
     ...Object.entries(HIDDEN).map(([id, name]): [string, string] => [
       `.local/share/applications/${id}.desktop`,

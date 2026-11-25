@@ -38,6 +38,7 @@ import { and, type Database, eq, inArray, lt, schema, sql } from "@dougbot/db";
 import type { ToolImage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
 import { UUID } from "./authority";
+import { isCoderRole } from "./coder-role";
 import { type MachinePhoneRow, publishDevicesChanged, syncMachinePhones } from "./devices";
 import { cutText } from "./format";
 import { agentCoAuthorLine } from "./git/signature";
@@ -962,7 +963,7 @@ export function createMachineHub(deps: MachineHubDeps) {
    * a computer each person has a seat with its own id, so anything else under the agent's id would put every member
    * in one home, and is refused. Also fills `agent.name` (protocol 9, for the machine's activity log) when a caller
    * left it out, and on what runs the agent's programs the agent's own line its commits end with (`coAuthors`,
-   * ADR 0156), unless the workspace turned it off.
+   * ADR 0156), unless the workspace turned it off; and `coder` for a programmer (`coder-role.ts`).
    */
   async function outgoing<R extends MachineRequest>(orgId: string | null, request: R): Promise<R> {
     const scope = request.agent;
@@ -976,8 +977,18 @@ export function createMachineHub(deps: MachineHubDeps) {
     if (!agent) return request;
     const runs = request.op === "exec" || request.op === "brain.turn" || request.op === "task.start";
     const line = runs ? await agentCoAuthorLine(db, orgId, agent).catch(() => null) : null;
-    if (scope.name && !line) return request;
-    return { ...request, agent: { ...scope, name: scope.name || agent.name, ...(line ? { coAuthors: [line] } : {}) } };
+    // On every request: any of them may start or refresh the agent's desktop, whose dock follows it.
+    const coder = isCoderRole(agent.role);
+    if (scope.name && !line && !coder) return request;
+    return {
+      ...request,
+      agent: {
+        ...scope,
+        name: scope.name || agent.name,
+        ...(line ? { coAuthors: [line] } : {}),
+        ...(coder ? { coder: true } : {}),
+      },
+    };
   }
 
   /** Bridge calls of work already on the machine stop with its workspace (`standing.ts`). */
