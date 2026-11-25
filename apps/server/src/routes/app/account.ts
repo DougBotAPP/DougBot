@@ -108,6 +108,7 @@ import { humanCheckRefusal } from "../../http/human-check";
 import { humanPassesFor } from "../../http/human-pass";
 import { imageFile } from "../../http/image-file";
 import { releaseOf } from "../../version";
+import { landingPageOn } from "./companies";
 import {
   type AppDeps,
   body,
@@ -532,7 +533,7 @@ export function accountRoutes(deps: AppDeps) {
           approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
           zimMedia: Boolean(deps.adapters.zimMedia),
           cloud: isAgentesCloud(config.PUBLIC_URL),
-          landingPage: config.LANDING_PAGE ?? config.GOOGLE_RELAY_SERVE === "on",
+          landingPage: landingPageOn(config),
           companyRequests: await signedInOwner(c),
           turnstileSiteKey: deps.adapters.humanCheck?.siteKey ?? null,
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
