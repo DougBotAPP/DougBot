@@ -44,16 +44,16 @@ describe("the five places (rule 3)", () => {
     expect(PLACES.map((p) => p.route)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
   });
 
-  test("a dot where something waits; Portal in every workspace, with no dot where the portal isn't this one's", async () => {
+  test("a badge where something waits; Portal in every workspace, with none where the portal isn't this one's", async () => {
     const t = await translator("pt-BR");
     const items = placeItems(t, { chats: 0, portal: 2, decisions: 3, review: 0, tools: 0 }, true);
-    expect(items.map((i) => i.dot)).toEqual([false, true, true, false, false]);
+    expect(items.map((i) => i.badge)).toEqual([undefined, "2", "3", undefined, undefined]);
     expect(items.map((i) => i.label)).toEqual(["Conversas", "Portal", "Decisões", "Revisão", "Ferramentas"]);
     expect(items[2]?.a11y).toBe("3 esperando");
     // Without the portal the tab stays (it says "Em breve"), never with a dot or a count, whatever was counted.
     const off = placeItems(t, { chats: 0, portal: 2, decisions: 0, review: 0, tools: 0 }, false);
     expect(off.map((i) => i.key)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
-    expect(off[1]).toEqual({ key: "portal", label: "Portal", glyph: "portal", dot: false });
+    expect(off[1]).toEqual({ key: "portal", label: "Portal" });
   });
 
   test("Portal without the approval portal: 'Em breve' in one glass card, no data, nothing to press", async () => {
@@ -282,8 +282,14 @@ describe("the glass costs nothing per frame", () => {
 
   test("light has no black or gray fills (rule 10): its stage, cards and controls are light", () => {
     expect(stageLook("light").base).toBe("#EEF0EC");
-    for (const kind of ["card", "clear"] as const)
-      for (const f of glassLook("light", kind).fill) expect(f).toMatch(/255, 255, 255|246, 248, 250/);
+    // Flat (docs/adr/doug-0070-native-chrome.md, §5): white and near white, one silver edge, no gradient.
+    expect(glassLook("light", "card").solid).toBe("#FFFFFF");
+    expect(glassLook("light", "clear").solid).toBe("#F8F9F7");
+    for (const kind of ["card", "clear", "green", "own", "plate"] as const) {
+      const look = glassLook("light", kind);
+      expect(new Set(look.fill).size).toBe(1);
+      expect(new Set(Object.values(look.rim)).size).toBe(1);
+    }
     expect(glassLook("light", "green").ink).toBe("#173A00");
     expect(glassInk("dark").green).not.toBe(glassInk("light").green);
   });
@@ -316,8 +322,11 @@ describe("the glass costs nothing per frame", () => {
     expect(src("features/portal/CardScreen.tsx")).toContain("styles.boxLabel, { color: ink.label }");
   });
 
-  test("real blur only on the fixed layers: the tab bar, the top bar and the sheets", () => {
+  test("no blur of ours in the lists, the tab roots' top or the bars: the system's chrome blurs itself", () => {
     for (const file of [
+      "features/shell/TabScreen.tsx",
+      "features/shared/parts.tsx",
+      "features/chat/ChatScreen.tsx",
       "features/home/WidgetBodies.tsx",
       "features/home/HomeWidgets.tsx",
       "features/shell/ToolsScreen.tsx",
@@ -326,8 +335,6 @@ describe("the glass costs nothing per frame", () => {
       "features/chats/ConversationRowView.tsx",
     ])
       expect(src(file)).not.toContain("BlurView");
-    expect(src("ui/FloatingTabBar.tsx")).toContain("BlurView");
-    expect(src("features/shell/TabScreen.tsx")).toContain("BlurView");
   });
 });
 

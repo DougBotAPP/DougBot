@@ -4,7 +4,8 @@ import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "reac
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { CORES_BOTS } from "../brand/tokens";
 import { CodeWords } from "./CodeWords";
-import { GLASS_END, GLASS_START, glassBox, glassLook } from "./glass-look";
+import { GlassFill } from "./GlassFill";
+import { glassBox, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { InfoHint, useInfoHint } from "./InfoHint";
@@ -101,14 +102,7 @@ export function GroupedList({ children }: { children?: ReactNode }) {
         // holds many lists.
         style={[styles.list, glassBox(look, LIST_RADIUS)]}
       >
-        <LinearGradient
-          pointerEvents="none"
-          colors={look.fill}
-          locations={look.locations}
-          start={GLASS_START}
-          end={GLASS_END}
-          style={StyleSheet.absoluteFill}
-        />
+        <GlassFill look={look} />
         {items.map((child, i) => (
           <Animated.View
             key={child.key ?? i}

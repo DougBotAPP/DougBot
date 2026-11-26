@@ -197,9 +197,10 @@ describe("the steps sheet's timeline", () => {
 });
 
 describe("the conversation's glass", () => {
-  test("mine is neutral glass in dark and pale green glass in light; a bubble's rim is a border", () => {
-    expect(bubbleGlass("dark", true).look.fill).toEqual(bubbleGlass("dark", false).look.fill);
-    expect(bubbleGlass("light", true).look.fill[0]).toContain("214, 255");
+  test("mine is neutral in dark and pale green in light, flat; a bubble's rim is a border", () => {
+    // One solid surface each (docs/adr/doug-0070-native-chrome.md, §5): mine a step lighter than theirs in dark.
+    expect(bubbleGlass("dark", true).base).not.toBe(bubbleGlass("dark", false).base);
+    expect(bubbleGlass("light", true).look.solid).toBe("#E6F5CB");
     for (const scheme of ["dark", "light"] as const)
       for (const mine of [true, false]) {
         const g = bubbleGlass(scheme, mine);
@@ -237,8 +238,8 @@ describe("the conversation's glass", () => {
 
   test("no bar, pill or bubble of the conversation draws a box shadow or a blur of its own", () => {
     for (const file of [
-      "features/chat/ChatTopPill.tsx",
-      "features/chat/BubbleSheen.tsx",
+      "features/chat/ChatTitle.tsx",
+      "features/chat/bubble-glass.ts",
       "features/chat/StepsSheet.tsx",
     ]) {
       const text = src(file);

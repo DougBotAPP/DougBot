@@ -2,37 +2,32 @@ import {
   addDm,
   keys,
   meQuery,
+  useAiStatus,
   useApi,
+  useApplyTeamTemplate,
   useAuthConfig,
   useDougTemplate,
+  useInviteMany,
   useTeamTemplates,
-  type WorkspaceMode,
 } from "@dougbot/client";
-import { firstName, joinNames } from "@dougbot/client/lib/format";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { errorCode } from "@dougbot/client/lib/errors";
 import { settingUp } from "@dougbot/client/lib/guards";
-import {
-  type CompanyAnswers,
-  companyContext,
-  companyOf,
-  landingOf,
-  type RailStep,
-  railState,
-} from "@dougbot/client/lib/onboarding";
+import { teamThinks } from "@dougbot/client/lib/no-ai";
+import { type CompanyAnswers, companyContext, companyOf, railState, stepIndex } from "@dougbot/client/lib/onboarding";
 import { can } from "@dougbot/client/lib/permissions";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
-import { aboutContext, templateFor } from "@dougbot/client/lib/team-plan";
+import { aboutContext, teamFailureText } from "@dougbot/client/lib/team-plan";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
 import { agentLook } from "@/features/shared/logic";
 import { authClient } from "@/lib/auth";
 import { paysHere } from "@/lib/store";
 import { useOrgGate } from "@/providers/org";
-import { Button, LineIcon, Locked, OptionTile, Text, useTheme } from "@/ui";
+import { Button, Chip, LineIcon, Locked, OptionTile, Text, useTheme } from "@/ui";
 import { AuthField } from "@/ui/auth/AuthField";
 import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
@@ -42,76 +37,68 @@ import { confirmationSentTo, forgetConfirmationSent } from "../auth/confirmation
 import { InviteCrew } from "../auth/invite-parts";
 import { chatHref } from "../links/logic";
 import { openWebPath } from "../links/open-web";
-import { ZoneList } from "../me/AccountPage";
 import { chooseAction } from "../settings/parts";
 import { usePersonPhoto } from "../shared/photo";
-import { dougFailure, MembersStep, useDougTeam } from "./doug";
+import { TextArea } from "../shared/TextArea";
 import {
-  dougOf,
+  type FirstRunScreen,
+  firstRunChoices,
+  firstRunScreen,
   orgNameFromEmail,
-  otherTemplates,
   PURPOSES,
   phoneTimezone,
   stepFailedText,
-  toggled,
+  typedEmails,
   workspaceAnswer,
-  zoneLabel,
 } from "./logic";
 import { PurposeScene } from "./PurposeScene";
-import { CompanyFields, type PickedFile, PlanStep, TeamStep } from "./steps";
+import { CompanyFields, PlanStep } from "./steps";
+
+/** On the AI screen, its status is read this often: a plan connected in the browser moves it on. */
+const AI_POLL_MS = 10_000;
+/** The ready-made teams shown before "Ver todos os times". */
+const FIRST_TEAMS = 6;
 
 /**
- * The first run on the phone, signed in with no workspace to open yet (ADR 0162), the web's steps on the sign-in's own
- * screen. First what the workspace is for (ADR 0159), two cards and Continue: "For me" makes a personal workspace at
- * once, named in the person's language with the phone's time zone, and opens it in its right hand's DM, where its card
- * holds the rest. A company or team goes on (docs/adr/doug-0042-onboarding-curto.md): its company on one screen (the
- * name, its time zone from the phone said in one line, what it does, its site or Instagram and, optionally, files for
- * the Drive; its logo later, in Configurações); its team, the Doug team confirmed or trimmed; and, on agentes.chat
- * Cloud, the plan it waits for, in words only. The AI and the invitations are the workspace's own, after it opens. Its right hand stands on the sky and says
- * one line per step, the team joining it there once picked. The step is read from the workspace's data, so one left at
- * any step (here or on the web) resumes there, never a second one. It opens in #general, or in the right hand's DM
- * when the plan was left for the web.
- * Nothing destructive lives here: leaving the account is a quiet line, deleting it stays on the website. `onLeave`:
- * opened over a workspace being deleted, or from Adicionar workspace (ADR 0154), its first step goes back there;
- * `another`: the name of the workspace the person is still in meanwhile.
+ * The first run on the phone (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26; the phone's in
+ * docs/adr/doug-0070-native-chrome.md), the web's on the sign-in's own screen, one question a screen under the team:
+ *
+ * 1. **Pessoal or Profissional**, two cards, one tap (ADR 0159's `mode`). Pessoal makes the workspace at once.
+ * 2. **Sua empresa** (Profissional only): its name, what it does and its site or Instagram, saved as the context.
+ * 3. **Escolha um time pronto**, optional: the Doug team whole (a company's) and the gallery, the business's first
+ *    ("Recomendado"); one tap makes it, "Pular" leaves the Doug alone.
+ * 4. **The plan**, only where the workspace waits for one (DougBot Cloud).
+ * 5. **Conecte seu plano.**: "Conectar" opens the workspace on connecting an AI; "Conectar depois" goes on. A workspace
+ *    whose agents already think never sees it.
+ * 6. **Quem trabalha com você?** (Profissional only), optional.
+ *
+ * Then it opens in the conversation with the Doug, for everyone, where its first task waits. Each screen is read from
+ * the workspace's data and the furthest stored step (`railState` with its funnel), so a workspace left anywhere, here or
+ * on the web, resumes there. Nothing destructive lives here: leaving the account is a quiet line. `onLeave`: opened over
+ * a workspace being deleted, or from Adicionar workspace (ADR 0154), its first screen goes back there; `another`: the
+ * name of the workspace the person is still in meanwhile.
  */
 export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; another?: string | null } = {}) {
   const { t, i18n } = useTranslation();
   const api = useApi();
   const qc = useQueryClient();
   const gate = useOrgGate();
-  // Asked again whenever the app comes back: a plan paid on the website meanwhile opens the workspace.
   const me = useQuery({ ...meQuery(api), refetchOnWindowFocus: "always" });
   const authConfig = useAuthConfig().data;
   const { colors: c } = useTheme();
-  // Made here; else the one this person is setting up (a visit cut short, here or on the web), which resumes.
   const [created, setCreated] = useState<{ orgId: string; generalChannelId: string } | null>(null);
-  // What it is for (ADR 0159), asked before the workspace exists; a company or team then goes on to its name.
-  const [purpose, setPurpose] = useState<WorkspaceMode | null>(null);
-  const [forTeam, setForTeam] = useState(false);
-  // The first question's cards, side by side: each half of the row, less the gap between them.
-  const [cardsWidth, setCardsWidth] = useState(0);
-  const cardWidth = cardsWidth > 0 ? (cardsWidth - CARD_GAP) / 2 : 0;
-  // A done step the person went back to, else the step the data says.
-  const [picked, setPicked] = useState<RailStep | null>(null);
-  // The template picked where the Doug team isn't there (an older server): the business's, else the first.
-  const [template, setTemplate] = useState<string | null>(null);
+  // Profissional tapped before the workspace exists: the company's screen, which makes it.
+  const [pro, setPro] = useState(false);
   const [name, setName] = useState("");
-  // The company step's answers as typed in this visit; untouched, what the workspace's context says. Its files picked
-  // and not sent yet (docs/adr/doug-0042-onboarding-curto.md).
+  const [suggested, setSuggested] = useState<string | null>(null);
   const [companyTyped, setCompany] = useState<CompanyAnswers | null>(null);
-  const [companyFiles, setCompanyFiles] = useState<PickedFile[]>([]);
-  // The Doug team's agents unchecked on the team step (docs/adr/doug-0030-time-doug.md).
-  const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
-  const [dougFailed, setDougFailed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The zone the person picked here, if they did; said in one line with Trocar beside it.
-  const [pickedZone, setZone] = useState<string | null>(null);
-  const [pickingZone, setPickingZone] = useState(false);
-  const orgName = name.trim();
-  // A work address names its company: the field starts with it, selected, so typing replaces it (`suggested`).
-  const [suggested, setSuggested] = useState<string | null>(null);
+  const [allTeams, setAllTeams] = useState(false);
+  const [emails, setEmails] = useState("");
+  // The first question's cards, side by side.
+  const [cardsWidth, setCardsWidth] = useState(0);
+  const cardWidth = cardsWidth > 0 ? (cardsWidth - CARD_GAP) / 2 : 0;
 
   const unfinished = me.data?.organizations.find(settingUp);
   const target =
@@ -121,8 +108,6 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
       : null);
   const orgId = target?.orgId ?? null;
   const mine = me.data?.organizations.find((o) => o.id === orgId);
-  // Asked again as the app comes back too: a step answered on the web meanwhile moves this one on, so its button never
-  // makes a second team.
   const settings = useQuery({
     queryKey: keys.settings(orgId ?? ""),
     queryFn: () => api.orgs.settings(orgId ?? ""),
@@ -136,48 +121,44 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     refetchOnWindowFocus: "always",
   });
   const lodi = agents.data?.find(isRightHand);
-  // In the order they were made (the server's), a template's team in its template's order: as every screen lists it.
   const team = (agents.data ?? []).filter((a) => !isRightHand(a));
   const context = settings.data?.context?.trim() ?? "";
-  // Made here as "For me", or one being set up that is.
-  const personal = isPersonal(mine) || (created !== null && purpose === "personal");
+  const personal = isPersonal(mine);
   const company = companyTyped ?? companyOf(t, context);
-  const { steps, at, step } = railState({
+  const orgName = name.trim();
+  const passed = mine?.onboarding?.step;
+
+  // Whether the Doug and its team think: the AI screen's answer.
+  const ids = lodi ? [lodi.id, ...team.map((a) => a.id)] : [];
+  const [polling, setPolling] = useState(false);
+  const status = useAiStatus(orgId ?? "", orgId !== null && lodi !== undefined, polling ? AI_POLL_MS : false);
+  const thinks = status.isStale && status.isFetching ? undefined : teamThinks(ids, status.data);
+  const rail = railState({
     orgId,
     standing: mine?.standing,
     billingUrl: authConfig?.billingUrl,
     context,
     team: team.length,
-    picked,
+    picked: null,
     personal,
-    funnel: null,
+    funnel: { thinks, passed },
   });
-  const view = step;
-  const flowIndex = steps.indexOf(view);
-  // Before the workspace exists, what it is for comes first.
-  const asking = orgId === null && !forTeam;
-  // Read once is enough: a refetch that fails later keeps the step on screen with what it read.
-  const known = orgId === null || (settings.data !== undefined && agents.data !== undefined && mine !== undefined);
-  // Back on step 1, the workspace's own zone (saved on another visit, maybe on the web), never the phone's.
-  const zone = pickedZone ?? settings.data?.timezone ?? phoneTimezone();
-  const kind = company.business;
-  const reading = orgId !== null && !personal && (step === "name" || step === "team");
-  const templates = useTeamTemplates(orgId ?? "", i18n.language, reading);
-  // The Doug team is not the gallery's: it is asked for apart, by the call with Doug (`?with=doug`), and the other
-  // models are the gallery as it comes ("Outro modelo pronto"). Its card is drawn first, so it waits for its answer.
-  const withDoug = useDougTemplate(orgId ?? "", i18n.language, reading);
-  const doug = dougOf(withDoug.data);
-  const others = otherTemplates(templates.data ?? []);
-  const chosen = templateFor(others, template, kind);
-  const makeDoug = useDougTeam(orgId ?? "");
-  // The right hand works while anything saves, the steps' own requests included.
-  const mutating = useIsMutating();
-  const working = pending || mutating > 0;
+  const screen = firstRunScreen(rail.at, orgId !== null, pro);
+  useEffect(() => setPolling(screen === "ai"), [screen]);
+  // The AI decides between its screen and opening: until it is read, the screen waits.
+  const deciding =
+    lodi !== undefined && thinks === undefined && !status.isError && (screen === "ai" || screen === "open");
+  const known =
+    orgId === null || (settings.data !== undefined && agents.data !== undefined && mine !== undefined && !deciding);
 
-  // The address this sign-up was emailed a link to confirm (features/auth/confirmation.ts): the step says where it
-  // went, until `me` says it's confirmed.
+  const onTemplates = orgId !== null && screen === "template";
+  const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
+  const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
+  const choices = firstRunChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
+  const apply = useApplyTeamTemplate(orgId ?? "");
+  const invite = useInviteMany(orgId ?? "");
+
   const email = me.data?.user.email ?? "";
-  // You, in the first question's drawings: the account's photo (Google's), else the initial of your name.
   const youName = me.data?.user.name || email;
   const photo = usePersonPhoto(me.data?.user.image);
   useEffect(() => {
@@ -188,6 +169,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   }, [another, orgId, name, suggested, email]);
   const unconfirmed =
     email !== "" && confirmationSentTo() === email.toLowerCase() && me.data?.user.emailVerified !== true;
+
   const run = async (work: () => Promise<void>) => {
     setPending(true);
     setError(null);
@@ -200,94 +182,96 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     }
   };
 
-  /**
-   * Finishes it and opens it, pushed over the tabs: #general, the right hand's DM when the plan was left for the
-   * website, or the workspace's import.
-   */
-  const open = (how: "done" | "skipped" | "import") =>
+  /** A step kept as the furthest one: "agents" for no ready-made team, "ai" for connecting later. */
+  const keep = (step: "agents" | "ai" | "team") =>
     run(async () => {
-      if (!target) return;
-      const { orgId: id, generalChannelId } = target;
-      // No brand step any more (docs/adr/doug-0042-onboarding-curto.md): it finishes, and the Doug asks for the brand
-      // in its conversation.
-      const done = await finishOnboarding(api, id);
-      const landing = how === "import" ? null : landingOf(how, personal);
-      const dm =
-        landing === "rightHand" && done.agentId
-          ? await api.dms.open(id, { agentId: done.agentId }).catch(() => null)
-          : null;
-      forgetConfirmationSent();
-      // The answer that finished it says who the person is now: nothing is asked again.
-      if (done.me) qc.setQueryData(keys.me, done.me);
-      else await qc.invalidateQueries({ queryKey: keys.me });
-      gate.choose(id);
-      // The conversation finds its DM in the lists for its header, from the open's own answer. An older self-hosted
-      // server doesn't send it: the list is read again, without waiting for it.
-      if (dm?.dm) addDm(qc, id, dm.dm);
-      else if (dm) void qc.invalidateQueries({ queryKey: keys.dms(id) });
-      if (how === "import") router.push("/settings/import");
-      else router.push(chatHref(dm?.channelId ?? generalChannelId));
+      if (!orgId) return;
+      if (passed === undefined || stepIndex(passed) < stepIndex(step)) await api.orgs.saveOnboarding(orgId, { step });
+      await qc.invalidateQueries({ queryKey: keys.me });
     });
 
-  /**
-   * Step 1: makes the workspace (or renames it, back here later) and, for a company, saves what it does, its site and
-   * its files (sent to the Drive, each on its own: one that fails is said and the others still go) as its context.
-   */
-  const save = () =>
+  /** The workspace made by the first answer that needs one: Pessoal, or the company's Avançar. */
+  const create = (mode: "personal" | "team") =>
     run(async () => {
       let id = orgId;
+      const zone = phoneTimezone();
       if (!id) {
-        // "For me" asks no name: the word for it in the person's language; a company or team, the name typed.
-        // Its zone, the owner's own too, in the same call.
         const res = await api.orgs.create({
-          ...workspaceAnswer(t, purpose ?? "team", orgName),
+          ...workspaceAnswer(t, mode, orgName),
           ...(zone ? { timezone: zone, memberTimezone: zone } : {}),
         });
         id = res.organization.id;
         if (res.me) qc.setQueryData(keys.me, res.me);
         setCreated({ orgId: id, generalChannelId: res.generalChannelId });
-      } else {
-        await api.orgs.updateSettings(id, { name: orgName, ...(pickedZone ? { timezone: pickedZone } : {}) });
+      } else if (mode === "team") {
+        await api.orgs.updateSettings(id, { name: orgName });
       }
-      if (purpose !== "personal" && !personal) {
-        const sent: string[] = [];
-        const failed: string[] = [];
-        for (const file of companyFiles) {
-          try {
-            // React Native's FormData sends `{ uri, name, type }` as a file part, as the Drive's upload does.
-            const kept = await api.artifacts.upload(id, file as unknown as Parameters<typeof api.artifacts.upload>[1]);
-            sent.push(kept.title);
-          } catch {
-            failed.push(file.name);
-          }
-        }
-        setCompanyFiles([]);
-        const answers = { ...company, files: [...company.files, ...sent] };
-        await api.orgs.updateSettings(id, { context: companyContext(t, answers) });
-        setCompany(answers);
-        if (failed.length > 0) setError(t("onboarding.company.filesFailed", { names: joinNames(failed, t) }));
-      }
+      if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
       const made = id;
-      // The next step's data first, then the workspace among mine: it shows at once, with no wait between.
       await Promise.all([
         qc.prefetchQuery({ queryKey: keys.settings(made), queryFn: () => api.orgs.settings(made) }),
         qc.prefetchQuery({ queryKey: keys.agents(made), queryFn: () => api.agents.list(made) }),
       ]);
       await qc.invalidateQueries({ queryKey: keys.me });
-      setPicked(null);
     });
 
-  // Everything answered and no plan to wait for (a server of one's own, or paid on the website meanwhile): it opens.
+  /** Finished: the conversation with the Doug for everyone; `connect` then opens connecting an AI over it. */
+  const open = (connect = false) =>
+    run(async () => {
+      if (!target) return;
+      const { orgId: id, generalChannelId } = target;
+      const done = await finishOnboarding(api, id);
+      const dm = done.agentId ? await api.dms.open(id, { agentId: done.agentId }).catch(() => null) : null;
+      forgetConfirmationSent();
+      if (done.me) qc.setQueryData(keys.me, done.me);
+      else await qc.invalidateQueries({ queryKey: keys.me });
+      gate.choose(id);
+      if (dm?.dm) addDm(qc, id, dm.dm);
+      else if (dm) void qc.invalidateQueries({ queryKey: keys.dms(id) });
+      router.push(chatHref(dm?.channelId ?? generalChannelId));
+      if (connect) router.push("/connect-ai");
+    });
+
+  const pick = (id: string) => {
+    if (!orgId || pending || apply.isPending) return;
+    setError(null);
+    apply.mutate(
+      { templateId: id, locale: i18n.language },
+      {
+        onSuccess: (out) => {
+          if (out.state !== "created")
+            return setError(out.error ? teamFailureText(t, out.error, i18n.language) : t("teamPlan.templates.failed"));
+          void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+          void qc.invalidateQueries({ queryKey: keys.me });
+        },
+        onError: (e) => {
+          // Made meanwhile (another device): the team is there, so the step goes on.
+          if (errorCode(e) === "doug_team.made") void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+          else setError(stepFailedText(t, e, i18n.language));
+        },
+      },
+    );
+  };
+
+  const sendInvites = () =>
+    run(async () => {
+      if (!orgId) return;
+      const list = typedEmails(emails);
+      if (list.length > 0) await invite.mutateAsync({ emails: list });
+      await api.orgs.saveOnboarding(orgId, { step: "team" });
+      await qc.invalidateQueries({ queryKey: keys.me });
+    });
+
+  // Everything answered (agents that think already, a step answered elsewhere): it opens.
   const opening = useRef(false);
   useEffect(() => {
-    if (!known || at !== "open" || opening.current) return;
+    if (!known || screen !== "open" || opening.current) return;
     opening.current = true;
-    void open("done");
+    void open();
   });
 
   const loadFailed = settings.error ?? agents.error;
-  // While it opens, the step stays on screen with its button working; a failure to open says so here.
-  if (!me.data || !known || (at === "open" && error))
+  if (!me.data || !known || screen === "open")
     return (
       <View style={[styles.screen, styles.wait, { backgroundColor: c.bg }]}>
         {error || loadFailed ? (
@@ -307,118 +291,88 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
               }}
             />
           </>
+        ) : screen === "open" ? (
+          <Text tone="muted" style={CENTER}>
+            {t("onboarding.first.opening")}
+          </Text>
         ) : null}
       </View>
     );
 
-  // The company step goes on with a name and, for a company, what it does (a type picked, or the sentence).
-  const ready = orgName !== "" && (personal || aboutContext(t, company.business, company.line) !== "");
-  const submit = () => {
-    if (ready && !pending) void save();
-  };
-  // Continue on the first question: "For me" makes the workspace now; a company or team names it first.
-  const next = () => {
-    if (!purpose || pending) return;
-    if (purpose === "team") setForTeam(true);
-    else void save();
-  };
-
-  const lodiName = lodi?.name ?? RIGHT_HAND_DEFAULT.name;
+  // The screens after the first, as the web's dots: a company's, a personal workspace's fewer.
+  const flow: FirstRunScreen[] = personal
+    ? ["type", "template", ...(rail.steps.includes("plan") ? (["plan"] as const) : []), "ai"]
+    : ["type", "company", "template", ...(rail.steps.includes("plan") ? (["plan"] as const) : []), "ai", "people"];
+  const at = flow.indexOf(screen);
+  const busy = pending || apply.isPending;
+  const companyReady = orgName !== "" && aboutContext(t, company.business, company.line) !== "";
   const lodiLook = { ...agentLook(lodi ?? RIGHT_HAND_DEFAULT), id: lodi?.id ?? "right-hand" };
-  const say = t(`onboarding.flow.lodi.${step}`, { first: firstName(me.data.user.name), ...agentGrammar(lodiName) });
-  // The team joins the right hand on the sky once it is picked, and sleeps there until its plan.
-  const crew =
-    view === "team" || view === "plan"
-      ? [
-          { id: lodiLook.id, appearance: lodiLook, ...(working ? { mode: "run" as const } : {}) },
-          // The Doug team's own screen shows its faces itself: the sky keeps the right hand.
-          ...(team.length > 0 ? team : doug ? [] : (chosen?.team.agents ?? [])).map((a) => ({
-            id: a.handle,
-            appearance: a.appearance,
-            ...(view === "plan" ? { mode: "sleep" as const } : {}),
-          })),
-        ]
-      : null;
-  // Back to the step before; from the first, back to the workspace the person came from (one made here waits for
-  // them, as on the web).
-  const before = flowIndex > 0 ? steps[flowIndex - 1] : undefined;
-  // The team step is the Doug team's list while it isn't made (docs/adr/doug-0042-onboarding-curto.md).
-  const teamScreens = view === "team" && doug !== null && team.length === 0;
-  const onBack =
-    pending || makeDoug.isPending
-      ? undefined
-      : before
-        ? () => {
-            if (before === "name") {
-              setName(mine?.name ?? name);
-              setCompany(null);
-            }
-            setError(null);
-            setDougFailed(null);
-            setPicked(before);
-          }
-        : orgId === null && forTeam
-          ? () => setForTeam(false)
-          : onLeave;
+  // The team over the title once there is one, the Doug alone before.
+  const crew = [
+    { id: lodiLook.id, appearance: lodiLook, ...(busy ? { mode: "run" as const } : {}) },
+    ...team.map((a) => ({ id: a.handle, appearance: a.appearance })),
+  ];
+  const onBack = busy
+    ? undefined
+    : screen === "company" && orgId === null
+      ? () => setPro(false)
+      : screen === "type"
+        ? onLeave
+        : undefined;
   const failedLine = error ? (
     <Text variant="small" tone="danger" accessibilityLiveRegion="polite" style={CENTER}>
       {error}
     </Text>
   ) : null;
+  const title =
+    screen === "type"
+      ? another
+        ? t("mobile.onb.anotherPurpose")
+        : t("onboarding.first.title")
+      : screen === "company"
+        ? t("onboarding.first.companyTitle")
+        : screen === "template"
+          ? t("onboarding.first.templateTitle")
+          : screen === "plan"
+            ? t("onboarding.flow.plan.title")
+            : screen === "ai"
+              ? t("onboarding.first.aiTitle")
+              : t("onboarding.flow.people.title");
+  const subtitle =
+    screen === "type"
+      ? another
+        ? t("mobile.onb.anotherLead", { org: another })
+        : t("onboarding.first.lead")
+      : screen === "company"
+        ? t("onboarding.first.companyLead")
+        : screen === "template"
+          ? personal
+            ? t("onboarding.first.templateLeadPersonal")
+            : t("onboarding.first.templateLead")
+          : screen === "ai"
+            ? t("onboarding.first.aiLead")
+            : screen === "people"
+              ? t("onboarding.flow.people.lead")
+              : undefined;
+  const shownChoices = allTeams ? choices : choices.slice(0, FIRST_TEAMS);
 
   return (
     <AuthScaffold
       sky="low"
-      progress={
-        asking
-          ? undefined
-          : `${t("onboarding.flow.stepOf", { n: flowIndex + 1, total: steps.length })} · ${t(`onboarding.flow.steps.${view}`)}`
-      }
-      title={
-        asking
-          ? another
-            ? t("mobile.onb.anotherPurpose")
-            : t("onboarding.purpose.title")
-          : view === "name"
-            ? another
-              ? t("mobile.onb.anotherTitle")
-              : t("onboarding.company.title")
-            : view === "team"
-              ? teamScreens
-                ? t("mobile.dougOnb.membersTitle")
-                : t("onboarding.flow.team.title")
-              : t("onboarding.flow.plan.title")
-      }
-      // The right hand's line for the step; the name's step says first what the e-mail suggested, or where this
-      // workspace goes beside the one the person is in.
-      subtitle={
-        asking
-          ? another
-            ? t("mobile.onb.anotherLead", { org: another })
-            : t("onboarding.purpose.lead")
-          : teamScreens
-            ? t("mobile.dougOnb.membersLead")
-            : view !== "name"
-              ? say
-              : another
-                ? t("mobile.onb.anotherLead", { org: another })
-                : suggested && name === suggested
-                  ? t("mobile.onb.suggested", { domain: email.split("@")[1] ?? "", org: suggested })
-                  : say
-      }
-      stepKey={asking ? "purpose" : view}
-      // The company's fields are low on a long screen: the focused one scrolls into view, with the keyboard's bar.
-      scrollToFocus={view === "name" && !asking && !personal}
-      toolbar={view === "name" && !asking && !personal}
-      onBack={onBack}
+      {...(at > 0 ? { progress: t("onboarding.flow.stepOf", { n: at + 1, total: flow.length }) } : {})}
+      title={title}
+      {...(subtitle ? { subtitle } : {})}
+      stepKey={screen}
+      scrollToFocus={screen === "company" || screen === "people"}
+      toolbar={screen === "company"}
+      {...(onBack ? { onBack } : {})}
       agent={lodiLook}
-      agentMode={working ? "run" : "idle"}
-      {...(crew ? { hero: <InviteCrew agents={crew} /> } : {})}
-      // Nothing destroys on screen: until a workspace is set up this is the only screen, so the way out of the account
-      // is one quiet "Sair", which offers Sair and, in red, Apagar conta in the system's list (a person must always
-      // reach deleting their account, App Store 5.1.1(v); the web's first run takes it from there).
+      agentMode={busy ? "run" : "idle"}
+      hero={<InviteCrew agents={crew} />}
+      // Nothing destroys on screen: one quiet "Sair", which offers Sair and, in red, Apagar conta (App Store
+      // 5.1.1(v); the web's first run takes it from there).
       footer={
-        pending ? null : (
+        busy ? null : (
           <AuthLink
             label={t("mobile.org.signOut")}
             onPress={() =>
@@ -439,29 +393,24 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
         )
       }
     >
-      {asking ? (
-        // The first question (ADR 0159): two cards side by side, as the web's, the picked one sunk with its check: on
-        // top who would be there (you amid your agents, or a small org chart), the words under it; then Continue.
+      {screen === "type" ? (
+        // Two cards, one tap: Pessoal makes the workspace now, Profissional asks for the company.
         <>
-          <Locked when={pending} style={styles.purposes}>
+          <Locked when={busy} style={styles.gap}>
             <View style={styles.cards} onLayout={(e) => setCardsWidth(e.nativeEvent.layout.width)}>
               {PURPOSES.map((mode) => {
-                const on = purpose === mode;
-                const title = t(`onboarding.purpose.${mode}`);
-                const text = t(`onboarding.purpose.${mode}Text`);
+                const title = mode === "personal" ? t("onboarding.first.personal") : t("onboarding.first.pro");
+                const text = mode === "personal" ? t("onboarding.first.personalText") : t("onboarding.first.proText");
                 return (
                   <OptionTile
                     key={mode}
-                    pressed={on}
+                    pressed={false}
                     label={`${title}. ${text}`}
                     style={styles.card}
-                    onPress={() => {
-                      setPurpose(mode);
-                      setError(null);
-                    }}
+                    onPress={() => (mode === "personal" ? void create("personal") : setPro(true))}
                   >
                     {cardWidth > 0 ? (
-                      <PurposeScene kind={mode} chosen={on} width={cardWidth} you={{ name: youName, photo }} />
+                      <PurposeScene kind={mode} chosen={false} width={cardWidth} you={{ name: youName, photo }} />
                     ) : null}
                     <View style={styles.words}>
                       <Text variant="subhead" tone="ink" style={styles.bold}>
@@ -470,31 +419,19 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                       <Text variant="small" tone="muted">
                         {text}
                       </Text>
-                      <Text variant="caption" tone="faint" style={styles.examples}>
-                        {t(`onboarding.purpose.${mode}Examples`)}
-                      </Text>
                     </View>
                   </OptionTile>
                 );
               })}
             </View>
-            <Button
-              variant="primary"
-              wide
-              label={t("onboarding.actions.continue")}
-              loading={pending}
-              disabled={!purpose}
-              onPress={next}
-            />
           </Locked>
           {failedLine}
           {unconfirmed ? <ConfirmationNote email={email} /> : null}
         </>
-      ) : view === "name" ? (
+      ) : screen === "company" ? (
         <>
-          <Locked when={pending} keepKeyboard style={{ gap: 8 }}>
+          <Locked when={busy} keepKeyboard style={styles.gap}>
             <AuthField
-              // Mounted again once the suggestion lands, so its focus selects it (`selectTextOnFocus`).
               key={suggested ? "suggested" : "empty"}
               value={name}
               onChangeText={(value) => {
@@ -502,121 +439,132 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                 setError(null);
               }}
               placeholder={t("onboarding.workspace.namePlaceholder")}
-              accessibilityLabel={t("onboarding.workspace.name")}
+              accessibilityLabel={t("onboarding.first.name")}
               autoCapitalize="words"
               autoCorrect={false}
-              // A personal workspace never gets here; a company's fields follow, so the key moves on, or goes once
-              // the step is ready.
-              returnKeyType={ready ? "go" : "next"}
-              enablesReturnKeyAutomatically
-              onSubmitEditing={submit}
-              // The suggested name comes selected: one keystroke replaces it, the blue key keeps it.
+              returnKeyType="next"
               selectTextOnFocus={Boolean(suggested)}
               autoFocus
             />
-          </Locked>
-          {/* Its time zone in one line, under the name. */}
-          {zone ? (
-            <Pressable
-              onPress={() => setPickingZone(true)}
-              disabled={pending}
-              accessibilityRole="button"
-              accessibilityLabel={`${t("mobile.onb.zone", { zone: zoneLabel(zone, i18n.language) })}. ${t("mobile.onb.zoneChange")}`}
-              hitSlop={12}
-              style={({ pressed }) => [styles.zone, pressed && styles.pressed]}
-            >
-              <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.shrink}>
-                {`${t("mobile.onb.zone", { zone: zoneLabel(zone, i18n.language) })} · `}
-              </Text>
-              <Text variant="footnote" tone="ink2" style={styles.bold}>
-                {t("mobile.onb.zoneChange")}
-              </Text>
-            </Pressable>
-          ) : null}
-          {/* Outside the navigator (this screen covers it), so the list comes in a sheet of its own. */}
-          <Modal
-            visible={pickingZone}
-            animationType="slide"
-            presentationStyle="pageSheet"
-            supportedOrientations={["portrait", "landscape"]}
-            onRequestClose={() => setPickingZone(false)}
-          >
-            <ZoneList
-              title={t("mobile.onb.zoneTitle")}
-              value={zone}
-              onClose={() => setPickingZone(false)}
-              onPick={(picked) => {
-                if (picked) setZone(picked);
-                setPickingZone(false);
-              }}
-            />
-          </Modal>
-          {/* What the company does, its site and its files (docs/adr/doug-0042-onboarding-curto.md). */}
-          <Locked when={pending} keepKeyboard style={styles.company}>
-            <CompanyFields value={company} onChange={setCompany} files={companyFiles} onFiles={setCompanyFiles} />
+            {/* What it does and its site; no files and no logo here (the Drive and Settings take them later). */}
+            <CompanyFields value={company} onChange={setCompany} />
           </Locked>
           {failedLine}
           <Button
             variant="primary"
             wide
-            label={t("onboarding.actions.continue")}
+            label={t("onboarding.first.next")}
             loading={pending}
-            disabled={!ready}
-            onPress={submit}
+            disabled={!companyReady}
+            onPress={() => void create("team")}
           />
           {unconfirmed ? <ConfirmationNote email={email} /> : null}
         </>
-      ) : view === "team" && orgId && doug && teamScreens ? (
-        <MembersStep
-          doug={doug}
-          unchecked={unchecked}
-          onToggle={(handle) => setUnchecked(toggled(unchecked, handle))}
-          failed={dougFailed}
-          creating={makeDoug.isPending}
-          onCreate={(handles) => {
-            setDougFailed(null);
-            makeDoug.mutate(
-              { handles, locale: i18n.language },
-              {
-                // A step that failed: its reason here, and the same button tries again.
-                onSuccess: (out) => setDougFailed(dougFailure(t, out, i18n.language)),
-                onError: (e) => setDougFailed(stepFailedText(t, e, i18n.language)),
-              },
-            );
-          }}
-        />
-      ) : view === "team" && orgId && team.length === 0 && withDoug.isLoading ? (
-        // The Doug team's card is asked for apart and is drawn first: until its answer comes, the gallery's step would
-        // show alone and a quick tap could make a business team instead of it.
-        <SkeletonList rows={3} />
-      ) : view === "team" && orgId ? (
+      ) : screen === "template" ? (
         <>
-          <TeamStep
-            orgId={orgId}
-            team={team}
-            templates={others}
-            chosen={chosen}
-            listFailed={templates.isError}
-            onRetryList={() => void templates.refetch()}
-            reviewer={lodiName}
-            onPick={setTemplate}
-            // With no plan to wait for, the workspace opens once its team shows (the effect above).
-            onContinue={() => setPicked(null)}
-            onImport={() => void open("import")}
-            leaving={pending}
-          />
+          {gallery.isLoading || (!personal && doug.isLoading) ? (
+            <SkeletonList rows={3} />
+          ) : (
+            <Locked when={busy} style={styles.gap}>
+              {shownChoices.map((choice) => (
+                <OptionTile
+                  key={choice.id}
+                  pressed={apply.isPending && apply.variables?.templateId === choice.id}
+                  label={`${choice.name}. ${choice.sub}`}
+                  onPress={() => pick(choice.id)}
+                >
+                  <View style={styles.choice}>
+                    <View style={styles.choiceHead}>
+                      <Text variant="subhead" tone="ink" style={[styles.bold, styles.grow]} numberOfLines={2}>
+                        {choice.name}
+                      </Text>
+                      {choice.recommended ? <Chip label={t("hosting.recommended")} /> : null}
+                    </View>
+                    {choice.sub ? (
+                      <Text variant="small" tone="muted">
+                        {choice.sub}
+                      </Text>
+                    ) : null}
+                    <Text variant="caption" tone="faint">
+                      {t("onboarding.first.agents", { count: choice.agents.length })}
+                    </Text>
+                  </View>
+                </OptionTile>
+              ))}
+              {!allTeams && choices.length > FIRST_TEAMS ? (
+                <Button variant="ghost" wide label={t("onboarding.first.allTeams")} onPress={() => setAllTeams(true)} />
+              ) : null}
+            </Locked>
+          )}
           {failedLine}
+          <Button
+            variant="secondary"
+            wide
+            label={t("onboarding.first.skip")}
+            disabled={busy}
+            onPress={() => void keep("agents")}
+          />
         </>
-      ) : view === "plan" && orgId ? (
+      ) : screen === "plan" && orgId ? (
         <>
           <PlanStep
             orgId={orgId}
             team={team}
             mayPay={paysHere(can(mine, "manage_billing"))}
             leaving={pending}
-            onEnter={() => void open("skipped")}
+            onEnter={() => void open()}
           />
           {failedLine}
+        </>
+      ) : screen === "ai" ? (
+        <>
+          {failedLine}
+          <Button
+            variant="primary"
+            wide
+            label={t("connectAi.title.any")}
+            loading={pending}
+            onPress={() => void open(true)}
+          />
+          <Button
+            variant="secondary"
+            wide
+            label={t("onboarding.flow.ai.later")}
+            disabled={busy}
+            onPress={() => void keep("ai")}
+          />
+        </>
+      ) : screen === "people" ? (
+        <>
+          <Locked when={busy} keepKeyboard>
+            <TextArea
+              value={emails}
+              onChangeText={setEmails}
+              placeholder={t("members.emailsPlaceholder")}
+              accessibilityLabel={t("onboarding.flow.people.title")}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              minHeight={88}
+              scrollEnabled={false}
+            />
+          </Locked>
+          {failedLine}
+          <Button
+            variant="primary"
+            wide
+            label={t("onboarding.flow.people.send")}
+            loading={pending}
+            disabled={typedEmails(emails).length === 0}
+            onPress={() => void sendInvites()}
+          />
+          <Button
+            variant="secondary"
+            wide
+            label={t("onboarding.flow.people.later")}
+            disabled={busy}
+            onPress={() => void open()}
+          />
         </>
       ) : null}
     </AuthScaffold>
@@ -677,18 +625,14 @@ const styles = StyleSheet.create({
   wait: { alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   grow: { flex: 1, minWidth: 0 },
   bold: { fontWeight: "600" },
-  // The first question's cards, then Continue under them on the same rhythm.
-  purposes: { gap: 12 },
+  gap: { gap: 12 },
   cards: { flexDirection: "row", gap: CARD_GAP, alignItems: "stretch" },
   // Edge to edge for the drawing; the words keep the card's own padding.
   card: { flex: 1, padding: 0, overflow: "hidden" },
   words: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12, gap: 2 },
-  examples: { marginTop: 6 },
+  choice: { gap: 4 },
+  choiceHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   note: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingTop: 8 },
-  zone: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingTop: 8, maxWidth: "100%" },
-  shrink: { flexShrink: 1 },
-  // The company's fields under the name and its zone, on the kit's 8.
-  company: { gap: 8, paddingTop: 8 },
   linkButton: { alignSelf: "flex-start", marginTop: 2 },
   pressed: { opacity: 0.6 },
 });

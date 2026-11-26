@@ -80,7 +80,6 @@ import { lastPostedId } from "@dougbot/client/lib/timeline";
 import { voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
 import { makingImage, stopsMovedOn } from "@dougbot/client/lib/work";
-import type { HexColor } from "@dougbot/ui/agent/engine";
 import { MESSAGE_IN_MS, MESSAGE_RISE } from "@dougbot/ui/motion/micro";
 import { isIdHandle } from "@dougbot/ui/names";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
@@ -96,9 +95,7 @@ import {
   type ComponentProps,
   type ComponentRef,
   createContext,
-  Fragment,
   memo,
-  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -154,8 +151,8 @@ import {
   type ComposerProps,
   type ComposerWorking,
   Count,
+  type HeaderAction,
   Icon,
-  IconButton,
   LineIcon,
   PressScale,
   type SendHow,
@@ -191,7 +188,7 @@ import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, displayCase, previewOf } from "../shared/logic";
-import { FocusLive, PushedHeader, Tile, TopBarGlass } from "../shared/parts";
+import { FocusLive, PushedHeader, Tile } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useDmStatusLine, usePresenceOf, usePresenceWord } from "../status/hooks";
@@ -204,13 +201,12 @@ import { AttachmentStrip, MAX_PENDING, type PendingFile } from "./AttachmentStri
 import { markRowId, receiptMessageId } from "./agent-receipts";
 import { AskStore } from "./ask-store";
 import { AskBar, AskProbes, AskStoreProvider, useAskWatch, useAwayAsk, WaitingHereBar } from "./asks";
-import { BRAND_GREEN } from "./backdrop";
 import { ChannelHello } from "./ChannelHello";
 import { ChannelMembersSheet } from "./ChannelMembers";
 import { ChannelPicker } from "./ChannelPicker";
 import { ChatBackdrop } from "./ChatBackdrop";
 import { ChatSkeleton } from "./ChatSkeleton";
-import { CHAT_TOP_PILL_ROOM, ChatTopPill } from "./ChatTopPill";
+import { ChatTitle } from "./ChatTitle";
 import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
 import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
@@ -219,7 +215,6 @@ import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
 import { EventLine } from "./EventLine";
 import { FirstDay } from "./FirstDay";
 import { FreshSession } from "./FreshSession";
-import { HeaderPill } from "./HeaderPill";
 import { agentHeaderLine, rightHandRole, shortRole } from "./header-line";
 import { composerSuggestions } from "./intent";
 import { IssueTakenLine } from "./issue-work";
@@ -271,7 +266,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { freshSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
+import { freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -334,6 +329,8 @@ const rowType = (r: Row) => {
   const size = n < 80 ? "s" : n < 320 ? "m" : n < 1200 ? "l" : "xl";
   return r.message.meta && Object.keys(r.message.meta).length > 0 ? `message-${size}-card` : `message-${size}`;
 };
+/** A row's height before any row of its kind is measured (a message with its name and a line or two). */
+const ESTIMATED_ROW = 110;
 /** A sticker's row counts as in view from here: one barely in at the edge doesn't take a place among those playing. */
 const STICKER_VIEW = { id: "stickers", itemVisiblePercentThreshold: 30 };
 /**
@@ -367,8 +364,6 @@ const OLDER_ROW = 44;
 const END_SLACK = 2;
 /** The composer's safe-area padding hides behind the open keyboard; this much stays between them. */
 const KEYBOARD_GAP = 8;
-/** Below the header's glass: how far the words fade before they go under it. */
-const TOP_FADE = 16;
 const COMPOSER_INPUT_ID = "chat-composer";
 /** How long the conversation is held in place after something opens over it and after it closes (ms). */
 const HOLD_MS = 900;
@@ -519,12 +514,6 @@ function Chat({
   const admin = can(useOrg().org, "administrator");
   const readable = member || admin;
   const roster = useRoster(orgId, channelId, Boolean(channel?.isMember) && !isThread);
-  const firstAgentId = roster.data?.find((r) => r.type === "agent")?.id ?? "";
-  const firstAgent = dir.agentById.get(firstAgentId);
-  const groupAccent = useMemo(
-    () => (firstAgent ? botColor(agentLook(firstAgent)) : BRAND_GREEN) as HexColor,
-    [firstAgent],
-  );
   const join = useJoinChannel(orgId, channelId);
   // The "@" picker's sections: a channel's members (also in its threads); a DM has none.
   const mentionMembers = useMentionMembers(channelId, !dm && Boolean(channel?.isMember));
@@ -1864,6 +1853,10 @@ function Chat({
   // step it is on, so the two never repeat each other.
   const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
   const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
+  // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
+  // started with "+", nothing while there is only one. What an agent does now goes first.
+  const sessionNow = isThread ? null : headerSession(session.view?.sessions ?? []);
+  const sessionWords = sessionNow ? (sessionNow.title ?? (sessionNow.fresh ? t("lab.sessionNew") : null)) : null;
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
   const optionsLine = usePresenceWord(personDm ? { type: "person", id: personDm } : null) ?? subtitle;
@@ -2039,63 +2032,57 @@ function Chat({
     },
     holdHint: t("mobile.chat.switchHint"),
   };
-  // The bar's buttons, each with the room it takes (in 44-point buttons): drawn from this list and the pill's width
-  // taken from it too, so a button added here is never one the pill runs under.
-  const barButtons: { key: string; room: number; node: ReactNode }[] =
+  // The bar's buttons, native (docs/adr/doug-0070-native-chrome.md): UIBarButtonItems with SF Symbols on iOS, our
+  // icon buttons on Android (`PushedHeader actions`). The redesign keeps the bar to the pencil and "···" (rule 12, the
+  // ChatGPT app's): the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"); the voice
+  // call is the composer's live-voice button, and "···" keeps "Ligar" (docs/adr/doug-0006-live-voice.md).
+  const barActions: HeaderAction[] =
     (isThread && info) || dm || channel
       ? [
-          // The redesign keeps the bar to the pencil and "···" (rule 12, the ChatGPT app's): the agent's tasks and its
-          // computer are on its profile and in the steps sheet ("Tela"), not beside the pill.
-          // The voice call left the bar (the redesign, rule 12): the composer's live-voice button starts it, and "···"
-          // keeps "Ligar" (docs/adr/doug-0006-live-voice.md).
           // The task this thread is the conversation of (ADR doug-0018): "Tarefa #N" opens it.
-          isThread && info?.task
-            ? {
-                key: "task",
-                room: 1,
-                node: (
-                  <IconButton
-                    icon="issue"
-                    label={t("mobile.task.openNumber", { number: info.task.number })}
-                    onPress={() => {
-                      leavePlace();
-                      router.push(`/issues/${info.task?.number}`);
-                    }}
-                  />
-                ),
-              }
-            : null,
-          // The redesign's pill at the top right (rule 12, the ChatGPT app's place): the pencil, a new conversation, and
-          // "···", the options, where finding here now lives in every conversation.
-          {
-            key: "more",
-            room: CHAT_TOP_PILL_ROOM,
-            node: (
-              <ChatTopPill
-                {...(isThread || !dm ? {} : { onNew: () => newSession.mutate() })}
-                newBusy={newSession.isPending}
-                onMore={openOptions}
-              />
-            ),
-          },
-        ].filter((b) => b !== null)
+          ...(isThread && info?.task
+            ? [
+                {
+                  icon: "issue" as const,
+                  sf: "checklist" as const,
+                  label: t("mobile.task.openNumber", { number: info.task.number }),
+                  onPress: () => {
+                    leavePlace();
+                    router.push(`/issues/${info.task?.number}`);
+                  },
+                },
+              ]
+            : []),
+          // "+": a new session of this conversation in one tap (`sessions.ts`); the earlier ones are in "···"; a thread has none.
+          ...(isThread
+            ? []
+            : [
+                {
+                  icon: "plus" as const,
+                  sf: "plus" as const,
+                  label: t("mobile.vidro.chat.newSession"),
+                  disabled: newSession.isPending,
+                  onPress: () => newSession.mutate(),
+                },
+              ]),
+          // "···", the options, where finding here lives in every conversation.
+          { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
+        ]
       : [];
-  const right = barButtons.length ? barButtons.map((b) => <Fragment key={b.key}>{b.node}</Fragment>) : null;
-  // The pill's own room already leaves the "…": it gives up the rest.
-  const barRoom = Math.max(0, barButtons.reduce((sum, b) => sum + b.room, 0) - 1);
+  const barButtons = barActions.length;
   const pill =
     isThread && info ? (
-      <HeaderPill
+      <ChatTitle
         lead={<Icon name="reply" size={18} color={c.muted} />}
         title={title}
         subtitle={subtitle}
         onPress={openOptions}
-        extraActions={barRoom}
+        buttons={barButtons}
         {...hold}
         label={t("mobile.chat.headerChannel", { who: who(title, subtitle ?? "") })}
       />
     ) : dm ? (
-      <HeaderPill
+      <ChatTitle
         lead={
           dmAgentId ? (
             // No dot in a header (the mock's `.ctop`): the line under the name says it ("trabalhando", a person's
@@ -2114,13 +2101,9 @@ function Chat({
           )
         }
         title={dm.with.name}
-        subtitle={dmAgentId ? agentLine : (dmLine ?? dmDoing ?? subtitle)}
-        // The bot's own color (Doug's lime), not the old engine's default sky: that made the pill blue.
-        color={accent ? (accent as HexColor) : undefined}
+        subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
         working={Boolean(dmDoing)}
-        // Reading far up, only the face stays (the screen is the messages); a new reply opens it again.
-        collapsed={far && unseen.messages === 0}
-        extraActions={barRoom}
+        buttons={barButtons}
         onPress={dmAgentId ? () => router.push(`/agent/${dmAgentId}`) : openOptions}
         {...hold}
         label={
@@ -2130,15 +2113,13 @@ function Chat({
         }
       />
     ) : channel ? (
-      <HeaderPill
+      <ChatTitle
         // The redesign's group header (`.ctop`): two of its faces, the name and who is in it, nothing else.
         lead={<GroupPhoto icon={channel.icon} size={34} faces={groupFaces} />}
         title={groupTitle(channel)}
-        subtitle={groupLine}
-        // The channel's sky in the pill, as an agent's DM: the bot color of the first agent in it, else the lime.
-        color={groupAccent}
+        subtitle={sessionWords ?? groupLine}
         onPress={openMembers}
-        extraActions={barRoom}
+        buttons={barButtons}
         {...hold}
         label={t("mobile.chat.headerChannel", { who: who(title, subtitle ?? "") })}
       />
@@ -2580,7 +2561,10 @@ function Chat({
   const headerHeight = peeking ? 0 : barHeight;
   // The list draws a screen's height of rows past each edge of what shows (half again more ahead of the scroll): a row
   // mounts and measures itself out of sight, never under the person's eyes as they fling.
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // The list's size before its first layout (docs/mobile-lab-vs-prod.md, item 4): it places the first screen of rows
+  // at once instead of laying out empty first.
+  const listSize = useMemo(() => ({ width: windowWidth, height: windowHeight }), [windowWidth, windowHeight]);
   const lift = Math.max(0, bottomPad - KEYBOARD_GAP);
   // A conversation whose messages couldn't be read shows its error and "Tentar de novo", whatever runs are live here.
   const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);
@@ -2839,7 +2823,7 @@ function Chat({
           <ChatBackdrop accent={accent} />
           {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
             system's scroll edge never makes one look different from another. */}
-          <PushedHeader title={pill ?? title} glass right={right} />
+          <PushedHeader title={pill ?? title} glass actions={barActions} />
           {hasPin ? (
             // The bar is see-through (the conversation runs under it): an open mission's card starts below it. Pinned
             // messages have no bar here: they wait above the first message, revealed by pulling down (`PinnedLines`).
@@ -2893,7 +2877,10 @@ function Chat({
                                       // message (the thread link that loads after it, a held state) lives in `renderItem`'s
                                       // dependencies.
                                       extraData={renderItem}
-                                      estimatedItemSize={72}
+                                      // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
+                                      // a message's average, so opening a long conversation corrects few places.
+                                      estimatedItemSize={ESTIMATED_ROW}
+                                      estimatedListSize={listSize}
                                       drawDistance={Math.round(windowHeight)}
                                       // Opens at the latest message; a short conversation starts under the header and
                                       // grows down to the composer (the redesign's conversation, as the mockups draw it).
@@ -3002,19 +2989,6 @@ function Chat({
             {/* The messages on their way, or the list still placing itself at its end: their shape, never a blank screen. */}
             {loading || (showList && !placed) ? (
               <ChatSkeleton look={rowLook} top={hasPin ? 0 : headerHeight} bottom={composerHeight} />
-            ) : null}
-            {!hasPin && headerHeight > 0 ? (
-              // The floating header is a real glass layer over the conversation: blurred under the stage's tint on
-              // iOS, the tint alone on Android (`TopBarGlass`), so a message scrolling under the back button reads as
-              // frosted, never as words through it (a fade to clear inside the header let them read). A short fade
-              // below its edge, so the words go under the glass instead of being cut. Not under a pinned bar or card:
-              // the list already starts below them.
-              <View pointerEvents="none" style={[styles.topFade, { height: headerHeight + TOP_FADE }]}>
-                <View style={{ height: headerHeight }}>
-                  <TopBarGlass />
-                </View>
-                <LinearGradient colors={[withOpacity(c.bg, 0.6), withOpacity(c.bg, 0)]} style={{ height: TOP_FADE }} />
-              </View>
             ) : null}
             {/* No greeting card over the messages (the redesign: nothing floats over the conversation): what arrived
               since the last visit is marked in the timeline by the quiet "Novas" line. */}
@@ -3362,7 +3336,6 @@ function Connection({ status }: { status: ConnectionStatus }) {
 }
 
 const styles = StyleSheet.create({
-  topFade: { position: "absolute", top: 0, left: 0, right: 0 },
   // Under the agent's words, like a card on its message.
   browserRow: { paddingRight: 16 },
   screen: { flex: 1 },

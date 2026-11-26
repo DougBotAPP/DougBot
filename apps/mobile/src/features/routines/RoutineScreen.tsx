@@ -231,7 +231,8 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
         title={t("routines.panel.eyebrow")}
         solid={false}
         grouped
-        right={menu.any ? <IconButton icon="more" label={menu.label} onPress={menu.open} /> : undefined}
+        // "···" as the system's bar button (docs/adr/doug-0070-native-chrome.md).
+        actions={menu.any ? [{ icon: "more", sf: "ellipsis", label: menu.label, onPress: menu.open }] : []}
       />
       <FocusLive>
         <ScrollView

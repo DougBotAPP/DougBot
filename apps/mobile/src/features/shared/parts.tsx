@@ -13,7 +13,6 @@ import {
   Count,
   coverBarOptions,
   fonts,
-  Glass,
   GROUPED_ROW,
   GroupedList,
   type HeaderAction,
@@ -234,8 +233,9 @@ export function PushedHeader({
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const scrollUnder = useScrollUnderPushedOptions();
+  const glassBar = useMemo(() => glassBarOptions(scheme), [scheme]);
   const barTone = grouped && Platform.OS === "android" ? colors.grouped : null;
   // On the web (only the screen harness runs the app there, harness/README.md) the stack draws its own bar, 64 tall;
   // it is drawn at the iPhone's 44 under the status bar, so the harness shows the phone's screen and not the web's.
@@ -259,12 +259,12 @@ export function PushedHeader({
   // every render of the screen (a conversation re-renders while agents stream).
   const options = useMemo<NativeStackNavigationOptions>(
     () => ({
-      ...(glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder),
+      ...(glass ? glassBar : plate ? coverBarOptions : solid ? {} : scrollUnder),
       ...(barTone && !plate ? { headerStyle: { backgroundColor: barTone } } : null),
       ...(webBar !== null
         ? {
             headerStyle: {
-              ...((glass ? glassBarOptions : plate ? coverBarOptions : solid ? {} : scrollUnder).headerStyle as object),
+              ...((glass ? glassBar : plate ? coverBarOptions : solid ? {} : scrollUnder).headerStyle as object),
               height: webBar,
             } as NativeStackNavigationOptions["headerStyle"],
           }
@@ -309,6 +309,7 @@ export function PushedHeader({
     [
       plate,
       glass,
+      glassBar,
       solid,
       scrollUnder,
       barTone,
@@ -329,28 +330,22 @@ export function PushedHeader({
 }
 
 /** The redesign's glass top bar (`PushedHeader glass`): transparent, with the glass drawn behind it. */
-const glassBarOptions: NativeStackNavigationOptions = {
-  headerTransparent: true,
-  headerShadowVisible: false,
-  headerStyle: { backgroundColor: "transparent" },
-  headerBackground: () => <TopBarGlass />,
-};
-
 /**
- * The glass behind a top bar: a real blur under the stage's tint where the platform blurs cheaply (iOS, the web), the
- * tint alone elsewhere (Android, reduced transparency), so what scrolls under the bar reads as frosted, never as words
- * through it. No hairline at its foot (the mockups' bars end in the glass itself).
+ * The bar content scrolls under (docs/adr/doug-0070-native-chrome.md), drawn by the system: on iOS 26 nothing of ours
+ * (Liquid Glass buttons and the system's scroll edge), before it the system's own material blur, and on Android the
+ * stage's color, solid. The bar stays transparent in layout on every platform, so the screens keep one top padding
+ * (`useHeaderHeight`).
  */
-export function TopBarGlass() {
-  const { scheme } = useTheme();
-  return (
-    <Glass intensity={50} style={StyleSheet.absoluteFill} tint={topBarTint(scheme)} opaque={topBarOpaque(scheme)} />
-  );
+function glassBarOptions(scheme: "light" | "dark"): NativeStackNavigationOptions {
+  const base: NativeStackNavigationOptions = { headerTransparent: true, headerShadowVisible: false };
+  if (Platform.OS === "android")
+    return { ...base, headerStyle: { backgroundColor: scheme === "dark" ? "#0B0C0B" : "#EEF0EC" } };
+  if (liquidGlass) return base;
+  return {
+    ...base,
+    headerBlurEffect: scheme === "dark" ? "systemChromeMaterialDark" : "systemChromeMaterialLight",
+  };
 }
-
-const topBarTint = (scheme: "light" | "dark") =>
-  scheme === "dark" ? "rgba(7, 8, 7, 0.72)" : "rgba(238, 240, 236, 0.74)";
-const topBarOpaque = (scheme: "light" | "dark") => (scheme === "dark" ? "#0B0C0B" : "#EEF0EC");
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */
 export interface HeaderWordAction {

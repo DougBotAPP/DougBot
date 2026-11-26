@@ -1,4 +1,3 @@
-import type { HexColor } from "@dougbot/ui/agent/engine";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -18,7 +17,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { botColor } from "@/features/agents/ProfileView";
 import { AgentCallView } from "@/features/call/AgentCallView";
 import { ChatBackdrop } from "@/features/chat/ChatBackdrop";
-import { HeaderPill } from "@/features/chat/HeaderPill";
+import { ChatTitle } from "@/features/chat/ChatTitle";
 import { ownBubble } from "@/features/chat/logic";
 import { DougIcon, DougPinnedCard, useDougWords } from "@/features/chats/DougPinnedCard";
 import { GlanceCard } from "@/features/chats/HomeGlance";
@@ -49,7 +48,7 @@ import {
   Text,
   WithPresence,
 } from "@/ui";
-import { TAB_GLYPHS, type TabGlyph, tabGlyphSvg } from "@/ui/tabGlyphs";
+import { type TabGlyph, tabGlyphSvg } from "@/ui/tabGlyphs";
 import { useTheme } from "@/ui/theme";
 import { AgentePerfil, TimeAgora } from "./agentes";
 import { Arquivos, Senhas, SenhasItem, SenhasLogins } from "./arquivos-senhas";
@@ -211,15 +210,17 @@ function Frame({
   );
 }
 
-/** The system tab bar, as the app sets it (`(tabs)/_layout.tsx`): the web sidebar's five, its own glyphs. */
-const TAB_LABEL: Record<TabGlyph, string> = {
-  home: "Início",
-  waiting: "Pendentes",
+/** The system tab bar, as the app sets it (`(tabs)/_layout.tsx`): the redesign's five places, Android's glyphs. */
+const TAB_LABEL: Partial<Record<TabGlyph, string>> = {
+  chat: "Conversas",
   portal: "Portal",
+  decisions: "Decisões",
   review: "Revisão",
-  settings: "Ajustes",
+  tools: "Ferramentas",
 };
-const TAB_BADGES: Partial<Record<TabGlyph, number>> = { home: 3, waiting: 2, review: 4 };
+/** The bar's five, as the app shows them outside the lab's shape. */
+const BAR_GLYPHS: readonly TabGlyph[] = ["chat", "portal", "decisions", "review", "tools"];
+const TAB_BADGES: Partial<Record<TabGlyph, number>> = { chat: 3, decisions: 2, review: 4 };
 
 export function TabBar({ on }: { on: string }) {
   const { colors, scheme } = useTheme();
@@ -237,7 +238,7 @@ export function TabBar({ on }: { on: string }) {
         };
   return (
     <View style={[styles.tabBar, glass]}>
-      {TAB_GLYPHS.map((g) => {
+      {BAR_GLYPHS.map((g) => {
         const chosen = g === on;
         const badge = TAB_BADGES[g];
         return (
@@ -386,7 +387,7 @@ export function Inicio({
   const w = useDougWords();
   const noop = () => {};
   return (
-    <Frame tabs="home" header={<TabHeader />} scrolledBy={scrolledBy} topInset={topInset} over={over}>
+    <Frame tabs="chat" header={<TabHeader />} scrolledBy={scrolledBy} topInset={topInset} over={over}>
       {/* Doug pinned on top (docs/adr/doug-0016-doug-pinned.md), the same card the app draws. */}
       <DougPinnedCard
         face={<DougIcon />}
@@ -864,10 +865,8 @@ function Dm({ tone, over }: { tone?: "light" | "strong"; over?: ReactNode } = {}
       over={over}
       {...(tone ? { tone } : {})}
       header={
-        <HeaderPill
-          // The board's capsule is a little wider than the system's: the pill keeps clear of it.
-          extraActions={2}
-          color={accent as HexColor}
+        <ChatTitle
+          buttons={2}
           lead={<AgentAvatar agent={DOUG} size={32} />}
           title="Doug BOSS"
           subtitle="Chefe do time · disponível"
@@ -896,9 +895,8 @@ function Grupo() {
   return (
     <Chat
       header={
-        <HeaderPill
-          extraActions={2}
-          color={botColor(SONY) as HexColor}
+        <ChatTitle
+          buttons={2}
           lead={<GroupPhoto icon={foto("aurora")} size={32} />}
           title="Café Aurora"
           subtitle="6 aqui"
@@ -959,7 +957,7 @@ function Execucao() {
   ];
   const rosa = corDoBot(botDoAgente({ name: "ROSA" }));
   return (
-    <Frame title="Trabalho" tabs="waiting">
+    <Frame title="Trabalho" tabs="decisions">
       <View style={[styles.pad, { gap: 16 }]}>
         <Card>
           <View style={styles.cardPad}>

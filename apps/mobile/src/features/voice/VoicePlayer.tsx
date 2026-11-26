@@ -1,6 +1,5 @@
 import { voiceClock } from "@dougbot/client/lib/voice";
 import type { AudioSource } from "expo-audio";
-import { LinearGradient } from "expo-linear-gradient";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -8,8 +7,8 @@ import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } f
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon, Text, useTheme } from "@/ui";
-import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
-import { BubbleSheen } from "../chat/BubbleSheen";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassBox, glassLook } from "@/ui/glass-look";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { playedLime } from "./LiveWave";
 import { nextSpeed } from "./logic";
@@ -207,14 +206,7 @@ export const VoicePlayer = memo(function VoicePlayer({
           { opacity: canPlay ? (pressed ? 0.7 : 1) : 0.45 },
         ]}
       >
-        <LinearGradient
-          pointerEvents="none"
-          colors={button.fill}
-          locations={button.locations}
-          start={GLASS_START}
-          end={GLASS_END}
-          style={StyleSheet.absoluteFill}
-        />
+        <GlassFill look={button} />
         <View style={styles.center}>
           <Icon name={playing ? "pause" : "play"} size={17} color={colors.ink} />
         </View>
@@ -260,14 +252,7 @@ export const VoicePlayer = memo(function VoicePlayer({
           hitSlop={10}
           style={({ pressed }) => [styles.speed, glassBox(button, 13), pressed ? styles.pressed : null]}
         >
-          <LinearGradient
-            pointerEvents="none"
-            colors={button.fill}
-            locations={button.locations}
-            start={GLASS_START}
-            end={GLASS_END}
-            style={StyleSheet.absoluteFill}
-          />
+          <GlassFill look={button} />
           <Text variant="caption" style={styles.speedText}>{`${speedFormat.format(rate)}×`}</Text>
         </Pressable>
       ) : (
@@ -289,7 +274,6 @@ export const VoicePlayer = memo(function VoicePlayer({
             : null
         }
       >
-        {glass ? <BubbleSheen look={glass.look} /> : null}
         {row}
         {below ? <View style={styles.below}>{below}</View> : null}
       </View>

@@ -161,6 +161,7 @@ function AppStack() {
       <Stack.Screen name="drive/index" options={{ ...pushed, headerShown: false }} />
       <Stack.Screen name="memory/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="memory/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="notes" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wiki/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wiki/[slug]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wiki-history" options={{ ...pushed, ...scrollUnder }} />

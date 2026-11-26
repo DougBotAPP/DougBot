@@ -8,7 +8,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { Stage } from "@/ui/Stage";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
-import { WorkDots } from "../chat/HeaderPill";
+import { WorkDots } from "../chat/ChatTitle";
 import { GlassDisc, useVoiceClock, VoiceOrb, VoiceWave } from "./VoiceOrb";
 import { orbLook, voiceState } from "./voice-look";
 
@@ -256,7 +256,7 @@ export function AgentCallView({
 }
 
 /**
- * The sound's route at the top right, in the conversation's glass pill (`ChatTopPill`'s shape, the redesign's
+ * The sound's route at the top right, in a glass pill (the redesign's
  * `.hpill`): the phone's earpiece and the speaker side by side, the one in use in the clear-glass cell. A press on the
  * other moves the sound there.
  */

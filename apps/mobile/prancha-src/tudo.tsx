@@ -27,6 +27,7 @@ const LABELS: Record<ToolKey, string> = {
   computer: "Computador",
   people: "Pessoas",
   settings: "Ajustes",
+  memory: "Memória",
 };
 const COUNTS: Partial<Record<ToolKey, number>> = { whatsapp: 4, issues: 5, review: 8 };
 const TOOLS: ToolShown[] = toolsHere({
