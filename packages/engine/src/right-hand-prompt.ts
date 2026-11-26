@@ -412,8 +412,6 @@ export async function rightHandPrompt(
       // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
       "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",
       "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
-      // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
-      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",
       ownCardsLine(personal, liveLodiSwitches(input.lanes)),
     ].join("\n"),
     // Its defaults in every workspace (docs/adr/doug-0041-doug-defaults.md), never the workspace's to switch off.

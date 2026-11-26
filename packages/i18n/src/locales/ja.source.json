@@ -3014,6 +3014,66 @@
   "invite.ask.deniedTextPersonal": {
     "value": "If you think it's a mistake, ask whoever sent you the link to invite you."
   },
+  "onboarding.first.title": {
+    "value": "Build your AI team."
+  },
+  "onboarding.first.lead": {
+    "value": "Who is this space for?"
+  },
+  "onboarding.first.personal": {
+    "value": "Personal"
+  },
+  "onboarding.first.personalText": {
+    "value": "Just you and Doug."
+  },
+  "onboarding.first.pro": {
+    "value": "Professional"
+  },
+  "onboarding.first.proText": {
+    "value": "Your company, your people and the agents."
+  },
+  "onboarding.first.companyTitle": {
+    "value": "Your company."
+  },
+  "onboarding.first.companyLead": {
+    "value": "Doug reads this before building the team."
+  },
+  "onboarding.first.name": {
+    "value": "Company name"
+  },
+  "onboarding.first.templateTitle": {
+    "value": "Pick a ready-made team."
+  },
+  "onboarding.first.templateLead": {
+    "value": "Agents that already know the job. You can change everything later."
+  },
+  "onboarding.first.templateLeadPersonal": {
+    "value": "Agents for your day. You can change everything later."
+  },
+  "onboarding.first.agents": {
+    "value": {
+      "one": "{{count}} agent",
+      "other": "{{count}} agents"
+    }
+  },
+  "onboarding.first.skip": {
+    "value": "Skip"
+  },
+  "onboarding.first.aiTitle": {
+    "value": "Connect your plan."
+  },
+  "onboarding.first.aiLead": {
+    "value": "Sign in once. Your agents use your plan."
+  },
+  "onboarding.first.next": {
+    "value": "Next"
+  },
+  "onboarding.first.opening": {
+    "value": "Opening DougBot…"
+  },
+  "onboarding.first.allTeams": {
+    "value": "See every team"
+  },
   "onboarding.stepsLabel": {
     "value": "Steps to get started"
   },

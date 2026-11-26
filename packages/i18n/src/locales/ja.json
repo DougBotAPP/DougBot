@@ -1249,6 +1249,27 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "AIチームをつくりましょう。",
+      "lead": "このスペースは誰のためのものですか？",
+      "personal": "個人",
+      "personalText": "あなたとDougだけ。",
+      "pro": "仕事",
+      "proText": "あなたの会社、仲間、そしてエージェント。",
+      "companyTitle": "あなたの会社。",
+      "companyLead": "Dougはチームをつくる前にこれを読みます。",
+      "name": "会社名",
+      "templateTitle": "できあがったチームを選んでください。",
+      "templateLead": "仕事をすでに知っているエージェントです。あとから何でも変えられます。",
+      "templateLeadPersonal": "あなたの毎日のためのエージェントです。あとから何でも変えられます。",
+      "agents_other": "エージェント{{count}}人",
+      "skip": "スキップ",
+      "aiTitle": "プランを接続しましょう。",
+      "aiLead": "一度サインインするだけ。エージェントはあなたのプランを使います。",
+      "next": "次へ",
+      "opening": "DougBotを開いています…",
+      "allTeams": "すべてのチームを見る"
+    },
     "stepsLabel": "はじめるための手順",
     "deleteLink": "このワークスペースを削除",
     "optionalTag": "任意",

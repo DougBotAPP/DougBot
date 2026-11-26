@@ -19,6 +19,7 @@ import {
   type WireBrainEvent,
 } from "@dougbot/adapters";
 import { type Database, schema } from "@dougbot/db";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { autoContextFor } from "@dougbot/providers/context-limits";
 import { getAgentCached } from "../agents";
 import type { CodeSetup } from "../git/machine";
@@ -289,7 +290,7 @@ export function toolOff(
       ? null
       : {
           code: "tool_off",
-          message: `${name} is turned off on ${status.name} (its owner can turn it on in the agentes app).`,
+          message: `${name} is turned off on ${status.name} (its owner can turn it on in the ${BRAND_NAME} app).`,
         };
   }
   return status.execAllowed ? null : { code: "exec_disabled", message: `Commands are turned off on ${status.name}.` };

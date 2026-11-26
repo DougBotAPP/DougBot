@@ -24,4 +24,6 @@ curl -fsSL https://dougbot.app/install | sh
 Running it, every setting and what to do when something fails: [SELF_HOSTING.md](SELF_HOSTING.md). How the code
 is organized, for people and coding agents: [CLAUDE.md](CLAUDE.md).
 
-<sub>DougBot is licensed under the <a href="LICENSE">AGPL-3.0</a>; <a href="NOTICE">NOTICE</a> says where it comes from.</sub>
+## Credits
+
+<sub>DougBot is licensed under the <a href="LICENSE">AGPL-3.0</a>. Based on agentes.chat by Codari Global, LLC (<a href="NOTICE">NOTICE</a>).</sub>

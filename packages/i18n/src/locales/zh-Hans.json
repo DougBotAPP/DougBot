@@ -1249,6 +1249,27 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "组建你的 AI 团队。",
+      "lead": "这个空间是给谁用的？",
+      "personal": "个人",
+      "personalText": "只有你和 Doug。",
+      "pro": "工作",
+      "proText": "你的公司、你的同事和智能体。",
+      "companyTitle": "你的公司。",
+      "companyLead": "Doug 会先读这些，再组建团队。",
+      "name": "公司名称",
+      "templateTitle": "选一个现成的团队。",
+      "templateLead": "已经懂行的智能体。之后都可以修改。",
+      "templateLeadPersonal": "陪你度过每一天的智能体。之后都可以修改。",
+      "agents_other": "{{count}} 个智能体",
+      "skip": "跳过",
+      "aiTitle": "连接你的套餐。",
+      "aiLead": "只需登录一次，智能体就会使用你的套餐。",
+      "next": "下一步",
+      "opening": "正在打开 DougBot…",
+      "allTeams": "查看所有团队"
+    },
     "stepsLabel": "入门步骤",
     "deleteLink": "删除此工作区",
     "optionalTag": "可选",

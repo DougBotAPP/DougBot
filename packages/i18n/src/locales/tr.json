@@ -1267,6 +1267,28 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Yapay zekâ ekibini kur.",
+      "lead": "Bu alan kimin için?",
+      "personal": "Kişisel",
+      "personalText": "Sadece sen ve Doug.",
+      "pro": "Profesyonel",
+      "proText": "Şirketin, ekibin ve ajanlar.",
+      "companyTitle": "Şirketin.",
+      "companyLead": "Doug ekibi kurmadan önce bunu okur.",
+      "name": "Şirket adı",
+      "templateTitle": "Hazır bir ekip seç.",
+      "templateLead": "İşi zaten bilen ajanlar. Her şeyi sonra değiştirebilirsin.",
+      "templateLeadPersonal": "Günün için ajanlar. Her şeyi sonra değiştirebilirsin.",
+      "agents_one": "{{count}} ajan",
+      "agents_other": "{{count}} ajan",
+      "skip": "Atla",
+      "aiTitle": "Planını bağla.",
+      "aiLead": "Bir kez giriş yap. Ajanların senin planını kullanır.",
+      "next": "İleri",
+      "opening": "DougBot açılıyor…",
+      "allTeams": "Tüm ekipleri gör"
+    },
     "stepsLabel": "Başlangıç adımları",
     "deleteLink": "Bu çalışma alanını sil",
     "optionalTag": "isteğe bağlı",

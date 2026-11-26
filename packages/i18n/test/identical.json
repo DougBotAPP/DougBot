@@ -757,7 +757,8 @@
       "portal.typesLower.reel",
       "bugReport.pullRequest",
       "bugReport.plan",
-      "lab.apps"
+      "lab.apps",
+      "onboarding.first.personal"
     ],
     "fr": [
       "members.agentsCount",
@@ -1365,7 +1366,8 @@
       "lab.pages",
       "lab.memoryNotes",
       "lab.sessionFirst",
-      "lab.portal.clients"
+      "lab.portal.clients",
+      "onboarding.first.agents"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -3160,7 +3162,8 @@
       "lab.apps",
       "lab.home.review",
       "lab.home.inReview",
-      "lab.review.video"
+      "lab.review.video",
+      "onboarding.first.agents"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -4922,7 +4925,8 @@
       "places.tiles.agents",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "bugReport.plan"
+      "bugReport.plan",
+      "onboarding.first.agents"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
