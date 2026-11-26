@@ -440,16 +440,20 @@ jobs:
             # The baseline build: some x64 CPUs lack AVX2.
             bun: bun-windows-x64-baseline
             browser: win32-x64
+            xwin: clang-cl
           - arch: arm64
             triple: aarch64-pc-windows-msvc
             bun: bun-windows-arm64
             browser: win32-x64
+            # ring's build for ARM64 Windows calls clang itself, which takes no clang-cl flags (/imsvc).
+            xwin: clang
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 60
     env:
       BIN_DIR: apps/desktop/src-tauri/binaries
       VERSION: ${{ needs.version.outputs.version }}
       RELEASE_DIR: apps/desktop/src-tauri/target/${{ matrix.triple }}/release
+      XWIN_CROSS_COMPILER: ${{ matrix.xwin }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
