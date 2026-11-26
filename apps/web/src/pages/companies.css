@@ -60,7 +60,7 @@
   block-size: 1px;
   opacity: 0;
 }
-.companies__size:has(input:focus-visible) {
+html:not([data-pointer]) .companies__size:has(input:focus-visible) {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }

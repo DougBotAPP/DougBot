@@ -427,7 +427,7 @@ describe("New widget (ADR 0135 §3)", () => {
       within(built).getByRole("button", { name: "Mudar o pedido: Os PRs que esperam revisão há mais de um dia" }),
     ).toBeTruthy();
     // What it reads and how it keeps up, under the card; no cost.
-    expect(dialog.textContent).toContain("Lê GitHub e Sentry · a tarefa que se repete aparece em Repetições");
+    expect(dialog.textContent).toContain("Lê GitHub e Sentry · a tarefa que se repete aparece em Rotinas");
     expect(dialog.textContent).not.toMatch(/US\$|custou/);
     expect(button(dialog, "Testar")).toBeNull();
 

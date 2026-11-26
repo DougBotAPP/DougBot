@@ -128,13 +128,13 @@ describe("the tools on top", () => {
 
   test("by default Início, Tarefas and Configurações, Esperando você while something waits; the grid holds every tool by group, what I may create, then Personalizar", async () => {
     await go();
-    expect(rows()).toEqual(["Início", "Esperando você", "Tarefas"]);
+    expect(rows()).toEqual(["Início", "Esperando você", "Tarefas", "Quadros"]);
     expect(within(nav()).getByRole("link", { name: "Configurações" }).closest(".sidebar__nav")).toBeTruthy();
     const grid = await openGrid();
     expect(inGrid(grid)).toEqual([
       ["Produção", ["Drive", "Calendário"]],
-      ["Conversas e tarefas", ["Esperando você", "Tarefas", "Threads", "Propostas de melhoria"]],
-      ["Agentes e equipe", ["Repetições", "Gerenciador de tarefas", "Equipe", "Wiki", "Painéis"]],
+      ["Conversas e tarefas", ["Esperando você", "Tarefas", "Quadros", "Propostas de melhoria"]],
+      ["Agentes e equipe", ["Rotinas", "Atividade dos agentes", "Equipe", "Wiki", "Painéis"]],
       ["Criar", ["Novo grupo", "Criar agente", "Nova mensagem", "Novo setor"]],
     ]);
     expect(
@@ -144,54 +144,54 @@ describe("the tools on top", () => {
     ).toBe(`/org/${ORG_ID}/dashboards`);
     expect(
       within(grid)
-        .getByRole("link", { name: /Gerenciador de tarefas/ })
+        .getByRole("link", { name: /Atividade dos agentes/ })
         .getAttribute("href"),
     ).toBe(`/org/${ORG_ID}/task-manager`);
     expect(within(grid).getByRole("button", { name: "Personalizar a barra lateral" })).toBeTruthy();
     cleanup();
     await go(noneWaiting());
-    expect(listed()).toEqual(["Tarefas"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros"]);
   });
 
   test("Personalizar: each choice moves the tool at once and is saved for me; Restaurar o padrão undoes them", async () => {
     const state = await go(noneWaiting());
     const dialog = await openSetup();
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
-    expect(chosen(dialog, "Threads")).toBe("Em Mais");
+    expect(chosen(dialog, "Propostas de melhoria")).toBe("Em Mais");
     expect(chosen(dialog, "Esperando você")).toBe("Quando tiver algo");
     // Only a tool with a count can wait until there's something.
     const offered = (tool: string) =>
       within(within(dialog).getByRole("radiogroup", { name: tool }))
         .getAllByRole("radio")
         .map((r) => r.textContent);
-    expect(offered("Threads")).toEqual(["Sempre", "Em Mais", "Quando tiver algo"]);
+    expect(offered("Propostas de melhoria")).toEqual(["Sempre", "Em Mais", "Quando tiver algo"]);
     expect(offered("Wiki")).toEqual(["Sempre", "Em Mais"]);
     const reset = within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
     expect(reset.disabled).toBe(true);
 
     await choose(dialog, "Wiki", "Sempre");
-    expect(listed()).toEqual(["Tarefas", "Wiki"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki"]);
     await choose(dialog, "Drive", "Sempre");
     await choose(dialog, "Esperando você", "Sempre");
-    // Threads with no mission waiting for me: in the grid until one does.
-    await choose(dialog, "Threads", "Quando tiver algo");
-    expect(listed()).toEqual(["Esperando você", "Tarefas", "Wiki", "Drive"]);
+    // Propostas with nothing waiting for me: in the grid until something does.
+    await choose(dialog, "Propostas de melhoria", "Quando tiver algo");
+    expect(listed()).toEqual(["Esperando você", "Tarefas", "Quadros", "Wiki", "Drive"]);
     // One tool each time: what another device chose meanwhile stays.
     expect(sent(state)).toEqual([
       ["wiki", "always"],
       ["drive", "always"],
       ["waiting", "always"],
-      ["threads", "auto"],
+      ["proposals", "auto"],
     ]);
-    expect(state.sidebarItems).toEqual({ wiki: "always", drive: "always", waiting: "always", threads: "auto" });
+    expect(state.sidebarItems).toEqual({ wiki: "always", drive: "always", waiting: "always", proposals: "auto" });
     // Back on its default: the tool leaves the saved choices.
-    await choose(dialog, "Threads", "Em Mais");
-    expect(sent(state).at(-1)).toEqual(["threads", null]);
+    await choose(dialog, "Propostas de melhoria", "Em Mais");
+    expect(sent(state).at(-1)).toEqual(["proposals", null]);
     expect(state.sidebarItems).toEqual({ wiki: "always", drive: "always", waiting: "always" });
 
     expect(reset.disabled).toBe(false);
     await click(reset);
-    expect(listed()).toEqual(["Tarefas"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros"]);
     expect(sent(state).at(-1)).toEqual([{}]);
     expect(chosen(dialog, "Wiki")).toBe("Em Mais");
   });
@@ -211,14 +211,14 @@ describe("the tools on top", () => {
     const state = await go(noneWaiting());
     const dialog = await openSetup();
     expect([...dialog.querySelectorAll(".sidebar-setup__name")].map((n) => n.textContent)).toEqual(
-      expect.arrayContaining(["Painéis", "Gerenciador de tarefas"]),
+      expect.arrayContaining(["Painéis", "Atividade dos agentes"]),
     );
-    expect(chosen(dialog, "Gerenciador de tarefas")).toBe("Em Mais");
-    await choose(dialog, "Gerenciador de tarefas", "Sempre");
+    expect(chosen(dialog, "Atividade dos agentes")).toBe("Em Mais");
+    await choose(dialog, "Atividade dos agentes", "Sempre");
     await choose(dialog, "Painéis", "Sempre");
     expect(sent(state)).toContainEqual(["taskManager", "always"]);
     expect(sent(state)).toContainEqual(["dashboards", "always"]);
-    expect(listed()).toEqual(expect.arrayContaining(["Painéis", "Gerenciador de tarefas"]));
+    expect(listed()).toEqual(expect.arrayContaining(["Painéis", "Atividade dos agentes"]));
     expect(dialog.querySelector(".ac-dialog__foot-note")).toBeNull();
   });
 
@@ -236,7 +236,7 @@ describe("the tools on top", () => {
     await choose(dialog, "Drive", "Sempre");
     expect(state.sidebarItems).toEqual({ wiki: "always", routines: "always", drive: "always" });
     expect(chosen(dialog, "Wiki")).toBe("Sempre");
-    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive", "Rotinas"]);
   });
 
   test("proposals waiting count on Esperando você, and on their own row once a person gives them one", async () => {
@@ -267,12 +267,12 @@ describe("the tools on top", () => {
 
   test("the choices are the server's: the same sidebar on every device", async () => {
     await go(seedState({ sidebarItems: { drive: "more", routines: "always", waiting: "more" } }));
-    expect(listed()).toEqual(["Tarefas", "Repetições"]);
+    expect(listed()).toEqual(["Tarefas", "Quadros", "Rotinas"]);
     // The grid shows every tool, the ones in the rows too.
     expect(inGrid(await openGrid()).slice(0, 3)).toEqual([
       ["Produção", ["Drive", "Calendário"]],
-      ["Conversas e tarefas", ["Esperando você", "Tarefas", "Threads", "Propostas de melhoria"]],
-      ["Agentes e equipe", ["Repetições", "Gerenciador de tarefas", "Equipe", "Wiki", "Painéis"]],
+      ["Conversas e tarefas", ["Esperando você", "Tarefas", "Quadros", "Propostas de melhoria"]],
+      ["Agentes e equipe", ["Rotinas", "Atividade dos agentes", "Equipe", "Wiki", "Painéis"]],
     ]);
   });
 
@@ -323,24 +323,28 @@ describe("the tools on top", () => {
         (a) => a.querySelector(".sidebar__item-label")?.textContent === name,
       ) as HTMLElement;
     const dataTransfer = { setData: () => {}, getData: () => "", effectAllowed: "", dropEffect: "" };
+    // Threads is no tool any more (ADR doug-0018): Propostas de melhoria, also in More by default, moves here instead,
+    // and Quadros, in sight by default, waits in More so the lists stay short.
 
     test("the server's order: the same list on every device", async () => {
       await go(
         seedState({
-          sidebarItems: { threads: "always", drive: "always" },
-          sidebarToolOrder: ["drive", "issues", "waiting", "threads", "wiki", "routines", "calendar"],
+          sidebarItems: { kanban: "more", proposals: "always", drive: "always" },
+          sidebarToolOrder: ["drive", "issues", "waiting", "proposals", "wiki", "routines", "calendar"],
         }),
       );
-      expect(listed()).toEqual(["Drive", "Tarefas", "Esperando você", "Threads"]);
+      expect(listed()).toEqual(["Drive", "Tarefas", "Esperando você", "Propostas de melhoria"]);
     });
 
     test("Alt+Shift+↑/↓ moves a tool past its neighbour in the list, over the ones in More, and saves it", async () => {
-      const state = await go(seedState({ sidebarItems: { wiki: "more", threads: "always", drive: "always" } }));
-      expect(listed()).toEqual(["Esperando você", "Threads", "Tarefas", "Drive"]);
+      const state = await go(
+        seedState({ sidebarItems: { kanban: "more", wiki: "more", proposals: "always", drive: "always" } }),
+      );
+      expect(listed()).toEqual(["Esperando você", "Propostas de melhoria", "Tarefas", "Drive"]);
       await act(async () => fireEvent.keyDown(tool("Drive"), { key: "ArrowUp", altKey: true, shiftKey: true }));
       await settle(3);
       // Wiki waits in More between Tarefas and Drive: one press is one step in the list.
-      expect(listed()).toEqual(["Esperando você", "Threads", "Drive", "Tarefas"]);
+      expect(listed()).toEqual(["Esperando você", "Propostas de melhoria", "Drive", "Tarefas"]);
       expect(toolOrder(state)).toEqual([
         [
           "waiting",
@@ -351,6 +355,7 @@ describe("the tools on top", () => {
           "threads",
           "drive",
           "issues",
+          "kanban",
           "wiki",
           "routines",
           "calendar",
@@ -364,32 +369,32 @@ describe("the tools on top", () => {
       await act(async () =>
         fireEvent.keyDown(tool("Esperando você"), { key: "ArrowUp", altKey: true, shiftKey: true }),
       );
-      await act(async () => fireEvent.keyDown(tool("Threads"), { key: "ArrowDown" }));
+      await act(async () => fireEvent.keyDown(tool("Propostas de melhoria"), { key: "ArrowDown" }));
       await settle(3);
       expect(toolOrder(state)).toHaveLength(1);
     });
 
     test("a tool dragged onto another goes before or after it, and saves it", async () => {
-      const state = await go(seedState({ sidebarItems: { threads: "always", drive: "always" } }));
+      const state = await go(seedState({ sidebarItems: { kanban: "more", proposals: "always", drive: "always" } }));
       await act(async () => fireEvent.dragStart(tool("Drive"), { dataTransfer }));
-      const over = createEvent.dragOver(tool("Threads"), { dataTransfer });
+      const over = createEvent.dragOver(tool("Propostas de melhoria"), { dataTransfer });
       // happy-dom's DragEvent is a plain Event: no clientY from the init (a 0-tall box: 0 is its top half).
       Object.defineProperty(over, "clientY", { value: 0 });
-      await act(async () => fireEvent(tool("Threads"), over));
-      expect(tool("Threads").getAttribute("data-drop")).toBe("before");
-      await act(async () => fireEvent.drop(tool("Threads"), { dataTransfer }));
+      await act(async () => fireEvent(tool("Propostas de melhoria"), over));
+      expect(tool("Propostas de melhoria").getAttribute("data-drop")).toBe("before");
+      await act(async () => fireEvent.drop(tool("Propostas de melhoria"), { dataTransfer }));
       await settle(3);
-      expect(listed()).toEqual(["Esperando você", "Drive", "Threads", "Tarefas"]);
-      expect(tool("Threads").getAttribute("data-drop")).toBeNull();
+      expect(listed()).toEqual(["Esperando você", "Drive", "Propostas de melhoria", "Tarefas"]);
+      expect(tool("Propostas de melhoria").getAttribute("data-drop")).toBeNull();
 
       for (let i = 0; i < 2; i++) {
         await act(async () => fireEvent.keyDown(tool("Drive"), { key: "ArrowDown", altKey: true, shiftKey: true }));
         await settle(3);
       }
-      expect(listed()).toEqual(["Esperando você", "Threads", "Tarefas", "Drive"]);
+      expect(listed()).toEqual(["Esperando você", "Propostas de melhoria", "Tarefas", "Drive"]);
       // Moved down, its node is re-inserted: the focus comes back to it.
       expect(document.activeElement === tool("Drive")).toBe(true);
-      // Wiki stays where the steps left it, in More: the order is Drive's own spot now, not the default's.
+      // Quadros and Wiki stay where the steps left them, in More: the order is Drive's own spot now, not the default's.
       expect(toolOrder(state).at(-1)).toEqual([
         "waiting",
         "portal",
@@ -399,6 +404,7 @@ describe("the tools on top", () => {
         "threads",
         "issues",
         "drive",
+        "kanban",
         "wiki",
         "routines",
         "calendar",
@@ -409,29 +415,28 @@ describe("the tools on top", () => {
     });
 
     test("Personalizar lists the tools in my order, with Mover para cima / para baixo; Restaurar o padrão resets it", async () => {
-      const state = await go({ ...noneWaiting(), sidebarItems: { threads: "always", drive: "always" } });
+      const state = await go({ ...noneWaiting(), sidebarItems: { kanban: "more", wiki: "always", drive: "always" } });
       const dialog = await openSetup();
       const names = () =>
         [...dialog.querySelectorAll(".sidebar-setup__row .sidebar-setup__name")].map((n) => n.textContent);
-      expect(names().slice(0, 3)).toEqual(["Esperando você", "Propostas de melhoria", "Threads"]);
+      expect(names().slice(0, 3)).toEqual(["Esperando você", "Propostas de melhoria", "Tarefas"]);
       expect(
         (within(dialog).getByRole("button", { name: "Mover para cima: Esperando você" }) as HTMLButtonElement).disabled,
       ).toBe(true);
-      await click(within(dialog).getByRole("button", { name: "Mover para cima: Drive" }));
-      await click(within(dialog).getByRole("button", { name: "Mover para cima: Drive" }));
-      expect(names().slice(0, 5)).toEqual(["Esperando você", "Propostas de melhoria", "Threads", "Drive", "Tarefas"]);
+      for (let i = 0; i < 3; i++) await click(within(dialog).getByRole("button", { name: "Mover para cima: Drive" }));
+      expect(names().slice(0, 5)).toEqual(["Esperando você", "Propostas de melhoria", "Drive", "Tarefas", "Quadros"]);
       // At the top its up arrow turns off: the focus goes to the row's down arrow, not out of the dialog.
-      for (let i = 0; i < 3; i++) await click(within(dialog).getByRole("button", { name: "Mover para cima: Threads" }));
-      expect(document.activeElement === within(dialog).getByRole("button", { name: "Mover para baixo: Threads" })).toBe(
+      for (let i = 0; i < 6; i++) await click(within(dialog).getByRole("button", { name: "Mover para cima: Wiki" }));
+      expect(document.activeElement === within(dialog).getByRole("button", { name: "Mover para baixo: Wiki" })).toBe(
         true,
       );
-      await click(within(dialog).getByRole("button", { name: "Mover para baixo: Threads" }));
-      expect(listed()).toEqual(["Threads", "Drive", "Tarefas"]);
+      await click(within(dialog).getByRole("button", { name: "Mover para baixo: Wiki" }));
+      expect(listed()).toEqual(["Wiki", "Drive", "Tarefas"]);
       const reset = within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
       expect(reset.disabled).toBe(false);
       await click(reset);
-      // Restaurar o padrão puts back the places too: Threads and Drive go back to the grid.
-      expect(listed()).toEqual(["Tarefas"]);
+      // Restaurar o padrão puts back the places too: Wiki and Drive go back to the grid, Quadros to the list.
+      expect(listed()).toEqual(["Tarefas", "Quadros"]);
       expect(toolOrder(state).at(-1)).toBeNull();
       expect(state.sidebarToolOrder).toBeUndefined();
     });
