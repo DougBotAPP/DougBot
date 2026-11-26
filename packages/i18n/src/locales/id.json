@@ -23922,6 +23922,17 @@
       "waiting": "Menunggu klien: {{count}}",
       "copyLink": "Salin tautan portal {{name}}",
       "copied": "Tautan disalin."
+    },
+    "agent": {
+      "brain": "Otak",
+      "knows": "Tahu",
+      "does": "Lakukan",
+      "rules": "Aturan",
+      "instructions": "Instruksi",
+      "none": "Belum ada",
+      "audience": "Siapa yang bisa bicara",
+      "owner": "Penanggung jawab",
+      "all": "Semua pengaturan"
     }
   }
 }

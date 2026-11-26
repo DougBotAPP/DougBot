@@ -25355,6 +25355,17 @@
       "waiting": "In attesa del cliente: {{count}}",
       "copyLink": "Copia il link del portale di {{name}}",
       "copied": "Link copiato."
+    },
+    "agent": {
+      "brain": "Cervello",
+      "knows": "Sa",
+      "does": "Fa",
+      "rules": "Regole",
+      "instructions": "Istruzioni",
+      "none": "Ancora niente",
+      "audience": "Chi può parlargli",
+      "owner": "Responsabile",
+      "all": "Tutte le impostazioni"
     }
   }
 }

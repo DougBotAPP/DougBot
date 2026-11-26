@@ -24005,6 +24005,17 @@
       "waiting": "等待客户: {{count}}",
       "copyLink": "复制 {{name}} 的门户链接",
       "copied": "已复制链接。"
+    },
+    "agent": {
+      "brain": "大脑",
+      "knows": "知道",
+      "does": "做",
+      "rules": "规则",
+      "instructions": "指令",
+      "none": "暂无",
+      "audience": "谁可以对话",
+      "owner": "负责人",
+      "all": "全部设置"
     }
   }
 }

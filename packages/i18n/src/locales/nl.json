@@ -24728,6 +24728,17 @@
       "waiting": "Wacht op de klant: {{count}}",
       "copyLink": "Portaallink van {{name}} kopiëren",
       "copied": "Link gekopieerd."
+    },
+    "agent": {
+      "brain": "Brein",
+      "knows": "Weet",
+      "does": "Doet",
+      "rules": "Regels",
+      "instructions": "Instructies",
+      "none": "Nog niets",
+      "audience": "Wie ermee mag praten",
+      "owner": "Eigenaar",
+      "all": "Alle instellingen"
     }
   }
 }

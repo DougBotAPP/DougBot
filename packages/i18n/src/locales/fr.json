@@ -25346,6 +25346,17 @@
       "waiting": "En attente du client : {{count}}",
       "copyLink": "Copier le lien du portail de {{name}}",
       "copied": "Lien copié."
+    },
+    "agent": {
+      "brain": "Cerveau",
+      "knows": "Sait",
+      "does": "Fait",
+      "rules": "Règles",
+      "instructions": "Consignes",
+      "none": "Rien pour l'instant",
+      "audience": "Qui peut lui parler",
+      "owner": "Responsable",
+      "all": "Tous les réglages"
     }
   }
 }

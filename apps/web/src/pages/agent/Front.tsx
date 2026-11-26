@@ -72,6 +72,7 @@ import { HandsetIcon } from "@/live-voice/icons";
 import { NeedsKeyDialog, useLiveVoiceActions } from "@/live-voice/LiveVoice";
 import { OLD_LINKS } from "./ComputerNow";
 import { AgentSpend } from "./Ficha";
+import { LabProfile } from "./LabProfile";
 import { RunIcon } from "./pieces";
 import "./front.css";
 
@@ -118,6 +119,47 @@ export function AgentFront({
     openComputer(agent.id);
     clearAsked(null);
   }, [asked, clearAsked, openComputer, agent.id]);
+  const moreMenu = (
+    <Menu
+      align="end"
+      label={t("agent.moreActions")}
+      trigger={<Button size="sm" iconOnly icon="more" aria-label={t("agent.moreActions")} />}
+    >
+      {home && (
+        <MenuItem
+          icon="channel"
+          onSelect={() =>
+            void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: home.id } })
+          }
+        >
+          {t("agent.openIn", { channel: home.name })}
+        </MenuItem>
+      )}
+      <MenuItem icon="book" onSelect={() => onOpen("memory")}>
+        {t("agent.viewMemory")}
+      </MenuItem>
+      {viewer !== "member" && (
+        <MenuItem icon="routines" onSelect={() => onOpen("activity")}>
+          {t("agent.viewRuns")}
+        </MenuItem>
+      )}
+      <MenuItem
+        icon="copy"
+        onSelect={() => {
+          void navigator.clipboard?.writeText(`@${agent.handle}`).catch(() => {});
+          toast.show(t("agentPage.copied", { handle: agent.handle }));
+        }}
+      >
+        {t("agentPage.copyHandle", { handle: agent.handle })}
+      </MenuItem>
+      <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
+        {t("agentFront.settings")}
+      </MenuItem>
+    </Menu>
+  );
+  // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page.
+  if (labShape(org))
+    return <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />;
   return (
     <div className={cx("page page--full agf", panel && "agf--panel")}>
       <div className="agf-top">
@@ -130,42 +172,7 @@ export function AgentFront({
             </Link>
           </Button>
         )}
-        <Menu
-          align="end"
-          label={t("agent.moreActions")}
-          trigger={<Button size="sm" iconOnly icon="more" aria-label={t("agent.moreActions")} />}
-        >
-          {home && (
-            <MenuItem
-              icon="channel"
-              onSelect={() =>
-                void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: home.id } })
-              }
-            >
-              {t("agent.openIn", { channel: home.name })}
-            </MenuItem>
-          )}
-          <MenuItem icon="book" onSelect={() => onOpen("memory")}>
-            {t("agent.viewMemory")}
-          </MenuItem>
-          {viewer !== "member" && (
-            <MenuItem icon="routines" onSelect={() => onOpen("activity")}>
-              {t("agent.viewRuns")}
-            </MenuItem>
-          )}
-          <MenuItem
-            icon="copy"
-            onSelect={() => {
-              void navigator.clipboard?.writeText(`@${agent.handle}`).catch(() => {});
-              toast.show(t("agentPage.copied", { handle: agent.handle }));
-            }}
-          >
-            {t("agentPage.copyHandle", { handle: agent.handle })}
-          </MenuItem>
-          <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
-            {t("agentFront.settings")}
-          </MenuItem>
-        </Menu>
+        {moreMenu}
       </div>
 
       <header className="agf-who">

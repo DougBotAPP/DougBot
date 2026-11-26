@@ -106,6 +106,20 @@ describe("the list", () => {
   });
 });
 
+describe("an agent's page", () => {
+  test("the lab's compact profile: groups of rows, nothing that waits, everything one click away", async () => {
+    const { router } = await go(`agents/${ADA_ID}`);
+    expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
+    const groups = [...document.querySelectorAll(".lab-prof__group-title")].map((h) => h.textContent);
+    expect(groups).toEqual(["Cérebro", "Sabe", "Faz", "Regras"]);
+    expect(document.querySelector(".agf-waits")).toBeNull();
+    expect(screen().queryByText(/Pedidos de autorização/)).toBeNull();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /Instruções/ })));
+    await settle(4);
+    expect(router.state.location.search).toMatchObject({ tab: "instructions" });
+  });
+});
+
 describe("Home", () => {
   test("is Esperando por você", async () => {
     await go("home");

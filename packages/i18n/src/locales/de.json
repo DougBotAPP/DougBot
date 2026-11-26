@@ -24544,6 +24544,17 @@
       "waiting": "Wartet auf den Kunden: {{count}}",
       "copyLink": "Portal-Link von {{name}} kopieren",
       "copied": "Link kopiert."
+    },
+    "agent": {
+      "brain": "Gehirn",
+      "knows": "Weiß",
+      "does": "Macht",
+      "rules": "Regeln",
+      "instructions": "Anweisungen",
+      "none": "Noch nichts",
+      "audience": "Wer mit ihm sprechen darf",
+      "owner": "Verantwortlich",
+      "all": "Alle Einstellungen"
     }
   }
 }

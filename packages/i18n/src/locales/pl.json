@@ -26006,6 +26006,17 @@
       "waiting": "Czeka na klienta: {{count}}",
       "copyLink": "Kopiuj link do portalu {{name}}",
       "copied": "Skopiowano link."
+    },
+    "agent": {
+      "brain": "Mózg",
+      "knows": "Wie",
+      "does": "Robi",
+      "rules": "Zasady",
+      "instructions": "Instrukcje",
+      "none": "Jeszcze nic",
+      "audience": "Kto może z nim rozmawiać",
+      "owner": "Odpowiedzialny",
+      "all": "Wszystkie ustawienia"
     }
   }
 }

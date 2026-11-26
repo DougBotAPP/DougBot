@@ -17,6 +17,16 @@ afterEach(() => cleanup());
 type State = ReturnType<typeof seedState>;
 /** A person who never touched the choice, on a server that keeps it. */
 const simple = (state: State = seedState()) => withChatPrefs(state, {});
+/**
+ * The same person in a personal workspace (ADR 0159): a team's workspace now gets the lab's shape and its compact
+ * profile (lab-shape.test.tsx, docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), a personal one keeps simple
+ * mode's four blocks.
+ */
+const personal = (state: State = seedState()) => {
+  const org = state.me?.organizations[0];
+  if (org) org.mode = "personal";
+  return simple(state);
+};
 const go = async (path: string, state: State = simple()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
@@ -33,7 +43,7 @@ const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((
 
 describe("an agent's page", () => {
   test("four blocks, the AI said exactly, and Avançado opens the rest in place, Ajustes in it", async () => {
-    const { router } = await go(`agents/${ADA_ID}`);
+    const { router } = await go(`agents/${ADA_ID}`, personal());
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
     const blocks = [...document.querySelectorAll(".agf-block h2")].map((h) => h.textContent);
     expect(blocks).toEqual(["O que faz", "Pode usar", "IA", "Gasto"]);
@@ -56,14 +66,14 @@ describe("an agent's page", () => {
   });
 
   test("Conectar opens the apps to connect right there, not a settings page", async () => {
-    const { router } = await go(`agents/${ADA_ID}`);
+    const { router } = await go(`agents/${ADA_ID}`, personal());
     await click(screen().getByRole("button", { name: "Conectar" }));
     expect(screen().getByRole("dialog", { name: "Adicionar conector" })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
   });
 
   test("what it does is edited in place and saved", async () => {
-    const { state } = await go(`agents/${ADA_ID}`);
+    const { state } = await go(`agents/${ADA_ID}`, personal());
     const text = screen().getByRole("textbox", { name: "O que faz" }) as HTMLTextAreaElement;
     expect(text.value).toBe("Instruções de Ada.");
     expect(screen().queryByRole("button", { name: "Salvar" })).toBeNull();

@@ -23811,6 +23811,17 @@
       "waiting": "고객 대기: {{count}}",
       "copyLink": "{{name}} 포털 링크 복사",
       "copied": "링크를 복사했어요."
+    },
+    "agent": {
+      "brain": "두뇌",
+      "knows": "아는 것",
+      "does": "하는 일",
+      "rules": "규칙",
+      "instructions": "지시",
+      "none": "아직 없음",
+      "audience": "대화할 수 있는 사람",
+      "owner": "담당자",
+      "all": "모든 설정"
     }
   }
 }

@@ -25197,6 +25197,17 @@
       "waiting": "Esperando al cliente: {{count}}",
       "copyLink": "Copiar el enlace del portal de {{name}}",
       "copied": "Enlace copiado."
+    },
+    "agent": {
+      "brain": "Cerebro",
+      "knows": "Sabe",
+      "does": "Hace",
+      "rules": "Reglas",
+      "instructions": "Instrucciones",
+      "none": "Nada aún",
+      "audience": "Quién puede hablarle",
+      "owner": "Responsable",
+      "all": "Todos los ajustes"
     }
   }
 }

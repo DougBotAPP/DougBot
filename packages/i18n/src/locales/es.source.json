@@ -59939,5 +59939,32 @@
   },
   "lab.portal.copied": {
     "value": "Link copied."
+  },
+  "lab.agent.brain": {
+    "value": "Brain"
+  },
+  "lab.agent.knows": {
+    "value": "Knows"
+  },
+  "lab.agent.does": {
+    "value": "Does"
+  },
+  "lab.agent.rules": {
+    "value": "Rules"
+  },
+  "lab.agent.instructions": {
+    "value": "Instructions"
+  },
+  "lab.agent.none": {
+    "value": "None yet"
+  },
+  "lab.agent.audience": {
+    "value": "Who can talk to it"
+  },
+  "lab.agent.owner": {
+    "value": "Owner"
+  },
+  "lab.agent.all": {
+    "value": "All settings"
   }
 }

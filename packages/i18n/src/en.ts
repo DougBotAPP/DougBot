@@ -6652,6 +6652,17 @@ export const en = {
       copyLink: "Copy {{name}}'s portal link",
       copied: "Link copied.",
     },
+    agent: {
+      brain: "Brain",
+      knows: "Knows",
+      does: "Does",
+      rules: "Rules",
+      instructions: "Instructions",
+      none: "None yet",
+      audience: "Who can talk to it",
+      owner: "Owner",
+      all: "All settings",
+    },
   },
   simpleMode: {
     agent: {

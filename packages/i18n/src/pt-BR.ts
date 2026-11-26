@@ -6504,6 +6504,17 @@ export const ptBR = {
       copyLink: "Copiar o link do portal de {{name}}",
       copied: "Link copiado.",
     },
+    agent: {
+      brain: "Cérebro",
+      knows: "Sabe",
+      does: "Faz",
+      rules: "Regras",
+      instructions: "Instruções",
+      none: "Nada ainda",
+      audience: "Quem pode falar",
+      owner: "Responsável",
+      all: "Todos os ajustes",
+    },
   },
   simpleMode: {
     agent: {

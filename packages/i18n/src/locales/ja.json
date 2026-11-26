@@ -23819,6 +23819,17 @@
       "waiting": "クライアント待ち: {{count}}",
       "copyLink": "{{name}}のポータルリンクをコピー",
       "copied": "リンクをコピーしました。"
+    },
+    "agent": {
+      "brain": "頭脳",
+      "knows": "知っていること",
+      "does": "できること",
+      "rules": "ルール",
+      "instructions": "指示",
+      "none": "まだありません",
+      "audience": "話せる人",
+      "owner": "担当者",
+      "all": "すべての設定"
     }
   }
 }

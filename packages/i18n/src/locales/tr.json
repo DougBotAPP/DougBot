@@ -24472,6 +24472,17 @@
       "waiting": "Müşteri bekleniyor: {{count}}",
       "copyLink": "{{name}} portal bağlantısını kopyala",
       "copied": "Bağlantı kopyalandı."
+    },
+    "agent": {
+      "brain": "Beyin",
+      "knows": "Bilir",
+      "does": "Yapar",
+      "rules": "Kurallar",
+      "instructions": "Talimatlar",
+      "none": "Henüz yok",
+      "audience": "Kim konuşabilir",
+      "owner": "Sorumlu",
+      "all": "Tüm ayarlar"
     }
   }
 }
