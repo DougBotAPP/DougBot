@@ -3,7 +3,6 @@ import { showsAbout } from "@dougbot/client/lib/about";
 import { can } from "@dougbot/client/lib/permissions";
 import { personalSettingsShort } from "@dougbot/client/lib/personal-view";
 import { SETTINGS_PARTS, type SettingsParts, settingsEntry, teamSettings } from "@dougbot/client/lib/settings-nav";
-import { SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS } from "@dougbot/client/lib/simple-mode";
 import { supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import type { IconName } from "@dougbot/ui";
@@ -132,17 +131,47 @@ export const RIGHT_HAND_SECTION = "right_hand";
  * The short list of this workspace's settings: a personal one's own (ADR 0159 §3, People on it once `others` are
  * members), a team's entries; in simple mode (docs/adr/doug-0045-simple-mode.md, `advanced` off) a team's four.
  */
+/**
+ * A team's settings in simple mode on the site, in this order: Account, Team (people, invitations and roles),
+ * Connected apps, Usage and plan; every other section the person may open is under Advanced. The site went back to
+ * its layout from before the glass redesign (commit 4a918f927f), whose five entries (`SIMPLE_SETTINGS` in
+ * `@dougbot/client/lib/simple-mode`, Geral first) stay the phone's: these are the site's own, as they were then.
+ */
+export const WEB_SIMPLE_SETTINGS = ["account", "members", "connectors", "usage"] as const;
+
+/**
+ * The sections each simple entry shows as tabs on the site: Team holds invitations and roles, Account what is the
+ * person's own, Usage and plan the billing. Connected apps holds only the connectors (skills, the vault and the access
+ * table go under Advanced), and Workspace keeps its two tabs there.
+ */
+export const WEB_SIMPLE_SETTINGS_PARTS: SettingsParts = {
+  invites: "members",
+  roles: "members",
+  notifications: "account",
+  download: "account",
+  approvals: "account",
+  apps: "account",
+  support: "account",
+  billing: "usage",
+  media: "general",
+  voice: "general",
+};
+
 export const settingsShort = (
   org: Pick<OrgSummary, "mode">,
   server: AuthConfig | undefined,
   others?: number,
   advanced = true,
 ): readonly string[] =>
-  isPersonal(org) ? personalSettingsShort(others) : advanced ? teamSettings(server?.cloud === true) : SIMPLE_SETTINGS;
+  isPersonal(org)
+    ? personalSettingsShort(others)
+    : advanced
+      ? teamSettings(server?.cloud === true)
+      : WEB_SIMPLE_SETTINGS;
 
 /** Which sections each entry holds as tabs: simple mode's in a team's workspace with `advanced` off. */
 export const settingsParts = (org: Pick<OrgSummary, "mode">, advanced = true): SettingsParts =>
-  isPersonal(org) || advanced ? SETTINGS_PARTS : SIMPLE_SETTINGS_PARTS;
+  isPersonal(org) || advanced ? SETTINGS_PARTS : WEB_SIMPLE_SETTINGS_PARTS;
 
 /** The nav entry that stands for the open section: the one whose page holds it, else the section itself. */
 export function settingsNavEntry(

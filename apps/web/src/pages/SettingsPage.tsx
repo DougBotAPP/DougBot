@@ -42,7 +42,7 @@ import {
 } from "@dougbot/client/lib/providers";
 import type { RoleTab } from "@dougbot/client/lib/roles";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
-import { SIMPLE_SETTINGS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { setSupportCameFrom } from "@dougbot/client/lib/support";
 import { parseAmount } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -137,6 +137,7 @@ import {
   settingsNavEntry,
   settingsParts,
   settingsShort,
+  WEB_SIMPLE_SETTINGS,
 } from "./settings-sections";
 
 /**
@@ -400,8 +401,8 @@ function Settings({
   );
 }
 
-const isSimpleEntry = (id: string): id is (typeof SIMPLE_SETTINGS)[number] =>
-  (SIMPLE_SETTINGS as readonly string[]).includes(id);
+const isSimpleEntry = (id: string): id is (typeof WEB_SIMPLE_SETTINGS)[number] =>
+  (WEB_SIMPLE_SETTINGS as readonly string[]).includes(id);
 
 /** A section that stands on another one's page under its own heading: Plan and billing on AI and usage. */
 function SettingsPart({ id, children }: { id: "billing"; children: ReactNode }) {
