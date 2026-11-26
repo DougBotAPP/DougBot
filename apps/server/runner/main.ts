@@ -258,7 +258,7 @@ const flagString = (p: Parsed, key: string) => {
 };
 
 const DESKTOP_MANAGED =
-  "This computer's connection is managed by the agentes app. Use the app (it ships the runner and keeps it running).";
+  "This computer's connection is managed by the DougBot app. Use the app (it ships the runner and keeps it running).";
 const HOST_MANAGED =
   "This connection is one organization's on this server's own computer: agentes-runner host keeps it (and its service). Turn it off for the organization on the site, in Settings > Computers.";
 

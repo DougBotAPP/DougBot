@@ -1950,7 +1950,7 @@ export async function commitChanges(
   const author =
     email.code === 0 && email.stdout.trim()
       ? []
-      : ["-c", `user.name=${handle} (agentes)`, "-c", `user.email=${handle}@agents.${opts.host ?? "invalid"}`];
+      : ["-c", `user.name=${handle} (DougBot)`, "-c", `user.email=${handle}@agents.${opts.host ?? "invalid"}`];
   const commit = await git(cwd, [...author, "commit", "-q", "-m", message], { env, timeoutMs: COMMIT_TIMEOUT_MS });
   return {
     startSha: opts.startSha,
