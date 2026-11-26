@@ -345,7 +345,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // The lock screen (docs/adr/doug-0021-lock-screen.md): the Live Activity's widget extension (targets/live-activity)
     // and the notification service extension that registers a live block's buttons (targets/notification-service),
     // signed with the app's team and listed for EAS's credentials like the share extension.
-    "@bacons/apple-targets",
+    // Off in this build only: Apple refuses to register the two new targets' bundle ids until the account's
+    // Program License Agreement is accepted, and the app runs without them (`requireOptionalNativeModule`).
+    // "@bacons/apple-targets",
     [
       // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:
       // saveToPhotos asks write-only, which needs none from Android 13 on.
