@@ -86,7 +86,7 @@ describe("the header's line under an agent's name (the mock's `.ctop`)", () => {
     expect(shortRole("Coordenadora de atendimento ao cliente")).toBe("Coordenadora");
     expect(shortRole("")).toBeUndefined();
     expect(src("features/chat/ChatScreen.tsx")).toContain(
-      "subtitle={dmAgentId ? agentLine : (dmLine ?? dmDoing ?? subtitle)}",
+      "subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}",
     );
   });
 
@@ -99,5 +99,21 @@ describe("the header's line under an agent's name (the mock's `.ctop`)", () => {
       'rightHandRole(dir.agentById.get(dmAgentId)?.role, t("rightHand.label"))',
     );
     expect(src("features/agents/AgentProfileScreen.tsx")).toContain('rightHandRole(roleName, t("rightHand.label"))');
+  });
+});
+
+describe("the session in the header (the lab's session tab)", () => {
+  test("its title, or that it is new, and nothing while the conversation has one session only", async () => {
+    const { headerSession } = await import("../../src/features/chat/sessions-logic");
+    const one = { id: "first", title: null, summary: null, startedAt: "2026-11-20T10:00:00Z", current: true };
+    expect(headerSession([one] as never)).toBeNull();
+    const old = { ...one, current: false };
+    const now = { id: "s2", title: null, summary: null, startedAt: "2026-11-26T10:00:00Z", current: true };
+    expect(headerSession([old, now] as never)).toEqual({ title: null, fresh: true });
+    expect(headerSession([old, { ...now, title: "Relatório de novembro" }] as never)).toEqual({
+      title: "Relatório de novembro",
+      fresh: true,
+    });
+    expect(src("features/chat/ChatScreen.tsx")).toContain("subtitle={sessionWords ?? groupLine}");
   });
 });

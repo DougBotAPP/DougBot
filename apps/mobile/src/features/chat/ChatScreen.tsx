@@ -266,7 +266,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { freshSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
+import { freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -1823,6 +1823,10 @@ function Chat({
   // step it is on, so the two never repeat each other.
   const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
   const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
+  // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
+  // started with "+", nothing while there is only one. What an agent does now goes first.
+  const sessionNow = isThread ? null : headerSession(session.view?.sessions ?? []);
+  const sessionWords = sessionNow ? (sessionNow.title ?? (sessionNow.fresh ? t("lab.sessionNew") : null)) : null;
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
   const optionsLine = usePresenceWord(personDm ? { type: "person", id: personDm } : null) ?? subtitle;
@@ -2018,13 +2022,13 @@ function Chat({
                 },
               ]
             : []),
-          // The pencil: a new session of this conversation (`sessions.ts`); a thread has none.
+          // "+": a new session of this conversation in one tap (`sessions.ts`); the earlier ones are in "···"; a thread has none.
           ...(isThread
             ? []
             : [
                 {
-                  icon: "pen" as const,
-                  sf: "square.and.pencil" as const,
+                  icon: "plus" as const,
+                  sf: "plus" as const,
                   label: t("mobile.vidro.chat.newSession"),
                   disabled: newSession.isPending,
                   onPress: () => newSession.mutate(),
@@ -2066,7 +2070,7 @@ function Chat({
           )
         }
         title={dm.with.name}
-        subtitle={dmAgentId ? agentLine : (dmLine ?? dmDoing ?? subtitle)}
+        subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
         working={Boolean(dmDoing)}
         buttons={barButtons}
         onPress={dmAgentId ? () => router.push(`/agent/${dmAgentId}`) : openOptions}
@@ -2082,7 +2086,7 @@ function Chat({
         // The redesign's group header (`.ctop`): two of its faces, the name and who is in it, nothing else.
         lead={<GroupPhoto icon={channel.icon} size={34} faces={groupFaces} />}
         title={groupTitle(channel)}
-        subtitle={groupLine}
+        subtitle={sessionWords ?? groupLine}
         onPress={openMembers}
         buttons={barButtons}
         {...hold}

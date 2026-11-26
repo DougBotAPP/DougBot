@@ -24,8 +24,8 @@ test("the conversation's bar is the system's: native buttons from one list, a st
   expect(chat.match(/buttons=\{barButtons\}/g)?.length).toBe(titles.length);
   expect(chat).toContain("const barButtons = barActions.length;");
   expect(chat).toContain("<PushedHeader title={pill ?? title} glass actions={barActions} />");
-  // The pencil and "···" alone (the redesign): the call is the composer's, the agent's tasks and computer its profile's.
-  expect(chat).toContain('sf: "square.and.pencil"');
+  // "+" (a new session) and "···" alone (the redesign): the call is the composer's, the agent's tasks and computer its profile's.
+  expect(chat).toContain('sf: "plus"');
   expect(chat).toContain('sf: "ellipsis"');
   expect(chat).not.toContain("<DmComputerButton");
   expect(chat).not.toContain("<AgentTasksButton");

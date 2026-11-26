@@ -71,3 +71,8 @@ the same rule (`labShape`: a team's workspace without Modo Dev; Modo Dev and a p
    (`SidebarView.folders`, the web's rules in `@dougbot/client/lib/lab-list`): a row's long press pins it, moves it
    into a category or a new one, or takes it out; a category's "⋯" renames or deletes it; "Nova categoria" ends the
    list. The home widgets and the separate Fixado leave this list.
+2. **The conversation's sessions in its header** (docs/adr/doug-0056-conversation-sessions.md, the web's session
+   tabs): the title's second line names the session on show, its title or "Nova sessão" for one just started, once
+   the conversation has more than one (what an agent does now goes first); "+" in the native bar starts a new session
+   in one tap; "···" lists the earlier ones (`SessionsSheet`), each reopened on a tap (`headerSession` in
+   `features/chat/sessions-logic.ts`).
