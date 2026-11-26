@@ -75,7 +75,7 @@ const RATES = [0.5, 1, 1.5, 2] as const;
 /** Until the video says otherwise (`useFrameRate`): what the agents render shorts at. */
 const DEFAULT_FPS = 25;
 
-function StatusChip({ status, w }: { status: VideoReviewSummary["status"]; w: ReviewWords }) {
+export function StatusChip({ status, w }: { status: VideoReviewSummary["status"]; w: ReviewWords }) {
   return (
     <Chip tone={TONE[status]} icon={ICON[status]}>
       {w.status[status]}

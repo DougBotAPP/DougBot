@@ -1,6 +1,7 @@
 import { useMe } from "@dougbot/client";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { requireUserIn } from "@/app/guards";
@@ -19,6 +20,7 @@ import { DetailsHost } from "@/components/DetailsHost";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import { LeaveChannelDialog } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/Loading";
+import { LabSidebar, PageRail } from "@/components/lab/LabShell";
 import { OutageNotices } from "@/components/MachineOutages";
 import { NavDrawerProvider, NavScrim, ShellBar } from "@/components/NavDrawer";
 import { NoticeIsland } from "@/components/NoticeIsland";
@@ -109,6 +111,18 @@ function OrgLayout() {
   useEffect(() => {
     if (restart) void navigate({ to: "/onboarding", replace: true });
   }, [restart, navigate]);
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the conversations on the left, the pages
+  // in a slim rail on the right, flat panes. Everyone's by default; Modo Dev keeps the full sidebar, and so does a
+  // personal workspace (its own simpler sidebar, ADR 0159) and a server from before the choice (`showsAdvanced`).
+  const lab = labShape(membership);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (lab) root.dataset.shape = "lab";
+    else delete root.dataset.shape;
+    return () => {
+      delete root.dataset.shape;
+    };
+  }, [lab]);
   // Outside the shell the app's window has no title bar: the page's top drags it.
   const strip = inDesktopApp() && <DesktopDragStrip />;
 
@@ -142,14 +156,14 @@ function OrgLayout() {
                   <ConnectAiProvider>
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
-                      <div className="shell">
+                      <div className="shell" data-shape={lab ? "lab" : undefined}>
                         <RefetchBar />
                         <CommandMenu />
                         <LeaveChannelDialog />
                         {!focused && (
                           <>
                             <NavScrim />
-                            <Sidebar />
+                            {lab ? <LabSidebar /> : <Sidebar />}
                             <ShellBar />
                             <PlacesTabBar />
                           </>
@@ -183,6 +197,7 @@ function OrgLayout() {
                             </LiveVoiceProvider>
                           </div>
                         </div>
+                        {lab && !focused && <PageRail />}
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>

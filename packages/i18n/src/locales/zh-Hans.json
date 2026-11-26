@@ -24101,5 +24101,101 @@
       "noScreen": "这里没有它自己的计算机。"
     },
     "portalRing": "已批准 {{pct}}%"
+  },
+  "lab": {
+    "newGroup": "新建群组",
+    "search": "搜索",
+    "filter": "筛选",
+    "kinds": {
+      "all": "全部",
+      "agents": "智能体",
+      "people": "成员",
+      "groups": "群组"
+    },
+    "new": "新建",
+    "show": "显示",
+    "all": "全部",
+    "unread": "未读",
+    "noUnread": "没有未读。",
+    "noMatch": "没有这个名字的对话。",
+    "pages": "页面",
+    "memory": "记忆",
+    "usage": "用量",
+    "apps": "应用",
+    "help": "帮助",
+    "edit": "编辑",
+    "clear": "清除",
+    "memoryNew": "新建笔记",
+    "memorySearch": "搜索笔记",
+    "memoryNotes": "笔记",
+    "memoryNoNotes": "还没有笔记。",
+    "memoryLearned": "智能体学到的",
+    "memoryPick": "在左侧选一条笔记。",
+    "memoryOf": "{{name}} 学到的",
+    "memoryLinksHere": "链接到这里的笔记",
+    "memoryNoteTitle": "标题",
+    "memoryNoteBody": "写下笔记。[[另一条笔记]] 会链接到它。",
+    "memoryCreate": "创建笔记",
+    "sessionNew": "新会话",
+    "sessionNewWith": "与 {{name}} 的新会话",
+    "sessionAlreadyNew": "这个会话已经是新的",
+    "sessions": "其他会话",
+    "sessionUntitled": "无标题会话",
+    "sessionFirst": "对话",
+    "home": {
+      "title": "等你处理",
+      "subtitle": "现在值得关注的",
+      "waiting": "需要你回复",
+      "unread": "未读",
+      "review": "审阅中",
+      "inReview": "审阅中",
+      "working": "正在工作的智能体",
+      "workingNow": "工作中",
+      "routines": "今天的例行任务",
+      "scheduled": "已安排",
+      "empty": "没有等你处理的事。全部完成。",
+      "agentChat": "与智能体的对话",
+      "channel": "群组",
+      "reason": {
+        "approval": "请求你的批准",
+        "question": "提了一个问题"
+      }
+    },
+    "listOptions": "列表选项",
+    "rowOptions": "{{name}} 的选项",
+    "conversations": "对话",
+    "folders": {
+      "moveTo": "移到分类",
+      "new": "新建分类",
+      "takeOut": "从 {{name}} 移出",
+      "options": "{{name}} 的选项",
+      "rename": "重命名分类",
+      "delete": "删除分类",
+      "empty": "这里还没有内容。用对话的菜单把它放到这里。",
+      "name": "名称",
+      "placeholder": "客户、团队、个人…"
+    },
+    "review": {
+      "video": "视频",
+      "design": "设计稿",
+      "needsYou": "等你处理"
+    },
+    "portal": {
+      "clients": "客户",
+      "waiting": "等待客户: {{count}}",
+      "copyLink": "复制 {{name}} 的门户链接",
+      "copied": "已复制链接。"
+    },
+    "agent": {
+      "brain": "大脑",
+      "knows": "知道",
+      "does": "做",
+      "rules": "规则",
+      "instructions": "指令",
+      "none": "暂无",
+      "audience": "谁可以对话",
+      "owner": "负责人",
+      "all": "全部设置"
+    }
   }
 }

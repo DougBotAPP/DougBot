@@ -39,6 +39,7 @@ import {
   secretWhere,
 } from "@dougbot/client/lib/secret-requests";
 import { secretEndedAt, secretOutcome } from "@dougbot/client/lib/secret-words";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { Button, Chip, CodeInput, diffLines, Field, Icon, Input, overLimit, Switch, Textarea } from "@dougbot/ui";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -319,6 +320,8 @@ function proposalAnswer(t: TFunction, locale: string, rows: Proposal[], meId: st
 function ProposalsLink({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  // The lab's shape has no proposals page in sight: the card in the conversation is where they are decided.
+  if (labShape(org)) return null;
   return (
     <Button asChild variant="ghost" size="sm">
       <Link to="/org/$orgId/proposals" params={{ orgId: org.id }} search={{ agent: agentId }}>

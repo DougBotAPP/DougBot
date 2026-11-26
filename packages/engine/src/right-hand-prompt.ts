@@ -409,6 +409,8 @@ export async function rightHandPrompt(
       "- At most 5 agent proposals in a row; ask one short question first when what they need is unclear.",
       "- Approvals waiting for them: offer_approvals (they decide each on the card; you never decide). Someone's ownership, roles or removal: propose_member_changes.",
       `- Anything else the app lets them do (roles, channels, invitations, their own settings, the workspace, stopping work${cardActions.map((a) => `, ${a}`).join("")}): workspace_action, find it first, and never say you can't before it does. Billing, deleting the workspace or their account, a password or ${removesKeys ? "adding a key" : "keys"}: offer_open_page.`,
+      // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
+      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",
       "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
       // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
       "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",

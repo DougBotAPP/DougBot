@@ -91,3 +91,135 @@ keeping the simple mode. It is this ADR's choice, renamed and moved; nothing abo
   workspace keeps its own list.
 - **An agent's page** keeps following the choice (`showsAdvanced`): the four blocks without Modo Dev, everything with
   it.
+
+## Addendum 2026-11-26: the lab's shape, by default
+
+The owner: production is beautiful but heavy, and people get lost in it; the lab (the 0.79 web client) has far fewer
+things to click and choose, and its experience is the one to have here, rebuilt on this app's kit, page by page. Its
+layout was approved from a screenshot.
+
+1. **One rule, `labShape`** (`packages/client/src/lib/simple-mode.ts`): a workspace where the person hasn't turned
+   on Modo Dev, a team's and a personal one alike (a personal one first kept its own sidebar, ADR 0159, and now takes
+   the same shape). That is every person by default, since Modo Dev is off by default. Modo Dev keeps the full app as
+   it was, and a server from before the choice keeps everything. No agent logic changes. The server's one change is a field of the person's saved sidebar view (§2).
+2. **The shell** (`apps/web/src/components/lab/LabShell.tsx`, `apps/web/src/lab.css`, set by the workspace's route as
+   `html[data-shape="lab"]`):
+   - **On the left, the conversations, one list as a chat app's.** The workspace and its switcher on top (the
+     workspaces of every account, adding one last) with the collapse. Under it a search over the list, with a filter
+     (everything, agents, people, groups) and the round "+" (a new message, a new group, a new agent). Then Todas and
+     Não lidas. Then one list, each conversation (an agent, a person, a group) with its face, its time and its last
+     line:
+     - **Pinned first.** The Doug leads them as a row with a quiet accent of its color (no tile), then what the
+       person pinned from a row's "⋯" (Fixar no topo), newest first. Pins are the person's existing ones
+       (`SidebarView.pins`, five of each kind, on day one their own agents).
+     - **Then everything else by its last message, newest on top.** No Grupos or Pessoas sections.
+     - **Sections only for the person's own categories.** A row's "⋯" moves it into one ("Mover para categoria", or
+       a new one), the list's options make one, a category's "⋯" renames or deletes it (its conversations go back to
+       the list). They are the person's alone, on every device: one more field of the saved sidebar view,
+       `SidebarView.folders` (`packages/engine/src/sidebar-items.ts`, read by `sidebarViewOf`: at most 20, names of 40,
+       each conversation as `a:`, `p:` or `c:` and its id, in one category). The workspace's channel categories and
+       agent groups (ADR 0080, 0083) stay the full sidebar's. The rules are `packages/client/src/lib/lab-list.ts`.
+   - **The page** in one rounded pane.
+   - **On the right, a slim rail of few pages,** as the full app's dock was: Início, Revisão and Portal where the
+     workspace has them, Arquivos and Time, in a round silver pill, the page it is on a quiet silver plate lit on its
+     top edge. "…" holds Tarefas, Rotinas, Memória, Uso, Agenda, WhatsApp, Painéis and Mídia, then Apps
+     (connectors), Ajuda and the other workspaces. Below, in a pill of its own, the notifications and the person's
+     face, whose menu holds their settings and Sair.
+   - **On a phone,** the conversations are the drawer and the pages a row at its foot.
+3. **Out of the navigation** (their addresses still open them, and nothing on the server is removed):
+   - **Decisões** (`/waiting`) **and Pedidos de autorização** (`/approvals`): a decision is made on its card in the
+     agent's conversation, and a waiting one is a notification. In this shape an approval's or a proposal's notice
+     opens that conversation at the card (`openTarget`'s `inConversation`), and Home lists what waits, each row
+     opening the conversation it waits in.
+   - **Propostas de melhoria** (`/proposals`): a notification only. The proposals link under a card leaves.
+   - **Quadros** (`/kanban`): the clients' portal covers the boards' use.
+   - **Wiki** (`/wiki`): its pages are Memória's notes (below).
+   - **Atividade dos agentes** (`/task-manager`): what works shows on Home and in each conversation.
+   - The palette (⌘K) leaves these pages out too, and opens a note in Memória.
+4. **The conversation's header is the lab's.** Who it is with as a pill. Then the conversation's sessions as tabs:
+   the current one with its title, "+" that starts a new session in one click, and "⌄" listing the earlier ones,
+   each reopened on a click. On the right, how the agent thinks (model · effort, its picker) and the side panel's
+   toggle. The lab's session tabs map onto this instance's conversation sessions
+   (docs/adr/doug-0056-conversation-sessions.md), not onto threads: a session already is what the lab's is. The agent
+   starts fresh with its memory and skills, a computer brain starts a new CLI session (`sessionFor` never resumes
+   across a boundary), and the session it closed is compacted into knowledge. The web had stopped drawing them, so the
+   screen now shows the current session only (`inCurrentSession` in `ChannelPage.tsx`), and the
+   `conversation.session` event reads the list again. Threads keep their place inside a conversation.
+5. **Home is "Esperando por você"** (`pages/LabHome.tsx`): what needs the person's answer, what they haven't read,
+   what is in review, the agents at work and today's routines, as plain lists, each row opening where it lives. With
+   Modo Dev, Início stays.
+6. **Memória is one page like a notes app** (`/org/{orgId}/memory`, `pages/MemoryNotesPage.tsx`): the notes on the
+   left with a search, the open note on the right, `[[links]]` that open the note they name and, under a note, the
+   notes that link to it. The team's notes are the wiki's pages, with the same store and the same rules (who writes,
+   versions, what the agents read). What each agent learned reads as one note per agent. Every other memory screen
+   stays at its address, out of the navigation.
+7. **Production's glass, without its costly parts.** The owner: beautiful, light, easy, flowing; the full look weighed
+   over a working day. A flat first pass read too opaque, a light silver one was still too little, so the shape takes
+   production's own glass recipe (doug.css), its tokens left as they are:
+   - The chrome (the conversations, the rail and the conversation's header) and what floats (menus, popovers,
+     dialogs, the composer) are production's translucent glass (`--db-vidro`), with its silver light from the top
+     (`--dg-reflection`), its highlight edges (`--dg-edge`), its 18px blur with saturation and its soft drop, over
+     production's ground.
+   - Left out, as the costly or noisy parts: a blur on the dialog's scrim and on pieces inside the content, glows
+     around green, anything stacked or animated behind. The content (the chat, lists, pages) stays a solid pane, so
+     scrolling repaints no glass.
+   - Motion at 100 to 150ms. Reduced motion stops what moves (the kit's own rule, and the shell's moves here).
+   - The resets name what they reset instead of matching every element (`*`), since a universal rule is matched on
+     every style recalculation.
+   - A thin line sets the pinned block apart from the rest of the list.
+8. **Measured** in headless Chrome on the demo workspace, at 1280×800 with the CPU throttled 4×, averaging five runs
+   back to back on the same host (a shared machine, so the absolute numbers move from day to day, the gaps don't).
+   Before is this branch's base, flat is the first pass of this addendum, silver the light silver glass of §7.
+
+   | | before | flat | silver |
+   | --- | --- | --- | --- |
+   | Scrolling a conversation (240 frames): frames per second | 37.7 | 48.0 | 47.9 |
+   | frame time, 95th percentile | 83 ms | 64 ms | 63 ms |
+   | frames over 50 ms | 23 | 13 | 13 |
+   | style | 1036 ms | 819 ms | 770 ms |
+   | paint | 348 ms | 289 ms | 241 ms |
+   | raster | 405 ms | 361 ms | 333 ms |
+   | compositing | 1126 ms | 964 ms | 810 ms |
+   | Switching conversations (8 times): frames per second | 15.2 | 16.3 | 18.0 |
+   | frame time, 95th percentile | 227 ms | 313 ms | 183 ms |
+   | first frame after the click | 671 ms | 667 ms | 614 ms |
+
+   Switching is mostly the page's own script (12 s of it at 4×).
+
+   With production's glass (§7), measured as medians of five rounds that take turns between the builds (the host was
+   busier, so the three are compared only with each other):
+
+   | | production | silver | production's glass |
+   | --- | --- | --- | --- |
+   | Scrolling a conversation: frames per second | 19.8 | 58.9 | 56.7 |
+   | frame time, 95th percentile | 167 ms | 17 ms | 17 ms |
+   | Switching conversations: frames per second | 7.5 | 14.8 | 9.7 |
+   | first frame after the click | 762 ms | 555 ms | 661 ms |
+
+   Scrolling keeps its gain: the glass sits only on the chrome, never under what scrolls. Switching pays for it: the
+   conversations' glass is filtered again when the open row changes.
+9. **An agent's page** lists nothing that waits on someone in this shape (its "Pedidos de autorização" and its
+   proposals): they are decided on their cards in the conversation and said by a notification.
+10. **The pages inside, as the lab's** (the lab web client's own pages as the spec, built on production's data, routes
+    and components; Modo Dev keeps each page as it was):
+    - **Revisão** (`pages/lab/LabReview.tsx`): the pieces as a grid by where they stand (to review, changes asked,
+      approved), each with its picture, title, who made it, version, open notes and "Espera você", and "Mandar para
+      revisão". A piece opens on its existing page, which already is the lab's piece view: the player, notes on a
+      second, a stretch or a point, the versions, Aprovar and Pedir ajustes.
+    - **Portal** (`pages/lab/LabPortal.tsx`): the clients as one list, each with what is for approval and in
+      adjustment, its next post, "Aguardando o cliente" and its portal link to copy, and "Subir para aprovação". A
+      client opens on its existing page, which holds what the lab's client view holds (its board, its schedule, its
+      materials, what was posted).
+    - **Arquivos**: the Drive's list under the search, with its folders, Lixeira, Nova pasta, Novo and Enviar arquivo.
+      The choices the lab has no place for (arranging, grid or list, the filters by who, group, person and kind) leave
+      the page.
+    - **An agent's page** (`pages/agent/LabProfile.tsx`): the lab's compact profile, its face, name and role with
+      Conversar, then groups of rows that say where each setting stands and open the tab or section that changes it:
+      Cérebro, Sabe, Faz, Regras, and "Todos os ajustes". Simple mode's four blocks (§3) have no way left on the web
+      and leave it. The phone keeps them.
+    - **Ajustes and Conta**: the sections as a list of rows on one glass card, the open one on the rail's silver
+      plate. The sections and what they hold stay.
+    - **The Mac and Windows apps** (ADR 0036): the title bar sits on the lab's ground, the panes start under it, and
+      the conversations' own collapse goes, the bar's toggle doing it. Nothing changes on the app's native side.
+    - **WhatsApp** keeps its page: it already is the lab's inbox (the chats with a search, the conversation beside
+      them, the number's settings), and it takes the shape's look.

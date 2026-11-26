@@ -25294,5 +25294,101 @@
       "noScreen": "Aquí no tiene computadora propia."
     },
     "portalRing": "{{pct}}% aprobado"
+  },
+  "lab": {
+    "newGroup": "Nuevo grupo",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "kinds": {
+      "all": "Todo",
+      "agents": "Agentes",
+      "people": "Personas",
+      "groups": "Grupos"
+    },
+    "new": "Nuevo",
+    "show": "Mostrar",
+    "all": "Todas",
+    "unread": "No leídas",
+    "noUnread": "Nada sin leer.",
+    "noMatch": "Ninguna conversación con ese nombre.",
+    "pages": "Páginas",
+    "memory": "Memoria",
+    "usage": "Uso",
+    "apps": "Apps",
+    "help": "Ayuda",
+    "edit": "Editar",
+    "clear": "Borrar",
+    "memoryNew": "Nueva nota",
+    "memorySearch": "Buscar en las notas",
+    "memoryNotes": "Notas",
+    "memoryNoNotes": "Aún no hay notas.",
+    "memoryLearned": "Lo que aprendieron los agentes",
+    "memoryPick": "Elige una nota a la izquierda.",
+    "memoryOf": "Lo que aprendió {{name}}",
+    "memoryLinksHere": "Notas que enlazan aquí",
+    "memoryNoteTitle": "Título",
+    "memoryNoteBody": "Escribe la nota. [[Otra nota]] enlaza a ella.",
+    "memoryCreate": "Crear nota",
+    "sessionNew": "Nueva sesión",
+    "sessionNewWith": "Nueva sesión con {{name}}",
+    "sessionAlreadyNew": "Esta sesión ya es nueva",
+    "sessions": "Otras sesiones",
+    "sessionUntitled": "Sesión sin título",
+    "sessionFirst": "Conversación",
+    "home": {
+      "title": "Esperando por ti",
+      "subtitle": "Lo que merece tu atención ahora",
+      "waiting": "Necesita tu respuesta",
+      "unread": "No leídas",
+      "review": "En revisión",
+      "inReview": "En revisión",
+      "working": "Agentes trabajando",
+      "workingNow": "Trabajando",
+      "routines": "Rutinas de hoy",
+      "scheduled": "Programada",
+      "empty": "Nada te espera. Todo al día.",
+      "agentChat": "Conversación con un agente",
+      "channel": "Grupo",
+      "reason": {
+        "approval": "Pide tu aprobación",
+        "question": "Hizo una pregunta"
+      }
+    },
+    "listOptions": "Opciones de la lista",
+    "rowOptions": "Opciones de {{name}}",
+    "conversations": "Conversaciones",
+    "folders": {
+      "moveTo": "Mover a categoría",
+      "new": "Nueva categoría",
+      "takeOut": "Sacar de {{name}}",
+      "options": "Opciones de {{name}}",
+      "rename": "Renombrar categoría",
+      "delete": "Eliminar categoría",
+      "empty": "Nada aquí todavía. Usa el menú de una conversación para ponerla aquí.",
+      "name": "Nombre",
+      "placeholder": "Clientes, Equipo, Personal…"
+    },
+    "review": {
+      "video": "Vídeo",
+      "design": "Pieza",
+      "needsYou": "Te espera"
+    },
+    "portal": {
+      "clients": "Clientes",
+      "waiting": "Esperando al cliente: {{count}}",
+      "copyLink": "Copiar el enlace del portal de {{name}}",
+      "copied": "Enlace copiado."
+    },
+    "agent": {
+      "brain": "Cerebro",
+      "knows": "Sabe",
+      "does": "Hace",
+      "rules": "Reglas",
+      "instructions": "Instrucciones",
+      "none": "Nada aún",
+      "audience": "Quién puede hablarle",
+      "owner": "Responsable",
+      "all": "Todos los ajustes"
+    }
   }
 }

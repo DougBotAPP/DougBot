@@ -25452,5 +25452,101 @@
       "noScreen": "Nessun computer proprio qui."
     },
     "portalRing": "{{pct}}% approvato"
+  },
+  "lab": {
+    "newGroup": "Nuovo gruppo",
+    "search": "Cerca",
+    "filter": "Filtra",
+    "kinds": {
+      "all": "Tutto",
+      "agents": "Agenti",
+      "people": "Persone",
+      "groups": "Gruppi"
+    },
+    "new": "Nuovo",
+    "show": "Mostra",
+    "all": "Tutte",
+    "unread": "Non lette",
+    "noUnread": "Niente da leggere.",
+    "noMatch": "Nessuna conversazione con quel nome.",
+    "pages": "Pagine",
+    "memory": "Memoria",
+    "usage": "Utilizzo",
+    "apps": "App",
+    "help": "Aiuto",
+    "edit": "Modifica",
+    "clear": "Cancella",
+    "memoryNew": "Nuova nota",
+    "memorySearch": "Cerca nelle note",
+    "memoryNotes": "Note",
+    "memoryNoNotes": "Ancora nessuna nota.",
+    "memoryLearned": "Cosa hanno imparato gli agenti",
+    "memoryPick": "Scegli una nota a sinistra.",
+    "memoryOf": "Cosa ha imparato {{name}}",
+    "memoryLinksHere": "Note che portano qui",
+    "memoryNoteTitle": "Titolo",
+    "memoryNoteBody": "Scrivi la nota. [[Altra nota]] porta lì.",
+    "memoryCreate": "Crea nota",
+    "sessionNew": "Nuova sessione",
+    "sessionNewWith": "Nuova sessione con {{name}}",
+    "sessionAlreadyNew": "Questa sessione è già nuova",
+    "sessions": "Altre sessioni",
+    "sessionUntitled": "Sessione senza titolo",
+    "sessionFirst": "Conversazione",
+    "home": {
+      "title": "In attesa di te",
+      "subtitle": "Cosa merita la tua attenzione adesso",
+      "waiting": "Aspetta la tua risposta",
+      "unread": "Non lette",
+      "review": "In revisione",
+      "inReview": "In revisione",
+      "working": "Agenti al lavoro",
+      "workingNow": "Al lavoro",
+      "routines": "Routine di oggi",
+      "scheduled": "Programmata",
+      "empty": "Niente ti aspetta. Tutto in ordine.",
+      "agentChat": "Conversazione con un agente",
+      "channel": "Gruppo",
+      "reason": {
+        "approval": "Chiede la tua approvazione",
+        "question": "Ha fatto una domanda"
+      }
+    },
+    "listOptions": "Opzioni dell'elenco",
+    "rowOptions": "Opzioni per {{name}}",
+    "conversations": "Conversazioni",
+    "folders": {
+      "moveTo": "Sposta nella categoria",
+      "new": "Nuova categoria",
+      "takeOut": "Togli da {{name}}",
+      "options": "Opzioni per {{name}}",
+      "rename": "Rinomina categoria",
+      "delete": "Elimina categoria",
+      "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
+      "name": "Nome",
+      "placeholder": "Clienti, Team, Personale…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Grafica",
+      "needsYou": "Aspetta te"
+    },
+    "portal": {
+      "clients": "Clienti",
+      "waiting": "In attesa del cliente: {{count}}",
+      "copyLink": "Copia il link del portale di {{name}}",
+      "copied": "Link copiato."
+    },
+    "agent": {
+      "brain": "Cervello",
+      "knows": "Sa",
+      "does": "Fa",
+      "rules": "Regole",
+      "instructions": "Istruzioni",
+      "none": "Ancora niente",
+      "audience": "Chi può parlargli",
+      "owner": "Responsabile",
+      "all": "Tutte le impostazioni"
+    }
   }
 }

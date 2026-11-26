@@ -7937,6 +7937,18 @@ export interface SidebarView {
   pins: SidebarPins | null;
   /** Agents hidden from my AGENTES; the command menu (Ctrl+K) still finds them. */
   hiddenAgents?: string[];
+  /**
+   * My own categories of conversations in the lab's sidebar (docs/adr/doug-0045-simple-mode.md, addendum
+   * 2026-11-26), in order: each conversation as `a:<agent id>`, `p:<user id>` or `c:<channel id>`. Absent from an
+   * older server.
+   */
+  folders?: SidebarFolder[];
+}
+
+export interface SidebarFolder {
+  id: string;
+  name: string;
+  items: string[];
 }
 
 /**

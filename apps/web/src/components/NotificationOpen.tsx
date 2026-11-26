@@ -1,5 +1,6 @@
 import type { AiStatus, AppNotification, Dashboard } from "@dougbot/client";
-import { cacheNotification, keys, useApi } from "@dougbot/client";
+import { cacheNotification, keys, useApi, useMe } from "@dougbot/client";
+import { membershipIn } from "@dougbot/client/lib/guards";
 import {
   homeTarget,
   type OpenTarget,
@@ -7,6 +8,7 @@ import {
   opensOnComputer,
   openTarget,
 } from "@dougbot/client/lib/notifications";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useContext, useEffect, useRef } from "react";
@@ -58,6 +60,19 @@ function routineOf(target: OpenTarget): string | null {
   return target.to === "/org/$orgId/routines" && target.search ? target.search.open : null;
 }
 
+/**
+ * Where a notification opens for this person: in the lab's shape an approval or a proposal opens the conversation
+ * with its card (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), elsewhere its own page as before.
+ */
+function useTargetOf() {
+  const me = useMe().data;
+  return useCallback(
+    (n: AppNotification, orgId: string) =>
+      openTarget(n, { inConversation: labShape(me ? membershipIn(me, orgId) : null) }),
+    [me],
+  );
+}
+
 /** What opening did: moved to a page, opened a dialog over this one, or found nowhere to go. */
 export type Opened = "page" | "dialog" | null;
 
@@ -72,6 +87,7 @@ export function useNotificationOpener() {
   const connect = useConnectAi();
   const openDetails = useContext(OpenDetailsContext);
   const openComputer = useOpenComputer();
+  const targetOf = useTargetOf();
   return useCallback(
     (n: AppNotification, orgId: string, options: { ai?: AiStatus; replace?: boolean } = {}): Opened => {
       if (connect && opensConnectAi(n, options.ai)) {
@@ -96,7 +112,7 @@ export function useNotificationOpener() {
         void navigate(deviceOptions(orgId, device, options.replace ?? false));
         return "page";
       }
-      const found = openTarget(n);
+      const found = targetOf(n, orgId);
       if (!found) return null;
       // A widget of My Home opens on Home (ADR 0135), when this tab knows which board that is.
       const target = homeTarget(found, qc.getQueryData<Dashboard>(keys.dashboardHome(orgId))?.id);
@@ -111,7 +127,7 @@ export function useNotificationOpener() {
       goToTarget(navigate, orgId, target, options.replace ?? false);
       return "page";
     },
-    [navigate, qc, connect, openDetails, openComputer],
+    [navigate, qc, connect, openDetails, openComputer, targetOf],
   );
 }
 
@@ -121,17 +137,18 @@ export function useNotificationOpener() {
  */
 export function useNotificationHref() {
   const router = useRouter();
+  const targetOf = useTargetOf();
   return useCallback(
     (n: AppNotification, orgId: string): string => {
       const device = deviceTarget(n);
       if (device !== null) return router.buildLocation(deviceOptions(orgId, device)).href;
-      const target = opensOnComputer(n) || n.kind === "computer_ready" ? null : openTarget(n);
+      const target = opensOnComputer(n) || n.kind === "computer_ready" ? null : targetOf(n, orgId);
       const options = target
         ? targetOptions(orgId, target)
         : ({ to: "/org/$orgId/notifications", params: { orgId }, search: { open: n.id } } as never);
       return router.buildLocation(options).href;
     },
-    [router],
+    [router, targetOf],
   );
 }
 

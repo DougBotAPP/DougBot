@@ -24569,5 +24569,101 @@
       "noScreen": "Burada kendine ait bilgisayarı yok."
     },
     "portalRing": "%{{pct}} onaylandı"
+  },
+  "lab": {
+    "newGroup": "Yeni grup",
+    "search": "Ara",
+    "filter": "Filtrele",
+    "kinds": {
+      "all": "Tümü",
+      "agents": "Ajanlar",
+      "people": "Kişiler",
+      "groups": "Gruplar"
+    },
+    "new": "Yeni",
+    "show": "Göster",
+    "all": "Tümü",
+    "unread": "Okunmamış",
+    "noUnread": "Okunmamış bir şey yok.",
+    "noMatch": "Bu adla bir sohbet yok.",
+    "pages": "Sayfalar",
+    "memory": "Hafıza",
+    "usage": "Kullanım",
+    "apps": "Uygulamalar",
+    "help": "Yardım",
+    "edit": "Düzenle",
+    "clear": "Temizle",
+    "memoryNew": "Yeni not",
+    "memorySearch": "Notlarda ara",
+    "memoryNotes": "Notlar",
+    "memoryNoNotes": "Henüz not yok.",
+    "memoryLearned": "Ajanların öğrendikleri",
+    "memoryPick": "Soldan bir not seçin.",
+    "memoryOf": "{{name}} ne öğrendi",
+    "memoryLinksHere": "Buraya bağlanan notlar",
+    "memoryNoteTitle": "Başlık",
+    "memoryNoteBody": "Notu yazın. [[Başka not]] ona bağlanır.",
+    "memoryCreate": "Not oluştur",
+    "sessionNew": "Yeni oturum",
+    "sessionNewWith": "{{name}} ile yeni oturum",
+    "sessionAlreadyNew": "Bu oturum zaten yeni",
+    "sessions": "Diğer oturumlar",
+    "sessionUntitled": "Başlıksız oturum",
+    "sessionFirst": "Sohbet",
+    "home": {
+      "title": "Sizi bekleyenler",
+      "subtitle": "Şu an dikkatinizi hak edenler",
+      "waiting": "Yanıtınızı bekliyor",
+      "unread": "Okunmamış",
+      "review": "İncelemede",
+      "inReview": "İncelemede",
+      "working": "Çalışan ajanlar",
+      "workingNow": "Çalışıyor",
+      "routines": "Bugünün rutinleri",
+      "scheduled": "Planlandı",
+      "empty": "Sizi bekleyen bir şey yok. Her şey tamam.",
+      "agentChat": "Bir ajanla sohbet",
+      "channel": "Grup",
+      "reason": {
+        "approval": "Onayınızı istiyor",
+        "question": "Bir soru sordu"
+      }
+    },
+    "listOptions": "Liste seçenekleri",
+    "rowOptions": "{{name}} seçenekleri",
+    "conversations": "Sohbetler",
+    "folders": {
+      "moveTo": "Kategoriye taşı",
+      "new": "Yeni kategori",
+      "takeOut": "{{name}} dışına al",
+      "options": "{{name}} seçenekleri",
+      "rename": "Kategoriyi yeniden adlandır",
+      "delete": "Kategoriyi sil",
+      "empty": "Burada henüz bir şey yok. Bir sohbeti menüsünden buraya koyun.",
+      "name": "Ad",
+      "placeholder": "Müşteriler, Ekip, Kişisel…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Tasarım",
+      "needsYou": "Sizi bekliyor"
+    },
+    "portal": {
+      "clients": "Müşteriler",
+      "waiting": "Müşteri bekleniyor: {{count}}",
+      "copyLink": "{{name}} portal bağlantısını kopyala",
+      "copied": "Bağlantı kopyalandı."
+    },
+    "agent": {
+      "brain": "Beyin",
+      "knows": "Bilir",
+      "does": "Yapar",
+      "rules": "Kurallar",
+      "instructions": "Talimatlar",
+      "none": "Henüz yok",
+      "audience": "Kim konuşabilir",
+      "owner": "Sorumlu",
+      "all": "Tüm ayarlar"
+    }
   }
 }
