@@ -1,0 +1,108 @@
+import { describe, expect, test } from "bun:test";
+import type { AppNotification } from "../src/api/types";
+import {
+  addFolder,
+  arrangeConversations,
+  deleteFolder,
+  folderOf,
+  moveToFolder,
+  renameFolder,
+} from "../src/lib/lab-list";
+import { openTarget } from "../src/lib/notifications";
+import { labShape } from "../src/lib/simple-mode";
+
+/* The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26). */
+
+describe("labShape", () => {
+  test("a team's workspace gets it by default, Modo Dev keeps the full app", () => {
+    expect(labShape({ mode: "team", chatPrefs: {} })).toBe(true);
+    expect(labShape({ mode: "team", chatPrefs: { advanced: false } })).toBe(true);
+    expect(labShape({ mode: "team", chatPrefs: { advanced: true } })).toBe(false);
+  });
+  test("a personal workspace and a server from before the choice keep their own", () => {
+    expect(labShape({ mode: "personal", chatPrefs: {} })).toBe(false);
+    expect(labShape({ mode: "team" })).toBe(false);
+    expect(labShape(null)).toBe(false);
+  });
+});
+
+const notice = (kind: string, source: Record<string, string>, agent = "a1") =>
+  ({
+    id: "n1",
+    kind,
+    waiting: true,
+    actors: [{ type: "agent", id: agent }],
+    count: 1,
+    source,
+    latest: {},
+  }) as unknown as AppNotification;
+
+describe("an approval's notice in the lab's shape opens the conversation with its card", () => {
+  test("in the agent's DM, at the card", () => {
+    const n = notice("approval", { dmId: "d1", messageId: "m1", approvalId: "ap1" });
+    expect(openTarget(n, { inConversation: true })).toEqual({
+      to: "/org/$orgId/dm/agent/$agentId",
+      params: { agentId: "a1" },
+      search: { m: "m1" },
+    });
+  });
+  test("in a group, at the card", () => {
+    const n = notice("approval", { channelId: "c1", messageId: "m2", approvalId: "ap1" });
+    expect(openTarget(n, { inConversation: true })).toEqual({
+      to: "/org/$orgId/c/$channelId",
+      params: { channelId: "c1" },
+      search: { m: "m2" },
+    });
+  });
+  test("an agent's proposal opens its DM", () => {
+    expect(openTarget(notice("proposal_waiting", {}), { inConversation: true })).toEqual({
+      to: "/org/$orgId/dm/agent/$agentId",
+      params: { agentId: "a1" },
+    });
+  });
+  test("outside it, the approvals page as before", () => {
+    const n = notice("approval", { dmId: "d1", messageId: "m1", approvalId: "ap1" });
+    expect(openTarget(n)).toEqual({ to: "/org/$orgId/approvals", search: { open: "ap1" } });
+  });
+});
+
+describe("the lab's list: pinned first, the person's categories, then the rest, newest on top", () => {
+  const row = (key: `${"a" | "p" | "c"}:${string}`, at: string | null) => ({ key, name: key, at });
+  const rows = [
+    row("a:old", "2026-11-20T10:00:00Z"),
+    row("c:new", "2026-11-26T10:00:00Z"),
+    row("p:mid", "2026-11-24T10:00:00Z"),
+    row("a:quiet", null),
+  ];
+  test("with no category, one list by its last message", () => {
+    const list = arrangeConversations(rows, new Set(), []);
+    expect(list.pinned).toEqual([]);
+    expect(list.folders).toEqual([]);
+    expect(list.rest.map((r) => r.key)).toEqual(["c:new", "p:mid", "a:old", "a:quiet"]);
+  });
+  test("a pin stays on top even inside a category; an empty category is still there", () => {
+    const folders = [
+      { id: "f1", name: "Clientes", items: ["c:new", "a:old"] },
+      { id: "f2", name: "Time", items: [] },
+    ];
+    const list = arrangeConversations(rows, new Set(["a:old"]), folders);
+    expect(list.pinned.map((r) => r.key)).toEqual(["a:old"]);
+    expect(list.folders.map((f) => [f.folder.name, f.rows.map((r) => r.key)])).toEqual([
+      ["Clientes", ["c:new"]],
+      ["Time", []],
+    ]);
+    expect(list.rest.map((r) => r.key)).toEqual(["p:mid", "a:quiet"]);
+  });
+  test("categories: made with a conversation, moved, renamed, deleted", () => {
+    const made = addFolder([], "  Clientes ", "f1", "c:new");
+    expect(made).toEqual([{ id: "f1", name: "Clientes", items: ["c:new"] }]);
+    expect(addFolder([], "   ", "f2")).toBeNull();
+    const two = addFolder(made ?? [], "Time", "f2", "c:new") ?? [];
+    expect(folderOf(two, "c:new")?.id).toBe("f2");
+    expect(two[0]?.items).toEqual([]);
+    expect(moveToFolder(two, "c:new", null).every((f) => f.items.length === 0)).toBe(true);
+    expect(renameFolder(two, "f2", "Equipe")[1]?.name).toBe("Equipe");
+    expect(renameFolder(two, "f2", " ")[1]?.name).toBe("Time");
+    expect(deleteFolder(two, "f1").map((f) => f.id)).toEqual(["f2"]);
+  });
+});

@@ -1,6 +1,7 @@
 import type { WikiPageSummary } from "@dougbot/client";
 import { useWikiPage, useWikiTree } from "@dougbot/client";
 import { readsAsPageTitle } from "@dougbot/client/lib/markdown";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { resolveWikiLink, splitSection } from "@dougbot/client/lib/wiki";
 import { movesByKeys, Popover, useHoverCard } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -47,6 +48,13 @@ export function WikiLinkChip({ title, label, pages }: { title: string; label: st
   // Under a mouse it opens at once. Focus on the link holds it open like a press, until the link's blur.
   const card = useHoverCard(0);
   if (!page && !readsAsPageTitle(title)) return <>{label}</>;
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): a note opens in Memória.
+  if (page && labShape(org))
+    return (
+      <Link to="/org/$orgId/memory" params={{ orgId: org.id }} search={{ note: page.slug }} className="wiki-link">
+        {label}
+      </Link>
+    );
   if (!page) {
     return (
       <button
@@ -54,11 +62,13 @@ export function WikiLinkChip({ title, label, pages }: { title: string; label: st
         className="wiki-link wiki-link--missing"
         title={t("wiki.missingHint", { title })}
         onClick={() =>
-          void navigate({
-            to: "/org/$orgId/wiki",
-            params: { orgId: org.id },
-            search: { new: splitSection(title).title },
-          })
+          void (labShape(org)
+            ? navigate({ to: "/org/$orgId/memory", params: { orgId: org.id }, search: { new: true } })
+            : navigate({
+                to: "/org/$orgId/wiki",
+                params: { orgId: org.id },
+                search: { new: splitSection(title).title },
+              }))
         }
       >
         {label}

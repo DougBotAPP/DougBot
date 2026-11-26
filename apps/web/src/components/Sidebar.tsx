@@ -2565,15 +2565,19 @@ interface AccountActions {
  * The person's menu. On top (`personal`, or `head` in a team's workspace, DougBot's sidebar): their face, name and a
  * line under it (`sub`: the workspace and its counts), opening the workspaces to switch and the account's actions.
  */
-function AccountMenu({
+export function AccountMenu({
   personal = false,
   head = false,
+  face = false,
   sub,
   onWorkspace,
   actions,
 }: {
   personal?: boolean;
   head?: boolean;
+  /** The face alone, at the foot of the page rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the
+   * menu opens beside it, to the left. */
+  face?: boolean;
   /** Opens the workspace's full-screen menu, which holds the account's actions too ("Você"): from the head, and as an
    * item of the menu at the rail's foot. */
   onWorkspace?: () => void;
@@ -2710,14 +2714,24 @@ function AccountMenu({
   return (
     <>
       <Menu
-        side={onTop ? "bottom" : "top"}
+        side={face ? "left" : onTop ? "bottom" : "top"}
+        align={face ? "end" : undefined}
         className="profile-menu"
         onClosed={() => {
           afterMenu.current?.();
           afterMenu.current = null;
         }}
         trigger={
-          onTop ? (
+          face ? (
+            <button
+              type="button"
+              className="lab-rail__button lab-rail__me"
+              aria-label={`${t("shell.account")}: ${who}`}
+              title={who}
+            >
+              <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
+            </button>
+          ) : onTop ? (
             // On top, as the workspace's header is in a team's: the face (how you appear on it) and the name.
             <button
               type="button"
@@ -2888,7 +2902,7 @@ function useWorkspaceLook() {
  * workspace makes one (`offersNewWorkspace`). Mounted only while the menu is open: the counts load then. No role beside
  * each: one person's own workspaces.
  */
-function MenuWorkspaces() {
+export function MenuWorkspaces() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const look = useWorkspaceLook();

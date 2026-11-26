@@ -26,7 +26,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
-import { exactAi, exactAiLine, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { exactAi, exactAiLine, labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -589,7 +589,9 @@ function WaitsOnYou({
   const proposals = useProposals(org.id);
   const approvals = detail.data?.pendingApprovals ?? 0;
   const pending = pendingOnAgent(proposals.data ?? [], agent.id).length;
-  if (approvals === 0 && pending === 0) return null;
+  // The lab's shape (doug-0045, addendum 2026-11-26): what waits is decided on its card in the conversation and said
+  // by a notification, never listed on the agent's page.
+  if (labShape(org) || (approvals === 0 && pending === 0)) return null;
   return (
     <Card className="agf-waits">
       {approvals > 0 && (

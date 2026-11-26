@@ -45,6 +45,7 @@ import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMediaRouteImport } from './routes/org.$orgId.media'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
+import { Route as OrgOrgIdMemoryRouteImport } from './routes/org.$orgId.memory'
 import { Route as OrgOrgIdNotificationsRouteImport } from './routes/org.$orgId.notifications'
 import { Route as OrgOrgIdOnboardingRouteImport } from './routes/org.$orgId.onboarding'
 import { Route as OrgOrgIdPortalRouteImport } from './routes/org.$orgId.portal'
@@ -261,6 +262,11 @@ const OrgOrgIdMediaRoute = OrgOrgIdMediaRouteImport.update({
 const OrgOrgIdMembersRoute = OrgOrgIdMembersRouteImport.update({
   id: '/members',
   path: '/members',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdMemoryRoute = OrgOrgIdMemoryRouteImport.update({
+  id: '/memory',
+  path: '/memory',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdNotificationsRoute = OrgOrgIdNotificationsRouteImport.update({
@@ -494,6 +500,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/portal': typeof OrgOrgIdPortalRoute
@@ -568,6 +575,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/portal': typeof OrgOrgIdPortalRoute
@@ -644,6 +652,7 @@ export interface FileRoutesById {
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/media': typeof OrgOrgIdMediaRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/memory': typeof OrgOrgIdMemoryRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/portal': typeof OrgOrgIdPortalRoute
@@ -721,6 +730,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
+    | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/portal'
@@ -795,6 +805,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
+    | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/portal'
@@ -870,6 +881,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/home'
     | '/org/$orgId/media'
     | '/org/$orgId/members'
+    | '/org/$orgId/memory'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/portal'
@@ -1195,6 +1207,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdMembersRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/memory': {
+      id: '/org/$orgId/memory'
+      path: '/memory'
+      fullPath: '/org/$orgId/memory'
+      preLoaderRoute: typeof OrgOrgIdMemoryRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/notifications': {
       id: '/org/$orgId/notifications'
       path: '/notifications'
@@ -1465,6 +1484,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMediaRoute: typeof OrgOrgIdMediaRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
+  OrgOrgIdMemoryRoute: typeof OrgOrgIdMemoryRoute
   OrgOrgIdNotificationsRoute: typeof OrgOrgIdNotificationsRoute
   OrgOrgIdOnboardingRoute: typeof OrgOrgIdOnboardingRoute
   OrgOrgIdPortalRoute: typeof OrgOrgIdPortalRoute
@@ -1513,6 +1533,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMediaRoute: OrgOrgIdMediaRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
+  OrgOrgIdMemoryRoute: OrgOrgIdMemoryRoute,
   OrgOrgIdNotificationsRoute: OrgOrgIdNotificationsRoute,
   OrgOrgIdOnboardingRoute: OrgOrgIdOnboardingRoute,
   OrgOrgIdPortalRoute: OrgOrgIdPortalRoute,
