@@ -2708,7 +2708,11 @@
     "stepTestflight": "Installiere <0>TestFlight</0> aus dem App Store.",
     "stepInvite": "Öffne die Einladung auf dem iPhone oder gib den Code <0>{{code}}</0> in TestFlight ein und installiere DougBot.",
     "stepServer": "Tippe in DougBot auf Wechseln, wähle Auf deinem eigenen Server und gib <0>{{host}}</0> ein.",
-    "openInvite": "Einladung öffnen"
+    "openInvite": "Einladung öffnen",
+    "android": "Android",
+    "androidText": "Direkt aus der APK-Datei installiert.",
+    "downloadApk": "APK herunterladen",
+    "apkLink": "Für Android herunterladen (APK)"
   },
   "openOnPhone": {
     "qr": "QR-Code zum Anmelden in der agentes-App",
@@ -3463,6 +3467,9 @@
       "update_workspace": "Workspace <b>{{name}}</b> ändern",
       "set_action_check_on": "Die Prüfung, was das Team schon getan hat, einschalten",
       "set_action_check_off": "Die Prüfung, was das Team schon getan hat, ausschalten",
+      "set_whatsapp_agent": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> geben, der den Kontakten antwortet",
+      "set_whatsapp_agent_quiet": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> geben, noch ohne zu antworten",
+      "set_whatsapp_agent_none": "Die WhatsApp-Nummer <b>{{number}}</b> nur Menschen überlassen",
       "invite_people": "<b>{{emails}}</b> in den Workspace einladen.",
       "invite_roles_one": "Mit der Rolle {{roles}}.",
       "invite_roles_other": "Mit den Rollen {{roles}}.",
@@ -4363,6 +4370,9 @@
       "changed_update_workspace": "Workspace <b>{{name}}</b> geändert",
       "changed_set_action_check_on": "Die Prüfung, was das Team schon getan hat, eingeschaltet",
       "changed_set_action_check_off": "Die Prüfung, was das Team schon getan hat, ausgeschaltet",
+      "changed_set_whatsapp_agent": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> gegeben, der den Kontakten antwortet",
+      "changed_set_whatsapp_agent_quiet": "Die WhatsApp-Nummer <b>{{number}}</b> an <b>{{agent}}</b> gegeben, noch ohne zu antworten",
+      "changed_set_whatsapp_agent_none": "Die WhatsApp-Nummer <b>{{number}}</b> nur Menschen überlassen",
       "changed_invite_people": "<b>{{invited}}</b> in den Workspace eingeladen",
       "changed_remove_ai_key": "API-Schlüssel <b>{{name}}</b> gelöscht"
     },
@@ -22253,7 +22263,12 @@
       "approved": "Vom Team freigegeben",
       "in_review": "In der Prüfung des Teams",
       "changes": "Vom Team gewünschte Änderungen",
-      "open": "In Korrektur öffnen"
+      "open": "In Korrektur öffnen",
+      "file": {
+        "in_review": "In Freigabe",
+        "changes": "Änderungen gewünscht",
+        "approved": "Freigegeben"
+      }
     },
     "title": "Portal",
     "subtitle": "Was deine Kunden freigeben, nach Kunde",

@@ -80,6 +80,7 @@ import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
 import { rankTools } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import { updateWhatsAppAccount } from "./whatsapp/accounts";
 
 const {
   agentActions,
@@ -1910,6 +1911,132 @@ const actionCheckAction: WorkspaceAction = {
   },
 };
 
+// ── WhatsApp numbers ─────────────────────────────────────────────────────────
+
+/**
+ * The workspace's own WhatsApp numbers (docs/adr/doug-0001-whatsapp-numbers.md, through its gateway), which are what
+ * people mean by "WhatsApp" here: never a connector. The agent a number has also reads and writes its conversations
+ * (`whatsappNumbersFor`), so choosing it is how a number is given to an agent.
+ */
+const whatsappNumbersSeen = async (ctx: Pick<ToolContext, "db" | "orgId">, person: string) => {
+  const membership = await getMembership(ctx.db, person, ctx.orgId);
+  const rows = await ctx.db
+    .select()
+    .from(schema.whatsappAccounts)
+    .where(eq(schema.whatsappAccounts.orgId, ctx.orgId))
+    .orderBy(asc(schema.whatsappAccounts.createdAt));
+  // A number's existence is its people's (`requireWhatsAppUse`), and everyone's who manages them.
+  return can(membership, "manage_connectors") ? rows : rows.filter((r) => r.people.includes(person));
+};
+
+/** One number by its name (as on the WhatsApp page) or its phone, or why not. */
+async function whatsappNumberNamed(ctx: Pick<ToolContext, "db" | "orgId">, person: string, named: string) {
+  const rows = await whatsappNumbersSeen(ctx, person);
+  if (rows.length === 0) return "This workspace has no WhatsApp number they see: one is added on the WhatsApp page.";
+  const key = named.trim().replace(/\s+/g, " ").toLowerCase();
+  const digits = named.replace(/\D/g, "");
+  const exact = rows.filter(
+    (r) => r.label.toLowerCase() === key || (digits.length >= 6 && (r.phone ?? "").endsWith(digits)),
+  );
+  const hits = exact.length ? exact : rows.filter((r) => key && r.label.toLowerCase().includes(key));
+  if (hits.length === 1 && hits[0]) return hits[0];
+  const names = rows.map((r) => `"${r.label}"${r.phone ? ` (+${r.phone})` : ""}`).join(", ");
+  return hits.length
+    ? `Several numbers match "${named}": ${hits.map((r) => `"${r.label}"`).join(", ")}. Ask which one.`
+    : `No WhatsApp number "${named}". The numbers: ${names}.`;
+}
+
+const whatsappAgentOf = (r: { agentId: string | null; agentOn: boolean }) => ({
+  agentId: r.agentId,
+  agentOn: r.agentOn,
+});
+
+const whatsappAgentAction: WorkspaceAction = {
+  id: "set_whatsapp_agent",
+  does: "Give one of the workspace's own WhatsApp numbers (the WhatsApp page, already connected through its gateway: what people mean by WhatsApp here, never a connector or Composio) to an agent: it becomes the number's agent, answers its contacts when `answers` is on, and reads and sends on its conversations with its whatsapp_* tools. Also turns its answering on or off, or leaves the number to people only (`agent` none).",
+  input: {
+    type: "object",
+    properties: {
+      number: { type: "string", minLength: 1, maxLength: 80, description: "The number's name or its phone." },
+      agent: {
+        type: "string",
+        minLength: 1,
+        maxLength: 64,
+        description: "Its @handle; `none`: only people answer the number.",
+      },
+      answers: {
+        type: "boolean",
+        description: "Whether the agent answers the contacts now (default true). False: chosen, quiet.",
+      },
+    },
+    required: ["number", "agent"],
+    additionalProperties: false,
+  },
+  mode: "now",
+  needs: "manage_connectors",
+  async resolve(ctx, person, input) {
+    const number = await whatsappNumberNamed(ctx, person, str(input.number));
+    if (typeof number === "string") return number;
+    const handle = str(input.agent);
+    if (["none", "nenhum", "ninguém", "ninguem"].includes(handle.toLowerCase())) {
+      return {
+        input: { accountId: number.id, agentId: null, agentOn: false },
+        words: { number: number.label, variant: "none" },
+      };
+    }
+    const found = await agentsByHandle(ctx.db, ctx.orgId, [handle]);
+    const agent = found.rows[0];
+    if (!agent) return `No agent ${handle.startsWith("@") ? handle : `@${handle}`} here.`;
+    const on = input.answers !== false;
+    return {
+      input: { accountId: number.id, agentId: agent.id, agentOn: on },
+      words: { number: number.label, agent: agent.name, ...(on ? {} : { variant: "quiet" }) },
+    };
+  },
+  async run(deps, actorId, orgId, input) {
+    const accountId = str(input.accountId);
+    const [row] = await deps.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(and(eq(schema.whatsappAccounts.orgId, orgId), eq(schema.whatsappAccounts.id, accountId)));
+    if (!row) throw new NotFoundError("WhatsApp number not found", "action.target_gone");
+    const agentId = typeof input.agentId === "string" ? input.agentId : null;
+    const wanted = { agentId, agentOn: agentId !== null && input.agentOn === true };
+    const before = whatsappAgentOf(row);
+    if (same(before, wanted)) throw new ValidationError("The number already is like that");
+    const after = await updateWhatsAppAccount(deps, actorId, orgId, accountId, wanted);
+    const [agent] = agentId
+      ? await deps.db.select({ name: schema.agents.name }).from(schema.agents).where(eq(schema.agents.id, agentId))
+      : [];
+    const variant = agentId === null ? "none" : wanted.agentOn ? null : "quiet";
+    return {
+      target: agentId
+        ? { type: "agent", id: agentId, title: agent?.name ?? "" }
+        : { type: "workspace", id: orgId, title: row.label },
+      words: { number: after.label, ...(agent ? { agent: agent.name } : {}), ...(variant ? { variant } : {}) },
+      before: { accountId, ...before },
+      after: { accountId, ...wanted },
+    };
+  },
+  async revert(deps, actorId, a, direction, changedSince) {
+    const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
+    const accountId = str(from.accountId);
+    const [row] = await deps.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(and(eq(schema.whatsappAccounts.orgId, a.orgId), eq(schema.whatsappAccounts.id, accountId)));
+    if (!row) throw new NotFoundError("The number is gone", "action.target_gone");
+    if (!same(whatsappAgentOf(row), { agentId: from.agentId ?? null, agentOn: from.agentOn === true })) {
+      throw changedSince();
+    }
+    await updateWhatsAppAccount(deps, actorId, a.orgId, accountId, {
+      agentId: typeof to.agentId === "string" ? to.agentId : null,
+      agentOn: to.agentOn === true && typeof to.agentId === "string",
+    });
+    return undefined;
+  },
+};
+
 // ── The catalog ──────────────────────────────────────────────────────────────
 
 export const WORKSPACE_ACTIONS: readonly WorkspaceAction[] = [
@@ -1935,6 +2062,7 @@ export const WORKSPACE_ACTIONS: readonly WorkspaceAction[] = [
   continueWorkAction,
   updateWorkspaceAction,
   actionCheckAction,
+  whatsappAgentAction,
   invitePeopleAction,
   removeAiKeyAction,
 ];

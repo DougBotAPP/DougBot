@@ -2640,7 +2640,11 @@
     "stepTestflight": "Pasang <0>TestFlight</0> dari App Store.",
     "stepInvite": "Buka undangan di iPhone, atau ketik kode <0>{{code}}</0> di TestFlight, lalu pasang DougBot.",
     "stepServer": "Di DougBot, ketuk Ganti, pilih Di server sendiri, lalu ketik <0>{{host}}</0>.",
-    "openInvite": "Buka undangan"
+    "openInvite": "Buka undangan",
+    "android": "Android",
+    "androidText": "Dipasang langsung dari file APK.",
+    "downloadApk": "Unduh APK",
+    "apkLink": "Unduh untuk Android (APK)"
   },
   "openOnPhone": {
     "qr": "Kode QR untuk masuk ke aplikasi DougBot",
@@ -3355,6 +3359,9 @@
       "update_workspace": "Ubah ruang kerja <b>{{name}}</b>",
       "set_action_check_on": "Nyalakan pemeriksaan atas apa yang sudah dilakukan tim",
       "set_action_check_off": "Matikan pemeriksaan atas apa yang sudah dilakukan tim",
+      "set_whatsapp_agent": "Serahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, yang membalas kontak",
+      "set_whatsapp_agent_quiet": "Serahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, belum membalas dulu",
+      "set_whatsapp_agent_none": "Biarkan nomor WhatsApp <b>{{number}}</b> hanya untuk orang",
       "invite_people": "Undang <b>{{emails}}</b> ke ruang kerja.",
       "invite_roles_other": "Dengan peran {{roles}}.",
       "invite_people_sent_other": "Undangan terkirim ke <b>{{emails}}</b>.",
@@ -4232,6 +4239,9 @@
       "changed_update_workspace": "Mengubah ruang kerja <b>{{name}}</b>",
       "changed_set_action_check_on": "Menyalakan pemeriksaan atas apa yang sudah dilakukan tim",
       "changed_set_action_check_off": "Mematikan pemeriksaan atas apa yang sudah dilakukan tim",
+      "changed_set_whatsapp_agent": "Menyerahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, yang membalas kontak",
+      "changed_set_whatsapp_agent_quiet": "Menyerahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, belum membalas dulu",
+      "changed_set_whatsapp_agent_none": "Membiarkan nomor WhatsApp <b>{{number}}</b> hanya untuk orang",
       "changed_invite_people": "Mengundang <b>{{invited}}</b> ke ruang kerja",
       "changed_remove_ai_key": "Menghapus kunci API <b>{{name}}</b>"
     },
@@ -21694,7 +21704,12 @@
       "approved": "Disetujui tim",
       "in_review": "Dalam tinjauan tim",
       "changes": "Perubahan diminta tim",
-      "open": "Buka di Tinjauan"
+      "open": "Buka di Tinjauan",
+      "file": {
+        "in_review": "Menunggu persetujuan",
+        "changes": "Perubahan diminta",
+        "approved": "Disetujui"
+      }
     },
     "title": "Portal",
     "subtitle": "Yang disetujui klienmu, per klien",

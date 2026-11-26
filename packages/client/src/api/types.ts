@@ -416,6 +416,8 @@ export interface Instance {
    * TestFlight link and the code typed in TestFlight instead. Null or absent (an older server): none to offer.
    */
   testflight?: { url: string; code: string } | null;
+  /** Where to download the Android app as an APK before Google Play lists it. Null or absent (an older server): none. */
+  androidApk?: string | null;
   /**
    * This server's client customizations (ADR doug-0032), from `clients/<DOUG_CLIENT_CODE>/config.json`: the name and
    * color to show. Absent: a server with no client (and so is it on an older one), which answers exactly as the build
@@ -3871,6 +3873,7 @@ export const WORKSPACE_ACTION_IDS = [
   "set_action_check",
   "invite_people",
   "remove_ai_key",
+  "set_whatsapp_agent",
 ] as const;
 
 /** What the change was made to (link it: issue → Issues, wiki_page → Wiki, routine → Rotinas…). */
@@ -9334,6 +9337,19 @@ export interface PortalCardReview {
   reviewId: string;
   approved: number;
   total: number;
+  /**
+   * The current version's files of each of the card's pieces in Review (the video, the art), so the card shows them
+   * while they are in approval; absent from a server from before.
+   */
+  files?: PortalCardReviewFile[];
+}
+
+/** A file of a piece in Review, with its piece's status. */
+export interface PortalCardReviewFile {
+  id: string;
+  name: string;
+  status: "in_review" | "changes" | "approved";
+  reviewId: string;
 }
 
 /** A card as the schedule shows it. */

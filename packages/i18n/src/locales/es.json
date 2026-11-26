@@ -2777,7 +2777,11 @@
     "stepTestflight": "Instala <0>TestFlight</0> desde la App Store.",
     "stepInvite": "Abre la invitación en el iPhone, o escribe el código <0>{{code}}</0> en TestFlight, e instala DougBot.",
     "stepServer": "En DougBot, toca Cambiar, elige En tu propio servidor y escribe <0>{{host}}</0>.",
-    "openInvite": "Abrir la invitación"
+    "openInvite": "Abrir la invitación",
+    "android": "Android",
+    "androidText": "Se instala directo desde el archivo APK.",
+    "downloadApk": "Descargar el APK",
+    "apkLink": "Descargar para Android (APK)"
   },
   "openOnPhone": {
     "qr": "Código QR para iniciar sesión en la app DougBot",
@@ -3570,6 +3574,9 @@
       "update_workspace": "Cambiar el espacio de trabajo <b>{{name}}</b>",
       "set_action_check_on": "Activar la revisión de lo que el equipo ya hizo",
       "set_action_check_off": "Desactivar la revisión de lo que el equipo ya hizo",
+      "set_whatsapp_agent": "Pasar el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, respondiendo a los contactos",
+      "set_whatsapp_agent_quiet": "Pasar el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, todavía sin responder",
+      "set_whatsapp_agent_none": "Dejar el WhatsApp <b>{{number}}</b> solo a las personas",
       "invite_people": "Invitar a <b>{{emails}}</b> al espacio de trabajo.",
       "invite_roles_one": "Con el rol {{roles}}.",
       "invite_roles_many": "Con los roles {{roles}}.",
@@ -4492,6 +4499,9 @@
       "changed_update_workspace": "Cambié el espacio de trabajo <b>{{name}}</b>",
       "changed_set_action_check_on": "Activé la revisión de lo que el equipo ya hizo",
       "changed_set_action_check_off": "Desactivé la revisión de lo que el equipo ya hizo",
+      "changed_set_whatsapp_agent": "Pasé el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, respondiendo a los contactos",
+      "changed_set_whatsapp_agent_quiet": "Pasé el WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, todavía sin responder",
+      "changed_set_whatsapp_agent_none": "Dejé el WhatsApp <b>{{number}}</b> solo a las personas",
       "changed_invite_people": "Invité a <b>{{invited}}</b> al espacio de trabajo",
       "changed_remove_ai_key": "Eliminé la clave de API <b>{{name}}</b>"
     },
@@ -22848,7 +22858,12 @@
       "approved": "Aprobado por el equipo",
       "in_review": "En revisión del equipo",
       "changes": "Cambios pedidos por el equipo",
-      "open": "Abrir en Revisión"
+      "open": "Abrir en Revisión",
+      "file": {
+        "in_review": "En aprobación",
+        "changes": "Cambios pedidos",
+        "approved": "Aprobado"
+      }
     },
     "title": "Portal",
     "subtitle": "Lo que tus clientes aprueban, por cliente",

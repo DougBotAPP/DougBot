@@ -2708,7 +2708,11 @@
     "stepTestflight": "App Store'dan <0>TestFlight</0>'ı yükleyin.",
     "stepInvite": "Daveti iPhone'da açın veya TestFlight'a <0>{{code}}</0> kodunu yazın ve DougBot'u yükleyin.",
     "stepServer": "DougBot'ta Değiştir'e dokunun, Kendi sunucunuzda'yı seçin ve <0>{{host}}</0> yazın.",
-    "openInvite": "Daveti aç"
+    "openInvite": "Daveti aç",
+    "android": "Android",
+    "androidText": "Doğrudan APK dosyasından kurulur.",
+    "downloadApk": "APK'yı indir",
+    "apkLink": "Android için indir (APK)"
   },
   "openOnPhone": {
     "qr": "DougBot uygulamasına giriş yapmak için QR kodu",
@@ -3459,6 +3463,9 @@
       "update_workspace": "<b>{{name}}</b> çalışma alanını değiştir",
       "set_action_check_on": "Ekibin zaten yaptıklarının kontrolünü aç",
       "set_action_check_off": "Ekibin zaten yaptıklarının kontrolünü kapat",
+      "set_whatsapp_agent": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atansın, kişilere yanıt versin",
+      "set_whatsapp_agent_quiet": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atansın, henüz yanıt vermeden",
+      "set_whatsapp_agent_none": "WhatsApp numarası <b>{{number}}</b> yalnızca insanlara kalsın",
       "invite_people": "Çalışma alanına davet et: <b>{{emails}}</b>.",
       "invite_roles_one": "{{roles}} rolüyle.",
       "invite_roles_other": "{{roles}} rolleriyle.",
@@ -4349,6 +4356,9 @@
       "changed_update_workspace": "<b>{{name}}</b> çalışma alanını değiştirdim",
       "changed_set_action_check_on": "Ekibin zaten yaptıklarının kontrolünü açtım",
       "changed_set_action_check_off": "Ekibin zaten yaptıklarının kontrolünü kapattım",
+      "changed_set_whatsapp_agent": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atandı, kişilere yanıt veriyor",
+      "changed_set_whatsapp_agent_quiet": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atandı, henüz yanıt vermiyor",
+      "changed_set_whatsapp_agent_none": "WhatsApp numarası <b>{{number}}</b> yalnızca insanlara bırakıldı",
       "changed_invite_people": "Çalışma alanına davet ettim: <b>{{invited}}</b>",
       "changed_remove_ai_key": "<b>{{name}}</b> API anahtarını sildim"
     },
@@ -22182,7 +22192,12 @@
       "approved": "Ekip onayladı",
       "in_review": "Ekibin incelemesinde",
       "changes": "Ekibin istediği değişiklikler",
-      "open": "İnceleme'de aç"
+      "open": "İnceleme'de aç",
+      "file": {
+        "in_review": "Onay bekliyor",
+        "changes": "Değişiklik istendi",
+        "approved": "Onaylandı"
+      }
     },
     "title": "Portal",
     "subtitle": "Müşterilerinizin onayladıkları, müşteri bazında",

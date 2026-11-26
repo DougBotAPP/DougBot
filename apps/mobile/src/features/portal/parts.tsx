@@ -1,4 +1,11 @@
-import type { PortalCardFile, PortalClientColor, PortalColumn, PortalState, PortalStatus } from "@dougbot/client";
+import type {
+  PortalCardFile,
+  PortalCardReviewFile,
+  PortalClientColor,
+  PortalColumn,
+  PortalState,
+  PortalStatus,
+} from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { portalClientInitials } from "@dougbot/client/lib/portal";
 import { Image } from "expo-image";
@@ -185,21 +192,38 @@ const STRIP_H = 165;
  * A card's files side by side, pictures as they are and a video as a play tile; a press opens the file full screen
  * (the app's own viewer, which plays videos and zooms pictures).
  */
-export function FileStrip({ files }: { files: readonly PortalCardFile[] }) {
+export function FileStrip({
+  files,
+  inReview = [],
+}: {
+  files: readonly PortalCardFile[];
+  /**
+   * The card's pieces still in the team's Review (ADR 9001, addendum 2026-11-23): first, each with its tag; the approved
+   * version joins the files by itself, so one already among them is not repeated.
+   */
+  inReview?: readonly PortalCardReviewFile[];
+}) {
   const api = useApi();
   const orgId = useOrgId();
   const c = useColors();
-  if (files.length === 0) return null;
+  const w = usePortalWords();
+  const attached = new Set(files.map((f) => f.id));
+  const pending = inReview.filter((f) => f.status !== "approved" && !attached.has(f.id));
+  const all: (PortalCardFile & { tag?: string })[] = [
+    ...pending.map((f) => ({ id: f.id, name: f.name, tag: w.inReview[f.status] })),
+    ...files,
+  ];
+  if (all.length === 0) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-      {files.map((file) => {
+      {all.map((file) => {
         const kind = fileKind(file);
         return (
           <Pressable
             key={file.id}
             onPress={() => router.push(`/file/${file.id}`)}
             accessibilityRole="imagebutton"
-            accessibilityLabel={file.name}
+            accessibilityLabel={file.tag ? `${file.name}, ${file.tag}` : file.name}
             style={({ pressed }) => [styles.stripTile, { backgroundColor: c.sunken, opacity: pressed ? 0.8 : 1 }]}
           >
             {kind === "image" ? (
@@ -216,6 +240,11 @@ export function FileStrip({ files }: { files: readonly PortalCardFile[] }) {
                 <Text variant="caption" tone="muted" numberOfLines={2} style={styles.stripName}>
                   {file.name}
                 </Text>
+              </View>
+            )}
+            {file.tag && (
+              <View style={styles.stripTag} pointerEvents="none">
+                <Chip tone="wait" icon="clock" label={file.tag} />
               </View>
             )}
           </Pressable>
@@ -260,6 +289,7 @@ const styles = StyleSheet.create({
   stripImage: { width: STRIP_W, height: STRIP_H },
   stripOther: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 10 },
   stripName: { textAlign: "center" },
+  stripTag: { position: "absolute", top: 8, left: 8 },
   notice: { paddingHorizontal: 16 },
   count: { paddingTop: 20, paddingBottom: 8, fontVariant: ["tabular-nums"] },
 });

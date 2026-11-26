@@ -2874,6 +2874,10 @@ export const en = {
       "Open the invitation on the iPhone, or type the code <0>{{code}}</0> in TestFlight, and install DougBot.",
     stepServer: "In DougBot, tap Change, choose On your own server and type <0>{{host}}</0>.",
     openInvite: "Open the invitation",
+    android: "Android",
+    androidText: "Installed straight from the APK file.",
+    downloadApk: "Download the APK",
+    apkLink: "Download for Android (APK)",
   },
   openOnPhone: {
     qr: "QR code to sign in to the DougBot app",
@@ -3699,6 +3703,10 @@ export const en = {
       update_workspace: "Change the workspace <b>{{name}}</b>",
       set_action_check_on: "Turn on the check of what the team already did",
       set_action_check_off: "Turn off the check of what the team already did",
+      /** One of the workspace's own WhatsApp numbers given to an agent. `number`: the number's name; `agent`: the agent's. */
+      set_whatsapp_agent: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts",
+      set_whatsapp_agent_quiet: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
+      set_whatsapp_agent_none: "Leave the WhatsApp number <b>{{number}}</b> to people only",
       /** `emails`: every address on the card, in a list ("ana@example.com, bia@example.com"). */
       invite_people: "Invite <b>{{emails}}</b> to the workspace.",
       /** Under it: the roles every address gets ("Sales and Support"). `count`: how many roles. */
@@ -4709,6 +4717,11 @@ export const en = {
       changed_update_workspace: "Changed the workspace <b>{{name}}</b>",
       changed_set_action_check_on: "Turned on the check of what the team already did",
       changed_set_action_check_off: "Turned off the check of what the team already did",
+      changed_set_whatsapp_agent:
+        "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts",
+      changed_set_whatsapp_agent_quiet:
+        "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
+      changed_set_whatsapp_agent_none: "Left the WhatsApp number <b>{{number}}</b> to people only",
       /** `invited`: the addresses that got an invitation, in a list. */
       changed_invite_people: "Invited <b>{{invited}}</b> to the workspace",
       changed_remove_ai_key: "Deleted the API key <b>{{name}}</b>",
@@ -22990,6 +23003,8 @@ export const en = {
       in_review: "In the team's review",
       changes: "Changes asked by the team",
       open: "Open in Review",
+      /** A piece's file on its card while the team looks at it (ADR 9001, addendum 2026-11-23). */
+      file: { in_review: "In approval", changes: "Changes asked", approved: "Approved" },
     },
     title: "Portal",
     subtitle: "What your clients approve, by client",

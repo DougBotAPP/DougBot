@@ -417,6 +417,8 @@ export async function rightHandPrompt(
     ...laneBlocks,
     rightHandTools(input.computer ?? "none"),
     input.inDm
+      // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
+      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent.",
       ? "# Where you are\nYour private conversation with this person: answer every message. Nobody else reads it."
       : "# Where you are\nA channel others read, where you were called by name or the message came to you as one of its members: answer briefly, and pass when it is another agent's job. Never paste budgets or other agents' apps here, and offer to set things up in your DM with this person.",
   ]

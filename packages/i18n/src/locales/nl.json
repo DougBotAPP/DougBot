@@ -2708,7 +2708,11 @@
     "stepTestflight": "Installeer <0>TestFlight</0> uit de App Store.",
     "stepInvite": "Open de uitnodiging op de iPhone, of typ de code <0>{{code}}</0> in TestFlight, en installeer DougBot.",
     "stepServer": "Tik in DougBot op Wijzigen, kies Op je eigen server en typ <0>{{host}}</0>.",
-    "openInvite": "Uitnodiging openen"
+    "openInvite": "Uitnodiging openen",
+    "android": "Android",
+    "androidText": "Rechtstreeks geïnstalleerd vanuit het APK-bestand.",
+    "downloadApk": "APK downloaden",
+    "apkLink": "Downloaden voor Android (APK)"
   },
   "openOnPhone": {
     "qr": "QR-code om in te loggen in de agentes-app",
@@ -3462,6 +3466,9 @@
       "update_workspace": "Werkruimte <b>{{name}}</b> wijzigen",
       "set_action_check_on": "De check van wat het team al deed aanzetten",
       "set_action_check_off": "De check van wat het team al deed uitzetten",
+      "set_whatsapp_agent": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> geven, die de contacten antwoordt",
+      "set_whatsapp_agent_quiet": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> geven, nog zonder te antwoorden",
+      "set_whatsapp_agent_none": "Het WhatsApp-nummer <b>{{number}}</b> alleen aan mensen laten",
       "invite_people": "<b>{{emails}}</b> uitnodigen voor de werkruimte.",
       "invite_roles_one": "Met de rol {{roles}}.",
       "invite_roles_other": "Met de rollen {{roles}}.",
@@ -4364,6 +4371,9 @@
       "changed_update_workspace": "Werkruimte <b>{{name}}</b> gewijzigd",
       "changed_set_action_check_on": "De check van wat het team al deed aangezet",
       "changed_set_action_check_off": "De check van wat het team al deed uitgezet",
+      "changed_set_whatsapp_agent": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> gegeven, die de contacten antwoordt",
+      "changed_set_whatsapp_agent_quiet": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> gegeven, nog zonder te antwoorden",
+      "changed_set_whatsapp_agent_none": "Het WhatsApp-nummer <b>{{number}}</b> alleen aan mensen gelaten",
       "changed_invite_people": "<b>{{invited}}</b> uitgenodigd voor de werkruimte",
       "changed_remove_ai_key": "API-sleutel <b>{{name}}</b> verwijderd"
     },
@@ -22437,7 +22447,12 @@
       "approved": "Goedgekeurd door het team",
       "in_review": "In beoordeling bij het team",
       "changes": "Wijzigingen gevraagd door het team",
-      "open": "Openen in Beoordeling"
+      "open": "Openen in Beoordeling",
+      "file": {
+        "in_review": "Ter goedkeuring",
+        "changes": "Wijzigingen gevraagd",
+        "approved": "Goedgekeurd"
+      }
     },
     "title": "Portaal",
     "subtitle": "Wat je klanten goedkeuren, per klant",

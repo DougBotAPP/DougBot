@@ -2640,7 +2640,11 @@
     "stepTestflight": "从 App Store 安装 <0>TestFlight</0>。",
     "stepInvite": "在 iPhone 上打开邀请，或在 TestFlight 中输入代码 <0>{{code}}</0>，然后安装 DougBot。",
     "stepServer": "在 DougBot 中点按“更改”，选择“在你自己的服务器上”，然后输入 <0>{{host}}</0>。",
-    "openInvite": "打开邀请"
+    "openInvite": "打开邀请",
+    "android": "Android",
+    "androidText": "直接通过 APK 文件安装。",
+    "downloadApk": "下载 APK",
+    "apkLink": "下载 Android 版 (APK)"
   },
   "openOnPhone": {
     "qr": "用于登录 DougBot 应用的二维码",
@@ -3354,6 +3358,9 @@
       "update_workspace": "更改工作区 <b>{{name}}</b>",
       "set_action_check_on": "开启对团队已做之事的检查",
       "set_action_check_off": "关闭对团队已做之事的检查",
+      "set_whatsapp_agent": "把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，由它回复联系人",
+      "set_whatsapp_agent_quiet": "把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，暂不回复",
+      "set_whatsapp_agent_none": "WhatsApp 号码 <b>{{number}}</b> 只由人来回复",
       "invite_people": "邀请 <b>{{emails}}</b> 加入工作区。",
       "invite_roles_other": "角色为 {{roles}}。",
       "invite_people_sent_other": "已向 <b>{{emails}}</b> 发送邀请。",
@@ -4222,6 +4229,9 @@
       "changed_update_workspace": "更改了工作区 <b>{{name}}</b>",
       "changed_set_action_check_on": "开启了对团队已做之事的检查",
       "changed_set_action_check_off": "关闭了对团队已做之事的检查",
+      "changed_set_whatsapp_agent": "已把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，由它回复联系人",
+      "changed_set_whatsapp_agent_quiet": "已把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，暂不回复",
+      "changed_set_whatsapp_agent_none": "WhatsApp 号码 <b>{{number}}</b> 已改为只由人来回复",
       "changed_invite_people": "邀请了 <b>{{invited}}</b> 加入工作区",
       "changed_remove_ai_key": "删除了 API 密钥 <b>{{name}}</b>"
     },
@@ -21777,7 +21787,12 @@
       "approved": "团队已批准",
       "in_review": "团队审阅中",
       "changes": "团队要求修改",
-      "open": "在审阅中打开"
+      "open": "在审阅中打开",
+      "file": {
+        "in_review": "审批中",
+        "changes": "已要求修改",
+        "approved": "已通过"
+      }
     },
     "title": "门户",
     "subtitle": "按客户查看待审批的内容",

@@ -1,8 +1,8 @@
-import type { PortalCardFile } from "@dougbot/client";
+import type { PortalCardFile, PortalCardReviewFile } from "@dougbot/client";
 import { useArtifact, useArtifacts } from "@dougbot/client";
 import { fileIcon, previewKindOfName } from "@dougbot/client/lib/files";
 import { PORTAL_SEND_FILES } from "@dougbot/client/lib/portal";
-import { Button, Checkbox, Dialog, DialogBody, DialogFooter, EmptyState, Icon, SearchField } from "@dougbot/ui";
+import { Button, Checkbox, Chip, Dialog, DialogBody, DialogFooter, EmptyState, Icon, SearchField } from "@dougbot/ui";
 import { type ReactNode, useDeferredValue, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMaybeArtifactViewer } from "@/components/artifacts/ArtifactViewer";
@@ -95,6 +95,7 @@ export function PortalFiles({
   error,
   max = PORTAL_SEND_FILES,
   preview = false,
+  inReview = [],
 }: {
   label: string;
   files: PortalCardFile[];
@@ -104,12 +105,45 @@ export function PortalFiles({
   max?: number;
   /** Attachments to look at (a card opened): each with its picture, small, and a way to open it. */
   preview?: boolean;
+  /**
+   * The card's pieces still in the team's Review (ADR 9001, addendum 2026-11-23): shown first, with their tag, to look
+   * at only; the approved version joins the attachments by itself. One already among them is not repeated.
+   */
+  inReview?: PortalCardReviewFile[];
 }) {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
   const viewer = useMaybeArtifactViewer();
+  const attached = new Set(files.map((f) => f.id));
+  const pending = inReview.filter((f) => f.status !== "approved" && !attached.has(f.id));
   return (
     <FileGroup label={label} error={error}>
+      {pending.length > 0 && (
+        <ol className="portal-files__list">
+          {pending.map((file) => (
+            <li key={file.id} className="portal-files__row" data-preview>
+              <FileThumb file={file} />
+              <span className="portal-files__name">{file.name}</span>
+              <span className="portal-files__acts">
+                <Chip icon={file.status === "changes" ? "edit" : "waiting"} tone="waiting">
+                  {t(`portal.teamReview.file.${file.status}`)}
+                </Chip>
+                {viewer && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon="external"
+                    aria-label={t("portal.detail.openFile", { name: file.name })}
+                    title={t("portal.detail.openFile", { name: file.name })}
+                    onClick={() => viewer.open(file.id)}
+                  />
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
       {files.length > 0 && (
         <ol className="portal-files__list">
           {files.map((file, i) => (
