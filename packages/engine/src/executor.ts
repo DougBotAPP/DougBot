@@ -6394,12 +6394,17 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
+      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
+      // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
+      // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
+      const pure = agent.cliSession === true && plan.kind !== "model";
+      const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
       let decision = await decideTurnEnd({
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
         openRequest,
-        namedTools,
-        localPaths,
+        namedTools: pure ? [] : namedTools,
+        localPaths: pure ? [] : localPaths,
         executed: work,
         bound: t.stuck?.endAt !== undefined ? "stuck" : t.wrapUpNoted ? "step_limit" : null,
         quiet: silent && !judged,
@@ -6413,9 +6418,9 @@ async function executeRunInner(
           (plan.missionId ? await missionAsksPerson(db, plan.missionId) : false) ||
           wakesLater(db, run, (t as { detachedWaits?: { waitId: string }[] }).detachedWaits),
         comesBack: () => comesBackHere(db, run),
-        verdict: judge
+        verdict: judgeHere
           ? async () =>
-              continuationVerdict(judge, {
+              continuationVerdict(judgeHere, {
                 orgId: run.orgId,
                 agentId: run.agentId,
                 runId: run.id,
@@ -6429,7 +6434,7 @@ async function executeRunInner(
                 onLearn: (signal) => {
                   learned = signal;
                 },
-                onLearnFailed: (error) => reportJudgeLearn(judge, error),
+                onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
               })
           : null,
         evidence: judging.evidence,
@@ -6444,7 +6449,7 @@ async function executeRunInner(
       // On its way to asking a person, by the verdict `ask` or by repeating a promise (`continue`), yet asking them for
       // nothing it needs (a status note, an optional offer, a question it already asked): it is its answer, never a
       // nudge to ask nor a question card the run would wait on. On a judge error the rule stands.
-      if (judge && (decision.rule === "ask" || decision.rule === "ask_card")) {
+      if (judge && !pure && (decision.rule === "ask" || decision.rule === "ask_card")) {
         const asks = (await repeatedAsk(db, run, judged))
           ? "none"
           : await askVerdict(judge, {
@@ -6693,6 +6698,9 @@ function createBrain(
     session: brainSessionId(agent.id, replyThreadOf(run) ?? run.channelId, "model"),
   });
 }
+
+/** Words of a reply that may ask for a secret in the chat: the one place a CLI session's reply is still judged. */
+const SECRET_WORDS = /\b(senha|password|passwd|token|api[ _-]?key|chave|secret|segredo|credencia)/i;
 
 /** For computer brains: a reaction through the bridge is the whole answer. */
 export const COMPUTER_REACT_NOTE =

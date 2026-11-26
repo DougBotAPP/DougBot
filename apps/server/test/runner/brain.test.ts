@@ -1474,6 +1474,25 @@ test.if(posix)("no Claude Code, a canceled turn, and bad requests", async () => 
   expect((await turn(4, "x", { kind: "codex" })).final).toMatchObject({ code: "unsupported" });
 });
 
+test.if(posix)("interruptOnCancel: a cancel interrupts the turn and the same process takes the next one", async () => {
+  const { turn, spawns } = setup();
+  const ac = new AbortController();
+  const p = turn(1, "INTERRUPTIBLE wait", { interruptOnCancel: true }, ac.signal);
+  setTimeout(() => ac.abort(), 200);
+  expect((await p).final).toMatchObject({ code: "canceled", retryable: false });
+  // Kept alive: the next turn of the session runs on the same Claude Code, resumed by nobody.
+  expect((await turn(2, "hi", { session: { id: SESSION(1), resume: true } })).final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(1);
+
+  // Without it: killed as always, the next turn starts a new process.
+  const ac2 = new AbortController();
+  const q = turn(3, "INTERRUPTIBLE wait", {}, ac2.signal);
+  setTimeout(() => ac2.abort(), 200);
+  expect((await q).final).toMatchObject({ code: "canceled" });
+  expect((await turn(4, "hi", { session: { id: SESSION(1), resume: true } })).final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(2);
+});
+
 test.if(posix)(
   "handler: brain.turn streams brain.event frames, then brain.done, and answers the final event",
   async () => {

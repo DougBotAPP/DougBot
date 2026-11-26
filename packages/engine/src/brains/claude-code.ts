@@ -10,6 +10,7 @@ import {
   CLI_GIT_MISSING,
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
+  INTERRUPT_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   type PubSub,
   parseBrainEvent,
@@ -460,6 +461,10 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           prompt: computerPrompt(turn, code?.start),
           mcp: { token: deps.mcpToken?.(turn) ?? randomBytes(24).toString("base64url") },
           keepAlive: deps.keepAlive !== false,
+          // docs/adr/doug-0068-agent-as-cli-session.md §5: a cancel is the CLI's interrupt, its process kept.
+          ...(turn.cliSession && deps.keepAlive !== false && (status?.protocol ?? 0) >= INTERRUPT_PROTOCOL
+            ? { interruptOnCancel: true }
+            : {}),
           personalMcp: personalMcp && !chat,
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),

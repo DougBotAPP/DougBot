@@ -194,6 +194,8 @@ const queue = [];
 let wake = null;
 let closed = false;
 let controlAnswer = null;
+let interrupted = false;
+let wakeInterrupt = null;
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   let control = null;
@@ -465,6 +467,16 @@ async function answer(line) {
     });
     if (!controlAnswer) await waitForLine(3000);
   }
+  if (prompt.includes("INTERRUPTIBLE")) {
+    interrupted = false;
+    await new Promise((resolve) => {
+      wakeInterrupt = resolve;
+      setTimeout(resolve, 10_000);
+    });
+    wakeInterrupt = null;
+    out({ type: "result", subtype: "error_during_execution", is_error: true, result: "" });
+    return;
+  }
   if (prompt.includes("SLOW")) await sleep(300);
   // $FAKE_CLAUDE_RATE_INFO: a `rate_limit_event` before anything else, its `rate_limit_info` as given (JSON).
   if (process.env.FAKE_CLAUDE_RATE_INFO) {
@@ -634,6 +646,12 @@ function answerControl(req) {
     );
   const mode = process.env.FAKE_CLAUDE_USAGE ?? "";
   if (req.request?.subtype === "initialize") return reply("success", { response: { commands: [] } });
+  // The interrupt (docs/adr/doug-0068-agent-as-cli-session.md §5): an "INTERRUPTIBLE" turn ends with its result.
+  if (req.request?.subtype === "interrupt") {
+    interrupted = true;
+    wakeInterrupt?.();
+    return reply("success", {});
+  }
   if (req.request?.subtype !== "get_usage") return reply("error", { error: "not supported" });
   if (mode === "hang") return;
   if (mode === "error") return reply("error", { error: "get_usage failed" });

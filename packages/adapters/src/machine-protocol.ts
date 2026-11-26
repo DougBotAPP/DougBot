@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 67;
+export const MACHINE_PROTOCOL_VERSION = 68;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -692,6 +692,8 @@ export const SHARED_GROK_PROTOCOL = 67;
  * runner holds the installers. Older runners answer `bad_request`: the server asks none of them.
  */
 export const CLI_INSTALL_PROTOCOL = 66;
+/** From this protocol on, a Claude Code turn's cancel can interrupt it and keep its process (`interruptOnCancel`). */
+export const INTERRUPT_PROTOCOL = 68;
 /** The coding CLIs `cli.install` installs: Claude Code and Codex. */
 export const INSTALLABLE_CLIS = ["claude", "codex"] as const;
 export type InstallableCli = (typeof INSTALLABLE_CLIS)[number];
@@ -2234,6 +2236,12 @@ export interface BrainTurnRequest {
   mcp: { token: string; url?: string; tools?: string };
   /** Keep one process per (agent, session) alive between turns (default true; false for a background turn). Codex: protocol 16. */
   keepAlive?: boolean;
+  /**
+   * Protocol 68 (`INTERRUPT_PROTOCOL`), Claude Code: a cancel interrupts the turn (the CLI's `interrupt` control
+   * request) and keeps the process and its session for the next turn (docs/adr/doug-0068-agent-as-cli-session.md §5).
+   * An older runner kills the process, as always.
+   */
+  interruptOnCancel?: boolean;
   /** Also load the machine owner's own MCP servers (default false: `--strict-mcp-config`; never in a `plan` turn). */
   personalMcp?: boolean;
   /**

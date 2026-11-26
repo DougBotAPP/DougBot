@@ -8,6 +8,7 @@ import {
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
   createMemoryPubSub,
+  INTERRUPT_PROTOCOL,
   MACHINE_PROTOCOL_VERSION,
   type MachineRequest,
   type PubSub,
@@ -712,4 +713,24 @@ test("plan usage is stored like API usage: uncached input apart from cache reads
     costNanoUsd: 0,
   });
   expect(rows.find((r) => r.id === old)).toMatchObject({ inputTokens: 5_000, cacheReadTokens: 0 });
+});
+
+test("a CLI session's turn asks the runner to interrupt on cancel (protocol 68), never an older runner or a background turn", async () => {
+  const pubsub = createMemoryPubSub();
+  const sent = async (protocol: number, over: Partial<BrainTurn>, keepAlive = true) => {
+    const { hub, calls } = fakeHub(pubsub, { status: status({ protocol }) });
+    const brain = createClaudeCodeBrain({
+      hub,
+      pubsub,
+      agentScope: async (t) => ({ id: t.agentId, handle: "dev" }),
+      finalGraceMs: 20,
+      keepAlive,
+    });
+    await collect(brain.run(turn(over), io()));
+    return (calls[0]?.request as { interruptOnCancel?: boolean } | undefined)?.interruptOnCancel;
+  };
+  expect(await sent(INTERRUPT_PROTOCOL, { cliSession: true })).toBe(true);
+  expect(await sent(INTERRUPT_PROTOCOL, {})).toBeUndefined();
+  expect(await sent(INTERRUPT_PROTOCOL - 1, { cliSession: true })).toBeUndefined();
+  expect(await sent(INTERRUPT_PROTOCOL, { cliSession: true }, false)).toBeUndefined();
 });

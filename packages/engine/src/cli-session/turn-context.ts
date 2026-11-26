@@ -132,7 +132,7 @@ export async function cliSessionTurn<T extends TurnText>(
   await keep(plan.delivered);
   const thisTurn = [plan.update, turn.thisTurn].filter(Boolean).join("\n\n");
   return {
-    turn: { ...turn, system: plan.system, ...(thisTurn ? { thisTurn } : {}) },
+    turn: { ...turn, system: plan.system, cliSession: true, ...(thisTurn ? { thisTurn } : {}) },
     ended: async () => {
       await countTurn(db, binding.id, binding.orgId);
     },

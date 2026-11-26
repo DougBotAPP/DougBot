@@ -1423,7 +1423,16 @@ interface TurnOutcome {
   draining?: boolean;
   /** The CLI said nothing for longer than the phase it was in allows, and was stopped (`died` too). */
   stalled?: StallInfo;
+  /** Canceled by the CLI's own interrupt (docs/adr/doug-0068-agent-as-cli-session.md §5): the process stays. */
+  interrupted?: boolean;
 }
+
+/** How long Claude Code may take to end a turn it was told to interrupt before it is killed as before. */
+export const INTERRUPT_WAIT_MS = 5000;
+
+/** Claude Code's interrupt on its stream-json stdin: the turn ends with a result, the process and session stay. */
+export const interruptLine = (requestId: string) =>
+  `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "interrupt" } })}\n`;
 
 /**
  * Runs one turn on a process: writes the prompt, emits events (text deltas
@@ -1458,6 +1467,12 @@ export function runTurnOnProcess(
     input?: (text: string) => string;
     /** The turn is canceled: what the CLI's tools run elsewhere stops too. */
     onCancel?: () => void;
+    /**
+     * A cancel interrupts the turn instead of killing the process (`interruptOnCancel`, docs/adr/doug-0068-agent-as-cli-session.md
+     * §5), within `interruptWaitMs` (default `INTERRUPT_WAIT_MS`); past it, killed as before.
+     */
+    interrupt?: boolean;
+    interruptWaitMs?: number;
     /** An urgent message came: a delegated tool's call answers now, so the CLI reaches its boundary. */
     onUrgent?: () => void;
     /** One-shot: stdin closes after the prompt. */
@@ -1491,6 +1506,8 @@ export function runTurnOnProcess(
     let tail = "";
     let timer: ReturnType<typeof setTimeout> | null = null;
     let settled = false;
+    /** A cancel asked the CLI to interrupt the turn (`opts.interrupt`): its result ends the turn as canceled. */
+    let interrupting = false;
     /** The silence check (`watch` below): set once it found the CLI stalled and stopped it. */
     let stalled: StallInfo | undefined;
     let watch: ReturnType<typeof setInterval> | null = null;
@@ -1671,6 +1688,11 @@ export function runTurnOnProcess(
       }
       const final = parsed.final;
       if (!final) return;
+      // The interrupted turn's result: the turn ends canceled, its process kept for the next one.
+      if (interrupting) {
+        finish({ final: canceled, interrupted: true });
+        return;
+      }
       // The CLI runs another turn for this request: steered messages still queued (the turn ended before
       // a tool boundary), work moved to the background still running, or a background task's notice the
       // model never saw. This request goes on until that turn's result and the answers join. A plan
@@ -1698,10 +1720,28 @@ export function runTurnOnProcess(
     });
     // Gone after a result it went on from: that result ends the turn (running it again would redo its tools).
     const offExit = proc.onExit(() => finish(heldFinal ? { final: heldEnd(heldFinal) } : { died: true }));
+    const canceled: WireBrainEvent = {
+      type: "error",
+      code: "canceled",
+      message: "The turn was canceled.",
+      retryable: false,
+    };
     function onAbort() {
+      if (opts.interrupt && !proc.exited && !opts.endInput) {
+        interrupting = true;
+        opts.onCancel?.();
+        proc.write(interruptLine(crypto.randomUUID()));
+        const late = setTimeout(() => {
+          if (settled) return;
+          proc.kill();
+          finish({ final: canceled });
+        }, opts.interruptWaitMs ?? INTERRUPT_WAIT_MS);
+        late.unref?.();
+        return;
+      }
       proc.kill();
       opts.onCancel?.();
-      finish({ final: { type: "error", code: "canceled", message: "The turn was canceled.", retryable: false } });
+      finish({ final: canceled });
     }
     // Silence (see above): never between a result and the turn the CLI runs next (their own timers bound that).
     const limits = opts.silence ?? CLAUDE_SILENCE;
@@ -2384,6 +2424,7 @@ export class BrainManager {
             }
           : {}),
         endInput: !live.persistent,
+        ...(req.interruptOnCancel ? { interrupt: true } : {}),
         onRateLimit: (info) => this.opts.accounts?.noteRateLimit?.(usageKey, info),
         ...(ctx.planKey
           ? { refused: "The plan refused its key. Paste a new key in AI accounts." }
@@ -2408,7 +2449,8 @@ export class BrainManager {
         );
         live.proc.kill();
         this.drop(live);
-      } else if (out.died || (out.final?.type === "error" && out.final.code === "canceled")) this.drop(live);
+      } else if (out.died || (out.final?.type === "error" && out.final.code === "canceled" && !out.interrupted))
+        this.drop(live);
       else if (out.draining) {
         // Work moved aside still runs: the CLI answers it on its own later (unheard); the next request waits for that.
         this.log(`brain process ${short} ended a turn with background work still running; draining`);
