@@ -2,6 +2,9 @@ import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { caches } from "../cache";
+import { cliSessionOn } from "./on";
+
+export { cliSessionOn };
 
 /**
  * The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §1): one switch per agent, off by default.
@@ -10,15 +13,6 @@ import { caches } from "../cache";
  */
 export interface CliSessionSwitch {
   on: boolean;
-}
-
-/** Whether the agent runs as a CLI session (an agent that isn't there reads off). */
-export async function cliSessionOn(db: Pick<Database, "select">, orgId: string, agentId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ on: schema.agents.cliSession })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
-  return row?.on === true;
 }
 
 /** The switch as `GET …/cli-session` shows it; only who manages the agent reads it. */

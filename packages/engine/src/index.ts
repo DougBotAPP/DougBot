@@ -80,6 +80,7 @@ export * from "./chat-tools";
 export * from "./claude-auth-policy";
 export * from "./cli-session/bindings";
 export * from "./cli-session/switch";
+export * from "./cli-session/tool-catalog";
 export * from "./cli-session/turn-context";
 export * from "./company-requests";
 export * from "./computer-queue";
