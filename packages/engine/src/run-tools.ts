@@ -6,6 +6,7 @@ import { openApprovalCard, publishApproval, supersedeApprovals } from "./approva
 import { runAuthorityById } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { readableChannelIds } from "./channels";
+import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
 import { cliSessionOn } from "./cli-session/on";
 import {
   CATALOG_CALL,
@@ -751,6 +752,19 @@ export async function invokeToolForRun(
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
   // A CLI session's discovery tools (docs/adr/doug-0068-agent-as-cli-session.md §4): `tool_call` is the inner call,
   // through this same path; search and describe read the run's own list.
+  if (
+    (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT) &&
+    !id.taskId &&
+    (await cliSessionOn(deps.db, id.orgId, id.agentId))
+  ) {
+    // Delegation (docs/adr/doug-0068-agent-as-cli-session.md §8): `ask_agent` or `tell_agent` through this same path.
+    const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+    if (call.name === AWAIT_EVENT)
+      return { result: { content: JSON.stringify(await awaitedEvents(deps.db, { id: id.runId, orgId: id.orgId })) } };
+    const inner = sendMessageCall(input);
+    if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
+    return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
+  }
   if (DISCOVERY_TOOLS.has(call.name) && !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
     const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
     if (call.name === CATALOG_CALL) {

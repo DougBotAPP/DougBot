@@ -1,4 +1,5 @@
 import type { BrainTool } from "../brains/types";
+import { delegationTools } from "./delegation";
 
 /**
  * Few direct tools, the rest behind `tool_call` (docs/adr/doug-0068-agent-as-cli-session.md §4). A CLI session's
@@ -99,7 +100,9 @@ export function discoveryTools(all: readonly BrainTool[]): BrainTool[] {
 /** What a CLI session's bridge lists: the direct tools the run has, then the discovery tools. */
 export function catalogList(all: readonly BrainTool[]): BrainTool[] {
   const direct = all.filter(isDirect);
-  return direct.length === all.length ? [...all] : [...direct, ...discoveryTools(all)];
+  // Delegation (§8): `send_message` and `await_event` over the consultations, when the run may ask other agents.
+  const delegation = delegationTools(all);
+  return direct.length === all.length ? [...all, ...delegation] : [...direct, ...delegation, ...discoveryTools(all)];
 }
 
 const words = (text: string) =>
