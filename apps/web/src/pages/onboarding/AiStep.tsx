@@ -1,6 +1,4 @@
 import { type Agent, type Me, type OrgSummary, useComputerSetup } from "@dougbot/client";
-import { joinNames } from "@dougbot/client/lib/format";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { type AiChoice, gateDims, planLabel, planMark } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -9,7 +7,6 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanGates } from "@/components/ai/ConnectAiSteps";
 import { ConnectChoices } from "@/components/arrival/ConnectChoices";
-import { sceneTeam, TeamScene, useDawn } from "@/components/arrival/TeamScene";
 import { ConnectAiProvider, type ConnectAiRequest, useConnectAi } from "@/components/ConnectAi";
 import { OrgProvider, useOrg } from "@/components/org-context";
 import "./ai-step.css";
@@ -156,58 +153,5 @@ export function AiStep({
         </button>
       </p>
     </>
-  );
-}
-
-/**
- * Beside the step on wide screens, in place of the workspace's preview: the team on its sky, asleep until it thinks,
- * then waking as the night turns to day, with who answers now.
- */
-export function AiStage({
-  agents,
-  lead,
-  awake,
-  personal,
-}: {
-  /** The right hand first, then the team. */
-  agents: readonly Agent[];
-  lead: Agent | undefined;
-  /** Every agent thinks: the sky turns to day. */
-  awake: boolean;
-  /** A personal workspace has no team (ADR 0159): its agents, in words of its own. */
-  personal: boolean;
-}) {
-  const { t } = useTranslation();
-  const day = useDawn(awake);
-  const names = agents.map((a) => a.name);
-  // The right hand alone (a personal workspace's "no agents yet", a team step left with none): by its name.
-  const alone = lead !== undefined && agents.length === 1 ? agentGrammar(lead.name) : null;
-  const head = alone
-    ? t(awake ? "onboarding.flow.ai.awakeAlone" : "onboarding.flow.ai.readyAlone", alone)
-    : personal
-      ? t(awake ? "onboarding.flow.ai.awakePersonal" : "onboarding.flow.ai.readyPersonal")
-      : t(awake ? "onboarding.flow.ai.awake" : "arrival.stage.ready");
-  return (
-    <aside className="onb-stage">
-      <div className="onb-stage__frame arrival-stage">
-        <TeamScene
-          shape="tall"
-          quiet={0.22}
-          agents={sceneTeam(agents, lead)}
-          lead={lead?.id}
-          asleep={!awake}
-          day={day}
-          expression={awake ? "happy" : undefined}
-        />
-        <div className="arrival-stage__cap">
-          <b>{head}</b>
-          <span>
-            {awake
-              ? t("onboarding.flow.ai.answer", { names: joinNames(names, t), count: agents.length })
-              : t(personal || alone ? "onboarding.flow.ai.wakePersonal" : "arrival.stage.wake")}
-          </span>
-        </div>
-      </div>
-    </aside>
   );
 }

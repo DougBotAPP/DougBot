@@ -1243,6 +1243,27 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "AI 팀을 꾸려 보세요.",
+      "lead": "이 공간은 누구를 위한 건가요?",
+      "personal": "개인",
+      "personalText": "나와 Doug만.",
+      "pro": "업무",
+      "proText": "회사, 동료, 그리고 에이전트.",
+      "companyTitle": "회사 정보.",
+      "companyLead": "Doug는 팀을 꾸리기 전에 이것을 읽어요.",
+      "name": "회사 이름",
+      "templateTitle": "준비된 팀을 골라 보세요.",
+      "templateLead": "이미 일을 아는 에이전트예요. 나중에 모두 바꿀 수 있어요.",
+      "templateLeadPersonal": "하루를 돕는 에이전트예요. 나중에 모두 바꿀 수 있어요.",
+      "agents_other": "에이전트 {{count}}명",
+      "skip": "건너뛰기",
+      "aiTitle": "플랜을 연결하세요.",
+      "aiLead": "한 번만 로그인하면 에이전트가 내 플랜을 써요.",
+      "next": "다음",
+      "opening": "DougBot을 여는 중…",
+      "allTeams": "모든 팀 보기"
+    },
     "stepsLabel": "시작 단계",
     "deleteLink": "이 워크스페이스 삭제",
     "optionalTag": "선택 사항",

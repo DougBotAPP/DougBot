@@ -1261,6 +1261,28 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Bau dein KI-Team auf.",
+      "lead": "Für wen ist dieser Bereich?",
+      "personal": "Persönlich",
+      "personalText": "Nur du und Doug.",
+      "pro": "Beruflich",
+      "proText": "Deine Firma, deine Leute und die Agenten.",
+      "companyTitle": "Deine Firma.",
+      "companyLead": "Doug liest das, bevor er das Team aufbaut.",
+      "name": "Name der Firma",
+      "templateTitle": "Wähl ein fertiges Team.",
+      "templateLead": "Agenten, die ihr Handwerk schon können. Du kannst später alles ändern.",
+      "templateLeadPersonal": "Agenten für deinen Alltag. Du kannst später alles ändern.",
+      "agents_one": "{{count}} Agent",
+      "agents_other": "{{count}} Agenten",
+      "skip": "Überspringen",
+      "aiTitle": "Verbinde deinen Plan.",
+      "aiLead": "Einmal anmelden. Deine Agenten nutzen deinen Plan.",
+      "next": "Weiter",
+      "opening": "DougBot wird geöffnet…",
+      "allTeams": "Alle Teams ansehen"
+    },
     "stepsLabel": "Schritte für den Start",
     "deleteLink": "Diesen Workspace löschen",
     "optionalTag": "optional",

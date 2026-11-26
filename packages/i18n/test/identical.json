@@ -406,6 +406,7 @@
     ],
     "es": [
       "lab.apps",
+      "onboarding.first.personal",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -762,6 +763,7 @@
       "lab.pages",
       "lab.memoryNotes",
       "lab.sessionFirst",
+      "onboarding.first.agents",
       "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -2396,6 +2398,7 @@
       "lab.apps",
       "lab.home.review",
       "lab.home.inReview",
+      "onboarding.first.agents",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -4501,6 +4504,7 @@
       "portal.typesLower.carousel"
     ],
     "pl": [
+      "onboarding.first.agents",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",

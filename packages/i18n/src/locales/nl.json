@@ -1261,6 +1261,28 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Stel je AI-team samen.",
+      "lead": "Voor wie is deze ruimte?",
+      "personal": "Persoonlijk",
+      "personalText": "Alleen jij en Doug.",
+      "pro": "Zakelijk",
+      "proText": "Je bedrijf, je mensen en de agents.",
+      "companyTitle": "Je bedrijf.",
+      "companyLead": "Doug leest dit voordat hij het team samenstelt.",
+      "name": "Naam van het bedrijf",
+      "templateTitle": "Kies een kant-en-klaar team.",
+      "templateLead": "Agents die het vak al kennen. Je kunt later alles wijzigen.",
+      "templateLeadPersonal": "Agents voor je dag. Je kunt later alles wijzigen.",
+      "agents_one": "{{count}} agent",
+      "agents_other": "{{count}} agents",
+      "skip": "Overslaan",
+      "aiTitle": "Koppel je abonnement.",
+      "aiLead": "Log één keer in. Je agents gebruiken je abonnement.",
+      "next": "Volgende",
+      "opening": "DougBot wordt geopend…",
+      "allTeams": "Alle teams bekijken"
+    },
     "stepsLabel": "Stappen om te beginnen",
     "deleteLink": "Deze werkruimte verwijderen",
     "optionalTag": "optioneel",

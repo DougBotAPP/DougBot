@@ -1243,6 +1243,27 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Bangun tim AI-mu.",
+      "lead": "Ruang ini untuk siapa?",
+      "personal": "Pribadi",
+      "personalText": "Hanya kamu dan Doug.",
+      "pro": "Profesional",
+      "proText": "Perusahaanmu, timmu, dan para agen.",
+      "companyTitle": "Perusahaanmu.",
+      "companyLead": "Doug membaca ini sebelum menyusun tim.",
+      "name": "Nama perusahaan",
+      "templateTitle": "Pilih tim siap pakai.",
+      "templateLead": "Agen yang sudah paham pekerjaannya. Semuanya bisa diubah nanti.",
+      "templateLeadPersonal": "Agen untuk harimu. Semuanya bisa diubah nanti.",
+      "agents_other": "{{count}} agen",
+      "skip": "Lewati",
+      "aiTitle": "Hubungkan paketmu.",
+      "aiLead": "Masuk sekali. Agenmu memakai paketmu.",
+      "next": "Lanjut",
+      "opening": "Membuka DougBot…",
+      "allTeams": "Lihat semua tim"
+    },
     "stepsLabel": "Langkah untuk memulai",
     "deleteLink": "Hapus ruang kerja ini",
     "optionalTag": "opsional",
