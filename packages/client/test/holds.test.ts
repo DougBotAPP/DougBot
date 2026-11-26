@@ -17,10 +17,11 @@ const HOLD: Hold = {
   what: "Telegram bot",
   why: "answers the support group",
   kind: "program",
-  since: "2026-11-12T09:00:00.000Z",
+  since: new Date(2026, 10, 12, 9).toISOString(),
   until: null,
 };
-const NOW = new Date("2026-11-12T12:00:00.000Z");
+// Noon in the machine's zone, so "today" and "tomorrow" read the same wherever the test runs.
+const NOW = new Date(2026, 10, 12, 12);
 
 test("a hold's line: what, then which agent kept it, since when and until when (its program, its browser, a time)", () => {
   const program = holdLine(t, HOLD, { agent: "Dev", locale: "en", now: NOW });
@@ -32,7 +33,7 @@ test("a hold's line: what, then which agent kept it, since when and until when (
   );
   const timed = holdLine(
     t,
-    { ...HOLD, kind: "time", until: "2026-11-13T18:00:00.000Z" },
+    { ...HOLD, kind: "time", until: new Date(2026, 10, 13, 18).toISOString() },
     { agent: "Dev", locale: "en", now: NOW },
   );
   expect(timed.meta).toContain('agentComputer.kept.until{\\"time\\":\\"format.tomorrowAt');

@@ -22,7 +22,8 @@ const tFor = (lng: string) => {
   return instance.t.bind(instance) as TFunction;
 };
 const pt = tFor("pt-BR");
-const now = new Date("2026-11-03T12:00:00Z");
+// Noon in the machine's zone, the reset three hours later the same day, wherever the test runs.
+const now = new Date(2026, 10, 3, 12);
 
 const row = (over: Partial<UsageQueueRow> = {}): UsageQueueRow => ({
   runId: "r1",
@@ -44,7 +45,7 @@ const queue = (over: Partial<UsageQueue> = {}): UsageQueue => ({
   agentId: "theo",
   reason: "plan",
   plan: "Claude",
-  resetsAt: "2026-11-03T15:00:00Z",
+  resetsAt: new Date(2026, 10, 3, 15).toISOString(),
   sharedWith: [],
   closed: [],
   rows: [row()],
