@@ -62,6 +62,16 @@ describe("the shell", () => {
     for (const row of document.querySelectorAll(".lab-side__row")) expect(row.getAttribute("data-unread")).toBe("true");
   });
 
+  test("a personal workspace gets the same sidebar and rail", async () => {
+    const state = withChatPrefs(seedState(), {});
+    const org = state.me?.organizations[0];
+    if (org) org.mode = "personal";
+    await go("home", state);
+    expect(document.querySelector(".lab-side")).toBeTruthy();
+    expect(document.querySelector(".lab-rail")).toBeTruthy();
+    expect(document.querySelector(".sidebar__end")).toBeNull();
+  });
+
   test("Modo Dev keeps the full sidebar", async () => {
     await go("home", withChatPrefs(seedState(), { advanced: true }));
     expect(document.documentElement.dataset.shape).toBeUndefined();
