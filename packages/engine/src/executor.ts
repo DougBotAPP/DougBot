@@ -151,6 +151,7 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
   announceConsultationChange,
@@ -5325,6 +5326,8 @@ async function executeRunInner(
         }
       }
       let result: BrainStep;
+      /** A CLI session's turn (docs/adr/doug-0068-agent-as-cli-session.md): counted when it ran, its changes kept on a failure. */
+      let sessionTurn: CliSessionTurn<ComputerTurn> | null = null;
       /** The successful turn counted its own calls; a later failure must add only bridged calls the result didn't see. */
       let callsCounted = false;
       brainFailure = undefined;
@@ -5341,8 +5344,11 @@ async function executeRunInner(
       try {
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
-        result = await thinkOnce(
-          brain,
+        // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
+        // what changed since at the top of the turn.
+        sessionTurn = await cliSessionTurn(
+          db,
+          agent.cliSession === true && turnPlan.kind !== "model",
           // Memory and wiki once per run: its first turn, or a session started afresh.
           brainTurnOf(run, thinker, transcript, turnTools, prompt, turnPlan, {
             unattended,
@@ -5360,6 +5366,10 @@ async function executeRunInner(
                 }
               : {}),
           }),
+        );
+        result = await thinkOnce(
+          brain,
+          sessionTurn.turn,
           io,
           (text: string) => {
             if (text.trim()) progress?.wrote();
@@ -5478,6 +5488,8 @@ async function executeRunInner(
         }
         if (turnPlan.kind !== "model") {
           computerTurns++;
+          const ranTurn = sessionTurn;
+          later(() => ranTurn?.ended());
           nextPrompt = null;
           carried = null;
           // The fresh session answered a turn: from now on it is one to resume, its note read.
@@ -5519,6 +5531,8 @@ async function executeRunInner(
       } catch (error) {
         await deltas.flush();
         await deferred;
+        const failedTurn = sessionTurn;
+        if (failedTurn) await failedTurn.failed().catch(() => {});
         // Canceled mid-stream: the gateway recorded the usage so far; keep the text so far.
         if (await isCanceled()) return stopCanceled(deltas.text(), deltas.answer());
         // Keep the sequence moving: a retried turn must not reuse numbers the app already saw (it drops them).
