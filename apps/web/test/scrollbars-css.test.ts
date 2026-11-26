@@ -106,6 +106,9 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".portal-table__wrap": "content",
   ".dr-strip": "content",
   ".spec-block__slides": "content",
+  // The kit's redesign sheet (docs/adr/doug-0055-redesign-vidro.md), kept for the phone and the Mac: its home's widgets
+  // swipe sideways.
+  ".vd-widgets__track": "strip",
 };
 
 describe("our scrollbars, never the browser's", () => {

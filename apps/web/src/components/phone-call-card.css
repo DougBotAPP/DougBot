@@ -51,7 +51,12 @@
   border-radius: 50%;
   background: #9cfa05;
   box-shadow: 0 0 10px #9cfa05;
-  animation: vd-pulse 1.6s ease-in-out infinite;
+}
+/* The live dot pulses only where motion is welcome: with reduced motion it stays lit and still. */
+@media (prefers-reduced-motion: no-preference) {
+  .vd-callcard__live {
+    animation: vd-pulse 1.6s ease-in-out infinite;
+  }
 }
 .vd-callcard__toggle {
   margin-top: 10px;
