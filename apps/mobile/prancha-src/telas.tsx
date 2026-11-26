@@ -1,4 +1,3 @@
-import type { HexColor } from "@dougbot/ui/agent/engine";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -18,7 +17,7 @@ import { DB_FONTES } from "@/brand/tokens";
 import { botColor } from "@/features/agents/ProfileView";
 import { AgentCallView } from "@/features/call/AgentCallView";
 import { ChatBackdrop } from "@/features/chat/ChatBackdrop";
-import { HeaderPill } from "@/features/chat/HeaderPill";
+import { ChatTitle } from "@/features/chat/ChatTitle";
 import { ownBubble } from "@/features/chat/logic";
 import { DougIcon, DougPinnedCard, useDougWords } from "@/features/chats/DougPinnedCard";
 import { GlanceCard } from "@/features/chats/HomeGlance";
@@ -864,10 +863,8 @@ function Dm({ tone, over }: { tone?: "light" | "strong"; over?: ReactNode } = {}
       over={over}
       {...(tone ? { tone } : {})}
       header={
-        <HeaderPill
-          // The board's capsule is a little wider than the system's: the pill keeps clear of it.
-          extraActions={2}
-          color={accent as HexColor}
+        <ChatTitle
+          buttons={2}
           lead={<AgentAvatar agent={DOUG} size={32} />}
           title="Doug BOSS"
           subtitle="Chefe do time · disponível"
@@ -896,9 +893,8 @@ function Grupo() {
   return (
     <Chat
       header={
-        <HeaderPill
-          extraActions={2}
-          color={botColor(SONY) as HexColor}
+        <ChatTitle
+          buttons={2}
           lead={<GroupPhoto icon={foto("aurora")} size={32} />}
           title="Café Aurora"
           subtitle="6 aqui"
