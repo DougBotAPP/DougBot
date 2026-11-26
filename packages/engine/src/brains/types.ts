@@ -142,6 +142,8 @@ export interface BrainTurn {
   session?: BrainSession;
   /** The agent runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): a cancel interrupts its turn. */
   cliSession?: boolean;
+  /** A CLI session's skills, written on its computer as `SKILL.md` folders its CLI loads (§6). */
+  skills?: { slug: string; description: string; body: string }[];
   /** Computer brains: the account to run with (absent: the computer's own sign-in). */
   account?: BrainAccount;
   /** How hard it thinks (absent: the CLI's or the API's default); the model brain only gets one from "Automático". */

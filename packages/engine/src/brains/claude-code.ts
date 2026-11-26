@@ -465,6 +465,10 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(turn.cliSession && deps.keepAlive !== false && (status?.protocol ?? 0) >= INTERRUPT_PROTOCOL
             ? { interruptOnCancel: true }
             : {}),
+          // §6: its skills as the CLI's own, on a runner that writes them.
+          ...(turn.cliSession && turn.skills?.length && (status?.protocol ?? 0) >= INTERRUPT_PROTOCOL
+            ? { skills: turn.skills }
+            : {}),
           personalMcp: personalMcp && !chat,
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),

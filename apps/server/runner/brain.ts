@@ -74,6 +74,7 @@ import {
   stallNote,
   stallWords,
 } from "./brain-silence";
+import { cliSkillsOf, writeSkillsPlugin } from "./cli-skills";
 import { coAuthorLines } from "./co-authors";
 import { ownBranches } from "./command-gate";
 import { DELEGATED_RESULT_CHARS, type DelegatedBridge } from "./delegated-tools";
@@ -891,6 +892,8 @@ export interface ClaudeLaunch {
   disallowedTools?: readonly string[];
   /** No `--fallback-model` (a plan's aliases may all be one model). */
   noFallback?: boolean;
+  /** Plugins it loads (`--plugin-dir`): the agent's skills (`writeSkillsPlugin`, docs/adr/doug-0068-agent-as-cli-session.md §6). */
+  pluginDirs?: string[];
   /**
    * `--disable-slash-commands` and `--no-chrome`: no skills or commands, the computer owner's or the CLI's own, and
    * no Claude in Chrome (its setup adds its tools to the allowed ones).
@@ -1048,6 +1051,7 @@ export function claudeBrainArgs(l: ClaudeLaunch): string[] {
     ...(l.builtinTools ? ["--tools", l.builtinTools.join(",")] : []),
     ...(l.disallowedTools?.length ? ["--disallowedTools", l.disallowedTools.join(",")] : []),
     ...(l.noSlashCommands ? ["--disable-slash-commands", "--no-chrome"] : []),
+    ...(l.pluginDirs ?? []).flatMap((d) => ["--plugin-dir", d]),
     l.resume ? "--resume" : "--session-id",
     l.session,
   ];
@@ -2744,6 +2748,10 @@ export class BrainManager {
       mode === "chat" || delegated
         ? []
         : [...(cwd !== ctx.folder ? [ctx.folder] : []), ...(ctx.grants ?? []).filter((g) => !isInside(g, cwd))];
+    // The agent's skills as the CLI's own (docs/adr/doug-0068-agent-as-cli-session.md §6): a work turn of its own
+    // folder only, never a chat or delegated one; its Skill tool comes with them.
+    const skills = mode === "work" && !delegated ? cliSkillsOf(req.skills) : [];
+    const skillsDir = skills.length > 0 ? writeSkillsPlugin(this.opts.root, ctx.agent.id, skills) : null;
     const args = claudeBrainArgs({
       session,
       resume,
@@ -2753,6 +2761,12 @@ export class BrainManager {
       ...(mcpConfigFile ? { mcpConfigFile } : {}),
       settingsFile,
       ...launch,
+      ...(skillsDir
+        ? {
+            pluginDirs: [skillsDir],
+            ...(launch.builtinTools ? { builtinTools: [...launch.builtinTools, "Skill"] } : {}),
+          }
+        : {}),
       ...(addDirs.length ? { addDirs } : {}),
       ...(isBrainEffort(req.effort) ? { effort: req.effort } : {}),
     });

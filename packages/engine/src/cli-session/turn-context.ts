@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
+import { cliSkillsFor, queueReviewIfDue } from "./review";
 
 /**
  * A stable system prompt, and what changed sent in the turn (docs/adr/doug-0068-agent-as-cli-session.md §3). A CLI
@@ -131,10 +132,12 @@ export async function cliSessionTurn<T extends TurnText>(
       .where(and(eq(schema.agentCliSessions.id, binding.id), eq(schema.agentCliSessions.orgId, binding.orgId)));
   await keep(plan.delivered);
   const thisTurn = [plan.update, turn.thisTurn].filter(Boolean).join("\n\n");
+  const skills = await cliSkillsFor(db, turn.orgId, turn.agentId);
   return {
-    turn: { ...turn, system: plan.system, cliSession: true, ...(thisTurn ? { thisTurn } : {}) },
+    turn: { ...turn, system: plan.system, cliSession: true, skills, ...(thisTurn ? { thisTurn } : {}) },
     ended: async () => {
-      await countTurn(db, binding.id, binding.orgId);
+      const counted = await countTurn(db, binding.id, binding.orgId);
+      if (counted) await queueReviewIfDue(db, counted, false);
     },
     failed: async () => {
       if (plan.update) await keep(resendContext(plan.delivered));

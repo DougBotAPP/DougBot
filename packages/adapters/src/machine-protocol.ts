@@ -2242,6 +2242,11 @@ export interface BrainTurnRequest {
    * An older runner kills the process, as always.
    */
   interruptOnCancel?: boolean;
+  /**
+   * Protocol 68, Claude Code: the agent's skills, written by the runner as a plugin of `SKILL.md` folders it loads as
+   * its own (docs/adr/doug-0068-agent-as-cli-session.md §6). Absent: no skills plugin.
+   */
+  skills?: { slug: string; description: string; body: string }[];
   /** Also load the machine owner's own MCP servers (default false: `--strict-mcp-config`; never in a `plan` turn). */
   personalMcp?: boolean;
   /**

@@ -1,4 +1,5 @@
 import { and, type Executor, eq, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { queueReviewIfDue } from "./review";
 
 export type AgentCliSession = typeof schema.agentCliSessions.$inferSelect;
 
@@ -159,9 +160,12 @@ export async function countTurn(db: Executor, bindingId: string, orgId: string, 
  * on its own idle time, and their next turn resumes from disk. Returns the rows it marked.
  */
 export async function unloadIdleSessions(db: Executor, now = new Date(), idleMs = CLI_UNLOAD_IDLE_MS) {
-  return db
+  const rows = await db
     .update(agentCliSessions)
     .set({ state: "unloaded", unloadedAt: now })
     .where(and(eq(agentCliSessions.state, "live"), lt(agentCliSessions.lastTurnAt, new Date(now.getTime() - idleMs))))
     .returning();
+  // Gone idle: a review of what it did, when it did enough (§6).
+  for (const row of rows) await queueReviewIfDue(db, row, true);
+  return rows;
 }
