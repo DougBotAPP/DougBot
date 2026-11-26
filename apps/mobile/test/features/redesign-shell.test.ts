@@ -44,16 +44,16 @@ describe("the five places (rule 3)", () => {
     expect(PLACES.map((p) => p.route)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
   });
 
-  test("a dot where something waits; Portal in every workspace, with no dot where the portal isn't this one's", async () => {
+  test("a badge where something waits; Portal in every workspace, with none where the portal isn't this one's", async () => {
     const t = await translator("pt-BR");
     const items = placeItems(t, { chats: 0, portal: 2, decisions: 3, review: 0, tools: 0 }, true);
-    expect(items.map((i) => i.dot)).toEqual([false, true, true, false, false]);
+    expect(items.map((i) => i.badge)).toEqual([undefined, "2", "3", undefined, undefined]);
     expect(items.map((i) => i.label)).toEqual(["Conversas", "Portal", "Decisões", "Revisão", "Ferramentas"]);
     expect(items[2]?.a11y).toBe("3 esperando");
     // Without the portal the tab stays (it says "Em breve"), never with a dot or a count, whatever was counted.
     const off = placeItems(t, { chats: 0, portal: 2, decisions: 0, review: 0, tools: 0 }, false);
     expect(off.map((i) => i.key)).toEqual(["(chats)", "portal", "activity", "reviews", "tools"]);
-    expect(off[1]).toEqual({ key: "portal", label: "Portal", glyph: "portal", dot: false });
+    expect(off[1]).toEqual({ key: "portal", label: "Portal" });
   });
 
   test("Portal without the approval portal: 'Em breve' in one glass card, no data, nothing to press", async () => {
@@ -326,7 +326,6 @@ describe("the glass costs nothing per frame", () => {
       "features/chats/ConversationRowView.tsx",
     ])
       expect(src(file)).not.toContain("BlurView");
-    expect(src("ui/FloatingTabBar.tsx")).toContain("BlurView");
     expect(src("features/shell/TabScreen.tsx")).toContain("BlurView");
   });
 });

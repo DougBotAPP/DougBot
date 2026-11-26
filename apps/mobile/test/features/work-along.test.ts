@@ -90,16 +90,17 @@ describe("the work-along line, the phone's Agora (ADR 0128 addendum)", () => {
     expect(along?.others).toBe(1);
   });
 
-  test("a 48-point strip just over the redesign's floating tab bar, on every phone", () => {
+  test("a 48-point strip just over the system's tab bar, on every phone", () => {
     expect(ALONG_STRIP).toBe(48);
-    expect(alongStripBottom("android", 24)).toBe(86);
-    expect(alongStripBottom("ios", 34)).toBe(96);
+    // iOS: the tab's safe area counts the bar (83 on an iPhone with a home indicator); Android: the tab ends above it.
+    expect(alongStripBottom("android", 24)).toBe(8);
+    expect(alongStripBottom("ios", 83)).toBe(91);
     // The tab roots keep its room at their lists' end, so no row moves under it; the bar's layout always gives it.
     const shell = readFileSync(join(import.meta.dir, "../../src/features/shell/TabScreen.tsx"), "utf8");
-    expect(shell).toContain("tabBarRoom(safe.bottom) + (foot?.height ?? 0)");
+    expect(shell).toContain("tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0)");
     // The redesign keeps nothing over the floating bar: the tabs give no strip (who works shows in the places' rows).
     const layout = readFileSync(join(import.meta.dir, "../../app/(app)/(tabs)/_layout.tsx"), "utf8");
     expect(layout).not.toContain("<AlongStrip");
-    expect(layout).toContain("const foot = null;");
+    expect(layout).not.toContain("TabFoot.Provider");
   });
 });

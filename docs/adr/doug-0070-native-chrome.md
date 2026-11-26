@@ -1,0 +1,38 @@
+# doug-0070: The phone's chrome is the system's
+
+Status: accepted. This instance's own. 2026-11-26. Changes doug-0057 (the glass redesign on the phone), rules 1 and 3,
+and doug-0060 (animations), item 6's tab pill. Everything else in both stays.
+
+## Context
+
+The owner finds the phone app beautiful but neither light nor native. Their examples: the tab bar is ours
+(`FloatingTabBar`, a blurred glass bar with a pill that slides on a spring), not Apple's, and the conversation's top
+bar is ours (`HeaderPill`, a glass pill that measures its words, springs its width, rolls its lines and breathes while
+an agent works). The lab's phone app, praised as light, practical and truly native, runs the same Expo SDK and
+libraries and leaves all of its chrome to the system: tab and navigation bars, back buttons, bar buttons and their
+menus. The owner accepts losing some of the custom design for speed and a native feel, as long as the identity stays:
+the colors, the faces and the Doug. The comparison is in `docs/mobile-lab-vs-prod.md`.
+
+## Decision
+
+1. **Tabs are the system's.** The five places (Conversas, Portal, Decisões, Revisão, Ferramentas, in that order and
+   with the same routes) are `NativeTabs` (`app/(app)/(tabs)/_layout.tsx`): UITabBarController on iOS, which brings
+   Liquid Glass and minimize-on-scroll on iOS 26, and Material bottom navigation on Android. iOS shows SF Symbols
+   (`PLACES[].sf`, the selected one its `.fill`); Android our own glyphs (`tabGlyphs.ts`, drawn once with Skia by
+   `tabIcons.ts`), so no native module is added. The selected tab is the brand's lime. What waits is a count badge
+   (the system's convention) instead of doug-0057's dot; Portal never shows one where the workspace has no portal. The
+   old `you` tab stays reachable by address, hidden from the bar. `FloatingTabBar`, `TabPill`, `tabPillX`, the
+   fade over the bar, and the 2026-11-24 light (`TabLight`) and Create panel (`useCreatePanel`) are gone: the system's
+   bar holds no button of ours, so "New" is the "+" on the tab roots' top bar again.
+2. **Tab roots keep their own top, and the system's bottom.** `TabScreen` still draws the workspace switcher, "+", the
+   person's face, the small title and search: that is product content and the identity. Its list ends clear of the
+   system's bar: on iOS each tab has its own safe area that counts the bar (`tabRootEnd`), on Android the tab already
+   ends above it.
+
+## Consequences
+
+- iOS 26's tab bar behaviors come back (Liquid Glass, minimize on scroll, the tab's own pop-to-root and scroll to top).
+- The bar no longer looks the same on every platform: it is each platform's.
+- Nothing here changes the native build: the tab bar was the system's before doug-0057, and its modules are linked.
+- The look is not checked on a device here (no simulator or emulator on the build server): the pull request lists the
+  device pass.
