@@ -1,4 +1,3 @@
-import { DOUG_LOGO_SVG } from "./doug-logo.gen";
 import DougBot from "./dougbot-avatar.js";
 
 /** The browser tab's icon: the Doug close up, no light on the floor (IDENTIDADE.md §3), fixed ids. */
@@ -6,16 +5,11 @@ export const dougFavicon = () =>
   `${DougBot.avatar({ bot: "doug", perto: true, brilho: false, id: "dbf", tamanho: 64, titulo: "DougBot" })}\n`;
 
 /**
- * The boot screen's mark, written into index.html: the official logo (the green piece with the Doug peeking from its
- * corner, docs/adr/doug-0055-redesign-vidro.md) with the product's name under it, as the app's opening shows them.
+ * The boot screen's Doug, at work while the app loads, written into index.html. The site went back to its layout from
+ * before the glass redesign (commit 4a918f927f) and its boot screen with it; the redesign's logo stays in `vidro.css`.
  */
-export const dougBoot = () => {
-  const logo = DOUG_LOGO_SVG.replace(/^<svg /, '<svg class="boot__logo" role="img" aria-label="DougBot" ')
-    .replace(/ width="1024" height="1024"/, "")
-    .replace(/ id="([^"]+)"/g, ' id="bt$1"')
-    .replace(/url\(#([^)]+)\)/g, "url(#bt$1)");
-  return `${logo}<b class="boot__name">DougBot</b>`;
-};
+export const dougBoot = () =>
+  DougBot.avatar({ bot: "doug", perto: true, brilho: false, estado: "trabalhando", id: "dbb", titulo: "DougBot" });
 
 /**
  * A drawing beside words that already name the product: sized by its page, said by nothing (the cut `BotFace`
