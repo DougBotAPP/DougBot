@@ -151,6 +151,7 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { holdForLane } from "./cli-session/lanes";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
@@ -512,6 +513,8 @@ const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${ON_DEMAND_FIND}|${ON_
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
 export interface EngineDeps {
+  /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
+  cliLanes?: { maxTaskTurns?: number; slots?: number };
   db: Database;
   /** Reads a live block's parts (`blockSpecAt`): the agent reads what its blocks show (ADR 0113). */
   blockSpec?: BlockSpecReader;
@@ -1415,6 +1418,9 @@ async function executeRunInner(
   let waitedModel: string | null | undefined;
   /** When its wait's own timer was due: a claim before it was a wake (a turn through, a reading with room). */
   let waitedUntil: string | undefined;
+  // A CLI-session agent's lanes (docs/adr/doug-0068-agent-as-cli-session.md §7): past them it stays queued, says why,
+  // and looks again shortly.
+  if (await holdForLane(db, runId, deps.cliLanes)) return;
   const started = await transitionRun(db, runId, "queued", "running");
   if (started) {
     run = started;
