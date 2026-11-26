@@ -73,6 +73,55 @@ interface DomState {
   window: Window;
   native: Map<string, PropertyDescriptor | undefined>;
   attached: boolean;
+  /** The DOM's prototypes (and the document) as the window was made: what each file's end puts back (`resetWindow`). */
+  made: Map<object, Map<PropertyKey, PropertyDescriptor>>;
+  /** The runtime's own stack hooks, kept before any test file loads Babel (`resetWindow`). */
+  stack: { prepare: typeof Error.prepareStackTrace; limit: number };
+}
+
+/** Own properties and their descriptors, symbols included. */
+const ownOf = (target: object) =>
+  new Map(
+    Reflect.ownKeys(target).map((key) => [key, Object.getOwnPropertyDescriptor(target, key) as PropertyDescriptor]),
+  );
+
+/** The objects a test patches for layout or visibility: every DOM class's prototype, and the document itself. */
+function patchable(window: Window): object[] {
+  const w = window as unknown as Store;
+  const protos = Object.getOwnPropertyNames(window)
+    .filter((name) => /^(Node|Element|Document|CharacterData|Text|EventTarget|(HTML|SVG)\w*Element)$/.test(name))
+    .map((name) => (w[name] as { prototype?: object } | undefined)?.prototype)
+    .filter((proto): proto is object => typeof proto === "object" && proto !== null);
+  // Documents don't inherit from `window.Document.prototype` (see `traverseLikeABrowser`): theirs, as found.
+  return [...new Set([...protos, Object.getPrototypeOf(window.document), window.document])];
+}
+
+/** `same` when two descriptors say the same: one a test put back by value, or never touched. */
+const same = (a: PropertyDescriptor, b: PropertyDescriptor) =>
+  a.value === b.value && a.get === b.get && a.set === b.set && a.writable === b.writable;
+
+/**
+ * Puts `target` back as `made` had it: a property a test added goes, one it changed comes back. A test that stood in
+ * a getter on `HTMLElement.prototype` (a height, a width) and "restored" it only when it had been an own property
+ * there left it on for every later file, since happy-dom keeps those on `Element.prototype`. The document keeps what
+ * React writes on it as it runs (a `_react…` or `__react…` mark), or React would listen twice.
+ */
+function putBack(target: object, made: Map<PropertyKey, PropertyDescriptor>, isDocument: boolean) {
+  for (const key of Reflect.ownKeys(target)) {
+    const was = made.get(key);
+    if (was) continue;
+    if (isDocument && (typeof key === "symbol" || key.startsWith("_"))) continue;
+    Reflect.deleteProperty(target, key);
+  }
+  for (const [key, was] of made) {
+    const now = Object.getOwnPropertyDescriptor(target, key);
+    if (now && same(now, was)) continue;
+    try {
+      Object.defineProperty(target, key, was);
+    } catch {
+      // A property the runtime made fixed: left as it is.
+    }
+  }
 }
 
 const INFLATE: Record<string, () => Duplex> = {
@@ -197,7 +246,9 @@ function state(): DomState {
   g.IS_REACT_ACT_ENVIRONMENT = true;
   const native = new Map<string, PropertyDescriptor | undefined>();
   for (const key of SWAPPED) native.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-  const created: DomState = { window, native, attached: false };
+  const made = new Map(patchable(window).map((target) => [target, ownOf(target)]));
+  const stack = { prepare: Error.prepareStackTrace, limit: Error.stackTraceLimit };
+  const created: DomState = { window, native, attached: false, made, stack };
   g.__agentesDom = created;
   return created;
 }
@@ -231,9 +282,16 @@ export function detachDom() {
  * Leaves the one window every DOM test file shares as the next file expects a fresh browser: nothing kept in its
  * storage (a collapsed sidebar, an answered question, a remembered language), back on its own address (a test that
  * followed a link to the billing service left the next file's links on that origin), and no attribute a page set on
- * `<html>` or `<body>` (theme, language, a scroll lock). Each file passed alone and failed after another one before.
+ * `<html>` or `<body>` (theme, language, a scroll lock), and the DOM's prototypes as they were made (`putBack`). Each
+ * file passed alone and failed after another one before.
  */
-function resetWindow(window: Window) {
+function resetWindow({ window, made, stack }: DomState) {
+  for (const [target, own] of made) putBack(target, own, target === window.document);
+  // Babel's first parse (the React compiler in browser-card-request) replaces `Error.prepareStackTrace` for good, and
+  // Bun's then refuses `Error.captureStackTrace` on anything but a real Error: Vite's bundled follow-redirects does
+  // that as it loads, so every stylesheet test after it failed between its tests (as dialog-sections.test.ts says).
+  Error.prepareStackTrace = stack.prepare;
+  Error.stackTraceLimit = stack.limit;
   for (const storage of [window.localStorage, window.sessionStorage]) {
     try {
       storage.clear();
@@ -257,7 +315,7 @@ export function setupDom() {
     const { cleanup } = await import("@testing-library/react");
     cleanup();
     s().window.document.body.innerHTML = "";
-    resetWindow(s().window);
+    resetWindow(s());
     // Let React's scheduler finish work queued by the file's last test (it runs on a MessageChannel
     // task and reads `window.event`); detaching first made it throw "window is not defined" between
     // files, now and then.
