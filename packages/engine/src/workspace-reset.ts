@@ -145,6 +145,8 @@ export const RESET_ERASES = [
   "agent_runs",
   "agent_scopes",
   "agent_skills",
+  // What a CLI session's runs did, event by event (docs/adr/doug-0068-agent-as-cli-session.md §9).
+  "agent_work_events",
   "agent_works",
   "app_sends",
   "approval_rules",

@@ -102,6 +102,8 @@ export const resendContext = (delivered: CliSessionDelivered): CliSessionDeliver
 /** A computer brain's turn as the CLI session sends it, with how to close it. */
 export interface CliSessionTurn<T> {
   turn: T;
+  /** A session bound to its conversation: its turns are logged (`recordedBrain`, §9). */
+  bound: boolean;
   /** The turn ran: one more turn on the binding. */
   ended(): Promise<void>;
   /** The turn failed: what it was to say is said again next turn. */
@@ -119,7 +121,7 @@ export async function cliSessionTurn<T extends TurnText>(
   on: boolean,
   turn: T,
 ): Promise<CliSessionTurn<T>> {
-  const none: CliSessionTurn<T> = { turn, ended: async () => {}, failed: async () => {} };
+  const none: CliSessionTurn<T> = { turn, bound: false, ended: async () => {}, failed: async () => {} };
   const session = turn.session;
   if (!on || !session?.id) return none;
   const binding = await bindingOfSession(db, turn.orgId, turn.agentId, session.id);
@@ -135,6 +137,7 @@ export async function cliSessionTurn<T extends TurnText>(
   const skills = await cliSkillsFor(db, turn.orgId, turn.agentId);
   return {
     turn: { ...turn, system: plan.system, cliSession: true, skills, ...(thisTurn ? { thisTurn } : {}) },
+    bound: true,
     ended: async () => {
       const counted = await countTurn(db, binding.id, binding.orgId);
       if (counted) await queueReviewIfDue(db, counted, false);

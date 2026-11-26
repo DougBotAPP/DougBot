@@ -763,6 +763,19 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "agent_cli_sessions_org_id_agent_id_conversation_brain_index" ON "agent_cli_sessions" ("org_id", "agent_id", "conversation", "brain")`,
   `CREATE INDEX IF NOT EXISTS "agent_cli_sessions_state_last_turn_at_index" ON "agent_cli_sessions" ("state", "last_turn_at")`,
+  // A CLI session's work as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9).
+  `CREATE TABLE IF NOT EXISTS "agent_work_events" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "run_id" uuid NOT NULL,
+    "seq" integer NOT NULL,
+    "type" text NOT NULL,
+    "payload" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "agent_work_events_run_id_seq_index" ON "agent_work_events" ("run_id", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "agent_work_events_org_id_agent_id_created_at_index" ON "agent_work_events" ("org_id", "agent_id", "created_at")`,
   // A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md).
   `CREATE TABLE IF NOT EXISTS "conversation_sessions" (
     "id" uuid PRIMARY KEY NOT NULL,

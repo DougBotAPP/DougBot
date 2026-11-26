@@ -151,6 +151,7 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { recordedBrain } from "./cli-session/events";
 import { holdForLane } from "./cli-session/lanes";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
@@ -5374,7 +5375,8 @@ async function executeRunInner(
           }),
         );
         result = await thinkOnce(
-          brain,
+          // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
+          sessionTurn.bound ? recordedBrain(brain, db, run) : brain,
           sessionTurn.turn,
           io,
           (text: string) => {

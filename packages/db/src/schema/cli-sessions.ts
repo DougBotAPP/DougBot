@@ -45,3 +45,28 @@ export const agentCliSessions = pgTable(
   },
   (t) => [uniqueIndex().on(t.orgId, t.agentId, t.conversation, t.brain), index().on(t.state, t.lastTurnAt)],
 );
+
+/**
+ * A CLI session's work, as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9): one row per event of a run's
+ * turns (turn started, tool called, steered message read, plan, done, failed, interrupted), numbered per run, never
+ * changed. `projectRun` folds them into the run's state; the run's own row and steps are the views the apps read.
+ * Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`).
+ */
+export const agentWorkEvents = pgTable(
+  "agent_work_events",
+  {
+    id: uuid().primaryKey(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid()
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    runId: uuid().notNull(),
+    seq: integer().notNull(),
+    type: text().notNull(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.runId, t.seq), index().on(t.orgId, t.agentId, t.createdAt)],
+);
