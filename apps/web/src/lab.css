@@ -875,3 +875,42 @@ html[data-shape="lab"] .lab-head__brain {
     overflow: visible;
   }
 }
+
+/* ── Ajustes in the lab's shape: its sections as a list of rows on one glass card (the lab's settings nav), the open
+   one on the rail's quiet silver plate, the section's own title in the lab's type. The sections and what they hold
+   stay production's. ── */
+@media (min-width: 761px) {
+  html[data-shape="lab"] .settings__nav {
+    padding: 12px;
+    border-radius: 18px;
+    background: var(--lab-raised);
+    box-shadow: var(--lab-rim);
+  }
+}
+html[data-shape="lab"] .settings__title {
+  font-size: 22px;
+  font-weight: 650;
+}
+html[data-shape="lab"] .settings__nav .settings__link {
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+html[data-shape="lab"] .settings__nav .settings__link > :first-child {
+  translate: none;
+}
+html[data-shape="lab"] .settings__nav .settings__link:hover {
+  background: var(--lab-hover);
+}
+html[data-shape="lab"] .settings__nav .settings__link[aria-current="page"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--dg-luz) 12%, transparent),
+    color-mix(in srgb, var(--dg-luz) 5%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 14%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 6%, transparent);
+}
