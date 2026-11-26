@@ -427,7 +427,7 @@ describe("the agent's computer, from the app's own pieces", () => {
     expect(screen).toContain("<LiveTrail steps={steps} color={color} now={now} />");
     expect(screen).toContain("<Composer");
     // The header is the conversation's glass pill.
-    expect(page).toContain("<HeaderPill");
+    expect(page).toContain("<ChatTitle");
     // A state with nothing live says itself on the screen, with no card inside it (glass only over a live picture).
     expect(cover.slice(cover.indexOf("const screen = ("))).not.toContain("<Glass");
   });

@@ -27,10 +27,25 @@ the colors, the faces and the Doug. The comparison is in `docs/mobile-lab-vs-pro
    person's face, the small title and search: that is product content and the identity. Its list ends clear of the
    system's bar: on iOS each tab has its own safe area that counts the bar (`tabRootEnd`), on Android the tab already
    ends above it.
+3. **A conversation's bar is the system's.** The bar a conversation scrolls under (`PushedHeader glass`, also the
+   portal's card) is drawn by the system: nothing of ours on iOS 26 (Liquid Glass buttons and the scroll edge
+   effect), the system's material blur before it (`headerBlurEffect`), and the stage's color, solid, on Android. Our
+   `TopBarGlass` (an `expo-blur` view behind the bar) and the second glass layer with its fade inside the conversation
+   are gone. Its buttons are native bar buttons from one list (`barActions`: the thread's task, the pencil for a new
+   session, "···"), UIBarButtonItems with SF Symbols on iOS and our icon buttons on Android, instead of `ChatTopPill`.
+   The back button is the system's.
+4. **A still title.** In the bar's title slot, `ChatTitle` shows the face, the name in Manrope and one quiet line in
+   green, and keeps clear of the bar's buttons (`chatTitleWidth`: iOS centers it). It does not measure its words,
+   spring its width, roll its lines, close to a circle reading up the conversation, or breathe: while an agent works
+   the line says so with three still dots and the face keeps its lime ring. A tap and a hold do what the pill's did
+   (who or where it is, the conversation switcher). `HeaderPill` is gone; the computer screen's top uses `ChatTitle`.
 
 ## Consequences
 
 - iOS 26's tab bar behaviors come back (Liquid Glass, minimize on scroll, the tab's own pop-to-root and scroll to top).
+- On iOS 26 a message under the bar reads through the system's scroll edge effect, as in the system's own apps,
+  instead of behind our frosted layer (doug-0057 rule 3's "never as words").
+- The title is centered on iOS (the system's place for it), not from the left as the redesign drew it.
 - The bar no longer looks the same on every platform: it is each platform's.
 - Nothing here changes the native build: the tab bar was the system's before doug-0057, and its modules are linked.
 - The look is not checked on a device here (no simulator or emulator on the build server): the pull request lists the
