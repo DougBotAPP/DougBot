@@ -158,6 +158,38 @@ engine's, so a CLI session on any of them gets them as Claude Code does (`cli-se
 `SKILL.md` and the interrupt flag are Claude Code's; the others cancel natively. The earlier design's other ACP
 flavors (Kimi, Cline and the rest) are not added here.
 
+### 12. A lean context, measured
+
+A read-only comparison of production's richest agent with its rebuild in the lab (docs/agent-anatomy-lab-vs-prod.md:
+427–439 tool schemas and 96–112k characters of system text per run against the lab's 14 tools and 26.6k; its own
+memory mostly absent; instructions that only grow; a model picked per turn; several judges per run; 125 skills in the
+prompt) sets what the switch changes, each measured in `cli-session-lean.test.ts`:
+
+- **Tools**: the direct set and the discovery trio of §4 (at most ~25 listed), never the gateway's whole list.
+- **System text under `SYSTEM_BUDGET` (30k) and stable per session** (`leanSystem` in `cli-session/lean.ts`): the
+  agent's own instructions, its essential memory, "How you work", "How you resolve", the organization, the rules
+  people gave it, where it is and how to reply come first; the product's other sections as room allows, in their own
+  order; the skills menu, team memory and the per-turn team and task lists are left out (the CLI lists its own
+  skills, the rest the agent asks for). §3 keeps it the same for the session and sends what changed.
+- **Essential memory every session** (`essentialMemory`): the agent's own active items, pinned first, then the most
+  used and the newest, whole, up to 8,000 characters; only what this conversation may read (an item tied to channels
+  only there, never a person's own items). Anything else is the agent's own `search_context` (a direct tool); "# This
+  turn" no longer carries what a search on the trigger found, nor the one-run-in-ten holdout.
+- **Instructions the agent edits in place** (`edit_instructions`, `cli-session/instructions.ts`): one exact edit or
+  one line added, only for a person who may edit the agent (ADR 0085 addendum), audited as `agent.instructions_edited`
+  with the text before and after, undone with `POST …/agents/{agentId}/instructions/undo`. No "## Learned" line is
+  proposed for a CLI session's instructions (`proposeFromItem`).
+- **One model per agent**: "Automático" asks no judge; a CLI session thinks with the large tier at high effort every
+  turn (`CLI_SESSION_CHOICE`); stand-ins still take over only for a limit or a provider's error.
+- **Judges off except safety nets**: no model judge, tool-group judge, quick acknowledgement, status-line judge or
+  media judge; the continuation verdict only on a reply that may ask for a secret (§5). The router still decides who
+  answers in a channel. A CLI session's run measured in the tests makes no judge call.
+- **Native skills of the agent's job** (`jobSkills`): the ones it made, then those used, at most 20, written as
+  `SKILL.md` folders (§6); an unused skill stays out of the CLI and a `load_skill` away.
+- **Memory review**: §6's review queues the run-end learning over the session's runs in one batch when due; the lab's
+  single reviewer with its rules (facts only, rules to the instructions, how-tos to skills, merge or forget before
+  adding) and a pass over the existing items are not done yet.
+
 ## Where the two designs differ, and production wins
 
 - **Storage.** The earlier design kept sessions, mailboxes and events in one local file per person. Here each is a

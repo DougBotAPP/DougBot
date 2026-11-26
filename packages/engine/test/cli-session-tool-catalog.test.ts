@@ -34,12 +34,12 @@ const ALL = [
 
 test("the catalog: direct tools and the discovery tools; search ranks names first; describe and call check names", () => {
   const listed = catalogList(ALL).map((t) => t.name);
-  expect(listed).toEqual(["say_now", "tool_search", "tool_describe", "tool_call"]);
+  expect(listed).toEqual(["say_now", "edit_instructions", "tool_search", "tool_describe", "tool_call"]);
   expect(catalogList(ALL).find((t) => t.name === "tool_search")?.description).toContain(
     "github_create_issue, drive_search, web_search",
   );
   // Nothing to hide: the list as it is.
-  expect(catalogList([ALL[0] as BrainTool]).map((t) => t.name)).toEqual(["say_now"]);
+  expect(catalogList([ALL[0] as BrainTool]).map((t) => t.name)).toEqual(["say_now", "edit_instructions"]);
 
   const found = searchTools(ALL, { query: "search drive files" });
   expect(found[0]).toMatchObject({ name: "drive_search", inputSchema: expect.any(Object) });
@@ -73,6 +73,7 @@ test("on: the bridge lists the catalog; tool_call runs the inner tool through th
   const listed = await bridgeToolsFor(deps, id);
   expect(listed.length).toBeLessThan(every.length);
   for (const t of listed) expect(DIRECT_TOOLS.has(t.name) || DISCOVERY_TOOLS.has(t.name) || t.upFront).toBeTruthy();
+  expect(listed.length).toBeLessThanOrEqual(25);
 
   const search = await invokeToolForRun(deps, id, { id: "s1", name: "tool_search", input: { query: "artifact" } });
   expect(search.result.isError).toBeFalsy();

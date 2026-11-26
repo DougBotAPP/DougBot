@@ -7,6 +7,7 @@ import { runAuthorityById } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { readableChannelIds } from "./channels";
 import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
+import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instructions";
 import { cliSessionOn } from "./cli-session/on";
 import {
   CATALOG_CALL,
@@ -753,12 +754,20 @@ export async function invokeToolForRun(
   // A CLI session's discovery tools (docs/adr/doug-0068-agent-as-cli-session.md §4): `tool_call` is the inner call,
   // through this same path; search and describe read the run's own list.
   if (
-    (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT) &&
+    (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT || call.name === EDIT_INSTRUCTIONS) &&
     !id.taskId &&
     (await cliSessionOn(deps.db, id.orgId, id.agentId))
   ) {
     // Delegation (docs/adr/doug-0068-agent-as-cli-session.md §8): `ask_agent` or `tell_agent` through this same path.
     const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+    if (call.name === EDIT_INSTRUCTIONS && !id.runId)
+      return { result: { content: "Not allowed here.", isError: true }, code: "tool.not_allowed" };
+    if (call.name === EDIT_INSTRUCTIONS) {
+      const done = await editInstructionsForRun(deps.db, id, input);
+      return done.isError
+        ? { result: { content: done.content, isError: true }, code: "tool.not_allowed" }
+        : { result: { content: done.content } };
+    }
     if (call.name === AWAIT_EVENT)
       return { result: { content: JSON.stringify(await awaitedEvents(deps.db, { id: id.runId, orgId: id.orgId })) } };
     const inner = sendMessageCall(input);

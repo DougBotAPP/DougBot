@@ -48,6 +48,7 @@ test("an idle session is reviewed: its finished runs' learning is queued once, i
       description: "Monta o relatório.",
       body: "1. Leia o Drive.",
       source: "custom",
+      useCount: 3,
     } as never)
     .returning();
   await f.db

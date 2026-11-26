@@ -991,7 +991,11 @@ async function sessionFor(
     const sessionId = binding?.sessionId ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
     await bindSession(db, key, { sessionId, machineId, accountId }, now);
     await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
-    return { id: sessionId, resume: binding ? await sessionUsed(db, run, kind, sessionId) : false };
+    // A session it already sent a turn to was told its context (`delivered`): resume it (the runner checks its disk).
+    return {
+      id: sessionId,
+      resume: binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false,
+    };
   }
   let id: string | null = null;
   if (!options.fresh && !run.background) {

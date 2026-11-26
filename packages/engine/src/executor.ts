@@ -60,6 +60,7 @@ import {
   autoApplied,
   autoLine,
   autoWanted,
+  CLI_SESSION_CHOICE,
   chooseAutoModel,
   fallbackChoice,
   inMission,
@@ -2013,11 +2014,20 @@ async function executeRunInner(
       )
       .catch(() => fallbackChoice("error"));
   };
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12): one model, the same every turn; no
+  // judge picks it, and its stand-ins stay only for limits and errors.
+  const cliPure = agent.cliSession === true && brainOf(agent.brain) !== "model";
   const autoAsked =
-    needsContext && autoWanted(agent) ? (smallTalk ? Promise.resolve(SMALL_TALK_CHOICE) : askAuto()) : null;
+    needsContext && autoWanted(agent)
+      ? cliPure
+        ? Promise.resolve(CLI_SESSION_CHOICE)
+        : smallTalk
+          ? Promise.resolve(SMALL_TALK_CHOICE)
+          : askAuto()
+      : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && judge && granted.length > 0 && !every
+    needsContext && deps.toolsOnDemand && judge && !cliPure && granted.length > 0 && !every
       ? (async () => {
           const [recent, kept, live] = await Promise.all([
             smallTalk ? [] : recentMessages(),
@@ -2062,6 +2072,7 @@ async function executeRunInner(
     needsContext &&
     deps.quickAck &&
     judge &&
+    !cliPure &&
     trigger &&
     asker &&
     !smallTalk &&
@@ -2107,17 +2118,19 @@ async function executeRunInner(
     void queryTrace
       .run({ count: 0 }, async () => {
         const lines = await statusCandidates(db, run, granted);
-        const pick = judge
-          ? await askRunStatus(judge, {
-              orgId: run.orgId,
-              agentId: agent.id,
-              runId: run.id,
-              agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
-              message: trigger?.body ?? topTrigger?.body ?? "",
-              recent: await recentMessages(),
-              candidates: lines,
-            }).catch(() => null)
-          : null;
+        // A CLI session's status line comes from its work (`followWork`), never a judge (§12).
+        const pick =
+          judge && !cliPure
+            ? await askRunStatus(judge, {
+                orgId: run.orgId,
+                agentId: agent.id,
+                runId: run.id,
+                agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
+                message: trigger?.body ?? topTrigger?.body ?? "",
+                recent: await recentMessages(),
+                candidates: lines,
+              }).catch(() => null)
+            : null;
         await startRunStatus({ db, pubsub: deps.pubsub }, run, lines, pick);
       })
       .catch(() => {});

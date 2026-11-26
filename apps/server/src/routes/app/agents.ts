@@ -95,6 +95,7 @@ import {
   summaryModelReady,
   TEAM_TEMPLATES,
   unarchiveAgent,
+  undoInstructionsEdit,
   undoTeam,
   updateAgentGroup,
   updateEndpointModels,
@@ -1827,6 +1828,24 @@ export function agentRoutes(deps: AppDeps) {
       const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model);
       deps.wakeWorkers?.();
       return c.json(out, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/instructions/undo",
+      tags,
+      security,
+      summary: "Undo an edit a CLI session made to its own instructions",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md §12. Who may edit the agent; `auditId` is the `agent.instructions_edited` row. Refused when the instructions changed since.",
+      request: { params: AgentParams, body: body(z.object({ auditId: z.uuid() })) },
+      responses: { 204: { description: "Undone" }, ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      await undoInstructionsEdit(db, c.get("user").id, orgId, c.req.valid("json").auditId);
+      return c.body(null, 204);
     },
   );
   app.openapi(

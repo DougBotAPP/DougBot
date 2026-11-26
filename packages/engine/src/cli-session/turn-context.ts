@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
-import { cliSkillsFor, queueReviewIfDue } from "./review";
+import { essentialMemory, jobSkills, leanSystem } from "./lean";
+import { queueReviewIfDue } from "./review";
 
 /**
  * A stable system prompt, and what changed sent in the turn (docs/adr/doug-0068-agent-as-cli-session.md §3). A CLI
@@ -110,7 +111,15 @@ export interface CliSessionTurn<T> {
   failed(): Promise<void>;
 }
 
-type TurnText = { system: string; thisTurn?: string; session?: BrainSession; orgId: string; agentId: string };
+type TurnText = {
+  system: string;
+  thisTurn?: string;
+  thisTurnFound?: string;
+  session?: BrainSession;
+  orgId: string;
+  agentId: string;
+  channelId: string;
+};
 
 /**
  * The turn of a session bound to its conversation (`agent_cli_sessions`), with its system text kept and the changes
@@ -126,17 +135,28 @@ export async function cliSessionTurn<T extends TurnText>(
   if (!on || !session?.id) return none;
   const binding = await bindingOfSession(db, turn.orgId, turn.agentId, session.id);
   if (!binding) return none;
-  const plan = planTurnContext(binding.delivered, turn.system, session.resume);
+  // Lean (§12): the agent's instructions and essential memory first, the product's mechanics as room allows.
+  const [memory, skills] = await Promise.all([
+    essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
+    jobSkills(db, turn.orgId, turn.agentId),
+  ]);
+  const lean = leanSystem([turn.system, memory].filter(Boolean).join("\n\n"));
+  const plan = planTurnContext(binding.delivered, lean.text, session.resume);
   const keep = (delivered: CliSessionDelivered) =>
     db
       .update(schema.agentCliSessions)
       .set({ delivered })
       .where(and(eq(schema.agentCliSessions.id, binding.id), eq(schema.agentCliSessions.orgId, binding.orgId)));
   await keep(plan.delivered);
-  const thisTurn = [plan.update, turn.thisTurn].filter(Boolean).join("\n\n");
-  const skills = await cliSkillsFor(db, turn.orgId, turn.agentId);
+  // "# This turn" keeps the time, the place and why it was called: what a search on the trigger found is left to the
+  // agent's own search_context (its essentials are in its system text).
+  const found = turn.thisTurnFound?.trim() ?? "";
+  const now = turn.thisTurn?.trim() ?? "";
+  const head = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
+  const thisTurn = [plan.update, head].filter(Boolean).join("\n\n");
+  const { thisTurnFound: _found, ...rest } = turn;
   return {
-    turn: { ...turn, system: plan.system, cliSession: true, skills, ...(thisTurn ? { thisTurn } : {}) },
+    turn: { ...(rest as T), system: plan.system, cliSession: true, skills, thisTurn },
     bound: true,
     ended: async () => {
       const counted = await countTurn(db, binding.id, binding.orgId);
