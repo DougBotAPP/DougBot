@@ -1376,8 +1376,12 @@ const lastMode = (t: MachineTaskRow | null) => {
   return mode === "write" || mode === "read" ? mode : null;
 };
 
-/** Whether a session's latest task still holds it (queued, running, or interrupted and may come back). */
-const isLive = isLiveTaskRow;
+/**
+ * Whether a session's latest task still holds it (queued, running, or interrupted and may come back). Read when called:
+ * the agent-as-CLI-session modules (docs/adr/doug-0068-agent-as-cli-session.md) close an import cycle back here, so
+ * `machine-tasks` may not have run yet while this module loads.
+ */
+const isLive = (t: Parameters<typeof isLiveTaskRow>[0]) => isLiveTaskRow(t);
 
 export async function queueForSession(db: Executor, mission: MissionRow, entry: schema.MissionInboxEntry) {
   await db

@@ -37,7 +37,7 @@
   cursor: pointer;
 }
 
-.frun__me:focus-visible {
+html:not([data-pointer]) .frun__me:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
 }
@@ -204,8 +204,8 @@
   translate: 0 -2px;
 }
 
-.frun__card:focus-visible,
-.frun__tpl:focus-visible {
+html:not([data-pointer]) .frun__card:focus-visible,
+html:not([data-pointer]) .frun__tpl:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
 }
