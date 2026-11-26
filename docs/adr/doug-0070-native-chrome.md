@@ -26,7 +26,8 @@ the colors, the faces and the Doug. The comparison is in `docs/mobile-lab-vs-pro
 2. **Tab roots keep their own top, and the system's bottom.** `TabScreen` still draws the workspace switcher, "+", the
    person's face, the small title and search: that is product content and the identity. Its list ends clear of the
    system's bar: on iOS each tab has its own safe area that counts the bar (`tabRootEnd`), on Android the tab already
-   ends above it.
+   ends above it. Its top bar no longer blurs what passes under it: a solid bar in the stage's tone fades in as the
+   list scrolls under it (one opacity on the UI thread), where an `expo-blur` view redrew on every frame.
 3. **A conversation's bar is the system's.** The bar a conversation scrolls under (`PushedHeader glass`, also the
    portal's card) is drawn by the system: nothing of ours on iOS 26 (Liquid Glass buttons and the scroll edge
    effect), the system's material blur before it (`headerBlurEffect`), and the stage's color, solid, on Android. Our
