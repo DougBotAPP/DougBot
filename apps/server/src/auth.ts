@@ -144,7 +144,7 @@ export function createAuth(deps: {
 
   const devOrigins = config.NODE_ENV === "development" ? ["http://localhost:5173"] : [];
   // The phone app (ADR 0035); Expo Go and dev builds use `exp://` outside production.
-  const appOrigins = [APP_SCHEME, ...(config.NODE_ENV !== "production" ? ["exp://", "exp://**"] : [])];
+  const appOrigins = [...APP_SCHEMES, ...(config.NODE_ENV !== "production" ? ["exp://", "exp://**"] : [])];
   const apple = appleSignIn(config);
   const authorizations = socialAuthorizations(config, apple?.clientId ?? null);
   // A sign-in under way when "This wasn't me" ran read the account as it was: the session, sign-in method or password
@@ -1222,6 +1222,11 @@ const phoneSignIn = {
 
 /** The phone app's URL scheme (deep links back from social sign-in). */
 export const APP_SCHEME = "agenteschat://";
+/**
+ * Every scheme the phone app answers to (apps/mobile/app.config.ts `scheme`). `dougbot://` is its first, so a sign-in's
+ * relative `callbackURL` comes back as `dougbot:///` and was refused while only `agenteschat://` was trusted.
+ */
+export const APP_SCHEMES = [APP_SCHEME, "dougbot://"];
 export const APPLE_ORIGIN = "https://appleid.apple.com";
 /** Apple accepts a client secret valid for at most 6 months; we sign one per boot for 150 days. */
 const APPLE_SECRET_TTL_S = 150 * 24 * 3600;
