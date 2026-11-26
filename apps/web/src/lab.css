@@ -914,3 +914,26 @@ html[data-shape="lab"] .settings__nav .settings__link[aria-current="page"] {
     inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 14%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 6%, transparent);
 }
+
+/* ── The Mac and Windows apps (ADR 0036) in the lab's shape: the title bar (toggle, back and forward, ⌘K, Agora) sits on
+   the lab's ground with no hairline and no sky behind it, the panes start right under it, and the conversations' own
+   collapse goes, the bar's toggle doing it. ── */
+html[data-desktop][data-shape="lab"] .titlebar {
+  border-bottom: 0;
+  background: transparent;
+}
+html[data-desktop][data-shape="lab"] .workspace-sky--bar {
+  display: none;
+}
+html[data-desktop][data-shape="lab"] .titlebar__search {
+  background: var(--lab-control);
+  box-shadow: inset 0 0 0 1px var(--lab-hair);
+}
+@media (min-width: 761px) {
+  html[data-desktop][data-shape="lab"] .shell {
+    padding-top: 0;
+  }
+}
+html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
+  display: none;
+}
