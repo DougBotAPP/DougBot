@@ -889,7 +889,11 @@ export function Composer({
   // With dictation on the microphone, a voice message starts from the "+" menu.
   const recordInMenu = hasMic && Boolean(dictation);
   const emojiOn = Boolean(emoji) && !disabled;
-  const plusMenu = Boolean(attachLabel) && (emojiOn || recordInMenu);
+  // The "+" menu is the redesign's bar (docs/adr/doug-0055-redesign-vidro.md), for a caller that names it
+  // (`plusLabel`). Without that name the site keeps the row it went back to (attach, emoji, the text): a "+" read
+  // as "Anexar arquivo" that opened a menu would hide the emoji button behind the wrong name. A voice message that
+  // dictation moved off the microphone still needs the menu, whatever its name.
+  const plusMenu = Boolean(attachLabel) && ((Boolean(plusLabel) && emojiOn) || recordInMenu);
   const attachClick = onAttach ?? (onFiles ? () => fileInput.current?.click() : undefined);
   const dictationLabel = dictation
     ? dictation.state === "listening"

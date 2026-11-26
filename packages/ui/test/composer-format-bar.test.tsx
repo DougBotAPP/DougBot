@@ -117,7 +117,7 @@ describe("the composer's row", () => {
       const row = () => document.querySelector(".ac-composer__row") as HTMLElement;
       const names = () =>
         Array.from(row().querySelectorAll("button, textarea")).map((el) => el.getAttribute("aria-label"));
-      expect(names()).toEqual(["Anexar arquivo", "Mensagem para #eng", "Gravar áudio", "Enviar"]);
+      expect(names()).toEqual(["Anexar arquivo", "Emoji", "Mensagem para #eng", "Gravar áudio", "Enviar"]);
       // With dictation the microphone dictates, and a voice message starts from the "+" menu.
       cleanup();
       const dictation = {
