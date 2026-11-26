@@ -19,8 +19,14 @@ export const TOOLS_FIRST: readonly ToolKey[] = [
 
 const NOT_TILES: ReadonlySet<ToolKey> = new Set(["review", "portal", "search"]);
 
-export function toolTiles<T extends ToolDef>(available: readonly T[]): T[] {
-  const tiles = available.filter((t) => !NOT_TILES.has(t.key));
+/**
+ * Out of the lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26, §3): Propostas (a notification),
+ * Quadros (the portal covers them) and Wiki (Memória's notes). Their addresses still open them.
+ */
+export const LAB_OUT: ReadonlySet<ToolKey> = new Set(["proposals", "kanban", "wiki"]);
+
+export function toolTiles<T extends ToolDef>(available: readonly T[], lab = false): T[] {
+  const tiles = available.filter((t) => !NOT_TILES.has(t.key) && !(lab && LAB_OUT.has(t.key)));
   const rank = (key: ToolKey) => {
     const i = TOOLS_FIRST.indexOf(key);
     return i === -1 ? TOOLS_FIRST.length : i;

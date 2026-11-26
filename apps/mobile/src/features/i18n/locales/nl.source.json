@@ -9098,6 +9098,9 @@
   "vidro.toolLine.wiki": {
     "value": "what the team knows"
   },
+  "vidro.toolLine.memory": {
+    "value": "the team's notes and what the agents learned"
+  },
   "vidro.toolLine.vault": {
     "value": "logins and keys"
   },

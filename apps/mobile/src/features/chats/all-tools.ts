@@ -24,7 +24,9 @@ export type ToolKey =
   | "vault"
   | "computer"
   | "people"
-  | "settings";
+  | "settings"
+  // Memória's notes page, a tile of the lab's shape only (`toolTiles`).
+  | "memory";
 
 /** What a tool needs to be shown, beyond not being hidden. */
 type Need = "whatsapp" | "media" | "portal" | "calendar" | "member";

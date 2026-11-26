@@ -48,7 +48,7 @@ import {
   Text,
   WithPresence,
 } from "@/ui";
-import { TAB_GLYPHS, type TabGlyph, tabGlyphSvg } from "@/ui/tabGlyphs";
+import { type TabGlyph, tabGlyphSvg } from "@/ui/tabGlyphs";
 import { useTheme } from "@/ui/theme";
 import { AgentePerfil, TimeAgora } from "./agentes";
 import { Arquivos, Senhas, SenhasItem, SenhasLogins } from "./arquivos-senhas";
@@ -211,13 +211,15 @@ function Frame({
 }
 
 /** The system tab bar, as the app sets it (`(tabs)/_layout.tsx`): the redesign's five places, Android's glyphs. */
-const TAB_LABEL: Record<TabGlyph, string> = {
+const TAB_LABEL: Partial<Record<TabGlyph, string>> = {
   chat: "Conversas",
   portal: "Portal",
   decisions: "Decisões",
   review: "Revisão",
   tools: "Ferramentas",
 };
+/** The bar's five, as the app shows them outside the lab's shape. */
+const BAR_GLYPHS: readonly TabGlyph[] = ["chat", "portal", "decisions", "review", "tools"];
 const TAB_BADGES: Partial<Record<TabGlyph, number>> = { chat: 3, decisions: 2, review: 4 };
 
 export function TabBar({ on }: { on: string }) {
@@ -236,7 +238,7 @@ export function TabBar({ on }: { on: string }) {
         };
   return (
     <View style={[styles.tabBar, glass]}>
-      {TAB_GLYPHS.map((g) => {
+      {BAR_GLYPHS.map((g) => {
         const chosen = g === on;
         const badge = TAB_BADGES[g];
         return (

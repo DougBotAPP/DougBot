@@ -19,6 +19,14 @@ export const PLACES: readonly { place: Place; route: string; sf: SFSymbolName; g
   { place: "tools", route: "tools", sf: "square.grid.2x2", glyph: "tools" },
 ];
 
+/**
+ * How a place shows in the bar. In the lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26, §3) a
+ * decision is made on its card in the conversation, so Decisões' place is Notificações: the bell, the history.
+ */
+export function placeLook(p: (typeof PLACES)[number], lab: boolean): { sf: SFSymbolName; glyph: TabGlyph } {
+  return lab && p.place === "decisions" ? { sf: "bell", glyph: "bell" } : { sf: p.sf, glyph: p.glyph };
+}
+
 /** A place in the system's tab bar: its word, its badge (nothing at zero) and what a screen reader hears of it. */
 export interface PlaceItem {
   key: string;
@@ -32,10 +40,10 @@ export interface PlaceItem {
  * there in every workspace: where the approval portal isn't this one's (`portalOn` false) it opens "Em breve", with no
  * badge.
  */
-export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn: boolean): PlaceItem[] {
+export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn: boolean, lab = false): PlaceItem[] {
   return PLACES.map((p) => {
     const count = p.place === "portal" && !portalOn ? 0 : Math.max(0, Math.floor(counts[p.place] || 0));
-    const label = t(`mobile.vidro.place.${p.place}`);
+    const label = lab && p.place === "decisions" ? t("notifications.title") : t(`mobile.vidro.place.${p.place}`);
     const badge = tabBadge(count);
     return {
       key: p.route,

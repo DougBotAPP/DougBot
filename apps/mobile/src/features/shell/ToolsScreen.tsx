@@ -1,8 +1,10 @@
 import { useIssues, useOverview, useRoutines } from "@dougbot/client";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { memo, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
+import { useOrg } from "@/providers/org";
 import { EmptyState, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
@@ -39,7 +41,12 @@ export function ToolsScreen() {
   };
   // Procurar in place: the tiles whose name or line holds the words.
   const [query, setQuery] = useState("");
-  const tiles = toolTiles(tools)
+  // The lab's shape: Memória's notes in place of the wiki, and no Quadros or Propostas (`LAB_OUT`).
+  const lab = labShape(useOrg().org);
+  const shown: ToolShown[] = lab
+    ? [...tools, { key: "memory", href: "/notes", icon: "brain", label: t("lab.memory"), count: 0 }]
+    : tools;
+  const tiles = toolTiles(shown, lab)
     .map((tool) => ({ tool, line: toolLiveLine(t, tool, facts) ?? t(`mobile.vidro.toolLine.${tool.key}`) }))
     .filter(({ tool, line }) => matches(query, tool.label, line));
   return (

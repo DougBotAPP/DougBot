@@ -22,6 +22,7 @@ import { canClearAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
 import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
@@ -123,13 +124,20 @@ function ActivityPage() {
   // `?filter=waiting`: opened from Conversas' "Esperando você" (Tudo; each visit with it does). `all` and `done` open
   // the history as before.
   const params = useLocalSearchParams<{ filter?: string; at?: string }>();
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26, §3): this place is Notificações, the
+  // history alone; a decision is made on its card in the conversation, which a notice opens.
+  const lab = labShape(useOrg().org);
   const [view, setView] = useState<View_>(
-    params.filter === "all" ? "history" : params.filter === "done" ? "done" : "all",
+    params.filter === "all" || (lab && params.filter !== "done")
+      ? "history"
+      : params.filter === "done"
+        ? "done"
+        : "all",
   );
   const asked = params.filter === "waiting" ? (params.at ?? "link") : null;
   useEffect(() => {
-    if (asked) setView("all");
-  }, [asked]);
+    if (asked) setView(lab ? "history" : "all");
+  }, [asked, lab]);
   const filter = filterOf(view);
   const list = useNotifications(orgId, filter);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
@@ -162,29 +170,35 @@ function ActivityPage() {
         ? t("mobile.vidro.places.chipAll", { count: waitingCount })
         : t("mobile.vidro.places.chip.all")
       : t(`mobile.vidro.places.chip.${c}`);
-  const deciding = view !== "done";
+  const deciding = view !== "done" && !lab;
   const inHistory = view === "history" || view === "done";
   const failed = list.isError && !list.data;
   // While words are typed only what they find shows: the page's other rows wait for "Cancelar".
   const asIs = !query.trim();
   return (
     <TabScreen
-      title={t("mobile.vidro.place.decisions")}
+      title={lab ? t("notifications.title") : t("mobile.vidro.place.decisions")}
       find={{ query, onQuery: setQuery }}
       {...(clearAll ? { actions: [clearAll] } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
     >
       <Filters
         items={
-          inHistory
-            ? // In the history: the way back to the decisions, and the history's own two views.
+          lab
+            ? // Notificações: everything, or what is done.
               [
-                { key: "all", label: chipLabel("all") },
-                { key: "history", label: t("mobile.vidro.places.chip.history"), divider: true },
+                { key: "history", label: t("mobile.vidro.places.chip.history") },
                 { key: "done", label: t("mobile.activity.filter.done") },
               ]
-            : // The mock's four chips; only Tudo says how many: the kinds are a way to look, not more numbers.
-              DECISION_CHIPS.map((c) => ({ key: c, label: chipLabel(c) }))
+            : inHistory
+              ? // In the history: the way back to the decisions, and the history's own two views.
+                [
+                  { key: "all", label: chipLabel("all") },
+                  { key: "history", label: t("mobile.vidro.places.chip.history"), divider: true },
+                  { key: "done", label: t("mobile.activity.filter.done") },
+                ]
+              : // The mock's four chips; only Tudo says how many: the kinds are a way to look, not more numbers.
+                DECISION_CHIPS.map((c) => ({ key: c, label: chipLabel(c) }))
         }
         value={view}
         onChange={(key) => setView(key as View_)}
@@ -224,11 +238,20 @@ function ActivityPage() {
       {/* What the team suggests: ideas to turn into the agents' way of working. */}
       {asIs && deciding && chip === "all" && !list.isLoading ? <TeamIdeas /> : null}
       {/* The history a tap away, under what waits (the chips keep the mock's four). */}
-      {asIs && !inHistory && !list.isLoading && !failed ? (
+      {asIs && !inHistory && !lab && !list.isLoading && !failed ? (
         <SeeAllRow label={t("mobile.vidro.places.seeHistory")} onPress={() => setView("history")} />
       ) : null}
       {/* Kept rows under a load that failed: the line says so, what loaded stays readable. */}
       {list.isError && list.data && !list.isLoading ? <RetryLine onRetry={() => void list.refetch()} /> : null}
+      {/* Notificações: what waits on the person first, each row opening its card in the conversation. */}
+      {lab && view === "history" && waiting.filter(said).length > 0 ? (
+        <View>
+          <SectionHeader title={t("lab.home.waiting")} />
+          {waiting.filter(said).map((n, i) => (
+            <ActivityRow key={n.id} item={n} divider={i > 0} />
+          ))}
+        </View>
+      ) : null}
       {days.map(([group, groupItems]) => (
         <View key={group}>
           <SectionHeader title={t(`mobile.activity.day.${group satisfies DayGroup}`)} />
@@ -238,7 +261,7 @@ function ActivityPage() {
           ))}
         </View>
       ))}
-      {list.hasNextPage && !deciding ? (
+      {list.hasNextPage && (!deciding || lab) ? (
         <Pressable
           onPress={() => void list.fetchNextPage()}
           accessibilityRole="button"
@@ -310,7 +333,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
           : (dash?.title ?? card.title);
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
-  const href = notificationHref(n, ai);
+  // The lab's shape: an approval or a proposal opens its card in the conversation.
+  const href = notificationHref(n, ai, { inConversation: labShape(useOrg().org) });
   // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
   const web = href ? null : notificationWebPath(n, orgId);
   const actor = n.actors[0];
@@ -660,7 +684,8 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
   const busy = useNotificationBulkPending(orgId);
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
-  const href = notificationHref(n, ai);
+  // The lab's shape: an approval or a proposal opens its card in the conversation.
+  const href = notificationHref(n, ai, { inConversation: labShape(useOrg().org) });
   // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
   const web = href ? null : notificationWebPath(n, orgId);
   const unread = n.readAt === null;

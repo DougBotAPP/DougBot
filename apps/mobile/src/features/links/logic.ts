@@ -276,8 +276,22 @@ function queryParam(query: string, name: string): string | undefined {
 export function notificationHref(
   n: Pick<AppNotification, "kind" | "source"> & Partial<Pick<AppNotification, "latest">>,
   ai?: Pick<AiStatus, "any" | "agents">,
+  {
+    inConversation = false,
+  }: {
+    /**
+     * The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): an approval or an agent's proposal is
+     * decided on its card in the conversation, so its notice opens that conversation at the card.
+     */
+    inConversation?: boolean;
+  } = {},
 ): AppHref | null {
   const s = n.source;
+  if (inConversation && (n.kind === "approval" || n.kind === "proposal_waiting")) {
+    const channelId = s.channelId ?? s.dmId;
+    if (isSafeId(channelId))
+      return chatHref(channelId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
+  }
   if (n.kind === "computer_ready") return computerReadyHref(ai);
   if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return routineHref(s.routineId);

@@ -5,7 +5,7 @@
  * state. 24×24 viewBox, stroke 1.7 with round caps. Pure: `tabIcons.ts` rasterizes them with Skia.
  */
 
-export const TAB_GLYPHS = ["chat", "portal", "decisions", "review", "tools"] as const;
+export const TAB_GLYPHS = ["chat", "portal", "decisions", "review", "tools", "bell"] as const;
 export type TabGlyph = (typeof TAB_GLYPHS)[number];
 
 /** A glyph and its state, as one name (the icon "family" of the tab bar takes a single name). */
@@ -86,6 +86,12 @@ function toolsGlyph(selected: boolean, color: string): string {
   );
 }
 
+/** Notificações (the lab's shape, in Decisões' place): a bell; selected, it fills. */
+function bellGlyph(selected: boolean, color: string): string {
+  const bell = "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z";
+  return group(`<path d="${bell}"${selected ? ` fill="${color}"` : ""}/><path d="M10 20.5a2 2 0 0 0 4 0"/>`, color);
+}
+
 /** The SVG document of a tab glyph in a state, drawn in `color` (any opaque color: it is a template). */
 export function tabGlyphSvg(glyph: TabGlyph, selected: boolean, color = "#000000"): string {
   let body: string;
@@ -104,6 +110,9 @@ export function tabGlyphSvg(glyph: TabGlyph, selected: boolean, color = "#000000
       break;
     case "tools":
       body = toolsGlyph(selected, color);
+      break;
+    case "bell":
+      body = bellGlyph(selected, color);
       break;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${body}</svg>`;

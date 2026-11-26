@@ -76,3 +76,9 @@ the same rule (`labShape`: a team's workspace without Modo Dev; Modo Dev and a p
    the conversation has more than one (what an agent does now goes first); "+" in the native bar starts a new session
    in one tap; "···" lists the earlier ones (`SessionsSheet`), each reopened on a tap (`headerSession` in
    `features/chat/sessions-logic.ts`).
+3. **Decisions in the conversation, fewer pages.** Decisões' place in the bar is Notificações (the bell,
+   `placeLook`): the history, what waits on the person first, and an approval's or a proposal's notice opens its
+   conversation at the card (`notificationHref`'s `inConversation`); the decision cards, "Pronto para agendar" and
+   the team's ideas leave the page. Ferramentas leaves out Propostas, Quadros and Wiki (`LAB_OUT`) and gains Memória,
+   one page of notes (`/notes`, `features/memory/MemoryNotesScreen.tsx`): the wiki's pages and one note per agent with
+   what it learned, one search over both, "Nova nota" where the person writes the wiki. Every address still opens.

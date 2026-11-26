@@ -130,6 +130,7 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     computer: t("mobile.homeTools.computer"),
     people: t("mobile.homeTools.people"),
     settings: t("mobile.homeTools.settings"),
+    memory: t("lab.memory"),
   };
   const tools: ToolShown[] = available.map((tool) => ({
     ...tool,

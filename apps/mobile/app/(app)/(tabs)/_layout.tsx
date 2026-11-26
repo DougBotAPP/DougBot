@@ -1,10 +1,11 @@
 import { useVideoReviews } from "@dougbot/client";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { NativeTabs } from "expo-router/native-tabs";
 import { useTranslation } from "react-i18next";
 import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
-import { PLACES, placeItems } from "@/features/shell/places";
+import { PLACES, placeItems, placeLook } from "@/features/shell/places";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
 import { haptics, useTheme } from "@/ui";
@@ -41,7 +42,9 @@ export default function TabsLayout() {
     review: toReview,
     tools: 0,
   };
-  const items = placeItems(t, counts, portalOn);
+  // The lab's shape: Decisões' place is Notificações (`placeLook`).
+  const lab = labShape(useOrg().org);
+  const items = placeItems(t, counts, portalOn, lab);
   const lime = LIME[scheme];
   const stage = stageLook(scheme).base;
   return (
@@ -64,6 +67,7 @@ export default function TabsLayout() {
       {PLACES.map((p, i) => {
         const item = items[i];
         if (!item) return null;
+        const look = placeLook(p, lab);
         return (
           <NativeTabs.Trigger
             key={p.route}
@@ -74,10 +78,14 @@ export default function TabsLayout() {
             {...(item.a11y ? { accessibilityLabel: `${item.label}, ${item.a11y}` } : {})}
           >
             <NativeTabs.Trigger.Icon
-              sf={{ default: p.sf, selected: `${p.sf}.fill` as SFSymbolName }}
+              sf={{ default: look.sf, selected: `${look.sf}.fill` as SFSymbolName }}
               src={{
-                default: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(p.glyph, false)} />,
-                selected: <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(p.glyph, true)} />,
+                default: (
+                  <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(look.glyph, false)} />
+                ),
+                selected: (
+                  <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(look.glyph, true)} />
+                ),
               }}
               renderingMode="template"
             />
