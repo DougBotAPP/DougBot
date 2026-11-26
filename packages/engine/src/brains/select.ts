@@ -24,6 +24,7 @@ import {
 } from "@dougbot/providers/plans";
 import { PLAN_CRITICAL, planFull, planState } from "@dougbot/ui/plan-state";
 import type { Agent } from "../agents";
+import { bindSession, boundSession } from "../cli-session/bindings";
 import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { pausedMessage } from "../machines";
@@ -975,6 +976,22 @@ async function sessionFor(
 ): Promise<{ id: string; resume: boolean }> {
   if (run.brainSessionId) {
     return { id: run.brainSessionId, resume: await sessionUsed(db, run, kind, run.brainSessionId) };
+  }
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §2): the conversation's bound session,
+  // whatever its age, size or prompt; a new one is bound when it can't be resumed. Routines and background runs never.
+  const bound = agent.cliSession === true && !options.fresh && !run.background && kind !== "model";
+  const key = { orgId: run.orgId, agentId: agent.id, conversation, brain: kind };
+  if (bound) {
+    const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
+    const binding =
+      (await boundSession(db, key, where)) ??
+      (conversation === run.channelId
+        ? null
+        : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation }));
+    const sessionId = binding?.sessionId ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
+    await bindSession(db, key, { sessionId, machineId, accountId }, now);
+    await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
+    return { id: sessionId, resume: binding ? await sessionUsed(db, run, kind, sessionId) : false };
   }
   let id: string | null = null;
   if (!options.fresh && !run.background) {

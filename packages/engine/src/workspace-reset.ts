@@ -134,6 +134,8 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
 export const RESET_ERASES = [
   "agent_actions",
   "agent_budget_periods",
+  // A conversation's CLI session (docs/adr/doug-0068-agent-as-cli-session.md): the conversations it bound go too.
+  "agent_cli_sessions",
   "agent_consultations",
   "agent_groups",
   "agent_learning_days",

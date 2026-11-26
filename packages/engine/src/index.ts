@@ -78,6 +78,7 @@ export * from "./channels";
 export * from "./chat-prefs";
 export * from "./chat-tools";
 export * from "./claude-auth-policy";
+export * from "./cli-session/bindings";
 export * from "./cli-session/switch";
 export * from "./company-requests";
 export * from "./computer-queue";
