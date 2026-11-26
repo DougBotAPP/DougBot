@@ -1,7 +1,6 @@
 import type { PlanCard, PortalBoard, PortalCard, PortalItem, PortalPlan } from "@dougbot/client";
 import { useMovePortalCardState } from "@dougbot/client";
 import { portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ComponentRef, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -9,7 +8,8 @@ import { FlatList, type NativeGesture, RefreshControl, ScrollView } from "react-
 import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Chip, EmptyState, haptics, Icon, type IconName, Text, useTheme, useToast } from "@/ui";
-import { GLASS_END, GLASS_START, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassLook } from "@/ui/glass-look";
 import { useOrgId } from "../shared/hooks";
 import {
   DragBoard,
@@ -310,14 +310,7 @@ function StageColumn({
         ring,
       ]}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={glass.fill}
-        locations={glass.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={glass} />
       <View style={styles.listHead} accessibilityRole="header" onLayout={(e) => setHeadH(e.nativeEvent.layout.height)}>
         <View style={[styles.headDot, { backgroundColor: stageDot(col.column, dark) }]} />
         <Text variant="subhead" style={styles.listName}>

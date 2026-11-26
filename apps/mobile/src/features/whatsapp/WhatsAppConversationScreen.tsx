@@ -24,7 +24,6 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { LinearGradient } from "expo-linear-gradient";
 import { Stack } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,7 +48,8 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openLink } from "@/lib/open-link";
 import { Button, Glass, Icon, IconButton, type IconName, Text, useTheme, useToast } from "@/ui";
-import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
 import { bubbleGlass } from "../chat/bubble-glass";
@@ -1046,14 +1046,7 @@ function RoundButton({ glyph, label, onPress }: { glyph: "mic" | "send"; label: 
       accessibilityLabel={label}
       style={({ pressed }) => [styles.round, glassBox(green, 20), { opacity: pressed ? 0.85 : 1 }]}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={green.fill}
-        locations={green.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={green} />
       <View style={styles.glyph}>
         <WaGlyph name={glyph} size={19} weight={2} color={green.ink} />
       </View>

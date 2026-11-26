@@ -90,3 +90,9 @@ the same rule (`labShape`: a team's workspace without Modo Dev; Modo Dev and a p
    goes on) and, for a company, the people's addresses. It reads the rail with its funnel, as the web, so a workspace
    left on any screen here or there resumes on the same one, and it lands in the conversation with the Doug for
    everyone. The time zone is the phone's, changed in Settings.
+5. **Flat surfaces with a silver edge.** The redesign's "static glass" (a gradient fill and a rim of four colors on
+   every card, chip, row and control) becomes one light, solid surface and one subtle silver edge
+   (`glass-look.ts`'s `solid`, `flat`): white and near white in light, a step over the stage in dark, the lime kept
+   for the main action and the pale green for my bubble. `GlassCard` is a single view, and every gradient drawn from a
+   look's fill (buttons, filters, segmented controls, grouped lists, the composer, voice, WhatsApp, the portal, the
+   computer's dock, calls) is a plain `GlassFill`. The identity stays: the stage, the lime, the Doug and the faces.

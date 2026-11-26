@@ -10,7 +10,6 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import { File } from "expo-file-system";
-import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, View } from "react-native";
@@ -23,7 +22,8 @@ import { placeKey } from "@/lib/server";
 import { serverOf } from "@/lib/server-choice";
 import { haptics, Icon, PressScale, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { COMPOSER_FIELD } from "@/ui/Composer";
-import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassBox, glassLook } from "@/ui/glass-look";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
 import { queueVoice } from "./outbox";
 import { barsOf, METER_MS, type MicEvent, type MicPhase, meterLevel, micNext, pushLevel } from "./player-rules";
@@ -589,14 +589,7 @@ export function GlassRound({
       hitSlop={6}
       style={[styles.button, glassBox(look, BUTTON / 2)]}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={look.fill}
-        locations={look.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       <View style={styles.center}>
         <Icon name={icon} size={18} color={ink} />
       </View>
@@ -660,16 +653,7 @@ function MicKey({
             style,
           ]}
         >
-          {fill ? (
-            <LinearGradient
-              pointerEvents="none"
-              colors={fill.fill}
-              locations={fill.locations}
-              start={GLASS_START}
-              end={GLASS_END}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : null}
+          {fill ? <GlassFill look={fill} /> : null}
           <View style={styles.center}>
             <Icon name={icon} size={icon === "stop" ? 18 : 20} color={ink} />
           </View>
@@ -693,14 +677,7 @@ export function LockPill({ dy }: { dy: SharedValue<number> }) {
       style={[styles.lock, glassBox(look, 18), { backgroundColor: scheme === "dark" ? "#1C1E1D" : "#FFFFFF" }, style]}
       accessibilityLabel={t("mobile.voice.lockHint")}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={look.fill}
-        locations={look.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       <Icon name="lock" size={16} color={colors.ink2} />
       <Icon name="up" size={14} color={colors.muted} />
     </Animated.View>

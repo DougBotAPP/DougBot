@@ -1,7 +1,6 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
 import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -41,7 +40,8 @@ import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { Glass } from "./Glass";
-import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
+import { GlassFill } from "./GlassFill";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { SendPop, useSendPop } from "./motion/send-pop";
@@ -732,13 +732,7 @@ function VoiceButton({ label, onPress }: { label: string; onPress: () => void })
       hitSlop={6}
       style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
     >
-      <LinearGradient
-        colors={look.fill}
-        locations={look.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       <View style={styles.center}>
         <Svg width={20} height={20} viewBox="0 0 24 24">
           <SvgPath

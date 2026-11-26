@@ -282,8 +282,14 @@ describe("the glass costs nothing per frame", () => {
 
   test("light has no black or gray fills (rule 10): its stage, cards and controls are light", () => {
     expect(stageLook("light").base).toBe("#EEF0EC");
-    for (const kind of ["card", "clear"] as const)
-      for (const f of glassLook("light", kind).fill) expect(f).toMatch(/255, 255, 255|246, 248, 250/);
+    // Flat (docs/adr/doug-0070-native-chrome.md, §5): white and near white, one silver edge, no gradient.
+    expect(glassLook("light", "card").solid).toBe("#FFFFFF");
+    expect(glassLook("light", "clear").solid).toBe("#F8F9F7");
+    for (const kind of ["card", "clear", "green", "own", "plate"] as const) {
+      const look = glassLook("light", kind);
+      expect(new Set(look.fill).size).toBe(1);
+      expect(new Set(Object.values(look.rim)).size).toBe(1);
+    }
     expect(glassLook("light", "green").ink).toBe("#173A00");
     expect(glassInk("dark").green).not.toBe(glassInk("light").green);
   });

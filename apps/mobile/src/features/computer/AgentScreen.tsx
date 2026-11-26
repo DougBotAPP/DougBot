@@ -22,7 +22,6 @@ import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { type AgentColorName, bodyTones } from "@dougbot/ui/agent/engine";
 import { Canvas, Fill, Shader, Skia } from "@shopify/react-native-skia";
 import * as Clipboard from "expo-clipboard";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, type LayoutChangeEvent, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -67,7 +66,8 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { GLASS_END, GLASS_START, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassLook } from "@/ui/glass-look";
 import { useInfoHint } from "@/ui/InfoHint";
 import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
@@ -1171,14 +1171,7 @@ function Trackpad({
         holding ? { borderColor: scheme === "dark" ? "rgba(156, 250, 5, 0.55)" : "rgba(63, 133, 0, 0.5)" } : null,
       ]}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={look.fill}
-        locations={look.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       <GestureDetector gesture={gestures}>
         <View
           collapsable={false}
@@ -1267,14 +1260,7 @@ function TouchDock({
             style={[styles.dockDone, lime.rim, { borderWidth: lime.rimWidth, overflow: "hidden" }]}
             contentStyle={styles.dockDoneIn}
           >
-            <LinearGradient
-              pointerEvents="none"
-              colors={lime.fill}
-              locations={lime.locations}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
+            <GlassFill look={lime} />
             <View>
               <Icon name="check" size={20} color={lime.ink} />
             </View>

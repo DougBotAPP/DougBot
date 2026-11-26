@@ -24,7 +24,8 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { GLASS_END, GLASS_START, glassInk, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassInk, glassLook } from "@/ui/glass-look";
 import { LimeInput } from "@/ui/LimeInput";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -811,16 +812,7 @@ function ListColumn({
         live ? slid : null,
       ]}
     >
-      {hole ? null : (
-        <LinearGradient
-          pointerEvents="none"
-          colors={glass.fill}
-          locations={glass.locations}
-          start={GLASS_START}
-          end={GLASS_END}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
+      {hole ? null : <GlassFill look={glass} />}
       <View style={[styles.listBody, hole ? styles.hidden : null]}>
         {live && listDrag && id ? (
           <DragListHead

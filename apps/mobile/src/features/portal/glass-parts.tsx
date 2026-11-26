@@ -1,10 +1,10 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { memo } from "react";
 import { Pressable, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { DB_FONTES } from "@/brand/tokens";
 import { haptics, useTheme } from "@/ui";
-import { GLASS_END, GLASS_START, glassInk, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassInk, glassLook } from "@/ui/glass-look";
 import { SCREEN_X } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 
@@ -70,14 +70,7 @@ const GlassChip = memo(function GlassChip({
       hitSlop={{ top: 7, bottom: 7 }}
       style={[styles.chip, { ...look.rim, borderWidth: look.rimWidth }]}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={look.fill}
-        locations={look.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       <RNText
         maxFontSizeMultiplier={CHROME_MAX_SCALE}
         style={[styles.chipWord, { color: on ? look.ink : ink.ink2 }, on ? styles.chipOn : null]}
@@ -104,14 +97,7 @@ export function GlassSegment<K extends string>({
   const ink = glassInk(scheme);
   return (
     <View style={[styles.segment, { ...plate.rim, borderWidth: plate.rimWidth }]} accessibilityRole="tablist">
-      <LinearGradient
-        pointerEvents="none"
-        colors={plate.fill}
-        locations={plate.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={plate} />
       {items.map((item) => {
         const on = item.key === value;
         return (
@@ -128,16 +114,7 @@ export function GlassSegment<K extends string>({
             hitSlop={{ top: 6, bottom: 6 }}
             style={[styles.segItem, on ? { ...chosen.rim, borderWidth: chosen.rimWidth } : styles.segOff]}
           >
-            {on ? (
-              <LinearGradient
-                pointerEvents="none"
-                colors={chosen.fill}
-                locations={chosen.locations}
-                start={GLASS_START}
-                end={GLASS_END}
-                style={StyleSheet.absoluteFill}
-              />
-            ) : null}
+            {on ? <GlassFill look={chosen} /> : null}
             <RNText
               numberOfLines={1}
               maxFontSizeMultiplier={CHROME_MAX_SCALE}

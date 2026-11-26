@@ -1,5 +1,4 @@
 import { keys, useWhatsApp, useWhatsAppChats, type WhatsAppChat, whatsappPhotoUrl } from "@dougbot/client";
-import { LinearGradient } from "expo-linear-gradient";
 import { Stack } from "expo-router";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +15,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DB_FONTES } from "@/brand/tokens";
 import { Button, EmptyState, IconButton, SkeletonList, Text, useTheme } from "@/ui";
-import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassBox, glassLook } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { Stage } from "@/ui/Stage";
 import { Face } from "../shared/Face";
@@ -219,14 +219,7 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
             accessibilityLabel={w.list.newChat}
             style={[styles.plus, glassBox(green, 20)]}
           >
-            <LinearGradient
-              pointerEvents="none"
-              colors={green.fill}
-              locations={green.locations}
-              start={GLASS_START}
-              end={GLASS_END}
-              style={StyleSheet.absoluteFill}
-            />
+            <GlassFill look={green} />
             <View style={styles.glyph}>
               <WaGlyph name="plus" size={20} weight={2.2} color={green.ink} />
             </View>
