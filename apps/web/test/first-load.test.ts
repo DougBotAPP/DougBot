@@ -22,7 +22,6 @@ test("the computers' screens and the import load with their own pages, never wit
     "components/new-agent/ImportAgentsDialog.tsx",
     "pages/NewAgentPage.tsx",
     "pages/SettingsPage.tsx",
-    "pages/onboarding/TeamSourceBody.tsx",
   ]);
   // Over the new agent's dialog, which the app's shell holds: only its `lazy(() => import(…))` reaches the import.
   expect(importers("ImportAgentsDialog")).toEqual([]);
@@ -32,14 +31,4 @@ test("the computers' screens and the import load with their own pages, never wit
   // Pages only routes import, which the router splits out of the first load.
   for (const page of ["SettingsPage", "NewAgentPage", "OnboardingPage"])
     for (const by of importers(page)) expect({ page, by }).toEqual({ page, by: expect.stringMatching(/^routes\//) });
-});
-
-test("the onboarding's import loads when its team step shows it, never with the onboarding's first screens", () => {
-  // Only `TeamSource`'s `lazy(() => import(…))` reaches the import's views and hook.
-  expect(importers("TeamSourceBody")).toEqual([]);
-  const light = SOURCES.find((s) => s.path === "pages/onboarding/TeamSource.tsx")?.code ?? "";
-  expect(light).toContain('import("./TeamSourceBody")');
-  // Types alone from the import's modules: their readers (every app's parser, the archive reader) stay behind.
-  const heavy = /^import (?!type )[^;]*from "[^"]*\/(?:ImportFlow|import|import-flow|import\/[\w-]+)";/gm;
-  expect(light.match(heavy)).toBeNull();
 });

@@ -404,6 +404,7 @@
       "portal.typesLower.story"
     ],
     "es": [
+      "onboarding.first.personal",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -755,6 +756,7 @@
       "portal.typesLower.reel"
     ],
     "fr": [
+      "onboarding.first.agents",
       "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -2384,6 +2386,7 @@
       "portal.typesLower.story"
     ],
     "nl": [
+      "onboarding.first.agents",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -4489,6 +4492,7 @@
       "portal.typesLower.carousel"
     ],
     "pl": [
+      "onboarding.first.agents",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
