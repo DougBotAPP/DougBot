@@ -162,3 +162,66 @@ export function toggled(set: ReadonlySet<string>, handle: string): Set<string> {
   if (!next.delete(handle)) next.add(handle);
   return next;
 }
+
+/** One card of the first run's ready-made teams (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26). */
+export interface FirstRunChoice {
+  id: string;
+  name: string;
+  sub: string;
+  agents: { name: string; handle: string }[];
+  recommended: boolean;
+}
+
+/**
+ * The ready-made teams, as the web's first run lists them: the Doug team whole first (a company's), then the gallery's
+ * (a business's, or a personal workspace's own); the one for this business leads, marked "Recomendado", else the Doug
+ * team. Pure, so the order is unit-tested.
+ */
+export function firstRunChoices(
+  doug: { name: string; sub: string; members: { name: string; handle: string; rightHand?: boolean }[] } | null,
+  gallery: readonly { id: string; name: string; sub: string; team: { agents: { name: string; handle: string }[] } }[],
+  business: string | null,
+): FirstRunChoice[] {
+  const fromGallery = gallery
+    .filter((x) => x.id !== DOUG_TEMPLATE)
+    .map((x) => ({
+      id: x.id,
+      name: x.name,
+      sub: x.sub,
+      agents: x.team.agents.map((a) => ({ name: a.name, handle: a.handle })),
+      recommended: business !== null && x.id === business,
+    }));
+  const whole =
+    doug && doug.members.length > 0
+      ? [
+          {
+            id: DOUG_TEMPLATE,
+            name: doug.name,
+            sub: doug.sub,
+            agents: doug.members.filter((m) => !m.rightHand).map((m) => ({ name: m.name, handle: m.handle })),
+            recommended: !fromGallery.some((c) => c.recommended),
+          },
+        ]
+      : [];
+  const all = [...whole, ...fromGallery];
+  return [...all.filter((c) => c.recommended), ...all.filter((c) => !c.recommended)];
+}
+
+/** The first run's screens, in order (the web's), from where the rail stands. */
+export type FirstRunScreen = "type" | "company" | "template" | "plan" | "ai" | "people" | "open";
+
+export const firstRunScreen = (
+  at: "name" | "team" | "plan" | "ai" | "people" | "open",
+  created: boolean,
+  pro: boolean,
+): FirstRunScreen => (at === "name" ? (!created && !pro ? "type" : "company") : at === "team" ? "template" : at);
+
+/** Emails typed for the people step: split on commas, spaces and lines, trimmed, lowercased, each once. */
+export const typedEmails = (text: string) => [
+  ...new Set(
+    text
+      .split(/[\s,;]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)),
+  ),
+];

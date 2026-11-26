@@ -82,3 +82,11 @@ the same rule (`labShape`: a team's workspace without Modo Dev; Modo Dev and a p
    the team's ideas leave the page. Ferramentas leaves out Propostas, Quadros and Wiki (`LAB_OUT`) and gains Memória,
    one page of notes (`/notes`, `features/memory/MemoryNotesScreen.tsx`): the wiki's pages and one note per agent with
    what it learned, one search over both, "Nova nota" where the person writes the wiki. Every address still opens.
+4. **The web's first run** (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26) replaces the phone's
+   onboarding in `OnboardingFlow`: Pessoal or Profissional in one tap (Pessoal makes the workspace at once), the
+   company (its name, what it does, its site; no files), an optional ready-made team (`firstRunChoices`: the
+   business's first as "Recomendado", else the Doug team whole; "Pular" keeps the Doug alone), the plan where the
+   workspace waits for one, "Conecte seu plano." ("Conectar" opens connecting an AI once it lands, "Conectar depois"
+   goes on) and, for a company, the people's addresses. It reads the rail with its funnel, as the web, so a workspace
+   left on any screen here or there resumes on the same one, and it lands in the conversation with the Doug for
+   everyone. The time zone is the phone's, changed in Settings.
