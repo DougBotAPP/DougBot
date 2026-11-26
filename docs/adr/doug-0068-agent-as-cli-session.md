@@ -222,6 +222,27 @@ prompt) sets what the switch changes, each measured in `cli-session-lean.test.ts
 - An older runner ignores the new turn fields (`interruptOnCancel`, `skills`): cancel kills, skills aren't written, the
   rest works.
 
+## Future work: an orchestrator in the backend
+
+The owner wants to evaluate an orchestrator like the coding tools have: an architect agent splits a complex task,
+hands the parts to child agents of any provider and model, each in its own sandbox, steers them while they work and
+collects their results. Nothing of it is built here, but §7 and §8 are kept open for it:
+
+- **A child is addressable by id.** Every delegation is an `agent_consultations` row with its own id and the run that
+  answers it (`target_run_id`), so a parent can name, read and wait on each child (`await_event` already lists them).
+- **The parent link is stored.** The consultation keeps the asking run (`asker_run_id`) and the chain (`chain`); a
+  child's result comes back once to its parent, an unanswered or failed one included (`onConsultedRunFinished`).
+- **A child is steerable and cancellable.** It is an ordinary run: a message reaches it mid-turn through the same path
+  as a person's (`afterSteered`, the CLI's own steer), and a stop is `cancelRun`, an interrupt under the switch (§5).
+  What is missing is a parent's tool for both (`steer_child`, `cancel_child`), checked against the stored link.
+- **Any provider and model, isolated.** A child is an agent with its own brain, model, folder and OS user (§10, §11);
+  a per-task model would be a field on the delegation, never a judge's pick (§12).
+- **Lanes bound the fan-out.** A child's run is a side task of its agent (§7): `MAX_TASK_TURNS` and the server's
+  slots apply, and a held child says why.
+
+An orchestrator built on this gets its own ADR: who may start one, how its children's budgets add up, and how a
+person sees and stops the whole tree.
+
 ## How to try it
 
 `PUT /api/app/organizations/{orgId}/agents/{agentId}/cli-session` with `{ "on": true }` (and `"access"` if wanted) as
