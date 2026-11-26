@@ -402,6 +402,10 @@ export function LabSidebar() {
             {pinnedRows.map(rowOf)}
           </ul>
         )}
+        {/* The pinned block stands apart from what follows: a thin line between them. */}
+        {pinnedRows.length > 0 && (list.rest.length > 0 || folderParts.length > 0) && (
+          <hr className="lab-side__divider" />
+        )}
         {folderParts.map(({ folder, rows: inside }) => (
           <section key={folder.id} className="lab-side__section" aria-label={folder.name}>
             <div className="lab-side__heading-row">

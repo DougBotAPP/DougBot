@@ -153,17 +153,20 @@ layout was approved from a screenshot.
    notes that link to it. The team's notes are the wiki's pages, with the same store and the same rules (who writes,
    versions, what the agents read). What each agent learned reads as one note per agent. Every other memory screen
    stays at its address, out of the navigation.
-7. **Light silver glass.** The owner: beautiful, light, easy, flowing; the full look weighed over a working day. A
-   first pass went flat, which read too opaque, so the silver glass came back, light:
-   - The chrome (the conversations, the rail and the conversation's header) is translucent silver over a soft, static
-     ground: a gentle blur of 14px, one layer per surface, a 1px light on its top edge and a hairline rim.
-   - What floats over moving content (menus, popovers, dialogs, toasts and the composer) keeps a small blur (10px)
-     over a mostly opaque fill.
-   - The content (the chat, lists, pages) sits on a solid pane, so scrolling repaints no glass.
-   - No grain, nothing stacked, nothing animated behind, no glow around green, motion at 100 to 150ms. Reduced motion
-     stops what moves (the kit's own rule, and the shell's moves here).
+7. **Production's glass, without its costly parts.** The owner: beautiful, light, easy, flowing; the full look weighed
+   over a working day. A flat first pass read too opaque, a light silver one was still too little, so the shape takes
+   production's own glass recipe (doug.css), its tokens left as they are:
+   - The chrome (the conversations, the rail and the conversation's header) and what floats (menus, popovers,
+     dialogs, the composer) are production's translucent glass (`--db-vidro`), with its silver light from the top
+     (`--dg-reflection`), its highlight edges (`--dg-edge`), its 18px blur with saturation and its soft drop, over
+     production's ground.
+   - Left out, as the costly or noisy parts: a blur on the dialog's scrim and on pieces inside the content, glows
+     around green, anything stacked or animated behind. The content (the chat, lists, pages) stays a solid pane, so
+     scrolling repaints no glass.
+   - Motion at 100 to 150ms. Reduced motion stops what moves (the kit's own rule, and the shell's moves here).
    - The resets name what they reset instead of matching every element (`*`), since a universal rule is matched on
      every style recalculation.
+   - A thin line sets the pinned block apart from the rest of the list.
 8. **Measured** in headless Chrome on the demo workspace, at 1280×800 with the CPU throttled 4×, averaging five runs
    back to back on the same host (a shared machine, so the absolute numbers move from day to day, the gaps don't).
    Before is this branch's base, flat is the first pass of this addendum, silver the light silver glass of §7.
@@ -182,5 +185,18 @@ layout was approved from a screenshot.
    | first frame after the click | 671 ms | 667 ms | 614 ms |
 
    Switching is mostly the page's own script (12 s of it at 4×).
+
+   With production's glass (§7), measured as medians of five rounds that take turns between the builds (the host was
+   busier, so the three are compared only with each other):
+
+   | | production | silver | production's glass |
+   | --- | --- | --- | --- |
+   | Scrolling a conversation: frames per second | 19.8 | 58.9 | 56.7 |
+   | frame time, 95th percentile | 167 ms | 17 ms | 17 ms |
+   | Switching conversations: frames per second | 7.5 | 14.8 | 9.7 |
+   | first frame after the click | 762 ms | 555 ms | 661 ms |
+
+   Scrolling keeps its gain: the glass sits only on the chrome, never under what scrolls. Switching pays for it: the
+   conversations' glass is filtered again when the open row changes.
 9. **An agent's page** lists nothing that waits on someone in this shape (its "Pedidos de autorização" and its
    proposals): they are decided on their cards in the conversation and said by a notification.

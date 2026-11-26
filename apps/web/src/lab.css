@@ -5,85 +5,42 @@
  * ground, flat panes a step lighter, a hairline, no glass blur, no glow, short transitions.
  */
 
-/* ── The light layer: tokens ── */
+/*
+ * The look (the owner, 2026-11-26: "more glass, close to the production UI, without the costly parts"): production's
+ * own glass recipe (doug.css), its tokens left as they are: the translucent `--db-vidro`, the silver light on top
+ * (`--dg-reflection`), the highlight edges (`--dg-edge`), its blur on the chrome (the conversations, the rail and the
+ * conversation's header) and on what floats (menus, popovers, dialogs, the composer). Left out, as the costly or noisy
+ * parts: a blur on the dialog's scrim and on pieces inside the content, glows around green, anything stacked or
+ * animated behind. The content (the chat, lists, pages) stays a solid pane, so scrolling repaints no glass.
+ */
 html[data-shape="lab"],
 html[data-shape="lab"] [data-theme] {
-  --lab-ground: #0a0a0a;
-  --lab-pane: #141414;
-  --lab-raised: #1b1b1b;
-  --lab-control: #1f1f1f;
-  --lab-hover: rgba(255, 255, 255, 0.05);
-  --lab-active: rgba(255, 255, 255, 0.08);
-  --lab-hair: rgba(255, 255, 255, 0.07);
+  --lab-ground: var(--db-palco);
+  --lab-pane: var(--db-palco-2);
+  --lab-raised: var(--db-palco-3);
+  --lab-control: var(--db-palco-4);
+  --lab-hover: color-mix(in srgb, var(--dg-luz) 5%, transparent);
+  --lab-active: color-mix(in srgb, var(--dg-luz) 8%, transparent);
+  --lab-hair: var(--db-vidro-borda);
   --lab-radius: 22px;
-  --db-palco: var(--lab-ground);
-  --db-palco-2: var(--lab-pane);
-  --db-palco-3: var(--lab-raised);
-  --db-palco-4: #222222;
-  --db-vidro: var(--lab-pane);
-  --db-vidro-leve: var(--lab-pane);
-  --db-vidro-cartao: var(--lab-raised);
-  --db-vidro-borda: var(--lab-hair);
-  --db-vidro-brilho: inset 0 0 0 0 transparent;
-  --db-sombra: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
-  --db-sombra-grande: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  --lab-glass-blur: 18px;
+  /* Production's sidebar: the glass, its silver light from the top, its rim and its soft drop. */
+  --lab-silver: radial-gradient(120% 60% at 50% -12%, var(--dg-reflection), transparent 60%), var(--db-vidro);
+  --lab-silver-rim:
+    inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 5.1%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--dg-luz) 7.1%, transparent), 0 30px 60px -30px var(--dg-sombra-funda);
+  --lab-light: var(--dg-reflection);
+  --lab-rim: var(--dg-edge);
+  /* Production's ground: its near black with a soft light from the top. */
+  --lab-ground-art: radial-gradient(
+    80% 50% at 50% -18%,
+    color-mix(in srgb, var(--dg-luz) 4.5%, transparent),
+    transparent 70%
+  );
+  /* No glow around green (the main action stays a flat green). */
   --dg-glow: transparent;
-  --dg-reflection: transparent;
-  --dg-edge: inset 0 0 0 1px var(--lab-hair);
-  --dg-shadow: none;
-  --dg-shadow-lg: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
-  --dg-sombra-funda: transparent;
-  --dg-lime-chosen: var(--lab-active);
-  --side-chosen: var(--lab-active);
-  --side-active: var(--lab-active);
-}
-html[data-shape="lab"][data-theme="light"],
-html[data-shape="lab"] [data-theme="light"] {
-  --lab-ground: #efefee;
-  --lab-pane: #fbfbfa;
-  --lab-raised: #f3f3f2;
-  --lab-control: #ececeb;
-  --lab-hover: rgba(10, 10, 10, 0.045);
-  --lab-active: rgba(10, 10, 10, 0.07);
-  --lab-hair: rgba(10, 10, 10, 0.08);
-  --db-palco-4: #e6e6e5;
-  --db-sombra: 0 8px 24px -14px rgba(10, 10, 10, 0.2);
-  --db-sombra-grande: 0 8px 24px -14px rgba(10, 10, 10, 0.2);
-  --dg-shadow-lg: 0 8px 24px -14px rgba(10, 10, 10, 0.2);
 }
 
-/*
- * Light silver glass (the owner, 2026-11-26: beautiful, light, easy, flowing; then "a bit more refinement, the silver
- * glass of before"). The chrome (the conversations, the rail and the conversation's header) is translucent silver over
- * a soft, static ground, with a gentle blur (14px), one layer per surface, a 1px light on its top edge and a hairline
- * rim. What floats over moving content (menus, popovers, dialogs, toasts and the composer) keeps a small blur over a
- * mostly opaque fill. The content (the chat, lists, pages) sits on a solid pane, so scrolling repaints no glass. No
- * grain, nothing stacked, nothing animated behind.
- */
-html[data-shape="lab"] {
-  --lab-blur: 10px;
-  --lab-glass-blur: 14px;
-  --lab-float: color-mix(in srgb, var(--lab-pane) 88%, transparent);
-  --lab-light: color-mix(in srgb, #fff 4%, transparent);
-  --lab-rim: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent), inset 0 0 0 1px var(--lab-hair);
-  --lab-silver:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.035) 160px), rgba(30, 31, 34, 0.58);
-  --lab-silver-rim: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --lab-ground-art:
-    radial-gradient(90% 60% at 50% -10%, rgba(196, 201, 208, 0.11), transparent 62%),
-    radial-gradient(50% 45% at 100% 100%, rgba(170, 176, 184, 0.06), transparent 70%),
-    radial-gradient(40% 40% at 0% 80%, rgba(170, 176, 184, 0.05), transparent 70%);
-}
-html[data-shape="lab"][data-theme="light"] {
-  --lab-light: color-mix(in srgb, #fff 70%, transparent);
-  --lab-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px var(--lab-hair);
-  --lab-silver:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.58) 160px), rgba(236, 238, 240, 0.5);
-  --lab-silver-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(10, 10, 10, 0.07);
-  --lab-ground-art:
-    radial-gradient(90% 60% at 50% -10%, rgba(255, 255, 255, 0.9), transparent 62%),
-    radial-gradient(50% 45% at 100% 100%, rgba(190, 196, 204, 0.35), transparent 70%);
-}
 /* What the full look blurs, named (a universal reset would be matched against every element on each recalc). */
 html[data-shape="lab"]
 :is(
@@ -121,35 +78,13 @@ html[data-shape="lab"] body,
 html[data-shape="lab"] .shell {
   background: var(--lab-ground-art), var(--lab-ground);
 }
-html[data-shape="lab"] :is(.ac-menu, .ac-popover, .ac-dialog, .ac-toast) {
-  background: var(--lab-float);
-  -webkit-backdrop-filter: blur(var(--lab-blur));
-  backdrop-filter: blur(var(--lab-blur));
-  box-shadow:
-    var(--lab-rim),
-    0 8px 24px -12px rgba(0, 0, 0, 0.5);
-}
 html[data-shape="lab"] .ac-dialog__scrim {
-  background: rgba(0, 0, 0, 0.5);
-}
-html[data-shape="lab"] .ac-menu__item:is(:hover, [data-highlighted], [data-active], [data-state="open"]) {
-  background: var(--lab-hover);
-  box-shadow: none;
+  background: rgba(0, 0, 0, 0.55);
 }
 
 /* No glow around green: the main action is a flat green, nothing lit around it. A focused one keeps its ring. */
 html[data-shape="lab"] :is(.ac-btn--primary, .ac-composer__send.ac-btn):not(:focus-visible) {
   box-shadow: none;
-}
-/* Above the glass lens's rule on Chromium (`[data-glass-lens]`, doug.css), which would blur it again at 20px. */
-html[data-shape="lab"] .shell .ac-composer {
-  background: var(--lab-float);
-  -webkit-backdrop-filter: blur(var(--lab-blur));
-  backdrop-filter: blur(var(--lab-blur));
-  box-shadow: var(--lab-rim);
-}
-html[data-shape="lab"] .ac-composer:focus-within {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lab-hair) 50%, var(--ink) 18%);
 }
 html[data-shape="lab"] :is(.ac-icon, .sidebar__channel-icon) {
   filter: none;
@@ -222,8 +157,8 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   padding: 16px 12px 12px;
   border-radius: var(--lab-radius);
   background: var(--lab-silver);
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(115%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
   box-shadow: var(--lab-silver-rim);
   overflow: hidden;
   contain: layout paint;
@@ -396,6 +331,13 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
 }
 .lab-side__item {
   position: relative;
+}
+.lab-side__divider {
+  flex: none;
+  height: 1px;
+  margin: -4px 8px;
+  border: 0;
+  background: var(--lab-hair);
 }
 /* The Doug leads the pinned rows with a quiet accent: its own color barely there, no tile. */
 .lab-side__item[data-doug] > .lab-side__row {
@@ -584,8 +526,8 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   padding: 8px;
   border-radius: 999px;
   background: var(--lab-silver);
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(115%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
   box-shadow: var(--lab-silver-rim);
 }
 .lab-rail__button {
@@ -669,9 +611,9 @@ html[data-shape="lab"] .channel__header.lab-head {
   padding: 12px 16px;
   border-bottom: 1px solid var(--lab-hair);
   background: var(--lab-silver);
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(115%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(115%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dg-luz) 5.1%, transparent);
 }
 html[data-shape="lab"] .channel__header.lab-head {
   flex-wrap: nowrap;
@@ -702,8 +644,8 @@ html[data-shape="lab"] .lab-head__pill {
   height: 40px;
   padding: 0 16px 0 8px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
-  box-shadow: var(--lab-silver-rim);
+  background: var(--dg-pill);
+  box-shadow: var(--dg-edge), var(--dg-shadow);
 }
 html[data-shape="lab"] .lab-head__name {
   margin: 0;
