@@ -17,6 +17,7 @@ import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
 import { OrgProvider } from "@/components/org-context";
+import { loadSidebarState } from "@/components/shell-events";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
 import { createI18n, type LocaleCode, setLocale } from "@/i18n";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
@@ -28,7 +29,8 @@ import { createFakeAuth } from "./fake-auth";
 import { fakeSockets } from "./fake-socket";
 
 // Screen tests check end states: with reduced motion, streamed text shows whole at once and scrolls
-// jump instead of gliding. The reveal pace itself is unit-tested in `chat-motion.test.ts`.
+// jump instead of gliding. The reveal pace itself is unit-tested in `chat-motion.test.ts`. It stays for the rest of
+// the process: a file after this one that needs motion says so (agent-cursor.test.tsx).
 domWindow().happyDOM.settings.device.prefersReducedMotion = "reduce";
 
 export function makeServices(
@@ -202,6 +204,8 @@ export async function renderApp(
   }
   // Each app starts in its own language (pt-BR), whatever page language a test before it showed (`showIn`).
   document.documentElement.lang = "";
+  // And with the sidebar as a page load finds it (the stored choice), not as the last app in this process left it.
+  loadSidebarState();
   forgetExits();
   const sockets = fakeSockets({ live: fakeLiveOf.get(options.api)?.server });
   // An ended session is answered as the app answers it (`main.tsx`).

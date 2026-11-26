@@ -23,6 +23,9 @@ test("a time made after the device changes time zone is in the new zone", () => 
     process.env.TZ = "Asia/Tokyo";
     expect(formatTime("en-GB", AT)).toBe("08:43");
   } finally {
-    process.env.TZ = was;
+    // Assigning `undefined` leaves the text "undefined" and the process on Tokyo's clock for every file after this one:
+    // an unset zone is deleted, which puts the machine's back.
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
   }
 });

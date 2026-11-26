@@ -182,7 +182,9 @@ describe("conversations load fast", () => {
     const scrolled: string[] = [];
     const drawnAt: number[] = [];
     const proto = HTMLElement.prototype as unknown as { scrollIntoView?: () => void };
-    const before = proto.scrollIntoView;
+    // Its own property back as it was (none, here: it is Element's): an inherited one assigned back would hide a later
+    // file's patch on Element.prototype.
+    const before = Object.getOwnPropertyDescriptor(proto, "scrollIntoView");
     proto.scrollIntoView = function (this: HTMLElement) {
       const id = this.getAttribute("data-message-id") ?? "";
       scrolled.push(id);
@@ -205,7 +207,8 @@ describe("conversations load fast", () => {
       expect(highlighted).toBe(true);
     } finally {
       watch.disconnect();
-      proto.scrollIntoView = before;
+      if (before) Object.defineProperty(proto, "scrollIntoView", before);
+      else delete proto.scrollIntoView;
       Object.assign(globalThis, realFrames);
     }
   });

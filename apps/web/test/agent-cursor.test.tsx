@@ -1,11 +1,13 @@
-import { afterEach, expect, jest, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, jest, test } from "bun:test";
 import path from "node:path";
-import { setupDom } from "@dougbot/ui/testing/dom";
+import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { mockForFile } from "./mock-for-file";
+
 // The face is the avatar kit's own (tested there): here only where the cursor is and how it looks.
-mock.module("@/components/AgentAvatar", () => ({ AgentAvatar: () => <i className="face" /> }));
+await mockForFile("@/components/AgentAvatar", () => ({ AgentAvatar: () => <i className="face" /> }));
 
 import { type CountedPointer, CURSOR_IDLE_MS, CURSOR_REST_OPACITY } from "@dougbot/client";
 import { act, cleanup, render } from "@testing-library/react";
@@ -15,6 +17,17 @@ import { declarations } from "./built-css";
 afterEach(() => {
   cleanup();
   jest.useRealTimers();
+});
+
+// The cursor glides, as in a browser that allows motion: a screen test before this file in the same process left the
+// shared window with reduced motion (render.tsx), where it jumps.
+const device = domWindow().happyDOM.settings.device;
+const motion = device.prefersReducedMotion;
+beforeAll(() => {
+  device.prefersReducedMotion = "no-preference";
+});
+afterAll(() => {
+  device.prefersReducedMotion = motion;
 });
 
 const at = (x: number, y: number, when: number, n = 1): CountedPointer => ({
