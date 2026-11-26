@@ -150,10 +150,6 @@ const CALLS: Record<string, Record<string, unknown[][]>> = {
     ],
   },
   "micro.ts": {
-    tabPillX: [
-      [2, 5, 340],
-      [9, 5, 340],
-    ],
     messageEnters: [
       [2000, 1000, false],
       [2000, 1000, true],

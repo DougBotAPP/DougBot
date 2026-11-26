@@ -27,11 +27,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics, Icon, Text, useTheme } from "@/ui";
-import { blurHere, useReducedTransparency } from "@/ui/FloatingTabBar";
 import { GlassCard } from "@/ui/GlassCard";
 import { barTint, GLASS_END, GLASS_START, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useReducedMotion } from "@/ui/theme";
+import { blurHere, useReducedTransparency } from "@/ui/transparency";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useConnection, useDirectory, useOrgId } from "../shared/hooks";

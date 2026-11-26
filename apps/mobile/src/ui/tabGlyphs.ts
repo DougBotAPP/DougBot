@@ -1,11 +1,11 @@
 /**
- * The tab bar's own glyphs (Início, Esperando você, Portal, Revisão, Configurações: the web sidebar's rows, in the
- * same order and with the same icons) as SVG documents, in two states: outline (unselected) and filled or bolder
- * (selected). They are template images: one opaque color, and the native tab bar tints them by state. 24×24 viewBox,
- * stroke 1.7 with round caps. Pure: `tabIcons.ts` rasterizes them with Skia.
+ * The tab bar's own glyphs on Android (the redesign's five places: Conversas, Portal, Decisões, Revisão, Ferramentas;
+ * iOS draws SF Symbols, docs/adr/doug-0070-native-chrome.md) as SVG documents, in two states: outline (unselected)
+ * and filled or bolder (selected). They are template images: one opaque color, and the native tab bar tints them by
+ * state. 24×24 viewBox, stroke 1.7 with round caps. Pure: `tabIcons.ts` rasterizes them with Skia.
  */
 
-export const TAB_GLYPHS = ["home", "waiting", "portal", "review", "settings"] as const;
+export const TAB_GLYPHS = ["chat", "portal", "decisions", "review", "tools"] as const;
 export type TabGlyph = (typeof TAB_GLYPHS)[number];
 
 /** A glyph and its state, as one name (the icon "family" of the tab bar takes a single name). */
@@ -35,25 +35,13 @@ const BOLD = 2.3;
 const webGroup = (inner: string, color: string, width = STROKE) =>
   `<g transform="scale(${WEB})" fill="none" stroke="${color}" stroke-width="${f(width / WEB)}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
 
-/** Início: the sidebar's house; selected, its body fills with the door cut out. */
-function homeGlyph(selected: boolean, color: string): string {
+/** Portal: the redesign's house; selected, its body fills with the door cut out. */
+function portalGlyph(selected: boolean, color: string): string {
   const roof = '<path d="M3.5 9 10 3.5 16.5 9"/>';
   if (!selected)
     return webGroup(`${roof}<path d="M5 7.8v6.7A1.5 1.5 0 0 0 6.5 16h2v-4h3v4h2a1.5 1.5 0 0 0 1.5-1.5V7.8"/>`, color);
   const body = "M5 7.8 10 3.6l5 4.2v6.7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 14.5ZM8.5 16v-4h3v4Z";
   return webGroup(`${roof}<path d="${body}" fill="${color}" fill-rule="evenodd" stroke="none"/>`, color);
-}
-
-/** Esperando você: the sidebar's question in a circle, bolder when selected. */
-function waitingGlyph(selected: boolean, color: string): string {
-  const mark = "M8 7.9a2.1 2.1 0 1 1 2.8 1.9c-.5.3-.8.7-.8 1.3v.3M10 14v.01";
-  return webGroup(`<circle cx="10" cy="10" r="7"/><path d="${mark}"/>`, color, selected ? BOLD : STROKE);
-}
-
-/** Portal: the sidebar's card with a check, bolder when selected. */
-function portalGlyph(selected: boolean, color: string): string {
-  const card = "M7 3h6a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H3V7a4 4 0 0 1 4-4z";
-  return webGroup(`<path d="${card}"/><path d="m7 10.2 2 2 4-4.4"/>`, color, selected ? BOLD : STROKE);
 }
 
 /** Revisão: the sidebar's video frame with its play; selected, the frame fills with the play cut out. */
@@ -67,11 +55,33 @@ function reviewGlyph(selected: boolean, color: string): string {
   return webGroup(`<path d="${frame}M8.5 7.8v4.4l3.7-2.2Z" fill="${color}" fill-rule="evenodd"/>`, color);
 }
 
-/** Configurações: the sidebar's two sliders; selected, their knobs fill. */
-function settingsGlyph(selected: boolean, color: string): string {
-  const knob = selected ? ` fill="${color}"` : "";
-  return webGroup(
-    `<path d="M3.5 6h7M15.5 6h1M3.5 14h1M9.5 14h7"/><circle cx="13" cy="6" r="2"${knob}/><circle cx="7" cy="14" r="2"${knob}/>`,
+/** The redesign's own lines, on the bar's 24 grid (no scale). */
+const group = (inner: string, color: string, width = STROKE) =>
+  `<g fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
+
+/** Conversas: a speech bubble; selected, it fills. */
+function chatGlyph(selected: boolean, color: string): string {
+  const bubble = "M4 5h16v11H9l-5 4z";
+  return selected ? group(`<path d="${bubble}" fill="${color}"/>`, color) : group(`<path d="${bubble}"/>`, color);
+}
+
+/** Decisões: a check in a circle, bolder when selected. */
+function decisionsGlyph(selected: boolean, color: string): string {
+  return group('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', color, selected ? BOLD : STROKE);
+}
+
+/** Ferramentas: four tiles; selected, they fill. */
+function toolsGlyph(selected: boolean, color: string): string {
+  const fill = selected ? ` fill="${color}"` : "";
+  return group(
+    [
+      [4, 4],
+      [13, 4],
+      [4, 13],
+      [13, 13],
+    ]
+      .map(([x, y]) => `<rect x="${x}" y="${y}" width="7" height="7" rx="2"${fill}/>`)
+      .join(""),
     color,
   );
 }
@@ -80,20 +90,20 @@ function settingsGlyph(selected: boolean, color: string): string {
 export function tabGlyphSvg(glyph: TabGlyph, selected: boolean, color = "#000000"): string {
   let body: string;
   switch (glyph) {
-    case "home":
-      body = homeGlyph(selected, color);
-      break;
-    case "waiting":
-      body = waitingGlyph(selected, color);
+    case "chat":
+      body = chatGlyph(selected, color);
       break;
     case "portal":
       body = portalGlyph(selected, color);
       break;
+    case "decisions":
+      body = decisionsGlyph(selected, color);
+      break;
     case "review":
       body = reviewGlyph(selected, color);
       break;
-    case "settings":
-      body = settingsGlyph(selected, color);
+    case "tools":
+      body = toolsGlyph(selected, color);
       break;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${body}</svg>`;

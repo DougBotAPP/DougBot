@@ -1,35 +1,46 @@
 import type { TFunction } from "i18next";
-import type { PlaceGlyph, TabBarItem } from "@/ui/FloatingTabBar";
+import { tabBadge } from "@/lib/nav";
+import type { SFSymbolName } from "@/ui/headerActions";
+import type { TabGlyph } from "@/ui/tabGlyphs";
 
 /**
  * The five places of the redesign (rule 3), in the bar's order, with their routes under `(tabs)`. Pure, so the order
- * and the dots are unit-tested. The route names stay what links already open (`/activity` is Decisões, `/reviews`
- * Revisão); Ferramentas is new (`/tools`).
+ * and the badges are unit-tested. The route names stay what links already open (`/activity` is Decisões, `/reviews`
+ * Revisão); Ferramentas is `/tools`. Each has its SF Symbol (iOS's tab bar; the selected one is its `.fill`) and our
+ * glyph (Android's, docs/adr/doug-0070-native-chrome.md).
  */
 export type Place = "chats" | "portal" | "decisions" | "review" | "tools";
 
-export const PLACES: readonly { place: Place; route: string; glyph: PlaceGlyph }[] = [
-  { place: "chats", route: "(chats)", glyph: "chat" },
-  { place: "portal", route: "portal", glyph: "portal" },
-  { place: "decisions", route: "activity", glyph: "decisions" },
-  { place: "review", route: "reviews", glyph: "review" },
-  { place: "tools", route: "tools", glyph: "tools" },
+export const PLACES: readonly { place: Place; route: string; sf: SFSymbolName; glyph: TabGlyph }[] = [
+  { place: "chats", route: "(chats)", sf: "bubble.left.and.bubble.right", glyph: "chat" },
+  { place: "portal", route: "portal", sf: "house", glyph: "portal" },
+  { place: "decisions", route: "activity", sf: "checkmark.circle", glyph: "decisions" },
+  { place: "review", route: "reviews", sf: "play.rectangle", glyph: "review" },
+  { place: "tools", route: "tools", sf: "square.grid.2x2", glyph: "tools" },
 ];
 
+/** A place in the system's tab bar: its word, its badge (nothing at zero) and what a screen reader hears of it. */
+export interface PlaceItem {
+  key: string;
+  label: string;
+  badge?: string;
+  a11y?: string;
+}
+
 /**
- * The bar's items: each place's word, its dot (something waits) and what a screen reader hears of it. Portal is there
- * in every workspace: where the approval portal isn't this one's (`portalOn` false) it opens "Em breve", with no dot.
+ * The bar's items: each place's word, its badge (what waits there) and what a screen reader hears of it. Portal is
+ * there in every workspace: where the approval portal isn't this one's (`portalOn` false) it opens "Em breve", with no
+ * badge.
  */
-export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn: boolean): TabBarItem[] {
+export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn: boolean): PlaceItem[] {
   return PLACES.map((p) => {
     const count = p.place === "portal" && !portalOn ? 0 : Math.max(0, Math.floor(counts[p.place] || 0));
     const label = t(`mobile.vidro.place.${p.place}`);
+    const badge = tabBadge(count);
     return {
       key: p.route,
       label,
-      glyph: p.glyph,
-      dot: count > 0,
-      ...(count > 0 ? { a11y: t("mobile.vidro.waiting", { count }) } : {}),
+      ...(badge ? { badge, a11y: t("mobile.vidro.waiting", { count }) } : {}),
     };
   });
 }

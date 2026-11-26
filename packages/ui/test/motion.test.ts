@@ -32,7 +32,6 @@ import {
   SEND_POP,
   SEND_POP_MS,
   sendPop,
-  tabPillX,
   toastNod,
 } from "../src/motion/micro";
 import {
@@ -318,14 +317,6 @@ describe("the launch", () => {
 });
 
 describe("small motions", () => {
-  test("the tab pill stands on the chosen tab, clamped to the bar", () => {
-    expect(tabPillX(0, 5, 340)).toBe(0);
-    expect(tabPillX(2, 5, 340)).toBe(136);
-    expect(tabPillX(9, 5, 340)).toBe(272);
-    expect(tabPillX(-1, 5, 340)).toBe(0);
-    expect(tabPillX(0, 0, 340)).toBe(0);
-  });
-
   test("only messages that arrive rise in, and none with reduced motion", () => {
     expect(messageEnters(2000, 1000, false)).toBe(true);
     expect(messageEnters(500, 1000, false)).toBe(false);

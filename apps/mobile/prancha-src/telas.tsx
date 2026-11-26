@@ -211,15 +211,15 @@ function Frame({
   );
 }
 
-/** The system tab bar, as the app sets it (`(tabs)/_layout.tsx`): the web sidebar's five, its own glyphs. */
+/** The system tab bar, as the app sets it (`(tabs)/_layout.tsx`): the redesign's five places, Android's glyphs. */
 const TAB_LABEL: Record<TabGlyph, string> = {
-  home: "Início",
-  waiting: "Pendentes",
+  chat: "Conversas",
   portal: "Portal",
+  decisions: "Decisões",
   review: "Revisão",
-  settings: "Ajustes",
+  tools: "Ferramentas",
 };
-const TAB_BADGES: Partial<Record<TabGlyph, number>> = { home: 3, waiting: 2, review: 4 };
+const TAB_BADGES: Partial<Record<TabGlyph, number>> = { chat: 3, decisions: 2, review: 4 };
 
 export function TabBar({ on }: { on: string }) {
   const { colors, scheme } = useTheme();
@@ -386,7 +386,7 @@ export function Inicio({
   const w = useDougWords();
   const noop = () => {};
   return (
-    <Frame tabs="home" header={<TabHeader />} scrolledBy={scrolledBy} topInset={topInset} over={over}>
+    <Frame tabs="chat" header={<TabHeader />} scrolledBy={scrolledBy} topInset={topInset} over={over}>
       {/* Doug pinned on top (docs/adr/doug-0016-doug-pinned.md), the same card the app draws. */}
       <DougPinnedCard
         face={<DougIcon />}
@@ -959,7 +959,7 @@ function Execucao() {
   ];
   const rosa = corDoBot(botDoAgente({ name: "ROSA" }));
   return (
-    <Frame title="Trabalho" tabs="waiting">
+    <Frame title="Trabalho" tabs="decisions">
       <View style={[styles.pad, { gap: 16 }]}>
         <Card>
           <View style={styles.cardPad}>

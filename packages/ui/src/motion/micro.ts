@@ -1,6 +1,6 @@
 /**
  * The small motions of the apps (docs/adr/doug-0060-animations.md), as numbers both apps read: what a press does,
- * how the tab pill slides, how a new message comes in, the send arrow, the approve check. Transform and opacity only;
+ * how a new message comes in, the send arrow, the approve check. Transform and opacity only;
  * each has its reduced-motion form (a fade, or nothing). Pure, worklet-marked.
  */
 
@@ -9,17 +9,6 @@ export interface SpringSpec {
   damping: number;
   stiffness: number;
   mass: number;
-}
-
-/** The tab bar's glass pill sliding to the chosen tab: quick, one small overshoot. */
-export const TAB_PILL_SPRING: SpringSpec = { damping: 18, stiffness: 260, mass: 0.9 };
-
-/** Where the pill stands for tab `index` of `count` in a bar `width` wide (its inner width, padding taken off). */
-export function tabPillX(index: number, count: number, width: number): number {
-  "worklet";
-  if (count <= 0) return 0;
-  const i = index < 0 ? 0 : index >= count ? count - 1 : index;
-  return (width / count) * i;
 }
 
 /** A pressed card: down to this scale, its rim brighter by `PRESS_RIM` (0…1 of the bright rim over the card's own). */

@@ -65,3 +65,8 @@ a mid Android) and Reduce Motion / `prefers-reduced-motion` turns everything int
   old image for its first frame.
 - Previews of every animation, rendered frame by frame from these functions over the approved mock screens, are made
   by `render-previews.ts` in the redesign mocks' `animacoes/` folder.
+
+## Addendum 2026-11-26: no tab pill
+
+The tab bar is the system's again (docs/adr/doug-0070-native-chrome.md), so item 6's sliding pill and glyph pop are
+gone with it, and `tabPillX`/`TAB_PILL_SPRING` with them. The other small motions stay.

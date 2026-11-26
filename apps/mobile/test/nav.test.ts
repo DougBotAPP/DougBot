@@ -73,8 +73,8 @@ describe("cover parallax", () => {
 });
 
 describe("tab glyphs", () => {
-  test("five tabs, the web sidebar's rows: Início, Esperando você, Portal, Revisão and Configurações", () => {
-    expect([...TAB_GLYPHS]).toEqual(["home", "waiting", "portal", "review", "settings"]);
+  test("five tabs, the redesign's places: Conversas, Portal, Decisões, Revisão and Ferramentas", () => {
+    expect([...TAB_GLYPHS]).toEqual(["chat", "portal", "decisions", "review", "tools"]);
   });
 
   test("every glyph in both states is a 24×24 SVG with finite numbers", () => {
@@ -96,7 +96,7 @@ describe("tab glyphs", () => {
       expect(tabGlyphSvg(glyph, false, "#000")).not.toBe(tabGlyphSvg(glyph, true, "#000"));
       expect(tabGlyphSvg(glyph, false, "#000")).toContain('fill="none"');
     }
-    for (const glyph of ["home", "review"] as const)
+    for (const glyph of ["portal", "review"] as const)
       expect(tabGlyphSvg(glyph, true, "#000")).toContain('fill-rule="evenodd"');
   });
 
