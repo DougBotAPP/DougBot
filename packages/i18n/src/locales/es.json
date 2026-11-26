@@ -25191,6 +25191,12 @@
       "video": "Vídeo",
       "design": "Pieza",
       "needsYou": "Te espera"
+    },
+    "portal": {
+      "clients": "Clientes",
+      "waiting": "Esperando al cliente: {{count}}",
+      "copyLink": "Copiar el enlace del portal de {{name}}",
+      "copied": "Enlace copiado."
     }
   }
 }

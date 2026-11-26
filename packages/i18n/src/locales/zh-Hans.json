@@ -23999,6 +23999,12 @@
       "video": "视频",
       "design": "设计稿",
       "needsYou": "等你处理"
+    },
+    "portal": {
+      "clients": "客户",
+      "waiting": "等待客户: {{count}}",
+      "copyLink": "复制 {{name}} 的门户链接",
+      "copied": "已复制链接。"
     }
   }
 }

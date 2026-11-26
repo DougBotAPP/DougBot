@@ -23805,6 +23805,12 @@
       "video": "영상",
       "design": "디자인",
       "needsYou": "회원님 차례"
+    },
+    "portal": {
+      "clients": "고객",
+      "waiting": "고객 대기: {{count}}",
+      "copyLink": "{{name}} 포털 링크 복사",
+      "copied": "링크를 복사했어요."
     }
   }
 }

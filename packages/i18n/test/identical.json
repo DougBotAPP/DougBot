@@ -1353,7 +1353,8 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "portal.typesLower.image",
-      "portal.typesLower.story"
+      "portal.typesLower.story",
+      "lab.portal.clients"
     ],
     "de": [
       "lab.apps",

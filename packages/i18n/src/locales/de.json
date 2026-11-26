@@ -24538,6 +24538,12 @@
       "video": "Video",
       "design": "Entwurf",
       "needsYou": "Wartet auf dich"
+    },
+    "portal": {
+      "clients": "Kunden",
+      "waiting": "Wartet auf den Kunden: {{count}}",
+      "copyLink": "Portal-Link von {{name}} kopieren",
+      "copied": "Link kopiert."
     }
   }
 }

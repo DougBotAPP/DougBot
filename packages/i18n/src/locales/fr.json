@@ -25340,6 +25340,12 @@
       "video": "Vidéo",
       "design": "Visuel",
       "needsYou": "Vous attend"
+    },
+    "portal": {
+      "clients": "Clients",
+      "waiting": "En attente du client : {{count}}",
+      "copyLink": "Copier le lien du portail de {{name}}",
+      "copied": "Lien copié."
     }
   }
 }

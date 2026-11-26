@@ -24722,6 +24722,12 @@
       "video": "Video",
       "design": "Ontwerp",
       "needsYou": "Wacht op jou"
+    },
+    "portal": {
+      "clients": "Klanten",
+      "waiting": "Wacht op de klant: {{count}}",
+      "copyLink": "Portaallink van {{name}} kopiëren",
+      "copied": "Link gekopieerd."
     }
   }
 }

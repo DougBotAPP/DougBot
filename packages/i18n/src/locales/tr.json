@@ -24466,6 +24466,12 @@
       "video": "Video",
       "design": "Tasarım",
       "needsYou": "Sizi bekliyor"
+    },
+    "portal": {
+      "clients": "Müşteriler",
+      "waiting": "Müşteri bekleniyor: {{count}}",
+      "copyLink": "{{name}} portal bağlantısını kopyala",
+      "copied": "Bağlantı kopyalandı."
     }
   }
 }

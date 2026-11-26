@@ -59951,5 +59951,17 @@
   },
   "lab.review.needsYou": {
     "value": "Waiting for you"
+  },
+  "lab.portal.clients": {
+    "value": "Clients"
+  },
+  "lab.portal.waiting": {
+    "value": "Waiting on the client: {{count}}"
+  },
+  "lab.portal.copyLink": {
+    "value": "Copy {{name}}'s portal link"
+  },
+  "lab.portal.copied": {
+    "value": "Link copied."
   }
 }

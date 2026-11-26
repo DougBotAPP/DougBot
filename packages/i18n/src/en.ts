@@ -6646,6 +6646,12 @@ export const en = {
       design: "Piece",
       needsYou: "Waiting for you",
     },
+    portal: {
+      clients: "Clients",
+      waiting: "Waiting on the client: {{count}}",
+      copyLink: "Copy {{name}}'s portal link",
+      copied: "Link copied.",
+    },
   },
   simpleMode: {
     agent: {

@@ -23916,6 +23916,12 @@
       "video": "Video",
       "design": "Desain",
       "needsYou": "Menunggu Anda"
+    },
+    "portal": {
+      "clients": "Klien",
+      "waiting": "Menunggu klien: {{count}}",
+      "copyLink": "Salin tautan portal {{name}}",
+      "copied": "Tautan disalin."
     }
   }
 }

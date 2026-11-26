@@ -6498,6 +6498,12 @@ export const ptBR = {
       design: "Peça",
       needsYou: "Espera você",
     },
+    portal: {
+      clients: "Clientes",
+      waiting: "Aguardando o cliente: {{count}}",
+      copyLink: "Copiar o link do portal de {{name}}",
+      copied: "Link copiado.",
+    },
   },
   simpleMode: {
     agent: {

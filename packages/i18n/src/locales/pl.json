@@ -26000,6 +26000,12 @@
       "video": "Wideo",
       "design": "Projekt",
       "needsYou": "Czeka na ciebie"
+    },
+    "portal": {
+      "clients": "Klienci",
+      "waiting": "Czeka na klienta: {{count}}",
+      "copyLink": "Kopiuj link do portalu {{name}}",
+      "copied": "Skopiowano link."
     }
   }
 }

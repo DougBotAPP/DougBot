@@ -23813,6 +23813,12 @@
       "video": "動画",
       "design": "デザイン",
       "needsYou": "あなた待ち"
+    },
+    "portal": {
+      "clients": "クライアント",
+      "waiting": "クライアント待ち: {{count}}",
+      "copyLink": "{{name}}のポータルリンクをコピー",
+      "copied": "リンクをコピーしました。"
     }
   }
 }

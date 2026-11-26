@@ -25349,6 +25349,12 @@
       "video": "Video",
       "design": "Grafica",
       "needsYou": "Aspetta te"
+    },
+    "portal": {
+      "clients": "Clienti",
+      "waiting": "In attesa del cliente: {{count}}",
+      "copyLink": "Copia il link del portale di {{name}}",
+      "copied": "Link copiato."
     }
   }
 }
