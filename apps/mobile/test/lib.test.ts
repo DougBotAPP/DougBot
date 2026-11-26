@@ -36,6 +36,10 @@ describe("push payload", () => {
     expect(readPushData(null)).toEqual({});
     expect(readPushData("nope")).toEqual({});
   });
+  test("keeps a widget's and a board's ids, so a widget notice opens its widget (ADR 0135)", () => {
+    const data = { orgId: "o1", kind: "widget_alert", dashboardId: "d1", widgetId: "w1" };
+    expect(readPushData(data)).toEqual(data);
+  });
   test("device registration body and path", () => {
     const apns = "0a1b".repeat(16);
     expect(deviceBody({ token: apns, platform: "ios", locale: "pt-BR" })).toEqual({

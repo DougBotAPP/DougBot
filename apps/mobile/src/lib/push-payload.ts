@@ -26,6 +26,9 @@ const FIELDS = [
   "machineId",
   "topicId",
   "issueNumber",
+  // A widget's or a board's notice (ADR 0135): opens that widget or board.
+  "dashboardId",
+  "widgetId",
   // A device's notifications: the phone it is about, and the join or access request.
   "phoneId",
   "requestId",
