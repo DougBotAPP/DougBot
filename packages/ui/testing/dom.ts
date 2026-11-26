@@ -312,7 +312,13 @@ export function setupDom() {
   afterAll(async () => {
     // Unmount what the file rendered first: a mounted component's timer (a highlight, a poll) would
     // fire after the DOM is gone and set state with no `window` ("Unhandled error between tests").
-    const { cleanup } = await import("@testing-library/react");
+    const { cleanup, fireEvent, render } = await import("@testing-library/react");
+    cleanup();
+    // A press a test left down (a `mouseDown` with no `mouseUp`) stays down in React's own memory, and React then takes
+    // no text selection in any later file (the composer's formatting bar never opened): a release through a root lets go.
+    const { createElement } = await import("react");
+    const { container } = render(createElement("div"));
+    fireEvent.mouseUp(container);
     cleanup();
     s().window.document.body.innerHTML = "";
     resetWindow(s());
