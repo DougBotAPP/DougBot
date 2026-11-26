@@ -270,6 +270,12 @@ export const agents = pgTable(
      * with the next account in the workspace's order (`nextAccountPlan`).
      */
     brainAccountPinned: boolean().notNull().default(false),
+    /**
+     * Its computer brain runs as one long-lived CLI session per conversation that owns the loop (docs/adr/doug-0068-agent-as-cli-session.md):
+     * a bound session, a stable system prompt with changes sent in the turn, few direct tools and `tool_call`, cancel as
+     * an interrupt. Off: as before. Created by `EXTRA_COLUMNS`.
+     */
+    cliSession: boolean().notNull().default(false),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**

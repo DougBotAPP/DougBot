@@ -1,0 +1,33 @@
+import { afterEach, expect, test } from "bun:test";
+import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
+
+/** The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §1): off by default, set by who manages it. */
+
+let t: TestServer;
+afterEach(() => t.close());
+
+test("the CLI session switch: off by default, turned on and off by who manages the agent, audited", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+  const agent = (await (await owner(`${org}/agents`, { json: { name: "Ada", handle: "ada" } })).json()) as {
+    id: string;
+  };
+  const at = `${org}/agents/${agent.id}/cli-session`;
+
+  expect(await (await owner(at)).json()).toEqual({ on: false });
+  expect((await bia(at, { method: "PUT", json: { on: true } })).status).toBe(403);
+  const on = await owner(at, { method: "PUT", json: { on: true } });
+  expect(on.status).toBe(200);
+  expect(await on.json()).toEqual({ on: true });
+  expect(await (await owner(at)).json()).toEqual({ on: true });
+  expect((await owner(at, { method: "PUT", json: { on: "yes" } })).status).toBe(400);
+
+  const audit = (await (await owner(`${org}/audit`)).json()) as { rows: { action: string }[] };
+  expect(audit.rows.filter((e) => e.action === "agent.cli_session")).toHaveLength(1);
+
+  expect(await (await owner(at, { method: "PUT", json: { on: false } })).json()).toEqual({ on: false });
+});

@@ -48,6 +48,7 @@ import {
   getAgentBrain,
   getAgentProposal,
   getBrand,
+  getCliSession,
   getMembership,
   getNewAgentSetup,
   getRonda,
@@ -86,6 +87,7 @@ import {
   setAgentCallNotes,
   setAgentPhoto,
   setAgentVoice,
+  setCliSession,
   setReportsTo,
   setRonda,
   speakerOf,
@@ -167,6 +169,9 @@ const Ronda = z
     recent: z.array(z.object({ at: z.string(), status: z.string(), code: z.string().nullable(), summary: z.string() })),
   })
   .openapi("Ronda");
+
+/** Whether an agent runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md). */
+const CliSession = z.object({ on: z.boolean() }).openapi("CliSession");
 
 /** How this server reaches endpoints people type (ADR 0146). */
 export const endpointNet = (deps: AppDeps): EndpointNet => ({
@@ -1821,6 +1826,41 @@ export function agentRoutes(deps: AppDeps) {
       const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model);
       deps.wakeWorkers?.();
       return c.json(out, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agents/{agentId}/cli-session",
+      tags,
+      security,
+      summary: "Whether the agent runs as a CLI session",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent. On, its computer brain keeps one session per conversation that owns the loop.",
+      request: { params: AgentParams },
+      responses: { 200: json(CliSession), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      return c.json(await getCliSession(db, c.get("user").id, orgId, agentId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/{agentId}/cli-session",
+      tags,
+      security,
+      summary: "Turn the agent's CLI session on or off",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session`. Only its computer brain's turns change.",
+      request: { params: AgentParams, body: body(z.object({ on: z.boolean() })) },
+      responses: { 200: json(CliSession), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const { on } = c.req.valid("json");
+      return c.json(await setCliSession(db, c.get("user").id, orgId, agentId, on), 200);
     },
   );
   app.openapi(
