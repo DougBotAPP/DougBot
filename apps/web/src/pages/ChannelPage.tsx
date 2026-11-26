@@ -29,6 +29,7 @@ import {
   desktopTrailOf,
   fileConversationOf,
   heldRowsIn,
+  inCurrentSession,
   inMainTimeline,
   isQuiet,
   isScreenTool,
@@ -54,6 +55,7 @@ import {
   useChannelThreads,
   useConsultations,
   useCreateMission,
+  useCurrentSession,
   useDmReads,
   useDms,
   useFollowUps,
@@ -845,6 +847,9 @@ function ChannelView({
   const readable = isMember || (!chrome && can(org, "administrator"));
   const members = useChannelMembers(org.id, channel.id, readable);
   const channelMessages = useMessages(org.id, channel.id, readable);
+  // The conversation's current session (docs/adr/doug-0056-conversation-sessions.md): the screen shows it alone, so
+  // "Nova sessão" in the header empties it; none (never a boundary) shows everything.
+  const currentSession = useCurrentSession(org.id, channel.id);
   // A DM with a person: their face on my latest message once they read it (live: `channel.read`).
   const reads = useDmReads(org.id, channel.id, Boolean(chrome?.dmPersonId) && isMember);
   const seenId = useMemo(
@@ -1363,9 +1368,9 @@ function ChannelView({
     const top = [...older, ...(channelMessages.data ?? [])];
     const hidden = hiddenByThreads(threadList, top);
     // My replies from the panel wait in the channel's page until sent: they belong to the thread.
-    const visible = top.filter((m) => !m.threadId && !hidden(m));
+    const visible = top.filter((m) => !m.threadId && !hidden(m) && inCurrentSession(m, currentSession));
     return { visible, lines: threadLines };
-  }, [thread, older, channelMessages.data, threadList, threadLines]);
+  }, [thread, older, channelMessages.data, threadList, threadLines, currentSession]);
   // The channel's threads as the timeline draws them (none in a thread view). Every row reads this context, so it
   // must not change with the messages: a new message or an older page would draw every row again.
   const threadsView = useMemo<ChannelThreadsView | null>(() => {

@@ -23735,5 +23735,71 @@
     },
     "searchShort": "検索",
     "yourTeam": "あなたのチーム"
+  },
+  "lab": {
+    "newGroup": "新しいグループ",
+    "search": "検索",
+    "filter": "絞り込み",
+    "kinds": {
+      "all": "すべて",
+      "agents": "エージェント",
+      "people": "メンバー",
+      "groups": "グループ"
+    },
+    "new": "新規",
+    "show": "表示",
+    "all": "すべて",
+    "unread": "未読",
+    "order": "並び順",
+    "orders": {
+      "recent": "新しい順",
+      "name": "名前順"
+    },
+    "people": "メンバー",
+    "noUnread": "未読はありません。",
+    "noMatch": "その名前の会話はありません。",
+    "pages": "ページ",
+    "memory": "メモリー",
+    "usage": "使用量",
+    "apps": "アプリ",
+    "help": "ヘルプ",
+    "edit": "編集",
+    "clear": "クリア",
+    "memoryNew": "新しいノート",
+    "memorySearch": "ノートを検索",
+    "memoryNotes": "ノート",
+    "memoryNoNotes": "ノートはまだありません。",
+    "memoryLearned": "エージェントが学んだこと",
+    "memoryPick": "左のノートを選んでください。",
+    "memoryOf": "{{name}}が学んだこと",
+    "memoryLinksHere": "ここにリンクしているノート",
+    "memoryNoteTitle": "タイトル",
+    "memoryNoteBody": "ノートを書きます。[[別のノート]]でリンクできます。",
+    "memoryCreate": "ノートを作成",
+    "sessionNew": "新しいセッション",
+    "sessionNewWith": "{{name}}との新しいセッション",
+    "sessionAlreadyNew": "このセッションはすでに新しいものです",
+    "sessions": "ほかのセッション",
+    "sessionUntitled": "無題のセッション",
+    "sessionFirst": "会話",
+    "home": {
+      "title": "あなたを待っています",
+      "subtitle": "いま注目すべきこと",
+      "waiting": "あなたの返事が必要",
+      "unread": "未読",
+      "review": "レビュー中",
+      "inReview": "レビュー中",
+      "working": "作業中のエージェント",
+      "workingNow": "作業中",
+      "routines": "今日のルーティン",
+      "scheduled": "予定",
+      "empty": "待っているものはありません。すべて完了です。",
+      "agentChat": "エージェントとの会話",
+      "channel": "グループ",
+      "reason": {
+        "approval": "承認を求めています",
+        "question": "質問しました"
+      }
+    }
   }
 }

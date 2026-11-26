@@ -24460,5 +24460,71 @@
     },
     "searchShort": "Suchen",
     "yourTeam": "Dein Team"
+  },
+  "lab": {
+    "newGroup": "Neue Gruppe",
+    "search": "Suchen",
+    "filter": "Filtern",
+    "kinds": {
+      "all": "Alles",
+      "agents": "Agenten",
+      "people": "Personen",
+      "groups": "Gruppen"
+    },
+    "new": "Neu",
+    "show": "Anzeigen",
+    "all": "Alle",
+    "unread": "Ungelesen",
+    "order": "Reihenfolge",
+    "orders": {
+      "recent": "Neueste zuerst",
+      "name": "Nach Name"
+    },
+    "people": "Personen",
+    "noUnread": "Nichts ungelesen.",
+    "noMatch": "Keine Unterhaltung mit diesem Namen.",
+    "pages": "Seiten",
+    "memory": "Gedächtnis",
+    "usage": "Nutzung",
+    "apps": "Apps",
+    "help": "Hilfe",
+    "edit": "Bearbeiten",
+    "clear": "Leeren",
+    "memoryNew": "Neue Notiz",
+    "memorySearch": "Notizen durchsuchen",
+    "memoryNotes": "Notizen",
+    "memoryNoNotes": "Noch keine Notizen.",
+    "memoryLearned": "Was die Agenten gelernt haben",
+    "memoryPick": "Wähle links eine Notiz.",
+    "memoryOf": "Was {{name}} gelernt hat",
+    "memoryLinksHere": "Notizen, die hierher verlinken",
+    "memoryNoteTitle": "Titel",
+    "memoryNoteBody": "Schreib die Notiz. [[Andere Notiz]] verlinkt dorthin.",
+    "memoryCreate": "Notiz erstellen",
+    "sessionNew": "Neue Sitzung",
+    "sessionNewWith": "Neue Sitzung mit {{name}}",
+    "sessionAlreadyNew": "Diese Sitzung ist schon neu",
+    "sessions": "Andere Sitzungen",
+    "sessionUntitled": "Sitzung ohne Titel",
+    "sessionFirst": "Unterhaltung",
+    "home": {
+      "title": "Wartet auf dich",
+      "subtitle": "Was jetzt deine Aufmerksamkeit verdient",
+      "waiting": "Braucht deine Antwort",
+      "unread": "Ungelesen",
+      "review": "In Prüfung",
+      "inReview": "In Prüfung",
+      "working": "Agenten bei der Arbeit",
+      "workingNow": "Arbeitet",
+      "routines": "Routinen für heute",
+      "scheduled": "Geplant",
+      "empty": "Nichts wartet auf dich. Alles erledigt.",
+      "agentChat": "Unterhaltung mit einem Agenten",
+      "channel": "Gruppe",
+      "reason": {
+        "approval": "Bittet um deine Freigabe",
+        "question": "Hat eine Frage gestellt"
+      }
+    }
   }
 }

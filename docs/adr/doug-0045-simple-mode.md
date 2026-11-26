@@ -91,3 +91,81 @@ keeping the simple mode. It is this ADR's choice, renamed and moved; nothing abo
   workspace keeps its own list.
 - **An agent's page** keeps following the choice (`showsAdvanced`): the four blocks without Modo Dev, everything with
   it.
+
+## Addendum 2026-11-26: the lab's shape, by default
+
+The owner: production is beautiful but heavy, and people get lost in it; the lab (the 0.79 web client) has far fewer
+things to click and choose, and its experience is the one to have here, rebuilt on this app's kit, page by page. Its
+layout was approved from a screenshot.
+
+1. **One rule, `labShape`** (`packages/client/src/lib/simple-mode.ts`): a team's workspace where the person hasn't
+   turned on Modo Dev. That is every person by default, since Modo Dev is off by default. Modo Dev keeps the full app
+   as it was, a personal workspace keeps its own sidebar (ADR 0159), and a server from before the choice keeps
+   everything. Nothing on the server changes, and no agent logic.
+2. **The shell** (`apps/web/src/components/lab/LabShell.tsx`, `apps/web/src/lab.css`, set by the workspace's route as
+   `html[data-shape="lab"]`):
+   - **On the left, the conversations.** The workspace and its switcher on top (the workspaces of every account,
+     adding one last) with the collapse. Under it a search over the list, with a filter (everything, agents, people,
+     groups) and the round "+" (a new message, a new group, a new agent). Then Todas and Não lidas, with the order
+     beside them, the Doug pinned as a tile, and Grupos and Pessoas, where people and agents are both conversations,
+     each with its face, its time and its last line.
+   - **The page** in one rounded pane.
+   - **On the right, a slim rail of pages:** Início, Revisão and Portal where the workspace has them, Tarefas,
+     Arquivos, Time, Rotinas, Memória and Uso, with "…" holding Agenda, WhatsApp, Painéis and Mídia. Below them sit
+     the notifications, "+N" for the other workspaces, Apps (connectors), Ajuda and the person's face, whose menu
+     holds their settings and Sair.
+   - **On a phone,** the conversations are the drawer and the pages a row at its foot.
+3. **Out of the navigation** (their addresses still open them, and nothing on the server is removed):
+   - **Decisões** (`/waiting`) **and Pedidos de autorização** (`/approvals`): a decision is made on its card in the
+     agent's conversation, and a waiting one is a notification. In this shape an approval's or a proposal's notice
+     opens that conversation at the card (`openTarget`'s `inConversation`), and Home lists what waits, each row
+     opening the conversation it waits in.
+   - **Propostas de melhoria** (`/proposals`): a notification only. The proposals link under a card leaves.
+   - **Quadros** (`/kanban`): the clients' portal covers the boards' use.
+   - **Wiki** (`/wiki`): its pages are Memória's notes (below).
+   - **Atividade dos agentes** (`/task-manager`): what works shows on Home and in each conversation.
+   - The palette (⌘K) leaves these pages out too, and opens a note in Memória.
+4. **The conversation's header is the lab's.** Who it is with as a pill. Then the conversation's sessions as tabs:
+   the current one with its title, "+" that starts a new session in one click, and "⌄" listing the earlier ones,
+   each reopened on a click. On the right, how the agent thinks (model · effort, its picker) and the side panel's
+   toggle. The lab's session tabs map onto this instance's conversation sessions
+   (docs/adr/doug-0056-conversation-sessions.md), not onto threads: a session already is what the lab's is. The agent
+   starts fresh with its memory and skills, a computer brain starts a new CLI session (`sessionFor` never resumes
+   across a boundary), and the session it closed is compacted into knowledge. The web had stopped drawing them, so the
+   screen now shows the current session only (`inCurrentSession` in `ChannelPage.tsx`), and the
+   `conversation.session` event reads the list again. Threads keep their place inside a conversation.
+5. **Home is "Esperando por você"** (`pages/LabHome.tsx`): what needs the person's answer, what they haven't read,
+   what is in review, the agents at work and today's routines, as plain lists, each row opening where it lives. With
+   Modo Dev, Início stays.
+6. **Memória is one page like a notes app** (`/org/{orgId}/memory`, `pages/MemoryNotesPage.tsx`): the notes on the
+   left with a search, the open note on the right, `[[links]]` that open the note they name and, under a note, the
+   notes that link to it. The team's notes are the wiki's pages, with the same store and the same rules (who writes,
+   versions, what the agents read). What each agent learned reads as one note per agent. Every other memory screen
+   stays at its address, out of the navigation.
+7. **Light glass** (the owner: beautiful, light, easy, flowing; the full look weighs over a working day):
+   - Real blur (10px, over a mostly opaque fill) only on what floats over moving content: menus, popovers, dialogs,
+     toasts and the composer.
+   - The fixed chrome (the conversations, the rail, the header's pill) is glass painted, not sampled: an opaque base,
+     a faint top light and a 1px highlight, with no backdrop.
+   - Content sits on solid panes. No glow around green, no grain, motion at 100 to 150ms. Reduced motion stops what
+     moves (the kit's own rule, and the shell's moves here).
+   - The resets name what they reset instead of matching every element (`*`), since a universal rule is matched on
+     every style recalculation.
+8. **Measured** in headless Chrome on the demo workspace, at 1280×800 with the CPU throttled 4×, averaging three
+   runs. Before is this branch's base, after is this addendum.
+
+   | | before | after |
+   | --- | --- | --- |
+   | Scrolling a conversation (240 frames): frames per second | 31.3 | 46.8 |
+   | frame time, 95th percentile | 105 ms | 61 ms |
+   | frames over 50 ms | 29 | 13 |
+   | style | 1394 ms | 846 ms |
+   | paint | 465 ms | 299 ms |
+   | raster | 445 ms | 364 ms |
+   | compositing | 1419 ms | 976 ms |
+   | Switching conversations (8 times): frames per second | 10.2 | 14.1 |
+   | frame time, 95th percentile | 678 ms | 433 ms |
+   | first frame after the click | 785 ms | 659 ms |
+   | style | 1916 ms | 1843 ms |
+
+   Switching is mostly the page's own script (about 14 s of it at 4×), which this change doesn't touch.

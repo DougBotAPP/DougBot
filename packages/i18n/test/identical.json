@@ -1,6 +1,7 @@
 {
   "app": {
     "pt-BR": [
+      "lab.apps",
       "places.settings.brandSite",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -404,6 +405,7 @@
       "portal.typesLower.story"
     ],
     "es": [
+      "lab.apps",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.support.whatsapp",
@@ -755,6 +757,10 @@
       "portal.typesLower.reel"
     ],
     "fr": [
+      "lab.kinds.agents",
+      "lab.pages",
+      "lab.memoryNotes",
+      "lab.sessionFirst",
       "channel.answers.sources",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
@@ -1349,6 +1355,7 @@
       "portal.typesLower.story"
     ],
     "de": [
+      "lab.apps",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",
@@ -2384,6 +2391,9 @@
       "portal.typesLower.story"
     ],
     "nl": [
+      "lab.apps",
+      "lab.home.review",
+      "lab.home.inReview",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",

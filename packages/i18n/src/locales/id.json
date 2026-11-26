@@ -23838,5 +23838,71 @@
     },
     "searchShort": "Cari",
     "yourTeam": "Tim kamu"
+  },
+  "lab": {
+    "newGroup": "Grup baru",
+    "search": "Cari",
+    "filter": "Saring",
+    "kinds": {
+      "all": "Semua",
+      "agents": "Agen",
+      "people": "Orang",
+      "groups": "Grup"
+    },
+    "new": "Baru",
+    "show": "Tampilkan",
+    "all": "Semua",
+    "unread": "Belum dibaca",
+    "order": "Urutan",
+    "orders": {
+      "recent": "Terbaru dulu",
+      "name": "Menurut nama"
+    },
+    "people": "Orang",
+    "noUnread": "Tidak ada yang belum dibaca.",
+    "noMatch": "Tidak ada percakapan dengan nama itu.",
+    "pages": "Halaman",
+    "memory": "Memori",
+    "usage": "Pemakaian",
+    "apps": "Aplikasi",
+    "help": "Bantuan",
+    "edit": "Ubah",
+    "clear": "Hapus isian",
+    "memoryNew": "Catatan baru",
+    "memorySearch": "Cari catatan",
+    "memoryNotes": "Catatan",
+    "memoryNoNotes": "Belum ada catatan.",
+    "memoryLearned": "Yang dipelajari para agen",
+    "memoryPick": "Pilih catatan di kiri.",
+    "memoryOf": "Yang dipelajari {{name}}",
+    "memoryLinksHere": "Catatan yang menaut ke sini",
+    "memoryNoteTitle": "Judul",
+    "memoryNoteBody": "Tulis catatannya. [[Catatan lain]] menaut ke sana.",
+    "memoryCreate": "Buat catatan",
+    "sessionNew": "Sesi baru",
+    "sessionNewWith": "Sesi baru dengan {{name}}",
+    "sessionAlreadyNew": "Sesi ini sudah baru",
+    "sessions": "Sesi lainnya",
+    "sessionUntitled": "Sesi tanpa judul",
+    "sessionFirst": "Percakapan",
+    "home": {
+      "title": "Menunggu Anda",
+      "subtitle": "Yang perlu perhatian Anda sekarang",
+      "waiting": "Butuh jawaban Anda",
+      "unread": "Belum dibaca",
+      "review": "Dalam tinjauan",
+      "inReview": "Dalam tinjauan",
+      "working": "Agen yang bekerja",
+      "workingNow": "Bekerja",
+      "routines": "Rutinitas hari ini",
+      "scheduled": "Terjadwal",
+      "empty": "Tidak ada yang menunggu Anda. Semua beres.",
+      "agentChat": "Percakapan dengan agen",
+      "channel": "Grup",
+      "reason": {
+        "approval": "Meminta persetujuan Anda",
+        "question": "Mengajukan pertanyaan"
+      }
+    }
   }
 }

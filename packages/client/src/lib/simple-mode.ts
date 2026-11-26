@@ -4,6 +4,7 @@ import { type EffortLevel, effortOf } from "./brain-advanced";
 import type { ChatPrefs } from "./chat-look";
 import { planLabel, planOfAccount } from "./no-ai";
 import { apiProviderOf, autoMakerOf, isAuto, providerLabel } from "./providers";
+import { isPersonal } from "./workspace-mode";
 
 /**
  * Whether this person's screens stay simple: no code, no tool names, no raw values a tool got or gave, only what an
@@ -25,6 +26,16 @@ export const simpleScreens = (org: Pick<OrgSummary, "agentStyle">) => org.agentS
  */
 export const showsAdvanced = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
   !org || org.chatPrefs === undefined || org.chatPrefs.advanced === true;
+
+/**
+ * The lab's shape (doug-0045's addendum of 2026-11-26): the conversations on the left, a slim rail of pages on the
+ * right, the conversation's header with its sessions, and only the pages the lab has in the navigation. Everyone's by
+ * default in a team's workspace; Modo Dev keeps the full app, a personal workspace its own sidebar (ADR 0159), and a
+ * server from before the choice everything as it was.
+ */
+export const labShape = (
+  org: (Pick<OrgSummary, "mode"> & { chatPrefs?: Pick<ChatPrefs, "advanced"> }) | null | undefined,
+) => Boolean(org) && !showsAdvanced(org) && !isPersonal(org);
 
 /**
  * Modo Dev (doug-0045's addendum of 2026-11-21, docs/adr/doug-0055-redesign-vidro.md): the same choice, "Mostrar opções

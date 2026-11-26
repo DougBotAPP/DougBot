@@ -59726,5 +59726,173 @@
   },
   "places.tiles.approvalsHint": {
     "value": "what was decided"
+  },
+  "lab.newGroup": {
+    "value": "New group"
+  },
+  "lab.search": {
+    "value": "Search"
+  },
+  "lab.filter": {
+    "value": "Filter"
+  },
+  "lab.kinds.all": {
+    "value": "Everything"
+  },
+  "lab.kinds.agents": {
+    "value": "Agents"
+  },
+  "lab.kinds.people": {
+    "value": "People"
+  },
+  "lab.kinds.groups": {
+    "value": "Groups"
+  },
+  "lab.new": {
+    "value": "New"
+  },
+  "lab.show": {
+    "value": "Show"
+  },
+  "lab.all": {
+    "value": "All"
+  },
+  "lab.unread": {
+    "value": "Unread"
+  },
+  "lab.order": {
+    "value": "Order"
+  },
+  "lab.orders.recent": {
+    "value": "Latest first"
+  },
+  "lab.orders.name": {
+    "value": "By name"
+  },
+  "lab.people": {
+    "value": "People"
+  },
+  "lab.noUnread": {
+    "value": "Nothing unread."
+  },
+  "lab.noMatch": {
+    "value": "No conversation with that name."
+  },
+  "lab.pages": {
+    "value": "Pages"
+  },
+  "lab.memory": {
+    "value": "Memory"
+  },
+  "lab.usage": {
+    "value": "Usage"
+  },
+  "lab.apps": {
+    "value": "Apps"
+  },
+  "lab.help": {
+    "value": "Help"
+  },
+  "lab.edit": {
+    "value": "Edit"
+  },
+  "lab.clear": {
+    "value": "Clear"
+  },
+  "lab.memoryNew": {
+    "value": "New note"
+  },
+  "lab.memorySearch": {
+    "value": "Search notes"
+  },
+  "lab.memoryNotes": {
+    "value": "Notes"
+  },
+  "lab.memoryNoNotes": {
+    "value": "No notes yet."
+  },
+  "lab.memoryLearned": {
+    "value": "What the agents learned"
+  },
+  "lab.memoryPick": {
+    "value": "Pick a note on the left."
+  },
+  "lab.memoryOf": {
+    "value": "What {{name}} learned"
+  },
+  "lab.memoryLinksHere": {
+    "value": "Notes that link here"
+  },
+  "lab.memoryNoteTitle": {
+    "value": "Title"
+  },
+  "lab.memoryNoteBody": {
+    "value": "Write the note. [[Another note]] links to it."
+  },
+  "lab.memoryCreate": {
+    "value": "Create note"
+  },
+  "lab.sessionNew": {
+    "value": "New session"
+  },
+  "lab.sessionNewWith": {
+    "value": "New session with {{name}}"
+  },
+  "lab.sessionAlreadyNew": {
+    "value": "This session is new already"
+  },
+  "lab.sessions": {
+    "value": "Other sessions"
+  },
+  "lab.sessionUntitled": {
+    "value": "Untitled session"
+  },
+  "lab.sessionFirst": {
+    "value": "Conversation"
+  },
+  "lab.home.title": {
+    "value": "Waiting for you"
+  },
+  "lab.home.subtitle": {
+    "value": "What deserves your attention now"
+  },
+  "lab.home.waiting": {
+    "value": "Needs your answer"
+  },
+  "lab.home.unread": {
+    "value": "Unread"
+  },
+  "lab.home.review": {
+    "value": "In review"
+  },
+  "lab.home.inReview": {
+    "value": "In review"
+  },
+  "lab.home.working": {
+    "value": "Agents working"
+  },
+  "lab.home.workingNow": {
+    "value": "Working"
+  },
+  "lab.home.routines": {
+    "value": "Today's routines"
+  },
+  "lab.home.scheduled": {
+    "value": "Scheduled"
+  },
+  "lab.home.empty": {
+    "value": "Nothing waiting for you. All caught up."
+  },
+  "lab.home.agentChat": {
+    "value": "Conversation with an agent"
+  },
+  "lab.home.channel": {
+    "value": "Group"
+  },
+  "lab.home.reason.approval": {
+    "value": "Asks for your approval"
+  },
+  "lab.home.reason.question": {
+    "value": "Asked a question"
   }
 }

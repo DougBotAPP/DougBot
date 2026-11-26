@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { setupDom } from "@dougbot/ui/testing/dom";
+
+setupDom();
+
+import { act, cleanup, fireEvent } from "@testing-library/react";
+import { ADA_ID, createFakeApi, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { renderApp, screen, settle } from "./render";
+
+/*
+ * The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the conversations on the left, a slim rail
+ * of pages on the right, the pages the lab has no place for out of it, and "Esperando por você" as the Home.
+ */
+
+afterEach(() => cleanup());
+
+type State = ReturnType<typeof seedState>;
+const go = async (path: string, state: State = withChatPrefs(seedState(), {})) => {
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
+  await settle(8);
+  return r;
+};
+const rail = () => screen().getByRole("navigation", { name: "Páginas" });
+const railNames = () => [...rail().querySelectorAll(".lab-rail__button")].map((b) => b.getAttribute("aria-label"));
+
+describe("the shell", () => {
+  test("the conversations on the left, the pages in the rail, nothing the lab doesn't have", async () => {
+    await go("home");
+    expect(document.documentElement.dataset.shape).toBe("lab");
+    const side = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    expect(side.classList.contains("lab-side")).toBe(true);
+    expect(screen().getByRole("searchbox", { name: "Buscar" })).toBeTruthy();
+    expect(screen().getByRole("tab", { name: "Todas" }).getAttribute("aria-selected")).toBe("true");
+    expect(side.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
+    const names = railNames();
+    expect(names).toContain("Início");
+    expect(names).toContain("Memória");
+    for (const gone of ["Esperando você", "Pedidos de autorização", "Propostas de melhoria", "Quadros", "Wiki"])
+      expect(names).not.toContain(gone);
+    expect(document.querySelector(".sidebar__dock")).toBeNull();
+  });
+
+  test("Não lidas leaves only what is unread", async () => {
+    await go("home");
+    await act(async () => fireEvent.click(screen().getByRole("tab", { name: "Não lidas" })));
+    await settle(2);
+    for (const row of document.querySelectorAll(".lab-side__row")) expect(row.getAttribute("data-unread")).toBe("true");
+  });
+
+  test("Modo Dev keeps the full sidebar", async () => {
+    await go("home", withChatPrefs(seedState(), { advanced: true }));
+    expect(document.documentElement.dataset.shape).toBeUndefined();
+    expect(document.querySelector(".lab-side")).toBeNull();
+    expect(document.querySelector(".lab-rail")).toBeNull();
+  });
+});
+
+describe("Memória", () => {
+  test("the notes on the left with a search, a note opens on the right", async () => {
+    await go("memory");
+    expect(screen().getByRole("heading", { level: 1, name: "Memória" })).toBeTruthy();
+    expect(screen().getByRole("searchbox", { name: "Buscar nas notas" })).toBeTruthy();
+    expect(screen().getByText("Escolha uma nota à esquerda.")).toBeTruthy();
+  });
+});

@@ -24644,5 +24644,71 @@
     },
     "searchShort": "Zoeken",
     "yourTeam": "Je team"
+  },
+  "lab": {
+    "newGroup": "Nieuwe groep",
+    "search": "Zoeken",
+    "filter": "Filteren",
+    "kinds": {
+      "all": "Alles",
+      "agents": "Agenten",
+      "people": "Mensen",
+      "groups": "Groepen"
+    },
+    "new": "Nieuw",
+    "show": "Tonen",
+    "all": "Alle",
+    "unread": "Ongelezen",
+    "order": "Volgorde",
+    "orders": {
+      "recent": "Nieuwste eerst",
+      "name": "Op naam"
+    },
+    "people": "Mensen",
+    "noUnread": "Niets ongelezen.",
+    "noMatch": "Geen gesprek met die naam.",
+    "pages": "Pagina's",
+    "memory": "Geheugen",
+    "usage": "Gebruik",
+    "apps": "Apps",
+    "help": "Hulp",
+    "edit": "Bewerken",
+    "clear": "Wissen",
+    "memoryNew": "Nieuwe notitie",
+    "memorySearch": "Zoeken in notities",
+    "memoryNotes": "Notities",
+    "memoryNoNotes": "Nog geen notities.",
+    "memoryLearned": "Wat de agenten leerden",
+    "memoryPick": "Kies links een notitie.",
+    "memoryOf": "Wat {{name}} leerde",
+    "memoryLinksHere": "Notities die hierheen linken",
+    "memoryNoteTitle": "Titel",
+    "memoryNoteBody": "Schrijf de notitie. [[Andere notitie]] linkt ernaar.",
+    "memoryCreate": "Notitie maken",
+    "sessionNew": "Nieuwe sessie",
+    "sessionNewWith": "Nieuwe sessie met {{name}}",
+    "sessionAlreadyNew": "Deze sessie is al nieuw",
+    "sessions": "Andere sessies",
+    "sessionUntitled": "Sessie zonder titel",
+    "sessionFirst": "Gesprek",
+    "home": {
+      "title": "Wacht op jou",
+      "subtitle": "Wat nu je aandacht verdient",
+      "waiting": "Wacht op je antwoord",
+      "unread": "Ongelezen",
+      "review": "In review",
+      "inReview": "In review",
+      "working": "Agenten aan het werk",
+      "workingNow": "Aan het werk",
+      "routines": "Routines van vandaag",
+      "scheduled": "Gepland",
+      "empty": "Niets wacht op je. Alles bij.",
+      "agentChat": "Gesprek met een agent",
+      "channel": "Groep",
+      "reason": {
+        "approval": "Vraagt je goedkeuring",
+        "question": "Stelde een vraag"
+      }
+    }
   }
 }

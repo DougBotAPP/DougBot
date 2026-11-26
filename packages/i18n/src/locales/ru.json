@@ -25832,5 +25832,71 @@
     },
     "searchShort": "Поиск",
     "yourTeam": "Ваша команда"
+  },
+  "lab": {
+    "newGroup": "Новая группа",
+    "search": "Поиск",
+    "filter": "Фильтр",
+    "kinds": {
+      "all": "Всё",
+      "agents": "Агенты",
+      "people": "Люди",
+      "groups": "Группы"
+    },
+    "new": "Создать",
+    "show": "Показать",
+    "all": "Все",
+    "unread": "Непрочитанные",
+    "order": "Порядок",
+    "orders": {
+      "recent": "Сначала новые",
+      "name": "По имени"
+    },
+    "people": "Люди",
+    "noUnread": "Непрочитанного нет.",
+    "noMatch": "Нет беседы с таким именем.",
+    "pages": "Страницы",
+    "memory": "Память",
+    "usage": "Использование",
+    "apps": "Приложения",
+    "help": "Помощь",
+    "edit": "Изменить",
+    "clear": "Очистить",
+    "memoryNew": "Новая заметка",
+    "memorySearch": "Поиск по заметкам",
+    "memoryNotes": "Заметки",
+    "memoryNoNotes": "Заметок пока нет.",
+    "memoryLearned": "Чему научились агенты",
+    "memoryPick": "Выберите заметку слева.",
+    "memoryOf": "Чему научился {{name}}",
+    "memoryLinksHere": "Заметки со ссылкой сюда",
+    "memoryNoteTitle": "Заголовок",
+    "memoryNoteBody": "Напишите заметку. [[Другая заметка]] ведёт к ней.",
+    "memoryCreate": "Создать заметку",
+    "sessionNew": "Новая сессия",
+    "sessionNewWith": "Новая сессия с {{name}}",
+    "sessionAlreadyNew": "Эта сессия уже новая",
+    "sessions": "Другие сессии",
+    "sessionUntitled": "Сессия без названия",
+    "sessionFirst": "Беседа",
+    "home": {
+      "title": "Ждёт вас",
+      "subtitle": "Что требует внимания сейчас",
+      "waiting": "Нужен ваш ответ",
+      "unread": "Непрочитанные",
+      "review": "На проверке",
+      "inReview": "На проверке",
+      "working": "Агенты за работой",
+      "workingNow": "Работает",
+      "routines": "Рутины на сегодня",
+      "scheduled": "Запланирована",
+      "empty": "Ничего не ждёт. Всё сделано.",
+      "agentChat": "Беседа с агентом",
+      "channel": "Группа",
+      "reason": {
+        "approval": "Просит вашего одобрения",
+        "question": "Задал вопрос"
+      }
+    }
   }
 }
