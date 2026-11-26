@@ -150,10 +150,13 @@ function traverseLikeABrowser(window: Window) {
   });
 }
 
+/** The address every DOM test file starts on (`state`'s window). */
+const HOME = "http://localhost:3000/";
+
 function state(): DomState {
   const existing = g.__agentesDom as DomState | undefined;
   if (existing) return existing;
-  const window = new Window({ url: "http://localhost:3000/", width: 1280, height: 900 });
+  const window = new Window({ url: HOME, width: 1280, height: 900 });
   traverseLikeABrowser(window);
   const w = window as unknown as Store;
   // DOM classes and helpers Bun doesn't have are installed once and stay
@@ -224,6 +227,27 @@ export function detachDom() {
   s.attached = false;
 }
 
+/**
+ * Leaves the one window every DOM test file shares as the next file expects a fresh browser: nothing kept in its
+ * storage (a collapsed sidebar, an answered question, a remembered language), back on its own address (a test that
+ * followed a link to the billing service left the next file's links on that origin), and no attribute a page set on
+ * `<html>` or `<body>` (theme, language, a scroll lock). Each file passed alone and failed after another one before.
+ */
+function resetWindow(window: Window) {
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    try {
+      storage.clear();
+    } catch {
+      // A storage a test replaced with one that throws: nothing to clear.
+    }
+  }
+  if (window.location.href !== HOME) window.happyDOM.setURL(HOME);
+  for (const element of [window.document.documentElement, window.document.body]) {
+    for (const name of element.getAttributeNames()) element.removeAttribute(name);
+  }
+  window.document.title = "";
+}
+
 /** Call at the top level of every DOM test file. */
 export function setupDom() {
   beforeAll(attachDom);
@@ -233,6 +257,7 @@ export function setupDom() {
     const { cleanup } = await import("@testing-library/react");
     cleanup();
     s().window.document.body.innerHTML = "";
+    resetWindow(s().window);
     // Let React's scheduler finish work queued by the file's last test (it runs on a MessageChannel
     // task and reads `window.event`); detaching first made it throw "window is not defined" between
     // files, now and then.

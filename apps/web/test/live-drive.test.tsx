@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { WorkbookViewProps } from "@/components/live/spreadsheet";
+import { mockForFile } from "./mock-for-file";
 
 /**
  * Live files in the Drive (ADR 0196 §9, ADR 0198): "Novo" makes a spreadsheet, a presentation or a canvas and opens
@@ -16,7 +17,7 @@ import type { WorkbookViewProps } from "@/components/live/spreadsheet";
 function Stub() {
   return <div data-testid="editor" />;
 }
-mock.module("../src/components/live/spreadsheet", () => ({
+await mockForFile("../src/components/live/spreadsheet", () => ({
   Spreadsheet: Stub,
   WorkbookView: (props: WorkbookViewProps) => (
     <div data-testid="workbook">
@@ -25,12 +26,12 @@ mock.module("../src/components/live/spreadsheet", () => ({
     </div>
   ),
 }));
-mock.module("../src/components/live/slides", () => ({
+await mockForFile("../src/components/live/slides", () => ({
   Slides: Stub,
   SlideThumb: () => <span data-testid="slide-thumb" />,
   DeckView: () => <div data-testid="deck" />,
 }));
-mock.module("../src/components/live/canvas", () => ({
+await mockForFile("../src/components/live/canvas", () => ({
   Canvas: Stub,
   CanvasMini: () => <span data-testid="canvas-mini" />,
 }));
