@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { APP_SCHEME } from "../src/auth";
+import { APP_SCHEMES } from "../src/auth";
 import { allowedOrigins } from "../src/routes/app/context";
 import { browser, createTestServer, ORIGIN, signUp, type TestServer } from "./harness";
 
@@ -15,7 +15,7 @@ const LAN = "http://192.168.0.10:3000";
 const TUNNEL = "https://agentes.tail1234.ts.net";
 
 /** Everything the sign-in and app-write checks trust besides the extras, as a test server builds it. */
-const WITHOUT_EXTRAS = [ORIGIN, APP_SCHEME, "exp://", "exp://**"];
+const WITHOUT_EXTRAS = [ORIGIN, ...APP_SCHEMES, "exp://", "exp://**"];
 
 let t: TestServer | undefined;
 afterEach(async () => {
