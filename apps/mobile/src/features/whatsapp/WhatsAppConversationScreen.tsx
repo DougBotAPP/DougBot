@@ -52,7 +52,6 @@ import { Button, Glass, Icon, IconButton, type IconName, Text, useTheme, useToas
 import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
-import { BubbleSheen } from "../chat/BubbleSheen";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
@@ -949,7 +948,6 @@ const Bubble = memo(function Bubble({
             last ? (mine ? styles.cutMine : styles.cutTheirs) : null,
           ]}
         >
-          <BubbleSheen look={glass.look} />
           {group && !mine && first ? (
             <RNText numberOfLines={1} style={[styles.who, media ? styles.mediaPad : null, { color: colors.ink }]}>
               {m.senderName || showPhone(m.senderPhone) || w.unknown}

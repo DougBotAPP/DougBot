@@ -328,6 +328,8 @@ const rowType = (r: Row) => {
   const size = n < 80 ? "s" : n < 320 ? "m" : n < 1200 ? "l" : "xl";
   return r.message.meta && Object.keys(r.message.meta).length > 0 ? `message-${size}-card` : `message-${size}`;
 };
+/** A row's height before any row of its kind is measured (a message with its name and a line or two). */
+const ESTIMATED_ROW = 110;
 /** A sticker's row counts as in view from here: one barely in at the edge doesn't take a place among those playing. */
 const STICKER_VIEW = { id: "stickers", itemVisiblePercentThreshold: 30 };
 /**
@@ -2524,7 +2526,10 @@ function Chat({
   const headerHeight = peeking ? 0 : barHeight;
   // The list draws a screen's height of rows past each edge of what shows (half again more ahead of the scroll): a row
   // mounts and measures itself out of sight, never under the person's eyes as they fling.
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // The list's size before its first layout (docs/mobile-lab-vs-prod.md, item 4): it places the first screen of rows
+  // at once instead of laying out empty first.
+  const listSize = useMemo(() => ({ width: windowWidth, height: windowHeight }), [windowWidth, windowHeight]);
   const lift = Math.max(0, bottomPad - KEYBOARD_GAP);
   // A conversation whose messages couldn't be read shows its error and "Tentar de novo", whatever runs are live here.
   const showList = !loading && !openFailed && !(rows.length === 0 && runs.length === 0);
@@ -2837,7 +2842,10 @@ function Chat({
                                       // message (the thread link that loads after it, a held state) lives in `renderItem`'s
                                       // dependencies.
                                       extraData={renderItem}
-                                      estimatedItemSize={72}
+                                      // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
+                                      // a message's average, so opening a long conversation corrects few places.
+                                      estimatedItemSize={ESTIMATED_ROW}
+                                      estimatedListSize={listSize}
                                       drawDistance={Math.round(windowHeight)}
                                       // Opens at the latest message; a short conversation starts under the header and
                                       // grows down to the composer (the redesign's conversation, as the mockups draw it).
