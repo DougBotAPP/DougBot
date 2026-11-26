@@ -2,6 +2,7 @@ import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { caches } from "../cache";
+import type { CliAccess } from "../tools/run-policy";
 import { cliSessionOn } from "./on";
 
 export { cliSessionOn };
@@ -13,6 +14,16 @@ export { cliSessionOn };
  */
 export interface CliSessionSwitch {
   on: boolean;
+  /** What its CLI may do on its own (§10): `workspace`, `ask` or `full`. */
+  access: CliAccess;
+}
+
+async function read(db: Database, orgId: string, agentId: string): Promise<CliSessionSwitch> {
+  const [row] = await db
+    .select({ on: schema.agents.cliSession, access: schema.agents.cliAccess })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
+  return { on: row?.on === true, access: row?.access ?? "full" };
 }
 
 /** The switch as `GET …/cli-session` shows it; only who manages the agent reads it. */
@@ -23,37 +34,40 @@ export async function getCliSession(
   agentId: string,
 ): Promise<CliSessionSwitch> {
   await requireAgentManager(db, actorId, orgId, agentId);
-  return { on: await cliSessionOn(db, orgId, agentId) };
+  return read(db, orgId, agentId);
 }
 
-/** Turns it on or off for one agent (who manages it), audited as `agent.cli_session`. */
+/** Turns it on or off for one agent and sets its access (who manages it), audited as `agent.cli_session`. */
 export async function setCliSession(
   db: Database,
   actorId: string,
   orgId: string,
   agentId: string,
-  on: boolean,
+  change: { on?: boolean; access?: CliAccess },
 ): Promise<CliSessionSwitch> {
   await requireAgentManager(db, actorId, orgId, agentId);
   await db.transaction(async (tx) => {
     const [before] = await tx
-      .select({ on: schema.agents.cliSession })
+      .select({ on: schema.agents.cliSession, access: schema.agents.cliAccess })
       .from(schema.agents)
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId), isNull(schema.agents.deletedAt)))
       .for("update");
-    if (!before || before.on === on) return;
+    if (!before) return;
+    const on = change.on ?? before.on;
+    const access = change.access ?? before.access;
+    if (on === before.on && access === before.access) return;
     await tx
       .update(schema.agents)
-      .set({ cliSession: on, updatedAt: new Date() })
+      .set({ cliSession: on, cliAccess: access, updatedAt: new Date() })
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
     await recordAudit(tx, {
       orgId,
       actor: { type: "person", id: actorId },
       action: "agent.cli_session",
       target: { type: "agent", id: agentId },
-      details: { on },
+      details: { on, access },
     });
   });
   caches.agents.delete(`${orgId}:${agentId}`);
-  return { on };
+  return read(db, orgId, agentId);
 }

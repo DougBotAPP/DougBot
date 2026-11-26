@@ -18,16 +18,22 @@ test("the CLI session switch: off by default, turned on and off by who manages t
   };
   const at = `${org}/agents/${agent.id}/cli-session`;
 
-  expect(await (await owner(at)).json()).toEqual({ on: false });
+  expect(await (await owner(at)).json()).toEqual({ on: false, access: "full" });
   expect((await bia(at, { method: "PUT", json: { on: true } })).status).toBe(403);
   const on = await owner(at, { method: "PUT", json: { on: true } });
   expect(on.status).toBe(200);
-  expect(await on.json()).toEqual({ on: true });
-  expect(await (await owner(at)).json()).toEqual({ on: true });
+  expect(await on.json()).toEqual({ on: true, access: "full" });
+  expect(await (await owner(at)).json()).toEqual({ on: true, access: "full" });
   expect((await owner(at, { method: "PUT", json: { on: "yes" } })).status).toBe(400);
+  // Its access (docs/adr/doug-0068-agent-as-cli-session.md §10).
+  expect(await (await owner(at, { method: "PUT", json: { access: "ask" } })).json()).toEqual({
+    on: true,
+    access: "ask",
+  });
+  expect((await owner(at, { method: "PUT", json: { access: "root" } })).status).toBe(400);
 
   const audit = (await (await owner(`${org}/audit`)).json()) as { rows: { action: string }[] };
-  expect(audit.rows.filter((e) => e.action === "agent.cli_session")).toHaveLength(1);
+  expect(audit.rows.filter((e) => e.action === "agent.cli_session")).toHaveLength(2);
 
-  expect(await (await owner(at, { method: "PUT", json: { on: false } })).json()).toEqual({ on: false });
+  expect(await (await owner(at, { method: "PUT", json: { on: false } })).json()).toEqual({ on: false, access: "ask" });
 });

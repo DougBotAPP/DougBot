@@ -276,6 +276,12 @@ export const agents = pgTable(
      * an interrupt. Off: as before. Created by `EXTRA_COLUMNS`.
      */
     cliSession: boolean().notNull().default(false),
+    /**
+     * A CLI session's access (docs/adr/doug-0068-agent-as-cli-session.md §10): `workspace` (its own folder and tools,
+     * a sensitive action always asks, even set to "Nunca perguntar"), `ask` (every change asks) or `full` (its own
+     * approvals level). Read only while `cliSession` is on (`approvalsLevelOf`). Created by `EXTRA_COLUMNS`.
+     */
+    cliAccess: text().$type<"workspace" | "ask" | "full">().notNull().default("full"),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**

@@ -18,6 +18,7 @@ import {
   BRAND_TONES,
   BUSINESSES,
   budgetPercent,
+  CLI_ACCESS_LEVELS,
   cancelUsageQueue,
   canTalkTo,
   canViewCost,
@@ -171,7 +172,7 @@ const Ronda = z
   .openapi("Ronda");
 
 /** Whether an agent runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md). */
-const CliSession = z.object({ on: z.boolean() }).openapi("CliSession");
+const CliSession = z.object({ on: z.boolean(), access: z.enum(CLI_ACCESS_LEVELS) }).openapi("CliSession");
 
 /** How this server reaches endpoints people type (ADR 0146). */
 export const endpointNet = (deps: AppDeps): EndpointNet => ({
@@ -1853,14 +1854,16 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Turn the agent's CLI session on or off",
       description:
-        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session`. Only its computer brain's turns change.",
-      request: { params: AgentParams, body: body(z.object({ on: z.boolean() })) },
+        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session`. Only its computer brain's turns change. `access`: `workspace` (a sensitive action always asks), `ask` (every change asks), `full` (its own approvals level).",
+      request: {
+        params: AgentParams,
+        body: body(z.object({ on: z.boolean().optional(), access: z.enum(CLI_ACCESS_LEVELS).optional() })),
+      },
       responses: { 200: json(CliSession), ...errors },
     }),
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const { on } = c.req.valid("json");
-      return c.json(await setCliSession(db, c.get("user").id, orgId, agentId, on), 200);
+      return c.json(await setCliSession(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
     },
   );
   app.openapi(
