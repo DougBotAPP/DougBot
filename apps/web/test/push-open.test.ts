@@ -467,3 +467,12 @@ describe("the service worker", () => {
     expect(sw.opened).toEqual([`/org/${ORG}/notifications`]);
   });
 });
+
+describe("a push about a message of an earlier session (docs/adr/doug-0068, addendum 2026-11-27)", () => {
+  test("keeps the session it names, the first one by name; anything else is dropped", () => {
+    const base = { orgId: ORG, notificationId: ID, kind: "message", channelId: ID, messageId: ID };
+    expect(pushOpenDataOf({ ...base, sessionId: ID })?.sessionId).toBe(ID);
+    expect(pushOpenDataOf({ ...base, sessionId: "first" })?.sessionId).toBe("first");
+    expect(pushOpenDataOf({ ...base, sessionId: "../x" })?.sessionId).toBeUndefined();
+  });
+});

@@ -208,6 +208,9 @@ export async function proposeFromItem(
   if (item.agentId) {
     const agent = await getAgent(db, item.orgId, item.agentId);
     if (!agent || agent.archivedAt) return null;
+    // A CLI session edits its own instructions in place (`edit_instructions`, docs/adr/doug-0068 §12): no "Learned"
+    // line is appended for it; the lesson stays in its memory, where its review keeps it.
+    if (agent.cliSession) return null;
     target = "agent_instructions";
     current = agent.instructions;
     agentId = agent.id;

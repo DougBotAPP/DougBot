@@ -62,11 +62,20 @@ export type AppHref =
 export const fileHref = (fileId: string, messageId?: string | null): AppHref =>
   isSafeId(messageId) ? `/file/${fileId}?m=${messageId}` : `/file/${fileId}`;
 
-/** `messageId`: open at that message (`m=`: paged in, scrolled to and lit for a moment). */
-export const chatHref = (channelId: string, threadId?: string | null, messageId?: string | null): AppHref => {
+/**
+ * `messageId`: open at that message (`m=`: paged in, scrolled to and lit for a moment). `sessionId`: the earlier session
+ * it belongs to (`session=`, a push's), opened over the conversation.
+ */
+export const chatHref = (
+  channelId: string,
+  threadId?: string | null,
+  messageId?: string | null,
+  sessionId?: string | null,
+): AppHref => {
   const params = [
     threadId && threadId !== channelId ? `thread=${threadId}` : null,
     messageId ? `m=${messageId}` : null,
+    sessionId && (sessionId === "first" || isSafeId(sessionId)) ? `session=${sessionId}` : null,
   ].filter(Boolean);
   return params.length ? `/chat/${channelId}?${params.join("&")}` : `/chat/${channelId}`;
 };
@@ -106,6 +115,8 @@ export function handoffHref(handoffId: string, channelId?: unknown, threadId?: u
 
 /** What a push carries for the deep link (the server's `PUSH_PLACE_KEYS`, packages/engine/src/push.ts). */
 export interface PushPayload {
+  /** The earlier session its message belongs to (docs/adr/doug-0068, addendum 2026-11-27). */
+  sessionId?: unknown;
   orgId?: unknown;
   kind?: unknown;
   notificationId?: unknown;
@@ -164,6 +175,9 @@ export function pushAsNotification(p: PushPayload): Pick<AppNotification, "kind"
   }
   const issue = Number(p.issueNumber);
   if (Number.isSafeInteger(issue) && issue > 0) source.issueNumber = issue;
+  // The earlier session of the conversation its message belongs to (docs/adr/doug-0068, addendum 2026-11-27).
+  if (typeof p.sessionId === "string" && (p.sessionId === "first" || isSafeId(p.sessionId)))
+    source.sessionId = p.sessionId;
   const reason = pushReason(p.reason);
   return {
     kind: (typeof p.kind === "string" ? p.kind : "") as NotificationKind,
@@ -350,7 +364,12 @@ export function notificationHref(
   if (s.issueId) return "/issues";
   const channelId = s.channelId ?? s.dmId;
   if (isSafeId(channelId))
-    return chatHref(channelId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
+    return chatHref(
+      channelId,
+      isSafeId(s.threadId) ? s.threadId : null,
+      isSafeId(s.messageId) ? s.messageId : null,
+      typeof s.sessionId === "string" ? s.sessionId : null,
+    );
   if (isSafeId(s.missionId)) return `/mission/${s.missionId}`;
   return null;
 }

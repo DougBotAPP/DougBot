@@ -282,6 +282,18 @@ export const agents = pgTable(
      * with the next account in the workspace's order (`nextAccountPlan`).
      */
     brainAccountPinned: boolean().notNull().default(false),
+    /**
+     * Its computer brain runs as one long-lived CLI session per conversation that owns the loop (docs/adr/doug-0068-agent-as-cli-session.md):
+     * a bound session, a stable system prompt with changes sent in the turn, few direct tools and `tool_call`, cancel as
+     * an interrupt. Off: as before. Created by `EXTRA_COLUMNS`.
+     */
+    cliSession: boolean().notNull().default(false),
+    /**
+     * A CLI session's access (docs/adr/doug-0068-agent-as-cli-session.md §10): `workspace` (its own folder and tools,
+     * a sensitive action always asks, even set to "Nunca perguntar"), `ask` (every change asks) or `full` (its own
+     * approvals level). Read only while `cliSession` is on (`approvalsLevelOf`). Created by `EXTRA_COLUMNS`.
+     */
+    cliAccess: text().$type<"workspace" | "ask" | "full">().notNull().default("full"),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**
@@ -538,6 +550,11 @@ export const organizationSettings = pgTable("organization_settings", {
    * only their craft, both ways. A column of this instance's own (`EXTRA_COLUMNS`).
    */
   separateOperation: boolean().notNull().default(false),
+  /**
+   * New agents here run as CLI sessions when the server's `CLI_SESSION_DEFAULT` is on (docs/adr/doug-0068-agent-as-cli-session.md,
+   * addendum 2026-11-27): null follows the server, false keeps them off. Created by `EXTRA_COLUMNS`.
+   */
+  cliSessionDefault: boolean(),
   /** Names that belong to this workspace (clients, projects, people): they never reach a separate copy elsewhere. */
   keptNames: text().array().notNull().default(sql`'{}'::text[]`),
   /**

@@ -1,5 +1,6 @@
 import type { GifProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { cliSessionOn } from "./cli-session/on";
 import { getChannelCached } from "./context";
 import { isAgentOnlyDm } from "./dms";
 import { publishMessageCreated } from "./events";
@@ -224,6 +225,8 @@ export function mediaCandidate(message: ReplyFields, channel: ChannelFields | nu
  */
 export async function enqueueAgentMedia(db: Executor, message: Message, channel: ChannelFields | null | undefined) {
   if (!mediaCandidate(message, channel)) return;
+  // A CLI session sends a GIF with its own tools, never on a judge's call after it (docs/adr/doug-0068 §12).
+  if (message.authorAgentId && (await cliSessionOn(db, message.orgId, message.authorAgentId))) return;
   await enqueue(db, {
     orgId: message.orgId,
     kind: AGENT_MEDIA_JOB,

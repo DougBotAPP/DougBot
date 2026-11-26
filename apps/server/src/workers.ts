@@ -1,4 +1,4 @@
-import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub } from "@dougbot/adapters";
+import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
 import { type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
   type ArtifactDeps,
@@ -48,6 +48,7 @@ import {
   pollMailWatches,
   portalTasksTick,
   postAutonomyDigests,
+  provisionServerSandboxes,
   pruneDeletionCodes,
   pruneEmailChanges,
   pruneJoinRequests,
@@ -76,6 +77,7 @@ import {
   syncAllTwins,
   syncLiveActivities,
   trashExpiredDrafts,
+  unloadIdleSessions,
   type VoiceDeps,
   wakeSnoozedNotifications,
 } from "@dougbot/engine";
@@ -128,6 +130,11 @@ export function logJobFailure(log: Logger, job: OutboxJob, error: unknown, outco
 
 export interface WorkerDeps {
   db: Database;
+  /**
+   * `MACHINE_PROVISIONING=server`: starts each waiting workspace's runner on this host (docs/adr/doug-0068, addendum
+   * 2026-11-27); absent otherwise.
+   */
+  sandboxes?: SandboxLauncher;
   handlers: JobHandlers;
   pubsub: PubSub;
   /** Memory jobs (idle reflection, nightly consolidation). */
@@ -217,6 +224,10 @@ export const WORKER_INTERVALS_MS = {
   listWeeks: 6 * 3600_000,
   /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
   houseAiCharges: 10 * 60_000,
+  /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
+  cliSessions: 60_000,
+  /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
+  serverSandboxes: 30_000,
   /** Feedback files their purge job missed (it failed for good, or its row went first). */
   feedbackFiles: 6 * 3600_000,
   /** Wiki pages in the trash past 30 days are removed with their history. */
@@ -492,6 +503,19 @@ export function startWorkers(deps: WorkerDeps) {
       if (charged > 0) log.info("house AI calls charged late", { calls: charged });
     });
   }
+
+  const sandboxes = deps.sandboxes;
+  if (sandboxes) {
+    every("serverSandboxes", WORKER_INTERVALS_MS.serverSandboxes, async () => {
+      const { started } = await provisionServerSandboxes({ db, launcher: sandboxes });
+      if (started.length > 0) log.info("workspace computers started on this server", { workspaces: started.length });
+    });
+  }
+
+  every("cliSessions", WORKER_INTERVALS_MS.cliSessions, async () => {
+    const unloaded = await unloadIdleSessions(db);
+    if (unloaded.length > 0) log.info("idle CLI sessions unloaded", { sessions: unloaded.length });
+  });
 
   const files = deps.artifacts;
   if (files) {

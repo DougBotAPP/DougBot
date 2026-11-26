@@ -24,6 +24,8 @@ import {
 } from "@dougbot/providers/plans";
 import { PLAN_CRITICAL, planFull, planState } from "@dougbot/ui/plan-state";
 import type { Agent } from "../agents";
+import { bindSession, boundSession } from "../cli-session/bindings";
+import { pieceOf } from "../cli-session/pieces";
 import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { pausedMessage } from "../machines";
@@ -937,6 +939,15 @@ export const SESSION_IDLE_MS = 60 * 60_000;
 export const SESSION_MAX_INPUT_TOKENS = 150_000;
 
 /** Whether a session already ran on the machine (plan usage recorded for one of its runs): resume it. A hint: the runner checks its own disk. */
+/** The run's trigger message's meta (what names the piece it works on). */
+async function triggerMetaOf(db: Executor, run: AgentRun) {
+  const [m] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)));
+  return m?.meta ?? null;
+}
+
 async function sessionUsed(db: Executor, run: AgentRun, kind: BrainKind, sessionId: string) {
   const { agentRuns, usageRecords } = schema;
   const [row] = await db
@@ -975,6 +986,32 @@ async function sessionFor(
 ): Promise<{ id: string; resume: boolean }> {
   if (run.brainSessionId) {
     return { id: run.brainSessionId, resume: await sessionUsed(db, run, kind, run.brainSessionId) };
+  }
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §2): the conversation's bound session,
+  // whatever its age, size or prompt; a new one is bound when it can't be resumed. Routines and background runs never.
+  // One session per piece of work (doug-0068 addendum 2026-11-26): a task, a file, a routine (its background runs
+  // too: one session for all its firings), else the conversation.
+  const piece =
+    agent.cliSession === true && kind !== "model"
+      ? await pieceOf(db, run, conversation, await triggerMetaOf(db, run))
+      : null;
+  const bound = piece !== null && (piece.kind === "routine" || (!options.fresh && !run.background));
+  const key = { orgId: run.orgId, agentId: agent.id, conversation: piece?.id ?? conversation, brain: kind };
+  if (bound) {
+    const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
+    const binding =
+      (await boundSession(db, key, where)) ??
+      (conversation === run.channelId || piece?.kind !== "conversation"
+        ? null
+        : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation }));
+    const sessionId = binding?.sessionId ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
+    await bindSession(db, key, { sessionId, machineId, accountId }, now);
+    await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
+    // A session it already sent a turn to was told its context (`delivered`): resume it (the runner checks its disk).
+    return {
+      id: sessionId,
+      resume: binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false,
+    };
   }
   let id: string | null = null;
   if (!options.fresh && !run.background) {

@@ -283,6 +283,14 @@ const BUILTIN: Record<string, ActivityKind> = {
   // Another agent of the team (the consultation card says who and what it answered).
   ask_agent: "askingAgent",
   tell_agent: "tellingAgent",
+  // A CLI session's own tools (docs/adr/doug-0068-agent-as-cli-session.md): the engine shows a catalog call as the
+  // tool it called and hides its searches; these are the words when one reaches an app all the same.
+  send_message: "askingAgent",
+  await_event: "followingUp",
+  edit_instructions: "updatingMemory",
+  tool_search: "findingTools",
+  tool_describe: "findingTools",
+  tool_call: "findingTools",
   // Ours, though their first word reads like an app's name.
   git_clone: "cloningRepo",
   open_pull_request: "openingPullRequest",
