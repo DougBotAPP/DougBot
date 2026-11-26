@@ -84,6 +84,7 @@ export * from "./cli-session/events";
 export * from "./cli-session/instructions";
 export * from "./cli-session/lanes";
 export * from "./cli-session/lean";
+export * from "./cli-session/pieces";
 export * from "./cli-session/review";
 export * from "./cli-session/switch";
 export * from "./cli-session/tool-catalog";

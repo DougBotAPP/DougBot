@@ -7,7 +7,8 @@ import { addRunStep } from "../runs";
  * of a queue here: the outbox's `agent_run.execute` jobs and the run inbox (`run-inbox.ts`, ADR 0005), so no second
  * queue is made. What a CLI session adds is the drain's rule, checked before a run starts working:
  *
- * - a lane is the agent's main conversation, or one side task (a long job, `work_id`, or a background run);
+ * - a lane is the agent's main conversation, or one side task (a long job, `work_id`, a background run, or a piece
+ *   of work of its own: a task, `issue_id`; docs/adr/doug-0068 addendum 2026-11-26);
  * - one turn per lane: the conversation's runs already join the one at work (`startOrJoinRun`, doug-0038);
  * - at most `MAX_TASK_TURNS` side tasks of one agent at work at once (`task-limit`);
  * - at most `CLI_TURN_SLOTS` CLI-session turns at work on this server (`server-busy`);
@@ -25,11 +26,12 @@ export type HoldReason = "task-limit" | "server-busy";
 
 type QueuedRun = Pick<
   typeof schema.agentRuns.$inferSelect,
-  "id" | "orgId" | "agentId" | "status" | "workId" | "background"
+  "id" | "orgId" | "agentId" | "status" | "workId" | "background" | "issueId"
 >;
 
 /** Whether a run is one of its agent's side tasks (its own lane), not its main conversation. */
-export const sideTask = (run: Pick<QueuedRun, "workId" | "background">) => Boolean(run.workId) || run.background;
+export const sideTask = (run: Pick<QueuedRun, "workId" | "background" | "issueId">) =>
+  Boolean(run.workId) || run.background || Boolean(run.issueId);
 
 /** Why a queued run of a CLI-session agent can't start now, or null. */
 export async function laneHoldReason(
@@ -43,7 +45,7 @@ export async function laneHoldReason(
         where r.status = 'running' and a.cli_session) as server,
       (select count(*) from ${schema.agentRuns} r
         where r.org_id = ${run.orgId}::uuid and r.agent_id = ${run.agentId}::uuid and r.status = 'running'
-          and r.id <> ${run.id}::uuid and (r.work_id is not null or r.background)) as tasks`),
+          and r.id <> ${run.id}::uuid and (r.work_id is not null or r.background or r.issue_id is not null)) as tasks`),
   );
   if (Number(counts?.server ?? 0) >= (limits.slots ?? CLI_TURN_SLOTS)) return "server-busy";
   if (sideTask(run) && Number(counts?.tasks ?? 0) >= (limits.maxTaskTurns ?? MAX_TASK_TURNS)) return "task-limit";
@@ -68,6 +70,7 @@ export async function holdForLane(
       status: schema.agentRuns.status,
       workId: schema.agentRuns.workId,
       background: schema.agentRuns.background,
+      issueId: schema.agentRuns.issueId,
       on: schema.agents.cliSession,
     })
     .from(schema.agentRuns)

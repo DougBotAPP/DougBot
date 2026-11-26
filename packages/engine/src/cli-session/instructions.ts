@@ -10,13 +10,13 @@ import { NotFoundError, ValidationError } from "../errors";
  * Instructions the agent edits in place (docs/adr/doug-0068-agent-as-cli-session.md §12), as the lab's `AGENTS.md`:
  * a short text with headings where each lasting rule is kept once, rewritten where it changed instead of appended
  * under "Learned". The agent edits it only for a person who may edit the agent (its owner, an editor, who manages
- * it, ADR 0085), every change is audited with the text before and after (`agent.instructions_edited`) and can be
+ * it, ADR 0085), every change is audited with the text before and after (`agent.instructions_changed`) and can be
  * undone (`undoInstructionsEdit`). The CLI session hears its own change in its next turn's context update (§3).
  */
 
 export const EDIT_INSTRUCTIONS = "edit_instructions";
 export const INSTRUCTIONS_MAX = 20_000;
-export const INSTRUCTIONS_EDITED = "agent.instructions_edited";
+export const INSTRUCTIONS_EDITED = "agent.instructions_changed";
 
 export const instructionsTool = (): BrainTool => ({
   name: EDIT_INSTRUCTIONS,
@@ -139,7 +139,7 @@ export async function undoInstructionsEdit(db: Database, actorId: string, orgId:
     await recordAudit(tx, {
       orgId,
       actor: { type: "person", id: actorId },
-      action: "agent.instructions_undone",
+      action: "agent.instructions_restored",
       target: { type: "agent", id: agentId },
       details: { edit: auditId },
     });

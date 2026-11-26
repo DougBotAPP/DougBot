@@ -176,7 +176,7 @@ prompt) sets what the switch changes, each measured in `cli-session-lean.test.ts
   only there, never a person's own items). Anything else is the agent's own `search_context` (a direct tool); "# This
   turn" no longer carries what a search on the trigger found, nor the one-run-in-ten holdout.
 - **Instructions the agent edits in place** (`edit_instructions`, `cli-session/instructions.ts`): one exact edit or
-  one line added, only for a person who may edit the agent (ADR 0085 addendum), audited as `agent.instructions_edited`
+  one line added, only for a person who may edit the agent (ADR 0085 addendum), audited as `agent.instructions_changed`
   with the text before and after, undone with `POST …/agents/{agentId}/instructions/undo`. No "## Learned" line is
   proposed for a CLI session's instructions (`proposeFromItem`).
 - **One model per agent**: "Automático" asks no judge; a CLI session thinks with the large tier at high effort every
@@ -189,6 +189,74 @@ prompt) sets what the switch changes, each measured in `cli-session-lean.test.ts
 - **Memory review**: §6's review queues the run-end learning over the session's runs in one batch when due; the lab's
   single reviewer with its rules (facts only, rules to the instructions, how-tos to skills, merge or forget before
   adding) and a pass over the existing items are not done yet.
+
+## Addendum 2026-11-26: the whole ecosystem, the phone included
+
+Asked by the owner: the same architecture for every surface that makes an agent work, not only chat, and end to end
+on the phone.
+
+### One CLI session per piece of work
+
+Every surface already puts its work in a conversation of its own, and a session is bound per conversation (§2). What
+the switch adds (`pieceOf` in `cli-session/pieces.ts`, read by `sessionFor`) is a binding to the **piece** where the
+conversation alone isn't enough:
+
+- **a task** (`meta.issueId`, `run.issue_id`, or the task whose room or thread the run is in): one session for the
+  task, whichever of its conversations a follow-up lands in. Portal changes go through the task (a client's request
+  to adjust puts the task back to work, `announcePortalStages` → `askAgentToImplement`), so they resume it too;
+- **a file**: one session per live file, through the file's own channel;
+- **a routine** (`meta.routineBrief`, or `meta.routine` when it calls the agent in a conversation): one session for
+  all its firings, its background runs included, which never bound before (each firing started fresh and re-read
+  everything; the CLI now compacts its own context, §2). Webhooks, mail, Frame.io, widget refreshes and the ronda are
+  routines, so the same;
+- **anything else**: its conversation, as in §2: a review decision lands in the thread the work was sent from, a
+  WhatsApp member's message in their conversation with the agent, a block's reply or a sector card's "ask" where the
+  block is, a consultation in the two agents' DM, a notice (a wait's result, a hand-off's report) in the conversation
+  that waits for it, so it resumes the session that asked.
+
+The piece's own words are the turn's input as before (the trigger: "issue_work_start", the review decision, the
+routine's brief, the notice), and its result goes back through the tools it always used (`update_issue`,
+`comment_issue`, `send_for_review`, `portal_card`/`portal_work`, `hand_off`, `update_widget`, the relayed WhatsApp
+reply), now reached through `tool_call` and checked the same way. A task's run is a side lane (§7: `issue_id`).
+
+### Exceptions, and why
+
+- **WhatsApp's reply to an outside contact** (`answerWhatsAppChat`, docs/adr/doug-0002-whatsapp-agent.md) stays a
+  single model call without tools and without a run: it answers a stranger in seconds, may do nothing in the
+  workspace, and a CLI session (a computer turn, tools, a session) would be slower and give it powers it must not have.
+- **The router** still decides who answers in a channel (§12): a cheap fixed call before any session.
+- **A reminder routine** posts its line with no run; **the Portal's notices to a client** (email, WhatsApp) and
+  **a client's notes into a review round** go to people, not agents; **the operator's review** is read only.
+- **A mission's** main session keeps its own rules (§1), its `request_review` resuming the paused run as before.
+- **An older app's "ask about this file"** lands in the agent's DM and stays that conversation's session.
+
+### The audit
+
+Where a row's test is a general one (`cli-session-bindings`, `cli-session-delegation`), the path is the plain
+conversation one that test covers; the surface itself has no test of its own under the switch yet.
+
+| Surface | Trigger today | Under the switch | Test |
+| --- | --- | --- | --- |
+| Chat (DM, channel, thread) | message → `startOrJoinRun` | the conversation's session (§2) | `cli-session-bindings` |
+| Task: "ask agent", comment, portal adjustment | `askAgentToImplement` / `postInConversation` in the task's conversation | the task's session, in its room or thread | `cli-session-pieces` (task) |
+| Portal: unowned or stalled post | owner ↔ right hand DM (`meta.portalUnowned`) | that DM's session | `cli-session-bindings` |
+| Review decision | `decideVideoReview` → message `@agent` in the review's thread | that thread's session | `cli-session-bindings` |
+| Live file | message in the file's channel | the file's session | not covered by a test yet |
+| Routine, webhook, mail, Frame.io, widget, ronda | background run in the routine's room | the routine's session, every firing | `cli-session-pieces` (routine) |
+| Routine report, consultation answer, wait result, follow-up, GitHub, phone call report | notice into the waiting conversation | that conversation's session | `cli-session-delegation` |
+| `ask_agent` / `tell_agent` / `send_message` | message in the two agents' DM | that DM's session; result back once | `cli-session-delegation` |
+| Block reply, sector card "ask" | message where the block is | that conversation's session | `cli-session-bindings` |
+| WhatsApp member / team Doug | relayed into the member ↔ agent DM | that DM's session; reply mirrored back | `cli-session-bindings` |
+| WhatsApp outside contact | `answerWhatsAppChat`, no run | unchanged (exception above) | existing WhatsApp tests |
+| Phone: send, thread reply | `POST …/messages` → `postPersonMessage` | unchanged API; the piece's session | `cli-session-bindings` |
+| Phone: message mid-run, "Parar e mandar" | `meta.steeredRunIds` → `afterSteered` → `brain.steer` | unchanged (the CLI's own steer) | `live-steer`, client `steer` |
+| Phone: stop | `POST /runs/{id}/cancel` → `cancelRun` | the CLI's interrupt, process kept (§5) | runner `brain` (interruptOnCancel) |
+| Phone: "Nova sessão", sessions list | `POST/GET …/sessions` | unchanged; a boundary starts a new CLI session (§2) | `cli-session-bindings` |
+| Phone: approval and question cards | `POST /approvals/{id}/…`, `/questions/{id}/answer` | unchanged: `tool_call` reaches the same gateway approvals | `cli-session-tool-catalog` |
+| Phone: Review, Portal, Tasks, WhatsApp screens | their routes | unchanged; the agent work they start follows the rows above | rows above |
+| Phone: push that opens a place | `PUSH_PLACE_KEYS` → `readPushData` → `hrefForPush` | unchanged: it opens the conversation, whose session the piece owns; widget and board ids now kept (they were dropped) | mobile `lib` (push payload) |
+| Phone: reply written live, step chips | `agent.draft`, `agent.step`, `agent.tool` | the same events as off; a catalog call shows as the tool it called, searches and waits not at all | `cli-session-phone` |
+| Phone and web: words for a step, audit rows | `toolActivity`, `auditPhrase` | the session's own tools worded (`send_message`, `await_event`, `edit_instructions`, the discovery trio); audit actions renamed to known verbs (`agent.instructions_changed`, `agent.instructions_restored`, `agent.cli_session_changed`) | client `cli-session-contract` |
 
 ## Where the two designs differ, and production wins
 

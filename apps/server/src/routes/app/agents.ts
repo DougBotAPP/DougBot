@@ -1838,7 +1838,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Undo an edit a CLI session made to its own instructions",
       description:
-        "docs/adr/doug-0068-agent-as-cli-session.md §12. Who may edit the agent; `auditId` is the `agent.instructions_edited` row. Refused when the instructions changed since.",
+        "docs/adr/doug-0068-agent-as-cli-session.md §12. Who may edit the agent; `auditId` is the `agent.instructions_changed` row. Refused when the instructions changed since.",
       request: { params: AgentParams, body: body(z.object({ auditId: z.uuid() })) },
       responses: { 204: { description: "Undone" }, ...errors },
     }),
@@ -1873,7 +1873,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Turn the agent's CLI session on or off",
       description:
-        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session`. Only its computer brain's turns change. `access`: `workspace` (a sensitive action always asks), `ask` (every change asks), `full` (its own approvals level).",
+        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session_changed`. Only its computer brain's turns change. `access`: `workspace` (a sensitive action always asks), `ask` (every change asks), `full` (its own approvals level).",
       request: {
         params: AgentParams,
         body: body(z.object({ on: z.boolean().optional(), access: z.enum(CLI_ACCESS_LEVELS).optional() })),

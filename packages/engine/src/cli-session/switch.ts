@@ -37,7 +37,7 @@ export async function getCliSession(
   return read(db, orgId, agentId);
 }
 
-/** Turns it on or off for one agent and sets its access (who manages it), audited as `agent.cli_session`. */
+/** Turns it on or off for one agent and sets its access (who manages it), audited as `agent.cli_session_changed`. */
 export async function setCliSession(
   db: Database,
   actorId: string,
@@ -63,7 +63,7 @@ export async function setCliSession(
     await recordAudit(tx, {
       orgId,
       actor: { type: "person", id: actorId },
-      action: "agent.cli_session",
+      action: "agent.cli_session_changed",
       target: { type: "agent", id: agentId },
       details: { on, access },
     });

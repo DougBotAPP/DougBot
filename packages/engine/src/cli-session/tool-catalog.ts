@@ -1,5 +1,5 @@
-import type { BrainTool } from "../brains/types";
-import { delegationTools } from "./delegation";
+import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains/types";
+import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
 
 /**
@@ -181,4 +181,40 @@ export function unwrapToolCall(
     return { ok: false, error: "Invalid input: `arguments` must be a JSON object." };
   }
   return { ok: true, name, input: (args as Record<string, unknown> | undefined) ?? {} };
+}
+
+/**
+ * A CLI session's events as the apps read them (web, desktop and phone alike): a `tool_call` is shown as the tool it
+ * called, with its arguments, and the discovery calls (`tool_search`, `tool_describe`) are not shown at all, so a
+ * run's steps, its working line and its proof read the same as on the default path. `send_message` reads as the
+ * `ask_agent` or `tell_agent` it is, and `await_event` (a look at what it waits on) is not shown either. A started `tool_call` is left
+ * out too: its call's own chip (`invokeWithChip`) already names the inner tool.
+ */
+export function unwrapCatalogEvent(e: BrainEvent): BrainEvent | null {
+  if (e.type === "tool_started") return DISCOVERY_TOOLS.has(e.name) ? null : e;
+  if (e.type !== "tool_call") return e;
+  if (e.name === CATALOG_SEARCH || e.name === CATALOG_DESCRIBE || e.name === AWAIT_EVENT) return null;
+  // Delegation (§8) reads as the consultation it is: "Perguntou a outro agente", the card saying who and what.
+  if (e.name === SEND_MESSAGE) {
+    const sent = sendMessageCall((e.input && typeof e.input === "object" ? e.input : {}) as Record<string, unknown>);
+    return sent.ok ? { ...e, name: sent.name, input: sent.input } : e;
+  }
+  if (e.name !== CATALOG_CALL) return e;
+  const input = (e.input && typeof e.input === "object" ? e.input : {}) as Record<string, unknown>;
+  const inner = unwrapToolCall(input);
+  return inner.ok ? { ...e, name: inner.name, input: inner.input } : e;
+}
+
+/** The brain with its catalog calls shown as the tools they called (`unwrapCatalogEvent`). */
+export function catalogBrain(brain: Brain): Brain {
+  return {
+    ...brain,
+    kind: brain.kind,
+    async *run(turn: BrainTurn, io: BrainIO) {
+      for await (const e of brain.run(turn, io)) {
+        const shown = unwrapCatalogEvent(e);
+        if (shown) yield shown;
+      }
+    },
+  };
 }

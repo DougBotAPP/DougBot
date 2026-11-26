@@ -33,7 +33,7 @@ test("the CLI session switch: off by default, turned on and off by who manages t
   expect((await owner(at, { method: "PUT", json: { access: "root" } })).status).toBe(400);
 
   const audit = (await (await owner(`${org}/audit`)).json()) as { rows: { action: string }[] };
-  expect(audit.rows.filter((e) => e.action === "agent.cli_session")).toHaveLength(2);
+  expect(audit.rows.filter((e) => e.action === "agent.cli_session_changed")).toHaveLength(2);
 
   expect(await (await owner(at, { method: "PUT", json: { on: false } })).json()).toEqual({ on: false, access: "ask" });
 });
