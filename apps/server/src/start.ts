@@ -26,6 +26,7 @@ import {
   createPostgresDatabaseDriver,
   createPostgresPubSub,
   createPostgresSearchResolver,
+  createProcessSandboxLauncher,
   createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
@@ -86,6 +87,7 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  setCliSessionDefault,
   setMessageLinkBase,
   setPlatformCapDefault,
   setRestrictionNotices,
@@ -162,7 +164,9 @@ export function applyBootSwitches(config: Config) {
   // The operator API's events feed records only while that API is on (ADR 0056).
   enableOperatorEvents(Boolean(config.OPERATOR_API_TOKEN));
   // Where each workspace gets its own computer, the computers people bring are targets, never agents' homes.
-  setWorkspaceComputers(config.MACHINE_PROVISIONING === "external");
+  setWorkspaceComputers(config.MACHINE_PROVISIONING !== "off");
+  // New agents as CLI sessions, where the server's flag says so and their workspace doesn't refuse it (doug-0068).
+  setCliSessionDefault(config.CLI_SESSION_DEFAULT === "on");
 }
 
 /**
@@ -614,8 +618,19 @@ async function boot(
   // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,
   // before the hold below exists: declared first, nothing is held until it is made (ADR doug-0005).
   let restartHold: ReturnType<typeof createRestartHold> | undefined;
+  // Each workspace's own computer on this host (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).
+  const sandboxes =
+    config.MACHINE_PROVISIONING === "server"
+      ? createProcessSandboxLauncher({
+          root: config.SERVER_SANDBOX_DIR,
+          serverUrl: config.PUBLIC_URL,
+          command: config.SERVER_SANDBOX_RUNNER.split(/\s+/).filter(Boolean),
+          log: (line) => log.info(line),
+        })
+      : undefined;
   const workers = startWorkers({
     db: database.db,
+    ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
@@ -817,6 +832,7 @@ async function boot(
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
+    sandboxes?.stopAll();
     // The switch is the process's: a server started after this one sets its own.
     allowPrivateOutbound(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops

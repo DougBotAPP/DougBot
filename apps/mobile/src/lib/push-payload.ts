@@ -29,6 +29,8 @@ const FIELDS = [
   // A widget's or a board's notice (ADR 0135): opens that widget or board.
   "dashboardId",
   "widgetId",
+  // The earlier session a message belongs to (docs/adr/doug-0068, addendum 2026-11-27): opened over its conversation.
+  "sessionId",
   // A device's notifications: the phone it is about, and the join or access request.
   "phoneId",
   "requestId",

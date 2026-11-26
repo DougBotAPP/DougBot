@@ -37,3 +37,31 @@ test("the CLI session switch: off by default, turned on and off by who manages t
 
   expect(await (await owner(at, { method: "PUT", json: { on: false } })).json()).toEqual({ on: false, access: "ask" });
 });
+
+test("cleanup over the API: dry runs by default, only for who manages agents; the workspace's default for new agents", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+  const agent = (await (await owner(`${org}/agents`, { json: { name: "Ada", handle: "ada" } })).json()) as {
+    id: string;
+  };
+  const review = await owner(`${org}/agents/${agent.id}/memory-review`, { method: "POST", json: {} });
+  expect(review.status).toBe(200);
+  expect(await review.json()).toMatchObject({ reviewed: 0, applied: false });
+  expect((await bia(`${org}/agents/${agent.id}/memory-review`, { method: "POST", json: {} })).status).toBe(403);
+  const dups = await owner(`${org}/routines/duplicates`, { method: "POST", json: {} });
+  expect(await dups.json()).toEqual({ groups: [], applied: false });
+
+  // The server's flag is off in tests: new agents stay off whatever the workspace says.
+  expect(await (await owner(`${org}/cli-session-default`)).json()).toEqual({
+    server: false,
+    workspace: null,
+    newAgents: false,
+  });
+  const set = await owner(`${org}/cli-session-default`, { method: "PUT", json: { workspace: false } });
+  expect(await set.json()).toMatchObject({ workspace: false, newAgents: false });
+  expect((await bia(`${org}/cli-session-default`, { method: "PUT", json: { workspace: null } })).status).toBe(403);
+});

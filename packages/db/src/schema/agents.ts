@@ -538,6 +538,11 @@ export const organizationSettings = pgTable("organization_settings", {
    * only their craft, both ways. A column of this instance's own (`EXTRA_COLUMNS`).
    */
   separateOperation: boolean().notNull().default(false),
+  /**
+   * New agents here run as CLI sessions when the server's `CLI_SESSION_DEFAULT` is on (docs/adr/doug-0068-agent-as-cli-session.md,
+   * addendum 2026-11-27): null follows the server, false keeps them off. Created by `EXTRA_COLUMNS`.
+   */
+  cliSessionDefault: boolean(),
   /** Names that belong to this workspace (clients, projects, people): they never reach a separate copy elsewhere. */
   keptNames: text().array().notNull().default(sql`'{}'::text[]`),
   /**

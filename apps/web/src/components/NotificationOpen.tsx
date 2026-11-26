@@ -166,6 +166,18 @@ export function useOpenPushed() {
         const target = openTarget(n);
         const overInbox = replace && ((target && routineOf(target)) || opensOnComputer(n));
         if (overInbox) await goToInbox(navigate, orgId, true);
+        // A message of an earlier session of its conversation (docs/adr/doug-0068, addendum 2026-11-27): that
+        // session opens over the conversation, at the message.
+        const channelId = n.source.channelId ?? n.source.dmId;
+        if (data.sessionId && channelId) {
+          void navigate({
+            to: "/org/$orgId/c/$channelId",
+            params: { orgId, channelId },
+            search: { session: data.sessionId, ...(n.source.messageId ? { m: n.source.messageId } : {}) },
+            replace,
+          } as never);
+          return;
+        }
         const opened = open(n, orgId, { ai, replace });
         if (!overInbox && (opened === null || (opened === "dialog" && replace)))
           void goToInbox(navigate, orgId, replace);

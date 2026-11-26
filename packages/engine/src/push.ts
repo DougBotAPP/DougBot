@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, notInArray, or, schema } from "@dougbot/db";
 import type { ArtifactDeps } from "./artifacts";
+import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { voiceOf } from "./message-preview";
@@ -473,6 +474,15 @@ export async function deliverPush(
   data.user = row.userId;
   for (const key of PUSH_PLACE_KEYS) {
     if (source[key] != null && source[key] !== "") data[key] = String(source[key]);
+  }
+  // A message of an earlier session of its conversation: the apps open that session at it, not the current one
+  // (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).
+  const conversation = source.channelId ?? source.dmId;
+  if (conversation && source.messageId) {
+    const earlier = await earlierSessionOf(db, row.orgId, String(conversation), String(source.messageId)).catch(
+      () => null,
+    );
+    if (earlier) data.sessionId = earlier;
   }
   // What an admin is asked for, a word of a list (never text): the phone opens where it is done, as its inbox row
   // does (an app to connect: Conectores, never a DM the admin can't open; docs/adr/doug-0039-connect-and-continue.md).

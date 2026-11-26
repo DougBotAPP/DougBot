@@ -1,6 +1,7 @@
 import { channelMembersQuery, channelsQuery, channelThreadsQuery, messagesQuery } from "@dougbot/client";
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
+import { SessionAtMessage } from "@/components/SessionAtMessage";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { ChannelPage } from "@/pages/ChannelPage";
 
@@ -13,12 +14,18 @@ type PanelSearch = ReturnType<typeof threadSearch> & ReturnType<typeof agentPane
  * banner says the payment is being confirmed).
  */
 export const Route = createFileRoute("/org/$orgId/c/$channelId")({
-  validateSearch: (search: Record<string, unknown>): { m?: string; adjust?: string; paid?: true } & PanelSearch => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { m?: string; adjust?: string; paid?: true; session?: string } & PanelSearch => ({
     ...threadSearch(search),
     ...agentPanelSearch(search),
     ...(typeof search.m === "string" && search.m ? { m: search.m } : {}),
     ...(typeof search.adjust === "string" && search.adjust ? { adjust: search.adjust } : {}),
     ...(isPaidReturn(search) ? { paid: true as const } : {}),
+    // An earlier session a push's message belongs to (docs/adr/doug-0068, addendum 2026-11-27): opened over the page.
+    ...(typeof search.session === "string" && /^(first|[0-9a-f-]{36})$/i.test(search.session)
+      ? { session: search.session }
+      : {}),
   }),
   // What the channel opens with, all at once instead of one after another; a hover on a link starts it
   // too (`defaultPreload: "intent"`). Not awaited: the page shows at once and fills in. Only for a
@@ -36,7 +43,21 @@ export const Route = createFileRoute("/org/$orgId/c/$channelId")({
       .catch(() => {});
   },
   component: function Channel() {
-    const { m, adjust } = Route.useSearch();
-    return <ChannelPage channelId={Route.useParams().channelId} focusMessageId={m} adjustThreadId={adjust} />;
+    const { m, adjust, session } = Route.useSearch();
+    const { channelId } = Route.useParams();
+    const navigate = Route.useNavigate();
+    return (
+      <>
+        <ChannelPage channelId={channelId} focusMessageId={m} adjustThreadId={adjust} />
+        {session ? (
+          <SessionAtMessage
+            channelId={channelId}
+            sessionId={session}
+            messageId={m ?? null}
+            onClose={() => void navigate({ search: (s) => ({ ...s, session: undefined }), replace: true })}
+          />
+        ) : null}
+      </>
+    );
   },
 });

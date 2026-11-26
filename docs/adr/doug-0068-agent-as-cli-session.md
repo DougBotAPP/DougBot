@@ -258,6 +258,56 @@ conversation one that test covers; the surface itself has no test of its own und
 | Phone: reply written live, step chips | `agent.draft`, `agent.step`, `agent.tool` | the same events as off; a catalog call shows as the tool it called, searches and waits not at all | `cli-session-phone` |
 | Phone and web: words for a step, audit rows | `toolActivity`, `auditPhrase` | the session's own tools worded (`send_message`, `await_event`, `edit_instructions`, the discovery trio); audit actions renamed to known verbs (`agent.instructions_changed`, `agent.instructions_restored`, `agent.cli_session_changed`) | client `cli-session-contract` |
 
+## Addendum 2026-11-27: complete
+
+### Every surface tested
+
+Each row of the audit above that had only a general test now has its own under the switch
+(`packages/engine/test/cli-session-surfaces.test.ts`): a live file's conversation (bound to the file, resumed by the
+next message), a review decision (the thread the work was sent from, resumed by the next decision), the Portal (a
+client's change through the portal tick to the task, resumed by the next change), a block's reply (where the block
+is), a WhatsApp team member (their DM with the agent, through the real reply job) and a notice (a wait's result
+resumes the session that waited). A sector card's "ask" button is covered by the block's path it shares.
+
+### A push opens the session its message belongs to
+
+A push about a message of an earlier session of its conversation carries that session (`sessionId`, `first` for the
+conversation's first one; `earlierSessionOf` in `conversation-sessions.ts`, which also places the late reply of a run
+held from the session before). The phone opens the conversation with that session over it, read only, at the
+message (`?session=`, `SessionAtMessageSheet`, the late reply's sheet made general); the web the same
+(`?session=` on the channel's page, `SessionAtMessage`). A message of the current session carries none and opens as
+before. The CLI session itself isn't a place people open: it is the conversation's, whose sessions these are.
+
+### A workspace with no computer of its own
+
+`MACHINE_PROVISIONING=server`: the server starts each workspace's computer on its own host, so the CLI engine works
+without the customer's computer. It reuses the provisioning of `external` (the same requests, the workspace's
+managed computer, a single-use code, ready on its first hello) and the same runner and protocol people install: a
+`SandboxLauncher` (`packages/adapters/src/sandbox-launcher.ts`) pairs `SERVER_SANDBOX_RUNNER` with the code from a
+private file (`pair --enroll-file`, never an argument) and keeps `start` running, each workspace in its own folder
+under `SERVER_SANDBOX_DIR` (mode 700). The runner then gives each agent its own folder and, when it runs as root on
+Linux, its own OS user (system mode, ADR 0059), and kills each turn's process group, as on any computer. The
+workers' `serverSandboxes` tick (`provisionServerSandboxes`) starts what is waiting and starts again a runner that
+exited before saying hello, with a new code. It can't be set with `HOST_COMPUTER_TOKEN`. Where production and the
+earlier design differ: the earlier design ran its agents' CLIs inside its own process; here they stay behind the
+runner protocol, so a server sandbox and a person's computer are the same to the engine.
+
+### New agents as CLI sessions, when the server says so
+
+`CLI_SESSION_DEFAULT=on` makes an agent made from then on start with the switch on, unless its workspace turned that
+off (`organization_settings.cli_session_default` false, `PUT …/cli-session-default` by who manages agents, audited).
+Off by default: nothing changes on a server until its operator sets it. Existing agents never change.
+
+### A one-time cleanup
+
+`reviewAgentMemory` (`POST …/agents/{agentId}/memory-review`): the agent's active memory read in one batch by a
+model with the reviewer's rules (facts only; a lasting rule belongs in the instructions, a how-to in a skill; merge
+duplicates; archive the stale, the contradicted and the one-off; ids checked, each used once). A dry run by default;
+applied, it archives (never deletes) and merges, audited as `agent.memory_reviewed`, and returns the rules and
+how-tos as suggestions for the instructions and the skills. `pauseDuplicateRoutines`
+(`POST …/routines/duplicates`): routines of one agent with the same prompt, target and trigger; applied, all but
+the oldest are paused (`duplicate`). Both are tools for an operator or a manager; nothing runs them on its own.
+
 ## Where the two designs differ, and production wins
 
 - **Storage.** The earlier design kept sessions, mailboxes and events in one local file per person. Here each is a

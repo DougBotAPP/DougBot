@@ -7563,6 +7563,11 @@ export interface NotificationActor {
 
 /** Where it lives: only the relevant ids are set. */
 export interface NotificationSource {
+  /**
+   * A push's only: the earlier conversation session its message belongs to (docs/adr/doug-0068-agent-as-cli-session.md,
+   * addendum 2026-11-27), `first` for the conversation's first one; absent when it is the current session's.
+   */
+  sessionId?: string;
   channelId?: string;
   threadId?: string;
   messageId?: string;

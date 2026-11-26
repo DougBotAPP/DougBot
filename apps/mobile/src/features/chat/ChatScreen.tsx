@@ -223,7 +223,7 @@ import { HeaderPill } from "./HeaderPill";
 import { agentHeaderLine, rightHandRole, shortRole } from "./header-line";
 import { composerSuggestions } from "./intent";
 import { IssueTakenLine } from "./issue-work";
-import { LateReplyRow } from "./LateReply";
+import { LateReplyRow, SessionAtMessageSheet } from "./LateReply";
 import { browsingRuns, WorkingLine } from "./LiveRows";
 import { useChatLive } from "./live";
 import {
@@ -398,22 +398,49 @@ export function ChatScreen({
   threadId,
   handoffId,
   focusId,
+  sessionId,
 }: {
   channelId: string;
   threadId?: string | null;
   handoffId?: string | null;
   /** Open at this message: paged in, scrolled to and lit for a moment (a pin). */
   focusId?: string | null;
+  /**
+   * The earlier session a push's message belongs to (docs/adr/doug-0068-agent-as-cli-session.md, addendum
+   * 2026-11-27): it opens over the conversation, read only, at that message.
+   */
+  sessionId?: string | null;
 }) {
   return (
     <SheetHostProvider>
       <FocusLive>
         <OpenHandoffProvider handoffId={handoffId ?? null}>
           <Chat channelId={channelId} threadId={threadId ?? null} focusId={focusId ?? null} />
+          {sessionId ? <OpenSession channelId={channelId} sessionId={sessionId} messageId={focusId ?? null} /> : null}
         </OpenHandoffProvider>
       </FocusLive>
     </SheetHostProvider>
   );
+}
+
+/** Opens an earlier session's sheet once, as the screen appears. */
+function OpenSession({
+  channelId,
+  sessionId,
+  messageId,
+}: {
+  channelId: string;
+  sessionId: string;
+  messageId: string | null;
+}) {
+  const sheet = useSheet();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    sheet.open(<SessionAtMessageSheet channelId={channelId} sessionId={sessionId} messageId={messageId} />);
+  }, [sheet, channelId, sessionId, messageId]);
+  return null;
 }
 
 function Chat({
