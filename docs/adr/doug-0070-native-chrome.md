@@ -59,3 +59,15 @@ the colors, the faces and the Doug. The comparison is in `docs/mobile-lab-vs-pro
 - Nothing here changes the native build: the tab bar was the system's before doug-0057, and its modules are linked.
 - The look is not checked on a device here (no simulator or emulator on the build server): the pull request lists the
   device pass.
+
+## Addendum 2026-11-26: the lab's shape on the phone
+
+The web took the lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), and the phone follows it, under
+the same rule (`labShape`: a team's workspace without Modo Dev; Modo Dev and a personal workspace keep what was).
+
+1. **Conversas is one list, as a chat app's** (`features/chats/lab-list.ts`, `lab-menus.tsx`). The Doug first, then
+   what the person pinned (their pins, `SidebarView.pins`, the web's), then every conversation by its last message,
+   newest on top, agents without one yet at the end by name. Sections only for the person's own categories
+   (`SidebarView.folders`, the web's rules in `@dougbot/client/lib/lab-list`): a row's long press pins it, moves it
+   into a category or a new one, or takes it out; a category's "⋯" renames or deletes it; "Nova categoria" ends the
+   list. The home widgets and the separate Fixado leave this list.
