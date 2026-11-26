@@ -184,7 +184,8 @@ flavors (Kimi, Cline and the rest) are not added here.
 ## Consequences
 
 - Off by default: every agent behaves as before. Turning it on for one agent changes only that agent's computer turns.
-- One more read per computer turn (the binding, by its unique key) and one write after it.
+- One more read per computer turn (the binding, by its unique key) and one write after it; the bridge reads the
+  switch (one row by primary key) on every tool list and call, for every agent.
 - A long session's cost now depends on the CLI's own compaction instead of our 150k cut.
 - An older runner ignores the new turn fields (`interruptOnCancel`, `skills`): cancel kills, skills aren't written, the
   rest works.
