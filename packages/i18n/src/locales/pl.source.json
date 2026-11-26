@@ -59784,18 +59784,6 @@
   "lab.unread": {
     "value": "Unread"
   },
-  "lab.order": {
-    "value": "Order"
-  },
-  "lab.orders.recent": {
-    "value": "Latest first"
-  },
-  "lab.orders.name": {
-    "value": "By name"
-  },
-  "lab.people": {
-    "value": "People"
-  },
   "lab.noUnread": {
     "value": "Nothing unread."
   },
@@ -59918,5 +59906,41 @@
   },
   "lab.home.reason.question": {
     "value": "Asked a question"
+  },
+  "lab.listOptions": {
+    "value": "List options"
+  },
+  "lab.rowOptions": {
+    "value": "Options for {{name}}"
+  },
+  "lab.conversations": {
+    "value": "Conversations"
+  },
+  "lab.folders.moveTo": {
+    "value": "Move to category"
+  },
+  "lab.folders.new": {
+    "value": "New category"
+  },
+  "lab.folders.takeOut": {
+    "value": "Take out of {{name}}"
+  },
+  "lab.folders.options": {
+    "value": "Options for {{name}}"
+  },
+  "lab.folders.rename": {
+    "value": "Rename category"
+  },
+  "lab.folders.delete": {
+    "value": "Delete category"
+  },
+  "lab.folders.empty": {
+    "value": "Nothing here yet. Use a conversation's menu to put it here."
+  },
+  "lab.folders.name": {
+    "value": "Name"
+  },
+  "lab.folders.placeholder": {
+    "value": "Clients, Team, Personal…"
   }
 }

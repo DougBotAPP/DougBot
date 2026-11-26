@@ -23742,12 +23742,6 @@
     "show": "보기",
     "all": "전체",
     "unread": "읽지 않음",
-    "order": "순서",
-    "orders": {
-      "recent": "최신순",
-      "name": "이름순"
-    },
-    "people": "사람",
     "noUnread": "읽지 않은 항목이 없습니다.",
     "noMatch": "그 이름의 대화가 없습니다.",
     "pages": "페이지",
@@ -23792,6 +23786,20 @@
         "approval": "승인을 요청합니다",
         "question": "질문했습니다"
       }
+    },
+    "listOptions": "목록 옵션",
+    "rowOptions": "{{name}} 옵션",
+    "conversations": "대화",
+    "folders": {
+      "moveTo": "카테고리로 이동",
+      "new": "새 카테고리",
+      "takeOut": "{{name}}에서 빼기",
+      "options": "{{name}} 옵션",
+      "rename": "카테고리 이름 바꾸기",
+      "delete": "카테고리 삭제",
+      "empty": "아직 비어 있습니다. 대화의 메뉴로 여기에 넣을 수 있어요.",
+      "name": "이름",
+      "placeholder": "고객, 팀, 개인…"
     }
   }
 }

@@ -326,6 +326,49 @@ export interface SidebarView {
   pins: SidebarPins | null;
   /** Agents hidden from my AGENTES (Ctrl+K still finds them), agent ids. */
   hiddenAgents: string[];
+  /**
+   * The person's own categories of conversations in the lab's sidebar (docs/adr/doug-0045-simple-mode.md, addendum
+   * 2026-11-26), in their order: each a name and its conversations as `a:<agent id>`, `p:<user id>` or `c:<channel
+   * id>`, one category per conversation.
+   */
+  folders: SidebarFolder[];
+}
+
+export interface SidebarFolder {
+  id: string;
+  name: string;
+  items: string[];
+}
+
+/** At most this many categories, names this long, conversations in one. */
+export const SIDEBAR_FOLDER_LIMIT = 20;
+export const SIDEBAR_FOLDER_NAME_MAX = 40;
+export const SIDEBAR_FOLDER_ITEMS_MAX = 200;
+const FOLDER_ITEM = /^[apc]:[\w-]{1,64}$/;
+
+/** Each category once by id, a name trimmed and kept short, each conversation in the first category that has it. */
+function foldersOf(raw: unknown): SidebarFolder[] {
+  if (!Array.isArray(raw)) return [];
+  const seenIds = new Set<string>();
+  const seenItems = new Set<string>();
+  const out: SidebarFolder[] = [];
+  for (const f of raw) {
+    if (!f || typeof f !== "object" || out.length >= SIDEBAR_FOLDER_LIMIT) continue;
+    const { id, name, items } = f as Record<string, unknown>;
+    if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || seenIds.has(id)) continue;
+    const shown = typeof name === "string" ? name.trim().slice(0, SIDEBAR_FOLDER_NAME_MAX) : "";
+    if (!shown) continue;
+    seenIds.add(id);
+    const kept: string[] = [];
+    for (const x of Array.isArray(items) ? items : []) {
+      if (kept.length >= SIDEBAR_FOLDER_ITEMS_MAX) break;
+      if (typeof x !== "string" || !FOLDER_ITEM.test(x) || seenItems.has(x)) continue;
+      seenItems.add(x);
+      kept.push(x);
+    }
+    out.push({ id, name: shown, items: kept });
+  }
+  return out;
 }
 
 /** At most this many hidden agents (the import's own agent cap). */
@@ -354,7 +397,13 @@ export function sidebarViewOf(raw: unknown): SidebarView {
         ...new Set(v.hiddenAgents.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64)),
       ].slice(0, SIDEBAR_HIDDEN_LIMIT)
     : [];
-  return { agentSort: sort, showAllAgents: v.showAllAgents === true, pins, hiddenAgents };
+  return {
+    agentSort: sort,
+    showAllAgents: v.showAllAgents === true,
+    pins,
+    hiddenAgents,
+    folders: foldersOf(v.folders),
+  };
 }
 
 /** The person's sidebar view in this workspace. */
@@ -373,9 +422,10 @@ export async function setMySidebarView(
   orgId: string,
   userId: string,
   // `hiddenAgents` may be left out and `agentSort` be the old default (older apps): `sidebarViewOf` reads them.
-  view: Omit<SidebarView, "hiddenAgents" | "agentSort"> & {
+  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders"> & {
     agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
     hiddenAgents?: string[];
+    folders?: SidebarFolder[];
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");

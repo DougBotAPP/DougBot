@@ -24475,12 +24475,6 @@
     "show": "Anzeigen",
     "all": "Alle",
     "unread": "Ungelesen",
-    "order": "Reihenfolge",
-    "orders": {
-      "recent": "Neueste zuerst",
-      "name": "Nach Name"
-    },
-    "people": "Personen",
     "noUnread": "Nichts ungelesen.",
     "noMatch": "Keine Unterhaltung mit diesem Namen.",
     "pages": "Seiten",
@@ -24525,6 +24519,20 @@
         "approval": "Bittet um deine Freigabe",
         "question": "Hat eine Frage gestellt"
       }
+    },
+    "listOptions": "Listenoptionen",
+    "rowOptions": "Optionen für {{name}}",
+    "conversations": "Unterhaltungen",
+    "folders": {
+      "moveTo": "In Kategorie verschieben",
+      "new": "Neue Kategorie",
+      "takeOut": "Aus {{name}} nehmen",
+      "options": "Optionen für {{name}}",
+      "rename": "Kategorie umbenennen",
+      "delete": "Kategorie löschen",
+      "empty": "Noch nichts hier. Nutze das Menü einer Unterhaltung, um sie hierher zu legen.",
+      "name": "Name",
+      "placeholder": "Kunden, Team, Privat…"
     }
   }
 }

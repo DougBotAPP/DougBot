@@ -4,7 +4,16 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  GENERAL_ID,
+  LODI_ID,
+  ORG_ID,
+  seedState,
+  withChatPrefs,
+  withRightHand,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -32,11 +41,17 @@ describe("the shell", () => {
     expect(screen().getByRole("searchbox", { name: "Buscar" })).toBeTruthy();
     expect(screen().getByRole("tab", { name: "Todas" }).getAttribute("aria-selected")).toBe("true");
     expect(side.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
-    const names = railNames();
-    expect(names).toContain("Início");
-    expect(names).toContain("Memória");
-    for (const gone of ["Esperando você", "Pedidos de autorização", "Propostas de melhoria", "Quadros", "Wiki"])
-      expect(names).not.toContain(gone);
+    // Few pages in sight, as the full app's dock was; the rest in "…".
+    expect(railNames()).toEqual([
+      "Início",
+      "Drive",
+      "Equipe",
+      "Mais",
+      expect.stringMatching(/Notificações/),
+      expect.stringMatching(/^Conta/),
+    ]);
+    // One list, like a chat app's: no Grupos or Pessoas sections until the person makes a category.
+    expect(side.querySelectorAll(".lab-side__heading")).toHaveLength(0);
     expect(document.querySelector(".sidebar__dock")).toBeNull();
   });
 
@@ -52,6 +67,42 @@ describe("the shell", () => {
     expect(document.documentElement.dataset.shape).toBeUndefined();
     expect(document.querySelector(".lab-side")).toBeNull();
     expect(document.querySelector(".lab-rail")).toBeNull();
+  });
+});
+
+describe("the list", () => {
+  test("the Doug first among the pinned, as a row; what I pinned next; then the rest", async () => {
+    const state = withChatPrefs(withRightHand(seedState()), {});
+    state.sidebarView = {
+      agentSort: "recent",
+      showAllAgents: false,
+      pins: { agents: [], channels: [GENERAL_ID], people: [] },
+      hiddenAgents: [],
+    };
+    await go("home", state);
+    const pinned = screen().getByRole("list", { name: "Fixado no topo" });
+    const items = [...pinned.querySelectorAll(":scope > .lab-side__item")];
+    expect(items[0]?.getAttribute("data-doug")).toBe("true");
+    expect(items[0]?.querySelector("a")?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
+    expect(items[1]?.querySelector("a")?.getAttribute("href")).toEndWith(`/c/${GENERAL_ID}`);
+    expect(document.querySelector(".lab-side__doug")).toBeNull();
+  });
+
+  test("a category of my own is a section, with what I put in it", async () => {
+    const state = withChatPrefs(seedState(), {});
+    state.sidebarView = {
+      agentSort: "recent",
+      showAllAgents: false,
+      pins: { agents: [], channels: [], people: [] },
+      hiddenAgents: [],
+      folders: [{ id: "f1", name: "Clientes", items: [`a:${ADA_ID}`] }],
+    };
+    await go("home", state);
+    const section = screen().getByRole("region", { name: "Clientes" });
+    expect(section.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
+    // The rest under "Conversas", Ada no longer there.
+    const rest = screen().getByRole("region", { name: "Conversas" });
+    expect(rest.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeNull();
   });
 });
 

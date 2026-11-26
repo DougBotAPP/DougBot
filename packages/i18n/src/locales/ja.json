@@ -23750,12 +23750,6 @@
     "show": "表示",
     "all": "すべて",
     "unread": "未読",
-    "order": "並び順",
-    "orders": {
-      "recent": "新しい順",
-      "name": "名前順"
-    },
-    "people": "メンバー",
     "noUnread": "未読はありません。",
     "noMatch": "その名前の会話はありません。",
     "pages": "ページ",
@@ -23800,6 +23794,20 @@
         "approval": "承認を求めています",
         "question": "質問しました"
       }
+    },
+    "listOptions": "リストのオプション",
+    "rowOptions": "{{name}}のオプション",
+    "conversations": "会話",
+    "folders": {
+      "moveTo": "カテゴリに移動",
+      "new": "新しいカテゴリ",
+      "takeOut": "{{name}}から外す",
+      "options": "{{name}}のオプション",
+      "rename": "カテゴリ名を変更",
+      "delete": "カテゴリを削除",
+      "empty": "まだ何もありません。会話のメニューからここに入れられます。",
+      "name": "名前",
+      "placeholder": "顧客、チーム、個人…"
     }
   }
 }

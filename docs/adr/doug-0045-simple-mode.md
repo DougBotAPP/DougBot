@@ -101,19 +101,30 @@ layout was approved from a screenshot.
 1. **One rule, `labShape`** (`packages/client/src/lib/simple-mode.ts`): a team's workspace where the person hasn't
    turned on Modo Dev. That is every person by default, since Modo Dev is off by default. Modo Dev keeps the full app
    as it was, a personal workspace keeps its own sidebar (ADR 0159), and a server from before the choice keeps
-   everything. Nothing on the server changes, and no agent logic.
+   everything. No agent logic changes. The server's one change is a field of the person's saved sidebar view (§2).
 2. **The shell** (`apps/web/src/components/lab/LabShell.tsx`, `apps/web/src/lab.css`, set by the workspace's route as
    `html[data-shape="lab"]`):
-   - **On the left, the conversations.** The workspace and its switcher on top (the workspaces of every account,
-     adding one last) with the collapse. Under it a search over the list, with a filter (everything, agents, people,
-     groups) and the round "+" (a new message, a new group, a new agent). Then Todas and Não lidas, with the order
-     beside them, the Doug pinned as a tile, and Grupos and Pessoas, where people and agents are both conversations,
-     each with its face, its time and its last line.
+   - **On the left, the conversations, one list as a chat app's.** The workspace and its switcher on top (the
+     workspaces of every account, adding one last) with the collapse. Under it a search over the list, with a filter
+     (everything, agents, people, groups) and the round "+" (a new message, a new group, a new agent). Then Todas and
+     Não lidas. Then one list, each conversation (an agent, a person, a group) with its face, its time and its last
+     line:
+     - **Pinned first.** The Doug leads them as a row with a quiet accent of its color (no tile), then what the
+       person pinned from a row's "⋯" (Fixar no topo), newest first. Pins are the person's existing ones
+       (`SidebarView.pins`, five of each kind, on day one their own agents).
+     - **Then everything else by its last message, newest on top.** No Grupos or Pessoas sections.
+     - **Sections only for the person's own categories.** A row's "⋯" moves it into one ("Mover para categoria", or
+       a new one), the list's options make one, a category's "⋯" renames or deletes it (its conversations go back to
+       the list). They are the person's alone, on every device: one more field of the saved sidebar view,
+       `SidebarView.folders` (`packages/engine/src/sidebar-items.ts`, read by `sidebarViewOf`: at most 20, names of 40,
+       each conversation as `a:`, `p:` or `c:` and its id, in one category). The workspace's channel categories and
+       agent groups (ADR 0080, 0083) stay the full sidebar's. The rules are `packages/client/src/lib/lab-list.ts`.
    - **The page** in one rounded pane.
-   - **On the right, a slim rail of pages:** Início, Revisão and Portal where the workspace has them, Tarefas,
-     Arquivos, Time, Rotinas, Memória and Uso, with "…" holding Agenda, WhatsApp, Painéis and Mídia. Below them sit
-     the notifications, "+N" for the other workspaces, Apps (connectors), Ajuda and the person's face, whose menu
-     holds their settings and Sair.
+   - **On the right, a slim rail of few pages,** as the full app's dock was: Início, Revisão and Portal where the
+     workspace has them, Arquivos and Time, in a round silver pill, the page it is on a quiet silver plate lit on its
+     top edge. "…" holds Tarefas, Rotinas, Memória, Uso, Agenda, WhatsApp, Painéis and Mídia, then Apps
+     (connectors), Ajuda and the other workspaces. Below, in a pill of its own, the notifications and the person's
+     face, whose menu holds their settings and Sair.
    - **On a phone,** the conversations are the drawer and the pages a row at its foot.
 3. **Out of the navigation** (their addresses still open them, and nothing on the server is removed):
    - **Decisões** (`/waiting`) **and Pedidos de autorização** (`/approvals`): a decision is made on its card in the
@@ -142,32 +153,34 @@ layout was approved from a screenshot.
    notes that link to it. The team's notes are the wiki's pages, with the same store and the same rules (who writes,
    versions, what the agents read). What each agent learned reads as one note per agent. Every other memory screen
    stays at its address, out of the navigation.
-7. **Light glass** (the owner: beautiful, light, easy, flowing; the full look weighs over a working day):
-   - Real blur (10px, over a mostly opaque fill) only on what floats over moving content: menus, popovers, dialogs,
-     toasts and the composer.
-   - The fixed chrome (the conversations, the rail, the header's pill) is glass painted, not sampled: an opaque base,
-     a faint top light and a 1px highlight, with no backdrop.
-   - Content sits on solid panes. No glow around green, no grain, motion at 100 to 150ms. Reduced motion stops what
-     moves (the kit's own rule, and the shell's moves here).
+7. **Light silver glass.** The owner: beautiful, light, easy, flowing; the full look weighed over a working day. A
+   first pass went flat, which read too opaque, so the silver glass came back, light:
+   - The chrome (the conversations, the rail and the conversation's header) is translucent silver over a soft, static
+     ground: a gentle blur of 14px, one layer per surface, a 1px light on its top edge and a hairline rim.
+   - What floats over moving content (menus, popovers, dialogs, toasts and the composer) keeps a small blur (10px)
+     over a mostly opaque fill.
+   - The content (the chat, lists, pages) sits on a solid pane, so scrolling repaints no glass.
+   - No grain, nothing stacked, nothing animated behind, no glow around green, motion at 100 to 150ms. Reduced motion
+     stops what moves (the kit's own rule, and the shell's moves here).
    - The resets name what they reset instead of matching every element (`*`), since a universal rule is matched on
      every style recalculation.
 8. **Measured** in headless Chrome on the demo workspace, at 1280×800 with the CPU throttled 4×, averaging five runs
-   back to back on the same host (a shared machine, so the absolute numbers move from run to run, the gap doesn't).
-   Before is this branch's base, after is this addendum.
+   back to back on the same host (a shared machine, so the absolute numbers move from day to day, the gaps don't).
+   Before is this branch's base, flat is the first pass of this addendum, silver the light silver glass of §7.
 
-   | | before | after |
-   | --- | --- | --- |
-   | Scrolling a conversation (240 frames): frames per second | 30.6 | 48.3 |
-   | frame time, 95th percentile | 103 ms | 67 ms |
-   | frames over 50 ms | 29 | 13 |
-   | style | 1220 ms | 802 ms |
-   | paint | 417 ms | 278 ms |
-   | raster | 508 ms | 381 ms |
-   | compositing | 1412 ms | 962 ms |
-   | Switching conversations (8 times): frames per second | 9.3 | 17.5 |
-   | frame time, 95th percentile | 741 ms | 287 ms |
-   | first frame after the click | 835 ms | 628 ms |
-   | style | 1971 ms | 1755 ms |
-   | paint | 474 ms | 471 ms |
+   | | before | flat | silver |
+   | --- | --- | --- | --- |
+   | Scrolling a conversation (240 frames): frames per second | 37.7 | 48.0 | 47.9 |
+   | frame time, 95th percentile | 83 ms | 64 ms | 63 ms |
+   | frames over 50 ms | 23 | 13 | 13 |
+   | style | 1036 ms | 819 ms | 770 ms |
+   | paint | 348 ms | 289 ms | 241 ms |
+   | raster | 405 ms | 361 ms | 333 ms |
+   | compositing | 1126 ms | 964 ms | 810 ms |
+   | Switching conversations (8 times): frames per second | 15.2 | 16.3 | 18.0 |
+   | frame time, 95th percentile | 227 ms | 313 ms | 183 ms |
+   | first frame after the click | 671 ms | 667 ms | 614 ms |
 
-   Switching is mostly the page's own script (12 to 16 s of it at 4×).
+   Switching is mostly the page's own script (12 s of it at 4×).
+9. **An agent's page** lists nothing that waits on someone in this shape (its "Pedidos de autorização" and its
+   proposals): they are decided on their cards in the conversation and said by a notification.

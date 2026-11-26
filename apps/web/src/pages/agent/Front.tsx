@@ -589,7 +589,9 @@ function WaitsOnYou({
   const proposals = useProposals(org.id);
   const approvals = detail.data?.pendingApprovals ?? 0;
   const pending = pendingOnAgent(proposals.data ?? [], agent.id).length;
-  if (approvals === 0 && pending === 0) return null;
+  // The lab's shape (doug-0045, addendum 2026-11-26): what waits is decided on its card in the conversation and said
+  // by a notification, never listed on the agent's page.
+  if (labShape(org) || (approvals === 0 && pending === 0)) return null;
   return (
     <Card className="agf-waits">
       {approvals > 0 && (
@@ -602,16 +604,9 @@ function WaitsOnYou({
             </span>
           </span>
           <Button asChild size="sm">
-            {/* The lab's shape decides them on their cards in the conversation (doug-0045, addendum 2026-11-26). */}
-            {labShape(org) ? (
-              <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
-                {t("agentPage.overview.seeApprovals")}
-              </Link>
-            ) : (
-              <Link to="/org/$orgId/approvals" params={{ orgId: org.id }}>
-                {t("agentPage.overview.seeApprovals")}
-              </Link>
-            )}
+            <Link to="/org/$orgId/approvals" params={{ orgId: org.id }}>
+              {t("agentPage.overview.seeApprovals")}
+            </Link>
           </Button>
         </div>
       )}

@@ -24659,12 +24659,6 @@
     "show": "Tonen",
     "all": "Alle",
     "unread": "Ongelezen",
-    "order": "Volgorde",
-    "orders": {
-      "recent": "Nieuwste eerst",
-      "name": "Op naam"
-    },
-    "people": "Mensen",
     "noUnread": "Niets ongelezen.",
     "noMatch": "Geen gesprek met die naam.",
     "pages": "Pagina's",
@@ -24709,6 +24703,20 @@
         "approval": "Vraagt je goedkeuring",
         "question": "Stelde een vraag"
       }
+    },
+    "listOptions": "Lijstopties",
+    "rowOptions": "Opties voor {{name}}",
+    "conversations": "Gesprekken",
+    "folders": {
+      "moveTo": "Naar categorie verplaatsen",
+      "new": "Nieuwe categorie",
+      "takeOut": "Uit {{name}} halen",
+      "options": "Opties voor {{name}}",
+      "rename": "Categorie hernoemen",
+      "delete": "Categorie verwijderen",
+      "empty": "Nog niets hier. Zet een gesprek hier via zijn menu.",
+      "name": "Naam",
+      "placeholder": "Klanten, Team, Persoonlijk…"
     }
   }
 }

@@ -24403,12 +24403,6 @@
     "show": "Göster",
     "all": "Tümü",
     "unread": "Okunmamış",
-    "order": "Sıra",
-    "orders": {
-      "recent": "Önce en yeni",
-      "name": "Ada göre"
-    },
-    "people": "Kişiler",
     "noUnread": "Okunmamış bir şey yok.",
     "noMatch": "Bu adla bir sohbet yok.",
     "pages": "Sayfalar",
@@ -24453,6 +24447,20 @@
         "approval": "Onayınızı istiyor",
         "question": "Bir soru sordu"
       }
+    },
+    "listOptions": "Liste seçenekleri",
+    "rowOptions": "{{name}} seçenekleri",
+    "conversations": "Sohbetler",
+    "folders": {
+      "moveTo": "Kategoriye taşı",
+      "new": "Yeni kategori",
+      "takeOut": "{{name}} dışına al",
+      "options": "{{name}} seçenekleri",
+      "rename": "Kategoriyi yeniden adlandır",
+      "delete": "Kategoriyi sil",
+      "empty": "Burada henüz bir şey yok. Bir sohbeti menüsünden buraya koyun.",
+      "name": "Ad",
+      "placeholder": "Müşteriler, Ekip, Kişisel…"
     }
   }
 }

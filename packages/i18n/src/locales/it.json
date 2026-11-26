@@ -25286,12 +25286,6 @@
     "show": "Mostra",
     "all": "Tutte",
     "unread": "Non lette",
-    "order": "Ordine",
-    "orders": {
-      "recent": "Più recenti prima",
-      "name": "Per nome"
-    },
-    "people": "Persone",
     "noUnread": "Niente da leggere.",
     "noMatch": "Nessuna conversazione con quel nome.",
     "pages": "Pagine",
@@ -25336,6 +25330,20 @@
         "approval": "Chiede la tua approvazione",
         "question": "Ha fatto una domanda"
       }
+    },
+    "listOptions": "Opzioni dell'elenco",
+    "rowOptions": "Opzioni per {{name}}",
+    "conversations": "Conversazioni",
+    "folders": {
+      "moveTo": "Sposta nella categoria",
+      "new": "Nuova categoria",
+      "takeOut": "Togli da {{name}}",
+      "options": "Opzioni per {{name}}",
+      "rename": "Rinomina categoria",
+      "delete": "Elimina categoria",
+      "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
+      "name": "Nome",
+      "placeholder": "Clienti, Team, Personale…"
     }
   }
 }

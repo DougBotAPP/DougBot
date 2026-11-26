@@ -758,6 +758,7 @@
     ],
     "fr": [
       "lab.kinds.agents",
+      "lab.conversations",
       "lab.pages",
       "lab.memoryNotes",
       "lab.sessionFirst",
@@ -1356,6 +1357,7 @@
     ],
     "de": [
       "lab.apps",
+      "lab.folders.name",
       "liveVoice.phoneLine.gptLive",
       "liveVoice.phoneLine.qwen",
       "settings.section.support",

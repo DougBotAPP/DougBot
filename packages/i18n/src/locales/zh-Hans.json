@@ -23936,12 +23936,6 @@
     "show": "显示",
     "all": "全部",
     "unread": "未读",
-    "order": "排序",
-    "orders": {
-      "recent": "最新优先",
-      "name": "按名称"
-    },
-    "people": "成员",
     "noUnread": "没有未读。",
     "noMatch": "没有这个名字的对话。",
     "pages": "页面",
@@ -23986,6 +23980,20 @@
         "approval": "请求你的批准",
         "question": "提了一个问题"
       }
+    },
+    "listOptions": "列表选项",
+    "rowOptions": "{{name}} 的选项",
+    "conversations": "对话",
+    "folders": {
+      "moveTo": "移到分类",
+      "new": "新建分类",
+      "takeOut": "从 {{name}} 移出",
+      "options": "{{name}} 的选项",
+      "rename": "重命名分类",
+      "delete": "删除分类",
+      "empty": "这里还没有内容。用对话的菜单把它放到这里。",
+      "name": "名称",
+      "placeholder": "客户、团队、个人…"
     }
   }
 }

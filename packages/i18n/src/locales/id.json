@@ -23853,12 +23853,6 @@
     "show": "Tampilkan",
     "all": "Semua",
     "unread": "Belum dibaca",
-    "order": "Urutan",
-    "orders": {
-      "recent": "Terbaru dulu",
-      "name": "Menurut nama"
-    },
-    "people": "Orang",
     "noUnread": "Tidak ada yang belum dibaca.",
     "noMatch": "Tidak ada percakapan dengan nama itu.",
     "pages": "Halaman",
@@ -23903,6 +23897,20 @@
         "approval": "Meminta persetujuan Anda",
         "question": "Mengajukan pertanyaan"
       }
+    },
+    "listOptions": "Opsi daftar",
+    "rowOptions": "Opsi untuk {{name}}",
+    "conversations": "Percakapan",
+    "folders": {
+      "moveTo": "Pindahkan ke kategori",
+      "new": "Kategori baru",
+      "takeOut": "Keluarkan dari {{name}}",
+      "options": "Opsi untuk {{name}}",
+      "rename": "Ganti nama kategori",
+      "delete": "Hapus kategori",
+      "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
+      "name": "Nama",
+      "placeholder": "Klien, Tim, Pribadi…"
     }
   }
 }

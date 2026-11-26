@@ -25937,12 +25937,6 @@
     "show": "Pokaż",
     "all": "Wszystkie",
     "unread": "Nieprzeczytane",
-    "order": "Kolejność",
-    "orders": {
-      "recent": "Najnowsze najpierw",
-      "name": "Według nazwy"
-    },
-    "people": "Ludzie",
     "noUnread": "Nic nieprzeczytanego.",
     "noMatch": "Brak rozmowy o tej nazwie.",
     "pages": "Strony",
@@ -25987,6 +25981,20 @@
         "approval": "Prosi o twoją zgodę",
         "question": "Zadał pytanie"
       }
+    },
+    "listOptions": "Opcje listy",
+    "rowOptions": "Opcje dla {{name}}",
+    "conversations": "Rozmowy",
+    "folders": {
+      "moveTo": "Przenieś do kategorii",
+      "new": "Nowa kategoria",
+      "takeOut": "Wyjmij z {{name}}",
+      "options": "Opcje dla {{name}}",
+      "rename": "Zmień nazwę kategorii",
+      "delete": "Usuń kategorię",
+      "empty": "Jeszcze nic tu nie ma. Użyj menu rozmowy, aby ją tu umieścić.",
+      "name": "Nazwa",
+      "placeholder": "Klienci, Zespół, Prywatne…"
     }
   }
 }

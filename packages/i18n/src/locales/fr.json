@@ -25277,12 +25277,6 @@
     "show": "Afficher",
     "all": "Toutes",
     "unread": "Non lues",
-    "order": "Ordre",
-    "orders": {
-      "recent": "Plus récentes d'abord",
-      "name": "Par nom"
-    },
-    "people": "Personnes",
     "noUnread": "Rien de non lu.",
     "noMatch": "Aucune conversation à ce nom.",
     "pages": "Pages",
@@ -25327,6 +25321,20 @@
         "approval": "Demande votre accord",
         "question": "A posé une question"
       }
+    },
+    "listOptions": "Options de la liste",
+    "rowOptions": "Options de {{name}}",
+    "conversations": "Conversations",
+    "folders": {
+      "moveTo": "Déplacer vers une catégorie",
+      "new": "Nouvelle catégorie",
+      "takeOut": "Retirer de {{name}}",
+      "options": "Options de {{name}}",
+      "rename": "Renommer la catégorie",
+      "delete": "Supprimer la catégorie",
+      "empty": "Rien ici pour l'instant. Utilisez le menu d'une conversation pour la mettre ici.",
+      "name": "Nom",
+      "placeholder": "Clients, Équipe, Perso…"
     }
   }
 }

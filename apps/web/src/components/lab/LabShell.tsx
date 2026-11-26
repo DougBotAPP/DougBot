@@ -5,7 +5,7 @@
  * a slim rail of pages, the person's face at its foot. Every person gets it by default; Modo Dev keeps the full sidebar
  * (`Sidebar.tsx`). Nothing here reads or changes anything new: it draws the lists the app already loads.
  */
-import type { Agent, Channel, DirectMessage, Member } from "@dougbot/client";
+import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
   useChannels,
   useDms,
@@ -18,6 +18,17 @@ import {
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { formatTime } from "@dougbot/client/lib/format";
+import {
+  addFolder,
+  arrangeConversations,
+  type ConversationKey,
+  deleteFolder,
+  FOLDER_NAME_MAX,
+  folderOf,
+  type Listed,
+  moveToFolder,
+  renameFolder,
+} from "@dougbot/client/lib/lab-list";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -27,18 +38,25 @@ import {
   Button,
   CountBadge,
   cx,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Field,
   Icon,
   type IconName,
+  Input,
   Menu,
   MenuItem,
   MenuRadioGroup,
   MenuSeparator,
+  MenuSub,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
@@ -56,14 +74,10 @@ import { useReviewWords } from "../video-review/words";
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
 const KINDS: readonly Kind[] = ["all", "agents", "people", "groups"];
-type Order = "recent" | "name";
 
 /** One conversation of the list: an agent, a person or a group, with where it opens and what it last said. */
-interface Row {
-  key: string;
+interface Row extends Listed {
   kind: "agent" | "person" | "group";
-  name: string;
-  at: string | null;
   line: string | null;
   unread: number;
   /** Mentions of me (a group's): the red count. A DM's unread messages are all for me. */
@@ -72,7 +86,13 @@ interface Row {
   agent?: Agent;
   member?: Member;
   channel?: Channel;
+  /** The Doug (the right hand, ADR 0137): always first among the pinned, with a quiet accent. */
+  doug?: boolean;
 }
+
+/** Which pins list holds a row (`SidebarView.pins`). */
+const PIN_KIND = { agent: "agents", person: "people", group: "channels" } as const;
+const idOfKey = (key: string) => key.slice(2);
 
 /** "14:32" today, "26 nov" before. */
 function when(language: string, iso: string) {
@@ -82,12 +102,8 @@ function when(language: string, iso: string) {
   return d.toLocaleDateString(language, { day: "numeric", month: "short" }).replace(".", "");
 }
 
-const sortRows = (rows: Row[], order: Order) =>
-  [...rows].sort((a, b) =>
-    order === "name"
-      ? a.name.localeCompare(b.name)
-      : (b.at ?? "").localeCompare(a.at ?? "") || a.name.localeCompare(b.name),
-  );
+/** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
+type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; folder: SidebarFolder };
 
 /** The conversations, left of the page: the lab's sidebar. */
 export function LabSidebar() {
@@ -108,9 +124,13 @@ export function LabSidebar() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [order, setOrder] = useState<Order>("recent");
   const [creatingChannel, setCreatingChannel] = useState(false);
+  const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const newAgent = useNewAgent();
+  const { view, setView, pins, toggle } = useSidebarPins();
+  const folders = view.folders ?? [];
+  const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
+    setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
 
   const dmOf = new Map(dms.map((d) => [d.with.id, d]));
   const dmChannels = new Set(dms.map((d) => d.channelId));
@@ -119,11 +139,11 @@ export function LabSidebar() {
     d?.lastMessage ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) : null;
 
   const agentRows: Row[] = dir.agents
-    .filter((a) => a !== rightHand && canTalk(a) && !hidden.has(a.id))
+    .filter((a) => canTalk(a) && !hidden.has(a.id))
     .map((a) => {
       const d = dmOf.get(a.id);
       return {
-        key: `a:${a.id}`,
+        key: `a:${a.id}` as const,
         kind: "agent",
         name: a.name,
         at: d?.lastMessage?.createdAt ?? null,
@@ -132,6 +152,7 @@ export function LabSidebar() {
         calls: true,
         channelId: d?.channelId ?? null,
         agent: a,
+        doug: a === rightHand,
       };
     });
   const personRows: Row[] = dms.flatMap((d) => {
@@ -139,7 +160,7 @@ export function LabSidebar() {
     if (!member || member.userId === me.user.id) return [];
     return [
       {
-        key: `p:${member.userId}`,
+        key: `p:${member.userId}` as const,
         kind: "person" as const,
         name: member.name,
         at: d.lastMessage?.createdAt ?? d.openedAt ?? null,
@@ -154,7 +175,7 @@ export function LabSidebar() {
   const groupRows: Row[] = channels
     .filter((c) => c.isMember && !dmChannels.has(c.id))
     .map((c) => ({
-      key: `c:${c.id}`,
+      key: `c:${c.id}` as const,
       kind: "group",
       name: channelTitle(c),
       at: c.lastMessage?.createdAt ?? null,
@@ -173,21 +194,76 @@ export function LabSidebar() {
     }));
 
   const q = query.trim().toLocaleLowerCase(i18n.language);
-  const keep = (r: Row) => (!q || r.name.toLocaleLowerCase(i18n.language).includes(q)) && (!unreadOnly || r.unread > 0);
-  const groups = kind === "all" || kind === "groups" ? sortRows(groupRows.filter(keep), order) : [];
-  const people = sortRows(
-    [...(kind === "people" ? [] : agentRows), ...(kind === "agents" ? [] : personRows)].filter(keep),
-    order,
+  const ofKind = (r: Row) =>
+    kind === "all" ||
+    (kind === "agents" && r.kind === "agent") ||
+    (kind === "people" && r.kind === "person") ||
+    (kind === "groups" && r.kind === "group");
+  const keep = (r: Row) =>
+    ofKind(r) && (!q || r.name.toLocaleLowerCase(i18n.language).includes(q)) && (!unreadOnly || r.unread > 0);
+  const rows = [...agentRows, ...personRows, ...groupRows].filter(keep);
+  const pinnedKeys = new Set<string>([
+    ...pins.agents.map((id) => `a:${id}`),
+    ...pins.people.map((id) => `p:${id}`),
+    ...pins.channels.map((id) => `c:${id}`),
+  ]);
+  const doug = rows.find((r) => r.doug);
+  const list = arrangeConversations(
+    rows.filter((r) => !r.doug),
+    pinnedKeys,
+    folders,
   );
-  const shown = kind === "groups" ? [] : people;
-  const rightHandDm = rightHand ? dmOf.get(rightHand.id) : undefined;
-  const dougShown =
-    rightHand &&
-    (kind === "all" || kind === "agents") &&
-    (!q || rightHand.name.toLocaleLowerCase(i18n.language).includes(q)) &&
-    (!unreadOnly || (rightHandDm?.unread ?? 0) > 0);
+  const pinnedRows = doug ? [doug, ...list.pinned] : list.pinned;
+  // Sections show only once the person made a category; a filter or a search hides the empty ones.
+  const narrowed = Boolean(q) || unreadOnly || kind !== "all";
+  const folderParts = list.folders.filter((f) => f.rows.length > 0 || !narrowed);
+  const nothing = pinnedRows.length === 0 && list.rest.length === 0 && folderParts.every((f) => f.rows.length === 0);
 
   if (!compact && collapsed) return null;
+
+  const rowMenu = (r: Row) => {
+    const inFolder = folderOf(folders, r.key);
+    const pinned = r.doug || pinnedKeys.has(r.key);
+    return (
+      <>
+        {!r.doug && (
+          <MenuItem icon="pin" onSelect={() => toggle(PIN_KIND[r.kind], idOfKey(r.key))}>
+            {pinned ? t("sidebarPins.unpin") : t("sidebarPins.pin")}
+          </MenuItem>
+        )}
+        <MenuSub icon="folder" label={t("lab.folders.moveTo")}>
+          {folders.map((f) => (
+            <MenuItem
+              key={f.id}
+              icon="folder"
+              disabled={inFolder?.id === f.id}
+              onSelect={() => setFolders((now) => moveToFolder(now, r.key, f.id))}
+            >
+              {f.name}
+            </MenuItem>
+          ))}
+          {folders.length > 0 && <MenuSeparator />}
+          <MenuItem icon="folderPlus" onSelect={() => setFolderDialog({ mode: "new", key: r.key })}>
+            {t("lab.folders.new")}
+          </MenuItem>
+        </MenuSub>
+        {inFolder && (
+          <MenuItem icon="close" onSelect={() => setFolders((now) => moveToFolder(now, r.key, null))}>
+            {t("lab.folders.takeOut", { name: inFolder.name })}
+          </MenuItem>
+        )}
+      </>
+    );
+  };
+  const rowOf = (r: Row) => (
+    <ConversationRow
+      key={r.key}
+      row={r}
+      pinned={r.doug || pinnedKeys.has(r.key)}
+      onPrefetch={prefetch}
+      menu={rowMenu(r)}
+    />
+  );
 
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
@@ -214,7 +290,6 @@ export function LabSidebar() {
         ]
       : []),
   ];
-  const nothing = !dougShown && groups.length === 0 && shown.length === 0;
 
   return (
     <nav className="sidebar lab-side" aria-label={t("shell.nav")} {...drawer?.navProps}>
@@ -300,28 +375,21 @@ export function LabSidebar() {
         </div>
         <Menu
           align="end"
-          label={t("lab.order")}
+          label={t("lab.listOptions")}
           trigger={
             <Button
               variant="ghost"
               size="sm"
               iconOnly
               icon="settings"
-              aria-label={t("lab.order")}
-              title={t("lab.order")}
+              aria-label={t("lab.listOptions")}
+              title={t("lab.listOptions")}
             />
           }
         >
-          <MenuRadioGroup
-            label={t("lab.order")}
-            value={order}
-            onValueChange={(v) => setOrder(v as Order)}
-            options={[
-              { value: "recent", label: t("lab.orders.recent") },
-              { value: "name", label: t("lab.orders.name") },
-            ]}
-          />
-          <MenuSeparator />
+          <MenuItem icon="folderPlus" onSelect={() => setFolderDialog({ mode: "new" })}>
+            {t("lab.folders.new")}
+          </MenuItem>
           <MenuItem icon="agent" onSelect={() => void navigate({ to: "/org/$orgId/team", params: { orgId } })}>
             {t("shell.team")}
           </MenuItem>
@@ -329,27 +397,48 @@ export function LabSidebar() {
       </div>
 
       <div className="lab-side__scroll">
-        {dougShown && rightHand && (
-          <DougTile
-            agent={rightHand}
-            unread={rightHandDm?.unread ?? 0}
-            onPrefetch={() => rightHandDm && prefetch(rightHandDm.channelId)}
-          />
+        {pinnedRows.length > 0 && (
+          <ul className="lab-side__list" aria-label={t("sidebarPins.pinned")}>
+            {pinnedRows.map(rowOf)}
+          </ul>
         )}
-        {groups.length > 0 && (
-          <section className="lab-side__section" aria-label={t("shell.channels")}>
-            <h2 className="lab-side__heading">{t("shell.channels")}</h2>
-            {groups.map((r) => (
-              <ConversationRow key={r.key} row={r} onPrefetch={prefetch} />
-            ))}
+        {folderParts.map(({ folder, rows: inside }) => (
+          <section key={folder.id} className="lab-side__section" aria-label={folder.name}>
+            <div className="lab-side__heading-row">
+              <h2 className="lab-side__heading">{folder.name}</h2>
+              <Menu
+                align="end"
+                label={folder.name}
+                trigger={
+                  <button
+                    type="button"
+                    className="lab-side__more"
+                    aria-label={t("lab.folders.options", { name: folder.name })}
+                    title={t("lab.folders.options", { name: folder.name })}
+                  >
+                    <Icon name="more" size={16} />
+                  </button>
+                }
+              >
+                <MenuItem icon="edit" onSelect={() => setFolderDialog({ mode: "rename", folder })}>
+                  {t("lab.folders.rename")}
+                </MenuItem>
+                <MenuItem icon="trash" danger onSelect={() => setFolders((now) => deleteFolder(now, folder.id))}>
+                  {t("lab.folders.delete")}
+                </MenuItem>
+              </Menu>
+            </div>
+            {inside.length > 0 ? (
+              <ul className="lab-side__list">{inside.map(rowOf)}</ul>
+            ) : (
+              <p className="lab-side__empty">{t("lab.folders.empty")}</p>
+            )}
           </section>
-        )}
-        {shown.length > 0 && (
-          <section className="lab-side__section" aria-label={t("lab.people")}>
-            <h2 className="lab-side__heading">{t("lab.people")}</h2>
-            {shown.map((r) => (
-              <ConversationRow key={r.key} row={r} onPrefetch={prefetch} />
-            ))}
+        ))}
+        {list.rest.length > 0 && (
+          <section className="lab-side__section" aria-label={t("lab.conversations")}>
+            {folders.length > 0 && <h2 className="lab-side__heading">{t("lab.conversations")}</h2>}
+            <ul className="lab-side__list">{list.rest.map(rowOf)}</ul>
           </section>
         )}
         {nothing && <p className="lab-side__empty">{unreadOnly && !q ? t("lab.noUnread") : t("lab.noMatch")}</p>}
@@ -357,33 +446,92 @@ export function LabSidebar() {
 
       {compact && <PageRail inline />}
       <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} category={null} />
+      {folderDialog && (
+        <FolderNameDialog
+          purpose={folderDialog}
+          onClose={() => setFolderDialog(null)}
+          onSave={(name) =>
+            setFolders((now) =>
+              folderDialog.mode === "rename"
+                ? renameFolder(now, folderDialog.folder.id, name)
+                : (addFolder(now, name, crypto.randomUUID().slice(0, 12), folderDialog.key) ?? now),
+            )
+          }
+        />
+      )}
     </nav>
   );
 }
 
-/** The Doug, pinned on top as a tile (the right hand, ADR 0137). */
-function DougTile({ agent: a, unread, onPrefetch }: { agent: Agent; unread: number; onPrefetch: () => void }) {
-  const { org } = useOrg();
-  const presence = useAgentPresence(a.id);
+/** "Nova categoria" and "Renomear categoria": its name. */
+function FolderNameDialog({
+  purpose,
+  onClose,
+  onSave,
+}: {
+  purpose: FolderDialog;
+  onClose: () => void;
+  onSave: (name: string) => void;
+}) {
+  const { t } = useTranslation();
+  const renaming = purpose.mode === "rename" ? purpose.folder : null;
+  const [name, setName] = useState(renaming?.name ?? "");
+  const save = () => {
+    if (!name.trim()) return;
+    onSave(name);
+    onClose();
+  };
   return (
-    <Link
-      to="/org/$orgId/dm/agent/$agentId"
-      params={{ orgId: org.id, agentId: a.id }}
-      className="lab-side__doug"
-      data-unread={unread > 0}
-      onMouseEnter={onPrefetch}
-      onFocus={onPrefetch}
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={renaming ? t("lab.folders.rename") : t("lab.folders.new")}
+      closeLabel={t("common.close")}
+      width={400}
     >
-      <span className="lab-side__doug-face">
-        <AgentAvatar agentId={a.id} name={a.name} size="lg" presence={presence?.presence ?? null} />
-        {unread > 0 && <CountBadge className="lab-side__doug-count">{badgeCount(unread)}</CountBadge>}
-      </span>
-      <span className="lab-side__doug-name">{a.name}</span>
-    </Link>
+      <form
+        style={{ display: "contents" }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <DialogBody>
+          <Field label={t("lab.folders.name")} id="lab-folder-name">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={FOLDER_NAME_MAX}
+              autoComplete="off"
+              autoFocus
+              placeholder={t("lab.folders.placeholder")}
+            />
+          </Field>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" disabled={!name.trim()}>
+            {t("common.save")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
   );
 }
 
-function ConversationRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
+function ConversationRow({
+  row: r,
+  pinned,
+  menu,
+  onPrefetch,
+}: {
+  row: Row;
+  pinned: boolean;
+  menu: ReactNode;
+  onPrefetch: (channelId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const agentShown = useAgentPresence(r.agent?.id ?? null);
@@ -418,6 +566,11 @@ function ConversationRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channe
         </span>
         <span className="lab-side__row-bottom">
           {line && <span className="lab-side__row-line">{line}</span>}
+          {pinned && !r.unread && (
+            <span className="lab-side__row-pin" role="img" aria-label={t("sidebarPins.pinned")}>
+              <Icon name="pin" size={14} />
+            </span>
+          )}
           {r.unread > 0 && (
             <CountBadge className={cx("lab-side__row-count", !r.calls && "lab-side__row-count--quiet")}>
               {badgeCount(r.unread)}
@@ -427,22 +580,39 @@ function ConversationRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channe
       </span>
     </>
   );
-  if (r.agent)
-    return (
-      <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
-        {body}
-      </Link>
-    );
-  if (r.member)
-    return (
-      <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
-        {body}
-      </Link>
-    );
-  return (
+  const link = r.agent ? (
+    <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
+      {body}
+    </Link>
+  ) : r.member ? (
+    <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
+      {body}
+    </Link>
+  ) : (
     <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: r.channelId ?? "" }}>
       {body}
     </Link>
+  );
+  return (
+    <li className="lab-side__item" data-doug={r.doug || undefined}>
+      {link}
+      <Menu
+        align="end"
+        label={r.name}
+        trigger={
+          <button
+            type="button"
+            className="lab-side__more lab-side__row-more"
+            aria-label={t("lab.rowOptions", { name: r.name })}
+            title={t("lab.rowOptions", { name: r.name })}
+          >
+            <Icon name="more" size={16} />
+          </button>
+        }
+      >
+        {menu}
+      </Menu>
+    </li>
   );
 }
 
@@ -457,9 +627,9 @@ interface RailPage {
 }
 
 /**
- * The slim rail of pages, right of the page (the lab's PageRail), or a row at the foot of the phone's drawer
- * (`inline`). In sight: Início, Revisão and Portal where the workspace has them, Tarefas, Arquivos, Time, Rotinas,
- * Memória and Uso; the rest in "…". Below: notifications, the other workspaces, Apps, Ajuda and the person's face.
+ * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
+ * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
+ * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications and the person's face.
  */
 export function PageRail({ inline = false }: { inline?: boolean }) {
   const { t } = useTranslation();
@@ -479,51 +649,38 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
   if (!inline && compact) return null;
 
+  const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
+    shown(id) ? [{ id, to, icon, label, ...(count ? { count } : {}) }] : [];
   const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
-    ...(reviews.isSuccess && shown("review")
-      ? [
-          {
-            id: "review",
-            to: "/org/$orgId/review",
-            icon: "video" as const,
-            label: reviewWords.title,
-            count: (reviews.data ?? []).filter((r) => r.status === "in_review").length,
-          },
-        ]
+    ...(reviews.isSuccess
+      ? page(
+          "review",
+          "/org/$orgId/review",
+          "video",
+          reviewWords.title,
+          (reviews.data ?? []).filter((r) => r.status === "in_review").length,
+        )
       : []),
-    ...(portalOn && shown("portal")
-      ? [{ id: "portal", to: "/org/$orgId/portal", icon: "approve" as const, label: t("shell.portal") }]
-      : []),
-    ...(shown("issues")
-      ? [{ id: "issues", to: "/org/$orgId/issues", icon: "issues" as const, label: t("shell.issues") }]
-      : []),
-    ...(shown("drive")
-      ? [{ id: "drive", to: "/org/$orgId/drive", icon: "drive" as const, label: t("shell.drive") }]
-      : []),
-    ...(shown("team") ? [{ id: "team", to: "/org/$orgId/team", icon: "agent" as const, label: t("shell.team") }] : []),
-    ...(shown("routines")
-      ? [{ id: "routines", to: "/org/$orgId/routines", icon: "routines" as const, label: t("shell.routines") }]
-      : []),
-    { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
-    { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
+    ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
+    ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
+    ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
   ];
   const more: RailPage[] = [
-    ...(shown("calendar")
-      ? [{ id: "calendar", to: "/org/$orgId/calendar", icon: "calendar" as const, label: t("shell.calendar") }]
-      : []),
+    ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
+    ...page("routines", "/org/$orgId/routines", "routines", t("shell.routines")),
+    { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
+    { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
+    ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
     ...(whatsappShown
       ? [{ id: "whatsapp", to: "/org/$orgId/whatsapp", icon: "phone" as const, label: "WhatsApp" }]
       : []),
-    ...(shown("dashboards")
-      ? [{ id: "dashboards", to: "/org/$orgId/dashboards", icon: "chart" as const, label: t("shell.dashboards") }]
-      : []),
-    ...(mediaOn && shown("media")
-      ? [{ id: "media", to: "/org/$orgId/media", icon: "image" as const, label: t("shell.media") }]
-      : []),
+    ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
+    ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
   const others = me.organizations.length - 1;
-  const go = (to: string) => void navigate({ to, params: { orgId } });
+  const go = (to: string, params: Record<string, string> = {}) =>
+    void navigate({ to, params: { orgId, ...params } } as never);
 
   return (
     <nav className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
@@ -553,24 +710,35 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
           </Link>
         ))}
-        {more.length > 0 && (
-          <Menu
-            side={inline ? "top" : "left"}
-            align={inline ? "end" : "start"}
-            label={t("shell.more")}
-            trigger={
-              <button type="button" className="lab-rail__button" aria-label={t("shell.more")} title={t("shell.more")}>
-                <Icon name="more" />
-              </button>
-            }
-          >
-            {more.map((p) => (
-              <MenuItem key={p.id} icon={p.icon} onSelect={() => go(p.to)}>
-                {p.label}
-              </MenuItem>
-            ))}
-          </Menu>
-        )}
+        <Menu
+          side={inline ? "top" : "left"}
+          align={inline ? "end" : "start"}
+          label={t("shell.more")}
+          className="profile-menu"
+          trigger={
+            <button type="button" className="lab-rail__button" aria-label={t("shell.more")} title={t("shell.more")}>
+              <Icon name="more" />
+            </button>
+          }
+        >
+          {more.map((p) => (
+            <MenuItem key={p.id} icon={p.icon} onSelect={() => go(p.to)}>
+              {p.label}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem icon="plug" onSelect={() => go("/org/$orgId/settings/$section", { section: "connectors" })}>
+            {t("lab.apps")}
+          </MenuItem>
+          <MenuItem icon="question" onSelect={() => go("/org/$orgId/settings/$section", { section: "support" })}>
+            {t("lab.help")}
+          </MenuItem>
+          {others > 0 && (
+            <MenuSub icon="layers" label={t("shell.yourWorkspaces")}>
+              <MenuWorkspaces />
+            </MenuSub>
+          )}
+        </Menu>
       </div>
       <div className="lab-rail__group lab-rail__end">
         <Link
@@ -582,43 +750,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         >
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
-        </Link>
-        {others > 0 && (
-          <Menu
-            side={inline ? "top" : "left"}
-            align="end"
-            className="profile-menu"
-            trigger={
-              <button
-                type="button"
-                className="lab-rail__button lab-rail__others"
-                aria-label={t("shell.yourWorkspaces")}
-                title={t("shell.yourWorkspaces")}
-              >
-                +{others}
-              </button>
-            }
-          >
-            <MenuWorkspaces />
-          </Menu>
-        )}
-        <Link
-          to="/org/$orgId/settings/$section"
-          params={{ orgId, section: "connectors" }}
-          className="lab-rail__button"
-          aria-label={t("lab.apps")}
-          title={t("lab.apps")}
-        >
-          <Icon name="plug" />
-        </Link>
-        <Link
-          to="/org/$orgId/settings/$section"
-          params={{ orgId, section: "support" }}
-          className="lab-rail__button"
-          aria-label={t("lab.help")}
-          title={t("lab.help")}
-        >
-          <Icon name="question" />
         </Link>
         <AccountMenu face />
       </div>
