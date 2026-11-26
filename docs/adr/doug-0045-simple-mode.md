@@ -98,10 +98,10 @@ The owner: production is beautiful but heavy, and people get lost in it; the lab
 things to click and choose, and its experience is the one to have here, rebuilt on this app's kit, page by page. Its
 layout was approved from a screenshot.
 
-1. **One rule, `labShape`** (`packages/client/src/lib/simple-mode.ts`): a team's workspace where the person hasn't
-   turned on Modo Dev. That is every person by default, since Modo Dev is off by default. Modo Dev keeps the full app
-   as it was, a personal workspace keeps its own sidebar (ADR 0159), and a server from before the choice keeps
-   everything. No agent logic changes. The server's one change is a field of the person's saved sidebar view (§2).
+1. **One rule, `labShape`** (`packages/client/src/lib/simple-mode.ts`): a workspace where the person hasn't turned
+   on Modo Dev, a team's and a personal one alike (a personal one first kept its own sidebar, ADR 0159, and now takes
+   the same shape). That is every person by default, since Modo Dev is off by default. Modo Dev keeps the full app as
+   it was, and a server from before the choice keeps everything. No agent logic changes. The server's one change is a field of the person's saved sidebar view (§2).
 2. **The shell** (`apps/web/src/components/lab/LabShell.tsx`, `apps/web/src/lab.css`, set by the workspace's route as
    `html[data-shape="lab"]`):
    - **On the left, the conversations, one list as a chat app's.** The workspace and its switcher on top (the
@@ -200,3 +200,26 @@ layout was approved from a screenshot.
    conversations' glass is filtered again when the open row changes.
 9. **An agent's page** lists nothing that waits on someone in this shape (its "Pedidos de autorização" and its
    proposals): they are decided on their cards in the conversation and said by a notification.
+10. **The pages inside, as the lab's** (the lab web client's own pages as the spec, built on production's data, routes
+    and components; Modo Dev keeps each page as it was):
+    - **Revisão** (`pages/lab/LabReview.tsx`): the pieces as a grid by where they stand (to review, changes asked,
+      approved), each with its picture, title, who made it, version, open notes and "Espera você", and "Mandar para
+      revisão". A piece opens on its existing page, which already is the lab's piece view: the player, notes on a
+      second, a stretch or a point, the versions, Aprovar and Pedir ajustes.
+    - **Portal** (`pages/lab/LabPortal.tsx`): the clients as one list, each with what is for approval and in
+      adjustment, its next post, "Aguardando o cliente" and its portal link to copy, and "Subir para aprovação". A
+      client opens on its existing page, which holds what the lab's client view holds (its board, its schedule, its
+      materials, what was posted).
+    - **Arquivos**: the Drive's list under the search, with its folders, Lixeira, Nova pasta, Novo and Enviar arquivo.
+      The choices the lab has no place for (arranging, grid or list, the filters by who, group, person and kind) leave
+      the page.
+    - **An agent's page** (`pages/agent/LabProfile.tsx`): the lab's compact profile, its face, name and role with
+      Conversar, then groups of rows that say where each setting stands and open the tab or section that changes it:
+      Cérebro, Sabe, Faz, Regras, and "Todos os ajustes". Simple mode's four blocks (§3) have no way left on the web
+      and leave it. The phone keeps them.
+    - **Ajustes and Conta**: the sections as a list of rows on one glass card, the open one on the rail's silver
+      plate. The sections and what they hold stay.
+    - **The Mac and Windows apps** (ADR 0036): the title bar sits on the lab's ground, the panes start under it, and
+      the conversations' own collapse goes, the bar's toggle doing it. Nothing changes on the app's native side.
+    - **WhatsApp** keeps its page: it already is the lab's inbox (the chats with a search, the conversation beside
+      them, the number's settings), and it takes the shape's look.
