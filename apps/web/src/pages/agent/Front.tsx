@@ -26,7 +26,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
-import { exactAi, exactAiLine, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { exactAi, exactAiLine, labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -602,9 +602,16 @@ function WaitsOnYou({
             </span>
           </span>
           <Button asChild size="sm">
-            <Link to="/org/$orgId/approvals" params={{ orgId: org.id }}>
-              {t("agentPage.overview.seeApprovals")}
-            </Link>
+            {/* The lab's shape decides them on their cards in the conversation (doug-0045, addendum 2026-11-26). */}
+            {labShape(org) ? (
+              <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
+                {t("agentPage.overview.seeApprovals")}
+              </Link>
+            ) : (
+              <Link to="/org/$orgId/approvals" params={{ orgId: org.id }}>
+                {t("agentPage.overview.seeApprovals")}
+              </Link>
+            )}
           </Button>
         </div>
       )}
