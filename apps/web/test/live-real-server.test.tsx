@@ -85,6 +85,9 @@ async function workspace(options: AppOptions = {}) {
   const { orgId, channelId } = await seedOrg(me);
   // Set up already, as a workspace in use is: opening it doesn't go through the onboarding and its arrival (ADR 0160).
   await me(`/api/app/organizations/${orgId}/onboarding`, { method: "PATCH", json: { finished: true } });
+  // These read the full sidebar's rows: Modo Dev keeps it (a team's default is the lab's shape, doug-0045's addendum
+  // of 2026-11-26, read by its own tests in lab-shape.test.tsx).
+  await me(`/api/app/organizations/${orgId}/me/chat`, { method: "PUT", json: { advanced: true } });
   const admin = await joinByInvitation(t, me, orgId, `admin${n}@example.com`, { role: "admin" });
   const member = await joinByInvitation(t, me, orgId, `member${n}@example.com`);
   const ids = { me: await userId(me), admin: await userId(admin), member: await userId(member) };
