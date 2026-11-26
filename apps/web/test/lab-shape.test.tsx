@@ -55,6 +55,13 @@ describe("the shell", () => {
   });
 });
 
+describe("Home", () => {
+  test("is Esperando por você", async () => {
+    await go("home");
+    expect(screen().getByRole("heading", { level: 1, name: "Esperando por você" })).toBeTruthy();
+  });
+});
+
 describe("Memória", () => {
   test("the notes on the left with a search, a note opens on the right", async () => {
     await go("memory");
