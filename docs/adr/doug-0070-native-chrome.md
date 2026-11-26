@@ -45,6 +45,9 @@ the colors, the faces and the Doug. The comparison is in `docs/mobile-lab-vs-pro
    is gone). The conversation's list takes a row for 110 points until it has measured one of its kind (`rowType`),
    not 72, and is given the window's size before its first layout (`estimatedListSize`), as the lab's list is, so
    opening a long conversation corrects fewer places.
+6. **Bar buttons are native.** A pushed screen's buttons go through `PushedHeader actions` (UIBarButtonItems with SF
+   Symbols on iOS), not React views in the bar: the mission's and the routine's "···" now do too. The task's and the
+   portal card's keep their own views for now (a word button and a menu that holds its own state).
 
 ## Consequences
 
