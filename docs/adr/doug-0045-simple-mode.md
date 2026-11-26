@@ -151,21 +151,23 @@ layout was approved from a screenshot.
      moves (the kit's own rule, and the shell's moves here).
    - The resets name what they reset instead of matching every element (`*`), since a universal rule is matched on
      every style recalculation.
-8. **Measured** in headless Chrome on the demo workspace, at 1280×800 with the CPU throttled 4×, averaging three
-   runs. Before is this branch's base, after is this addendum.
+8. **Measured** in headless Chrome on the demo workspace, at 1280×800 with the CPU throttled 4×, averaging five runs
+   back to back on the same host (a shared machine, so the absolute numbers move from run to run, the gap doesn't).
+   Before is this branch's base, after is this addendum.
 
    | | before | after |
    | --- | --- | --- |
-   | Scrolling a conversation (240 frames): frames per second | 31.3 | 46.8 |
-   | frame time, 95th percentile | 105 ms | 61 ms |
+   | Scrolling a conversation (240 frames): frames per second | 30.6 | 48.3 |
+   | frame time, 95th percentile | 103 ms | 67 ms |
    | frames over 50 ms | 29 | 13 |
-   | style | 1394 ms | 846 ms |
-   | paint | 465 ms | 299 ms |
-   | raster | 445 ms | 364 ms |
-   | compositing | 1419 ms | 976 ms |
-   | Switching conversations (8 times): frames per second | 10.2 | 14.1 |
-   | frame time, 95th percentile | 678 ms | 433 ms |
-   | first frame after the click | 785 ms | 659 ms |
-   | style | 1916 ms | 1843 ms |
+   | style | 1220 ms | 802 ms |
+   | paint | 417 ms | 278 ms |
+   | raster | 508 ms | 381 ms |
+   | compositing | 1412 ms | 962 ms |
+   | Switching conversations (8 times): frames per second | 9.3 | 17.5 |
+   | frame time, 95th percentile | 741 ms | 287 ms |
+   | first frame after the click | 835 ms | 628 ms |
+   | style | 1971 ms | 1755 ms |
+   | paint | 474 ms | 471 ms |
 
-   Switching is mostly the page's own script (about 14 s of it at 4×), which this change doesn't touch.
+   Switching is mostly the page's own script (12 to 16 s of it at 4×).
