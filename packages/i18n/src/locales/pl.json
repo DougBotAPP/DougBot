@@ -25995,6 +25995,11 @@
       "empty": "Jeszcze nic tu nie ma. Użyj menu rozmowy, aby ją tu umieścić.",
       "name": "Nazwa",
       "placeholder": "Klienci, Zespół, Prywatne…"
+    },
+    "review": {
+      "video": "Wideo",
+      "design": "Projekt",
+      "needsYou": "Czeka na ciebie"
     }
   }
 }

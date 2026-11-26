@@ -59918,5 +59918,14 @@
   },
   "lab.folders.placeholder": {
     "value": "Clients, Team, Personal…"
+  },
+  "lab.review.video": {
+    "value": "Video"
+  },
+  "lab.review.design": {
+    "value": "Piece"
+  },
+  "lab.review.needsYou": {
+    "value": "Waiting for you"
   }
 }

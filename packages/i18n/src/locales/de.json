@@ -24533,6 +24533,11 @@
       "empty": "Noch nichts hier. Nutze das Menü einer Unterhaltung, um sie hierher zu legen.",
       "name": "Name",
       "placeholder": "Kunden, Team, Privat…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Entwurf",
+      "needsYou": "Wartet auf dich"
     }
   }
 }

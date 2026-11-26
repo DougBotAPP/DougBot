@@ -25335,6 +25335,11 @@
       "empty": "Rien ici pour l'instant. Utilisez le menu d'une conversation pour la mettre ici.",
       "name": "Nom",
       "placeholder": "Clients, Équipe, Perso…"
+    },
+    "review": {
+      "video": "Vidéo",
+      "design": "Visuel",
+      "needsYou": "Vous attend"
     }
   }
 }

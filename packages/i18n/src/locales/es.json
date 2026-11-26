@@ -25186,6 +25186,11 @@
       "empty": "Nada aquí todavía. Usa el menú de una conversación para ponerla aquí.",
       "name": "Nombre",
       "placeholder": "Clientes, Equipo, Personal…"
+    },
+    "review": {
+      "video": "Vídeo",
+      "design": "Pieza",
+      "needsYou": "Te espera"
     }
   }
 }

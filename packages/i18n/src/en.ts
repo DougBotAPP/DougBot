@@ -6641,6 +6641,11 @@ export const en = {
       name: "Name",
       placeholder: "Clients, Team, Personal…",
     },
+    review: {
+      video: "Video",
+      design: "Piece",
+      needsYou: "Waiting for you",
+    },
   },
   simpleMode: {
     agent: {

@@ -23911,6 +23911,11 @@
       "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
       "name": "Nama",
       "placeholder": "Klien, Tim, Pribadi…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Desain",
+      "needsYou": "Menunggu Anda"
     }
   }
 }

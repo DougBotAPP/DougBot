@@ -6493,6 +6493,11 @@ export const ptBR = {
       name: "Nome",
       placeholder: "Clientes, Time, Pessoal…",
     },
+    review: {
+      video: "Vídeo",
+      design: "Peça",
+      needsYou: "Espera você",
+    },
   },
   simpleMode: {
     agent: {

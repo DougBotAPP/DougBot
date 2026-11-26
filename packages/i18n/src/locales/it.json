@@ -25344,6 +25344,11 @@
       "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
       "name": "Nome",
       "placeholder": "Clienti, Team, Personale…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Grafica",
+      "needsYou": "Aspetta te"
     }
   }
 }
