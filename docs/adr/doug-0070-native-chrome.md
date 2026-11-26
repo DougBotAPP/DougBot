@@ -40,6 +40,11 @@ the colors, the faces and the Doug. The comparison is in `docs/mobile-lab-vs-pro
    spring its width, roll its lines, close to a circle reading up the conversation, or breathe: while an agent works
    the line says so with three still dots and the face keeps its lime ring. A tap and a hold do what the pill's did
    (who or where it is, the conversation switcher). `HeaderPill` is gone; the computer screen's top uses `ChatTitle`.
+5. **Flat bubbles, a list that knows its size.** A bubble (a conversation's, WhatsApp's, a voice message's) is its
+   solid fill and its rim, without the gradient sheen that was a second native layer on every message (`BubbleSheen`
+   is gone). The conversation's list takes a row for 110 points until it has measured one of its kind (`rowType`),
+   not 72, and is given the window's size before its first layout (`estimatedListSize`), as the lab's list is, so
+   opening a long conversation corrects fewer places.
 
 ## Consequences
 

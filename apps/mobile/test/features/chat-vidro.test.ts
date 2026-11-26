@@ -238,7 +238,7 @@ describe("the conversation's glass", () => {
   test("no bar, pill or bubble of the conversation draws a box shadow or a blur of its own", () => {
     for (const file of [
       "features/chat/ChatTitle.tsx",
-      "features/chat/BubbleSheen.tsx",
+      "features/chat/bubble-glass.ts",
       "features/chat/StepsSheet.tsx",
     ]) {
       const text = src(file);

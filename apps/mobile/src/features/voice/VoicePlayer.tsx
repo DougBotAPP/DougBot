@@ -9,7 +9,6 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon, Text, useTheme } from "@/ui";
 import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
-import { BubbleSheen } from "../chat/BubbleSheen";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { playedLime } from "./LiveWave";
 import { nextSpeed } from "./logic";
@@ -289,7 +288,6 @@ export const VoicePlayer = memo(function VoicePlayer({
             : null
         }
       >
-        {glass ? <BubbleSheen look={glass.look} /> : null}
         {row}
         {below ? <View style={styles.below}>{below}</View> : null}
       </View>
