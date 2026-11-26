@@ -60,6 +60,7 @@ import {
   autoApplied,
   autoLine,
   autoWanted,
+  CLI_SESSION_CHOICE,
   chooseAutoModel,
   fallbackChoice,
   inMission,
@@ -151,6 +152,10 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { recordedBrain } from "./cli-session/events";
+import { holdForLane } from "./cli-session/lanes";
+import { catalogBrain } from "./cli-session/tool-catalog";
+import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
   announceConsultationChange,
@@ -523,6 +528,8 @@ const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${SET_GOAL_TOOL}|${ON_D
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
 export interface EngineDeps {
+  /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
+  cliLanes?: { maxTaskTurns?: number; slots?: number };
   db: Database;
   /** Reads a live block's parts (`blockSpecAt`): the agent reads what its blocks show (ADR 0113). */
   blockSpec?: BlockSpecReader;
@@ -1428,6 +1435,9 @@ async function executeRunInner(
   let waitedModel: string | null | undefined;
   /** When its wait's own timer was due: a claim before it was a wake (a turn through, a reading with room). */
   let waitedUntil: string | undefined;
+  // A CLI-session agent's lanes (docs/adr/doug-0068-agent-as-cli-session.md §7): past them it stays queued, says why,
+  // and looks again shortly.
+  if (await holdForLane(db, runId, deps.cliLanes)) return;
   const started = await transitionRun(db, runId, "queued", "running");
   if (started) {
     run = started;
@@ -2034,13 +2044,18 @@ async function executeRunInner(
       )
       .catch(() => fallbackChoice("error"));
   };
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12): one model, the same every turn; no
+  // judge picks it, and its stand-ins stay only for limits and errors.
+  const cliPure = agent.cliSession === true && brainOf(agent.brain) !== "model";
   const autoAsked =
     needsContext && autoWanted(agent)
-      ? smallTalkKnown.then((smallTalk) => (smallTalk ? SMALL_TALK_CHOICE : askAuto()))
+      ? cliPure
+        ? Promise.resolve(CLI_SESSION_CHOICE)
+        : smallTalkKnown.then((smallTalk) => (smallTalk ? SMALL_TALK_CHOICE : askAuto()))
       : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && judge && granted.length > 0 && !every
+    needsContext && deps.toolsOnDemand && judge && !cliPure && granted.length > 0 && !every
       ? (async () => {
           const smallTalk = await smallTalkKnown;
           const [recent, kept, live] = await Promise.all([
@@ -2086,6 +2101,7 @@ async function executeRunInner(
     needsContext &&
     deps.quickAck &&
     judge &&
+    !cliPure &&
     trigger &&
     asker &&
     !smallTalkWords &&
@@ -2131,17 +2147,19 @@ async function executeRunInner(
     void queryTrace
       .run({ count: 0 }, async () => {
         const lines = await statusCandidates(db, run, granted);
-        const pick = judge
-          ? await askRunStatus(judge, {
-              orgId: run.orgId,
-              agentId: agent.id,
-              runId: run.id,
-              agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
-              message: trigger?.body ?? topTrigger?.body ?? "",
-              recent: await recentMessages(),
-              candidates: lines,
-            }).catch(() => null)
-          : null;
+        // A CLI session's status line comes from its work (`followWork`), never a judge (§12).
+        const pick =
+          judge && !cliPure
+            ? await askRunStatus(judge, {
+                orgId: run.orgId,
+                agentId: agent.id,
+                runId: run.id,
+                agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
+                message: trigger?.body ?? topTrigger?.body ?? "",
+                recent: await recentMessages(),
+                candidates: lines,
+              }).catch(() => null)
+            : null;
         await startRunStatus({ db, pubsub: deps.pubsub }, run, lines, pick);
       })
       .catch(() => {});
@@ -5366,6 +5384,8 @@ async function executeRunInner(
         }
       }
       let result: BrainStep;
+      /** A CLI session's turn (docs/adr/doug-0068-agent-as-cli-session.md): counted when it ran, its changes kept on a failure. */
+      let sessionTurn: CliSessionTurn<ComputerTurn> | null = null;
       /** The successful turn counted its own calls; a later failure must add only bridged calls the result didn't see. */
       let callsCounted = false;
       brainFailure = undefined;
@@ -5382,8 +5402,11 @@ async function executeRunInner(
       try {
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
-        result = await thinkOnce(
-          brain,
+        // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
+        // what changed since at the top of the turn.
+        sessionTurn = await cliSessionTurn(
+          db,
+          agent.cliSession === true && turnPlan.kind !== "model",
           // Memory and wiki once per run: its first turn, or a session started afresh.
           brainTurnOf(run, thinker, transcript, turnTools, prompt, turnPlan, {
             unattended,
@@ -5401,6 +5424,11 @@ async function executeRunInner(
                 }
               : {}),
           }),
+        );
+        result = await thinkOnce(
+          // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
+          sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
+          sessionTurn.turn,
           io,
           (text: string) => {
             if (text.trim()) progress?.wrote();
@@ -5519,6 +5547,8 @@ async function executeRunInner(
         }
         if (turnPlan.kind !== "model") {
           computerTurns++;
+          const ranTurn = sessionTurn;
+          later(() => ranTurn?.ended());
           nextPrompt = null;
           carried = null;
           // The fresh session answered a turn: from now on it is one to resume, its note read.
@@ -5560,6 +5590,8 @@ async function executeRunInner(
       } catch (error) {
         await deltas.flush();
         await deferred;
+        const failedTurn = sessionTurn;
+        if (failedTurn) await failedTurn.failed().catch(() => {});
         // Canceled mid-stream: the gateway recorded the usage so far; keep the text so far.
         if (await isCanceled()) return stopCanceled(deltas.text(), deltas.answer());
         // Keep the sequence moving: a retried turn must not reuse numbers the app already saw (it drops them).
@@ -6423,12 +6455,17 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
+      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
+      // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
+      // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
+      const pure = agent.cliSession === true && plan.kind !== "model";
+      const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
       let decision = await decideTurnEnd({
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
         openRequest,
-        namedTools,
-        localPaths,
+        namedTools: pure ? [] : namedTools,
+        localPaths: pure ? [] : localPaths,
         executed: work,
         bound: t.stuck?.endAt !== undefined ? "stuck" : t.wrapUpNoted ? "step_limit" : null,
         quiet: silent && !judged,
@@ -6442,9 +6479,9 @@ async function executeRunInner(
           (plan.missionId ? await missionAsksPerson(db, plan.missionId) : false) ||
           wakesLater(db, run, (t as { detachedWaits?: { waitId: string }[] }).detachedWaits),
         comesBack: () => comesBackHere(db, run),
-        verdict: judge
+        verdict: judgeHere
           ? async () =>
-              continuationVerdict(judge, {
+              continuationVerdict(judgeHere, {
                 orgId: run.orgId,
                 agentId: run.agentId,
                 runId: run.id,
@@ -6459,7 +6496,7 @@ async function executeRunInner(
                 onLearn: (signal) => {
                   learned = signal;
                 },
-                onLearnFailed: (error) => reportJudgeLearn(judge, error),
+                onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
               })
           : null,
         evidence: judging.evidence,
@@ -6475,7 +6512,7 @@ async function executeRunInner(
       // On its way to asking a person, by the verdict `ask` or by repeating a promise (`continue`), yet asking them for
       // nothing it needs (a status note, an optional offer, a question it already asked): it is its answer, never a
       // nudge to ask nor a question card the run would wait on. On a judge error the rule stands.
-      if (judge && (decision.rule === "ask" || decision.rule === "ask_card")) {
+      if (judge && !pure && (decision.rule === "ask" || decision.rule === "ask_card")) {
         const asks = (await repeatedAsk(db, run, judged))
           ? "none"
           : await askVerdict(judge, {
@@ -6724,6 +6761,9 @@ function createBrain(
     session: brainSessionId(agent.id, replyThreadOf(run) ?? run.channelId, "model"),
   });
 }
+
+/** Words of a reply that may ask for a secret in the chat: the one place a CLI session's reply is still judged. */
+const SECRET_WORDS = /\b(senha|password|passwd|token|api[ _-]?key|chave|secret|segredo|credencia)/i;
 
 /** For computer brains: a reaction through the bridge is the whole answer. */
 export const COMPUTER_REACT_NOTE =

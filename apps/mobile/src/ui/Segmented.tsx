@@ -1,10 +1,10 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { Pressable, Text as RNText, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Count } from "./Count";
 import type { FiltersProps } from "./Filters";
-import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
+import { GlassFill } from "./GlassFill";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { TOOL_H, TOUCH } from "./rhythm";
@@ -66,15 +66,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
   const plate = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: width.value }));
   // The chosen segment: clear glass with its rim (the mockups' `.seg span.s`).
   const raised = { ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const };
-  const cellFill = (
-    <LinearGradient
-      colors={cell.fill}
-      locations={cell.locations}
-      start={GLASS_START}
-      end={GLASS_END}
-      style={StyleSheet.absoluteFill}
-    />
-  );
+  const cellFill = <GlassFill look={cell} />;
   return (
     <View
       style={{
@@ -88,13 +80,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
       }}
       accessibilityRole="tablist"
     >
-      <LinearGradient
-        colors={track.fill}
-        locations={track.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={track} />
       {at ? (
         <Animated.View
           pointerEvents="none"

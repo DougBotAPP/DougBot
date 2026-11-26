@@ -84,16 +84,11 @@ export const alongInAccessory = (os: string, version: string | number) => os ===
 /** The strip's height: the tab roots' lists keep as much room at their end, so no row moves under it. */
 export const ALONG_STRIP = 48;
 
-/**
- * The redesign's floating tab bar (`FloatingTabBar`: 64 tall, floating `max(safe - 10, 12)` over the screen's foot)
- * and the room between it and the strip.
- */
-const FLOATING_BAR = 64;
+/** The room between the system's tab bar and the strip. */
 const OVER_BAR = 8;
 
 /**
- * How far over the screen's bottom the strip sits: just over the floating tab bar, the same on both platforms (the
- * bar is ours now, not the system's).
+ * How far over the tab root's bottom the strip sits: just over the system's tab bar (docs/adr/doug-0070-native-chrome.md).
+ * On iOS the tab's own safe area already counts the bar; on Android the tab ends above its bar.
  */
-export const alongStripBottom = (_os: string, safeBottom: number) =>
-  Math.max(safeBottom - 10, 12) + FLOATING_BAR + OVER_BAR;
+export const alongStripBottom = (os: string, safeBottom: number) => (os === "ios" ? safeBottom : 0) + OVER_BAR;

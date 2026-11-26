@@ -124,7 +124,6 @@ import { VoiceMessage } from "../voice/VoiceMessage";
 import { FilesTextOnlyFix, ReceiptMark } from "./AgentReceipts";
 import { AnswerSources, type ReplyAnswers } from "./Answers";
 import { secretRequestOf } from "./ask-store";
-import { BubbleSheen } from "./BubbleSheen";
 import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
@@ -645,7 +644,6 @@ function RowBody({
               },
         ]}
       >
-        {strongMine ? null : <BubbleSheen look={myGlass.look} />}
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         <View style={bubbled ? styles.bubbleLine : undefined}>
           <View style={bubbled ? styles.bubbleWords : undefined}>
@@ -983,7 +981,6 @@ function RowBody({
                             ]
                       }
                     >
-                      {theirsGlass ? <BubbleSheen look={theirsGlass.look} /> : null}
                       {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}

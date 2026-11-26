@@ -127,3 +127,8 @@ schedule list now holds its own week: `PortalList.week`, its first and last day,
 - **A card already with the client keeps its date, and says so.** The toast reads "Já está com o cliente: a data
   continua 10/12 · Desfazer" (a colon: the apps' words take no em dash), and a card whose date falls outside its list's
   week shows "fora da semana" (`outsideWeek`). The same toast and mark on the phone.
+
+## Addendum 2026-11-26: the system's tab bar again
+
+Rule 1 (our own floating bar) and the tab bar's blur in rule 3 are replaced by docs/adr/doug-0070-native-chrome.md: the
+five places, their order and routes stay, in the system's tab bar (`NativeTabs`), with count badges instead of dots.

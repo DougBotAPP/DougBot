@@ -96,6 +96,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (config.OPERATOR_API_READ_TOKEN && config.OPERATOR_API_READ_TOKEN === config.OPERATOR_API_TOKEN) {
     throw new ConfigError(["OPERATOR_API_READ_TOKEN must differ from OPERATOR_API_TOKEN"]);
   }
+  if (config.MACHINE_PROVISIONING === "server" && config.HOST_COMPUTER_TOKEN) {
+    throw new ConfigError([
+      "HOST_COMPUTER_TOKEN can't be set with MACHINE_PROVISIONING=server: this server already starts each workspace's own computer",
+    ]);
+  }
   if (config.MACHINE_PROVISIONING === "external" && config.HOST_COMPUTER_TOKEN) {
     throw new ConfigError([
       "HOST_COMPUTER_TOKEN can't be set with MACHINE_PROVISIONING=external: every workspace gets its own computer, and no other computer joins it",

@@ -1267,6 +1267,28 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Yapay zekâ ekibini kur.",
+      "lead": "Bu alan kimin için?",
+      "personal": "Kişisel",
+      "personalText": "Sadece sen ve Doug.",
+      "pro": "Profesyonel",
+      "proText": "Şirketin, ekibin ve ajanlar.",
+      "companyTitle": "Şirketin.",
+      "companyLead": "Doug ekibi kurmadan önce bunu okur.",
+      "name": "Şirket adı",
+      "templateTitle": "Hazır bir ekip seç.",
+      "templateLead": "İşi zaten bilen ajanlar. Her şeyi sonra değiştirebilirsin.",
+      "templateLeadPersonal": "Günün için ajanlar. Her şeyi sonra değiştirebilirsin.",
+      "agents_one": "{{count}} ajan",
+      "agents_other": "{{count}} ajan",
+      "skip": "Atla",
+      "aiTitle": "Planını bağla.",
+      "aiLead": "Bir kez giriş yap. Ajanların senin planını kullanır.",
+      "next": "İleri",
+      "opening": "DougBot açılıyor…",
+      "allTeams": "Tüm ekipleri gör"
+    },
     "stepsLabel": "Başlangıç adımları",
     "deleteLink": "Bu çalışma alanını sil",
     "optionalTag": "isteğe bağlı",
@@ -2708,7 +2730,11 @@
     "stepTestflight": "App Store'dan <0>TestFlight</0>'ı yükleyin.",
     "stepInvite": "Daveti iPhone'da açın veya TestFlight'a <0>{{code}}</0> kodunu yazın ve DougBot'u yükleyin.",
     "stepServer": "DougBot'ta Değiştir'e dokunun, Kendi sunucunuzda'yı seçin ve <0>{{host}}</0> yazın.",
-    "openInvite": "Daveti aç"
+    "openInvite": "Daveti aç",
+    "android": "Android",
+    "androidText": "Doğrudan APK dosyasından kurulur.",
+    "downloadApk": "APK'yı indir",
+    "apkLink": "Android için indir (APK)"
   },
   "openOnPhone": {
     "qr": "DougBot uygulamasına giriş yapmak için QR kodu",
@@ -3459,6 +3485,9 @@
       "update_workspace": "<b>{{name}}</b> çalışma alanını değiştir",
       "set_action_check_on": "Ekibin zaten yaptıklarının kontrolünü aç",
       "set_action_check_off": "Ekibin zaten yaptıklarının kontrolünü kapat",
+      "set_whatsapp_agent": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atansın, kişilere yanıt versin",
+      "set_whatsapp_agent_quiet": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atansın, henüz yanıt vermeden",
+      "set_whatsapp_agent_none": "WhatsApp numarası <b>{{number}}</b> yalnızca insanlara kalsın",
       "invite_people": "Çalışma alanına davet et: <b>{{emails}}</b>.",
       "invite_roles_one": "{{roles}} rolüyle.",
       "invite_roles_other": "{{roles}} rolleriyle.",
@@ -4349,6 +4378,9 @@
       "changed_update_workspace": "<b>{{name}}</b> çalışma alanını değiştirdim",
       "changed_set_action_check_on": "Ekibin zaten yaptıklarının kontrolünü açtım",
       "changed_set_action_check_off": "Ekibin zaten yaptıklarının kontrolünü kapattım",
+      "changed_set_whatsapp_agent": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atandı, kişilere yanıt veriyor",
+      "changed_set_whatsapp_agent_quiet": "WhatsApp numarası <b>{{number}}</b> için <b>{{agent}}</b> atandı, henüz yanıt vermiyor",
+      "changed_set_whatsapp_agent_none": "WhatsApp numarası <b>{{number}}</b> yalnızca insanlara bırakıldı",
       "changed_invite_people": "Çalışma alanına davet ettim: <b>{{invited}}</b>",
       "changed_remove_ai_key": "<b>{{name}}</b> API anahtarını sildim"
     },
@@ -22182,7 +22214,12 @@
       "approved": "Ekip onayladı",
       "in_review": "Ekibin incelemesinde",
       "changes": "Ekibin istediği değişiklikler",
-      "open": "İnceleme'de aç"
+      "open": "İnceleme'de aç",
+      "file": {
+        "in_review": "Onay bekliyor",
+        "changes": "Değişiklik istendi",
+        "approved": "Onaylandı"
+      }
     },
     "title": "Portal",
     "subtitle": "Müşterilerinizin onayladıkları, müşteri bazında",
@@ -24554,5 +24591,101 @@
       "noScreen": "Burada kendine ait bilgisayarı yok."
     },
     "portalRing": "%{{pct}} onaylandı"
+  },
+  "lab": {
+    "newGroup": "Yeni grup",
+    "search": "Ara",
+    "filter": "Filtrele",
+    "kinds": {
+      "all": "Tümü",
+      "agents": "Ajanlar",
+      "people": "Kişiler",
+      "groups": "Gruplar"
+    },
+    "new": "Yeni",
+    "show": "Göster",
+    "all": "Tümü",
+    "unread": "Okunmamış",
+    "noUnread": "Okunmamış bir şey yok.",
+    "noMatch": "Bu adla bir sohbet yok.",
+    "pages": "Sayfalar",
+    "memory": "Hafıza",
+    "usage": "Kullanım",
+    "apps": "Uygulamalar",
+    "help": "Yardım",
+    "edit": "Düzenle",
+    "clear": "Temizle",
+    "memoryNew": "Yeni not",
+    "memorySearch": "Notlarda ara",
+    "memoryNotes": "Notlar",
+    "memoryNoNotes": "Henüz not yok.",
+    "memoryLearned": "Ajanların öğrendikleri",
+    "memoryPick": "Soldan bir not seçin.",
+    "memoryOf": "{{name}} ne öğrendi",
+    "memoryLinksHere": "Buraya bağlanan notlar",
+    "memoryNoteTitle": "Başlık",
+    "memoryNoteBody": "Notu yazın. [[Başka not]] ona bağlanır.",
+    "memoryCreate": "Not oluştur",
+    "sessionNew": "Yeni oturum",
+    "sessionNewWith": "{{name}} ile yeni oturum",
+    "sessionAlreadyNew": "Bu oturum zaten yeni",
+    "sessions": "Diğer oturumlar",
+    "sessionUntitled": "Başlıksız oturum",
+    "sessionFirst": "Sohbet",
+    "home": {
+      "title": "Sizi bekleyenler",
+      "subtitle": "Şu an dikkatinizi hak edenler",
+      "waiting": "Yanıtınızı bekliyor",
+      "unread": "Okunmamış",
+      "review": "İncelemede",
+      "inReview": "İncelemede",
+      "working": "Çalışan ajanlar",
+      "workingNow": "Çalışıyor",
+      "routines": "Bugünün rutinleri",
+      "scheduled": "Planlandı",
+      "empty": "Sizi bekleyen bir şey yok. Her şey tamam.",
+      "agentChat": "Bir ajanla sohbet",
+      "channel": "Grup",
+      "reason": {
+        "approval": "Onayınızı istiyor",
+        "question": "Bir soru sordu"
+      }
+    },
+    "listOptions": "Liste seçenekleri",
+    "rowOptions": "{{name}} seçenekleri",
+    "conversations": "Sohbetler",
+    "folders": {
+      "moveTo": "Kategoriye taşı",
+      "new": "Yeni kategori",
+      "takeOut": "{{name}} dışına al",
+      "options": "{{name}} seçenekleri",
+      "rename": "Kategoriyi yeniden adlandır",
+      "delete": "Kategoriyi sil",
+      "empty": "Burada henüz bir şey yok. Bir sohbeti menüsünden buraya koyun.",
+      "name": "Ad",
+      "placeholder": "Müşteriler, Ekip, Kişisel…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Tasarım",
+      "needsYou": "Sizi bekliyor"
+    },
+    "portal": {
+      "clients": "Müşteriler",
+      "waiting": "Müşteri bekleniyor: {{count}}",
+      "copyLink": "{{name}} portal bağlantısını kopyala",
+      "copied": "Bağlantı kopyalandı."
+    },
+    "agent": {
+      "brain": "Beyin",
+      "knows": "Bilir",
+      "does": "Yapar",
+      "rules": "Kurallar",
+      "instructions": "Talimatlar",
+      "none": "Henüz yok",
+      "audience": "Kim konuşabilir",
+      "owner": "Sorumlu",
+      "all": "Tüm ayarlar"
+    }
   }
 }

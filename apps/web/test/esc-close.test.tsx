@@ -268,8 +268,8 @@ test("the agent's page in the panel closes on Esc too", async () => {
   expect(profile()).toBeNull();
 });
 
-// The right hand in simple mode opens on its simple profile, not on the full page that asks before closing: its ×, Esc
-// and the scrim used to do nothing at all.
+// The right hand in simple mode opens on its simple profile (the lab's compact one, docs/adr/doug-0045-simple-mode.md,
+// addendum 2026-11-26), not on the full page that asks before closing: its ×, Esc and the scrim used to do nothing.
 test("the right hand's simple profile in the panel closes on its ×, on Esc and on the scrim", async () => {
   media = spyOn(window, "matchMedia").mockImplementation(
     (q: string) =>
@@ -288,7 +288,7 @@ test("the right hand's simple profile in the panel closes on its ×, on Esc and 
   const open = async () => {
     await act(async () => requestAgentPanel(LODI_ID));
     await settle(6);
-    expect(panel()?.querySelector(".agps")).toBeTruthy();
+    expect(panel()?.querySelector(".lab-prof")).toBeTruthy();
   };
   await open();
   await act(async () => fireEvent.click(panel()?.querySelector(".thread-panel__close") as HTMLElement));

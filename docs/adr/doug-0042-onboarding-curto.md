@@ -66,3 +66,41 @@ first five minutes end on a solved task, with no screen in between.
   agents read no brand, as before for a workspace finished by an app that didn't draw the step.
 - No new route and no new table: the company's extras live in the context, which the person edits in Settings like
   any other.
+
+## Addendum 2026-11-26: the first run, as DougBot's desktop app does it
+
+**Context.** DougBot is its own product now (docs/adr/doug-0069-dougbot-own-product.md), and the owner wants its first
+minutes to feel like the desktop app's first run: one screen, the team in a row over a big title ("Monte sua equipe de
+IA."), one short line, one or two choices to tap, dots for what comes after, and the team again with a scribble while
+it opens. The four steps above still read as a form on a rail, with a preview beside it, a horizon and a line from the
+Doug on every step.
+
+**Decision.** The web's onboarding (`apps/web/src/pages/OnboardingPage.tsx`, pieces in `pages/onboarding/FirstRun.tsx`
+and `first-run.css`) is rebuilt as that first run, keeping only what a workspace on a shared server needs on top:
+
+1. **Pessoal or Profissional**: two big cards, one tap. It is the workspace's `mode` (ADR 0159,
+   `organization_settings.mode`, already stored: no new column). Pessoal makes the workspace at once: the person and
+   the Doug, no company, no invitations.
+2. **Sua empresa** (Profissional only): its name, what it does (one chip; "Outra coisa" asks for a sentence) and,
+   optionally, its site or Instagram, saved as the context (`companyContext`). No files and no logo: the Drive and
+   Settings take them later.
+3. **Escolha um time pronto**, optional: the gallery for the workspace's mode (`listTeamTemplates`: a business's choice
+   of the Doug team, docs/adr/doug-0051-team-by-business.md, or a personal workspace's own templates) and, for a
+   company, the Doug team whole. The one for its business comes first, marked "Recomendado", six cards and "Ver todos
+   os times". One tap makes it (`applyTeamTemplate`); "Pular" keeps the Doug alone and stores `agents`. The trim list
+   (who stays, who leaves) is gone from the onboarding: the team page does it.
+4. **Ligue o time**, only while the workspace waits for its first plan (DougBot Cloud), unchanged.
+5. **Conecte seu plano.**: the arrival's choices (ADR 0160) and "Conectar depois". A workspace whose agents already
+   think never sees it.
+6. **Quem trabalha com você?** (Profissional only), optional, unchanged.
+
+Then the team and the scribble while it finishes, and the **conversation with the Doug** for everyone (a company's no
+longer opens in #general), where its first task waits (docs/adr/doug-0041-doug-defaults.md).
+
+**What is out:** the question of the language as a screen of its own (the select stays at the top), the time zone line
+(the browser's, changed in Settings), the logo, the company's files, the import of agents from another app as a step
+(it stays in the new-agent flow), the rail, its preview and its horizon.
+
+**Stored state.** Unchanged: the screens are read from the workspace's data and the furthest stored step through
+`railState` and `onboardingStepOf`, so a workspace left on any step of this page, of the four-step one or of the
+nine-step one resumes on the screen that answers it. The phone keeps its own flow for now.

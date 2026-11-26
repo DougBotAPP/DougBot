@@ -129,12 +129,20 @@ async function open(
   };
   /** The shapes as the server keeps them, once everything sent has arrived. */
   const onServer = async () => {
-    await act(async () => {
-      await live.server.settle();
+    // The room sends its changes on a short timer (`sendDelayMs`), which settling alone never waits for: on a busy
+    // machine the last drag had not left yet. Wait until the server holds all the room has.
+    const serverDoc = () => {
+      const doc = live.server.files.get(file.id)?.doc;
+      if (!doc) throw new Error("the server lost the file");
+      return doc;
+    };
+    await waitFor(async () => {
+      await act(async () => {
+        await live.server.settle();
+      });
+      expect(Y.encodeStateVector(serverDoc())).toEqual(Y.encodeStateVector(roomNow().doc));
     });
-    const doc = live.server.files.get(file.id)?.doc;
-    if (!doc) throw new Error("the server lost the file");
-    return readShapes(doc);
+    return readShapes(serverDoc());
   };
   return { api, state, live, file, view, plane, room: roomNow, selections, onServer };
 }

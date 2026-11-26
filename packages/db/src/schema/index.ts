@@ -4,6 +4,7 @@ export * from "./auth";
 export * from "./browser";
 export * from "./bug-report-invites";
 export * from "./chat";
+export * from "./cli-sessions";
 export * from "./company-requests";
 export * from "./connection-requests";
 export * from "./connectors";

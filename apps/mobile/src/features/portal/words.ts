@@ -86,6 +86,8 @@ const en = {
   checklist: "Checklist",
   checks: (done: number, total: number) => `${done} of ${total} done`,
   files: "Files",
+  /** A piece's file on its card while the team looks at it (ADR 9001, addendum 2026-11-23). */
+  inReview: { in_review: "In approval", changes: "Changes asked", approved: "Approved" },
   fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
   comments: "Comments",
   noComments: "No comments yet",
@@ -393,6 +395,7 @@ const ptBR: PortalWords = {
   checklist: "Checklist",
   checks: (done: number, total: number) => `${done} de ${total} feitos`,
   files: "Arquivos",
+  inReview: { in_review: "Em aprovação", changes: "Ajustes pedidos", approved: "Aprovado" },
   fileCount: (n: number) => (n === 1 ? "1 arquivo" : `${n} arquivos`),
   comments: "Comentários",
   noComments: "Nenhum comentário ainda",

@@ -61,6 +61,18 @@ export const toggleSidebar = () => {
   }
   window.dispatchEvent(new Event(SIDEBAR_EVENT));
 };
+/**
+ * The sidebar's state as a page load finds it: the person's stored choice, a tablet's rail closed, no page's ask for
+ * room and no toggles counted. The module keeps it in memory between loads of the app; a test harness that starts a
+ * fresh app in the same process (`renderApp`) calls this, or one file's collapsed sidebar or a live file's ask for
+ * room stayed on for the next file.
+ */
+export const loadSidebarState = () => {
+  sidebarCollapsed = storage.get(STORAGE_KEYS.sidebarCollapsed) === "1";
+  tabletOpen = false;
+  roomAsked = false;
+  handToggles = 0;
+};
 /** A page asks for the sidebar's room (its rail) or lets it go; the person's stored choice is untouched. */
 export const askSidebarRoom = (asked: boolean) => {
   if (roomAsked === asked) return;

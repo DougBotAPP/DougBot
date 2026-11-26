@@ -51,6 +51,7 @@ export * from "./redact";
 export * from "./s3";
 export * from "./s3-fake";
 export * from "./sandbox";
+export * from "./sandbox-launcher";
 export * from "./search";
 export * from "./secret-box";
 export * from "./speech";

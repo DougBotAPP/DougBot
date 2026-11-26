@@ -116,4 +116,6 @@ new version comes out.
 Found a problem or want to improve something? Open a pull request against `main`: what lands here reaches everyone,
 on dougbot.app and on every server, with the next update. See [CONTRIBUTING.md](https://github.com/DougBotAPP/dougbot/blob/main/.github/CONTRIBUTING.md).
 
-<sub>About: DougBot is a fork of agentes.chat, licensed under the <a href="https://github.com/DougBotAPP/dougbot/blob/main/LICENSE">AGPL-3.0</a>.</sub>
+## Credits
+
+<sub>DougBot is licensed under the <a href="https://github.com/DougBotAPP/dougbot/blob/main/LICENSE">AGPL-3.0</a>. Based on <a href="https://agentes.chat">agentes.chat</a> by Codari Global, LLC (<a href="https://github.com/DougBotAPP/dougbot/blob/main/NOTICE">NOTICE</a>).</sub>

@@ -2,9 +2,10 @@ import type { ViewStyle } from "react-native";
 import type { Scheme } from "./palette";
 
 /**
- * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md), pure so it is unit-tested. Everything here is
- * static: a translucent gradient fill and a rim drawn as a plain border with one color per side (bright on the top and
- * the left, silver on the right and the bottom), never a blur and never a box shadow. React Native draws a per-side
+ * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md), pure so it is unit-tested, flattened by
+ * docs/adr/doug-0070-native-chrome.md (§5): each piece is one light, solid surface (`solid`) and one subtle silver edge,
+ * drawn as a plain view with a border, as the system's own grouped surfaces are; never a gradient, a blur or a box
+ * shadow. React Native draws a per-side
  * border with the corners blended for nothing, where a gradient border or an inset shadow costs an offscreen layer per
  * card on every frame (`surfaces.ts` tells how that stalled the phone once). Real blur stays on four fixed layers: the
  * tab bar, the composer, the top bar and sheets (`Glass`).
@@ -27,7 +28,9 @@ export interface GlassRim {
 }
 
 export interface GlassLook {
-  /** The fill, from the top left to the bottom right (`start`/`end` below), with `locations`. */
+  /** The surface: one light, solid color (what the gradient below now holds at both ends). */
+  solid: string;
+  /** The fill, from the top left to the bottom right (`start`/`end` below), with `locations`: kept for callers. */
   fill: readonly [string, string, ...string[]];
   locations: readonly [number, number, ...number[]];
   rim: GlassRim;
@@ -48,117 +51,32 @@ const rim = (top: string, left: string, right: string, bottom: string): GlassRim
   borderBottomColor: bottom,
 });
 
+/** A look as one light, solid surface and one subtle silver edge (docs/adr/doug-0070-native-chrome.md, §5). */
+const flat = (solid: string, edge: string, ink: string): GlassLook => ({
+  solid,
+  fill: [solid, solid],
+  locations: [0, 1],
+  rim: rim(edge, edge, edge, edge),
+  rimWidth: 1,
+  ink,
+});
+
 const DARK: Record<GlassKind, GlassLook> = {
-  card: {
-    fill: [
-      "rgba(232, 236, 240, 0.11)",
-      "rgba(255, 255, 255, 0.025)",
-      "rgba(255, 255, 255, 0.015)",
-      "rgba(210, 216, 222, 0.07)",
-    ],
-    locations: [0, 0.4, 0.6, 1],
-    rim: rim(
-      "rgba(255, 255, 255, 0.34)",
-      "rgba(255, 255, 255, 0.2)",
-      "rgba(190, 196, 204, 0.12)",
-      "rgba(200, 206, 212, 0.16)",
-    ),
-    rimWidth: 1,
-    ink: "#F2F3EF",
-  },
-  clear: {
-    fill: ["rgba(255, 255, 255, 0.14)", "rgba(255, 255, 255, 0.06)"],
-    locations: [0, 1],
-    rim: rim(
-      "rgba(255, 255, 255, 0.22)",
-      "rgba(255, 255, 255, 0.09)",
-      "rgba(255, 255, 255, 0.07)",
-      "rgba(255, 255, 255, 0.06)",
-    ),
-    rimWidth: 1,
-    ink: "#F2F3EF",
-  },
-  green: {
-    fill: ["#E2FF8F", "#C5FF52", "#9CFA05", "#84E407"],
-    locations: [0, 0.35, 0.7, 1],
-    rim: rim(
-      "rgba(255, 255, 255, 0.55)",
-      "rgba(226, 255, 143, 0.6)",
-      "rgba(132, 228, 7, 0.7)",
-      "rgba(110, 196, 0, 0.7)",
-    ),
-    rimWidth: 1,
-    ink: "#0A0A0A",
-  },
-  own: {
-    fill: [
-      "rgba(232, 236, 240, 0.11)",
-      "rgba(255, 255, 255, 0.025)",
-      "rgba(255, 255, 255, 0.015)",
-      "rgba(210, 216, 222, 0.07)",
-    ],
-    locations: [0, 0.4, 0.6, 1],
-    rim: rim(
-      "rgba(255, 255, 255, 0.36)",
-      "rgba(255, 255, 255, 0.2)",
-      "rgba(190, 196, 204, 0.12)",
-      "rgba(200, 206, 212, 0.18)",
-    ),
-    rimWidth: 1,
-    ink: "#F2F3EF",
-  },
-  plate: {
-    fill: ["rgba(255, 255, 255, 0.07)", "rgba(255, 255, 255, 0.05)"],
-    locations: [0, 1],
-    rim: rim(
-      "rgba(255, 255, 255, 0.16)",
-      "rgba(255, 255, 255, 0.08)",
-      "rgba(255, 255, 255, 0.07)",
-      "rgba(255, 255, 255, 0.06)",
-    ),
-    rimWidth: 1,
-    ink: "#F2F3EF",
-  },
+  card: flat("#141615", "rgba(220, 226, 232, 0.12)", "#F2F3EF"),
+  clear: flat("#1C1E1D", "rgba(220, 226, 232, 0.1)", "#F2F3EF"),
+  green: flat("#C5FF52", "rgba(132, 228, 7, 0.7)", "#0A0A0A"),
+  own: flat("#232524", "rgba(220, 226, 232, 0.14)", "#F2F3EF"),
+  plate: flat("#181A19", "rgba(220, 226, 232, 0.1)", "#F2F3EF"),
 };
 
-const LIGHT_CLEAR: GlassLook = {
-  fill: ["rgba(255, 255, 255, 0.85)", "rgba(255, 255, 255, 0.45)", "rgba(255, 255, 255, 0.65)"],
-  locations: [0, 0.55, 1],
-  rim: rim("#FFFFFF", "rgba(255, 255, 255, 0.95)", "rgba(13, 14, 12, 0.1)", "rgba(13, 14, 12, 0.14)"),
-  rimWidth: 1.5,
-  ink: "#0D0E0C",
-};
+const LIGHT_CLEAR = flat("#F8F9F7", "rgba(150, 158, 166, 0.32)", "#0D0E0C");
 
 const LIGHT: Record<GlassKind, GlassLook> = {
   plate: LIGHT_CLEAR,
-  card: {
-    fill: ["rgba(255, 255, 255, 0.92)", "rgba(255, 255, 255, 0.62)", "rgba(246, 248, 250, 0.72)"],
-    locations: [0, 0.45, 1],
-    rim: rim("#FFFFFF", "rgba(255, 255, 255, 0.95)", "rgba(170, 178, 186, 0.75)", "rgba(178, 186, 194, 0.8)"),
-    rimWidth: 1.5,
-    ink: "#0D0E0C",
-  },
-  clear: {
-    fill: ["rgba(255, 255, 255, 0.85)", "rgba(255, 255, 255, 0.45)", "rgba(255, 255, 255, 0.65)"],
-    locations: [0, 0.55, 1],
-    rim: rim("#FFFFFF", "rgba(255, 255, 255, 0.95)", "rgba(13, 14, 12, 0.1)", "rgba(13, 14, 12, 0.14)"),
-    rimWidth: 1.5,
-    ink: "#0D0E0C",
-  },
-  green: {
-    fill: ["rgba(214, 255, 110, 0.85)", "rgba(156, 250, 5, 0.55)", "rgba(190, 255, 70, 0.75)"],
-    locations: [0, 0.55, 1],
-    rim: rim("#FFFFFF", "rgba(255, 255, 255, 0.85)", "rgba(80, 150, 0, 0.3)", "rgba(80, 150, 0, 0.38)"),
-    rimWidth: 1.5,
-    ink: "#173A00",
-  },
-  own: {
-    fill: ["rgba(214, 255, 120, 0.45)", "rgba(156, 250, 5, 0.18)", "rgba(200, 255, 110, 0.35)"],
-    locations: [0, 0.6, 1],
-    rim: rim("#FFFFFF", "rgba(255, 255, 255, 0.9)", "rgba(80, 150, 0, 0.22)", "rgba(80, 150, 0, 0.28)"),
-    rimWidth: 1.5,
-    ink: "#0D0E0C",
-  },
+  card: flat("#FFFFFF", "rgba(150, 158, 166, 0.36)", "#0D0E0C"),
+  clear: LIGHT_CLEAR,
+  green: flat("#CFF57F", "rgba(80, 150, 0, 0.32)", "#173A00"),
+  own: flat("#E6F5CB", "rgba(80, 150, 0, 0.24)", "#0D0E0C"),
 };
 
 export const glassLook = (scheme: Scheme, kind: GlassKind): GlassLook => (scheme === "dark" ? DARK : LIGHT)[kind];

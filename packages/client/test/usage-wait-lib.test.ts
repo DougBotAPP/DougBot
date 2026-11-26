@@ -38,11 +38,13 @@ test("a note about a plan's limit or the budget says when, in the reader's zone"
 });
 
 test("usageWhen: the time today, the weekday this week, else the date", () => {
-  const now = new Date("2026-11-04T12:00:00Z");
-  expect(usageWhen(t, "en", "2026-11-04T15:40:00Z", now)).toStartWith("chat.usageWhen.at");
-  expect(usageWhen(t, "pt-BR", "2026-11-06T13:00:00Z", now)).toStartWith("chat.usageWhen.on");
-  expect(usageWhen(t, "pt-BR", "2026-11-06T13:00:00Z", now)).not.toContain("-feira");
-  expect(usageWhen(t, "pt-BR", "2026-12-01T12:00:00Z", now)).toContain("1º de dezembro");
+  // In the reader's zone, whatever the machine's: the same day and hour wherever the test runs.
+  const local = (month: number, day: number, hour: number, minute = 0) => new Date(2026, month - 1, day, hour, minute);
+  const now = local(11, 4, 12);
+  expect(usageWhen(t, "en", local(11, 4, 15, 40).toISOString(), now)).toStartWith("chat.usageWhen.at");
+  expect(usageWhen(t, "pt-BR", local(11, 6, 13).toISOString(), now)).toStartWith("chat.usageWhen.on");
+  expect(usageWhen(t, "pt-BR", local(11, 6, 13).toISOString(), now)).not.toContain("-feira");
+  expect(usageWhen(t, "pt-BR", local(12, 1, 12).toISOString(), now)).toContain("1º de dezembro");
 });
 
 test("a plan's limit never becomes the waiting card that says the computer is back", () => {

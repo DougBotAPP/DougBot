@@ -128,6 +128,8 @@ describe("GET /api/instance", () => {
       sourceUrl: "https://github.com/DougBotAPP/dougbot",
       // The iPhone app's public beta (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): its default.
       testflight: { code: "AEMk4kub", url: "https://testflight.apple.com/join/AEMk4kub" },
+      // The Android APK before Google Play lists it (`ANDROID_APK_URL`): its default.
+      androidApk: "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk",
       signIn: { email: true, google: true, github: false, apple: false },
       // Nobody yet: the first account signs up.
       signup: "open",

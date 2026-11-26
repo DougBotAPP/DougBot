@@ -1,5 +1,3 @@
-import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
 import { useIsFocused, useScrollToTop } from "expo-router";
 import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +26,6 @@ import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
-import { blurHere, tabBarRoom, useReducedTransparency } from "@/ui/FloatingTabBar";
 import { GlassCard } from "@/ui/GlassCard";
 import { barTint, glassInk, glassLook } from "@/ui/glass-look";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
@@ -47,15 +44,14 @@ export const TOP_ROW = 40;
 
 /**
  * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which
- * opens the settings sheet (rule 4). Fixed, on the third blurred layer: clear at rest over the stage, the glass fading
- * in once the list passes under it (UI thread, `y`).
+ * opens the settings sheet (rule 4). Fixed: clear at rest over the stage, a solid bar fading in once the list passes
+ * under it (UI thread, `y`). No blur of ours (docs/adr/doug-0070-native-chrome.md): a blur here was redrawn on every
+ * frame the list moved.
  */
 export function TabTop({ y }: { y?: SharedValue<number> }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
-  const reduced = useReducedTransparency();
-  const blurred = blurHere(reduced);
   const ink = glassInk(scheme);
   const me = useMyFace();
   const orgName = useOrg().org?.name ?? "";
@@ -63,10 +59,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
   return (
     <View style={[styles.top, { paddingTop: safe.top, height: safe.top + TOP_ROW }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
-        {blurred ? (
-          <BlurView intensity={30} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, blurred) }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, false) }]} />
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
       </Animated.View>
       <View style={styles.row}>
@@ -388,7 +381,7 @@ export interface TabScreenProps {
 
 /**
  * A tab root of the redesign: the stage, the fixed top bar, the small title and search, then the content, scrolling
- * under the top bar and clear of the floating tab bar. Agents inside stop moving while the tab is not on show.
+ * under the top bar and clear of the system's tab bar. Agents inside stop moving while the tab is not on show.
  */
 export function TabScreen({
   title,
@@ -402,7 +395,6 @@ export function TabScreen({
   scrollEnabled = true,
 }: TabScreenProps) {
   const safe = useSafeAreaInsets();
-  const { scheme } = useTheme();
   const focused = useIsFocused();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
@@ -427,7 +419,7 @@ export function TabScreen({
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingTop: safe.top + TOP_ROW,
-            paddingBottom: tabBarRoom(safe.bottom) + (foot?.height ?? 0),
+            paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
           <TitleRow title={title} {...(actions ? { actions } : {})} {...(find ? { find } : {})} search={!noSearch} />
@@ -435,14 +427,6 @@ export function TabScreen({
           {children}
         </Animated.ScrollView>
       </LivePause>
-      {/* The page fades out under the floating tab bar and the home indicator (the mockups' `.fade`): one static
-          gradient over the list, never a blur. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={scheme === "dark" ? FADE_DARK : FADE_LIGHT}
-        locations={[0, 0.65]}
-        style={styles.fade}
-      />
       {refreshControl ? (
         <PullDoug y={y} top={safe.top + TOP_ROW} refreshing={pull.refreshing} done={pull.done} />
       ) : null}
@@ -452,13 +436,16 @@ export function TabScreen({
   );
 }
 
-/** The fade's two colors: transparent into the stage's floor (`#070807` dark, `#EEF0EC` light) by 65% of its height. */
-const FADE_DARK = ["rgba(7, 8, 7, 0)", "#070807"] as const;
-const FADE_LIGHT = ["rgba(238, 240, 236, 0)", "#EEF0EC"] as const;
+/**
+ * The room a tab root keeps at its list's end (docs/adr/doug-0070-native-chrome.md). iOS: the system's tab bar floats
+ * over the list, and the tab's own safe area (`NativeTabs` gives each tab one) already counts it, so the list ends
+ * that far up and a little more. Android: the tab sits above its bar already, so only the gap.
+ */
+export const tabRootEnd = (os: string, safeBottom: number) => (os === "ios" ? safeBottom : 0) + TAB_ROOT_GAP;
+const TAB_ROOT_GAP = 16;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 140 },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },

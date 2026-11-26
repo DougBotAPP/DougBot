@@ -1,11 +1,11 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReducedMotion, useTheme } from "@/ui";
-import { GLASS_END, GLASS_START, glassBox, glassLook } from "@/ui/glass-look";
+import { GlassFill } from "@/ui/GlassFill";
+import { glassBox, glassLook } from "@/ui/glass-look";
 import { holdAt, SLIDE_CANCEL, SLIDE_LOCK } from "./logic";
 import { WaGlyph } from "./look";
 
@@ -112,14 +112,7 @@ export function MicButton({
         }}
         style={[styles.round, glassBox(green, 20), style]}
       >
-        <LinearGradient
-          pointerEvents="none"
-          colors={green.fill}
-          locations={green.locations}
-          start={GLASS_START}
-          end={GLASS_END}
-          style={StyleSheet.absoluteFill}
-        />
+        <GlassFill look={green} />
         {/* In a view: on the web a positioned layer (the gradient) paints over a plain one. */}
         <View style={styles.glyph}>
           <WaGlyph name="mic" size={20} weight={2} color={green.ink} />

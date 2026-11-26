@@ -25,6 +25,8 @@ export interface PushOpenData {
   widgetId?: string;
   /** Whose notification it is: a browser signed in with several accounts opens it as theirs (ADR 0183). */
   user?: string;
+  /** The earlier session its message belongs to (docs/adr/doug-0068, addendum 2026-11-27): `?session=` on the page. */
+  sessionId?: string;
 }
 
 /** The ids a push carries besides its notification's, as the server names them. */
@@ -37,6 +39,7 @@ const PLACE_KEYS = [
   "messageId",
   "dashboardId",
   "widgetId",
+  "sessionId",
 ] as const;
 
 /** An id that can go in a path as it is: what the server makes (UUIDs), never a slash, a dot or a query. */

@@ -14,9 +14,9 @@ describe("the providers a phone signs in with", () => {
     expect(socialProvidersOn(on, "android", ["apple"])).toEqual([]);
   });
 
-  test("iOS offers none: the app signs in by e-mail only there", () => {
-    expect(socialProvidersOn(on, "ios")).toEqual([]);
-    expect(socialProvidersOn({ google: true, github: true, apple: true }, "ios", ["google"])).toEqual([]);
+  test("iOS offers what the server has configured too: a Google account signs in on the iPhone", () => {
+    expect(socialProvidersOn(on, "ios")).toEqual(["google", "github"]);
+    expect(socialProvidersOn({ google: true, github: true, apple: true }, "ios", ["google"])).toEqual(["google"]);
   });
 
   test("none before the server's answer", () => {

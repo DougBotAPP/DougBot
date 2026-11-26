@@ -27,6 +27,15 @@ export const showsAdvanced = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } |
   !org || org.chatPrefs === undefined || org.chatPrefs.advanced === true;
 
 /**
+ * The lab's shape (doug-0045's addendum of 2026-11-26): the conversations on the left, a slim rail of pages on the
+ * right, the conversation's header with its sessions, and only the pages the lab has in the navigation. Everyone's by
+ * default, in a team's workspace and a personal one alike; Modo Dev keeps the full app, and a server from before the
+ * choice everything as it was.
+ */
+export const labShape = (org: { chatPrefs?: Pick<ChatPrefs, "advanced"> } | null | undefined) =>
+  Boolean(org) && !showsAdvanced(org);
+
+/**
  * Modo Dev (doug-0045's addendum of 2026-11-21, docs/adr/doug-0055-redesign-vidro.md): the same choice, "Mostrar opções
  * avançadas" renamed and moved to Ajustes › Geral. On, the settings add Desenvolvedor with the technical sections and
  * an agent's page shows everything; off, the five simple sections. Stored where it always was (`chatPrefs.advanced`).

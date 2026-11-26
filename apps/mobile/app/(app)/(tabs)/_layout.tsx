@@ -1,29 +1,35 @@
 import { useVideoReviews } from "@dougbot/client";
-import { type BottomTabBarProps, Tabs } from "expo-router/js-tabs";
-import { useCallback } from "react";
+import { labShape } from "@dougbot/client/lib/simple-mode";
+import { NativeTabs } from "expo-router/native-tabs";
 import { useTranslation } from "react-i18next";
-import { useCreatePanel } from "@/features/new/useCreateTiles";
 import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
-import { PLACES, placeItems } from "@/features/shell/places";
+import { PLACES, placeItems, placeLook } from "@/features/shell/places";
+import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
-import { TabFoot, useTheme } from "@/ui";
-import { FloatingTabBar } from "@/ui/FloatingTabBar";
+import { haptics, useTheme } from "@/ui";
 import { stageLook } from "@/ui/glass-look";
+import type { SFSymbolName } from "@/ui/headerActions";
+import { tabGlyphKey } from "@/ui/tabGlyphs";
+import { tabGlyphFamily } from "@/ui/tabIcons";
+
+/** The selected tab in the brand's lime, readable on each theme's bar. */
+const LIME = { dark: "#C5FF52", light: "#3F8500" } as const;
 
 /**
- * The five places of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 3), exactly: Conversas, Portal, Decisões,
- * Revisão and Ferramentas, on our own floating glass bar (`FloatingTabBar`) instead of the system's, then its "+" that
- * opens the Create panel (`useCreatePanel`). A dot shows where
- * something waits: unread conversations, what the portal's clients sent back or what is ready to schedule, what waits
- * on your decision, videos to review. Settings left the bar for the person's face at the top (a sheet); its old tab
- * (`you`) stays reachable by address for links, out of the bar. Portal is in every workspace: where the approval portal
- * isn't this one's it opens "Em breve" (`PortalSoon`), with no dot. Everything else is under Ferramentas.
+ * The five places of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 3), exactly: Conversas, Portal,
+ * Decisões, Revisão and Ferramentas, in the system's own tab bar (docs/adr/doug-0070-native-chrome.md):
+ * UITabBarController on iOS, with Liquid Glass and minimize on scroll from iOS 26, Material bottom navigation on
+ * Android. iOS draws SF Symbols; Android our own glyphs (`tabGlyphFamily`, drawn once with Skia), so nothing new is
+ * linked. A badge counts what waits: unread conversations, what the portal's clients sent back or what is ready to
+ * schedule, what waits on your decision, videos to review. Settings left the bar for the person's face at the top (a
+ * sheet); its old tab (`you`) stays reachable by address for links, hidden from the bar. Portal is in every workspace:
+ * where the approval portal isn't this one's it opens "Em breve" (`PortalSoon`), with no badge.
  */
 export default function TabsLayout() {
   const { t } = useTranslation();
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const unread = useUnreadConversations() + useUnreadThreads();
   const waiting = useWaitingCount();
   const toSchedule = useToSchedule().items.length;
@@ -36,42 +42,59 @@ export default function TabsLayout() {
     review: toReview,
     tools: 0,
   };
-  const items = placeItems(t, counts, portalOn);
-  const create = useCreatePanel();
-  // Nothing over the floating bar (the redesign): who works and what waits on you show in the places' own rows (the
-  // home's green lines, Decisões' count), not in a strip across every tab.
-  const foot = null;
-  const tabBar = useCallback(
-    ({ state, emitter, navigateToTab }: BottomTabBarProps) => {
-      const current = state.routes[state.index]?.name ?? "";
-      // As the system's bar: a press is a `tabPress` (a tab root scrolls back to its top on its own), then the move.
-      const press = (name: string) => {
-        const route = state.routes.find((r) => r.name === name);
-        if (!route) return;
-        const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-        if (name !== current && !event.defaultPrevented) navigateToTab(route.key);
-      };
-      return <FloatingTabBar items={items} current={current} onSelect={press} onReselect={press} create={create} />;
-    },
-    [items, create],
-  );
+  // The lab's shape: Decisões' place is Notificações (`placeLook`).
+  const lab = labShape(useOrg().org);
+  const items = placeItems(t, counts, portalOn, lab);
+  const lime = LIME[scheme];
+  const stage = stageLook(scheme).base;
   return (
-    <TabFoot.Provider value={foot}>
-      <Tabs
-        tabBar={tabBar}
-        screenOptions={{
-          headerShown: false,
-          sceneStyle: { backgroundColor: stageLook(scheme).base },
-          // Each tab keeps its place when you come back to it; nothing animates between them (instant, as the system's).
-          lazy: true,
-          freezeOnBlur: true,
-        }}
-      >
-        {PLACES.map((p) => (
-          <Tabs.Screen key={p.route} name={p.route} options={{ title: p.route }} />
-        ))}
-        <Tabs.Screen name="you" options={{ href: null }} />
-      </Tabs>
-    </TabFoot.Provider>
+    <NativeTabs
+      tintColor={lime}
+      iconColor={{ default: colors.faint, selected: lime }}
+      labelStyle={{ default: { color: colors.faint }, selected: { color: colors.ink } }}
+      // iOS 26 draws its own glass and ignores these; Android and older iOS take the stage's color.
+      backgroundColor={stage}
+      // iOS draws badge text in white whatever we ask: a red dark enough for it, in both themes.
+      badgeBackgroundColor={TAB_BADGE.background}
+      badgeTextColor={TAB_BADGE.text}
+      indicatorColor={scheme === "dark" ? "rgba(197, 255, 82, 0.16)" : "rgba(63, 133, 0, 0.12)"}
+      labelVisibilityMode="labeled"
+      // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
+      minimizeBehavior="onScrollDown"
+      // The system's tab bars give no haptic on a tab change; the app's did, and keeps it.
+      screenListeners={{ tabPress: () => haptics.selection() }}
+    >
+      {PLACES.map((p, i) => {
+        const item = items[i];
+        if (!item) return null;
+        const look = placeLook(p, lab);
+        return (
+          <NativeTabs.Trigger
+            key={p.route}
+            name={p.route}
+            // The tab roots lay out their own top and end (`TabScreen`); iOS gives them the bar's room as a safe area.
+            disableAutomaticContentInsets
+            contentStyle={{ backgroundColor: stage }}
+            {...(item.a11y ? { accessibilityLabel: `${item.label}, ${item.a11y}` } : {})}
+          >
+            <NativeTabs.Trigger.Icon
+              sf={{ default: look.sf, selected: `${look.sf}.fill` as SFSymbolName }}
+              src={{
+                default: (
+                  <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(look.glyph, false)} />
+                ),
+                selected: (
+                  <NativeTabs.Trigger.VectorIcon family={tabGlyphFamily} name={tabGlyphKey(look.glyph, true)} />
+                ),
+              }}
+              renderingMode="template"
+            />
+            <NativeTabs.Trigger.Label>{item.label}</NativeTabs.Trigger.Label>
+            {item.badge ? <NativeTabs.Trigger.Badge>{item.badge}</NativeTabs.Trigger.Badge> : null}
+          </NativeTabs.Trigger>
+        );
+      })}
+      <NativeTabs.Trigger name="you" hidden disableAutomaticContentInsets contentStyle={{ backgroundColor: stage }} />
+    </NativeTabs>
   );
 }

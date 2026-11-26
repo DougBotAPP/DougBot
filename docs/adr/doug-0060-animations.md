@@ -83,3 +83,10 @@ The phone's tab bar takes two motions from a bottom-navigation study the owner c
   conversation (opening "New", which still holds everything to start) and up to three of task, routine, channel and
   agent this person may start, with "New"'s own words and colors (`useCreatePanel` in `features/new/useCreateTiles.ts`).
   A tap outside, the "×", Android's back or a tile puts it away. "New" left the top bar, since the bar's "+" replaces it.
+
+## Addendum 2026-11-26: no tab pill
+
+The tab bar is the system's again (docs/adr/doug-0070-native-chrome.md), so item 6's sliding pill and glyph pop are
+gone with it, and `tabPillX`/`TAB_PILL_SPRING` with them; so are the 2026-11-24 addendum's light and "+"
+(`TAB_LIGHT`, `tabLightCenter`, `CREATE_SPRING`, `createTileIn`, the Create panel): "New" starts things again. The
+other small motions stay.

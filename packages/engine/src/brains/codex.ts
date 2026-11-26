@@ -16,6 +16,7 @@ import {
   parseBrainEvent,
   STEER_PROTOCOL,
 } from "@dougbot/adapters";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { CodeSetup } from "../git/machine";
 import type { MachineCaller } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
@@ -327,7 +328,7 @@ export class CodexBrain implements Brain {
         ? {
             type: "error",
             code: "tool_off",
-            message: `${name} is turned off on the computer (its owner can turn it on in the agentes app).`,
+            message: `${name} is turned off on the computer (its owner can turn it on in the ${BRAND_NAME} app).`,
             retryable: true,
           }
         : {

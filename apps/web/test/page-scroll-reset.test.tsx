@@ -134,14 +134,17 @@ describe("page column scroll", () => {
     const { router, scroll, go } = await app();
     scroll(500);
     const landed: string[] = [];
-    const into = HTMLElement.prototype.scrollIntoView;
+    // Its own property back as it was (none, here: it is Element's): an inherited one assigned back would hide a later
+    // file's patch on Element.prototype.
+    const into = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
     HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
       landed.push(this.id);
     };
     try {
       await go(() => router.history.push("/settings/ai#jev"));
     } finally {
-      HTMLElement.prototype.scrollIntoView = into;
+      if (into) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", into);
+      else delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
     expect(landed).toEqual(["jev"]);
   });

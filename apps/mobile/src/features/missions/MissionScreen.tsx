@@ -11,7 +11,6 @@ import {
   Chip,
   Count,
   Icon,
-  IconButton,
   LineIcon,
   PixelOrbit,
   PlanTrack,
@@ -114,17 +113,21 @@ function Mission({ id }: { id: string }) {
       <PushedHeader
         title={m.title}
         solid={false}
-        right={
-          thread.data ? (
-            <IconButton
-              icon="more"
-              label={t("mobile.chat.options")}
-              onPress={() => {
-                const info = thread.data;
-                if (info) sheet.open(<ThreadOptions thread={info} mission={m} />);
-              }}
-            />
-          ) : null
+        // "···" as the system's bar button (docs/adr/doug-0070-native-chrome.md).
+        actions={
+          thread.data
+            ? [
+                {
+                  icon: "more",
+                  sf: "ellipsis",
+                  label: t("mobile.chat.options"),
+                  onPress: () => {
+                    const info = thread.data;
+                    if (info) sheet.open(<ThreadOptions thread={info} mission={m} />);
+                  },
+                },
+              ]
+            : []
         }
       />
       <ScrollView

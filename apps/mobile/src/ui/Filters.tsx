@@ -3,7 +3,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pressable, Text as RNText, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import { Count } from "./Count";
 import { fadesOf } from "./filters-edges";
-import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
+import { GlassFill } from "./GlassFill";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import type { IconName } from "./icons.data";
 import { PAGE_X, TOOL_H, TOUCH } from "./rhythm";
@@ -114,13 +115,7 @@ export function Filters({ items, value, onChange }: FiltersProps) {
                   gap: 6,
                 }}
               >
-                <LinearGradient
-                  colors={look.fill}
-                  locations={look.locations}
-                  start={GLASS_START}
-                  end={GLASS_END}
-                  style={StyleSheet.absoluteFill}
-                />
+                <GlassFill look={look} />
                 <RNText
                   maxFontSizeMultiplier={CHROME_MAX_SCALE}
                   style={[systemText("caption", on ? weights.semibold : weights.regular), { color }]}

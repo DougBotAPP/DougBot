@@ -6,6 +6,18 @@ import { openApprovalCard, publishApproval, supersedeApprovals } from "./approva
 import { runAuthorityById } from "./authority";
 import type { BrainTool, ToolResult } from "./brains/types";
 import { readableChannelIds } from "./channels";
+import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli-session/delegation";
+import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instructions";
+import { cliSessionOn } from "./cli-session/on";
+import {
+  CATALOG_CALL,
+  CATALOG_SEARCH,
+  catalogList,
+  DISCOVERY_TOOLS,
+  describeTools,
+  searchTools,
+  unwrapToolCall,
+} from "./cli-session/tool-catalog";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
@@ -699,6 +711,13 @@ const loadedGroupsOf = (transcript: unknown): string[] | null => {
  * run may not use isn't listed, and every call is checked again.
  */
 export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
+  const all = await allBridgeTools(deps, id);
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
+  return !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId)) ? catalogList(all) : all;
+}
+
+/** Every tool of a bridge identity, as `BrainTool[]` (`bridgeToolsFor` before a CLI session's catalog). */
+async function allBridgeTools(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
   if (!deps.tools) return [];
   const { ctx, run } = await locate(deps.db, id);
   const tools = await deps.tools.list(ctx);
@@ -742,6 +761,40 @@ export async function invokeToolForRun(
 ): Promise<BridgeCallResult> {
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
+  // A CLI session's discovery tools (docs/adr/doug-0068-agent-as-cli-session.md §4): `tool_call` is the inner call,
+  // through this same path; search and describe read the run's own list.
+  if (
+    (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT || call.name === EDIT_INSTRUCTIONS) &&
+    !id.taskId &&
+    (await cliSessionOn(deps.db, id.orgId, id.agentId))
+  ) {
+    // Delegation (docs/adr/doug-0068-agent-as-cli-session.md §8): `ask_agent` or `tell_agent` through this same path.
+    const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+    if (call.name === EDIT_INSTRUCTIONS && !id.runId)
+      return { result: { content: "Not allowed here.", isError: true }, code: "tool.not_allowed" };
+    if (call.name === EDIT_INSTRUCTIONS) {
+      const done = await editInstructionsForRun(deps.db, id, input);
+      return done.isError
+        ? { result: { content: done.content, isError: true }, code: "tool.not_allowed" }
+        : { result: { content: done.content } };
+    }
+    if (call.name === AWAIT_EVENT)
+      return { result: { content: JSON.stringify(await awaitedEvents(deps.db, { id: id.runId, orgId: id.orgId })) } };
+    const inner = sendMessageCall(input);
+    if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
+    return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
+  }
+  if (DISCOVERY_TOOLS.has(call.name) && !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
+    const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+    if (call.name === CATALOG_CALL) {
+      const inner = unwrapToolCall(input);
+      if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
+      return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
+    }
+    const all = await allBridgeTools(deps, id);
+    const found = call.name === CATALOG_SEARCH ? searchTools(all, input) : describeTools(all, input);
+    return { result: { content: JSON.stringify(found.length > 0 ? found : { found: [] }) } };
+  }
   const { ctx, run } = await locate(deps.db, id);
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}

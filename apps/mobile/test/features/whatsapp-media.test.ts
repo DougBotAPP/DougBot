@@ -288,7 +288,8 @@ describe("DougBot's look, WhatsApp's behavior", () => {
     );
     expect(screen).toContain("<ChatBackdrop />");
     expect(screen).toContain("const glass = bubbleGlass(scheme, mine);");
-    expect(screen).toContain("<BubbleSheen look={glass.look} />");
+    // A flat fill and its rim, no gradient per bubble (docs/adr/doug-0070-native-chrome.md).
+    expect(screen).not.toContain("BubbleSheen");
     expect(screen).not.toMatch(/styles\.tail|WaWall|borderTopWidth: 9/);
     expect(screen).toContain('<Text variant="footnote" tone="faint" style={styles.day}>');
     // The recording strip is the app's: the live wave from the recorder's metering, its lock and glass buttons.

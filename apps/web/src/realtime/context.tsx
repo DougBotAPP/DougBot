@@ -870,6 +870,11 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         cachePinned(qc, orgId, channelId, event.messageId, event.type === "message.pinned");
         void qc.invalidateQueries({ queryKey: keys.pins(orgId, channelId) });
       }
+      // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the conversation's sessions read again, so the
+      // screen empties to the new one and the header's session tabs follow.
+      if (event.type === "conversation.session") {
+        void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
+      }
       // Act with undo: an agent message's receipts changed (made, undone, redone): replace the list.
       // A long work moved, updated or ended (ADR 0121): its anchor's line redraws; its card on the board too.
       if (event.type === "agent.work") {

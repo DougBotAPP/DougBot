@@ -1249,6 +1249,27 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "AIチームをつくりましょう。",
+      "lead": "このスペースは誰のためのものですか？",
+      "personal": "個人",
+      "personalText": "あなたとDougだけ。",
+      "pro": "仕事",
+      "proText": "あなたの会社、仲間、そしてエージェント。",
+      "companyTitle": "あなたの会社。",
+      "companyLead": "Dougはチームをつくる前にこれを読みます。",
+      "name": "会社名",
+      "templateTitle": "できあがったチームを選んでください。",
+      "templateLead": "仕事をすでに知っているエージェントです。あとから何でも変えられます。",
+      "templateLeadPersonal": "あなたの毎日のためのエージェントです。あとから何でも変えられます。",
+      "agents_other": "エージェント{{count}}人",
+      "skip": "スキップ",
+      "aiTitle": "プランを接続しましょう。",
+      "aiLead": "一度サインインするだけ。エージェントはあなたのプランを使います。",
+      "next": "次へ",
+      "opening": "DougBotを開いています…",
+      "allTeams": "すべてのチームを見る"
+    },
     "stepsLabel": "はじめるための手順",
     "deleteLink": "このワークスペースを削除",
     "optionalTag": "任意",
@@ -2640,7 +2661,11 @@
     "stepTestflight": "App Store から <0>TestFlight</0> をインストールします。",
     "stepInvite": "iPhone で招待を開くか、TestFlight でコード <0>{{code}}</0> を入力して、DougBot をインストールします。",
     "stepServer": "DougBot で「変更」をタップし、「自分のサーバーで」を選んで <0>{{host}}</0> と入力します。",
-    "openInvite": "招待を開く"
+    "openInvite": "招待を開く",
+    "android": "Android",
+    "androidText": "APK ファイルから直接インストールします。",
+    "downloadApk": "APK をダウンロード",
+    "apkLink": "Android 版をダウンロード (APK)"
   },
   "openOnPhone": {
     "qr": "agentesアプリにログインするためのQRコード",
@@ -3355,6 +3380,9 @@
       "update_workspace": "ワークスペース<b>{{name}}</b>を変更",
       "set_action_check_on": "チームの過去の対応の確認をオンにする",
       "set_action_check_off": "チームの過去の対応の確認をオフにする",
+      "set_whatsapp_agent": "WhatsApp番号 <b>{{number}}</b> を <b>{{agent}}</b> に任せ、連絡先に返信させる",
+      "set_whatsapp_agent_quiet": "WhatsApp番号 <b>{{number}}</b> を <b>{{agent}}</b> に任せる（まだ返信しない）",
+      "set_whatsapp_agent_none": "WhatsApp番号 <b>{{number}}</b> を人だけが対応するようにする",
       "invite_people": "<b>{{emails}}</b>をワークスペースに招待します。",
       "invite_roles_other": "{{roles}}のロールで招待します。",
       "invite_people_sent_other": "<b>{{emails}}</b>に招待を送信しました。",
@@ -4221,6 +4249,9 @@
       "changed_update_workspace": "ワークスペース<b>{{name}}</b>を変更しました",
       "changed_set_action_check_on": "チームの過去の対応の確認をオンにしました",
       "changed_set_action_check_off": "チームの過去の対応の確認をオフにしました",
+      "changed_set_whatsapp_agent": "WhatsApp番号 <b>{{number}}</b> を <b>{{agent}}</b> に任せ、連絡先に返信させました",
+      "changed_set_whatsapp_agent_quiet": "WhatsApp番号 <b>{{number}}</b> を <b>{{agent}}</b> に任せました（まだ返信しない）",
+      "changed_set_whatsapp_agent_none": "WhatsApp番号 <b>{{number}}</b> を人だけが対応するようにしました",
       "changed_invite_people": "<b>{{invited}}</b>をワークスペースに招待しました",
       "changed_remove_ai_key": "APIキー<b>{{name}}</b>を削除しました"
     },
@@ -21592,7 +21623,12 @@
       "approved": "チームが承認",
       "in_review": "チームのレビュー中",
       "changes": "チームが求めた修正",
-      "open": "レビューで開く"
+      "open": "レビューで開く",
+      "file": {
+        "in_review": "承認待ち",
+        "changes": "修正依頼あり",
+        "approved": "承認済み"
+      }
     },
     "title": "ポータル",
     "subtitle": "クライアントが承認するものを、クライアントごとに",
@@ -23900,5 +23936,101 @@
       "noScreen": "ここには専用のコンピューターがありません。"
     },
     "portalRing": "{{pct}}% 承認済み"
+  },
+  "lab": {
+    "newGroup": "新しいグループ",
+    "search": "検索",
+    "filter": "絞り込み",
+    "kinds": {
+      "all": "すべて",
+      "agents": "エージェント",
+      "people": "メンバー",
+      "groups": "グループ"
+    },
+    "new": "新規",
+    "show": "表示",
+    "all": "すべて",
+    "unread": "未読",
+    "noUnread": "未読はありません。",
+    "noMatch": "その名前の会話はありません。",
+    "pages": "ページ",
+    "memory": "メモリー",
+    "usage": "使用量",
+    "apps": "アプリ",
+    "help": "ヘルプ",
+    "edit": "編集",
+    "clear": "クリア",
+    "memoryNew": "新しいノート",
+    "memorySearch": "ノートを検索",
+    "memoryNotes": "ノート",
+    "memoryNoNotes": "ノートはまだありません。",
+    "memoryLearned": "エージェントが学んだこと",
+    "memoryPick": "左のノートを選んでください。",
+    "memoryOf": "{{name}}が学んだこと",
+    "memoryLinksHere": "ここにリンクしているノート",
+    "memoryNoteTitle": "タイトル",
+    "memoryNoteBody": "ノートを書きます。[[別のノート]]でリンクできます。",
+    "memoryCreate": "ノートを作成",
+    "sessionNew": "新しいセッション",
+    "sessionNewWith": "{{name}}との新しいセッション",
+    "sessionAlreadyNew": "このセッションはすでに新しいものです",
+    "sessions": "ほかのセッション",
+    "sessionUntitled": "無題のセッション",
+    "sessionFirst": "会話",
+    "home": {
+      "title": "あなたを待っています",
+      "subtitle": "いま注目すべきこと",
+      "waiting": "あなたの返事が必要",
+      "unread": "未読",
+      "review": "レビュー中",
+      "inReview": "レビュー中",
+      "working": "作業中のエージェント",
+      "workingNow": "作業中",
+      "routines": "今日のルーティン",
+      "scheduled": "予定",
+      "empty": "待っているものはありません。すべて完了です。",
+      "agentChat": "エージェントとの会話",
+      "channel": "グループ",
+      "reason": {
+        "approval": "承認を求めています",
+        "question": "質問しました"
+      }
+    },
+    "listOptions": "リストのオプション",
+    "rowOptions": "{{name}}のオプション",
+    "conversations": "会話",
+    "folders": {
+      "moveTo": "カテゴリに移動",
+      "new": "新しいカテゴリ",
+      "takeOut": "{{name}}から外す",
+      "options": "{{name}}のオプション",
+      "rename": "カテゴリ名を変更",
+      "delete": "カテゴリを削除",
+      "empty": "まだ何もありません。会話のメニューからここに入れられます。",
+      "name": "名前",
+      "placeholder": "顧客、チーム、個人…"
+    },
+    "review": {
+      "video": "動画",
+      "design": "デザイン",
+      "needsYou": "あなた待ち"
+    },
+    "portal": {
+      "clients": "クライアント",
+      "waiting": "クライアント待ち: {{count}}",
+      "copyLink": "{{name}}のポータルリンクをコピー",
+      "copied": "リンクをコピーしました。"
+    },
+    "agent": {
+      "brain": "頭脳",
+      "knows": "知っていること",
+      "does": "できること",
+      "rules": "ルール",
+      "instructions": "指示",
+      "none": "まだありません",
+      "audience": "話せる人",
+      "owner": "担当者",
+      "all": "すべての設定"
+    }
   }
 }

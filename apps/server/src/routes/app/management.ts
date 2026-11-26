@@ -58,6 +58,9 @@ import {
   resendInvitation,
   rotateCredential,
   runErrorDetail,
+  SIDEBAR_FOLDER_ITEMS_MAX,
+  SIDEBAR_FOLDER_LIMIT,
+  SIDEBAR_FOLDER_NAME_MAX,
   SIDEBAR_ITEMS,
   SIDEBAR_PIN_LIMIT,
   SIDEBAR_PLACES,
@@ -1173,6 +1176,20 @@ export function managementRoutes(deps: AppDeps) {
         .max(200)
         .optional()
         .openapi({ description: "Agent ids hidden from your AGENTES; the command menu (Ctrl+K) still finds them." }),
+      folders: z
+        .array(
+          z.object({
+            id: z.string().min(1).max(40),
+            name: z.string().max(SIDEBAR_FOLDER_NAME_MAX),
+            items: z.array(z.string().min(3).max(66)).max(SIDEBAR_FOLDER_ITEMS_MAX),
+          }),
+        )
+        .max(SIDEBAR_FOLDER_LIMIT)
+        .optional()
+        .openapi({
+          description:
+            "Your own categories of conversations in the lab's sidebar, in order: each a name and its conversations as `a:<agent id>`, `p:<user id>` or `c:<channel id>`.",
+        }),
     })
     .openapi("SidebarView");
 

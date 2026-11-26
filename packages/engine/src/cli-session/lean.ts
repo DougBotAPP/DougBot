@@ -1,0 +1,145 @@
+import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { contextSections } from "./turn-context";
+
+/**
+ * A lean context for a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12), measured against the lab: one
+ * system text under `SYSTEM_BUDGET` characters, the agent's own instructions and its essential memory always in it,
+ * the product's mechanics only as room allows, no skills menu (the CLI lists its own skills), and "# This turn" kept
+ * to the time, the place and why it was called (memory found for the trigger is the agent's own `search_context`).
+ */
+
+/** Most characters of a CLI session's system text (the lab's whole is ~27k). */
+export const SYSTEM_BUDGET = 30_000;
+/** Most characters of the essential memory that goes in every session. */
+export const ESSENTIAL_MEMORY_BUDGET = 8_000;
+/** Most skills one agent's CLI holds, the ones of its job first. */
+export const SKILLS_MAX_PER_AGENT = 20;
+export const ESSENTIAL_HEADING = "# Your memory (essential)";
+
+/** Sections a CLI session never reads in its system text: the CLI does these itself, or the agent asks for them. */
+const LEFT_OUT = [
+  /^Available skills/i, // the CLI's own skills (§6)
+  /^Team memory/i, // searchable with search_context; essentials are the agent's own
+  /^(Your teammates now|The team now|Their agents now)/i, // changes every turn: asked when needed
+  /^Your open tasks/i,
+];
+
+/** Sections that always stay, in this order of priority: who the agent is and how it works. */
+const FIRST = [
+  /^Your (own )?instructions/i,
+  /^Your memory \(essential\)/i,
+  /^How you work/i,
+  /^How you resolve/i,
+  /^About the organization/i,
+  /^Rules people gave you/i,
+  /^Where you are/i,
+  /^How to reply/i,
+  /^What you can do/i,
+];
+
+const rank = (heading: string) => {
+  const i = FIRST.findIndex((r) => r.test(heading));
+  return i === -1 ? FIRST.length : i;
+};
+
+/**
+ * The system text cut to its budget: the left-out sections gone, then sections kept by priority (the preamble and
+ * the `FIRST` ones, then the rest in their own order) while they fit; what is kept stays in its original order, so the
+ * text is the same for the same inputs.
+ */
+export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: string; dropped: string[] } {
+  const sections = [...contextSections(system)].filter(([heading]) => !LEFT_OUT.some((r) => r.test(heading)));
+  const order = sections
+    .map(([heading, text], i) => ({ heading, text, i, r: heading === "" ? -1 : rank(heading) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i);
+  let room = budget;
+  const kept = new Set<number>();
+  const dropped: string[] = [];
+  for (const s of order) {
+    if (s.text.length + 2 <= room) {
+      kept.add(s.i);
+      room -= s.text.length + 2;
+    } else dropped.push(s.heading);
+  }
+  const left = [...contextSections(system).keys()].filter((h) => LEFT_OUT.some((r) => r.test(h)));
+  return {
+    text: sections
+      .filter((_, i) => kept.has(i))
+      .map(([, text]) => text)
+      .join("\n\n"),
+    dropped: [...left, ...dropped],
+  };
+}
+
+/**
+ * The agent's essential memory: its own active items (pinned first, then the most used and the newest), whole, up to
+ * `ESSENTIAL_MEMORY_BUDGET`, only what may be read in this conversation (an item tied to channels only in them;
+ * never a person's own items). Null when it has none.
+ */
+export async function essentialMemory(
+  db: Executor,
+  where: { orgId: string; agentId: string; channelId: string },
+  budget = ESSENTIAL_MEMORY_BUDGET,
+): Promise<string | null> {
+  const { contextItems } = schema;
+  const rows = await db
+    .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, where.orgId),
+        eq(contextItems.status, "active"),
+        eq(contextItems.disputed, false),
+        or(
+          eq(contextItems.agentId, where.agentId),
+          and(eq(contextItems.scopeType, "agent"), eq(contextItems.scopeId, where.agentId)),
+        ),
+        sql`${contextItems.scopeType} <> 'person'`,
+        sql`${contextItems.kind} in ('fact', 'decision', 'preference', 'rule', 'note')`,
+        or(
+          sql`cardinality(${contextItems.channelIds}) = 0`,
+          sql`${where.channelId}::uuid = any(${contextItems.channelIds})`,
+        ),
+        isNull(contextItems.supersededBy),
+      ),
+    )
+    .orderBy(desc(contextItems.pinned), desc(contextItems.useCount), desc(contextItems.updatedAt))
+    .limit(200);
+  const lines: string[] = [];
+  let room = budget;
+  for (const r of rows) {
+    const text = r.content.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const line = `- ${r.title ? `${r.title.trim()}: ` : ""}${text}`;
+    if (line.length + 1 > room) continue;
+    lines.push(line);
+    room -= line.length + 1;
+  }
+  return lines.length > 0
+    ? `${ESSENTIAL_HEADING}\nWhat you keep in mind in every conversation. For anything else, search your memory with search_context before you decide.\n${lines.join("\n")}`
+    : null;
+}
+
+/**
+ * The skills of the agent's job, for its CLI to hold (§6): the ones it made or learned, then those it used most, at
+ * most `SKILLS_MAX_PER_AGENT`. A skill nobody ever used and the agent didn't make stays out (the doc's video skills on
+ * a manager): its body is still a `load_skill` away when someone names it.
+ */
+export async function jobSkills(db: Executor, orgId: string, agentId: string) {
+  const { agentSkills, skills } = schema;
+  return db
+    .select({ slug: skills.slug, description: skills.description, body: skills.body })
+    .from(agentSkills)
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .where(
+      and(
+        eq(agentSkills.orgId, orgId),
+        eq(agentSkills.agentId, agentId),
+        eq(agentSkills.enabled, true),
+        isNull(skills.deletedAt),
+        sql`(${skills.useCount} > 0 or ${skills.ownerAgentId} = ${agentId}::uuid)`,
+      ),
+    )
+    .orderBy(sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`, desc(skills.useCount), skills.slug)
+    .limit(SKILLS_MAX_PER_AGENT);
+}

@@ -3014,6 +3014,66 @@
   "invite.ask.deniedTextPersonal": {
     "value": "If you think it's a mistake, ask whoever sent you the link to invite you."
   },
+  "onboarding.first.title": {
+    "value": "Build your AI team."
+  },
+  "onboarding.first.lead": {
+    "value": "Who is this space for?"
+  },
+  "onboarding.first.personal": {
+    "value": "Personal"
+  },
+  "onboarding.first.personalText": {
+    "value": "Just you and Doug."
+  },
+  "onboarding.first.pro": {
+    "value": "Professional"
+  },
+  "onboarding.first.proText": {
+    "value": "Your company, your people and the agents."
+  },
+  "onboarding.first.companyTitle": {
+    "value": "Your company."
+  },
+  "onboarding.first.companyLead": {
+    "value": "Doug reads this before building the team."
+  },
+  "onboarding.first.name": {
+    "value": "Company name"
+  },
+  "onboarding.first.templateTitle": {
+    "value": "Pick a ready-made team."
+  },
+  "onboarding.first.templateLead": {
+    "value": "Agents that already know the job. You can change everything later."
+  },
+  "onboarding.first.templateLeadPersonal": {
+    "value": "Agents for your day. You can change everything later."
+  },
+  "onboarding.first.agents": {
+    "value": {
+      "one": "{{count}} agent",
+      "other": "{{count}} agents"
+    }
+  },
+  "onboarding.first.skip": {
+    "value": "Skip"
+  },
+  "onboarding.first.aiTitle": {
+    "value": "Connect your plan."
+  },
+  "onboarding.first.aiLead": {
+    "value": "Sign in once. Your agents use your plan."
+  },
+  "onboarding.first.next": {
+    "value": "Next"
+  },
+  "onboarding.first.opening": {
+    "value": "Opening DougBot…"
+  },
+  "onboarding.first.allTeams": {
+    "value": "See every team"
+  },
   "onboarding.stepsLabel": {
     "value": "Steps to get started"
   },
@@ -6620,6 +6680,18 @@
   "appsDownload.openInvite": {
     "value": "Open the invitation"
   },
+  "appsDownload.android": {
+    "value": "Android"
+  },
+  "appsDownload.androidText": {
+    "value": "Installed straight from the APK file."
+  },
+  "appsDownload.downloadApk": {
+    "value": "Download the APK"
+  },
+  "appsDownload.apkLink": {
+    "value": "Download for Android (APK)"
+  },
   "openOnPhone.qr": {
     "value": "QR code to sign in to the agentes app"
   },
@@ -8548,6 +8620,15 @@
   },
   "teamWeek.stat.waiting": {
     "value": "wait for you"
+  },
+  "rightHand.action.set_whatsapp_agent": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "rightHand.action.set_whatsapp_agent_quiet": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "rightHand.action.set_whatsapp_agent_none": {
+    "value": "Leave the WhatsApp number <b>{{number}}</b> to people only"
   },
   "teamWeek.stat.budget": {
     "value": "of {{budget}} this month"
@@ -10602,6 +10683,15 @@
   },
   "agentActions.issueFields.githubUrl": {
     "value": "the GitHub link"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_quiet": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_none": {
+    "value": "Left the WhatsApp number <b>{{number}}</b> to people only"
   },
   "agentActions.issueFields.criteria": {
     "value": "the criteria"
@@ -54204,6 +54294,15 @@
   "portal.teamReview.open": {
     "value": "Open in Review"
   },
+  "portal.teamReview.file.in_review": {
+    "value": "In approval"
+  },
+  "portal.teamReview.file.changes": {
+    "value": "Changes asked"
+  },
+  "portal.teamReview.file.approved": {
+    "value": "Approved"
+  },
   "portal.title": {
     "value": "Portal"
   },
@@ -59489,6 +59588,246 @@
   },
   "places.tiles.approvalsHint": {
     "value": "what was decided"
+  },
+  "lab.newGroup": {
+    "value": "New group"
+  },
+  "lab.search": {
+    "value": "Search"
+  },
+  "lab.filter": {
+    "value": "Filter"
+  },
+  "lab.kinds.all": {
+    "value": "Everything"
+  },
+  "lab.kinds.agents": {
+    "value": "Agents"
+  },
+  "lab.kinds.people": {
+    "value": "People"
+  },
+  "lab.kinds.groups": {
+    "value": "Groups"
+  },
+  "lab.new": {
+    "value": "New"
+  },
+  "lab.show": {
+    "value": "Show"
+  },
+  "lab.all": {
+    "value": "All"
+  },
+  "lab.unread": {
+    "value": "Unread"
+  },
+  "lab.noUnread": {
+    "value": "Nothing unread."
+  },
+  "lab.noMatch": {
+    "value": "No conversation with that name."
+  },
+  "lab.pages": {
+    "value": "Pages"
+  },
+  "lab.memory": {
+    "value": "Memory"
+  },
+  "lab.usage": {
+    "value": "Usage"
+  },
+  "lab.apps": {
+    "value": "Apps"
+  },
+  "lab.help": {
+    "value": "Help"
+  },
+  "lab.edit": {
+    "value": "Edit"
+  },
+  "lab.clear": {
+    "value": "Clear"
+  },
+  "lab.memoryNew": {
+    "value": "New note"
+  },
+  "lab.memorySearch": {
+    "value": "Search notes"
+  },
+  "lab.memoryNotes": {
+    "value": "Notes"
+  },
+  "lab.memoryNoNotes": {
+    "value": "No notes yet."
+  },
+  "lab.memoryLearned": {
+    "value": "What the agents learned"
+  },
+  "lab.memoryPick": {
+    "value": "Pick a note on the left."
+  },
+  "lab.memoryOf": {
+    "value": "What {{name}} learned"
+  },
+  "lab.memoryLinksHere": {
+    "value": "Notes that link here"
+  },
+  "lab.memoryNoteTitle": {
+    "value": "Title"
+  },
+  "lab.memoryNoteBody": {
+    "value": "Write the note. [[Another note]] links to it."
+  },
+  "lab.memoryCreate": {
+    "value": "Create note"
+  },
+  "lab.sessionNew": {
+    "value": "New session"
+  },
+  "lab.sessionNewWith": {
+    "value": "New session with {{name}}"
+  },
+  "lab.sessionAlreadyNew": {
+    "value": "This session is new already"
+  },
+  "lab.sessions": {
+    "value": "Other sessions"
+  },
+  "lab.sessionUntitled": {
+    "value": "Untitled session"
+  },
+  "lab.sessionFirst": {
+    "value": "Conversation"
+  },
+  "lab.home.title": {
+    "value": "Waiting for you"
+  },
+  "lab.home.subtitle": {
+    "value": "What deserves your attention now"
+  },
+  "lab.home.waiting": {
+    "value": "Needs your answer"
+  },
+  "lab.home.unread": {
+    "value": "Unread"
+  },
+  "lab.home.review": {
+    "value": "In review"
+  },
+  "lab.home.inReview": {
+    "value": "In review"
+  },
+  "lab.home.working": {
+    "value": "Agents working"
+  },
+  "lab.home.workingNow": {
+    "value": "Working"
+  },
+  "lab.home.routines": {
+    "value": "Today's routines"
+  },
+  "lab.home.scheduled": {
+    "value": "Scheduled"
+  },
+  "lab.home.empty": {
+    "value": "Nothing waiting for you. All caught up."
+  },
+  "lab.home.agentChat": {
+    "value": "Conversation with an agent"
+  },
+  "lab.home.channel": {
+    "value": "Group"
+  },
+  "lab.home.reason.approval": {
+    "value": "Asks for your approval"
+  },
+  "lab.home.reason.question": {
+    "value": "Asked a question"
+  },
+  "lab.listOptions": {
+    "value": "List options"
+  },
+  "lab.rowOptions": {
+    "value": "Options for {{name}}"
+  },
+  "lab.conversations": {
+    "value": "Conversations"
+  },
+  "lab.folders.moveTo": {
+    "value": "Move to category"
+  },
+  "lab.folders.new": {
+    "value": "New category"
+  },
+  "lab.folders.takeOut": {
+    "value": "Take out of {{name}}"
+  },
+  "lab.folders.options": {
+    "value": "Options for {{name}}"
+  },
+  "lab.folders.rename": {
+    "value": "Rename category"
+  },
+  "lab.folders.delete": {
+    "value": "Delete category"
+  },
+  "lab.folders.empty": {
+    "value": "Nothing here yet. Use a conversation's menu to put it here."
+  },
+  "lab.folders.name": {
+    "value": "Name"
+  },
+  "lab.folders.placeholder": {
+    "value": "Clients, Team, Personal…"
+  },
+  "lab.review.video": {
+    "value": "Video"
+  },
+  "lab.review.design": {
+    "value": "Piece"
+  },
+  "lab.review.needsYou": {
+    "value": "Waiting for you"
+  },
+  "lab.portal.clients": {
+    "value": "Clients"
+  },
+  "lab.portal.waiting": {
+    "value": "Waiting on the client: {{count}}"
+  },
+  "lab.portal.copyLink": {
+    "value": "Copy {{name}}'s portal link"
+  },
+  "lab.portal.copied": {
+    "value": "Link copied."
+  },
+  "lab.agent.brain": {
+    "value": "Brain"
+  },
+  "lab.agent.knows": {
+    "value": "Knows"
+  },
+  "lab.agent.does": {
+    "value": "Does"
+  },
+  "lab.agent.rules": {
+    "value": "Rules"
+  },
+  "lab.agent.instructions": {
+    "value": "Instructions"
+  },
+  "lab.agent.none": {
+    "value": "None yet"
+  },
+  "lab.agent.audience": {
+    "value": "Who can talk to it"
+  },
+  "lab.agent.owner": {
+    "value": "Owner"
+  },
+  "lab.agent.all": {
+    "value": "All settings"
   },
   "places.tiles.notificationsHint": {
     "value": "everything that happened"

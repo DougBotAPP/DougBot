@@ -165,6 +165,15 @@ describe("loadConfig", () => {
     const token = "t".repeat(32);
     const external = { ...valid, MACHINE_PROVISIONING: "external", OPERATOR_API_TOKEN: token };
     expect(loadConfig(external).MACHINE_PROVISIONING).toBe("external");
+    // This server starts each workspace's computer itself (docs/adr/doug-0068, addendum 2026-11-27).
+    expect(loadConfig({ ...valid, MACHINE_PROVISIONING: "server" }).SERVER_SANDBOX_DIR).toBe(
+      "/var/lib/dougbot/sandboxes",
+    );
+    expect(() => loadConfig({ ...valid, MACHINE_PROVISIONING: "server", HOST_COMPUTER_TOKEN: "x".repeat(40) })).toThrow(
+      /HOST_COMPUTER_TOKEN/,
+    );
+    expect(loadConfig(valid).CLI_SESSION_DEFAULT).toBe("off");
+    expect(loadConfig({ ...valid, CLI_SESSION_DEFAULT: "on" }).CLI_SESSION_DEFAULT).toBe("on");
     expect(() => loadConfig({ ...external, HOST_COMPUTER_TOKEN: "h".repeat(32) })).toThrow(/HOST_COMPUTER_TOKEN/);
     expect(loadConfig({ ...valid, HOST_COMPUTER_TOKEN: "h".repeat(32) }).HOST_COMPUTER_TOKEN).toBe("h".repeat(32));
   });

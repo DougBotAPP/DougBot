@@ -1249,6 +1249,27 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Bangun tim AI-mu.",
+      "lead": "Ruang ini untuk siapa?",
+      "personal": "Pribadi",
+      "personalText": "Hanya kamu dan Doug.",
+      "pro": "Profesional",
+      "proText": "Perusahaanmu, timmu, dan para agen.",
+      "companyTitle": "Perusahaanmu.",
+      "companyLead": "Doug membaca ini sebelum menyusun tim.",
+      "name": "Nama perusahaan",
+      "templateTitle": "Pilih tim siap pakai.",
+      "templateLead": "Agen yang sudah paham pekerjaannya. Semuanya bisa diubah nanti.",
+      "templateLeadPersonal": "Agen untuk harimu. Semuanya bisa diubah nanti.",
+      "agents_other": "{{count}} agen",
+      "skip": "Lewati",
+      "aiTitle": "Hubungkan paketmu.",
+      "aiLead": "Masuk sekali. Agenmu memakai paketmu.",
+      "next": "Lanjut",
+      "opening": "Membuka DougBot…",
+      "allTeams": "Lihat semua tim"
+    },
     "stepsLabel": "Langkah untuk memulai",
     "deleteLink": "Hapus ruang kerja ini",
     "optionalTag": "opsional",
@@ -2640,7 +2661,11 @@
     "stepTestflight": "Pasang <0>TestFlight</0> dari App Store.",
     "stepInvite": "Buka undangan di iPhone, atau ketik kode <0>{{code}}</0> di TestFlight, lalu pasang DougBot.",
     "stepServer": "Di DougBot, ketuk Ganti, pilih Di server sendiri, lalu ketik <0>{{host}}</0>.",
-    "openInvite": "Buka undangan"
+    "openInvite": "Buka undangan",
+    "android": "Android",
+    "androidText": "Dipasang langsung dari file APK.",
+    "downloadApk": "Unduh APK",
+    "apkLink": "Unduh untuk Android (APK)"
   },
   "openOnPhone": {
     "qr": "Kode QR untuk masuk ke aplikasi DougBot",
@@ -3355,6 +3380,9 @@
       "update_workspace": "Ubah ruang kerja <b>{{name}}</b>",
       "set_action_check_on": "Nyalakan pemeriksaan atas apa yang sudah dilakukan tim",
       "set_action_check_off": "Matikan pemeriksaan atas apa yang sudah dilakukan tim",
+      "set_whatsapp_agent": "Serahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, yang membalas kontak",
+      "set_whatsapp_agent_quiet": "Serahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, belum membalas dulu",
+      "set_whatsapp_agent_none": "Biarkan nomor WhatsApp <b>{{number}}</b> hanya untuk orang",
       "invite_people": "Undang <b>{{emails}}</b> ke ruang kerja.",
       "invite_roles_other": "Dengan peran {{roles}}.",
       "invite_people_sent_other": "Undangan terkirim ke <b>{{emails}}</b>.",
@@ -4232,6 +4260,9 @@
       "changed_update_workspace": "Mengubah ruang kerja <b>{{name}}</b>",
       "changed_set_action_check_on": "Menyalakan pemeriksaan atas apa yang sudah dilakukan tim",
       "changed_set_action_check_off": "Mematikan pemeriksaan atas apa yang sudah dilakukan tim",
+      "changed_set_whatsapp_agent": "Menyerahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, yang membalas kontak",
+      "changed_set_whatsapp_agent_quiet": "Menyerahkan nomor WhatsApp <b>{{number}}</b> ke <b>{{agent}}</b>, belum membalas dulu",
+      "changed_set_whatsapp_agent_none": "Membiarkan nomor WhatsApp <b>{{number}}</b> hanya untuk orang",
       "changed_invite_people": "Mengundang <b>{{invited}}</b> ke ruang kerja",
       "changed_remove_ai_key": "Menghapus kunci API <b>{{name}}</b>"
     },
@@ -21694,7 +21725,12 @@
       "approved": "Disetujui tim",
       "in_review": "Dalam tinjauan tim",
       "changes": "Perubahan diminta tim",
-      "open": "Buka di Tinjauan"
+      "open": "Buka di Tinjauan",
+      "file": {
+        "in_review": "Menunggu persetujuan",
+        "changes": "Perubahan diminta",
+        "approved": "Disetujui"
+      }
     },
     "title": "Portal",
     "subtitle": "Yang disetujui klienmu, per klien",
@@ -24003,5 +24039,101 @@
       "noScreen": "Tidak ada komputer sendiri di sini."
     },
     "portalRing": "{{pct}}% disetujui"
+  },
+  "lab": {
+    "newGroup": "Grup baru",
+    "search": "Cari",
+    "filter": "Saring",
+    "kinds": {
+      "all": "Semua",
+      "agents": "Agen",
+      "people": "Orang",
+      "groups": "Grup"
+    },
+    "new": "Baru",
+    "show": "Tampilkan",
+    "all": "Semua",
+    "unread": "Belum dibaca",
+    "noUnread": "Tidak ada yang belum dibaca.",
+    "noMatch": "Tidak ada percakapan dengan nama itu.",
+    "pages": "Halaman",
+    "memory": "Memori",
+    "usage": "Pemakaian",
+    "apps": "Aplikasi",
+    "help": "Bantuan",
+    "edit": "Ubah",
+    "clear": "Hapus isian",
+    "memoryNew": "Catatan baru",
+    "memorySearch": "Cari catatan",
+    "memoryNotes": "Catatan",
+    "memoryNoNotes": "Belum ada catatan.",
+    "memoryLearned": "Yang dipelajari para agen",
+    "memoryPick": "Pilih catatan di kiri.",
+    "memoryOf": "Yang dipelajari {{name}}",
+    "memoryLinksHere": "Catatan yang menaut ke sini",
+    "memoryNoteTitle": "Judul",
+    "memoryNoteBody": "Tulis catatannya. [[Catatan lain]] menaut ke sana.",
+    "memoryCreate": "Buat catatan",
+    "sessionNew": "Sesi baru",
+    "sessionNewWith": "Sesi baru dengan {{name}}",
+    "sessionAlreadyNew": "Sesi ini sudah baru",
+    "sessions": "Sesi lainnya",
+    "sessionUntitled": "Sesi tanpa judul",
+    "sessionFirst": "Percakapan",
+    "home": {
+      "title": "Menunggu Anda",
+      "subtitle": "Yang perlu perhatian Anda sekarang",
+      "waiting": "Butuh jawaban Anda",
+      "unread": "Belum dibaca",
+      "review": "Dalam tinjauan",
+      "inReview": "Dalam tinjauan",
+      "working": "Agen yang bekerja",
+      "workingNow": "Bekerja",
+      "routines": "Rutinitas hari ini",
+      "scheduled": "Terjadwal",
+      "empty": "Tidak ada yang menunggu Anda. Semua beres.",
+      "agentChat": "Percakapan dengan agen",
+      "channel": "Grup",
+      "reason": {
+        "approval": "Meminta persetujuan Anda",
+        "question": "Mengajukan pertanyaan"
+      }
+    },
+    "listOptions": "Opsi daftar",
+    "rowOptions": "Opsi untuk {{name}}",
+    "conversations": "Percakapan",
+    "folders": {
+      "moveTo": "Pindahkan ke kategori",
+      "new": "Kategori baru",
+      "takeOut": "Keluarkan dari {{name}}",
+      "options": "Opsi untuk {{name}}",
+      "rename": "Ganti nama kategori",
+      "delete": "Hapus kategori",
+      "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
+      "name": "Nama",
+      "placeholder": "Klien, Tim, Pribadi…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Desain",
+      "needsYou": "Menunggu Anda"
+    },
+    "portal": {
+      "clients": "Klien",
+      "waiting": "Menunggu klien: {{count}}",
+      "copyLink": "Salin tautan portal {{name}}",
+      "copied": "Tautan disalin."
+    },
+    "agent": {
+      "brain": "Otak",
+      "knows": "Tahu",
+      "does": "Lakukan",
+      "rules": "Aturan",
+      "instructions": "Instruksi",
+      "none": "Belum ada",
+      "audience": "Siapa yang bisa bicara",
+      "owner": "Penanggung jawab",
+      "all": "Semua pengaturan"
+    }
   }
 }

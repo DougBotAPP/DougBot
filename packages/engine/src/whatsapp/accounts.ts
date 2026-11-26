@@ -306,7 +306,7 @@ export async function reconnectWhatsAppAccount(deps: WhatsAppDeps, userId: strin
 
 /** Its name, its people (members of the workspace) and the agent that answers it (null: nobody but people). */
 export async function updateWhatsAppAccount(
-  deps: WhatsAppDeps,
+  deps: Pick<WhatsAppDeps, "db" | "pubsub">,
   userId: string,
   orgId: string,
   accountId: string,

@@ -469,6 +469,7 @@ function Detail({
                 files={card.files}
                 onChange={(files) => patch({ files })}
                 preview
+                inReview={card.review?.files}
               />
               <Field label={t("portal.form.caption")}>
                 <Textarea

@@ -1267,6 +1267,28 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Stel je AI-team samen.",
+      "lead": "Voor wie is deze ruimte?",
+      "personal": "Persoonlijk",
+      "personalText": "Alleen jij en Doug.",
+      "pro": "Zakelijk",
+      "proText": "Je bedrijf, je mensen en de agents.",
+      "companyTitle": "Je bedrijf.",
+      "companyLead": "Doug leest dit voordat hij het team samenstelt.",
+      "name": "Naam van het bedrijf",
+      "templateTitle": "Kies een kant-en-klaar team.",
+      "templateLead": "Agents die het vak al kennen. Je kunt later alles wijzigen.",
+      "templateLeadPersonal": "Agents voor je dag. Je kunt later alles wijzigen.",
+      "agents_one": "{{count}} agent",
+      "agents_other": "{{count}} agents",
+      "skip": "Overslaan",
+      "aiTitle": "Koppel je abonnement.",
+      "aiLead": "Log één keer in. Je agents gebruiken je abonnement.",
+      "next": "Volgende",
+      "opening": "DougBot wordt geopend…",
+      "allTeams": "Alle teams bekijken"
+    },
     "stepsLabel": "Stappen om te beginnen",
     "deleteLink": "Deze werkruimte verwijderen",
     "optionalTag": "optioneel",
@@ -2708,7 +2730,11 @@
     "stepTestflight": "Installeer <0>TestFlight</0> uit de App Store.",
     "stepInvite": "Open de uitnodiging op de iPhone, of typ de code <0>{{code}}</0> in TestFlight, en installeer DougBot.",
     "stepServer": "Tik in DougBot op Wijzigen, kies Op je eigen server en typ <0>{{host}}</0>.",
-    "openInvite": "Uitnodiging openen"
+    "openInvite": "Uitnodiging openen",
+    "android": "Android",
+    "androidText": "Rechtstreeks geïnstalleerd vanuit het APK-bestand.",
+    "downloadApk": "APK downloaden",
+    "apkLink": "Downloaden voor Android (APK)"
   },
   "openOnPhone": {
     "qr": "QR-code om in te loggen in de agentes-app",
@@ -3462,6 +3488,9 @@
       "update_workspace": "Werkruimte <b>{{name}}</b> wijzigen",
       "set_action_check_on": "De check van wat het team al deed aanzetten",
       "set_action_check_off": "De check van wat het team al deed uitzetten",
+      "set_whatsapp_agent": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> geven, die de contacten antwoordt",
+      "set_whatsapp_agent_quiet": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> geven, nog zonder te antwoorden",
+      "set_whatsapp_agent_none": "Het WhatsApp-nummer <b>{{number}}</b> alleen aan mensen laten",
       "invite_people": "<b>{{emails}}</b> uitnodigen voor de werkruimte.",
       "invite_roles_one": "Met de rol {{roles}}.",
       "invite_roles_other": "Met de rollen {{roles}}.",
@@ -4364,6 +4393,9 @@
       "changed_update_workspace": "Werkruimte <b>{{name}}</b> gewijzigd",
       "changed_set_action_check_on": "De check van wat het team al deed aangezet",
       "changed_set_action_check_off": "De check van wat het team al deed uitgezet",
+      "changed_set_whatsapp_agent": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> gegeven, die de contacten antwoordt",
+      "changed_set_whatsapp_agent_quiet": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> gegeven, nog zonder te antwoorden",
+      "changed_set_whatsapp_agent_none": "Het WhatsApp-nummer <b>{{number}}</b> alleen aan mensen gelaten",
       "changed_invite_people": "<b>{{invited}}</b> uitgenodigd voor de werkruimte",
       "changed_remove_ai_key": "API-sleutel <b>{{name}}</b> verwijderd"
     },
@@ -22437,7 +22469,12 @@
       "approved": "Goedgekeurd door het team",
       "in_review": "In beoordeling bij het team",
       "changes": "Wijzigingen gevraagd door het team",
-      "open": "Openen in Beoordeling"
+      "open": "Openen in Beoordeling",
+      "file": {
+        "in_review": "Ter goedkeuring",
+        "changes": "Wijzigingen gevraagd",
+        "approved": "Goedgekeurd"
+      }
     },
     "title": "Portaal",
     "subtitle": "Wat je klanten goedkeuren, per klant",
@@ -24810,5 +24847,101 @@
       "noScreen": "Hier geen eigen computer."
     },
     "portalRing": "{{pct}}% goedgekeurd"
+  },
+  "lab": {
+    "newGroup": "Nieuwe groep",
+    "search": "Zoeken",
+    "filter": "Filteren",
+    "kinds": {
+      "all": "Alles",
+      "agents": "Agenten",
+      "people": "Mensen",
+      "groups": "Groepen"
+    },
+    "new": "Nieuw",
+    "show": "Tonen",
+    "all": "Alle",
+    "unread": "Ongelezen",
+    "noUnread": "Niets ongelezen.",
+    "noMatch": "Geen gesprek met die naam.",
+    "pages": "Pagina's",
+    "memory": "Geheugen",
+    "usage": "Gebruik",
+    "apps": "Apps",
+    "help": "Hulp",
+    "edit": "Bewerken",
+    "clear": "Wissen",
+    "memoryNew": "Nieuwe notitie",
+    "memorySearch": "Zoeken in notities",
+    "memoryNotes": "Notities",
+    "memoryNoNotes": "Nog geen notities.",
+    "memoryLearned": "Wat de agenten leerden",
+    "memoryPick": "Kies links een notitie.",
+    "memoryOf": "Wat {{name}} leerde",
+    "memoryLinksHere": "Notities die hierheen linken",
+    "memoryNoteTitle": "Titel",
+    "memoryNoteBody": "Schrijf de notitie. [[Andere notitie]] linkt ernaar.",
+    "memoryCreate": "Notitie maken",
+    "sessionNew": "Nieuwe sessie",
+    "sessionNewWith": "Nieuwe sessie met {{name}}",
+    "sessionAlreadyNew": "Deze sessie is al nieuw",
+    "sessions": "Andere sessies",
+    "sessionUntitled": "Sessie zonder titel",
+    "sessionFirst": "Gesprek",
+    "home": {
+      "title": "Wacht op jou",
+      "subtitle": "Wat nu je aandacht verdient",
+      "waiting": "Wacht op je antwoord",
+      "unread": "Ongelezen",
+      "review": "In review",
+      "inReview": "In review",
+      "working": "Agenten aan het werk",
+      "workingNow": "Aan het werk",
+      "routines": "Routines van vandaag",
+      "scheduled": "Gepland",
+      "empty": "Niets wacht op je. Alles bij.",
+      "agentChat": "Gesprek met een agent",
+      "channel": "Groep",
+      "reason": {
+        "approval": "Vraagt je goedkeuring",
+        "question": "Stelde een vraag"
+      }
+    },
+    "listOptions": "Lijstopties",
+    "rowOptions": "Opties voor {{name}}",
+    "conversations": "Gesprekken",
+    "folders": {
+      "moveTo": "Naar categorie verplaatsen",
+      "new": "Nieuwe categorie",
+      "takeOut": "Uit {{name}} halen",
+      "options": "Opties voor {{name}}",
+      "rename": "Categorie hernoemen",
+      "delete": "Categorie verwijderen",
+      "empty": "Nog niets hier. Zet een gesprek hier via zijn menu.",
+      "name": "Naam",
+      "placeholder": "Klanten, Team, Persoonlijk…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Ontwerp",
+      "needsYou": "Wacht op jou"
+    },
+    "portal": {
+      "clients": "Klanten",
+      "waiting": "Wacht op de klant: {{count}}",
+      "copyLink": "Portaallink van {{name}} kopiëren",
+      "copied": "Link gekopieerd."
+    },
+    "agent": {
+      "brain": "Brein",
+      "knows": "Weet",
+      "does": "Doet",
+      "rules": "Regels",
+      "instructions": "Instructies",
+      "none": "Nog niets",
+      "audience": "Wie ermee mag praten",
+      "owner": "Eigenaar",
+      "all": "Alle instellingen"
+    }
   }
 }

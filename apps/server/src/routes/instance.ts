@@ -49,6 +49,11 @@ const InstanceResponse = z
         description:
           "Where to get the iPhone app before the App Store lists it (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): the public TestFlight link and the code typed in TestFlight instead. Null: none to offer.",
       }),
+    androidApk: z.string().nullable().openapi({
+      example: "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk",
+      description:
+        "Where to download the Android app as an APK before Google Play lists it (`ANDROID_APK_URL`). Null: none to offer.",
+    }),
     client: z
       .object({
         name: z
@@ -102,6 +107,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         ownerClaim: users === 0 && Boolean(config.OWNER_CLAIM_SHA256),
         cloud: isAgentesCloud(config.PUBLIC_URL),
         testflight: testflightOf(config.IOS_TESTFLIGHT_URL),
+        androidApk: config.ANDROID_APK_URL === "off" ? null : config.ANDROID_APK_URL,
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
       },

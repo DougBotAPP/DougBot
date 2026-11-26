@@ -10,6 +10,7 @@ import {
   CLI_GIT_MISSING,
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
+  INTERRUPT_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   type PubSub,
   parseBrainEvent,
@@ -18,6 +19,7 @@ import {
   type WireBrainEvent,
 } from "@dougbot/adapters";
 import { type Database, schema } from "@dougbot/db";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { autoContextFor } from "@dougbot/providers/context-limits";
 import { getAgentCached } from "../agents";
 import type { CodeSetup } from "../git/machine";
@@ -288,7 +290,7 @@ export function toolOff(
       ? null
       : {
           code: "tool_off",
-          message: `${name} is turned off on ${status.name} (its owner can turn it on in the agentes app).`,
+          message: `${name} is turned off on ${status.name} (its owner can turn it on in the ${BRAND_NAME} app).`,
         };
   }
   return status.execAllowed ? null : { code: "exec_disabled", message: `Commands are turned off on ${status.name}.` };
@@ -460,6 +462,14 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           prompt: computerPrompt(turn, code?.start),
           mcp: { token: deps.mcpToken?.(turn) ?? randomBytes(24).toString("base64url") },
           keepAlive: deps.keepAlive !== false,
+          // docs/adr/doug-0068-agent-as-cli-session.md §5: a cancel is the CLI's interrupt, its process kept.
+          ...(turn.cliSession && deps.keepAlive !== false && (status?.protocol ?? 0) >= INTERRUPT_PROTOCOL
+            ? { interruptOnCancel: true }
+            : {}),
+          // §6: its skills as the CLI's own, on a runner that writes them.
+          ...(turn.cliSession && turn.skills?.length && (status?.protocol ?? 0) >= INTERRUPT_PROTOCOL
+            ? { skills: turn.skills }
+            : {}),
           personalMcp: personalMcp && !chat,
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),

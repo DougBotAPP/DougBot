@@ -264,3 +264,20 @@ describe("the workspace's computer is ready", () => {
     expect(notificationHref(n, someAi)).toBe("/computer-setup");
   });
 });
+
+describe("a push about a message of an earlier session (docs/adr/doug-0068, addendum 2026-11-27)", () => {
+  const C = "0193cccc-0000-7000-8000-000000000001";
+  const M = "0193cccc-0000-7000-8000-000000000002";
+  const S = "0193cccc-0000-7000-8000-000000000003";
+  test("opens the conversation with that session over it, at the message; the first session by name", () => {
+    expect(hrefForPush({ kind: "message", channelId: C, messageId: M, sessionId: S })).toBe(
+      `/chat/${C}?m=${M}&session=${S}`,
+    );
+    expect(hrefForPush({ kind: "message", channelId: C, messageId: M, sessionId: "first" })).toBe(
+      `/chat/${C}?m=${M}&session=first`,
+    );
+    // The current session's message: the conversation as before.
+    expect(hrefForPush({ kind: "message", channelId: C, messageId: M })).toBe(`/chat/${C}?m=${M}`);
+    expect(hrefForPush({ kind: "message", channelId: C, messageId: M, sessionId: "../x" })).toBe(`/chat/${C}?m=${M}`);
+  });
+});

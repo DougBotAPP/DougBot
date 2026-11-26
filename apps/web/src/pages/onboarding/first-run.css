@@ -1,0 +1,483 @@
+/*
+ * The first run (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26): DougBot's desktop first run on the web.
+ * One centered column under the team, a big title and its line, then the step's answer, its notes and its actions.
+ * The page scrolls itself, never the document.
+ */
+.frun {
+  height: var(--onb-h, 100dvh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* The brand at the start, the language and the account at the end, on the page's own sides. */
+.frun__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--page-x, var(--space-6));
+}
+
+.frun__top-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frun__me {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-full);
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+html:not([data-pointer]) .frun__me:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.frun__main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6) var(--page-x, var(--space-6)) var(--space-8);
+}
+
+.frun__step {
+  width: min(100%, 560px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: frun-in var(--dur-panel) var(--out) both;
+}
+
+.frun__step[data-wide] {
+  width: min(100%, 760px);
+}
+
+/* The team in a row, rising to the Doug in the middle (the desktop's), each one a beat after the last. */
+.frun__team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-8);
+}
+
+.frun__member {
+  display: grid;
+  flex: none;
+  animation: frun-rise var(--dur-panel) var(--out) both;
+}
+
+.frun__member:nth-child(1),
+.frun__member:nth-child(7) {
+  translate: 0 var(--space-6);
+}
+
+.frun__member:nth-child(2),
+.frun__member:nth-child(6) {
+  translate: 0 var(--space-2);
+}
+
+.frun__member:nth-child(4) {
+  translate: 0 calc(-1 * var(--space-3));
+}
+
+/* On the steps after the first, the team smaller (its faces are drawn smaller) and closer to the title. */
+.frun__team[data-small] {
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+.frun__team[data-small] > .frun__member:nth-child(1),
+.frun__team[data-small] > .frun__member:nth-child(7) {
+  translate: 0 var(--space-3);
+}
+
+.frun__team[data-small] > .frun__member:nth-child(2),
+.frun__team[data-small] > .frun__member:nth-child(6) {
+  translate: 0 var(--space-1);
+}
+
+.frun__team[data-small] > .frun__member:nth-child(4) {
+  translate: 0 calc(-1 * var(--space-2));
+}
+
+.frun__title {
+  max-width: 620px;
+  margin: 0;
+  font-size: var(--text-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  text-wrap: balance;
+  outline: none;
+}
+
+.frun__title[data-big] {
+  font-size: calc(var(--text-display) * 1.4);
+  line-height: 1;
+}
+
+.frun__lead {
+  max-width: 520px;
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* The steps after the first, as dots: the one on screen long, the ones done darker. */
+.frun__dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-6);
+}
+
+.frun__dots > span {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--line-strong);
+  opacity: 0.4;
+  transition:
+    width var(--dur-base) var(--out),
+    opacity var(--dur-base) var(--out);
+}
+
+.frun__dots > span[data-state="done"] {
+  opacity: 0.7;
+}
+
+.frun__dots > span[data-state="on"] {
+  width: var(--space-6);
+  background: var(--ink);
+  opacity: 1;
+}
+
+/* Pessoal or Profissional: two big cards side by side, one under the other on a phone. */
+.frun__cards {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+}
+
+.frun__card,
+.frun__tpl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-section);
+  padding: var(--space-6);
+  background: var(--raised);
+  box-shadow: var(--top);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--out),
+    translate var(--dur-fast) var(--out);
+}
+
+.frun__card {
+  position: relative;
+}
+
+.frun__card:hover:not(:disabled),
+.frun__tpl:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  translate: 0 -2px;
+}
+
+html:not([data-pointer]) .frun__card:focus-visible,
+html:not([data-pointer]) .frun__tpl:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.frun__card:disabled,
+.frun__tpl:disabled {
+  cursor: default;
+}
+
+.frun__card:disabled:not([aria-busy]),
+.frun__tpl:disabled:not([aria-busy]) {
+  opacity: 0.6;
+}
+
+.frun__card-art {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-8);
+}
+
+.frun__card-text,
+.frun__tpl-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.4;
+}
+
+.frun__card-text b,
+.frun__tpl-text b {
+  color: var(--ink);
+  font-size: var(--text-h3);
+  font-weight: 600;
+}
+
+/* The way in, at the card's top end: as far from its top as from its side. */
+.frun__card > :last-child {
+  position: absolute;
+  top: var(--space-6);
+  inset-inline-end: var(--space-6);
+  color: var(--faint);
+}
+
+/* The company: its fields one under the other, as wide as the column. */
+.frun__form {
+  width: min(100%, 440px);
+  margin-top: var(--space-8);
+  text-align: start;
+}
+
+.frun__fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.frun__chips {
+  flex-wrap: wrap;
+}
+
+/* The ready-made teams: cards in a grid, as many a row as fit. */
+.frun__grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+}
+
+.frun__tpl {
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.frun__tpl-faces {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frun__tpl-more {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.frun__tpl-text b {
+  font-size: var(--text-base);
+}
+
+.frun__tpl-foot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  font-size: var(--text-sm);
+}
+
+/* What a step borrows from the app (the plan, the AI's choices, the invitations): its own left-aligned column. */
+.frun__wide {
+  width: min(100%, 520px);
+  margin-top: var(--space-8);
+  text-align: start;
+}
+
+.frun__actions {
+  width: min(100%, 320px);
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-6) auto 0;
+}
+
+.frun__notes {
+  width: 100%;
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  text-align: start;
+}
+
+.frun__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.frun__note-acts {
+  flex-wrap: wrap;
+}
+
+/* The pieces borrowed from the app keep their own column: their action bar sits under them, never stuck over them. */
+.frun__wide .onb__actions {
+  position: static;
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  background: none;
+}
+
+.frun__wide .onb__actions::before {
+  content: none;
+}
+
+.frun__wide .onb__skip {
+  margin-top: var(--space-4);
+  padding-bottom: 0;
+}
+
+/* The team and the scribble while the workspace opens (the desktop's launch). */
+.frun-launch {
+  height: var(--onb-h, 100dvh);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-2);
+  background: var(--bg);
+}
+
+.frun-launch__loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.frun-launch__scribble {
+  display: block;
+  width: 112px;
+  height: 14px;
+  overflow: visible;
+}
+
+.frun-launch__scribble polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4px;
+}
+
+.frun-launch__track {
+  stroke: color-mix(in srgb, var(--agent) 18%, transparent);
+}
+
+.frun-launch__fill {
+  stroke: var(--agent);
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  animation: frun-scribble 1.6s var(--out) infinite;
+}
+
+.frun-launch__label {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+
+@keyframes frun-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--space-2);
+  }
+}
+
+@keyframes frun-rise {
+  from {
+    opacity: 0;
+    translate: 0 var(--space-4);
+  }
+}
+
+@keyframes frun-scribble {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .frun__member:nth-child(1),
+  .frun__member:nth-child(7) {
+    display: none;
+  }
+
+  .frun__team {
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 480px) {
+  .frun__member:nth-child(2),
+  .frun__member:nth-child(6) {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .frun__cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .frun__title {
+    font-size: var(--text-h1);
+  }
+
+  .frun__title[data-big] {
+    font-size: var(--text-display);
+  }
+
+  .frun__lead {
+    font-size: var(--text-base);
+  }
+
+  .frun__actions {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frun__step,
+  .frun__member,
+  .frun-launch__fill {
+    animation: none;
+  }
+
+  .frun-launch__fill {
+    stroke-dashoffset: 0.4;
+  }
+
+  .frun__card,
+  .frun__tpl,
+  .frun__dots > span {
+    transition: none;
+  }
+}

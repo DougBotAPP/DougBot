@@ -186,3 +186,14 @@ export function freshSession(sessions: readonly ChatSession[]): boolean {
   if (!Number.isFinite(at)) return false;
   return sessions.some((s) => s !== current && Date.parse(s.startedAt) < at);
 }
+
+/**
+ * What the conversation's header says of the session on show (the lab's session tab, docs/adr/doug-0070-native-chrome.md):
+ * its title, or `null` with `fresh` for one just started with "+". Nothing while the conversation has one session only.
+ */
+export function headerSession(sessions: readonly ChatSession[]): { title: string | null; fresh: boolean } | null {
+  if (sessions.length < 2) return null;
+  const current = sessions.find((s) => s.current);
+  if (!current) return null;
+  return { title: sessionTitle(current), fresh: freshSession(sessions) };
+}

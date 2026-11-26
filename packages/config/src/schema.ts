@@ -171,6 +171,14 @@ export const envVars = {
       "The public TestFlight link of DougBot's iPhone app (docs/adr/doug-0055-plug-and-play-install.md): Settings › DougBot apps shows it with its code (the link's last part) and the steps to link the phone to this server, and the setup's last screen names it. Default: DougBot's own beta. `off` hides it, for a build of your own or once the App Store lists the app.",
     section: "Server",
   },
+  ANDROID_APK_URL: {
+    schema: z
+      .union([z.literal("off"), z.url()])
+      .default("https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk"),
+    description:
+      "Where to download DougBot's Android app as an APK before Google Play lists it: Settings › DougBot apps and the public `/download` page offer it. Default: DougBot's own build. `off` hides it, for a build of your own or once Google Play lists the app.",
+    section: "Server",
+  },
   WEB_DIR: {
     schema: z.string().default("./public"),
     description:
@@ -1562,9 +1570,30 @@ export const envVars = {
     section: "Operator",
   },
   MACHINE_PROVISIONING: {
-    schema: z.enum(["off", "external"]).default("off"),
+    schema: z.enum(["off", "external", "server"]).default("off"),
     description:
-      "Where workspaces get their computer. `off` (default): people connect their own computers. `external`: from a provisioner you run (ADR 0056 §10): every workspace without a ready computer is a request it reads on the operator API, its people see the computer being prepared, and it hands the computer a single-use code to connect with. People may still connect computers of their own under Settings › Devices: agents use them when they name them, but always live on the workspace's computer. Needs `OPERATOR_API_TOKEN`; can't be set with `HOST_COMPUTER_TOKEN`.",
+      "Where workspaces get their computer. `off` (default): people connect their own computers. `server`: this server starts one sandboxed runner per workspace on its own host (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27), each agent in its own folder and, when the server runs as root on Linux, as its own OS user; set `SERVER_SANDBOX_DIR`. `external`: from a provisioner you run (ADR 0056 §10): every workspace without a ready computer is a request it reads on the operator API, its people see the computer being prepared, and it hands the computer a single-use code to connect with. People may still connect computers of their own under Settings › Devices: agents use them when they name them, but always live on the workspace's computer. Needs `OPERATOR_API_TOKEN`; can't be set with `HOST_COMPUTER_TOKEN`.",
+    section: "Operator",
+  },
+  SERVER_SANDBOX_DIR: {
+    schema: z.string().min(1).default("/var/lib/dougbot/sandboxes"),
+    description:
+      "With `MACHINE_PROVISIONING=server`: where each workspace's sandboxed runner keeps its home and its agents' folders, one folder per workspace (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).",
+    section: "Operator",
+  },
+  SERVER_SANDBOX_RUNNER: {
+    schema: z.string().min(1).default("agentes-runner"),
+    description:
+      "With `MACHINE_PROVISIONING=server`: the runner command this server starts for each workspace (the same runner people install, the same protocol).",
+    section: "Operator",
+  },
+  CLI_SESSION_DEFAULT: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
     section: "Operator",
   },
   TELEMETRY: {

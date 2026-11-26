@@ -1285,6 +1285,29 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Crea il tuo team di IA.",
+      "lead": "Per chi è questo spazio?",
+      "personal": "Personale",
+      "personalText": "Solo tu e Doug.",
+      "pro": "Professionale",
+      "proText": "La tua azienda, le tue persone e gli agenti.",
+      "companyTitle": "La tua azienda.",
+      "companyLead": "Doug legge questo prima di creare il team.",
+      "name": "Nome dell'azienda",
+      "templateTitle": "Scegli un team pronto.",
+      "templateLead": "Agenti che conoscono già il mestiere. Puoi cambiare tutto dopo.",
+      "templateLeadPersonal": "Agenti per la tua giornata. Puoi cambiare tutto dopo.",
+      "agents_one": "{{count}} agente",
+      "agents_many": "{{count}} di agenti",
+      "agents_other": "{{count}} agenti",
+      "skip": "Salta",
+      "aiTitle": "Collega il tuo piano.",
+      "aiLead": "Accedi una volta. I tuoi agenti usano il tuo piano.",
+      "next": "Avanti",
+      "opening": "Apertura di DougBot…",
+      "allTeams": "Vedi tutti i team"
+    },
     "stepsLabel": "Passaggi per iniziare",
     "deleteLink": "Elimina questo spazio di lavoro",
     "optionalTag": "facoltativo",
@@ -2778,7 +2801,11 @@
     "stepTestflight": "Installa <0>TestFlight</0> dall'App Store.",
     "stepInvite": "Apri l'invito sull'iPhone, o scrivi il codice <0>{{code}}</0> in TestFlight, e installa DougBot.",
     "stepServer": "In DougBot, tocca Cambia, scegli Sul tuo server e scrivi <0>{{host}}</0>.",
-    "openInvite": "Apri l'invito"
+    "openInvite": "Apri l'invito",
+    "android": "Android",
+    "androidText": "Si installa direttamente dal file APK.",
+    "downloadApk": "Scarica l'APK",
+    "apkLink": "Scarica per Android (APK)"
   },
   "openOnPhone": {
     "qr": "Codice QR per accedere all'app DougBot",
@@ -3570,6 +3597,9 @@
       "update_workspace": "Modifica lo spazio di lavoro <b>{{name}}</b>",
       "set_action_check_on": "Attiva il controllo di cosa ha già fatto il team",
       "set_action_check_off": "Disattiva il controllo di cosa ha già fatto il team",
+      "set_whatsapp_agent": "Affidare il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, che risponde ai contatti",
+      "set_whatsapp_agent_quiet": "Affidare il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, senza rispondere per ora",
+      "set_whatsapp_agent_none": "Lasciare il WhatsApp <b>{{number}}</b> solo alle persone",
       "invite_people": "Invita <b>{{emails}}</b> nello spazio di lavoro.",
       "invite_roles_one": "Con il ruolo {{roles}}.",
       "invite_roles_many": "Con i ruoli {{roles}}.",
@@ -4498,6 +4528,9 @@
       "changed_update_workspace": "Ho modificato lo spazio di lavoro <b>{{name}}</b>",
       "changed_set_action_check_on": "Ho attivato il controllo di cosa ha già fatto il team",
       "changed_set_action_check_off": "Ho disattivato il controllo di cosa ha già fatto il team",
+      "changed_set_whatsapp_agent": "Ho affidato il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, che risponde ai contatti",
+      "changed_set_whatsapp_agent_quiet": "Ho affidato il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, senza rispondere per ora",
+      "changed_set_whatsapp_agent_none": "Ho lasciato il WhatsApp <b>{{number}}</b> solo alle persone",
       "changed_invite_people": "Ho invitato <b>{{invited}}</b> nello spazio di lavoro",
       "changed_remove_ai_key": "Ho eliminato la chiave API <b>{{name}}</b>"
     },
@@ -23005,7 +23038,12 @@
       "approved": "Approvato dal team",
       "in_review": "In revisione del team",
       "changes": "Modifiche richieste dal team",
-      "open": "Apri in Revisione"
+      "open": "Apri in Revisione",
+      "file": {
+        "in_review": "In approvazione",
+        "changes": "Modifiche richieste",
+        "approved": "Approvato"
+      }
     },
     "title": "Portale",
     "subtitle": "Ciò che i tuoi clienti approvano, per cliente",
@@ -25437,5 +25475,101 @@
       "noScreen": "Nessun computer proprio qui."
     },
     "portalRing": "{{pct}}% approvato"
+  },
+  "lab": {
+    "newGroup": "Nuovo gruppo",
+    "search": "Cerca",
+    "filter": "Filtra",
+    "kinds": {
+      "all": "Tutto",
+      "agents": "Agenti",
+      "people": "Persone",
+      "groups": "Gruppi"
+    },
+    "new": "Nuovo",
+    "show": "Mostra",
+    "all": "Tutte",
+    "unread": "Non lette",
+    "noUnread": "Niente da leggere.",
+    "noMatch": "Nessuna conversazione con quel nome.",
+    "pages": "Pagine",
+    "memory": "Memoria",
+    "usage": "Utilizzo",
+    "apps": "App",
+    "help": "Aiuto",
+    "edit": "Modifica",
+    "clear": "Cancella",
+    "memoryNew": "Nuova nota",
+    "memorySearch": "Cerca nelle note",
+    "memoryNotes": "Note",
+    "memoryNoNotes": "Ancora nessuna nota.",
+    "memoryLearned": "Cosa hanno imparato gli agenti",
+    "memoryPick": "Scegli una nota a sinistra.",
+    "memoryOf": "Cosa ha imparato {{name}}",
+    "memoryLinksHere": "Note che portano qui",
+    "memoryNoteTitle": "Titolo",
+    "memoryNoteBody": "Scrivi la nota. [[Altra nota]] porta lì.",
+    "memoryCreate": "Crea nota",
+    "sessionNew": "Nuova sessione",
+    "sessionNewWith": "Nuova sessione con {{name}}",
+    "sessionAlreadyNew": "Questa sessione è già nuova",
+    "sessions": "Altre sessioni",
+    "sessionUntitled": "Sessione senza titolo",
+    "sessionFirst": "Conversazione",
+    "home": {
+      "title": "In attesa di te",
+      "subtitle": "Cosa merita la tua attenzione adesso",
+      "waiting": "Aspetta la tua risposta",
+      "unread": "Non lette",
+      "review": "In revisione",
+      "inReview": "In revisione",
+      "working": "Agenti al lavoro",
+      "workingNow": "Al lavoro",
+      "routines": "Routine di oggi",
+      "scheduled": "Programmata",
+      "empty": "Niente ti aspetta. Tutto in ordine.",
+      "agentChat": "Conversazione con un agente",
+      "channel": "Gruppo",
+      "reason": {
+        "approval": "Chiede la tua approvazione",
+        "question": "Ha fatto una domanda"
+      }
+    },
+    "listOptions": "Opzioni dell'elenco",
+    "rowOptions": "Opzioni per {{name}}",
+    "conversations": "Conversazioni",
+    "folders": {
+      "moveTo": "Sposta nella categoria",
+      "new": "Nuova categoria",
+      "takeOut": "Togli da {{name}}",
+      "options": "Opzioni per {{name}}",
+      "rename": "Rinomina categoria",
+      "delete": "Elimina categoria",
+      "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
+      "name": "Nome",
+      "placeholder": "Clienti, Team, Personale…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Grafica",
+      "needsYou": "Aspetta te"
+    },
+    "portal": {
+      "clients": "Clienti",
+      "waiting": "In attesa del cliente: {{count}}",
+      "copyLink": "Copia il link del portale di {{name}}",
+      "copied": "Link copiato."
+    },
+    "agent": {
+      "brain": "Cervello",
+      "knows": "Sa",
+      "does": "Fa",
+      "rules": "Regole",
+      "instructions": "Istruzioni",
+      "none": "Ancora niente",
+      "audience": "Chi può parlargli",
+      "owner": "Responsabile",
+      "all": "Tutte le impostazioni"
+    }
   }
 }

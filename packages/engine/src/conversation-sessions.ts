@@ -537,3 +537,31 @@ export async function reopenSession(
       : stretchesOf(session, late);
   return openSession(db, { orgId, channelId, userId, continues: { id: session.id, spans }, pubsub: options.pubsub });
 }
+
+/**
+ * The earlier session a message belongs to, for a push that opens it there (docs/adr/doug-0068-agent-as-cli-session.md,
+ * addendum 2026-11-27): the session current when it was posted, or the one before for a reply of a run that stayed in
+ * the session before (`held_run_ids`); `first` for the conversation's first one. Null when it belongs to the current
+ * session (the conversation already shows it), or the conversation never had a boundary.
+ */
+export async function earlierSessionOf(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  messageId: string,
+): Promise<string | null> {
+  const [m] = await db
+    .select({ createdAt: messages.createdAt, runId: messages.agentRunId })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.channelId, channelId), eq(messages.id, messageId)));
+  if (!m) return null;
+  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  if (rows.length === 0) return null;
+  let at = -1;
+  rows.forEach((r, i) => {
+    if (r.startedAt.getTime() <= m.createdAt.getTime()) at = i;
+  });
+  while (at >= 0 && m.runId && rows[at]?.heldRunIds.includes(m.runId)) at--;
+  if (at === rows.length - 1) return null;
+  return at < 0 ? "first" : (rows[at]?.id ?? null);
+}

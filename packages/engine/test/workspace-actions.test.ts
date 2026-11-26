@@ -761,6 +761,67 @@ describe("the rest of the app through the right hand", () => {
     expect(hers.content).toContain("They can't make this change");
   });
 
+  test("a WhatsApp number given to an agent at once, undone; a member without the key gets a card", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const [number] = await f.db
+      .insert(schema.whatsappAccounts)
+      .values({
+        orgId: f.org.id,
+        label: "LE PESSOAL ESPANHA",
+        status: "connected",
+        phone: "34603892669",
+        instanceId: "i-1",
+        tokenCiphertext: "c",
+        wrappedDataKey: "k",
+        kekId: "kek",
+        hookHash: "h-1",
+      })
+      .returning();
+    if (!number) throw new Error("no number");
+    const numberNow = async () =>
+      (await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, number.id)))[0];
+    const ctx = await lodiRun(f, f.owner.id, "libera o whatsapp LE PESSOAL ESPANHA para o dev");
+    const missing = await act(f, ctx, {
+      action: "set_whatsapp_agent",
+      input: { number: "Brasil", agent: `@${f.agent.handle}` },
+    });
+    expect(missing.content).toContain('"LE PESSOAL ESPANHA"');
+    const out = await act(f, ctx, {
+      action: "set_whatsapp_agent",
+      input: { number: "le pessoal espanha", agent: `@${f.agent.handle}` },
+    });
+    expect(out.content).toContain("Done at once");
+    expect(await numberNow()).toMatchObject({ agentId: f.agent.id, agentOn: true });
+    // By its phone too, and quiet.
+    await act(f, ctx, {
+      action: "set_whatsapp_agent",
+      input: { number: "+34 603 892 669", agent: `@${f.agent.handle}`, answers: false },
+    });
+    expect(await numberNow()).toMatchObject({ agentId: f.agent.id, agentOn: false });
+    const messageId = await reply(f, ctx);
+    expect((await undoMessageActions(deps, f.owner.id, f.org.id, messageId)).failed).toEqual([]);
+    expect(await numberNow()).toMatchObject({ agentId: null, agentOn: false });
+    // Someone not on the number doesn't learn it exists; someone on it without the key gets a card.
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Teste");
+    const biaRun = await lodiRun(f, bia.id, "libera o whatsapp");
+    const unseen = await act(f, biaRun, {
+      action: "set_whatsapp_agent",
+      input: { number: "LE PESSOAL ESPANHA", agent: `@${f.agent.handle}` },
+    });
+    expect(unseen.content).not.toContain("ESPANHA");
+    await f.db
+      .update(schema.whatsappAccounts)
+      .set({ people: [bia.id] })
+      .where(eq(schema.whatsappAccounts.id, number.id));
+    const hers = await act(f, biaRun, {
+      action: "set_whatsapp_agent",
+      input: { number: "LE PESSOAL ESPANHA", agent: `@${f.agent.handle}` },
+    });
+    expect(hers.content).toContain("They can't make this change");
+    expect((await numberNow())?.agentId).toBeNull();
+  });
+
   test("another agent's routine: deleted for who may manage it, with Undo", async () => {
     f = await setup({ rightHand: true });
     const routine = await createRoutine({ db: f.db, pubsub: f.pubsub, context: f.context }, f.owner.id, f.org.id, {

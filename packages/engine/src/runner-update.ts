@@ -1,3 +1,5 @@
+import { BRAND_NAME } from "@dougbot/i18n/brand";
+
 /**
  * How a computer too old for something gets its update, said to the agent that tells the person. The workspace's own
  * computer (`managed`) updates by itself; this server's computer (`host`) and one that runs every agent as its own
@@ -10,7 +12,7 @@ export const runnerUpdateWay = (
     ? "It updates by itself, so try again later."
     : computer?.kind === "host" || computer?.executors?.mode === "system"
       ? "Its owner updates it by running the install command again, as root."
-      : "Its owner updates the DougBot desktop app there, or runs `dougbot-runner update`.";
+      : `Its owner updates the ${BRAND_NAME} app there, or runs \`dougbot-runner update\`.`;
 
 /**
  * Where the person at a computer changes what agents may use there, said to the agent that tells them: the

@@ -1303,6 +1303,30 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Соберите свою ИИ-команду.",
+      "lead": "Для кого это пространство?",
+      "personal": "Личное",
+      "personalText": "Только вы и Doug.",
+      "pro": "Рабочее",
+      "proText": "Ваша компания, ваши люди и агенты.",
+      "companyTitle": "Ваша компания.",
+      "companyLead": "Doug прочитает это, прежде чем собрать команду.",
+      "name": "Название компании",
+      "templateTitle": "Выберите готовую команду.",
+      "templateLead": "Агенты, которые уже знают своё дело. Всё можно поменять потом.",
+      "templateLeadPersonal": "Агенты на каждый день. Всё можно поменять потом.",
+      "agents_one": "{{count}} агент",
+      "agents_few": "{{count}} агента",
+      "agents_many": "{{count}} агентов",
+      "agents_other": "{{count}} агента",
+      "skip": "Пропустить",
+      "aiTitle": "Подключите свой план.",
+      "aiLead": "Войдите один раз. Агенты используют ваш план.",
+      "next": "Далее",
+      "opening": "Открываем DougBot…",
+      "allTeams": "Показать все команды"
+    },
     "stepsLabel": "Шаги для начала",
     "deleteLink": "Удалить это рабочее пространство",
     "optionalTag": "необязательно",
@@ -2847,7 +2871,11 @@
     "stepTestflight": "Установите <0>TestFlight</0> из App Store.",
     "stepInvite": "Откройте приглашение на iPhone или введите код <0>{{code}}</0> в TestFlight и установите DougBot.",
     "stepServer": "В DougBot нажмите «Сменить», выберите «На своём сервере» и введите <0>{{host}}</0>.",
-    "openInvite": "Открыть приглашение"
+    "openInvite": "Открыть приглашение",
+    "android": "Android",
+    "androidText": "Устанавливается прямо из файла APK.",
+    "downloadApk": "Скачать APK",
+    "apkLink": "Скачать для Android (APK)"
   },
   "openOnPhone": {
     "qr": "QR-код для входа в приложение DougBot",
@@ -3679,6 +3707,9 @@
       "update_workspace": "Изменить рабочее пространство <b>{{name}}</b>",
       "set_action_check_on": "Включить проверку того, что команда уже сделала",
       "set_action_check_off": "Выключить проверку того, что команда уже сделала",
+      "set_whatsapp_agent": "Передать номер WhatsApp <b>{{number}}</b> агенту <b>{{agent}}</b>, который отвечает контактам",
+      "set_whatsapp_agent_quiet": "Передать номер WhatsApp <b>{{number}}</b> агенту <b>{{agent}}</b>, пока без ответов",
+      "set_whatsapp_agent_none": "Оставить номер WhatsApp <b>{{number}}</b> только людям",
       "invite_people": "Пригласить <b>{{emails}}</b> в рабочее пространство.",
       "invite_roles_one": "С ролью {{roles}}.",
       "invite_roles_few": "С ролями {{roles}}.",
@@ -4626,6 +4657,9 @@
       "changed_update_workspace": "Изменено рабочее пространство <b>{{name}}</b>",
       "changed_set_action_check_on": "Включена проверка того, что команда уже сделала",
       "changed_set_action_check_off": "Выключена проверка того, что команда уже сделала",
+      "changed_set_whatsapp_agent": "Номер WhatsApp <b>{{number}}</b> передан агенту <b>{{agent}}</b>, который отвечает контактам",
+      "changed_set_whatsapp_agent_quiet": "Номер WhatsApp <b>{{number}}</b> передан агенту <b>{{agent}}</b>, пока без ответов",
+      "changed_set_whatsapp_agent_none": "Номер WhatsApp <b>{{number}}</b> оставлен только людям",
       "changed_invite_people": "Приглашены в рабочее пространство: <b>{{invited}}</b>",
       "changed_remove_ai_key": "Удалён API-ключ <b>{{name}}</b>"
     },
@@ -23500,7 +23534,12 @@
       "approved": "Одобрено командой",
       "in_review": "На проверке у команды",
       "changes": "Команда просит изменения",
-      "open": "Открыть в разделе «Проверка»"
+      "open": "Открыть в разделе «Проверка»",
+      "file": {
+        "in_review": "На согласовании",
+        "changes": "Запрошены правки",
+        "approved": "Согласовано"
+      }
     },
     "title": "Портал",
     "subtitle": "Что одобряют ваши клиенты, по клиентам",
@@ -26000,5 +26039,101 @@
       "noScreen": "Здесь нет своего компьютера."
     },
     "portalRing": "{{pct}}% одобрено"
+  },
+  "lab": {
+    "newGroup": "Новая группа",
+    "search": "Поиск",
+    "filter": "Фильтр",
+    "kinds": {
+      "all": "Всё",
+      "agents": "Агенты",
+      "people": "Люди",
+      "groups": "Группы"
+    },
+    "new": "Создать",
+    "show": "Показать",
+    "all": "Все",
+    "unread": "Непрочитанные",
+    "noUnread": "Непрочитанного нет.",
+    "noMatch": "Нет беседы с таким именем.",
+    "pages": "Страницы",
+    "memory": "Память",
+    "usage": "Использование",
+    "apps": "Приложения",
+    "help": "Помощь",
+    "edit": "Изменить",
+    "clear": "Очистить",
+    "memoryNew": "Новая заметка",
+    "memorySearch": "Поиск по заметкам",
+    "memoryNotes": "Заметки",
+    "memoryNoNotes": "Заметок пока нет.",
+    "memoryLearned": "Чему научились агенты",
+    "memoryPick": "Выберите заметку слева.",
+    "memoryOf": "Чему научился {{name}}",
+    "memoryLinksHere": "Заметки со ссылкой сюда",
+    "memoryNoteTitle": "Заголовок",
+    "memoryNoteBody": "Напишите заметку. [[Другая заметка]] ведёт к ней.",
+    "memoryCreate": "Создать заметку",
+    "sessionNew": "Новая сессия",
+    "sessionNewWith": "Новая сессия с {{name}}",
+    "sessionAlreadyNew": "Эта сессия уже новая",
+    "sessions": "Другие сессии",
+    "sessionUntitled": "Сессия без названия",
+    "sessionFirst": "Беседа",
+    "home": {
+      "title": "Ждёт вас",
+      "subtitle": "Что требует внимания сейчас",
+      "waiting": "Нужен ваш ответ",
+      "unread": "Непрочитанные",
+      "review": "На проверке",
+      "inReview": "На проверке",
+      "working": "Агенты за работой",
+      "workingNow": "Работает",
+      "routines": "Рутины на сегодня",
+      "scheduled": "Запланирована",
+      "empty": "Ничего не ждёт. Всё сделано.",
+      "agentChat": "Беседа с агентом",
+      "channel": "Группа",
+      "reason": {
+        "approval": "Просит вашего одобрения",
+        "question": "Задал вопрос"
+      }
+    },
+    "listOptions": "Параметры списка",
+    "rowOptions": "Параметры: {{name}}",
+    "conversations": "Беседы",
+    "folders": {
+      "moveTo": "Переместить в категорию",
+      "new": "Новая категория",
+      "takeOut": "Убрать из {{name}}",
+      "options": "Параметры: {{name}}",
+      "rename": "Переименовать категорию",
+      "delete": "Удалить категорию",
+      "empty": "Здесь пока пусто. Поместите беседу сюда через её меню.",
+      "name": "Название",
+      "placeholder": "Клиенты, Команда, Личное…"
+    },
+    "review": {
+      "video": "Видео",
+      "design": "Макет",
+      "needsYou": "Ждёт вас"
+    },
+    "portal": {
+      "clients": "Клиенты",
+      "waiting": "Ждёт клиента: {{count}}",
+      "copyLink": "Скопировать ссылку на портал {{name}}",
+      "copied": "Ссылка скопирована."
+    },
+    "agent": {
+      "brain": "Мозг",
+      "knows": "Знает",
+      "does": "Делает",
+      "rules": "Правила",
+      "instructions": "Инструкции",
+      "none": "Пока нет",
+      "audience": "Кто может с ним говорить",
+      "owner": "Ответственный",
+      "all": "Все настройки"
+    }
   }
 }
