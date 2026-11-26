@@ -267,8 +267,12 @@ async function throughTheTeam(state: FakeState) {
 describe("the steps", () => {
   test("four steps; the company on one screen makes the workspace and says what it does, its site and its files", async () => {
     const state = newcomer(false);
+    // A browser that never answered it: the language comes first, asked once (LanguageQuestion).
+    localStorage.clear();
     await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
+    expect(screen().getByRole("radiogroup", { name: "Idioma" })).toBeTruthy();
+    await click(button("Continuar"), 6);
     expect(document.querySelector(".onb__say")?.textContent).toContain("Eu sou o Doug.");
     await forATeam();
     expect(heading()).toBe(COMPANY);

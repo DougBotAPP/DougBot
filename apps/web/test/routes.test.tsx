@@ -50,8 +50,13 @@ describe("route guards", () => {
   test("signed in without organizations: / goes to onboarding", async () => {
     const state = seedState();
     if (state.me) state.me.organizations = [];
+    // A browser that never answered it: the language comes first, asked once (LanguageQuestion).
+    localStorage.clear();
     const { router } = await renderApp("/", { api: createFakeApi(state) });
     expect(router.state.location.pathname).toBe("/onboarding");
+    expect(screen().getByRole("heading", { name: "Idioma" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Continuar" })));
+    await settle(4);
     expect(screen().getByRole("heading", { name: "Para que você vai usar o DougBot?" })).toBeTruthy();
   });
 

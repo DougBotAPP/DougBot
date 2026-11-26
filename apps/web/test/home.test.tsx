@@ -266,7 +266,7 @@ describe("Início", () => {
     ).toBe(`/org/${ORG_ID}/routines?open=rt-week`);
 
     // Everything is set up here: no line back to a checklist, no calm line.
-    expect(document.querySelector(".home-continue")).toBeNull();
+    expect(document.querySelector(".home-continue:not(.home-apps)")).toBeNull();
     expect(screen().queryByText("Tudo em dia")).toBeNull();
 
     // A row opens where the inbox would, and stays: only "Marcar como lido" takes it out.
@@ -302,7 +302,7 @@ describe("Início", () => {
       "Seu workspace está pronto. Comece por aqui.",
     );
     // The card's three rows (ADR 0162): an AI, apps, people.
-    const line = document.querySelector(".home-continue") as HTMLElement;
+    const line = document.querySelector(".home-continue:not(.home-apps)") as HTMLElement;
     expect(line.textContent).toBe("Continue de onde parou · 1 de 3");
     expect(screen().queryByRole("region", { name: "Primeiros passos" })).toBeNull();
     for (const empty of ["Desde a sua última visita", "Próximas tarefas que se repetem"])
@@ -318,11 +318,11 @@ describe("Início", () => {
     if (org) org.role = "member";
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(member) });
     await settle(4);
-    expect(document.querySelector(".home-continue")).toBeNull();
+    expect(document.querySelector(".home-continue:not(.home-apps)")).toBeNull();
     cleanup();
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(withRightHand(seedState())) });
     await settle(4);
-    expect(document.querySelector(".home-continue")).toBeNull();
+    expect(document.querySelector(".home-continue:not(.home-apps)")).toBeNull();
   });
 
   test("no box to ask an agent; Personalizar hides a section for good, on every device", async () => {
