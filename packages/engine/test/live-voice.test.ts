@@ -29,7 +29,10 @@ import { addMember, type Fixture, setup } from "./fixtures";
 /** Live voice with GPT-Live (ADR doug-0006): the key, sessions opened from the server, and voice rooms. */
 
 let f: Fixture;
+/** Answers a fake agent still has to give: cleared before the database closes, so none lands in the next file. */
+const answering: ReturnType<typeof setTimeout>[] = [];
 afterEach(async () => {
+  for (const timer of answering.splice(0)) clearTimeout(timer);
   await f?.close();
   f = undefined as unknown as Fixture;
 });
@@ -538,17 +541,19 @@ describe("a call with one agent (as the Nordus call)", () => {
           body,
           meta,
         });
-        // The agent answers a moment later, as its run would.
-        setTimeout(async () => {
-          await f.db.insert(schema.messages).values({
-            id: Bun.randomUUIDv7(),
-            orgId: f.org.id,
-            channelId,
-            authorType: "agent",
-            authorAgentId: f.agent.id,
-            body: "**Feito.** O relatório está em [Drive](https://x.test/r). São 3 páginas.",
-          });
-        }, 300);
+        // The agent answers a moment later, as its run would; one still due when the test ends is dropped.
+        answering.push(
+          setTimeout(async () => {
+            await f.db.insert(schema.messages).values({
+              id: Bun.randomUUIDv7(),
+              orgId: f.org.id,
+              channelId,
+              authorType: "agent",
+              authorAgentId: f.agent.id,
+              body: "**Feito.** O relatório está em [Drive](https://x.test/r). São 3 páginas.",
+            });
+          }, 300),
+        );
         return { id };
       },
     });
