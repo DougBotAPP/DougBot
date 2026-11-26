@@ -316,8 +316,11 @@ describe("the glass costs nothing per frame", () => {
     expect(src("features/portal/CardScreen.tsx")).toContain("styles.boxLabel, { color: ink.label }");
   });
 
-  test("real blur only on the fixed layers: the tab bar, the top bar and the sheets", () => {
+  test("no blur of ours in the lists, the tab roots' top or the bars: the system's chrome blurs itself", () => {
     for (const file of [
+      "features/shell/TabScreen.tsx",
+      "features/shared/parts.tsx",
+      "features/chat/ChatScreen.tsx",
       "features/home/WidgetBodies.tsx",
       "features/home/HomeWidgets.tsx",
       "features/shell/ToolsScreen.tsx",
@@ -326,7 +329,6 @@ describe("the glass costs nothing per frame", () => {
       "features/chats/ConversationRowView.tsx",
     ])
       expect(src(file)).not.toContain("BlurView");
-    expect(src("features/shell/TabScreen.tsx")).toContain("BlurView");
   });
 });
 

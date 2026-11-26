@@ -1,4 +1,3 @@
-import { BlurView } from "expo-blur";
 import { useIsFocused, useScrollToTop } from "expo-router";
 import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,7 +33,6 @@ import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
-import { blurHere, useReducedTransparency } from "@/ui/transparency";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { useMyFace } from "../shared/tabHeader";
 
@@ -46,15 +44,14 @@ export const TOP_ROW = 40;
 
 /**
  * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which
- * opens the settings sheet (rule 4). Fixed, on the third blurred layer: clear at rest over the stage, the glass fading
- * in once the list passes under it (UI thread, `y`).
+ * opens the settings sheet (rule 4). Fixed: clear at rest over the stage, a solid bar fading in once the list passes
+ * under it (UI thread, `y`). No blur of ours (docs/adr/doug-0070-native-chrome.md): a blur here was redrawn on every
+ * frame the list moved.
  */
 export function TabTop({ y }: { y?: SharedValue<number> }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const safe = useSafeAreaInsets();
-  const reduced = useReducedTransparency();
-  const blurred = blurHere(reduced);
   const ink = glassInk(scheme);
   const me = useMyFace();
   const orgName = useOrg().org?.name ?? "";
@@ -62,10 +59,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
   return (
     <View style={[styles.top, { paddingTop: safe.top, height: safe.top + TOP_ROW }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
-        {blurred ? (
-          <BlurView intensity={30} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
-        ) : null}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, blurred) }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, false) }]} />
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
       </Animated.View>
       <View style={styles.row}>
