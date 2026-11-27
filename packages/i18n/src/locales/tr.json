@@ -2426,6 +2426,19 @@
       "why": "Sekme kapalıyken bile. İstediğin zaman <link>Bildirimler</link> bölümünden değiştir."
     }
   },
+  "serverOutdated": {
+    "label": "Yeni sunucu sürümü",
+    "title": "Bu sunucu için DougBot'un yeni bir sürümü var: {{version}}.",
+    "sub": "Yeniliklerden yararlanmak için güncelleyin.",
+    "howTo": "Nasıl güncellenir",
+    "hide": "Şimdilik gizle",
+    "dialogTitle": "Bu sunucuyu güncelle",
+    "fromTo": "{{from}} sürümünden {{to}} sürümüne",
+    "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
+    "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
+    "news": "Yenilikler",
+    "guide": "Tam rehber"
+  },
   "serverUpdate": {
     "label": "Güncelle",
     "title": "DougBot'u güncelle",

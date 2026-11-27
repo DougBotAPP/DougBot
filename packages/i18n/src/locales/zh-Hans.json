@@ -2369,6 +2369,19 @@
       "why": "即使标签页已关闭也会提醒。可随时在<link>通知</link>中更改。"
     }
   },
+  "serverOutdated": {
+    "label": "服务器新版本",
+    "title": "此服务器有 DougBot 新版本：{{version}}。",
+    "sub": "更新以获取新功能。",
+    "howTo": "如何更新",
+    "hide": "暂时隐藏",
+    "dialogTitle": "更新此服务器",
+    "fromTo": "从 {{from}} 到 {{to}}",
+    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
+    "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
+    "news": "新功能",
+    "guide": "完整指南"
+  },
   "serverUpdate": {
     "label": "更新",
     "title": "更新 DougBot",

@@ -130,6 +130,7 @@ import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
 import { startServerBrowser } from "./server-browser";
+import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
@@ -696,6 +697,8 @@ async function boot(
   });
   restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
+  // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
+  const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
   const auth = createAuth({
     db: database.db,
@@ -865,6 +868,7 @@ async function boot(
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
+    serverCheck?.stop();
     void server?.stop();
     void operator?.stop();
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.

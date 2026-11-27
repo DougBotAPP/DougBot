@@ -30,6 +30,7 @@ import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
 import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
+import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
@@ -176,6 +177,7 @@ function OrgLayout() {
                           {!focused && !membership.deletion && (
                             <>
                               <UpdatingBanner />
+                              <ServerOutdatedBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />

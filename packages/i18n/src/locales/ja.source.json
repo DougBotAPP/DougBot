@@ -60596,5 +60596,38 @@
   },
   "places.portalRing": {
     "value": "{{pct}}% approved"
+  },
+  "serverOutdated.label": {
+    "value": "New server version"
+  },
+  "serverOutdated.title": {
+    "value": "There's a new version of DougBot for this server: {{version}}."
+  },
+  "serverOutdated.sub": {
+    "value": "Update it to get what's new."
+  },
+  "serverOutdated.howTo": {
+    "value": "How to update"
+  },
+  "serverOutdated.hide": {
+    "value": "Hide for now"
+  },
+  "serverOutdated.dialogTitle": {
+    "value": "Update this server"
+  },
+  "serverOutdated.fromTo": {
+    "value": "From {{from}} to {{to}}"
+  },
+  "serverOutdated.run": {
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+  },
+  "serverOutdated.kept": {
+    "value": "Your settings stay in .env, and nothing is lost."
+  },
+  "serverOutdated.news": {
+    "value": "What's new"
+  },
+  "serverOutdated.guide": {
+    "value": "Full guide"
   }
 }

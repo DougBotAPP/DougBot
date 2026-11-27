@@ -660,6 +660,21 @@ export interface Me {
    * server with no client (and so is it on an older one), which answers exactly as the build does.
    */
   client?: ClientBrand;
+  /**
+   * A newer DougBot server is out than this one runs (docs/adr/doug-0071-outdated-server-notice.md); only for whoever
+   * owns or configures a workspace here. Absent: nothing to update, or not theirs to update.
+   */
+  updateAvailable?: ServerUpdateNotice;
+}
+
+/** A newer DougBot server is out (`GET /me`'s `updateAvailable`). */
+export interface ServerUpdateNotice {
+  current: { version: string | null; commit: string | null };
+  latest: { version: string | null; commit: string; date: string | null };
+  /** What it brings, newest first. */
+  notes: string[];
+  /** The guide, and the one command that updates a docker-compose install, run in its folder. */
+  howTo: { guideUrl: string; command: string };
 }
 
 /**

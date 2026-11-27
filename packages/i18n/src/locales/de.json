@@ -2426,6 +2426,19 @@
       "why": "Auch bei geschlossenem Tab. Ändern kannst du das jederzeit unter <link>Benachrichtigungen</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Neue Serverversion",
+    "title": "Es gibt eine neue DougBot-Version für diesen Server: {{version}}.",
+    "sub": "Aktualisiere ihn, um die Neuerungen zu bekommen.",
+    "howTo": "So aktualisierst du",
+    "hide": "Vorerst ausblenden",
+    "dialogTitle": "Diesen Server aktualisieren",
+    "fromTo": "Von {{from}} auf {{to}}",
+    "run": "Führe auf dem Server im DougBot-Ordner (dem mit docker-compose.yml und .env) aus:",
+    "kept": "Deine Einstellungen bleiben in .env, nichts geht verloren.",
+    "news": "Neuerungen",
+    "guide": "Vollständige Anleitung"
+  },
   "serverUpdate": {
     "label": "Aktualisieren",
     "title": "DougBot aktualisieren",

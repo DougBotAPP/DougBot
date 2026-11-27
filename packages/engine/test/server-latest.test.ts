@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { createTestDatabase } from "@dougbot/db/testing";
+import {
+  checkServerLatest,
+  readServerLatest,
+  resetServerUpdateCache,
+  serverCheckDue,
+  serverLatest,
+  serverUpdateNotice,
+} from "../src";
+
+/** docs/adr/doug-0071-outdated-server-notice.md */
+
+const OLD = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const NEW = "2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const SOURCE = "https://github.com/DougBotAPP/dougbot";
+
+let handle: Awaited<ReturnType<typeof createTestDatabase>>;
+beforeEach(async () => {
+  resetServerUpdateCache();
+  handle = await createTestDatabase();
+});
+afterEach(async () => {
+  await handle.close();
+});
+
+const answering = (body: unknown, status = 200) =>
+  (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+const latestBody = {
+  version: null,
+  commit: NEW,
+  date: "2026-11-27T12:00:00Z",
+  notes: ["Chat: faster replies"],
+  behind: 1,
+  howTo: { guideUrl: "https://example.org/guide", command: "docker compose pull && docker compose up -d" },
+};
+
+test("the official answer needs the server's own commit", async () => {
+  expect(await serverLatest({ commit: undefined, version: null, builtAt: undefined, sourceUrl: SOURCE })).toBeNull();
+  const same = await serverLatest({ commit: NEW, version: null, builtAt: undefined, sourceUrl: SOURCE, from: NEW });
+  expect(same).toMatchObject({ commit: NEW, notes: [], behind: null });
+});
+
+test("an answer from elsewhere is read defensively", () => {
+  expect(readServerLatest({ commit: "not hex" })).toBeNull();
+  expect(readServerLatest(null)).toBeNull();
+  const odd = readServerLatest({ commit: NEW, notes: [1, "ok"], howTo: { guideUrl: "javascript:alert(1)" } });
+  expect(odd).toMatchObject({
+    notes: ["ok"],
+    howTo: { guideUrl: "", command: "docker compose pull && docker compose up -d" },
+  });
+});
+
+test("stored once a day; a failed check keeps what was heard; an updated server hears nothing and checks again", async () => {
+  const { db } = handle;
+  const now = new Date("2026-11-27T10:00:00Z");
+  expect(await serverCheckDue(db, OLD, now)).toBe(true);
+  expect(
+    await checkServerLatest(db, { url: "https://dougbot.app", commit: OLD, fetch: answering(latestBody), now }),
+  ).toBe("stored");
+  expect(await serverCheckDue(db, OLD, new Date("2026-11-28T09:00:00Z"))).toBe(false);
+  expect(await serverCheckDue(db, OLD, new Date("2026-11-28T10:00:00Z"))).toBe(true);
+
+  const notice = await serverUpdateNotice(db, { commit: OLD, version: null, sourceUrl: SOURCE });
+  expect(notice).toMatchObject({ latest: { commit: NEW }, notes: ["Chat: faster replies"] });
+
+  // The site is down the next day: the notice stays as it was.
+  const later = new Date("2026-11-28T11:00:00Z");
+  expect(
+    await checkServerLatest(db, { url: "https://dougbot.app", commit: OLD, fetch: answering({}, 500), now: later }),
+  ).toBe("failed");
+  expect(await serverUpdateNotice(db, { commit: OLD, version: null, sourceUrl: SOURCE })).toEqual(notice);
+
+  // Updated to the newest: nothing to say, and the next look asks again at once.
+  expect(await serverUpdateNotice(db, { commit: NEW, version: null, sourceUrl: SOURCE })).toBeNull();
+  expect(await serverCheckDue(db, NEW, later)).toBe(true);
+  // An image that doesn't say its commit is older than any that does, without the notes of another commit.
+  expect(await serverUpdateNotice(db, { commit: undefined, version: null, sourceUrl: SOURCE })).toMatchObject({
+    current: { commit: null },
+    notes: [],
+  });
+});

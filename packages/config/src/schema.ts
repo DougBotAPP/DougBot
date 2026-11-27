@@ -138,6 +138,33 @@ export const envVars = {
     section: "Server",
     example: "fd3e405a272758ed9d67a0b533b9da906cf3edfe",
   },
+  DOUG_BUILT_AT: {
+    schema: z.iso.datetime({ offset: true }).optional(),
+    description:
+      "When the commit this image was built from was made (ISO 8601). The Dockerfile sets it from its `DOUG_BUILT_AT` build argument, beside `DOUG_COMMIT`. DougBot's own site names it as the newest server's date in `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md). Unset: no date.",
+    section: "Server",
+    example: "2026-11-27T12:00:00Z",
+  },
+  SERVER_UPDATE_CHECK: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "Once a day, ask DougBot's site (`SERVER_UPDATE_URL`) which server version is the newest, and show this server's workspace owners and administrators a notice while this one is older, with the command that updates it (docs/adr/doug-0071-outdated-server-notice.md). The request carries only this server's commit, so the answer lists what changed since. `off`: no check and no notice. DougBot's own servers never check.",
+    section: "Server",
+  },
+  SERVER_UPDATE_URL: {
+    schema: z
+      .url()
+      .refine((u) => u.startsWith("https://"), "must be an https URL")
+      .transform((u) => new URL(u).origin)
+      .default("https://dougbot.app"),
+    description:
+      "The site `SERVER_UPDATE_CHECK` asks, at `/api/server/latest`. Default: DougBot's own. A fork that publishes its own server points it at a server of its own that answers the same.",
+    section: "Server",
+    example: "https://dougbot.app",
+  },
   UPDATES: {
     schema: z
       .stringbool()

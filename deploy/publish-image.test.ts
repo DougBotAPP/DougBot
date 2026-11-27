@@ -50,6 +50,7 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   git(repo, "add", "-A");
   git(repo, "commit", "--quiet", "-m", "first");
   const commit = git(repo, "rev-parse", "HEAD");
+  const builtAt = git(repo, "log", "-1", "--format=%cI");
   writeFileSync(join(bin, "docker"), stubDocker);
   chmodSync(join(bin, "docker"), 0o755);
   writeFileSync(join(state, "calls"), "");
@@ -58,6 +59,7 @@ function machine(opts: { builder?: boolean; platforms: string; published?: strin
   if (opts.builder) writeFileSync(join(state, "builder"), "");
   return {
     commit,
+    builtAt,
     publish(args: string[] = []) {
       const run = Bun.spawnSync(["bash", join(repo, "deploy/publish-image.sh"), ...args], {
         cwd: dir,
@@ -83,7 +85,7 @@ describe("deploy/publish-image.sh", () => {
       "docker buildx inspect dougbot-multiarch",
       "docker buildx create --name dougbot-multiarch --driver docker-container",
       "docker buildx inspect --bootstrap dougbot-multiarch",
-      `docker buildx build --builder dougbot-multiarch --platform linux/amd64,linux/arm64 --build-arg DOUG_COMMIT=${at.commit} --tag ghcr.io/dougbotapp/dougbot:doug-${at.commit} --tag ghcr.io/dougbotapp/dougbot:latest --output type=image,push=true .`,
+      `docker buildx build --builder dougbot-multiarch --platform linux/amd64,linux/arm64 --build-arg DOUG_COMMIT=${at.commit} --build-arg DOUG_BUILT_AT=${at.builtAt} --tag ghcr.io/dougbotapp/dougbot:doug-${at.commit} --tag ghcr.io/dougbotapp/dougbot:latest --output type=image,push=true .`,
       "docker buildx imagetools inspect ghcr.io/dougbotapp/dougbot:latest",
     ]);
   });

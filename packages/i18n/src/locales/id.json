@@ -2369,6 +2369,19 @@
       "why": "Bahkan saat tab ditutup. Ubah kapan saja di <link>Notifikasi</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Versi server baru",
+    "title": "Ada versi baru DougBot untuk server ini: {{version}}.",
+    "sub": "Perbarui untuk mendapatkan fitur terbaru.",
+    "howTo": "Cara memperbarui",
+    "hide": "Sembunyikan dulu",
+    "dialogTitle": "Perbarui server ini",
+    "fromTo": "Dari {{from}} ke {{to}}",
+    "run": "Di server, di folder DougBot (yang berisi docker-compose.yml dan .env), jalankan:",
+    "kept": "Pengaturan Anda tetap di .env, tidak ada yang hilang.",
+    "news": "Yang baru",
+    "guide": "Panduan lengkap"
+  },
   "serverUpdate": {
     "label": "Perbarui",
     "title": "Perbarui DougBot",

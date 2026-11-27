@@ -2543,6 +2543,19 @@
       "why": "Nawet przy zamkniętej karcie. Zmienisz to w dowolnej chwili w <link>Powiadomieniach</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Nowa wersja serwera",
+    "title": "Jest nowa wersja DougBota dla tego serwera: {{version}}.",
+    "sub": "Zaktualizuj go, aby dostać nowości.",
+    "howTo": "Jak zaktualizować",
+    "hide": "Ukryj na razie",
+    "dialogTitle": "Zaktualizuj ten serwer",
+    "fromTo": "Z {{from}} do {{to}}",
+    "run": "Na serwerze, w folderze DougBota (tym z docker-compose.yml i .env), uruchom:",
+    "kept": "Ustawienia zostają w .env, nic nie przepada.",
+    "news": "Nowości",
+    "guide": "Pełny przewodnik"
+  },
   "serverUpdate": {
     "label": "Aktualizuj",
     "title": "Aktualizuj DougBota",

@@ -1128,6 +1128,20 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
+  // row for the whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_server_update" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "checked_at" timestamp with time zone,
+    "checked_for" text,
+    "latest_commit" text,
+    "latest_version" text,
+    "latest_date" timestamp with time zone,
+    "notes" jsonb,
+    "guide_url" text,
+    "command" text,
+    CONSTRAINT "instance_server_update_one_row" CHECK ("instance_server_update"."id" = 1)
+  )`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
