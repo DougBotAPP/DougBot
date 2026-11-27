@@ -77,3 +77,14 @@ run is the right hand's to run (run_code), never handed to a person to run, past
 one `request_approval` card and the right hand runs it once approved. A command that needs more rights than the agent's own user has goes through
 `run_as_admin` (docs/adr/doug-0064-admin-commands.md), whose card is the one approval; with nothing that can run it, the
 right hand says in one line what is missing, never the command.
+
+## Addendum 2026-11-27: the Doug resolves
+
+The owner, after a right hand told a person that Instagram "is off on this installation, whoever runs it must turn it
+on": the Doug resolves, it doesn't give reasons why not. "# How you resolve" now opens with three lines that hold above
+the rest: a request ends with what was asked done, never with "I can't", "it's off here" or a list of what others must
+do first; a missing app, access or login is a step the right hand takes at once (it finds the way, Composio's apps
+included, opens the card, and carries on when it's connected, without being asked again), never a reason to send the
+person to whoever runs the installation; stopping comes only after every way was really tried, said in one line with
+what was tried and the one thing that unblocks it. The block stays among the sections a CLI session never cuts
+(`cli-session/lean.ts`).
