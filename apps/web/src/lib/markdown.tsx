@@ -303,7 +303,7 @@ export function Markdown({
       case "list": {
         const L = b.ordered ? "ol" : "ul";
         return (
-          <L key={k}>
+          <L key={k} start={b.ordered ? b.start : undefined}>
             {b.items.map((item, j) => {
               // "- [ ] tarefa" / "- [x] feita": a task with our own (read-only) box.
               const task = item.match(TASK);
