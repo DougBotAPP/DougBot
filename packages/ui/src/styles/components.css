@@ -11059,14 +11059,48 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 }
 /* An agent at work: a 4px dithered line along the bottom of its holder. */
 .ac-work-sweep {
+  --sweep: var(--db-verde-acento, var(--agent));
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: 4px;
-  image-rendering: pixelated;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sweep) 22%, transparent);
   pointer-events: none;
+}
+/* The light: a short bright stretch with soft ends, crossing the line and leaving it, then again. */
+.ac-work-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--sweep) 45%, var(--sweep) 55%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sweep) 60%, transparent);
+  transform: translateX(-100%);
+  animation: ac-work-sweep 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.ac-work-sweep[data-waiting]::after {
+  display: none;
+}
+.ac-work-sweep[data-waiting] {
+  background: color-mix(in srgb, var(--sweep) 14%, transparent);
+}
+@keyframes ac-work-sweep {
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-work-sweep::after {
+    animation: none;
+    inset: 0;
+    width: auto;
+    transform: none;
+    background: color-mix(in srgb, var(--sweep) 55%, transparent);
+    box-shadow: none;
+  }
 }
 /* The agent's pixel-sky edge along the top of a card (SkyStrip). */
 .ac-sky-strip {

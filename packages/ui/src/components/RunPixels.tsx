@@ -741,12 +741,12 @@ export function CriteriaPixels({
 }
 
 /**
- * An agent at work: a thin dithered sweep along the bottom of whatever holds
- * it (give the holder `position: relative`), in the agent's light tones.
- * `waiting` holds still and dim (it waits on a person).
+ * An agent at work: a thin line of the brand's lime along the bottom of whatever holds it (give the holder
+ * `position: relative`), a soft light gliding across it, as the rest of the glass is lit (no pixels: the owner, 27
+ * November 2026, "alinhado à nossa ID visual"). `waiting` holds still and dim (it waits on a person). `color` is kept
+ * for callers and no longer tints it: the work reads the same on every agent.
  */
 export function WorkSweep({
-  color = "sky",
   waiting = false,
   className,
 }: {
@@ -754,32 +754,7 @@ export function WorkSweep({
   waiting?: boolean;
   className?: string;
 }) {
-  const ref = useCanvas((ctx, canvas, t) => {
-    const w = Math.max(8, Math.round(canvas.clientWidth / CELL) || 120);
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== 2) canvas.height = 2;
-    const surface = token(canvas, "--raised", "#ffffff");
-    const [top, bottom] = gradientOf(color);
-    const pal = [
-      surface,
-      mixHex(surface, top, 0.2),
-      mixHex(surface, top, 0.45),
-      mixHex(surface, bottom, 0.55),
-      mixHex(top, bottom, 0.5),
-    ];
-    const last = pal.length - 1;
-    const c = ((t * 0.45) % 1.6) - 0.3;
-    for (let y = 0; y < 2; y++)
-      for (let x = 0; x < w; x++) {
-        const u = x / w;
-        const f = waiting ? 0.2 + 0.08 * Math.sin(u * 30) : 0.1 + 0.85 * Math.exp(-((u - c) * (u - c)) / 0.02);
-        const s = Math.max(0, Math.min(1, f)) * last;
-        const b = Math.floor(s);
-        ctx.fillStyle = pal[Math.min(last, s - b > (BAYER[((y & 3) << 2) | (x & 3)] ?? 0.5) ? b + 1 : b)] ?? surface;
-        ctx.fillRect(x, y, 1, 1);
-      }
-  }, !waiting);
-  return <canvas ref={ref} className={cx("ac-work-sweep", className)} />;
+  return <span aria-hidden="true" className={cx("ac-work-sweep", className)} data-waiting={waiting || undefined} />;
 }
 
 /** A plan cell's side in canvas pixels (square), and the gap between cells. */
