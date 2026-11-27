@@ -1,4 +1,5 @@
 import {
+  EGRESS_PROXY_PROTOCOL,
   IPHONE_DEV_MODE_PROTOCOL,
   IPHONE_WIFI_PROTOCOL,
   PHONE_SCREEN_PROTOCOL,
@@ -12,14 +13,17 @@ import {
   STREAM_CLOSE,
   STREAM_LIMITS,
 } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gt, inArray, isNull, lt, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gt, inArray, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import { AUDIENCE_MODES, type AudienceMode } from "./audience";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import type { MachineCaller, MachineHub } from "./machine-hub";
 import {
+  borrowsInternet,
   cleanMachineName,
+  EGRESS_VIA_SHOWN_MS,
+  egressViaNow,
   getMachine,
   MachineOfflineError,
   type MachineRow,
@@ -28,6 +32,7 @@ import {
   type OfflineCause,
   offlineCause,
   publishMachineUpdated,
+  serverLending,
 } from "./machines";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { closedRefusal, OrgDeletingError, orgStanding } from "./standing";
@@ -108,6 +113,11 @@ export interface ComputerDevice {
    * whoever connected it; `others`: replies to anyone else (`machines.spill_*`).
    */
   spill: { own: boolean; others: boolean };
+  /**
+   * ADR 0237, a person's computer in a workspace that has its own computer: whether its owner lends it its internet
+   * (`on`), and whether the workspace's computer goes out through it now (`inUse`). Null: nothing to lend to.
+   */
+  shareInternet: { on: boolean; inUse: boolean } | null;
   /** Each agent works as its own OS user there (a server install). */
   systemMode: boolean;
   audience: DeviceAudience;
@@ -265,6 +275,11 @@ export const phoneHolder = (h: Omit<PhoneHolder, "since"> & { since?: string }):
 export interface DevicesList {
   devices: ComputerDevice[];
   requests: JoinRequest[];
+  /**
+   * ADR 0237: people's computers here lend their internet (the workspace has its own computer, or this server lends):
+   * the apps say so where a computer joins.
+   */
+  lendsInternet: boolean;
 }
 
 /** Background tasks a computer runs at once; its runner doesn't report its own limit, so the runner's default. */
@@ -415,6 +430,11 @@ export async function listDevices(
     ),
   };
   const busy = new Map(running.map((r) => [r.machineId, Number(r.n)]));
+  const workspaceComputer = rows.find((m) => m.kind === "managed");
+  const lentNow = workspaceComputer ? egressViaNow(workspaceComputer.egressVia, now) : null;
+  const lendsInternet = Boolean(workspaceComputer) || serverLending();
+  const lentLately = (m: MachineRow) =>
+    lentNow === m.id || (m.egressLentAt !== null && now.getTime() - m.egressLentAt.getTime() < EGRESS_VIA_SHOWN_MS);
   const grantedMachines = new Set(grants.filter((g) => !g.phoneId).map((g) => g.machineId));
   const grantedPhones = new Set(grants.map((g) => g.phoneId).filter(Boolean));
 
@@ -437,6 +457,8 @@ export async function listDevices(
       ownerUserId: m.pairedByUserId,
       belongsToWorkspace: m.belongsToWorkspace,
       spill: { own: m.spillOwn, others: m.spillOthers },
+      shareInternet:
+        lendsInternet && m.kind === "connected" ? { on: m.egressShare, inUse: m.egressShare && lentLately(m) } : null,
       systemMode: m.executors?.mode === "system",
       audience: rule.audience,
       status: computerStatus(m, busy.get(m.id) ?? 0, now),
@@ -486,7 +508,7 @@ export async function listDevices(
     )
     .orderBy(machineDeviceCodes.createdAt);
   const requests = asking.filter((r) => admin || r.makerId === viewerUserId).map((r) => joinRequestOf(r.code));
-  return { devices, requests };
+  return { devices, requests, lendsInternet };
 }
 
 /** A device code that came with a connect link, as the apps show it. */
@@ -545,11 +567,57 @@ async function deviceOf(db: Database, viewerUserId: string, orgId: string, machi
   return device;
 }
 
+/** The once-only inbox note that a computer paired before ADR 0237 lends its internet (`device.internet_shared`). */
+export const internetSharedGroup = (machineId: string) => `device-internet:${machineId}`;
+
+/**
+ * ADR 0237 on a self-hosted server, at each start where it lends: the owner of each computer that lends hears it once
+ * in the inbox, as the once-only insert in `EXTRA_COLUMNS` told those of workspaces with their own computer. Only the
+ * computers paired before the choice was shown are due (`machines.egress_notice_due`, set once with the columns, so
+ * no other start tells anyone again), and none already told. A computer marked the workspace's, or whose owner left,
+ * tells who configures it (docs/adr/doug-0073-internet-emprestada.md).
+ */
+export async function noticeLendingComputers(db: Database): Promise<number> {
+  const rows = await db.execute(sql`
+    WITH "due" AS (
+      UPDATE "machines" SET "egress_notice_due" = false WHERE "egress_notice_due"
+      RETURNING "id", "org_id", "name", "kind", "deleted_at", "egress_share", "belongs_to_workspace", "paired_by_user_id"
+    )
+    INSERT INTO "notifications" ("id", "org_id", "user_id", "kind", "group_key", "source", "latest")
+    SELECT gen_random_uuid(), d."org_id", m."user_id", 'device.internet_shared', 'device-internet:' || d."id",
+      jsonb_build_object('machineId', d."id", 'label', d."name"),
+      jsonb_build_object('title', d."name")
+    FROM "due" d
+    JOIN "organization_members" m ON m."org_id" = d."org_id"
+    WHERE d."kind" = 'connected' AND d."deleted_at" IS NULL AND d."egress_share"
+      AND NOT EXISTS (
+        SELECT 1 FROM "notifications" x WHERE x."org_id" = d."org_id" AND x."group_key" = 'device-internet:' || d."id"
+      )
+      AND CASE
+        WHEN NOT d."belongs_to_workspace" AND EXISTS (
+          SELECT 1 FROM "organization_members" o WHERE o."org_id" = d."org_id" AND o."user_id" = d."paired_by_user_id"
+        ) THEN m."user_id" = d."paired_by_user_id"
+        ELSE m."role" = 'owner' OR EXISTS (
+          SELECT 1 FROM "org_roles" r
+          WHERE r."org_id" = m."org_id"
+            AND (r."kind" = 'everyone' OR r."id" IN (
+              SELECT mr."role_id" FROM "organization_member_roles" mr
+              WHERE mr."org_id" = m."org_id" AND mr."user_id" = m."user_id"))
+            AND r."permissions" && array['configure', 'administrator']::text[]
+        )
+      END
+    ON CONFLICT DO NOTHING
+    RETURNING "id"`);
+  return rowsOf(rows).length;
+}
+
 export interface ComputerDeviceInput {
   name?: string;
   audience?: DeviceAudience;
   belongsToWorkspace?: boolean;
   spill?: { own?: boolean; others?: boolean };
+  /** ADR 0237: lend its internet to the workspace's own computer; on again (or on once more) picks it first. */
+  shareInternet?: boolean;
 }
 
 /**
@@ -558,7 +626,8 @@ export interface ComputerDeviceInput {
  * its owner's to turn on (other people's agents would think on their plan's computer); an admin only turns it off.
  */
 export async function updateComputerDevice(
-  deps: { db: Database; pubsub?: PubSub },
+  // `hub`: an online computer hears at once that it borrows a person's internet now, or no longer (ADR 0237).
+  deps: { db: Database; pubsub?: PubSub; hub?: Pick<MachineCaller, "call"> | null },
   actorId: string,
   orgId: string,
   machineId: string,
@@ -595,6 +664,17 @@ export async function updateComputerDevice(
     if (on && !owner) throw new ForbiddenError("Only the device's owner can turn this on", "device.spill_owner_only");
     set[column] = on;
   }
+  // Its owner's connection: only they lend it; an admin may stop it.
+  if (input.shareInternet !== undefined) {
+    if (machine.kind !== "connected") {
+      throw new ForbiddenError("Only a person's own computer lends its internet", "device.share_connected_only");
+    }
+    if (input.shareInternet && !owner) {
+      throw new ForbiddenError("Only the device's owner can lend its internet", "device.share_owner_only");
+    }
+    set.egressShare = input.shareInternet;
+    if (input.shareInternet) set.egressShareAt = new Date();
+  }
   if (Object.keys(set).length > 0) {
     await deps.db
       .update(machines)
@@ -609,6 +689,16 @@ export async function updateComputerDevice(
     });
     if (set.name) await publishMachineUpdated(deps.pubsub, orgId, machine.id, { name: set.name });
     await publishDevicesChanged(deps.pubsub, orgId);
+  }
+  // Its role changed (it lends now, or it is marked the workspace's): its agents' proxy goes on or off at once.
+  const borrows = borrowsInternet({ ...machine, ...set });
+  if (borrows !== borrowsInternet(machine) && machine.protocol >= EGRESS_PROXY_PROTOCOL) {
+    await deps.hub?.call(machine.id, { op: "egress.proxy", on: borrows }, { timeoutMs: 5_000 }).catch(() => undefined);
+  }
+  if (input.shareInternet === false) {
+    // Loaded here: the notifications module reaches back to this one through the machine hub.
+    const { resolveNotifications } = await import("./notifications");
+    await resolveNotifications(deps, orgId, { groupKey: internetSharedGroup(machine.id) });
   }
   return deviceOf(deps.db, actorId, orgId, machine.id);
 }

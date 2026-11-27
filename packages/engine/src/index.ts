@@ -171,6 +171,8 @@ export * from "./doug-team/texts-load";
 export * from "./drive-folders";
 export * from "./early-access";
 export * from "./editor-delivery";
+export * from "./egress-fetch";
+export * from "./egress-share";
 export * from "./email";
 export * from "./email-change";
 export * from "./email-codes";

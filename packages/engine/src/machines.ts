@@ -4,6 +4,7 @@ import {
   BROWSER_PROFILE_PROTOCOL,
   CLI_INSTALL_PROTOCOL,
   DESKTOP_PROTOCOL,
+  EGRESS_SHARE_PROTOCOL,
   HEARTBEAT_MS,
   MACHINE_CLOSE,
   MACHINE_TOKEN_PREFIX,
@@ -465,6 +466,52 @@ export async function computerDrivers(db: Database, orgId: string, agentId: stri
   return agent.owner && drivers.includes(agent.owner) ? [agent.owner] : drivers;
 }
 
+/** How long a computer is said to go out through a lent one after it last did (ADR 0237). */
+export const EGRESS_VIA_SHOWN_MS = 5 * 60_000;
+
+/** A borrowing computer's last lent connection, while recent: whose computer carries its web traffic now. */
+export function egressViaNow(via: { machineId: string; at: string } | null | undefined, now = new Date()) {
+  return via && now.getTime() - Date.parse(via.at) < EGRESS_VIA_SHOWN_MS ? via.machineId : null;
+}
+
+let lendingOnThisServer = false;
+
+/**
+ * ADR 0237 on a self-hosted server (set once at boot: every server but one whose computers a provisioner makes,
+ * `MACHINE_PROVISIONING=external`): people's computers lend their internet to this server's own computer, to
+ * computers marked the workspace's that don't lend, and to the server's own reads of web pages for agents. Off, only
+ * the workspace's managed computer borrows.
+ */
+export function setServerLending(on: boolean) {
+  lendingOnThisServer = on;
+}
+
+export const serverLending = () => lendingOnThisServer;
+
+/**
+ * Whether a computer goes out through a lending one (ADR 0237): the workspace's managed computer, and, where the
+ * server lends (`serverLending`), this server's own computer and one marked the workspace's whose own switch is off.
+ * A lending computer never borrows (its switch is on), nor does a person's own one that doesn't lend.
+ */
+export function borrowsInternet(m: Pick<MachineRow, "kind" | "belongsToWorkspace" | "egressShare">): boolean {
+  if (m.kind === "managed") return true;
+  if (!lendingOnThisServer) return false;
+  return m.kind === "host" || (m.kind === "connected" && m.belongsToWorkspace && !m.egressShare);
+}
+
+/**
+ * The workspace's computer's observed way out, its country kept only when it was seen on the route its agents take
+ * now: through the lent computer since that one began carrying them, or the usual way while none is online to lend.
+ * Otherwise the flag would be the last route's (the Cloud's own exit) until the next observation comes in.
+ */
+export function egressOnRoute(m: Pick<MachineRow, "egress" | "egressVia">, lenderOnline: boolean, now = new Date()) {
+  const e = m.egress?.ip ? { ...m.egress, ip: m.egress.ip } : null;
+  if (!e?.country) return e;
+  const via = egressViaNow(m.egressVia, now) ? m.egressVia : null;
+  const onRoute = via ? !via.since || e.at >= via.since : !lenderOnline;
+  return onRoute ? e : { ip: e.ip, at: e.at };
+}
+
 /**
  * The machines of an org as one person sees them: every member sees them;
  * the workspace path and the access report only admins and the pairer.
@@ -516,12 +563,23 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
     rightHand && homeRow && (can(membership, "control_computers") || rightHand.owner === actorId)
       ? { machineId: homeRow.id, agentId: rightHand.id }
       : null;
+  // A person's computer online to lend its internet (ADR 0237): the agents' next connections go out through it.
+  const lenderOnline = rows.some(
+    ({ machine: r }) =>
+      r.kind === "connected" &&
+      r.egressShare &&
+      r.protocol >= EGRESS_SHARE_PROTOCOL &&
+      machineOnline(r, now) &&
+      !machinePause(r, now),
+  );
   return rows.map(({ machine: m, pairedByName }) => {
     const mine = m.pairedByUserId === actorId;
     const pause = machinePause(m, now);
     // The workspace's own computer (ADR 0056 §10) is a service people use, not a box they look into.
     const managed = m.kind === "managed";
     const online = machineOnline(m, now);
+    const viaId = egressViaNow(m.egressVia, now);
+    const via = viaId ? rows.find((r) => r.machine.id === viaId) : undefined;
     return {
       id: m.id,
       name: m.name,
@@ -534,7 +592,9 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       networkTransition: managed ? m.networkTransition : null,
       /** The workspace's own computer's agents wait for their way out, as the operator says: a line, never an error. */
       egressWaiting: managed && machineOnline(m, now) && m.egressWaitingAt !== null,
-      egress: managed && machineOnline(m, now) && m.egress?.ip ? { ...m.egress, ip: m.egress.ip } : null,
+      egress: managed && machineOnline(m, now) ? egressOnRoute(m, lenderOnline, now) : null,
+      /** ADR 0237: the person's computer whose internet this computer's agents' web traffic uses now. */
+      egressVia: via ? { machineId: via.machine.id, name: via.machine.name, userName: via.pairedByName } : null,
       lastSeenAt: m.lastSeenAt?.toISOString() ?? null,
       hostname: managed ? "" : m.hostname,
       os: managed ? "other" : m.os,
