@@ -49,6 +49,7 @@ describe("the shell", () => {
       "Apps",
       "Mais",
       expect.stringMatching(/Notificações/),
+      "Configurações",
       expect.stringMatching(/^Conta/),
     ]);
     // One list, like a chat app's: no Grupos or Pessoas sections until the person makes a category.

@@ -789,6 +789,16 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
+        {/* Configurações right by the notifications (the owner, 27 November 2026), as the full app's dock had it. */}
+        <Link
+          to="/org/$orgId/settings"
+          params={{ orgId }}
+          className="lab-rail__button"
+          aria-label={t("shell.settings")}
+          data-rail-label={t("shell.settings")}
+        >
+          <Icon name="cog" />
+        </Link>
         <AccountMenu face />
       </div>
     </nav>
