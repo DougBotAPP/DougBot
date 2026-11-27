@@ -1081,3 +1081,37 @@ html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
 html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {
   --scroll-thumb: transparent;
 }
+
+/* An agent's reply in the lab is words on the page (no bubble): its bar is the same three flat icons as mine (Reagir,
+   Responder, "…"), on its first line, just past the widest its words go (`--bubble-w`, looks.css), so it sits in the
+   row instead of over the message above, and in one column on every reply. */
+@media not ((hover: none) or (pointer: coarse)) {
+  /* The bar measures from the reply's own column, as the words do, not from the row with its face. */
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body {
+    position: relative;
+  }
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions {
+    top: calc(var(--dg-s3, 12px) + var(--msg-line) / 2 - var(--cap-mid, 0px) - 14px);
+    right: auto;
+    left: calc(min(76%, 680px) + 8px);
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions .ac-btn--sm {
+    min-width: 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    color: var(--faint);
+  }
+  html[data-shape="lab"]
+    .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+    > .ac-msg__body
+    > .ac-msg__actions
+    .ac-btn--sm:is(:hover, [aria-expanded="true"]) {
+    color: var(--ink);
+    background: var(--plate);
+  }
+}
