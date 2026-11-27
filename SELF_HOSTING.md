@@ -911,6 +911,7 @@ ones a self-hosted instance usually touches:
 | `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
+| `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
@@ -1800,7 +1801,17 @@ computer's backups: they hold sign-ins. The server's database never has them.
 <details>
 <summary><b>Upgrades</b></summary>
 
-Download the compose file again with each release, since a release can change it, then pull and
+The compose file's `updater` service does this on its own: a few minutes after a new image is
+published it downloads the compose file again, migrates, lets agents stop at their next step, swaps the
+app and goes back to the version before if the new one isn't healthy
+([doug-0073](docs/adr/doug-0073-self-host-updates.md)). `docker compose logs updater` shows what it did;
+`AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
+and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
+DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
+PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
+The server the desktop app runs on a Mac or a PC updates with the app, at night.
+
+By hand: download the compose file again with each release, since a release can change it, then pull and
 restart. Take it from the release's tag (here `v1.2.3`, the newest on the
 [releases page](https://github.com/DougBotAPP/dougbot/releases)), so it matches the image:
 
