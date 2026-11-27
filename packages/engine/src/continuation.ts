@@ -11,6 +11,7 @@ import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
 import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_ASK_NUDGE } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
+import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import type { Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
@@ -70,9 +71,12 @@ export interface ContinuationState {
   secretNudged?: boolean;
   /** It was told once to write a reply that named its tools again (`toolNamesNudge`): the next one is posted. */
   toolsNudged?: boolean;
+  /** Instinct mode sent it once to do what it asked leave for (`INSTINCT_NUDGE`): asked again, it goes out. */
+  leaveNudged?: boolean;
 }
 
-export type ContinuationVerdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked";
+/** `leave`: it only asked leave for what it could settle itself, judged in instinct mode alone (`instinct.ts`). */
+export type ContinuationVerdict = "done" | "continue" | "ask" | "untried" | "secret" | "unbacked" | "leave";
 
 /**
  * What a run reads when it ended saying it couldn't while it still had ways to try (ADR 0109): its means and what it
@@ -80,14 +84,24 @@ export type ContinuationVerdict = "done" | "continue" | "ask" | "untried" | "sec
  * this is: from the second on it gave up again after trying more, so it is told to change tool family in order
  * (ADR 0097 addendum 2026-11-20) instead of repeating what `tried` shows.
  */
-export function untriedNudge(means: string[], tried: string[], round = 1) {
+export function untriedNudge(means: string[], tried: string[], round = 1, instinct = false) {
   const have = means.length > 0 ? means.join("; ") : "your tools and find_tools";
-  return `You ended saying you couldn't, but you still have ways to try. Your means: ${have}. Already tried:\n${triedBlock(tried)}\n${round >= 2 ? ESCALATION : "Use the ones that fit; when a search or a page gives nothing or is blocked, change the words, the source or the tool."} Missing an access or a login? Look in the workspace first (your memory, search_context for who signed in or holds it) and ask the teammate who has it. ${SAFETY_FINAL} ${HAND_OVER_STEP} If no way is left at all, say what you tried and the one step a person must do.`;
+  const first = instinct
+    ? "Use the ones that fit, what you have first: the browser, the web and code on your computer before asking anyone to connect an app; when a search or a page gives nothing or is blocked, change the words, the source or the tool."
+    : "Use the ones that fit; when a search or a page gives nothing or is blocked, change the words, the source or the tool.";
+  return `You ended saying you couldn't, but you still have ways to try. Your means: ${have}. Already tried:\n${triedBlock(tried)}\n${round >= 2 ? (instinct ? INSTINCT_ESCALATION : ESCALATION) : first} Missing an access or a login? Look in the workspace first (your memory, search_context for who signed in or holds it) and ask the teammate who has it. ${SAFETY_FINAL} ${HAND_OVER_STEP} If no way is left at all, say what you tried and the one step a person must do.`;
 }
 
 /** The later untried nudges: the families of tools in order, the first one `tried` doesn't show yet. */
 const ESCALATION =
   "You were sent back already and gave up again: the way you took didn't work. Don't repeat any call in what you tried, not even with other words. Switch to the next family of tools you haven't used, in this order: an API or a connector (find_tools, use_tool; one the workspace hasn't connected: request_connection, then wait for it) → the browser (open the site and do it as a person would) → code you write yourself on your computer (a terminal command or a script that calls the service) → a teammate agent who may know or hold it (ask_agent). Skip a family your means don't have.";
+
+/**
+ * The same families in instinct mode (docs/adr/doug-0073-instinct-mode.md): what the agent already has comes first,
+ * and a connection someone must make comes last.
+ */
+const INSTINCT_ESCALATION =
+  "You were sent back already and gave up again: the way you took didn't work. Don't repeat any call in what you tried, not even with other words. Switch to the next family of tools you haven't used, in this order: the browser (open the site and do it as a person would) → code you write yourself on your computer (a terminal command, a script, a free tool or library that does it) → a connected app's tool you already have (find_tools, use_tool) → a teammate agent who may know or hold it (ask_agent) → only then a connection the workspace hasn't made (request_connection, then wait for it). Skip a family your means don't have.";
 
 /**
  * The `untried` nudge as a conversation run reads it: its reply was held back (`Transcript.held`), so it must never
@@ -348,7 +362,11 @@ export const WIDGET_NUDGE =
 
 /** The run's last judged turn, kept for the mission's keep-going check (`keepGoingBlocker` reads `waiting`). */
 export const verdictRecord = (v: ContinuationVerdict) =>
-  v === "continue" || v === "untried" || v === "unbacked" ? "unkept" : v === "ask" || v === "secret" ? "waiting" : v;
+  v === "continue" || v === "untried" || v === "unbacked" || v === "leave"
+    ? "unkept"
+    : v === "ask" || v === "secret"
+      ? "waiting"
+      : v;
 
 /**
  * One judge call on a turn's end (kind `follow_through`, recorded on the agent's and the workspace's usage like
@@ -393,6 +411,11 @@ export async function continuationVerdict(
     /** A personal workspace (ADR 0159): what is worth keeping is about the person, not a company. */
     personal?: boolean;
     /**
+     * Instinct mode (docs/adr/doug-0073-instinct-mode.md): also asks whether it only asked leave for what it could settle
+     * itself (`leave`).
+     */
+    instinct?: boolean;
+    /**
      * Asks the same call whether the turn taught something worth keeping (ADR 0120) and hands the answer here: no
      * extra model call on any turn.
      */
@@ -436,6 +459,7 @@ export async function continuationVerdict(
               "It asks a person to type or paste a secret into the chat (a password, an API key, a token, a private key), or the work `request` asked it to do can't go on without one only a person has and it hasn't asked for it through a secure request (`tried` has no request_secret call). Not when it only names the key a step it offers would need.",
             unbacked:
               "Its reply says it made, sent, created, posted, saved or did something (an image, a file, a message or an email sent, a task opened, a change made, 'done', 'here it is') that no call in `tried` did. `proof`, when given, is what the run really delivered (files, screenshots, tasks, pages, outside actions), read from its steps: a claim one of them backs is not this. Not when the reply only plans, offers or asks, says plainly it couldn't, or reports what someone did before and says so.",
+            ...(input.instinct ? { leave: LEAVE_CRITERION } : {}),
           },
         },
         ...(learn ? { learn: input.personal ? LEARN_QUESTION_PERSONAL : LEARN_QUESTION } : {}),
@@ -464,13 +488,22 @@ export async function continuationVerdict(
       ? "secret"
       : p("unbacked") >= 0.45 && (["untried", "continue", "ask"] as const).every((k) => p("unbacked") >= p(k))
         ? "unbacked"
-        : p("untried") >= 0.45 && p("untried") > p("done") && p("untried") >= p("continue") && p("untried") >= p("ask")
-          ? "untried"
-          : p("continue") >= 0.45 && p("continue") >= p("ask")
-            ? "continue"
-            : p("ask") >= 0.45
-              ? "ask"
-              : "done";
+        : input.instinct &&
+            !asksGatedAction(input.reply) &&
+            p("leave") >= 0.45 &&
+            p("leave") > p("done") &&
+            (["untried", "continue", "ask"] as const).every((k) => p("leave") >= p(k))
+          ? "leave"
+          : p("untried") >= 0.45 &&
+              p("untried") > p("done") &&
+              p("untried") >= p("continue") &&
+              p("untried") >= p("ask")
+            ? "untried"
+            : p("continue") >= 0.45 && p("continue") >= p("ask")
+              ? "continue"
+              : p("ask") >= 0.45
+                ? "ask"
+                : "done";
   // What failed was only refused for safety: no way is left to try for that data. Work it said it will still do
   // (`continue`) goes on.
   return verdict === "untried" && onlySafetyRefusals(input.tried) ? "done" : verdict;
@@ -647,6 +680,8 @@ export interface TurnEnd {
   evidence?: { means: string[]; tried: string[] };
   /** The goal the run set itself (`set_goal`): a nudge to go on reminds it of its checks (`goalReminder`). */
   goal?: RunGoal;
+  /** Instinct mode (docs/adr/doug-0073-instinct-mode.md): the untried nudge tries what the agent has first. */
+  instinct?: boolean;
 }
 
 export type TurnEndDecision = {
@@ -708,6 +743,7 @@ const UNPOSTED = new Set([
   "unbacked",
   "unbacked_cap",
   "ask_elsewhere",
+  "leave",
 ]);
 
 /** A person's conversation only: another agent may use a tool's name, or read its computer's shared folder. */
@@ -762,6 +798,13 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return goesOn
       ? { outcome: "continue", rule: "unbacked", verdict, nudge: UNBACKED_NUDGE }
       : { outcome: "done", rule: "unbacked_cap", verdict, ...stalled };
+  // Instinct mode (docs/adr/doug-0073-instinct-mode.md): a reply that only asked leave for what it could settle itself
+  // is held back once and the run goes and does it. Asked again, or past the cap, it is a question like any other.
+  if (verdict === "leave") {
+    if (t.kind === "conversation" && goesOn && !t.state.leaveNudged)
+      return { outcome: "continue", rule: "leave", verdict, nudge: INSTINCT_NUDGE };
+    return { outcome: "done", rule: "asked", verdict };
+  }
   // A hand-off by mention to an agent that isn't here is an unkept hand-off: it goes on and hands it over.
   if (verdict === "continue" && t.unreached && goesOn)
     return { outcome: "continue", rule: "unreached", verdict, nudge: t.unreached };
@@ -793,7 +836,12 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
         outcome: "continue",
         rule: "untried",
         verdict,
-        nudge: untriedNudge(t.evidence?.means ?? [], t.evidence?.tried ?? [], (t.state.untried ?? 0) + 1),
+        nudge: untriedNudge(
+          t.evidence?.means ?? [],
+          t.evidence?.tried ?? [],
+          (t.state.untried ?? 0) + 1,
+          t.instinct === true,
+        ),
       };
     return { outcome: "done", rule: "untried_cap", verdict, ...stalled };
   }
@@ -813,6 +861,7 @@ export function advance(state: ContinuationState, d: TurnEndDecision, executed: 
   // A reply held for its wording answers no ask: one it was told to ask still becomes the question card.
   if (d.rule === "local_paths") return { ...state, pathsNudged: true };
   if (d.rule === "tool_names") return { ...state, toolsNudged: true };
+  if (d.rule === "leave") return { ...rest, leaveNudged: true, count: state.count + 1, executedAtNudge: executed };
   const untried = d.rule === "untried" ? { untried: (state.untried ?? 0) + 1 } : {};
   return { ...rest, ...untried, count: state.count + 1, executedAtNudge: executed };
 }

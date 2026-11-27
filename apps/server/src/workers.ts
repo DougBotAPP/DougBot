@@ -73,6 +73,7 @@ import {
   sweepEndedInboxes,
   sweepExpiredVoice,
   sweepFeedbackFiles,
+  sweepInstinctCheckIns,
   sweepWidgetDrafts,
   syncAllTwins,
   syncLiveActivities,
@@ -243,6 +244,8 @@ export const WORKER_INTERVALS_MS = {
   deletions: 3600_000,
   /** The right hand's ronda for people who have none yet (ADR 9005 §6): who joined or came back. Also at boot. */
   rightHandRondas: 3600_000,
+  /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0073-instinct-mode.md). */
+  instinctCheckIns: 3600_000,
   /** Yesterday's stall-and-noise report, queued for an hour after the UTC day ended (once per day: its dedupe key). */
   opsReport: 3600_000,
   /** AI apps' expired requests, tokens and unused registrations (ADR 0119). */
@@ -445,6 +448,11 @@ export function startWorkers(deps: WorkerDeps) {
     // Its house skills, once per right hand (docs/adr/doug-0041-doug-defaults.md).
     const given = await ensureRightHandSkills(db);
     if (given > 0) log.info("right hand house skills given", { given });
+  });
+
+  every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
+    const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
+    if (sent > 0) log.info("instinct check-ins sent", { sent });
   });
 
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {

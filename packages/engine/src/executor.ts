@@ -246,6 +246,7 @@ import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { houseThinker } from "./house-ai";
+import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
 import { type Judge, judgeCallOf } from "./judge";
@@ -6476,6 +6477,13 @@ async function executeRunInner(
       // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
       const pure = agent.cliSession === true && plan.kind !== "model";
       const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
+      // Instinct mode (docs/adr/doug-0073-instinct-mode.md): never for an agent set to always ask, nor between agents,
+      // nor for an agent that is its CLI's own session (its loop decides when it is done).
+      const instinct =
+        !pure &&
+        !betweenAgents &&
+        agent.approvalsLevel !== "always" &&
+        (await instinctModeOf(db, run.orgId).catch(() => false));
       let decision = await decideTurnEnd({
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
@@ -6495,28 +6503,39 @@ async function executeRunInner(
           (plan.missionId ? await missionAsksPerson(db, plan.missionId) : false) ||
           wakesLater(db, run, (t as { detachedWaits?: { waitId: string }[] }).detachedWaits),
         comesBack: () => comesBackHere(db, run),
-        verdict: judgeHere
-          ? async () =>
-              continuationVerdict(judgeHere, {
-                orgId: run.orgId,
-                agentId: run.agentId,
-                runId: run.id,
-                request,
-                reply: judged,
-                ...(await judging.gather()),
-                ...(t.goal ? { goal: t.goal } : {}),
-                runKind: betweenAgents ? "agents_dm" : "conversation",
-                unreached,
-                personal: await isPersonalWorkspace(db, run.orgId),
-                backgroundWork: await backgroundWorkHere(),
-                onLearn: (signal) => {
-                  learned = signal;
-                },
-                onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
-              })
-          : null,
+        // With no judge, or a judgment that fails, instinct mode still reads the turn's end by code (`leaveByWords`).
+        verdict:
+          judgeHere || instinct
+            ? async () => {
+                if (!judgeHere) return leaveByWords(judged);
+                try {
+                  return await continuationVerdict(judgeHere, {
+                    orgId: run.orgId,
+                    agentId: run.agentId,
+                    runId: run.id,
+                    request,
+                    reply: judged,
+                    ...(await judging.gather()),
+                    ...(t.goal ? { goal: t.goal } : {}),
+                    runKind: betweenAgents ? "agents_dm" : "conversation",
+                    unreached,
+                    personal: await isPersonalWorkspace(db, run.orgId),
+                    instinct,
+                    backgroundWork: await backgroundWorkHere(),
+                    onLearn: (signal) => {
+                      learned = signal;
+                    },
+                    onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                  });
+                } catch (error) {
+                  if (!instinct) throw error;
+                  return leaveByWords(judged);
+                }
+              }
+            : null,
         evidence: judging.evidence,
         ...(t.goal ? { goal: t.goal } : {}),
+        instinct,
       });
       // A card holds a question: a reply with no question mark asks nothing (the card has no choices), so it is its
       // answer and nobody waits on it. One that only repeats its last message word for word, with nothing else to
@@ -6557,6 +6576,7 @@ async function executeRunInner(
         promise: "promise",
         unreached: "unreached",
         untried: "untried",
+        leave: "leave",
         secret: "secret",
         unbacked: "unbacked",
         open_request: "open_request",
@@ -6576,8 +6596,10 @@ async function executeRunInner(
       if (decision.outcome === "continue" && decision.nudge) {
         // A give-up judged untried is held back, not dropped (`held`): it reads as unseen, and goes out if nothing
         // better comes.
-        if (decision.rule === "untried") t.held = text;
-        const nudge = decision.rule === "untried" ? heldNudge(decision.nudge) : decision.nudge;
+        // So is a reply instinct mode sends back to do what it asked leave for (`leave`).
+        const held = decision.rule === "untried" || decision.rule === "leave";
+        if (held) t.held = text;
+        const nudge = held ? heldNudge(decision.nudge) : decision.nudge;
         appendUserText(t, nudge);
         if (plan.kind !== "model") nextPrompt = nudge;
         // Nothing to post first: it simply goes on. A give-up judged untried isn't posted either: it would send people
@@ -6589,6 +6611,7 @@ async function executeRunInner(
           decision.rule === "decision" ||
           decision.rule === "answer" ||
           decision.rule === "untried" ||
+          decision.rule === "leave" ||
           decision.rule === "secret" ||
           decision.rule === "unbacked" ||
           decision.rule === "tool_names" ||

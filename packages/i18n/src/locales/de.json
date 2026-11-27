@@ -4071,6 +4071,18 @@
     "failed": "Konnte nicht geändert werden. Versuch es noch einmal.",
     "craftOnly": "Getrennter Betrieb: Nur das Handwerk geht hin und her."
   },
+  "instinct": {
+    "title": "Instinkt-Modus",
+    "help": "Die Agenten lösen, statt um Erlaubnis zu fragen: Was sich rückgängig machen lässt, entscheiden sie selbst, sie arbeiten mit dem, was sie haben, und kommen einmal am Tag auf eine offene Frage zurück. Geld ausgeben, in deinem Namen senden, löschen und veröffentlichen fragen weiterhin.",
+    "switch": "Lösen ohne zu fragen",
+    "switchHelp": "Gilt ab der nächsten Nachricht jedes Agenten. Ein Agent, der immer fragt, fragt weiter.",
+    "adminsOnly": "Nur Inhaber und Administratoren ändern das.",
+    "failed": "Speichern fehlgeschlagen. Versuch es noch einmal.",
+    "purchaseLimit": "Kauft allein bis",
+    "purchaseLimitHelp": "Ein Agent kauft ohne Karte nur denselben Artikel, den hier schon jemand genehmigt hat, zum gleichen oder niedrigeren Preis, und nur wenn der ganze Kauf in diesen Betrag passt. Alles andere fragt. Leer: jeder Kauf fragt.",
+    "purchaseLimitExample": "Z. B. 200",
+    "purchaseLimitOff": "Jeder Kauf fragt"
+  },
   "separateOperation": {
     "title": "Getrennter Betrieb",
     "help": "Die Agenten hier arbeiten auch in deinen anderen Workspaces, wie Angestellte zweier Firmen. Nur das Handwerk geht hin und her: Anweisungen, Skills, Lektionen, Regeln und Vorlieben, die nichts von der anderen Firma nennen. Fakten, Entscheidungen, Notizen, Kunden und Verbindungen bleiben jeweils dort.",

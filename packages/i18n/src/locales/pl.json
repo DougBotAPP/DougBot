@@ -4327,6 +4327,18 @@
     "failed": "Nie udało się zmienić. Spróbuj ponownie.",
     "craftOnly": "Odrębna działalność: w obie strony przechodzi tylko warsztat."
   },
+  "instinct": {
+    "title": "Tryb instynktu",
+    "help": "Agenci rozwiązują zamiast pytać o zgodę: sami decydują o tym, co da się cofnąć, robią to tym, co mają, i raz dziennie wracają do pytania, które zostało otwarte. Wydawanie pieniędzy, wysyłanie w Twoim imieniu, usuwanie i publikowanie nadal wymagają pytania.",
+    "switch": "Rozwiązuj bez pytania o zgodę",
+    "switchHelp": "Działa od następnej wiadomości każdego agenta. Agent, który zawsze pyta, nadal pyta.",
+    "adminsOnly": "Zmieniają to tylko właściciele i administratorzy.",
+    "failed": "Nie udało się zapisać. Spróbuj ponownie.",
+    "purchaseLimit": "Kupuje sam do",
+    "purchaseLimitHelp": "Agent kupuje bez karty tylko ten sam produkt, który ktoś tutaj już zatwierdził, w tej samej lub niższej cenie, i tylko gdy cały zakup mieści się w tej kwocie. Reszta wymaga pytania. Puste: każdy zakup pyta.",
+    "purchaseLimitExample": "Np. 200",
+    "purchaseLimitOff": "Każdy zakup pyta"
+  },
   "separateOperation": {
     "title": "Odrębna działalność",
     "help": "Agenci stąd pracują też w Twoich innych przestrzeniach roboczych, jak pracownicy dwóch firm. W obie strony przechodzi tylko warsztat: instrukcje, skille, lekcje, zasady i preferencje, które nie wymieniają niczego z drugiej firmy. Fakty, decyzje, notatki, klienci i połączenia zostają w każdej z nich.",

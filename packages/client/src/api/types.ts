@@ -2829,6 +2829,15 @@ export interface AgentTwins {
  * A separate operation (ADR doug-0035): the copies of this workspace's agents elsewhere carry only their craft, both
  * ways; facts, decisions, notes, clients and connections stay in each company.
  */
+/** Instinct mode (docs/adr/doug-0073-instinct-mode.md): the agents solve instead of asking leave. */
+export interface InstinctMode {
+  on: boolean;
+  /** The most one purchase an agent makes without a card may cost, in cents; null: every purchase asks. */
+  purchaseLimitCents: number | null;
+  /** Whether the person may change it (owners and administrators). */
+  canEdit: boolean;
+}
+
 export interface SeparateOperation {
   on: boolean;
   /** Names kept here by hand: clients, projects, people. */

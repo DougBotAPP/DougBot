@@ -4074,6 +4074,18 @@
     "failed": "Kon niet worden gewijzigd. Probeer het opnieuw.",
     "craftOnly": "Aparte onderneming: alleen het vakmanschap gaat heen en weer."
   },
+  "instinct": {
+    "title": "Instinctmodus",
+    "help": "De agenten lossen op in plaats van toestemming te vragen: wat terug te draaien is beslissen ze zelf, ze doen het met wat ze hebben en komen één keer per dag terug op een open vraag. Geld uitgeven, namens jou versturen, verwijderen en publiceren vragen nog steeds.",
+    "switch": "Oplossen zonder toestemming te vragen",
+    "switchHelp": "Geldt vanaf het volgende bericht van elke agent. Een agent die altijd vraagt, blijft vragen.",
+    "adminsOnly": "Alleen eigenaars en beheerders wijzigen dit.",
+    "failed": "Opslaan lukte niet. Probeer het opnieuw.",
+    "purchaseLimit": "Koopt zelf tot",
+    "purchaseLimitHelp": "Een agent koopt zonder kaart alleen hetzelfde artikel dat iemand hier al goedkeurde, voor dezelfde of een lagere prijs, en alleen als de hele aankoop binnen dit bedrag past. De rest vraagt. Leeg: elke aankoop vraagt.",
+    "purchaseLimitExample": "Bijv. 200",
+    "purchaseLimitOff": "Elke aankoop vraagt"
+  },
   "separateOperation": {
     "title": "Aparte onderneming",
     "help": "De agents hier werken ook in je andere workspaces, als medewerkers van twee bedrijven. Alleen het vakmanschap gaat heen en weer: instructies, skills, lessen, regels en voorkeuren die niets van het andere bedrijf noemen. Feiten, besluiten, notities, klanten en verbindingen blijven bij elk bedrijf.",

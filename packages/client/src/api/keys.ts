@@ -78,6 +78,7 @@ export const keys = {
   carrySources: (orgId: string) => ["org", orgId, "carry-sources"] as const,
   agentTwins: (orgId: string, agentId: string) => ["org", orgId, "agent-twins", agentId] as const,
   separateOperation: (orgId: string) => ["org", orgId, "separate-operation"] as const,
+  instinct: (orgId: string) => ["org", orgId, "instinct"] as const,
   githubApp: (orgId: string) => ["org", orgId, "github-app"] as const,
   githubRepos: (orgId: string) => ["org", orgId, "github-repositories"] as const,
   githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,

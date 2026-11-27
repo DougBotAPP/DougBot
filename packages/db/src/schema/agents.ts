@@ -562,6 +562,18 @@ export const organizationSettings = pgTable("organization_settings", {
    * own choice (`agents.approvals_level_own`) uses. A workspace with no row here is at `risky`.
    */
   approvalsLevel: text().$type<"always" | "risky" | "never">().notNull().default("risky"),
+  /**
+   * Instinct mode (docs/adr/doug-0073-instinct-mode.md): the workspace's agents settle what can be undone themselves,
+   * a reply that only asks leave goes back to work, and a question left unanswered gets one check-in in the day. On by
+   * default; read on every run, so turning it off or on needs no restart. A column of this instance's own
+   * (`EXTRA_COLUMNS`).
+   */
+  instinctMode: boolean().notNull().default(true),
+  /**
+   * The owner's purchase rule (docs/adr/doug-0073-instinct-mode.md): the most one purchase an agent makes without a card
+   * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
+   */
+  purchaseLimitCents: integer(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

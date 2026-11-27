@@ -163,6 +163,7 @@ import type {
   ImportedSource,
   ImportPlan,
   Instance,
+  InstinctMode,
   Invitation,
   InvitationPreview,
   InvitationState,
@@ -1053,6 +1054,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: input,
         }),
+      instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
+      setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>

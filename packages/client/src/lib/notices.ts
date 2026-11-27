@@ -21,6 +21,7 @@ export const NOTICE_KINDS = [
   "run_stopped",
   "github_event",
   "work_follow_up",
+  "instinct_check_in",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -50,6 +51,7 @@ export const AGENT_ONLY_NOTICES: ReadonlySet<string> = new Set<NoticeKind>([
   "poll_result",
   "work_check_in",
   "work_follow_up",
+  "instinct_check_in",
 ]);
 
 /** A message that is a notice only its agent reads: left out of the conversation. */
@@ -231,6 +233,7 @@ export function noticeView(
     case "work_follow_up":
     case "talker_reply":
     case "run_stopped":
+    case "instinct_check_in":
       return line("chat.notice.other", { name: names.author });
     default:
       kind satisfies never;

@@ -4201,6 +4201,18 @@
     "failed": "Impossible de modifier. Réessaie.",
     "craftOnly": "Activité séparée : seul le savoir-faire circule."
   },
+  "instinct": {
+    "title": "Mode Instinct",
+    "help": "Les agents résolvent au lieu de demander la permission : ils décident seuls de ce qui peut être annulé, font avec ce qu'ils ont et reviennent une fois dans la journée sur une question restée ouverte. Dépenser de l'argent, envoyer en votre nom, supprimer et publier demandent toujours.",
+    "switch": "Résoudre sans demander la permission",
+    "switchHelp": "S'applique dès le prochain message de chaque agent. Un agent réglé pour toujours demander continue de demander.",
+    "adminsOnly": "Seuls les propriétaires et administrateurs le modifient.",
+    "failed": "Impossible d'enregistrer. Réessayez.",
+    "purchaseLimit": "Achète seul jusqu'à",
+    "purchaseLimitHelp": "Un agent achète sans carte seulement le même article qu'une personne d'ici a déjà approuvé, au même prix ou moins, et seulement si l'achat entier tient dans ce montant. Le reste demande. Vide : chaque achat demande.",
+    "purchaseLimitExample": "Ex. : 200",
+    "purchaseLimitOff": "Chaque achat demande"
+  },
   "separateOperation": {
     "title": "Activité séparée",
     "help": "Les agents d'ici travaillent aussi dans vos autres espaces de travail, comme des salariés de deux entreprises. Seul le savoir-faire circule : instructions, skills, leçons, règles et préférences qui ne nomment rien de l'autre entreprise. Les faits, décisions, notes, clients et connexions restent dans chacune.",

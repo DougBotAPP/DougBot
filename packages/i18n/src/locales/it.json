@@ -4203,6 +4203,18 @@
     "failed": "Non è stato possibile cambiarlo. Riprova.",
     "craftOnly": "Attività separata: solo il mestiere va e viene."
   },
+  "instinct": {
+    "title": "Modalità Istinto",
+    "help": "Gli agenti risolvono invece di chiedere il permesso: decidono da soli ciò che si può annullare, fanno con ciò che hanno e tornano una volta al giorno su una domanda rimasta aperta. Spendere denaro, inviare a tuo nome, eliminare e pubblicare chiedono ancora.",
+    "switch": "Risolvere senza chiedere il permesso",
+    "switchHelp": "Vale dal prossimo messaggio di ogni agente. Un agente che chiede sempre continua a chiedere.",
+    "adminsOnly": "Solo proprietari e amministratori lo cambiano.",
+    "failed": "Impossibile salvare. Riprova.",
+    "purchaseLimit": "Compra da solo fino a",
+    "purchaseLimitHelp": "Un agente compra senza scheda solo lo stesso articolo che qualcuno qui ha già approvato, allo stesso prezzo o inferiore, e solo se l'intero acquisto rientra in questo importo. Il resto chiede. Vuoto: ogni acquisto chiede.",
+    "purchaseLimitExample": "Es. 200",
+    "purchaseLimitOff": "Ogni acquisto chiede"
+  },
   "separateOperation": {
     "title": "Attività separata",
     "help": "Gli agenti di qui lavorano anche negli altri tuoi workspace, come dipendenti di due aziende. Solo il mestiere va e viene: istruzioni, skill, lezioni, regole e preferenze che non nominano nulla dell'altra azienda. Fatti, decisioni, note, clienti e connessioni restano in ciascuna.",
