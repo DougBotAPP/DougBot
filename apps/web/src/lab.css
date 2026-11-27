@@ -585,14 +585,14 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   display: inline-flex;
   align-items: center;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: 999px;
-  background: var(--lab-silver);
-  -webkit-backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--lab-glass-blur)) saturate(140%);
+  /* A lit plate, a step above the page it floats over, as the rail's active button is. */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.08)), var(--db-palco-3);
   box-shadow:
-    var(--lab-silver-rim),
-    0 8px 24px -8px rgba(0, 0, 0, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 10px 28px -8px rgba(0, 0, 0, 0.6);
   color: var(--ink);
   font-size: 14px;
   font-weight: 500;
@@ -613,6 +613,13 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
     opacity 140ms ease,
     transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
     top 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-theme="light"] .lab-rail-label {
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.88));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgba(10, 10, 10, 0.08),
+    0 10px 28px -10px rgba(10, 10, 10, 0.28);
 }
 @media (prefers-reduced-motion: reduce) {
   .lab-rail-label,
