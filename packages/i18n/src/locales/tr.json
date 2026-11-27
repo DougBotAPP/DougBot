@@ -18915,7 +18915,18 @@
       "failed": "Engellendi · bitmedi",
       "failedWhy": "Engellendi · bitmedi: {{why}}"
     },
-    "working": "Arka planda"
+    "working": "Arka planda",
+    "card": {
+      "background": "Arka planda",
+      "left": "~{{duration}} kaldı",
+      "for": "{{duration}} oldu",
+      "done": "{{duration}} içinde hazır",
+      "ready": "Hazır",
+      "taskClosed": "Görev #{{number}} kapandı",
+      "steps": "Adımlar · {{done}}/{{total}}",
+      "stepsAll": "Adımlar · {{count}}",
+      "working": "Çalışıyor"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -19233,6 +19244,12 @@
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
         "writing": "Yazdı"
+      },
+      "line": {
+        "done_one": "Bitti · {{count}} adım",
+        "done_other": "Bitti · {{count}} adım",
+        "step": "adım {{n}}",
+        "stepOf": "adım {{n}}/{{total}}"
       }
     },
     "activity": {

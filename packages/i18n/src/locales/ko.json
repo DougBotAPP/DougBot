@@ -18368,7 +18368,18 @@
       "failed": "막힘 · 끝내지 못함",
       "failedWhy": "막힘 · 끝내지 못함: {{why}}"
     },
-    "working": "백그라운드"
+    "working": "백그라운드",
+    "card": {
+      "background": "백그라운드에서 진행 중",
+      "left": "약 {{duration}} 남음",
+      "for": "{{duration}} 경과",
+      "done": "{{duration}} 만에 완료",
+      "ready": "완료",
+      "taskClosed": "작업 #{{number}} 완료됨",
+      "steps": "단계 · {{done}}/{{total}}",
+      "stepsAll": "단계 · {{count}}",
+      "working": "작업 중"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18682,6 +18693,11 @@
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
         "writing": "작성했어요"
+      },
+      "line": {
+        "done_other": "완료 · {{count}}단계",
+        "step": "{{n}}단계",
+        "stepOf": "{{n}}/{{total}}단계"
       }
     },
     "activity": {

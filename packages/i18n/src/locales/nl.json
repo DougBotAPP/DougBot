@@ -19049,7 +19049,18 @@
       "failed": "Geblokkeerd · niet afgemaakt",
       "failedWhy": "Geblokkeerd · niet afgemaakt: {{why}}"
     },
-    "working": "Op de achtergrond"
+    "working": "Op de achtergrond",
+    "card": {
+      "background": "Op de achtergrond",
+      "left": "nog ~{{duration}}",
+      "for": "al {{duration}}",
+      "done": "Klaar in {{duration}}",
+      "ready": "Klaar",
+      "taskClosed": "Taak #{{number}} gesloten",
+      "steps": "Stappen · {{done}} van {{total}}",
+      "stepsAll": "Stappen · {{count}}",
+      "working": "Bezig"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -19378,6 +19389,12 @@
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
         "writing": "Geschreven"
+      },
+      "line": {
+        "done_one": "Klaar · {{count}} stap",
+        "done_other": "Klaar · {{count}} stappen",
+        "step": "stap {{n}}",
+        "stepOf": "stap {{n}} van {{total}}"
       }
     },
     "activity": {

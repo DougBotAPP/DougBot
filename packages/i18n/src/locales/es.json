@@ -19485,7 +19485,18 @@
       "failed": "Bloqueado · no terminó",
       "failedWhy": "Bloqueado · no terminó: {{why}}"
     },
-    "working": "En segundo plano"
+    "working": "En segundo plano",
+    "card": {
+      "background": "En segundo plano",
+      "left": "faltan ~{{duration}}",
+      "for": "hace {{duration}}",
+      "done": "Listo en {{duration}}",
+      "ready": "Listo",
+      "taskClosed": "Tarea #{{number}} cerrada",
+      "steps": "Pasos · {{done}} de {{total}}",
+      "stepsAll": "Pasos · {{count}}",
+      "working": "Trabajando"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -19807,6 +19818,12 @@
         "typing": "Escribió",
         "recordingVoice": "Grabó un audio",
         "writing": "Escribió"
+      },
+      "line": {
+        "done_one": "Hecho · {{count}} paso",
+        "done_other": "Hecho · {{count}} pasos",
+        "step": "paso {{n}}",
+        "stepOf": "paso {{n}} de {{total}}"
       }
     },
     "activity": {

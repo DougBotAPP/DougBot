@@ -61113,5 +61113,44 @@
   },
   "connectors.descriptions.tiktok_ads": {
     "value": "TikTok ad campaigns, ad groups, ads and their results."
+  },
+  "work.card.background": {
+    "value": "In the background"
+  },
+  "work.card.left": {
+    "value": "~{{duration}} left"
+  },
+  "work.card.for": {
+    "value": "{{duration}} so far"
+  },
+  "work.card.done": {
+    "value": "Done in {{duration}}"
+  },
+  "work.card.ready": {
+    "value": "Done"
+  },
+  "work.card.taskClosed": {
+    "value": "Task #{{number}} closed"
+  },
+  "work.card.steps": {
+    "value": "Steps · {{done}} of {{total}}"
+  },
+  "work.card.stepsAll": {
+    "value": "Steps · {{count}}"
+  },
+  "work.card.working": {
+    "value": "Working"
+  },
+  "chat.work.line.done": {
+    "value": {
+      "one": "Done · {{count}} step",
+      "other": "Done · {{count}} steps"
+    }
+  },
+  "chat.work.line.step": {
+    "value": "step {{n}}"
+  },
+  "chat.work.line.stepOf": {
+    "value": "step {{n}} of {{total}}"
   }
 }

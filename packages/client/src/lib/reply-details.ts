@@ -1,6 +1,8 @@
-import type { OrgSummary, ScreenKind } from "../api/types";
+import type { TFunction } from "i18next";
+import type { OrgSummary, ScreenKind, WorkView } from "../api/types";
 import { isScreenTool } from "../browser";
 import {
+  formatDuration,
   quietLine,
   quietWork,
   savedOneLine,
@@ -47,3 +49,78 @@ export function replyWork(org: Pick<OrgSummary, "showActivity"> | null | undefin
   if (showsActivity(org)) return "shown";
   return replyHasWork(input) ? "folded" : "none";
 }
+
+// ───────────────────────────── card or line (ADR doug-0046 addendum 2026-11-27) ─────────────────────────────
+
+/** A run past this is long work: its reply's work is a card, never a quiet line. */
+export const LONG_REPLY_MS = 60_000;
+
+/**
+ * How a reply's work looks under its words (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27):
+ * - `card`: long work (background work, a run past `LONG_REPLY_MS`, or one that delivered files or tasks) in a discreet
+ *   card: how it stands, its steps folded, its actions, what it delivered;
+ * - `line`: a quick reply's single quiet line ("Feito · 2 passos ›"), opening its steps in place;
+ * - `shown`: the steps under the reply, as before, for a person who turned them on (`showActivity`);
+ * - `none`: nothing to show.
+ * Decided from what the app already holds, so every app reads it the same.
+ */
+export type ReplyLook = "card" | "line" | "shown" | "none";
+
+export interface ReplyLookInput extends ReplyWorkInput {
+  /** The background work this reply anchors (`message.longWork`): always a card. */
+  longWork?: Pick<WorkView, "status"> | null;
+  /** How long its run took (`meta.work.durationMs`), or has taken so far. */
+  durationMs?: number | null;
+  /** How many things it delivered that the reply doesn't already show (`proofOf(meta).length`). */
+  delivered?: number;
+  /** Its run was stopped or cut short: its stopped line says how it ended, so no "Pronto" card. */
+  stopped?: boolean;
+}
+
+export function replyLook(org: Pick<OrgSummary, "showActivity"> | null | undefined, input: ReplyLookInput): ReplyLook {
+  if (input.longWork) return "card";
+  const work = replyWork(org, input);
+  if (work === "shown") return "shown";
+  if (input.stopped) return work === "folded" ? "line" : "none";
+  const delivered = (input.delivered ?? 0) > 0;
+  // A long run with nothing behind it (it only thought) has nothing to fold: no card for a bare clock.
+  if (delivered || (work === "folded" && (input.durationMs ?? 0) >= LONG_REPLY_MS)) return "card";
+  return work === "folded" ? "line" : "none";
+}
+
+/** A run at work, by how long it has worked: a card past `LONG_REPLY_MS`, a line once it made a call, else nothing. */
+export function liveLook(elapsedMs: number, calls: number): Exclude<ReplyLook, "shown"> {
+  if (elapsedMs >= LONG_REPLY_MS) return "card";
+  return calls > 0 ? "line" : "none";
+}
+
+/** How long a saved reply's run took, from its `meta.work`; null when the server didn't say. */
+export const replyDurationMs = (meta: Record<string, unknown> | undefined) => workMeta(meta)?.durationMs ?? null;
+
+/** How many steps a saved reply's work stands for (the line's and the card's count). */
+export function replySteps({ meta, items, skipScreens = [] }: ReplyWorkInput): number {
+  if (items) return toolCalls(items);
+  const compact = workMeta(meta);
+  if (!compact) return 0;
+  return workSteps(compact, (name) => skipScreens.some((screen) => isScreenTool(name, screen)));
+}
+
+/**
+ * The quick reply's line: "Feito · 2 passos" once done; at work, what it does now (`waitStep`, simple words on simple
+ * screens) and its step: "Buscando… · passo 2", "passo 2 de 4" when its plan says how many.
+ */
+export function replyLineText(
+  t: TFunction,
+  line: { done: true; steps: number } | { done: false; now: string; step: number; total?: number | null },
+): string {
+  if (line.done) return t("chat.work.line.done", { count: line.steps });
+  if (line.step <= 0) return line.now;
+  const step = line.total
+    ? t("chat.work.line.stepOf", { n: line.step, total: line.total })
+    : t("chat.work.line.step", { n: line.step });
+  return `${line.now} · ${step}`;
+}
+
+/** A finished reply's card title: "Pronto em 40 s", "Pronto em 7 min". */
+export const replyCardDone = (t: TFunction, ms: number | null) =>
+  ms === null ? t("work.card.ready") : t("work.card.done", { duration: formatDuration(t, ms) });

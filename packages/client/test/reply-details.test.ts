@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { ptBR } from "@dougbot/i18n";
 import i18next from "i18next";
-import { replyHasWork, replyWork } from "../src/lib/reply-details";
+import type { WorkView } from "../src/api/types";
+import { workCard, workLine } from "../src/lib/long-work";
+import {
+  LONG_REPLY_MS,
+  liveLook,
+  replyCardDone,
+  replyHasWork,
+  replyLineText,
+  replyLook,
+  replySteps,
+  replyWork,
+} from "../src/lib/reply-details";
 import { barStep, toolItemsLive, toolPhrase, waitStep } from "../src/lib/work";
 import type { LiveWork } from "../src/realtime/streams";
 
@@ -87,5 +98,140 @@ describe("the opened steps in simple words (ADR doug-0046)", () => {
     const odd = { kind: "usingTool" as const, tool: "mcp__acme__sync_ledger_v2", state: "done" as const };
     expect(toolPhrase(t, odd, "pt-BR", true)).toBe("Usou 1 ferramenta");
     expect(toolPhrase(t, odd, "pt-BR", true)).not.toMatch(/ledger|acme|mcp/i);
+  });
+});
+
+describe("card or line, decided from what the app holds (ADR doug-0046 addendum 2026-11-27)", () => {
+  const quick = { work: { steps: 2, calls: [{ name: "run_code" }, { name: "create_issue" }], durationMs: 8000 } };
+  const long = { work: { ...quick.work, durationMs: LONG_REPLY_MS + 1 } };
+
+  test("background work is always a card, even for a person who turned the steps on", () => {
+    expect(replyLook(off, { meta: quick, longWork: { status: "live" } })).toBe("card");
+    expect(replyLook(on, { meta: {}, longWork: { status: "done" } })).toBe("card");
+  });
+
+  test("a quick reply gets the quiet line; past a minute, or delivering something, the card", () => {
+    expect(replyLook(off, { meta: quick, durationMs: 8000 })).toBe("line");
+    expect(replyLook(off, { meta: long, durationMs: LONG_REPLY_MS })).toBe("card");
+    expect(replyLook(off, { meta: quick, durationMs: 8000, delivered: 1 })).toBe("card");
+  });
+
+  test("simple mode's rule holds: steps turned on still show under the reply", () => {
+    expect(replyLook(on, { meta: long, durationMs: LONG_REPLY_MS * 3, delivered: 2 })).toBe("shown");
+  });
+
+  test("a stopped run's reply keeps its quiet line: its stopped line says how it ended", () => {
+    expect(replyLook(off, { meta: long, durationMs: LONG_REPLY_MS * 2, delivered: 1, stopped: true })).toBe("line");
+  });
+
+  test("a long run with nothing behind it shows nothing: no card for a bare clock", () => {
+    expect(replyLook(off, { meta: {}, durationMs: LONG_REPLY_MS * 2 })).toBe("none");
+    expect(replyLook(off, { meta: {} })).toBe("none");
+  });
+
+  test("at work: a card past a minute, a line once it made a call, else nothing", () => {
+    expect(liveLook(LONG_REPLY_MS, 0)).toBe("card");
+    expect(liveLook(5000, 2)).toBe("line");
+    expect(liveLook(5000, 0)).toBe("none");
+  });
+
+  test("the steps it counts leave out the calls a screen's card shows", () => {
+    expect(replySteps({ meta: quick })).toBe(2);
+    const browsed = {
+      work: { steps: 3, calls: [{ name: "browser_open", n: 2 }, { name: "run_code" }], durationMs: 1 },
+    };
+    expect(replySteps({ meta: browsed, skipScreens: ["browser"] })).toBe(1);
+  });
+
+  test("the line's words", () => {
+    expect(replyLineText(t, { done: true, steps: 2 })).toBe("Feito · 2 passos");
+    expect(replyLineText(t, { done: true, steps: 1 })).toBe("Feito · 1 passo");
+    expect(replyLineText(t, { done: false, now: "Buscando…", step: 2 })).toBe("Buscando… · passo 2");
+    expect(replyLineText(t, { done: false, now: "Buscando…", step: 2, total: 4 })).toBe("Buscando… · passo 2 de 4");
+    expect(replyLineText(t, { done: false, now: "Pensando…", step: 0 })).toBe("Pensando…");
+    expect(replyCardDone(t, 40_000)).toBe("Pronto em 40 s");
+    expect(replyCardDone(t, 7 * 60_000)).toBe("Pronto em 7 min");
+    expect(replyCardDone(t, null)).toBe("Pronto");
+  });
+});
+
+describe("a long work's card (ADR doug-0046 addendum 2026-11-27)", () => {
+  const now = new Date("2026-11-27T12:10:00Z");
+  const base: WorkView = {
+    id: "w1",
+    agentId: "a1",
+    channelId: "c1",
+    title: "Filmes de referência",
+    status: "live",
+    state: "working",
+    how: "agent",
+    anchorMessageId: "m1",
+    threadId: "m1",
+    homeThreadId: null,
+    runId: "r1",
+    requestedByUserId: "u1",
+    startedAt: "2026-11-27T12:00:00Z",
+    finishedAt: null,
+    nextUpdateAt: "2026-11-27T12:20:00Z",
+    estimateAt: "2026-11-27T12:18:00Z",
+    lastUpdate: null,
+    question: null,
+    plan: [
+      { id: "p1", text: "Li a concepção do projeto", state: "done" },
+      { id: "p2", text: "Buscando filmes de referência", state: "doing" },
+      { id: "p3", text: "Montar a lista com trechos", state: "todo" },
+      { id: "p4", text: "Salvar no Drive", state: "todo" },
+    ],
+    issue: { id: "i1", number: 97 },
+    resultMessageId: null,
+    queuePosition: null,
+    pausedUntil: null,
+    canceledByUserId: null,
+    errorCode: null,
+  };
+  const card = (w: WorkView) =>
+    workCard(t, w, workLine(t, w, { locale: "pt-BR", now, agentName: "Napoleão", canStop: true }), now);
+
+  test("at work: in the background, what's left, the plan's progress and the step it is on", () => {
+    expect(card(base)).toEqual({
+      title: "Em segundo plano",
+      side: "faltam ~8 min",
+      progress: 0.25,
+      step: "Buscando filmes de referência",
+      steps: "Passos · 1 de 4",
+    });
+  });
+
+  test("past its estimate, how long so far; without a plan, the bar follows the time, never full while it works", () => {
+    const late = card({ ...base, estimateAt: "2026-11-27T12:05:00Z", plan: [] });
+    expect(late.side).toBe("há 10 min");
+    expect(late.progress).toBe(0.95);
+    expect(card({ ...base, estimateAt: null, plan: [] }).progress).toBeNull();
+    expect(late.steps).toBeNull();
+    expect(card({ ...base, plan: [] }).progress).toBeCloseTo(10 / 18, 3);
+  });
+
+  test("done: ready in its time, the task it closed, the steps' count, no bar", () => {
+    const done = card({
+      ...base,
+      status: "done",
+      state: null,
+      finishedAt: "2026-11-27T12:07:00Z",
+      resultMessageId: "m9",
+    });
+    expect(done).toEqual({
+      title: "Pronto em 7 min",
+      side: "Tarefa #97 fechada",
+      progress: null,
+      step: null,
+      steps: "Passos · 4",
+    });
+  });
+
+  test("waiting on a person: the line's words, the question as its step", () => {
+    const asked = card({ ...base, state: "waiting_input", question: { text: "Qual período?", messageId: "m3" } });
+    expect(asked.title).toBe("Aguardando resposta");
+    expect(asked.step).toBe("Qual período?");
+    expect(asked.progress).toBeNull();
   });
 });
