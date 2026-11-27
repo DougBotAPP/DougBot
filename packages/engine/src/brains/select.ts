@@ -42,7 +42,14 @@ import { withRondaModel } from "../ronda";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
-import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainAccount, type BrainKind, type BrainSession } from "./types";
+import {
+  BRAIN_NAMES,
+  BRAIN_PLAN_NAMES,
+  type BrainAccount,
+  type BrainKind,
+  type BrainSession,
+  geminiRunnerOld,
+} from "./types";
 
 const KINDS: readonly BrainKind[] = ["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"];
 const kindOf = (v: unknown): BrainKind => (KINDS.includes(v as BrainKind) ? (v as BrainKind) : "model");
@@ -431,6 +438,13 @@ export function computerBrainUnavailable(
       return {
         code: "runner_outdated",
         message: `The runner on ${status.name} is too old for ${name} agents on Windows. ${runnerUpdateWay(status)}`,
+      };
+    }
+    // Off Linux a runner before `GEMINI_ANY_OS_PROTOCOL` refuses every Gemini turn.
+    if (kind === "antigravity" && geminiRunnerOld(status.os, status.protocol)) {
+      return {
+        code: "runner_outdated",
+        message: `The runner on ${status.name} is too old for ${name} agents on this system. ${runnerUpdateWay(status)}`,
       };
     }
     if (status.executors?.detectedAt && !status.executors[kind]) {

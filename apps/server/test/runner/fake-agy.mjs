@@ -2,7 +2,9 @@
 // the MCP run and token, keys that must stay out) to $FAKE_AGY_LOG (one JSON line). Signed in: its token file,
 // `antigravity-oauth-token` in $HOME/.gemini/antigravity-cli, as 1.5.0 keeps it with no keyring (JSON with its tokens
 // and the home it signed in from; $FAKE_AGY_KEYRING: a file of its own instead, as a keyring would; $FAKE_AGY_BOUND:
-// a copy in another home isn't signed in). `--version` prints a version line, `models` the models as Antigravity CLI
+// a copy in another home isn't signed in; $FAKE_AGY_KEYCHAIN: a file outside the home, as macOS's keychain or Windows'
+// Credential Manager, used unless `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` is set, and even then with $FAKE_AGY_NO_FORCE, a CLI
+// that ignores the switch). `--version` prints a version line ($FAKE_AGY_VERSION, else 1.4.12), `models` the models as Antigravity CLI
 // 1.5.0 does (seen on Linux, 2026-11-11): "Fetching available models..." on stderr, then one model a line on stdout,
 // its slug and name split by a tab; signed out "Please sign in…", an account Google won't serve "Eligibility check
 // failed…", exit 1. $FAKE_AGY_CHECK, in a home named `.check` only (root's try of a copy): "slow" answers after a
@@ -26,9 +28,14 @@ const env = process.env;
 const dir = path.join(env.HOME ?? "/nonexistent", ".gemini", "antigravity-cli");
 const auth = path.join(dir, "antigravity-oauth-token");
 const keyring = path.join(dir, "fake-keyring.json");
+/** The user's one keychain, when this CLI keeps its sign-in there. */
+const keychain =
+  env.FAKE_AGY_KEYCHAIN && (!env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE || env.FAKE_AGY_NO_FORCE)
+    ? env.FAKE_AGY_KEYCHAIN
+    : null;
 /** The sign-in it keeps, if any. */
 const stored = () => {
-  const file = [auth, keyring].find((f) => existsSync(f));
+  const file = (keychain ? [keychain] : [auth, keyring]).find((f) => existsSync(f));
   return file ? JSON.parse(readFileSync(file, "utf8")) : null;
 };
 const flag = (name) => {
@@ -47,13 +54,25 @@ if (env.FAKE_AGY_LOG) {
       geminiKey: env.GEMINI_API_KEY ?? null,
       dbus: env.DBUS_SESSION_BUS_ADDRESS ?? null,
       updates: env.AGY_CLI_DISABLE_AUTO_UPDATE ?? null,
+      fileToken: env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE ?? null,
+      userProfile: env.USERPROFILE ?? null,
+      appData: env.APPDATA ?? null,
     })}\n`,
+  );
+}
+// As 1.5.16–1.5.18 log it under the home: the switch taken (a CLI that ignores it, $FAKE_AGY_NO_FORCE, says nothing).
+if (env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE && !env.FAKE_AGY_NO_FORCE && env.HOME) {
+  const log = path.join(dir, "log");
+  mkdirSync(log, { recursive: true });
+  appendFileSync(
+    path.join(log, "cli.log"),
+    "I1127 13:05:21.908485       1 composite_token_storage.go:207] Using file-based token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set\n",
   );
 }
 const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 
 if (args[0] === "--version") {
-  process.stdout.write("agy 1.4.12\n");
+  process.stdout.write(`agy ${env.FAKE_AGY_VERSION ?? "1.4.12"}\n`);
   process.exit(0);
 }
 if (args[0] === "models") {
@@ -112,7 +131,7 @@ if (args[0] === "acp" && args[1] === "--login") {
   mkdirSync(dir, { recursive: true });
   const token = { access_token: "fake-access", refresh_token: "fake-refresh", token_type: "Bearer", home: env.HOME };
   writeFileSync(
-    env.FAKE_AGY_KEYRING ? keyring : auth,
+    keychain ?? (env.FAKE_AGY_KEYRING ? keyring : auth),
     JSON.stringify(code.includes("ineligible") ? { ...token, ineligible: true } : token),
     { mode: 0o600 },
   );
@@ -132,7 +151,7 @@ if (args[0] === "-p" && args[1] === "/usage") {
   process.exit(0);
 }
 if (args[0] === "-p" && args[1] === "/logout") {
-  for (const f of [auth, keyring]) rmSync(f, { force: true });
+  for (const f of keychain ? [keychain] : [auth, keyring]) rmSync(f, { force: true });
   process.exit(0);
 }
 

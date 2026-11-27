@@ -1,11 +1,12 @@
-import type {
-  BrainEffort,
-  BrainPlanItem,
-  BrainSpeed,
-  BrainStallPhase,
-  BrainTurnRequest,
-  BrainTurnTimings,
-  ProviderFailureCause,
+import {
+  type BrainEffort,
+  type BrainPlanItem,
+  type BrainSpeed,
+  type BrainStallPhase,
+  type BrainTurnRequest,
+  type BrainTurnTimings,
+  GEMINI_ANY_OS_PROTOCOL,
+  type ProviderFailureCause,
 } from "@dougbot/adapters";
 import type { ToolImage } from "@dougbot/providers";
 import { planOf } from "@dougbot/providers/plans";
@@ -28,15 +29,22 @@ export const BRAIN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {
 
 /**
  * Whether a computer brain runs on a computer's system (`hello.os`), as its runner allows: Cursor and Grok Build not on
- * Windows yet, the Antigravity CLI on Linux only (ADR 0143: elsewhere it keeps its sign-in in the computer user's one
- * keychain). A system nobody reported passes: the runner says.
+ * Windows yet, the Antigravity CLI on Linux, macOS and Windows (ADR 0143, addendum 2026-11-27: off Linux from runner
+ * protocol `GEMINI_ANY_OS_PROTOCOL`, which `geminiRunnerOld` checks). A system nobody reported passes: the runner says.
  */
 export function brainRunsOn(kind: ComputerBrainKind, os: string | null | undefined): boolean {
   if (!os) return true;
-  if (kind === "antigravity") return os === "linux";
+  if (kind === "antigravity") return os === "linux" || os === "darwin" || os === "windows";
   if (kind === "cursor" || kind === "grok") return os !== "windows";
   return true;
 }
+
+/**
+ * A runner too old for Gemini plans on its computer's system: off Linux, one before `GEMINI_ANY_OS_PROTOCOL` refuses
+ * every Gemini sign-in and turn (ADR 0143, addendum 2026-11-27).
+ */
+export const geminiRunnerOld = (os: string | null | undefined, protocol: number) =>
+  !!os && os !== "linux" && protocol < GEMINI_ANY_OS_PROTOCOL;
 
 /** The plan each computer brain thinks with, as people buy it. */
 export const BRAIN_PLAN_NAMES: Readonly<Record<ComputerBrainKind, string>> = {

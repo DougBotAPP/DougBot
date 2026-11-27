@@ -13,6 +13,7 @@ import {
   CURSOR_KEY_PROVIDER,
   CURSOR_PROTOCOL,
   claudeLoginMethodsOf,
+  GEMINI_ANY_OS_PROTOCOL,
   GROK_PROTOCOL,
   isAccountId,
   isAccountKind,
@@ -1303,7 +1304,10 @@ export async function beginAccountLogin(
     kind === "cursor"
       ? CURSOR_PROTOCOL
       : kind === "antigravity"
-        ? ANTIGRAVITY_PROTOCOL
+        ? // Off Linux, Gemini sign-ins from `GEMINI_ANY_OS_PROTOCOL` on (ADR 0143, addendum 2026-11-27).
+          machine.os !== "linux"
+          ? GEMINI_ANY_OS_PROTOCOL
+          : ANTIGRAVITY_PROTOCOL
         : kind === "grok"
           ? GROK_PROTOCOL
           : kind === "opencode"

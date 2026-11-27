@@ -1,4 +1,13 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  type Dirent,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import { isObject } from "@dougbot/adapters/machine-protocol";
@@ -109,6 +118,75 @@ export function writeAgySettings(
  */
 export const AGY_SIGN_IN_FILE = ".gemini/antigravity-cli/antigravity-oauth-token";
 const MAX_SIGN_IN_CHARS = 64_000;
+
+/**
+ * Asks the CLI to keep its sign-in in that file even where a keyring answers (Antigravity CLI 1.5.16: "Using file-based
+ * token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set"; ADR 0143, addendum 2026-11-27). Off Linux it is what
+ * keeps each account's sign-in out of the computer user's one keychain (macOS) or Credential Manager (Windows).
+ */
+export const AGY_FILE_TOKEN_ENV: Readonly<Record<string, string>> = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" };
+
+/** The first Antigravity CLI known to honor `AGY_FILE_TOKEN_ENV` (read off its binary); an older one is refused off Linux. */
+export const AGY_FILE_TOKEN_VERSION = "1.5.16";
+
+/** `version` (`agy 1.5.16`, `1.5.16`) is at least `AGY_FILE_TOKEN_VERSION`; a line with no version in it is not. */
+export function agyKeepsFileToken(version: string): boolean {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(version);
+  if (!m) return false;
+  const want = AGY_FILE_TOKEN_VERSION.split(".").map(Number);
+  const have = m.slice(1, 4).map(Number);
+  for (let i = 0; i < 3; i++) if ((have[i] ?? 0) !== (want[i] ?? 0)) return (have[i] ?? 0) > (want[i] ?? 0);
+  return true;
+}
+
+/**
+ * Where the account's home keeps the CLI's sign-in file: `AGY_SIGN_IN_FILE` on Linux, macOS and Windows alike (the
+ * home's `.gemini`, Antigravity CLI 1.5.18 on GitHub's Windows and macOS runners with the runner's env, 2026-11-27).
+ * Null when the home holds none, or holds something else there: the CLI kept the sign-in elsewhere (a keychain), or
+ * has none.
+ */
+export function agySignInPathIn(home: string): string | null {
+  try {
+    return lstatSync(path.join(home, AGY_SIGN_IN_FILE)).isFile() ? AGY_SIGN_IN_FILE : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where the CLI writes its logs under its home (`cli-<time>.log`, `cli.log`). */
+const AGY_LOG_DIR = ".gemini/antigravity-cli/log";
+/** The line the CLI logs when it took `AGY_FILE_TOKEN_ENV` (1.5.16 on Linux, 1.5.18 on macOS and Windows). */
+export const AGY_FILE_TOKEN_LOG = "Using file-based token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set";
+/** How much of each log's end is read for it. */
+const LOG_TAIL = 512 * 1024;
+
+/**
+ * The CLI said, in a log in the account's home, that it keeps its sign-in in its file because it was told to: off
+ * Linux, a sign-in is trusted only with it (fail closed: no log, or no such line, is no). Never through a link.
+ */
+export function agyTookFileToken(home: string): boolean {
+  const dir = path.join(home, AGY_LOG_DIR);
+  let names: Dirent[];
+  try {
+    names = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const e of names) {
+    if (!e.isFile() || !/^cli.*\.log$/.test(e.name)) continue;
+    try {
+      const file = path.join(dir, e.name);
+      const size = lstatSync(file).size;
+      const text = readFileSync(file)
+        .subarray(Math.max(0, size - LOG_TAIL))
+        .toString("utf8");
+      if (text.includes(AGY_FILE_TOKEN_LOG)) return true;
+    } catch {
+      // gone meanwhile
+    }
+  }
+  return false;
+}
 
 /** A Gemini sign-in as root hands it to a turn (`agy_auth`): the CLI's sign-in file, and its settings' part of it. */
 export interface AgySignIn {

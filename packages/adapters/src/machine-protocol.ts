@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 68;
+export const MACHINE_PROTOCOL_VERSION = 69;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -694,6 +694,13 @@ export const SHARED_GROK_PROTOCOL = 67;
 export const CLI_INSTALL_PROTOCOL = 66;
 /** From this protocol on, a Claude Code turn's cancel can interrupt it and keep its process (`interruptOnCancel`). */
 export const INTERRUPT_PROTOCOL = 68;
+/**
+ * Gemini plans on macOS and Windows computers (ADR 0143, addendum 2026-11-27): the runner runs every Antigravity CLI
+ * process of an account with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` and the account's folder as its whole home there, so
+ * each sign-in lands in its own file instead of the user's one keychain. A runner before it refuses Gemini sign-ins and
+ * turns off Linux, so the server reads it as too old for Gemini there.
+ */
+export const GEMINI_ANY_OS_PROTOCOL = 69;
 /** The coding CLIs `cli.install` installs: Claude Code and Codex. */
 export const INSTALLABLE_CLIS = ["claude", "codex"] as const;
 export type InstallableCli = (typeof INSTALLABLE_CLIS)[number];
