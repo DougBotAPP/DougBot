@@ -1278,6 +1278,30 @@ export const EXTRA_COLUMNS = [
     END IF;
   END $$`,
   `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "egress_lent_at" timestamp with time zone`,
+  // What a workspace's Telegram bot heard, 30 days (ADR 0170 §5; the original project's migration 0311).
+  `CREATE TABLE IF NOT EXISTS "telegram_updates" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL REFERENCES "connector_connections"("id") ON DELETE cascade,
+    "update_id" bigint,
+    "chat_id" text NOT NULL,
+    "chat_type" text NOT NULL,
+    "chat_title" text,
+    "sender_name" text,
+    "sender_id" text,
+    "message_id" bigint,
+    "text" text,
+    "kind" text NOT NULL,
+    "status" text,
+    "received_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "telegram_updates_connectionId_updateId_unique" UNIQUE("connection_id","update_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_connection_id_chat_id_received_at_index" ON "telegram_updates" ("connection_id", "chat_id", "received_at")`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_received_at_index" ON "telegram_updates" ("received_at")`,
+  // What vendors bill for a connector's calls (X), and a workspace's monthly US$ limit on them (ADR 0170, ADR 0079;
+  // the original project's migration 0316).
+  `ALTER TABLE "connector_usage_days" ADD COLUMN IF NOT EXISTS "cost_nano_usd" bigint DEFAULT 0 NOT NULL`,
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

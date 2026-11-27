@@ -8879,6 +8879,46 @@
     "custom_write": {
       "label": "Strumenti di scrittura",
       "description": "Usare gli strumenti di scrittura. Quelli segnati come sensibili chiedono sempre l'approvazione."
+    },
+    "telegram_messages_read": {
+      "label": "Leggere i messaggi",
+      "description": "Elencare le chat del bot e leggere cosa gli hanno scritto o dove si trova."
+    },
+    "telegram_messages_write": {
+      "label": "Inviare messaggi",
+      "description": "Inviare, modificare e fissare messaggi e file come bot. Eliminare messaggi, bannare persone e i link di invito chiedono l'approvazione."
+    },
+    "x_posts_read": {
+      "label": "Leggere i post",
+      "description": "Leggere i post e le menzioni dell'account, i post per id e quelli recenti tramite ricerca."
+    },
+    "x_posts_write": {
+      "label": "Pubblicare",
+      "description": "Pubblicare sull'account, con immagini o un video dal Drive. Eliminare un post chiede l'approvazione."
+    },
+    "threads_posts_read": {
+      "label": "Leggere i post",
+      "description": "Leggere i post dell'account, le risposte, le menzioni e i risultati."
+    },
+    "threads_posts_write": {
+      "label": "Pubblicare e rispondere",
+      "description": "Pubblicare con immagini o video dal Drive, rispondere e nascondere risposte. Eliminare un post chiede l'approvazione."
+    },
+    "meta_ads_ads_read": {
+      "label": "Leggere gli annunci",
+      "description": "Elencare account pubblicitari, campagne, gruppi di inserzioni e inserzioni, e leggerne i risultati."
+    },
+    "meta_ads_ads_write": {
+      "label": "Gestire gli annunci",
+      "description": "Creare campagne, gruppi di inserzioni e inserzioni (sempre in pausa), modificarli e metterli in pausa. Attivare e cambiare un budget chiedono sempre. Archiviare ed eliminare chiedono."
+    },
+    "tiktok_videos_read": {
+      "label": "Leggere i video",
+      "description": "Leggere il profilo, i video pubblici e cosa può pubblicare il creator."
+    },
+    "tiktok_videos_write": {
+      "label": "Inviare video alle bozze",
+      "description": "Inviare un video del Drive alle bozze TikTok del creator, che completa il post lì. Ogni caricamento chiede l'approvazione."
     }
   },
   "issues": {
@@ -9984,6 +10024,9 @@
       "frameio": {
         "comment_created": "Nuovo commento su Frame.io",
         "file_uploaded": "Nuovo file su Frame.io"
+      },
+      "telegram": {
+        "message": "Messaggio al bot di Telegram"
       }
     },
     "when": {
@@ -14806,7 +14849,8 @@
       },
       "meta_ads": {
         "1": "Vedere campagne e risultati",
-        "2": "Creare e regolare campagne"
+        "2": "Creare e regolare campagne",
+        "ask": "Attivare inserzioni e cambiare budget chiede sempre la tua approvazione"
       },
       "google_docs": {
         "1": "Cercare e leggere documenti",
@@ -14948,6 +14992,30 @@
         "1": "Vedere le tabelle",
         "2": "Interrogare i dati per rispondere",
         "3": "Non modifica mai nulla"
+      },
+      "telegram": {
+        "1": "Leggere cosa scrivono al bot",
+        "2": "Inviare messaggi e file come bot",
+        "ask": "Eliminare, bannare e i link di invito chiedono sempre la tua approvazione"
+      },
+      "x": {
+        "1": "Leggere i post e le menzioni dell'account",
+        "2": "Pubblicare con immagini o un video",
+        "ask": "Eliminare i post chiede sempre la tua approvazione"
+      },
+      "threads": {
+        "1": "Vedere post, risposte e risultati",
+        "2": "Pubblicare con immagini o video e rispondere",
+        "ask": "Eliminare i post chiede sempre la tua approvazione"
+      },
+      "tiktok": {
+        "1": "Vedere il profilo e i video",
+        "2": "Inviare video alle bozze da completare in TikTok",
+        "ask": "Ogni caricamento chiede sempre la tua approvazione"
+      },
+      "tiktok_ads": {
+        "1": "Vedere campagne, gruppi di annunci e risultati",
+        "2": "Creare e modificare campagne e annunci"
       }
     },
     "connectedList": "Collegati",
@@ -15102,8 +15170,14 @@
       "youtube": "Video, commenti, playlist e statistiche del canale YouTube.",
       "pinterest": "Pin, bacheche e statistiche di Pinterest.",
       "reddit": "Post, commenti e community di Reddit.",
-      "whatsapp": "Messaggi e modelli di WhatsApp Business."
-    }
+      "whatsapp": "Messaggi e modelli di WhatsApp Business.",
+      "telegram": "Un tuo bot di Telegram: le sue chat, i gruppi e i canali.",
+      "x": "I post del tuo account X: scrivere, leggere le menzioni e cercare.",
+      "threads": "Post e risposte sul tuo account Threads.",
+      "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze.",
+      "tiktok_ads": "Campagne, gruppi di annunci e annunci TikTok e i loro risultati."
+    },
+    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15945,7 +16019,39 @@
       "ignore_usage_limit": "Ignora il limite di utilizzo",
       "send_feedback": "Invia feedback",
       "offer_feedback": "Offri di segnalare un problema",
-      "contact_support": "Chiedere aiuto al supporto"
+      "contact_support": "Chiedere aiuto al supporto",
+      "list_chats": "Elencare le chat",
+      "read_messages": "Leggere i messaggi",
+      "get_chat": "Vedere la chat",
+      "send_file": "Inviare un file",
+      "edit_message": "Modificare il messaggio",
+      "pin_message": "Fissare il messaggio",
+      "ban_member": "Bannare un membro",
+      "create_invite_link": "Creare un link di invito",
+      "get_my_posts": "Vedere i miei post",
+      "get_mentions": "Vedere le menzioni",
+      "search_recent": "Cercare post recenti",
+      "get_replies": "Vedere le risposte",
+      "get_insights": "Vedere i risultati",
+      "reply": "Rispondere",
+      "hide_reply": "Nascondere la risposta",
+      "list_ad_accounts": "Elencare gli account pubblicitari",
+      "list_campaigns": "Elencare le campagne",
+      "list_ad_sets": "Elencare i gruppi di inserzioni",
+      "list_ads": "Elencare le inserzioni",
+      "create_campaign": "Creare una campagna",
+      "create_ad_set": "Creare un gruppo di inserzioni",
+      "create_ad": "Creare un'inserzione",
+      "update": "Aggiornare",
+      "pause": "Mettere in pausa",
+      "activate": "Attivare",
+      "set_budget": "Impostare il budget",
+      "archive": "Archiviare",
+      "delete": "Eliminare",
+      "list_videos": "Elencare i video",
+      "get_creator_info": "Vedere le opzioni di pubblicazione",
+      "get_post_status": "Vedere lo stato del caricamento",
+      "upload_draft": "Inviare alle bozze"
     }
   },
   "toolReview": {
@@ -16175,6 +16281,13 @@
       "asks_other": "{{count}} azioni chiedono l'approvazione in chat.",
       "adjust": "Regola",
       "ok": "Fatto"
+    },
+    "telegram": {
+      "token": "Token del bot",
+      "steps": "In Telegram apri @BotFather, invia /newbot, scegli un nome e un username che finisca con “bot”, poi incolla qui il token che ti dà. Per leggere un gruppo aggiungi il bot. Per pubblicare in un canale rendilo admin."
+    },
+    "x": {
+      "consent": "Gli agenti con accesso a X pubblicano da soli su questo account. Eliminare un post chiede prima, e la pagina di ogni agente limita cosa può fare. Un account X funziona in un solo workspace alla volta."
     }
   },
   "database": {
@@ -21098,7 +21211,9 @@
     "seatsPaid_many": "{{count}} posti pagati",
     "seatsPaid_other": "{{count}} posti pagati",
     "noLimit": "Nessun limite",
-    "ownBucket": "Sul tuo bucket, senza limiti da parte nostra"
+    "ownBucket": "Sul tuo bucket, senza limiti da parte nostra",
+    "connectors": "X questo mese",
+    "shareUsed": "{{share}} usato"
   },
   "limits": {
     "members": {

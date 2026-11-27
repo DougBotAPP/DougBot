@@ -8280,6 +8280,46 @@
     "custom_write": {
       "label": "쓰기 도구",
       "description": "쓰기 도구를 사용해요. 민감하다고 표시된 도구는 항상 승인을 요청해요."
+    },
+    "telegram_messages_read": {
+      "label": "메시지 읽기",
+      "description": "봇의 채팅을 나열하고, 사람들이 봇에게 또는 봇이 있는 곳에 쓴 내용을 읽습니다."
+    },
+    "telegram_messages_write": {
+      "label": "메시지 보내기",
+      "description": "봇으로 메시지와 파일을 보내고, 수정하고, 고정합니다. 메시지 삭제, 사용자 차단, 초대 링크는 승인을 요청합니다."
+    },
+    "x_posts_read": {
+      "label": "게시물 읽기",
+      "description": "계정의 게시물과 멘션, ID로 게시물, 검색으로 최근 게시물을 읽습니다."
+    },
+    "x_posts_write": {
+      "label": "게시하기",
+      "description": "Drive의 사진이나 동영상과 함께 계정에 게시합니다. 게시물 삭제는 승인을 요청합니다."
+    },
+    "threads_posts_read": {
+      "label": "게시물 읽기",
+      "description": "계정의 게시물, 답글, 멘션과 성과를 읽습니다."
+    },
+    "threads_posts_write": {
+      "label": "게시와 답글",
+      "description": "Drive의 사진이나 동영상과 함께 게시하고, 답글을 달고 숨깁니다. 게시물 삭제는 승인을 요청합니다."
+    },
+    "meta_ads_ads_read": {
+      "label": "광고 읽기",
+      "description": "광고 계정, 캠페인, 광고 세트, 광고를 나열하고 성과를 읽습니다."
+    },
+    "meta_ads_ads_write": {
+      "label": "광고 관리",
+      "description": "캠페인, 광고 세트, 광고를 만들고(항상 일시 중지 상태) 수정하고 일시 중지합니다. 활성화와 예산 변경은 항상 승인을 요청합니다. 보관과 삭제도 승인을 요청합니다."
+    },
+    "tiktok_videos_read": {
+      "label": "동영상 읽기",
+      "description": "크리에이터의 프로필, 공개 동영상, 게시 가능한 항목을 읽습니다."
+    },
+    "tiktok_videos_write": {
+      "label": "동영상을 임시 보관함에 보내기",
+      "description": "Drive 동영상을 크리에이터의 TikTok 임시 보관함에 보내 그곳에서 게시를 마칩니다. 업로드할 때마다 승인을 요청합니다."
     }
   },
   "issues": {
@@ -9331,6 +9371,9 @@
       "frameio": {
         "comment_created": "Frame.io에 새 댓글",
         "file_uploaded": "Frame.io에 새 파일"
+      },
+      "telegram": {
+        "message": "텔레그램 봇에게 온 메시지"
       }
     },
     "when": {
@@ -13747,7 +13790,8 @@
       },
       "meta_ads": {
         "1": "캠페인과 성과 보기",
-        "2": "캠페인 만들기와 조정"
+        "2": "캠페인 만들기와 조정",
+        "ask": "광고 활성화와 예산 변경은 항상 승인을 요청합니다"
       },
       "google_docs": {
         "1": "문서 검색과 읽기",
@@ -13889,6 +13933,30 @@
         "1": "테이블 보기",
         "2": "데이터를 조회해 답변하기",
         "3": "아무것도 변경하지 않음"
+      },
+      "telegram": {
+        "1": "사람들이 봇에게 쓴 내용 읽기",
+        "2": "봇으로 메시지와 파일 보내기",
+        "ask": "삭제, 차단, 초대 링크는 항상 승인을 요청합니다"
+      },
+      "x": {
+        "1": "계정의 게시물과 멘션 읽기",
+        "2": "사진이나 동영상과 함께 게시",
+        "ask": "게시물 삭제는 항상 승인을 요청합니다"
+      },
+      "threads": {
+        "1": "게시물, 답글, 성과 보기",
+        "2": "사진이나 동영상과 함께 게시하고 답글 달기",
+        "ask": "게시물 삭제는 항상 승인을 요청합니다"
+      },
+      "tiktok": {
+        "1": "프로필과 동영상 보기",
+        "2": "동영상을 임시 보관함에 보내 TikTok에서 마무리",
+        "ask": "업로드할 때마다 항상 승인을 요청합니다"
+      },
+      "tiktok_ads": {
+        "1": "캠페인, 광고 그룹, 성과 보기",
+        "2": "캠페인과 광고 만들기 및 조정"
       }
     },
     "connectedList": "연결됨",
@@ -14033,8 +14101,14 @@
       "youtube": "YouTube 채널의 동영상, 댓글, 재생목록, 분석.",
       "pinterest": "Pinterest 핀, 보드, 분석.",
       "reddit": "Reddit 게시물, 댓글, 커뮤니티.",
-      "whatsapp": "WhatsApp Business 메시지와 템플릿."
-    }
+      "whatsapp": "WhatsApp Business 메시지와 템플릿.",
+      "telegram": "내 텔레그램 봇: 채팅, 그룹, 채널.",
+      "x": "내 X 계정의 게시물: 작성, 멘션 읽기, 검색.",
+      "threads": "내 Threads 계정의 게시물과 답글.",
+      "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상.",
+      "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 그 성과."
+    },
+    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "verb-last",
@@ -14876,7 +14950,39 @@
       "ignore_usage_limit": "사용 한도 무시",
       "send_feedback": "피드백 보내기",
       "offer_feedback": "문제 신고 제안",
-      "contact_support": "지원팀에 도움 요청하기"
+      "contact_support": "지원팀에 도움 요청하기",
+      "list_chats": "채팅 목록",
+      "read_messages": "메시지 읽기",
+      "get_chat": "채팅 보기",
+      "send_file": "파일 보내기",
+      "edit_message": "메시지 수정",
+      "pin_message": "메시지 고정",
+      "ban_member": "멤버 차단",
+      "create_invite_link": "초대 링크 만들기",
+      "get_my_posts": "내 게시물 보기",
+      "get_mentions": "멘션 보기",
+      "search_recent": "최근 게시물 검색",
+      "get_replies": "답글 보기",
+      "get_insights": "성과 보기",
+      "reply": "답글 달기",
+      "hide_reply": "답글 숨기기",
+      "list_ad_accounts": "광고 계정 목록",
+      "list_campaigns": "캠페인 목록",
+      "list_ad_sets": "광고 세트 목록",
+      "list_ads": "광고 목록",
+      "create_campaign": "캠페인 만들기",
+      "create_ad_set": "광고 세트 만들기",
+      "create_ad": "광고 만들기",
+      "update": "업데이트",
+      "pause": "일시 중지",
+      "activate": "활성화",
+      "set_budget": "예산 설정",
+      "archive": "보관",
+      "delete": "삭제",
+      "list_videos": "동영상 목록",
+      "get_creator_info": "게시 옵션 보기",
+      "get_post_status": "업로드 상태 보기",
+      "upload_draft": "임시 보관함에 보내기"
     }
   },
   "toolReview": {
@@ -15066,6 +15172,13 @@
       "asks_other": "작업 {{count}}개는 채팅에서 승인을 요청해요.",
       "adjust": "조정",
       "ok": "완료"
+    },
+    "telegram": {
+      "token": "봇 토큰",
+      "steps": "텔레그램에서 @BotFather를 열고 /newbot을 보낸 뒤, 이름과 “bot”으로 끝나는 사용자 이름을 정하고 받은 토큰을 여기에 붙여 넣으세요. 그룹을 읽으려면 봇을 추가하고, 채널에 게시하려면 그곳의 관리자로 지정하세요."
+    },
+    "x": {
+      "consent": "X 권한을 받은 에이전트는 이 계정에 스스로 게시합니다. 게시물 삭제는 먼저 묻고, 각 에이전트 페이지에서 할 수 있는 일을 좁힐 수 있습니다. X 계정은 한 번에 하나의 워크스페이스에서만 작동합니다."
     }
   },
   "database": {
@@ -19806,7 +19919,9 @@
     "usedOf": "{{limit}} 중 {{used}}",
     "seatsPaid_other": "결제한 자리 {{count}}개",
     "noLimit": "제한 없음",
-    "ownBucket": "자체 버킷 사용, 저희 쪽 제한 없음"
+    "ownBucket": "자체 버킷 사용, 저희 쪽 제한 없음",
+    "connectors": "이번 달 X",
+    "shareUsed": "{{share}} 사용"
   },
   "limits": {
     "members": {
