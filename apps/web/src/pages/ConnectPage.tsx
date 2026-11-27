@@ -1,6 +1,7 @@
 import type { Machine } from "@dougbot/client";
 import { ApiError, useConfirmDevice, useDenyDevice, useMachineDevice, useMe } from "@dougbot/client";
 import { workspaceLabel, workspaceNotes } from "@dougbot/client/lib/deletion";
+import { lendsInternet } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { computerKind, formatUserCode, locationText } from "@dougbot/client/lib/machines";
@@ -10,7 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredLayout } from "@/components/AuthLayout";
-import { useUpdateComputer } from "@/components/devices/queries";
+import { useDevices, useUpdateComputer } from "@/components/devices/queries";
 import { LoadingLine } from "@/components/Loading";
 import { osOf } from "@/components/machine-bits";
 import { PrefRow } from "@/components/NoticePrefs";
@@ -45,6 +46,9 @@ export function ConnectPage({ code }: { code: string }) {
   const [name, setName] = useState("");
   /** Spill-over for other people's turns (`spill.others`): off unless the person turns it on here. */
   const [others, setOthers] = useState(false);
+  /** Its internet for the computers that borrow it (ADR 0237): on unless the person turns it off here. */
+  const [lend, setLend] = useState(true);
+  const lends = lendsInternet(useDevices(orgId ?? "").data);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,7 +199,13 @@ export function ConnectPage({ code }: { code: string }) {
               { orgId: org.id, userCode: code, ...(clean ? { name: clean } : {}) },
               {
                 onSuccess: (machine) => {
-                  if (others) spill.mutate({ id: machine.id, spill: { others: true } });
+                  if (others || (lends && !lend)) {
+                    spill.mutate({
+                      id: machine.id,
+                      ...(others ? { spill: { others: true } } : {}),
+                      ...(lends && !lend ? { shareInternet: false } : {}),
+                    });
+                  }
                   setOutcome({
                     kind: "confirmed",
                     machine,
@@ -267,6 +277,15 @@ export function ConnectPage({ code }: { code: string }) {
                 hint={t("devices.spillOthersHint")}
                 control={<Switch checked={others} onCheckedChange={setOthers} />}
               />
+              {lends && (
+                <PrefRow
+                  id="connect-internet"
+                  icon="globe"
+                  label={t("devices.shareInternet")}
+                  hint={t("devices.shareInternetHint")}
+                  control={<Switch checked={lend} onCheckedChange={setLend} />}
+                />
+              )}
             </Locked>
           )}
           {error && <Alert>{error}</Alert>}

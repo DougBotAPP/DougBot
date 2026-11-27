@@ -110,6 +110,15 @@ import { type ConnectionOutcome, type Dial, RunnerConnection } from "./connectio
 import { DesktopManager } from "./desktop";
 import { DesktopSessions, type DesktopUser, runnerUser, systemDesktopUser } from "./desktop-session";
 import { EgressObservation, probeEgress } from "./egress";
+import {
+  EGRESS_RELAY_SOCKET,
+  egressProxyState,
+  hasOwnProxy,
+  setEgressProxy,
+  startEgressProxy,
+  startEgressRelay,
+} from "./egress-relay";
+import { EgressShare } from "./egress-share";
 import { NetworkChangingError, RUNNER_VERSION, RunnerError } from "./errors";
 import { cachedExecutors, EXECUTORS_TTL_MS, type ExecutorRun, withAccountModels } from "./executors";
 import { systemGitCache } from "./git";
@@ -436,6 +445,16 @@ export class RunnerDaemon implements RequestObserver {
   private egress = new EgressObservation();
   private probingEgress = false;
   private observeEgress = false;
+  /** ADR 0237: what this computer lends (a person's), and the socket the workspace's own computer offers its guard. */
+  private egressShare: EgressShare | undefined;
+  private egressRelay: { close(): void } | null = null;
+  /**
+   * ADR 0237 on a self-hosted server: the loopback proxy of a computer that borrows a person's internet. Once up it
+   * stays up (processes started while it lent keep its address); `egressLent` says whether it asks the server.
+   */
+  private egressProxy: Promise<{ port: number; close(): void }> | null = null;
+  private egressPort: number | null = null;
+  private egressLent = false;
   private refusedNetworkKey: string | null = null;
   private networkWriteFailed = false;
   private egressGeneration = 0;
@@ -1077,6 +1096,7 @@ export class RunnerDaemon implements RequestObserver {
       privateNetwork: Boolean(
         (this.session?.network ?? c)?.networkLauncher || (this.session?.network ?? c)?.networkMark,
       ),
+      egressProxy: egressProxyState(),
       ...(c ? { commitHost: new URL(c.server).hostname } : {}),
       limits: {
         maxConcurrentTasks: c?.maxConcurrentTasks ?? DEFAULT_LIMITS.maxConcurrentTasks,
@@ -1327,6 +1347,7 @@ export class RunnerDaemon implements RequestObserver {
       numbered: this.desktopRefsGiven,
       log,
     });
+    this.egressShare ??= new EgressShare();
     const streams = new DataSockets({
       url: connectUrl(config.server, "stream"),
       token: config.token,
@@ -1423,6 +1444,7 @@ export class RunnerDaemon implements RequestObserver {
                 ...(readStoredConfig(home)?.services ?? []),
                 ...runnerEndpoints(),
                 ...loopbackEndpoints([config.server]),
+                ...(this.egressPort ? [`tcp/${this.egressPort}`] : []),
               ],
               log,
             });
@@ -1595,6 +1617,8 @@ export class RunnerDaemon implements RequestObserver {
       cliInstall: (req) => this.cliInstaller().handle(req),
       calibrate: (req) => this.calibrator().handle(req),
       xcodeOpen: () => this.iphoneSetup().open("xcode"),
+      egressShare: this.egressShare,
+      egressProxy: (on) => this.borrowEgress(on),
     };
     // `hello` lists the accounts it already knows; a fresh look (each runs its CLI) never delays connecting:
     // it lands in `hello` if it finishes first, else comes after as `accounts.changed`. Nothing reaches the
@@ -1652,6 +1676,14 @@ export class RunnerDaemon implements RequestObserver {
       },
       onWelcome: (welcome) => {
         this.observeEgress = welcome.observeEgress;
+        this.egressRelay?.close();
+        this.egressRelay = welcome.egressRelay
+          ? startEgressRelay({
+              path: path.join(home, EGRESS_RELAY_SOCKET),
+              dial: (streamId, target) => streams.dial(streamId, "egress", undefined, target),
+            })
+          : null;
+        void this.borrowEgress(welcome.egressProxy);
         this.sentNetworkTransition = "";
         this.observeNetwork();
         this.egressGeneration++;
@@ -1943,7 +1975,40 @@ export class RunnerDaemon implements RequestObserver {
     }
   }
 
+  /**
+   * ADR 0237 on a self-hosted server: this computer borrows a person's internet (`on`) or no longer does. Never where
+   * the runner itself goes out through its operator's proxy: theirs wins.
+   */
+  private async borrowEgress(on: boolean): Promise<boolean> {
+    const server = this.config?.server;
+    if (on && server && !hasOwnProxy(process.env, this.session?.network ?? this.config)) {
+      this.egressProxy ??= startEgressProxy({
+        home: this.opts.home,
+        dial: (streamId, target) =>
+          this.session
+            ? this.session.streams.dial(streamId, "egress", undefined, target)
+            : Promise.reject(new Error("offline")),
+        lent: () => this.egressLent,
+      });
+      const proxy = await this.egressProxy.catch((error: unknown) => {
+        this.opts.log(`The web proxy for agents didn't start: ${String(error)}`);
+        this.egressProxy = null;
+        return null;
+      });
+      this.egressPort = proxy?.port ?? null;
+      this.egressLent = proxy !== null;
+      setEgressProxy(proxy ? { port: proxy.port, direct: [new URL(server).hostname] } : null);
+    } else {
+      this.egressLent = false;
+      setEgressProxy(null);
+    }
+    this.session?.supervisor?.stateChanged();
+    return this.egressLent;
+  }
+
   private async closeSession(s: Session) {
+    this.egressRelay?.close();
+    this.egressRelay = null;
     this.egressGeneration++;
     this.egress.reset();
     s.connection.stop();

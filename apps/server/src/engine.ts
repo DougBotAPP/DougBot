@@ -59,6 +59,8 @@ import {
   createDesktopPointers,
   createDesktopToolSource,
   createDeviceToolSource,
+  createEgressFetch,
+  createEgressRelay,
   createFeedbackToolSource,
   createFilePickToolSource,
   createFindAgentToolSource,
@@ -734,6 +736,8 @@ export function buildEngine(o: EngineOptions) {
         searxngUrl: config.SEARXNG_URL,
         browser: browserTools.readPage,
         resolveHost: o.resolveHost,
+        // ADR 0237 on a self-hosted server: pages through the computer that lends the workspace its internet.
+        lent: (orgId) => egressFetch.lentFetch(orgId),
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
@@ -809,6 +813,8 @@ export function buildEngine(o: EngineOptions) {
   // Agents' desktops and terminals (ADR 0058): each person's stream paired with the runner's data socket for it,
   // its access checked again while open; control changing hands closes the views it hides. Where sessions are
   // screened no terminal opens: a shell nobody screens would be the way around it.
+  const egressRelay = createEgressRelay({ db, hub: machineHub, log: o.log });
+  const egressFetch = createEgressFetch(egressRelay);
   const streams = createStreamBroker({
     db,
     hub: machineHub,
@@ -828,7 +834,9 @@ export function buildEngine(o: EngineOptions) {
     recheck: (stream) => recheckStream(db, stream),
     reauthorize: (stream, mode) => reauthorizeStream(db, stream, mode),
     // An agent browser's live view has a data socket of its own too (ADR 0040 §7.1).
-    claim: (streamId, machineId, socket) => browserLive.claimView(streamId, machineId, socket),
+    // So does a lent connection's either side (ADR 0237).
+    claim: (streamId, machineId, socket, hello) =>
+      egressRelay.claim(hello, machineId, socket) ?? browserLive.claimView(streamId, machineId, socket),
     onReady: (stream) => {
       desktopPointers.opened(stream);
       return sessions?.ready(stream);

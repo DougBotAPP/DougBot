@@ -123,6 +123,10 @@ const Computer = z
       description:
         "While an agent's own computer is full, replies people wait on may think here: replies to its owner (`own`), to anyone else (`others`).",
     }),
+    shareInternet: z.object({ on: z.boolean(), inUse: z.boolean() }).nullable().openapi({
+      description:
+        "A person's computer where computers lend their internet (ADR 0237, `lendsInternet`): whether its owner lends it, and whether it carried agents' web traffic in the last five minutes. Null: nothing to lend to.",
+    }),
     systemMode: z.boolean().openapi({ description: "Each agent works as its own OS user there (a server install)." }),
     audience: Audience,
     status: Status,
@@ -267,7 +271,19 @@ export function deviceAppRoutes(deps: AppDeps) {
       description:
         "Every member sees every device; `requests` only the maker of their link and admins. Changes come as the `devices.changed` org event and the `machine.*` ones: refetch.",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ devices: z.array(Computer), requests: z.array(JoinRequest) })), ...errors },
+      responses: {
+        200: json(
+          z.object({
+            devices: z.array(Computer),
+            requests: z.array(JoinRequest),
+            lendsInternet: z.boolean().openapi({
+              description:
+                "People's computers here lend their internet (ADR 0237): the workspace has its own computer, or this server lends to its own computer and its reads of web pages. The apps say so where a computer joins.",
+            }),
+          }),
+        ),
+        ...errors,
+      },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -283,7 +299,7 @@ export function deviceAppRoutes(deps: AppDeps) {
       security,
       summary: "Rename a computer, change who can use it, mark it the workspace's, let replies spill over to it",
       description:
-        "Its owner: anything. An admin: rename, mark it the workspace's, and narrow who can use someone's own computer (`device.widen_forbidden` otherwise). Never the workspace's computer (`machine.managed`). Only its owner turns spill-over on (`device.spill_owner_only`).",
+        "Its owner: anything. An admin: rename, mark it the workspace's, and narrow who can use someone's own computer (`device.widen_forbidden` otherwise). Never the workspace's computer (`machine.managed`). Only its owner turns spill-over on (`device.spill_owner_only`). Only its owner lends its internet to the computers that borrow it (`shareInternet`, `device.share_owner_only`; on again picks it first); an admin may stop it; only a person's own computer lends (`device.share_connected_only`).",
       request: {
         params: MachineParams,
         body: body(
@@ -292,6 +308,7 @@ export function deviceAppRoutes(deps: AppDeps) {
             audience: Audience.optional(),
             belongsToWorkspace: z.boolean().optional(),
             spill: z.object({ own: z.boolean().optional(), others: z.boolean().optional() }).optional(),
+            shareInternet: z.boolean().optional(),
           }),
         ),
       },
@@ -300,7 +317,7 @@ export function deviceAppRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, machineId } = c.req.valid("param");
       const device = await updateComputerDevice(
-        { db, pubsub },
+        { db, pubsub, hub: deps.extras?.sandbox?.machines?.hub ?? null },
         c.get("user").id,
         orgId,
         machineId,

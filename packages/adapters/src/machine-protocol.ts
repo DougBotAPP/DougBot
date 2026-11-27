@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 69;
+export const MACHINE_PROTOCOL_VERSION = 71;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -1699,6 +1699,8 @@ export interface StreamHello {
   type: "stream.hello";
   token: string;
   streamId: string;
+  /** `EGRESS_SHARE_PROTOCOL`: the workspace's computer asks for a connection there through a lent one. */
+  egress?: { host: string; port: number };
 }
 
 /**
@@ -2389,6 +2391,60 @@ export const ROUTE_TIMEOUT_MS = 30_000;
 /** Largest `brain.route` fields (characters; the schema as JSON). */
 export const ROUTE_LIMITS = { system: 8000, prompt: 32_000, schema: 8000 } as const;
 
+/**
+ * Protocol 70 (ADR 0237, docs/adr/doug-0073-internet-emprestada.md): a person's computer may lend its internet
+ * connection to its workspace's own computer. `egress.dial` asks it to open one TCP connection to `host`:`port`
+ * (`EGRESS_SHARE`'s ports only, a name it resolves itself or a public address, never one on its own network) and to
+ * carry its bytes on a data socket it dials for `streamId`; it answers once that socket is ready. A data socket's
+ * `stream.hello` may carry `egress`: the workspace's computer asks the server for such a connection, and the server
+ * answers `stream.ready` once a lent connection carries it, or closes the socket (`STREAM_CLOSE.unreachable`: none is
+ * lent now; `refused`: that destination isn't carried). The server asks no older runner, and `welcome.egressRelay`
+ * goes to the workspace's computer alone.
+ */
+export const EGRESS_SHARE_PROTOCOL = 70;
+/** What a lent connection carries, at most. */
+export const EGRESS_SHARE = {
+  /** The web only: anything else leaves the workspace's computer its usual way. */
+  ports: [80, 443] as readonly number[],
+  /** Connections open at once through one lending computer. */
+  open: 256,
+  /** How long the lending computer waits to reach the destination. */
+  connectMs: 10_000,
+} as const;
+/**
+ * From this protocol on (ADR 0237, self-hosted servers; docs/adr/doug-0073-internet-emprestada.md): a computer that
+ * borrows a person's internet without the Cloud's guard (this server's own computer, or one marked the workspace's
+ * with its own switch off) runs a loopback proxy (HTTP CONNECT and SOCKS5 on one port) and hands its agents' processes
+ * and browsers the proxy settings. Its connections to ports 80 and 443 go out through a lending computer like the
+ * workspace computer's (`stream.hello` with `egress`); anything else, a refusal, or no lender online goes out the
+ * computer's usual way. `welcome.egressProxy` turns it on at connect, `egress.proxy` when the computer's role changes.
+ * The server sends neither to an older runner.
+ */
+export const EGRESS_PROXY_PROTOCOL = 71;
+/**
+ * Hosts a borrowing computer's agents always reach their own way (`NO_PROXY`): the AI CLIs' model and sign-in
+ * services, so a key or a sign-in never depends on someone's home connection.
+ */
+export const EGRESS_DIRECT_HOSTS = [
+  ".anthropic.com",
+  ".claude.ai",
+  ".claude.com",
+  ".openai.com",
+  ".chatgpt.com",
+  ".googleapis.com",
+  ".cursor.sh",
+  ".x.ai",
+] as const;
+/** A host `egress.dial` takes: a DNS name or an IP literal, short and plain. */
+export const isEgressHost = (v: unknown): v is string =>
+  typeof v === "string" &&
+  v.length > 0 &&
+  v.length <= 253 &&
+  (/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$/.test(v) ||
+    /^[0-9A-Fa-f:.]+$/.test(v));
+/** A target `stream.hello` or `egress.dial` names: a host as `isEgressHost` and one of `EGRESS_SHARE.ports`. */
+export const isEgressTarget = (v: unknown): v is { host: string; port: number } =>
+  isObject(v) && isEgressHost(v.host) && typeof v.port === "number" && EGRESS_SHARE.ports.includes(v.port);
 /** `brain.route` (protocol 24): one answer in `schema`'s shape from the account's CLI. */
 export interface BrainRouteRequest {
   kind: AccountKind;
@@ -2926,6 +2982,10 @@ export type MachineRequest = (
       mode?: CalibrationMode;
       limits?: CalibrationLimits;
     }
+  /** `EGRESS_SHARE_PROTOCOL`: one connection to `host`:`port`, its bytes on the data socket `streamId`. */
+  | { op: "egress.dial"; streamId: string; host: string; port: number }
+  /** `EGRESS_PROXY_PROTOCOL`: this computer now borrows a person's internet (`on`) or no longer does. */
+  | { op: "egress.proxy"; on: boolean }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3007,6 +3067,8 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "cli.install",
   "xcode.open",
   "machine.calibrate",
+  "egress.dial",
+  "egress.proxy",
 ];
 
 /** What each op answers with `ok: true`. */
@@ -3183,6 +3245,8 @@ export interface MachineReplies {
     calibration: CalibrationRun | null;
     limits?: { before: CalibrationLimits; after: CalibrationLimits };
   };
+  "egress.dial": { connected: true };
+  "egress.proxy": { on: boolean };
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */
@@ -3284,6 +3348,13 @@ export type ServerFrame =
       heartbeatMs: number;
       /** Only the workspace’s managed computer observes its agents’ public route. */
       observeEgress?: boolean;
+      /**
+       * `EGRESS_SHARE_PROTOCOL`, the workspace's managed computer alone: it offers its network guard a local SOCKS5
+       * socket whose connections go out through a computer a person lent (ADR 0237).
+       */
+      egressRelay?: boolean;
+      /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet through its loopback proxy (ADR 0237). */
+      egressProxy?: boolean;
       /**
        * The server runs each `mcp.call` once per `callId` and answers a copy with the first answer: a call cut by
        * a reconnect may be sent again. Absent (older servers): sent again it would run twice.
@@ -4688,10 +4759,13 @@ export const isStreamId = (v: unknown): v is string => typeof v === "string" && 
 
 /** A data socket's `stream.hello` (server side); null when it isn't one. The token is checked by the caller. */
 export function parseStreamHello(raw: string): StreamHello | null {
-  const f = smallJson(raw, 512);
+  // Room for the longest token and an `egress` host (253), never for padding.
+  const f = smallJson(raw, 640);
   if (!isObject(f) || f.type !== "stream.hello" || !isStreamId(f.streamId)) return null;
   if (!isString(f.token) || !f.token.startsWith(MACHINE_TOKEN_PREFIX) || f.token.length > 200) return null;
-  return { type: "stream.hello", token: f.token, streamId: f.streamId };
+  if (f.egress !== undefined && !isEgressTarget(f.egress)) return null;
+  const egress = f.egress === undefined ? {} : { egress: { host: f.egress.host, port: f.egress.port } };
+  return { type: "stream.hello", token: f.token, streamId: f.streamId, ...egress };
 }
 
 /** A terminal's size within `STREAM_LIMITS` (whole columns and rows). */

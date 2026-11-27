@@ -48,6 +48,7 @@ import { AgentFace, ConnectionChip, DevicePortrait, OrgTile, Spinner } from "../
 import { MacPermissionCard, useMacGrants } from "../../ui/permissions";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
+import { InternetRow } from "../InternetRow";
 
 /** How often the devices are asked while Preferences is open (the runner's own phone changes ask at once). */
 const POLL_MS = 5000;
@@ -172,6 +173,7 @@ export function ThisMacCards({
 
   const whoHome = homes.find((h) => h.homeId === who);
   const whoTarget = whoHome ? targets[homes.indexOf(whoHome)] : undefined;
+  const whoComputer = whoHome ? thisComputer(answers[whoHome.homeId]?.list, whoHome) : null;
   const phoneHomes = homes.flatMap((h, i) => {
     const target = targets[i];
     const computer = thisComputer(answers[h.homeId]?.list, h);
@@ -388,6 +390,14 @@ export function ThisMacCards({
                 user={user}
                 onChanged={load}
               />
+              {whoComputer && (
+                <InternetRow
+                  server={whoTarget.server}
+                  orgId={whoTarget.orgId}
+                  computer={whoComputer}
+                  onChanged={load}
+                />
+              )}
             </PrefCard>
           </DialogBody>
         </Dialog>

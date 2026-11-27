@@ -1,13 +1,13 @@
 import type { DeviceAudience, DeviceJoinRequest } from "@dougbot/client";
-import { defaultLinkAudience, joinFacts } from "@dougbot/client/lib/devices";
+import { defaultLinkAudience, joinFacts, lendsInternet } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerKind } from "@dougbot/client/lib/machines";
-import { Button, ComputerPortrait, Dialog, DialogBody, DialogFooter, Field, Input, Locked } from "@dougbot/ui";
+import { Button, ComputerPortrait, Dialog, DialogBody, DialogFooter, Field, Icon, Input, Locked } from "@dougbot/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-import { useApproveRequest, useDenyRequest } from "./queries";
+import { useApproveRequest, useDenyRequest, useDevices } from "./queries";
 import { WhoPicker, WhoSelect } from "./WhoCanUse";
 
 /** Rename a computer or a phone: one field, saved on Save. */
@@ -149,6 +149,8 @@ export function JoinRequestForm({
   const toast = useToast();
   const approve = useApproveRequest(org.id);
   const deny = useDenyRequest(org.id);
+  // Where computers lend their internet, this one will too (ADR 0237).
+  const lends = lendsInternet(useDevices(org.id).data);
   const [name, setName] = useState(request.name);
   const [audience, setAudience] = useState<DeviceAudience>(() => defaultLinkAudience(kind));
   const busy = approve.isPending || deny.isPending;
@@ -191,6 +193,12 @@ export function JoinRequestForm({
             <WhoSelect value={audience} onChange={setAudience} />
           </Field>
           <WhoPicker value={audience} onChange={setAudience} ownerUserId={me.user.id} idPrefix={`join-${request.id}`} />
+          {lends && (
+            <p className="setup-line ac-iconline small muted">
+              <Icon name="globe" size={14} />
+              <span>{t("devices.shareInternetJoin")}</span>
+            </p>
+          )}
         </DialogBody>
       </Locked>
       {footer && (

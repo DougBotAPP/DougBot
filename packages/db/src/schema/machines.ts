@@ -261,6 +261,31 @@ export const machines = pgTable(
      */
     spillOwn: boolean().notNull().default(true),
     spillOthers: boolean().notNull().default(false),
+    /**
+     * ADR 0237, a person's computer (`connected`): its owner lets the workspace's own computer's web traffic go out
+     * through this computer's internet. On for every computer: the owners of those paired before the choice was shown
+     * heard it once in the inbox (`device.internet_shared`, `EXTRA_COLUMNS`, docs/adr/doug-0073-internet-emprestada.md).
+     */
+    egressShare: boolean().notNull().default(true),
+    /** When it was last turned on or picked: the newest online one carries the traffic. Null: since it was paired. */
+    egressShareAt: timestamp({ withTimezone: true }),
+    /**
+     * A computer that borrows (`borrowsInternet`): the lent computer that carried its last connection, and when (written
+     * at most once a minute per server process). The apps say whose internet it uses while that is recent. `since`:
+     * when that computer began carrying them (absent on rows written before it was kept).
+     */
+    egressVia: jsonb().$type<{ machineId: string; at: string; since?: string | null }>(),
+    /**
+     * A lending computer (`connected`): when it last carried a lent connection, whoever borrowed (written at most once
+     * a minute per server process). Its page says "In use now" while that is recent.
+     */
+    egressLentAt: timestamp({ withTimezone: true }),
+    /**
+     * A computer paired before people could lend their internet (ADR 0237): its owner hasn't been told it lends yet.
+     * A server that lends tells them once at its start (`noticeLendingComputers`) and clears it
+     * (docs/adr/doug-0073-internet-emprestada.md).
+     */
+    egressNoticeDue: boolean().notNull().default(false),
     /** Last known; trust it only with a recent `last_seen_at` (a replica may have died). */
     online: boolean().notNull().default(false),
     /** The server process holding its socket. */

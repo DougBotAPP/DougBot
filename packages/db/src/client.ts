@@ -91,6 +91,37 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
 export const DRIVE_FILES_SHARED = `UPDATE "artifacts" SET "share" = 'everyone', "share_user_ids" = '{}'::text[],
         "share_role_ids" = '{}'::uuid[] WHERE "channel_id" IS NULL AND "share" <> 'everyone'`;
 
+/**
+ * The original project's migration 0351_egress_share_notice (ADR 0237, docs/adr/doug-0073-internet-emprestada.md):
+ * computers paired before agents could use a person's internet lend theirs too. Where the workspace has its own
+ * computer to lend to, each one's owner hears it once, with "Turn off" (`device.internet_shared`); a computer marked
+ * the workspace's, or whose owner left, goes to who configures the workspace. Run once, with the columns that add it.
+ */
+export const EGRESS_SHARE_NOTICE = `INSERT INTO "notifications" ("id", "org_id", "user_id", "kind", "group_key", "source", "latest")
+SELECT gen_random_uuid(), d."org_id", m."user_id", 'device.internet_shared', 'device-internet:' || d."id",
+  jsonb_build_object('machineId', d."id", 'label', d."name"),
+  jsonb_build_object('title', d."name")
+FROM "machines" d
+JOIN "organization_members" m ON m."org_id" = d."org_id"
+WHERE d."kind" = 'connected' AND d."deleted_at" IS NULL AND d."egress_share"
+  AND EXISTS (
+    SELECT 1 FROM "machines" w WHERE w."org_id" = d."org_id" AND w."kind" = 'managed' AND w."deleted_at" IS NULL
+  )
+  AND CASE
+    WHEN NOT d."belongs_to_workspace" AND EXISTS (
+      SELECT 1 FROM "organization_members" o WHERE o."org_id" = d."org_id" AND o."user_id" = d."paired_by_user_id"
+    ) THEN m."user_id" = d."paired_by_user_id"
+    ELSE m."role" = 'owner' OR EXISTS (
+      SELECT 1 FROM "org_roles" r
+      WHERE r."org_id" = m."org_id"
+        AND (r."kind" = 'everyone' OR r."id" IN (
+          SELECT mr."role_id" FROM "organization_member_roles" mr
+          WHERE mr."org_id" = m."org_id" AND mr."user_id" = m."user_id"))
+        AND r."permissions" && array['configure', 'administrator']::text[]
+    )
+  END
+ON CONFLICT DO NOTHING`;
+
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
@@ -1229,6 +1260,24 @@ export const EXTRA_COLUMNS = [
     "ended_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_org_id_account_id_index" ON "ai_limit_alerts" ("org_id", "account_id")`,
+  // Agents use a person's internet (ADR 0237, docs/adr/doug-0073-internet-emprestada.md): the original project's
+  // migrations 0350_egress_share and 0351_egress_share_notice, the notice run once with the columns that add it, and
+  // 0365_egress_lent_at. `egress_notice_due` stands for the original's once-only start task: the computers paired
+  // before, whose owners a server that lends tells once (`noticeLendingComputers`).
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'machines' AND column_name = 'egress_share'
+    ) THEN
+      ALTER TABLE "machines" ADD COLUMN "egress_share" boolean DEFAULT true NOT NULL;
+      ALTER TABLE "machines" ADD COLUMN "egress_share_at" timestamp with time zone;
+      ALTER TABLE "machines" ADD COLUMN "egress_via" jsonb;
+      ALTER TABLE "machines" ADD COLUMN "egress_notice_due" boolean DEFAULT false NOT NULL;
+      UPDATE "machines" SET "egress_notice_due" = true WHERE "kind" = 'connected' AND "deleted_at" IS NULL;
+      ${EGRESS_SHARE_NOTICE};
+    END IF;
+  END $$`,
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "egress_lent_at" timestamp with time zone`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
