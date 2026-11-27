@@ -21893,7 +21893,11 @@
     },
     "post": {
       "editTitle": "Ubah postingan",
-      "saved": "Postingan diperbarui."
+      "saved": "Postingan diperbarui.",
+      "deleted": "Postingan dihapus.",
+      "deleteTitle": "Hapus postingan ini?",
+      "deleteOf": "Hapus postingan {{title}}",
+      "deleteText": "“{{title}}” keluar dari portal dan klien tidak lagi melihatnya. File-filenya tetap di Drive."
     },
     "schedule": {
       "action": "Jadwalkan postingan",

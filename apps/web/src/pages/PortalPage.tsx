@@ -275,12 +275,13 @@ function PortalHere() {
         {client && board.data && (
           <div className="portal-tabs" ref={tabsRow}>
             {/* The mock's Cronograma header (docs/adr/doug-0055-redesign-vidro.md): Cronograma | Materiais, then the
-                schedule's Quadro | Calendário; the board by stage and what was posted are in "···" beside them. */}
+                schedule's Quadro | Calendário, and the board by stage beside them; what was posted is in "···". */}
             <Segmented
               label={portalClientName(client)}
               value={tab}
               onValueChange={(next) => {
                 if (next === "plan" || next === "materials") go({ client, tab: next }, true);
+                else if (next === "board") go({ client }, true);
               }}
               options={[
                 {
@@ -301,11 +302,11 @@ function PortalHere() {
                     </span>
                   ),
                 },
-                // The board by stage and what was posted are reached from "···": while one is open it shows here as
-                // the chosen tab, so the row always says where the page is.
-                ...(tab === "board" || tab === "posted"
-                  ? [{ value: tab, label: tab === "board" ? t("places.header.stages") : t("portal.columns.posted") }]
-                  : []),
+                // The board by stage stays a tab, so leaving it for the schedule or the materials is one click back, not the
+                // portal and the client again. What was posted is reached from "···": while it is open it shows here as the
+                // chosen tab, so the row always says where the page is.
+                { value: "board", label: t("places.header.stages") },
+                ...(tab === "posted" ? [{ value: tab, label: t("portal.columns.posted") }] : []),
               ]}
             />
             {/* "···" on a phone, at the header's top right as the mock; at a desk's width the client's face opens

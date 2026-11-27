@@ -23061,7 +23061,11 @@
     },
     "post": {
       "editTitle": "Editar publicación",
-      "saved": "Publicación actualizada."
+      "saved": "Publicación actualizada.",
+      "deleted": "Publicación eliminada.",
+      "deleteTitle": "¿Eliminar esta publicación?",
+      "deleteOf": "Eliminar la publicación {{title}}",
+      "deleteText": "“{{title}}” sale del portal y el cliente deja de verla. Sus archivos siguen en el Drive."
     },
     "schedule": {
       "action": "Programar publicación",

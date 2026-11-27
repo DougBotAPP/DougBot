@@ -54651,6 +54651,10 @@
   "portal.post.saved": {
     "value": "Post updated."
   },
+  "portal.post.deleted": "Post deleted.",
+  "portal.post.deleteTitle": "Delete this post?",
+  "portal.post.deleteOf": "Delete the post {{title}}",
+  "portal.post.deleteText": "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
   "portal.schedule.action": {
     "value": "Schedule post"
   },

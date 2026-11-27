@@ -22459,7 +22459,11 @@
     },
     "post": {
       "editTitle": "Beitrag bearbeiten",
-      "saved": "Beitrag aktualisiert."
+      "saved": "Beitrag aktualisiert.",
+      "deleted": "Beitrag gelöscht.",
+      "deleteTitle": "Diesen Beitrag löschen?",
+      "deleteOf": "Beitrag {{title}} löschen",
+      "deleteText": "„{{title}}“ verschwindet aus dem Portal und der Kunde sieht ihn nicht mehr. Die Dateien bleiben im Drive."
     },
     "schedule": {
       "action": "Beitrag planen",

@@ -1865,6 +1865,11 @@ export interface ApiClient {
     /** Sends Drive files to a client's approval: answers at once with the job, read `job` until it ends. */
     send(orgId: string, input: PortalSendInput): Promise<PortalJob>;
     job(orgId: string, jobId: string): Promise<PortalJob>;
+    /**
+     * Deletes a post sent to the portal, before it is released for scheduling: the client no longer sees it, and the
+     * card it was sent from leaves the board with it.
+     */
+    deleteItem(orgId: string, client: string, itemId: string): Promise<void>;
     /** Completes or changes a post at the portal. */
     editItem(orgId: string, client: string, itemId: string, edit: PortalItemEdit): Promise<void>;
     /**

@@ -23210,7 +23210,11 @@
     },
     "post": {
       "editTitle": "Modifier la publication",
-      "saved": "Publication mise à jour."
+      "saved": "Publication mise à jour.",
+      "deleted": "Publication supprimée.",
+      "deleteTitle": "Supprimer cette publication ?",
+      "deleteOf": "Supprimer la publication {{title}}",
+      "deleteText": "« {{title}} » quitte le portail et le client ne la voit plus. Ses fichiers restent dans le Drive."
     },
     "schedule": {
       "action": "Programmer la publication",
