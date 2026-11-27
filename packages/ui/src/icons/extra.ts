@@ -667,6 +667,8 @@ export const extraIcons = {
   ],
   /** Move up in a list. */
   chevronUp: [["path", { d: "m6 12 4-4 4 4" }]],
+  /** A switcher's trigger (the lab's workspace name): one chevron up, one down. */
+  chevronsUpDown: [["path", { d: "m7 8 3-3 3 3M7 12l3 3 3-3" }]],
   /** Repositories: a GitHub repository. */
   repo: [
     ["path", { d: "M5 4.3A1.3 1.3 0 0 1 6.3 3H15v11.5H6.3A1.3 1.3 0 0 0 5 15.8Z" }],
