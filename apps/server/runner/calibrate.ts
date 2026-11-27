@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -26,6 +25,7 @@ import CORE_C from "./calibrate/scripts/nucleo.c" with { type: "text" };
 import PANEL_PY from "./calibrate/scripts/painel.py" with { type: "text" };
 import RECOMMEND_PY from "./calibrate/scripts/recomendar.py" with { type: "text" };
 import { killTree } from "./exec";
+import { type ChildProcess, spawn, spawnSync } from "./spawn";
 
 /**
  * Measuring this Mac (`machine.calibrate`, docs/adr/doug-0076-computer-calibration.md): the measuring scripts in
