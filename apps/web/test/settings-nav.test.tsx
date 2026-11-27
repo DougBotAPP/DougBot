@@ -144,9 +144,12 @@ describe("finding the settings", () => {
     await go("settings/about", state);
     expect(screen().getAllByRole("heading", { level: 2, name: "Sobre o DougBot" }).length).toBeGreaterThan(0);
     const site = screen().getByRole("link", { name: "agentes.chat" });
-    expect(site.closest("h2")?.textContent).toBe("Baseado no agentes.chat da Codari Global, LLC · AGPL-3.0");
+    // A quiet footnote (no card, no heading of its own): the attribution's words whole on its first line.
+    const foot = site.closest(".about-foot");
+    expect(foot?.getAttribute("aria-label")).toBe("Sobre o DougBot");
+    expect(site.closest("p")?.textContent).toContain("Baseado no agentes.chat da Codari Global, LLC · AGPL-3.0");
     expect(site.getAttribute("href")).toBe("https://agentes.chat");
-    expect(screen().getByText("2026.11.06.1")).toBeTruthy();
+    expect(foot?.textContent).toContain("Versão 2026.11.06.1");
     expect(screen().getByRole("link", { name: "GNU Affero General Public License v3" }).getAttribute("href")).toBe(
       "https://www.gnu.org/licenses/agpl-3.0.html",
     );
@@ -155,7 +158,7 @@ describe("finding the settings", () => {
         .getByRole("link", { name: /git\.example\.com\/fork/ })
         .getAttribute("href"),
     ).toBe("https://git.example.com/fork");
-    expect(screen().getByText("Copyright © 2026 Codari Global, LLC e colaboradores")).toBeTruthy();
+    expect(foot?.textContent).toContain("Copyright © 2026 Codari Global, LLC e colaboradores");
   });
 
   test("Sobre o DougBot only on a self-hosted server: DougBot Cloud lists it nowhere, its link opens Sua conta", async () => {

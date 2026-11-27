@@ -219,25 +219,21 @@ function Out({ href, children }: { href: string; children?: ReactNode }) {
 
 /**
  * AGPL-3.0's Appropriate Legal Notices and the attribution the section 7(b) term in NOTICE requires, with
- * no setting that hides them.
+ * no setting that hides them: a quiet footnote at the page's end (the owner, 2026-11-27: it drew too much
+ * attention as a card), every part and link still there.
  */
 function About() {
   const { t } = useTranslation();
   return (
-    <>
-      <CardTitle>{t("settings.section.about")}</CardTitle>
-      <PrefCard padded>
-        <p className="dk-help">
-          <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} />
-        </p>
-        <p className="dk-help">
-          <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />
-        </p>
-        <p className="dk-help">
-          <Out href={PUBLIC_SOURCE_URL}>{t("settings.about.source")}</Out>
-        </p>
-        <p className="dk-help">{t("settings.about.copyright")}</p>
-      </PrefCard>
-    </>
+    <section className="dk-about" aria-label={t("settings.section.about")}>
+      <p>
+        <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} /> ·{" "}
+        <Out href={PUBLIC_SOURCE_URL}>{t("settings.about.source")}</Out>
+      </p>
+      <p>
+        <Trans i18nKey="settings.about.license" components={{ license: <Out href={LICENSE_URL} /> }} />{" "}
+        {t("settings.about.copyright")}
+      </p>
+    </section>
   );
 }
