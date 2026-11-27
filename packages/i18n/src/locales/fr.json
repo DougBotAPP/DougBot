@@ -2485,6 +2485,19 @@
       "why": "Même avec l'onglet fermé. Modifiez-le quand vous voulez dans <link>Notifications</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Nouvelle version du serveur",
+    "title": "Une nouvelle version de DougBot est disponible pour ce serveur : {{version}}.",
+    "sub": "Mettez-le à jour pour profiter des nouveautés.",
+    "howTo": "Comment mettre à jour",
+    "hide": "Masquer pour l'instant",
+    "dialogTitle": "Mettre à jour ce serveur",
+    "fromTo": "De {{from}} à {{to}}",
+    "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez :",
+    "kept": "Vos réglages restent dans .env, rien n'est perdu.",
+    "news": "Nouveautés",
+    "guide": "Guide complet"
+  },
   "serverUpdate": {
     "label": "Mettre à jour",
     "title": "Mettre à jour DougBot",

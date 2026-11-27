@@ -26,6 +26,7 @@ esac
 
 cd "$(dirname "$0")/.."
 commit=$(git rev-parse HEAD)
+built_at=$(git log -1 --format=%cI)
 
 if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
   docker buildx create --name "$BUILDER" --driver docker-container >/dev/null
@@ -42,7 +43,7 @@ for platform in "${wanted[@]}"; do
 done
 
 docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
-  --build-arg "DOUG_COMMIT=$commit" \
+  --build-arg "DOUG_COMMIT=$commit" --build-arg "DOUG_BUILT_AT=$built_at" \
   --tag "$IMAGE:doug-$commit" --tag "$IMAGE:latest" \
   --output "type=image,push=$push" .
 

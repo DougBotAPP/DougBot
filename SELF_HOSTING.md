@@ -152,6 +152,22 @@ one's container (Caddy or Tailscale), which `docker compose up` alone would leav
 
 </details>
 
+### Updating
+
+The product lives in the server: the desktop app loads your server's own site and the phone app reads its API, so new
+features reach your people only once the server is updated. In the folder with `docker-compose.yml` and `.env`:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+Your settings stay in `.env` and the database in its volume, so nothing is lost. Once a day the server asks
+`https://dougbot.app/api/server/latest` which version is the newest (the request carries only this server's commit,
+so the answer lists what changed since). While yours is older, every workspace owner and administrator sees a line at
+the top of the app, with **How to update**, and a row in **You** on the phone. Closing the line hides it until the page
+loads again: it comes back until the server is updated. `SERVER_UPDATE_CHECK=off` in `.env` turns the check and the
+notice off (docs/adr/doug-0071-outdated-server-notice.md).
+
 <details>
 <summary><b>Updates from the app</b></summary>
 
@@ -1135,7 +1151,9 @@ the desktop app's own updates: a check at start and every 6 hours
 one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
 for its newest version from the browser (Connect a computer, above, says what that request carries).
-The instance itself downloads nothing from DougBot. With `UPDATES` on (the default) it reads, at most every 3 hours while the owner has the app
+With `SERVER_UPDATE_CHECK` on (the default) the instance asks DougBot once a day which server version is the newest
+(`https://dougbot.app/api/server/latest?from=<its commit>`), carrying nothing else about it.
+Beyond that, the instance itself downloads nothing from DougBot. With `UPDATES` on (the default) it reads, at most every 3 hours while the owner has the app
 open, the newest image's description from its registry (`https://ghcr.io/v2/dougbotapp/dougbot/…`, without an account) and,
 when the owner opens the update, the list of changes from GitHub's public API
 (`https://api.github.com/repos/DougBotAPP/dougbot/compare/…`). Neither request carries anything about the instance

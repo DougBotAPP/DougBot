@@ -1,5 +1,6 @@
 import { useAuthConfig, useIssues, useMe, useOverview } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
+import { latestLabel } from "@dougbot/client/lib/server-outdated";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { isAppLocale, localeInfo, readyLocales } from "@dougbot/i18n/locale";
@@ -8,7 +9,7 @@ import { usePathname } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/account";
@@ -89,6 +90,7 @@ const PHOTO_BADGE_AT = ((PHOTO + 6) / 2) * (1 - Math.SQRT1_2) - PHOTO_BADGE / 2;
 export function MeScreen({ tab = false }: { tab?: boolean }) {
   const { t, i18n } = useTranslation();
   const me = useMe();
+  const outdated = me.data?.updateAvailable;
   const meId = useMeId();
   const org = useOrg();
   const personal = isPersonal(org.org);
@@ -357,6 +359,36 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
               chevron
               onPress={() => open("/settings")}
             />
+            {/* A newer DougBot server is out (docs/adr/doug-0071-outdated-server-notice.md): the server tells only who
+                owns or configures a workspace, and the row stays until it is updated. */}
+            {outdated ? (
+              <GroupedRow
+                key="server-outdated"
+                icon="sparkle"
+                tint="azul"
+                label={t("serverOutdated.label")}
+                sub={t("serverOutdated.title", { version: latestLabel(outdated, i18n.language) })}
+                subLines={3}
+                chevron
+                onPress={() =>
+                  Alert.alert(
+                    t("serverOutdated.dialogTitle"),
+                    `${t("serverOutdated.run")}\n\n${outdated.howTo.command}`,
+                    [
+                      ...(outdated.howTo.guideUrl
+                        ? [
+                            {
+                              text: t("serverOutdated.guide"),
+                              onPress: () => void Linking.openURL(outdated.howTo.guideUrl),
+                            },
+                          ]
+                        : []),
+                      { text: t("common.close"), style: "cancel" as const },
+                    ],
+                  )
+                }
+              />
+            ) : null}
           </GroupedList>
 
           {myAgents.length > 0 ? (

@@ -2369,6 +2369,19 @@
       "why": "タブを閉じていても届きます。<link>通知</link>でいつでも変更できます。"
     }
   },
+  "serverOutdated": {
+    "label": "サーバーの新しいバージョン",
+    "title": "このサーバー向けの DougBot の新しいバージョンがあります: {{version}}。",
+    "sub": "更新すると新機能が使えます。",
+    "howTo": "更新方法",
+    "hide": "今は非表示",
+    "dialogTitle": "このサーバーを更新",
+    "fromTo": "{{from}} から {{to}} へ",
+    "run": "サーバーの DougBot のフォルダー（docker-compose.yml と .env があるフォルダー）で実行してください:",
+    "kept": "設定は .env に残り、何も失われません。",
+    "news": "新機能",
+    "guide": "詳しいガイド"
+  },
   "serverUpdate": {
     "label": "アップデート",
     "title": "DougBot をアップデート",

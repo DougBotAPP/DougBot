@@ -2426,6 +2426,19 @@
       "why": "Ook met het tabblad dicht. Pas het aan wanneer je wilt via <link>Meldingen</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Nieuwe serverversie",
+    "title": "Er is een nieuwe versie van DougBot voor deze server: {{version}}.",
+    "sub": "Werk hem bij om de nieuwe functies te krijgen.",
+    "howTo": "Zo werk je bij",
+    "hide": "Voorlopig verbergen",
+    "dialogTitle": "Deze server bijwerken",
+    "fromTo": "Van {{from}} naar {{to}}",
+    "run": "Voer op de server, in de map van DougBot (die met docker-compose.yml en .env), uit:",
+    "kept": "Je instellingen blijven in .env, er gaat niets verloren.",
+    "news": "Nieuw",
+    "guide": "Volledige handleiding"
+  },
   "serverUpdate": {
     "label": "Bijwerken",
     "title": "DougBot bijwerken",

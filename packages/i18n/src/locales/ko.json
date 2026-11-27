@@ -2369,6 +2369,19 @@
       "why": "탭을 닫아 둬도 알려 드려요. <link>알림</link>에서 언제든지 바꿀 수 있어요."
     }
   },
+  "serverOutdated": {
+    "label": "새 서버 버전",
+    "title": "이 서버용 DougBot 새 버전이 있습니다: {{version}}.",
+    "sub": "업데이트하면 새 기능을 받을 수 있습니다.",
+    "howTo": "업데이트 방법",
+    "hide": "지금은 숨기기",
+    "dialogTitle": "이 서버 업데이트",
+    "fromTo": "{{from}}에서 {{to}}(으)로",
+    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
+    "news": "새로운 기능",
+    "guide": "전체 가이드"
+  },
   "serverUpdate": {
     "label": "업데이트",
     "title": "DougBot 업데이트",
