@@ -238,6 +238,7 @@ export * from "./live-voice-house";
 export * from "./live-voice-prompt";
 export * from "./machine-access";
 export * from "./machine-accounts";
+export * from "./machine-calibration";
 export * from "./machine-clis";
 export * from "./machine-device";
 export * from "./machine-holds";

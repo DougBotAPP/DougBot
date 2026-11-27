@@ -24822,5 +24822,58 @@
       "owner": "Verantwortlich",
       "all": "Alle Einstellungen"
     }
+  },
+  "calibration": {
+    "title": "Leistung",
+    "about": "Miss diesen Mac, um zu sehen, wie lange jede Arbeit dort dauert und wie viele gleichzeitig laufen. Die Agenten, die darauf arbeiten, nutzen das Ergebnis.",
+    "offer": "Noch nicht gemessen. Wähle die Art der Arbeit, die hier gemacht wird.",
+    "areaLabel": "Art der Arbeit",
+    "lengthLabel": "Dauer",
+    "areas": {
+      "video": "Video und Motion",
+      "design": "Design und Bild",
+      "audio": "Audio und Transkription",
+      "texto": "Text und soziale Medien",
+      "codigo": "Programmierung und Automatisierung",
+      "ia_local": "Lokale KI",
+      "pesquisa": "Recherche und Strategie"
+    },
+    "modes": {
+      "rapido": "Schnell, etwa 30 s",
+      "padrao": "Standard, 1 bis 3 Min.",
+      "completo": "Vollständig, etwa 5 Min."
+    },
+    "measure": "Messen",
+    "measureAgain": "Erneut messen",
+    "measuring": "Wird gemessen. Der Mac läuft immer wieder ein paar Sekunden auf voller Leistung.",
+    "stop": "Anhalten",
+    "ownerOnly": "Nur {{name}}, die Person, die diesen Mac verbunden hat, kann ihn messen.",
+    "failed": "Die Messung wurde nicht beendet.",
+    "toolsMissing": "Dieser Mac braucht Apples Befehlszeilenwerkzeuge. Führe dort `xcode-select --install` aus und miss dann erneut.",
+    "tooLong": "Es dauerte zu lange und wurde angehalten.",
+    "canceled": "Messung angehalten.",
+    "unsupported": "Dieser Computer kann von hier aus nicht gemessen werden.",
+    "measuredOn": "Gemessen am {{date}}",
+    "staleOld": "Vor mehr als einer Woche gemessen. Miss erneut, bevor du eine Stufe anwendest.",
+    "staleBattery": "Im Akkubetrieb gemessen. Am Netz sind die Zeiten kürzer.",
+    "recommended": "Empfohlen",
+    "inUse": "Aktiv: {{level}}",
+    "levelLabel": "Stufe",
+    "apply": "{{level}} anwenden",
+    "undo": "Rückgängig",
+    "heavyJobs": "Schwere Arbeiten gleichzeitig",
+    "agents": "Agenten gleichzeitig",
+    "model": "Lokales Modell",
+    "tasksLabel": "Geschätzte Zeiten",
+    "origin": {
+      "medido": "gemessen",
+      "estimado": "geschätzt",
+      "publicado": "veröffentlicht"
+    },
+    "details": "Details ansehen",
+    "hideDetails": "Details ausblenden",
+    "components": "Gemessene Komponenten",
+    "relative": "{{n}}× der Referenz-Mac",
+    "findings": "Was deinen Tag verändert"
   }
 }

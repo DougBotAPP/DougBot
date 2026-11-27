@@ -1572,6 +1572,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     return budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0;
   };
   return {
+    // A computer's measurement (docs/adr/doug-0071-computer-calibration.md): never measured, until a test says so.
+    calibration: {
+      get: async () => ({ calibration: null }),
+      start: async () => ({ calibration: null }),
+      cancel: async () => ({ calibration: null }),
+      setArea: async () => ({ calibration: null }),
+      apply: async () => ({ calibration: null }),
+      undo: async () => ({ calibration: null }),
+    },
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
       instance: async () => ({

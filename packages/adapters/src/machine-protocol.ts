@@ -722,6 +722,53 @@ export interface CliInstall {
   cause?: (typeof CLI_INSTALL_CAUSES)[number];
 }
 
+/**
+ * `machine.calibrate` (docs/adr/doug-0071-computer-calibration.md): the person who connected a Mac measures what it
+ * handles (processor, GPU, memory, disk, video export, network, the local AI models already there) and gets a level
+ * per kind of work, with each task's estimated time. The runner holds the measuring scripts; the server names an area
+ * and a length from the lists below, never a command. `apply` sets the runner's own limits (`maxConcurrentTasks`,
+ * `brainMaxProcesses`) and answers what they were. Older runners answer `bad_request`: the server asks none of them.
+ */
+export const CALIBRATE_PROTOCOL = 69;
+/** The kinds of work a measurement recommends for (the measuring scripts' `dados/areas.json`). */
+export const CALIBRATION_AREAS = ["video", "design", "audio", "texto", "codigo", "ia_local", "pesquisa"] as const;
+export type CalibrationArea = (typeof CALIBRATION_AREAS)[number];
+export const isCalibrationArea = (v: unknown): v is CalibrationArea =>
+  (CALIBRATION_AREAS as readonly unknown[]).includes(v);
+/** How long it measures: about 30 s, 1 to 3 min, about 5 min (with the warm-up test). */
+export const CALIBRATION_MODES = ["rapido", "padrao", "completo"] as const;
+export type CalibrationMode = (typeof CALIBRATION_MODES)[number];
+export const isCalibrationMode = (v: unknown): v is CalibrationMode =>
+  (CALIBRATION_MODES as readonly unknown[]).includes(v);
+export const CALIBRATION_STATES = ["running", "done", "failed", "canceled", "unsupported"] as const;
+/**
+ * Why a measurement failed, as a code the apps word (`message` has the rest): `tools_missing`, no Python or no
+ * compiler without Apple's command line tools (the runner never starts the system's install window for them).
+ */
+export const CALIBRATION_CAUSES = ["tools_missing", "too_long"] as const;
+/** The largest recommendation the runner sends back (it drops the published sources' list past it). */
+export const CALIBRATION_RESULT_MAX = 768 * 1024;
+/**
+ * Where a measurement stands: `running`, `done` (`result`: the scripts' recommendation, as they wrote it), `failed`,
+ * `canceled`, `unsupported` (not a Mac, or system mode: root measures nobody's work).
+ */
+export interface CalibrationRun {
+  /** The server's id for it, sent with `start` as `calibrationId`: a later `status` answers about this one or another. */
+  id: string;
+  state: (typeof CALIBRATION_STATES)[number];
+  area: CalibrationArea;
+  mode: CalibrationMode;
+  startedAt: string;
+  message?: string;
+  cause?: (typeof CALIBRATION_CAUSES)[number];
+  result?: Record<string, unknown>;
+}
+/** The runner's limits a level sets, and what they were before. */
+export interface CalibrationLimits {
+  maxConcurrentTasks: number;
+  brainMaxProcesses: number;
+}
+
 export type PhonePlatform = "android" | "ios";
 export type PhoneKind = "device" | "emulator" | "simulator";
 /** A phone the host sees; one it doesn't see isn't reported (the server marks it offline). */
@@ -2852,6 +2899,16 @@ export type MachineRequest = (
   | { op: "cli.install"; action: "start" | "status" | "cancel"; tool?: InstallableCli }
   /** `IPHONE_DEV_MODE_PROTOCOL`: open Xcode on this Mac (it shows Developer Mode on a plugged iPhone). */
   | { op: "xcode.open" }
+  /** Protocol 69: measure this computer, see where it stands, stop it, or set the limits a level asks for. */
+  | {
+      op: "machine.calibrate";
+      action: "start" | "status" | "cancel" | "apply";
+      /** `start`: the server's id for the measurement (`CalibrationRun.id`); the frame's own `id` is the request's. */
+      calibrationId?: string;
+      area?: CalibrationArea;
+      mode?: CalibrationMode;
+      limits?: CalibrationLimits;
+    }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -2932,6 +2989,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "clis.check",
   "cli.install",
   "xcode.open",
+  "machine.calibrate",
 ];
 
 /** What each op answers with `ok: true`. */
@@ -3103,6 +3161,11 @@ export interface MachineReplies {
   "clis.check": { executors: NonNullable<RunnerInfo["executors"]> };
   "cli.install": { install: CliInstall | null };
   "xcode.open": { opened: boolean };
+  /** `limits`: after `apply`, what they are now and what they were. */
+  "machine.calibrate": {
+    calibration: CalibrationRun | null;
+    limits?: { before: CalibrationLimits; after: CalibrationLimits };
+  };
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */

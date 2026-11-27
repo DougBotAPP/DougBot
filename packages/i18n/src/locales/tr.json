@@ -24750,5 +24750,58 @@
       "owner": "Sorumlu",
       "all": "Tüm ayarlar"
     }
+  },
+  "calibration": {
+    "title": "Performans",
+    "about": "Bu Mac'i ölçerek her işin orada ne kadar sürdüğünü ve kaç tanesinin aynı anda çalıştığını görün. Üzerinde çalışan ajanlar da sonucu kullanır.",
+    "offer": "Henüz ölçülmedi. Burada yapılan iş türünü seçin.",
+    "areaLabel": "İş türü",
+    "lengthLabel": "Süre",
+    "areas": {
+      "video": "Video ve hareketli grafik",
+      "design": "Tasarım ve görsel",
+      "audio": "Ses ve transkripsiyon",
+      "texto": "Metin ve sosyal medya",
+      "codigo": "Programlama ve otomasyon",
+      "ia_local": "Yerel yapay zekâ",
+      "pesquisa": "Araştırma ve strateji"
+    },
+    "modes": {
+      "rapido": "Hızlı, yaklaşık 30 sn",
+      "padrao": "Standart, 1 ila 3 dk",
+      "completo": "Tam, yaklaşık 5 dk"
+    },
+    "measure": "Ölç",
+    "measureAgain": "Yeniden ölç",
+    "measuring": "Ölçülüyor. Mac birkaç saniyelik aralıklarla tam güçte çalışır.",
+    "stop": "Durdur",
+    "ownerOnly": "Bu Mac'i yalnızca onu bağlayan {{name}} ölçebilir.",
+    "failed": "Ölçüm tamamlanmadı.",
+    "toolsMissing": "Bu Mac'in Apple komut satırı araçlarına ihtiyacı var. Orada `xcode-select --install` çalıştırın, sonra yeniden ölçün.",
+    "tooLong": "Çok uzun sürdü ve durduruldu.",
+    "canceled": "Ölçüm durduruldu.",
+    "unsupported": "Bu bilgisayar buradan ölçülemez.",
+    "measuredOn": "Ölçüm tarihi: {{date}}",
+    "staleOld": "Bir haftadan uzun süre önce ölçüldü. Bir seviye uygulamadan önce yeniden ölçün.",
+    "staleBattery": "Pille ölçüldü. Prize takılıyken süreler daha kısadır.",
+    "recommended": "Önerilen",
+    "inUse": "Kullanımda: {{level}}",
+    "levelLabel": "Seviye",
+    "apply": "{{level}} uygula",
+    "undo": "Geri al",
+    "heavyJobs": "Aynı anda ağır iş",
+    "agents": "Aynı anda ajan",
+    "model": "Yerel model",
+    "tasksLabel": "Tahmini süreler",
+    "origin": {
+      "medido": "ölçüldü",
+      "estimado": "tahmin",
+      "publicado": "yayımlanmış"
+    },
+    "details": "Ayrıntıları gör",
+    "hideDetails": "Ayrıntıları gizle",
+    "components": "Ölçülen parçalar",
+    "relative": "Referans Mac'in {{n}} katı",
+    "findings": "Gününüzü değiştirenler"
   }
 }

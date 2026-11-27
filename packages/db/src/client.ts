@@ -428,6 +428,27 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "media_generations_org" ON "media_generations" ("org_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
+  // Each connected computer's measurements and the level applied there (docs/adr/doug-0071-computer-calibration.md).
+  `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "machine_id" uuid NOT NULL REFERENCES "machines"("id") ON DELETE CASCADE,
+    "status" text NOT NULL DEFAULT 'running',
+    "area" text NOT NULL,
+    "mode" text NOT NULL,
+    "cause" text,
+    "error" text,
+    "recommendation" jsonb,
+    "recommended_level" text,
+    "applied_level" text,
+    "applied_limits" jsonb,
+    "previous_limits" jsonb,
+    "applied_at" timestamp with time zone,
+    "requested_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "finished_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "machine_calibrations_machine" ON "machine_calibrations" ("machine_id", "created_at")`,
   // The companies that asked for DougBot on the page ("Quero o DougBot na minha empresa"), and the team's list of them.
   `CREATE TABLE IF NOT EXISTS "company_requests" (
     "id" uuid PRIMARY KEY,

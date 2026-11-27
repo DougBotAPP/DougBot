@@ -24094,5 +24094,58 @@
       "owner": "担当者",
       "all": "すべての設定"
     }
+  },
+  "calibration": {
+    "title": "パフォーマンス",
+    "about": "このMacを測定すると、各作業にかかる時間と同時に実行できる数がわかります。このMacで作業するエージェントも結果を使います。",
+    "offer": "まだ測定していません。ここで行う作業の種類を選んでください。",
+    "areaLabel": "作業の種類",
+    "lengthLabel": "所要時間",
+    "areas": {
+      "video": "動画とモーション",
+      "design": "デザインと画像",
+      "audio": "音声と文字起こし",
+      "texto": "テキストとSNS",
+      "codigo": "プログラミングと自動化",
+      "ia_local": "ローカルAI",
+      "pesquisa": "リサーチと戦略"
+    },
+    "modes": {
+      "rapido": "クイック（約30秒）",
+      "padrao": "標準（1〜3分）",
+      "completo": "フル（約5分）"
+    },
+    "measure": "測定",
+    "measureAgain": "もう一度測定",
+    "measuring": "測定中です。Macが数秒ずつフル稼働します。",
+    "stop": "停止",
+    "ownerOnly": "このMacを接続した{{name}}さんだけが測定できます。",
+    "failed": "測定が完了しませんでした。",
+    "toolsMissing": "このMacにはAppleのコマンドラインツールが必要です。Macで `xcode-select --install` を実行してから、もう一度測定してください。",
+    "tooLong": "時間がかかりすぎたため停止しました。",
+    "canceled": "測定を停止しました。",
+    "unsupported": "このコンピューターはここから測定できません。",
+    "measuredOn": "{{date}}に測定",
+    "staleOld": "1週間以上前の測定です。レベルを適用する前にもう一度測定してください。",
+    "staleBattery": "バッテリー駆動中に測定しました。電源接続時は時間が短くなります。",
+    "recommended": "おすすめ",
+    "inUse": "使用中: {{level}}",
+    "levelLabel": "レベル",
+    "apply": "{{level}}を適用",
+    "undo": "元に戻す",
+    "heavyJobs": "同時に行う重い作業",
+    "agents": "同時に動くエージェント",
+    "model": "ローカルモデル",
+    "tasksLabel": "予想時間",
+    "origin": {
+      "medido": "実測",
+      "estimado": "推定",
+      "publicado": "公開値"
+    },
+    "details": "詳細を見る",
+    "hideDetails": "詳細を隠す",
+    "components": "測定した部品",
+    "relative": "基準のMacの{{n}}倍",
+    "findings": "日々の作業が変わる点"
   }
 }

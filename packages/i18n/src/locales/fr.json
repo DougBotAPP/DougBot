@@ -25626,5 +25626,58 @@
       "owner": "Responsable",
       "all": "Tous les réglages"
     }
+  },
+  "calibration": {
+    "title": "Performances",
+    "about": "Mesurez ce Mac pour savoir combien de temps chaque tâche y prend et combien peuvent tourner en même temps. Les agents qui y travaillent utilisent le résultat.",
+    "offer": "Pas encore mesuré. Choisissez le type de travail fait ici.",
+    "areaLabel": "Type de travail",
+    "lengthLabel": "Durée",
+    "areas": {
+      "video": "Vidéo et motion",
+      "design": "Design et image",
+      "audio": "Audio et transcription",
+      "texto": "Texte et réseaux sociaux",
+      "codigo": "Programmation et automatisation",
+      "ia_local": "IA locale",
+      "pesquisa": "Recherche et stratégie"
+    },
+    "modes": {
+      "rapido": "Rapide, environ 30 s",
+      "padrao": "Standard, de 1 à 3 min",
+      "completo": "Complète, environ 5 min"
+    },
+    "measure": "Mesurer",
+    "measureAgain": "Mesurer à nouveau",
+    "measuring": "Mesure en cours. Le Mac tourne à fond quelques secondes à la fois.",
+    "stop": "Arrêter",
+    "ownerOnly": "Seule la personne qui a connecté ce Mac, {{name}}, peut le mesurer.",
+    "failed": "La mesure ne s'est pas terminée.",
+    "toolsMissing": "Ce Mac a besoin des outils en ligne de commande d'Apple. Lancez `xcode-select --install` dessus, puis mesurez à nouveau.",
+    "tooLong": "Elle a pris trop de temps et a été arrêtée.",
+    "canceled": "Mesure arrêtée.",
+    "unsupported": "Cet ordinateur ne peut pas être mesuré d'ici.",
+    "measuredOn": "Mesuré le {{date}}",
+    "staleOld": "Mesuré il y a plus d'une semaine. Mesurez à nouveau avant d'appliquer un niveau.",
+    "staleBattery": "Mesuré sur batterie. Sur secteur, les temps sont plus courts.",
+    "recommended": "Recommandé",
+    "inUse": "Utilisé : {{level}}",
+    "levelLabel": "Niveau",
+    "apply": "Appliquer {{level}}",
+    "undo": "Annuler",
+    "heavyJobs": "Tâches lourdes en même temps",
+    "agents": "Agents en même temps",
+    "model": "Modèle local",
+    "tasksLabel": "Temps estimés",
+    "origin": {
+      "medido": "mesuré",
+      "estimado": "estimé",
+      "publicado": "publié"
+    },
+    "details": "Voir les détails",
+    "hideDetails": "Masquer les détails",
+    "components": "Composants mesurés",
+    "relative": "{{n}}× le Mac de référence",
+    "findings": "Ce qui change votre journée"
   }
 }

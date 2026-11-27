@@ -1,3 +1,4 @@
+import { createCalibrationApi } from "../calibration/api";
 import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
@@ -2122,6 +2123,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request),
+    calibration: createCalibrationApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),
       generations: async (orgId, mine) =>

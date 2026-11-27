@@ -86,6 +86,7 @@ import { CodexAppServers } from "./brain-codex-app";
 import { BrowserManager } from "./browser";
 import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
 import { BrowserViews } from "./browser-views";
+import { Calibrator, type CalibratorOptions } from "./calibrate";
 import { CliInstaller, type CliInstallerOptions, gitBashPath } from "./cli-install";
 import {
   accessToStore,
@@ -412,6 +413,8 @@ export interface DaemonOptions {
   xcodeFix?: Partial<XcodeFixOptions>;
   /** Tests: how `cli.install` installs. */
   cliInstall?: Partial<CliInstallerOptions>;
+  /** Tests: how `machine.calibrate` measures. */
+  calibrate?: Partial<CalibratorOptions>;
 }
 
 /** What a task is in its activity words: a shell task's command, or the CLI that works it (the app names it). */
@@ -521,6 +524,8 @@ export class RunnerDaemon implements RequestObserver {
   private fixer: XcodeFixer | null = null;
   /** An install of a coding CLI (`cli.install`), made on its first request. */
   private installer: CliInstaller | null = null;
+  /** A measurement of this computer (`machine.calibrate`), made on its first request. */
+  private calibration: Calibrator | null = null;
   /**
    * The PATH read again (app mode's `refreshPath`). On Windows before every look too: an app keeps the PATH it started
    * with, so a CLI installed since is found only through the registry.
@@ -885,6 +890,7 @@ export class RunnerDaemon implements RequestObserver {
     this.iphone?.stop();
     this.fixer?.stop();
     this.installer?.stop();
+    this.calibration?.stop();
     this.toolchains?.stop();
     await this.accounts.close().catch(() => undefined);
     await this.chain.catch(() => undefined);
@@ -1587,6 +1593,7 @@ export class RunnerDaemon implements RequestObserver {
         return { executors: this.executors() };
       },
       cliInstall: (req) => this.cliInstaller().handle(req),
+      calibrate: (req) => this.calibrator().handle(req),
       xcodeOpen: () => this.iphoneSetup().open("xcode"),
     };
     // `hello` lists the accounts it already knows; a fresh look (each runs its CLI) never delays connecting:
@@ -2248,6 +2255,24 @@ export class RunnerDaemon implements RequestObserver {
       ...this.opts.cliInstall,
     });
     return this.installer;
+  }
+
+  /**
+   * Measuring this computer from the apps (docs/adr/doug-0071-computer-calibration.md); a level's limits are the same
+   * two the app's Preferences set, written the same way (`configSet`).
+   */
+  calibrator(): Calibrator {
+    this.calibration ??= new Calibrator({
+      home: this.opts.home,
+      log: this.opts.log,
+      applyLimits: (limits) => {
+        const before = this.configGet();
+        this.configSet(limits);
+        return { maxConcurrentTasks: before.maxConcurrentTasks, brainMaxProcesses: before.brainMaxProcesses };
+      },
+      ...this.opts.calibrate,
+    });
+    return this.calibration;
   }
 
   status(): ControlStatus {

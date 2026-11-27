@@ -25635,5 +25635,58 @@
       "owner": "Responsabile",
       "all": "Tutte le impostazioni"
     }
+  },
+  "calibration": {
+    "title": "Prestazioni",
+    "about": "Misura questo Mac per sapere quanto dura ogni lavoro e quanti ne girano insieme. Gli agenti che ci lavorano usano il risultato.",
+    "offer": "Non ancora misurato. Scegli il tipo di lavoro fatto qui.",
+    "areaLabel": "Tipo di lavoro",
+    "lengthLabel": "Durata",
+    "areas": {
+      "video": "Video e motion",
+      "design": "Design e immagini",
+      "audio": "Audio e trascrizione",
+      "texto": "Testo e social",
+      "codigo": "Programmazione e automazione",
+      "ia_local": "IA locale",
+      "pesquisa": "Ricerca e strategia"
+    },
+    "modes": {
+      "rapido": "Rapida, circa 30 s",
+      "padrao": "Standard, da 1 a 3 min",
+      "completo": "Completa, circa 5 min"
+    },
+    "measure": "Misura",
+    "measureAgain": "Misura di nuovo",
+    "measuring": "Misurazione in corso. Il Mac va al massimo per pochi secondi alla volta.",
+    "stop": "Ferma",
+    "ownerOnly": "Solo {{name}}, che ha collegato questo Mac, può misurarlo.",
+    "failed": "La misurazione non è terminata.",
+    "toolsMissing": "Questo Mac ha bisogno degli strumenti da riga di comando di Apple. Esegui `xcode-select --install` lì, poi misura di nuovo.",
+    "tooLong": "Ci ha messo troppo ed è stata fermata.",
+    "canceled": "Misurazione fermata.",
+    "unsupported": "Questo computer non si può misurare da qui.",
+    "measuredOn": "Misurato il {{date}}",
+    "staleOld": "Misurato più di una settimana fa. Misura di nuovo prima di applicare un livello.",
+    "staleBattery": "Misurato a batteria. Con l'alimentatore i tempi sono più brevi.",
+    "recommended": "Consigliato",
+    "inUse": "In uso: {{level}}",
+    "levelLabel": "Livello",
+    "apply": "Applica {{level}}",
+    "undo": "Annulla",
+    "heavyJobs": "Lavori pesanti insieme",
+    "agents": "Agenti insieme",
+    "model": "Modello locale",
+    "tasksLabel": "Tempi stimati",
+    "origin": {
+      "medido": "misurato",
+      "estimado": "stimato",
+      "publicado": "pubblicato"
+    },
+    "details": "Vedi dettagli",
+    "hideDetails": "Nascondi dettagli",
+    "components": "Componenti misurati",
+    "relative": "{{n}}× il Mac di riferimento",
+    "findings": "Cosa cambia la tua giornata"
   }
 }

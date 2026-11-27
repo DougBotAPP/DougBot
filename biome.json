@@ -11,6 +11,7 @@
       "!**/dist",
       "!**/migrations/meta",
       "!**/*.html",
+      "!apps/server/runner/calibrate",
       "!docs/design",
       "!**/routeTree.gen.ts",
       "!packages/engine/src/doug-team/files.gen.ts",

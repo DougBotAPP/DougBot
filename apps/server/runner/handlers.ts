@@ -223,6 +223,8 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   // Installed as the runner's own user. Root answers unsupported: the agents' users get their CLIs from the
   // computer's setup, never from an install run as root.
   "cli.install": "machine",
+  // Measured as the runner's own user. Root answers unsupported: it would measure nobody's work.
+  "machine.calibrate": "machine",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -352,6 +354,8 @@ export interface HandlerContext {
   /** `CLI_INSTALL_PROTOCOL`: the coding CLIs looked up now, and installed from the apps. */
   clisCheck?: () => Promise<MachineReplies["clis.check"]>;
   cliInstall?: (req: Extract<MachineRequest, { op: "cli.install" }>) => MachineReplies["cli.install"];
+  /** Measuring this computer, or setting a level's limits (docs/adr/doug-0071-computer-calibration.md). */
+  calibrate?: (req: Extract<MachineRequest, { op: "machine.calibrate" }>) => MachineReplies["machine.calibrate"];
   /** `IPHONE_DEV_MODE_PROTOCOL`: opening Xcode on this Mac; without it the op answers `opened: false`. */
   xcodeOpen?: () => Promise<MachineReplies["xcode.open"]>;
 }
@@ -748,6 +752,22 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     return (
       (ctx.systemMode?.() ? undefined : ctx.cliInstall?.(req)) ?? {
         install: req.tool ? { tool: req.tool, state: "unsupported" } : null,
+      }
+    );
+  }
+  if (req.op === "machine.calibrate") {
+    return (
+      (ctx.systemMode?.() ? undefined : ctx.calibrate?.(req)) ?? {
+        calibration:
+          req.calibrationId && req.area
+            ? {
+                id: req.calibrationId,
+                state: "unsupported",
+                area: req.area,
+                mode: req.mode ?? "padrao",
+                startedAt: new Date().toISOString(),
+              }
+            : null,
       }
     );
   }
