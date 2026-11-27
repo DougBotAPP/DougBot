@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path, { win32 } from "node:path";
 import { envValue } from "./executors";
+import { spawnSync } from "./spawn";
 
 /**
  * An app opened from Finder (or by launchd at login) gets macOS's bare PATH

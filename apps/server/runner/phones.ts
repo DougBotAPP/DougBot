@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync } from "node:fs";
 import { lchown, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
@@ -60,6 +59,7 @@ import { acquireLock, pidAlive, readLock } from "./lock";
 import { usualDirs } from "./login-path";
 import { RUNNER_DIR } from "./names";
 import { isInside } from "./paths";
+import { type ChildProcess, spawn } from "./spawn";
 import type { DataSocket } from "./streams";
 import { USBMUXD_SOCKET, udidKey, usbmuxPlugged } from "./usbmux";
 import { IosHelper, recoveringScreen, wdaScreenDriver } from "./wda";

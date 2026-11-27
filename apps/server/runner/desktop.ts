@@ -1,4 +1,3 @@
-import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { realpath } from "node:fs/promises";
@@ -54,6 +53,7 @@ import { RunnerError } from "./errors";
 import { readLines } from "./lines";
 import { isAbsoluteRequest, resolveInRoots, resolveInWorkspace } from "./paths";
 import { KeyedQueue } from "./queue";
+import { type ChildProcessWithoutNullStreams, execFile, spawn } from "./spawn";
 
 /**
  * Desktop use (ADR 0062): the agent drives its own desktop (ADR 0058)

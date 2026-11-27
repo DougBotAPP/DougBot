@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import {
   accessSync,
@@ -101,6 +100,7 @@ import {
   withRateLimit,
 } from "./plan-usage";
 import { type RunCommand, runSync } from "./service";
+import { bunSpawn, type ChildProcess, spawn } from "./spawn";
 import type { TaskSecrets } from "./tasks";
 
 /**
@@ -2085,7 +2085,7 @@ export class AccountManager {
     const lastOutput = new Promise<void>((resolve) => {
       eof = resolve;
     });
-    const proc = Bun.spawn([resolveCommand(file ?? "", env.PATH), ...pre, ...args], {
+    const proc = bunSpawn([resolveCommand(file ?? "", env.PATH), ...pre, ...args], {
       cwd: login.dir,
       env,
       terminal: {

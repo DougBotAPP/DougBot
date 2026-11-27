@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -19,6 +18,7 @@ import { RUNNER_VERSION } from "./errors";
 import { readLines } from "./lines";
 import { uniqueWorkspace } from "./pairing";
 import type { FetchLike } from "./push";
+import { spawn } from "./spawn";
 
 /**
  * `agentes-runner host`: the server's own computer (`HOST_COMPUTER_TOKEN`).

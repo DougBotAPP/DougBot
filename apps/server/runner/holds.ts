@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,6 +14,7 @@ import { RunnerError } from "./errors";
 import { readJson, writeJson } from "./json-file";
 import { bootId } from "./lock";
 import { agentCategorySlice, agentSlice } from "./service";
+import { spawn } from "./spawn";
 
 /**
  * `keep_running`'s holds (ADR 0176). Each is the computer's standard "don't go idle" lock, `systemd-inhibit

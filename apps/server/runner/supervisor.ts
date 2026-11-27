@@ -1,4 +1,3 @@
-import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -67,6 +66,7 @@ import {
   handOffSiteSecret,
 } from "./secrets";
 import { agentCategorySlice, agentSlice, scopeOomPolicy } from "./service";
+import { execFile, spawn } from "./spawn";
 import type { RelayCount } from "./streams";
 import type { HostedExit } from "./tasks";
 

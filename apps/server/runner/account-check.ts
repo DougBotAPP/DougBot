@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { type lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
@@ -16,6 +15,7 @@ import type { StoredConfig } from "./config";
 import { resolveCommand } from "./executors";
 import { CLAUDE_PROBE_ARGS, jsonLines } from "./plan-usage";
 import { type RunCommand, runSync, systemdBooted } from "./service";
+import { execFile } from "./spawn";
 
 /**
  * Whether this computer may offer Claude's own login for all agents, asked at the runner's start and every

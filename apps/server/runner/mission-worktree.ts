@@ -1,4 +1,3 @@
-import { spawn, spawnSync } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import {
   copyFileSync,
@@ -20,6 +19,7 @@ import type {
 import { RunnerError } from "./errors";
 import { CONFIG_LIST_ARGS, HARDENED_GIT_ARGS, unsafeConfigMessage, unsafeRepoConfig } from "./git-guard";
 import { isInside, normalizeRequestPath, resolveInWorkspace } from "./paths";
+import { spawn, spawnSync } from "./spawn";
 
 /**
  * `mission.worktree` (protocol 14, ADR 0044): the mission's one worktree and

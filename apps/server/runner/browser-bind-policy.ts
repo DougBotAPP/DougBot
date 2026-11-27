@@ -1,9 +1,9 @@
-import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { type AgentUser, networkPrefix, systemLauncher } from "./agent-users";
 import { bindCheckArgs, POLICY_NOT_IN_FORCE_EXIT, PolicyNotInForce } from "./browser-bind-check";
 import { browserBand, browserPortsForUid, checkEphemeralRange, EPHEMERAL_RANGE_FILE } from "./browser-ports";
 import { agentSlice, agentTmp, type RunCommand, systemdBooted } from "./service";
+import { spawnSync } from "./spawn";
 
 /**
  * A systemd unit property or a loaded table is only a claim until a process in the slice proves what the kernel
