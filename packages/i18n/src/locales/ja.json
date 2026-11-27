@@ -21760,7 +21760,11 @@
     },
     "post": {
       "editTitle": "投稿を編集",
-      "saved": "投稿を更新しました。"
+      "saved": "投稿を更新しました。",
+      "deleted": "投稿を削除しました。",
+      "deleteTitle": "この投稿を削除しますか？",
+      "deleteOf": "投稿 {{title}} を削除",
+      "deleteText": "「{{title}}」はポータルから消え、クライアントには表示されなくなります。ファイルは Drive に残ります。"
     },
     "schedule": {
       "action": "投稿を予約",

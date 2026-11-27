@@ -21752,7 +21752,11 @@
     },
     "post": {
       "editTitle": "게시물 편집",
-      "saved": "게시물을 업데이트했어요."
+      "saved": "게시물을 업데이트했어요.",
+      "deleted": "게시물을 삭제했어요.",
+      "deleteTitle": "이 게시물을 삭제할까요?",
+      "deleteOf": "게시물 {{title}} 삭제",
+      "deleteText": "“{{title}}”이(가) 포털에서 사라지고 클라이언트에게 더 이상 보이지 않아요. 파일은 Drive에 남아요."
     },
     "schedule": {
       "action": "게시물 예약",

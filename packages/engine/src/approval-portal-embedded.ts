@@ -851,6 +851,31 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
         .where(eq(portalPosts.id, post.id));
     },
 
+    deleteItem: async (client, item) => {
+      const orgId = await org();
+      const [post] = await db
+        .select()
+        .from(portalPosts)
+        .where(and(eq(portalPosts.orgId, orgId), eq(portalPosts.client, client), eq(portalPosts.id, item)));
+      if (!post) throw new ApprovalPortalError(404, "item not found");
+      if (post.released || post.status === "scheduled" || post.status === "published") {
+        throw new ApprovalPortalError(409, "a post already released to the publishing service can't be deleted");
+      }
+      const files = await db
+        .select({ blobKey: portalPostFiles.blobKey })
+        .from(portalPostFiles)
+        .where(and(eq(portalPostFiles.orgId, orgId), eq(portalPostFiles.postId, post.id)));
+      // Its files and the client's notes go with it (the rows cascade); the card it was sent from keeps no post.
+      await db.transaction(async (tx) => {
+        await tx
+          .update(portalCards)
+          .set({ item: null, updatedAt: new Date() })
+          .where(and(eq(portalCards.orgId, orgId), eq(portalCards.item, post.id)));
+        await tx.delete(portalPosts).where(eq(portalPosts.id, post.id));
+      });
+      for (const file of files) await blobs.delete(file.blobKey).catch(() => undefined);
+    },
+
     scheduleItem: async (client, item, when) => {
       const orgId = await org();
       const [post] = await db

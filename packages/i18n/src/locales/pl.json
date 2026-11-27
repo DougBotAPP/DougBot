@@ -23775,7 +23775,11 @@
     },
     "post": {
       "editTitle": "Edytuj post",
-      "saved": "Post zaktualizowany."
+      "saved": "Post zaktualizowany.",
+      "deleted": "Post usunięty.",
+      "deleteTitle": "Usunąć ten post?",
+      "deleteOf": "Usuń post {{title}}",
+      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive."
     },
     "schedule": {
       "action": "Zaplanuj post",

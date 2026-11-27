@@ -22356,7 +22356,11 @@
     },
     "post": {
       "editTitle": "Gönderiyi düzenle",
-      "saved": "Gönderi güncellendi."
+      "saved": "Gönderi güncellendi.",
+      "deleted": "Gönderi silindi.",
+      "deleteTitle": "Bu gönderi silinsin mi?",
+      "deleteOf": "{{title}} gönderisini sil",
+      "deleteText": "“{{title}}” portaldan çıkar ve müşteri artık onu görmez. Dosyaları Drive'da kalır."
     },
     "schedule": {
       "action": "Gönderiyi planla",

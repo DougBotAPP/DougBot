@@ -2160,6 +2160,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       send: async (orgId, input) =>
         (await request<{ job: PortalJob }>(`${org(orgId)}/portal/send`, { json: input })).job,
       job: async (orgId, jobId) => (await request<{ job: PortalJob }>(`${org(orgId)}/portal/jobs/${enc(jobId)}`)).job,
+      deleteItem: (orgId, client, itemId) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, { method: "DELETE" }),
       editItem: (orgId, client, itemId, edit) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, {
           method: "PATCH",

@@ -23138,6 +23138,10 @@ export const ptBR = {
     post: {
       editTitle: "Editar post",
       saved: "Post atualizado.",
+      deleted: "Post excluído.",
+      deleteTitle: "Excluir este post?",
+      deleteOf: "Excluir o post {{title}}",
+      deleteText: "“{{title}}” sai do portal e o cliente deixa de vê-lo. Os arquivos continuam no Drive.",
     },
     schedule: {
       action: "Agendar post",

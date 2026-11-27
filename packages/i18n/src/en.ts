@@ -23261,6 +23261,10 @@ export const en = {
     post: {
       editTitle: "Edit post",
       saved: "Post updated.",
+      deleted: "Post deleted.",
+      deleteTitle: "Delete this post?",
+      deleteOf: "Delete the post {{title}}",
+      deleteText: "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
     },
     /** Scheduling a post the client approved: the portal takes it to the publishing service by itself. */
     schedule: {

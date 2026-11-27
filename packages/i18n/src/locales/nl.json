@@ -22611,7 +22611,11 @@
     },
     "post": {
       "editTitle": "Post bewerken",
-      "saved": "Post bijgewerkt."
+      "saved": "Post bijgewerkt.",
+      "deleted": "Post verwijderd.",
+      "deleteTitle": "Deze post verwijderen?",
+      "deleteOf": "Post {{title}} verwijderen",
+      "deleteText": "“{{title}}” verdwijnt uit het portaal en de klant ziet hem niet meer. De bestanden blijven in de Drive."
     },
     "schedule": {
       "action": "Post inplannen",

@@ -23185,7 +23185,11 @@
     },
     "post": {
       "editTitle": "Modifica post",
-      "saved": "Post aggiornato."
+      "saved": "Post aggiornato.",
+      "deleted": "Post eliminato.",
+      "deleteTitle": "Eliminare questo post?",
+      "deleteOf": "Elimina il post {{title}}",
+      "deleteText": "“{{title}}” esce dal portale e il cliente non lo vede più. I file restano nel Drive."
     },
     "schedule": {
       "action": "Programma post",

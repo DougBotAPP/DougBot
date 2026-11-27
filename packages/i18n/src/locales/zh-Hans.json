@@ -21945,7 +21945,11 @@
     },
     "post": {
       "editTitle": "编辑帖子",
-      "saved": "帖子已更新。"
+      "saved": "帖子已更新。",
+      "deleted": "帖子已删除。",
+      "deleteTitle": "删除这个帖子？",
+      "deleteOf": "删除帖子 {{title}}",
+      "deleteText": "“{{title}}”将从门户移除，客户将不再看到它。文件仍保留在 Drive 中。"
     },
     "schedule": {
       "action": "排期发布",
