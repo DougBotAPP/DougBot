@@ -19533,6 +19533,18 @@ export const en = {
     plan: "The agent's plan",
     planProgress: "{{done}} of {{total}}",
     lastUpdate: "Last update",
+    /** A long work's card under the reply (docs/adr/doug-0046, addendum 2026-11-27). */
+    card: {
+      background: "In the background",
+      left: "~{{duration}} left",
+      for: "{{duration}} so far",
+      done: "Done in {{duration}}",
+      ready: "Done",
+      taskClosed: "Task #{{number}} closed",
+      steps: "Steps · {{done}} of {{total}}",
+      stepsAll: "Steps · {{count}}",
+      working: "Working",
+    },
     shareEveryone: "Show to everyone",
     shared: "Everyone in the workspace sees this card now",
     shareFailed: "Couldn't show this card to everyone. Only who asked for the work, who made the card or an admin can.",
@@ -19787,6 +19799,13 @@ export const en = {
       /** Under a reply, its work folded (ADR doug-0046): opens and closes its steps. */
       details: "See details",
       hideDetails: "Hide details",
+      /** A quick reply's quiet line (docs/adr/doug-0046, addendum 2026-11-27). */
+      line: {
+        done_one: "Done · {{count}} step",
+        done_other: "Done · {{count}} steps",
+        step: "step {{n}}",
+        stepOf: "step {{n}} of {{total}}",
+      },
       used_one: "Used {{count}} tool",
       used_other: "Used {{count}} tools",
       times: "×{{count}}",

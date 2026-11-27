@@ -19381,6 +19381,18 @@ export const ptBR = {
     plan: "Plano do agente",
     planProgress: "{{done}} de {{total}}",
     lastUpdate: "Último update",
+    /** O cartão de um trabalho longo sob a resposta (docs/adr/doug-0046, adendo de 2026-11-27). */
+    card: {
+      background: "Em segundo plano",
+      left: "faltam ~{{duration}}",
+      for: "há {{duration}}",
+      done: "Pronto em {{duration}}",
+      ready: "Pronto",
+      taskClosed: "Tarefa #{{number}} fechada",
+      steps: "Passos · {{done}} de {{total}}",
+      stepsAll: "Passos · {{count}}",
+      working: "Trabalhando",
+    },
     shareEveryone: "Mostrar para todos",
     shared: "Todo mundo no workspace vê este cartão agora",
     shareFailed:
@@ -19642,6 +19654,13 @@ export const ptBR = {
       /** Under a reply, its work folded (ADR doug-0046): opens and closes its steps. */
       details: "Ver detalhes",
       hideDetails: "Ocultar detalhes",
+      /** A linha quieta de uma resposta rápida (docs/adr/doug-0046, adendo de 2026-11-27). */
+      line: {
+        done_one: "Feito · {{count}} passo",
+        done_other: "Feito · {{count}} passos",
+        step: "passo {{n}}",
+        stepOf: "passo {{n}} de {{total}}",
+      },
       used_one: "Usou {{count}} ferramenta",
       used_other: "Usou {{count}} ferramentas",
       times: "×{{count}}",

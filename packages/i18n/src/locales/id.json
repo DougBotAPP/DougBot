@@ -18430,7 +18430,18 @@
       "failed": "Terhambat · tidak selesai",
       "failedWhy": "Terhambat · tidak selesai: {{why}}"
     },
-    "working": "Di latar belakang"
+    "working": "Di latar belakang",
+    "card": {
+      "background": "Di latar belakang",
+      "left": "sisa ~{{duration}}",
+      "for": "sudah {{duration}}",
+      "done": "Selesai dalam {{duration}}",
+      "ready": "Selesai",
+      "taskClosed": "Tugas #{{number}} ditutup",
+      "steps": "Langkah · {{done}} dari {{total}}",
+      "stepsAll": "Langkah · {{count}}",
+      "working": "Sedang bekerja"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18744,6 +18755,11 @@
         "typing": "Menulis",
         "recordingVoice": "Merekam audio",
         "writing": "Menulis"
+      },
+      "line": {
+        "done_other": "Selesai · {{count}} langkah",
+        "step": "langkah {{n}}",
+        "stepOf": "langkah {{n}} dari {{total}}"
       }
     },
     "activity": {

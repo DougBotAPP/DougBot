@@ -145,7 +145,7 @@ import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/clie
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workAnchorBody, workContinuable, workIsOver } from "@dougbot/client/lib/long-work";
+import { workAnchorBody, workContinuable, workDuration, workIsOver } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { hasWideBlock, plainLine } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText, textOrMedia } from "@dougbot/client/lib/media";
@@ -168,9 +168,18 @@ import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@dougb
 import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
+import { proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { localMeta, replyOf } from "@dougbot/client/lib/reply";
-import { replyHasWork, replyWork } from "@dougbot/client/lib/reply-details";
+import {
+  liveLook,
+  replyCardDone,
+  replyDurationMs,
+  replyHasWork,
+  replyLineText,
+  replyLook,
+  replySteps,
+} from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
@@ -187,9 +196,19 @@ import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
-import { barStep, makingImage, showsActivity, splitCanceled, toolItemsLive } from "@dougbot/client/lib/work";
+import {
+  barStep,
+  makingImage,
+  STEP_WORDS_AFTER_MS,
+  showsActivity,
+  splitCanceled,
+  toolCalls,
+  toolItemsLive,
+  waitStep,
+} from "@dougbot/client/lib/work";
 import {
   AffixInput,
+  type AgentColor,
   AnswerSources,
   Avatar,
   Button,
@@ -356,7 +375,7 @@ import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
-import { MissionPanelProvider } from "@/components/missions/MissionBits";
+import { MissionPanelProvider, useNow } from "@/components/missions/MissionBits";
 import {
   AutoApprovedLine,
   groupAutoApproved,
@@ -388,6 +407,7 @@ import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
 import { ProofLine } from "@/components/ProofLine";
 import { ReachLines } from "@/components/ReachLines";
 import { MessageReactions, useEmojiLabels } from "@/components/Reactions";
+import { ReplyCard, ReplyCardAction, ReplyLine } from "@/components/ReplyCard";
 import {
   type AskRegistry,
   AskRegistryProvider,
@@ -426,7 +446,6 @@ import { ReviewCards } from "@/components/video-review/ReviewCards";
 import { ReviewDecisionHead } from "@/components/video-review/ReviewDecision";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
-import { WorkDetails } from "@/components/WorkDetails";
 import { BarAlsoTyping, BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
@@ -4012,6 +4031,48 @@ function RowsProvider({
   );
 }
 
+/**
+ * A run at work, under its row (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27): once it made
+ * a call, one quiet line, "◌ Buscando… · passo 2 ›", opening its steps; past a minute, the card: working for how long,
+ * the step it is on, "Passos" and Parar. `liveLook` decides.
+ */
+function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; color?: AgentColor }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const { canStop, stop } = useStopRun();
+  const now = useNow(true, 15_000);
+  const work = run.work ?? [];
+  const calls = toolCalls(toolItemsLive(work));
+  const elapsed = Math.max(0, now - (run.workingSince ?? run.startedAt ?? now));
+  const look = liveLook(elapsed, calls);
+  if (look === "none") return null;
+  const said = waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
+  const steps = <LiveTools work={work} agentName={name} color={color} inDetails />;
+  if (look === "line")
+    return (
+      <ReplyLine working label={replyLineText(t, { done: false, now: said, step: calls })}>
+        {steps}
+      </ReplyLine>
+    );
+  return (
+    <ReplyCard
+      tone="working"
+      title={t("work.card.working")}
+      side={t("work.card.for", { duration: workDuration(t, elapsed) })}
+      step={said}
+      stepsLabel={calls > 0 ? t("work.card.stepsAll", { count: calls }) : null}
+      steps={steps}
+      actions={
+        isStoppable(run) && canStop(run) ? (
+          <ReplyCardAction icon="stop" danger onClick={() => stop(run)}>
+            {t("work.stop")}
+          </ReplyCardAction>
+        ) : null
+      }
+    />
+  );
+}
+
 /** Under a live block: "sem notícias há 4 min · Atualizar" (what it does now is the bar's to say). */
 function LiveRunStatus({ run }: { run: LiveRun }) {
   const { t } = useTranslation();
@@ -5142,14 +5203,26 @@ export const TimelineMessage = memo(function TimelineMessage({
     m.author.type === "agent" && replyRun && !card && !m.local && !keptAll && !m.meta?.consultation,
   );
   const trailsHere = Boolean(m.author.id && !m.local);
-  const workFolded =
-    m.author.type === "agent" &&
-    replyWork(org, {
-      trails: trailsHere ? browserTrail.length + desktopTrail.length : 0,
-      items: keptShown && keptSteps ? toolItemsLive(keptSteps, true) : null,
-      meta: savedShown ? m.meta : undefined,
-      skipScreens: onCards,
-    }) === "folded";
+  // Card or line (ADR doug-0046 addendum 2026-11-27): long work in a card, a quick reply's one quiet line.
+  const workInput = {
+    trails: trailsHere ? browserTrail.length + desktopTrail.length : 0,
+    items: keptShown && keptSteps ? toolItemsLive(keptSteps, true) : null,
+    meta: savedShown ? m.meta : undefined,
+    skipScreens: onCards,
+  };
+  const look =
+    m.author.type === "agent"
+      ? replyLook(org, {
+          ...workInput,
+          longWork: m.longWork && !m.local ? m.longWork : null,
+          durationMs: replyDurationMs(m.meta),
+          delivered: m.local ? 0 : proofOf(m.meta).length,
+          stopped: Boolean(stopped.canceled || atLimit || providerCut),
+        })
+      : "none";
+  // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
+  const workFolded = look === "line" || (look === "card" && !m.longWork);
+  const stepCount = replySteps(workInput) || workInput.trails;
   const trailCards = (
     <>
       {browserTrail.length > 0 && m.author.id && trailsHere && (
@@ -5174,6 +5247,25 @@ export const TimelineMessage = memo(function TimelineMessage({
       )}
     </>
   );
+  // What a card's "Passos" or a quick reply's line opens: the screens' trails and the run's own steps.
+  const foldedSteps = workFolded ? (
+    <>
+      {trailCards}
+      {keptShown && keptSteps ? (
+        <LiveTools work={keptSteps} agentName={name} color={colorOf(agent)} done stopped={stopped.canceled} inDetails />
+      ) : null}
+      {savedShown && replyRun && (
+        <SavedTools
+          runId={replyRun}
+          meta={m.meta}
+          agentName={agent?.name ?? name}
+          color={colorOf(agent)}
+          skipScreens={onCards}
+          inDetails
+        />
+      )}
+    </>
+  ) : null;
   // What's in a `MessageText`, for the bubbles: the name opens the first, the time ends the last (a row with none keeps
   // them above its cards). At work, nothing: its words show whole once posted.
   const bodyShown = live
@@ -5401,6 +5493,8 @@ export const TimelineMessage = memo(function TimelineMessage({
           </Parts>
         ) : live && waiting ? (
           <Parts resetKey={m}>
+            {/* While it works: a quiet line, then a card with Parar past a minute (ADR doug-0046 addendum 2026-11-27). */}
+            <LiveWorkSummary run={live} name={name} color={colorOf(agent)} />
             <LiveRunStatus run={live} />
             {makingImage(live) && <ImageMaking color={colorOf(agent)} />}
             <RunBrowserCard run={live} name={name} />
@@ -5470,9 +5564,12 @@ export const TimelineMessage = memo(function TimelineMessage({
             ) : replyHasWork({ items: toolItemsLive(live.work ?? [], true) }) ? (
               <>
                 <LiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
-                <WorkDetails>
+                <ReplyLine
+                  ended
+                  label={t("chat.work.steps", { count: toolCalls(toolItemsLive(live.work ?? [], true)) })}
+                >
                   <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped inDetails />
-                </WorkDetails>
+                </ReplyLine>
               </>
             ) : (
               <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
@@ -5590,7 +5687,7 @@ export const TimelineMessage = memo(function TimelineMessage({
             )}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                 work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
-            {m.author.type === "agent" && !m.local && !workFolded && <ProofLine message={m} />}
+            {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
             {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
                 stay in sight when the rest folds. */}
             {keptShown && keptSteps && seenLive ? (
@@ -5613,32 +5710,25 @@ export const TimelineMessage = memo(function TimelineMessage({
                 skipScreens={onCards}
               />
             )}
-            {/* The work folded behind "Ver detalhes", on the proof's line (ADR doug-0046, doug-0040). */}
-            {workFolded && (
-              <WorkDetails lead={!m.local && <ProofLine message={m} />}>
-                {trailCards}
-                {keptShown && keptSteps ? (
-                  <LiveTools
-                    work={keptSteps}
-                    agentName={name}
-                    color={colorOf(agent)}
-                    done
-                    stopped={stopped.canceled}
-                    inDetails
-                  />
-                ) : null}
-                {savedShown && replyRun && (
-                  <SavedTools
-                    runId={replyRun}
-                    meta={m.meta}
-                    agentName={agent?.name ?? name}
-                    color={colorOf(agent)}
-                    skipScreens={onCards}
-                    inDetails
-                  />
-                )}
-              </WorkDetails>
-            )}
+            {/* Long work: one card with what it delivered and its steps folded; a quick reply: one quiet line opening
+                its steps (ADR doug-0046 addendum 2026-11-27, doug-0040). A background work's card is its own. */}
+            {look === "card" && m.longWork && !m.local ? (
+              <MessageWorkLine
+                message={m}
+                threaded={Boolean(threadLine)}
+                inThread={!threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)}
+              />
+            ) : look === "card" ? (
+              <ReplyCard
+                tone="done"
+                title={replyCardDone(t, replyDurationMs(m.meta))}
+                chips={<ProofLine message={m} />}
+                stepsLabel={stepCount > 0 ? t("work.card.stepsAll", { count: stepCount }) : null}
+                steps={foldedSteps}
+              />
+            ) : look === "line" ? (
+              <ReplyLine label={replyLineText(t, { done: true, steps: stepCount })}>{foldedSteps}</ReplyLine>
+            ) : null}
             {/* What waits for a person's click comes last, after the words and the tools. */}
             {approvalId && (
               <MessageApproval messageId={m.id} approvalId={approvalId} agent={agent} members={dir.memberById} />
@@ -5670,14 +5760,6 @@ export const TimelineMessage = memo(function TimelineMessage({
             {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
             {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
             {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
-            {/* Long work (ADR 0121): how it stands, under the agent's "Vou cuidar disso". */}
-            {m.longWork && !m.local && (
-              <MessageWorkLine
-                message={m}
-                threaded={Boolean(threadLine)}
-                inThread={!threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)}
-              />
-            )}
             {/* A "Responder" thread went on from here: its line (opens the panel). */}
             {threadLine && (
               <ThreadReplyLine

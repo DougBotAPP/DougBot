@@ -18376,7 +18376,18 @@
       "failed": "ブロック中 · 完了しませんでした",
       "failedWhy": "ブロック中 · 完了しませんでした: {{why}}"
     },
-    "working": "バックグラウンドで作業中"
+    "working": "バックグラウンドで作業中",
+    "card": {
+      "background": "バックグラウンドで実行中",
+      "left": "残り約{{duration}}",
+      "for": "{{duration}}経過",
+      "done": "{{duration}}で完了",
+      "ready": "完了",
+      "taskClosed": "タスク #{{number}} を完了",
+      "steps": "ステップ · {{done}}/{{total}}",
+      "stepsAll": "ステップ · {{count}}",
+      "working": "作業中"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18690,6 +18701,11 @@
         "typing": "書きました",
         "recordingVoice": "音声を録音しました",
         "writing": "書きました"
+      },
+      "line": {
+        "done_other": "完了 · {{count}}ステップ",
+        "step": "ステップ {{n}}",
+        "stepOf": "ステップ {{n}}/{{total}}"
       }
     },
     "activity": {

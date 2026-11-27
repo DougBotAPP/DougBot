@@ -2,9 +2,16 @@ import { type Issue, type Message, useApprovals, useChannels, useMembers, type W
 import { approvalCardItems, asOfNow, cardDeadline, workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import { workLine, workLineText, workPlanProgress, workWaitsOnPerson } from "@dougbot/client/lib/long-work";
+import {
+  workCard,
+  workIsOver,
+  workLine,
+  workLineText,
+  workPlanProgress,
+  workWaitsOnPerson,
+} from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
-import { WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
+import { Icon, Spinner, WorkLine, WorkLineAction, WorkPlan } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -14,6 +21,8 @@ import { ApprovalCompact, ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { useChannelActions } from "@/components/channel-actions";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
+import { ProofLine } from "@/components/ProofLine";
+import { ReplyCard, ReplyCardAction } from "@/components/ReplyCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useExpired } from "./RequestCard";
@@ -48,7 +57,7 @@ function useWorkLine(work: WorkView, inUpdatesThread = false) {
     canStop,
     inUpdatesThread,
   });
-  return { view, stop, t };
+  return { view, stop, t, now };
 }
 
 /**
@@ -70,7 +79,7 @@ export function MessageWorkLine({
   if (!work) return null;
   return (
     <>
-      <AnchorLine work={work} threaded={Boolean(threaded)} inThread={Boolean(inThread)} />
+      <AnchorCard message={message} work={work} threaded={Boolean(threaded)} inThread={Boolean(inThread)} />
       {/* In its thread the card is right there; elsewhere a copy of it, decided here as well. */}
       {!inThread && <WorkApproval work={work} />}
     </>
@@ -100,53 +109,102 @@ function WorkApproval({ work }: { work: WorkView }) {
   return <ApprovalCompact approval={approval} agent={agent} members={members} />;
 }
 
-function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: boolean; inThread: boolean }) {
+/**
+ * The work as a card under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27): how
+ * it stands, what's left, the step it is on, "Passos" opening the agent's plan, Abrir thread, Tarefa #, Parar; once
+ * done, "Pronto em 7 min", the task it closed, what it delivered and Ver resultado.
+ */
+function AnchorCard({
+  message,
+  work,
+  threaded,
+  inThread,
+}: {
+  message: Message;
+  work: WorkView;
+  threaded: boolean;
+  inThread: boolean;
+}) {
   const { org } = useOrg();
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const { view, stop, t } = useWorkLine(work, inThread);
+  const { view, stop, t, now } = useWorkLine(work, inThread);
+  const card = workCard(t, work, view, now);
+  const over = workIsOver(work);
+  const openTask = () =>
+    void navigate({
+      to: "/org/$orgId/issues/$number",
+      params: { orgId: org.id, number: String(view.task?.number) },
+    });
+  const thread = view.threadId && (!threaded || workWaitsOnPerson(work)) && actions?.openThread;
   return (
-    <WorkLine
-      quiet
+    <ReplyCard
       tone={view.tone}
-      text={view.text}
+      title={card.title}
+      side={
+        card.side && view.tone === "done" && view.task ? (
+          <button type="button" className="reply-card__side-link" onClick={openTask}>
+            {card.side}
+          </button>
+        ) : (
+          card.side
+        )
+      }
+      progress={card.progress}
+      step={card.step}
       next={view.next}
-      update={view.update}
-      question={view.question?.text}
+      stepsLabel={card.steps}
+      steps={<PlanSteps plan={work.plan} />}
+      chips={over ? <ProofLine message={message} /> : null}
       actions={
         <>
-          {view.threadId && (!threaded || workWaitsOnPerson(work)) && actions?.openThread && (
-            <WorkLineAction
+          {thread && !over && (
+            <ReplyCardAction
+              icon="thread"
               onClick={() => actions.openThread?.(view.threadId as string, view.question?.messageId ?? undefined)}
             >
               {t("work.openThread")}
-            </WorkLineAction>
+            </ReplyCardAction>
           )}
-          {view.task && (
-            <WorkLineAction
-              onClick={() =>
-                void navigate({
-                  to: "/org/$orgId/issues/$number",
-                  params: { orgId: org.id, number: String(view.task?.number) },
-                })
-              }
-            >
+          {view.task && view.tone !== "done" && (
+            <ReplyCardAction icon="issues" onClick={openTask}>
               {view.task.label}
-            </WorkLineAction>
-          )}
-          {view.result && (
-            <WorkLineAction onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}>
-              {view.result.label}
-            </WorkLineAction>
+            </ReplyCardAction>
           )}
           {view.stop && (
-            <WorkLineAction danger disabled={stop.isPending} onClick={() => stop.mutate(view.stop?.runId as string)}>
+            <ReplyCardAction
+              icon="stop"
+              danger
+              disabled={stop.isPending}
+              onClick={() => stop.mutate(view.stop?.runId as string)}
+            >
               {t("work.stop")}
-            </WorkLineAction>
+            </ReplyCardAction>
+          )}
+          {view.result && (
+            <ReplyCardAction primary onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}>
+              {view.result.label}
+            </ReplyCardAction>
           )}
         </>
       }
     />
+  );
+}
+
+/** The agent's plan in the card: ✓ done, the ring on the step it is on, an empty circle for what's next. */
+export function PlanSteps({ plan }: { plan: WorkView["plan"] }) {
+  return (
+    <ol className="reply-card__plan">
+      {plan.map((p) => (
+        <li key={p.id} className={`ac-iconline reply-card__plan-step reply-card__plan-step--${p.state}`}>
+          <span className="reply-card__plan-mark" aria-hidden="true">
+            {p.state === "done" ? <Icon name="check" size={14} /> : p.state === "doing" ? <Spinner size={14} /> : <i />}
+          </span>
+          <span>{p.text}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

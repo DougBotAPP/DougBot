@@ -109,20 +109,21 @@ describe("what agents did under each reply (a person's own setting, off by defau
     expect(document.body.textContent).not.toContain("asked for a key");
   });
 
-  test("off: a quiet Ver detalhes under the reply opens its steps and screens, in words, with no tool names", async () => {
+  test("off: a quick reply's one quiet line opens its steps and screens, in words, with no tool names", async () => {
     await openChannel(undefined);
-    const toggle = screen().getByRole("button", { name: "Ver detalhes" });
+    const toggle = screen().getByRole("button", { name: "Feito · 2 passos" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    // Only the reply with work behind it has one (the secret request's has none).
-    expect(screen().getAllByRole("button", { name: "Ver detalhes" }).length).toBe(1);
+    // Only the reply with work behind it has one (the secret request's has none), and no card: it was quick.
+    expect(screen().getAllByRole("button", { name: "Feito · 2 passos" }).length).toBe(1);
+    expect(document.querySelector(".reply-card")).toBeNull();
     await act(async () => fireEvent.click(toggle));
     await settle(6);
-    expect(screen().getByRole("button", { name: "Ocultar detalhes" }).getAttribute("aria-expanded")).toBe("true");
-    const details = document.querySelector(".work-details__body") as HTMLElement;
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const details = document.querySelector(".reply-line__body") as HTMLElement;
     // Opened on its steps, loaded at once, and the screens' trails with them.
     expect(details.querySelector(".ac-tools")).not.toBeNull();
     expect(details.querySelectorAll(".brw-trail").length).toBe(2);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ocultar detalhes" })));
+    await act(async () => fireEvent.click(toggle));
     await settle(2);
     expect(document.querySelector(".ac-tools")).toBeNull();
   });
@@ -160,27 +161,45 @@ describe("what agents did under each reply (a person's own setting, off by defau
     await settle(8);
     await act(async () => r.sockets.last().open());
     await settle(2);
-    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver detalhes" })));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Feito · 2 passos" })));
     await settle(6);
-    const details = document.querySelector(".work-details__body") as HTMLElement;
+    const details = document.querySelector(".reply-line__body") as HTMLElement;
     const words = details.querySelector(".ac-tools")?.textContent ?? "";
     expect(words).toContain("Usou 2 ferramentas");
     expect(words).toContain("Criou uma tarefa");
     for (const raw of ["run_code", "create_issue", "print(1)", "python"]) expect(words).not.toContain(raw);
   });
 
-  test("off: what it delivered and Ver detalhes share one quiet line under the reply (ADR doug-0040, doug-0046)", async () => {
+  test("off: a reply that delivered something gets the card, its chips and its steps folded in it (ADR doug-0046 addendum)", async () => {
     const proof = [{ kind: "task", label: "#12", ref: "12" }];
     await openChannel(undefined, (list) => {
       const first = list[0];
       if (first) first.meta = { ...first.meta, proof };
     });
-    const lines = document.querySelectorAll(".proof-line");
-    expect(lines.length).toBe(1);
-    const head = document.querySelector(".work-details__head") as HTMLElement;
-    // The proof first, for the person, then the way to the steps, in the same line.
-    expect(head.firstElementChild?.classList.contains("proof-line")).toBe(true);
-    expect(within(head).getByRole("button", { name: "Ver detalhes" })).toBeTruthy();
+    const card = document.querySelector(".reply-card") as HTMLElement;
+    expect(card.textContent).toContain("Pronto em 5 s");
+    // What it delivered, once, inside the card; no quiet line beside it.
+    expect(document.querySelectorAll(".proof-line").length).toBe(1);
+    expect(card.querySelector(".proof-line")).not.toBeNull();
+    expect(document.querySelector(".reply-line")).toBeNull();
+    const fold = within(card).getByRole("button", { name: "Passos · 2" });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => fireEvent.click(fold));
+    await settle(6);
+    expect(card.querySelector(".reply-card__steps .ac-tools")).not.toBeNull();
+  });
+
+  test("off: past a minute, the card even with nothing delivered", async () => {
+    await openChannel(undefined, (list) => {
+      const first = list[0];
+      if (first)
+        first.meta = {
+          ...first.meta,
+          work: { steps: 2, calls: [{ name: "run_code" }, { name: "create_issue" }], durationMs: 125_000 },
+        };
+    });
+    expect(document.querySelector(".reply-card")?.textContent).toContain("Pronto em 2 min");
+    expect(document.querySelector(".reply-line")).toBeNull();
   });
 
   test("on: the proof keeps its own line, the steps show under it, no Ver detalhes", async () => {
@@ -190,7 +209,8 @@ describe("what agents did under each reply (a person's own setting, off by defau
       if (first) first.meta = { ...first.meta, proof };
     });
     expect(document.querySelectorAll(".proof-line").length).toBe(1);
-    expect(document.querySelector(".work-details")).toBeNull();
+    expect(document.querySelector(".reply-line")).toBeNull();
+    expect(document.querySelector(".reply-card")).toBeNull();
   });
 
   test("on: the reply shows its tools, the secret request still without its raw line", async () => {
@@ -198,7 +218,7 @@ describe("what agents did under each reply (a person's own setting, off by defau
     expect(document.querySelector(".ac-tools")?.textContent).toContain("Usou 2 ferramentas");
     expect(document.querySelectorAll(".brw-trail").length).toBe(2);
     // Shown already: nothing folds behind a link.
-    expect(screen().queryByRole("button", { name: "Ver detalhes" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Feito · 2 passos" })).toBeNull();
     expect(screen().getByRole("group", { name: "Pedido de segredo de Ada" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("pediu uma chave");
   });

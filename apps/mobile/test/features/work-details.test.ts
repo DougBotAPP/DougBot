@@ -5,38 +5,37 @@ import { join } from "node:path";
 /** A file of the app's chat, as text: the row and its tools live in components the tests can't render. */
 const source = (path: string) => readFileSync(join(import.meta.dir, "../../src/features/chat", path), "utf8");
 
-describe("the work behind a reply folds behind Ver detalhes (ADR doug-0046), as on the web", () => {
-  test("the row decides with the shared rule and keeps the screens' trails inside the fold", () => {
+describe("the work behind a reply: a card for long work, one quiet line for a quick reply (ADR doug-0046)", () => {
+  test("the row decides with the shared rule and keeps the screens' trails inside what folds", () => {
     const row = source("MessageRow.tsx");
     expect(row).toContain('from "@dougbot/client/lib/reply-details"');
-    expect(row).toContain("replyWork(org, {");
-    // Shown only for a person who turned it on; otherwise inside the fold, opened on a tap.
+    expect(row).toContain("replyLook(org, {");
+    // Shown only for a person who turned it on; otherwise inside the card's "Passos" or the line, opened on a tap.
     expect(row).toContain("{workShown ? trailCards : null}");
-    const fold = row.slice(row.indexOf("<WorkDetails"), row.indexOf("</WorkDetails>"));
+    const fold = row.slice(row.indexOf("<WorkFold"), row.indexOf("</WorkFold>"));
     expect(fold).toContain("{trailCards}");
     expect(fold).toContain("<TurnTools");
     expect(fold).toContain("<SavedTools");
     expect(fold.match(/inDetails/g)?.length).toBe(2);
   });
 
-  test("what it delivered and Ver detalhes share one line (ADR doug-0040): the proof leads the fold, never twice", () => {
+  test("long work's card holds what it delivered; otherwise the proof keeps its own line, never twice", () => {
     const row = source("MessageRow.tsx");
-    expect(row).toContain("lead={<ProofLine message={m} style={styles.proofInLine} />}");
-    // Folded or not, one ProofLine per row: the lead, or its own line.
-    expect(row.match(/<ProofLine /g)?.length).toBe(2);
-    expect(row).toContain("{isAgent && !workFolded ? <ProofLine message={m} /> : null}");
-    const details = source("WorkDetails.tsx");
-    expect(details).toContain("{lead}");
-    // The toggle in the proof's own type and tone.
-    expect(details).toContain('<Text variant="caption" tone="faint">');
+    expect(row).toContain("chips: <ProofLine message={m} />,");
+    expect(row).toContain('{isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}');
+    expect(row).toContain("title: replyCardDone(t, replyDurationMs(meta)),");
+    expect(row).toContain("line={replyLineText(t, { done: true, steps: stepCount })}");
+    // A background work's card is its own, under the anchor, with its plan and Parar.
+    const line = source("WorkLine.tsx");
+    expect(line).toContain("<AnchorCard");
+    expect(line).toContain("steps={<PlanSteps plan={work.plan} />}");
+    expect(line).toContain('label={t("work.stop")}');
   });
 
-  test("the fold starts closed, says Ver detalhes, and comes back as it was left", () => {
-    const details = source("WorkDetails.tsx");
-    expect(details).toContain('"chat.work.details"');
-    expect(details).toContain('"chat.work.hideDetails"');
-    expect(details).toContain("keptOpen(keep)");
-    expect(details).toContain("accessibilityState={{ expanded: open }}");
+  test("the card's steps and the line start closed and come back as they were left", () => {
+    const card = source("ReplyCard.tsx");
+    expect(card.match(/useState\(\(\) => keptOpen\(keep\)\)/g)?.length).toBe(2);
+    expect(card.match(/accessibilityState=\{\{ expanded: open \}\}/g)?.length).toBe(2);
   });
 
   test("simple screens: a step names no tool and opens on nothing it ran, got or gave", () => {

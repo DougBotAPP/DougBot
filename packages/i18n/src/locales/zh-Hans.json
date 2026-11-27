@@ -18440,7 +18440,18 @@
       "failed": "已阻塞 · 未完成",
       "failedWhy": "已阻塞 · 未完成：{{why}}"
     },
-    "working": "后台进行中"
+    "working": "后台进行中",
+    "card": {
+      "background": "后台运行中",
+      "left": "还剩约 {{duration}}",
+      "for": "已进行 {{duration}}",
+      "done": "{{duration}}完成",
+      "ready": "已完成",
+      "taskClosed": "任务 #{{number}} 已关闭",
+      "steps": "步骤 · {{done}}/{{total}}",
+      "stepsAll": "步骤 · {{count}}",
+      "working": "进行中"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18765,6 +18776,11 @@
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
         "writing": "撰写了"
+      },
+      "line": {
+        "done_other": "已完成 · {{count}} 个步骤",
+        "step": "第 {{n}} 步",
+        "stepOf": "第 {{n}}/{{total}} 步"
       }
     },
     "activity": {

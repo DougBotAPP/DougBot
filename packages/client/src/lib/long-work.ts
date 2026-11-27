@@ -197,6 +197,67 @@ export function workContinuable(meta: Record<string, unknown> | undefined): { co
   return { continuedRunId: typeof end.continuedRunId === "string" ? end.continuedRunId : null };
 }
 
+/**
+ * The card a long work shows under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum
+ * 2026-11-27): the line's own words (`workLine`) rearranged. A title ("Em segundo plano", "Pronto em 7 min", or the
+ * line's words while it waits), the time on the right ("faltam ~8 min", "há 12 min", "Tarefa #97 fechada"), a bar of
+ * how far along it is (its plan's steps, else the time against its estimate), the step it is on, and the steps' count.
+ */
+export interface WorkCardView {
+  title: string;
+  /** On the title's right: what's left, how long so far, or the task it closed. */
+  side: string | null;
+  /** 0 to 1 while it works and something says how far; null: no bar. */
+  progress: number | null;
+  /** The step it is on (its plan's), else its last update or the question it waits on. */
+  step: string | null;
+  /** "Passos · 1 de 4" while it works, "Passos · 4" once over; null without a plan. */
+  steps: string | null;
+}
+
+export function workCard(t: TFunction, w: WorkView, view: WorkLineView, now = new Date()): WorkCardView {
+  const say = loose(t);
+  const since = Date.parse(w.startedAt);
+  const plan = workPlanProgress(w);
+  const over = workIsOver(w);
+  const working = view.tone === "working";
+  const left = w.estimateAt ? Date.parse(w.estimateAt) - now.getTime() : null;
+  const title =
+    view.tone === "done"
+      ? say("work.card.done", {
+          duration: workDuration(t, (w.finishedAt ? Date.parse(w.finishedAt) : now.getTime()) - since),
+        })
+      : working
+        ? say("work.card.background")
+        : view.text;
+  const side =
+    view.tone === "done"
+      ? w.issue
+        ? say("work.card.taskClosed", { number: w.issue.number })
+        : null
+      : working
+        ? left !== null && left > 0
+          ? say("work.card.left", { duration: workDuration(t, left) })
+          : say("work.card.for", { duration: workDuration(t, now.getTime() - since) })
+        : null;
+  // The plan's steps say how far; without one, the time against the estimate, never past 95% while it works.
+  const progress = !working
+    ? null
+    : plan
+      ? Math.max(0.04, plan.done / plan.total)
+      : w.estimateAt && left !== null
+        ? Math.min(0.95, Math.max(0.04, (now.getTime() - since) / Math.max(1, Date.parse(w.estimateAt) - since)))
+        : null;
+  const doing = w.plan.find((p) => p.state === "doing")?.text ?? null;
+  const step = over ? null : (view.question?.text ?? doing ?? view.update);
+  const steps = plan
+    ? over
+      ? say("work.card.stepsAll", { count: plan.total })
+      : say("work.card.steps", { done: plan.done, total: plan.total })
+    : null;
+  return { title, side, progress, step, steps };
+}
+
 /** How far along its plan is: "2 de 5". Null without a plan. */
 export function workPlanProgress(w: Pick<WorkView, "plan">) {
   if (w.plan.length === 0) return null;

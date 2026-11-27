@@ -20083,7 +20083,18 @@
       "failed": "Заблокировано · не завершено",
       "failedWhy": "Заблокировано · не завершено: {{why}}"
     },
-    "working": "В фоне"
+    "working": "В фоне",
+    "card": {
+      "background": "В фоне",
+      "left": "осталось ~{{duration}}",
+      "for": "уже {{duration}}",
+      "done": "Готово за {{duration}}",
+      "ready": "Готово",
+      "taskClosed": "Задача #{{number}} закрыта",
+      "steps": "Шаги · {{done}} из {{total}}",
+      "stepsAll": "Шаги · {{count}}",
+      "working": "Работает"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -20409,6 +20420,14 @@
         "typing": "Написал",
         "recordingVoice": "Записал аудио",
         "writing": "Написал"
+      },
+      "line": {
+        "done_one": "Готово · {{count}} шаг",
+        "done_few": "Готово · {{count}} шага",
+        "done_many": "Готово · {{count}} шагов",
+        "done_other": "Готово · {{count}} шага",
+        "step": "шаг {{n}}",
+        "stepOf": "шаг {{n}} из {{total}}"
       }
     },
     "activity": {
