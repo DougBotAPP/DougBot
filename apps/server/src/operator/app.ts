@@ -1,4 +1,4 @@
-import type { HumanCheck, PubSub } from "@dougbot/adapters";
+import type { ComposioClient, HumanCheck, PubSub } from "@dougbot/adapters";
 import type { Config } from "@dougbot/config";
 import type { Database } from "@dougbot/db";
 import { type MachineHub, type SessionScreening, safeEqual } from "@dougbot/engine";
@@ -9,6 +9,7 @@ import { registerOperatorAccess } from "./access";
 import { registerOperatorAnalytics } from "./analytics";
 import { registerOperatorBugInvites } from "./bug-invites";
 import { registerOperatorClaudeAuth } from "./claude-auth";
+import { registerOperatorComposioRelay } from "./composio-relay";
 import { registerOperatorEvents } from "./events";
 import { registerOperatorJobs } from "./jobs";
 import { registerOperatorLimits } from "./limits";
@@ -41,6 +42,8 @@ export interface OperatorDeps {
   humanCheck?: HumanCheck | null;
   /** Screened sessions (ADR 0076), read through the review door; absent: none, so every one is a 404. */
   sessions?: Pick<SessionScreening, "segment"> | null;
+  /** This server's own Composio client: a cut-off installation's accounts are deleted with it (`forget`). */
+  composio?: Pick<ComposioClient, "deleteConnectedAccount"> | null;
 }
 
 /**
@@ -87,13 +90,14 @@ export function createOperatorApp(deps: OperatorDeps, token: string, readToken?:
   registerOperatorJobs(api, deps);
   registerOperatorWorkspace(api, deps);
   registerOperatorPeople(api, deps);
+  registerOperatorComposioRelay(api, deps);
   api.doc31("/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: "DougBot operator API",
       version: deps.version,
       description:
-        "Workspace and account lookups, what a run did and why a message started one or none, what a workspace connected, recorded, asked and scheduled, what a person was notified of and reaches, the messages no run answered, the job queue, the emails queued to an address and what model calls spent, workspace standing, billing holds and limits (ADR 0079), the events feed and review blocks, the workspaces' computers from an external provisioner, who may sign up (the waiting list and early-access invitations, ADR 0078), how new Claude sign-ins for all agents are made (ADR 0150), and how connectors are used (ADR 0103), for the people who run this instance (ADR 0056).",
+        "Workspace and account lookups, what a run did and why a message started one or none, what a workspace connected, recorded, asked and scheduled, what a person was notified of and reaches, the messages no run answered, the job queue, the emails queued to an address and what model calls spent, workspace standing, billing holds and limits (ADR 0079), the events feed and review blocks, the workspaces' computers from an external provisioner, who may sign up (the waiting list and early-access invitations, ADR 0078), how new Claude sign-ins for all agents are made (ADR 0150), how connectors are used (ADR 0103) and which installations use DougBot's connector relay and cut one off (docs/adr/doug-0071-connectors-via-dougbot.md), for the people who run this instance (ADR 0056).",
     },
     servers: [{ url: OPERATOR_API_PREFIX }],
     security: [{ operator: [] }],

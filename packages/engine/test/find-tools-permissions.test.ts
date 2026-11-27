@@ -324,7 +324,7 @@ test("a search for an app the workspace hasn't connected says it exists and how 
   // The workspace's own Drive matches the word: Google Drive still closes the answer.
   expect(drive).toContain("- list_artifacts");
   expect(drive).toEndWith(
-    `\n\n${TO_GET}\n- Google Drive: Google Drive files and folders: search, read, create and share. Not available on this installation: whoever runs the installation has to turn it on first.`,
+    `\n\n${TO_GET}\n- Google Drive: Google Drive files and folders: search, read, create and share. Not available on this installation: whoever runs the server has to turn it on (apps through Composio: its own COMPOSIO_API_KEY, or DougBot's connector relay, COMPOSIO_RELAY_URL, on unless turned off). apps_catalog says exactly why.`,
   );
   expect(await findTools(ctx, "set up github")).toContain(
     "- GitHub: Repositories, pull requests, issues and Actions. Not connected in this workspace: an admin connects it in Settings › Connected apps › Connect an app › GitHub",
@@ -392,7 +392,7 @@ test("an app this installation can't connect says whoever runs it turns it on; o
   const ctx = await nothingLoaded();
   // Nothing matches: the groups to search again still come first.
   expect(await findTools(ctx, "gmail")).toBe(
-    `No other tool matches "gmail". Try other words (Issues).\n\n${TO_GET}\n- Gmail: Read, organize and answer Gmail email. Not available on this installation: whoever runs the installation has to turn it on first.`,
+    `No other tool matches "gmail". Try other words (Issues).\n\n${TO_GET}\n- Gmail: Read, organize and answer Gmail email. Not available on this installation: whoever runs the server has to turn it on (apps through Composio: its own COMPOSIO_API_KEY, or DougBot's connector relay, COMPOSIO_RELAY_URL, on unless turned off). apps_catalog says exactly why.`,
   );
   expect(await findTools(ctx, "icloud")).toEndWith(
     "\n- iCloud: iCloud email, custom domains included. Not connected in this workspace: an admin connects it in Settings › Connected apps › Connect an app › iCloud (in Portuguese, Configurações › Apps conectados › Conectar um app › iCloud).",

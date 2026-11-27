@@ -2,6 +2,14 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { connectionWaitId, queueConnectionCheck } from "./connection-check";
+import {
+  appsCatalog,
+  catalogSummary,
+  connectsViaComposio,
+  describeApp,
+  findApps,
+  unavailableWhy,
+} from "./connectors/apps-catalog";
 import type { ServerCatalog } from "./connectors/listing";
 import { presetForServer } from "./connectors/presets";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
@@ -170,7 +178,45 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
       }
     },
   };
-  return { name: "connection-requests", tools: async () => [tool] };
+  return { name: "connection-requests", tools: async () => [tool, appsCatalogTool(deps.catalog)] };
+}
+
+/** `apps_catalog`'s name: what the prompts point at for any question about which apps exist. */
+export const APPS_CATALOG_TOOL = "apps_catalog";
+
+/**
+ * `apps_catalog` (docs/adr/doug-0071-connectors-via-dougbot.md, §5): every app DougBot connects, what each does, which
+ * this workspace has and how to get one, read in code. A tool instead of the list in every prompt: about 100 apps
+ * would cost every run thousands of tokens for a question few runs have; the prompts carry one line that points here.
+ */
+function appsCatalogTool(catalog: ServerCatalog | undefined): ToolDefinition {
+  return {
+    name: APPS_CATALOG_TOOL,
+    description:
+      "Every app DougBot connects (Instagram, Gmail, Google Drive, Slack, HubSpot…), what each can do, which this workspace has connected and how to get one. Check here before telling anyone an app is missing, off or unavailable. With `app`, that app in full.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        app: { type: "string", maxLength: 80, description: "An app by name or by what it does (Instagram, email)." },
+      },
+      additionalProperties: false,
+    },
+    describe: (input) => ({ title: str(input.app) ? `Look up ${str(input.app)}` : "List the apps DougBot connects" }),
+    async execute(input, ctx) {
+      if (!catalog) return { content: "The app catalog isn't available here.", isError: true };
+      const apps = await appsCatalog(ctx.db, ctx.orgId, catalog, await personBehindCall(ctx).catch(() => null));
+      const name = str(input.app);
+      if (!name) return { content: catalogSummary(apps) };
+      const found = findApps(apps, name);
+      if (found.length === 0) {
+        return {
+          content: `No app named "${name}" connects in one click. If it has an MCP server, ask the person for its https address and offer it with offer_connect_app; if it has a web version, use it in your browser with the person signing in.`,
+        };
+      }
+      return { content: found.map(describeApp).join("\n\n") };
+    },
+  };
 }
 
 async function requestConnection(
@@ -198,7 +244,7 @@ async function requestConnection(
     return {
       content: found.soon
         ? `${found.label} doesn't let DougBot connect in one click yet. If it gives an API key, ask the person for its MCP server's https address and offer it with offer_connect_app; else use its web version in your browser.`
-        : `${found.label} isn't available on this installation: whoever runs it has to turn it on first. Tell the person, and use its web version in your browser if it has one.`,
+        : unavailableWhy(found.label, connectsViaComposio(found.id, deps.catalog)),
       isError: true,
     };
   }

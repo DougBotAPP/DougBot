@@ -1,6 +1,7 @@
 import {
   COMPOSIO_MAIL_TRIGGERS,
   type ComposioMailToolkit,
+  type ComposioWebhookEvent,
   MailAuthError,
   type MailPoller,
   type MailSummary,
@@ -194,10 +195,16 @@ export async function handleComposioWebhook(
   deps: Pick<MailDeps, "db" | "mail" | "now">,
   headers: Headers,
   rawBody: string,
+  /**
+   * On the server that runs DougBot's connector relay: hands on the events of other installations' accounts
+   * (docs/adr/doug-0071-connectors-via-dougbot.md). True: the event was theirs, nothing of this server's is in it.
+   */
+  forward?: (event: ComposioWebhookEvent, rawBody: string) => Promise<boolean>,
 ): Promise<{ type: string; fired: number }> {
   const client = deps.mail?.composio?.client;
   if (!client) throw new NotFoundError("Composio is not configured");
-  const event = client.verifyWebhook(headers, rawBody);
+  const event = await client.verifyWebhook(headers, rawBody);
+  if (forward && (await forward(event, rawBody))) return { type: event.type, fired: 0 };
   const { db } = deps;
   if (event.type === "mail.received") {
     const [watch] = await db.select().from(mailWatches).where(eq(mailWatches.externalTriggerId, event.triggerId));

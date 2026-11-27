@@ -26,10 +26,12 @@ import {
   blockSpecAt,
   bunHouseSocket,
   bunSideband,
+  COMPOSIO_RELAY_FORWARD_JOB,
   CodexBrain,
   type ContextDeps,
   CursorBrain,
   composioConnectorsOf,
+  composioRelayForwardHandler,
   connectOverHttp,
   createAgentGifPoster,
   createAgentStyleToolSource,
@@ -143,6 +145,7 @@ import {
   platformCapJudge,
   postPersonMessage,
   prepareAgentCode,
+  publicHttpsFetch,
   publishUserEvent,
   queueBudgetEmail,
   type ResolveHost,
@@ -200,6 +203,8 @@ export interface EngineOptions {
   onTiming?(name: string, ms: number, attrs: Record<string, unknown>): void;
   /** Tests: fake TypeSafe transport. */
   jevFetch?: typeof fetch;
+  /** Where DougBot's connector relay hands Composio's events on (tests); default: public addresses only. */
+  composioRelayFetch?: typeof fetch;
   /**
    * Tests: how long a person's message waits for their next one before the router decides, or before the run it
    * started makes its first model call (`ROUTER_QUIET_MS`).
@@ -1138,6 +1143,13 @@ export function buildEngine(o: EngineOptions) {
   };
   const handlers = createJobHandlers(jobDeps);
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
+  // DougBot's connector relay hands Composio's events on to the installation they are for, only at public addresses
+  // (docs/adr/doug-0071-connectors-via-dougbot.md).
+  handlers[COMPOSIO_RELAY_FORWARD_JOB] = composioRelayForwardHandler({
+    db,
+    keyWrappers: () => keyWrappers,
+    fetch: o.composioRelayFetch ?? publicHttpsFetch(),
+  });
   // A failing block of one of the right hand's lanes is left out of its prompt: it shows here.
   reportLodiLaneErrors((lane, error) => {
     o.log?.warn("right hand lane failed", { lane, error: String(error) });

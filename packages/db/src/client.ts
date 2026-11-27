@@ -1128,6 +1128,56 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md): the relay's installations, their
+  // Composio accounts, triggers and daily use on dougbot.app; on every other server, its own identity there.
+  `CREATE TABLE IF NOT EXISTS "composio_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL UNIQUE,
+    "webhook_secret" text NOT NULL,
+    "public_url" text,
+    "version" text,
+    "month" text,
+    "month_calls" integer NOT NULL DEFAULT 0,
+    "calls" integer NOT NULL DEFAULT 0,
+    "connections" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_accounts" (
+    "connected_account_id" text PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "toolkit" text NOT NULL,
+    "user_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_accounts_installation_id_index" ON "composio_relay_accounts" ("installation_id")`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_triggers" (
+    "trigger_id" text PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "connected_account_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_triggers_installation_id_index" ON "composio_relay_triggers" ("installation_id")`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_usage_days" (
+    "day" date NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "toolkit" text NOT NULL,
+    "executions" integer NOT NULL DEFAULT 0,
+    "failures" integer NOT NULL DEFAULT 0,
+    "connections" integer NOT NULL DEFAULT 0,
+    "events" integer NOT NULL DEFAULT 0,
+    PRIMARY KEY ("day", "installation_id", "toolkit")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_composio_relay" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "instance_id" text NOT NULL,
+    "secret" text NOT NULL,
+    "webhook_secret" text NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_composio_relay_one_row" CHECK ("id" = 1)
+  )`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
