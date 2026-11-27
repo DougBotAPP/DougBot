@@ -49,6 +49,7 @@ import {
   NoteAttachments,
   useAttachments,
 } from "@/components/video-review/Attachments";
+import { RecordingLevel } from "@/components/video-review/RecordingLevel";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
@@ -624,16 +625,25 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   // The light copy plays unless the person asks for the original (HD); switching keeps the place.
   const [hd, setHd] = useState(false);
   const resumeAt = useRef<number | null>(null);
+  // The original plays at once while the light copy is made, read a part at a time (doug-0012, addendum 2026-11-27).
+  // Once it played, it keeps playing for this visit when the copy lands (`held`): the picture never jumps. Only an
+  // original this browser can't decode (ProRes) waits for the copy (`undecodable`), which loads by itself when the
+  // review, read again every few seconds, says it's ready.
+  const [held, setHeld] = useState<string | null>(null);
+  const [undecodable, setUndecodable] = useState<string | null>(null);
+  const original = !shown?.light || ((hd || held === shown.artifactId) && undecodable !== shown.artifactId);
+  // Asked as the original by name while the copy is made, so a part read after it lands is never the copy's bytes.
   const videoSrc = (v: { version: number; artifactId: string }) =>
-    api.videoReviews?.videoUrl(org.id, review.id, v.version, { original: hd }) ??
+    api.videoReviews?.videoUrl(org.id, review.id, v.version, { original }) ??
     api.artifacts.fileUrl(org.id, v.artifactId);
   const toggleHd = () => {
     resumeAt.current = video.current?.currentTime ?? null;
-    setHd((on) => !on);
+    if (original) {
+      setHd(false);
+      setHeld(null);
+    } else setHd(true);
   };
   const fps = useFrameRate(videoEl);
-  // An editor's large master doesn't play until its light copy is made (the server answers 409 till then).
-  const [unplayable, setUnplayable] = useState<string | null>(null);
   const notes = review.notes.filter((n) => n.version === version);
   const isLatest = version === review.version;
   const open = isLatest && review.status === "in_review";
@@ -822,13 +832,14 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
       );
     },
     () => toast.show(w.micBlocked, "error"),
+    (words) => toast.show(words, "error"),
   );
   const talk = (target: "draft" | "whole" | "changes") => {
     if (recorder.recording) recorder.stop();
     else {
       voiceFor.current = target;
       video.current?.pause();
-      void recorder.start();
+      recorder.start();
     }
   };
 
@@ -1000,13 +1011,14 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           >
             {/* biome-ignore lint/a11y/useMediaCaption: an edit in review has no captions yet; the notes say what is in it. */}
             <video
-              key={`${shown.artifactId}:${hd}:${shown.light}`}
+              key={`${shown.artifactId}:${original ? "original" : "light"}`}
               ref={bindVideo}
               className="vr-video"
               src={videoSrc(shown)}
               playsInline
               preload="auto"
               onLoadedMetadata={(e) => {
+                if (!shown.light) setHeld(shown.artifactId);
                 setDuration(e.currentTarget.duration * 1000);
                 e.currentTarget.playbackRate = rate;
                 if (resumeAt.current !== null) {
@@ -1020,13 +1032,20 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 setNowMs(Math.round(e.currentTarget.currentTime * 1000));
               }}
               onEnded={() => setPlaying(false)}
-              onError={() => setUnplayable(`${shown.artifactId}:${hd}:${shown.light}`)}
+              onError={(e) => {
+                // Only a file this browser can't decode waits for the copy; a dropped connection doesn't.
+                const code = e.currentTarget.error?.code;
+                if (code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+                  setUndecodable(shown.artifactId);
+                  setHeld(null);
+                }
+              }}
               onSeeked={(e) => setNowMs(Math.round(e.currentTarget.currentTime * 1000))}
               onTimeUpdate={(e) => {
                 if (!playing) setNowMs(Math.round(e.currentTarget.currentTime * 1000));
               }}
             />
-            {unplayable === `${shown.artifactId}:${hd}:${shown.light}` && !shown.light && (
+            {undecodable === shown.artifactId && !shown.light && (
               <p className="vr-preparing small">{w.editor.preparing}</p>
             )}
             {frame &&
@@ -1111,6 +1130,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                   >
                     {addVoice.isPending ? w.transcribing : recorder.recording ? w.stop : w.talk}
                   </Button>
+                  {voiceFor.current === "draft" && <RecordingLevel recorder={recorder} />}
                   <Button size="sm" icon="flag" onClick={startMarking}>
                     {draft.endMs !== null ? w.remark : w.markEnd}
                   </Button>
@@ -1235,9 +1255,9 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             {shown?.light && (
               <Button
                 size="sm"
-                variant={hd ? "default" : "ghost"}
-                aria-pressed={hd}
-                title={hd ? w.hdOn : w.hdOff}
+                variant={original ? "default" : "ghost"}
+                aria-pressed={original}
+                title={original ? w.hdOn : w.hdOff}
                 onClick={toggleHd}
               >
                 {w.hd}
@@ -1342,6 +1362,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               >
                 {recorder.recording && voiceFor.current === "whole" ? w.stop : w.talk}
               </Button>
+              {voiceFor.current === "whole" && <RecordingLevel recorder={recorder} />}
               <Button
                 size="sm"
                 icon="send"
@@ -1378,6 +1399,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                   ? w.sayingChanges
                   : w.sayChanges}
             </Button>
+            {voiceFor.current === "changes" && <RecordingLevel recorder={recorder} />}
             <Textarea
               value={message}
               rows={1}

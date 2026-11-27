@@ -526,11 +526,50 @@ describe("video review", () => {
       .where(eq(schema.videoReviewVersions.id, String(third?.id)));
     expect(asked[0]?.lightState).toBe("pending");
   });
+
+  test("an editor's master plays at once while its light copy is made: the parts the player asks for, never a wait", async () => {
+    f = await setup();
+    const copies: VideoReviewDeps = { ...deps(), videoCopies: async () => {} };
+    const master = await video("master-prores.mp4");
+    const sent = await sendForReview(copies, ctx(), { artifactId: master.id, title: "Master" });
+    const id = sent.review.id;
+    // As large as an editor's master (more than the server reads whole), the light copy still being made.
+    await f.db
+      .update(schema.artifactVersions)
+      .set({ size: 900 * 1024 * 1024 })
+      .where(eq(schema.artifactVersions.artifactId, master.id));
+    const [row] = await f.db
+      .select()
+      .from(schema.videoReviewVersions)
+      .where(eq(schema.videoReviewVersions.reviewId, id));
+    expect(row?.lightState).toBe("pending");
+
+    // The player's part: only those bytes, read from the store (a 206), and the size of the whole file.
+    const part = await reviewVideo(copies, f.owner.id, f.org.id, id, 1, { range: "bytes=2-5" });
+    expect(part).toMatchObject({ part: { start: 2, end: 5 }, size: 8, light: false, contentType: "video/mp4" });
+    expect("body" in part && [...part.body]).toEqual([0, 24, 102, 116]);
+    // An open range from the start, as a <video> asks first: no refusal while the light copy is made.
+    const first = await reviewVideo(copies, f.owner.id, f.org.id, id, 1, { range: "bytes=0-" });
+    expect(first).toMatchObject({ part: { start: 0 }, light: false });
+    // A part past the end is a 416's.
+    expect(await reviewVideo(copies, f.owner.id, f.org.id, id, 1, { range: "bytes=900000000000-" })).toEqual({
+      bad: true,
+      size: 900 * 1024 * 1024,
+    });
+    // No range at all: the file's own download, which streams, never the whole master read here.
+    expect(await reviewVideo(copies, f.owner.id, f.org.id, id, 1)).toEqual({
+      redirect: `/api/app/organizations/${f.org.id}/artifacts/${master.id}/file`,
+    });
+    // The same check as the review: someone of no workspace here gets no part.
+    const stranger = await addUser(f.db, "stranger");
+    await expect(reviewVideo(copies, stranger.id, f.org.id, id, 1, { range: "bytes=0-" })).rejects.toThrow();
+  });
 });
 
 /** A version played here: its bytes, never the redirect a master too large to hold gets. */
 async function playedVideo(...args: Parameters<typeof reviewVideo>) {
   const played = await reviewVideo(...args);
   if ("redirect" in played) throw new Error(`redirected to ${played.redirect}`);
+  if (!("light" in played) || "part" in played) throw new Error("expected the whole video");
   return played;
 }
