@@ -16,7 +16,7 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
-import { AGY_CHAT_AGENT, AGY_NETWORK_COMMANDS, prepareAgyHome } from "./agy-home";
+import { AGY_CHAT_AGENT, AGY_NETWORK_COMMANDS, agySignInPathIn, prepareAgyHome } from "./agy-home";
 import { LIMIT_TEXT } from "./brain";
 import { runAntigravityAcpTurn } from "./brain-antigravity-acp";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
@@ -36,7 +36,7 @@ import { agentSecrets } from "./secrets";
  * `step_update`s (the reply's text deltas, each tool step with its call and output, per-step usage), then `result`.
  * Flags and shapes as antigravity.google/docs/cli/headless and cli/reference list them, read 2026-11-04.
  *
- * - Always an account, on Linux: its folder is the CLI's whole `HOME` (`agy-home.ts`), prepared before every turn
+ * - Always an account: its folder is the CLI's whole `HOME` (`agy-home.ts`), prepared before every turn
  *   (settings, our MCP server alone, Lodi's agent; anything an earlier turn planted removed). The run and its token
  *   reach our server through the env it inherits, so the account's turns of several agents share one config. One
  *   root keeps for all agents (protocol 58) is the agent's own folder for it instead, with a copy of root's sign-in
@@ -317,9 +317,10 @@ export interface AntigravityTurnOptions {
 export async function runAntigravityTurn(input: AntigravityTurnInput, opts: AntigravityTurnOptions): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
-  // Elsewhere the CLI keeps its sign-in in the one keychain of the computer's user (ADR 0143).
-  if ((opts.platform ?? process.platform) !== "linux") {
-    return fail("unsupported", "Gemini plans think on Linux computers only, for now.");
+  // Off Linux the account thinks only with the sign-in file in its own folder (`AGY_FILE_TOKEN_ENV`): with none, the
+  // CLI would find the user's keychain one, shared by every account there (ADR 0143, addendum 2026-11-27).
+  if ((opts.platform ?? process.platform) !== "linux" && !agySignInPathIn(input.account.home)) {
+    return fail("not_logged_in", ACCOUNT_SIGNED_OUT);
   }
   // Only a work turn's commands may leave the sandbox for the network (`AGY_NETWORK_COMMANDS`).
   const profile = input.chat ? undefined : (input.profile ?? "work");
@@ -346,7 +347,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
     ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
   };
-  const env = accountEnv("antigravity", input.account.home, base);
+  const env = accountEnv("antigravity", input.account.home, base, opts.platform);
   const clean = (text: string) => (opts.redact ? opts.redact(text) : text);
   const hold = opts.redact ? (opts.redactHold ?? 0) : 0;
 

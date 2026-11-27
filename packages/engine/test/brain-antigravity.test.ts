@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { ANTIGRAVITY_PROTOCOL, LOCKED_BRAIN_PROTOCOL, SHARED_GEMINI_PROTOCOL } from "@dougbot/adapters";
+import {
+  ANTIGRAVITY_PROTOCOL,
+  GEMINI_ANY_OS_PROTOCOL,
+  LOCKED_BRAIN_PROTOCOL,
+  SHARED_GEMINI_PROTOCOL,
+} from "@dougbot/adapters";
 import {
   ANTIGRAVITY_MODELS,
   GEMINI_ENTERPRISE_PROVIDER,
@@ -34,6 +39,7 @@ const turn = (over: Partial<BrainTurn> = {}): BrainTurn => ({
 
 function link(opts: {
   protocol?: number;
+  os?: string;
   installed?: boolean;
   tools?: { claude: boolean; codex: boolean; antigravity?: boolean; commands: boolean };
   events?: BrainEvent[];
@@ -46,6 +52,7 @@ function link(opts: {
         online: true,
         execAllowed: true,
         protocol: opts.protocol ?? ANTIGRAVITY_PROTOCOL,
+        ...(opts.os ? { os: opts.os } : {}),
         executors: opts.installed === false ? {} : { antigravity: { version: "agy 1.4.12" } },
         ...(opts.tools ? { access: { tools: opts.tools } } : {}),
       };
@@ -167,6 +174,43 @@ test("availability: Gemini's account decides, signed out says so", () => {
   expect(
     computerBrainUnavailable("antigravity", "m1", status, Date.now(), { ...ACCOUNT, status: "signed_out" }),
   ).toMatchObject({ code: "not_logged_in" });
+});
+
+test("macOS and Windows: Gemini from runner protocol 69 on; an older runner there is too old, never sent a turn", async () => {
+  for (const os of ["windows", "darwin"]) {
+    const old = link({ os, protocol: GEMINI_ANY_OS_PROTOCOL - 1 });
+    const events = await collect(brain(old).run(turn(), io()));
+    expect(events[0]).toMatchObject({ type: "error", code: "runner_outdated" });
+    expect(old.sent).toHaveLength(0);
+    const now = link({ os, protocol: GEMINI_ANY_OS_PROTOCOL });
+    await collect(brain(now).run(turn(), io()));
+    expect(now.sent[0]).toMatchObject({ kind: "antigravity", account: ACCOUNT.id });
+    const status = {
+      name: "box",
+      online: true,
+      execAllowed: true,
+      os,
+      protocol: GEMINI_ANY_OS_PROTOCOL - 1,
+      pairedByUserId: "u1",
+      executors: { antigravity: { version: "agy 1.5.16" }, detectedAt: new Date().toISOString() },
+    } as unknown as MachineStatus;
+    expect(computerBrainUnavailable("antigravity", "m1", status, Date.now(), ACCOUNT)).toMatchObject({
+      code: "runner_outdated",
+    });
+    expect(
+      computerBrainUnavailable(
+        "antigravity",
+        "m1",
+        { ...status, protocol: GEMINI_ANY_OS_PROTOCOL },
+        Date.now(),
+        ACCOUNT,
+      ),
+    ).toBeNull();
+  }
+  // Linux as before.
+  const linux = link({ os: "linux", protocol: ANTIGRAVITY_PROTOCOL });
+  await collect(brain(linux).run(turn(), io()));
+  expect(linux.sent).toHaveLength(1);
 });
 
 test("the right hand's reply never carries a Google token, refresh token, key or client secret", () => {
