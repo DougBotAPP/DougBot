@@ -19,9 +19,12 @@ export const adminChannelSql = (orgId: unknown, userId: unknown) =>
  * the whole workspace, or who reads the conversation it's tied to (`channel_id`: its members, anyone for a public
  * channel). The workspace membership is the caller's check. Mirrors `personSees` in `issues.ts`.
  */
-export function taskSeenSql(alias: string, userId: SQL): SQL {
+export function taskSeenSql(alias: string, userId: SQL, opts: { notAdmin?: boolean } = {}): SQL {
   const t = sql.raw(alias);
-  return sql`(${maySql(sql`${t}.org_id`, userId, "administrator")}
+  // `notAdmin`: the caller already knows the reader isn't an administrator of the task's workspace (one list of one
+  // workspace), so the per-row permission subquery is left out; an administrator's list takes no filter at all.
+  const admin = opts.notAdmin ? sql`false` : maySql(sql`${t}.org_id`, userId, "administrator");
+  return sql`(${admin}
     or (${t}.restricted and ${userId} = any(${t}.audience_user_ids))
     or (not ${t}.restricted and (${t}.channel_id is null
       or exists (select 1 from ${channelMembers} tm where tm.channel_id = ${t}.channel_id and tm.user_id = ${userId})
