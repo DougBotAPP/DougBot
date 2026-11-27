@@ -2426,8 +2426,9 @@ function ChannelView({
   // message. A key pasted in the text stays in the box for the person to choose (`KeyGuardDialog`).
   const voiceSettings = useSettings(org.id);
   const voiceOn = Boolean(voiceSettings.data?.voiceAvailable && voiceSettings.data.voiceMessages);
-  // The microphone dictates (docs/adr/doug-0055-redesign-vidro.md): the words go after what is typed, for the person to
-  // read and send; a voice message starts from the "+" menu.
+  // Where the workspace has voice messages, the microphone records one, as WhatsApp's does: a wave while it records,
+  // and it goes as audio (doug-0055's addendum of 2026-11-27). Elsewhere it dictates: the words go after what is typed,
+  // for the person to read and send.
   const dictation = useDictation({
     orgId: org.id,
     channelId: channel.id,
@@ -3202,7 +3203,7 @@ function ChannelView({
                                 working={chrome?.locked ? null : working}
                                 agentBusy={Boolean(busyTarget)}
                                 voice={voice}
-                                dictation={chrome?.locked || missionReply ? undefined : dictation}
+                                dictation={chrome?.locked || missionReply || voice ? undefined : dictation}
                                 disabled={Boolean(chrome?.locked)}
                                 label={
                                   // For a screen reader the field still says whom it writes to; on screen the header says it.

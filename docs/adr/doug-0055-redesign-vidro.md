@@ -172,3 +172,12 @@ Personalizar and "Ao abrir o app", the team's agenda, my tasks, what waits on me
 comes next, the mural of my home board), drawn in the glass, with the row of widgets under the greeting and, at a phone's
 width, the roster the sidebar holds on a wide window. Meu Início as a page of its own is gone: the home board opens on
 Início again (`DashboardPage` sends it there, as before), unless Início shows another board (ADR 0135 §18).
+
+## Addendum, 27 November 2026: the microphone records a voice message
+
+The owner wants the composer's microphone to work as WhatsApp's: tap it, a wave shows while it records, and what was
+said goes as audio. Where the workspace has voice messages (ADR 0100: `voiceAvailable` and `voiceMessages`), the
+conversation hands the composer no dictation (`ChannelPage.tsx`), so its microphone opens the recorder (its wave,
+pause, listen, discard, send) and the take is sent as a voice message; the agent reads its words as with any voice
+message. Dictation stays where there are no voice messages (the browser's own recognition), so a workspace without them
+still has a microphone.
