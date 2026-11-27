@@ -1007,3 +1007,50 @@ html[data-desktop][data-shape="lab"] .titlebar__search {
 html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
   display: none;
 }
+
+/* My bubble's time shows only on hover (vidro.css), so while hidden it takes no room: the last line keeps space for the
+   receipt's mark alone, not a blank where the unseen time sits. On hover the time and its room come back. */
+@media (min-width: 761px) and (hover: hover) {
+  html[data-shape="lab"]
+    .shell__main--chat
+    .channel__messages
+    .ac-msg--own[data-look="bubbles"]:not(:hover, :focus-within)
+    .ac-msg__stamp
+    .ac-msg__time {
+    display: none;
+  }
+  html[data-shape="lab"]
+    .shell__main--chat
+    .ac-msg--own[data-look="bubbles"]:not(:hover, :focus-within)
+    .ac-msg__text
+    .md
+    > p:last-child::after,
+  html[data-shape="lab"]
+    .shell__main--chat
+    .ac-msg--own[data-look="bubbles"]:not(:hover, :focus-within)
+    .ac-msg__text
+    .md
+    > :is(ul, ol):last-child
+    > li:last-child::after {
+    content: "";
+    padding-inline-start: 22px;
+  }
+}
+
+/* The agent's side beside a conversation: its scrollbar near the pane's right edge rather than inside the pane's padding,
+   and its thumb drawn only while it scrolls (`data-scrolling`, lib/scrolling-mark.ts), not merely under the pointer.
+   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place. */
+@media (min-width: 761px) {
+  html[data-shape="lab"] .dm-side:not(.dm-side--float) {
+    padding-right: 4px;
+  }
+  html[data-shape="lab"] .dm-side:not(.dm-side--float) > .dm-side__scroll {
+    padding-right: 2px;
+  }
+  html[data-shape="lab"] .members-side.dm-side:not(.dm-side--float) > .dm-side__scroll > * {
+    margin-inline-end: 0;
+  }
+}
+html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {
+  --scroll-thumb: transparent;
+}

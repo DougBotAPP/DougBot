@@ -48,6 +48,7 @@ import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmat
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { pageScrollReset } from "./lib/page-scroll";
 import { showReturnNotices } from "./lib/return-notices";
+import { installScrollingMark } from "./lib/scrolling-mark";
 import { snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
@@ -98,6 +99,8 @@ installTitleTips();
 // Doug: the glass pieces' rims bend what is behind them where the browser can (Chromium); elsewhere, blur only.
 installLiquidGlass();
 installHoverPill();
+// The agent's side shows its scrollbar only while it scrolls (lab.css).
+installScrollingMark();
 const toasts = createToastStore();
 // The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
 installSounds();
