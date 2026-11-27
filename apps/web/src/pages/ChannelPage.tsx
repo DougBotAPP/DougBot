@@ -4463,7 +4463,11 @@ function ActivityBar({
   // asked another and an agent in its browser.
   // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
   const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
-  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent") : entries;
+  // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
+  // side by side, "JUNIN, CHESS e NAPOLEÃO · … · Messi está digitando"), so the bar keeps them only with no agent there.
+  const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
+  const typers = typingInline ? entries.filter((e) => e.type === "person").map((e) => e.name) : [];
+  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !typingInline) : entries;
   // A request waiting for you, or what waits here, out of view: said under the last message (the card itself is what
   // waits, docs/adr/doug-0055-redesign-vidro.md), not in the bar; the bar keeps them only where there is no such line.
   const askHere = Boolean(inlineSlot) && Boolean(ask || away);
@@ -4680,15 +4684,24 @@ function ActivityBar({
         working.length > 0 &&
         createPortal(
           <div className="vd-inl-list">
-            {working.map((r) => (
+            {working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
-                key={r.runId}
-                run={r}
-                name={named ? (dir.agentById.get(r.agentId)?.name ?? t("channel.unknownAgent")) : null}
+                run={working[0] as LiveRun}
+                name={
+                  named ? (dir.agentById.get((working[0] as LiveRun).agentId)?.name ?? t("channel.unknownAgent")) : null
+                }
                 now={now}
                 onSee={onSeePane}
               />
-            ))}
+            ) : (
+              <InlineWorkTogether
+                runs={working}
+                nameOf={(id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")}
+                typers={typers}
+                now={now}
+                onSee={onSeePane}
+              />
+            )}
           </div>,
           inlineSlot,
         )}
@@ -4740,6 +4753,72 @@ function InlineWorkLine({
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Several agents at work, and the people typing, on one line under the last message (the owner, 27 November 2026:
+ * "lado a lado ao invés de um em cima do outro"): their names in a list ("JUNIN, CHESS e NAPOLEÃO"), each opening its
+ * own pane, then what they do (their step when it is the same for all, else "trabalhando"), then who is typing.
+ */
+function InlineWorkTogether({
+  runs,
+  nameOf,
+  typers,
+  now,
+  onSee,
+}: {
+  runs: LiveRun[];
+  nameOf: (agentId: string) => string;
+  typers: string[];
+  now: number;
+  onSee?: (agentId: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  // One name per agent, even when one runs two things at once (docs/adr/doug-0038-parallel-work.md).
+  const ids = [...new Set(runs.map((r) => r.agentId))];
+  const steps = new Set(runs.map((r) => runStepWords(t, r, i18n.language, now, simpleScreens(org))));
+  const said = steps.size === 1 ? ([...steps][0] as string) : t("sky.busy.thinking");
+  const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
+  // "A, B e C" in the reader's language, each name in its place.
+  const parts = new Intl.ListFormat(i18n.language, { type: "conjunction" }).formatToParts(ids);
+  const list = typers.length > 0 ? new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(typers) : "";
+  return (
+    <div className="vd-inl" role="status">
+      {ids.length > 0 && (
+        <span className="vd-inl__dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
+      <span className="vd-inl__text">
+        {parts.map((part, i) =>
+          part.type === "element" ? (
+            onSee ? (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+                key={i}
+                type="button"
+                className="vd-inl__name"
+                onClick={() => onSee(part.value)}
+              >
+                {nameOf(part.value)}
+              </button>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+              <b key={i}>{nameOf(part.value)}</b>
+            )
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+            <span key={i}>{part.value}</span>
+          ),
+        )}
+        {ids.length > 0 && ` · ${step}`}
+        {list && `${ids.length > 0 ? " · " : ""}${t("channel.typing", { names: list, count: typers.length })}`}
+      </span>
     </div>
   );
 }

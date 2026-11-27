@@ -1,13 +1,10 @@
 /*
- * Every AI the person and their workspace connected, on the lab's rail right above their face, as the lab draws them
- * (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26; the owner, 27 November 2026: "Uso das IAs: quero que
- * mostre igual no lab, todas as IAs conectadas"). One button per AI: its maker's logo inside a ring whose arcs are
- * what is left of its windows (the longest outside, the shorter inside), a fresh plan a full green ring, amber under
- * 30% left, red under 10% left or at the limit (`ringLevel`); an AI that tells no windows (an API key, a plan nobody
- * read yet) its logo in the bare track. While they all fit, one ring per account; past that one per maker; past the
- * rail's room (measured, as the lab does), the tightest keep theirs and one more ring counts the rest ("+N"). Then,
- * where the workspace has them, the Mídia credits. Resting the pointer on one opens the lab's card with each of its
- * AIs; a click opens Configurações › Uso (the credits: Mídia). Nothing shows while nothing is connected.
+ * The person's AI usage on the lab's rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): one button, above
+ * Configurações (the owner, 27 November 2026: a ring per AI crowded the rail). A chart icon with a dot of the tightest
+ * AI's colour when one runs low (amber under 30% left, red under 10% left or at the limit, `ringLevel`); resting the
+ * pointer on it opens the lab's card with every AI the person and their workspace connected (each window's bar of what
+ * is left, its pace and when it renews; an AI that tells no windows says so) and the Mídia credits where the workspace
+ * has them; a click opens Configurações › Uso. Nothing shows while nothing is connected.
  */
 import type { Credential, PlanUsage } from "@dougbot/client";
 import { useAiAccounts, useCredentials, useMediaOverview } from "@dougbot/client";
@@ -17,7 +14,7 @@ import { Icon, type PlanLevel, Popover, ProviderLogo, planState, planWindows, us
 import { markOf } from "@dougbot/ui/brand/marks";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -27,14 +24,6 @@ import { useMediaOn } from "../SidebarSetup";
 
 /** As long as the lab's hover cards wait before opening. */
 const OPEN_MS = 250;
-/** How many rings the rail starts with before it measures its room (the lab's `START_RING_PLACES`). */
-const START_RING_PLACES = 5;
-/** What the rail keeps free between its pages and its foot (the lab's `RAIL_MIN_FREE`). */
-const RAIL_MIN_FREE = 12;
-/** The ring's drawing, as the lab's: 34 across, 2.25 thick, a window's arc 4.5 inside the one around it. */
-const RING = { size: 34, stroke: 2.25, spacing: 4.5 };
-/** Shortest first: the order a plan's windows nest in, the longest outside. */
-const LENGTH = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "monthly", "other"];
 /** A window's length in minutes, for the card's pace mark (where an even use would stand now). */
 const MINUTES: Record<string, number> = {
   five_hour: 300,
@@ -73,17 +62,6 @@ function ringLevel(used: number, limited = false): PlanLevel {
 
 const windowsOf = (row: AiRow): Window[] => (row.usage ? planWindows(row.usage) : []);
 
-/** The windows a ring draws, outside in: the plan's own (not a single model's), the two longest. */
-function ringWindows(row: AiRow): Window[] {
-  const rows = windowsOf(row);
-  const own = rows.filter((w) => w.kind !== "other");
-  const pool = own.length > 0 ? own : rows.slice(0, 1);
-  return [...pool]
-    .sort((a, b) => LENGTH.indexOf(a.kind) - LENGTH.indexOf(b.kind))
-    .slice(-2)
-    .reverse();
-}
-
 /** What is left of a row's tightest window; 100 for one that tells none. */
 function rowLeft(row: AiRow): number {
   if (!row.usage) return 100;
@@ -91,7 +69,7 @@ function rowLeft(row: AiRow): number {
   return state === "limited" ? 0 : leftOf(used);
 }
 
-/** A ring: the row it draws (the tightest that tells windows) and the others it stands for. */
+/** One maker's AIs (the lab's ring): its tightest row that tells windows sets its level. */
 interface Ring {
   rows: AiRow[];
 }
@@ -99,7 +77,6 @@ const ringRow = (ring: Ring): AiRow => {
   const read = ring.rows.filter((r) => windowsOf(r).length > 0);
   return (read.length > 0 ? read : ring.rows).reduce((a, b) => (rowLeft(b) < rowLeft(a) ? b : a));
 };
-const ringLeft = (ring: Ring) => Math.min(...ring.rows.map(rowLeft));
 const ringButtonLevel = (ring: Ring): PlanLevel => {
   const row = ringRow(ring);
   if (!row.usage) return "ok";
@@ -116,15 +93,6 @@ function byMaker(rows: readonly AiRow[]): Ring[] {
   return [...groups.values()].map((group) => ({ rows: group }));
 }
 
-/** The rings the rail has room for (the lab's `ringLayout`): one per AI, else per maker, else the tightest and "+N". */
-export function ringLayout(rows: readonly AiRow[], slots: number): { shown: Ring[]; more: AiRow[] } {
-  if (rows.length <= slots) return { shown: rows.map((r) => ({ rows: [r] })), more: [] };
-  const all = byMaker(rows);
-  if (all.length <= slots) return { shown: all, more: [] };
-  const kept = new Set([...all].sort((a, b) => ringLeft(a) - ringLeft(b)).slice(0, Math.max(1, slots - 1)));
-  return { shown: all.filter((r) => kept.has(r)), more: all.filter((r) => !kept.has(r)).flatMap((r) => r.rows) };
-}
-
 /** The workspace's API keys as AIs: one per key, its maker's name (and its own where the maker has two). */
 function keyRows(keys: readonly Credential[]): AiRow[] {
   const live = keys.filter((k) => !k.revokedAt && !k.copyOf);
@@ -134,35 +102,6 @@ function keyRows(keys: readonly Credential[]): AiRow[] {
     const name = k.provider === "custom" ? k.label : twins && k.label !== maker ? `${maker} · ${k.label}` : maker;
     return { key: `key:${k.id}`, logo: k.provider, name, usage: null, apiKey: true };
   });
-}
-
-/** The arcs: one track and one fill per window, nested. With no windows, the outer track alone. */
-function Rings({ windows }: { windows: readonly Window[] }) {
-  const c = RING.size / 2;
-  const outer = (RING.size - RING.stroke) / 2;
-  const shown = windows.length > 0 ? windows : [null];
-  return (
-    <svg className="lab-usage__ring" viewBox={`0 0 ${RING.size} ${RING.size}`} fill="none" aria-hidden="true">
-      {shown.map((w, i) => (
-        <g key={w ? `${w.kind}:${w.label ?? i}` : "track"}>
-          <circle className="lab-usage__track" cx={c} cy={c} r={outer - i * RING.spacing} strokeWidth={RING.stroke} />
-          {w && leftOf(w.used) > 0 && (
-            <circle
-              className="lab-usage__arc"
-              data-level={ringLevel(w.used)}
-              cx={c}
-              cy={c}
-              r={outer - i * RING.spacing}
-              strokeWidth={RING.stroke}
-              strokeLinecap="round"
-              pathLength={100}
-              strokeDasharray={`${leftOf(w.used)} 100`}
-            />
-          )}
-        </g>
-      ))}
-    </svg>
-  );
 }
 
 /** "2 d 4 h", "3 h 10 min", "25 min": how long until a window renews, as the lab's card says it. */
@@ -331,51 +270,21 @@ function RailCardButton({
   );
 }
 
-/**
- * How many rings the rail has room for (the lab's measure): the rail's height less its pages, its foot without the
- * rings and `RAIL_MIN_FREE`, by a button's slot. Inline (the phone's drawer) and before any layout, `START_RING_PLACES`.
- */
-function useRingSlots(rail: RefObject<HTMLElement | null> | undefined, inline: boolean, deps: unknown) {
-  const [slots, setSlots] = useState(START_RING_PLACES);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again whenever what the rail shows changes
-  useLayoutEffect(() => {
-    const nav = rail?.current;
-    if (inline || !nav || typeof ResizeObserver === "undefined") return;
-    const pages = nav.querySelector<HTMLElement>(".lab-rail__group:not(.lab-rail__end)");
-    const end = nav.querySelector<HTMLElement>(".lab-rail__end");
-    if (!pages || !end) return;
-    const measure = () => {
-      const button = end.lastElementChild;
-      if (!(button instanceof HTMLElement) || nav.getBoundingClientRect().height === 0) return;
-      const slot = button.offsetHeight + Number.parseFloat(getComputedStyle(end).rowGap || "0");
-      if (!(slot > 0)) return;
-      const rendered = end.querySelectorAll("[data-ring]").length;
-      const endWithoutRings = end.offsetHeight - rendered * slot;
-      const free =
-        nav.getBoundingClientRect().bottom -
-        Number.parseFloat(getComputedStyle(nav).paddingBottom || "0") -
-        pages.getBoundingClientRect().bottom -
-        endWithoutRings -
-        RAIL_MIN_FREE;
-      setSlots(Math.max(1, Math.floor(free / slot)));
-    };
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
-    });
-    for (const el of [nav, pages, end]) observer.observe(el);
-    measure();
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [rail, inline, deps]);
-  return slots;
+/** The worst of the AIs' states, for the one button's dot: what is tightest (ok when all have room). */
+const RANK: PlanLevel[] = ["ok", "almost", "critical", "limited"];
+function worstLevel(rows: readonly AiRow[]): PlanLevel {
+  return byMaker(rows)
+    .map(ringButtonLevel)
+    .reduce<PlanLevel>((a, b) => (RANK.indexOf(b) > RANK.indexOf(a) ? b : a), "ok");
 }
 
-/** The person's connected AIs as rings right above their face on the rail, then the Mídia credits. */
-export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLElement | null>; inline?: boolean }) {
+/**
+ * The person's usage as one button on the rail, above Configurações (the owner, 27 November 2026: the rings one per AI
+ * crowded the rail): a chart icon, a dot of the tightest AI's colour when one runs low, and, on the pointer or a click,
+ * the card with every AI connected and the Mídia credits. A click also opens Configurações › Uso. Nothing shows while
+ * nothing is connected.
+ */
+export function RailUsage() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
@@ -390,52 +299,20 @@ export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLEleme
     ...keyRows(keys ?? []),
   ];
   const credits = mediaOn && media ? media.balance : null;
-  const slots = useRingSlots(rail, inline, `${rows.length}:${credits !== null}`);
   if (rows.length === 0 && credits === null) return null;
-  const { shown, more } = ringLayout(rows, slots);
-  const usage = () =>
-    void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } });
+  const level = rows.length > 0 ? worstLevel(rows) : "ok";
   const number = new Intl.NumberFormat(i18n.language);
-  const compact = new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 });
   return (
-    <>
-      {shown.map((ring) => {
-        const top = ringRow(ring);
-        return (
-          <RailCardButton
-            key={ring.rows.map((r) => r.key).join("|")}
-            ring
-            label={label(ring.rows)}
-            className="lab-usage"
-            level={ringButtonLevel(ring)}
-            card={<UsageCard rows={ring.rows} />}
-            onOpen={usage}
-          >
-            <Rings windows={ringWindows(top)} />
-            <ProviderLogo id={top.logo} size="xs" className="lab-usage__logo" />
-          </RailCardButton>
-        );
-      })}
-      {more.length > 0 && (
-        <RailCardButton
-          ring
-          label={label(more)}
-          className="lab-usage lab-usage--more"
-          card={<UsageCard rows={more} />}
-          onOpen={usage}
-        >
-          <Rings windows={[]} />
-          <span className="lab-usage__count" aria-hidden="true">
-            +{more.length}
-          </span>
-        </RailCardButton>
-      )}
-      {credits !== null && (
-        <RailCardButton
-          label={t("lab.aiUsageCreditsOf", { name: t("shell.media"), credits: number.format(credits) })}
-          className="lab-usage-credits"
-          card={
-            <ul className="lab-usage__plans" aria-label={t("shell.media")}>
+    <RailCardButton
+      ring={rows.length > 0}
+      label={rows.length > 0 ? `${t("lab.usage")} · ${label(rows)}` : t("lab.usage")}
+      className="lab-usage-one"
+      level={level}
+      card={
+        <>
+          {rows.length > 0 && <UsageCard rows={rows} />}
+          {credits !== null && (
+            <ul className="lab-usage__plans lab-usage__credits" aria-label={t("shell.media")}>
               <li className="lab-usage__plan">
                 <Icon name="image" size={16} />
                 <span className="lab-usage__copy">
@@ -445,15 +322,13 @@ export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLEleme
                 <strong className="lab-usage__value">{number.format(credits)}</strong>
               </li>
             </ul>
-          }
-          onOpen={() => void navigate({ to: "/org/$orgId/media", params: { orgId: org.id } })}
-        >
-          <Icon name="image" size={16} />
-          <span className="lab-usage-credits__count" data-level={credits > 0 ? "ok" : "critical"} aria-hidden="true">
-            {compact.format(credits)}
-          </span>
-        </RailCardButton>
-      )}
-    </>
+          )}
+        </>
+      }
+      onOpen={() => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } })}
+    >
+      <Icon name="chart" />
+      {level !== "ok" && <span className="lab-usage-one__dot" data-level={level} aria-hidden="true" />}
+    </RailCardButton>
   );
 }

@@ -788,6 +788,19 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Menu>
       </div>
       <div className="lab-rail__group lab-rail__end">
+        {/* From the top: the usage of every AI connected, Configurações, the notifications, the face (the owner, 27
+            November 2026). */}
+        <RailUsage />
+        {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
+        <Link
+          to="/org/$orgId/settings"
+          params={{ orgId }}
+          className="lab-rail__button"
+          aria-label={t("shell.settings")}
+          data-rail-label={t("shell.settings")}
+        >
+          <Icon name="cog" />
+        </Link>
         <Link
           to="/org/$orgId/notifications"
           params={{ orgId }}
@@ -798,18 +811,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
-        {/* Configurações right by the notifications (the owner, 27 November 2026), as the full app's dock had it. */}
-        <Link
-          to="/org/$orgId/settings"
-          params={{ orgId }}
-          className="lab-rail__button"
-          aria-label={t("shell.settings")}
-          data-rail-label={t("shell.settings")}
-        >
-          <Icon name="cog" />
-        </Link>
-        {/* Every AI connected right above the face, as the lab has them (the owner, 27 November 2026). */}
-        <RailUsage rail={railRef} inline={inline} />
         <AccountMenu face />
       </div>
     </nav>

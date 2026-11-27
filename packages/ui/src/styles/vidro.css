@@ -3340,6 +3340,25 @@ html[data-theme] .ac-composer .ac-btn {
   font-weight: 600;
   color: var(--vd-ink);
 }
+/* Several agents on one line (InlineWorkTogether): each name in ink, bold, opening its pane. */
+.vd-inl__name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.vd-inl__name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vd-inl__name:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
+}
 .vd-inl__see {
   all: unset;
   flex: none;
