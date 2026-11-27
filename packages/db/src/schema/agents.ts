@@ -459,6 +459,18 @@ export const organizationSettings = pgTable("organization_settings", {
   /** The most credits the house AI may spend in a month here; null: no limit but the wallet. */
   houseAiMonthlyCredits: integer(),
   /**
+   * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the agents' web traffic leaves through a residential proxy
+   * rented from Zim Mídia and paid monthly from its credits, when no person's computer lends its internet. Off until an
+   * owner or admin turns it on.
+   */
+  fixedIp: boolean().notNull().default(false),
+  /** What the wallet said last: `on`, `no_credit`, `none_available` or `off`. */
+  fixedIpStatus: text().$type<"off" | "on" | "no_credit" | "none_available">(),
+  /** The proxy's address and credentials, sealed (`sealSecret`): read only by this server, never sent to a client. */
+  fixedIpProxy: jsonb().$type<{ ciphertext: string; wrappedDataKey: string; kekId: string }>(),
+  /** When the wallet charges the next month. */
+  fixedIpRenewsAt: timestamp({ withTimezone: true }),
+  /**
    * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `gpt-live` (GPT-Live 1, the
    * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
    */

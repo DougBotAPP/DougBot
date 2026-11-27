@@ -156,7 +156,39 @@ export interface MediaTopup {
   approvedAt: string | null;
 }
 
+/**
+ * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): a residential proxy the service rents per workspace and
+ * charges monthly from the same wallet. `on` carries its address and credentials, which this server seals and hands
+ * only to its own computers' runners and its own reads, never to a client.
+ */
+export interface MediaProxy {
+  status: "off" | "on" | "no_credit" | "none_available";
+  proxy?: {
+    protocol: "http" | "socks5";
+    host: string;
+    port: number;
+    username: string;
+    password: string;
+    country: "BR";
+  };
+  /** The month's price in credits. */
+  monthlyCredits: number;
+  /** When the next month is charged (ISO). */
+  renewsAt?: string;
+}
+
+/** The wallet's fixed IP: read, turn on (charges the first month), turn off, and swap to another address for free. */
+export interface ZimMediaProxy {
+  get(orgId: string): Promise<MediaProxy>;
+  /** 402 `no_credit`, 409 `none_available` as `ZimMediaError`s. Idempotent. */
+  on(orgId: string): Promise<MediaProxy>;
+  off(orgId: string): Promise<MediaProxy>;
+  replace(orgId: string, reason?: "blocked" | "unreachable"): Promise<MediaProxy>;
+}
+
 export interface ZimMedia {
+  /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md); absent on a service that has none. */
+  proxy?: ZimMediaProxy;
   /**
    * `calls`: each house voice's price in credits per minute: `qwen` for phone calls (docs/adr/doug-0035-phone-calls.md),
    * `qwen-live` for calls inside the apps (docs/adr/doug-0036-house-voice.md).
@@ -347,5 +379,11 @@ export function createZimMedia(options: { url: string; secret: string; fetch?: t
     topups: async (orgId) => (await json<{ topups: MediaTopup[] }>("GET", `${org(orgId)}/topups`)).topups,
     chargeCall: (orgId, input) => json("POST", `${org(orgId)}/calls`, input),
     chargeAi: (orgId, input) => json("POST", `${org(orgId)}/ai`, input),
+    proxy: {
+      get: (orgId) => json("GET", `${org(orgId)}/proxy`),
+      on: (orgId) => json("PUT", `${org(orgId)}/proxy`, {}),
+      off: (orgId) => json("DELETE", `${org(orgId)}/proxy`),
+      replace: (orgId, reason) => json("POST", `${org(orgId)}/proxy/replace`, reason ? { reason } : {}),
+    },
   };
 }

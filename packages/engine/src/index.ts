@@ -187,6 +187,7 @@ export * from "./feedback-tools";
 export * from "./file-pick";
 export * from "./file-pulls";
 export * from "./file-reader";
+export * from "./fixed-ip";
 export * from "./follow-through";
 export * from "./follows";
 export * from "./frameio";
