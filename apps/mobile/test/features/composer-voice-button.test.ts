@@ -1,0 +1,42 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const read = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
+
+// Reported from the phone: the green button at the end of an empty field looked like "send a voice message" but opened
+// live voice, and said "A voz ao vivo ainda não está ligada". Now the green button records a voice message, and live
+// voice is a handset in the bar, beside "···".
+test("the conversation's bar has the handset for live voice, beside the options", () => {
+  const chat = read("features/chat/ChatScreen.tsx");
+  const handset = chat.indexOf(
+    '{ icon: "handset" as const, sf: "phone" as const, label: liveVoice.label, onPress: liveVoice.onPress }',
+  );
+  const more = chat.indexOf('{ icon: "more" as const, sf: "ellipsis" as const');
+  expect(handset).toBeGreaterThan(-1);
+  expect(more).toBeGreaterThan(handset);
+  // Only where the field offered it before: a DM, or a group one is in, never a thread.
+  expect(chat).toContain("const liveVoiceHere = !isThread && Boolean(dm || channel?.isMember);");
+});
+
+test("the composer's green button records a voice message, never opens live voice", () => {
+  const chat = read("features/chat/ChatScreen.tsx");
+  const composer = read("ui/Composer.tsx");
+  // Live voice no longer reaches the field.
+  expect(chat).not.toContain("voice: liveVoice");
+  expect(composer).not.toMatch(/\bvoice\?: \{ label/);
+  // The microphone wears the green and stands where the send goes; words put the send in its place.
+  expect(chat).toContain("enabled: voiceOn, green: true");
+  expect(composer).toContain("{mic && !button ? <View style={styles.micBox}>{mic}</View> : null}");
+  // With voice messages off here, the green button is still a microphone, and it says why instead of calling.
+  expect(chat).toContain("{...(liveVoiceHere && !voiceOn ? { voiceOff: voiceOffHint } : {})}");
+  expect(composer).toContain('<Icon name="mic" size={20} color={look.ink} />');
+  const hint = read("features/chat/useLiveVoiceButton.ts");
+  expect(hint).toContain('onPress: () => Alert.alert(t("voice.settings.noEngine"))');
+});
+
+test("at rest the microphone is green only where it is asked to be", () => {
+  const dictation = read("features/voice/useDictation.tsx");
+  expect(dictation).toContain("fill={held || locked || atRestGreen ? green : null}");
+  expect(dictation).toContain("green: atRestGreen = false");
+});

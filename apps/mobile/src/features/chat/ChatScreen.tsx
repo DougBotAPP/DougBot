@@ -279,7 +279,7 @@ import {
 import { movedOnKey, StoppedRunsContext, StopsMovedOnContext, stoppedRunsKey, stoppedRunsOf } from "./stopped-runs";
 import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from "./turn";
 import { uploadFailureDetail } from "./upload-failure";
-import { useLiveVoiceButton } from "./useLiveVoiceButton";
+import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
 import { JumpToMessageContext } from "./WorkLine";
 
 /** A run's messages this recent are asked whether a take over still holds the agent's browser. */
@@ -2033,9 +2033,16 @@ function Chat({
     holdHint: t("mobile.chat.switchHint"),
   };
   // The bar's buttons, native (docs/adr/doug-0070-native-chrome.md): UIBarButtonItems with SF Symbols on iOS, our
-  // icon buttons on Android (`PushedHeader actions`). The redesign keeps the bar to the pencil and "···" (rule 12, the
-  // ChatGPT app's): the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"); the voice
-  // call is the composer's live-voice button, and "···" keeps "Ligar" (docs/adr/doug-0006-live-voice.md).
+  // icon buttons on Android (`PushedHeader actions`). The redesign keeps the bar short (rule 12, the ChatGPT app's):
+  // the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"). Live voice is the handset
+  // beside "···" (docs/adr/doug-0006-live-voice.md); the composer's green button records a voice message instead.
+  const liveVoice = useLiveVoiceButton(
+    channelId,
+    dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title,
+    dmAgentId ?? null,
+  );
+  const liveVoiceHere = !isThread && Boolean(dm || channel?.isMember);
+  const voiceOffHint = useVoiceMessagesOffHint();
   const barActions: HeaderAction[] =
     (isThread && info) || dm || channel
       ? [
@@ -2065,6 +2072,10 @@ function Chat({
                   onPress: () => newSession.mutate(),
                 },
               ]),
+          // The handset: live voice with this conversation, where the composer offered it before (a DM, a group one is in).
+          ...(liveVoiceHere
+            ? [{ icon: "handset" as const, sf: "phone" as const, label: liveVoice.label, onPress: liveVoice.onPress }]
+            : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
         ]
@@ -2124,11 +2135,6 @@ function Chat({
         label={t("mobile.chat.headerChannel", { who: who(title, subtitle ?? "") })}
       />
     ) : null;
-  const liveVoice = useLiveVoiceButton(
-    channelId,
-    dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title,
-    dmAgentId ?? null,
-  );
   const placeholder = isThread
     ? rootTask
       ? // One line on the phone: the tip after "·" in the web's placeholder doesn't fit.
@@ -3085,8 +3091,9 @@ function Chat({
                       threadId={threadId ?? null}
                       authorId={meId ?? null}
                       voiceOn={voiceOn}
-                      // The green waveform at the field's end (rule 12): live voice with this conversation's agent.
-                      {...(!isThread && (dm || channel?.isMember) ? { voice: liveVoice } : {})}
+                      // The green button at the field's end records a voice message; where they are off, it says
+                      // how to turn them on (live voice is the handset in the bar).
+                      {...(liveVoiceHere && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (
                     <>
@@ -3146,7 +3153,7 @@ const ChatComposer = memo(function ChatComposer({
   voiceOn: boolean;
 }) {
   // The microphone records a voice message: the audio goes, and the agent reads its words (ADR 0100).
-  const dictation = useDictation({ orgId, channelId, agentId, threadId, authorId, enabled: voiceOn });
+  const dictation = useDictation({ orgId, channelId, agentId, threadId, authorId, enabled: voiceOn, green: true });
   return <Composer {...composer} dictation={dictation} />;
 });
 
