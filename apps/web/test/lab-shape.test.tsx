@@ -176,10 +176,11 @@ describe("every AI connected over the face", () => {
     const { router } = await onPlan("home", [TEAM], []);
     expect(railNames()).toEqual([
       "Início",
-      "Drive",
-      "Equipe",
+      "Tarefas",
+      "Apps",
       "Mais",
       expect.stringMatching(/Notificações/),
+      "Configurações",
       "Uso das IAs: Claude Team, 5 horas 0% restante, Semana 60% restante",
       expect.stringMatching(/^Conta/),
     ]);

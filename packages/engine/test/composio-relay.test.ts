@@ -394,7 +394,7 @@ const reply = (req: ModelRequest) => {
 describe("the catalog the Doug reads", () => {
   test("the prompts point every agent and the Doug at apps_catalog before calling an app off", () => {
     expect(HOW_YOU_WORK).toContain("`apps_catalog`");
-    expect(HOW_YOU_WORK).toContain("check it before calling one unavailable");
+    expect(HOW_YOU_WORK).toContain("checked before calling one unavailable");
     expect(RIGHT_HAND_RESOLVE).toContain("apps_catalog");
   });
 
