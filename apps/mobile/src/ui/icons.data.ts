@@ -126,6 +126,8 @@ export const ICONS = {
   phone: [r(7, 3, 10, 18, 2.4), p("M10.5 17.5h3")],
   // A call's handset and a microphone struck through (the web's call glyphs, docs/adr/doug-0006-live-voice.md).
   handset: [p("M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2")],
+  // Live voice's waveform, the glyph the composer's green button wore (a handset reads as "call someone").
+  waveform: [p("M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2")],
   micOff: [
     p("M3 3l18 18"),
     p("M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V5a3 3 0 0 0-5.94-.6"),
