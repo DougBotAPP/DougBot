@@ -5,6 +5,7 @@ import { ASK_AGAIN, inBrowserProfile } from "@dougbot/adapters/command-policy";
 import {
   type AgentScope,
   browserSetupOf,
+  type EgressUpstream,
   type FileEntry,
   isStreamId,
   isTerminalSize,
@@ -13,6 +14,7 @@ import {
   type MachineOp,
   type MachineReplies,
   type MachineRequest,
+  parseEgressUpstream,
   type RunnerAccess,
   type RunnerFrame,
   type RunnerPause,
@@ -231,6 +233,8 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "egress.dial": "machine",
   // Root's: its loopback proxy is the computer's, and root hands its agents the proxy settings.
   "egress.proxy": "machine",
+  // Root's: the fixed IP's credentials stay in the computer's own runner, never in an agent's worker.
+  "egress.upstream": "machine",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -368,6 +372,8 @@ export interface HandlerContext {
   egressShare?: EgressShare;
   /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet now, or no longer (ADR 0237). */
   egressProxy?: (on: boolean) => Promise<boolean>;
+  /** `EGRESS_UPSTREAM_PROTOCOL`: the workspace's fixed IP now, or none (docs/adr/doug-0075-ip-fixo.md). */
+  egressUpstream?: (upstream: EgressUpstream | null) => Promise<boolean>;
 }
 
 export interface RequestScope {
@@ -726,6 +732,10 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "egress.proxy") {
     if (!ctx.egressProxy) throw new RunnerError("bad_request", "This runner borrows no connection");
     return { on: await ctx.egressProxy(req.on === true) };
+  }
+  if (req.op === "egress.upstream") {
+    if (!ctx.egressUpstream) throw new RunnerError("bad_request", "This runner chains to no fixed IP");
+    return { on: await ctx.egressUpstream(parseEgressUpstream(req.upstream)) };
   }
   if (req.op === "secret" && ctx.systemMode?.()) {
     if (!ctx.workers?.secret) throw new RunnerError("not_allowed", "The root secret broker is unavailable");

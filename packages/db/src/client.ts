@@ -1159,6 +1159,12 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the workspace's switch, the wallet's last answer, the
+  // proxy's sealed credentials and the next charge.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_status" text`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_proxy" jsonb`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_renews_at" timestamp with time zone`,
   // A key its provider said it doesn't know (`provider_credentials.refused_at`): its agents read as having no AI, so
   // the "Conectar uma IA" card keeps its button instead of reading as connected (ADR 0007, addendum 2026-11-23).
   `ALTER TABLE "provider_credentials" ADD COLUMN IF NOT EXISTS "refused_at" timestamp with time zone`,

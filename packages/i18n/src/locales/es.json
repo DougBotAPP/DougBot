@@ -12197,6 +12197,22 @@
     "unavailable": "La IA de reserva no está disponible aquí.",
     "via": "la IA de reserva de DougBot"
   },
+  "fixedIp": {
+    "title": "IP fija brasileña",
+    "lead": "Los agentes abren sitios desde una dirección residencial en Brasil cuando ningún computador de alguien presta su internet.",
+    "on": "Usar IP fija brasileña",
+    "price": "R$ 5/mes, pagado con créditos.",
+    "buy": "Comprar créditos",
+    "retry": "Intentar de nuevo",
+    "state": {
+      "on": "Activa · se renueva el {{date}}.",
+      "onNoDate": "Activa.",
+      "noCredit": "Sin créditos para este mes.",
+      "noneAvailable": "No hay IPs disponibles ahora. Inténtalo más tarde.",
+      "off": "Apagada en el servicio de créditos."
+    },
+    "unavailable": "La IP fija no está disponible aquí."
+  },
   "liveVoice": {
     "you": "Tú",
     "invite": {

@@ -11434,6 +11434,22 @@
     "unavailable": "AI cadangan tidak tersedia di sini.",
     "via": "AI cadangan DougBot"
   },
+  "fixedIp": {
+    "title": "IP tetap Brasil",
+    "lead": "Agen membuka situs dari alamat rumahan di Brasil saat tidak ada komputer orang yang meminjamkan internetnya.",
+    "on": "Gunakan IP tetap Brasil",
+    "price": "R$ 5/bulan, dibayar dengan kredit.",
+    "buy": "Beli kredit",
+    "retry": "Coba lagi",
+    "state": {
+      "on": "Aktif · diperpanjang pada {{date}}.",
+      "onNoDate": "Aktif.",
+      "noCredit": "Kredit tidak cukup untuk bulan ini.",
+      "noneAvailable": "Belum ada IP tersedia. Coba lagi nanti.",
+      "off": "Mati di layanan kredit."
+    },
+    "unavailable": "IP tetap tidak tersedia di sini."
+  },
   "liveVoice": {
     "you": "Kamu",
     "invite": {

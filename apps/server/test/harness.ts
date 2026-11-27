@@ -293,6 +293,7 @@ export async function createTestServer(
         speech: engine.speech,
         voice: engine.voice,
         house: engine.house,
+        fixedIp: engine.fixedIp,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
         live: engine.live,

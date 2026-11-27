@@ -1,9 +1,11 @@
 import {
   type BrowserTraffic,
+  type EgressUpstream,
   HEARTBEAT_MS,
   type MachineEgress,
   type MachineLoad,
   type MachineRequest,
+  parseEgressUpstream,
   parseServerFrame,
   RUNNER_STOPPED_CLOSE,
   type RunnerFrame,
@@ -136,6 +138,8 @@ export interface ConnectionOptions {
     egressRelay: boolean;
     /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet through its loopback proxy. */
     egressProxy: boolean;
+    /** `EGRESS_UPSTREAM_PROTOCOL`: the workspace's fixed IP's proxy (docs/adr/doug-0075-ip-fixo.md), or null. */
+    egressUpstream: EgressUpstream | null;
   }) => void;
   /** Protocol 9: the server's `agents` frame (the agents that use this machine). */
   onAgents?: (agents: unknown, deleted: unknown) => void;
@@ -363,6 +367,7 @@ export class RunnerConnection {
               observeEgress,
               egressRelay: frame.egressRelay === true,
               egressProxy: frame.egressProxy === true,
+              egressUpstream: parseEgressUpstream(frame.egressUpstream),
             });
             // First: a supervisor passes what this server does with a repeated call on to its workers' welcome.
             opts.mcp?.attach(send, { mcpOnce: frame.mcpOnce === true });

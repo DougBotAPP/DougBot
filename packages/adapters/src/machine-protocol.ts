@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 71;
+export const MACHINE_PROTOCOL_VERSION = 72;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -2422,6 +2422,34 @@ export const EGRESS_SHARE = {
  */
 export const EGRESS_PROXY_PROTOCOL = 71;
 /**
+ * From this protocol on (docs/adr/doug-0075-ip-fixo.md): a workspace that turned on the fixed Brazilian IP has its
+ * computers' web traffic leave through that residential proxy when no person's computer lends its internet (ADR
+ * 0237): `welcome.egressUpstream` at connect and `egress.upstream` when it changes carry the proxy's address and
+ * credentials, which the runner keeps in memory only and chains its loopback proxy (or the workspace computer's relay
+ * socket) to. A connection the proxy fails falls back to the computer's own way; a few in a row and the runner says
+ * `egress.upstream_failed`, the server asks for another address. The server sends neither to an older runner.
+ */
+export const EGRESS_UPSTREAM_PROTOCOL = 72;
+/** A residential proxy a computer's web traffic is chained to (`EGRESS_UPSTREAM_PROTOCOL`). Never logged or shown. */
+export interface EgressUpstream {
+  protocol: "http" | "socks5";
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+}
+/** An `EgressUpstream` from the wire, or null. */
+export function parseEgressUpstream(v: unknown): EgressUpstream | null {
+  if (!isObject(v)) return null;
+  if (v.protocol !== "http" && v.protocol !== "socks5") return null;
+  if (!isEgressHost(v.host) || typeof v.port !== "number" || !Number.isInteger(v.port) || v.port < 1 || v.port > 65535)
+    return null;
+  // SOCKS5's username/password (RFC 1929) are at most 255 bytes each.
+  const short = (x: unknown): x is string => typeof x === "string" && x.length <= 255 && !/[\r\n]/.test(x);
+  if (!short(v.username) || !short(v.password)) return null;
+  return { protocol: v.protocol, host: v.host, port: v.port, username: v.username, password: v.password };
+}
+/**
  * Hosts a borrowing computer's agents always reach their own way (`NO_PROXY`): the AI CLIs' model and sign-in
  * services, so a key or a sign-in never depends on someone's home connection.
  */
@@ -2986,6 +3014,11 @@ export type MachineRequest = (
   | { op: "egress.dial"; streamId: string; host: string; port: number }
   /** `EGRESS_PROXY_PROTOCOL`: this computer now borrows a person's internet (`on`) or no longer does. */
   | { op: "egress.proxy"; on: boolean }
+  /**
+   * `EGRESS_UPSTREAM_PROTOCOL`: the fixed IP's proxy this computer's web traffic chains to now, or none. Filled by the
+   * hub just before it is sent on the socket (never stored in `machine_rpc`).
+   */
+  | { op: "egress.upstream"; upstream: EgressUpstream | null }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3069,6 +3102,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "machine.calibrate",
   "egress.dial",
   "egress.proxy",
+  "egress.upstream",
 ];
 
 /** What each op answers with `ok: true`. */
@@ -3247,6 +3281,7 @@ export interface MachineReplies {
   };
   "egress.dial": { connected: true };
   "egress.proxy": { on: boolean };
+  "egress.upstream": { on: boolean };
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */
@@ -3355,6 +3390,8 @@ export type ServerFrame =
       egressRelay?: boolean;
       /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet through its loopback proxy (ADR 0237). */
       egressProxy?: boolean;
+      /** `EGRESS_UPSTREAM_PROTOCOL`: the fixed IP's proxy its web traffic chains to (docs/adr/doug-0075-ip-fixo.md). */
+      egressUpstream?: EgressUpstream;
       /**
        * The server runs each `mcp.call` once per `callId` and answers a copy with the first answer: a call cut by
        * a reconnect may be sent again. Absent (older servers): sent again it would run twice.
@@ -3456,6 +3493,8 @@ export type RunnerFrame =
   | { type: "accounts.changed"; accounts: RunnerAccountInfo[]; ownUsage?: OwnPlanUsage }
   /** Protocol 41: the coding CLIs found changed since `hello` (`hello.executors`, whole). */
   | { type: "executors.changed"; executors: NonNullable<RunnerInfo["executors"]> }
+  /** `EGRESS_UPSTREAM_PROTOCOL`: the fixed IP's proxy failed several connections in a row here. */
+  | { type: "egress.upstream_failed" }
   /** What `hello.toolchains` said changed (an Apple team found, Xcode updated), whole. An older server drops it. */
   | { type: "toolchains.changed"; toolchains: RunnerToolchains }
   /** `PHONES_PROTOCOL`: the phones it reaches changed (one came or went, a state or a holder changed), whole. */
@@ -4066,6 +4105,8 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
       const ownUsage = parseOwnUsage(f.ownUsage);
       return { type: "accounts.changed", accounts: parseAccounts(f.accounts), ...(ownUsage ? { ownUsage } : {}) };
     }
+    case "egress.upstream_failed":
+      return { type: "egress.upstream_failed" };
     case "executors.changed":
       return isObject(f.executors) ? { type: "executors.changed", executors: parseExecutors(f.executors) } : null;
     case "toolchains.changed":

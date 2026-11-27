@@ -39,7 +39,8 @@ export type { BrowserLink, BrowserReply } from "./browser/surface";
 
 /** The server's browser: one headless Chrome per key, reached only through its link. */
 export interface ServerBrowser {
-  link(key: string): BrowserLink;
+  /** `orgId`: the workspace whose fixed IP its pages may leave through (docs/adr/doug-0075-ip-fixo.md). */
+  link(key: string, orgId?: string): BrowserLink;
 }
 
 export interface WebTaskDeps {
@@ -181,7 +182,7 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
     const key = `${ctx.orgId}:${ctx.agentId}:${owner}`;
     return {
       ok: true,
-      link: deps.serverBrowser.link(key),
+      link: deps.serverBrowser.link(key, ctx.orgId),
       scope: `server:${key}`,
       where: "your browser on the server",
     };

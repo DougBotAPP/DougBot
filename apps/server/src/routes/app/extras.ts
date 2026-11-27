@@ -3,6 +3,7 @@ import type {
   ArtifactDeps,
   BrowserLive,
   ContextDeps,
+  FixedIp,
   GifKey,
   GitHubAppSettings,
   GitProxyDeps,
@@ -88,6 +89,8 @@ export interface AppExtras {
   liveVoice?: LiveVoiceDeps;
   /** The house AI (docs/adr/doug-0047-house-ai.md); null or absent: this server has none. */
   house?: HouseAi | null;
+  /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md); absent: built without it (its view says unavailable). */
+  fixedIp?: FixedIp;
   /** Phone calls through owners' lines (docs/adr/doug-0035-phone-calls.md). */
   phone?: PhoneDeps;
   /** Videos sent for the team's review (docs/adr/doug-0007-video-review.md); absent: those routes answer 404. */

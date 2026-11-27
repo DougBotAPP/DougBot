@@ -1,5 +1,6 @@
 import {
   EGRESS_PROXY_PROTOCOL,
+  EGRESS_UPSTREAM_PROTOCOL,
   IPHONE_DEV_MODE_PROTOCOL,
   IPHONE_WIFI_PROTOCOL,
   PHONE_SCREEN_PROTOCOL,
@@ -18,6 +19,7 @@ import { AUDIENCE_MODES, type AudienceMode } from "./audience";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
+import { usesFixedIp } from "./fixed-ip";
 import type { MachineCaller, MachineHub } from "./machine-hub";
 import {
   borrowsInternet,
@@ -694,6 +696,12 @@ export async function updateComputerDevice(
   const borrows = borrowsInternet({ ...machine, ...set });
   if (borrows !== borrowsInternet(machine) && machine.protocol >= EGRESS_PROXY_PROTOCOL) {
     await deps.hub?.call(machine.id, { op: "egress.proxy", on: borrows }, { timeoutMs: 5_000 }).catch(() => undefined);
+  }
+  // The fixed IP (docs/adr/doug-0075-ip-fixo.md) follows the same role: the hub fills in whether it chains to it now.
+  if (usesFixedIp({ ...machine, ...set }) !== usesFixedIp(machine) && machine.protocol >= EGRESS_UPSTREAM_PROTOCOL) {
+    await deps.hub
+      ?.call(machine.id, { op: "egress.upstream", upstream: null }, { timeoutMs: 5_000 })
+      .catch(() => undefined);
   }
   if (input.shareInternet === false) {
     // Loaded here: the notifications module reaches back to this one through the machine hub.

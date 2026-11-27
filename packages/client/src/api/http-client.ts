@@ -147,6 +147,7 @@ import type {
   FeedbackFile,
   FeedbackOffer,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -1370,6 +1371,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         return files.upload<ImportedFile>(`${org(orgId)}/imports/files`, form);
       },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
+    },
+    fixedIp: {
+      get: (orgId) => request<FixedIp>(`${org(orgId)}/fixed-ip`),
+      set: (orgId, on) =>
+        request<FixedIp>(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: {} } : { method: "DELETE" }),
     },
     houseAi: {
       get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),

@@ -561,7 +561,12 @@ async function boot(
     log.warn("emails' pictures not found: they won't show", { dir: join(webDir, "email"), missing });
   }
   // The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): off without agent-browser or Chrome.
-  const serverBrowser = await startServerBrowser(config, log).catch((error: unknown) => {
+  // Its pages may leave through the workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md), read once the engine exists.
+  let fixedIpOf: ReturnType<typeof buildEngine>["fixedIp"] | null = null;
+  const serverBrowser = await startServerBrowser(config, log, {
+    upstream: async (orgId) => (fixedIpOf ? fixedIpOf.upstream(orgId) : null),
+    failing: (orgId) => void fixedIpOf?.failing(orgId).catch(() => undefined),
+  }).catch((error: unknown) => {
     log.warn("server browser didn't start", { error: String(error) });
     return null;
   });
@@ -577,6 +582,7 @@ async function boot(
     log,
     errors,
   });
+  fixedIpOf = engine.fixedIp;
   // The saved Jev key, before anything calls Jev (vision reads it synchronously); the saved GitHub App likewise.
   await engine.jevKey.ready();
   await engine.githubApp.ready();
@@ -767,6 +773,7 @@ async function boot(
         voice: engine.voice,
         liveVoice: engine.liveVoice,
         house: engine.house,
+        fixedIp: engine.fixedIp,
         phone: engine.phone,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,

@@ -65,6 +65,7 @@ import {
   createFeedbackToolSource,
   createFilePickToolSource,
   createFindAgentToolSource,
+  createFixedIp,
   createFollowUpToolSource,
   createGitHubAppSettings,
   createGitToolSource,
@@ -418,6 +419,14 @@ export function buildEngine(o: EngineOptions) {
           })
         : null,
   };
+  // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): rented from the credit wallet, where this server has one.
+  const fixedIp = createFixedIp({
+    db,
+    media: adapters.zimMedia?.proxy ?? null,
+    keyWrappers,
+    hub: () => machineHub,
+    log: o.log,
+  });
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
   const machineHub = createMachineHub({
     db,
@@ -425,6 +434,8 @@ export function buildEngine(o: EngineOptions) {
     replicaId: o.replicaId,
     readyEmail: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, gateway } : null,
     errors: o.errors,
+    egressUpstream: (orgId) => fixedIp.upstream(orgId),
+    egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
   });
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
@@ -749,8 +760,9 @@ export function buildEngine(o: EngineOptions) {
         searxngUrl: config.SEARXNG_URL,
         browser: browserTools.readPage,
         resolveHost: o.resolveHost,
-        // ADR 0237 on a self-hosted server: pages through the computer that lends the workspace its internet.
-        lent: (orgId) => egressFetch.lentFetch(orgId),
+        // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
+        // then the workspace's fixed IP, then this server's own address.
+        lent: (orgId) => egressFetch.wayOut(orgId),
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
@@ -827,7 +839,11 @@ export function buildEngine(o: EngineOptions) {
   // its access checked again while open; control changing hands closes the views it hides. Where sessions are
   // screened no terminal opens: a shell nobody screens would be the way around it.
   const egressRelay = createEgressRelay({ db, hub: machineHub, log: o.log });
-  const egressFetch = createEgressFetch(egressRelay);
+  const egressFetch = createEgressFetch(egressRelay, {
+    upstream: (orgId) => fixedIp.upstream(orgId),
+    failing: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
+    resolveHost: o.resolveHost,
+  });
   const streams = createStreamBroker({
     db,
     hub: machineHub,
@@ -1228,6 +1244,8 @@ export function buildEngine(o: EngineOptions) {
     liveVoice,
     /** The house AI, for its settings' routes; null without its key or the wallet. */
     house,
+    /** The fixed Brazilian IP, for its settings' routes (docs/adr/doug-0075-ip-fixo.md). */
+    fixedIp,
     phone,
     videoReviews,
     /** The number's agent thinking (drafts of a number's instructions); undefined without a gateway. */

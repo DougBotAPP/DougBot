@@ -259,6 +259,8 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
       }
       case "egress.proxy":
         return ok({ on: req.on });
+      case "egress.upstream":
+        return ok({ on: req.upstream !== null });
       case "keep.start":
       case "keep.end": {
         const refused = options.keep?.(req);

@@ -142,6 +142,7 @@ import type {
   EndpointModel,
   FileConversation,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   GifCategory,
   GifKey,
@@ -612,6 +613,30 @@ export const useSetHouseAi = (orgId: string) => {
       qc.setQueryData(keys.houseAi(orgId), view);
       // The Doug may think again with it: its no-AI cards read the AI status.
       void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    },
+  });
+};
+
+/** The workspace's fixed Brazilian IP: its switch and what the wallet said (docs/adr/doug-0075-ip-fixo.md). */
+export const useFixedIp = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.fixedIp(orgId),
+    queryFn: () => api.fixedIp.get(orgId),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+/** Turns the fixed IP on (the wallet charges the first month) or off (`configure`). */
+export const useSetFixedIp = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean): Promise<FixedIp> => api.fixedIp.set(orgId, on),
+    onSuccess: (view) => {
+      qc.setQueryData(keys.fixedIp(orgId), view);
+      // The first month came out of the credits.
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "media"] });
     },
   });
 };

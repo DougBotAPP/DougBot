@@ -4,7 +4,14 @@ import type { EventEmitter } from "node:events";
 import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, isIP, isIPv6, type Server, type Socket, connect as tcpConnect } from "node:net";
 import path from "node:path";
-import { EGRESS_DIRECT_HOSTS, isEgressHost, isEgressTarget, STREAM_CLOSE } from "@dougbot/adapters/machine-protocol";
+import {
+  EGRESS_DIRECT_HOSTS,
+  type EgressUpstream,
+  isEgressHost,
+  isEgressTarget,
+  STREAM_CLOSE,
+} from "@dougbot/adapters/machine-protocol";
+import { dialUpstream, upstreamFailures } from "@dougbot/adapters/upstream-proxy";
 import { publicAddress } from "./egress";
 import { pipeSocket } from "./egress-share";
 import type { NetworkConfig } from "./network-state";
@@ -74,16 +81,28 @@ type Open = (target: Target) => Promise<Opened>;
  * data socket that asks for `target` (`stream.hello` with `egress`); a rejection carrying the server's `closeCode`
  * becomes its SOCKS reply.
  */
-export function startEgressRelay(o: {
-  path: string;
-  dial: (streamId: string, target: Target) => Promise<DataSocket>;
-}): {
+export function startEgressRelay(
+  o: {
+    path: string;
+    dial: (streamId: string, target: Target) => Promise<DataSocket>;
+  } & FixedIpOptions,
+): {
   close(): void;
 } {
   rmSync(o.path, { force: true });
+  const fixedIp = fixedIpWay(o);
   const open: Open = async (target) => {
     if (!isEgressTarget(target)) throw { closeCode: STREAM_CLOSE.refused };
-    return { data: await o.dial(randomBytes(32).toString("base64url"), target) };
+    try {
+      return { data: await o.dial(randomBytes(32).toString("base64url"), target) };
+    } catch (error) {
+      // Nothing lent now (or the server away): the workspace's fixed IP, else the guard's own way.
+      const code = (error as { closeCode?: number } | null)?.closeCode;
+      if (code === STREAM_CLOSE.notFound || code === STREAM_CLOSE.refused) throw error;
+      const tcp = await fixedIp(target);
+      if (tcp) return { tcp };
+      throw error;
+    }
   };
   const server = createServer((client) => serve(client, open));
   server.listen(o.path, () => {
@@ -116,6 +135,44 @@ export function storedEgressPort(home: string): number | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md): `upstream` is the proxy this computer's web traffic
+ * chains to now (from the server, kept in memory only), or null.
+ */
+interface FixedIpOptions {
+  upstream?: () => EgressUpstream | null;
+  /** Several connections in a row failed through it: the server asks for another address. */
+  upstreamFailed?: () => void;
+  resolve?: (host: string) => Promise<string[]>;
+  /** Tests: where a direct connection (or the proxy) goes. */
+  connect?: (host: string, port: number) => Socket;
+}
+
+const lookupAll = async (h: string) => (await lookup(h, { all: true })).map((a) => a.address);
+
+/**
+ * A connection to `target` through the fixed IP's proxy, or null (none now, not the web's ports, not a public address,
+ * or the proxy failed: the caller goes its own way). Names are checked here and resolved again by the proxy.
+ */
+function fixedIpWay(o: FixedIpOptions) {
+  const failures = upstreamFailures({ onFailing: () => o.upstreamFailed?.() });
+  const resolve = o.resolve ?? lookupAll;
+  return async (target: Target): Promise<Socket | null> => {
+    const upstream = o.upstream?.() ?? null;
+    if (!upstream || !isEgressTarget(target)) return null;
+    const addresses = isIP(target.host) ? [target.host] : await resolve(target.host).catch(() => []);
+    if (addresses.length === 0 || !addresses.every(publicAddress)) return null;
+    try {
+      const tcp = await dialUpstream(upstream, target, o.connect ? { connect: o.connect } : {});
+      failures.ok();
+      return tcp;
+    } catch {
+      failures.failed();
+      return null;
+    }
+  };
 }
 
 /** This computer's own way to `target`: every address it resolves to must be public, or nothing is dialed. */
@@ -159,20 +216,24 @@ async function directDial(
  * "doesn't borrow", it stays direct for `EGRESS_QUIET_MS` without asking. Only `notFound` (the lending computer found no
  * such site) fails the connection.
  *
+ * The workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md) comes after a lent connection and before this computer's own
+ * way: with `upstream()` set, a connection to port 80 or 443 nothing lent carries goes through that proxy, and back to
+ * the own way when it fails. The proxy also runs while nothing is lent (`lent()` false) for it alone.
+ *
  * ponytail: any local process may use the port (a single-user computer has no guard): it only reaches public web
  * addresses, through this workspace's own lending computer. Per-process auth if that ever matters.
  */
-export async function startEgressProxy(o: {
-  home: string;
-  dial: (streamId: string, target: Target) => Promise<DataSocket>;
-  lent: () => boolean;
-  now?: () => number;
-  resolve?: (host: string) => Promise<string[]>;
-  /** Tests: where a direct connection goes. */
-  connect?: (host: string, port: number) => Socket;
-}): Promise<{ port: number; close(): void }> {
+export async function startEgressProxy(
+  o: {
+    home: string;
+    dial: (streamId: string, target: Target) => Promise<DataSocket>;
+    lent: () => boolean;
+    now?: () => number;
+  } & FixedIpOptions,
+): Promise<{ port: number; close(): void }> {
   const now = o.now ?? Date.now;
-  const resolve = o.resolve ?? (async (h: string) => (await lookup(h, { all: true })).map((a) => a.address));
+  const resolve = o.resolve ?? lookupAll;
+  const fixedIp = fixedIpWay(o);
   let quietUntil = 0;
   const open: Open = async (target) => {
     if (o.lent() && isEgressTarget(target) && now() >= quietUntil) {
@@ -184,6 +245,9 @@ export async function startEgressProxy(o: {
         if (code !== STREAM_CLOSE.refused) quietUntil = now() + EGRESS_QUIET_MS;
       }
     }
+    // No person's internet now: the workspace's fixed IP when it has one (docs/adr/doug-0075-ip-fixo.md).
+    const tcp = await fixedIp(target);
+    if (tcp) return { tcp };
     return directDial(target, resolve, o.connect ?? ((host, port) => tcpConnect({ host, port })));
   };
   const listen = (port: number) =>

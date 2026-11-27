@@ -12392,6 +12392,22 @@ export const en = {
     /** What answered, in the "Answered with …" line under the reply (`standInVia`). */
     via: "DougBot's reserve AI",
   },
+  fixedIp: {
+    title: "Fixed Brazilian IP",
+    lead: "Agents open websites from a residential address in Brazil when nobody's computer lends its internet.",
+    on: "Use a fixed Brazilian IP",
+    price: "R$ 5/month, paid with credits.",
+    buy: "Buy credits",
+    retry: "Try again",
+    state: {
+      on: "Active · renews on {{date}}.",
+      onNoDate: "Active.",
+      noCredit: "Not enough credits for this month.",
+      noneAvailable: "No IPs available right now. Try again later.",
+      off: "Off at the credits service.",
+    },
+    unavailable: "The fixed IP isn't available here.",
+  },
   liveVoice: {
     you: "You",
     invite: {

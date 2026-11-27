@@ -12290,6 +12290,22 @@
     "unavailable": "L'IA di riserva non è disponibile qui.",
     "via": "l'IA di riserva di DougBot"
   },
+  "fixedIp": {
+    "title": "IP fisso brasiliano",
+    "lead": "Gli agenti aprono i siti da un indirizzo residenziale in Brasile quando nessun computer presta la sua connessione.",
+    "on": "Usa un IP fisso brasiliano",
+    "price": "R$ 5/mese, pagato con i crediti.",
+    "buy": "Compra crediti",
+    "retry": "Riprova",
+    "state": {
+      "on": "Attivo · si rinnova il {{date}}.",
+      "onNoDate": "Attivo.",
+      "noCredit": "Crediti insufficienti per questo mese.",
+      "noneAvailable": "Nessun IP disponibile ora. Riprova più tardi.",
+      "off": "Spento nel servizio crediti."
+    },
+    "unavailable": "L'IP fisso non è disponibile qui."
+  },
   "liveVoice": {
     "you": "Tu",
     "invite": {

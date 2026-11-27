@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import type { Config } from "@dougbot/config";
 import type { ServerBrowser } from "@dougbot/engine";
 import { createServerBrowser, findAgentBrowser } from "./driver";
-import { startBrowserProxy } from "./proxy";
+import { type BrowserProxyOptions, startBrowserProxy } from "./proxy";
 
 /** Chromes `agent-browser` finds by itself on Linux, after `AGENT_BROWSER_EXECUTABLE_PATH`. */
 const CHROMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
@@ -24,6 +24,8 @@ export async function startServerBrowser(
     info(message: string, data?: Record<string, unknown>): void;
     warn(message: string, data?: Record<string, unknown>): void;
   },
+  /** The workspaces' fixed IP (docs/adr/doug-0075-ip-fixo.md). */
+  fixedIp: Pick<BrowserProxyOptions, "upstream" | "failing"> = {},
 ): Promise<(ServerBrowser & { close(): Promise<void> }) | null> {
   if (config.SERVER_BROWSER === "off") return null;
   const bin = findAgentBrowser(config.SERVER_BROWSER_BIN);
@@ -35,7 +37,7 @@ export async function startServerBrowser(
     log.info("server browser off: no Chrome found", { set: "AGENT_BROWSER_EXECUTABLE_PATH" });
     return null;
   }
-  const proxy = await startBrowserProxy({ log });
+  const proxy = await startBrowserProxy({ log, ...fixedIp });
   log.info("server browser on", { sessions: config.SERVER_BROWSER_SESSIONS });
   return createServerBrowser({
     bin,

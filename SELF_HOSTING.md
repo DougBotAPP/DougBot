@@ -316,6 +316,20 @@ nothing from this.
 </details>
 
 <details>
+<summary><b>A fixed Brazilian IP</b></summary>
+
+With the Zim Mídia service configured (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`), owners and admins find **IP fixo
+brasileiro** in Settings › Usage (and on the phone's Usage screen): a residential address in Brazil, R$ 5 a month
+paid from the same credits as media generation. When nobody's computer lends its internet, the workspace's own
+computers (this server's, the managed one, one marked the workspace's) and the server's own reads and browser
+open websites through it, on ports 80 and 443 and public addresses only, with the same exceptions as a lent
+connection. If it fails, connections go out the usual way, and after a few failures in a row the server asks for
+another address at no charge. Its credentials never reach a browser or an agent: only the runner holds them, in
+memory (docs/adr/doug-0075-ip-fixo.md). Off, nothing changes.
+
+</details>
+
+<details>
 <summary><b>Phones for agents</b></summary>
 
 Agents use a phone through a computer you connected (Connect a computer, above): **Settings › Devices

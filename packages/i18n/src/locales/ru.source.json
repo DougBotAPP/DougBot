@@ -28524,6 +28524,42 @@
   "houseAi.via": {
     "value": "DougBot's reserve AI"
   },
+  "fixedIp.title": {
+    "value": "Fixed Brazilian IP"
+  },
+  "fixedIp.lead": {
+    "value": "Agents open websites from a residential address in Brazil when nobody's computer lends its internet."
+  },
+  "fixedIp.on": {
+    "value": "Use a fixed Brazilian IP"
+  },
+  "fixedIp.price": {
+    "value": "R$ 5/month, paid with credits."
+  },
+  "fixedIp.buy": {
+    "value": "Buy credits"
+  },
+  "fixedIp.retry": {
+    "value": "Try again"
+  },
+  "fixedIp.state.on": {
+    "value": "Active · renews on {{date}}."
+  },
+  "fixedIp.state.onNoDate": {
+    "value": "Active."
+  },
+  "fixedIp.state.noCredit": {
+    "value": "Not enough credits for this month."
+  },
+  "fixedIp.state.noneAvailable": {
+    "value": "No IPs available right now. Try again later."
+  },
+  "fixedIp.state.off": {
+    "value": "Off at the credits service."
+  },
+  "fixedIp.unavailable": {
+    "value": "The fixed IP isn't available here."
+  },
   "liveVoice.you": {
     "value": "You"
   },

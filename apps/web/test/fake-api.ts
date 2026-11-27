@@ -1772,6 +1772,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         throw new ApiError(404, "not_found", "Not found");
       },
     },
+    fixedIp: {
+      get: async () => ({
+        available: false,
+        on: false,
+        status: "off" as const,
+        monthlyCredits: null,
+        renewsAt: null,
+        country: null,
+        editable: false,
+      }),
+      set: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+    },
     houseAi: {
       get: async () => ({
         available: false,

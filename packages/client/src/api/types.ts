@@ -9736,6 +9736,25 @@ export interface HouseAi {
   editable: boolean;
 }
 
+/**
+ * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): a residential address the workspace rents with its credits,
+ * that its agents' web traffic leaves through when nobody's computer lends its internet. Never its credentials.
+ */
+export interface FixedIp {
+  /** This server offers it (the credit wallet). */
+  available: boolean;
+  on: boolean;
+  /** What the wallet said last: `on` (in use), `no_credit`, `none_available`, `off`. */
+  status: "off" | "on" | "no_credit" | "none_available";
+  /** The month's price in credits. */
+  monthlyCredits: number | null;
+  /** When the next month is charged, while on. */
+  renewsAt: string | null;
+  country: "BR" | null;
+  /** The person may turn it on or off (`configure`). */
+  editable: boolean;
+}
+
 export interface LiveVoice {
   /** `ok`: calls with agents and "Ouvir" work. */
   state: "off" | "ok";
