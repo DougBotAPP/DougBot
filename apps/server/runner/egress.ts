@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
 import { isIP } from "node:net";
 import type { MachineEgress } from "@dougbot/adapters/machine-protocol";
 import { type AgentUser, systemLauncher } from "./agent-users";
+import { execFile } from "./spawn";
 
 export function publicAddress(ip: string): boolean {
   const family = isIP(ip);

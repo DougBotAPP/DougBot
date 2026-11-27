@@ -1,9 +1,9 @@
-import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { ALL_AGENTS, type RunnerAccess } from "@dougbot/adapters/machine-protocol";
 import { type RunCommand, runSync } from "./service";
+import { execFile } from "./spawn";
 
 /**
  * The computer's shared folder (ADR 0115): one folder every agent on it reads and writes, for what several of them

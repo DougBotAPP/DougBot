@@ -1,4 +1,3 @@
-import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -79,6 +78,7 @@ import { bootId } from "./lock";
 import { CRASH_WORDS, pageLocale } from "./page-words";
 import { agentFolderName, isInside, ownedSafely } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { spawn, spawnSync } from "./spawn";
 import { prepareStartPage, type StartPageData } from "./start-page";
 import {
   FIELD_REFUSAL_MARK,

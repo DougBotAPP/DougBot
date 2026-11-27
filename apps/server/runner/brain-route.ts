@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -33,6 +32,7 @@ import { usageOf } from "./brain-antigravity";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { AGY_BIN, resolveCommand } from "./executors";
+import { type ChildProcess, spawn } from "./spawn";
 
 /**
  * `brain.route` (protocol 24, ADR 0074): a person's own Claude or ChatGPT plan picks who answers their

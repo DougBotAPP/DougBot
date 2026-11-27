@@ -92,6 +92,8 @@ fn cli_env(macos: bool, term: bool) -> Vec<(&'static str, &'static OsStr)> {
 /// The tool, set up to run as the command-line tool (see `cli_env`).
 fn command_for(cli: &Path) -> Command {
     let mut command = Command::new(cli);
+    // No console window on Windows (`tailscale.exe` is a console program).
+    crate::no_console(&mut command);
     for (key, value) in cli_env(cfg!(target_os = "macos"), std::env::var_os("TERM").is_some()) {
         command.env(key, value);
     }

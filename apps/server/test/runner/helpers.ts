@@ -11,7 +11,7 @@ import type { DataListener, DataSocket } from "../../runner/streams";
 
 /** A fresh temp folder (real path, so macOS /var → /private/var doesn't matter). */
 export function tempDir(prefix = "runner-"): string {
-  return realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  return realpathSync.native(mkdtempSync(path.join(tmpdir(), prefix)));
 }
 
 export function removeDirs(dirs: string[]) {

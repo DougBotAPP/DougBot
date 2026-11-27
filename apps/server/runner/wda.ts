@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
@@ -16,6 +15,7 @@ import { readJson, writeJson } from "./json-file";
 import { acquireLock, pidAlive, readLock } from "./lock";
 import { RUNNER_DIR } from "./names";
 import { type PhoneScreenDriver, REASON_WORDS, runTool, startTool } from "./phones";
+import { type ChildProcess, spawn } from "./spawn";
 import { parsePlist, USBMUXD_SOCKET, usbmuxForward } from "./usbmux";
 
 /**
