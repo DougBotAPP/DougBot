@@ -20,6 +20,7 @@ import { AGENT_LOOK } from "./appearance";
 import { listApprovals } from "./approvals";
 import { addChannelMember, createChannel, listChannels } from "./channels";
 import { findMember } from "./chat-tools";
+import { connectsViaComposio, unavailableWhy } from "./connectors/apps-catalog";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { connectorListing, type ServerCatalog } from "./connectors/listing";
 import { MCP_PRESETS, presetForServer } from "./connectors/presets";
@@ -880,7 +881,7 @@ export function createSetupToolSource(deps: {
             return {
               content: listed.soon
                 ? `${listed.label} doesn't let DougBot connect in one click yet. If it gives an API key, ask the person for its MCP server's https address and pass it as \`url\` (the dialog asks for the key).`
-                : `${listed.label} isn't available on this installation: whoever runs it has to turn it on first. Tell the person.`,
+                : `${unavailableWhy(listed.label, connectsViaComposio(listed.id, deps.catalog))} Tell the person exactly this.`,
               isError: true,
             };
           }

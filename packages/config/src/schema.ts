@@ -1166,6 +1166,35 @@ export const envVars = {
       "Composio tool calls a workspace may make per calendar month (UTC), connectors and mailboxes together; at the cap its Composio tools stop until the next month and its admins are told. 0: no cap (a self-hosted server pays its own Composio project).",
     section: "Composio",
   },
+  COMPOSIO_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => u.replace(/\/+$/, "")),
+      ])
+      .default("https://dougbot.app/api/composio-relay/v1"),
+    description:
+      "Apps through Composio (Instagram, Gmail, Outlook, Google Drive, Slack and the rest) with no Composio key of your own (docs/adr/doug-0071-connectors-via-dougbot.md): a server without `COMPOSIO_API_KEY` reaches them through DougBot's connector relay, which holds DougBot's Composio project. The server registers there on first use, no account needed; the apps' sign-ins (OAuth tokens) are then held in DougBot's Composio project, and each tool call's arguments and answer pass through the relay, which keeps only counts. Default: `https://dougbot.app/api/composio-relay/v1`. `off` turns it off (those apps are then unavailable); a `COMPOSIO_API_KEY` of your own always takes its place.",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs DougBot's connector relay at `/api/composio-relay/v1` for other installations, with this server's `COMPOSIO_API_KEY` (docs/adr/doug-0071-connectors-via-dougbot.md): DougBot's own servers. `on` without the key serves nothing.",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_CALLS_PER_MONTH: {
+    schema: z.coerce.number().int().min(0).default(20000),
+    description:
+      "With `COMPOSIO_RELAY_SERVE`: Composio calls (tool runs and mailbox address reads) one installation may make through the relay per calendar month (UTC); past it its calls are refused until the next month. 0: no cap. Each installation is also held to 2000 calls an hour and 60 new connections an hour.",
+    section: "Composio",
+  },
   MAIL_IMAP_ENABLED: {
     schema: z.stringbool().default(true),
     description: "IMAP/SMTP mailboxes for agents (iCloud, hosting providers, any server). `false` hides them.",
