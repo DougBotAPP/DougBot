@@ -1,8 +1,9 @@
 /*
  * The person's AI plans on the lab's rail, right above their face (docs/adr/doug-0045-simple-mode.md, addendum
  * 2026-11-26; the owner, 27 November 2026: "a IA em cima do avatar, igual é no lab"). One button per maker: its logo
- * inside a ring whose arcs are how much of the plan's windows is used (the longest window outside, the shorter one
- * inside), amber from 80% and red from 90% or at the limit (`planLevel`). Past `MAX_RINGS` makers, the tightest
+ * inside a ring whose arcs are what is left of the plan's windows (the longest window outside, the shorter one
+ * inside), as the lab draws it: a fresh plan a full green ring, amber under 30% left, red under 10% left or at the
+ * limit (`ringLevel`). Past `MAX_RINGS` makers, the tightest
  * stays and one more ring counts the rest. Resting the pointer on one opens a card with each account's windows; a
  * click opens Configurações › Uso. Nothing shows while none of the person's plans says its limits (`ownPlanLines`):
  * the account menu no longer carries the plan.
@@ -10,14 +11,12 @@
 import type { PlanUsage } from "@dougbot/client";
 import { useAiAccounts } from "@dougbot/client";
 import {
-  Button,
   Icon,
   Meter,
   PLAN_ALMOST,
   type PlanLevel,
   Popover,
   ProviderLogo,
-  planLevel,
   planState,
   planWindows,
   useHoverCard,
@@ -50,7 +49,7 @@ type Window = ReturnType<typeof planWindows<PlanUsage["windows"][number]>>[numbe
 /** A plan's state, for the ring and the card: its windows' levels, and the plan's own. */
 const stateOf = (usage: PlanUsage) => {
   const { state, used } = planState(usage);
-  return { level: planLevel(used, state === "limited"), used };
+  return { level: ringLevel(used, state === "limited"), used };
 };
 
 /** The windows a ring draws, outside in: the plan's own (not a single model's), the two longest. */
@@ -74,6 +73,17 @@ function byMaker(plans: readonly Plan[]) {
   }));
 }
 
+/**
+ * As the lab draws it (dougbot-079 `usageTone`): the arc is what is left of a window, so a fresh plan is a full green
+ * ring; amber under 30% left, red under 10% left or at the limit.
+ */
+function ringLevel(used: number, limited = false): PlanLevel {
+  const left = 100 - used;
+  if (limited || left <= 0) return "limited";
+  if (left < 10) return "critical";
+  return left < 30 ? "almost" : "ok";
+}
+
 /** The arcs: one track and one fill per window, nested. With `windows` empty, the track alone (the "+N" ring). */
 function Rings({ windows }: { windows: readonly Window[] }) {
   const c = RING.size / 2;
@@ -84,17 +94,17 @@ function Rings({ windows }: { windows: readonly Window[] }) {
       {shown.map((w, i) => (
         <g key={w ? `${w.kind}:${w.label ?? i}` : "track"}>
           <circle className="lab-usage__track" cx={c} cy={c} r={outer - i * RING.spacing} strokeWidth={RING.stroke} />
-          {w && w.used > 0 && (
+          {w && w.used < 100 && (
             <circle
               className="lab-usage__arc"
-              data-level={planLevel(w.used)}
+              data-level={ringLevel(w.used)}
               cx={c}
               cy={c}
               r={outer - i * RING.spacing}
               strokeWidth={RING.stroke}
               strokeLinecap="round"
               pathLength={100}
-              strokeDasharray={`${Math.min(100, w.used)} 100`}
+              strokeDasharray={`${Math.max(0, 100 - w.used)} 100`}
             />
           )}
         </g>
@@ -104,7 +114,7 @@ function Rings({ windows }: { windows: readonly Window[] }) {
 }
 
 /** The card: each plan's mark, name and state, then a row per window (its name, a bar, the percent, when it renews). */
-function UsageCard({ plans, onRefresh }: { plans: readonly Plan[]; onRefresh: () => void }) {
+function UsageCard({ plans }: { plans: readonly Plan[] }) {
   const { t, i18n } = useTranslation();
   const text = planMeterText(t, i18n.language);
   return (
@@ -112,14 +122,6 @@ function UsageCard({ plans, onRefresh }: { plans: readonly Plan[]; onRefresh: ()
       <header className="lab-usage__head">
         <Icon name="chart" size={16} />
         <h2 className="lab-usage__title">{t("lab.aiUsage")}</h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon="refresh"
-          iconOnly
-          aria-label={t("lab.aiUsageRefresh")}
-          onClick={onRefresh}
-        />
       </header>
       <ul className="lab-usage__plans">
         {plans.map((p) => {
@@ -134,7 +136,7 @@ function UsageCard({ plans, onRefresh }: { plans: readonly Plan[]; onRefresh: ()
                 </span>
               )}
               {planWindows(p.usage).map((w, i) => (
-                <span key={`${w.kind}:${w.label ?? i}`} className="lab-usage__window" data-level={planLevel(w.used)}>
+                <span key={`${w.kind}:${w.label ?? i}`} className="lab-usage__window" data-level={ringLevel(w.used)}>
                   <span className="lab-usage__label">{text.window(w)}</span>
                   <Meter value={w.used} max={100} label={text.window(w)} marks={[PLAN_ALMOST]} />
                   <span className="lab-usage__pct">{w.used}%</span>
@@ -215,7 +217,7 @@ function RingButton({
         </button>
       }
     >
-      <UsageCard plans={plans} onRefresh={refresh} />
+      <UsageCard plans={plans} />
     </Popover>
   );
 }
