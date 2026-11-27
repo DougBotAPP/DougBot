@@ -2611,7 +2611,8 @@ function UnreadCount({
 
 /**
  * The account button: your face with your presence badge; under the name, your line (or how you appear). It opens a
- * menu right above it: you on top (face, name, @ and how you appear, your line in a well, a plan near its limit), then
+ * menu right above it: you on top (face, name, @ and how you appear, your line in a well, a plan near its limit but
+ * at the lab rail's foot, where the plans are rings over the face), then
  * your status (how you appear, or what you're up to), your profile, your settings (Configurações › Sua conta) and
  * signing out. The face on top changes your photo, as Editar perfil's Trocar foto does. Deleting the account starts at
  * the bottom of Sua conta, not here beside Sair, where a slip would open it. It and adding a password keep their
@@ -2874,7 +2875,8 @@ export function AccountMenu({
             </span>
           </div>
         )}
-        <PlanNearLimitItem />
+        {/* At the rail's foot the plans are rings over the face (`RailUsage`): the menu carries none. */}
+        {!face && <PlanNearLimitItem />}
         <MenuSeparator />
         {rail && (
           <>

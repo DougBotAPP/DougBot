@@ -59613,6 +59613,45 @@
   "lab.usage": {
     "value": "Usage"
   },
+  "lab.aiUsage": {
+    "value": "AI usage"
+  },
+  "lab.aiUsageOf": {
+    "value": "AI usage: {{plans}}"
+  },
+  "lab.aiUsageRefresh": {
+    "value": "Check usage again"
+  },
+  "lab.aiUsageLeft": {
+    "value": "{{percent}}% left"
+  },
+  "lab.aiUsageNoReading": {
+    "value": "No usage reading"
+  },
+  "lab.aiUsageNoLimit": {
+    "value": "No limit reported"
+  },
+  "lab.aiUsageNotReported": {
+    "value": "Not reported"
+  },
+  "lab.aiUsageUnavailable": {
+    "value": "Unavailable"
+  },
+  "lab.aiUsageResetDays": {
+    "value": "{{days}}d {{hours}}h"
+  },
+  "lab.aiUsageResetHours": {
+    "value": "{{hours}}h {{minutes}}m"
+  },
+  "lab.aiUsageResetMinutes": {
+    "value": "{{minutes}}m"
+  },
+  "lab.aiUsageCredits": {
+    "value": "Credits"
+  },
+  "lab.aiUsageCreditsOf": {
+    "value": "{{name}}: {{credits}} credits"
+  },
   "lab.apps": {
     "value": "Apps"
   },

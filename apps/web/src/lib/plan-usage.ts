@@ -9,6 +9,7 @@ export {
   accountOwner,
   accountShares,
   brandOf,
+  connectedPlanLines,
   groupUsageAccounts,
   loginsText,
   modelLimitText,

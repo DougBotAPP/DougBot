@@ -600,6 +600,207 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   padding: 0 4px;
   font-size: 10px;
 }
+/* Every AI connected, over the person's face (RailUsage.tsx), as the lab draws them: the maker's logo inside a 34
+   ring, a window's arc (what is left) 4.5 inside the one around it, green while there is room, amber under 30% left,
+   red under 10% left and at the limit; an AI that tells no windows, its logo in the bare track. */
+.lab-usage__ring {
+  position: absolute;
+  inset: 3px;
+  width: 34px;
+  height: 34px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.lab-usage__track {
+  stroke: currentColor;
+  opacity: 0.15;
+}
+.lab-usage__arc {
+  stroke: var(--ok);
+  transition: stroke-dasharray 0.3s;
+}
+.lab-usage__arc[data-level="almost"] {
+  stroke: var(--warn);
+}
+.lab-usage__arc:is([data-level="critical"], [data-level="limited"]) {
+  stroke: var(--danger);
+}
+.lab-usage__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-usage__arc {
+    transition: none;
+  }
+}
+/* The Mídia credits under the rings, as the lab's credits button: the mark over a compact count. */
+.lab-rail__button.lab-usage-credits {
+  height: auto;
+  min-height: 40px;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 6px;
+}
+.lab-usage-credits__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.lab-usage-credits__count[data-level="critical"] {
+  color: var(--danger);
+}
+/* Its card, left of the rail and level with the ring's foot, laid out as the lab's: a heading, then each AI (its
+   logo, its name, and a row per window: name, a bar of what is left with the even pace's mark, what is left, when it
+   renews) on columns every AI shares; an AI with no windows says why on one line and its value at the end. */
+.ac-popover.lab-usage__card {
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(60vh, 420px);
+  padding: 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lab-usage__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 4px;
+  color: var(--ink);
+}
+.lab-usage__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.lab-usage__plans {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(32px, 1fr) max-content max-content;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lab-usage__plan {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.lab-usage__plan > :first-child {
+  grid-column: 1;
+}
+/* The bare mark, 16 across, as the lab's card draws it beside the name. */
+.lab-usage__plan > .ac-brand.lab-usage__mark,
+.lab-usage__plan > .ac-brand.lab-usage__mark :is(svg, img) {
+  width: 16px;
+  height: 16px;
+}
+.lab-usage__plan > .lab-usage__name {
+  grid-column: 2 / -1;
+}
+.lab-usage__copy {
+  display: grid;
+  grid-column: 2 / 4;
+  min-width: 0;
+}
+.lab-usage__name {
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* Wraps rather than cut (rule 17): the lab cuts it with "…". */
+.lab-usage__meta {
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.lab-usage__value {
+  grid-column: 4 / -1;
+  justify-self: end;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lab-usage__windows,
+.lab-usage__window {
+  display: grid;
+  grid-template-columns: subgrid;
+  min-width: 0;
+}
+.lab-usage__windows {
+  grid-column: 2 / -1;
+  row-gap: 4px;
+}
+.lab-usage__window {
+  --usage-tone: var(--muted);
+  grid-column: 1 / -1;
+  align-items: center;
+}
+.lab-usage__window[data-level="almost"] {
+  --usage-tone: var(--warn);
+}
+.lab-usage__window:is([data-level="critical"], [data-level="limited"]) {
+  --usage-tone: var(--danger);
+}
+.lab-usage__label,
+.lab-usage__reset {
+  color: var(--faint);
+  white-space: nowrap;
+}
+.lab-usage__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lab-usage__bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.lab-usage__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--usage-tone);
+}
+.lab-usage__pace {
+  position: absolute;
+  inset-block: -2px;
+  width: 2px;
+  margin-inline-start: -1px;
+  border-radius: 999px;
+  background: var(--ink);
+}
+.lab-usage__pct {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.lab-usage__window:not([data-level="ok"]) .lab-usage__pct {
+  color: var(--usage-tone);
+}
+.lab-usage__reset {
+  text-align: end;
+}
 /* A page's name beside the rail (`RailLabel`): slides in from the rail, glides between buttons. */
 .lab-rail-label {
   position: fixed;
