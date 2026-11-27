@@ -24701,6 +24701,7 @@
     "sessionNew": "Neue Sitzung",
     "sessionNewWith": "Neue Sitzung mit {{name}}",
     "sessionAlreadyNew": "Diese Sitzung ist schon neu",
+    "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
     "sessions": "Andere Sitzungen",
     "sessionUntitled": "Sitzung ohne Titel",
     "sessionFirst": "Unterhaltung",

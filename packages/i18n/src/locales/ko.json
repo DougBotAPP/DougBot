@@ -23966,6 +23966,7 @@
     "sessionNew": "새 세션",
     "sessionNewWith": "{{name}}와(과) 새 세션",
     "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
+    "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
     "sessions": "다른 세션",
     "sessionUntitled": "제목 없는 세션",
     "sessionFirst": "대화",

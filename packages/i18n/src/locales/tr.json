@@ -24629,6 +24629,7 @@
     "sessionNew": "Yeni oturum",
     "sessionNewWith": "{{name}} ile yeni oturum",
     "sessionAlreadyNew": "Bu oturum zaten yeni",
+    "sessionClose": "Bu oturumu kapat ve öncekine dön",
     "sessions": "Diğer oturumlar",
     "sessionUntitled": "Başlıksız oturum",
     "sessionFirst": "Sohbet",

@@ -25355,6 +25355,7 @@
     "sessionNew": "Nueva sesión",
     "sessionNewWith": "Nueva sesión con {{name}}",
     "sessionAlreadyNew": "Esta sesión ya es nueva",
+    "sessionClose": "Cerrar esta sesión y volver a la anterior",
     "sessions": "Otras sesiones",
     "sessionUntitled": "Sesión sin título",
     "sessionFirst": "Conversación",

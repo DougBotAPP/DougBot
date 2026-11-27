@@ -6676,6 +6676,7 @@ export const en = {
     sessionNew: "New session",
     sessionNewWith: "New session with {{name}}",
     sessionAlreadyNew: "This session is new already",
+    sessionClose: "Close this session and go back to the previous one",
     sessions: "Other sessions",
     sessionUntitled: "Untitled session",
     sessionFirst: "Conversation",

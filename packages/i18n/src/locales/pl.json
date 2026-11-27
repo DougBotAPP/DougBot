@@ -26167,6 +26167,7 @@
     "sessionNew": "Nowa sesja",
     "sessionNewWith": "Nowa sesja z {{name}}",
     "sessionAlreadyNew": "Ta sesja jest już nowa",
+    "sessionClose": "Zamknij tę sesję i wróć do poprzedniej",
     "sessions": "Inne sesje",
     "sessionUntitled": "Sesja bez tytułu",
     "sessionFirst": "Rozmowa",

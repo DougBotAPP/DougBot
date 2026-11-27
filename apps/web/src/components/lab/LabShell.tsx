@@ -52,7 +52,8 @@ import {
   MenuSub,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
@@ -651,6 +652,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const whatsapp = useWhatsApp(orgId).data;
   const whatsappShown = !!whatsapp?.on && shown("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
+  const railRef = useRef<HTMLElement>(null);
   if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
@@ -687,7 +689,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     void navigate({ to, params: { orgId, ...params } } as never);
 
   return (
-    <nav className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
+    <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
+      {!inline && <RailLabel rail={railRef} />}
       <div className="lab-rail__group">
         {!inline && collapsed && (
           <button
@@ -695,7 +698,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             className="lab-rail__button"
             data-sidebar-toggle=""
             aria-label={t("shell.expandNav")}
-            title={t("shell.expandNav")}
+            data-rail-label={t("shell.expandNav")}
             onClick={toggleCollapsed}
           >
             <Icon name="message" />
@@ -708,7 +711,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             params={{ orgId }}
             className="lab-rail__button"
             aria-label={p.count ? `${p.label} · ${p.count}` : p.label}
-            title={p.label}
+            data-rail-label={p.label}
           >
             <Icon name={p.icon} />
             {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
@@ -720,7 +723,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           label={t("shell.more")}
           className="profile-menu"
           trigger={
-            <button type="button" className="lab-rail__button" aria-label={t("shell.more")} title={t("shell.more")}>
+            <button
+              type="button"
+              className="lab-rail__button"
+              aria-label={t("shell.more")}
+              data-rail-label={t("shell.more")}
+            >
               <Icon name="more" />
             </button>
           }
@@ -750,7 +758,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           params={{ orgId }}
           className="lab-rail__button"
           aria-label={unread > 0 ? t("shell.unreadNotifications", { count: unread }) : t("shell.notifications")}
-          title={t("shell.notifications")}
+          data-rail-label={t("shell.notifications")}
         >
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
@@ -758,5 +766,73 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         <AccountMenu face />
       </div>
     </nav>
+  );
+}
+
+/**
+ * The page's name beside the rail while the pointer is on one of its buttons (or the keyboard's focus): a silver pill
+ * that slides in from the rail and, moving to another button, glides along to it instead of blinking. On the body,
+ * since the rail clips what leaves it; a touch shows none (the label is the button's `aria-label` anyway).
+ */
+type RailTip = { label: string; top: number; right: number; glide: boolean; on: boolean };
+
+function RailLabel({ rail }: { rail: RefObject<HTMLElement | null> }) {
+  // Always on the page, hidden until wanted, so its first showing slides in too.
+  const [tip, setTip] = useState<RailTip>({ label: "", top: 0, right: 0, glide: false, on: false });
+  useEffect(() => {
+    const nav = rail.current;
+    if (!nav) return;
+    let shown = false;
+    const show = (target: EventTarget | null) => {
+      const button = target instanceof Element ? target.closest<HTMLElement>("[data-rail-label]") : null;
+      if (!button || !nav.contains(button) || button.getAttribute("aria-expanded") === "true") return hide();
+      const box = button.getBoundingClientRect();
+      const label = button.dataset.railLabel ?? "";
+      setTip({
+        label,
+        top: box.top + box.height / 2,
+        right: window.innerWidth - box.left + 12,
+        glide: shown,
+        on: true,
+      });
+      shown = true;
+    };
+    const hide = () => {
+      shown = false;
+      setTip((now) => (now.on ? { ...now, glide: false, on: false } : now));
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") show(e.target);
+    };
+    // The keyboard's focus only: a click focuses too, and the label should go with the click.
+    const focus = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches(":focus-visible")) show(e.target);
+    };
+    nav.addEventListener("pointerover", over);
+    nav.addEventListener("pointerleave", hide);
+    nav.addEventListener("pointerdown", hide);
+    nav.addEventListener("focusin", focus);
+    nav.addEventListener("focusout", hide);
+    window.addEventListener("scroll", hide, true);
+    return () => {
+      nav.removeEventListener("pointerover", over);
+      nav.removeEventListener("pointerleave", hide);
+      nav.removeEventListener("pointerdown", hide);
+      nav.removeEventListener("focusin", focus);
+      nav.removeEventListener("focusout", hide);
+      window.removeEventListener("scroll", hide, true);
+    };
+  }, [rail]);
+  return createPortal(
+    <span
+      className="lab-rail-label"
+      aria-hidden="true"
+      data-shown={tip.on ? "" : undefined}
+      data-glide={tip.glide ? "" : undefined}
+      style={{ top: tip.top, right: tip.right }}
+    >
+      {tip.label}
+    </span>,
+    document.body,
   );
 }

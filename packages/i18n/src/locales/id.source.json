@@ -59691,6 +59691,9 @@
   "lab.sessionAlreadyNew": {
     "value": "This session is new already"
   },
+  "lab.sessionClose": {
+    "value": "Close this session and go back to the previous one"
+  },
   "lab.sessions": {
     "value": "Other sessions"
   },

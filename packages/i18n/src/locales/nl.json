@@ -24885,6 +24885,7 @@
     "sessionNew": "Nieuwe sessie",
     "sessionNewWith": "Nieuwe sessie met {{name}}",
     "sessionAlreadyNew": "Deze sessie is al nieuw",
+    "sessionClose": "Deze sessie sluiten en teruggaan naar de vorige",
     "sessions": "Andere sessies",
     "sessionUntitled": "Sessie zonder titel",
     "sessionFirst": "Gesprek",

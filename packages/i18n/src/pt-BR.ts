@@ -6526,6 +6526,7 @@ export const ptBR = {
     sessionNew: "Nova sessão",
     sessionNewWith: "Nova sessão com {{name}}",
     sessionAlreadyNew: "Esta sessão já é nova",
+    sessionClose: "Fechar esta sessão e voltar à anterior",
     sessions: "Outras sessões",
     sessionUntitled: "Sessão sem título",
     sessionFirst: "Conversa",

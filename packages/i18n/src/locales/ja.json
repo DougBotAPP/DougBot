@@ -23974,6 +23974,7 @@
     "sessionNew": "新しいセッション",
     "sessionNewWith": "{{name}}との新しいセッション",
     "sessionAlreadyNew": "このセッションはすでに新しいものです",
+    "sessionClose": "このセッションを閉じて前のセッションに戻る",
     "sessions": "ほかのセッション",
     "sessionUntitled": "無題のセッション",
     "sessionFirst": "会話",

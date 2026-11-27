@@ -24077,6 +24077,7 @@
     "sessionNew": "Sesi baru",
     "sessionNewWith": "Sesi baru dengan {{name}}",
     "sessionAlreadyNew": "Sesi ini sudah baru",
+    "sessionClose": "Tutup sesi ini dan kembali ke sesi sebelumnya",
     "sessions": "Sesi lainnya",
     "sessionUntitled": "Sesi tanpa judul",
     "sessionFirst": "Percakapan",
