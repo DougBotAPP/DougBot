@@ -467,9 +467,6 @@ html:not([data-pointer]) .routine-row__title:focus-visible {
   gap: 2px;
   min-height: 22px;
 }
-.routine-week__cells .ac-run-mark {
-  border-radius: 2px;
-}
 .routine-week__none {
   display: block;
   width: 8px;

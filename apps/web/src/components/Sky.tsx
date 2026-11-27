@@ -465,10 +465,14 @@ export function ImageSky({ color }: { color: AgentColor }) {
   );
 }
 
-/** The top of a card where an agent waits on a person (question, approval): a light drift in its color. */
+/**
+ * The top of a card where an agent waits on a person (question, approval): a light drift in its color with the pixel
+ * art, a soft lime light falling from the card's top in DougBot (`data-glow`, components.css; no pixels, the owner,
+ * 27 November 2026).
+ */
 export function CardSky({ color }: { color: AgentColor }) {
   return (
-    <span className="ac-approval__sky" aria-hidden="true">
+    <span className="ac-approval__sky" aria-hidden="true" data-glow={!PIXEL_ART || undefined}>
       <PixelSky
         options={{
           pixel: 3,

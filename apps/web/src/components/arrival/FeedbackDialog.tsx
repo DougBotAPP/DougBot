@@ -55,33 +55,30 @@ const STARS_MS = 1600;
 const ACCEPT_PICTURES = "image/png,image/jpeg,image/gif,image/webp,image/heic";
 const ACCEPT = `${ACCEPT_PICTURES},video/mp4,video/quicktime,video/webm`;
 
-const ENVELOPE = [
-  "###########",
-  "##.......##",
-  "#.#.....#.#",
-  "#..#...#..#",
-  "#...#.#...#",
-  "#....#....#",
-  "#.........#",
-  "###########",
-];
-
-/** A pixel envelope, drawn in ink on white whatever the theme: it stands on the sky. */
+/** An envelope of white glass with a soft ink line, whatever the theme: it stands on the team's stage. */
 function Envelope({ sent }: { sent: boolean }) {
   return (
-    <svg
-      className="arrival-envelope"
-      data-sent={sent ? "" : undefined}
-      viewBox="0 0 11 8"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
-      {ENVELOPE.flatMap((row, y) =>
-        [...row].map((cell, x) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed grid
-          <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={cell === "#" ? "#151514" : "#fff"} />
-        )),
-      )}
+    <svg className="arrival-envelope" data-sent={sent ? "" : undefined} viewBox="0 0 44 32" aria-hidden="true">
+      <rect
+        x="1"
+        y="1"
+        width="42"
+        height="30"
+        rx="6"
+        fill="#fff"
+        stroke="#151514"
+        strokeOpacity="0.85"
+        strokeWidth="2"
+      />
+      <path
+        d="M4 5l18 14 18-14"
+        fill="none"
+        stroke="#151514"
+        strokeOpacity="0.85"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
