@@ -24014,7 +24014,13 @@
     "review": {
       "video": "動画",
       "design": "デザイン",
-      "needsYou": "あなた待ち"
+      "needsYou": "あなた待ち",
+      "materials": "素材",
+      "decisions": "判断",
+      "parts": "あなたを待っているもの",
+      "subtitle": "レビューする素材と、あなたの判断を待っているもの",
+      "waitingMaterials": "レビュー中の素材: {{count}}",
+      "waitingDecisions": "あなたの判断待ち: {{count}}"
     },
     "portal": {
       "clients": "クライアント",

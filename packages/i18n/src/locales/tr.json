@@ -24669,7 +24669,13 @@
     "review": {
       "video": "Video",
       "design": "Tasarım",
-      "needsYou": "Sizi bekliyor"
+      "needsYou": "Sizi bekliyor",
+      "materials": "Materyaller",
+      "decisions": "Kararlar",
+      "parts": "Sizi bekleyenler",
+      "subtitle": "İncelenecek materyaller ve sizi bekleyen kararlar",
+      "waitingMaterials": "İncelemedeki materyaller: {{count}}",
+      "waitingDecisions": "Sizi bekleyen kararlar: {{count}}"
     },
     "portal": {
       "clients": "Müşteriler",

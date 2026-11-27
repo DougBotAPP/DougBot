@@ -24117,7 +24117,13 @@
     "review": {
       "video": "Video",
       "design": "Desain",
-      "needsYou": "Menunggu Anda"
+      "needsYou": "Menunggu Anda",
+      "materials": "Materi",
+      "decisions": "Keputusan",
+      "parts": "Yang menunggu Anda",
+      "subtitle": "Materi untuk ditinjau dan keputusan yang menunggu Anda",
+      "waitingMaterials": "Materi dalam tinjauan: {{count}}",
+      "waitingDecisions": "Keputusan yang menunggu Anda: {{count}}"
     },
     "portal": {
       "clients": "Klien",

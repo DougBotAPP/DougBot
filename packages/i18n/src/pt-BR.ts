@@ -6567,6 +6567,12 @@ export const ptBR = {
       video: "Vídeo",
       design: "Peça",
       needsYou: "Espera você",
+      materials: "Materiais",
+      decisions: "Decisões",
+      parts: "O que espera você",
+      subtitle: "Materiais para revisar e decisões que esperam você",
+      waitingMaterials: "Materiais em revisão: {{count}}",
+      waitingDecisions: "Decisões esperando você: {{count}}",
     },
     portal: {
       clients: "Clientes",

@@ -4,12 +4,16 @@
  * open notes, and "Espera você" on what waits for a decision. "Mandar para revisão" sends a piece. A piece opens on its
  * own page (`VideoReviewDetailPage`): the player, notes on a second, a stretch or a point, its versions, Aprovar and
  * Pedir ajustes. Production's data and routes (docs/adr/doug-0007-video-review.md).
+ *
+ * Everything that waits on the person is here (addendum 2026-11-27): two parts, Materiais (the pieces) and Decisões
+ * (the same list as the Decisões page, `NotificationsPage waitingOnly`, its rows and actions unchanged). It opens on
+ * the part with something waiting, Decisões first, and remembers nothing else.
  */
 import type { VideoReviewStatus, VideoReviewSummary } from "@dougbot/client";
-import { useVideoReviews } from "@dougbot/client";
-import { Button, EmptyState, Icon } from "@dougbot/ui";
+import { useNotificationCount, useVideoReviews } from "@dougbot/client";
+import { Button, EmptyState, Icon, TabPanel, Tabs } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
@@ -17,12 +21,20 @@ import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SendWorkDialog } from "@/components/video-review/SendWork";
 import { useReviewWords } from "@/components/video-review/words";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
+import { NotificationsPage } from "../NotificationsPage";
 import { StatusChip } from "../VideoReviewPage";
 import "./lab-pages.css";
 
 const ORDER: readonly VideoReviewStatus[] = ["in_review", "changes", "approved"];
 
-export function LabReview() {
+export type ReviewPart = "materials" | "decisions";
+
+/** The part Revisão opens on: Decisões when any wait, else Materiais (pieces in review or none at all). */
+export const openingPart = (decisions: number): ReviewPart => (decisions > 0 ? "decisions" : "materials");
+
+/** `part`: a link that names one (`?part=decisions`, the lab's Decisões); else the one with something waiting. */
+export function LabReview({ part }: { part?: ReviewPart }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
@@ -30,6 +42,17 @@ export function LabReview() {
   const reviews = useVideoReviews(org.id);
   const [sending, setSending] = useState(false);
   const all = reviews.data ?? [];
+  const inReview = all.filter((r) => r.status === "in_review").length;
+  const decisions = useDecisionsCount();
+  // The count is null until the server's counts arrive; one that failed counts none rather than waiting forever.
+  const countSettled = useNotificationCount(org.id).isFetched;
+  const ready = !reviews.isPending && (decisions !== null || countSettled);
+  // Chosen once, when both counts are known: deciding the last decision never moves the page under the hand.
+  const [chosen, setChosen] = useState<ReviewPart | null>(part ?? null);
+  const shown = chosen ?? (ready ? openingPart(decisions ?? 0) : null);
+  useEffect(() => {
+    if (!chosen && shown) setChosen(shown);
+  }, [chosen, shown]);
 
   const card = (r: VideoReviewSummary) => {
     const by = r.agent?.name ?? r.sender?.name ?? null;
@@ -73,40 +96,61 @@ export function LabReview() {
     );
   };
 
+  const materials = reviews.isPending ? (
+    <LoadingLine />
+  ) : reviews.isError ? (
+    <ErrorState error={reviews.error} onRetry={() => void reviews.refetch()} />
+  ) : all.length === 0 ? (
+    <EmptyState icon="video" title={w.empty}>
+      {w.emptyText}
+    </EmptyState>
+  ) : (
+    ORDER.map((status) => {
+      const list = all.filter((r) => r.status === status);
+      if (list.length === 0) return null;
+      return (
+        <section key={status} className="lab-page__section" aria-label={w.status[status]}>
+          <h2 className="lab-page__section-title">
+            {w.status[status]}
+            <span className="lab-page__count">{list.length}</span>
+          </h2>
+          <ul className="lab-pieces">{list.map(card)}</ul>
+        </section>
+      );
+    })
+  );
+
   return (
     <div className="lab-page">
       <header className="lab-page__head">
         <div>
           <h1 className="lab-page__title">{w.title}</h1>
-          <p className="lab-page__subtitle">{w.meta}</p>
+          <p className="lab-page__subtitle">{t("lab.review.subtitle")}</p>
         </div>
         <Button variant="primary" icon="upload" onClick={() => setSending(true)}>
           {w.team.send}
         </Button>
       </header>
       {sending && <SendWorkDialog onClose={() => setSending(false)} />}
-      {reviews.isPending ? (
+      {shown === null ? (
         <LoadingLine />
-      ) : reviews.isError ? (
-        <ErrorState error={reviews.error} onRetry={() => void reviews.refetch()} />
-      ) : all.length === 0 ? (
-        <EmptyState icon="video" title={w.empty}>
-          {w.emptyText}
-        </EmptyState>
       ) : (
-        ORDER.map((status) => {
-          const list = all.filter((r) => r.status === status);
-          if (list.length === 0) return null;
-          return (
-            <section key={status} className="lab-page__section" aria-label={w.status[status]}>
-              <h2 className="lab-page__section-title">
-                {w.status[status]}
-                <span className="lab-page__count">{list.length}</span>
-              </h2>
-              <ul className="lab-pieces">{list.map(card)}</ul>
-            </section>
-          );
-        })
+        <div className="lab-review__parts">
+          <Tabs
+            value={shown}
+            onValueChange={setChosen}
+            label={t("lab.review.parts")}
+            items={[
+              { value: "materials", label: t("lab.review.materials"), count: inReview || undefined },
+              { value: "decisions", label: t("lab.review.decisions"), count: decisions || undefined },
+            ]}
+          >
+            <TabPanel value="materials">{materials}</TabPanel>
+            <TabPanel value="decisions">
+              <NotificationsPage waitingOnly embedded />
+            </TabPanel>
+          </Tabs>
+        </div>
       )}
     </div>
   );

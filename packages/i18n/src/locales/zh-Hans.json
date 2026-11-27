@@ -24200,7 +24200,13 @@
     "review": {
       "video": "视频",
       "design": "设计稿",
-      "needsYou": "等你处理"
+      "needsYou": "等你处理",
+      "materials": "素材",
+      "decisions": "决定",
+      "parts": "等你处理的",
+      "subtitle": "待审阅的素材和等你做的决定",
+      "waitingMaterials": "审阅中的素材：{{count}}",
+      "waitingDecisions": "等你做的决定：{{count}}"
     },
     "portal": {
       "clients": "客户",

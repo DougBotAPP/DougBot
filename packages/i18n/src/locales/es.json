@@ -25395,7 +25395,13 @@
     "review": {
       "video": "Vídeo",
       "design": "Pieza",
-      "needsYou": "Te espera"
+      "needsYou": "Te espera",
+      "materials": "Materiales",
+      "decisions": "Decisiones",
+      "parts": "Lo que te espera",
+      "subtitle": "Materiales para revisar y decisiones que te esperan",
+      "waitingMaterials": "Materiales en revisión: {{count}}",
+      "waitingDecisions": "Decisiones que te esperan: {{count}}"
     },
     "portal": {
       "clients": "Clientes",
