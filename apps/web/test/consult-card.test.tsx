@@ -320,12 +320,12 @@ describe("the working line while an agent asks another", () => {
     expect(typingBar().querySelector(".ac-typing__to")).toBeNull();
   });
 
-  test("several agents: a line each under the messages; one goes as it finishes", async () => {
+  test("several agents: one line under the messages, side by side; one goes as it finishes", async () => {
     const { socket } = await open();
     await push(socket, { type: "agent.thinking", threadId: null, runId: "r-a", agentId: ADA_ID });
     await push(socket, { type: "agent.thinking", threadId: null, runId: "r-b", agentId: ATLAS_ID });
     await settle();
-    expect(lines().sort()).toEqual(["Ada · Pensando", "Atlas · Pensando"]);
+    expect(lines()).toEqual(["Ada e Atlas · Pensando"]);
     expect(bar()).toBe("");
     await push(socket, { type: "agent.idle", threadId: null, runId: "r-b", agentId: ATLAS_ID });
     await settle();
