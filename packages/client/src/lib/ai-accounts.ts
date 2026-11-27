@@ -325,13 +325,19 @@ export interface OwnSignInRow {
   usage: PlanUsage | null;
 }
 
-/** The viewer's computers' own sign-ins, Claude Code first on each computer (the computers' order kept). */
-export function ownSignIns(view: Pick<AiAccounts, "computers"> | null | undefined): OwnSignInRow[] {
+/**
+ * The viewer's computers' own sign-ins, Claude Code first on each computer (the computers' order kept). One that is an
+ * account the viewer has there (`own.account`, the same Claude account) is listed as that account, never twice.
+ */
+export function ownSignIns(
+  view: (Pick<AiAccounts, "computers"> & Partial<Pick<AiAccounts, "accounts">>) | null | undefined,
+): OwnSignInRow[] {
   const out: OwnSignInRow[] = [];
   for (const c of view?.computers ?? []) {
     for (const kind of ["claude_code", "codex", "cursor"] as const) {
       const own = c.own?.[kind];
       if (!own) continue;
+      if (own.account && view?.accounts?.some((a) => a.id === own.account && a.machineId === c.machineId)) continue;
       out.push({
         key: `${c.machineId}:${kind}`,
         machineId: c.machineId,

@@ -30,6 +30,7 @@ import {
   STEER_PROTOCOL,
   type WireBrainEvent,
 } from "@dougbot/adapters/machine-protocol";
+import { ownSignInPrint as engineOwnSignInPrint } from "@dougbot/engine";
 import { accountSettingsEnv } from "../../runner/accounts";
 import {
   BRAIN_BUILTIN_TOOLS,
@@ -61,7 +62,7 @@ import {
   userMessageLine,
 } from "../../runner/brain";
 import { CLAUDE_SILENCE, silenceLimit } from "../../runner/brain-silence";
-import { claudeAuth } from "../../runner/executors";
+import { claudeAuth, ownSignInPrint } from "../../runner/executors";
 import { handleRequest } from "../../runner/handlers";
 import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToolCache } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
@@ -131,18 +132,47 @@ test("protocol 8: brain.turn requests and brain frames parse; bad events are dro
   expect(done({ initMs: 5 })).toEqual({ type: "brain.event", runId: RUN(1), event: { type: "done", text: "ok" } });
 });
 
-test("hello: Claude Code's login state travels (never anything else from auth status)", async () => {
+test("hello: Claude Code's login state travels, and which account it is only as fingerprints", async () => {
+  const print = ownSignInPrint("me@x.com");
   expect(
-    parseExecutors({ claude: { version: "2.1", loggedIn: false, authMethod: "claude.ai", plan: "max", email: "a@b" } }),
-  ).toEqual({ claude: { version: "2.1", loggedIn: false, authMethod: "claude.ai", plan: "max" } });
+    parseExecutors({
+      claude: {
+        version: "2.1",
+        loggedIn: false,
+        authMethod: "claude.ai",
+        plan: "max",
+        email: "a@b",
+        account: print,
+        accountOrg: "not-a-print",
+      },
+    }),
+  ).toEqual({ claude: { version: "2.1", loggedIn: false, authMethod: "claude.ai", plan: "max", account: print } });
+  // Only Claude Code's own sign-in says one.
+  expect(parseExecutors({ codex: { version: "0.1", account: print } })).toEqual({ codex: { version: "0.1" } });
   const run = (_c: string, args: string[]) =>
     args[0] === "auth"
       ? {
           status: 0,
-          stdout: line({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "team", email: "me@x.com" }),
+          stdout: line({
+            loggedIn: true,
+            authMethod: "claude.ai",
+            subscriptionType: "team",
+            email: " Me@X.com",
+            orgId: "org-1",
+          }),
         }
       : { status: 0, stdout: "2.1.300" };
-  expect(await claudeAuth(run)).toEqual({ loggedIn: true, authMethod: "claude.ai", plan: "team" });
+  const auth = await claudeAuth(run);
+  expect(auth).toEqual({
+    loggedIn: true,
+    authMethod: "claude.ai",
+    plan: "team",
+    account: print,
+    accountOrg: ownSignInPrint("org-1"),
+  });
+  // The server reads the same fingerprint of the account it keeps, and never the email from here.
+  expect(auth?.account).toBe(engineOwnSignInPrint("me@x.com"));
+  expect(JSON.stringify(auth)).not.toContain("x.com");
   // The computer's own sign-in on Ultra: `max` with the 20x tier its `.claude.json` keeps.
   const max = () => ({ status: 0, stdout: line({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" }) });
   expect(await claudeAuth(max, () => "default_claude_max_20x")).toMatchObject({ plan: "ultra" });

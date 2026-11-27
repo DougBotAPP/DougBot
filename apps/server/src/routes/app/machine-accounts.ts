@@ -328,7 +328,16 @@ export function machineAccountRoutes(deps: AppDeps) {
                     }),
                   own: z
                     .object({
-                      claude_code: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
+                      claude_code: z
+                        .object({
+                          plan: z.string().optional(),
+                          usage: PlanUsage.optional(),
+                          account: z.string().uuid().optional().openapi({
+                            description:
+                              "The caller's account on that computer this sign-in is (the same Claude account): listed as that account, not twice.",
+                          }),
+                        })
+                        .optional(),
                       codex: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
                       opencode: z.object({}).optional(),
                     })

@@ -39,3 +39,29 @@ An agent whose computer did prove its own sign-in keeps thinking with it, as bef
 - A CLI signed in at the terminal and never reported (any CLI but Claude Code and Codex, which report usage) is passed
   over for a connected account when there is one: both are that computer's people's, and the connected one is the one
   the workspace can see and count.
+
+## Addendum 2026-11-27: one account, one row
+
+The usage views (ADR 0063, Configurações › IA e uso › Contas) listed one Claude account twice: once as the account a
+person added through "Conectar uma IA", once as "A conta que os seus agentes dividem", the computer's own sign-in.
+The same happened for Gemini. Two causes:
+
+1. **The views didn't follow the stand-in.** An agent with no account picked (one released when its account went,
+   `releaseAgents`, goes back to "the computer's own sign-in") thinks with the connected account of §1 where the
+   computer never proved its own sign-in. The views keyed it to the computer's own sign-in anyway, which listed a row
+   no sign-in stands behind (Gemini's own sign-in is never proven: its CLI reports no usage of its own). Now
+   `currentKey` (`packages/engine/src/plan-usage.ts`) picks the same account the turns do (`pickOwnSignInStandIn`,
+   shared with `ownSignInStandIn`).
+2. **The same Claude account signed in twice.** On a person's own computer Claude Code is often signed in at the
+   terminal (the computer's own sign-in) and the person also adds that account. Both were real sign-ins and both
+   were listed, with the same windows. The runner now reports which account its own sign-in is, as fingerprints
+   only (`RunnerExecutorInfo.account`/`accountOrg`: a salted SHA-256 of the email and of the Claude organization's
+   id, `OWN_SIGN_IN_SALT`; the email and the organization still never leave the computer). The server reads the
+   same fingerprint of each account it keeps (`ownSignInAccount` in `packages/engine/src/own-sign-in.ts`): an
+   account of the computer's pairer, of Claude Code without a coding plan, with that email and, where both say one,
+   that organization, is the own sign-in. The usage views key the own sign-in's tokens, windows and agents to that
+   account (`sameAs`), and `GET …/ai-accounts` marks it (`own.claude_code.account`), so "Seus planos" on the web and
+   the phone list it once (`ownSignIns`). Never by name: two accounts called alike stay two.
+
+A runner that reports no fingerprint (older ones) keeps both rows until it is updated. Nothing changes in what thinks
+for an agent: only how it is listed.

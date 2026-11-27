@@ -599,7 +599,7 @@ export async function brainAccountFor(
  * Whether the computer said its own sign-in of this CLI thinks: Claude Code's `claude auth status` (a usage read
  * where it said nothing), another CLI's own plan usage. Only those are ever reported, so anything else is unproven.
  */
-function ownSignInProven(executors: schema.MachineExecutors | null | undefined, kind: BrainKind): boolean {
+export function ownSignInProven(executors: schema.MachineExecutors | null | undefined, kind: BrainKind): boolean {
   const usage = executors?.ownUsage as Partial<Record<string, unknown>> | undefined;
   if (kind === "claude_code") {
     const loggedIn = executors?.claude?.loggedIn;
@@ -653,13 +653,25 @@ async function ownSignInStandIn(
       ),
     )
     .orderBy(machineAccounts.createdAt, machineAccounts.id);
-  const pick = [...rows].sort(
+  const pick = pickOwnSignInStandIn(rows, owner);
+  if (!pick) return undefined;
+  return { id: pick.id, label: pick.label, status: "active", ...(pick.provider ? { provider: pick.provider } : {}) };
+}
+
+/**
+ * Of the accounts that may stand in for the computer's own sign-in (`ownSignInStandIn`'s rows, oldest first), the one
+ * that does: the agent owner's first, then by stand-in order. The usage views read the same (`currentKey` in
+ * `plan-usage.ts`), so an agent is counted on the account that thinks for it.
+ */
+export function pickOwnSignInStandIn<T extends { createdBy: string | null; rank: number | null }>(
+  rows: readonly T[],
+  owner: string | null,
+): T | undefined {
+  return [...rows].sort(
     (a, b) =>
       Number(b.createdBy === owner) - Number(a.createdBy === owner) ||
       (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER),
   )[0];
-  if (!pick) return undefined;
-  return { id: pick.id, label: pick.label, status: "active", ...(pick.provider ? { provider: pick.provider } : {}) };
 }
 
 let accountStandIns = false;
