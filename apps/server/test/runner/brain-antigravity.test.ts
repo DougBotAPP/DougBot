@@ -666,6 +666,8 @@ test.skipIf(!posix)(
     });
     expect(existsSync(keychain)).toBe(false);
     await waitFor(() => !existsSync(dir));
+    // Never in the list the server gets, so its row goes too: no "Gemini 2" left signed out (ADR 0059, 2026-11-27).
+    expect((await m.refresh()).some((a) => a.id === id)).toBe(false);
     // Nor does a keychain sign-in make a folder without its own file look signed in.
     writeFileSync(keychain, JSON.stringify(TOKEN));
     const bare = path.join(home, "darwin", "antigravity", "0193eeee-0000-7000-8000-0000000000e4");
@@ -878,6 +880,7 @@ test.skipIf(!posix)(
     });
     expect(bound.status.error).toContain("a copy of that sign-in doesn't sign in, so it can't think for every agent");
     await waitFor(() => !existsSync(path.join(home, "accounts", "antigravity", bound.id)), 3000);
+    expect((await m.refresh()).some((a) => a.id === bound.id)).toBe(false);
     expect((await signInAs(2, false)).status).toMatchObject({ state: "done", account: { loggedIn: true } });
     // A CLI that keeps its sign-in somewhere else than its file, as in a keyring.
     delete process.env.FAKE_AGY_BOUND;

@@ -44,8 +44,18 @@ export interface MachinePlanUsage {
  * its desktops and its terminal (protocol 18), and the agents' use of their desktops (protocol 21).
  */
 export interface MachineExecutors {
-  /** `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown). */
-  claude?: { version: string; loggedIn?: boolean; authMethod?: string; plan?: string };
+  /**
+   * `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown); `account`/`accountOrg`:
+   * fingerprints of its email and Claude organization (`OWN_SIGN_IN_SALT`), never the values themselves.
+   */
+  claude?: {
+    version: string;
+    loggedIn?: boolean;
+    authMethod?: string;
+    plan?: string;
+    account?: string;
+    accountOrg?: string;
+  };
   /** `path`: the copy its runner starts, the newest it found. */
   codex?: { version: string; path?: string };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */

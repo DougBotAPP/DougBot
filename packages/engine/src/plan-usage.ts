@@ -9,10 +9,12 @@ import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@
 import { catalogModelOf, nanoUsdToUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
 import { agentIdsWithDetails, canTalkTo, speakerFor } from "./audience";
+import { ownSignInProven, pickOwnSignInStandIn } from "./brains/select";
 import { sha256 } from "./crypto";
 import { NotFoundError } from "./errors";
 import { LISTED_ACCOUNT_STATUSES, type PlanServes, servesOf } from "./machine-accounts";
 import { requirePermission } from "./organizations";
+import { ownSignInAccount } from "./own-sign-in";
 import { agentBudgetsThisMonth, budgetPercent, canViewCost, monthStartUtc } from "./usage";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
@@ -246,9 +248,16 @@ interface Context {
       own: Partial<Record<AccountKind, PlanUsage>>;
       claudePlan: string | null;
       claudeOut: boolean;
+      executors: schema.MachineExecutors | null;
     }
   >;
   accounts: Map<string, { row: typeof machineAccounts.$inferSelect; ownerName: string | null }>;
+  /**
+   * A computer's own sign-in's key → the key of the account it is (`ownSignInAccount`): the same Claude account
+   * added there by the person who connected the computer is one row, never two
+   * (docs/adr/doug-0009-own-sign-in-falls-to-an-account.md, addendum 2026-11-27).
+   */
+  sameAs: Map<string, string>;
   agents: Map<
     string,
     {
@@ -305,6 +314,14 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
       .from(agents)
       .where(eq(agents.orgId, orgId)),
   ]);
+  const sameAs = new Map<string, string>();
+  for (const m of machineRows) {
+    const account = ownSignInAccount(
+      m,
+      accountRows.map((a) => a.row),
+    );
+    if (account) sameAs.set(sourceKeyOf(m.id, "claude_code", null), sourceKeyOf(m.id, "claude_code", account.id));
+  }
   return {
     machines: new Map(
       machineRows.map((m) => [
@@ -316,10 +333,12 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
           own: m.executors?.ownUsage ?? {},
           claudePlan: m.executors?.claude?.plan ?? null,
           claudeOut: m.executors?.claude?.loggedIn === false,
+          executors: m.executors ?? null,
         },
       ]),
     ),
     accounts: new Map(accountRows.map((a) => [a.row.id, a])),
+    sameAs,
     agents: new Map(
       agentRows.map((a) => [
         a.id,
@@ -337,14 +356,41 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
   };
 }
 
-/** The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's. */
+/** The key a usage row or an agent's account goes by: a computer's own sign-in that is an account, that account's. */
+const keyOf = (ctx: Context, key: string) => ctx.sameAs.get(key) ?? key;
+
+/** Usage rows by the keys the views show (`keyOf`). */
+const rekeyed = (ctx: Context, rows: UsageRow[]) => rows.map((r) => ({ ...r, key: keyOf(ctx, r.key) }));
+
+/**
+ * The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's.
+ * With no account picked, where the computer never proved its own sign-in, the account that stands in for it
+ * (`ownSignInStandIn`, docs/adr/doug-0009-own-sign-in-falls-to-an-account.md): the one its turns think with.
+ */
 function currentKey(ctx: Context, agentId: string): string | null {
   const a = ctx.agents.get(agentId);
   if (!a || a.archived || !a.machineId || !isAccountKind(a.brain)) return null;
   // A computer's own sign-in thinks only for the agents of the person who connected it (ADR 0059 §3).
-  const pairer = ctx.machines.get(a.machineId)?.pairer;
-  if (!a.accountId && (!pairer || pairer !== a.ownerId)) return null;
-  return sourceKeyOf(a.machineId, a.brain, a.accountId);
+  const machine = ctx.machines.get(a.machineId);
+  if (!a.accountId && (!machine?.pairer || machine.pairer !== a.ownerId)) return null;
+  if (!a.accountId && machine && machine.executors?.mode !== "system" && !ownSignInProven(machine.executors, a.brain)) {
+    const owner = a.ownerId;
+    const kind = a.brain;
+    const rows = [...ctx.accounts.values()]
+      .map(({ row }) => row)
+      .filter(
+        (r) =>
+          r.machineId === a.machineId &&
+          r.kind === kind &&
+          r.status === "active" &&
+          (r.serves === "everyone" || (owner !== null && r.createdBy === owner)),
+      )
+      .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.id.localeCompare(y.id))
+      .map((r) => ({ id: r.id, createdBy: r.createdBy, rank: r.useOrder }));
+    const pick = pickOwnSignInStandIn(rows, owner);
+    if (pick) return sourceKeyOf(a.machineId, kind, pick.id);
+  }
+  return keyOf(ctx, sourceKeyOf(a.machineId, a.brain, a.accountId));
 }
 
 interface FoundAccount {
@@ -464,11 +510,11 @@ function partsOf(
 }
 
 /** Plan rows by hour since the earliest of these windows started (at most a month back); none without windows. */
-async function hourlySince(db: Database, orgId: string, usages: (PlanUsage | null)[], now: Date) {
+async function hourlySince(db: Database, ctx: Context, orgId: string, usages: (PlanUsage | null)[], now: Date) {
   const starts = usages.flatMap((u) => u?.windows.map((w) => windowStart(w, now.getTime()) ?? Infinity) ?? []);
   const earliest = Math.max(Math.min(...starts), now.getTime() - 32 * 86_400_000);
   if (!Number.isFinite(earliest)) return [];
-  return readUsage(db, orgId, new Date(earliest), { hourly: true, planOnly: true });
+  return rekeyed(ctx, await readUsage(db, orgId, new Date(earliest), { hourly: true, planOnly: true }));
 }
 
 /**
@@ -634,12 +680,13 @@ export async function orgPlanUsage(
 ): Promise<OrgPlanUsageView> {
   await requirePermission(db, userId, orgId, "read");
   const since = monthStartUtc(now);
-  const [ctx, money, month, budgets] = await Promise.all([
+  const [ctx, money, read, budgets] = await Promise.all([
     loadContext(db, orgId),
     canViewCost(db, userId, orgId),
     readUsage(db, orgId, since),
     agentBudgetsThisMonth(db, orgId, now),
   ]);
+  const month = rekeyed(ctx, read);
   const keys = new Set<string>();
   for (const { row } of ctx.accounts.values()) keys.add(sourceKeyOf(row.machineId, row.kind, row.id));
   for (const r of month) if (r.machineId) keys.add(r.key);
@@ -651,6 +698,7 @@ export async function orgPlanUsage(
   const [hourly, mayTalk] = await Promise.all([
     hourlySince(
       db,
+      ctx,
       orgId,
       found.map((a) => a.usage),
       now,
@@ -742,13 +790,14 @@ export async function agentUsageFor(
   now = new Date(),
 ): Promise<{ view: AgentPlanUsageView; brain: string; api: ApiAgentUsage | null }> {
   const since = monthStartUtc(now);
-  const [ctx, money, rows, budgets] = await Promise.all([
+  const [ctx, money, read, budgets] = await Promise.all([
     loadContext(db, orgId),
     viewer ? canViewCost(db, viewer, orgId) : false,
     readUsage(db, orgId, since, { agentId }),
     agentBudgetsThisMonth(db, orgId, now),
   ]);
   if (!ctx.agents.has(agentId)) throw new NotFoundError("Agent not found");
+  const rows = rekeyed(ctx, read);
 
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);
   const curKey = currentKey(ctx, agentId);
@@ -820,8 +869,8 @@ export async function agentUsageFor(
   let current: PlanAccountUsage | null = null;
   if (found) {
     const [month, hourly, mayTalk] = await Promise.all([
-      readUsage(db, orgId, since, { planOnly: true }),
-      hourlySince(db, orgId, [found.usage], now),
+      readUsage(db, orgId, since, { planOnly: true }).then((r) => rekeyed(ctx, r)),
+      hourlySince(db, ctx, orgId, [found.usage], now),
       talkableBy(db, orgId, ctx, viewer),
     ]);
     current = accountUsage(ctx, found, money, month, hourly, now, mayTalk);

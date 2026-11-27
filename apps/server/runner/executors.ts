@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, win32 } from "node:path";
@@ -6,7 +7,9 @@ import {
   CLI_ERROR_MAX,
   CLI_GIT_MISSING,
   type CursorModelInfo,
+  OWN_SIGN_IN_SALT,
   parseExecutors,
+  providerOrgIdOf,
   type RunnerExecutorInfo,
   type RunnerInfo,
 } from "@dougbot/adapters/machine-protocol";
@@ -339,16 +342,22 @@ export function claudeKeptPlan(configDir: string): string | undefined {
   return claudePlan(type, () => org?.organizationRateLimitTier);
 }
 
+/** A fingerprint of the computer's own sign-in (`RunnerExecutorInfo.account`): never the value itself. */
+export const ownSignInPrint = (value: string) =>
+  createHash("sha256").update(`${OWN_SIGN_IN_SALT}:${value}`).digest("hex").slice(0, 32);
+
 /**
  * Protocol 8: whether Claude Code is logged in (`claude auth status --json`:
  * `loggedIn`, `authMethod`, `subscriptionType`, the plan as `claudePlan` names
- * it). Only these three leave the machine (never the email or the
- * organization). Unknown on any failure; null when the CLI couldn't answer (timed out, failed to start).
+ * it). Of the email and the organization only fingerprints leave the machine (`ownSignInPrint`), which the server
+ * matches against the accounts it keeps, so this sign-in and an account added for the same Claude account are one
+ * (docs/adr/doug-0009-own-sign-in-falls-to-an-account.md, addendum 2026-11-27). Unknown on any failure; null when
+ * the CLI couldn't answer (timed out, failed to start).
  */
 export async function claudeAuth(
   run: Run = defaultRun,
   tier: () => unknown = () => claudeTier(process.env.CLAUDE_CONFIG_DIR || homedir(), true),
-): Promise<{ loggedIn?: boolean; authMethod?: string; plan?: string } | null> {
+): Promise<Pick<RunnerExecutorInfo, "loggedIn" | "authMethod" | "plan" | "account" | "accountOrg"> | null> {
   try {
     const r = await run("claude", ["auth", "status", "--json"]);
     if (r.error) return missing(r) ? {} : null;
@@ -356,10 +365,15 @@ export async function claudeAuth(
     if (!json || typeof json !== "object") return r.status !== 0 ? { loggedIn: false } : {};
     const authMethod = word(json.authMethod);
     const plan = claudePlan(json.subscriptionType, tier);
+    const email = typeof json.email === "string" ? json.email.trim().toLowerCase() : "";
+    const org = providerOrgIdOf(json.orgId);
+    const signedIn = json.loggedIn === true && email.includes("@");
     return {
       ...(typeof json.loggedIn === "boolean" ? { loggedIn: json.loggedIn } : {}),
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),
+      ...(signedIn ? { account: ownSignInPrint(email) } : {}),
+      ...(signedIn && org ? { accountOrg: ownSignInPrint(org) } : {}),
     };
   } catch {
     return {};

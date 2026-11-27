@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { PlanUsage } from "@dougbot/adapters";
 import { eq, schema, sql } from "@dougbot/db";
 import { catalogModelOf } from "@dougbot/providers";
-import { agentPlanUsage, createAgent, orgPlanUsage, recordPlanUsage, sourceKeyOf } from "../src";
+import { agentPlanUsage, createAgent, orgPlanUsage, ownSignInPrint, recordPlanUsage, sourceKeyOf } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -31,6 +31,11 @@ async function scene() {
     name: "MacBook",
     exec: true,
   });
+  // Claude Code is signed in at the MacBook's terminal: the computer's own sign-in thinks (doug-0009).
+  await f.db
+    .update(schema.machines)
+    .set({ executors: { claude: { version: "2.1.310", loggedIn: true } } })
+    .where(eq(schema.machines.id, machineId));
   await f.db.insert(schema.machineAccounts).values({
     id: PESSOAL,
     orgId: f.org.id,
@@ -466,4 +471,85 @@ test("no hint when only a window other than the week has parts: its words speak 
   const pessoal = (await orgPlanUsage(f.db, f.owner.id, f.org.id)).accounts.find((a) => a.accountId === PESSOAL);
   expect(pessoal?.kinds).toEqual([{ kind: "handoffs", tokens: 50_000, percent: 80 }]);
   expect(pessoal?.hint).toBeNull();
+});
+
+/** The MacBook's own Claude sign-in as its runner reports it: which account it is, as fingerprints only. */
+const ownClaude = (machineId: string, email: string, org?: string) =>
+  f.db
+    .update(schema.machines)
+    .set({
+      executors: {
+        claude: {
+          version: "2.1.310",
+          loggedIn: true,
+          plan: "max",
+          // The runner fingerprints the email as Claude Code says it, trimmed and lowercased.
+          account: ownSignInPrint(email.trim().toLowerCase()),
+          ...(org ? { accountOrg: ownSignInPrint(org) } : {}),
+        },
+        ownUsage: { claude_code: usage([{ kind: "five_hour", usedPercent: 11, resetsAt: hours(2) }]) },
+      },
+    })
+    .where(eq(schema.machines.id, machineId));
+
+test("the computer's own sign-in that is an account added there is that account's row, never a second one", async () => {
+  const { machineId, atlas, spend } = await scene();
+  // Ana signed in to the same Claude account at the terminal and through "Conectar uma IA".
+  await ownClaude(machineId, "Ana@Example.com ");
+  await spend(atlas.id, null, "claude-sonnet-5-5", 10_000);
+  await spend(f.agent.id, PESSOAL, "claude-sonnet-5-5", 10_000);
+
+  const view = await orgPlanUsage(f.db, f.owner.id, f.org.id);
+  expect(view.accounts.map((a) => a.accountId)).toEqual([PESSOAL]);
+  const pessoal = view.accounts[0];
+  expect(pessoal?.monthTokens).toBe(20_000);
+  expect(pessoal?.agents.map((a) => [a.name, a.tokens, a.now]).sort()).toEqual([
+    ["Atlas", 10_000, true],
+    ["Dev", 10_000, true],
+  ]);
+  // Atlas's own tab says the same account.
+  const tab = await agentPlanUsage(f.db, f.owner.id, f.org.id, atlas.id);
+  expect(tab.current?.accountId).toBe(PESSOAL);
+  expect(tab.sources.map((s) => s.key)).toEqual([sourceKeyOf(machineId, "claude_code", PESSOAL)]);
+});
+
+test("the computer's own sign-in stays a row of its own as another account, or in another Claude organization", async () => {
+  const { machineId, atlas, spend } = await scene();
+  await spend(atlas.id, null, "claude-sonnet-5-5", 10_000);
+  const keys = async () => (await orgPlanUsage(f.db, f.owner.id, f.org.id)).accounts.map((a) => a.accountId).sort();
+
+  await ownClaude(machineId, "outra@example.com");
+  expect(await keys()).toEqual([PESSOAL, null].sort());
+
+  // Same email, but each says its own organization.
+  await f.db
+    .update(schema.machineAccounts)
+    .set({ providerOrgId: "org-a" })
+    .where(eq(schema.machineAccounts.id, PESSOAL));
+  await ownClaude(machineId, "ana@example.com", "org-b");
+  expect(await keys()).toEqual([PESSOAL, null].sort());
+  await ownClaude(machineId, "ana@example.com", "org-a");
+  expect(await keys()).toEqual([PESSOAL]);
+
+  // An older runner says no fingerprint: two rows, as before.
+  await f.db
+    .update(schema.machines)
+    .set({ executors: { claude: { version: "2.1.310", loggedIn: true } } })
+    .where(eq(schema.machines.id, machineId));
+  expect(await keys()).toEqual([PESSOAL, null].sort());
+});
+
+test("an agent with no account where the computer never proved its own sign-in counts on the account that thinks for it", async () => {
+  const { machineId, atlas } = await scene();
+  // No CLI signed in at the terminal: Atlas's turns think with Pessoal (`ownSignInStandIn`).
+  await f.db.update(schema.machines).set({ executors: {} }).where(eq(schema.machines.id, machineId));
+
+  const view = await orgPlanUsage(f.db, f.owner.id, f.org.id);
+  expect(view.accounts.map((a) => a.accountId)).toEqual([PESSOAL]);
+  expect(view.accounts[0]?.agents.find((a) => a.agentId === atlas.id)?.now).toBe(true);
+
+  // Pessoal signed out: nothing stands in, Atlas is on the computer's own sign-in again, as its turns are.
+  await f.db.update(schema.machineAccounts).set({ status: "signed_out" }).where(eq(schema.machineAccounts.id, PESSOAL));
+  const after = await orgPlanUsage(f.db, f.owner.id, f.org.id);
+  expect(after.accounts.find((a) => a.accountId === null)?.agents.map((a) => a.name)).toEqual(["Atlas"]);
 });

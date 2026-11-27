@@ -2037,12 +2037,29 @@ export interface RunnerExecutorInfo {
   authMethod?: string;
   plan?: string;
   /**
+   * `claude` only: which account the computer's own sign-in is, as fingerprints (`ownSignInPrint`), never the email
+   * or the organization themselves: of the email Claude Code says, and of its Claude organization's id. The server
+   * reads the same of each account it keeps, so the computer's own sign-in and an account added for the same
+   * Claude account are one account in the apps (docs/adr/doug-0009-own-sign-in-falls-to-an-account.md, addendum 2026-11-27). Absent: unknown (an
+   * older runner, signed out, or the CLI didn't say).
+   */
+  account?: string;
+  accountOrg?: string;
+  /**
    * Protocol 36, `cursor`: the models its sign-in lists (`agent models`), and which its plan includes when the CLI
    * says. Protocol 39, `opencode`: the models `opencode models` lists (`provider/model`), `free` on OpenCode's free tier.
    * Protocol 43, `grok`: the models `grok models` lists. Protocol 44, `antigravity`: the models `agy models` lists.
    */
   models?: CursorModelInfo[];
 }
+
+/**
+ * What a fingerprint of the computer's own sign-in is (`RunnerExecutorInfo.account`): the first 32 hex characters of
+ * the SHA-256 of `OWN_SIGN_IN_SALT`, a colon and the value (the email lowercased and trimmed, or the organization's
+ * id as the CLI says it). The runner and the server each compute it with their own SHA-256.
+ */
+export const OWN_SIGN_IN_SALT = "dougbot-own-sign-in";
+export const OWN_SIGN_IN_PRINT = /^[0-9a-f]{32}$/;
 
 /** A model Cursor's CLI (`agent models`) or OpenCode's (`opencode models`) lists. */
 export interface CursorModelInfo {
@@ -3542,6 +3559,9 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
     if (!isObject(e) || !isString(e.version)) continue;
     const authMethod = word(e.authMethod);
     const plan = word(e.plan);
+    const print = (x: unknown) => (name === "claude" && isString(x) && OWN_SIGN_IN_PRINT.test(x) ? x : undefined);
+    const account = print(e.account);
+    const accountOrg = account ? print(e.accountOrg) : undefined;
     const path = name === "codex" && isString(e.path) && /^[^\0\r\n]{1,500}$/.test(e.path) ? e.path : undefined;
     out[name] = {
       version: e.version.replace(/\s+/g, " ").trim().slice(0, 80),
@@ -3549,6 +3569,8 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
       ...(typeof e.loggedIn === "boolean" ? { loggedIn: e.loggedIn } : {}),
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),
+      ...(account ? { account } : {}),
+      ...(accountOrg ? { accountOrg } : {}),
     };
     const models = name === "claude" || name === "codex" ? [] : parseCursorModels(e.models);
     if (models.length) out[name] = { ...out[name], models } as RunnerExecutorInfo;
