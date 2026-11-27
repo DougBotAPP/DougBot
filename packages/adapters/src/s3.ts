@@ -230,6 +230,24 @@ export function createS3BlobStore(
     async stream(key) {
       return (await object(key, STREAM_TIMEOUT_MS))?.body ?? null;
     },
+    async streamRange(key, start, end) {
+      if (!readableRange(start, end)) throw badBlobRange(start, end);
+      // The time limit is the whole transfer's: a long part of a large video comes over minutes on a slow phone.
+      const res = await send("GET", key, { headers: { range: `bytes=${start}-${end}` }, timeoutMs: STREAM_TIMEOUT_MS });
+      if (res.status === 404) {
+        const err = await fail(res);
+        if (err.code === "not_found") return null;
+        throw err;
+      }
+      if (!res.ok) throw await fail(res);
+      const total = Number(/\/\s*(\d+)\s*$/.exec(res.headers.get("content-range") ?? "")?.[1]);
+      // A store that ignored the `Range` (a whole `200`) is read by `getRange` instead, which cuts the part out.
+      if (res.status !== 206 || !res.body || !Number.isFinite(total)) {
+        await res.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      return { stream: res.body, contentType: res.headers.get("content-type") ?? "application/octet-stream", total };
+    },
     async getRange(key, start, end) {
       if (!readableRange(start, end)) throw badBlobRange(start, end);
       // S3 answers a `Range` with just that part, so a player's jump reads a chunk and never the whole object.

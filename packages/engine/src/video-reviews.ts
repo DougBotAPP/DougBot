@@ -93,8 +93,16 @@ export interface VideoReviewDeps {
 
 /** The job that makes a version's light copy, in the background after it arrives. */
 export const REVIEW_LIGHT_JOB = "video_review.light";
-/** The largest original a light copy is made from (read whole into memory). */
+/** The largest original read whole for the player when no `Range` comes (an editor's master past it redirects). */
 const LIGHT_SOURCE_BYTES = 600 * 1024 * 1024;
+/**
+ * The largest original read whole, in one request to the store, for its light copy: a bucket's single read has 15 s,
+ * which a file of a few hundred MB from a storage server outlasts ("aborted"). Past this the copy is made from disk,
+ * the file streamed to it.
+ */
+const WHOLE_READ_BYTES = 32 * 1024 * 1024;
+/** A light copy that failed is tried again when its review is opened, at most this often. */
+const LIGHT_RETRY_MS = 6 * 60 * 60_000;
 
 export interface VideoReviewVersionView {
   version: number;
@@ -784,6 +792,8 @@ export async function getVideoReview(
   // A version sent before light copies existed gets one the first time it's opened.
   if (review.medium !== "design") {
     for (const v of versions) if (v.lightState === "") await queueLight(deps, orgId, v.id);
+    // One that failed (the storage or the server was down) is tried again, so a phone isn't left on the original.
+    for (const v of versions) if (v.lightState === "failed") await retryLight(deps, orgId, v.id);
   }
   const editorIds = [...new Set(versions.flatMap((v) => (v.editedBy ? [v.editedBy] : [])))];
   const editors = editorIds.length
@@ -1402,6 +1412,29 @@ async function queueLight(
   if (asked) await enqueue(deps.db, { orgId, kind: REVIEW_LIGHT_JOB, payload: { versionId }, maxAttempts: 3 });
 }
 
+/** A failed light copy asked for again, when its last try is older than `LIGHT_RETRY_MS`. */
+async function retryLight(deps: Pick<VideoReviewDeps, "db" | "lightCopy" | "videoCopies">, orgId: string, id: string) {
+  if (!deps.lightCopy && !deps.videoCopies) return;
+  const since = new Date(Date.now() - LIGHT_RETRY_MS);
+  const [recent] = await deps.db
+    .select({ id: schema.outbox.id })
+    .from(schema.outbox)
+    .where(
+      and(
+        eq(schema.outbox.kind, REVIEW_LIGHT_JOB),
+        sql`${schema.outbox.payload}->>'versionId' = ${id}`,
+        sql`${schema.outbox.createdAt} > ${since}`,
+      ),
+    )
+    .limit(1);
+  if (recent) return;
+  await deps.db
+    .update(videoReviewVersions)
+    .set({ lightState: "" })
+    .where(and(eq(videoReviewVersions.id, id), eq(videoReviewVersions.lightState, "failed")));
+  await queueLight(deps, orgId, id);
+}
+
 /** The stored bytes of a version's video file (its newest file version). */
 async function versionFile(deps: Pick<VideoReviewDeps, "db" | "artifacts">, orgId: string, artifactId: string) {
   const [row] = await deps.db
@@ -1437,7 +1470,7 @@ export async function makeLightCopy(
   const file = await versionFile(deps, v.orgId, v.artifactId);
   // An editor's master (up to 2 GB) is copied from disk, never whole in memory (doug-0012).
   const copies = deps.videoCopies;
-  if (file && copies && (file.size > LIGHT_SOURCE_BYTES || !deps.lightCopy)) {
+  if (file && copies && (file.size > WHOLE_READ_BYTES || !deps.lightCopy)) {
     try {
       await onDisk(file.store, file.blobKey, async (input, dir) => {
         const output = join(dir, "light.mp4");
@@ -1451,7 +1484,7 @@ export async function makeLightCopy(
     }
     return;
   }
-  if (!file || !deps.lightCopy || file.size > LIGHT_SOURCE_BYTES) {
+  if (!file || !deps.lightCopy || file.size > WHOLE_READ_BYTES) {
     await settle("none");
     return;
   }
@@ -1494,6 +1527,13 @@ export async function reviewVideo(
 ): Promise<
   | { body: Uint8Array; contentType: string; light: boolean }
   | { part: { start: number; end: number }; size: number; body: Uint8Array; contentType: string; light: false }
+  | {
+      part: { start: number; end: number };
+      size: number;
+      stream: ReadableStream<Uint8Array>;
+      contentType: string;
+      light: false;
+    }
   | { bad: true; size: number }
   | { redirect: string }
 > {
@@ -1511,7 +1551,25 @@ export async function reviewVideo(
     await deps.db.update(videoReviewVersions).set({ lightState: "" }).where(eq(videoReviewVersions.id, v.id));
     await queueLight(deps, orgId, v.id);
   }
-  // The original: only the part the player asks for, where the store reads parts (S3, the disk).
+  // The original, exactly the part the player asks for, as the store reads it: Apple's player gives up on a part
+  // shorter than it asked for, and a long one is never held whole here.
+  if (file.store.streamRange) {
+    const asked = rangePart(options.range, file.size, Number.POSITIVE_INFINITY);
+    if (asked === "bad") return { bad: true, size: file.size };
+    if (asked) {
+      const read = await file.store.streamRange(file.blobKey, asked.start, asked.end);
+      if (read) {
+        return {
+          stream: read.stream,
+          part: asked,
+          size: read.total,
+          contentType: read.contentType || "video/mp4",
+          light: false,
+        };
+      }
+    }
+  }
+  // Else only the part the player asks for (up to a cap), where the store reads parts (S3, the disk).
   const part = file.store.getRange ? rangePart(options.range, file.size) : null;
   if (part === "bad") return { bad: true, size: file.size };
   if (part && file.store.getRange) {

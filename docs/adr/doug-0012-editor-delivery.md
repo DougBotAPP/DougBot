@@ -122,6 +122,22 @@ The microphone on the review page (a note, a whole-video note, "Say what changes
 recorder (`useVoiceRecorder` in `packages/ui`): while it records, its Stop button has the red dot, the clock and the
 live wave of what it hears beside it, still bars under prefers-reduced-motion.
 
+## Addendum 2026-11-27: a large video plays on the iPhone, and its light copy is made
+
+A 296 MB video (72 s of HEVC at 32 Mb/s) never played on the phone. Two causes, both fixed here:
+
+- Its light copy failed three times with `aborted`: under 600 MB the job read the original whole in one request to the
+  workspace's bucket, and a bucket's single read has 15 s, which a few hundred MB from a storage server outlast. A light
+  copy is now made from disk (the file streamed to it, `onDisk`, as a master's already was) from 32 MB up.
+- Apple's player asks for the whole file as one part (`bytes=0-<last>`) and gives up when a shorter part comes back,
+  which the 8 MB cap of §14 answered. A store that streams parts (`BlobStore.streamRange`: S3 with the transfer's own
+  ten-minute limit, the disk) now answers exactly the part asked for, as it reads it; one that doesn't keeps the cap.
+  The Drive's file address does the same, and streams a large file asked for whole instead of reading it at once.
+
+A light copy that failed is asked for again when its review is opened, at most every six hours (`retryLight`), so one
+bad night of the storage server doesn't leave a version on its original for good. The phone's player tries a failed
+load twice more on its own before it shows the error, and the error has "Tentar de novo".
+
 ## Addendum 2026-11-27: the client's view, simple by default
 
 The review page had grown into an editor's bench: frame stepping, ±1 s, speed, HD, the version picker, the keys' line,
