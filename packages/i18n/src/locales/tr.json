@@ -18704,6 +18704,7 @@
       "hoursMinutes": "{{h}} sa {{m}} dk"
     },
     "line": {
+      "estimate": "Arka planda · tahm. {{duration}}",
       "working": "Arka planda · {{duration}}",
       "next": "sonraki güncelleme yaklaşık {{minutes}} dk içinde",
       "nextSoon": "sonraki güncelleme her an gelebilir",
@@ -20156,6 +20157,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot güncelleniyor. Yeni istekler bir iki dakika içinde başlar ve hiçbir şey kaybolmaz.",
     "paused": "Bu çalışma alanındaki ajanlar inceleme için duraklatıldı.",
     "suspended": "Bu çalışma alanı şimdilik kullanılamıyor.",
     "createRefused": "Şu anda çalışma alanı oluşturamazsınız.",

@@ -18219,6 +18219,7 @@
       "hoursMinutes": "{{h}} j {{m}} mnt"
     },
     "line": {
+      "estimate": "Di latar belakang · perk. {{duration}}",
       "working": "Di latar belakang · {{duration}}",
       "next": "kabar berikutnya sekitar {{minutes}} mnt lagi",
       "nextSoon": "kabar berikutnya sebentar lagi",
@@ -19659,6 +19660,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot sedang diperbarui. Permintaan baru dimulai dalam satu atau dua menit, dan tidak ada yang hilang.",
     "paused": "Agen di ruang kerja ini dijeda untuk ditinjau.",
     "suspended": "Ruang kerja ini untuk sementara tidak tersedia.",
     "createRefused": "Kamu tidak bisa membuat ruang kerja sekarang.",

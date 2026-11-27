@@ -18229,6 +18229,7 @@
       "hoursMinutes": "{{h}} 小时 {{m}} 分钟"
     },
     "line": {
+      "estimate": "后台运行 · 约 {{duration}}",
       "working": "后台进行中 · {{duration}}",
       "next": "大约 {{minutes}} 分钟后更新",
       "nextSoon": "随时会有更新",
@@ -19728,6 +19729,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot 正在更新。新请求会在一两分钟内开始，不会丢失任何内容。",
     "paused": "此工作区的智能体已暂停，等待审查。",
     "suspended": "此工作区暂时不可用。",
     "createRefused": "你现在无法创建工作区。",

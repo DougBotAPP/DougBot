@@ -18157,6 +18157,7 @@
       "hoursMinutes": "{{h}}시간 {{m}}분"
     },
     "line": {
+      "estimate": "백그라운드에서 · 약 {{duration}}",
       "working": "백그라운드 · {{duration}}",
       "next": "약 {{minutes}}분 후 다음 업데이트",
       "nextSoon": "곧 다음 업데이트",
@@ -19597,6 +19598,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot을 업데이트하는 중입니다. 새 요청은 1~2분 안에 시작되며 잃어버리는 것은 없습니다.",
     "paused": "이 워크스페이스의 에이전트는 검토를 위해 일시 중지됐어요.",
     "suspended": "이 워크스페이스는 지금 사용할 수 없어요.",
     "createRefused": "지금은 워크스페이스를 만들 수 없어요.",

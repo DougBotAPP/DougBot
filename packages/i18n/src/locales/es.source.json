@@ -60650,5 +60650,11 @@
   },
   "serverOutdated.guide": {
     "value": "Full guide"
+  },
+  "work.line.estimate": {
+    "value": "In the background · est. {{duration}}"
+  },
+  "standing.updating": {
+    "value": "DougBot is updating. New requests start in a minute or two, and nothing is lost."
   }
 }

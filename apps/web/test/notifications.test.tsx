@@ -834,7 +834,7 @@ describe("what the workspace itself tells: nobody's face, its own", () => {
     expect(row.querySelector(".nt-what")?.textContent).toBe("Ada está em pausa");
     const line = row.querySelector(".nt-snip");
     expect(line?.textContent).toBe(
-      "Este agente está pausado. As nossas regras de rede viram sinais de abuso no tráfego dele (Termos, seção 5). Para contestar, escreva para legal@agentes.chat.",
+      "Este agente está pausado. As nossas regras de rede viram sinais de abuso no tráfego dele (Termos, seção 5). Para contestar, escreva para legal@dougbot.app.",
     );
     // How to contest it is never cut off.
     expect(line?.classList.contains("nt-snip--whole")).toBe(true);
@@ -843,7 +843,7 @@ describe("what the workspace itself tells: nobody's face, its own", () => {
   });
 
   test("the workspace held or suspended on agentes.chat Cloud reads as the restriction, never 'review'", async () => {
-    const contest = "Para contestar, escreva para legal@agentes.chat.";
+    const contest = "Para contestar, escreva para legal@dougbot.app.";
     const standing = (id: string, latest: AppNotification["latest"]) =>
       notification({ id, kind: "org_standing", latest, updatedAt: ago(2) });
     await go(

@@ -18838,6 +18838,7 @@
       "hoursMinutes": "{{h}} u {{m}} min"
     },
     "line": {
+      "estimate": "Op de achtergrond · ca. {{duration}}",
       "working": "Op de achtergrond · {{duration}}",
       "next": "volgende update over ongeveer {{minutes}} min",
       "nextSoon": "volgende update elk moment",
@@ -20349,6 +20350,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot wordt bijgewerkt. Nieuwe verzoeken starten over een minuut of twee, en er gaat niets verloren.",
     "paused": "De agents in deze werkruimte zijn gepauzeerd voor controle.",
     "suspended": "Deze werkruimte is voorlopig niet beschikbaar.",
     "createRefused": "Je kunt nu geen werkruimte maken.",

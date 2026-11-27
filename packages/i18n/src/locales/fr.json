@@ -19350,6 +19350,7 @@
       "hoursMinutes": "{{h}} h {{m}} min"
     },
     "line": {
+      "estimate": "En arrière-plan · env. {{duration}}",
       "working": "En arrière-plan · {{duration}}",
       "next": "prochaine mise à jour dans environ {{minutes}} min",
       "nextSoon": "prochaine mise à jour d'un instant à l'autre",
@@ -20873,6 +20874,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot se met à jour. Les nouvelles demandes démarrent dans une ou deux minutes, et rien n'est perdu.",
     "paused": "Les agents de cet espace de travail sont en pause pour vérification.",
     "suspended": "Cet espace de travail est indisponible pour le moment.",
     "createRefused": "Vous ne pouvez pas créer d'espace de travail pour le moment.",

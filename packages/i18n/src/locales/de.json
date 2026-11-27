@@ -18775,6 +18775,7 @@
       "hoursMinutes": "{{h}} Std. {{m}} Min."
     },
     "line": {
+      "estimate": "Im Hintergrund · ca. {{duration}}",
       "working": "Im Hintergrund · {{duration}}",
       "next": "nächstes Update in etwa {{minutes}} Min.",
       "nextSoon": "nächstes Update jeden Moment",
@@ -20227,6 +20228,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot wird aktualisiert. Neue Anfragen starten in ein bis zwei Minuten, und nichts geht verloren.",
     "paused": "Die Agenten in diesem Workspace sind zur Prüfung pausiert.",
     "suspended": "Dieser Workspace ist vorerst nicht verfügbar.",
     "createRefused": "Du kannst gerade keinen Workspace erstellen.",
