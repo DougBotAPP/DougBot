@@ -1,4 +1,3 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -98,6 +97,7 @@ import {
 import { isInside, resolveForAgent } from "./paths";
 import { resetIso } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
+import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
 
 /**

@@ -194,20 +194,19 @@ describe("typing bar above the composer", () => {
     expect(lines()).toEqual([]);
   });
 
-  test("an agent at work and people: its line under the messages, 'João está digitando…' in the bar; typing frames are throttled", async () => {
+  test("an agent at work and people: one line under the messages with who types beside it; typing frames are throttled", async () => {
     const { socket } = await open();
     await sendText("@atlas tudo certo?");
     await settle(2);
     await push(socket, { type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
     await settle();
-    // The agent under the last message, who types in the bar above the composer.
-    expect(lines()).toEqual(["Atlas · Pensando"]);
-    expect(bar().textContent).toBe("João está digitando…");
+    // The agent and who types side by side under the last message (the owner, 27 November 2026); the bar keeps none.
+    expect(lines()).toEqual(["Atlas · Pensando · João está digitando…"]);
+    expect(typingBar().textContent).not.toContain("João");
     await push(socket, { type: "agent.typing", threadId: null, runId: "r-g", agentId: ATLAS_ID });
     await settle();
     // Atlas writes now; its line says so while it works.
-    expect(lines()).toEqual(["Atlas · Escrevendo"]);
-    expect(bar().textContent).toBe("João está digitando…");
+    expect(lines()).toEqual(["Atlas · Escrevendo · João está digitando…"]);
     for (const v of ["o", "oi", "oi ", "oi j"])
       await act(async () => fireEvent.change(composer(), { target: { value: v } }));
     // One frame per new message (the first one's, then this one's first keystroke), its next keystrokes throttled.
@@ -283,7 +282,7 @@ describe("typing bar above the composer", () => {
     ]);
   });
 
-  test("several agents and people: a line per agent under the messages, people in the bar, no clock or stop", async () => {
+  test("several agents and people: one line under the messages, side by side, no clock or stop", async () => {
     const { socket } = await open();
     const a = { threadId: null, runId: "r-a", agentId: ADA_ID };
     await push(socket, {
@@ -296,14 +295,13 @@ describe("typing bar above the composer", () => {
     await push(socket, { type: "agent.run", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "running" });
     await push(socket, { type: "user.typing", userId: "u-joao", threadId: null, ttlMs: 6000 });
     await settle();
-    expect(lines()).toHaveLength(2);
-    expect(lines().find((l) => l.startsWith("Ada · "))).toStartWith("Ada · Consultando o GitHub");
-    expect(lines().find((l) => l.startsWith("Atlas · "))).toBeDefined();
-    // The bar keeps who types, alone: no agent, no clock, no stop.
-    expect(bar().textContent).toBe("João está digitando…");
+    // Both agents named in one line, what they do (different steps: "Trabalhando"), and who types beside them.
+    expect(lines()).toEqual(["Ada e Atlas · Trabalhando · João está digitando…"]);
     expect(typingBar().querySelector(".ac-typing__elapsed")).toBeNull();
     expect(within(typingBar()).queryByRole("button", { name: "Parar" })).toBeNull();
-    // One leaves: the other's line stays, never with a clock.
+    // Each name opens its own pane.
+    expect(document.querySelectorAll(".vd-inl__name")).toHaveLength(2);
+    // One leaves: the other stays on the line with its own step, never with a clock.
     await push(socket, { type: "agent.idle", threadId: null, runId: "r-b", agentId: ATLAS_ID });
     await push(socket, { type: "run.finished", threadId: null, runId: "r-b", agentId: ATLAS_ID, status: "done" });
     await settle();

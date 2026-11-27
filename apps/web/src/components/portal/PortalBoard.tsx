@@ -1,5 +1,10 @@
 import type { PortalBoard as Board, PortalCard, PortalCardReview, PortalCardState, PortalItem } from "@dougbot/client";
-import { useDeletePortalCard, useMovePortalCardAcross, useMovePortalCardState } from "@dougbot/client";
+import {
+  useDeletePortalCard,
+  useDeletePortalItem,
+  useMovePortalCardAcross,
+  useMovePortalCardState,
+} from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_BOARD_COLUMNS,
@@ -85,6 +90,7 @@ export function PortalBoard({
   const across = useMovePortalCardAcross(org.id, board.client);
   const [deleting, setDeleting] = useState<PortalCard | null>(null);
   const [editingItem, setEditingItem] = useState<PortalItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState<PortalItem | null>(null);
   const [scheduling, setScheduling] = useState<PortalItem | null>(null);
   const [approving, setApproving] = useState<PortalItem | null>(null);
   // Approving in the client's place is an administrator's last resort (ADR 9001 §19).
@@ -199,6 +205,9 @@ export function PortalBoard({
                       key={item.id}
                       item={item}
                       onEdit={changes ? () => setEditingItem(item) : undefined}
+                      // A post can leave the portal until it is released for publication: after that it is the
+                      // publishing service's, and the portal refuses.
+                      onDelete={changes && deletable(item) ? () => setDeletingItem(item) : undefined}
                       // Only what the client approved can be scheduled, only by who may change the board, and only
                       // once: the portal refuses to release a post again.
                       onSchedule={
@@ -219,6 +228,7 @@ export function PortalBoard({
       <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
       <ApproveForClientDialog item={approving} onClose={() => setApproving(null)} />
       <DeleteCardDialog card={deleting} onClose={() => setDeleting(null)} />
+      <DeletePostDialog item={deletingItem} onClose={() => setDeletingItem(null)} />
     </div>
   );
 }
@@ -345,11 +355,13 @@ function TeamCard({
 function PostCard({
   item,
   onEdit,
+  onDelete,
   onSchedule,
   onApprove,
 }: {
   item: PortalItem;
   onEdit?: () => void;
+  onDelete?: () => void;
   onSchedule?: () => void;
   onApprove?: () => void;
 }) {
@@ -369,6 +381,17 @@ function PostCard({
     <article className="issue-card portal-card" aria-label={item.title} data-status={item.status}>
       <div className="portal-card__head">
         <span className="issue-card__title">{item.title}</span>
+        {onDelete && (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="trash"
+            aria-label={t("portal.post.deleteOf", { title: item.title })}
+            title={t("portal.delete")}
+            onClick={onDelete}
+          />
+        )}
         {onEdit && (
           <Button
             size="sm"
@@ -463,6 +486,53 @@ export function DeleteCardDialog({
               },
               onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
             })
+          }
+        >
+          {t("portal.delete")}
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+/** A post the portal still lets go: not yet released to the publishing service, nor scheduled or published. */
+export const deletable = (item: Pick<PortalItem, "status" | "released">) =>
+  !item.released && item.status !== "scheduled" && item.status !== "published";
+
+/** "Delete this post?": it leaves the portal and the client's page; its files stay in the Drive. */
+export function DeletePostDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const remove = useDeletePortalItem(org.id);
+  return (
+    <Dialog
+      open={item !== null}
+      onOpenChange={(o) => !o && !remove.isPending && onClose()}
+      title={t("portal.post.deleteTitle")}
+      description={item ? t("portal.post.deleteText", { title: item.title }) : undefined}
+      closeLabel={t("common.close")}
+      width={440}
+    >
+      <DialogFooter>
+        <Button disabled={remove.isPending} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          variant="danger"
+          loading={remove.isPending}
+          onClick={() =>
+            item &&
+            remove.mutate(
+              { client: item.client, itemId: item.id },
+              {
+                onSuccess: () => {
+                  onClose();
+                  toast.show(t("portal.post.deleted"));
+                },
+                onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
+              },
+            )
           }
         >
           {t("portal.delete")}

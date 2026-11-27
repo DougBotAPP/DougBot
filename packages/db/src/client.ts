@@ -91,6 +91,37 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
 export const DRIVE_FILES_SHARED = `UPDATE "artifacts" SET "share" = 'everyone', "share_user_ids" = '{}'::text[],
         "share_role_ids" = '{}'::uuid[] WHERE "channel_id" IS NULL AND "share" <> 'everyone'`;
 
+/**
+ * The original project's migration 0351_egress_share_notice (ADR 0237, docs/adr/doug-0073-internet-emprestada.md):
+ * computers paired before agents could use a person's internet lend theirs too. Where the workspace has its own
+ * computer to lend to, each one's owner hears it once, with "Turn off" (`device.internet_shared`); a computer marked
+ * the workspace's, or whose owner left, goes to who configures the workspace. Run once, with the columns that add it.
+ */
+export const EGRESS_SHARE_NOTICE = `INSERT INTO "notifications" ("id", "org_id", "user_id", "kind", "group_key", "source", "latest")
+SELECT gen_random_uuid(), d."org_id", m."user_id", 'device.internet_shared', 'device-internet:' || d."id",
+  jsonb_build_object('machineId', d."id", 'label', d."name"),
+  jsonb_build_object('title', d."name")
+FROM "machines" d
+JOIN "organization_members" m ON m."org_id" = d."org_id"
+WHERE d."kind" = 'connected' AND d."deleted_at" IS NULL AND d."egress_share"
+  AND EXISTS (
+    SELECT 1 FROM "machines" w WHERE w."org_id" = d."org_id" AND w."kind" = 'managed' AND w."deleted_at" IS NULL
+  )
+  AND CASE
+    WHEN NOT d."belongs_to_workspace" AND EXISTS (
+      SELECT 1 FROM "organization_members" o WHERE o."org_id" = d."org_id" AND o."user_id" = d."paired_by_user_id"
+    ) THEN m."user_id" = d."paired_by_user_id"
+    ELSE m."role" = 'owner' OR EXISTS (
+      SELECT 1 FROM "org_roles" r
+      WHERE r."org_id" = m."org_id"
+        AND (r."kind" = 'everyone' OR r."id" IN (
+          SELECT mr."role_id" FROM "organization_member_roles" mr
+          WHERE mr."org_id" = m."org_id" AND mr."user_id" = m."user_id"))
+        AND r."permissions" && array['configure', 'administrator']::text[]
+    )
+  END
+ON CONFLICT DO NOTHING`;
+
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
@@ -428,6 +459,27 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "media_generations_org" ON "media_generations" ("org_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
+  // Each connected computer's measurements and the level applied there (docs/adr/doug-0076-computer-calibration.md).
+  `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "machine_id" uuid NOT NULL REFERENCES "machines"("id") ON DELETE CASCADE,
+    "status" text NOT NULL DEFAULT 'running',
+    "area" text NOT NULL,
+    "mode" text NOT NULL,
+    "cause" text,
+    "error" text,
+    "recommendation" jsonb,
+    "recommended_level" text,
+    "applied_level" text,
+    "applied_limits" jsonb,
+    "previous_limits" jsonb,
+    "applied_at" timestamp with time zone,
+    "requested_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "finished_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "machine_calibrations_machine" ON "machine_calibrations" ("machine_id", "created_at")`,
   // The companies that asked for DougBot on the page ("Quero o DougBot na minha empresa"), and the team's list of them.
   `CREATE TABLE IF NOT EXISTS "company_requests" (
     "id" uuid PRIMARY KEY,
@@ -1107,6 +1159,12 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the workspace's switch, the wallet's last answer, the
+  // proxy's sealed credentials and the next charge.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_status" text`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_proxy" jsonb`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_renews_at" timestamp with time zone`,
   // A key its provider said it doesn't know (`provider_credentials.refused_at`): its agents read as having no AI, so
   // the "Conectar uma IA" card keeps its button instead of reading as connected (ADR 0007, addendum 2026-11-23).
   `ALTER TABLE "provider_credentials" ADD COLUMN IF NOT EXISTS "refused_at" timestamp with time zone`,
@@ -1208,6 +1266,48 @@ export const EXTRA_COLUMNS = [
     "ended_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_org_id_account_id_index" ON "ai_limit_alerts" ("org_id", "account_id")`,
+  // Agents use a person's internet (ADR 0237, docs/adr/doug-0073-internet-emprestada.md): the original project's
+  // migrations 0350_egress_share and 0351_egress_share_notice, the notice run once with the columns that add it, and
+  // 0365_egress_lent_at. `egress_notice_due` stands for the original's once-only start task: the computers paired
+  // before, whose owners a server that lends tells once (`noticeLendingComputers`).
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'machines' AND column_name = 'egress_share'
+    ) THEN
+      ALTER TABLE "machines" ADD COLUMN "egress_share" boolean DEFAULT true NOT NULL;
+      ALTER TABLE "machines" ADD COLUMN "egress_share_at" timestamp with time zone;
+      ALTER TABLE "machines" ADD COLUMN "egress_via" jsonb;
+      ALTER TABLE "machines" ADD COLUMN "egress_notice_due" boolean DEFAULT false NOT NULL;
+      UPDATE "machines" SET "egress_notice_due" = true WHERE "kind" = 'connected' AND "deleted_at" IS NULL;
+      ${EGRESS_SHARE_NOTICE};
+    END IF;
+  END $$`,
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "egress_lent_at" timestamp with time zone`,
+  // What a workspace's Telegram bot heard, 30 days (ADR 0170 §5; the original project's migration 0311).
+  `CREATE TABLE IF NOT EXISTS "telegram_updates" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL REFERENCES "connector_connections"("id") ON DELETE cascade,
+    "update_id" bigint,
+    "chat_id" text NOT NULL,
+    "chat_type" text NOT NULL,
+    "chat_title" text,
+    "sender_name" text,
+    "sender_id" text,
+    "message_id" bigint,
+    "text" text,
+    "kind" text NOT NULL,
+    "status" text,
+    "received_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "telegram_updates_connectionId_updateId_unique" UNIQUE("connection_id","update_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_connection_id_chat_id_received_at_index" ON "telegram_updates" ("connection_id", "chat_id", "received_at")`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_received_at_index" ON "telegram_updates" ("received_at")`,
+  // What vendors bill for a connector's calls (X), and a workspace's monthly US$ limit on them (ADR 0170, ADR 0079;
+  // the original project's migration 0316).
+  `ALTER TABLE "connector_usage_days" ADD COLUMN IF NOT EXISTS "cost_nano_usd" bigint DEFAULT 0 NOT NULL`,
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

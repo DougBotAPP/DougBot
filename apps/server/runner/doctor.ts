@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { accessSync, constants, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +14,7 @@ import { pidAlive, readLock } from "./lock";
 import { RUNNER_COMMAND } from "./names";
 import { labelOf, PhoneManager, POLL_MS, phoneNotReady } from "./phones";
 import { userUnitLinger } from "./service";
+import { spawnSync } from "./spawn";
 import { probeToolchains } from "./toolchains";
 
 /**

@@ -31,7 +31,7 @@
 #
 # Back by hand to the version that ran before the current one (one step; the next deploy moves on):
 #   git checkout --quiet --detach refs/deploy/previous && docker tag agentes:previous agentes:current
-#   docker compose up --detach --wait $(docker compose config --services | grep -vx speech)
+#   docker compose up --detach --wait $(docker compose config --services | grep -vxE 'speech|updater')
 set -euo pipefail
 
 main() {
@@ -117,7 +117,8 @@ main() {
   next=$(docker image inspect --format '{{.Id}}' agentes:next)
   docker tag agentes:next agentes:current
   local services
-  mapfile -t services < <(docker compose config --services | grep -vx speech)
+  # The updater is a self-hosted server's own (docs/adr/doug-0077-self-host-updates.md): here this script updates.
+  mapfile -t services < <(docker compose config --services | grep -vxE 'speech|updater')
   # Past the image's health check start period (120 s, Dockerfile): a slow boot isn't a broken version.
   if ! docker compose up --detach --wait --wait-timeout 150 "${services[@]}"; then
     docker compose logs --no-color --tail 50 dougbot >&2 || true
@@ -127,7 +128,7 @@ main() {
       docker tag "$current" agentes:current
     fi
     # The previous commit's services: the new compose file may name one the previous file doesn't have.
-    mapfile -t services < <(docker compose config --services | grep -vx speech)
+    mapfile -t services < <(docker compose config --services | grep -vxE 'speech|updater')
     docker compose up --detach --wait --wait-timeout 150 "${services[@]}" || echo "deploy: the rollback is not healthy either" >&2
     return 1
   fi

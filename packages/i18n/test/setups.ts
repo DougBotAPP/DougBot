@@ -99,6 +99,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "noAi.kept.plan",
   ],
   selfhost: [
+    // A connector of ours whose developer app this server lacks: the listing marks it off the Cloud only (`needsApp`).
+    "connectors.needsApp",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).
     "shell.email.noMail",
     "auth.owner.",
@@ -218,6 +220,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
   // or the receipt of a message a rule sent to its one candidate.
   routing: ["channelMembers.replyAloneHelp", "routing.by.jev", "routing.by.model", "receipts.by.only_agent"],
   system: [
+    // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
+    "calibration.",
     "wiki.import.howTo",
     "machines.download.step1",
     // The ask and the website's choice name the Mac with the PC and Linux words beside it.

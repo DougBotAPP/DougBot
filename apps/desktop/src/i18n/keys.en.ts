@@ -512,6 +512,12 @@ export const desktopEn = {
     linkBody: "If you didn't ask for this, choose Not now.",
     waiting: "Waiting for {{by}} to let it in…",
     done: "Connected to {{org}}",
+    /** Where computers lend their internet, this one does too (ADR 0237); on by default. */
+    internet: "Agents use this computer's internet",
+    internetOn: "Websites the agents open see your location",
+    internetOff: "Off: agents use their usual connection",
+    internetHint:
+      "The workspace's agents open websites through this computer's connection. Only websites and never anything on your own network. While this computer is offline, they use their usual connection.",
     addFolders: "Add folders",
     expired: "This link expired. Make a new one in Devices.",
     openDevices: "Open Devices",

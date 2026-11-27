@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, win32 } from "node:path";
@@ -6,7 +6,9 @@ import {
   CLI_ERROR_MAX,
   CLI_GIT_MISSING,
   type CursorModelInfo,
+  OWN_SIGN_IN_SALT,
   parseExecutors,
+  providerOrgIdOf,
   type RunnerExecutorInfo,
   type RunnerInfo,
 } from "@dougbot/adapters/machine-protocol";
@@ -14,6 +16,7 @@ import { isOpencodeFreeModel, OPENCODE_FREE_MODELS } from "@dougbot/providers/pl
 import { readSmallJson, writeJson } from "./json-file";
 import { usualDirs } from "./login-path";
 import { SHARED_BIN_ENV } from "./shared-folder";
+import { execFile } from "./spawn";
 
 /**
  * Which coding CLIs this machine has (protocol 7, ADR 0029): `claude` and
@@ -159,7 +162,8 @@ export function windowsShellLine(
   program: string,
   args: readonly string[],
 ): { file: string; args: string[]; windowsVerbatimArguments: true; env: Record<string, string> } {
-  const line = [program, ...args].map(winQuote).join(" ");
+  // A `%` stays text, as the lab's launcher writes it (`%%cd:~,%`): cmd.exe would expand `%NAME%` even in quotes.
+  const line = [program, ...args].map((a) => winQuote(a).replaceAll("%", "%%cd:~,%")).join(" ");
   return {
     file: windowsShell(),
     args: ["/d", "/v:off", "/s", "/c", `"${line}"`],
@@ -196,6 +200,52 @@ export function npmNativeLauncher(
   if (!target || target.split("\\").includes("..")) return null;
   const exe = win32.join(win32.dirname(launcher), target);
   return exists(exe) ? exe : null;
+}
+
+/**
+ * The Node script npm's Windows launcher runs, and the node it runs it with, as that launcher would pick them: npm
+ * writes `"%_prog%"  "%dp0%\node_modules\<package>\cli.js" %*` with `_prog` the `node.exe` next to it, else the one
+ * on the PATH (or a path it names). Started directly (`node cli.js …`, as the lab starts npm's Claude Code launcher),
+ * nothing goes through cmd.exe: no line limit, no `%` or quote to read again, and the tree `killTree` stops is the
+ * CLI's own. Not npm's, a script out of its folder or a node that isn't there: null, and it runs through cmd.exe.
+ */
+export function npmNodeLauncher(
+  launcher: string,
+  pathList: string,
+  read: (file: string) => string | null = (file) => {
+    try {
+      return statSync(file).size < 4096 ? readFileSync(file, "utf8") : null;
+    } catch {
+      return null;
+    }
+  },
+  exists: (file: string) => boolean = isFile,
+): { node: string; script: string } | null {
+  if (win32.extname(launcher).toLowerCase() !== ".cmd") return null;
+  const text = read(launcher) ?? "";
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines[0]?.toLowerCase() !== "@echo off" || !lines.some((l) => /^SET dp0=%~dp0$/i.test(l))) return null;
+  const target = /"%_prog%"\s+"%dp0%\\([^"%]+\.(?:js|cjs|mjs))"\s+%\*$/i.exec(lines.at(-1) ?? "")?.[1];
+  if (!target || target.split("\\").includes("..")) return null;
+  const dir = win32.dirname(launcher);
+  const script = win32.join(dir, target);
+  if (!exists(script)) return null;
+  const beside = win32.join(dir, "node.exe");
+  let node: string | null = null;
+  if (/IF EXIST "%dp0%\\node\.exe"/i.test(text) && exists(beside)) node = beside;
+  else {
+    // The `_prog` it falls back to (the one beside it, `%dp0%\node.exe`, was looked at above).
+    const named = [...text.matchAll(/SET "?_prog=([^"\r\n]+)"?/gi)]
+      .map((m) => m[1]?.trim() ?? "")
+      .find((v) => !/^%dp0%/i.test(v));
+    if (named && /^(?:[a-zA-Z]:[\\/]|\\\\)/.test(named)) node = exists(named) ? named : null;
+    else if (named === undefined || /^node(?:\.exe)?$/i.test(named))
+      node = findOnWindowsPath("node", pathList, ".EXE", exists);
+  }
+  return node ? { node, script } : null;
 }
 
 /** How a CLI starts: the file, its argv, and what to add to its env (Windows: `windowsShellLine`'s). */
@@ -241,6 +291,10 @@ export function cliSpawn(
         ? found
         : npmNativeLauncher(found, lookup.read, lookup.exists);
     if (exe) return { file: exe, args: [...args], env: { ...NO_CWD_LOOKUP } };
+    const viaNode =
+      found &&
+      npmNodeLauncher(found, pathList ?? envValue(process.env, "PATH", platform) ?? "", lookup.read, lookup.exists);
+    if (viaNode) return { file: viaNode.node, args: [viaNode.script, ...args], env: { ...NO_CWD_LOOKUP } };
     return windowsShellLine(found ?? file, args);
   }
   return { file: resolveCommand(file, pathList), args: [...pre, ...args] };
@@ -339,16 +393,22 @@ export function claudeKeptPlan(configDir: string): string | undefined {
   return claudePlan(type, () => org?.organizationRateLimitTier);
 }
 
+/** A fingerprint of the computer's own sign-in (`RunnerExecutorInfo.account`): never the value itself. */
+export const ownSignInPrint = (value: string) =>
+  createHash("sha256").update(`${OWN_SIGN_IN_SALT}:${value}`).digest("hex").slice(0, 32);
+
 /**
  * Protocol 8: whether Claude Code is logged in (`claude auth status --json`:
  * `loggedIn`, `authMethod`, `subscriptionType`, the plan as `claudePlan` names
- * it). Only these three leave the machine (never the email or the
- * organization). Unknown on any failure; null when the CLI couldn't answer (timed out, failed to start).
+ * it). Of the email and the organization only fingerprints leave the machine (`ownSignInPrint`), which the server
+ * matches against the accounts it keeps, so this sign-in and an account added for the same Claude account are one
+ * (docs/adr/doug-0009-own-sign-in-falls-to-an-account.md, addendum 2026-11-27). Unknown on any failure; null when
+ * the CLI couldn't answer (timed out, failed to start).
  */
 export async function claudeAuth(
   run: Run = defaultRun,
   tier: () => unknown = () => claudeTier(process.env.CLAUDE_CONFIG_DIR || homedir(), true),
-): Promise<{ loggedIn?: boolean; authMethod?: string; plan?: string } | null> {
+): Promise<Pick<RunnerExecutorInfo, "loggedIn" | "authMethod" | "plan" | "account" | "accountOrg"> | null> {
   try {
     const r = await run("claude", ["auth", "status", "--json"]);
     if (r.error) return missing(r) ? {} : null;
@@ -356,10 +416,15 @@ export async function claudeAuth(
     if (!json || typeof json !== "object") return r.status !== 0 ? { loggedIn: false } : {};
     const authMethod = word(json.authMethod);
     const plan = claudePlan(json.subscriptionType, tier);
+    const email = typeof json.email === "string" ? json.email.trim().toLowerCase() : "";
+    const org = providerOrgIdOf(json.orgId);
+    const signedIn = json.loggedIn === true && email.includes("@");
     return {
       ...(typeof json.loggedIn === "boolean" ? { loggedIn: json.loggedIn } : {}),
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),
+      ...(signedIn ? { account: ownSignInPrint(email) } : {}),
+      ...(signedIn && org ? { accountOrg: ownSignInPrint(org) } : {}),
     };
   } catch {
     return {};

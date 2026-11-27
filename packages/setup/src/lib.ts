@@ -1540,6 +1540,15 @@ export const sshTunnel = (port: string, to: SshTarget) =>
   `ssh ${to.port ? `-p ${to.port} ` : ""}-L ${port}:localhost:${port} ${to.user}@${to.host ?? "<server-address>"}`;
 
 /**
+ * Whether a public domain starts privately first (`privateStart`): only while PUBLIC_URL isn't the domain yet and
+ * nothing but a tunnel keeps a stranger from making the first account. With an owner link (OWNER_CLAIM_SHA256, from
+ * `--owner-claim`) the server already refuses every other sign-up, and the link itself is on the domain, so the
+ * domain goes live at once: waiting for an account through a tunnel would wait for one the link can't make.
+ */
+export const startsPrivately = (envContent: string | null, domain: string) =>
+  envValue(envContent, "PUBLIC_URL") !== `https://${domain}` && !envValue(envContent, "OWNER_CLAIM_SHA256");
+
+/**
  * A public domain's first start: private (PUBLIC_URL http://localhost:<port>) until the owner's account
  * exists, created through an SSH tunnel to the domain so nobody else can claim the instance; then the domain
  * goes live. The tunnel's command is a line of its own (`$ `), to copy whole.

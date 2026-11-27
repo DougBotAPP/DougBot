@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -15,6 +14,7 @@ import {
   simpleCommands,
 } from "@dougbot/adapters/command-policy";
 import { HARDENED_GIT_ARGS } from "./git-guard";
+import { execFile } from "./spawn";
 
 /**
  * The command policy's git side (ADR 0053 §3, amended 2026-10-30): where a push goes, read on the computer

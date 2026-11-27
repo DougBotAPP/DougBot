@@ -135,3 +135,35 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .ac-card__head + .settings-rows > .settings-row:first-child {
   border-top: 1px solid var(--line);
 }
+
+/* Configurações › Sobre (AboutSettings.tsx): AGPL-3.0's notices as a footnote, not a card. Small, muted, the links
+   underlined only on hover; every part and link stays (the owner, 2026-11-27). */
+.about-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+.about-foot p {
+  margin: 0;
+}
+.about-foot .ac-link {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+.about-foot .ac-link:hover {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+.about-foot .loading-line {
+  display: inline-block;
+  vertical-align: middle;
+}
+.about-foot .ac-num {
+  font-weight: inherit;
+}

@@ -175,6 +175,7 @@ export const ROUTINE_EVENTS: RoutineEvent[] = [
   "deploy.succeeded",
   "frameio.comment_created",
   "frameio.file_uploaded",
+  "telegram.message",
 ];
 
 /** Started by something happening (an event, an email, a webhook call), not by the clock. */

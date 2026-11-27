@@ -1,4 +1,5 @@
 import { type ComputerDevice, useWifiIphones } from "@dougbot/client";
+import { lendingDevice, shareInternetText } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerKind } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
@@ -10,7 +11,7 @@ import { Gap } from "../settings/parts";
 import { useMeId, useOrgId } from "../shared/hooks";
 import { openPhone } from "./DevicesScreen";
 import { DevicePortrait, StatusLine, useAudienceText } from "./parts";
-import { useDeviceMutation } from "./queries";
+import { useDeviceMutation, useDevices } from "./queries";
 
 /**
  * On a computer's page, what bringing devices adds: who can use it (its owner changes it, an admin narrows it), the
@@ -29,8 +30,18 @@ export function ComputerSection({ device: d, name }: { device: ComputerDevice; n
   const spill = useDeviceMutation((api, orgId, input: { own?: boolean; others?: boolean }) =>
     api.devices.updateComputer(orgId, d.id, { spill: input }),
   );
+  const share = useDeviceMutation((api, orgId, on: boolean) =>
+    api.devices.updateComputer(orgId, d.id, { shareInternet: on }),
+  );
+  const lending = lendingDevice(useDevices().data?.devices);
   const brought = d.machineKind === "connected";
   const admin = can(org, "configure");
+  // What is being saved shows at once: the switch moves as it is tapped.
+  const sharing = (share.isPending ? share.variables : undefined) ?? d.shareInternet?.on ?? false;
+  const mine = d.ownerUserId === meId;
+  // Someone else's lends now: its owner may pick this one instead (on again moves it first).
+  const mayPick = sharing && !share.isPending && !d.shareInternet?.inUse && lending !== null && mine;
+  const shareFailed = (err: unknown) => toast({ title: errorText(t, err), icon: "x" });
   const wifi = useWifiIphones(
     useOrgId(),
     d.id,
@@ -77,6 +88,33 @@ export function ComputerSection({ device: d, name }: { device: ComputerDevice; n
                   );
                 })
               : null}
+            {/* Its owner lends its internet to the workspace's computer; an admin may only stop it (ADR 0237). */}
+            {d.shareInternet && (d.mayManage || sharing) ? (
+              <GroupedRow
+                label={t("devices.shareInternet")}
+                labelLines={2}
+                hint={{
+                  name: t("common.about", { label: t("devices.shareInternet") }),
+                  text: t("devices.shareInternetHint"),
+                }}
+                sub={shareInternetText(t, d, lending) ?? undefined}
+                toggle={sharing}
+                disabled={!d.mayManage || (!mine && !sharing)}
+                onPress={() => share.mutate(!sharing, { onError: shareFailed })}
+                {...(mayPick
+                  ? {
+                      below: (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          label={t("devices.shareInternetPick")}
+                          onPress={() => share.mutate(true, { onError: shareFailed })}
+                        />
+                      ),
+                    }
+                  : {})}
+              />
+            ) : null}
             {brought && admin ? (
               <GroupedRow
                 label={t("mobile.devices.page.belongs")}

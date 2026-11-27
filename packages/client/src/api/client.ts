@@ -1,5 +1,6 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type { CalibrationApi } from "../calibration/api";
 import type {
   ConversationSession,
   PhoneCall,
@@ -202,6 +203,7 @@ import type {
   FeedbackInput,
   FeedbackOffer,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -593,6 +595,11 @@ export interface ApiClient {
   houseAi: {
     get(orgId: string): Promise<HouseAi>;
     set(orgId: string, change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi>;
+  };
+  /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): its switch and what the credit wallet said. */
+  fixedIp: {
+    get(orgId: string): Promise<FixedIp>;
+    set(orgId: string, on: boolean): Promise<FixedIp>;
   };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {
@@ -1840,6 +1847,8 @@ export interface ApiClient {
   dashboards: DashboardsApi;
   /** Boards (Quadros, docs/adr/doug-0050-boards.md). */
   kanban: KanbanApi;
+  /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
+  calibration: CalibrationApi;
   /**
    * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Optional: a
    * client built before it has none. Every call answers 404 `portal.off` on a server without a portal
@@ -1862,6 +1871,11 @@ export interface ApiClient {
     /** Sends Drive files to a client's approval: answers at once with the job, read `job` until it ends. */
     send(orgId: string, input: PortalSendInput): Promise<PortalJob>;
     job(orgId: string, jobId: string): Promise<PortalJob>;
+    /**
+     * Deletes a post sent to the portal, before it is released for scheduling: the client no longer sees it, and the
+     * card it was sent from leaves the board with it.
+     */
+    deleteItem(orgId: string, client: string, itemId: string): Promise<void>;
     /** Completes or changes a post at the portal. */
     editItem(orgId: string, client: string, itemId: string, edit: PortalItemEdit): Promise<void>;
     /**

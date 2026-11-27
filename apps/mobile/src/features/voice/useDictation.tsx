@@ -97,8 +97,13 @@ export function useDictation(input: {
   threadId?: string | null;
   /** Who records (the bubble's author until the server's message replaces it). */
   authorId?: string | null;
+  /**
+   * The microphone at rest wears the green glass of the field's main button: in a conversation it takes the place the
+   * live-voice button had, so the green button records a voice message (live voice is the handset in the bar).
+   */
+  green?: boolean;
 }): { mic: React.ReactNode; overlay: React.ReactNode | null; active: boolean } | null {
-  const { orgId, channelId, enabled, threadId = null, authorId = null } = input;
+  const { orgId, channelId, enabled, threadId = null, authorId = null, green: atRestGreen = false } = input;
   const { t, i18n } = useTranslation();
   const { colors: c, scheme } = useTheme();
   const qc = useQueryClient();
@@ -400,8 +405,8 @@ export function useDictation(input: {
       dx={dx}
       dy={dy}
       label={locked ? t("mobile.voice.sendTake") : `${t("voice.record")}. ${t("mobile.voice.holdToRecord")}`}
-      fill={held || locked ? green : null}
-      ink={held || locked ? green.ink : c.muted}
+      fill={held || locked || atRestGreen ? green : null}
+      ink={held || locked || atRestGreen ? green.ink : c.muted}
       icon={locked ? "send" : "mic"}
       lock={held ? <LockPill dy={dy} /> : null}
     />

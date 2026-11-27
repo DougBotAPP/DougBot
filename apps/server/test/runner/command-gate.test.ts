@@ -76,10 +76,12 @@ test.skipIf(!hasGit)(
       "This push goes to the protected branch release/2.1",
     );
     // `cd` and `git -C` lead to the repository, from a folder that isn't one.
-    const above = path.relative(root, work);
+    // As a shell takes them (Git Bash's on Windows, where a backslash escapes): with forward slashes.
+    const above = path.relative(root, work).replaceAll("\\", "/");
+    const workDir = work.replaceAll("\\", "/");
     expect(await gate(`cd ${above} && git push origin develop`, root)).toContain("default branch develop");
-    expect(await gate(`git -C ${work} push origin develop`, root)).toContain("default branch develop");
-    expect(await gate(`git -C ${work} push origin main`, root)).toBeNull();
+    expect(await gate(`git -C ${workDir} push origin develop`, root)).toContain("default branch develop");
+    expect(await gate(`git -C ${workDir} push origin main`, root)).toBeNull();
     // A task's new worktree: its branch, not the folder's.
     git("checkout", "-q", "develop");
     expect(await gate("git push -u origin HEAD", work, { head: "agentes/dev/tests" })).toBeNull();

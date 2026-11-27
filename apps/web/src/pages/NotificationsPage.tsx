@@ -779,16 +779,18 @@ function Row({
     ? restrictionLine(t, restriction.code, restriction.facts)
     : n.kind === "usage_limit"
       ? usageLimitLine(t, n)
-      : widgetLine
-        ? widgetLine
-        : // What the right hand found is the headline itself: nothing under it says it again.
-          n.kind === "team_watch"
-          ? null
-          : why
-            ? sayWords(t, why, l.text ?? "")
-            : media === "voice"
-              ? mediaWord(t, media)
-              : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
+      : n.kind === "device.internet_shared"
+        ? deviceNoticeLine(t, n)
+        : widgetLine
+          ? widgetLine
+          : // What the right hand found is the headline itself: nothing under it says it again.
+            n.kind === "team_watch"
+            ? null
+            : why
+              ? sayWords(t, why, l.text ?? "")
+              : media === "voice"
+                ? mediaWord(t, media)
+                : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
   const stopStep = steps ? (steps.failedAt ?? steps.done + 1) : 0;
   const stepWords = steps
     ? failed

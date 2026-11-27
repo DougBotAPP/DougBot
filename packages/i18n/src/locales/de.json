@@ -8583,6 +8583,46 @@
     "custom_write": {
       "label": "Schreib-Tools",
       "description": "Die Schreib-Tools nutzen. Als sensibel markierte fragen immer nach Freigabe."
+    },
+    "telegram_messages_read": {
+      "label": "Nachrichten lesen",
+      "description": "Die Chats des Bots auflisten und lesen, was Leute ihm oder dort geschrieben haben, wo er ist."
+    },
+    "telegram_messages_write": {
+      "label": "Nachrichten senden",
+      "description": "Nachrichten und Dateien als Bot senden, bearbeiten und anheften. Nachrichten löschen, Leute sperren und Einladungslinks fragen nach Freigabe."
+    },
+    "x_posts_read": {
+      "label": "Beiträge lesen",
+      "description": "Die Beiträge und Erwähnungen des Kontos lesen, Beiträge per ID und neue Beiträge per Suche."
+    },
+    "x_posts_write": {
+      "label": "Posten",
+      "description": "Auf dem Konto posten, mit Bildern oder einem Video aus dem Drive. Einen Beitrag löschen fragt nach Freigabe."
+    },
+    "threads_posts_read": {
+      "label": "Beiträge lesen",
+      "description": "Die Beiträge des Kontos, ihre Antworten, Erwähnungen und Ergebnisse lesen."
+    },
+    "threads_posts_write": {
+      "label": "Posten und antworten",
+      "description": "Mit Bildern oder Videos aus dem Drive posten, antworten und Antworten ausblenden. Einen Beitrag löschen fragt nach Freigabe."
+    },
+    "meta_ads_ads_read": {
+      "label": "Anzeigen lesen",
+      "description": "Werbekonten, Kampagnen, Anzeigengruppen und Anzeigen auflisten und ihre Ergebnisse lesen."
+    },
+    "meta_ads_ads_write": {
+      "label": "Anzeigen verwalten",
+      "description": "Kampagnen, Anzeigengruppen und Anzeigen anlegen (immer pausiert), bearbeiten und pausieren. Einschalten und Budget ändern fragen immer. Archivieren und Löschen fragen."
+    },
+    "tiktok_videos_read": {
+      "label": "Videos lesen",
+      "description": "Das Profil, die öffentlichen Videos und die Post-Optionen der Person lesen."
+    },
+    "tiktok_videos_write": {
+      "label": "Videos in die Entwürfe senden",
+      "description": "Ein Video aus dem Drive in die TikTok-Entwürfe senden, wo die Person den Post fertigstellt. Jeder Upload fragt nach Freigabe."
     }
   },
   "issues": {
@@ -9658,6 +9698,9 @@
       "frameio": {
         "comment_created": "Neuer Kommentar auf Frame.io",
         "file_uploaded": "Neue Datei auf Frame.io"
+      },
+      "telegram": {
+        "message": "Nachricht an den Telegram-Bot"
       }
     },
     "when": {
@@ -11786,6 +11829,22 @@
     },
     "unavailable": "Die Reserve-KI ist hier nicht verfügbar.",
     "via": "der Reserve-KI von DougBot"
+  },
+  "fixedIp": {
+    "title": "Feste brasilianische IP",
+    "lead": "Agenten öffnen Websites von einer Privatadresse in Brasilien, wenn kein Computer einer Person sein Internet leiht.",
+    "on": "Feste brasilianische IP nutzen",
+    "price": "R$ 5/Monat, mit Credits bezahlt.",
+    "buy": "Credits kaufen",
+    "retry": "Erneut versuchen",
+    "state": {
+      "on": "Aktiv · verlängert sich am {{date}}.",
+      "onNoDate": "Aktiv.",
+      "noCredit": "Nicht genug Credits für diesen Monat.",
+      "noneAvailable": "Gerade keine IPs frei. Versuch es später.",
+      "off": "Beim Credit-Dienst ausgeschaltet."
+    },
+    "unavailable": "Die feste IP ist hier nicht verfügbar."
   },
   "liveVoice": {
     "you": "Du",
@@ -14289,7 +14348,8 @@
       },
       "meta_ads": {
         "1": "Kampagnen und Ergebnisse ansehen",
-        "2": "Kampagnen erstellen und anpassen"
+        "2": "Kampagnen erstellen und anpassen",
+        "ask": "Anzeigen einschalten und Budgets ändern fragt immer nach deiner Freigabe"
       },
       "google_docs": {
         "1": "Dokumente suchen und lesen",
@@ -14431,6 +14491,30 @@
         "1": "Tabellen ansehen",
         "2": "Daten abfragen, um zu antworten",
         "3": "Ändert nie etwas"
+      },
+      "telegram": {
+        "1": "Lesen, was Leute dem Bot schreiben",
+        "2": "Nachrichten und Dateien als Bot senden",
+        "ask": "Löschen, Sperren und Einladungslinks fragen immer nach deiner Freigabe"
+      },
+      "x": {
+        "1": "Beiträge und Erwähnungen des Kontos lesen",
+        "2": "Mit Bildern oder einem Video posten",
+        "ask": "Beiträge löschen fragt immer nach deiner Freigabe"
+      },
+      "threads": {
+        "1": "Beiträge, Antworten und Ergebnisse ansehen",
+        "2": "Mit Bildern oder Videos posten und antworten",
+        "ask": "Beiträge löschen fragt immer nach deiner Freigabe"
+      },
+      "tiktok": {
+        "1": "Profil und Videos ansehen",
+        "2": "Videos in deine Entwürfe senden, fertig in TikTok",
+        "ask": "Jeder Upload fragt immer nach deiner Freigabe"
+      },
+      "tiktok_ads": {
+        "1": "Kampagnen, Anzeigengruppen und Ergebnisse ansehen",
+        "2": "Kampagnen und Anzeigen erstellen und anpassen"
       }
     },
     "connectedList": "Verbunden",
@@ -14580,8 +14664,14 @@
       "youtube": "Videos, Kommentare, Playlists und Statistiken des YouTube-Kanals.",
       "pinterest": "Pins, Pinnwände und Statistiken auf Pinterest.",
       "reddit": "Beiträge, Kommentare und Communitys auf Reddit.",
-      "whatsapp": "Nachrichten und Vorlagen von WhatsApp Business."
-    }
+      "whatsapp": "Nachrichten und Vorlagen von WhatsApp Business.",
+      "telegram": "Ein eigener Telegram-Bot: seine Chats, Gruppen und Kanäle.",
+      "x": "Beiträge auf deinem X-Konto: schreiben, Erwähnungen lesen und suchen.",
+      "threads": "Beiträge und Antworten auf deinem Threads-Konto.",
+      "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen.",
+      "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse."
+    },
+    "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15423,7 +15513,39 @@
       "ignore_usage_limit": "Nutzungslimit ignorieren",
       "send_feedback": "Feedback senden",
       "offer_feedback": "Problemmeldung anbieten",
-      "contact_support": "Support um Hilfe bitten"
+      "contact_support": "Support um Hilfe bitten",
+      "list_chats": "Chats auflisten",
+      "read_messages": "Nachrichten lesen",
+      "get_chat": "Chat ansehen",
+      "send_file": "Datei senden",
+      "edit_message": "Nachricht bearbeiten",
+      "pin_message": "Nachricht anheften",
+      "ban_member": "Mitglied sperren",
+      "create_invite_link": "Einladungslink erstellen",
+      "get_my_posts": "Meine Beiträge ansehen",
+      "get_mentions": "Erwähnungen ansehen",
+      "search_recent": "Neue Beiträge suchen",
+      "get_replies": "Antworten ansehen",
+      "get_insights": "Ergebnisse ansehen",
+      "reply": "Antworten",
+      "hide_reply": "Antwort ausblenden",
+      "list_ad_accounts": "Werbekonten auflisten",
+      "list_campaigns": "Kampagnen auflisten",
+      "list_ad_sets": "Anzeigengruppen auflisten",
+      "list_ads": "Anzeigen auflisten",
+      "create_campaign": "Kampagne anlegen",
+      "create_ad_set": "Anzeigengruppe anlegen",
+      "create_ad": "Anzeige anlegen",
+      "update": "Aktualisieren",
+      "pause": "Pausieren",
+      "activate": "Einschalten",
+      "set_budget": "Budget festlegen",
+      "archive": "Archivieren",
+      "delete": "Löschen",
+      "list_videos": "Videos auflisten",
+      "get_creator_info": "Post-Optionen ansehen",
+      "get_post_status": "Upload-Status ansehen",
+      "upload_draft": "In die Entwürfe senden"
     }
   },
   "toolReview": {
@@ -15634,6 +15756,13 @@
       "asks_other": "{{count}} Aktionen fragen im Chat nach Freigabe.",
       "adjust": "Anpassen",
       "ok": "Fertig"
+    },
+    "telegram": {
+      "token": "Bot-Token",
+      "steps": "Öffne in Telegram @BotFather, sende /newbot, wähle einen Namen und einen Benutzernamen, der auf „bot“ endet, und füge hier das Token ein, das er dir gibt. Um eine Gruppe zu lesen, füge den Bot hinzu. Um in einem Kanal zu posten, mach ihn dort zum Admin."
+    },
+    "x": {
+      "consent": "Agenten mit Zugriff auf X posten selbstständig auf diesem Konto. Einen Beitrag löschen fragt vorher, und die Seite jedes Agenten schränkt ein, was er darf. Ein X-Konto funktioniert in jeweils einem Workspace."
     }
   },
   "database": {
@@ -16568,6 +16697,8 @@
       "notLinkMaker": "Nur die Person, die den Link erstellt hat, kann diesen Computer beitreten lassen.",
       "widenForbidden": "Admins können nur einschränken, wer das eigene Gerät einer Person nutzen darf.",
       "spillOwnerOnly": "Nur wer diesen Computer verbunden hat, kann Antworten hier denken lassen. Ausschalten kannst du es.",
+      "shareOwnerOnly": "Nur die Person, die diesen Computer verbunden hat, kann Agenten seine Internetverbindung nutzen lassen. Du kannst es ausschalten.",
+      "shareConnectedOnly": "Nur ein Computer, den jemand verbunden hat, kann seine Internetverbindung mit den Agenten teilen.",
       "notHome": "Agenten leben auf dem Computer des Workspace und nutzen diesen, wenn sie ihn beim Namen nennen."
     },
     "machine": {
@@ -16716,7 +16847,9 @@
       "restart": "Die Sitzungen des Computers starten neu, um das Netzwerk zu übernehmen. Neue Arbeit wartet, bis das fertig ist.",
       "line": "Ausgangs-IP {{ip}}",
       "hint": "Die Adresse, die Websites sehen, wenn die Agenten surfen. Sie ändert sich, wenn sich das Netzwerk des Computers ändert.",
-      "waiting": "Die Internetverbindung der Agenten wird wiederhergestellt. Ihre Verbindungen warten, bis sie zurück ist."
+      "waiting": "Die Internetverbindung der Agenten wird wiederhergestellt. Ihre Verbindungen warten, bis sie zurück ist.",
+      "via": "Agenten nutzen die Internetverbindung von {{name}}",
+      "viaHint": "Websites sehen den Standort dieses Computers. Wer ihn verbunden hat, kann das auf seiner Seite ausschalten."
     },
     "online": "Online",
     "offline": "Offline",
@@ -16988,6 +17121,12 @@
     "belongsHint": "Es bleibt, wenn die Person geht, die es verbunden hat, und alle können es nutzen, solange es niemandem gehört.",
     "spillOwn": "Deine Antworten können hier denken",
     "spillOwnHint": "Wenn der Computer eines Agenten voll ist, starten seine Antworten an dich hier.",
+    "shareInternet": "Agenten nutzen die Internetverbindung dieses Computers",
+    "shareInternetHint": "Websites, die die Agenten öffnen, laufen über die Verbindung dieses Computers und sehen deshalb deinen Standort. Nur Websites und nie etwas in deinem eigenen Netzwerk. Solange dieser Computer offline ist, nutzen die Agenten ihre übliche Verbindung.",
+    "shareInternetInUse": "Gerade in Benutzung",
+    "shareInternetOther": "Agenten nutzen gerade {{name}}",
+    "shareInternetPick": "Diesen nutzen",
+    "shareInternetJoin": "Die Agenten öffnen Websites auch über die Internetverbindung dieses Computers, daher sehen Websites deinen Standort. Du kannst das auf seiner Seite ausschalten.",
     "spillOthers": "Agenten anderer Personen können hier denken",
     "spillOthersHint": "Wenn der Computer eines Agenten voll ist, können seine Antworten an andere Personen auch hier starten.",
     "connectedBy": "Verbunden von {{name}}",
@@ -17505,6 +17644,10 @@
       "toolRequest": "<b>{{who}}</b> bittet dich, {{tool}} auf deinem <b>{{deviceName}}</b> einzuschalten",
       "cliRequest": "<b>{{who}}</b> bittet dich, {{tool}} auf deinem <b>{{deviceName}}</b> zu installieren",
       "folderRequest": "<b>{{who}}</b> bittet dich um den Ordner {{path}} auf deinem <b>{{deviceName}}</b>",
+      "internetShared": "Agenten öffnen Websites jetzt über die Internetverbindung von <b>{{deviceName}}</b>",
+      "internetSharedLine": "Nur die Agenten dieses Workspace, nur Websites, nie etwas im eigenen Netzwerk des Computers. Solange er offline ist, nutzen sie ihre übliche Verbindung.",
+      "internetOff": "Ausschalten",
+      "internetOffDone": "Agenten nutzen die Internetverbindung von {{deviceName}} nicht mehr.",
       "once": "Einmal erlauben",
       "always": "Immer",
       "no": "Nein",
@@ -20426,7 +20569,9 @@
     "seatsPaid_one": "{{count}} bezahlter Platz",
     "seatsPaid_other": "{{count}} bezahlte Plätze",
     "noLimit": "Kein Limit",
-    "ownBucket": "In deinem eigenen Bucket, ohne Limit von uns"
+    "ownBucket": "In deinem eigenen Bucket, ohne Limit von uns",
+    "connectors": "X diesen Monat",
+    "shareUsed": "{{share}} verbraucht"
   },
   "limits": {
     "members": {
@@ -22459,7 +22604,11 @@
     },
     "post": {
       "editTitle": "Beitrag bearbeiten",
-      "saved": "Beitrag aktualisiert."
+      "saved": "Beitrag aktualisiert.",
+      "deleted": "Beitrag gelöscht.",
+      "deleteTitle": "Diesen Beitrag löschen?",
+      "deleteOf": "Beitrag {{title}} löschen",
+      "deleteText": "„{{title}}“ verschwindet aus dem Portal und der Kunde sieht ihn nicht mehr. Die Dateien bleiben im Drive."
     },
     "schedule": {
       "action": "Beitrag planen",
@@ -24822,5 +24971,58 @@
       "owner": "Verantwortlich",
       "all": "Alle Einstellungen"
     }
+  },
+  "calibration": {
+    "title": "Leistung",
+    "about": "Miss diesen Mac, um zu sehen, wie lange jede Arbeit dort dauert und wie viele gleichzeitig laufen. Die Agenten, die darauf arbeiten, nutzen das Ergebnis.",
+    "offer": "Noch nicht gemessen. Wähle die Art der Arbeit, die hier gemacht wird.",
+    "areaLabel": "Art der Arbeit",
+    "lengthLabel": "Dauer",
+    "areas": {
+      "video": "Video und Motion",
+      "design": "Design und Bild",
+      "audio": "Audio und Transkription",
+      "texto": "Text und soziale Medien",
+      "codigo": "Programmierung und Automatisierung",
+      "ia_local": "Lokale KI",
+      "pesquisa": "Recherche und Strategie"
+    },
+    "modes": {
+      "rapido": "Schnell, etwa 30 s",
+      "padrao": "Standard, 1 bis 3 Min.",
+      "completo": "Vollständig, etwa 5 Min."
+    },
+    "measure": "Messen",
+    "measureAgain": "Erneut messen",
+    "measuring": "Wird gemessen. Der Mac läuft immer wieder ein paar Sekunden auf voller Leistung.",
+    "stop": "Anhalten",
+    "ownerOnly": "Nur {{name}}, die Person, die diesen Mac verbunden hat, kann ihn messen.",
+    "failed": "Die Messung wurde nicht beendet.",
+    "toolsMissing": "Dieser Mac braucht Apples Befehlszeilenwerkzeuge. Führe dort `xcode-select --install` aus und miss dann erneut.",
+    "tooLong": "Es dauerte zu lange und wurde angehalten.",
+    "canceled": "Messung angehalten.",
+    "unsupported": "Dieser Computer kann von hier aus nicht gemessen werden.",
+    "measuredOn": "Gemessen am {{date}}",
+    "staleOld": "Vor mehr als einer Woche gemessen. Miss erneut, bevor du eine Stufe anwendest.",
+    "staleBattery": "Im Akkubetrieb gemessen. Am Netz sind die Zeiten kürzer.",
+    "recommended": "Empfohlen",
+    "inUse": "Aktiv: {{level}}",
+    "levelLabel": "Stufe",
+    "apply": "{{level}} anwenden",
+    "undo": "Rückgängig",
+    "heavyJobs": "Schwere Arbeiten gleichzeitig",
+    "agents": "Agenten gleichzeitig",
+    "model": "Lokales Modell",
+    "tasksLabel": "Geschätzte Zeiten",
+    "origin": {
+      "medido": "gemessen",
+      "estimado": "geschätzt",
+      "publicado": "veröffentlicht"
+    },
+    "details": "Details ansehen",
+    "hideDetails": "Details ausblenden",
+    "components": "Gemessene Komponenten",
+    "relative": "{{n}}× der Referenz-Mac",
+    "findings": "Was deinen Tag verändert"
   }
 }

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { createFakeUpstreamProxy } from "@dougbot/adapters";
 import { createServerBrowser, parseAnswer, sessionOf, webAddress } from "../src/server-browser/driver";
 import { type BrowserProxy, forwardedHead, startBrowserProxy, targetOf } from "../src/server-browser/proxy";
 
@@ -130,7 +131,11 @@ test("the driver runs only the screen layer's commands, with this server's envir
   const browser = createServerBrowser({
     bin: "/bin/false",
     dir,
-    proxy: { url: "http://dougbot:pw@127.0.0.1:1", close: async () => {} },
+    proxy: {
+      url: "http://dougbot:pw@127.0.0.1:1",
+      urlFor: (o) => `http://o.${o}:pw@127.0.0.1:1`,
+      close: async () => {},
+    },
     maxSessions: 1,
     spawn: async (args, env) => {
       calls.push({ args, env });
@@ -172,4 +177,47 @@ test("the image ships the agent-browser release the runner pins, checked by its 
   expect(dockerfile).toContain(`/releases/download/v${AGENT_BROWSER_VERSION}/agent-browser-`);
   expect(dockerfile).toContain(`target=linux-x64; sha=${AGENT_BROWSER_SHA256["linux-x64"]}`);
   expect(dockerfile).toContain(`target=linux-arm64; sha=${AGENT_BROWSER_SHA256["linux-arm64"]}`);
+});
+
+test("a workspace's session leaves through its fixed IP (doug-0075); the shared user and a failure go the own way", async () => {
+  const fixed = createFakeUpstreamProxy("socks5");
+  cleanup.push(() => void fixed.close());
+  const fixedIp = await fixed.upstream();
+  const own: string[] = [];
+  const orgId = "11111111-2222-3333-4444-555555555555";
+  const proxy = await startBrowserProxy({
+    resolve: async () => ["93.184.215.14"],
+    connectTo: (address, port) => {
+      if (address === "127.0.0.1") return connect({ host: address, port });
+      own.push(`${address}:${port}`);
+      return connect({ host: "127.0.0.1", port: 9 });
+    },
+    upstream: async (id) => (id === orgId ? fixedIp : null),
+  });
+  cleanup.push(() => proxy.close());
+  const as = (url: string) => {
+    const u = new URL(url);
+    return `Proxy-Authorization: Basic ${Buffer.from(`${u.username}:${u.password}`).toString("base64")}`;
+  };
+  const socket = connect({ host: "127.0.0.1", port: Number(new URL(proxy.url).port) });
+  cleanup.push(() => void socket.destroy());
+  let heard = "";
+  socket.on("data", (d) => {
+    heard += d.toString();
+  });
+  socket.write(`CONNECT loja.com.br:443 HTTP/1.1\r\n${as(proxy.urlFor(orgId))}\r\n\r\n`);
+  for (let i = 0; i < 200 && !heard.includes("\r\n\r\n"); i++) await Bun.sleep(5);
+  expect(heard).toStartWith("HTTP/1.1 200");
+  expect(fixed.seen).toEqual([{ host: "loja.com.br", port: 443 }]);
+  expect(own).toEqual([]);
+  // Another workspace, or a made-up user, never borrows it.
+  expect(
+    await ask(
+      proxy,
+      `CONNECT loja.com.br:443 HTTP/1.1\r\n${as(proxy.urlFor("99999999-2222-3333-4444-555555555555"))}\r\n\r\n`,
+    ),
+  ).not.toStartWith("HTTP/1.1 200 Connection");
+  expect(fixed.seen).toHaveLength(1);
+  const forged = `Proxy-Authorization: Basic ${Buffer.from(`o.${orgId}:wrong`).toString("base64")}`;
+  expect(await ask(proxy, `CONNECT loja.com.br:443 HTTP/1.1\r\n${forged}\r\n\r\n`)).toStartWith("HTTP/1.1 407");
 });

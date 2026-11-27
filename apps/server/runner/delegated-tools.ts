@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { closeSync, createReadStream, existsSync, openSync, rmSync, statSync } from "node:fs";
@@ -43,6 +42,7 @@ import {
 import { isInside, realOrNearest } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { holdsSecretFile } from "./secrets";
+import { type ChildProcess, spawn as nodeSpawn } from "./spawn";
 
 /**
  * Claude Code's own tools, served by the agent's worker, for a sign-in shared by several agents. The CLI holding the

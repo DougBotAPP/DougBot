@@ -9206,6 +9206,50 @@ export const en = {
       label: "Write tools",
       description: "Use the write tools. Those marked sensitive always ask for approval.",
     },
+    telegram_messages_read: {
+      label: "Read messages",
+      description: "List the bot's chats and read what people wrote to it or where it is.",
+    },
+    telegram_messages_write: {
+      label: "Send messages",
+      description:
+        "Send, edit and pin messages and files as the bot. Deleting messages, banning people and invite links ask for approval.",
+    },
+    x_posts_read: {
+      label: "Read posts",
+      description: "Read the account's posts and mentions, posts by id and recent posts by search.",
+    },
+    x_posts_write: {
+      label: "Post",
+      description: "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval.",
+    },
+    threads_posts_read: {
+      label: "Read posts",
+      description: "Read the account's posts, their replies, mentions and results.",
+    },
+    threads_posts_write: {
+      label: "Post and reply",
+      description:
+        "Post with pictures or videos from the Drive, reply and hide replies. Deleting a post asks for approval.",
+    },
+    meta_ads_ads_read: {
+      label: "Read ads",
+      description: "List ad accounts, campaigns, ad sets and ads, and read their results.",
+    },
+    meta_ads_ads_write: {
+      label: "Manage ads",
+      description:
+        "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask. Archiving and deleting ask.",
+    },
+    tiktok_videos_read: {
+      label: "Read videos",
+      description: "Read the creator's profile, public videos and what they may post.",
+    },
+    tiktok_videos_write: {
+      label: "Send videos to drafts",
+      description:
+        "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval.",
+    },
   },
   issues: {
     /** Missions live with the tasks (ADR doug-0018): the line on the board and their own view. */
@@ -10248,6 +10292,7 @@ export const en = {
       "deploy.succeeded": "Deploy finished",
       "frameio.comment_created": "New comment on Frame.io",
       "frameio.file_uploaded": "New file on Frame.io",
+      "telegram.message": "Message to the Telegram bot",
     },
     when: { event: "When: {{event}}" },
     form: {
@@ -12346,6 +12391,22 @@ export const en = {
     unavailable: "The reserve AI isn't available here.",
     /** What answered, in the "Answered with …" line under the reply (`standInVia`). */
     via: "DougBot's reserve AI",
+  },
+  fixedIp: {
+    title: "Fixed Brazilian IP",
+    lead: "Agents open websites from a residential address in Brazil when nobody's computer lends its internet.",
+    on: "Use a fixed Brazilian IP",
+    price: "R$ 5/month, paid with credits.",
+    buy: "Buy credits",
+    retry: "Try again",
+    state: {
+      on: "Active · renews on {{date}}.",
+      onNoDate: "Active.",
+      noCredit: "Not enough credits for this month.",
+      noneAvailable: "No IPs available right now. Try again later.",
+      off: "Off at the credits service.",
+    },
+    unavailable: "The fixed IP isn't available here.",
   },
   liveVoice: {
     you: "You",
@@ -14775,7 +14836,12 @@ export const en = {
       mixpanel: { "1": "Query events, reports and funnels" },
       amplitude: { "1": "See charts and dashboards", "2": "Create charts" },
       himetrica: { "1": "See visits, funnels and revenue", "2": "Create and edit funnels" },
-      meta_ads: { "1": "See campaigns and results", "2": "Create and adjust campaigns" },
+      tiktok_ads: { "1": "See campaigns, ad groups and results", "2": "Create and adjust campaigns and ads" },
+      meta_ads: {
+        "1": "See campaigns and results",
+        "2": "Create and adjust campaigns",
+        ask: "Turning ads on and changing budgets always ask for your approval",
+      },
       google_docs: { "1": "Search and read documents", "2": "Create and edit documents" },
       google_sheets: { "1": "Read spreadsheets", "2": "Add rows and update cells" },
       google_calendar: {
@@ -14855,6 +14921,26 @@ export const en = {
         ask: "Sending messages always asks for your approval",
       },
       database: { "1": "See the tables", "2": "Query the data to answer", "3": "Never changes anything" },
+      telegram: {
+        "1": "Read what people write to the bot",
+        "2": "Send messages and files as the bot",
+        ask: "Deleting, banning and invite links always ask for your approval",
+      },
+      x: {
+        "1": "Read the account's posts and mentions",
+        "2": "Post with pictures or a video",
+        ask: "Deleting posts always asks for your approval",
+      },
+      threads: {
+        "1": "See posts, replies and results",
+        "2": "Post with pictures or videos and reply",
+        ask: "Deleting posts always asks for your approval",
+      },
+      tiktok: {
+        "1": "See the profile and videos",
+        "2": "Send videos to your drafts to finish in TikTok",
+        ask: "Each upload always asks for your approval",
+      },
     },
     connectedList: "Connected",
     connected: "Connected",
@@ -14987,6 +15073,7 @@ export const en = {
       mixpanel: "Events, reports and funnels.",
       amplitude: "Charts, dashboards and experiments.",
       himetrica: "Visitors, funnels, revenue and search traffic.",
+      tiktok_ads: "TikTok ad campaigns, ad groups, ads and their results.",
       meta_ads: "Facebook and Instagram ad campaigns and results.",
       klaviyo: "Campaigns, flows, lists and profiles.",
       millionsend: "Email campaigns, lists and contacts.",
@@ -15011,7 +15098,13 @@ export const en = {
       pinterest: "Pinterest pins, boards and analytics.",
       reddit: "Reddit posts, comments and communities.",
       whatsapp: "WhatsApp Business messages and templates.",
+      telegram: "A Telegram bot of yours: its chats, groups and channels.",
+      x: "Posts on your X account: write, read mentions and search.",
+      threads: "Posts and replies on your Threads account.",
+      tiktok: "Your TikTok profile and videos, and videos sent to your drafts.",
     },
+    needsApp:
+      "This server has no {{name}} app yet: whoever runs it registers one with {{name}} and sets its variables (docs/social-apps-checklist.md).",
   },
   toolNames: {
     /**
@@ -15885,6 +15978,38 @@ export const en = {
       send_feedback: "Send feedback",
       offer_feedback: "Offer to report a problem",
       contact_support: "Ask support for help",
+      list_chats: "List chats",
+      read_messages: "Read messages",
+      get_chat: "See chat",
+      send_file: "Send file",
+      edit_message: "Edit message",
+      pin_message: "Pin message",
+      ban_member: "Ban member",
+      create_invite_link: "Create invite link",
+      get_my_posts: "See my posts",
+      get_mentions: "See mentions",
+      search_recent: "Search recent posts",
+      get_replies: "See replies",
+      get_insights: "See results",
+      reply: "Reply",
+      hide_reply: "Hide reply",
+      list_ad_accounts: "List ad accounts",
+      list_campaigns: "List campaigns",
+      list_ad_sets: "List ad sets",
+      list_ads: "List ads",
+      create_campaign: "Create campaign",
+      create_ad_set: "Create ad set",
+      create_ad: "Create ad",
+      update: "Update",
+      pause: "Pause",
+      activate: "Turn on",
+      set_budget: "Set budget",
+      archive: "Archive",
+      delete: "Delete",
+      list_videos: "List videos",
+      get_creator_info: "See posting options",
+      get_post_status: "See upload status",
+      upload_draft: "Send to drafts",
     },
   },
   toolReview: {
@@ -16093,6 +16218,15 @@ export const en = {
       asks_other: "{{count}} actions ask for approval in the chat.",
       adjust: "Adjust",
       ok: "Done",
+    },
+    telegram: {
+      token: "Bot token",
+      steps:
+        "In Telegram, open @BotFather, send /newbot, pick a name and a username that ends in “bot”, then paste the token it gives you here. To read a group, add the bot to it. To post in a channel, make it an admin there.",
+    },
+    x: {
+      consent:
+        "Agents you give X post on this account by themselves. Deleting a post asks first, and each agent's page narrows what it may do. An X account works in one workspace at a time.",
     },
   },
   database: {
@@ -17018,6 +17152,9 @@ export const en = {
       notLinkMaker: "Only the person who made the link can let this computer join.",
       widenForbidden: "Admins can only narrow who can use someone's own device.",
       spillOwnerOnly: "Only the person who connected this computer can let replies think on it. You can turn it off.",
+      shareOwnerOnly:
+        "Only the person who connected this computer can let agents use its internet. You can turn it off.",
+      shareConnectedOnly: "Only a computer someone connected can share its internet with the agents.",
       notHome: "Agents live on the workspace computer and use this one when they name it.",
     },
     machine: {
@@ -17185,6 +17322,9 @@ export const en = {
       line: "Exit IP {{ip}}",
       hint: "The address websites see when the agents browse. It updates when the computer’s network changes.",
       waiting: "Reconnecting the agents’ internet. Their connections wait until it’s back.",
+      /** A borrowing computer opens websites through a person's computer's internet (ADR 0237). */
+      via: "Agents use the internet of {{name}}",
+      viaHint: "Websites see that computer’s location. Its owner can turn it off on its page.",
     },
     online: "Online",
     offline: "Offline",
@@ -17445,6 +17585,16 @@ export const en = {
     spillOwnHint: "When an agent's computer is full, its replies to you start here.",
     spillOthers: "Other people's agents can think here",
     spillOthersHint: "When an agent's computer is full, its replies to other people can start here too.",
+    /** A person's computer lends its internet to the computers that borrow it (ADR 0237). */
+    shareInternet: "Agents use this computer's internet",
+    shareInternetHint:
+      "Websites the agents open go out through this computer's connection, so they see your location. Only websites and never anything on your own network. While this computer is offline, the agents use their usual connection.",
+    shareInternetInUse: "In use now",
+    shareInternetOther: "Agents use {{name}} now",
+    shareInternetPick: "Use this one",
+    /** Under Let it join, where computers lend their internet. */
+    shareInternetJoin:
+      "The agents will also open websites through this computer's internet, so sites see your location. You can turn it off on its page.",
     connectedBy: "Connected by {{name}}",
     downloadFor: "Download for {{system}}",
     downloadApp: "Download the app",
@@ -18045,6 +18195,17 @@ export const en = {
       toolRequest: "<b>{{who}}</b> asks you to turn on {{tool}} on your <b>{{deviceName}}</b>",
       cliRequest: "<b>{{who}}</b> asks you to install {{tool}} on your <b>{{deviceName}}</b>",
       folderRequest: "<b>{{who}}</b> asks for the folder {{path}} on your <b>{{deviceName}}</b>",
+      /**
+       * Once, for a computer paired before agents could use a person's internet (ADR 0237): to its owner, or to admins
+       * for a computer marked the workspace's. `deviceName` the computer's name.
+       */
+      internetShared: "Agents now open websites through the internet of <b>{{deviceName}}</b>",
+      /** Under it: what lending keeps out and what happens while the computer is offline. */
+      internetSharedLine:
+        "Only this workspace's agents, only websites, never anything on its own network. While it's offline, they use their usual connection.",
+      /** Its one button: stops lending this computer's internet. */
+      internetOff: "Turn off",
+      internetOffDone: "Agents no longer use the internet of {{deviceName}}.",
       once: "Allow once",
       always: "Always",
       no: "No",
@@ -21182,6 +21343,10 @@ export const en = {
     seatsPaid_other: "{{count}} paid seats",
     noLimit: "No limit",
     ownBucket: "On your own bucket, with no limit from us",
+    /** X's posts and reads this month, against what the plan includes. */
+    connectors: "X this month",
+    /** `{{share}}`: a percentage, already formatted ("42%"). */
+    shareUsed: "{{share}} used",
   },
   /** A workspace's limits, set by the billing service (ADR 0079): people and files. */
   limits: {
@@ -23313,6 +23478,10 @@ export const en = {
     post: {
       editTitle: "Edit post",
       saved: "Post updated.",
+      deleted: "Post deleted.",
+      deleteTitle: "Delete this post?",
+      deleteOf: "Delete the post {{title}}",
+      deleteText: "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
     },
     /** Scheduling a post the client approved: the portal takes it to the publishing service by itself. */
     schedule: {
@@ -25689,6 +25858,61 @@ export const en = {
       noScreen: "No computer of its own here.",
     },
     portalRing: "{{pct}}% approved",
+  },
+  /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
+  calibration: {
+    title: "Performance",
+    about:
+      "Measure this Mac to see how long each job takes there and how many run at once. The agents working on it use what it finds.",
+    offer: "Not measured yet. Choose the kind of work done here.",
+    areaLabel: "Kind of work",
+    lengthLabel: "Length",
+    areas: {
+      video: "Video and motion",
+      design: "Design and images",
+      audio: "Audio and transcription",
+      texto: "Text and social media",
+      codigo: "Programming and automation",
+      ia_local: "Local AI",
+      pesquisa: "Research and strategy",
+    },
+    modes: {
+      rapido: "Quick, about 30 s",
+      padrao: "Standard, 1 to 3 min",
+      completo: "Full, about 5 min",
+    },
+    measure: "Measure",
+    measureAgain: "Measure again",
+    measuring: "Measuring. The Mac runs at full speed for a few seconds at a time.",
+    stop: "Stop",
+    ownerOnly: "Only {{name}}, who connected this Mac, can measure it.",
+    failed: "The measurement didn't finish.",
+    toolsMissing: "This Mac needs Apple's command line tools. Run `xcode-select --install` there, then measure again.",
+    tooLong: "It took too long and was stopped.",
+    canceled: "Measurement stopped.",
+    unsupported: "This computer can't be measured from here.",
+    measuredOn: "Measured {{date}}",
+    staleOld: "Measured more than a week ago. Measure again before applying a level.",
+    staleBattery: "Measured on battery. On power the times are shorter.",
+    recommended: "Recommended",
+    inUse: "In use: {{level}}",
+    levelLabel: "Level",
+    apply: "Apply {{level}}",
+    undo: "Undo",
+    heavyJobs: "Heavy jobs at once",
+    agents: "Agents at once",
+    model: "Local model",
+    tasksLabel: "Estimated times",
+    origin: {
+      medido: "measured",
+      estimado: "estimated",
+      publicado: "published",
+    },
+    details: "See details",
+    hideDetails: "Hide details",
+    components: "Measured parts",
+    relative: "{{n}}× the reference Mac",
+    findings: "What changes your day",
   },
   // vidro:end
 };

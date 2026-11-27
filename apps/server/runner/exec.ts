@@ -1,9 +1,9 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { constants } from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { MachineReplies } from "@dougbot/adapters/machine-protocol";
+import { type ChildProcess, spawn, spawnSync } from "./spawn";
 
 /** Kept per stream (head and tail when larger). */
 export const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;

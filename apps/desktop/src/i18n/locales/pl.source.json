@@ -1250,6 +1250,18 @@
   "pair.done": {
     "value": "Connected to {{org}}"
   },
+  "pair.internet": {
+    "value": "Agents use this computer's internet"
+  },
+  "pair.internetOn": {
+    "value": "Websites the agents open see your location"
+  },
+  "pair.internetOff": {
+    "value": "Off: agents use their usual connection"
+  },
+  "pair.internetHint": {
+    "value": "The workspace's agents open websites through this computer's connection. Only websites and never anything on your own network. While this computer is offline, they use their usual connection."
+  },
   "pair.addFolders": {
     "value": "Add folders"
   },

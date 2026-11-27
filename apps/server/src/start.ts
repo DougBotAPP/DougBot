@@ -84,6 +84,7 @@ import {
   memoryBudget,
   meterComposio,
   moveIssueComments,
+  noticeLendingComputers,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -91,11 +92,13 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
   setMessageLinkBase,
   setPlatformCapDefault,
   setRestrictionNotices,
+  setServerLending,
   setWorkspaceComputers,
   shareCacheInvalidations,
   surfaceRoomFiles,
@@ -521,6 +524,9 @@ async function boot(
   // Addresses a workspace names (custom MCP servers, its own bucket, pages agents read) are pinned to public ones at
   // every request, except where the operator lets workspaces reach this server's network.
   allowPrivateOutbound(allowsPrivateEndpoints(config));
+  // ADR 0237: people's computers lend their internet to this server's own computer and its reads of web pages, except
+  // where a provisioner makes the workspaces' computers (the Cloud), which borrow alone.
+  setServerLending(config.MACHINE_PROVISIONING !== "external");
   // Per-process caches for agent/org/channel config, scopes, connections, credential rows (30 s TTL).
   enableCaches();
   enableAccountStandIns(config.AI_ACCOUNT_STAND_IN);
@@ -555,7 +561,12 @@ async function boot(
     log.warn("emails' pictures not found: they won't show", { dir: join(webDir, "email"), missing });
   }
   // The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): off without agent-browser or Chrome.
-  const serverBrowser = await startServerBrowser(config, log).catch((error: unknown) => {
+  // Its pages may leave through the workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md), read once the engine exists.
+  let fixedIpOf: ReturnType<typeof buildEngine>["fixedIp"] | null = null;
+  const serverBrowser = await startServerBrowser(config, log, {
+    upstream: async (orgId) => (fixedIpOf ? fixedIpOf.upstream(orgId) : null),
+    failing: (orgId) => void fixedIpOf?.failing(orgId).catch(() => undefined),
+  }).catch((error: unknown) => {
     log.warn("server browser didn't start", { error: String(error) });
     return null;
   });
@@ -571,6 +582,7 @@ async function boot(
     log,
     errors,
   });
+  fixedIpOf = engine.fixedIp;
   // The saved Jev key, before anything calls Jev (vision reads it synchronously); the saved GitHub App likewise.
   await engine.jevKey.ready();
   await engine.githubApp.ready();
@@ -625,6 +637,14 @@ async function boot(
       if (moved > 0) log.info("files moved out of agent rooms", { moved });
     })
     .catch((error: unknown) => log.warn("files move out of agent rooms failed", { error: String(error) }));
+  // Off the boot path: where this server lends (ADR 0237), each owner of a computer paired before hears it once.
+  if (serverLending()) {
+    void noticeLendingComputers(database.db)
+      .then((told) => {
+        if (told > 0) log.info("lending computers' owners told", { told });
+      })
+      .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
+  }
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
@@ -678,6 +698,7 @@ async function boot(
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
     approvalPortal: adapters.approvalPortal ?? undefined,
     ...(adapters.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
+    connectors: engine.connectorDeps,
     browserLive: engine.browserLive,
     desktops: engine.desktops,
     machines: engine.machineHub,
@@ -752,6 +773,7 @@ async function boot(
         voice: engine.voice,
         liveVoice: engine.liveVoice,
         house: engine.house,
+        fixedIp: engine.fixedIp,
         phone: engine.phone,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
@@ -874,6 +896,7 @@ async function boot(
     sandboxes?.stopAll();
     // The switch is the process's: a server started after this one sets its own.
     allowPrivateOutbound(false);
+    setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops
     // listening, and holds new requests for the next one instead of failing them.
     if (config.SHUTDOWN_DELAY_MS > 0) await Bun.sleep(config.SHUTDOWN_DELAY_MS);

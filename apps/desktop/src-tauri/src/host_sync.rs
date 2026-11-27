@@ -70,7 +70,8 @@ pub fn sync_now(app: &AppHandle, rotate: &[String]) {
     };
     let Some(server) = local_server::loopback(app) else { return };
     let mut command = Command::new(runner);
-    command
+    // No console window on Windows: the runner is a console program and the app has none to lend it.
+    crate::no_console(&mut command)
         .args(["host", "--once", "--server", &server, "--token-file"])
         .arg(folder.host_token())
         .arg("--state")

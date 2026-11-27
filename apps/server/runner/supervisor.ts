@@ -1,4 +1,3 @@
-import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -67,6 +66,7 @@ import {
   handOffSiteSecret,
 } from "./secrets";
 import { agentCategorySlice, agentSlice, scopeOomPolicy } from "./service";
+import { execFile, spawn } from "./spawn";
 import type { RelayCount } from "./streams";
 import type { HostedExit } from "./tasks";
 
@@ -161,6 +161,8 @@ const busctl = (args: string[]) =>
 /** What a worker must know about its computer, sent after each hello and when it changes. */
 export interface WorkerState {
   privateNetwork?: boolean;
+  /** ADR 0237: the computer's loopback proxy its agents use now (`setEgressProxy`); null or absent: none. */
+  egressProxy?: { port: number; direct: string[] } | null;
   /** The server's host: an agent's commit email without one in its checkout is `<handle>@agents.<host>`. */
   commitHost?: string;
   access: RunnerAccess;

@@ -263,6 +263,73 @@ version too, when it installs one). On Linux the AppImage updates itself; a deb 
 </details>
 
 <details>
+<summary><b>Agents use a person's internet</b></summary>
+
+Some sites answer only visitors from their own country, or treat a datacenter address as a robot. When your
+instance runs on a VPS and you use it from the desktop app on your own computer, the agents can open websites
+through that computer's internet instead: your home address and location, as if you opened them yourself.
+
+**Who lends.** Each person's connected computer (the desktop app's **Use this Mac/PC**, or a runner they paired)
+shows **Agents use this computer's internet** on its page in Settings › Devices, in the desktop app's Preferences
+and on the phone. It is on by default; only the person who connected it turns it on, and an admin may turn it off.
+The owners of computers paired before this existed hear it once in the inbox, with **Turn off**. Among the
+computers that lend and are online, the one turned on last carries the traffic ("In use now" on its page).
+
+**Who borrows.**
+
+- This server's own computer (This server as the agents' computer, below): its agents' browsers and programs, and
+  the server's own reads of web pages for agents (`web_fetch` and the DuckDuckGo search page).
+- A computer marked the workspace's whose own switch is off: a runner on the VPS itself, or another box. A VPS
+  paired as a connected computer lends by default (and, being the newest, would be picked), so on its page mark it
+  the workspace's and turn **Agents use this computer's internet** off.
+- A person's own computer that doesn't lend doesn't borrow, and a computer that lends never goes out through
+  another, nor through itself.
+
+The borrowing computer's page then says "Agents use the internet of Ana's laptop (Ana)".
+
+**What goes through it.** Only connections to ports 80 and 443, of agents' programs (the commands they run, their
+coding CLIs and tasks) and browsers started after it began: the runner hands them `HTTPS_PROXY`, `ALL_PROXY`
+and `NODE_USE_ENV_PROXY=1` toward a proxy of its own on `127.0.0.1`, and Chrome its `--proxy-server` flag. Never
+this server's own calls (the database, email, model providers, MCP servers and connectors, updates), never the AI
+CLIs' model and sign-in services (`NO_PROXY`), never private, local or this computer's addresses, and never the
+search service you set (Brave, SearXNG). The lending computer resolves each name itself and refuses non-public
+addresses and its own networks, at most 256 connections at once, with no daily cap. With nothing lending online, a
+refusal or a lending computer that doesn't answer, connections go out the usual way (and stay that way for a
+minute before asking again). A runner that runs with a proxy of its own (`HTTPS_PROXY` in its environment), or
+whose agents run in a network of their own (a `networkLauncher` or `networkMark`), keeps it, and its agents get
+nothing from this.
+
+**Good to know.**
+
+- The lent bytes pass through your server, between the two computers' connections to it; nothing goes to
+  DougBot. Both computers must reach the same server process (one replica, or sticky connections).
+- The proxy settings are cooperative: a program that ignores them goes out its usual way. They are not a security
+  boundary. On a computer where agents run as the computer's own user, any local program can use the runner's
+  proxy (only for public web addresses, through this workspace's lending computer); where each agent is its own
+  user, only that workspace's agents reach it.
+- A computer needs an app new enough: a lending one the DougBot desktop app or runner from the version that
+  lends, a borrowing one from the version that borrows; older ones keep their usual way.
+- To stop it, turn the switch off on every computer that lends.
+- A server with `MACHINE_PROVISIONING=external` (a provisioner makes the workspaces' computers) lends only to each
+  workspace's own managed computer, never to its own computer nor to its reads of web pages.
+
+</details>
+
+<details>
+<summary><b>A fixed Brazilian IP</b></summary>
+
+With the Zim Mídia service configured (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`), owners and admins find **IP fixo
+brasileiro** in Settings › Usage (and on the phone's Usage screen): a residential address in Brazil, R$ 5 a month
+paid from the same credits as media generation. When nobody's computer lends its internet, the workspace's own
+computers (this server's, the managed one, one marked the workspace's) and the server's own reads and browser
+open websites through it, on ports 80 and 443 and public addresses only, with the same exceptions as a lent
+connection. If it fails, connections go out the usual way, and after a few failures in a row the server asks for
+another address at no charge. Its credentials never reach a browser or an agent: only the runner holds them, in
+memory (docs/adr/doug-0075-ip-fixo.md). Off, nothing changes.
+
+</details>
+
+<details>
 <summary><b>Phones for agents</b></summary>
 
 Agents use a phone through a computer you connected (Connect a computer, above): **Settings › Devices
@@ -816,6 +883,11 @@ internet instead, and need it public:
   panel in **Settings → Connectors** checks the installations with GitHub when it opens.
 - Composio's events (`/api/webhooks/composio`, with `COMPOSIO_API_KEY`): new mail for routines, and connector
   accounts that expired.
+- A Telegram bot's messages arrive at `/api/webhooks/telegram/…` when the internet reaches the instance; otherwise the
+  server asks Telegram for them every 30 seconds, which works on a private network too.
+- Threads' pictures and videos: Meta fetches them from a link of this server (`/api/connector-media/…`, good for an
+  hour). On a private network Threads posts text only. Meta's deauthorize and data deletion callbacks
+  (`/api/webhooks/meta/…`) need it too.
 - AI apps that call from their own servers (Apps de IA, below): claude.ai, the Claude apps and ChatGPT reach
   `/mcp` from the internet. Claude Code, Cursor and VS Code on a computer that reaches the server don't need it.
 
@@ -853,6 +925,7 @@ ones a self-hosted instance usually touches:
 | `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
+| `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
@@ -961,6 +1034,11 @@ The model may give at most 1024 numbers per vector; fewer are padded with zeros.
 volume. With all four `S3_*` variables set they go to that bucket instead, and with neither, into
 Postgres. Choose before the first upload: a file stays in the store it was written to. An
 organization can also keep its files in a bucket of its own (**Settings → Storage**).
+
+**Social and ads connectors of our own (optional).** Telegram needs nothing from you: each workspace makes a bot with
+@BotFather and pastes its token in **Add connector → Telegram**. X, Threads, Meta Ads and TikTok each need a developer
+app you register with the vendor, their variables set as `docs/social-apps-checklist.md` says, step by step; without
+them the service doesn't show as connectable.
 
 **Apps through Composio: on out of the box, through DougBot.** Google Drive, Google Calendar, Sheets
 and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Instagram, Facebook Pages,
@@ -1737,7 +1815,17 @@ computer's backups: they hold sign-ins. The server's database never has them.
 <details>
 <summary><b>Upgrades</b></summary>
 
-Download the compose file again with each release, since a release can change it, then pull and
+The compose file's `updater` service does this on its own: a few minutes after a new image is
+published it downloads the compose file again, migrates, lets agents stop at their next step, swaps the
+app and goes back to the version before if the new one isn't healthy
+([doug-0077](docs/adr/doug-0077-self-host-updates.md)). `docker compose logs updater` shows what it did;
+`AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
+and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
+DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
+PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
+The server the desktop app runs on a Mac or a PC updates with the app, at night.
+
+By hand: download the compose file again with each release, since a release can change it, then pull and
 restart. Take it from the release's tag (here `v1.2.3`, the newest on the
 [releases page](https://github.com/DougBotAPP/dougbot/releases)), so it matches the image:
 

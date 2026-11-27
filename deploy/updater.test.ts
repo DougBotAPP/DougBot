@@ -1,0 +1,232 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dir, "..");
+const script = join(root, "deploy/updater/update.sh");
+const dir = mkdtempSync(join(tmpdir(), "dougbot-updater-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/** An executable stand-in on a PATH of its own. */
+function stub(bin: string, name: string, body: string) {
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, name), body);
+  chmodSync(join(bin, name), 0o755);
+}
+
+const bin = join(dir, "bin");
+// docker: answers from files in $STUB_STATE and records every call, with DOUGBOT_IMAGE when a call sets it.
+stub(
+  bin,
+  "docker",
+  `#!/usr/bin/env bash
+state=$STUB_STATE
+printf '%s\\n' "\${DOUGBOT_IMAGE:+DOUGBOT_IMAGE=$DOUGBOT_IMAGE }docker $*" >>"$state/calls"
+printf '%s %s\\n' "$PWD" "\${COMPOSE_FILE:-}" >"$state/where"
+val() { cat "$state/$1" 2>/dev/null; }
+case "$*" in
+*'"com.docker.compose.project"'*) echo dougbot ;;
+*'"com.docker.compose.project.working_dir"'*) echo "\${STUB_LABEL_DIR:-$STUB_WORK}" ;;
+*'"com.docker.compose.project.config_files"'*) echo "\${STUB_LABEL_FILES:-$STUB_WORK/docker-compose.yml}" ;;
+*'.Config.Image'*) echo docker:cli ;;
+*'.Mounts'*) echo /var/run/docker.sock ;;
+"compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\n' ;;
+"compose config --quiet") exit "$(val config_fails || echo 0)" ;;
+"compose ps --quiet dougbot") echo app1 ;;
+"inspect --format {{.Image}} app1") val running ;;
+"pull --quiet "*) exit "$(val pull_fails || echo 0)" ;;
+"image inspect --format {{.Id}} "*) val latest ;;
+"compose run --rm --no-deps -T dougbot migrate") exit "$(val migrate_fails || echo 0)" ;;
+"compose up --detach --remove-orphans --wait"*) [[ -n \${DOUGBOT_IMAGE:-} ]] && exit 0; exit "$(val up_fails || echo 0)" ;;
+esac
+exit 0
+`,
+);
+// wget: the app's health (always ready) or the compose file at its address ($STUB_STATE/served).
+stub(
+  bin,
+  "wget",
+  `#!/usr/bin/env bash
+out=-
+while [[ $# -gt 1 ]]; do
+  [[ $1 == -O ]] && { out=$2; shift; }
+  shift
+done
+case $1 in
+*/api/health) printf '{"status":"ok","restart":"ready"}' ;;
+*) [[ -f $STUB_STATE/served ]] || exit 1; cp "$STUB_STATE/served" "$out" ;;
+esac
+`,
+);
+
+const OLD = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+const NEW = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+const OLD_COMPOSE = "services:\n  dougbot: {}\n";
+const NEW_COMPOSE = "services:\n  dougbot: {}\n  updater: {}\n";
+
+let n = 0;
+let state = "";
+let work = "";
+
+beforeEach(() => {
+  n += 1;
+  state = join(dir, `state-${n}`);
+  work = join(dir, `work-${n}`);
+  mkdirSync(state, { recursive: true });
+  mkdirSync(work, { recursive: true });
+  writeFileSync(join(work, "docker-compose.yml"), OLD_COMPOSE);
+  writeFileSync(join(state, "running"), `${OLD}\n`);
+  writeFileSync(join(state, "latest"), `${NEW}\n`);
+  writeFileSync(join(state, "served"), NEW_COMPOSE);
+});
+
+function run(env: Record<string, string> = {}) {
+  const result = Bun.spawnSync(["sh", script], {
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      STUB_STATE: state,
+      STUB_WORK: work,
+      UPDATER_ONCE: "1",
+      UPDATER_SELF: "self1",
+      UPDATER_STATE: join(state, "updater"),
+      UPDATER_PROJECT: work,
+      UPDATER_TICK: "0",
+      ...env,
+    },
+  });
+  const out = result.stdout.toString() + result.stderr.toString();
+  if (result.exitCode !== 0) throw new Error(out);
+  return { out, calls: existsSync(join(state, "calls")) ? readFileSync(join(state, "calls"), "utf8") : "" };
+}
+const compose = () => readFileSync(join(work, "docker-compose.yml"), "utf8");
+const skip = () => join(state, "updater", "skip");
+
+describe("deploy/updater/update.sh", () => {
+  test("travels inside docker-compose.yml, as `bun run sync:updater` writes it", () => {
+    const file = Bun.YAML.parse(readFileSync(join(root, "docker-compose.yml"), "utf8")) as {
+      services: Record<string, { configs?: { source: string; target: string }[]; volumes?: string[] }>;
+      configs: Record<string, { content: string }>;
+      volumes: Record<string, unknown>;
+    };
+    // Compose turns $$ into $.
+    expect(file.configs["updater-script"]?.content.replaceAll("$$", "$")).toBe(readFileSync(script, "utf8"));
+    expect(file.services.updater?.configs).toEqual([{ source: "updater-script", target: "/updater/update.sh" }]);
+    expect(file.services.updater?.volumes).toContain(".:/project");
+    expect(Object.keys(file.volumes)).toContain("updater-state");
+  });
+
+  test("the same image: nothing more than a pull", () => {
+    writeFileSync(join(state, "latest"), `${OLD}\n`);
+    const { calls } = run();
+    expect(calls).toContain("docker pull --quiet ghcr.io/dougbotapp/dougbot:latest");
+    expect(calls).not.toContain("migrate");
+    expect(calls).not.toContain("kill");
+    expect(compose()).toBe(OLD_COMPOSE);
+  });
+
+  test("a new image: the compose file, the migration, the announced restart, the swap", () => {
+    const { calls, out } = run();
+    expect(compose()).toBe(NEW_COMPOSE);
+    const order = [
+      "docker compose run --rm --no-deps -T dougbot migrate",
+      "docker kill --signal USR2 app1",
+      // Every service but the updater itself, which a container of its own recreates after.
+      "docker compose up --detach --remove-orphans --wait --wait-timeout 150 postgres dougbot caddy",
+      "docker run --detach --rm",
+    ].map((line) => calls.indexOf(line));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(out).toContain("updated to 222222222222");
+    expect(existsSync(skip())).toBe(false);
+  });
+
+  test("the compose file unchanged: no recreating the updater", () => {
+    writeFileSync(join(state, "served"), OLD_COMPOSE);
+    const { calls } = run();
+    expect(calls).toContain("docker compose up --detach --remove-orphans --wait");
+    expect(calls).not.toContain("docker run --detach");
+  });
+
+  test("the compose file unreachable: the image is still updated with the file there", () => {
+    rmSync(join(state, "served"));
+    const { calls, out } = run();
+    expect(out).toContain("couldn't download the compose file");
+    expect(compose()).toBe(OLD_COMPOSE);
+    expect(calls).toContain("docker compose up --detach --remove-orphans --wait");
+  });
+
+  test("a new compose file Compose can't read goes back to the one before", () => {
+    writeFileSync(join(state, "config_fails"), "1");
+    const { out } = run();
+    expect(out).toContain("doesn't read with this .env");
+    expect(compose()).toBe(OLD_COMPOSE);
+  });
+
+  test("a failed migration: the running version keeps serving and that image isn't tried again", () => {
+    writeFileSync(join(state, "migrate_fails"), "1");
+    const { calls } = run();
+    expect(calls).not.toContain("kill");
+    expect(calls).not.toContain("compose up");
+    expect(compose()).toBe(OLD_COMPOSE);
+    expect(readFileSync(skip(), "utf8").trim()).toBe(NEW);
+    rmSync(join(state, "calls"));
+    expect(run().calls).not.toContain("migrate");
+  });
+
+  test("an unhealthy version: back to the image and compose file before, and never again", () => {
+    writeFileSync(join(state, "up_fails"), "1");
+    const { calls, out } = run();
+    expect(calls).toContain(
+      `DOUGBOT_IMAGE=${OLD} docker compose up --detach --remove-orphans --wait --wait-timeout 150 postgres dougbot caddy`,
+    );
+    expect(out).toContain("is not healthy, going back to 111111111111");
+    expect(compose()).toBe(OLD_COMPOSE);
+    expect(readFileSync(skip(), "utf8").trim()).toBe(NEW);
+    // The rolled-back app runs the old image by its id; the next look sees the same broken one and leaves it.
+    rmSync(join(state, "calls"));
+    expect(run().calls).not.toContain("migrate");
+    // A newer version is tried.
+    writeFileSync(join(state, "latest"), "sha256:3333\n");
+    rmSync(join(state, "up_fails"));
+    expect(run().calls).toContain("migrate");
+    expect(existsSync(skip())).toBe(false);
+  });
+
+  test("Docker Desktop on Windows, from PowerShell: the directory at its mount, the updater left for a start by hand", () => {
+    const { calls, out } = run({
+      STUB_LABEL_DIR: "C:\\Users\\ana\\dougbot",
+      STUB_LABEL_FILES:
+        "C:\\Users\\ana\\dougbot\\docker-compose.yml,C:\\Users\\ana\\dougbot\\docker-compose.override.yml",
+    });
+    expect(compose()).toBe(NEW_COMPOSE);
+    expect(readFileSync(join(state, "where"), "utf8").trim()).toBe(
+      `${work} ${work}/docker-compose.yml,${work}/docker-compose.override.yml`,
+    );
+    expect(calls).toContain("docker compose up --detach --remove-orphans --wait");
+    expect(calls).not.toContain("docker run --detach");
+    expect(out).toContain("docker compose up -d, on this computer, starts the new one");
+  });
+
+  test("a held version, an image of this machine or AUTO_UPDATE=off: not even a pull", () => {
+    for (const env of [
+      { UPDATER_IMAGE: "ghcr.io/dougbotapp/dougbot:1.2.3" },
+      { UPDATER_IMAGE: "ghcr.io/dougbotapp/dougbot@sha256:abc" },
+      { UPDATER_IMAGE: "agentes:current" },
+      { AUTO_UPDATE: "OFF" },
+    ]) {
+      rmSync(join(state, "calls"), { force: true });
+      expect(run(env).calls).not.toContain("pull");
+    }
+    // `:edge` follows too.
+    rmSync(join(state, "calls"), { force: true });
+    expect(run({ UPDATER_IMAGE: "ghcr.io/dougbotapp/dougbot:edge" }).calls).toContain("pull");
+  });
+
+  test("the registry unreachable: tried again later, nothing touched", () => {
+    writeFileSync(join(state, "pull_fails"), "1");
+    const { calls, out } = run();
+    expect(out).toContain("couldn't reach");
+    expect(calls).not.toContain("image inspect");
+  });
+});

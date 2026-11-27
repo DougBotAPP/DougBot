@@ -1,3 +1,4 @@
+import { createCalibrationApi } from "../calibration/api";
 import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
@@ -146,6 +147,7 @@ import type {
   FeedbackFile,
   FeedbackOffer,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -1370,6 +1372,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
     },
+    fixedIp: {
+      get: (orgId) => request<FixedIp>(`${org(orgId)}/fixed-ip`),
+      set: (orgId, on) =>
+        request<FixedIp>(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: {} } : { method: "DELETE" }),
+    },
     houseAi: {
       get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
       set: (orgId, change) => request<HouseAi>(`${org(orgId)}/house-ai`, { method: "PUT", json: change }),
@@ -2122,6 +2129,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request),
+    calibration: createCalibrationApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),
       generations: async (orgId, mine) =>
@@ -2166,6 +2174,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       send: async (orgId, input) =>
         (await request<{ job: PortalJob }>(`${org(orgId)}/portal/send`, { json: input })).job,
       job: async (orgId, jobId) => (await request<{ job: PortalJob }>(`${org(orgId)}/portal/jobs/${enc(jobId)}`)).job,
+      deleteItem: (orgId, client, itemId) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, { method: "DELETE" }),
       editItem: (orgId, client, itemId, edit) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, {
           method: "PATCH",

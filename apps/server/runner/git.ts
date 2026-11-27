@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -16,6 +15,7 @@ import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { CONFIG_LIST_ARGS, HARDENED_GIT_ARGS, unsafeConfigMessage, unsafeRepoConfig } from "./git-guard";
 import { resolveInWorkspace } from "./paths";
+import { spawn } from "./spawn";
 
 /**
  * `git.sync` (protocol 11, ADR 0024 addendum; ADR 0116): an agent's checkouts of

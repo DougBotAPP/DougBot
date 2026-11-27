@@ -150,7 +150,7 @@ export function checkFolder(
   const abs = expandHome(input.trim());
   let real: string;
   try {
-    real = realpathSync(abs);
+    real = realpathSync.native(abs);
   } catch {
     throw new ControlError("invalid_path", `${abs} doesn't exist`);
   }
@@ -274,14 +274,14 @@ export async function realFoldersFor(access: RunnerAccess, agentId: string | und
 export function allowedFor(access: RunnerAccess, agentId: string, target: string): boolean {
   let real = path.resolve(target);
   try {
-    real = realpathSync(real);
+    real = realpathSync.native(real);
   } catch {
     // not there yet: compared as given
   }
   return foldersFor(access, agentId).some((f) => {
     let root = f;
     try {
-      root = realpathSync(f);
+      root = realpathSync.native(f);
     } catch {}
     return isInside(root, real) || isInside(f, path.resolve(target));
   });

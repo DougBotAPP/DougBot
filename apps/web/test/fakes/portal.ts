@@ -347,6 +347,16 @@ export function createFakePortal(
         if (!fake.holdSends) end(job);
         return clone(job);
       },
+      deleteItem: async (orgId, client, itemId) => {
+        log("portal.deleteItem", orgId, client, itemId);
+        guard();
+        const item = fake.items.find((i) => i.client === client && i.id === itemId);
+        if (!item) throw new ApiError(404, "not_found", "No such post");
+        if (item.released || item.status === "scheduled" || item.status === "published")
+          throw new ApiError(409, "portal.refused", "Already scheduled");
+        fake.items = fake.items.filter((i) => i !== item);
+        fake.cards = fake.cards.filter((c) => c.item !== itemId);
+      },
       editItem: async (orgId, client, itemId, edit) => {
         log("portal.editItem", orgId, client, itemId, edit);
         guard();

@@ -90,7 +90,7 @@ export function nextOffer(
 /**
  * Pairs this computer with `target`'s workspace using the main window's session there: the runner's code, confirmed
  * by the app, who may use it when that isn't only the person, and the tools they chose. The person already said yes
- * in the app.
+ * in the app. Resolves with the computer's id, or nothing when the runner had no code to confirm.
  */
 export async function pairWithSession(
   host: Host,
@@ -104,6 +104,8 @@ export async function pairWithSession(
   const api = siteApi(host, target.server);
   const machine = await api.machines.confirmDevice(target.orgId, userCode, {});
   if (audience && audience.mode !== "owner") await api.devices.updateComputer(target.orgId, machine.id, { audience });
+  // The pairing's last screen shows its internet switch (ADR 0237).
+  return machine.id;
 }
 
 /** How a link pairing ended badly: `pair.failed`'s code. */

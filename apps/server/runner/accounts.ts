@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import {
   accessSync,
@@ -72,6 +71,7 @@ import {
   placeAgySignIn,
   writeAgySettings,
 } from "./agy-home";
+import { egressProxyEnv } from "./egress-relay";
 import { errnoCode, RunnerError } from "./errors";
 import { killTree } from "./exec";
 import {
@@ -101,6 +101,7 @@ import {
   withRateLimit,
 } from "./plan-usage";
 import { type RunCommand, runSync } from "./service";
+import { bunSpawn, type ChildProcess, spawn } from "./spawn";
 import type { TaskSecrets } from "./tasks";
 
 /**
@@ -931,7 +932,10 @@ export function accountSettingsEnv(
     ANTHROPIC_BASE_URL: plan?.claudeCode.baseUrl ?? (own ? runner.ANTHROPIC_BASE_URL : undefined) ?? API_ANTHROPIC,
   };
   for (const k of CLOUD_ENV) env[k] = own ? (runner[k] ?? "") : "";
-  for (const k of NETWORK_ENV) env[k] = runner[k] ?? "";
+  // ADR 0237: a borrowing computer's proxy, for the CLI's own commands; its endpoint keeps the computer's own way.
+  const endpoint = URL.parse(env.ANTHROPIC_BASE_URL ?? "")?.hostname;
+  const proxy = egressProxyEnv(endpoint ? [endpoint] : []);
+  for (const k of NETWORK_ENV) env[k] = runner[k] ?? proxy[k] ?? "";
   if (!plan) {
     // The computer's own API key on Anthropic's API: its conversation stays cached for an hour between messages, as a
     // subscription's does by default (Claude Code 2.1.242 and later read it), unless its owner chose a TTL.
@@ -2085,7 +2089,7 @@ export class AccountManager {
     const lastOutput = new Promise<void>((resolve) => {
       eof = resolve;
     });
-    const proc = Bun.spawn([resolveCommand(file ?? "", env.PATH), ...pre, ...args], {
+    const proc = bunSpawn([resolveCommand(file ?? "", env.PATH), ...pre, ...args], {
       cwd: login.dir,
       env,
       terminal: {

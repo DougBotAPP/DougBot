@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import {
   appendFileSync,
@@ -16,6 +15,7 @@ import {
   symlinkSync,
   utimesSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,6 +75,7 @@ import {
 import { commitPathspecs, excludeLocally, git, gitWhy } from "./mission-worktree";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { type ChildProcess, spawn, spawnOutliving, spawnSync } from "./spawn";
 
 export { excludeLocally };
 
@@ -322,6 +323,7 @@ const WRAPPER_NAMES = [
   "renameSync",
   "utimesSync",
   "writeFileSync",
+  "writeSync",
   "path",
   "dir",
 ] as const;
@@ -350,12 +352,18 @@ const input = existsSync(file("stdin.txt")) ? openSync(file("stdin.txt"), "r") :
 // A token root keeps for the agent's account (spec.tokenFd): read whole off this wrapper's descriptor 3, then handed
 // on the command's own descriptor 3, which Claude Code reads and closes. Never in a file, nor in an environment.
 let token = spec.tokenFd ? readFileSync(3, "utf8") : "";
+// On Windows the command's input and output go through pipes this wrapper copies to the files, as the lab's
+// launcher always does: a descriptor handed down would cost the command its windowless console (libuv adds
+// CREATE_NO_WINDOW only when no stdio is inherited), and this wrapper, detached, has no console to lend it, so a
+// console window would open on the person's screen.
+const piped = process.platform === "win32";
+const io = piped ? [input === "ignore" ? "ignore" : "pipe", "pipe", "pipe"] : [input, out, err];
 let child;
 try {
   child = spawn(spec.file, spec.args, {
     cwd: spec.cwd,
     env: process.env,
-    stdio: token ? [input, out, err, "pipe"] : [input, out, err],
+    stdio: token ? [...io, "pipe"] : io,
     detached: process.platform !== "win32",
     windowsHide: true,
     windowsVerbatimArguments: spec.verbatim,
@@ -367,6 +375,16 @@ if (token) {
   child.stdio[3].on("error", () => {});
   child.stdio[3].end(token);
   token = "";
+}
+let drained = Promise.resolve();
+if (piped && child) {
+  if (input !== "ignore") { child.stdin.on("error", () => {}); child.stdin.end(readFileSync(input)); }
+  const copy = (from, to) => new Promise((done) => {
+    from.on("data", (b) => { try { writeSync(to, b); } catch {} });
+    from.on("end", done);
+    from.on("error", done);
+  });
+  drained = Promise.all([copy(child.stdout, out), copy(child.stderr, err)]);
 }
 writeFileSync(file("child.pid"), String(child.pid ?? ""));
 const kill = (signal) => {
@@ -396,13 +414,14 @@ if (spec.maxSeconds > 0) setTimeout(() => stop("timeout"), spec.maxSeconds * 100
 const poll = setInterval(() => { if (existsSync(file("cancel"))) stop("canceled"); }, 1000);
 child.on("error", (e) => { clearInterval(beat); clearInterval(poll); finish({ exitCode: 127, signal: null, error: String(e && e.message || e) }); });
 // Killed by a SIGTERM we didn't send: interrupted only if one reaches this wrapper too (its whole scope stopped).
-child.on("exit", (code, signal) => { clearInterval(beat); clearInterval(poll); exited = { code, signal }; if (!reason && signal === "SIGTERM") setTimeout(settle, ${OUTSIDE_SIGTERM_WAIT_MS}); else settle(); });
+// Its last output first (a program it left running may hold the pipes: two seconds at most).
+child.on("exit", (code, signal) => Promise.race([drained, new Promise((r) => setTimeout(r, 2000))]).then(() => { clearInterval(beat); clearInterval(poll); exited = { code, signal }; if (!reason && signal === "SIGTERM") setTimeout(settle, ${OUTSIDE_SIGTERM_WAIT_MS}); else settle(); }));
 `;
 
 /** The wrapper every task runs under (written next to the journal; plain JS for Node and Bun). */
 export const WRAPPER_SOURCE = `// agentes-runner task wrapper: runs one task and records how it ended.
 import { spawn } from "node:child_process";
-import { existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 const dir = process.argv[2];
 ${WRAPPER_BODY}`;
@@ -414,7 +433,7 @@ ${WRAPPER_BODY}`;
  */
 export function runTaskWrapper(dir: string) {
   const run = new Function(...WRAPPER_NAMES, WRAPPER_BODY) as (...args: unknown[]) => void;
-  run(spawn, existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync, path, dir);
+  run(spawn, existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync, writeSync, path, dir);
 }
 
 const clampInt = (n: unknown, min: number, max: number, fallback: number) => {
@@ -1020,7 +1039,7 @@ export class TaskManager {
       command = [this.opts.runtime ?? process.execPath, wrapper];
     }
     const [file, ...args] = command;
-    const start = (executor !== "shell" && this.opts.spawnCli) || spawn;
+    const start = (executor !== "shell" && this.opts.spawnCli) || spawnOutliving;
     // On Windows nothing a CLI task starts is looked for in its folder: cmd.exe's lookups, npm's launcher's bare `node`.
     const taskEnv = process.platform === "win32" && executor !== "shell" ? { ...env, ...NO_CWD_LOOKUP } : env;
     const child = start(file as string, [...args, dir], {
