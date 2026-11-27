@@ -24151,6 +24151,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Değişiklik istediğin yerde videoya dokun",
+    "askTitle": "Ne değişmeli?",
+    "askPlaceholder": "Yaz ya da mikrofona dokunup söyle",
+    "askWhole": "Videonun tamamında",
+    "askAt": "{{time}} anında",
+    "askChangesButton": "Değişiklik iste",
+    "sendChanges": "Değişiklikleri gönder",
+    "keepNote": "Kaydet ve izlemeye devam et",
+    "tools": "Araçlar",
+    "previousVersion": "Önceki sürümü gör",
+    "currentVersion": "Güncel sürüme dön",
     "moreActions": "Diğer işlemler",
     "chipsLabel": "Gösterilecekler",
     "todo": "Bakılacak",

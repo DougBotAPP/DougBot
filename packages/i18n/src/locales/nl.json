@@ -24407,6 +24407,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Tik op de video waar je een wijziging wilt",
+    "askTitle": "Wat moet er veranderen?",
+    "askPlaceholder": "Typ het, of tik op de microfoon en zeg het",
+    "askWhole": "In de hele video",
+    "askAt": "Op {{time}}",
+    "askChangesButton": "Wijzigingen vragen",
+    "sendChanges": "Wijzigingen sturen",
+    "keepNote": "Opslaan en verder kijken",
+    "tools": "Gereedschap",
+    "previousVersion": "Vorige versie bekijken",
+    "currentVersion": "Terug naar de huidige versie",
     "moreActions": "Meer acties",
     "chipsLabel": "Wat tonen",
     "todo": "Te bekijken",

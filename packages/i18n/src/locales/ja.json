@@ -23523,6 +23523,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "変更したい場所で動画をタップ",
+    "askTitle": "何を変えますか？",
+    "askPlaceholder": "入力するか、マイクをタップして話してください",
+    "askWhole": "動画全体",
+    "askAt": "{{time}} の時点",
+    "askChangesButton": "変更を依頼",
+    "sendChanges": "変更を送信",
+    "keepNote": "保存して視聴を続ける",
+    "tools": "ツール",
+    "previousVersion": "前のバージョンを見る",
+    "currentVersion": "最新のバージョンに戻る",
     "moreActions": "その他の操作",
     "chipsLabel": "表示する内容",
     "todo": "確認待ち",

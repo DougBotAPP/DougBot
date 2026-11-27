@@ -23709,6 +23709,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "在想修改的位置点一下视频",
+    "askTitle": "要改什么？",
+    "askPlaceholder": "输入，或点麦克风说出来",
+    "askWhole": "整个视频",
+    "askAt": "在 {{time}}",
+    "askChangesButton": "请求修改",
+    "sendChanges": "发送修改",
+    "keepNote": "保存并继续观看",
+    "tools": "工具",
+    "previousVersion": "查看上一版本",
+    "currentVersion": "回到当前版本",
     "moreActions": "更多操作",
     "chipsLabel": "显示内容",
     "todo": "待查看",

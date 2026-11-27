@@ -365,9 +365,68 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/*
+ * "Pedir mudanças" (doug-0012, addendum 2026-11-27): the one box for what changes, where the two actions were. Its
+ * title and where the note goes on one line, the field, the microphone with its wave, attachments, then its actions.
+ */
+.vr-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  scroll-margin-block: var(--space-4);
+}
+.vr-ask:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.vr-ask__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vr-ask__where {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.vr-ask__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vr-ask__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Over the picture until the first note: where a change is asked. Quiet, and never in the way of the tap. */
+.vr-tap-hint {
+  position: absolute;
+  top: var(--space-2);
+  inset-inline: var(--space-2);
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 0.62);
+  color: #fff;
+  font-size: var(--text-sm);
+  text-align: center;
+  pointer-events: none;
+}
+
 @media (max-width: 639px) {
-  /* On a phone the decision's two buttons share the card's width. */
-  .vr-decide__acts > * {
+  /* On a phone the decision's two buttons share the card's width, and so do the box's. */
+  .vr-decide__acts > *,
+  .vr-ask__acts > * {
     flex: 1;
   }
 }

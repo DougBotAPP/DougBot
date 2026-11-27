@@ -23626,6 +23626,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Ketuk video di tempat yang ingin diubah",
+    "askTitle": "Apa yang perlu diubah?",
+    "askPlaceholder": "Ketik, atau ketuk mikrofon lalu ucapkan",
+    "askWhole": "Di seluruh video",
+    "askAt": "Pada {{time}}",
+    "askChangesButton": "Minta perubahan",
+    "sendChanges": "Kirim perubahan",
+    "keepNote": "Simpan dan lanjut menonton",
+    "tools": "Alat",
+    "previousVersion": "Lihat versi sebelumnya",
+    "currentVersion": "Kembali ke versi terbaru",
     "moreActions": "Tindakan lain",
     "chipsLabel": "Yang ditampilkan",
     "todo": "Untuk dilihat",

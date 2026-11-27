@@ -24937,6 +24937,17 @@ export const ptBR = {
   },
   // Revisão as the mock: the first piece waiting, its comments and Aprovar (docs/adr/doug-0055-redesign-vidro.md).
   reviewHome: {
+    tapHint: "Toque no vídeo onde quer uma mudança",
+    askTitle: "O que muda?",
+    askPlaceholder: "Escreva, ou toque no microfone e fale",
+    askWhole: "No vídeo todo",
+    askAt: "Em {{time}}",
+    askChangesButton: "Pedir mudanças",
+    sendChanges: "Enviar mudanças",
+    keepNote: "Salvar e continuar",
+    tools: "Ferramentas",
+    previousVersion: "Ver versão anterior",
+    currentVersion: "Voltar à versão atual",
     moreActions: "Mais ações",
     chipsLabel: "O que mostrar",
     todo: "Para ver",

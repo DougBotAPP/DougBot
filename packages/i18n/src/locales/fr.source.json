@@ -59133,6 +59133,39 @@
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
   },
+  "reviewHome.tapHint": {
+    "value": "Tap the video where you want a change"
+  },
+  "reviewHome.askTitle": {
+    "value": "What should change?"
+  },
+  "reviewHome.askPlaceholder": {
+    "value": "Type it, or tap the microphone and say it"
+  },
+  "reviewHome.askWhole": {
+    "value": "In the whole video"
+  },
+  "reviewHome.askAt": {
+    "value": "At {{time}}"
+  },
+  "reviewHome.askChangesButton": {
+    "value": "Ask for changes"
+  },
+  "reviewHome.sendChanges": {
+    "value": "Send changes"
+  },
+  "reviewHome.keepNote": {
+    "value": "Save and keep watching"
+  },
+  "reviewHome.tools": {
+    "value": "Tools"
+  },
+  "reviewHome.previousVersion": {
+    "value": "See the previous version"
+  },
+  "reviewHome.currentVersion": {
+    "value": "Back to the current version"
+  },
   "reviewHome.moreActions": {
     "value": "More actions"
   },

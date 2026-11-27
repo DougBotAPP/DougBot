@@ -25004,6 +25004,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Touchez la vidéo là où vous voulez un changement",
+    "askTitle": "Qu’est-ce qui doit changer ?",
+    "askPlaceholder": "Écrivez-le, ou touchez le micro et dites-le",
+    "askWhole": "Sur toute la vidéo",
+    "askAt": "À {{time}}",
+    "askChangesButton": "Demander des changements",
+    "sendChanges": "Envoyer les changements",
+    "keepNote": "Enregistrer et continuer",
+    "tools": "Outils",
+    "previousVersion": "Voir la version précédente",
+    "currentVersion": "Revenir à la version actuelle",
     "moreActions": "Plus d’actions",
     "chipsLabel": "Afficher",
     "todo": "À voir",

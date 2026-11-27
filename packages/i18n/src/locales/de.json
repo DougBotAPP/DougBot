@@ -24223,6 +24223,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Tippe auf das Video, wo du eine Änderung möchtest",
+    "askTitle": "Was soll sich ändern?",
+    "askPlaceholder": "Schreib es oder tippe auf das Mikrofon und sprich",
+    "askWhole": "Im ganzen Video",
+    "askAt": "Bei {{time}}",
+    "askChangesButton": "Änderungen anfragen",
+    "sendChanges": "Änderungen senden",
+    "keepNote": "Speichern und weiterschauen",
+    "tools": "Werkzeuge",
+    "previousVersion": "Vorherige Version ansehen",
+    "currentVersion": "Zurück zur aktuellen Version",
     "moreActions": "Weitere Aktionen",
     "chipsLabel": "Anzeigen",
     "todo": "Anzusehen",

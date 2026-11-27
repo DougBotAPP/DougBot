@@ -121,3 +121,29 @@ for a team that only wanted to press play.
 The microphone on the review page (a note, a whole-video note, "Say what changes") now uses the composer's own
 recorder (`useVoiceRecorder` in `packages/ui`): while it records, its Stop button has the red dot, the clock and the
 live wave of what it hears beside it, still bars under prefers-reduced-motion.
+
+## Addendum 2026-11-27: the client's view, simple by default
+
+The review page had grown into an editor's bench: frame stepping, ±1 s, speed, HD, the version picker, the keys' line,
+a note box over the picture, a card for the whole video, "Say what changes", a word to the maker and two decision
+buttons. The people who approve a video (often a client, not an editor) didn't know where to start. The owner approved
+three simplifications.
+
+18. **Two actions.** At rest the page offers "Aprovar" (primary) and "Pedir mudanças". "Pedir mudanças" opens one box
+    (`ChangesBox` in `apps/web/src/components/video-review/`) where the person types, or taps the microphone once and
+    speaks (the recorder's live wave beside it), and adds a photo, a clip or a link if they want. The point note, the
+    whole-video note and "Say what changes" are all this box now. "Enviar mudanças" keeps what the box holds as a note
+    (`addNote`, or `addVoice` for what was said) and asks for the changes (`decide` with `changes`) with every note of
+    the version; "Salvar e continuar" keeps the note and goes back to the video, for one more point. The separate
+    "word to the maker" field is gone: the box's words are that word. Notes already made stay listed under Notas.
+19. **The editor's tools wait.** HD, speed, frame stepping, ±1 s, the stretch's end mark, what a note is about, the
+    version picker and the keys' line show only with Modo Dev (`showsAdvanced`, doug-0045) or the page's own
+    "Ferramentas" toggle, kept per browser. Without them the page shows the current version alone, with a quiet "Ver
+    versão anterior" when there is one (and "Voltar à versão atual" from there), and the clock in seconds. The keys
+    keep working either way. The review's data says nothing about who is a client and who is the team: everyone on this
+    page is a workspace member (outside clients answer at the portal, ADR doug-0031), so the simple view is everyone's
+    and the switch is the person's own.
+20. **A tap on the picture asks there.** The first tap on the video pauses it and opens the same box at that second
+    (and spot, ringed on the frame), the microphone one tap away and off until tapped: the browser never records
+    without the person's gesture. With the box open, another tap moves its point. Until the version has a note a line
+    over the picture says "Toque no vídeo onde quer uma mudança". Esc closes the box.
