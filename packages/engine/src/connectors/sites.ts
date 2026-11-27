@@ -16,6 +16,8 @@ export const CONNECTOR_NAMES: Record<string, readonly string[]> = {
     "Business Manager",
   ],
   facebook: ["Facebook Pages"],
+  x: ["Twitter"],
+  "tiktok-ads": ["TikTok Ads Manager", "TikTok for Business"],
   "microsoft-teams": ["Teams"],
   youtube: ["YouTube Studio"],
   whatsapp: ["WhatsApp Business"],
@@ -78,6 +80,11 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   pinterest: ["pinterest.com"],
   reddit: ["reddit.com"],
   whatsapp: ["web.whatsapp.com"],
+  telegram: ["web.telegram.org"],
+  x: ["x.com", "twitter.com"],
+  threads: ["threads.com", "threads.net"],
+  tiktok: ["tiktok.com"],
+  "tiktok-ads": ["ads.tiktok.com"],
 };
 
 function matches(site: string, host: string, path: string) {

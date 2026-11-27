@@ -678,6 +678,7 @@ async function boot(
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
     approvalPortal: adapters.approvalPortal ?? undefined,
     ...(adapters.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
+    connectors: engine.connectorDeps,
     browserLive: engine.browserLive,
     desktops: engine.desktops,
     machines: engine.machineHub,

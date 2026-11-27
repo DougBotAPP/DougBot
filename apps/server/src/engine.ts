@@ -33,6 +33,7 @@ import {
   composioConnectorsOf,
   composioRelayForwardHandler,
   connectOverHttp,
+  connectorMediaLinks,
   createAgentGifPoster,
   createAgentStyleToolSource,
   createApprovalRequestToolSource,
@@ -83,6 +84,7 @@ import {
   createMissionRunToolSource,
   createMissionToolSource,
   createModelGateway,
+  createNativeConnectorToolSource,
   createPassToolSource,
   createPermissionToolSource,
   createPhoneToolSource,
@@ -687,6 +689,17 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         githubApp: githubAppAccess,
         callerIdentity: mcpCallerIdentity(config),
+      }),
+      // Connectors of our own (ADR 0170): no MCP server, every tool served here.
+      createNativeConnectorToolSource({
+        ...connectorDeps,
+        artifacts,
+        monthlyCaps: { x: config.CONNECTOR_X_CALLS_PER_MONTH },
+        media: connectorMediaLinks({
+          secret: config.AGENTES_SECRET,
+          publicUrl: config.PUBLIC_URL,
+          resolveHost: o.resolveHost,
+        }),
       }),
       // People's mailboxes (ADR 0038): only when the server has a mail path (Composio, IMAP).
       createMailToolSource({

@@ -1937,6 +1937,34 @@ export async function storedFileOfArtifact(
   };
 }
 
+/** An uploaded file's bytes as the actor reads it, for a connector that posts it elsewhere (ADR 0170). */
+export async function fileBytesOf(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, artifactId: string) {
+  if (!UUID.test(artifactId)) throw new ValidationError(`${artifactId} isn't a Drive file's id`);
+  const a = await readable(deps, actor, orgId, artifactId);
+  if (a.kind !== "file") throw new ValidationError(`this artifact is a ${a.kind}, not an uploaded file`);
+  const v = await versionRow(deps.db, a);
+  const { body } = await readVersion(deps, a, v);
+  const name = v.fileName ?? "file";
+  return { name, contentType: fileContentType(name, v.contentType), bytes: body };
+}
+
+/**
+ * An uploaded file's bytes by its id alone, with no reader: only for a link this server signed for a file an agent
+ * could read when it made it (`openConnectorMedia`). Null when it is gone.
+ */
+export async function fileBytesById(deps: ArtifactDeps, orgId: string, artifactId: string) {
+  if (!UUID.test(artifactId) || !UUID.test(orgId)) return null;
+  const [a] = await deps.db
+    .select()
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
+  if (!a || a.kind !== "file") return null;
+  const v = await versionRow(deps.db, a);
+  const { body } = await readVersion(deps, a, v);
+  const name = v.fileName ?? "file";
+  return { name, contentType: fileContentType(name, v.contentType), bytes: body };
+}
+
 /**
  * A `file` as the AI that opens it reads it (`read_artifact`, a task's or an email's files): `readForModel`, and an
  * audio file's words from the speech service, kept beside its bytes so it is transcribed once per version.
