@@ -1128,6 +1128,22 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // An AI account at its plan's limit with agents stopped on it, one row per episode (ADR doug-0003, addendum
+  // 2026-11-27): the alert on its owner's screen and its one notice.
+  `CREATE TABLE IF NOT EXISTS "ai_limit_alerts" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "account_id" uuid NOT NULL,
+    "machine_id" uuid NOT NULL,
+    "kind" text NOT NULL,
+    "agent_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "seen_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "until" timestamp with time zone,
+    "notified_at" timestamp with time zone,
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_org_id_account_id_index" ON "ai_limit_alerts" ("org_id", "account_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

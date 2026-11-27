@@ -87,6 +87,13 @@ export const NOTIFICATION_KINDS = [
    */
   "plan_reset_unknown",
   /**
+   * An AI account reached its plan's limit and agents stopped on it with nothing to stand in (ADR doug-0003, addendum
+   * 2026-11-27): its owner, and the administrators for one that serves everyone, once per episode
+   * (`ai_limit:{episodeId}`), `source.accountId` and `source.machineId`, the account's name in `latest.title`, its plan
+   * in `latest.plan`, the agents in `latest.names` and the reset in `latest.expiresAt`. Done once it has room again.
+   */
+  "ai_limit",
+  /**
    * An agent back from its plan or budget skipped catch-ups that looked handled (ADR 0136): its owner, one row per line
    * (`count` the conversations they can read), opening the latest skipped note. Inbox only (no category, no push).
    */

@@ -2369,6 +2369,21 @@
       "why": "即使标签页已关闭也会提醒。可随时在<link>通知</link>中更改。"
     }
   },
+  "aiLimit": {
+    "region": "已达上限的 AI 账号",
+    "title": "你的账号 {{account}} 已达上限",
+    "titleUntil": "你的账号 {{account}} 已达上限，{{when}} 恢复",
+    "titleShared": "账号 {{account}} 已达上限",
+    "titleSharedUntil": "账号 {{account}} 已达上限，{{when}} 恢复",
+    "stopped_other": "{{names}} 已停止。",
+    "ask": "请更换 AI，或添加一个备用账号。",
+    "askShared": "请更换这些智能体的 AI。",
+    "change": "更换 AI",
+    "addBackup": "添加备用账号",
+    "useBackup": "将 {{account}} 设为备用",
+    "backupSet": "{{account}} 现在是备用账号。智能体会用它继续。",
+    "dismiss": "隐藏此通知"
+  },
   "serverUpdate": {
     "label": "更新",
     "title": "更新 DougBot",
@@ -5591,6 +5606,7 @@
       "planModelDropped": "{{model}} 已从 {{plan}} 下架。在你选择其他模型之前，<b>{{name}}</b> 会使用 {{runs}}。",
       "routineWaitingPlan": "<b>{{name}}</b> 正在等待套餐额度重置后运行例行工作",
       "planResetUnknown": "{{plan}} 没有说明额度何时重置。<b>{{name}}</b> 的工作仍在等待。",
+      "aiLimit": "你的账号 <b>{{name}}</b> 已达上限。使用它的智能体已停止。",
       "catchUpClosed_other": "<b>{{name}}</b> 已恢复，并跳过了 {{count}} 个无需回复的对话",
       "catchUpClosedAsker": "<b>{{name}}</b> 没有在 {{label}} 中回复：{{who}} 已经处理好了",
       "catchUpClosedAskerAny": "<b>{{name}}</b> 没有回复：{{who}} 已经处理好了",

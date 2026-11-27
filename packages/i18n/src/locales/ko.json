@@ -2369,6 +2369,21 @@
       "why": "탭을 닫아 둬도 알려 드려요. <link>알림</link>에서 언제든지 바꿀 수 있어요."
     }
   },
+  "aiLimit": {
+    "region": "한도에 도달한 AI 계정",
+    "title": "{{account}} 계정이 한도에 도달했습니다",
+    "titleUntil": "{{account}} 계정이 {{when}}까지 한도에 도달했습니다",
+    "titleShared": "{{account}} 계정이 한도에 도달했습니다",
+    "titleSharedUntil": "{{account}} 계정이 {{when}}까지 한도에 도달했습니다",
+    "stopped_other": "{{names}} 멈췄습니다.",
+    "ask": "AI를 바꾸거나 백업 계정을 추가하세요.",
+    "askShared": "이 에이전트들의 AI를 바꾸세요.",
+    "change": "AI 바꾸기",
+    "addBackup": "백업 계정 추가",
+    "useBackup": "{{account}}을(를) 백업으로 사용",
+    "backupSet": "이제 {{account}}이(가) 백업입니다. 에이전트가 이 계정으로 계속합니다.",
+    "dismiss": "이 알림 숨기기"
+  },
   "serverUpdate": {
     "label": "업데이트",
     "title": "DougBot 업데이트",
@@ -5586,6 +5601,7 @@
       "planModelDropped": "{{model}} 모델이 {{plan}}에서 빠졌어요. 다른 모델을 고를 때까지 <b>{{name}}</b>은(는) {{runs}}을(를) 써요.",
       "routineWaitingPlan": "<b>{{name}}</b>이(가) 루틴을 실행하려고 요금제 한도가 초기화되기를 기다리고 있어요",
       "planResetUnknown": "{{plan}}이(가) 한도 초기화 시점을 알려 주지 않았어요. <b>{{name}}</b>의 작업은 계속 대기 중이에요.",
+      "aiLimit": "<b>{{name}}</b> 계정이 한도에 도달했습니다. 이 계정을 쓰는 에이전트가 멈췄습니다.",
       "catchUpClosed_other": "<b>{{name}}</b>이(가) 돌아와서 답할 필요가 없었던 대화 {{count}}개를 건너뛰었어요",
       "catchUpClosedAsker": "<b>{{name}}</b>이(가) {{label}}에서 답하지 않았어요. {{who}}님이 이미 처리했어요",
       "catchUpClosedAskerAny": "<b>{{name}}</b>이(가) 답하지 않았어요. {{who}}님이 이미 처리했어요",

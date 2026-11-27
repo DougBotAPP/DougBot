@@ -46,6 +46,7 @@ import { announceAgentStatus, askRunStatus, startRunStatus, statusCandidates } f
 import { TECHNICAL_STYLE_LINE } from "./agent-style";
 import { type Agent, getAgentCached } from "./agents";
 import { agentsDmReads, readerOfRun } from "./agents-dm-reads";
+import { clearAiLimit, noteAiLimit } from "./ai-limits";
 import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-status";
 import { answerMeta, runAnswerCards } from "./answer-cards";
 import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
@@ -4775,6 +4776,19 @@ async function executeRunInner(
     // refresh says on its widget what it waits for.
     if (firstPark && !budget) await routineRunWaitingForPlan({ db, pubsub: deps.pubsub }, run).catch(() => {});
     await widgetRunWaitChanged({ db, pubsub: deps.pubsub }, run).catch(() => {});
+    // The account's own limit with nothing to stand in: its owner sees the alert to change the AI or add a backup
+    // (ADR doug-0003, addendum 2026-11-27). Never a model's own limit (another model goes on) nor a pause.
+    if (u.code === "plan_limit" && !scope && !handOver && plan.account && machineId) {
+      await noteAiLimit(
+        { db, pubsub: deps.pubsub },
+        {
+          orgId: run.orgId,
+          accountId: plan.account.standsInFor?.id ?? plan.account.id,
+          agentId: agent.id,
+          resetsAt: resetsAt ?? null,
+        },
+      ).catch(() => {});
+    }
     if (tellOwner) {
       await notifyPlanResetUnknown(
         { db, pubsub: deps.pubsub },
@@ -5568,6 +5582,8 @@ async function executeRunInner(
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
             forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
+            if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
             const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
             if (account && ownModel)
               later(async () => {

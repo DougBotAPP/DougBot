@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "Plan yenilendiğinde çalışacak.",
   planResetUnknownTitle: (p) => `${p}, limitin ne zaman yenileneceğini söylemedi`,
   planResetUnknownBody: (a) => `${a} ajanının işi hâlâ bekliyor.`,
+  aiLimitTitle: (a) => `${a} hesabınız sınırına ulaştı`,
+  aiLimitBody: "Bu hesaptaki ajanlar durdu. Yapay zekâlarını değiştirin veya yedek bir hesap ekleyin.",
   machineConnectedTitle: "Çalışma alanına yeni bir bilgisayar katıldı",
   computerReadyTitle: "Çalışma alanınızın bilgisayarı hazır",
   computerReadyBody: "Canlı görmek için bir ajanın sayfasını açın.",

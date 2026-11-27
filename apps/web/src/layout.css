@@ -8967,13 +8967,14 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
     margin-bottom: calc(var(--cap-top) - 2 * var(--cap-mid) - 0.5lh);
   }
 }
-/* A hold says why and where to ask, whole: it wraps instead of cutting the line. */
-.hold-banner .outage__text {
+/* A hold says why and where to ask, whole: it wraps instead of cutting the line. So does an AI account at its limit
+   (ADR doug-0003, addendum 2026-11-27): what stopped and the two ways out. */
+:is(.hold-banner, .ai-limit) .outage__text {
   flex-wrap: wrap;
   row-gap: 2px;
   white-space: normal;
 }
-.hold-banner .outage__text b {
+:is(.hold-banner, .ai-limit) .outage__text b {
   flex-shrink: 1;
   max-width: none;
   /* A long workspace name never leaves the end of the date alone on a line ("…em 17" / "nov"). */
@@ -8984,32 +8985,37 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
  * lead (the pause, the spinner back from paying) stays on the first line's capitals' middle, as an `.ac-iconline`
  * lead does. Two classes, so the phones' notice padding (responsive.css) doesn't undo the 11px.
  */
-.outage.hold-banner {
+.outage:is(.hold-banner, .ai-limit) {
   align-items: flex-start;
   padding-block: 11px;
 }
-.hold-banner > :first-child {
+:is(.hold-banner, .ai-limit) > :first-child {
   /* Browsers without the lh unit: the page's 22px line. */
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
-  .hold-banner > :first-child {
+  :is(.hold-banner, .ai-limit) > :first-child {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
 /* Words with nothing before them start on the padding, with no lift onto a lead's line. */
-.hold-banner > .outage__text:first-child {
+:is(.hold-banner, .ai-limit) > .outage__text:first-child {
   translate: none;
 }
 /* The button on the first line, with the lead, however many lines the words take under it (a button in the middle of
    the lines read as belonging to none). To the row it is one line tall, the rest of it overhanging evenly; the strip
    grows so it keeps the notice's room (`--action-clear`) above and below it. */
-.hold-banner > .outage__acts {
+:is(.hold-banner, .ai-limit) > .outage__acts {
   align-self: flex-start;
   margin-block: calc(11px - var(--control-h-sm) / 2);
 }
 @media (min-width: 641px) {
-  .outage.hold-banner:has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
+  /* Its × on the first line beside the buttons, as tall as one line to the row (phones place it themselves). */
+  .ai-limit > .outage__close {
+    align-self: flex-start;
+    margin-block: calc(11px - var(--control-h-sm) / 2);
+  }
+  .outage:is(.hold-banner, .ai-limit):has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
     padding-block: calc(var(--action-clear) + var(--control-h-sm) / 2 - 11px);
   }
 }

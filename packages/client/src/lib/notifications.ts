@@ -406,6 +406,7 @@ export type OpenTarget =
   | { to: "/org/$orgId/drive/$fileId"; params: { fileId: string }; search?: { m: string } }
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/proposals" }
+  | { to: "/org/$orgId/ai" }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
   | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
@@ -550,6 +551,9 @@ export function openTarget(
       params: { agentId: s.agentId },
       search: { sec: "brain", brain: "model" },
     };
+  // An account of theirs at its limit with agents stopped (ADR doug-0003, addendum 2026-11-27): Painel de IA, where
+  // the agents' AI changes and the backup order is.
+  if (n.kind === "ai_limit") return { to: "/org/$orgId/ai" };
   // Someone gave an agent the person's plan: IA e uso, where their plans and the agents on them are.
   if (n.kind === "plan_lent" || n.kind === "plan_serves")
     return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };

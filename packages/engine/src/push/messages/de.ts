@@ -30,6 +30,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "Sie läuft, sobald das Limit zurückgesetzt ist.",
   planResetUnknownTitle: (p) => `${p} hat nicht gesagt, wann das Limit zurückgesetzt wird`,
   planResetUnknownBody: (a) => `Die Arbeit von ${a} wartet noch.`,
+  aiLimitTitle: (a) => `Dein Konto ${a} hat sein Limit erreicht`,
+  aiLimitBody: "Deine Agenten darauf haben angehalten. Wechsle ihre KI oder füge ein Ersatzkonto hinzu.",
   machineConnectedTitle: "Ein neuer Computer ist dem Workspace beigetreten",
   computerReadyTitle: "Der Computer deines Workspace ist bereit",
   computerReadyBody: "Öffne die Seite eines Agenten, um ihn live zu sehen.",

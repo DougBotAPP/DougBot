@@ -67,6 +67,7 @@ import type {
   AgentTwins,
   AgentUsage,
   AiAccounts,
+  AiLimit,
   AiStatus,
   AppConsent,
   AppNotification,
@@ -1828,6 +1829,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ accountIds: string[] }>(`${org(orgId)}/ai-accounts/stand-in-order`, {
           method: "PUT",
           json: { accountIds },
+        }),
+      aiLimits: (orgId) => request<{ alerts: AiLimit[] }>(`${org(orgId)}/ai-limits`),
+      chooseBackup: (orgId, accountId, backupId) =>
+        request<{ accountIds: string[] }>(`${org(orgId)}/ai-limits/${enc(accountId)}/backup`, {
+          json: { backupId },
         }),
       renameAccount: (orgId, machineId, accountId, label) =>
         request<MachineAccount>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, {

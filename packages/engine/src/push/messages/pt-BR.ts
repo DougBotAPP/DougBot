@@ -28,6 +28,8 @@ export const ptBR: PushStrings = {
   routineWaitingPlanBody: "Ela roda quando ele renovar.",
   planResetUnknownTitle: (p) => `O ${p} não disse quando o limite renova`,
   planResetUnknownBody: (a) => `O trabalho de ${a} segue esperando.`,
+  aiLimitTitle: (a) => `Sua conta ${a} chegou ao limite`,
+  aiLimitBody: "Os agentes nela pararam. Troque a IA ou adicione uma conta de backup.",
   machineConnectedTitle: "Um computador novo entrou no workspace",
   computerReadyTitle: "O computador do seu workspace está pronto",
   computerReadyBody: "Abra a página de um agente para ver ao vivo.",

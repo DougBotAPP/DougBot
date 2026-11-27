@@ -2484,6 +2484,23 @@
       "why": "Incluso con la pestaña cerrada. Cámbialo cuando quieras en <link>Notificaciones</link>."
     }
   },
+  "aiLimit": {
+    "region": "Cuentas de IA en su límite",
+    "title": "Tu cuenta {{account}} llegó a su límite",
+    "titleUntil": "Tu cuenta {{account}} llegó a su límite hasta {{when}}",
+    "titleShared": "La cuenta {{account}} llegó a su límite",
+    "titleSharedUntil": "La cuenta {{account}} llegó a su límite hasta {{when}}",
+    "stopped_one": "{{names}} se detuvo.",
+    "stopped_many": "{{names}} se detuvieron.",
+    "stopped_other": "{{names}} se detuvieron.",
+    "ask": "Cambia la IA o agrega una cuenta de respaldo.",
+    "askShared": "Cambia la IA de estos agentes.",
+    "change": "Cambiar la IA",
+    "addBackup": "Agregar cuenta de respaldo",
+    "useBackup": "Usar {{account}} como respaldo",
+    "backupSet": "{{account}} es el respaldo ahora. Los agentes siguen con ella.",
+    "dismiss": "Ocultar este aviso"
+  },
   "serverUpdate": {
     "label": "Actualizar",
     "title": "Actualizar DougBot",
@@ -5950,6 +5967,7 @@
       "planModelDropped": "{{model}} salió de {{plan}}. <b>{{name}}</b> usa {{runs}} hasta que elijas otro modelo.",
       "routineWaitingPlan": "<b>{{name}}</b> espera que su plan se renueve para ejecutar una rutina",
       "planResetUnknown": "{{plan}} no dijo cuándo se renueva su límite. El trabajo de <b>{{name}}</b> sigue esperando.",
+      "aiLimit": "Tu cuenta <b>{{name}}</b> llegó a su límite. Los agentes en ella se detuvieron.",
       "catchUpClosed_one": "<b>{{name}}</b> volvió y omitió {{count}} conversación que no necesitaba respuesta",
       "catchUpClosed_many": "<b>{{name}}</b> volvió y omitió {{count}} conversaciones que no necesitaban respuesta",
       "catchUpClosed_other": "<b>{{name}}</b> volvió y omitió {{count}} conversaciones que no necesitaban respuesta",

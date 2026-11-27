@@ -2426,6 +2426,22 @@
       "why": "Auch bei geschlossenem Tab. Ändern kannst du das jederzeit unter <link>Benachrichtigungen</link>."
     }
   },
+  "aiLimit": {
+    "region": "KI-Konten am Limit",
+    "title": "Dein Konto {{account}} hat sein Limit erreicht",
+    "titleUntil": "Dein Konto {{account}} hat sein Limit erreicht, bis {{when}}",
+    "titleShared": "Das Konto {{account}} hat sein Limit erreicht",
+    "titleSharedUntil": "Das Konto {{account}} hat sein Limit erreicht, bis {{when}}",
+    "stopped_one": "{{names}} hat angehalten.",
+    "stopped_other": "{{names}} haben angehalten.",
+    "ask": "Wechsle die KI oder füge ein Ersatzkonto hinzu.",
+    "askShared": "Wechsle die KI dieser Agenten.",
+    "change": "KI wechseln",
+    "addBackup": "Ersatzkonto hinzufügen",
+    "useBackup": "{{account}} als Ersatz nutzen",
+    "backupSet": "{{account}} ist jetzt das Ersatzkonto. Die Agenten machen damit weiter.",
+    "dismiss": "Diesen Hinweis ausblenden"
+  },
   "serverUpdate": {
     "label": "Aktualisieren",
     "title": "DougBot aktualisieren",
@@ -5785,6 +5801,7 @@
       "planModelDropped": "{{model}} ist nicht mehr bei {{plan}}. <b>{{name}}</b> nutzt {{runs}}, bis du ein anderes Modell wählst.",
       "routineWaitingPlan": "<b>{{name}}</b> wartet, bis sein Abo zurückgesetzt wird, um eine Routine auszuführen",
       "planResetUnknown": "{{plan}} hat nicht gesagt, wann das Limit zurückgesetzt wird. Die Arbeit von <b>{{name}}</b> wartet noch.",
+      "aiLimit": "Dein Konto <b>{{name}}</b> hat sein Limit erreicht. Die Agenten darauf haben angehalten.",
       "catchUpClosed_one": "<b>{{name}}</b> ist zurück und hat {{count}} Unterhaltung übersprungen, die keine Antwort brauchte",
       "catchUpClosed_other": "<b>{{name}}</b> ist zurück und hat {{count}} Unterhaltungen übersprungen, die keine Antwort brauchten",
       "catchUpClosedAsker": "<b>{{name}}</b> hat in {{label}} nicht geantwortet: {{who}} hat sich schon darum gekümmert",

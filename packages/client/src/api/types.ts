@@ -6881,6 +6881,35 @@ export interface MachineAccount {
 export type PlanServes = "everyone" | "owner";
 
 /** `GET …/ai-accounts`: the viewer's AI accounts on the organization's computers, and where they can add one. */
+/**
+ * An AI account at its plan's limit with agents stopped on it and nothing standing in (ADR doug-0003, addendum
+ * 2026-11-27): the alert at the top of the apps, for its owner (and administrators, for one that serves everyone).
+ */
+export interface AiLimit {
+  /** The episode: dismissing it hides this one only. */
+  id: string;
+  accountId: string;
+  machineId: string;
+  kind: MachineAccountKind;
+  provider: string | null;
+  label: string;
+  plan: string | null;
+  /** When it resets; null when the plan didn't say. */
+  until: string | null;
+  since: string;
+  /** The viewer's own account: only then is the backup theirs to set. */
+  mine: boolean;
+  agents: { id: string; name: string }[];
+  /** Another of the viewer's accounts on that computer with room: "Usar … como backup" in one click. */
+  backup: {
+    accountId: string;
+    label: string;
+    plan: string | null;
+    kind: MachineAccountKind;
+    provider: string | null;
+  } | null;
+}
+
 export interface AiAccounts {
   accounts: (MachineAccount & { machineId: string; computer: string })[];
   computers: AiComputer[];
@@ -7429,6 +7458,11 @@ export type NotificationKind =
   /** A routine's run waits for its agent's plan to reset (once per outage). Opens it in Rotinas. */
   | "routine_waiting_plan"
   | "plan_reset_unknown"
+  /**
+   * ADR doug-0003, addendum 2026-11-27: an AI account reached its limit and agents stopped on it (`source.accountId`,
+   * `latest.title` its name, `latest.plan`, `latest.names` the agents, `latest.expiresAt` the reset). Opens Painel de IA.
+   */
+  | "ai_limit"
   /** ADR 0136: an agent back from its plan or budget skipped catch-ups that looked handled (its owner; `count`). */
   | "catch_up_closed"
   /** ADR 0136: who asked, when their catch-up was skipped crediting someone else (`latest.title` who, `latest.reason`). */

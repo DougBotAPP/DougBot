@@ -18,6 +18,7 @@ const KINDS = [
   "routine_stalled",
   "routine_waiting_plan",
   "plan_reset_unknown",
+  "ai_limit",
   "machine_connected",
   "computer_ready",
   "browser_handoff",

@@ -6,6 +6,7 @@ import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "
 import { useEffect, useRef } from "react";
 import { requireUserIn } from "@/app/guards";
 import { usePageTextSize } from "@/chat/look";
+import { AiLimitNotices } from "@/components/AiLimitNotices";
 import { useFollowPickedAgent } from "@/components/AppIconPicker";
 import { Arrival } from "@/components/arrival/Arrival";
 import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
@@ -179,6 +180,7 @@ function OrgLayout() {
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />
+                              <AiLimitNotices />
                             </>
                           )}
                           <div className="shell__pages">

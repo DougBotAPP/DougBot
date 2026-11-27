@@ -136,6 +136,9 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
         s.planResetUnknownTitle(input.title?.trim() || "AI"),
         s.planResetUnknownBody(input.label?.trim() || actor),
       );
+    case "ai_limit":
+      // `title`: the account's name.
+      return out(s.aiLimitTitle(input.title?.trim() || "AI"), s.aiLimitBody);
     case "machine_connected":
       // Its name and who connected it: if nobody here expected it, it can be removed at once.
       return out(
