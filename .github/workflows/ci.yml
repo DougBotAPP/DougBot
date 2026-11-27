@@ -487,7 +487,7 @@ jobs:
   # commit's image, a .env with only the three values it asks for, migrations on boot, the health
   # probe, the first sign-up (the installation's owner), an organization, a second sign-up refused
   # (sign-up is closed by default), the web app, the runner download and install.sh at /install,
-  # then an upgrade's steps on the same volumes, the usage report the image prints (`agentes telemetry`),
+  # then an upgrade's steps on the same volumes, the usage report the image prints (`dougbot telemetry`),
   # and the backup profile: a dump and its restore.
   # amd64 only, nothing pushed.
   # Only pushes write the layer cache, which the image build below then reuses: entries scoped to a
@@ -499,8 +499,9 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
-      AGENTES_IMAGE: agentes:ci
-      AGENTES_BACKUP_IMAGE: agentes-backup:ci
+      # The names docker-compose.yml reads, so compose runs the images built here, not the published ones.
+      DOUGBOT_IMAGE: dougbot:ci
+      DOUGBOT_BACKUP_IMAGE: dougbot-backup:ci
       URL: http://localhost:3000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -509,20 +510,20 @@ jobs:
         with:
           context: .
           load: true
-          tags: ${{ env.AGENTES_IMAGE }}
+          tags: ${{ env.DOUGBOT_IMAGE }}
           cache-from: type=gha,scope=app-amd64
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=app-amd64,mode=max' || '' }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: deploy/backup
           load: true
-          tags: ${{ env.AGENTES_BACKUP_IMAGE }}
+          tags: ${{ env.DOUGBOT_BACKUP_IMAGE }}
           cache-from: type=gha,scope=backup-amd64
           cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=backup-amd64,mode=max' || '' }}
       - name: Boot and use it
         run: |
-          docker image ls "$AGENTES_IMAGE"
-          printf 'AGENTES_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=%s\n' \
+          docker image ls "$DOUGBOT_IMAGE"
+          printf 'DOUGBOT_SECRET=%s\nPOSTGRES_PASSWORD=%s\nPUBLIC_URL=%s\n' \
             "$(openssl rand -base64 48)" "$(openssl rand -hex 16)" "$URL" > .env
           PASSWORD=$(openssl rand -hex 12)
           docker compose up -d
@@ -552,11 +553,11 @@ jobs:
           curl -fs "$URL/install" | cmp - install.sh
           # New containers on the same volumes, migrations first: the organization must still be there.
           docker compose down
-          docker compose run --rm agentes migrate
+          docker compose run --rm dougbot migrate
           docker compose up -d
           healthy
           curl -fs -b cookies.txt "$URL/api/app/me" | jq -e '.organizations | length == 1'
-          docker compose run --rm -T agentes telemetry > report.json
+          docker compose run --rm -T dougbot telemetry > report.json
           jq -e '.report == 1 and .install == "docker" and .host.container and .people.total == 1' report.json
       # The bucket is rclone serving a folder over the S3 API, on the compose network. Its access key
       # id has at least 3 characters: rclone serve s3 answers a shorter one with 403 InvalidAccessKeyId.
@@ -568,9 +569,9 @@ jobs:
           docker compose run --rm backup now
           name=$(docker compose run --rm -T backup list | awk '{print $NF}')
           docker compose run --rm -T backup fetch "$name" > ci.dump
-          docker compose exec -T postgres createdb -U agentes restored
-          docker compose exec -T postgres pg_restore -U agentes -d restored --exit-on-error < ci.dump
-          docker compose exec -T postgres psql -U agentes -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
+          docker compose exec -T postgres createdb -U dougbot restored
+          docker compose exec -T postgres pg_restore -U dougbot -d restored --exit-on-error < ci.dump
+          docker compose exec -T postgres psql -U dougbot -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
       - name: Logs
         if: failure()
         run: docker compose logs --no-color
