@@ -91,18 +91,20 @@ describe("message action bars", () => {
     ]);
   });
 
-  test("agents keep 👍 👎 ✏️, get Reagir and Responder, and the same '…'", async () => {
+  test("an agent's bar is a person's: Reagir, Responder and '…', with 👍 👎 ✏️ in the '…'", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-    expect(within(bar).getByRole("button", { name: "Útil" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Não ajudou" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Corrigir resposta" })).toBeTruthy();
+    // One way to react on the bar (the owner, 27 November 2026): the feedback that teaches the agent is in "…".
+    expect(within(bar).queryByRole("button", { name: "Útil" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Não ajudou" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Corrigir resposta" })).toBeNull();
     expect(within(bar).getByRole("button", { name: "Reagir" })).toBeTruthy();
     expect(within(bar).getByRole("button", { name: "Responder" })).toBeTruthy();
     const menu = await openMenu(within(bar).getByRole("button", { name: "Mais ações da mensagem" }));
-    // Não ajudou and Corrigir stay on the bar: the "…" is the right click's list.
-    expect(within(menu).queryByRole("menuitem", { name: "Não ajudou" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Útil" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Não ajudou" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Corrigir resposta" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Fixar mensagem" })).toBeTruthy();
   });
 
@@ -216,8 +218,14 @@ describe("message action bars", () => {
         body: m[2] ?? "",
       })),
     );
+    // One exception: the lab shape puts an agent's bar beside its words (lab.css; an agent's reply has no bubble there).
+    const LAB_AGENT_BAR =
+      /^html\[data-shape="lab"\] \.ac-msg\[data-look="bubbles"\]:not\(\.ac-msg--own\) > \.ac-msg__body > \.ac-msg__actions$/;
     const moved = rules.filter(
-      (r) => r.selector.includes("ac-msg__actions") && /(^|;)\s*(top|bottom|inset)\s*:/.test(r.body),
+      (r) =>
+        r.selector.includes("ac-msg__actions") &&
+        /(^|;)\s*(top|bottom|inset)\s*:/.test(r.body) &&
+        !LAB_AGENT_BAR.test(r.selector.trim()),
     );
     expect(moved.map((r) => r.at)).toEqual([]);
     const rows = rules.filter((r) => /\.channel__messages[^,]*\.ac-msg\s*$/.test(r.selector));
@@ -315,6 +323,7 @@ describe("message action bars", () => {
       const agent = screen().getByRole("menu", { name: "Ações da mensagem de Ada" });
       expect(items(agent)).toEqual([
         "Responder",
+        "Útil",
         "Não ajudou",
         "Corrigir resposta",
         "Copiar texto",
