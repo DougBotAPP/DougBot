@@ -16568,6 +16568,8 @@
       "notLinkMaker": "Nur die Person, die den Link erstellt hat, kann diesen Computer beitreten lassen.",
       "widenForbidden": "Admins können nur einschränken, wer das eigene Gerät einer Person nutzen darf.",
       "spillOwnerOnly": "Nur wer diesen Computer verbunden hat, kann Antworten hier denken lassen. Ausschalten kannst du es.",
+      "shareOwnerOnly": "Nur die Person, die diesen Computer verbunden hat, kann Agenten seine Internetverbindung nutzen lassen. Du kannst es ausschalten.",
+      "shareConnectedOnly": "Nur ein Computer, den jemand verbunden hat, kann seine Internetverbindung mit den Agenten teilen.",
       "notHome": "Agenten leben auf dem Computer des Workspace und nutzen diesen, wenn sie ihn beim Namen nennen."
     },
     "machine": {
@@ -16716,7 +16718,9 @@
       "restart": "Die Sitzungen des Computers starten neu, um das Netzwerk zu übernehmen. Neue Arbeit wartet, bis das fertig ist.",
       "line": "Ausgangs-IP {{ip}}",
       "hint": "Die Adresse, die Websites sehen, wenn die Agenten surfen. Sie ändert sich, wenn sich das Netzwerk des Computers ändert.",
-      "waiting": "Die Internetverbindung der Agenten wird wiederhergestellt. Ihre Verbindungen warten, bis sie zurück ist."
+      "waiting": "Die Internetverbindung der Agenten wird wiederhergestellt. Ihre Verbindungen warten, bis sie zurück ist.",
+      "via": "Agenten nutzen die Internetverbindung von {{name}}",
+      "viaHint": "Websites sehen den Standort dieses Computers. Wer ihn verbunden hat, kann das auf seiner Seite ausschalten."
     },
     "online": "Online",
     "offline": "Offline",
@@ -16988,6 +16992,12 @@
     "belongsHint": "Es bleibt, wenn die Person geht, die es verbunden hat, und alle können es nutzen, solange es niemandem gehört.",
     "spillOwn": "Deine Antworten können hier denken",
     "spillOwnHint": "Wenn der Computer eines Agenten voll ist, starten seine Antworten an dich hier.",
+    "shareInternet": "Agenten nutzen die Internetverbindung dieses Computers",
+    "shareInternetHint": "Websites, die die Agenten öffnen, laufen über die Verbindung dieses Computers und sehen deshalb deinen Standort. Nur Websites und nie etwas in deinem eigenen Netzwerk. Solange dieser Computer offline ist, nutzen die Agenten ihre übliche Verbindung.",
+    "shareInternetInUse": "Gerade in Benutzung",
+    "shareInternetOther": "Agenten nutzen gerade {{name}}",
+    "shareInternetPick": "Diesen nutzen",
+    "shareInternetJoin": "Die Agenten öffnen Websites auch über die Internetverbindung dieses Computers, daher sehen Websites deinen Standort. Du kannst das auf seiner Seite ausschalten.",
     "spillOthers": "Agenten anderer Personen können hier denken",
     "spillOthersHint": "Wenn der Computer eines Agenten voll ist, können seine Antworten an andere Personen auch hier starten.",
     "connectedBy": "Verbunden von {{name}}",
@@ -17505,6 +17515,10 @@
       "toolRequest": "<b>{{who}}</b> bittet dich, {{tool}} auf deinem <b>{{deviceName}}</b> einzuschalten",
       "cliRequest": "<b>{{who}}</b> bittet dich, {{tool}} auf deinem <b>{{deviceName}}</b> zu installieren",
       "folderRequest": "<b>{{who}}</b> bittet dich um den Ordner {{path}} auf deinem <b>{{deviceName}}</b>",
+      "internetShared": "Agenten öffnen Websites jetzt über die Internetverbindung von <b>{{deviceName}}</b>",
+      "internetSharedLine": "Nur die Agenten dieses Workspace, nur Websites, nie etwas im eigenen Netzwerk des Computers. Solange er offline ist, nutzen sie ihre übliche Verbindung.",
+      "internetOff": "Ausschalten",
+      "internetOffDone": "Agenten nutzen die Internetverbindung von {{deviceName}} nicht mehr.",
       "once": "Einmal erlauben",
       "always": "Immer",
       "no": "Nein",

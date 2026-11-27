@@ -20,6 +20,7 @@ import { useLocalServer, useOpenPrefs } from "../hooks";
 import { MacPortrait, OrgTile, Spinner } from "../ui/bits";
 import { MacPermissionCard, needsPrepare, useMacGrants } from "../ui/permissions";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../ui/settings";
+import { InternetCardFor } from "./InternetRow";
 import { PeoplePicker } from "./prefs/ThisMac";
 
 const AUDIENCE_ICON: Record<DeviceAudience["mode"], IconName> = {
@@ -159,11 +160,14 @@ export function Prepare({
   server,
   resumed = false,
   onClose,
+  children,
 }: {
   org: string;
   server: string;
   resumed?: boolean;
   onClose: () => void;
+  /** What the pairing adds under the permissions (its internet switch, ADR 0237). */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -202,6 +206,7 @@ export function Prepare({
       <div className="dk-pair__group">
         <MacPermissionCard mac={mac} resumed={resumed} />
       </div>
+      {children}
     </Sheet>
   );
 }
@@ -212,6 +217,7 @@ export function PairOffer({ target, onClose }: { target: PairTarget; onClose: ()
   const host = useHost();
   const store = useStore();
   const [audience, setAudience] = useState<DeviceAudience>({ mode: "owner", userIds: [], roleIds: [] });
+  const [machineId, setMachineId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [atLogin, setAtLogin] = useState(true);
   const [tools, setTools] = useState<Partial<PairTools>>({});
@@ -228,7 +234,7 @@ export function PairOffer({ target, onClose }: { target: PairTarget; onClose: ()
     setState("busy");
     setFailed(null);
     try {
-      await pairWithSession(host, store, target, audience, tools);
+      setMachineId((await pairWithSession(host, store, target, audience, tools)) ?? null);
       if (atLogin) await host.setAutostart(true).catch(() => {});
       setState((await needsPrepare(host).catch(() => false)) ? "prepare" : "done");
     } catch (err) {
@@ -240,7 +246,9 @@ export function PairOffer({ target, onClose }: { target: PairTarget; onClose: ()
   if (state === "prepare")
     return (
       <Framed>
-        <Prepare org={org} server={target.server} onClose={onClose} />
+        <Prepare org={org} server={target.server} onClose={onClose}>
+          {machineId && <InternetCardFor server={target.server} orgId={target.orgId} machineId={machineId} />}
+        </Prepare>
       </Framed>
     );
   if (state === "done") {
@@ -254,7 +262,9 @@ export function PairOffer({ target, onClose }: { target: PairTarget; onClose: ()
               {t("desktop.common.close")}
             </Button>
           }
-        />
+        >
+          {machineId && <InternetCardFor server={target.server} orgId={target.orgId} machineId={machineId} />}
+        </Sheet>
       </Framed>
     );
   }

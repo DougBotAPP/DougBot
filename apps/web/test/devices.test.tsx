@@ -1059,6 +1059,89 @@ describe("A device's page", () => {
     expect(calls(state, "devices.updateComputer").map((c) => c.args.at(-1))).toEqual([{ spill: { own: false } }]);
   });
 
+  test("agents use this computer's internet: on, says which computer they use now, picks this one, turns off", async () => {
+    const { state } = await open(`/org/${ORG_ID}/settings/devices/${MAC}`, (devices) => {
+      const list = acmeDevices();
+      for (const d of list.devices) {
+        if (d.id === MAC) d.shareInternet = { on: true, inUse: false };
+        if (d.id === IMAC) d.shareInternet = { on: true, inUse: true };
+      }
+      devices.set(list);
+    });
+    expect(screen().getByText("Agents use Ana's iMac now")).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Use this one" }));
+    await settle(4);
+    const internet = screen().getByRole("switch", { name: "Agents use this computer's internet" });
+    expect(internet.getAttribute("aria-checked")).toBe("true");
+    await click(internet);
+    await settle(4);
+    expect(calls(state, "devices.updateComputer").map((c) => c.args.at(-1))).toEqual([
+      { shareInternet: true },
+      { shareInternet: false },
+    ]);
+    (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+  });
+
+  test("on a self-hosted server: a computer that joins hears it will lend its internet, with no workspace computer", async () => {
+    const line = "The agents will also open websites through this computer's internet";
+    // No workspace computer: nothing borrows where the server lends none (the Cloud's rule).
+    const own = () => {
+      const list = acmeDevices();
+      return { ...list, devices: list.devices.filter((d) => d.machineKind !== "managed") };
+    };
+    await open(`/org/${ORG_ID}/settings/devices`, (devices) => devices.set({ ...own(), lendsInternet: false }));
+    await click(
+      within(screen().getByRole("list", { name: "Asking to join" })).getByRole("button", { name: "Let it join" }),
+    );
+    expect(screen().getByRole("dialog", { name: "ci-runner wants to join Acme" }).textContent).not.toContain(line);
+    cleanup();
+    await open(`/org/${ORG_ID}/settings/devices`, (devices) => devices.set({ ...own(), lendsInternet: true }));
+    await click(
+      within(screen().getByRole("list", { name: "Asking to join" })).getByRole("button", { name: "Let it join" }),
+    );
+    expect(screen().getByRole("dialog", { name: "ci-runner wants to join Acme" }).textContent).toContain(line);
+  });
+
+  test("this server's own computer says, on its page, whose internet its agents use (ADR 0237)", async () => {
+    const state = acmeState();
+    const api = createFakeApi(state);
+    const host = fakeMachinesOf.get(api)?.pair({
+      name: "Rented VPS",
+      kind: "host",
+      online: true,
+      egressVia: { machineId: MAC, name: "Sam's MacBook", userName: "Sam Rivera" },
+    });
+    if (!host) throw new Error("no machines fake");
+    const list = acmeDevices();
+    const mac = list.devices.find((d) => d.id === MAC) as ComputerDevice;
+    list.devices.push({
+      ...mac,
+      id: host.id,
+      machineKind: "host",
+      name: "Rented VPS",
+      phones: [],
+      shareInternet: null,
+    });
+    fakeDevicesOf.get(api)?.set(list);
+    const app = await renderApp(`/org/${ORG_ID}/settings/devices/${host.id}`, { api });
+    await settle(6);
+    await showIn(app.services, "en");
+    expect(domWindow().document.body.textContent).toContain("Agents use the internet of Sam's MacBook");
+    expect(domWindow().document.querySelector('[title="Connected by Sam Rivera"]')?.textContent).toBe("Sam's MacBook");
+  });
+
+  test("someone else's computer that lends its internet: an admin may turn it off, never on", async () => {
+    await open(`/org/${ORG_ID}/settings/devices/${IMAC}`, (devices) => {
+      const list = acmeDevices();
+      for (const d of list.devices) if (d.id === IMAC) d.shareInternet = { on: false, inUse: false };
+      devices.set(list);
+    });
+    const internet = screen().getByRole("switch", { name: "Agents use this computer's internet" });
+    expect(internet.getAttribute("aria-checked")).toBe("false");
+    expect(internet.hasAttribute("disabled")).toBe(true);
+    expect(screen().queryByRole("button", { name: "Use this one" })).toBeNull();
+  });
+
   test("Only some people or roles: the picker opens with nobody yet, and the first pick is what saves", async () => {
     const { state } = await open(`/org/${ORG_ID}/settings/devices/${MAC}`);
     const select = screen().getByRole("combobox", { name: "Who can use it" });
@@ -1169,5 +1252,28 @@ describe("In the chat and the inbox", () => {
     expect(row.textContent).toContain("Devices");
     await click(within(row).getByRole("button", { name: "Allow once" }));
     expect(calls(state, "devices.decideAccess")[0]?.args).toEqual([ORG_ID, "ar-1", "once"]);
+  });
+
+  test("my computer paired before lends its internet now: the inbox says so plainly, with Turn off", async () => {
+    const state = acmeState();
+    state.notifications = [
+      notification({
+        id: "n-lent",
+        kind: "device.internet_shared" as never,
+        source: { machineId: MAC, label: "Sam's MacBook Pro" } as never,
+        latest: { title: "Sam's MacBook Pro" },
+      }),
+    ];
+    await open(`/org/${ORG_ID}/notifications`, undefined, state);
+    const row = document.querySelector('[data-n="n-lent"]') as HTMLElement;
+    expect(row.textContent).toContain("Agents now open websites through the internet of Sam's MacBook Pro");
+    // The line under it says what lending keeps out; its one button is on the row itself.
+    expect(row.textContent).toContain("only websites, never anything on its own network");
+    expect(row.textContent).not.toContain("GB");
+    await click(within(row).getByRole("button", { name: "Turn off" }));
+    await settle(4);
+    expect(calls(state, "devices.updateComputer").map((c) => c.args)).toEqual([
+      [ORG_ID, MAC, { shareInternet: false }],
+    ]);
   });
 });
