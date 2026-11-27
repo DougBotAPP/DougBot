@@ -36,11 +36,13 @@ import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import {
   Avatar,
   Button,
+  brandName,
   CountBadge,
   cx,
   Dialog,
   DialogBody,
   DialogFooter,
+  DougMark,
   Field,
   Icon,
   type IconName,
@@ -50,9 +52,10 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
+  subscribeBrand,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -66,7 +69,7 @@ import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { NewChannelDialog } from "../NewChannelDialog";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { useOrg } from "../org-context";
-import { ChannelPhoto, OrgMark } from "../ProfilePhoto";
+import { ChannelPhoto } from "../ProfilePhoto";
 import { AccountMenu, MenuWorkspaces } from "../Sidebar";
 import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { useSidebarCollapsed } from "../shell-events";
@@ -108,6 +111,8 @@ type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; f
 
 /** The conversations, left of the page: the lab's sidebar. */
 export function LabSidebar() {
+  // The product's name under the workspace's (a client's own name where it has one, ADR doug-0032).
+  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
@@ -300,8 +305,11 @@ export function LabSidebar() {
           className="profile-menu"
           trigger={
             <button type="button" className="lab-side__org" aria-label={t("shell.workspaceMenuOf", { name: org.name })}>
-              <OrgMark logo={org.logo} name={org.name} size={22} />
-              <span className="lab-side__org-name">{org.name}</span>
+              <DougMark size={30} className="lab-side__org-mark" />
+              <span className="lab-side__org-words">
+                <span className="lab-side__org-name">{org.name}</span>
+                <span className="lab-side__org-brand">{brand}</span>
+              </span>
               <Icon name="chevronDown" size={16} />
             </button>
           }

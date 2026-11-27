@@ -175,8 +175,8 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
+  gap: 10px;
+  height: 44px;
   padding: 0 8px 0 0;
   border: 0;
   background: transparent;
@@ -187,11 +187,31 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   text-align: left;
   cursor: pointer;
 }
-.lab-side__org-name {
+.lab-side__org-mark {
+  flex: none;
+}
+/* The workspace's name, the product's small under it. */
+.lab-side__org-words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lab-side__org-name,
+.lab-side__org-brand {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lab-side__org-name {
+  line-height: 20px;
+}
+.lab-side__org-brand {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
 }
 .lab-side__org > .ac-icon {
   flex: none;
