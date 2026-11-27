@@ -174,3 +174,35 @@ own fallbacks always come first". Item 6's "not the key" and item 5's WhatsApp l
    DeepSeek on the server's key, paid in credits by the token, is the last step of both orders: after the workspace's
    key, before the Doug's no-AI card and before WhatsApp hands the conversation over.
 
+
+## Addendum 2026-11-27: an alert when an account at its limit stops agents
+
+The owner's ask: when an agent's account goes quiet because its AI hit the limit, the person must see it on screen and
+be led to one of two fixes: another AI, or a backup account. Until now a run waited on the limit with one note in its
+conversation, and nothing outside that conversation said the account had stopped the agents on it.
+
+1. **An episode per limit.** `ai_limit_alerts` (made by `EXTRA_COLUMNS`) keeps one row per account and limit: opened
+   when a run parks on the account's own limit with nothing to stand in (`waitForUsage` in the executor: `plan_limit`,
+   not a model's own limit, not a pause, no `chainStandIn` hand-over), or when a reading of the account says it is
+   limited (`reviewAiLimitReadings` after `syncMachineAccounts`) and agents are set on it. It holds until its reset
+   (`until`), or `UNKNOWN_LIMIT_MS` after it was last seen when the plan didn't say; it ends earlier when a turn on the
+   account goes through (`clearAiLimit`) or a reading newer than its last sighting has room. All in
+   `packages/engine/src/ai-limits.ts`.
+2. **Who sees it.** The account's owner, and the administrators for an account that serves everyone; only the owner is
+   offered the backup, since the stand-in order is theirs. `GET …/ai-limits` lists the live episodes with the agents
+   they stop (the ones set on the account, plus any whose run waited on it). An episode a stand-in already covers
+   (`standInAccount` or `chainStandIn` with room, the episode fed to their cache so another replica reads the same) and
+   one that stops nobody list nothing. The user event `ai.limit` and every accounts change refetch it.
+3. **The two ways out.** "Trocar a IA" opens the agent's change (one agent) or the Painel de IA (several). The backup is
+   one click when the owner already has another active account on that computer with room and out of their order
+   ("Usar … como backup", `POST …/ai-limits/{accountId}/backup`, `chooseBackup`: appended to the order, the runs
+   parked on the limit woken at once to go on there); otherwise "Adicionar conta de backup" opens Connect an AI, and
+   once the new account is in, the alert offers it in one click. None in system mode, where stand-ins don't apply.
+4. **One notice per episode.** `ai_limit` in the inbox and on the devices (push words in every language), at most once
+   per episode and not again within an hour of the account's last one; done when the episode ends. Closing the alert
+   hides that episode only, on that device.
+5. **Where it shows.** The web's work area, beside the offline-computer notices, in both shapes; the phone's Conversas,
+   under the greeting with the other notices.
+
+Not done: an agent pinned to its own account ("Só esta conta") counts as stopped even when the owner's order would
+cover the others; the alert says the account, and the agent's own page says it waits for that account.

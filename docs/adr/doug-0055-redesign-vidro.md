@@ -172,3 +172,41 @@ Personalizar and "Ao abrir o app", the team's agenda, my tasks, what waits on me
 comes next, the mural of my home board), drawn in the glass, with the row of widgets under the greeting and, at a phone's
 width, the roster the sidebar holds on a wide window. Meu Início as a page of its own is gone: the home board opens on
 Início again (`DashboardPage` sends it there, as before), unless Início shows another board (ADR 0135 §18).
+
+## Addendum, 27 November 2026: the microphone records a voice message
+
+The owner wants the composer's microphone to work as WhatsApp's: tap it, a wave shows while it records, and what was
+said goes as audio. Where the workspace has voice messages (ADR 0100: `voiceAvailable` and `voiceMessages`), the
+conversation hands the composer no dictation (`ChannelPage.tsx`), so its microphone opens the recorder (its wave,
+pause, listen, discard, send) and the take is sent as a voice message; the agent reads its words as with any voice
+message. Dictation stays where there are no voice messages (the browser's own recognition), so a workspace without them
+still has a microphone.
+
+## Addendum, 27 November 2026: the last pixels go
+
+The owner: "troca tudo que é pixel pela nossa ID visual". §14 said no pixel look anywhere, but some marks still drew
+on a canvas in dither or in square cells whatever `PIXEL_ART` said. They are plain elements in the identity's language
+now, the same information in the same places and sizes: round-ended bars, dots and pills of silver glass, the lime
+(`--db-verde-acento`) only for what happens now (a run at work, today, a done criterion or plan item, the time a
+request has left), `--danger` for a failure and `--warn` for a skip, never an agent's color (it stays on its face,
+ui-polish rule 44). Motion is a soft light that glides or breathes, and stands still under reduced motion.
+
+- `packages/ui/src/components/RunPixels.tsx` (the names stay, so callers keep working; `color`, `eyes` and `who` no
+  longer tint anything): a routine's runs (`RunStrip`), its lane on the horizon (`RunLane`, the bot still on the next
+  run), one run (`RunMark`), the legend (`RunKey`), an agent's month (`MonthRuns`), the browser's steps
+  (`BrowserStrip`, `BrowserMark`), a task's acceptance criteria (`CriteriaPixels`: a pill each, lime when done), a
+  mission's plan (`PlanStrip`: done lime, doing a lime light gliding through, waiting a breathing lime ring, stopped a
+  still silver ring), a request's fuse (`ExpiryFuse`), the closed browser's page (`PageSilhouette`). The canvas helpers
+  the pixel art still uses moved to `canvas-kit.ts`; `planCellPixel` and the Bayer matrix there are gone.
+- The tool review's levels (`ToolPixels.tsx`): shades of silver, the one asking for approval the ink, off an empty
+  ring; the suggestion's spark a smooth four-pointed shape in lime.
+- The card where an agent waits on a person (`CardSky`, `.ac-approval__sky[data-glow]`): a soft lime light from the
+  card's top where the pixel sky drew nothing.
+- The bursts (`pixelBurst`, `pixelConfetti` in `packages/ui/src/sky/burst.ts`, the setup checklist's): soft round
+  sparks and petals in lime, silver and white at the screen's resolution. The feedback form's envelope is a smooth one.
+- The phone: a widget's fill (`DitherShape`) is glass, and the plan's done segments and a run at work are the lime, as
+  on the web.
+
+What stays as it was: the agents' faces and stickers, people's portraits (ADR 0166), the app icons, the agent's cursor,
+the providers' logos, a WhatsApp QR code (its pixels are the code), and the computers' and brains' portraits
+(`ComputerPortrait`, `brain/portrait.js`), which are characters the way the agents' faces are.

@@ -1,11 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
-import { ComposioSignatureError, WhatsAppGatewayError } from "@dougbot/adapters";
+import { ComposioSignatureError, type ComposioWebhookEvent, WhatsAppGatewayError } from "@dougbot/adapters";
 import {
   addGitHubRepoHook,
   ConflictError,
   createWebhookEndpoint,
   ensureWebhookEndpoint,
   ForbiddenSignatureError,
+  forwardRelayEvent,
   HOOK_LIMIT_PER_IP,
   handleComposioWebhook,
   handlePhoneCallReport,
@@ -109,7 +110,19 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
     const raw = await readWebhookText(c.req.raw, 1_000_000);
     if (raw === null) return c.json({ error: "too large" }, 413);
     try {
-      const result = await handleComposioWebhook({ db: deps.db, mail: deps.adapters.mail }, c.req.raw.headers, raw);
+      // On DougBot's connector relay, another installation's event is handed on to it
+      // (docs/adr/doug-0072-connectors-via-dougbot.md).
+      const forward =
+        deps.config.COMPOSIO_RELAY_SERVE === "on" && deps.config.COMPOSIO_API_KEY
+          ? (event: ComposioWebhookEvent, body: string) => forwardRelayEvent(deps.db, event, body)
+          : undefined;
+      const result = await handleComposioWebhook(
+        { db: deps.db, mail: deps.adapters.mail },
+        c.req.raw.headers,
+        raw,
+        forward,
+      );
+      if (forward && result.fired === 0) deps.wakeWorkers?.();
       if (result.fired > 0) deps.wakeWorkers?.();
       return c.json({ ok: true, type: result.type, fired: result.fired }, 202);
     } catch (error) {

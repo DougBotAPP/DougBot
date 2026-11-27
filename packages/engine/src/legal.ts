@@ -101,6 +101,8 @@ export interface LegalSettings {
   FIREBASE_SERVICE_ACCOUNT?: unknown;
   APNS_KEY?: unknown;
   COMPOSIO_API_KEY?: string;
+  /** DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): Composio through dougbot.app. */
+  COMPOSIO_RELAY_URL?: string;
   EMBEDDINGS_PROVIDER: "none" | "voyage" | "openai";
   VOYAGE_API_KEY?: string;
   EMBEDDINGS_URL?: string;
@@ -164,7 +166,10 @@ export function legalFacts(config: LegalSettings): LegalFacts {
       pushDirect: sender === "direct" || (sender === "auto" && (direct.android || direct.ios)),
       // The relay carries a phone's push wherever the server has no credentials of its own for that platform.
       pushRelay: sender === "relay" || (sender === "auto" && !(direct.android && direct.ios)),
-      composio: set(config.COMPOSIO_API_KEY),
+      // Its own key, or DougBot's connector relay, which reaches the same Composio for it.
+      composio:
+        set(config.COMPOSIO_API_KEY) ||
+        (config.COMPOSIO_RELAY_URL !== undefined && config.COMPOSIO_RELAY_URL !== "off"),
       // As the server itself decides (start.ts): without its key or address, no vectors and nothing leaves.
       embeddings:
         (config.EMBEDDINGS_PROVIDER === "voyage" && set(config.VOYAGE_API_KEY)) ||

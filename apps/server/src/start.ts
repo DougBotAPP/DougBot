@@ -7,6 +7,7 @@ import {
   createBridgeApprovalPortal,
   createComposioClient,
   createComposioMailConnector,
+  createComposioRelayClient,
   createDiskBlobStore,
   createErrorReporter,
   createEvolutionGoGateway,
@@ -58,6 +59,7 @@ import {
   allowsPrivateEndpoints,
   backfillMemoryTrust,
   cappedPlatformCredentials,
+  composioRelayCredentials,
   composioUsageHook,
   // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md).
   createEmbeddedApprovalPortal,
@@ -130,6 +132,7 @@ import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
 import { startServerBrowser } from "./server-browser";
+import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
@@ -394,6 +397,8 @@ async function boot(
       config,
       database.db,
       meterComposio({ db: database.db, cap: config.COMPOSIO_CALLS_PER_MONTH, pubsub: () => resolved?.pubsub }),
+      keyWrappers,
+      release,
     ),
     // People's Postgres databases for agents (ADR 0039): always on; every connection is checked and read-only.
     databases: createPostgresDatabaseDriver(),
@@ -428,9 +433,16 @@ async function boot(
   log.info("platform file storage", { kind: defaults.platformBlobs.kind });
   log.info("transactional email", { sender: defaults.email.id });
   log.info("mail for agents", {
-    composio: Boolean(defaults.mail?.composio),
+    composio: config.COMPOSIO_API_KEY ? "own key" : defaults.mail?.composio ? "DougBot's connector relay" : "off",
     imap: Boolean(defaults.mail?.imap),
   });
+  if (composioRelayOn(config)) {
+    // Said at every boot, so whoever runs the server knows what leaves it and how to stop it.
+    log.info(
+      "Apps through Composio (Instagram, Gmail, Drive, Slack…) go through DougBot's connector relay: their sign-ins are held in DougBot's Composio project and each call's arguments and answer pass through it, which keeps only counts. COMPOSIO_RELAY_URL=off turns it off; COMPOSIO_API_KEY uses a Composio project of your own.",
+      { relay: new URL(config.COMPOSIO_RELAY_URL).host },
+    );
+  }
   log.info("browser push", defaults.webPush ? { webPush: "on", contact: vapidSubject(config) } : { webPush: "off" });
   log.info("phone push", pushModes);
   if (relayed) {
@@ -696,6 +708,8 @@ async function boot(
   });
   restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
+  // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
+  const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
   const auth = createAuth({
     db: database.db,
@@ -842,6 +856,7 @@ async function boot(
         emails: adapters.email.delivers,
         humanCheck: adapters.humanCheck,
         sessions: engine.sessions,
+        composio: config.COMPOSIO_API_KEY ? (adapters.mail?.composio?.client ?? null) : null,
       });
   if (operator) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
@@ -865,6 +880,7 @@ async function boot(
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
+    serverCheck?.stop();
     void server?.stop();
     void operator?.stop();
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
@@ -1034,6 +1050,21 @@ function gifProvider(config: Config, key: () => string | null): GifProvider | nu
 }
 
 /**
+ * Whether this server reaches Composio's apps through DougBot's connector relay: no key of its own, the relay not
+ * turned off, and the relay not this server itself (docs/adr/doug-0072-connectors-via-dougbot.md).
+ */
+export function composioRelayOn(
+  config: Pick<Config, "COMPOSIO_API_KEY" | "COMPOSIO_RELAY_URL" | "PUBLIC_URL">,
+): config is typeof config & { COMPOSIO_RELAY_URL: string } {
+  if (config.COMPOSIO_API_KEY || config.COMPOSIO_RELAY_URL === "off") return false;
+  try {
+    return new URL(config.COMPOSIO_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * People's mailboxes for agents (ADR 0038): Gmail/Outlook through Composio when keyed, IMAP unless turned off. The same
  * Composio client serves the connectors that go through it (ADR 0107).
  */
@@ -1041,6 +1072,8 @@ function mailAdapters(
   config: Config,
   db: Database,
   beforeToolCall: (call: { slug: string; userId: string }) => Promise<void>,
+  keyWrappers: () => KeyWrapper[],
+  version: string,
 ): MailAdapters {
   const composio = config.COMPOSIO_API_KEY
     ? createComposioClient({
@@ -1053,7 +1086,18 @@ function mailAdapters(
         authConfigs: composioAuthConfigs(config),
         beforeToolCall,
       })
-    : null;
+    : composioRelayOn(config)
+      ? // No key of its own: the same apps through DougBot's connector relay
+        // (docs/adr/doug-0072-connectors-via-dougbot.md), behind the same client.
+        createComposioRelayClient({
+          url: config.COMPOSIO_RELAY_URL,
+          credentials: composioRelayCredentials(db, keyWrappers, config.COMPOSIO_RELAY_URL),
+          publicUrl: config.PUBLIC_URL,
+          version,
+          onExecute: composioUsageHook(db),
+          beforeToolCall,
+        })
+      : null;
   // A mail server named by a person never resolves to our network (private, loopback, metadata).
   const checkHost = async (host: string) => {
     const addresses = await resolveHostDns(host);

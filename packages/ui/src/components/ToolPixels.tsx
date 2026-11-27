@@ -1,27 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { bodyTones, drawAgent, idlePose, mixHex } from "../agent/engine.js";
 import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
 import type { AgentColor, AgentEyes } from "./AgentLook";
 import { AgentSticker } from "./AgentSticker";
-import { BAYER, reduced, token, useCanvas } from "./RunPixels";
+import { reduced, token, useCanvas } from "./canvas-kit";
 
 /**
- * The pixel pieces of a connector's tool review:
- * a level swatch, a subject's strip (one square per tool, in its level's
- * tone), the proportion bar, the "needs your decision" illustration (the
- * agent and a "?" bubble), the suggestion sparkle and the happy agent of the
- * done card. Level tones are the agent's own body tones: light = só consulta,
- * deep = muda coisas, ink dither = pede aprovação, an empty outlined square =
- * desligada. No traffic-light colors. The canvases are decorative: the
- * caller gives the words (`label` on the strip and bar).
+ * The pieces of a connector's tool review: a level swatch, a subject's strip (one square per tool, in its level's
+ * shade), the proportion bar, the "needs your decision" illustration, the suggestion spark and the happy agent of the
+ * done card. The levels are shades of the identity's silver (`.ac-toolpx-*` in components.css): só consulta the
+ * lightest, muda coisas deeper, pede aprovação the ink, desligada an empty ring. No traffic-light colors, no pixels.
+ * Decorative: the caller gives the words (`label` on the strip and bar).
  */
 export type ToolLevelKind = "read" | "write" | "approval" | "off";
 export const TOOL_LEVEL_ORDER: ToolLevelKind[] = ["read", "write", "approval", "off"];
 
 const isDark = (el: Element) => el.closest("[data-theme]")?.getAttribute("data-theme") === "dark";
 
-/** The two tones (light, deep) of each level, for this element's theme. */
+/** The two tones (light, deep) of each level in an agent's colors, for this element's theme (kept for callers: the marks no longer read it). */
 export function toolLevelTones(el: Element, color: AgentColor = "sky"): Record<ToolLevelKind, [string, string]> {
   const T = bodyTones(color);
   const t = (i: number) => T[i] ?? "#888888";
@@ -37,165 +34,76 @@ export function toolLevelTones(el: Element, color: AgentColor = "sky"): Record<T
   };
 }
 
-/** A dithered block: deep at the bottom, light at the top, Bayer-mixed (canvas pixels = cells). */
-function ditherRect(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  w: number,
-  h: number,
-  tones: [string, string],
-) {
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const k = 0.78 - 0.56 * (h > 1 ? y / (h - 1) : 0.5);
-      ctx.fillStyle = k > (BAYER[((x0 + x) & 3) + (((y0 + y) & 3) << 2)] ?? 0.5) ? tones[1] : tones[0];
-      ctx.fillRect(x0 + x, y0 + y, 1, 1);
-    }
-}
-
-function outline(ctx: CanvasRenderingContext2D, x: number, y: number, n: number, color: string, alpha = 1) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, n, 1);
-  ctx.fillRect(x, y + n - 1, n, 1);
-  ctx.fillRect(x, y, 1, n);
-  ctx.fillRect(x + n - 1, y, 1, n);
-  ctx.globalAlpha = 1;
-}
-
-/** A level's swatch (legend, segmented options): 4×4 cells. */
+/** A level's swatch (legend, segmented options): a small rounded square, its level's shade (`.ac-toolpx-swatch`). */
 export function ToolLevelSwatch({
   level,
-  color = "sky",
   className,
 }: {
   level: ToolLevelKind;
+  /** Kept for callers: no longer tints the swatch. */
   color?: AgentColor;
   className?: string;
 }) {
-  const ref = useCanvas((ctx, canvas) => {
-    const tones = toolLevelTones(canvas, color);
-    ctx.clearRect(0, 0, 4, 4);
-    if (level === "off") outline(ctx, 0, 0, 4, tones.off[0]);
-    else ditherRect(ctx, 0, 0, 4, 4, tones[level]);
-  }, false);
-  return <canvas ref={ref} className={cx("ac-toolpx-swatch", className)} data-level={level} width={4} height={4} />;
-}
-
-/** Repaints when the element's width changes (strips and bars fill their box). */
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return w;
+  return <span aria-hidden="true" className={cx("ac-toolpx-swatch", className)} data-level={level} />;
 }
 
 /**
- * A subject's tools as squares (6 px, 2 px apart), sorted by level and
- * wrapping to rows; the strip fills its box's width.
+ * A subject's tools as squares (6 px, 2 px apart), sorted by level and wrapping to rows; the strip fills its box's
+ * width. Each level a shade of the identity's silver (only consults the lightest, changes things deeper, asks for
+ * approval the ink), off an empty ring: no pixels, no agent color (the owner, 27 November 2026).
  */
 export function ToolLevelStrip({
   levels,
-  color = "sky",
   label,
   className,
 }: {
   levels: ToolLevelKind[];
+  /** Kept for callers: no longer tints the squares. */
   color?: AgentColor;
   /** What it says ("12 consultam · 3 mudam"). */
   label: string;
   className?: string;
 }) {
-  const box = useRef<HTMLSpanElement>(null);
-  const width = useWidth(box);
   const sorted = [...levels].sort((a, b) => TOOL_LEVEL_ORDER.indexOf(a) - TOOL_LEVEL_ORDER.indexOf(b));
-  const sq = 6;
-  const gap = 2;
-  const pitch = sq + gap;
-  const cols = Math.max(1, Math.floor(((width || box.current?.clientWidth || 196) + gap) / pitch));
-  const rows = Math.max(1, Math.ceil(sorted.length / cols));
-  const W = cols * pitch - gap;
-  const H = rows * pitch - gap;
-  const ref = useCanvas((ctx, canvas) => {
-    if (canvas.width !== W) canvas.width = W;
-    if (canvas.height !== H) canvas.height = H;
-    const tones = toolLevelTones(canvas, color);
-    ctx.clearRect(0, 0, W, H);
-    sorted.forEach((level, i) => {
-      const x = (i % cols) * pitch;
-      const y = Math.floor(i / cols) * pitch;
-      if (level === "off") outline(ctx, x, y, sq, tones.off[0], 0.6);
-      else ditherRect(ctx, x, y, sq, sq, tones[level]);
-    });
-  }, false);
   return (
-    <span ref={box} className={cx("ac-toolpx-strip", className)} role="img" aria-label={label}>
-      <canvas ref={ref} width={W} height={H} style={{ width: W, height: H }} />
+    <span className={cx("ac-toolpx-strip", className)} role="img" aria-label={label}>
+      {sorted.map((level, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: squares are positional
+        <i key={i} data-level={level} />
+      ))}
     </span>
   );
 }
 
-/** The proportion of each level (off left out), one cell = 3 css px, a one-cell gap between levels. */
+/** The proportion of each level (off left out): one rounded bar, a segment per level, 2 px between them. */
 export function ToolLevelBar({
   counts,
-  color = "sky",
   label,
   className,
 }: {
   counts: Partial<Record<ToolLevelKind, number>>;
+  /** Kept for callers: no longer tints the bar. */
   color?: AgentColor;
   label: string;
   className?: string;
 }) {
-  const box = useRef<HTMLSpanElement>(null);
-  const width = useWidth(box);
-  const W = Math.max(30, Math.floor((width || box.current?.clientWidth || 600) / 3));
-  const H = 6;
-  const ref = useCanvas((ctx, canvas) => {
-    if (canvas.width !== W) canvas.width = W;
-    const tones = toolLevelTones(canvas, color);
-    ctx.clearRect(0, 0, W, H);
-    const on = (["read", "write", "approval"] as const)
-      .map((l) => [l, counts[l] ?? 0] as const)
-      .filter(([, n]) => n > 0);
-    const total = on.reduce((a, [, n]) => a + n, 0) || 1;
-    const usable = W - (on.length - 1);
-    let x = 0;
-    on.forEach(([l, n], i) => {
-      const w = i === on.length - 1 ? W - x : Math.max(2, Math.round((n / total) * usable));
-      ditherRect(ctx, x, 0, w, H, tones[l]);
-      x += w + 1;
-    });
-  }, false);
+  const on = (["read", "write", "approval"] as const).map((l) => [l, counts[l] ?? 0] as const).filter(([, n]) => n > 0);
   return (
-    <span ref={box} className={cx("ac-toolpx-bar", className)} role="img" aria-label={label}>
-      <canvas ref={ref} width={W} height={H} />
+    <span className={cx("ac-toolpx-bar", className)} role="img" aria-label={label}>
+      {on.map(([l, n]) => (
+        <i key={l} data-level={l} style={{ flexGrow: n }} />
+      ))}
     </span>
   );
 }
 
-const SPARK = ["..x..", "..x..", "xxlxx", "..x..", "..x.."];
-
-/** The suggestion mark: a small pixel sparkle in the agent's tones (sits on the reason's first line). */
-export function SuggestSpark({ color = "sky", className }: { color?: AgentColor; className?: string }) {
-  const ref = useCanvas((ctx) => {
-    const T = bodyTones(color);
-    ctx.clearRect(0, 0, 5, 5);
-    SPARK.forEach((r, y) => {
-      [...r].forEach((ch, x) => {
-        if (ch === ".") return;
-        ctx.fillStyle = (ch === "l" ? T[4] : T[1]) ?? "#888888";
-        ctx.fillRect(x, y, 1, 1);
-      });
-    });
-  }, false);
-  return <canvas ref={ref} className={cx("ac-toolpx-spark", className)} width={5} height={5} />;
+/** The suggestion mark: a small four-pointed spark in the identity's lime (sits on the reason's first line). */
+export function SuggestSpark({ className }: { color?: AgentColor; className?: string }) {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 10 10" className={cx("ac-toolpx-spark", className)}>
+      <path d="M5 0C5.4 3 7 4.6 10 5 7 5.4 5.4 7 5 10 4.6 7 3 5.4 0 5 3 4.6 4.6 3 5 0Z" />
+    </svg>
+  );
 }
 
 const ASK = [

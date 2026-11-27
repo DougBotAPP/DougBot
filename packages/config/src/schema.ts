@@ -138,6 +138,33 @@ export const envVars = {
     section: "Server",
     example: "fd3e405a272758ed9d67a0b533b9da906cf3edfe",
   },
+  DOUG_BUILT_AT: {
+    schema: z.iso.datetime({ offset: true }).optional(),
+    description:
+      "When the commit this image was built from was made (ISO 8601). The Dockerfile sets it from its `DOUG_BUILT_AT` build argument, beside `DOUG_COMMIT`. DougBot's own site names it as the newest server's date in `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md). Unset: no date.",
+    section: "Server",
+    example: "2026-11-27T12:00:00Z",
+  },
+  SERVER_UPDATE_CHECK: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "Once a day, ask DougBot's site (`SERVER_UPDATE_URL`) which server version is the newest, and show this server's workspace owners and administrators a notice while this one is older, with the command that updates it (docs/adr/doug-0071-outdated-server-notice.md). The request carries only this server's commit, so the answer lists what changed since. `off`: no check and no notice. DougBot's own servers never check.",
+    section: "Server",
+  },
+  SERVER_UPDATE_URL: {
+    schema: z
+      .url()
+      .refine((u) => u.startsWith("https://"), "must be an https URL")
+      .transform((u) => new URL(u).origin)
+      .default("https://dougbot.app"),
+    description:
+      "The site `SERVER_UPDATE_CHECK` asks, at `/api/server/latest`. Default: DougBot's own. A fork that publishes its own server points it at a server of its own that answers the same.",
+    section: "Server",
+    example: "https://dougbot.app",
+  },
   UPDATES: {
     schema: z
       .stringbool()
@@ -1137,6 +1164,35 @@ export const envVars = {
     schema: z.coerce.number().int().min(0).default(0),
     description:
       "Composio tool calls a workspace may make per calendar month (UTC), connectors and mailboxes together; at the cap its Composio tools stop until the next month and its admins are told. 0: no cap (a self-hosted server pays its own Composio project).",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => u.replace(/\/+$/, "")),
+      ])
+      .default("https://dougbot.app/api/composio-relay/v1"),
+    description:
+      "Apps through Composio (Instagram, Gmail, Outlook, Google Drive, Slack and the rest) with no Composio key of your own (docs/adr/doug-0072-connectors-via-dougbot.md): a server without `COMPOSIO_API_KEY` reaches them through DougBot's connector relay, which holds DougBot's Composio project. The server registers there on first use, no account needed; the apps' sign-ins (OAuth tokens) are then held in DougBot's Composio project, and each tool call's arguments and answer pass through the relay, which keeps only counts. Default: `https://dougbot.app/api/composio-relay/v1`. `off` turns it off (those apps are then unavailable); a `COMPOSIO_API_KEY` of your own always takes its place.",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs DougBot's connector relay at `/api/composio-relay/v1` for other installations, with this server's `COMPOSIO_API_KEY` (docs/adr/doug-0072-connectors-via-dougbot.md): DougBot's own servers. `on` without the key serves nothing.",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_CALLS_PER_MONTH: {
+    schema: z.coerce.number().int().min(0).default(20000),
+    description:
+      "With `COMPOSIO_RELAY_SERVE`: Composio calls (tool runs and mailbox address reads) one installation may make through the relay per calendar month (UTC); past it its calls are refused until the next month. 0: no cap. Each installation is also held to 2000 calls an hour and 60 new connections an hour.",
     section: "Composio",
   },
   MAIL_IMAP_ENABLED: {

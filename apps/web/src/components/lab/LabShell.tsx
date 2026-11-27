@@ -36,11 +36,13 @@ import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import {
   Avatar,
   Button,
+  brandName,
   CountBadge,
   cx,
   Dialog,
   DialogBody,
   DialogFooter,
+  DougMark,
   Field,
   Icon,
   type IconName,
@@ -50,10 +52,13 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
+  subscribeBrand,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
@@ -65,11 +70,13 @@ import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { NewChannelDialog } from "../NewChannelDialog";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { useOrg } from "../org-context";
-import { ChannelPhoto, OrgMark } from "../ProfilePhoto";
+import { ChannelPhoto } from "../ProfilePhoto";
 import { AccountMenu, MenuWorkspaces } from "../Sidebar";
 import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { useSidebarCollapsed } from "../shell-events";
 import { useReviewWords } from "../video-review/words";
+import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
+import { RailUsage } from "./RailUsage";
 
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
@@ -107,6 +114,8 @@ type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; f
 
 /** The conversations, left of the page: the lab's sidebar. */
 export function LabSidebar() {
+  // The product's name under the workspace's (a client's own name where it has one, ADR doug-0032).
+  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
@@ -299,8 +308,11 @@ export function LabSidebar() {
           className="profile-menu"
           trigger={
             <button type="button" className="lab-side__org" aria-label={t("shell.workspaceMenuOf", { name: org.name })}>
-              <OrgMark logo={org.logo} name={org.name} size={22} />
-              <span className="lab-side__org-name">{org.name}</span>
+              <DougMark size={30} className="lab-side__org-mark" />
+              <span className="lab-side__org-words">
+                <span className="lab-side__org-name">{org.name}</span>
+                <span className="lab-side__org-brand">{brand}</span>
+              </span>
               <Icon name="chevronDown" size={16} />
             </button>
           }
@@ -626,14 +638,21 @@ interface RailPage {
   to: string;
   search?: Record<string, string>;
   icon: IconName;
+  /** Path parameters besides the workspace's (Apps: `section`). */
+  params?: Record<string, string>;
+  /** A brand's own mark in place of the icon (WhatsApp's logo). */
+  mark?: ReactNode;
   label: string;
   count?: number;
+  /** What the screen reader hears when it says more than "label · count" (Revisão: what waits, of each kind). */
+  aria?: string;
 }
 
 /**
  * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
  * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
- * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications and the person's face.
+ * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
+ * (`RailUsage`) and their face.
  */
 export function PageRail({ inline = false }: { inline?: boolean }) {
   const { t } = useTranslation();
@@ -648,9 +667,17 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mediaOn = useMediaOn();
   const reviews = useVideoReviews(orgId);
   const reviewWords = useReviewWords();
+  // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
+  const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const decisions = useDecisionsCount() ?? 0;
+  const reviewWaits = [
+    inReview > 0 ? t("lab.review.waitingMaterials", { count: inReview }) : "",
+    decisions > 0 ? t("lab.review.waitingDecisions", { count: decisions }) : "",
+  ].filter(Boolean);
   const whatsapp = useWhatsApp(orgId).data;
   const whatsappShown = !!whatsapp?.on && shown("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
+  const railRef = useRef<HTMLElement>(null);
   if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
@@ -658,27 +685,40 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
-      ? page(
-          "review",
-          "/org/$orgId/review",
-          "video",
-          reviewWords.title,
-          (reviews.data ?? []).filter((r) => r.status === "in_review").length,
-        )
+      ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
+          ...p,
+          ...(reviewWaits.length > 0 ? { aria: `${p.label} · ${reviewWaits.join(", ")}` } : {}),
+        }))
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
-    ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
-    ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
+    // The owner, 27 November 2026: Tarefas, WhatsApp and Apps on the rail, Drive and Equipe under "…".
+    ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
+    ...(whatsappShown
+      ? [
+          {
+            id: "whatsapp",
+            to: "/org/$orgId/whatsapp",
+            icon: "phone" as const,
+            mark: <WhatsAppMark size={20} />,
+            label: "WhatsApp",
+          },
+        ]
+      : []),
+    {
+      id: "apps",
+      to: "/org/$orgId/settings/$section",
+      params: { section: "connectors" },
+      icon: "plug",
+      label: t("lab.apps"),
+    },
   ];
   const more: RailPage[] = [
-    ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
+    ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
+    ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
     ...page("routines", "/org/$orgId/routines", "routines", t("shell.routines")),
     { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
-    ...(whatsappShown
-      ? [{ id: "whatsapp", to: "/org/$orgId/whatsapp", icon: "phone" as const, label: "WhatsApp" }]
-      : []),
     ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
@@ -687,7 +727,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     void navigate({ to, params: { orgId, ...params } } as never);
 
   return (
-    <nav className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
+    <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
+      {!inline && <RailLabel rail={railRef} />}
       <div className="lab-rail__group">
         {!inline && collapsed && (
           <button
@@ -695,7 +736,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             className="lab-rail__button"
             data-sidebar-toggle=""
             aria-label={t("shell.expandNav")}
-            title={t("shell.expandNav")}
+            data-rail-label={t("shell.expandNav")}
             onClick={toggleCollapsed}
           >
             <Icon name="message" />
@@ -705,12 +746,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Link
             key={p.id}
             to={p.to}
-            params={{ orgId }}
+            params={{ orgId, ...p.params }}
             className="lab-rail__button"
-            aria-label={p.count ? `${p.label} · ${p.count}` : p.label}
-            title={p.label}
+            aria-label={p.aria ?? (p.count ? `${p.label} · ${p.count}` : p.label)}
+            data-rail-label={p.label}
           >
-            <Icon name={p.icon} />
+            {p.mark ?? <Icon name={p.icon} />}
             {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
           </Link>
         ))}
@@ -720,7 +761,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           label={t("shell.more")}
           className="profile-menu"
           trigger={
-            <button type="button" className="lab-rail__button" aria-label={t("shell.more")} title={t("shell.more")}>
+            <button
+              type="button"
+              className="lab-rail__button"
+              aria-label={t("shell.more")}
+              data-rail-label={t("shell.more")}
+            >
               <Icon name="more" />
             </button>
           }
@@ -731,9 +777,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             </MenuItem>
           ))}
           <MenuSeparator />
-          <MenuItem icon="plug" onSelect={() => go("/org/$orgId/settings/$section", { section: "connectors" })}>
-            {t("lab.apps")}
-          </MenuItem>
           <MenuItem icon="question" onSelect={() => go("/org/$orgId/settings/$section", { section: "support" })}>
             {t("lab.help")}
           </MenuItem>
@@ -750,13 +793,93 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           params={{ orgId }}
           className="lab-rail__button"
           aria-label={unread > 0 ? t("shell.unreadNotifications", { count: unread }) : t("shell.notifications")}
-          title={t("shell.notifications")}
+          data-rail-label={t("shell.notifications")}
         >
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
+        {/* Configurações right by the notifications (the owner, 27 November 2026), as the full app's dock had it. */}
+        <Link
+          to="/org/$orgId/settings"
+          params={{ orgId }}
+          className="lab-rail__button"
+          aria-label={t("shell.settings")}
+          data-rail-label={t("shell.settings")}
+        >
+          <Icon name="cog" />
+        </Link>
+        {/* Every AI connected right above the face, as the lab has them (the owner, 27 November 2026). */}
+        <RailUsage rail={railRef} inline={inline} />
         <AccountMenu face />
       </div>
     </nav>
+  );
+}
+
+/**
+ * The page's name beside the rail while the pointer is on one of its buttons (or the keyboard's focus): a silver pill
+ * that slides in from the rail and, moving to another button, glides along to it instead of blinking. On the body,
+ * since the rail clips what leaves it; a touch shows none (the label is the button's `aria-label` anyway).
+ */
+type RailTip = { label: string; top: number; right: number; glide: boolean; on: boolean };
+
+function RailLabel({ rail }: { rail: RefObject<HTMLElement | null> }) {
+  // Always on the page, hidden until wanted, so its first showing slides in too.
+  const [tip, setTip] = useState<RailTip>({ label: "", top: 0, right: 0, glide: false, on: false });
+  useEffect(() => {
+    const nav = rail.current;
+    if (!nav) return;
+    let shown = false;
+    const show = (target: EventTarget | null) => {
+      const button = target instanceof Element ? target.closest<HTMLElement>("[data-rail-label]") : null;
+      if (!button || !nav.contains(button) || button.getAttribute("aria-expanded") === "true") return hide();
+      const box = button.getBoundingClientRect();
+      const label = button.dataset.railLabel ?? "";
+      setTip({
+        label,
+        top: box.top + box.height / 2,
+        right: window.innerWidth - box.left + 12,
+        glide: shown,
+        on: true,
+      });
+      shown = true;
+    };
+    const hide = () => {
+      shown = false;
+      setTip((now) => (now.on ? { ...now, glide: false, on: false } : now));
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") show(e.target);
+    };
+    // The keyboard's focus only: a click focuses too, and the label should go with the click.
+    const focus = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches(":focus-visible")) show(e.target);
+    };
+    nav.addEventListener("pointerover", over);
+    nav.addEventListener("pointerleave", hide);
+    nav.addEventListener("pointerdown", hide);
+    nav.addEventListener("focusin", focus);
+    nav.addEventListener("focusout", hide);
+    window.addEventListener("scroll", hide, true);
+    return () => {
+      nav.removeEventListener("pointerover", over);
+      nav.removeEventListener("pointerleave", hide);
+      nav.removeEventListener("pointerdown", hide);
+      nav.removeEventListener("focusin", focus);
+      nav.removeEventListener("focusout", hide);
+      window.removeEventListener("scroll", hide, true);
+    };
+  }, [rail]);
+  return createPortal(
+    <span
+      className="lab-rail-label"
+      aria-hidden="true"
+      data-shown={tip.on ? "" : undefined}
+      data-glide={tip.glide ? "" : undefined}
+      style={{ top: tip.top, right: tip.right }}
+    >
+      {tip.label}
+    </span>,
+    document.body,
   );
 }

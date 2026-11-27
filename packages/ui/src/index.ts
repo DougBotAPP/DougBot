@@ -362,7 +362,6 @@ export {
   PageSilhouette,
   PlanStrip,
   type PlanStripCell,
-  planCellPixel,
   RunKey,
   RunLane,
   RunMark,
@@ -453,7 +452,9 @@ export {
   type VoicePlayerProps,
 } from "./components/VoicePlayer";
 export {
+  useVoiceRecorder,
   type VoiceNotice,
+  type VoicePhase,
   type VoiceTake,
   voiceRecordingSupported,
 } from "./components/voice-recorder";
@@ -546,7 +547,7 @@ export {
   zonedInstant,
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
-export { pixelBurst, pixelConfetti } from "./sky/burst";
+export { pixelBurst, pixelConfetti, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
   drawSprite,

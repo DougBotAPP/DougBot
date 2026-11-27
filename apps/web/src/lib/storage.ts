@@ -83,6 +83,8 @@ export const STORAGE_KEYS = {
   liveTalkWidth: "agentes.live.talkWidth",
   /** Offline-computer notices the person closed (`machineId@offlineSince`), until that computer comes back. */
   outagesDismissed: "agentes.outages.dismissed",
+  /** AI-limit alerts the person closed, by episode id (ADR doug-0003, addendum 2026-11-27): a new limit shows again. */
+  aiLimitsDismissed: "agentes.aiLimits.dismissed",
   /** The workspace computer's notice the person closed (`setupNoticeKey`), until its state changes. */
   setupNoticeHidden: "agentes.setup.hidden",
   /** `<user id>.<org id>` entries (JSON array): the person opened the right hand's DM there, so its "Novo" dot is gone. */

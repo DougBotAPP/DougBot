@@ -1128,6 +1128,86 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
+  // row for the whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_server_update" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "checked_at" timestamp with time zone,
+    "checked_for" text,
+    "latest_commit" text,
+    "latest_version" text,
+    "latest_date" timestamp with time zone,
+    "notes" jsonb,
+    "guide_url" text,
+    "command" text,
+    CONSTRAINT "instance_server_update_one_row" CHECK ("instance_server_update"."id" = 1)
+  )`,
+  // DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): the relay's installations, their
+  // Composio accounts, triggers and daily use on dougbot.app; on every other server, its own identity there.
+  `CREATE TABLE IF NOT EXISTS "composio_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL UNIQUE,
+    "webhook_secret" text NOT NULL,
+    "public_url" text,
+    "version" text,
+    "month" text,
+    "month_calls" integer NOT NULL DEFAULT 0,
+    "calls" integer NOT NULL DEFAULT 0,
+    "connections" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_accounts" (
+    "connected_account_id" text PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "toolkit" text NOT NULL,
+    "user_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_accounts_installation_id_index" ON "composio_relay_accounts" ("installation_id")`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_triggers" (
+    "trigger_id" text PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "connected_account_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_triggers_installation_id_index" ON "composio_relay_triggers" ("installation_id")`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_usage_days" (
+    "day" date NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "toolkit" text NOT NULL,
+    "executions" integer NOT NULL DEFAULT 0,
+    "failures" integer NOT NULL DEFAULT 0,
+    "connections" integer NOT NULL DEFAULT 0,
+    "events" integer NOT NULL DEFAULT 0,
+    PRIMARY KEY ("day", "installation_id", "toolkit")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_composio_relay" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "instance_id" text NOT NULL,
+    "secret" text NOT NULL,
+    "webhook_secret" text NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_composio_relay_one_row" CHECK ("id" = 1)
+  )`,
+  // An AI account at its plan's limit with agents stopped on it, one row per episode (ADR doug-0003, addendum
+  // 2026-11-27): the alert on its owner's screen and its one notice.
+  `CREATE TABLE IF NOT EXISTS "ai_limit_alerts" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "account_id" uuid NOT NULL,
+    "machine_id" uuid NOT NULL,
+    "kind" text NOT NULL,
+    "agent_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "seen_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "until" timestamp with time zone,
+    "notified_at" timestamp with time zone,
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_org_id_account_id_index" ON "ai_limit_alerts" ("org_id", "account_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

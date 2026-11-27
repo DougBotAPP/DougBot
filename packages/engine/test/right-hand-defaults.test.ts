@@ -97,6 +97,10 @@ describe("a new workspace's right hand", () => {
     expect(RIGHT_HAND_RESOLVE).toContain("Deliver with proof");
     expect(RIGHT_HAND_RESOLVE).toContain("follow_up");
     expect(RIGHT_HAND_RESOLVE).toContain("never hand it to the person to run");
+    // The Doug resolves (the owner, 27 November 2026): a missing app is a card it opens, never "it's off here".
+    expect(RIGHT_HAND_RESOLVE).toContain("You resolve.");
+    expect(RIGHT_HAND_RESOLVE).toContain("open its card right then (request_connection");
+    expect(RIGHT_HAND_RESOLVE).toContain("Stopping is the last resort");
     for (const opening of [true, false])
       expect(rightHandRondaBrief({ who: "Ana", opening })).toContain("2. Your own work.");
   });

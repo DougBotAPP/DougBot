@@ -13,6 +13,7 @@ import {
   CURSOR_KEY_PROVIDER,
   CURSOR_PROTOCOL,
   claudeLoginMethodsOf,
+  GEMINI_ANY_OS_PROTOCOL,
   GROK_PROTOCOL,
   isAccountId,
   isAccountKind,
@@ -66,6 +67,7 @@ import {
   sharedSignIn,
 } from "@dougbot/providers/plans";
 import { PLAN_PAUSE, planCheckedAt, planFull, planState, resetSinceRead } from "@dougbot/ui/plan-state";
+import { reviewAiLimitReadings } from "./ai-limits";
 import { recordAudit } from "./audit";
 import { liveModelLimits } from "./brains/select";
 import { BRAIN_PLAN_NAMES } from "./brains/types";
@@ -845,6 +847,9 @@ export async function syncMachineAccounts(
   if (!out) return [];
   forgetAgents(orgId, out.released);
   await wakeAgentsBrainWaits(deps, orgId, out.released);
+  // A reading at its plan's limit opens its alert, one with room ends it (ADR doug-0003, addendum 2026-11-27).
+  const read = [...reported.values()].filter((a) => a.usage).map((a) => a.id);
+  if (read.length) await reviewAiLimitReadings(deps, orgId, read).catch(() => {});
   if (out.changed) await publishAccountsChanged(deps.pubsub, orgId, machineId);
   return out.remove;
 }
@@ -1303,7 +1308,10 @@ export async function beginAccountLogin(
     kind === "cursor"
       ? CURSOR_PROTOCOL
       : kind === "antigravity"
-        ? ANTIGRAVITY_PROTOCOL
+        ? // Off Linux, Gemini sign-ins from `GEMINI_ANY_OS_PROTOCOL` on (ADR 0143, addendum 2026-11-27).
+          machine.os !== "linux"
+          ? GEMINI_ANY_OS_PROTOCOL
+          : ANTIGRAVITY_PROTOCOL
         : kind === "grok"
           ? GROK_PROTOCOL
           : kind === "opencode"

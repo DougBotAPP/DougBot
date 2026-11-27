@@ -246,3 +246,9 @@ people than asked.
   wait days for its owner to look, and nothing needs to wait for it (§11).
 - **Posting the refreshed chart in a channel.** What people do today, and what this replaces: the latest number gets
   buried, and the conversation fills with reports nobody asked to read.
+
+## Addendum, 27 November 2026: no dither on the phone either
+
+The web already drew a widget's fills as glass in DougBot (doug.css). The phone's `DitherShape` now does the same: the
+color at the fill's strength with a light on its top and its clean outline, no Bayer cells
+(docs/adr/doug-0055-redesign-vidro.md, addendum of 27 November 2026).

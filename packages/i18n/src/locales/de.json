@@ -2426,6 +2426,35 @@
       "why": "Auch bei geschlossenem Tab. Ändern kannst du das jederzeit unter <link>Benachrichtigungen</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Neue Serverversion",
+    "title": "Es gibt eine neue DougBot-Version für diesen Server: {{version}}.",
+    "sub": "Aktualisiere ihn, um die Neuerungen zu bekommen.",
+    "howTo": "So aktualisierst du",
+    "hide": "Vorerst ausblenden",
+    "dialogTitle": "Diesen Server aktualisieren",
+    "fromTo": "Von {{from}} auf {{to}}",
+    "run": "Führe auf dem Server im DougBot-Ordner (dem mit docker-compose.yml und .env) aus:",
+    "kept": "Deine Einstellungen bleiben in .env, nichts geht verloren.",
+    "news": "Neuerungen",
+    "guide": "Vollständige Anleitung"
+  },
+  "aiLimit": {
+    "region": "KI-Konten am Limit",
+    "title": "Dein Konto {{account}} hat sein Limit erreicht",
+    "titleUntil": "Dein Konto {{account}} hat sein Limit erreicht, bis {{when}}",
+    "titleShared": "Das Konto {{account}} hat sein Limit erreicht",
+    "titleSharedUntil": "Das Konto {{account}} hat sein Limit erreicht, bis {{when}}",
+    "stopped_one": "{{names}} hat angehalten.",
+    "stopped_other": "{{names}} haben angehalten.",
+    "ask": "Wechsle die KI oder füge ein Ersatzkonto hinzu.",
+    "askShared": "Wechsle die KI dieser Agenten.",
+    "change": "KI wechseln",
+    "addBackup": "Ersatzkonto hinzufügen",
+    "useBackup": "{{account}} als Ersatz nutzen",
+    "backupSet": "{{account}} ist jetzt das Ersatzkonto. Die Agenten machen damit weiter.",
+    "dismiss": "Diesen Hinweis ausblenden"
+  },
   "serverUpdate": {
     "label": "Aktualisieren",
     "title": "DougBot aktualisieren",
@@ -5785,6 +5814,7 @@
       "planModelDropped": "{{model}} ist nicht mehr bei {{plan}}. <b>{{name}}</b> nutzt {{runs}}, bis du ein anderes Modell wählst.",
       "routineWaitingPlan": "<b>{{name}}</b> wartet, bis sein Abo zurückgesetzt wird, um eine Routine auszuführen",
       "planResetUnknown": "{{plan}} hat nicht gesagt, wann das Limit zurückgesetzt wird. Die Arbeit von <b>{{name}}</b> wartet noch.",
+      "aiLimit": "Dein Konto <b>{{name}}</b> hat sein Limit erreicht. Die Agenten darauf haben angehalten.",
       "catchUpClosed_one": "<b>{{name}}</b> ist zurück und hat {{count}} Unterhaltung übersprungen, die keine Antwort brauchte",
       "catchUpClosed_other": "<b>{{name}}</b> ist zurück und hat {{count}} Unterhaltungen übersprungen, die keine Antwort brauchten",
       "catchUpClosedAsker": "<b>{{name}}</b> hat in {{label}} nicht geantwortet: {{who}} hat sich schon darum gekümmert",
@@ -18745,6 +18775,7 @@
       "hoursMinutes": "{{h}} Std. {{m}} Min."
     },
     "line": {
+      "estimate": "Im Hintergrund · ca. {{duration}}",
       "working": "Im Hintergrund · {{duration}}",
       "next": "nächstes Update in etwa {{minutes}} Min.",
       "nextSoon": "nächstes Update jeden Moment",
@@ -20197,6 +20228,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot wird aktualisiert. Neue Anfragen starten in ein bis zwei Minuten, und nichts geht verloren.",
     "paused": "Die Agenten in diesem Workspace sind zur Prüfung pausiert.",
     "suspended": "Dieser Workspace ist vorerst nicht verfügbar.",
     "createRefused": "Du kannst gerade keinen Workspace erstellen.",
@@ -24223,6 +24255,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Tippe auf das Video, wo du eine Änderung möchtest",
+    "askTitle": "Was soll sich ändern?",
+    "askPlaceholder": "Schreib es oder tippe auf das Mikrofon und sprich",
+    "askWhole": "Im ganzen Video",
+    "askAt": "Bei {{time}}",
+    "askChangesButton": "Änderungen anfragen",
+    "sendChanges": "Änderungen senden",
+    "keepNote": "Speichern und weiterschauen",
+    "tools": "Werkzeuge",
+    "previousVersion": "Vorherige Version ansehen",
+    "currentVersion": "Zurück zur aktuellen Version",
     "moreActions": "Weitere Aktionen",
     "chipsLabel": "Anzeigen",
     "todo": "Anzusehen",
@@ -24683,6 +24726,19 @@
     "pages": "Seiten",
     "memory": "Gedächtnis",
     "usage": "Nutzung",
+    "aiUsage": "KI-Nutzung",
+    "aiUsageOf": "KI-Nutzung: {{plans}}",
+    "aiUsageRefresh": "Nutzung neu abrufen",
+    "aiUsageLeft": "{{percent}} % übrig",
+    "aiUsageNoReading": "Keine Nutzungsdaten",
+    "aiUsageNoLimit": "Kein Limit gemeldet",
+    "aiUsageNotReported": "Nicht gemeldet",
+    "aiUsageUnavailable": "Nicht verfügbar",
+    "aiUsageResetDays": "{{days}} T {{hours}} Std.",
+    "aiUsageResetHours": "{{hours}} Std. {{minutes}} Min.",
+    "aiUsageResetMinutes": "{{minutes}} Min.",
+    "aiUsageCredits": "Guthaben",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} Credits",
     "apps": "Apps",
     "help": "Hilfe",
     "edit": "Bearbeiten",
@@ -24701,6 +24757,7 @@
     "sessionNew": "Neue Sitzung",
     "sessionNewWith": "Neue Sitzung mit {{name}}",
     "sessionAlreadyNew": "Diese Sitzung ist schon neu",
+    "sessionClose": "Diese Sitzung schließen und zur vorherigen zurückkehren",
     "sessions": "Andere Sitzungen",
     "sessionUntitled": "Sitzung ohne Titel",
     "sessionFirst": "Unterhaltung",
@@ -24740,7 +24797,13 @@
     "review": {
       "video": "Video",
       "design": "Entwurf",
-      "needsYou": "Wartet auf dich"
+      "needsYou": "Wartet auf dich",
+      "materials": "Materialien",
+      "decisions": "Entscheidungen",
+      "parts": "Was auf dich wartet",
+      "subtitle": "Materialien zum Prüfen und Entscheidungen, die auf dich warten",
+      "waitingMaterials": "Materialien in Prüfung: {{count}}",
+      "waitingDecisions": "Entscheidungen, die auf dich warten: {{count}}"
     },
     "portal": {
       "clients": "Kunden",

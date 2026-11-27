@@ -57,12 +57,17 @@ import {
 } from "@dougbot/providers/plans";
 import { type Launcher, PROBE_AGENT_UID } from "./agent-users";
 import {
+  AGY_FILE_TOKEN_ENV,
+  AGY_FILE_TOKEN_VERSION,
   AGY_SIGN_IN_FILE,
   type AgySignIn,
   agyAuthOf,
+  agyKeepsFileToken,
   agyRuntimeDir,
   agySignInFrom,
   agySignInOf,
+  agySignInPathIn,
+  agyTookFileToken,
   holdAgySignIn,
   placeAgySignIn,
   writeAgySettings,
@@ -229,6 +234,21 @@ const COMMAND: Record<AccountKind, string> = {
   antigravity: AGY_BIN,
 };
 
+/**
+ * The account's sign-in file as it is now (where, when written, how big); null when its folder holds none
+ * (`agySignInPathIn`).
+ */
+function agyFileStamp(dir: string): string | null {
+  const rel = agySignInPathIn(dir);
+  if (!rel) return null;
+  try {
+    const st = lstatSync(path.join(dir, rel));
+    return `${rel}|${st.mtimeMs}|${st.size}`;
+  } catch {
+    return null;
+  }
+}
+
 /** What a brain turn says when its account folder is gone (people read it). */
 export const ACCOUNT_MISSING_MESSAGE: Record<AccountKind, string> = {
   claude_code:
@@ -274,8 +294,16 @@ export function withoutContainers(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return env;
 }
 
-/** The env a CLI runs with for an account folder: `base` without any other sign-in, the folder as its home. */
-export function accountEnv(kind: AccountKind, dir: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+/**
+ * The env a CLI runs with for an account folder: `base` without any other sign-in, the folder as its home. `platform`:
+ * the computer's (tests pass another).
+ */
+export function accountEnv(
+  kind: AccountKind,
+  dir: string,
+  base: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
   const env = withoutSignIns(base);
   env[ENV_VAR[kind]] = dir;
   if (kind === "cursor") {
@@ -307,8 +335,39 @@ export function accountEnv(kind: AccountKind, dir: string, base: NodeJS.ProcessE
     delete env.DISPLAY;
     delete env.SSH_AUTH_SOCK;
     Object.assign(env, AGY_QUIET_ENV);
+    // Its sign-in in its file even where a keyring answers: on Linux the missing session bus does it already, on macOS
+    // and Windows it is what keeps each account's sign-in out of the user's one keychain (ADR 0143, addendum
+    // 2026-11-27). There the folder is also the whole home as that system finds it.
+    Object.assign(env, AGY_FILE_TOKEN_ENV);
+    if (platform === "win32") agyWindowsHome(env, dir);
   }
   return env;
+}
+
+/**
+ * On Windows a program finds its home and its app data through `USERPROFILE`, `HOMEDRIVE`/`HOMEPATH`, `APPDATA` and
+ * `LOCALAPPDATA` (Go's `os.UserHomeDir` and `os.UserConfigDir`, the Antigravity CLI's "app data directory to save
+ * credentials in"), not `HOME`: all of them in the account's folder. Names are case-blind there, so any other spelling
+ * of one goes first.
+ */
+function agyWindowsHome(env: NodeJS.ProcessEnv, dir: string) {
+  const home = dir;
+  const root = path.win32.parse(home).root;
+  const drive = /^[a-zA-Z]:/.test(root) ? root.slice(0, 2) : "";
+  const set: Record<string, string> = {
+    USERPROFILE: home,
+    APPDATA: path.win32.join(home, "AppData", "Roaming"),
+    LOCALAPPDATA: path.win32.join(home, "AppData", "Local"),
+    ...(drive ? { HOMEDRIVE: drive, HOMEPATH: home.slice(drive.length) } : {}),
+  };
+  for (const name of Object.keys(set)) {
+    for (const k of Object.keys(env)) if (k !== name && k.toUpperCase() === name) delete env[k];
+  }
+  if (!drive) {
+    for (const k of Object.keys(env))
+      if (k.toUpperCase() === "HOMEDRIVE" || k.toUpperCase() === "HOMEPATH") delete env[k];
+  }
+  Object.assign(env, set);
 }
 
 /**
@@ -1396,7 +1455,7 @@ export interface AccountManagerOptions {
   grokRoot?: string;
   /** System mode: whether Grok Build's sandbox starts for an agent's user above a folder (`grokSandboxFails`). */
   grokSandbox?: (dir: string) => string | null;
-  /** Tests: the platform (the Antigravity CLI signs in only on Linux here). */
+  /** Tests: the platform (off Linux a Gemini sign-in is checked to land in its folder, `agyKeychainRisk`). */
   platform?: NodeJS.Platform;
   /**
    * System mode: what goes before each Claude CLI root runs on an account folder (`authEgressPrefix`), asked once;
@@ -1444,6 +1503,11 @@ interface Login {
   brackets?: boolean;
   /** System mode: made for all agents (`<id>.shared` once it signs in). */
   shared: boolean;
+  /**
+   * Off Linux, a Gemini account signing in again: its sign-in file as it was before (`agyFileStamp`), so one the CLI
+   * left untouched is never taken for the new sign-in.
+   */
+  agyBefore?: string | null;
   /** Claude's own login for all agents: its CLI runs as the sign-in's user (`sharedCli`). */
   cliShared?: boolean;
   /** A key account's plan, `cursor` for a Cursor API key, or `zen` for an OpenCode key. */
@@ -1582,7 +1646,44 @@ export class AccountManager {
   }
 
   private env(kind: AccountKind, dir: string): NodeJS.ProcessEnv {
-    return accountEnv(kind, dir);
+    return accountEnv(kind, dir, process.env, this.platform());
+  }
+
+  private platform(): NodeJS.Platform {
+    return this.opts.platform ?? process.platform;
+  }
+
+  /**
+   * Off Linux a Gemini account's sign-in is its own only while the CLI keeps it in a file in the account's folder
+   * (`AGY_FILE_TOKEN_ENV`, ADR 0143 addendum 2026-11-27); a CLI that put it in the user's keychain would share it with
+   * every other account there.
+   */
+  private agyKeychainRisk(kind: AccountKind): boolean {
+    return kind === "antigravity" && this.platform() !== "linux";
+  }
+
+  /**
+   * Off Linux, before a Gemini sign-in: the computer's Antigravity CLI is one that keeps its sign-in in its file when
+   * asked (`AGY_FILE_TOKEN_VERSION`), else refused. A CLI that doesn't answer is refused too: nothing can be checked.
+   */
+  private async requireAgyFileToken(): Promise<void> {
+    // As the look at installed CLIs runs it: no account's folder, and nothing of a sign-in read.
+    const r = await runCli(
+      this.command("antigravity"),
+      ["--version"],
+      { ...withoutSignIns(process.env), ...AGY_NO_UPDATE_ENV },
+      this.opts.statusTimeoutMs ?? STATUS_TIMEOUT_MS,
+    );
+    const line = stripAnsi(`${r.stdout}\n${r.stderr}`).trim();
+    if (r.status === 0 && agyKeepsFileToken(line)) return;
+    throw new RunnerError(
+      "unsupported",
+      r.status === null && /ENOENT/.test(r.stderr)
+        ? `${LABEL.antigravity} is not installed on this computer.`
+        : `Update the Antigravity CLI on this computer to ${AGY_FILE_TOKEN_VERSION} or newer to add Gemini accounts here${
+            line ? ` (it says ${saidIn(line) ?? "something else"})` : ""
+          }.`,
+    );
   }
 
   /**
@@ -1761,11 +1862,9 @@ export class AccountManager {
     if (kind === "opencode" && !cliKey) {
       throw new RunnerError("bad_request", "OpenCode signs in with its API key");
     }
-    // ADR 0143: elsewhere the CLI keeps every sign-in in the one keychain of the computer's user, so two accounts
-    // would be one.
-    if (kind === "antigravity" && (this.opts.platform ?? process.platform) !== "linux") {
-      throw new RunnerError("bad_request", "Gemini accounts sign in on Linux computers only, for now.");
-    }
+    // ADR 0143, addendum 2026-11-27: off Linux only a CLI that keeps the sign-in in its file when asked, else two
+    // accounts would be one in the user's keychain. Checked again once it signs in (`exited`).
+    if (this.agyKeychainRisk(kind)) await this.requireAgyFileToken();
     if (this.logins.get(loginId)?.state === "waiting") {
       throw new RunnerError("bad_request", "This sign-in already exists");
     }
@@ -1844,6 +1943,7 @@ export class AccountManager {
       dir,
       shared: forAll,
       ...(cliShared ? { cliShared } : {}),
+      ...(this.agyKeychainRisk(kind) ? { agyBefore: again ? agyFileStamp(dir) : null } : {}),
       state: "waiting",
       output: "",
       ...(pair ? { privateKey: pair.privateKey } : {}),
@@ -2242,6 +2342,24 @@ export class AccountManager {
           );
         }
       } else if (code === 0) {
+        // Off Linux: a sign-in the CLI didn't write in the account's folder went to the user's keychain, where every
+        // Gemini account here would share it (ADR 0143, addendum 2026-11-27). Signed out again, never kept.
+        if (login.agyBefore !== undefined) {
+          const now = agyFileStamp(login.dir);
+          // And the CLI must have said, in its log there, that it took the switch: fail closed when it didn't.
+          if (!now || now === login.agyBefore || !agyTookFileToken(login.dir)) {
+            await this.dropStraySignIn(login);
+            if (login.state !== "waiting") return;
+            this.failWith(
+              login,
+              "failed",
+              "not_kept",
+              `${LABEL.antigravity} signed in, but didn't keep the sign-in in this account's own file (it may be in the computer's keychain, where every Gemini account here would share it), so it was signed out. Update the Antigravity CLI, or use a Gemini API key instead.`,
+            );
+            if (!login.again && login.started) await this.discard(login.kind, login.id).catch(() => undefined);
+            return;
+          }
+        }
         // Signed in anew: a turn refused before (`refused`) says nothing about this sign-in.
         await rm(this.marker(login.kind, login.id, "invalid"), { force: true }).catch(() => undefined);
         const status: { said?: string } = {};
@@ -2334,6 +2452,24 @@ export class AccountManager {
       }
       if (!login.again && login.started) await this.discard(login.kind, login.id).catch(() => undefined);
     })();
+  }
+
+  /**
+   * A Gemini sign-in the CLI kept outside the account's folder: `/logout` with the same env, which ends it wherever that
+   * CLI put it (the user's keychain), before anything can think with it.
+   */
+  private async dropStraySignIn(login: Login) {
+    const r = await runCli(
+      this.command(login.kind),
+      LOGOUT_ARGS[login.kind],
+      this.env(login.kind, login.dir),
+      STATUS_TIMEOUT_MS,
+    );
+    this.log(
+      `account ${login.id.slice(0, 8)} (${login.kind}): signed in outside its folder; ${
+        r.status === 0 ? "signed out" : "sign-out didn't finish"
+      }`,
+    );
   }
 
   /**
@@ -2521,6 +2657,12 @@ export class AccountManager {
     if (refused || this.lentTo(kind, id) !== null) {
       const kept = refused || kind !== "claude_code" ? undefined : claudeKeptPlan(dir);
       return { id, kind, loggedIn: !refused, ...(kept ? { plan: kept } : {}), ...shared };
+    }
+    // Off Linux a Gemini folder with no sign-in file of its own is signed out, whatever the user's keychain would let
+    // its CLI say (ADR 0143, addendum 2026-11-27).
+    if (this.agyKeychainRisk(kind) && !agySignInPathIn(dir)) {
+      this.keepAgyModels(id, []);
+      return { id, kind, loggedIn: false, ...shared };
     }
     // With the switch off or the self-check failing, no CLI runs on its store: it stays as last known.
     if (cliShared && !this.opts.sharedLogin?.ready())

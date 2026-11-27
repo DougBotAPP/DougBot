@@ -2485,6 +2485,36 @@
       "why": "Même avec l'onglet fermé. Modifiez-le quand vous voulez dans <link>Notifications</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Nouvelle version du serveur",
+    "title": "Une nouvelle version de DougBot est disponible pour ce serveur : {{version}}.",
+    "sub": "Mettez-le à jour pour profiter des nouveautés.",
+    "howTo": "Comment mettre à jour",
+    "hide": "Masquer pour l'instant",
+    "dialogTitle": "Mettre à jour ce serveur",
+    "fromTo": "De {{from}} à {{to}}",
+    "run": "Sur le serveur, dans le dossier de DougBot (celui avec docker-compose.yml et .env), lancez :",
+    "kept": "Vos réglages restent dans .env, rien n'est perdu.",
+    "news": "Nouveautés",
+    "guide": "Guide complet"
+  },
+  "aiLimit": {
+    "region": "Comptes d’IA à leur limite",
+    "title": "Votre compte {{account}} a atteint sa limite",
+    "titleUntil": "Votre compte {{account}} a atteint sa limite jusqu’à {{when}}",
+    "titleShared": "Le compte {{account}} a atteint sa limite",
+    "titleSharedUntil": "Le compte {{account}} a atteint sa limite jusqu’à {{when}}",
+    "stopped_one": "{{names}} s’est arrêté.",
+    "stopped_many": "{{names}} se sont arrêtés.",
+    "stopped_other": "{{names}} se sont arrêtés.",
+    "ask": "Changez l’IA ou ajoutez un compte de secours.",
+    "askShared": "Changez l’IA de ces agents.",
+    "change": "Changer l’IA",
+    "addBackup": "Ajouter un compte de secours",
+    "useBackup": "Utiliser {{account}} en secours",
+    "backupSet": "{{account}} est le compte de secours maintenant. Les agents continuent avec lui.",
+    "dismiss": "Masquer cet avis"
+  },
   "serverUpdate": {
     "label": "Mettre à jour",
     "title": "Mettre à jour DougBot",
@@ -5956,6 +5986,7 @@
       "planModelDropped": "{{model}} a quitté {{plan}}. <b>{{name}}</b> utilise {{runs}} jusqu’à ce que tu choisisses un autre modèle.",
       "routineWaitingPlan": "<b>{{name}}</b> attend la réinitialisation de son abonnement pour exécuter une routine",
       "planResetUnknown": "{{plan}} n'a pas indiqué quand sa limite se réinitialise. Le travail de <b>{{name}}</b> attend toujours.",
+      "aiLimit": "Votre compte <b>{{name}}</b> a atteint sa limite. Les agents qui l’utilisent se sont arrêtés.",
       "catchUpClosed_one": "<b>{{name}}</b> est de retour et a sauté {{count}} conversation qui n'avait pas besoin de réponse",
       "catchUpClosed_many": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",
       "catchUpClosed_other": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",
@@ -19319,6 +19350,7 @@
       "hoursMinutes": "{{h}} h {{m}} min"
     },
     "line": {
+      "estimate": "En arrière-plan · env. {{duration}}",
       "working": "En arrière-plan · {{duration}}",
       "next": "prochaine mise à jour dans environ {{minutes}} min",
       "nextSoon": "prochaine mise à jour d'un instant à l'autre",
@@ -20842,6 +20874,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot se met à jour. Les nouvelles demandes démarrent dans une ou deux minutes, et rien n'est perdu.",
     "paused": "Les agents de cet espace de travail sont en pause pour vérification.",
     "suspended": "Cet espace de travail est indisponible pour le moment.",
     "createRefused": "Vous ne pouvez pas créer d'espace de travail pour le moment.",
@@ -25004,6 +25037,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Touchez la vidéo là où vous voulez un changement",
+    "askTitle": "Qu’est-ce qui doit changer ?",
+    "askPlaceholder": "Écrivez-le, ou touchez le micro et dites-le",
+    "askWhole": "Sur toute la vidéo",
+    "askAt": "À {{time}}",
+    "askChangesButton": "Demander des changements",
+    "sendChanges": "Envoyer les changements",
+    "keepNote": "Enregistrer et continuer",
+    "tools": "Outils",
+    "previousVersion": "Voir la version précédente",
+    "currentVersion": "Revenir à la version actuelle",
     "moreActions": "Plus d’actions",
     "chipsLabel": "Afficher",
     "todo": "À voir",
@@ -25486,6 +25530,19 @@
     "pages": "Pages",
     "memory": "Mémoire",
     "usage": "Utilisation",
+    "aiUsage": "Usage des IA",
+    "aiUsageOf": "Usage des IA : {{plans}}",
+    "aiUsageRefresh": "Revérifier l’usage",
+    "aiUsageLeft": "{{percent}} % restant",
+    "aiUsageNoReading": "Aucune donnée d’usage",
+    "aiUsageNoLimit": "Aucune limite indiquée",
+    "aiUsageNotReported": "Non indiqué",
+    "aiUsageUnavailable": "Indisponible",
+    "aiUsageResetDays": "{{days}} j {{hours}} h",
+    "aiUsageResetHours": "{{hours}} h {{minutes}} min",
+    "aiUsageResetMinutes": "{{minutes}} min",
+    "aiUsageCredits": "Crédits",
+    "aiUsageCreditsOf": "{{name}} : {{credits}} crédits",
     "apps": "Applis",
     "help": "Aide",
     "edit": "Modifier",
@@ -25504,6 +25561,7 @@
     "sessionNew": "Nouvelle session",
     "sessionNewWith": "Nouvelle session avec {{name}}",
     "sessionAlreadyNew": "Cette session est déjà nouvelle",
+    "sessionClose": "Fermer cette session et revenir à la précédente",
     "sessions": "Autres sessions",
     "sessionUntitled": "Session sans titre",
     "sessionFirst": "Conversation",
@@ -25543,7 +25601,13 @@
     "review": {
       "video": "Vidéo",
       "design": "Visuel",
-      "needsYou": "Vous attend"
+      "needsYou": "Vous attend",
+      "materials": "Contenus",
+      "decisions": "Décisions",
+      "parts": "Ce qui vous attend",
+      "subtitle": "Contenus à relire et décisions qui vous attendent",
+      "waitingMaterials": "Contenus en relecture : {{count}}",
+      "waitingDecisions": "Décisions qui vous attendent : {{count}}"
     },
     "portal": {
       "clients": "Clients",

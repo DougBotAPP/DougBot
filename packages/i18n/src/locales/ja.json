@@ -2369,6 +2369,34 @@
       "why": "タブを閉じていても届きます。<link>通知</link>でいつでも変更できます。"
     }
   },
+  "serverOutdated": {
+    "label": "サーバーの新しいバージョン",
+    "title": "このサーバー向けの DougBot の新しいバージョンがあります: {{version}}。",
+    "sub": "更新すると新機能が使えます。",
+    "howTo": "更新方法",
+    "hide": "今は非表示",
+    "dialogTitle": "このサーバーを更新",
+    "fromTo": "{{from}} から {{to}} へ",
+    "run": "サーバーの DougBot のフォルダー（docker-compose.yml と .env があるフォルダー）で実行してください:",
+    "kept": "設定は .env に残り、何も失われません。",
+    "news": "新機能",
+    "guide": "詳しいガイド"
+  },
+  "aiLimit": {
+    "region": "上限に達した AI アカウント",
+    "title": "アカウント {{account}} が上限に達しました",
+    "titleUntil": "アカウント {{account}} が {{when}} まで上限に達しています",
+    "titleShared": "アカウント {{account}} が上限に達しました",
+    "titleSharedUntil": "アカウント {{account}} が {{when}} まで上限に達しています",
+    "stopped_other": "{{names}} が止まっています。",
+    "ask": "AI を変えるか、予備のアカウントを追加してください。",
+    "askShared": "これらのエージェントの AI を変えてください。",
+    "change": "AI を変える",
+    "addBackup": "予備のアカウントを追加",
+    "useBackup": "{{account}} を予備にする",
+    "backupSet": "{{account}} が予備になりました。エージェントはこのアカウントで続けます。",
+    "dismiss": "この通知を閉じる"
+  },
   "serverUpdate": {
     "label": "アップデート",
     "title": "DougBot をアップデート",
@@ -5588,6 +5616,7 @@
       "planModelDropped": "{{model}}が{{plan}}から外れました。別のモデルを選ぶまで、<b>{{name}}</b>は{{runs}}を使います。",
       "routineWaitingPlan": "<b>{{name}}</b>はルーティンを実行するため、プランのリセットを待っています",
       "planResetUnknown": "{{plan}}は上限がいつリセットされるかを伝えませんでした。<b>{{name}}</b>の作業はまだ待機中です。",
+      "aiLimit": "アカウント <b>{{name}}</b> が上限に達しました。このアカウントのエージェントが止まっています。",
       "catchUpClosed_other": "<b>{{name}}</b>が再開し、返信が不要だった会話{{count}}件をスキップしました",
       "catchUpClosedAsker": "<b>{{name}}</b>は{{label}}で返信しませんでした。{{who}}がすでに対応済みです",
       "catchUpClosedAskerAny": "<b>{{name}}</b>は返信しませんでした。{{who}}がすでに対応済みです",
@@ -18136,6 +18165,7 @@
       "hoursMinutes": "{{h}}時間{{m}}分"
     },
     "line": {
+      "estimate": "バックグラウンド · 約{{duration}}",
       "working": "バックグラウンドで作業中 · {{duration}}",
       "next": "次の更新まで約{{minutes}}分",
       "nextSoon": "まもなく次の更新",
@@ -19576,6 +19606,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot を更新しています。新しいリクエストは1〜2分で始まり、何も失われません。",
     "paused": "このワークスペースのエージェントは、確認のため一時停止されています。",
     "suspended": "このワークスペースは現在利用できません。",
     "createRefused": "現在ワークスペースを作成できません。",
@@ -23523,6 +23554,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "変更したい場所で動画をタップ",
+    "askTitle": "何を変えますか？",
+    "askPlaceholder": "入力するか、マイクをタップして話してください",
+    "askWhole": "動画全体",
+    "askAt": "{{time}} の時点",
+    "askChangesButton": "変更を依頼",
+    "sendChanges": "変更を送信",
+    "keepNote": "保存して視聴を続ける",
+    "tools": "ツール",
+    "previousVersion": "前のバージョンを見る",
+    "currentVersion": "最新のバージョンに戻る",
     "moreActions": "その他の操作",
     "chipsLabel": "表示する内容",
     "todo": "確認待ち",
@@ -23956,6 +23998,19 @@
     "pages": "ページ",
     "memory": "メモリー",
     "usage": "使用量",
+    "aiUsage": "AIの使用量",
+    "aiUsageOf": "AIの使用量: {{plans}}",
+    "aiUsageRefresh": "使用量を再確認",
+    "aiUsageLeft": "残り {{percent}}%",
+    "aiUsageNoReading": "使用量データなし",
+    "aiUsageNoLimit": "上限の報告なし",
+    "aiUsageNotReported": "報告なし",
+    "aiUsageUnavailable": "利用できません",
+    "aiUsageResetDays": "{{days}}日 {{hours}}時間",
+    "aiUsageResetHours": "{{hours}}時間 {{minutes}}分",
+    "aiUsageResetMinutes": "{{minutes}}分",
+    "aiUsageCredits": "クレジット",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} クレジット",
     "apps": "アプリ",
     "help": "ヘルプ",
     "edit": "編集",
@@ -23974,6 +24029,7 @@
     "sessionNew": "新しいセッション",
     "sessionNewWith": "{{name}}との新しいセッション",
     "sessionAlreadyNew": "このセッションはすでに新しいものです",
+    "sessionClose": "このセッションを閉じて前のセッションに戻る",
     "sessions": "ほかのセッション",
     "sessionUntitled": "無題のセッション",
     "sessionFirst": "会話",
@@ -24013,7 +24069,13 @@
     "review": {
       "video": "動画",
       "design": "デザイン",
-      "needsYou": "あなた待ち"
+      "needsYou": "あなた待ち",
+      "materials": "素材",
+      "decisions": "判断",
+      "parts": "あなたを待っているもの",
+      "subtitle": "レビューする素材と、あなたの判断を待っているもの",
+      "waitingMaterials": "レビュー中の素材: {{count}}",
+      "waitingDecisions": "あなたの判断待ち: {{count}}"
     },
     "portal": {
       "clients": "クライアント",

@@ -1,4 +1,4 @@
-import { countUsers, isAgentesCloud } from "@dougbot/engine";
+import { countUsers, isAgentesCloud, serverLatest } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { authUiConfig, signupOpen } from "../auth";
 import type { AppDeps } from "./app/context";
@@ -121,4 +121,67 @@ export function testflightOf(url: string): { url: string; code: string } | null 
   if (url === "off") return null;
   const code = new URL(url).pathname.split("/").filter(Boolean).pop() ?? "";
   return { url, code };
+}
+
+const ServerLatest = z
+  .object({
+    version: z.string().nullable().openapi({ description: "Its version (`APP_VERSION`), null when it has none." }),
+    commit: z.string().openapi({ description: "The commit it runs (`DOUG_COMMIT`)." }),
+    date: z.string().nullable().openapi({ description: "When that commit was made (`DOUG_BUILT_AT`)." }),
+    notes: z
+      .array(z.string())
+      .openapi({ description: "What changed since `from`, newest first (first lines); empty without `from`." }),
+    behind: z.number().int().nullable().openapi({ description: "How many commits `from` is behind, when known." }),
+    howTo: z.object({
+      guideUrl: z.string().openapi({ description: "The guide: SELF_HOSTING.md's Updating section." }),
+      command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
+    }),
+  })
+  .openapi("ServerLatest");
+
+const latestRoute = createRoute({
+  method: "get",
+  path: "/server/latest",
+  tags: ["System"],
+  summary: "The newest DougBot server",
+  description:
+    "Only on DougBot's own site, which runs the newest server: what it runs, and how a self-hosted server updates to it (docs/adr/doug-0071-outdated-server-notice.md). Self-hosted servers ask it once a day (`SERVER_UPDATE_CHECK`). 404 on any other server, or one whose image doesn't say its commit.",
+  request: {
+    query: z.object({
+      from: z
+        .string()
+        .regex(/^[0-9a-f]{7,40}$/)
+        .optional()
+        .openapi({ description: "The asking server's commit: `notes` lists what changed since." }),
+    }),
+  },
+  responses: {
+    200: { description: "OK", content: { "application/json": { schema: ServerLatest } } },
+    404: { description: "Not DougBot's own site" },
+  },
+});
+
+/** `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md): DougBot's own site only. */
+export function registerServerLatest(api: OpenAPIHono, deps: AppDeps, options: { fetch?: typeof fetch } = {}) {
+  api.use("/server/latest", async (c, next) => {
+    await next();
+    c.res.headers.set("access-control-allow-origin", "*");
+  });
+  api.openapi(latestRoute, async (c) => {
+    const { config } = deps;
+    const latest = isAgentesCloud(config.PUBLIC_URL)
+      ? await serverLatest({
+          commit: config.DOUG_COMMIT,
+          version: config.APP_VERSION ?? null,
+          builtAt: config.DOUG_BUILT_AT,
+          sourceUrl: config.SOURCE_URL,
+          from: c.req.valid("query").from,
+          ...(options.fetch ? { fetch: options.fetch } : {}),
+        })
+      : null;
+    if (!latest) return c.json({ error: { code: "not_found", message: "Not found" } }, 404);
+    // Every server asks once a day: an hour in caches is plenty fresh.
+    c.header("cache-control", "public, max-age=3600");
+    return c.json(latest, 200);
+  });
 }

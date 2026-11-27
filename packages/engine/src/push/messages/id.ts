@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "Rutinitas ini berjalan saat paketnya diperbarui.",
   planResetUnknownTitle: (p) => `${p} tidak bilang kapan batasnya diperbarui`,
   planResetUnknownBody: (a) => `Pekerjaan ${a} masih menunggu.`,
+  aiLimitTitle: (a) => `Akun ${a} Anda mencapai batasnya`,
+  aiLimitBody: "Agen yang memakainya berhenti. Ganti AI mereka atau tambahkan akun cadangan.",
   machineConnectedTitle: "Komputer baru bergabung ke ruang kerja",
   computerReadyTitle: "Komputer ruang kerjamu sudah siap",
   computerReadyBody: "Buka halaman agen untuk melihatnya secara langsung.",

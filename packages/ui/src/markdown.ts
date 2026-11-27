@@ -13,7 +13,8 @@ export type MdBlock =
   | { type: "heading"; level: number; text: string }
   | { type: "paragraph"; text: string }
   | { type: "code"; lang: string; text: string }
-  | { type: "list"; ordered: boolean; items: string[] }
+  /** `start`: an ordered list's first number when it isn't 1 (items split by paragraphs: "2." after a paragraph). */
+  | { type: "list"; ordered: boolean; items: string[]; start?: number }
   | { type: "quote"; text: string; lines: string[] }
   | { type: "embed"; target: string }
   | { type: "rule" }
@@ -206,6 +207,7 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
     const item = line.match(LIST);
     if (item) {
       const ordered = /\d/.test(item[1] as string);
+      const first = ordered ? Number.parseInt(item[1] as string, 10) : 1;
       const items: string[] = [];
       while (i < lines.length) {
         const m = (lines[i] as string).match(LIST);
@@ -216,7 +218,7 @@ export function parseMarkdown(source: string, options: ParseOptions & { ranges?:
           items[items.length - 1] += `${join}${(lines[i++] as string).trim()}`;
         } else break;
       }
-      push({ type: "list", ordered, items });
+      push({ type: "list", ordered, items, ...(first > 1 ? { start: first } : {}) });
       continue;
     }
     const para: string[] = [];

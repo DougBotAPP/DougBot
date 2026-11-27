@@ -2426,6 +2426,35 @@
       "why": "Sekme kapalıyken bile. İstediğin zaman <link>Bildirimler</link> bölümünden değiştir."
     }
   },
+  "serverOutdated": {
+    "label": "Yeni sunucu sürümü",
+    "title": "Bu sunucu için DougBot'un yeni bir sürümü var: {{version}}.",
+    "sub": "Yeniliklerden yararlanmak için güncelleyin.",
+    "howTo": "Nasıl güncellenir",
+    "hide": "Şimdilik gizle",
+    "dialogTitle": "Bu sunucuyu güncelle",
+    "fromTo": "{{from}} sürümünden {{to}} sürümüne",
+    "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) şunu çalıştırın:",
+    "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
+    "news": "Yenilikler",
+    "guide": "Tam rehber"
+  },
+  "aiLimit": {
+    "region": "Sınırına ulaşan yapay zekâ hesapları",
+    "title": "{{account}} hesabınız sınırına ulaştı",
+    "titleUntil": "{{account}} hesabınız {{when}} saatine kadar sınırında",
+    "titleShared": "{{account}} hesabı sınırına ulaştı",
+    "titleSharedUntil": "{{account}} hesabı {{when}} saatine kadar sınırında",
+    "stopped_one": "{{names}} durdu.",
+    "stopped_other": "{{names}} durdu.",
+    "ask": "Yapay zekâyı değiştirin veya yedek bir hesap ekleyin.",
+    "askShared": "Bu ajanların yapay zekâsını değiştirin.",
+    "change": "Yapay zekâyı değiştir",
+    "addBackup": "Yedek hesap ekle",
+    "useBackup": "{{account}} hesabını yedek yap",
+    "backupSet": "{{account}} artık yedek. Ajanlar onunla devam ediyor.",
+    "dismiss": "Bu bildirimi gizle"
+  },
   "serverUpdate": {
     "label": "Güncelle",
     "title": "DougBot'u güncelle",
@@ -5768,6 +5797,7 @@
       "planModelDropped": "{{model}}, {{plan}} listesinden çıktı. Başka bir model seçene kadar <b>{{name}}</b> {{runs}} kullanıyor.",
       "routineWaitingPlan": "<b>{{name}}</b> bir rutini çalıştırmak için planının sıfırlanmasını bekliyor",
       "planResetUnknown": "{{plan}} sınırının ne zaman sıfırlanacağını söylemedi. <b>{{name}}</b> ajanının işi hâlâ bekliyor.",
+      "aiLimit": "<b>{{name}}</b> hesabınız sınırına ulaştı. Bu hesaptaki ajanlar durdu.",
       "catchUpClosed_one": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosed_other": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosedAsker": "<b>{{name}}</b> {{label}} içinde yanıt vermedi: {{who}} bununla zaten ilgilendi",
@@ -18674,6 +18704,7 @@
       "hoursMinutes": "{{h}} sa {{m}} dk"
     },
     "line": {
+      "estimate": "Arka planda · tahm. {{duration}}",
       "working": "Arka planda · {{duration}}",
       "next": "sonraki güncelleme yaklaşık {{minutes}} dk içinde",
       "nextSoon": "sonraki güncelleme her an gelebilir",
@@ -20126,6 +20157,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot güncelleniyor. Yeni istekler bir iki dakika içinde başlar ve hiçbir şey kaybolmaz.",
     "paused": "Bu çalışma alanındaki ajanlar inceleme için duraklatıldı.",
     "suspended": "Bu çalışma alanı şimdilik kullanılamıyor.",
     "createRefused": "Şu anda çalışma alanı oluşturamazsınız.",
@@ -24151,6 +24183,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Değişiklik istediğin yerde videoya dokun",
+    "askTitle": "Ne değişmeli?",
+    "askPlaceholder": "Yaz ya da mikrofona dokunup söyle",
+    "askWhole": "Videonun tamamında",
+    "askAt": "{{time}} anında",
+    "askChangesButton": "Değişiklik iste",
+    "sendChanges": "Değişiklikleri gönder",
+    "keepNote": "Kaydet ve izlemeye devam et",
+    "tools": "Araçlar",
+    "previousVersion": "Önceki sürümü gör",
+    "currentVersion": "Güncel sürüme dön",
     "moreActions": "Diğer işlemler",
     "chipsLabel": "Gösterilecekler",
     "todo": "Bakılacak",
@@ -24611,6 +24654,19 @@
     "pages": "Sayfalar",
     "memory": "Hafıza",
     "usage": "Kullanım",
+    "aiUsage": "Yapay zekâ kullanımı",
+    "aiUsageOf": "Yapay zekâ kullanımı: {{plans}}",
+    "aiUsageRefresh": "Kullanımı yeniden denetle",
+    "aiUsageLeft": "%{{percent}} kaldı",
+    "aiUsageNoReading": "Kullanım verisi yok",
+    "aiUsageNoLimit": "Bildirilen limit yok",
+    "aiUsageNotReported": "Bildirilmedi",
+    "aiUsageUnavailable": "Kullanılamıyor",
+    "aiUsageResetDays": "{{days}} g {{hours}} sa",
+    "aiUsageResetHours": "{{hours}} sa {{minutes}} dk",
+    "aiUsageResetMinutes": "{{minutes}} dk",
+    "aiUsageCredits": "Kredi",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} kredi",
     "apps": "Uygulamalar",
     "help": "Yardım",
     "edit": "Düzenle",
@@ -24629,6 +24685,7 @@
     "sessionNew": "Yeni oturum",
     "sessionNewWith": "{{name}} ile yeni oturum",
     "sessionAlreadyNew": "Bu oturum zaten yeni",
+    "sessionClose": "Bu oturumu kapat ve öncekine dön",
     "sessions": "Diğer oturumlar",
     "sessionUntitled": "Başlıksız oturum",
     "sessionFirst": "Sohbet",
@@ -24668,7 +24725,13 @@
     "review": {
       "video": "Video",
       "design": "Tasarım",
-      "needsYou": "Sizi bekliyor"
+      "needsYou": "Sizi bekliyor",
+      "materials": "Materyaller",
+      "decisions": "Kararlar",
+      "parts": "Sizi bekleyenler",
+      "subtitle": "İncelenecek materyaller ve sizi bekleyen kararlar",
+      "waitingMaterials": "İncelemedeki materyaller: {{count}}",
+      "waitingDecisions": "Sizi bekleyen kararlar: {{count}}"
     },
     "portal": {
       "clients": "Müşteriler",

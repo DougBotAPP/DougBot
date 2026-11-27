@@ -84,6 +84,7 @@ import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
 import { waitingRoutes } from "./routes/app/waiting";
 import { whatsappRoutes } from "./routes/app/whatsapp";
 import { wikiRoutes } from "./routes/app/wiki";
+import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
   createNativeReleases,
@@ -95,7 +96,7 @@ import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
-import { registerInstance } from "./routes/instance";
+import { registerInstance, registerServerLatest } from "./routes/instance";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
@@ -138,6 +139,7 @@ export interface AppOptions {
  * Layout:
  * - `/api/health`         health probe
  * - `/api/instance`       public: what this server is, for the phone and desktop apps choosing a server
+ * - `/api/server/latest`  public: the newest DougBot server (DougBot's own site only, docs/adr/doug-0071-outdated-server-notice.md)
  * - `/api/auth/*`         Better Auth (sign-up, sign-in, sessions, OAuth callbacks)
  * - `/api/app/*`          private API of the web and phone apps (cookie session + CSRF, ADR 0035)
  * - `/api/webhooks/*`     incoming webhooks (GitHub, Sentry), signature-checked
@@ -150,6 +152,8 @@ export interface AppOptions {
  * - `/api/waitlist`       public: join the waiting list and confirm the email (the landing page: LANDING_URL's, or this server's own)
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
+ * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
+ *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
@@ -200,6 +204,7 @@ export function createApp(options: AppOptions) {
     });
     const deps: AppDeps = { log, client: options.client ?? null, ...options.services };
     registerInstance(api, deps, version);
+    registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
@@ -336,6 +341,23 @@ export function createApp(options: AppOptions) {
           google: deps.extras?.googleSignIn ?? betterAuthGoogle(googleId, googleSecret),
           rateLimiter: deps.adapters.rateLimiter,
           trustedProxies: deps.config.TRUSTED_PROXIES,
+        }),
+      );
+    }
+    // DougBot's connector relay for other installations (docs/adr/doug-0072-connectors-via-dougbot.md), with this
+    // server's own Composio key.
+    const composioClient = deps.adapters.mail?.composio?.client;
+    if (deps.config.COMPOSIO_RELAY_SERVE === "on" && deps.config.COMPOSIO_API_KEY && composioClient) {
+      api.route(
+        "/composio-relay/v1",
+        composioRelayRoutes({
+          db: deps.db,
+          client: composioClient,
+          rateLimiter: deps.adapters.rateLimiter,
+          keyWrappers: () => [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+          monthlyCap: deps.config.COMPOSIO_RELAY_CALLS_PER_MONTH,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          log,
         }),
       );
     }

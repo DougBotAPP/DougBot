@@ -15,6 +15,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
+import { LabModelPickerButton } from "@/components/ai/LabModelPicker";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
@@ -126,7 +127,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           </DmWho>
           {agent && <SessionTabs channelId={dm.data.channelId} name={agent.name} />}
           <div className="lab-head__end">
-            {agent && <ModelPickerButton agent={agent} className="channel__brain lab-head__brain" />}
+            {agent && <LabModelPickerButton agent={agent} className="lab-head__brain" />}
             {side && (
               <Button
                 size="sm"

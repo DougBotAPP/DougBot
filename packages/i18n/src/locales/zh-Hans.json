@@ -2369,6 +2369,34 @@
       "why": "即使标签页已关闭也会提醒。可随时在<link>通知</link>中更改。"
     }
   },
+  "serverOutdated": {
+    "label": "服务器新版本",
+    "title": "此服务器有 DougBot 新版本：{{version}}。",
+    "sub": "更新以获取新功能。",
+    "howTo": "如何更新",
+    "hide": "暂时隐藏",
+    "dialogTitle": "更新此服务器",
+    "fromTo": "从 {{from}} 到 {{to}}",
+    "run": "在服务器上 DougBot 的文件夹（含 docker-compose.yml 和 .env 的那个）中运行：",
+    "kept": "你的设置保留在 .env 中，不会丢失任何内容。",
+    "news": "新功能",
+    "guide": "完整指南"
+  },
+  "aiLimit": {
+    "region": "已达上限的 AI 账号",
+    "title": "你的账号 {{account}} 已达上限",
+    "titleUntil": "你的账号 {{account}} 已达上限，{{when}} 恢复",
+    "titleShared": "账号 {{account}} 已达上限",
+    "titleSharedUntil": "账号 {{account}} 已达上限，{{when}} 恢复",
+    "stopped_other": "{{names}} 已停止。",
+    "ask": "请更换 AI，或添加一个备用账号。",
+    "askShared": "请更换这些智能体的 AI。",
+    "change": "更换 AI",
+    "addBackup": "添加备用账号",
+    "useBackup": "将 {{account}} 设为备用",
+    "backupSet": "{{account}} 现在是备用账号。智能体会用它继续。",
+    "dismiss": "隐藏此通知"
+  },
   "serverUpdate": {
     "label": "更新",
     "title": "更新 DougBot",
@@ -5591,6 +5619,7 @@
       "planModelDropped": "{{model}} 已从 {{plan}} 下架。在你选择其他模型之前，<b>{{name}}</b> 会使用 {{runs}}。",
       "routineWaitingPlan": "<b>{{name}}</b> 正在等待套餐额度重置后运行例行工作",
       "planResetUnknown": "{{plan}} 没有说明额度何时重置。<b>{{name}}</b> 的工作仍在等待。",
+      "aiLimit": "你的账号 <b>{{name}}</b> 已达上限。使用它的智能体已停止。",
       "catchUpClosed_other": "<b>{{name}}</b> 已恢复，并跳过了 {{count}} 个无需回复的对话",
       "catchUpClosedAsker": "<b>{{name}}</b> 没有在 {{label}} 中回复：{{who}} 已经处理好了",
       "catchUpClosedAskerAny": "<b>{{name}}</b> 没有回复：{{who}} 已经处理好了",
@@ -18200,6 +18229,7 @@
       "hoursMinutes": "{{h}} 小时 {{m}} 分钟"
     },
     "line": {
+      "estimate": "后台运行 · 约 {{duration}}",
       "working": "后台进行中 · {{duration}}",
       "next": "大约 {{minutes}} 分钟后更新",
       "nextSoon": "随时会有更新",
@@ -19699,6 +19729,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot 正在更新。新请求会在一两分钟内开始，不会丢失任何内容。",
     "paused": "此工作区的智能体已暂停，等待审查。",
     "suspended": "此工作区暂时不可用。",
     "createRefused": "你现在无法创建工作区。",
@@ -23709,6 +23740,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "在想修改的位置点一下视频",
+    "askTitle": "要改什么？",
+    "askPlaceholder": "输入，或点麦克风说出来",
+    "askWhole": "整个视频",
+    "askAt": "在 {{time}}",
+    "askChangesButton": "请求修改",
+    "sendChanges": "发送修改",
+    "keepNote": "保存并继续观看",
+    "tools": "工具",
+    "previousVersion": "查看上一版本",
+    "currentVersion": "回到当前版本",
     "moreActions": "更多操作",
     "chipsLabel": "显示内容",
     "todo": "待查看",
@@ -24142,6 +24184,19 @@
     "pages": "页面",
     "memory": "记忆",
     "usage": "用量",
+    "aiUsage": "AI 用量",
+    "aiUsageOf": "AI 用量：{{plans}}",
+    "aiUsageRefresh": "重新查看用量",
+    "aiUsageLeft": "剩余 {{percent}}%",
+    "aiUsageNoReading": "没有用量数据",
+    "aiUsageNoLimit": "未报告限额",
+    "aiUsageNotReported": "未报告",
+    "aiUsageUnavailable": "不可用",
+    "aiUsageResetDays": "{{days}} 天 {{hours}} 小时",
+    "aiUsageResetHours": "{{hours}} 小时 {{minutes}} 分钟",
+    "aiUsageResetMinutes": "{{minutes}} 分钟",
+    "aiUsageCredits": "积分",
+    "aiUsageCreditsOf": "{{name}}：{{credits}} 积分",
     "apps": "应用",
     "help": "帮助",
     "edit": "编辑",
@@ -24160,6 +24215,7 @@
     "sessionNew": "新会话",
     "sessionNewWith": "与 {{name}} 的新会话",
     "sessionAlreadyNew": "这个会话已经是新的",
+    "sessionClose": "关闭此会话并返回上一个会话",
     "sessions": "其他会话",
     "sessionUntitled": "无标题会话",
     "sessionFirst": "对话",
@@ -24199,7 +24255,13 @@
     "review": {
       "video": "视频",
       "design": "设计稿",
-      "needsYou": "等你处理"
+      "needsYou": "等你处理",
+      "materials": "素材",
+      "decisions": "决定",
+      "parts": "等你处理的",
+      "subtitle": "待审阅的素材和等你做的决定",
+      "waitingMaterials": "审阅中的素材：{{count}}",
+      "waitingDecisions": "等你做的决定：{{count}}"
     },
     "portal": {
       "clients": "客户",

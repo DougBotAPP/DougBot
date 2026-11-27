@@ -5816,6 +5816,35 @@ export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | fa
 };
 
 /**
+ * The viewer's AI accounts at their plan's limit with agents stopped on them (ADR doug-0003, addendum 2026-11-27).
+ * The user event `ai.limit` and every change to the accounts refetch it; while one shows it reads again each minute,
+ * so it goes by itself at its reset.
+ */
+export const useAiLimits = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.aiLimits(orgId),
+    queryFn: () => api.machines.aiLimits(orgId),
+    enabled,
+    retry: false,
+    refetchInterval: (q) => ((q.state.data?.alerts.length ?? 0) > 0 ? 60_000 : false),
+    refetchOnWindowFocus: true,
+    meta: { quiet: true },
+  });
+};
+
+/** "Usar … como backup": in one click, then the alerts and the accounts read again. */
+export function useChooseBackup(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { accountId: string; backupId: string }) =>
+      api.machines.chooseBackup(orgId, v.accountId, v.backupId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) }),
+  });
+}
+
+/**
  * ADR 0041 §2: a sign-in on the computer, asked every 2 s until it ends (done, failed or expired), through failed
  * reads too (`loginRead` says how long they may last).
  */

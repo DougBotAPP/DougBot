@@ -35,7 +35,7 @@ What the CLI does, read in antigravity.google/docs (cli/headless, cli/reference,
 
 ## Not done
 
-- Gemini plans on macOS and Windows computers (the keychain is per user); the computer's own sign-in.
+- ~~Gemini plans on macOS and Windows computers (the keychain is per user)~~: done from runner protocol 69, addendum 2026-11-27. Still not done: the computer's own sign-in, and a Gemini route (`brain.route`) off Linux.
 - A `plan` turn's sandboxed commands can still write in the workspace: the CLI has no per-run flag for a read-only sandbox, and the settings are shared by every turn on the account.
 - The CLI's own telemetry has no settings key or flag outside ACP (`--disable-telemetry`): it stays as the account set it.
 - The agent's shell sees the account's folder as its `HOME`, so a work turn's commands have no `~/.gitconfig` or SSH keys of the computer's user (the sandbox keeps them out anyway).
@@ -114,3 +114,49 @@ isn't read). Every turn's config marks the run's tools so (`BrainTurnRequest.mcp
 - *2026-11-15:* a run at its plan's limit goes on with the next account of the workspace's order (ADR 0041 §6), never
   with a Gemini account by itself: that is the account rotation Google's FAQ forbids (see Context). Only a person's own
   order of their accounts names one (ADR doug-0003, addendum 2026-11-20), as their choice.
+
+## Addendum 2026-11-27: Gemini plans on macOS and Windows
+
+- *2026-11-27:* §3 refused Gemini sign-ins and turns off Linux, since there the CLI keeps its sign-in in the user's
+  one keychain (macOS) or Credential Manager (Windows), and every account would be one. The CLI has an undocumented
+  switch, `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` (read off the 1.5.16 binary: `codeassistclient.forceFileFromEnv`,
+  `cliFileTokenStorage`), that keeps its sign-in in its file even where a keyring answers.
+- **What was seen.** On this Linux machine, agy 1.5.16 with a temporary `HOME` and the switch logs
+  `composite_token_storage.go:207] Using file-based token storage because AGY_CLI_FORCE_FILE_TOKEN_STORAGE is set`;
+  without it, the existing path, "because no D-Bus session bus detected". On GitHub's `windows-latest` and
+  `macos-latest` with agy 1.5.18 (Google's own builds), a probe gave: the token file is
+  `<home>/.gemini/antigravity-cli/antigravity-oauth-token` on all three systems
+  (`{"token":{access_token,token_type,refresh_token,expiry,expires_in},"auth_method",…,"id_token_email"}`). On
+  Windows, with `USERPROFILE`=`HOME`=the account's folder, `APPDATA`/`LOCALAPPDATA` under it and
+  `HOMEDRIVE`/`HOMEPATH` split from it, the CLI put all its state under `<acct>\.gemini\` and nothing elsewhere; with
+  the switch it logged the line above, loaded the token from that file and tried to refresh it with Google; `cmdkey
+  /list` showed no Antigravity entry after. Without the switch it also read the file while Credential Manager was
+  empty, but its writes (sign-in, refresh) would go to Credential Manager: the switch is what keeps writes in the file.
+  macOS with `HOME`=the account's folder: the same line, the token loaded from the file, a refresh tried. A real Google
+  sign-in writing a valid token on Windows or macOS was not tried (it needs a person's account): hence the checks below,
+  which fail closed.
+- **Decision.** Every Antigravity CLI process of an account (sign-in `agy acp --login`, `agy models`, `-p /usage`,
+  `-p /logout`, turns over `-p` and ACP, the copy check) runs with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`
+  (`AGY_FILE_TOKEN_ENV`, `accountEnv`), on Linux too as belt and braces. On Windows the account's folder is also
+  `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `HOMEDRIVE` and `HOMEPATH` (any other spelling of those names removed first,
+  since Windows reads them case-blind); on macOS `HOME` already is the whole home (`~/Library/Application Support`
+  included). The runner then lifts its Linux-only refusals:
+  - a sign-in off Linux starts only with a CLI of `AGY_FILE_TOKEN_VERSION` (1.5.16) or newer (`agy --version`),
+    else `unsupported` with the way out (update the CLI);
+  - once it says it signed in, the account's own file must be there and changed (a sign-in again compares it with
+    before), and the CLI's log in that home (`.gemini/antigravity-cli/log/cli*.log`) must hold the switch's line
+    (`agyTookFileToken`). Otherwise the CLI kept it somewhere else: the runner runs `/logout` with the same env (which
+    ends it wherever that CLI put it), fails the sign-in `not_kept` and removes the folder. Never a keychain sign-in
+    shared by two accounts;
+  - a status look or a turn off Linux on a folder with no sign-in file of its own is signed out, whatever the CLI
+    would find in the keychain.
+- Runner protocol 69 (`GEMINI_ANY_OS_PROTOCOL`): the server reads an older macOS or Windows runner as too old for
+  Gemini (`runner_old` in the brain options, `runner_outdated` for a turn, `account.runner_old` for a sign-in) instead
+  of "doesn't run on this system", and `brainRunsOn` lets Gemini on `darwin` and `windows`.
+- The sign-in drives `agy acp --login` in `Bun.Terminal`, ConPTY on Windows (Bun 1.4); its link is printed on a
+  2000-column screen so it never wraps. `--sandbox` stays on every turn: where the CLI has no terminal sandbox it asks
+  before each command, which headless mode refuses (`agyDenied` says so), never running one unsandboxed.
+- **Still to try on a real computer:** a Google sign-in end to end on Windows and macOS (the code pasted through
+  ConPTY, the file written, `agy models` listing), a turn's sandbox on each, and `/usage`. The Gemini route stays Linux
+  only.
+

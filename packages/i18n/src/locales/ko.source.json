@@ -5852,6 +5852,48 @@
   "webPushAsk.inline.why": {
     "value": "Even with the tab closed. Change it anytime in <link>Notifications</link>."
   },
+  "aiLimit.region": {
+    "value": "AI accounts at their limit"
+  },
+  "aiLimit.title": {
+    "value": "Your account {{account}} reached its limit"
+  },
+  "aiLimit.titleUntil": {
+    "value": "Your account {{account}} reached its limit until {{when}}"
+  },
+  "aiLimit.titleShared": {
+    "value": "The account {{account}} reached its limit"
+  },
+  "aiLimit.titleSharedUntil": {
+    "value": "The account {{account}} reached its limit until {{when}}"
+  },
+  "aiLimit.stopped": {
+    "value": {
+      "one": "{{names}} stopped.",
+      "other": "{{names}} stopped."
+    }
+  },
+  "aiLimit.ask": {
+    "value": "Change the AI or add a backup account."
+  },
+  "aiLimit.askShared": {
+    "value": "Change these agents' AI."
+  },
+  "aiLimit.change": {
+    "value": "Change the AI"
+  },
+  "aiLimit.addBackup": {
+    "value": "Add a backup account"
+  },
+  "aiLimit.useBackup": {
+    "value": "Use {{account}} as backup"
+  },
+  "aiLimit.backupSet": {
+    "value": "{{account}} is the backup now. The agents go on with it."
+  },
+  "aiLimit.dismiss": {
+    "value": "Hide this notice"
+  },
   "serverUpdate.label": {
     "value": "Update"
   },
@@ -14042,6 +14084,9 @@
   },
   "notifications.what.planResetUnknown": {
     "value": "{{plan}} didn't say when its limit resets. <b>{{name}}</b>'s work is still waiting."
+  },
+  "notifications.what.aiLimit": {
+    "value": "Your account <b>{{name}}</b> reached its limit. The agents on it stopped."
   },
   "notifications.what.catchUpClosed": {
     "value": {
@@ -59133,6 +59178,39 @@
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
   },
+  "reviewHome.tapHint": {
+    "value": "Tap the video where you want a change"
+  },
+  "reviewHome.askTitle": {
+    "value": "What should change?"
+  },
+  "reviewHome.askPlaceholder": {
+    "value": "Type it, or tap the microphone and say it"
+  },
+  "reviewHome.askWhole": {
+    "value": "In the whole video"
+  },
+  "reviewHome.askAt": {
+    "value": "At {{time}}"
+  },
+  "reviewHome.askChangesButton": {
+    "value": "Ask for changes"
+  },
+  "reviewHome.sendChanges": {
+    "value": "Send changes"
+  },
+  "reviewHome.keepNote": {
+    "value": "Save and keep watching"
+  },
+  "reviewHome.tools": {
+    "value": "Tools"
+  },
+  "reviewHome.previousVersion": {
+    "value": "See the previous version"
+  },
+  "reviewHome.currentVersion": {
+    "value": "Back to the current version"
+  },
   "reviewHome.moreActions": {
     "value": "More actions"
   },
@@ -59637,6 +59715,45 @@
   "lab.usage": {
     "value": "Usage"
   },
+  "lab.aiUsage": {
+    "value": "AI usage"
+  },
+  "lab.aiUsageOf": {
+    "value": "AI usage: {{plans}}"
+  },
+  "lab.aiUsageRefresh": {
+    "value": "Check usage again"
+  },
+  "lab.aiUsageLeft": {
+    "value": "{{percent}}% left"
+  },
+  "lab.aiUsageNoReading": {
+    "value": "No usage reading"
+  },
+  "lab.aiUsageNoLimit": {
+    "value": "No limit reported"
+  },
+  "lab.aiUsageNotReported": {
+    "value": "Not reported"
+  },
+  "lab.aiUsageUnavailable": {
+    "value": "Unavailable"
+  },
+  "lab.aiUsageResetDays": {
+    "value": "{{days}}d {{hours}}h"
+  },
+  "lab.aiUsageResetHours": {
+    "value": "{{hours}}h {{minutes}}m"
+  },
+  "lab.aiUsageResetMinutes": {
+    "value": "{{minutes}}m"
+  },
+  "lab.aiUsageCredits": {
+    "value": "Credits"
+  },
+  "lab.aiUsageCreditsOf": {
+    "value": "{{name}}: {{credits}} credits"
+  },
   "lab.apps": {
     "value": "Apps"
   },
@@ -59690,6 +59807,9 @@
   },
   "lab.sessionAlreadyNew": {
     "value": "This session is new already"
+  },
+  "lab.sessionClose": {
+    "value": "Close this session and go back to the previous one"
   },
   "lab.sessions": {
     "value": "Other sessions"
@@ -59789,6 +59909,24 @@
   },
   "lab.review.needsYou": {
     "value": "Waiting for you"
+  },
+  "lab.review.materials": {
+    "value": "Materials"
+  },
+  "lab.review.decisions": {
+    "value": "Decisions"
+  },
+  "lab.review.parts": {
+    "value": "What waits on you"
+  },
+  "lab.review.subtitle": {
+    "value": "Materials to review and decisions waiting on you"
+  },
+  "lab.review.waitingMaterials": {
+    "value": "Materials in review: {{count}}"
+  },
+  "lab.review.waitingDecisions": {
+    "value": "Decisions waiting on you: {{count}}"
   },
   "lab.portal.clients": {
     "value": "Clients"
@@ -60503,5 +60641,44 @@
   },
   "places.portalRing": {
     "value": "{{pct}}% approved"
+  },
+  "serverOutdated.label": {
+    "value": "New server version"
+  },
+  "serverOutdated.title": {
+    "value": "There's a new version of DougBot for this server: {{version}}."
+  },
+  "serverOutdated.sub": {
+    "value": "Update it to get what's new."
+  },
+  "serverOutdated.howTo": {
+    "value": "How to update"
+  },
+  "serverOutdated.hide": {
+    "value": "Hide for now"
+  },
+  "serverOutdated.dialogTitle": {
+    "value": "Update this server"
+  },
+  "serverOutdated.fromTo": {
+    "value": "From {{from}} to {{to}}"
+  },
+  "serverOutdated.run": {
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+  },
+  "serverOutdated.kept": {
+    "value": "Your settings stay in .env, and nothing is lost."
+  },
+  "serverOutdated.news": {
+    "value": "What's new"
+  },
+  "serverOutdated.guide": {
+    "value": "Full guide"
+  },
+  "work.line.estimate": {
+    "value": "In the background · est. {{duration}}"
+  },
+  "standing.updating": {
+    "value": "DougBot is updating. New requests start in a minute or two, and nothing is lost."
   }
 }

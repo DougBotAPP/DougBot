@@ -24,6 +24,7 @@ export * from "./blob-postgres";
 export * from "./command-policy";
 export * from "./composio";
 export { parseAddressList } from "./composio-mail";
+export * from "./composio-relay";
 export * from "./database";
 export * from "./email";
 export * from "./error-reports";

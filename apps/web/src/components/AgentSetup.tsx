@@ -64,13 +64,13 @@ import {
   DialogBody,
   DialogFooter,
   Field,
-  gradientOf,
   Icon,
   type IconName,
   Message,
   MessageText,
   RoleMark,
   Select,
+  sparkTones,
   Textarea,
   Token,
   TokenList,
@@ -556,38 +556,45 @@ export function useDoneSay<S extends string>(
   return said;
 }
 
-/** A few pixels in the agent's colors burst from the card when a step is done (none with reduced motion). */
-function burst(cv: HTMLCanvasElement | null, color: string | undefined, big: boolean) {
+/**
+ * A few soft sparks in the identity's colors (lime, silver, white) burst from the card when a step is done, drawn at
+ * the screen's resolution (none with reduced motion). `_color` is kept for callers: the sparks are the same for every
+ * agent.
+ */
+function burst(cv: HTMLCanvasElement | null, _color: string | undefined, big: boolean) {
   if (!cv || typeof matchMedia === "undefined" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const r = cv.getBoundingClientRect();
-  const W = Math.round(r.width / 3);
-  const H = Math.round(r.height / 3);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.round(r.width);
+  const H = Math.round(r.height);
   const g = cv.getContext("2d");
   if (!W || !H || !g) return;
-  cv.width = W;
-  cv.height = H;
-  const [top, bottom] = gradientOf(color);
-  const tones = [top, bottom, "#ffffff", "#ffd36b"];
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const tones = sparkTones();
   const ps = Array.from({ length: big ? 90 : 34 }, () => ({
     x: W / 2,
     y: H * 0.62,
-    vx: (Math.random() - 0.5) * (big ? 3.2 : 2.2),
-    vy: -Math.random() * (big ? 3.4 : 2.4) - 0.6,
-    c: tones[Math.floor(Math.random() * tones.length)] ?? top,
-    s: Math.random() < 0.3 ? 2 : 1,
+    vx: (Math.random() - 0.5) * (big ? 9.6 : 6.6),
+    vy: -Math.random() * (big ? 10.2 : 7.2) - 1.8,
+    c: tones[Math.floor(Math.random() * tones.length)] ?? "#ffffff",
+    s: 1.2 + Math.random() * 1.6,
   }));
   let frame = 0;
   const step = () => {
     if (!cv.isConnected) return;
     g.clearRect(0, 0, W, H);
     frame++;
+    g.globalAlpha = Math.max(0, 1 - frame / 70);
     for (const p of ps) {
       p.x += p.vx;
       p.y += p.vy;
-      p.vy += 0.09;
+      p.vy += 0.27;
       g.fillStyle = p.c;
-      g.globalAlpha = Math.max(0, 1 - frame / 70);
-      g.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+      g.beginPath();
+      g.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+      g.fill();
     }
     if (frame < 70) requestAnimationFrame(step);
     else g.clearRect(0, 0, W, H);

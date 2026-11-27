@@ -53,7 +53,7 @@ function runBar(run: RunPixel, full: number, c: AppColors): { h: number; color: 
 
 /**
  * The last runs as a row of bars, oldest left; empty slots are a dot on the line; a run at work pulses in the newest
- * slot. `label` says them: a screen reader hears the strip as one image. `dim`: a paused or finished routine's.
+ * slot in the identity's lime (as the web's). `label` says them: a screen reader hears the strip as one image. `dim`: a paused or finished routine's.
  */
 export const RunStrip = memo(function RunStrip({
   runs,
@@ -97,7 +97,7 @@ export const RunStrip = memo(function RunStrip({
       })}
       {running ? (
         <View style={styles.slot}>
-          <Animated.View style={[styles.bar, { height: STRIP_H * 0.7, backgroundColor: colors.ink2 }, pulse]} />
+          <Animated.View style={[styles.bar, { height: STRIP_H, backgroundColor: colors.green }, pulse]} />
         </View>
       ) : null}
     </View>
@@ -174,7 +174,7 @@ export const LaneTrack = memo(function LaneTrack({
         <Animated.View
           style={[
             styles.mark,
-            { left: x * cx - MARK / 2, top: LINE_Y - MARK / 2, backgroundColor: colors.ink2 },
+            { left: x * cx - MARK / 2, top: LINE_Y - MARK / 2, backgroundColor: colors.green },
             pulse,
           ]}
         />

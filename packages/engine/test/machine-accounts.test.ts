@@ -2,9 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import {
   ACCOUNT_LOGIN_TTL_MS,
   ACCOUNTS_PROTOCOL,
+  ANTIGRAVITY_PROTOCOL,
   accountCodeAad,
   BRAIN_PROTOCOL,
   CLAUDE_AUTH_PROTOCOL,
+  GEMINI_ANY_OS_PROTOCOL,
   generateSecretKeyPair,
   type MachineRequest,
   OPENCODE_KEY_PROVIDER,
@@ -740,6 +742,36 @@ test("a sign-in needs the computer online, a runner that knows accounts and a pr
   expect(old.code).toBe("account.runner_old");
 });
 
+test("Gemini off Linux: a Windows or Mac runner before protocol 69 is too old; from it the sign-in begins", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine(GEMINI_ANY_OS_PROTOCOL - 1);
+  const google = { url: "https://accounts.google.com/o/oauth2/auth?state=s1" };
+  for (const os of ["windows", "darwin"] as const) {
+    await f.db
+      .update(schema.machines)
+      .set({ os, protocol: GEMINI_ANY_OS_PROTOCOL - 1 })
+      .where(eq(schema.machines.id, machineId));
+    const old = fakeHub(machineId, () => google, { os, protocol: GEMINI_ANY_OS_PROTOCOL - 1 });
+    const refused = await beginAccountLogin(old.deps, f.owner.id, f.org.id, machineId, "antigravity").catch((e) => e);
+    expect(refused.code).toBe("account.runner_old");
+    expect(old.calls).toEqual([]);
+  }
+  await f.db.update(schema.machines).set({ protocol: GEMINI_ANY_OS_PROTOCOL }).where(eq(schema.machines.id, machineId));
+  const now = fakeHub(machineId, () => google, { os: "darwin", protocol: GEMINI_ANY_OS_PROTOCOL });
+  expect(await beginAccountLogin(now.deps, f.owner.id, f.org.id, machineId, "antigravity")).toMatchObject({
+    kind: "antigravity",
+  });
+  // Linux from protocol 44, as before.
+  await f.db
+    .update(schema.machines)
+    .set({ os: "linux", protocol: ANTIGRAVITY_PROTOCOL })
+    .where(eq(schema.machines.id, machineId));
+  const linux = fakeHub(machineId, () => google, { os: "linux", protocol: ANTIGRAVITY_PROTOCOL });
+  expect(
+    await beginAccountLogin(linux.deps, f.owner.id, f.org.id, machineId, "antigravity").catch((e) => e),
+  ).toMatchObject({ kind: "antigravity" });
+});
+
 test("the email that names the account: a plain address only, never one a shell would read", async () => {
   f = await setup();
   const { machineId } = await ownedMachine();
@@ -881,11 +913,13 @@ test("ChatGPT's sign-in is made for all of its owner's agents from runner protoc
 test("Gemini's sign-in is made for all of its owner's agents from runner protocol 58 on, never before", async () => {
   f = await setup();
   const { machineId } = await ownedMachine(SHARED_GEMINI_PROTOCOL);
+  // A system-mode computer is a Linux one (Gemini off Linux needs protocol 69 anyway).
+  await f.db.update(schema.machines).set({ os: "linux" }).where(eq(schema.machines.id, machineId));
   const begun = async (protocol: number, provider?: string) => {
     const runner = fakeHub(
       machineId,
       (req) => (req.action === "begin" ? { url: "https://accounts.google.com/o/oauth2/auth?state=s1" } : {}),
-      { protocol },
+      { protocol, os: "linux" },
     );
     await beginAccountLogin(
       runner.deps,

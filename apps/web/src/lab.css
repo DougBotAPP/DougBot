@@ -89,12 +89,12 @@ html[data-shape="lab"] :is(.ac-btn--primary, .ac-composer__send.ac-btn):not(:foc
 html[data-shape="lab"] :is(.ac-icon, .sidebar__channel-icon) {
   filter: none;
 }
-/* Mine in a neutral bubble, theirs on the page (the lab's conversation). */
+/* Mine in a neutral bubble, theirs on the page (the lab's conversation): theirs have no box, so no edge either (an
+   edge with the box's padding gone drew a line through the words' first and last letters). */
 html[data-shape="lab"] .ac-msg--own[data-look="bubbles"] {
   --own-bubble: var(--lab-raised);
 }
-html[data-shape="lab"] .ac-msg--own[data-look="bubbles"] .ac-msg__text,
-html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+html[data-shape="lab"] .ac-msg--own[data-look="bubbles"] .ac-msg__text {
   box-shadow: inset 0 0 0 1px var(--lab-hair);
 }
 
@@ -175,8 +175,8 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
+  gap: 10px;
+  height: 44px;
   padding: 0 8px 0 0;
   border: 0;
   background: transparent;
@@ -187,11 +187,31 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   text-align: left;
   cursor: pointer;
 }
-.lab-side__org-name {
+.lab-side__org-mark {
+  flex: none;
+}
+/* The workspace's name, the product's small under it. */
+.lab-side__org-words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lab-side__org-name,
+.lab-side__org-brand {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.lab-side__org-name {
+  line-height: 20px;
+}
+.lab-side__org-brand {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
 }
 .lab-side__org > .ac-icon {
   flex: none;
@@ -377,7 +397,9 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
 .lab-side__row-more[aria-expanded="true"] {
   opacity: 1;
 }
-.lab-side__item:is(:hover, :focus-within) .lab-side__row-time {
+.lab-side__item:is(:hover, :focus-within) .lab-side__row-time,
+.lab-side__item:has(> .lab-side__row-more[aria-expanded="true"]) .lab-side__row-time {
+  /* Also while its menu is open: the pointer has left the row for the menu, the "…" stays in the time's place. */
   visibility: hidden;
 }
 @media (hover: none) and (pointer: coarse) {
@@ -578,6 +600,257 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   padding: 0 4px;
   font-size: 10px;
 }
+/* Every AI connected, over the person's face (RailUsage.tsx), as the lab draws them: the maker's logo inside a 34
+   ring, a window's arc (what is left) 4.5 inside the one around it, green while there is room, amber under 30% left,
+   red under 10% left and at the limit; an AI that tells no windows, its logo in the bare track. */
+.lab-usage__ring {
+  position: absolute;
+  inset: 3px;
+  width: 34px;
+  height: 34px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.lab-usage__track {
+  stroke: currentColor;
+  opacity: 0.15;
+}
+.lab-usage__arc {
+  stroke: var(--ok);
+  transition: stroke-dasharray 0.3s;
+}
+.lab-usage__arc[data-level="almost"] {
+  stroke: var(--warn);
+}
+.lab-usage__arc:is([data-level="critical"], [data-level="limited"]) {
+  stroke: var(--danger);
+}
+.lab-usage__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-usage__arc {
+    transition: none;
+  }
+}
+/* The Mídia credits under the rings, as the lab's credits button: the mark over a compact count. */
+.lab-rail__button.lab-usage-credits {
+  height: auto;
+  min-height: 40px;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 6px;
+}
+.lab-usage-credits__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.lab-usage-credits__count[data-level="critical"] {
+  color: var(--danger);
+}
+/* Its card, left of the rail and level with the ring's foot, laid out as the lab's: a heading, then each AI (its
+   logo, its name, and a row per window: name, a bar of what is left with the even pace's mark, what is left, when it
+   renews) on columns every AI shares; an AI with no windows says why on one line and its value at the end. */
+.ac-popover.lab-usage__card {
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 16px));
+  max-height: min(60vh, 420px);
+  padding: 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.lab-usage__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 4px;
+  color: var(--ink);
+}
+.lab-usage__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.lab-usage__plans {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(32px, 1fr) max-content max-content;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lab-usage__plan {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.lab-usage__plan > :first-child {
+  grid-column: 1;
+}
+/* The bare mark, 16 across, as the lab's card draws it beside the name. */
+.lab-usage__plan > .ac-brand.lab-usage__mark,
+.lab-usage__plan > .ac-brand.lab-usage__mark :is(svg, img) {
+  width: 16px;
+  height: 16px;
+}
+.lab-usage__plan > .lab-usage__name {
+  grid-column: 2 / -1;
+}
+.lab-usage__copy {
+  display: grid;
+  grid-column: 2 / 4;
+  min-width: 0;
+}
+.lab-usage__name {
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* Wraps rather than cut (rule 17): the lab cuts it with "…". */
+.lab-usage__meta {
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.lab-usage__value {
+  grid-column: 4 / -1;
+  justify-self: end;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lab-usage__windows,
+.lab-usage__window {
+  display: grid;
+  grid-template-columns: subgrid;
+  min-width: 0;
+}
+.lab-usage__windows {
+  grid-column: 2 / -1;
+  row-gap: 4px;
+}
+.lab-usage__window {
+  --usage-tone: var(--muted);
+  grid-column: 1 / -1;
+  align-items: center;
+}
+.lab-usage__window[data-level="almost"] {
+  --usage-tone: var(--warn);
+}
+.lab-usage__window:is([data-level="critical"], [data-level="limited"]) {
+  --usage-tone: var(--danger);
+}
+.lab-usage__label,
+.lab-usage__reset {
+  color: var(--faint);
+  white-space: nowrap;
+}
+.lab-usage__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lab-usage__bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.lab-usage__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--usage-tone);
+}
+.lab-usage__pace {
+  position: absolute;
+  inset-block: -2px;
+  width: 2px;
+  margin-inline-start: -1px;
+  border-radius: 999px;
+  background: var(--ink);
+}
+.lab-usage__pct {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.lab-usage__window:not([data-level="ok"]) .lab-usage__pct {
+  color: var(--usage-tone);
+}
+.lab-usage__reset {
+  text-align: end;
+}
+/* A page's name beside the rail (`RailLabel`): slides in from the rail, glides between buttons. */
+.lab-rail-label {
+  position: fixed;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  /* A lit plate, a step above the page it floats over, as the rail's active button is. */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.08)), var(--db-palco-3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 10px 28px -8px rgba(0, 0, 0, 0.6);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(8px, -50%);
+  transition:
+    opacity 140ms ease,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lab-rail-label[data-shown] {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.lab-rail-label[data-glide] {
+  transition:
+    opacity 140ms ease,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-theme="light"] .lab-rail-label {
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.88));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgba(10, 10, 10, 0.08),
+    0 10px 28px -10px rgba(10, 10, 10, 0.28);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-rail-label,
+  .lab-rail-label[data-glide] {
+    transform: translate(0, -50%);
+    transition: opacity 100ms linear;
+  }
+}
 /* The phone's drawer: the pages as one row at its foot. */
 .lab-rail--inline {
   flex: none;
@@ -677,6 +950,33 @@ html[data-shape="lab"] .lab-head__name {
   white-space: nowrap;
   color: var(--ink);
 }
+.lab-sessions__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -2px;
+  border: 0;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.lab-sessions__close:hover:not(:disabled) {
+  background: var(--lab-hover);
+  color: var(--ink);
+}
+.lab-sessions__close:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+html:not([data-pointer]) .lab-sessions__close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 .lab-sessions__btn {
   flex: none;
   width: 32px;
@@ -696,10 +996,6 @@ html[data-shape="lab"] .lab-head__name {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-html[data-shape="lab"] .lab-head__brain {
-  background: transparent;
-  box-shadow: none;
 }
 @media (max-width: 760px) {
   .lab-sessions__title {
@@ -936,4 +1232,138 @@ html[data-desktop][data-shape="lab"] .titlebar__search {
 }
 html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
   display: none;
+}
+/* With the conversations open they hold the workspace's name (its switcher) and the search: the bar drew both again,
+   a row above. The bar keeps them only while the conversations are collapsed; ⌘K opens the search either way. */
+html[data-desktop][data-shape="lab"]:has(.lab-side) :is(.titlebar__workspace, .titlebar__search) {
+  display: none;
+}
+
+/* My bubble's time shows only on hover (vidro.css), so while hidden it takes no room: the last line keeps space for the
+   receipt's mark alone, not a blank where the unseen time sits. On hover the time and its room come back. */
+@media (min-width: 761px) and (hover: hover) {
+  html[data-shape="lab"]
+    .shell__main--chat
+    .channel__messages
+    .ac-msg--own[data-look="bubbles"]:not(:hover, :focus-within)
+    .ac-msg__stamp
+    .ac-msg__time {
+    display: none;
+  }
+  html[data-shape="lab"]
+    .shell__main--chat
+    .ac-msg--own[data-look="bubbles"]:not(:hover, :focus-within)
+    .ac-msg__text
+    .md
+    > p:last-child::after,
+  html[data-shape="lab"]
+    .shell__main--chat
+    .ac-msg--own[data-look="bubbles"]:not(:hover, :focus-within)
+    .ac-msg__text
+    .md
+    > :is(ul, ol):last-child
+    > li:last-child::after {
+    content: "";
+    padding-inline-start: 22px;
+  }
+}
+
+/* The agent's side beside a conversation: its scrollbar near the pane's right edge rather than inside the pane's padding,
+   and its thumb drawn only while it scrolls (`data-scrolling`, lib/scrolling-mark.ts), not merely under the pointer.
+   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place. */
+@media (min-width: 761px) {
+  html[data-shape="lab"] .dm-side:not(.dm-side--float) {
+    padding-right: 4px;
+  }
+  html[data-shape="lab"] .dm-side:not(.dm-side--float) > .dm-side__scroll {
+    padding-right: 2px;
+  }
+  html[data-shape="lab"] .members-side.dm-side:not(.dm-side--float) > .dm-side__scroll > * {
+    margin-inline-end: 0;
+  }
+}
+html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {
+  --scroll-thumb: transparent;
+}
+
+/* An agent's reply in the lab is words on the page (no bubble): its bar is the same three flat icons as mine (Reagir,
+   Responder, "…"), on its first line, just past the widest its words go (`--bubble-w`, looks.css), so it sits in the
+   row instead of over the message above, and in one column on every reply. */
+@media not ((hover: none) or (pointer: coarse)) {
+  /* The bar measures from the reply's own column, as the words do, not from the row with its face. */
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body {
+    position: relative;
+  }
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions {
+    top: calc(var(--dg-s3, 12px) + var(--msg-line) / 2 - var(--cap-mid, 0px) - 14px);
+    right: auto;
+    left: calc(min(76%, 680px) + 8px);
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+  html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__actions .ac-btn--sm {
+    min-width: 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    color: var(--faint);
+  }
+  html[data-shape="lab"]
+    .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+    > .ac-msg__body
+    > .ac-msg__actions
+    .ac-btn--sm:is(:hover, [aria-expanded="true"]) {
+    color: var(--ink);
+    background: var(--plate);
+  }
+}
+
+/* Menus in the lab's shape (dougbot-079 action-menu.css): a 14 corner and 6 around the rows, rows of 32 with a 10 corner
+   (concentric: 14 - 6 + 2), 15/22 words, 16 icons muted, the sheet's ground with one hairline and a short shadow. */
+html[data-shape="lab"] .ac-menu:not(.ac-popover),
+html[data-shape="lab"] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item) {
+  --pad: 6px;
+  --menu-pad: 6px;
+  --menu-item-h: 32px;
+  --menu-item-px: 10px;
+  gap: 0;
+  min-width: 192px;
+  border: 0;
+  border-radius: 14px;
+  background: #141414;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 5%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent),
+    0 4px 6px -1px rgba(0, 0, 0, 0.45),
+    0 2px 4px -2px rgba(0, 0, 0, 0.45);
+}
+html[data-shape="lab"][data-theme="light"] .ac-menu:not(.ac-popover),
+html[data-shape="lab"][data-theme="light"] .ac-popover:has(> .ac-menu__item, > [role="group"] > .ac-menu__item) {
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent),
+    0 4px 6px -1px rgba(10, 10, 10, 0.1),
+    0 2px 4px -2px rgba(10, 10, 10, 0.1);
+}
+html[data-shape="lab"] .ac-menu .ac-menu__item {
+  align-items: center;
+  min-height: 32px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 22px;
+  padding-block: 5px;
+}
+html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: none;
+}
+html[data-shape="lab"] .ac-menu .ac-menu__item .ac-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) .ac-icon {
+  color: var(--ink);
 }

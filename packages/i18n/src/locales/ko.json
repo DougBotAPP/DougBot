@@ -2369,6 +2369,34 @@
       "why": "탭을 닫아 둬도 알려 드려요. <link>알림</link>에서 언제든지 바꿀 수 있어요."
     }
   },
+  "serverOutdated": {
+    "label": "새 서버 버전",
+    "title": "이 서버용 DougBot 새 버전이 있습니다: {{version}}.",
+    "sub": "업데이트하면 새 기능을 받을 수 있습니다.",
+    "howTo": "업데이트 방법",
+    "hide": "지금은 숨기기",
+    "dialogTitle": "이 서버 업데이트",
+    "fromTo": "{{from}}에서 {{to}}(으)로",
+    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 실행하세요:",
+    "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
+    "news": "새로운 기능",
+    "guide": "전체 가이드"
+  },
+  "aiLimit": {
+    "region": "한도에 도달한 AI 계정",
+    "title": "{{account}} 계정이 한도에 도달했습니다",
+    "titleUntil": "{{account}} 계정이 {{when}}까지 한도에 도달했습니다",
+    "titleShared": "{{account}} 계정이 한도에 도달했습니다",
+    "titleSharedUntil": "{{account}} 계정이 {{when}}까지 한도에 도달했습니다",
+    "stopped_other": "{{names}} 멈췄습니다.",
+    "ask": "AI를 바꾸거나 백업 계정을 추가하세요.",
+    "askShared": "이 에이전트들의 AI를 바꾸세요.",
+    "change": "AI 바꾸기",
+    "addBackup": "백업 계정 추가",
+    "useBackup": "{{account}}을(를) 백업으로 사용",
+    "backupSet": "이제 {{account}}이(가) 백업입니다. 에이전트가 이 계정으로 계속합니다.",
+    "dismiss": "이 알림 숨기기"
+  },
   "serverUpdate": {
     "label": "업데이트",
     "title": "DougBot 업데이트",
@@ -5586,6 +5614,7 @@
       "planModelDropped": "{{model}} 모델이 {{plan}}에서 빠졌어요. 다른 모델을 고를 때까지 <b>{{name}}</b>은(는) {{runs}}을(를) 써요.",
       "routineWaitingPlan": "<b>{{name}}</b>이(가) 루틴을 실행하려고 요금제 한도가 초기화되기를 기다리고 있어요",
       "planResetUnknown": "{{plan}}이(가) 한도 초기화 시점을 알려 주지 않았어요. <b>{{name}}</b>의 작업은 계속 대기 중이에요.",
+      "aiLimit": "<b>{{name}}</b> 계정이 한도에 도달했습니다. 이 계정을 쓰는 에이전트가 멈췄습니다.",
       "catchUpClosed_other": "<b>{{name}}</b>이(가) 돌아와서 답할 필요가 없었던 대화 {{count}}개를 건너뛰었어요",
       "catchUpClosedAsker": "<b>{{name}}</b>이(가) {{label}}에서 답하지 않았어요. {{who}}님이 이미 처리했어요",
       "catchUpClosedAskerAny": "<b>{{name}}</b>이(가) 답하지 않았어요. {{who}}님이 이미 처리했어요",
@@ -18128,6 +18157,7 @@
       "hoursMinutes": "{{h}}시간 {{m}}분"
     },
     "line": {
+      "estimate": "백그라운드에서 · 약 {{duration}}",
       "working": "백그라운드 · {{duration}}",
       "next": "약 {{minutes}}분 후 다음 업데이트",
       "nextSoon": "곧 다음 업데이트",
@@ -19568,6 +19598,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot을 업데이트하는 중입니다. 새 요청은 1~2분 안에 시작되며 잃어버리는 것은 없습니다.",
     "paused": "이 워크스페이스의 에이전트는 검토를 위해 일시 중지됐어요.",
     "suspended": "이 워크스페이스는 지금 사용할 수 없어요.",
     "createRefused": "지금은 워크스페이스를 만들 수 없어요.",
@@ -23515,6 +23546,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "바꾸고 싶은 곳에서 영상을 탭하세요",
+    "askTitle": "무엇을 바꿀까요?",
+    "askPlaceholder": "입력하거나 마이크를 탭해 말하세요",
+    "askWhole": "영상 전체",
+    "askAt": "{{time}} 지점",
+    "askChangesButton": "수정 요청",
+    "sendChanges": "수정 요청 보내기",
+    "keepNote": "저장하고 계속 보기",
+    "tools": "도구",
+    "previousVersion": "이전 버전 보기",
+    "currentVersion": "현재 버전으로 돌아가기",
     "moreActions": "더 보기",
     "chipsLabel": "표시할 항목",
     "todo": "볼 것",
@@ -23948,6 +23990,19 @@
     "pages": "페이지",
     "memory": "메모리",
     "usage": "사용량",
+    "aiUsage": "AI 사용량",
+    "aiUsageOf": "AI 사용량: {{plans}}",
+    "aiUsageRefresh": "사용량 다시 확인",
+    "aiUsageLeft": "{{percent}}% 남음",
+    "aiUsageNoReading": "사용량 데이터 없음",
+    "aiUsageNoLimit": "보고된 한도 없음",
+    "aiUsageNotReported": "보고되지 않음",
+    "aiUsageUnavailable": "사용할 수 없음",
+    "aiUsageResetDays": "{{days}}일 {{hours}}시간",
+    "aiUsageResetHours": "{{hours}}시간 {{minutes}}분",
+    "aiUsageResetMinutes": "{{minutes}}분",
+    "aiUsageCredits": "크레딧",
+    "aiUsageCreditsOf": "{{name}}: 크레딧 {{credits}}",
     "apps": "앱",
     "help": "도움말",
     "edit": "편집",
@@ -23966,6 +24021,7 @@
     "sessionNew": "새 세션",
     "sessionNewWith": "{{name}}와(과) 새 세션",
     "sessionAlreadyNew": "이 세션은 이미 새 세션입니다",
+    "sessionClose": "이 세션을 닫고 이전 세션으로 돌아가기",
     "sessions": "다른 세션",
     "sessionUntitled": "제목 없는 세션",
     "sessionFirst": "대화",
@@ -24005,7 +24061,13 @@
     "review": {
       "video": "영상",
       "design": "디자인",
-      "needsYou": "회원님 차례"
+      "needsYou": "회원님 차례",
+      "materials": "자료",
+      "decisions": "결정",
+      "parts": "나를 기다리는 것",
+      "subtitle": "검토할 자료와 나를 기다리는 결정",
+      "waitingMaterials": "검토 중인 자료: {{count}}",
+      "waitingDecisions": "나를 기다리는 결정: {{count}}"
     },
     "portal": {
       "clients": "고객",

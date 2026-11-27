@@ -5,6 +5,7 @@ import {
   accountKinds,
   accountOwner,
   accountShares,
+  connectedPlanLines,
   groupUsageAccounts,
   kindFacts,
   loginsText,
@@ -227,6 +228,25 @@ describe("your plans with their limits (Sua conta, the profile menu near a limit
     expect(lines([onOwn("Iris", { provider: "zai", account: "GLM Coding" })])).toEqual(["a1"]);
     expect(lines([onOwn("Ada", { computer: "iMac" })])).toEqual(["a1"]);
     expect(lines([onOwn("Ada", { kind: "codex" })])).toEqual(["a1"]);
+  });
+
+  test("every plan connected (the lab's rail): also with no limits yet, unused, and a computer's own sign-in", () => {
+    const view = {
+      computers: [computer({ codex: {} }), { ...computer({ claude_code: {} }, "m2", "iMac"), mine: false }],
+      accounts: [
+        account("a1", { usage: null }),
+        account("a2", { usedBy: [], usage: null }),
+        account("a3", { usedBy: [], mine: false }),
+        account("a4", { status: "signed_out" }),
+      ],
+    };
+    // Someone else's computer, or account no agent of yours thinks with, and one signed out everywhere: not yours.
+    expect(connectedPlanLines(t, view, [], ME).map((p) => [p.key, p.usage])).toEqual([
+      ["m1:codex", null],
+      ["a1", null],
+      ["a2", null],
+    ]);
+    expect(ownPlanLines(t, view, [], ME)).toEqual([]);
   });
 
   test("two plans of one name say which: their computers, or on the same computer an account's email", () => {

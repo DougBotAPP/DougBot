@@ -6,6 +6,7 @@ import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "
 import { useEffect, useRef } from "react";
 import { requireUserIn } from "@/app/guards";
 import { usePageTextSize } from "@/chat/look";
+import { AiLimitNotices } from "@/components/AiLimitNotices";
 import { useFollowPickedAgent } from "@/components/AppIconPicker";
 import { Arrival } from "@/components/arrival/Arrival";
 import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
@@ -30,6 +31,7 @@ import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
 import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
+import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
@@ -176,9 +178,11 @@ function OrgLayout() {
                           {!focused && !membership.deletion && (
                             <>
                               <UpdatingBanner />
+                              <ServerOutdatedBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />
+                              <AiLimitNotices />
                             </>
                           )}
                           <div className="shell__pages">

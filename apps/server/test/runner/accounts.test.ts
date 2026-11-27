@@ -350,6 +350,44 @@ test("a CLI in a sandbox of its own isn't named the agent's containers service, 
   expect(agy.CONTAINER_HOST ?? agy.DOCKER_HOST).toBeUndefined();
 });
 
+test("Gemini: the sign-in in its file everywhere; on Windows the account's folder is also the profile and app data", () => {
+  const dir = "C:\\Users\\ana\\.agentes\\accounts\\antigravity\\0193eeee-0000-7000-8000-0000000000e1";
+  const user = {
+    PATH: "C:\\Windows\\System32",
+    USERPROFILE: "C:\\Users\\ana",
+    AppData: "C:\\Users\\ana\\AppData\\Roaming",
+    LOCALAPPDATA: "C:\\Users\\ana\\AppData\\Local",
+    HOMEDRIVE: "C:",
+    HOMEPATH: "\\Users\\ana",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "false",
+  };
+  const win = accountEnv("antigravity", dir, user, "win32");
+  expect(win).toMatchObject({
+    HOME: dir,
+    USERPROFILE: dir,
+    APPDATA: `${dir}\\AppData\\Roaming`,
+    LOCALAPPDATA: `${dir}\\AppData\\Local`,
+    HOMEDRIVE: "C:",
+    HOMEPATH: dir.slice(2),
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
+    PATH: user.PATH,
+  });
+  // Names are case-blind on Windows: the user's other spelling never wins over the account's.
+  expect(win.AppData).toBeUndefined();
+  // macOS: `HOME` is the whole home (Application Support under it); Linux as before, the switch too.
+  for (const platform of ["darwin", "linux"] as const) {
+    const env = accountEnv("antigravity", "/acct", { PATH: "/bin", HOME: "/Users/ana", DISPLAY: ":0" }, platform);
+    expect(env).toMatchObject({
+      HOME: "/acct",
+      XDG_CONFIG_HOME: "/acct/.config",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
+    });
+    expect(env.USERPROFILE ?? env.APPDATA ?? env.DISPLAY).toBeUndefined();
+  }
+  // Another CLI never gets it.
+  expect(accountEnv("codex", "/acct", { PATH: "/bin" }, "win32").AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
+});
+
 test.if(posix)(
   "Claude Code: a refused code fails the sign-in, removes its folder and never repeats the code",
   async () => {

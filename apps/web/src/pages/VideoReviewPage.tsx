@@ -11,7 +11,6 @@ import {
   useDeleteReviewNote,
   useVideoReview,
   useVideoReviews,
-  VIDEO_REVIEW_NOTE_KINDS,
   type VideoReview,
   type VideoReviewNote,
   type VideoReviewNoteKind,
@@ -19,6 +18,7 @@ import {
 } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import {
   Button,
   Chip,
@@ -30,7 +30,7 @@ import {
   Select,
   Spinner,
   Tabs,
-  Textarea,
+  Tip,
   Toolbar,
 } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
@@ -41,14 +41,8 @@ import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { DesignReviewBody } from "@/components/design-review/DesignReview";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import {
-  AttachEditor,
-  carries,
-  dropped,
-  linksIn,
-  NoteAttachments,
-  useAttachments,
-} from "@/components/video-review/Attachments";
+import { carries, dropped, linksIn, NoteAttachments, useAttachments } from "@/components/video-review/Attachments";
+import { ChangesBox } from "@/components/video-review/ChangesBox";
 import { ReviewLog, roundLine, useWhen, WhatsAppNotice } from "@/components/video-review/ReviewRounds";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion, SendWorkDialog } from "@/components/video-review/SendWork";
@@ -63,6 +57,11 @@ import "./video-review.css";
  * editor's: space plays, J/K/L change the speed, the arrows step a frame (with Shift a second), a click on the picture
  * opens a note right there. On a phone the same tap opens the note; the buttons under the picture do the rest. A photo,
  * a clip or a link dropped on the picture opens a note at that point carrying it, for the editor to put in.
+ *
+ * Simple by default (doug-0012, addendum 2026-11-27 "the client's view"): two actions, Aprovar and Pedir mudanças, and
+ * one box for what changes (typed, said, with a photo, a clip or a link), opened by that button or by a tap on the
+ * picture at that second. The editor's tools (frames, speed, HD, marks, versions, the keys' line) show with Modo Dev
+ * (`showsAdvanced`) or this page's own "Ferramentas"; the keys work either way.
  */
 
 const TONE: Record<VideoReviewSummary["status"], ChipTone> = {
@@ -450,6 +449,15 @@ function savedVolume(): number {
   }
 }
 
+const TOOLS_KEY = "vr-tools";
+function savedTools(): boolean {
+  try {
+    return localStorage.getItem(TOOLS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function where(atMs: number | null, endMs: number | null, w: ReviewWords) {
   if (atMs === null) return w.whole;
   return endMs !== null ? `${timecode(atMs)}–${timecode(endMs)}` : timecode(atMs);
@@ -604,11 +612,24 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const [volume, setVolumeState] = useState(savedVolume);
   const [muted, setMuted] = useState(false);
   const [draftText, setDraftText] = useState("");
-  const [wholeText, setWholeText] = useState("");
-  const [message, setMessage] = useState("");
+  /** The one box for what changes is open: at `draft`'s point, or about the whole video when there is no draft. */
+  const [asking, setAsking] = useState(false);
+  /** "Enviar mudanças" with words in the box: its note is being kept, and the changes go right after. */
+  const [saveThenSend, setSaveThenSend] = useState(false);
   const [dropping, setDropping] = useState(false);
   const draftFiles = useAttachments(review);
-  const wholeFiles = useAttachments(review);
+  // The editor's tools: Modo Dev shows them always; anyone else turns them on here, kept for this browser.
+  const [toolsWanted, setToolsWanted] = useState(savedTools);
+  const tools = showsAdvanced(org) || toolsWanted;
+  const toggleTools = () => {
+    const next = !toolsWanted;
+    setToolsWanted(next);
+    try {
+      localStorage.setItem(TOOLS_KEY, next ? "1" : "0");
+    } catch {
+      // A browser that keeps nothing: the choice lasts this page.
+    }
+  };
   const addNote = useAddReviewNote(org.id, review.id);
   const addVoice = useAddVoiceReviewNote(org.id, review.id);
   const removeNote = useDeleteReviewNote(org.id, review.id);
@@ -624,16 +645,25 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   // The light copy plays unless the person asks for the original (HD); switching keeps the place.
   const [hd, setHd] = useState(false);
   const resumeAt = useRef<number | null>(null);
+  // The original plays at once while the light copy is made, read a part at a time (doug-0012, addendum 2026-11-27).
+  // Once it played, it keeps playing for this visit when the copy lands (`held`): the picture never jumps. Only an
+  // original this browser can't decode (ProRes) waits for the copy (`undecodable`), which loads by itself when the
+  // review, read again every few seconds, says it's ready.
+  const [held, setHeld] = useState<string | null>(null);
+  const [undecodable, setUndecodable] = useState<string | null>(null);
+  const original = !shown?.light || ((hd || held === shown.artifactId) && undecodable !== shown.artifactId);
+  // Asked as the original by name while the copy is made, so a part read after it lands is never the copy's bytes.
   const videoSrc = (v: { version: number; artifactId: string }) =>
-    api.videoReviews?.videoUrl(org.id, review.id, v.version, { original: hd }) ??
+    api.videoReviews?.videoUrl(org.id, review.id, v.version, { original }) ??
     api.artifacts.fileUrl(org.id, v.artifactId);
   const toggleHd = () => {
     resumeAt.current = video.current?.currentTime ?? null;
-    setHd((on) => !on);
+    if (original) {
+      setHd(false);
+      setHeld(null);
+    } else setHd(true);
   };
   const fps = useFrameRate(videoEl);
-  // An editor's large master doesn't play until its light copy is made (the server answers 409 till then).
-  const [unplayable, setUnplayable] = useState<string | null>(null);
   const notes = review.notes.filter((n) => n.version === version);
   const isLatest = version === review.version;
   const open = isLatest && review.status === "in_review";
@@ -734,9 +764,18 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     if (!v || !open) return;
     v.pause();
     setDraft({ atMs: Math.round(v.currentTime * 1000), endMs: null, kind, px, py, x, y, marking: false });
+    setAsking(true);
+  };
+  /** "Pedir mudanças": the box about the whole video, the picture paused. */
+  const openWhole = () => {
+    if (!open) return;
+    video.current?.pause();
+    setDraft(null);
+    setAsking(true);
   };
   const closeDraft = () => {
     setDraft(null);
+    setAsking(false);
     setDraftText("");
     draftFiles.clear();
   };
@@ -753,88 +792,56 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     void video.current?.play();
   };
   const draftReady = !draftFiles.busy && (draftText.trim() !== "" || draftFiles.count > 0);
+  /** What the box holds, as a note at its point (or about the whole video). */
+  const boxNote = () => ({
+    version,
+    atMs: draft ? draft.atMs : null,
+    endMs: draft?.endMs ?? null,
+    kind: draft?.kind ?? null,
+    x: draft?.x ?? null,
+    y: draft?.y ?? null,
+    attachments: draftFiles.inputs,
+  });
+  /** "Salvar e continuar": the note goes in the list, the box closes, the video is there to go on with. */
   const saveDraft = () => {
-    const body = draftText.trim();
-    if (!draft || !draftReady) return;
-    addNote.mutate(
-      {
-        version,
-        atMs: draft.atMs,
-        endMs: draft.endMs,
-        kind: draft.kind,
-        x: draft.x,
-        y: draft.y,
-        attachments: draftFiles.inputs,
-        body,
-      },
-      { onSuccess: closeDraft, onError: failed },
-    );
-  };
-  const wholeReady = !wholeFiles.busy && (wholeText.trim() !== "" || wholeFiles.count > 0);
-  const saveWhole = () => {
-    const body = wholeText.trim();
-    if (!wholeReady) return;
-    addNote.mutate(
-      { version, atMs: null, attachments: wholeFiles.inputs, body },
-      {
-        onSuccess: () => {
-          setWholeText("");
-          wholeFiles.clear();
-        },
-        onError: failed,
-      },
-    );
+    if (!asking || !draftReady) return;
+    addNote.mutate({ ...boxNote(), body: draftText.trim() }, { onSuccess: closeDraft, onError: failed });
   };
 
-  // Which note the voice goes to: the open box's point, the whole video from the side card, or "Pedir ajustes" said
-  // aloud (a note about the whole video, then the changes go at once).
-  const voiceFor = useRef<"draft" | "whole" | "changes">("draft");
   const recorder = useNoteRecorder(
     (blob, fileName) => {
-      if (voiceFor.current === "changes") {
-        addVoice.mutate(
-          { file: blob, fileName, version: review.version, atMs: null, language: i18n.language?.slice(0, 2) },
-          { onSuccess: () => decideAs("changes"), onError: failed },
-        );
-        return;
-      }
-      const d = voiceFor.current === "draft" ? draft : null;
+      // Said aloud: a note at the box's point, carrying what it holds; the box stays open for "Enviar mudanças".
       addVoice.mutate(
-        {
-          file: blob,
-          fileName,
-          version,
-          atMs: d ? d.atMs : null,
-          endMs: d?.endMs ?? null,
-          kind: d?.kind ?? null,
-          x: d?.x ?? null,
-          y: d?.y ?? null,
-          attachments: d ? draftFiles.inputs : wholeFiles.inputs,
-          language: i18n.language?.slice(0, 2),
-        },
-        {
-          onSuccess: () => {
-            if (d) closeDraft();
-            else wholeFiles.clear();
-          },
-          onError: failed,
-        },
+        { ...boxNote(), file: blob, fileName, language: i18n.language?.slice(0, 2) },
+        { onSuccess: () => draftFiles.clear(), onError: failed },
       );
     },
     () => toast.show(w.micBlocked, "error"),
+    (words) => toast.show(words, "error"),
   );
-  const talk = (target: "draft" | "whole" | "changes") => {
+  const talk = () => {
     if (recorder.recording) recorder.stop();
     else {
-      voiceFor.current = target;
       video.current?.pause();
-      void recorder.start();
+      recorder.start();
     }
   };
 
   // The editor's keys, anywhere on the page but in a field.
-  const keys = useRef({ toggle, step, faster, openDraft, closeDraft, markEnd, draft, volume, setVolume, setMuted });
-  keys.current = { toggle, step, faster, openDraft, closeDraft, markEnd, draft, volume, setVolume, setMuted };
+  const keys = useRef({
+    toggle,
+    step,
+    faster,
+    openDraft,
+    closeDraft,
+    markEnd,
+    draft,
+    asking,
+    volume,
+    setVolume,
+    setMuted,
+  });
+  keys.current = { toggle, step, faster, openDraft, closeDraft, markEnd, draft, asking, volume, setVolume, setMuted };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -867,7 +874,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           case "Enter":
           case "n":
             if (k.draft?.marking) k.markEnd();
-            else if (!k.draft) k.openDraft();
+            else if (!k.asking) k.openDraft();
             return true;
           case "Escape":
             k.closeDraft();
@@ -896,7 +903,6 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
       markEnd();
       return;
     }
-    if (draft) return;
     if (!open) {
       toggle();
       return;
@@ -906,11 +912,13 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     const py = e.clientY - box.top;
     const f = frameBoxOf(video.current);
     const inside = f && px >= f.left && px <= f.left + f.width && py >= f.top && py <= f.top + f.height;
+    // With the box open, a tap moves its point here and keeps what it holds.
     openDraft(
       px / box.width,
       py / box.height,
       inside && f ? (px - f.left) / f.width : null,
       inside && f ? (py - f.top) / f.height : null,
+      draft?.kind ?? null,
     );
   };
 
@@ -921,7 +929,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
     e.preventDefault();
     const { files, links } = dropped(e.dataTransfer);
     if (files.length === 0 && links.length === 0) return;
-    if (!draft) {
+    if (!asking) {
       const box = e.currentTarget.getBoundingClientRect();
       const px = e.clientX - box.left;
       const py = e.clientY - box.top;
@@ -934,7 +942,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
         inside && f ? (py - f.top) / f.height : null,
         "broll",
       );
-    } else if (draft.marking) {
+    } else if (draft?.marking) {
       markEnd();
     }
     if (files.length > 0) draftFiles.addFiles(files);
@@ -963,10 +971,23 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   };
 
   const decideAs = (decision: "approve" | "changes") =>
-    decide.mutate(
-      { decision, message: message.trim() || undefined },
-      { onSuccess: () => setMessage(""), onError: failed },
+    decide.mutate({ decision }, { onSuccess: closeDraft, onError: failed });
+  // "Enviar mudanças": what the box holds becomes a note, then every note of this version goes to the maker.
+  const unsent = notes.some((n) => !n.sent);
+  const canSend = !!maker && !draftFiles.busy && !recorder.recording && !addVoice.isPending && (draftReady || unsent);
+  const sendChanges = () => {
+    if (!canSend) return;
+    if (!draftReady) {
+      decideAs("changes");
+      return;
+    }
+    setSaveThenSend(true);
+    addNote.mutate(
+      { ...boxNote(), body: draftText.trim() },
+      { onSuccess: () => decideAs("changes"), onError: failed, onSettled: () => setSaveThenSend(false) },
     );
+  };
+  const sending = saveThenSend || (decide.isPending && decide.variables?.decision === "changes");
 
   const lastRound = review.rounds?.at(-1);
   const decidedLine =
@@ -1000,13 +1021,14 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           >
             {/* biome-ignore lint/a11y/useMediaCaption: an edit in review has no captions yet; the notes say what is in it. */}
             <video
-              key={`${shown.artifactId}:${hd}:${shown.light}`}
+              key={`${shown.artifactId}:${original ? "original" : "light"}`}
               ref={bindVideo}
               className="vr-video"
               src={videoSrc(shown)}
               playsInline
               preload="auto"
               onLoadedMetadata={(e) => {
+                if (!shown.light) setHeld(shown.artifactId);
                 setDuration(e.currentTarget.duration * 1000);
                 e.currentTarget.playbackRate = rate;
                 if (resumeAt.current !== null) {
@@ -1020,13 +1042,20 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 setNowMs(Math.round(e.currentTarget.currentTime * 1000));
               }}
               onEnded={() => setPlaying(false)}
-              onError={() => setUnplayable(`${shown.artifactId}:${hd}:${shown.light}`)}
+              onError={(e) => {
+                // Only a file this browser can't decode waits for the copy; a dropped connection doesn't.
+                const code = e.currentTarget.error?.code;
+                if (code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+                  setUndecodable(shown.artifactId);
+                  setHeld(null);
+                }
+              }}
               onSeeked={(e) => setNowMs(Math.round(e.currentTarget.currentTime * 1000))}
               onTimeUpdate={(e) => {
                 if (!playing) setNowMs(Math.round(e.currentTarget.currentTime * 1000));
               }}
             />
-            {unplayable === `${shown.artifactId}:${hd}:${shown.light}` && !shown.light && (
+            {undecodable === shown.artifactId && !shown.light && (
               <p className="vr-preparing small">{w.editor.preparing}</p>
             )}
             {frame &&
@@ -1058,78 +1087,10 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 {w.marking(timecode(draft.atMs))}
               </div>
             )}
-            {draft && !draft.marking && (
-              // biome-ignore lint/a11y/noStaticElementInteractions: stops the picture's click under the box.
-              // biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click inside the box.
-              <div
-                className="vr-pop"
-                // The box takes the half of the picture away from the click, so the ring stays in sight.
-                data-edge={draft.py < 0.5 ? "bottom" : "top"}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="vr-pop__head">
-                  <span className="vr-pop__time">{frameCode(draft.atMs, fps)}</span>
-                  <span className="vr-muted">
-                    {draft.endMs !== null ? w.stretch(where(draft.atMs, draft.endMs, w)) : w.point}
-                  </span>
-                </div>
-                <fieldset className="vr-kinds" aria-label={w.kindLabel}>
-                  {VIDEO_REVIEW_NOTE_KINDS.map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      className="vr-kind"
-                      aria-pressed={draft.kind === kind}
-                      onClick={() => setDraft({ ...draft, kind: draft.kind === kind ? null : kind })}
-                    >
-                      {w.kinds[kind]}
-                    </button>
-                  ))}
-                </fieldset>
-                <Textarea
-                  autoFocus
-                  value={draftText}
-                  rows={3}
-                  placeholder={draft.kind === "broll" ? w.brollPlaceholder : w.placeholder}
-                  onChange={(e) => setDraftText(e.target.value)}
-                  onPaste={pasteInto(draftFiles)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault();
-                      saveDraft();
-                    }
-                  }}
-                />
-                <AttachEditor at={draftFiles} w={w} />
-                <div className="vr-pop__acts">
-                  <Button
-                    size="sm"
-                    variant={recorder.recording ? "danger" : "default"}
-                    icon={recorder.recording ? "stop" : "mic"}
-                    loading={addVoice.isPending}
-                    onClick={() => talk("draft")}
-                  >
-                    {addVoice.isPending ? w.transcribing : recorder.recording ? w.stop : w.talk}
-                  </Button>
-                  <Button size="sm" icon="flag" onClick={startMarking}>
-                    {draft.endMs !== null ? w.remark : w.markEnd}
-                  </Button>
-                </div>
-                <div className="vr-pop__acts vr-pop__acts--end">
-                  <Button size="sm" variant="ghost" onClick={closeDraft}>
-                    {w.cancel}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={!draftReady}
-                    loading={addNote.isPending || draftFiles.busy}
-                    onClick={saveDraft}
-                  >
-                    {w.save}
-                  </Button>
-                </div>
-              </div>
+            {open && !asking && notes.length === 0 && !dropping && (
+              <p className="vr-tap-hint" aria-hidden="true">
+                {t("reviewHome.tapHint")}
+              </p>
             )}
           </div>
         )}
@@ -1145,18 +1106,22 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
               aria-label={playing ? w.pause : w.play}
               onClick={toggle}
             />
-            <Button size="sm" variant="ghost" onClick={() => step(-fps)} aria-label={w.back1s}>
-              −1s
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => step(-1)} aria-label={w.back1f}>
-              −1f
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => step(1)} aria-label={w.fwd1f}>
-              +1f
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => step(fps)} aria-label={w.fwd1s}>
-              +1s
-            </Button>
+            {tools && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => step(-fps)} aria-label={w.back1s}>
+                  −1s
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => step(-1)} aria-label={w.back1f}>
+                  −1f
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => step(1)} aria-label={w.fwd1f}>
+                  +1f
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => step(fps)} aria-label={w.fwd1s}>
+                  +1s
+                </Button>
+              </>
+            )}
           </div>
           <div className="vr-transport__group">
             <Button
@@ -1182,17 +1147,34 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
             />
           </div>
           <span className="vr-transport__clock">
-            {frameCode(nowMs, fps)} <span className="vr-muted">/ {frameCode(duration, fps)}</span>
+            {tools ? frameCode(nowMs, fps) : timecode(nowMs)}{" "}
+            <span className="vr-muted">/ {tools ? frameCode(duration, fps) : timecode(duration)}</span>
           </span>
-          <Segmented
-            label={w.speed}
-            size="sm"
-            value={String(rate)}
-            onValueChange={(v) => setSpeed(Number(v))}
-            options={RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
-          />
+          {tools && (
+            <Segmented
+              label={w.speed}
+              size="sm"
+              value={String(rate)}
+              onValueChange={(v) => setSpeed(Number(v))}
+              options={RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
+            />
+          )}
+          {!showsAdvanced(org) && (
+            // Quiet on purpose: one icon, its name in the kit's tip (and to screen readers), so it shares the row.
+            <Tip tip={t("reviewHome.tools")} look="ac-hint__bubble ac-glass" align="end" button>
+              <Button
+                size="sm"
+                variant={toolsWanted ? "default" : "ghost"}
+                icon="settings"
+                iconOnly
+                aria-label={t("reviewHome.tools")}
+                aria-pressed={toolsWanted}
+                onClick={toggleTools}
+              />
+            </Tip>
+          )}
         </div>
-        <p className="vr-muted vr-keys">{open ? w.keys : w.keysClosed}</p>
+        {tools && <p className="vr-muted vr-keys">{open ? w.keys : w.keysClosed}</p>}
 
         {/* A person's video has no agent's brief: its task says what was asked. */}
         {!(review.sender && !review.brief && review.links.length === 0) && (
@@ -1218,7 +1200,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
         <div className="vr-head">
           <div className="vr-head__line">
             <StatusChip status={review.status} w={w} />
-            {review.versions.length > 1 ? (
+            {tools && review.versions.length > 1 ? (
               <Segmented
                 label={w.versionsLabel}
                 size="sm"
@@ -1230,14 +1212,26 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
                 options={review.versions.map((v) => ({ value: String(v.version), label: w.version(v.version) }))}
               />
             ) : (
-              <span className="vr-muted">{w.version(review.version)}</span>
+              <span className="vr-muted">{w.version(version)}</span>
             )}
-            {shown?.light && (
+            {!tools && review.versions.length > 1 && (
               <Button
                 size="sm"
-                variant={hd ? "default" : "ghost"}
-                aria-pressed={hd}
-                title={hd ? w.hdOn : w.hdOff}
+                variant="ghost"
+                onClick={() => {
+                  closeDraft();
+                  setVersion(isLatest ? (review.versions.at(-2)?.version ?? version) : review.version);
+                }}
+              >
+                {isLatest ? t("reviewHome.previousVersion") : t("reviewHome.currentVersion")}
+              </Button>
+            )}
+            {tools && shown?.light && (
+              <Button
+                size="sm"
+                variant={original ? "default" : "ghost"}
+                aria-pressed={original}
+                title={original ? w.hdOn : w.hdOff}
                 onClick={toggleHd}
               >
                 {w.hd}
@@ -1304,55 +1298,33 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           )}
         </section>
 
-        {open && (
-          // biome-ignore lint/a11y/noStaticElementInteractions: a drop zone for files; the Attach button does the same.
-          <div
-            className="vr-compose"
-            onDragOver={(e) => {
-              if (!carries(e.dataTransfer)) return;
-              e.preventDefault();
-              e.dataTransfer.dropEffect = "copy";
+        {open && asking && (
+          <ChangesBox
+            w={w}
+            at={draft}
+            fps={fps}
+            tools={tools}
+            text={draftText}
+            onText={setDraftText}
+            files={draftFiles}
+            recorder={recorder}
+            transcribing={addVoice.isPending}
+            saving={addNote.isPending && !saveThenSend}
+            sending={sending}
+            canSave={draftReady}
+            canSend={canSend}
+            onKind={(kind) => draft && setDraft({ ...draft, kind: draft.kind === kind ? null : kind })}
+            onMark={startMarking}
+            onPaste={pasteInto(draftFiles)}
+            onDropFiles={(files, links) => {
+              draftFiles.addFiles(files);
+              draftFiles.addLinks(links);
             }}
-            onDrop={(e) => {
-              e.preventDefault();
-              const { files, links } = dropped(e.dataTransfer);
-              wholeFiles.addFiles(files);
-              wholeFiles.addLinks(links);
-            }}
-          >
-            <span className="vr-compose__label">{w.wholeTitle}</span>
-            <Textarea
-              value={wholeText}
-              rows={2}
-              placeholder={w.wholePlaceholder}
-              onPaste={pasteInto(wholeFiles)}
-              onChange={(e) => setWholeText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveWhole();
-              }}
-            />
-            <AttachEditor at={wholeFiles} w={w} />
-            <div className="vr-compose__acts">
-              <Button
-                variant={recorder.recording && voiceFor.current === "whole" ? "danger" : "default"}
-                size="sm"
-                icon={recorder.recording && voiceFor.current === "whole" ? "stop" : "mic"}
-                disabled={!!draft}
-                onClick={() => talk("whole")}
-              >
-                {recorder.recording && voiceFor.current === "whole" ? w.stop : w.talk}
-              </Button>
-              <Button
-                size="sm"
-                icon="send"
-                disabled={!wholeReady}
-                loading={(addNote.isPending && !draft) || wholeFiles.busy}
-                onClick={saveWhole}
-              >
-                {w.add}
-              </Button>
-            </div>
-          </div>
+            onTalk={talk}
+            onSave={saveDraft}
+            onSend={sendChanges}
+            onClose={closeDraft}
+          />
         )}
 
         <ReviewLog rounds={review.rounds ?? []} />
@@ -1361,45 +1333,12 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
           <SendNextVersion review={review} />
         )}
 
-        {open && (
+        {open && !asking && (
           <div className="vr-decide">
             {!maker && <p className="vr-muted">{w.agentGone}</p>}
-            <Button
-              variant={recorder.recording && voiceFor.current === "changes" ? "danger" : "default"}
-              icon={recorder.recording && voiceFor.current === "changes" ? "stop" : "mic"}
-              disabled={!maker || (recorder.recording && voiceFor.current !== "changes")}
-              loading={addVoice.isPending && voiceFor.current === "changes"}
-              title={w.sayChangesHint}
-              onClick={() => talk("changes")}
-            >
-              {addVoice.isPending && voiceFor.current === "changes"
-                ? w.sendingChanges
-                : recorder.recording && voiceFor.current === "changes"
-                  ? w.sayingChanges
-                  : w.sayChanges}
-            </Button>
-            <Textarea
-              value={message}
-              rows={1}
-              placeholder={review.sender ? w.editor.message(review.sender.name) : w.message}
-              onChange={(e) => setMessage(e.target.value)}
-            />
-            <p className="vr-muted">
-              {!review.sender
-                ? w.changesHint
-                : review.taskId && review.medium === "video"
-                  ? w.editor.changesHint(review.sender.name)
-                  : w.team.changesHint(review.sender.name)}
-            </p>
             <div className="vr-decide__acts">
-              <Button
-                variant="default"
-                icon="edit"
-                disabled={!maker || (notes.every((n) => n.sent) && !message.trim())}
-                loading={decide.isPending && decide.variables?.decision === "changes"}
-                onClick={() => decideAs("changes")}
-              >
-                {w.changes}
+              <Button variant="default" icon="edit" disabled={!maker} onClick={openWhole}>
+                {t("reviewHome.askChangesButton")}
               </Button>
               <Button
                 variant="primary"
