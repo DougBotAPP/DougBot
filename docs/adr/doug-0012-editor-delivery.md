@@ -94,3 +94,30 @@ to a backup, with nobody having to know the flow to follow it.
 For a `direct` client the post is still sent and marked approved at the portal, but it is no longer released for its
 card's day: nothing schedules a post but a person, by hand, at the Portal (ADR 9001, addendum 2026-11-17). The
 conversation is told the post is ready and that the team schedules it.
+
+## Addendum 2026-11-27: the original plays at once, the light copy when it's ready
+
+Until now an editor's master (over 600 MB) didn't play until its light copy was made: the player's address answered
+`409 video_review.preparing` and the page said "the light copy is being made". On a master that was minutes of waiting
+for a team that only wanted to press play.
+
+14. **The original plays at once.** While the light copy is made, the player's address (`…/versions/{n}/video`,
+    `reviewVideo`) answers the original in parts: each `Range` the browser sends is read from the store as that part
+    alone (`getRange`: S3, the disk; an open `bytes=0-` capped at 8 MB as everywhere else), a `206` with the file's whole
+    size, after the same check as the review itself. A 2 GB master starts in about a second and never passes whole
+    through the server. A request with no range, or a store that reads only whole objects, still goes to the file's own
+    download for a master too large to hold. No `409` is answered any more.
+15. **No jump when the copy lands.** While the copy is made the web player asks for the original by name
+    (`?quality=original`), so no part read later is the copy's bytes. Once it played, it keeps playing the original for
+    that visit, shown as HD on; turning HD off goes to the light copy at the same second. A page opened after the copy
+    is ready plays the copy, as before.
+16. **Only an original the browser can't decode waits.** When the `<video>` fails with `MEDIA_ERR_DECODE` or
+    `MEDIA_ERR_SRC_NOT_SUPPORTED` (ProRes in Chrome, say) the page shows the waiting line again, and the review, read
+    every 8 seconds, loads the light copy by itself as soon as it's ready. A dropped connection doesn't count.
+17. **The copy is asked for as soon as the version exists**, as it was: right after the version's row is written, by
+    every path that writes one (an agent's `send_for_review`, a person's or an editor's upload). Its ffmpeg already
+    encodes at `-preset veryfast` with `+faststart` on two threads; the speed-up is not waiting for it.
+
+The microphone on the review page (a note, a whole-video note, "Say what changes") now uses the composer's own
+recorder (`useVoiceRecorder` in `packages/ui`): while it records, its Stop button has the red dot, the clock and the
+live wave of what it hears beside it, still bars under prefers-reduced-motion.

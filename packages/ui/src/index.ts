@@ -452,7 +452,9 @@ export {
   type VoicePlayerProps,
 } from "./components/VoicePlayer";
 export {
+  useVoiceRecorder,
   type VoiceNotice,
+  type VoicePhase,
   type VoiceTake,
   voiceRecordingSupported,
 } from "./components/voice-recorder";

@@ -29,15 +29,24 @@ export function waveAt(canvas: HTMLElement, clientX: number) {
   return (clientX - r.left - HANDLE) / (r.width - 2 * HANDLE);
 }
 
+/** The fixed shape of `still` bars: taller in the middle, the same every frame. */
+const stillShape = (i: number, n: number) => 0.45 + 0.55 * Math.sin(((i + 0.5) / n) * Math.PI);
+
 /**
  * Draws a recording's wave on a canvas in bars. Live: the newest bars at the right, quiet dots before the first sound,
- * so the line is never half empty. Otherwise the whole recording, played up to `progress`. Colors come from the
+ * so the line is never half empty. Still (for prefers-reduced-motion): bars that keep their places and only grow with
+ * the latest level, nothing sliding. Otherwise the whole recording, played up to `progress`. Colors come from the
  * canvas's `--voice-on` and `--voice-off`.
  */
 export function drawVoiceWave(
   canvas: HTMLCanvasElement | null,
   peaks: readonly number[],
-  { progress = 0, live = false, handle = false }: { progress?: number; live?: boolean; handle?: boolean } = {},
+  {
+    progress = 0,
+    live = false,
+    still = false,
+    handle = false,
+  }: { progress?: number; live?: boolean; still?: boolean; handle?: boolean } = {},
 ) {
   if (!canvas) return;
   const w = canvas.clientWidth;
@@ -58,7 +67,12 @@ export function drawVoiceWave(
   const on = css.getPropertyValue("--voice-on").trim() || css.color;
   const off = css.getPropertyValue("--voice-off").trim() || on;
   const n = barsIn(handle ? w - 2 * INSET : w);
-  const data = live ? peaks.slice(-n) : resample(peaks, n);
+  const level = peaks.at(-1) ?? 0;
+  const data = still
+    ? Array.from({ length: n }, (_, i) => level * stillShape(i, n))
+    : live
+      ? peaks.slice(-n)
+      : resample(peaks, n);
   const span = data.length * (BAR + GAP) - GAP;
   // Live: the newest bar at the right edge. Otherwise centred on whole pixels, the same room at both ends.
   const x0 = live ? w - span : Math.round((w - span) / 2);

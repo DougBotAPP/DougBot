@@ -205,3 +205,49 @@ describe("the wave's handle", () => {
     }
   });
 });
+
+describe("the still wave (prefers-reduced-motion)", () => {
+  /** Each bar's left edge and height, drawn `still` on a canvas `width` wide and 30 tall. */
+  function still(peaks: number[], width = 120) {
+    const bars: { x: number; h: number }[] = [];
+    const g = {
+      fillStyle: "",
+      setTransform() {},
+      clearRect() {},
+      beginPath() {},
+      fill() {},
+      arc() {},
+      roundRect(x: number, _y: number, _w: number, h: number) {
+        bars.push({ x, h });
+      },
+    };
+    const canvas = document.createElement("canvas");
+    Object.defineProperty(canvas, "clientWidth", { value: width });
+    Object.defineProperty(canvas, "clientHeight", { value: 30 });
+    canvas.getContext = (() => g) as unknown as HTMLCanvasElement["getContext"];
+    const style = spyOn(globalThis, "getComputedStyle").mockImplementation(
+      () => ({ color: "", getPropertyValue: () => "#111" }) as never,
+    );
+    try {
+      drawVoiceWave(canvas, peaks, { live: true, still: true });
+    } finally {
+      style.mockRestore();
+    }
+    return bars;
+  }
+
+  test("its bars keep their places and only grow with the latest level, nothing slides in", () => {
+    const quiet = still([0.9, 0.1]);
+    const loud = still([0.1, 0.9]);
+    const longer = still([0.1, 0.2, 0.3, 0.9]);
+    // The same bars in the same places, whatever came before: the width's worth, not the recording's.
+    expect(quiet.map((b) => b.x)).toEqual(loud.map((b) => b.x));
+    expect(longer.map((b) => b.x)).toEqual(loud.map((b) => b.x));
+    expect(loud.length).toBe(24);
+    // Their heights follow the latest level alone, taller in the middle.
+    expect(longer.map((b) => b.h)).toEqual(loud.map((b) => b.h));
+    expect(Math.max(...loud.map((b) => b.h))).toBeGreaterThan(Math.max(...quiet.map((b) => b.h)));
+    const middle = loud[12]?.h ?? 0;
+    expect(middle).toBeGreaterThan(loud[0]?.h ?? 0);
+  });
+});

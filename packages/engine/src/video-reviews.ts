@@ -9,10 +9,12 @@ import {
   type LightCopy,
   type PubSub,
   type SpeechEngine,
+  StorageError,
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
+import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
 import { afterApproveOf, cardCaptionOf, queueDesignDelivery } from "./design-delivery";
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
@@ -1476,6 +1478,11 @@ export async function makeLightCopy(
 /**
  * A version's video for the player, after the same check as the review itself: its light copy when there is one
  * (unless `original`), else the file. A light copy that went missing (the files moved) is made again.
+ *
+ * The original plays at once, the light copy being made or not (doug-0012, addendum 2026-11-27): a `range` the player
+ * sends is read from the store as that part alone (`part`, a `206`), so an editor's master of 2 GB starts in a second
+ * and never passes whole through this server. Without a part to read here (no range, a store that reads only whole
+ * objects) a master too large to hold is the file's own download, which streams (`redirect`).
  */
 export async function reviewVideo(
   deps: Pick<VideoReviewDeps, "db" | "artifacts" | "lightCopy" | "videoCopies">,
@@ -1483,8 +1490,13 @@ export async function reviewVideo(
   orgId: string,
   reviewId: string,
   version: number,
-  options: { original?: boolean } = {},
-): Promise<{ body: Uint8Array; contentType: string; light: boolean } | { redirect: string }> {
+  options: { original?: boolean; range?: string } = {},
+): Promise<
+  | { body: Uint8Array; contentType: string; light: boolean }
+  | { part: { start: number; end: number }; size: number; body: Uint8Array; contentType: string; light: false }
+  | { bad: true; size: number }
+  | { redirect: string }
+> {
   const review = await requireReview(deps.db, userId, orgId, reviewId);
   const [v] = await deps.db
     .select()
@@ -1499,13 +1511,20 @@ export async function reviewVideo(
     await deps.db.update(videoReviewVersions).set({ lightState: "" }).where(eq(videoReviewVersions.id, v.id));
     await queueLight(deps, orgId, v.id);
   }
-  // An editor's master is too large to hold here: the light copy plays once it is ready, and the original is the
-  // file's own download, which streams.
+  // The original: only the part the player asks for, where the store reads parts (S3, the disk).
+  const part = file.store.getRange ? rangePart(options.range, file.size) : null;
+  if (part === "bad") return { bad: true, size: file.size };
+  if (part && file.store.getRange) {
+    const read = await file.store.getRange(file.blobKey, part.start, part.end).catch((error: unknown) => {
+      if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+      throw error;
+    });
+    if (read === "bad") return { bad: true, size: file.size };
+    if (!read) throw new NotFoundError("The stored file is missing");
+    return { part, size: read.total, body: read.body, contentType: read.contentType || "video/mp4", light: false };
+  }
   if (file.size > LIGHT_SOURCE_BYTES) {
-    if (options.original || v.lightState === "none" || v.lightState === "failed") {
-      return { redirect: `/api/app/organizations/${orgId}/artifacts/${v.artifactId}/file` };
-    }
-    throw new ConflictError("Its light copy is still being made", "video_review.preparing");
+    return { redirect: `/api/app/organizations/${orgId}/artifacts/${v.artifactId}/file` };
   }
   const object = await file.store.get(file.blobKey);
   if (!object) throw new NotFoundError("The stored file is missing");
