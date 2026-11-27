@@ -56,7 +56,7 @@ const LABEL_NAMES = new Map<string, "extraUsage" | "oauthApps">([
 ]);
 
 /** When a window resets, in the viewer's time zone: the time today, the weekday this week, else the date. */
-function resetWhen(locale: string, iso: string, now: Date): { day: string | null; time: string } {
+export function resetWhen(locale: string, iso: string, now: Date): { day: string | null; time: string } {
   const time = formatTime(locale, iso);
   const ahead = -daysBetween(iso, now);
   if (ahead <= 0) return { day: null, time };

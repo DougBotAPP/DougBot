@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "Se ejecuta cuando el plan se renueve.",
   planResetUnknownTitle: (p) => `${p} no dijo cuándo se renueva su límite`,
   planResetUnknownBody: (a) => `El trabajo de ${a} sigue esperando.`,
+  aiLimitTitle: (a) => `Tu cuenta ${a} llegó a su límite`,
+  aiLimitBody: "Los agentes en ella se detuvieron. Cambia su IA o agrega una cuenta de respaldo.",
   machineConnectedTitle: "Una computadora nueva se unió al espacio de trabajo",
   computerReadyTitle: "La computadora de tu espacio de trabajo está lista",
   computerReadyBody: "Abre la página de un agente para verla en vivo.",

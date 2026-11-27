@@ -78,6 +78,8 @@ export const STORED = {
   sounds: "sounds",
   /** Offline-computer notices the person closed, by outage (JSON list; features/outages). */
   outagesDismissed: "outages-dismissed",
+  /** AI-limit alerts the person closed, by episode id (JSON list; features/ai/AiLimitNotices). */
+  aiLimitsDismissed: "ai-limits-dismissed",
   /** The last conversation opened in each workspace (JSON by workspace id): "Onde você parou" (ADR 0108). */
   lastPlace: "last-place",
   /** Recent searches, newest first, per workspace (JSON by workspace id; ADR 0123). */

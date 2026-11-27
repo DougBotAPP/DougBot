@@ -5852,6 +5852,48 @@
   "webPushAsk.inline.why": {
     "value": "Even with the tab closed. Change it anytime in <link>Notifications</link>."
   },
+  "aiLimit.region": {
+    "value": "AI accounts at their limit"
+  },
+  "aiLimit.title": {
+    "value": "Your account {{account}} reached its limit"
+  },
+  "aiLimit.titleUntil": {
+    "value": "Your account {{account}} reached its limit until {{when}}"
+  },
+  "aiLimit.titleShared": {
+    "value": "The account {{account}} reached its limit"
+  },
+  "aiLimit.titleSharedUntil": {
+    "value": "The account {{account}} reached its limit until {{when}}"
+  },
+  "aiLimit.stopped": {
+    "value": {
+      "one": "{{names}} stopped.",
+      "other": "{{names}} stopped."
+    }
+  },
+  "aiLimit.ask": {
+    "value": "Change the AI or add a backup account."
+  },
+  "aiLimit.askShared": {
+    "value": "Change these agents' AI."
+  },
+  "aiLimit.change": {
+    "value": "Change the AI"
+  },
+  "aiLimit.addBackup": {
+    "value": "Add a backup account"
+  },
+  "aiLimit.useBackup": {
+    "value": "Use {{account}} as backup"
+  },
+  "aiLimit.backupSet": {
+    "value": "{{account}} is the backup now. The agents go on with it."
+  },
+  "aiLimit.dismiss": {
+    "value": "Hide this notice"
+  },
   "serverUpdate.label": {
     "value": "Update"
   },
@@ -14042,6 +14084,9 @@
   },
   "notifications.what.planResetUnknown": {
     "value": "{{plan}} didn't say when its limit resets. <b>{{name}}</b>'s work is still waiting."
+  },
+  "notifications.what.aiLimit": {
+    "value": "Your account <b>{{name}}</b> reached its limit. The agents on it stopped."
   },
   "notifications.what.catchUpClosed": {
     "value": {

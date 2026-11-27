@@ -28,6 +28,8 @@ export interface PushStrings {
   routineWaitingPlanBody: string;
   planResetUnknownTitle: (plan: string) => string;
   planResetUnknownBody: (agent: string) => string;
+  aiLimitTitle: (account: string) => string;
+  aiLimitBody: string;
   machineConnectedTitle: string;
   computerReadyTitle: string;
   computerReadyBody: string;
@@ -147,6 +149,8 @@ export const en: PushStrings = {
   routineWaitingPlanBody: "It runs when the plan resets.",
   planResetUnknownTitle: (p) => `${p} didn't say when its limit resets`,
   planResetUnknownBody: (a) => `${a}'s work is still waiting.`,
+  aiLimitTitle: (a) => `Your account ${a} reached its limit`,
+  aiLimitBody: "Your agents on it stopped. Change their AI or add a backup account.",
   machineConnectedTitle: "A new computer joined the workspace",
   computerReadyTitle: "Your workspace's computer is ready",
   computerReadyBody: "Open an agent's page to see it live.",

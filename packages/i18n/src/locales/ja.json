@@ -2382,6 +2382,21 @@
     "news": "新機能",
     "guide": "詳しいガイド"
   },
+  "aiLimit": {
+    "region": "上限に達した AI アカウント",
+    "title": "アカウント {{account}} が上限に達しました",
+    "titleUntil": "アカウント {{account}} が {{when}} まで上限に達しています",
+    "titleShared": "アカウント {{account}} が上限に達しました",
+    "titleSharedUntil": "アカウント {{account}} が {{when}} まで上限に達しています",
+    "stopped_other": "{{names}} が止まっています。",
+    "ask": "AI を変えるか、予備のアカウントを追加してください。",
+    "askShared": "これらのエージェントの AI を変えてください。",
+    "change": "AI を変える",
+    "addBackup": "予備のアカウントを追加",
+    "useBackup": "{{account}} を予備にする",
+    "backupSet": "{{account}} が予備になりました。エージェントはこのアカウントで続けます。",
+    "dismiss": "この通知を閉じる"
+  },
   "serverUpdate": {
     "label": "アップデート",
     "title": "DougBot をアップデート",
@@ -5601,6 +5616,7 @@
       "planModelDropped": "{{model}}が{{plan}}から外れました。別のモデルを選ぶまで、<b>{{name}}</b>は{{runs}}を使います。",
       "routineWaitingPlan": "<b>{{name}}</b>はルーティンを実行するため、プランのリセットを待っています",
       "planResetUnknown": "{{plan}}は上限がいつリセットされるかを伝えませんでした。<b>{{name}}</b>の作業はまだ待機中です。",
+      "aiLimit": "アカウント <b>{{name}}</b> が上限に達しました。このアカウントのエージェントが止まっています。",
       "catchUpClosed_other": "<b>{{name}}</b>が再開し、返信が不要だった会話{{count}}件をスキップしました",
       "catchUpClosedAsker": "<b>{{name}}</b>は{{label}}で返信しませんでした。{{who}}がすでに対応済みです",
       "catchUpClosedAskerAny": "<b>{{name}}</b>は返信しませんでした。{{who}}がすでに対応済みです",

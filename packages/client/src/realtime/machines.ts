@@ -89,6 +89,11 @@ function patchTargets(
  * Returns whether the event was one of these.
  */
 export function applyMachineEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
+  // An AI account of mine reached its limit or has room again (ADR doug-0003, addendum 2026-11-27): its alert.
+  if (event.type === "ai.limit") {
+    void qc.invalidateQueries({ queryKey: keys.aiLimits(orgId) });
+    return true;
+  }
   // What an agent keeps running (ADR 0176): only its list, nothing else about the computer changed.
   if (event.type === "machine.holds") {
     const agentId = (event as { agentId?: unknown }).agentId;

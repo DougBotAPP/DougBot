@@ -31,7 +31,13 @@ const CONNECT = new Set<string>([
   "browser_handoff",
   "browser_profile_request",
 ]);
-const SPEND = new Set<string>(["usage_limit", "composio_limit", "plan_reset_unknown", "routine_waiting_plan"]);
+const SPEND = new Set<string>([
+  "usage_limit",
+  "composio_limit",
+  "plan_reset_unknown",
+  "ai_limit",
+  "routine_waiting_plan",
+]);
 /** What the right hand found (`team_watch`): its cause says which. */
 const WATCH_SPEND = new Set(["budget_out", "budget_low"]);
 const WATCH_CONNECT = new Set(["sign_in", "connector", "mailbox", "database", "computer"]);

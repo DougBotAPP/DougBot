@@ -2382,6 +2382,21 @@
     "news": "Yang baru",
     "guide": "Panduan lengkap"
   },
+  "aiLimit": {
+    "region": "Akun AI yang mencapai batas",
+    "title": "Akun {{account}} Anda mencapai batasnya",
+    "titleUntil": "Akun {{account}} Anda mencapai batasnya sampai {{when}}",
+    "titleShared": "Akun {{account}} mencapai batasnya",
+    "titleSharedUntil": "Akun {{account}} mencapai batasnya sampai {{when}}",
+    "stopped_other": "{{names}} berhenti.",
+    "ask": "Ganti AI-nya atau tambahkan akun cadangan.",
+    "askShared": "Ganti AI agen-agen ini.",
+    "change": "Ganti AI",
+    "addBackup": "Tambahkan akun cadangan",
+    "useBackup": "Pakai {{account}} sebagai cadangan",
+    "backupSet": "{{account}} sekarang jadi cadangan. Agen lanjut dengan akun itu.",
+    "dismiss": "Sembunyikan pemberitahuan ini"
+  },
   "serverUpdate": {
     "label": "Perbarui",
     "title": "Perbarui DougBot",
@@ -5615,6 +5630,7 @@
       "planModelDropped": "{{model}} keluar dari {{plan}}. <b>{{name}}</b> memakai {{runs}} sampai kamu memilih model lain.",
       "routineWaitingPlan": "<b>{{name}}</b> menunggu paketnya direset untuk menjalankan rutinitas",
       "planResetUnknown": "{{plan}} tidak memberi tahu kapan batasnya direset. Pekerjaan <b>{{name}}</b> masih menunggu.",
+      "aiLimit": "Akun <b>{{name}}</b> Anda mencapai batasnya. Agen yang memakainya berhenti.",
       "catchUpClosed_other": "<b>{{name}}</b> kembali dan melewati {{count}} percakapan yang tidak perlu dijawab",
       "catchUpClosedAsker": "<b>{{name}}</b> tidak menjawab di {{label}}: {{who}} sudah menanganinya",
       "catchUpClosedAskerAny": "<b>{{name}}</b> tidak menjawab: {{who}} sudah menanganinya",

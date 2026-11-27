@@ -2556,6 +2556,24 @@
     "news": "Nowości",
     "guide": "Pełny przewodnik"
   },
+  "aiLimit": {
+    "region": "Konta AI na limicie",
+    "title": "Twoje konto {{account}} osiągnęło limit",
+    "titleUntil": "Twoje konto {{account}} osiągnęło limit do {{when}}",
+    "titleShared": "Konto {{account}} osiągnęło limit",
+    "titleSharedUntil": "Konto {{account}} osiągnęło limit do {{when}}",
+    "stopped_one": "{{names}} się zatrzymał.",
+    "stopped_few": "{{names}} się zatrzymali.",
+    "stopped_many": "{{names}} się zatrzymali.",
+    "stopped_other": "{{names}} się zatrzymali.",
+    "ask": "Zmień AI albo dodaj konto zapasowe.",
+    "askShared": "Zmień AI tych agentów.",
+    "change": "Zmień AI",
+    "addBackup": "Dodaj konto zapasowe",
+    "useBackup": "Użyj {{account}} jako zapasowego",
+    "backupSet": "{{account}} jest teraz kontem zapasowym. Agenci działają dalej na nim.",
+    "dismiss": "Ukryj to powiadomienie"
+  },
   "serverUpdate": {
     "label": "Aktualizuj",
     "title": "Aktualizuj DougBota",
@@ -6166,6 +6184,7 @@
       "planModelDropped": "{{model}} zniknął z {{plan}}. <b>{{name}}</b> używa {{runs}}, dopóki nie wybierzesz innego modelu.",
       "routineWaitingPlan": "<b>{{name}}</b> czeka na odnowienie limitu planu, by uruchomić rutynę",
       "planResetUnknown": "{{plan}} nie podaje, kiedy odnowi się limit. Praca <b>{{name}}</b> nadal czeka.",
+      "aiLimit": "Twoje konto <b>{{name}}</b> osiągnęło limit. Agenci na nim się zatrzymali.",
       "catchUpClosed_one": "<b>{{name}}</b> wrócił i pominął {{count}} rozmowę, która nie wymagała odpowiedzi",
       "catchUpClosed_few": "<b>{{name}}</b> wrócił i pominął {{count}} rozmowy, które nie wymagały odpowiedzi",
       "catchUpClosed_many": "<b>{{name}}</b> wrócił i pominął {{count}} rozmów, które nie wymagały odpowiedzi",

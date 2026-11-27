@@ -21,6 +21,7 @@ import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Filters, GroupedRow, Icon, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
 import { router } from "@/ui/navigation";
+import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
 import { HomeWidgets } from "../home/HomeWidgets";
@@ -338,6 +339,7 @@ function Home() {
             <>
               <SetupNotice />
               <OutageNotices />
+              <AiLimitNotices />
             </>
           )}
           {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}

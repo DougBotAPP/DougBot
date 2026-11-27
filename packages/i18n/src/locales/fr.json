@@ -2498,6 +2498,23 @@
     "news": "Nouveautés",
     "guide": "Guide complet"
   },
+  "aiLimit": {
+    "region": "Comptes d’IA à leur limite",
+    "title": "Votre compte {{account}} a atteint sa limite",
+    "titleUntil": "Votre compte {{account}} a atteint sa limite jusqu’à {{when}}",
+    "titleShared": "Le compte {{account}} a atteint sa limite",
+    "titleSharedUntil": "Le compte {{account}} a atteint sa limite jusqu’à {{when}}",
+    "stopped_one": "{{names}} s’est arrêté.",
+    "stopped_many": "{{names}} se sont arrêtés.",
+    "stopped_other": "{{names}} se sont arrêtés.",
+    "ask": "Changez l’IA ou ajoutez un compte de secours.",
+    "askShared": "Changez l’IA de ces agents.",
+    "change": "Changer l’IA",
+    "addBackup": "Ajouter un compte de secours",
+    "useBackup": "Utiliser {{account}} en secours",
+    "backupSet": "{{account}} est le compte de secours maintenant. Les agents continuent avec lui.",
+    "dismiss": "Masquer cet avis"
+  },
   "serverUpdate": {
     "label": "Mettre à jour",
     "title": "Mettre à jour DougBot",
@@ -5969,6 +5986,7 @@
       "planModelDropped": "{{model}} a quitté {{plan}}. <b>{{name}}</b> utilise {{runs}} jusqu’à ce que tu choisisses un autre modèle.",
       "routineWaitingPlan": "<b>{{name}}</b> attend la réinitialisation de son abonnement pour exécuter une routine",
       "planResetUnknown": "{{plan}} n'a pas indiqué quand sa limite se réinitialise. Le travail de <b>{{name}}</b> attend toujours.",
+      "aiLimit": "Votre compte <b>{{name}}</b> a atteint sa limite. Les agents qui l’utilisent se sont arrêtés.",
       "catchUpClosed_one": "<b>{{name}}</b> est de retour et a sauté {{count}} conversation qui n'avait pas besoin de réponse",
       "catchUpClosed_many": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",
       "catchUpClosed_other": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",

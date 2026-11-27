@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "套餐额度重置后就会运行。",
   planResetUnknownTitle: (p) => `${p} 没有说明额度何时重置`,
   planResetUnknownBody: (a) => `${a} 的工作仍在等待。`,
+  aiLimitTitle: (a) => `你的账号 ${a} 已达上限`,
+  aiLimitBody: "使用它的智能体已停止。请更换它们的 AI，或添加一个备用账号。",
   machineConnectedTitle: "一台新电脑加入了工作区",
   computerReadyTitle: "你的工作区的电脑已就绪",
   computerReadyBody: "打开智能体页面即可实时查看。",

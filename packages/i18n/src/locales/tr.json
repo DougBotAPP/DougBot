@@ -2439,6 +2439,22 @@
     "news": "Yenilikler",
     "guide": "Tam rehber"
   },
+  "aiLimit": {
+    "region": "Sınırına ulaşan yapay zekâ hesapları",
+    "title": "{{account}} hesabınız sınırına ulaştı",
+    "titleUntil": "{{account}} hesabınız {{when}} saatine kadar sınırında",
+    "titleShared": "{{account}} hesabı sınırına ulaştı",
+    "titleSharedUntil": "{{account}} hesabı {{when}} saatine kadar sınırında",
+    "stopped_one": "{{names}} durdu.",
+    "stopped_other": "{{names}} durdu.",
+    "ask": "Yapay zekâyı değiştirin veya yedek bir hesap ekleyin.",
+    "askShared": "Bu ajanların yapay zekâsını değiştirin.",
+    "change": "Yapay zekâyı değiştir",
+    "addBackup": "Yedek hesap ekle",
+    "useBackup": "{{account}} hesabını yedek yap",
+    "backupSet": "{{account}} artık yedek. Ajanlar onunla devam ediyor.",
+    "dismiss": "Bu bildirimi gizle"
+  },
   "serverUpdate": {
     "label": "Güncelle",
     "title": "DougBot'u güncelle",
@@ -5781,6 +5797,7 @@
       "planModelDropped": "{{model}}, {{plan}} listesinden çıktı. Başka bir model seçene kadar <b>{{name}}</b> {{runs}} kullanıyor.",
       "routineWaitingPlan": "<b>{{name}}</b> bir rutini çalıştırmak için planının sıfırlanmasını bekliyor",
       "planResetUnknown": "{{plan}} sınırının ne zaman sıfırlanacağını söylemedi. <b>{{name}}</b> ajanının işi hâlâ bekliyor.",
+      "aiLimit": "<b>{{name}}</b> hesabınız sınırına ulaştı. Bu hesaptaki ajanlar durdu.",
       "catchUpClosed_one": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosed_other": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosedAsker": "<b>{{name}}</b> {{label}} içinde yanıt vermedi: {{who}} bununla zaten ilgilendi",

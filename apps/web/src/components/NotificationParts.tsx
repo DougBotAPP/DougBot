@@ -169,6 +169,7 @@ type WhatKey =
   | "agentUnreached"
   | "routineWaitingPlan"
   | "planResetUnknown"
+  | "aiLimit"
   | "catchUpClosed"
   | "catchUpClosedAsker"
   | "catchUpClosedAskerAny"
@@ -333,6 +334,8 @@ export function Headline({
       return k("routineWaitingPlan", { name });
     case "plan_reset_unknown":
       return k("planResetUnknown", { name, plan: n.latest.title ?? "" });
+    case "ai_limit":
+      return k("aiLimit", { name: n.latest.title ?? "" });
     case "catch_up_closed":
       return k("catchUpClosed", { name, count: n.count });
     case "catch_up_closed_asker": {

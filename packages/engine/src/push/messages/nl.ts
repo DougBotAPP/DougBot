@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "Hij draait zodra de limiet van het abonnement is gereset.",
   planResetUnknownTitle: (p) => `${p} zei niet wanneer de limiet wordt gereset`,
   planResetUnknownBody: (a) => `Het werk van ${a} wacht nog.`,
+  aiLimitTitle: (a) => `Je account ${a} heeft zijn limiet bereikt`,
+  aiLimitBody: "Je agents erop zijn gestopt. Wissel hun AI of voeg een reserveaccount toe.",
   machineConnectedTitle: "Er is een nieuwe computer bij de werkruimte gekomen",
   computerReadyTitle: "De computer van je werkruimte staat klaar",
   computerReadyBody: "Open de pagina van een agent om hem live te zien.",
