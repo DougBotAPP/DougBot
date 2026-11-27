@@ -636,6 +636,8 @@ interface RailPage {
   to: string;
   search?: Record<string, string>;
   icon: IconName;
+  /** Path parameters besides the workspace's (Apps: `section`). */
+  params?: Record<string, string>;
   /** A brand's own mark in place of the icon (WhatsApp's logo). */
   mark?: ReactNode;
   label: string;
@@ -680,7 +682,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         )
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
-    // The owner, 27 November 2026: Tarefas and WhatsApp on the rail, Equipe under "…".
+    // The owner, 27 November 2026: Tarefas, WhatsApp and Apps on the rail, Drive and Equipe under "…".
     ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
     ...(whatsappShown
       ? [
@@ -693,9 +695,16 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           },
         ]
       : []),
-    ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
+    {
+      id: "apps",
+      to: "/org/$orgId/settings/$section",
+      params: { section: "connectors" },
+      icon: "plug",
+      label: t("lab.apps"),
+    },
   ];
   const more: RailPage[] = [
+    ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
     ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
     ...page("routines", "/org/$orgId/routines", "routines", t("shell.routines")),
     { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
@@ -728,7 +737,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Link
             key={p.id}
             to={p.to}
-            params={{ orgId }}
+            params={{ orgId, ...p.params }}
             className="lab-rail__button"
             aria-label={p.count ? `${p.label} · ${p.count}` : p.label}
             data-rail-label={p.label}
@@ -759,9 +768,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             </MenuItem>
           ))}
           <MenuSeparator />
-          <MenuItem icon="plug" onSelect={() => go("/org/$orgId/settings/$section", { section: "connectors" })}>
-            {t("lab.apps")}
-          </MenuItem>
           <MenuItem icon="question" onSelect={() => go("/org/$orgId/settings/$section", { section: "support" })}>
             {t("lab.help")}
           </MenuItem>

@@ -41,12 +41,12 @@ describe("the shell", () => {
     expect(screen().getByRole("searchbox", { name: "Buscar" })).toBeTruthy();
     expect(screen().getByRole("tab", { name: "Todas" }).getAttribute("aria-selected")).toBe("true");
     expect(side.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
-    // Few pages in sight, as the full app's dock was; the rest (Equipe among them) in "…". WhatsApp shows only where
+    // Few pages in sight, as the full app's dock was; the rest (Drive and Equipe among them) in "…". WhatsApp shows only where
     // the workspace has a number.
     expect(railNames()).toEqual([
       "Início",
       "Tarefas",
-      "Drive",
+      "Apps",
       "Mais",
       expect.stringMatching(/Notificações/),
       expect.stringMatching(/^Conta/),
