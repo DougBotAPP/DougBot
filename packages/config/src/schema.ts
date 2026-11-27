@@ -1177,7 +1177,7 @@ export const envVars = {
       ])
       .default("https://dougbot.app/api/composio-relay/v1"),
     description:
-      "Apps through Composio (Instagram, Gmail, Outlook, Google Drive, Slack and the rest) with no Composio key of your own (docs/adr/doug-0071-connectors-via-dougbot.md): a server without `COMPOSIO_API_KEY` reaches them through DougBot's connector relay, which holds DougBot's Composio project. The server registers there on first use, no account needed; the apps' sign-ins (OAuth tokens) are then held in DougBot's Composio project, and each tool call's arguments and answer pass through the relay, which keeps only counts. Default: `https://dougbot.app/api/composio-relay/v1`. `off` turns it off (those apps are then unavailable); a `COMPOSIO_API_KEY` of your own always takes its place.",
+      "Apps through Composio (Instagram, Gmail, Outlook, Google Drive, Slack and the rest) with no Composio key of your own (docs/adr/doug-0072-connectors-via-dougbot.md): a server without `COMPOSIO_API_KEY` reaches them through DougBot's connector relay, which holds DougBot's Composio project. The server registers there on first use, no account needed; the apps' sign-ins (OAuth tokens) are then held in DougBot's Composio project, and each tool call's arguments and answer pass through the relay, which keeps only counts. Default: `https://dougbot.app/api/composio-relay/v1`. `off` turns it off (those apps are then unavailable); a `COMPOSIO_API_KEY` of your own always takes its place.",
     section: "Composio",
   },
   COMPOSIO_RELAY_SERVE: {
@@ -1186,7 +1186,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("off"),
     description:
-      "Runs DougBot's connector relay at `/api/composio-relay/v1` for other installations, with this server's `COMPOSIO_API_KEY` (docs/adr/doug-0071-connectors-via-dougbot.md): DougBot's own servers. `on` without the key serves nothing.",
+      "Runs DougBot's connector relay at `/api/composio-relay/v1` for other installations, with this server's `COMPOSIO_API_KEY` (docs/adr/doug-0072-connectors-via-dougbot.md): DougBot's own servers. `on` without the key serves nothing.",
     section: "Composio",
   },
   COMPOSIO_RELAY_CALLS_PER_MONTH: {

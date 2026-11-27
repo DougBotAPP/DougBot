@@ -44,7 +44,7 @@ describe("GET /api/app/legal", () => {
       storage: "database",
       telemetryForced: false,
       companyRequestsRetentionDays: 365,
-      // Composio too: with no key of its own, apps go through DougBot's connector relay (doug-0071).
+      // Composio too: with no key of its own, apps go through DougBot's connector relay (doug-0072).
       services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true, composio: true },
     });
     await t.close();

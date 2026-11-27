@@ -111,7 +111,7 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
     if (raw === null) return c.json({ error: "too large" }, 413);
     try {
       // On DougBot's connector relay, another installation's event is handed on to it
-      // (docs/adr/doug-0071-connectors-via-dougbot.md).
+      // (docs/adr/doug-0072-connectors-via-dougbot.md).
       const forward =
         deps.config.COMPOSIO_RELAY_SERVE === "on" && deps.config.COMPOSIO_API_KEY
           ? (event: ComposioWebhookEvent, body: string) => forwardRelayEvent(deps.db, event, body)

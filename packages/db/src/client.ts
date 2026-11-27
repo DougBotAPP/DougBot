@@ -1142,7 +1142,7 @@ export const EXTRA_COLUMNS = [
     "command" text,
     CONSTRAINT "instance_server_update_one_row" CHECK ("instance_server_update"."id" = 1)
   )`,
-  // DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md): the relay's installations, their
+  // DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): the relay's installations, their
   // Composio accounts, triggers and daily use on dougbot.app; on every other server, its own identity there.
   `CREATE TABLE IF NOT EXISTS "composio_relay_installations" (
     "id" uuid PRIMARY KEY NOT NULL,

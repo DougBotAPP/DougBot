@@ -1,4 +1,4 @@
-# doug-0071: Apps through Composio on every installation, through DougBot
+# doug-0072: Apps through Composio on every installation, through DougBot
 
 Status: accepted (2026-11-27) · This instance's own · Builds on ADR 0038 (mailboxes for agents), ADR 0103 (connector
 usage), ADR 0107 (services through Composio), docs/adr/doug-0039-connect-and-continue.md, and follows the shape of the

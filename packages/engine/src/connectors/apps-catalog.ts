@@ -6,7 +6,7 @@ import { type ConnectorListingEntry, connectorListing, connectorStates, type Ser
 import { MCP_PRESETS, type McpPreset } from "./presets";
 
 /**
- * Every app DougBot connects, as one agent reads it (docs/adr/doug-0071-connectors-via-dougbot.md, §5): what each does,
+ * Every app DougBot connects, as one agent reads it (docs/adr/doug-0072-connectors-via-dougbot.md, §5): what each does,
  * whether this workspace has it, and how to get it. The prompt carries one line pointing here instead of the whole
  * catalog (about 100 apps): the Doug and the agents ask `apps_catalog` when a person names an app or asks what can be
  * connected, so an app is never called off or missing on a guess.

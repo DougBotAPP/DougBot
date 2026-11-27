@@ -50,7 +50,7 @@ import {
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
-// DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md): a self-hosted server without a Composio key
+// DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): a self-hosted server without a Composio key
 // reaches Composio's apps through dougbot.app. Here both sides share one test database (their tables differ): the
 // relay's logic with a fake Composio behind it, and the self-host's relay client talking to it through `fetch`.
 

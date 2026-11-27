@@ -1051,7 +1051,7 @@ function gifProvider(config: Config, key: () => string | null): GifProvider | nu
 
 /**
  * Whether this server reaches Composio's apps through DougBot's connector relay: no key of its own, the relay not
- * turned off, and the relay not this server itself (docs/adr/doug-0071-connectors-via-dougbot.md).
+ * turned off, and the relay not this server itself (docs/adr/doug-0072-connectors-via-dougbot.md).
  */
 export function composioRelayOn(
   config: Pick<Config, "COMPOSIO_API_KEY" | "COMPOSIO_RELAY_URL" | "PUBLIC_URL">,
@@ -1088,7 +1088,7 @@ function mailAdapters(
       })
     : composioRelayOn(config)
       ? // No key of its own: the same apps through DougBot's connector relay
-        // (docs/adr/doug-0071-connectors-via-dougbot.md), behind the same client.
+        // (docs/adr/doug-0072-connectors-via-dougbot.md), behind the same client.
         createComposioRelayClient({
           url: config.COMPOSIO_RELAY_URL,
           credentials: composioRelayCredentials(db, keyWrappers, config.COMPOSIO_RELAY_URL),

@@ -153,7 +153,7 @@ export interface AppOptions {
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
  * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
- *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0071-connectors-via-dougbot.md)
+ *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
@@ -344,7 +344,7 @@ export function createApp(options: AppOptions) {
         }),
       );
     }
-    // DougBot's connector relay for other installations (docs/adr/doug-0071-connectors-via-dougbot.md), with this
+    // DougBot's connector relay for other installations (docs/adr/doug-0072-connectors-via-dougbot.md), with this
     // server's own Composio key.
     const composioClient = deps.adapters.mail?.composio?.client;
     if (deps.config.COMPOSIO_RELAY_SERVE === "on" && deps.config.COMPOSIO_API_KEY && composioClient) {

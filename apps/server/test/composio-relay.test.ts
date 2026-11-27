@@ -17,7 +17,7 @@ import { COMPOSIO_RELAY_FORWARD_JOB, createLocalKeyWrapper, setRelayInstallation
 import { composioRelayRoutes } from "../src/routes/composio-relay";
 import { createTestServer, type TestServer } from "./harness";
 
-// DougBot's connector relay's HTTP side (docs/adr/doug-0071-connectors-via-dougbot.md): installations register on
+// DougBot's connector relay's HTTP side (docs/adr/doug-0072-connectors-via-dougbot.md): installations register on
 // their own, every other call needs their credentials, and every refusal reads back as the direct client's error.
 
 let db: Database;

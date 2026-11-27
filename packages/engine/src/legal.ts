@@ -101,7 +101,7 @@ export interface LegalSettings {
   FIREBASE_SERVICE_ACCOUNT?: unknown;
   APNS_KEY?: unknown;
   COMPOSIO_API_KEY?: string;
-  /** DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md): Composio through dougbot.app. */
+  /** DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): Composio through dougbot.app. */
   COMPOSIO_RELAY_URL?: string;
   EMBEDDINGS_PROVIDER: "none" | "voyage" | "openai";
   VOYAGE_API_KEY?: string;

@@ -42,7 +42,7 @@ const Installation = z
   .openapi("OperatorComposioRelayInstallation");
 
 /**
- * DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md): the self-hosted installations that reach
+ * DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): the self-hosted installations that reach
  * Composio through this server, what each costs, and the switch that cuts one off. Counts, ids and hosts only.
  */
 export function registerOperatorComposioRelay(api: OpenAPIHono, deps: OperatorDeps) {

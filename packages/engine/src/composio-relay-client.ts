@@ -8,7 +8,7 @@ const SECRET_AAD = "instance_composio_relay:secret";
 const WEBHOOK_AAD = "instance_composio_relay:webhook_secret";
 
 /**
- * This installation's identity at DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md), in the
+ * This installation's identity at DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md), in the
  * `instance_composio_relay` row (id 1), both secrets sealed with the installation's key, as the push relay's are
  * (`relayCredentials`). Credentials from another relay (`url` changed) or that can never open read as none, so the
  * client registers again; a key service that doesn't answer now is an error to retry.

@@ -185,7 +185,7 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
 export const APPS_CATALOG_TOOL = "apps_catalog";
 
 /**
- * `apps_catalog` (docs/adr/doug-0071-connectors-via-dougbot.md, §5): every app DougBot connects, what each does, which
+ * `apps_catalog` (docs/adr/doug-0072-connectors-via-dougbot.md, §5): every app DougBot connects, what each does, which
  * this workspace has and how to get one, read in code. A tool instead of the list in every prompt: about 100 apps
  * would cost every run thousands of tokens for a question few runs have; the prompts carry one line that points here.
  */

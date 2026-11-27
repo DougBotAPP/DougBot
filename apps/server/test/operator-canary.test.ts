@@ -125,7 +125,7 @@ const KEPT: Record<string, string[]> = {
   claude_auth_settings: ["method", "rollout"],
   connector_usage_days: ["connector", "via", "tool"],
   composio_usage_days: ["toolkit", "action"],
-  // DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md): the host an installation gave, its
+  // DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): the host an installation gave, its
   // version, the month its calls count, and the toolkits it used.
   composio_relay_installations: ["public_url", "version", "month"],
   composio_relay_usage_days: ["toolkit"],

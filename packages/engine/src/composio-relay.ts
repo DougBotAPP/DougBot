@@ -23,7 +23,7 @@ const {
 } = schema;
 
 /**
- * DougBot's connector relay, the relay's side (docs/adr/doug-0071-connectors-via-dougbot.md), on the server that has
+ * DougBot's connector relay, the relay's side (docs/adr/doug-0072-connectors-via-dougbot.md), on the server that has
  * DougBot's Composio key (`COMPOSIO_RELAY_SERVE`, dougbot.app). A self-hosted installation without a key of its own
  * registers here on its own (no account), then asks for what it would ask Composio. Each installation's Composio users
  * are its own users' ids under its id (`relayUserId`), every account and trigger it makes is kept against it, and every

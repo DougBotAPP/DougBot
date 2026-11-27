@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, date, index, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /**
- * DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md). On the server that runs it
+ * DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md). On the server that runs it
  * (`COMPOSIO_RELAY_SERVE`, dougbot.app): the self-hosted installations that reach Composio through it, the Composio
  * accounts and triggers each one made (so one installation never reads, runs or deletes another's), and what each
  * used per day, which DougBot pays. On every other server: what this installation got from the relay. None of these

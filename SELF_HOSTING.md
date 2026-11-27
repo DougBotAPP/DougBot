@@ -968,7 +968,7 @@ LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business have no server that c
 Asana, Figma, Intercom, Dropbox and Square have one that doesn't let us in yet; Gmail and Outlook
 mailboxes for agents go the same way. They all connect through Composio, and with nothing set up your
 server reaches them through DougBot's connector relay on dougbot.app
-(docs/adr/doug-0071-connectors-via-dougbot.md): it registers there on first use, no account needed,
+(docs/adr/doug-0072-connectors-via-dougbot.md): it registers there on first use, no account needed,
 and DougBot's Composio project pays for the calls. People sign in on Composio's page with Composio's own
 app (in English, and the service's consent screen says "Composio"), with no key to paste, and come back
 to your server. **Privacy:** through the relay, those apps' sign-ins (their OAuth tokens) are held in

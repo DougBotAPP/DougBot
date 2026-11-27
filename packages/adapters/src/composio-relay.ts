@@ -13,7 +13,7 @@ import { readCapped } from "./read-capped";
 import { verifyStandardWebhook } from "./standard-webhooks";
 
 /**
- * Composio through DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md). A server without a
+ * Composio through DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md). A server without a
  * Composio key of its own (`COMPOSIO_API_KEY`) asks the relay on dougbot.app for everything it would ask Composio:
  * Connect Links, connected accounts, tool lists, tool runs and mail triggers. It registers there on first use (no
  * account, nothing to configure), as with the push relay (ADR 0152), and keeps what the relay gave it. The relay holds

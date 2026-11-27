@@ -52,7 +52,7 @@ export interface ComposioRelayRouteDeps {
 type Vars = { Variables: { installation: RelayInstallation } };
 
 /**
- * DougBot's connector relay (docs/adr/doug-0071-connectors-via-dougbot.md), mounted at `/api/composio-relay/v1` only
+ * DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md), mounted at `/api/composio-relay/v1` only
  * on a server with `COMPOSIO_RELAY_SERVE` and its own `COMPOSIO_API_KEY`. Server to server, JSON only, no session or
  * CSRF: installations register on their own and then call with `Authorization: Bearer <instanceId>.<secret>`. Each
  * route is one method of the Composio client, answered with the same shape; refusals use the API's error shape, whose
