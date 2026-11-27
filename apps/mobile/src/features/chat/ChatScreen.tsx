@@ -2034,7 +2034,7 @@ function Chat({
   };
   // The bar's buttons, native (docs/adr/doug-0070-native-chrome.md): UIBarButtonItems with SF Symbols on iOS, our
   // icon buttons on Android (`PushedHeader actions`). The redesign keeps the bar short (rule 12, the ChatGPT app's):
-  // the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"). Live voice is the handset
+  // the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"). Live voice is its waveform
   // beside "···" (docs/adr/doug-0006-live-voice.md); the composer's green button records a voice message instead.
   const liveVoice = useLiveVoiceButton(
     channelId,
@@ -2072,9 +2072,17 @@ function Chat({
                   onPress: () => newSession.mutate(),
                 },
               ]),
-          // The handset: live voice with this conversation, where the composer offered it before (a DM, a group one is in).
+          // Live voice with this conversation, where the composer offered it before (a DM, a group one is in): its
+          // waveform, never a handset, which reads as "call someone".
           ...(liveVoiceHere
-            ? [{ icon: "handset" as const, sf: "phone" as const, label: liveVoice.label, onPress: liveVoice.onPress }]
+            ? [
+                {
+                  icon: "waveform" as const,
+                  sf: "waveform" as const,
+                  label: liveVoice.label,
+                  onPress: liveVoice.onPress,
+                },
+              ]
             : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
@@ -3092,7 +3100,7 @@ function Chat({
                       authorId={meId ?? null}
                       voiceOn={voiceOn}
                       // The green button at the field's end records a voice message; where they are off, it says
-                      // how to turn them on (live voice is the handset in the bar).
+                      // how to turn them on (live voice is the waveform in the bar).
                       {...(liveVoiceHere && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (

@@ -33,7 +33,7 @@ export function useLiveVoiceButton(channelId: string, title: string, dmAgentId: 
 /**
  * The composer's green microphone where voice messages are off here (the server has nothing that makes out words, or
  * the workspace turned them off): a tap says so instead of recording. The green button records a voice message; live
- * voice is the handset in the bar.
+ * voice is the waveform in the bar.
  */
 export function useVoiceMessagesOffHint() {
   const { t } = useTranslation();

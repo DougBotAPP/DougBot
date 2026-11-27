@@ -160,7 +160,7 @@ export interface ComposerProps {
   /**
    * The green button at the field's end while it is empty, where voice messages are off here: a microphone that says
    * why it can't record yet and how to turn it on. Where they are on, the green button is the recording microphone
-   * itself (`dictation.mic`); live voice is the handset in the bar, not the field.
+   * itself (`dictation.mic`); live voice is the waveform in the bar, not the field.
    */
   voiceOff?: { label: string; onPress: () => void } | null;
   /** Words to put in at the caret, as dictated: each request with a new `at`. */
