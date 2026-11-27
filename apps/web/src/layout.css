@@ -15378,3 +15378,10 @@ html:not([data-pointer]) .work-details__toggle:focus-visible {
   gap: var(--space-2);
   align-self: stretch;
 }
+
+/* WhatsApp's logo (`WhatsAppMark`) is a filled shape, shown outside its page too (the lab's rail): the kit's icons are
+   strokes (`.ac-icon`: no fill, a stroke), which drew it as a doubled outline. */
+.ac-icon.wa-mark {
+  fill: currentColor;
+  stroke: none;
+}
