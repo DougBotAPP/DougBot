@@ -1442,3 +1442,23 @@ html[data-shape="lab"] :is(.lab-usage__card, .lab-usage-one) {
 html[data-shape="lab"][data-theme="light"] :is(.lab-usage__card, .lab-usage-one) {
   --warn: #9a5b00;
 }
+
+/* Someone else's words in the lab sit on the page with no box (vidro.css), so they keep none of a bubble's room: no
+   padding above and below (it opened a gap under every line of a run of messages), no time and receipt inside (the
+   receipt is a mark on my own messages, as in WhatsApp; the time stays in the row's hover), and no room kept for them
+   at the end of the last line (it pushed the mark to a line of its own). As the phone already does (vidro.css). */
+html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+  padding-block: 0;
+}
+html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text > .ac-msg__stamp {
+  display: none;
+}
+html[data-shape="lab"] .ac-msg[data-look]:not(.ac-msg--own) .ac-msg__text .md > p:last-child::after,
+html[data-shape="lab"]
+  .ac-msg[data-look]:not(.ac-msg--own)
+  .ac-msg__text
+  .md
+  > :is(ul, ol):last-child
+  > li:last-child::after {
+  content: none;
+}
