@@ -1148,7 +1148,7 @@ function folders(p: Parsed): number {
 
 function safeReal(p: string) {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return p;
   }

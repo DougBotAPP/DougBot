@@ -90,10 +90,10 @@ export async function accountSelfCheck(c: SelfCheck): Promise<string | null> {
 
   const [claude = "claude", ...pre] = c.cli ?? [];
   const file = resolveCommand(claude, process.env.PATH);
-  const cli = c.cli ? file : realpathSync(file);
+  const cli = c.cli ? file : realpathSync.native(file);
   try {
     trustedRootFile(cli, "Claude CLI", c.stat);
-    for (const [i, part] of c.relay.entries()) trustedRootFile(realpathSync(part), "runner", c.stat, i > 0);
+    for (const [i, part] of c.relay.entries()) trustedRootFile(realpathSync.native(part), "runner", c.stat, i > 0);
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }

@@ -232,7 +232,7 @@ export function machineOs(): MachineOs {
 /** The workspace folder, created, as a real path. */
 export function prepareWorkspace(dir: string): string {
   mkdirSync(dir, { recursive: true });
-  return realpathSync(dir);
+  return realpathSync.native(dir);
 }
 
 /**
@@ -1990,7 +1990,7 @@ export class RunnerDaemon implements RequestObserver {
     try {
       if (spec === null) return ensureSingleShared(workspaceReal);
       for (const p of ensureSystemShared(spec)) this.opts.log(`shared folder: ${p}`);
-      return realpathSync(spec.path);
+      return realpathSync.native(spec.path);
     } catch (err) {
       this.opts.log(`no shared folder: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -2592,7 +2592,7 @@ export class RunnerDaemon implements RequestObserver {
     const abs = expandHome(String(given ?? ""));
     let real = abs;
     try {
-      real = realpathSync(abs);
+      real = realpathSync.native(abs);
     } catch {}
     const f = access.folders.find((x) => x.path === abs || x.path === real || x.path === given);
     if (!f) throw new ControlError("not_found", `${given} is not an allowed folder`);

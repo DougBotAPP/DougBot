@@ -193,7 +193,7 @@ async function repoRoot(folder: string, repo: unknown): Promise<string> {
   }
   let real = "";
   try {
-    real = realpathSync(root);
+    real = realpathSync.native(root);
   } catch {}
   if (!real || !isInside(folder, real)) {
     // Inside a bigger repository (a workspace kept in git): never "no git", the person's checkout is not ours.
@@ -224,7 +224,7 @@ const currentBranch = async (dir: string) => out(await safeGit(dir, ["symbolic-r
 const commonDir = async (dir: string) => {
   const r = out(await safeGit(dir, ["rev-parse", "--git-common-dir"]));
   try {
-    return r ? realpathSync(path.resolve(dir, r)) : "";
+    return r ? realpathSync.native(path.resolve(dir, r)) : "";
   } catch {
     return "";
   }
@@ -316,7 +316,7 @@ async function copyIgnored(root: string, target: string, config: ProjectConfig):
   for (const rel of [...new Set(wanted)]) {
     const source = path.join(root, ...rel.split("/"));
     try {
-      if (!isInside(root, realpathSync(source))) continue;
+      if (!isInside(root, realpathSync.native(source))) continue;
       if (!lstatSync(source).isFile()) continue;
     } catch {
       continue;
@@ -327,7 +327,7 @@ async function copyIgnored(root: string, target: string, config: ProjectConfig):
     try {
       mkdirSync(path.dirname(dest), { recursive: true });
       // A folder on the way that is a link out of the worktree: skip.
-      if (!isInside(realpathSync(target), realpathSync(path.dirname(dest)))) continue;
+      if (!isInside(realpathSync.native(target), realpathSync.native(path.dirname(dest)))) continue;
       copyFileSync(source, dest);
     } catch {
       continue;
@@ -392,7 +392,7 @@ export async function ensureMissionWorktree(
     const top = out(await safeGit(target, ["rev-parse", "--show-toplevel"]));
     let topReal = "";
     try {
-      topReal = top ? realpathSync(top) : "";
+      topReal = top ? realpathSync.native(top) : "";
     } catch {}
     if (topReal !== target || (await commonDir(target)) !== (await commonDir(root))) {
       throw new RunnerError("bad_request", `${relPath} exists and is not a worktree of this repository`);
