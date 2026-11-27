@@ -1590,7 +1590,17 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
  * found by the search, each opening its card to answer it in place as here, then the clients' change requests and the
  * team's ideas.
  */
-export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boolean }) {
+/**
+ * `embedded`: Decisões as a part of another page (Revisão in the lab's shape, docs/adr/doug-0045-simple-mode.md,
+ * addendum 2026-11-27): the same rows and actions, without a title of its own, the page's padding or the tab's title.
+ */
+export function NotificationsPage({
+  waitingOnly = false,
+  embedded = false,
+}: {
+  waitingOnly?: boolean;
+  embedded?: boolean;
+}) {
   // A phone's Decisões puts the team's ideas before the clients' change requests (phone.html?s=dec).
   const phone = useMediaQuery(COMPACT_QUERY);
   const { t } = useTranslation();
@@ -1643,6 +1653,7 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
 
   // The tab says how many are unread.
   useEffect(() => {
+    if (embedded) return;
     const previous = document.title;
     document.title = waitingOnly
       ? title
@@ -1652,7 +1663,7 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
     return () => {
       document.title = previous;
     };
-  }, [unreadTotal, t, title, waitingOnly]);
+  }, [unreadTotal, t, title, waitingOnly, embedded]);
 
   const markRead = (n: AppNotification) => {
     if (n.readAt === null) action.mutate({ type: "read", item: n, read: true });
@@ -2011,9 +2022,9 @@ export function NotificationsPage({ waitingOnly = false }: { waitingOnly?: boole
     );
     const narrowed = kindFilter !== "all" || query.trim() !== "";
     return (
-      <div className="page page--list nt dc">
+      <div className={embedded ? "nt dc dc--part" : "page page--list nt dc"}>
         <DecisionsHead
-          title={title}
+          title={embedded ? undefined : title}
           filter={kindFilter}
           onFilter={(f) => {
             setKindFilter(f);

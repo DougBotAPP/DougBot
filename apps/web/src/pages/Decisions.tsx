@@ -29,7 +29,8 @@ export function DecisionsHead({
   query,
   onQuery,
 }: {
-  title: string;
+  /** None when the page around it already has one (Revisão's Decisões). */
+  title?: string;
   filter: DecisionFilter;
   onFilter: (filter: DecisionFilter) => void;
   /** How many wait, all kinds together: on Tudo. */
@@ -40,7 +41,7 @@ export function DecisionsHead({
   const { t } = useTranslation();
   return (
     <header className="dc-head">
-      <h1 className="dc-head__title">{title}</h1>
+      {title && <h1 className="dc-head__title">{title}</h1>}
       {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not form fields */}
       <div className="dc-chips" role="group" aria-label={t("decisionsPage.filters")}>
         {DECISION_FILTERS.map((f) => (

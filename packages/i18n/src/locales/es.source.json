@@ -59808,6 +59808,24 @@
   "lab.review.needsYou": {
     "value": "Waiting for you"
   },
+  "lab.review.materials": {
+    "value": "Materials"
+  },
+  "lab.review.decisions": {
+    "value": "Decisions"
+  },
+  "lab.review.parts": {
+    "value": "What waits on you"
+  },
+  "lab.review.subtitle": {
+    "value": "Materials to review and decisions waiting on you"
+  },
+  "lab.review.waitingMaterials": {
+    "value": "Materials in review: {{count}}"
+  },
+  "lab.review.waitingDecisions": {
+    "value": "Decisions waiting on you: {{count}}"
+  },
   "lab.portal.clients": {
     "value": "Clients"
   },

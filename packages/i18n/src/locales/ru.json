@@ -26130,7 +26130,13 @@
     "review": {
       "video": "Видео",
       "design": "Макет",
-      "needsYou": "Ждёт вас"
+      "needsYou": "Ждёт вас",
+      "materials": "Материалы",
+      "decisions": "Решения",
+      "parts": "Что ждёт вас",
+      "subtitle": "Материалы на проверку и решения, которые ждут вас",
+      "waitingMaterials": "Материалы на проверке: {{count}}",
+      "waitingDecisions": "Решения, которые ждут вас: {{count}}"
     },
     "portal": {
       "clients": "Клиенты",

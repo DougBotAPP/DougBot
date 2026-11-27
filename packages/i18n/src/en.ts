@@ -6731,6 +6731,12 @@ export const en = {
       video: "Video",
       design: "Piece",
       needsYou: "Waiting for you",
+      materials: "Materials",
+      decisions: "Decisions",
+      parts: "What waits on you",
+      subtitle: "Materials to review and decisions waiting on you",
+      waitingMaterials: "Materials in review: {{count}}",
+      waitingDecisions: "Decisions waiting on you: {{count}}",
     },
     portal: {
       clients: "Clients",

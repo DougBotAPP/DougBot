@@ -58,6 +58,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
@@ -643,6 +644,8 @@ interface RailPage {
   mark?: ReactNode;
   label: string;
   count?: number;
+  /** What the screen reader hears when it says more than "label · count" (Revisão: what waits, of each kind). */
+  aria?: string;
 }
 
 /**
@@ -664,6 +667,13 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mediaOn = useMediaOn();
   const reviews = useVideoReviews(orgId);
   const reviewWords = useReviewWords();
+  // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
+  const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const decisions = useDecisionsCount() ?? 0;
+  const reviewWaits = [
+    inReview > 0 ? t("lab.review.waitingMaterials", { count: inReview }) : "",
+    decisions > 0 ? t("lab.review.waitingDecisions", { count: decisions }) : "",
+  ].filter(Boolean);
   const whatsapp = useWhatsApp(orgId).data;
   const whatsappShown = !!whatsapp?.on && shown("whatsapp") && (whatsapp.manage || whatsapp.accounts.length > 0);
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
@@ -675,13 +685,10 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
-      ? page(
-          "review",
-          "/org/$orgId/review",
-          "video",
-          reviewWords.title,
-          (reviews.data ?? []).filter((r) => r.status === "in_review").length,
-        )
+      ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
+          ...p,
+          ...(reviewWaits.length > 0 ? { aria: `${p.label} · ${reviewWaits.join(", ")}` } : {}),
+        }))
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
     // The owner, 27 November 2026: Tarefas, WhatsApp and Apps on the rail, Drive and Equipe under "…".
@@ -741,7 +748,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             to={p.to}
             params={{ orgId, ...p.params }}
             className="lab-rail__button"
-            aria-label={p.count ? `${p.label} · ${p.count}` : p.label}
+            aria-label={p.aria ?? (p.count ? `${p.label} · ${p.count}` : p.label)}
             data-rail-label={p.label}
           >
             {p.mark ?? <Icon name={p.icon} />}

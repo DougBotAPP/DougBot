@@ -223,3 +223,25 @@ layout was approved from a screenshot.
       the conversations' own collapse goes, the bar's toggle doing it. Nothing changes on the app's native side.
     - **WhatsApp** keeps its page: it already is the lab's inbox (the chats with a search, the conversation beside
       them, the number's settings), and it takes the shape's look.
+
+## Addendum 2026-11-27: Revisão holds the decisions too
+
+The owner: "Revisão podia ter não somente materiais pra revisar, mas decisões também." The lab's shape took the
+separate Decisões page out of sight (§9: decisions are made on their cards in the conversation), which left no one
+place for what waits on the person. Revisão becomes that place.
+
+1. **Two parts**, the kit's tabs under the page's title: **Materiais** (the pieces, §10's grid, unchanged) and
+   **Decisões** (the Decisões page's own list, `NotificationsPage waitingOnly` in its `embedded` form: no title of its
+   own, the same chips, search, rows, cards and actions, so an approval, a secret, a question, a device's request, a
+   client's change request and an idea of the team's are answered exactly as they are there, and a decided one leaves
+   the list when its notice resolves). Only what this person may decide is in it: the list is the server's
+   notifications waiting on them and the approvals and proposals they `canDecide`.
+2. **It opens on the part with something waiting**, Decisões first when both have something, Materiais otherwise.
+   The choice is made once, when both counts are known, so deciding the last decision never moves the page; nothing
+   is remembered between visits. A link may name the part (`/review?part=decisions`).
+3. **The rail's Revisão counts both**: its dot shows when a piece is in review or a decision waits on the person
+   (`useDecisionsCount`, the one count the sidebar's Decisões, the home's widget and the phone's tab bar read), and its
+   accessible name says each ("Revisão · Materiais em revisão: 2, Decisões esperando você: 3").
+4. **Old links keep working.** `/waiting` (the Decisões page) opens Revisão › Decisões in this shape and stays the page
+   it was in Modo Dev. `/approvals` keeps its page in both: it holds what Revisão doesn't (one request read in full
+   beside the list from `?open=<id>`, the decided history), and the notices that link to a request land there.

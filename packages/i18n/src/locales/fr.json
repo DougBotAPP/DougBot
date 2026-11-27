@@ -25557,7 +25557,13 @@
     "review": {
       "video": "Vidéo",
       "design": "Visuel",
-      "needsYou": "Vous attend"
+      "needsYou": "Vous attend",
+      "materials": "Contenus",
+      "decisions": "Décisions",
+      "parts": "Ce qui vous attend",
+      "subtitle": "Contenus à relire et décisions qui vous attendent",
+      "waitingMaterials": "Contenus en relecture : {{count}}",
+      "waitingDecisions": "Décisions qui vous attendent : {{count}}"
     },
     "portal": {
       "clients": "Clients",

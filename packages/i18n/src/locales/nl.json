@@ -24938,7 +24938,13 @@
     "review": {
       "video": "Video",
       "design": "Ontwerp",
-      "needsYou": "Wacht op jou"
+      "needsYou": "Wacht op jou",
+      "materials": "Materiaal",
+      "decisions": "Beslissingen",
+      "parts": "Wat op je wacht",
+      "subtitle": "Materiaal om te beoordelen en beslissingen die op je wachten",
+      "waitingMaterials": "Materiaal in beoordeling: {{count}}",
+      "waitingDecisions": "Beslissingen die op je wachten: {{count}}"
     },
     "portal": {
       "clients": "Klanten",

@@ -24754,7 +24754,13 @@
     "review": {
       "video": "Video",
       "design": "Entwurf",
-      "needsYou": "Wartet auf dich"
+      "needsYou": "Wartet auf dich",
+      "materials": "Materialien",
+      "decisions": "Entscheidungen",
+      "parts": "Was auf dich wartet",
+      "subtitle": "Materialien zum Prüfen und Entscheidungen, die auf dich warten",
+      "waitingMaterials": "Materialien in Prüfung: {{count}}",
+      "waitingDecisions": "Entscheidungen, die auf dich warten: {{count}}"
     },
     "portal": {
       "clients": "Kunden",

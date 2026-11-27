@@ -54,6 +54,35 @@
   box-shadow: inset 0 0 0 1px var(--lab-hair, var(--line));
 }
 
+/* Revisão's two parts, Materiais and Decisões (addendum 2026-11-27): the kit's tabs, 16 above what each holds. The
+   Decisões list keeps its own head (chips and search) and its page's column of 16 (`.page`), not its room at the foot. */
+.lab-review__parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.lab-review__parts .ac-tabpanel {
+  gap: 0;
+}
+.lab-review__parts .dc--part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: 0;
+}
+/* With no title beside it on a phone, the search takes its row (the chips under it), never a lone small field. */
+@media (max-width: 760px) {
+  .lab-review__parts .dc-head__end {
+    flex: 1 1 100%;
+  }
+  /* Over the glass's 148 px phone search (vidro.css), which sits at the end of a title's row this part doesn't have. */
+  [data-theme] .lab-review__parts .dc--part .dc-head__end .dc-search.ac-searchfield:is(*, :hover, :focus-within) {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+  }
+}
+
 /* Revisão: the pieces as a grid of cards, the picture on top. */
 .lab-pieces {
   display: grid;

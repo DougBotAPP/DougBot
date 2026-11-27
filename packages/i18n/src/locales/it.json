@@ -25566,7 +25566,13 @@
     "review": {
       "video": "Video",
       "design": "Grafica",
-      "needsYou": "Aspetta te"
+      "needsYou": "Aspetta te",
+      "materials": "Materiali",
+      "decisions": "Decisioni",
+      "parts": "Cosa ti aspetta",
+      "subtitle": "Materiali da rivedere e decisioni che ti aspettano",
+      "waitingMaterials": "Materiali in revisione: {{count}}",
+      "waitingDecisions": "Decisioni che ti aspettano: {{count}}"
     },
     "portal": {
       "clients": "Clienti",

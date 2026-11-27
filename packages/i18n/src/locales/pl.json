@@ -26220,7 +26220,13 @@
     "review": {
       "video": "Wideo",
       "design": "Projekt",
-      "needsYou": "Czeka na ciebie"
+      "needsYou": "Czeka na ciebie",
+      "materials": "Materiały",
+      "decisions": "Decyzje",
+      "parts": "Co na ciebie czeka",
+      "subtitle": "Materiały do przejrzenia i decyzje, które na ciebie czekają",
+      "waitingMaterials": "Materiały w przeglądzie: {{count}}",
+      "waitingDecisions": "Decyzje czekające na ciebie: {{count}}"
     },
     "portal": {
       "clients": "Klienci",
