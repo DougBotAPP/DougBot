@@ -15,6 +15,7 @@ import {
   type AccountKind,
   type AgentScope,
   ALL_AGENTS,
+  type EgressUpstream,
   isAccountId,
   isAccountKind,
   LOAD_SAMPLE_MS,
@@ -452,6 +453,13 @@ export class RunnerDaemon implements RequestObserver {
   private egressProxy: Promise<{ port: number; close(): void }> | null = null;
   private egressPort: number | null = null;
   private egressLent = false;
+  /** ADR 0237: the server says this computer borrows a person's internet. */
+  private egressBorrows = false;
+  /**
+   * The workspace's fixed IP's proxy (docs/adr/doug-0075-ip-fixo.md), from `welcome` or `egress.upstream`: in memory
+   * only, never written, logged or handed to an agent (its processes reach it only through the loopback proxy).
+   */
+  private egressUpstream: EgressUpstream | null = null;
   private refusedNetworkKey: string | null = null;
   private networkWriteFailed = false;
   private egressGeneration = 0;
@@ -1612,6 +1620,7 @@ export class RunnerDaemon implements RequestObserver {
       xcodeOpen: () => this.iphoneSetup().open("xcode"),
       egressShare: this.egressShare,
       egressProxy: (on) => this.borrowEgress(on),
+      egressUpstream: (upstream) => this.useFixedIp(upstream),
     };
     // `hello` lists the accounts it already knows; a fresh look (each runs its CLI) never delays connecting:
     // it lands in `hello` if it finishes first, else comes after as `accounts.changed`. Nothing reaches the
@@ -1669,11 +1678,13 @@ export class RunnerDaemon implements RequestObserver {
       },
       onWelcome: (welcome) => {
         this.observeEgress = welcome.observeEgress;
+        this.egressUpstream = welcome.egressUpstream;
         this.egressRelay?.close();
         this.egressRelay = welcome.egressRelay
           ? startEgressRelay({
               path: path.join(home, EGRESS_RELAY_SOCKET),
               dial: (streamId, target) => streams.dial(streamId, "egress", undefined, target),
+              ...this.fixedIpOptions(),
             })
           : null;
         void this.borrowEgress(welcome.egressProxy);
@@ -1973,8 +1984,34 @@ export class RunnerDaemon implements RequestObserver {
    * the runner itself goes out through its operator's proxy: theirs wins.
    */
   private async borrowEgress(on: boolean): Promise<boolean> {
+    this.egressBorrows = on;
+    await this.applyEgress();
+    return this.egressLent;
+  }
+
+  /** The workspace's fixed IP now, or none (docs/adr/doug-0075-ip-fixo.md); answers whether its agents use it. */
+  private async useFixedIp(upstream: EgressUpstream | null): Promise<boolean> {
+    this.egressUpstream = upstream;
+    await this.applyEgress();
+    return upstream !== null && (this.egressPort !== null || this.egressRelay !== null);
+  }
+
+  /** What the loopback proxy and the relay socket read the fixed IP from, and where its failures go. */
+  private fixedIpOptions() {
+    return {
+      upstream: () => this.egressUpstream,
+      upstreamFailed: () => void this.send({ type: "egress.upstream_failed" }),
+    };
+  }
+
+  /**
+   * The loopback proxy runs while this computer borrows a person's internet (ADR 0237) or the workspace has a fixed IP
+   * (docs/adr/doug-0075-ip-fixo.md); it asks the server for a lent connection only while it borrows.
+   */
+  private async applyEgress() {
     const server = this.config?.server;
-    if (on && server && !hasOwnProxy(process.env, this.session?.network ?? this.config)) {
+    const wanted = this.egressBorrows || this.egressUpstream !== null;
+    if (wanted && server && !hasOwnProxy(process.env, this.session?.network ?? this.config)) {
       this.egressProxy ??= startEgressProxy({
         home: this.opts.home,
         dial: (streamId, target) =>
@@ -1982,6 +2019,7 @@ export class RunnerDaemon implements RequestObserver {
             ? this.session.streams.dial(streamId, "egress", undefined, target)
             : Promise.reject(new Error("offline")),
         lent: () => this.egressLent,
+        ...this.fixedIpOptions(),
       });
       const proxy = await this.egressProxy.catch((error: unknown) => {
         this.opts.log(`The web proxy for agents didn't start: ${String(error)}`);
@@ -1989,14 +2027,13 @@ export class RunnerDaemon implements RequestObserver {
         return null;
       });
       this.egressPort = proxy?.port ?? null;
-      this.egressLent = proxy !== null;
+      this.egressLent = proxy !== null && this.egressBorrows;
       setEgressProxy(proxy ? { port: proxy.port, direct: [new URL(server).hostname] } : null);
     } else {
       this.egressLent = false;
       setEgressProxy(null);
     }
     this.session?.supervisor?.stateChanged();
-    return this.egressLent;
   }
 
   private async closeSession(s: Session) {
