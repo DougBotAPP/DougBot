@@ -24218,5 +24218,58 @@
       "owner": "负责人",
       "all": "全部设置"
     }
+  },
+  "calibration": {
+    "title": "性能",
+    "about": "测量这台 Mac，了解每项工作在上面要多久、能同时运行几项。在它上面工作的智能体也会使用结果。",
+    "offer": "尚未测量。请选择这里做的工作类型。",
+    "areaLabel": "工作类型",
+    "lengthLabel": "时长",
+    "areas": {
+      "video": "视频与动效",
+      "design": "设计与图像",
+      "audio": "音频与转写",
+      "texto": "文字与社交媒体",
+      "codigo": "编程与自动化",
+      "ia_local": "本地 AI",
+      "pesquisa": "研究与策略"
+    },
+    "modes": {
+      "rapido": "快速，约 30 秒",
+      "padrao": "标准，1 到 3 分钟",
+      "completo": "完整，约 5 分钟"
+    },
+    "measure": "测量",
+    "measureAgain": "重新测量",
+    "measuring": "正在测量。Mac 会每次满载运行几秒。",
+    "stop": "停止",
+    "ownerOnly": "只有连接这台 Mac 的 {{name}} 可以测量它。",
+    "failed": "测量没有完成。",
+    "toolsMissing": "这台 Mac 需要 Apple 命令行工具。在它上面运行 `xcode-select --install`，然后重新测量。",
+    "tooLong": "耗时太长，已停止。",
+    "canceled": "测量已停止。",
+    "unsupported": "无法从这里测量这台电脑。",
+    "measuredOn": "测量于 {{date}}",
+    "staleOld": "测量已超过一周。应用档位前请重新测量。",
+    "staleBattery": "在电池供电时测量。接通电源时用时更短。",
+    "recommended": "推荐",
+    "inUse": "使用中：{{level}}",
+    "levelLabel": "档位",
+    "apply": "应用{{level}}",
+    "undo": "撤销",
+    "heavyJobs": "同时进行的重任务",
+    "agents": "同时工作的智能体",
+    "model": "本地模型",
+    "tasksLabel": "预计时间",
+    "origin": {
+      "medido": "实测",
+      "estimado": "估算",
+      "publicado": "公开数据"
+    },
+    "details": "查看详情",
+    "hideDetails": "隐藏详情",
+    "components": "已测量的部件",
+    "relative": "参考 Mac 的 {{n}} 倍",
+    "findings": "改变你日常的发现"
   }
 }

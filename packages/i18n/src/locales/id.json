@@ -24135,5 +24135,58 @@
       "owner": "Penanggung jawab",
       "all": "Semua pengaturan"
     }
+  },
+  "calibration": {
+    "title": "Performa",
+    "about": "Ukur Mac ini untuk tahu berapa lama tiap pekerjaan di sana dan berapa yang bisa berjalan bersamaan. Agen yang bekerja di sana memakai hasilnya.",
+    "offer": "Belum diukur. Pilih jenis pekerjaan yang dilakukan di sini.",
+    "areaLabel": "Jenis pekerjaan",
+    "lengthLabel": "Durasi",
+    "areas": {
+      "video": "Video dan motion",
+      "design": "Desain dan gambar",
+      "audio": "Audio dan transkripsi",
+      "texto": "Teks dan media sosial",
+      "codigo": "Pemrograman dan otomasi",
+      "ia_local": "AI lokal",
+      "pesquisa": "Riset dan strategi"
+    },
+    "modes": {
+      "rapido": "Cepat, sekitar 30 dtk",
+      "padrao": "Standar, 1 sampai 3 mnt",
+      "completo": "Lengkap, sekitar 5 mnt"
+    },
+    "measure": "Ukur",
+    "measureAgain": "Ukur lagi",
+    "measuring": "Sedang mengukur. Mac berjalan maksimal beberapa detik sekali waktu.",
+    "stop": "Hentikan",
+    "ownerOnly": "Hanya {{name}}, yang menghubungkan Mac ini, yang bisa mengukurnya.",
+    "failed": "Pengukuran tidak selesai.",
+    "toolsMissing": "Mac ini perlu alat baris perintah Apple. Jalankan `xcode-select --install` di sana, lalu ukur lagi.",
+    "tooLong": "Terlalu lama dan dihentikan.",
+    "canceled": "Pengukuran dihentikan.",
+    "unsupported": "Komputer ini tidak bisa diukur dari sini.",
+    "measuredOn": "Diukur {{date}}",
+    "staleOld": "Diukur lebih dari seminggu lalu. Ukur lagi sebelum menerapkan level.",
+    "staleBattery": "Diukur saat memakai baterai. Saat dicolok, waktunya lebih singkat.",
+    "recommended": "Disarankan",
+    "inUse": "Dipakai: {{level}}",
+    "levelLabel": "Level",
+    "apply": "Terapkan {{level}}",
+    "undo": "Urungkan",
+    "heavyJobs": "Pekerjaan berat bersamaan",
+    "agents": "Agen bersamaan",
+    "model": "Model lokal",
+    "tasksLabel": "Perkiraan waktu",
+    "origin": {
+      "medido": "diukur",
+      "estimado": "diperkirakan",
+      "publicado": "dipublikasikan"
+    },
+    "details": "Lihat detail",
+    "hideDetails": "Sembunyikan detail",
+    "components": "Komponen yang diukur",
+    "relative": "{{n}}× Mac acuan",
+    "findings": "Yang mengubah harimu"
   }
 }

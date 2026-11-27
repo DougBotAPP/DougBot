@@ -129,10 +129,12 @@ import {
   type Judge,
   type LiveDeps,
   type LiveVoiceDeps,
+  MACHINE_CALIBRATION_JOB,
   type MailDeps,
   type McpConnect,
   MEDIA_POLL_JOB,
   type MediaDeps,
+  machineCalibrationHandler,
   mediaPollHandler,
   messageRouter,
   missionTurnPermissions,
@@ -1138,6 +1140,8 @@ export function buildEngine(o: EngineOptions) {
   };
   const handlers = createJobHandlers(jobDeps);
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
+  // A computer's measurement, followed until it ends (docs/adr/doug-0071-computer-calibration.md).
+  handlers[MACHINE_CALIBRATION_JOB] = machineCalibrationHandler({ db, hub: machineHub });
   // A failing block of one of the right hand's lanes is left out of its prompt: it shows here.
   reportLodiLaneErrors((lane, error) => {
     o.log?.warn("right hand lane failed", { lane, error: String(error) });

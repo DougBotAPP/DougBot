@@ -26225,5 +26225,58 @@
       "owner": "Odpowiedzialny",
       "all": "Wszystkie ustawienia"
     }
+  },
+  "calibration": {
+    "title": "Wydajność",
+    "about": "Zmierz tego Maca, aby wiedzieć, ile trwa na nim każda praca i ile może działać naraz. Agenci, którzy na nim pracują, korzystają z wyniku.",
+    "offer": "Jeszcze nie zmierzono. Wybierz rodzaj pracy wykonywanej tutaj.",
+    "areaLabel": "Rodzaj pracy",
+    "lengthLabel": "Czas trwania",
+    "areas": {
+      "video": "Wideo i motion",
+      "design": "Projektowanie i obraz",
+      "audio": "Dźwięk i transkrypcja",
+      "texto": "Tekst i media społecznościowe",
+      "codigo": "Programowanie i automatyzacja",
+      "ia_local": "Lokalna AI",
+      "pesquisa": "Badania i strategia"
+    },
+    "modes": {
+      "rapido": "Szybki, około 30 s",
+      "padrao": "Standardowy, od 1 do 3 min",
+      "completo": "Pełny, około 5 min"
+    },
+    "measure": "Zmierz",
+    "measureAgain": "Zmierz ponownie",
+    "measuring": "Trwa pomiar. Mac co chwilę pracuje przez kilka sekund na pełnej mocy.",
+    "stop": "Zatrzymaj",
+    "ownerOnly": "Tylko {{name}}, kto połączył tego Maca, może go zmierzyć.",
+    "failed": "Pomiar się nie zakończył.",
+    "toolsMissing": "Ten Mac potrzebuje narzędzi wiersza poleceń Apple. Uruchom na nim `xcode-select --install`, a potem zmierz ponownie.",
+    "tooLong": "Trwało to za długo i zostało zatrzymane.",
+    "canceled": "Pomiar zatrzymany.",
+    "unsupported": "Tego komputera nie można zmierzyć stąd.",
+    "measuredOn": "Zmierzono {{date}}",
+    "staleOld": "Zmierzono ponad tydzień temu. Zmierz ponownie przed zastosowaniem poziomu.",
+    "staleBattery": "Zmierzono na baterii. Na zasilaniu czasy są krótsze.",
+    "recommended": "Zalecany",
+    "inUse": "W użyciu: {{level}}",
+    "levelLabel": "Poziom",
+    "apply": "Zastosuj {{level}}",
+    "undo": "Cofnij",
+    "heavyJobs": "Ciężkie zadania naraz",
+    "agents": "Agenci naraz",
+    "model": "Model lokalny",
+    "tasksLabel": "Szacowane czasy",
+    "origin": {
+      "medido": "zmierzone",
+      "estimado": "szacowane",
+      "publicado": "opublikowane"
+    },
+    "details": "Zobacz szczegóły",
+    "hideDetails": "Ukryj szczegóły",
+    "components": "Zmierzone podzespoły",
+    "relative": "{{n}}× referencyjny Mac",
+    "findings": "Co zmienia twój dzień"
   }
 }

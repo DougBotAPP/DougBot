@@ -25413,5 +25413,58 @@
       "owner": "Responsable",
       "all": "Todos los ajustes"
     }
+  },
+  "calibration": {
+    "title": "Rendimiento",
+    "about": "Mide este Mac para saber cuánto tarda cada trabajo en él y cuántos corren a la vez. Los agentes que trabajan en él usan el resultado.",
+    "offer": "Aún no se midió. Elige el tipo de trabajo que se hace aquí.",
+    "areaLabel": "Tipo de trabajo",
+    "lengthLabel": "Duración",
+    "areas": {
+      "video": "Vídeo y motion",
+      "design": "Diseño e imagen",
+      "audio": "Audio y transcripción",
+      "texto": "Texto y redes sociales",
+      "codigo": "Programación y automatización",
+      "ia_local": "IA local",
+      "pesquisa": "Investigación y estrategia"
+    },
+    "modes": {
+      "rapido": "Rápida, unos 30 s",
+      "padrao": "Estándar, de 1 a 3 min",
+      "completo": "Completa, unos 5 min"
+    },
+    "measure": "Medir",
+    "measureAgain": "Medir de nuevo",
+    "measuring": "Midiendo. El Mac va al máximo unos segundos cada vez.",
+    "stop": "Detener",
+    "ownerOnly": "Solo {{name}}, que conectó este Mac, puede medirlo.",
+    "failed": "La medición no terminó.",
+    "toolsMissing": "Este Mac necesita las herramientas de línea de comandos de Apple. Ejecuta `xcode-select --install` en él y vuelve a medir.",
+    "tooLong": "Tardó demasiado y se detuvo.",
+    "canceled": "Medición detenida.",
+    "unsupported": "Este ordenador no se puede medir desde aquí.",
+    "measuredOn": "Medido el {{date}}",
+    "staleOld": "Medido hace más de una semana. Vuelve a medir antes de aplicar un nivel.",
+    "staleBattery": "Medido con batería. Enchufado, los tiempos son menores.",
+    "recommended": "Recomendado",
+    "inUse": "En uso: {{level}}",
+    "levelLabel": "Nivel",
+    "apply": "Aplicar {{level}}",
+    "undo": "Deshacer",
+    "heavyJobs": "Trabajos pesados a la vez",
+    "agents": "Agentes a la vez",
+    "model": "Modelo local",
+    "tasksLabel": "Tiempos estimados",
+    "origin": {
+      "medido": "medido",
+      "estimado": "estimado",
+      "publicado": "publicado"
+    },
+    "details": "Ver detalles",
+    "hideDetails": "Ocultar detalles",
+    "components": "Componentes medidos",
+    "relative": "{{n}}× el Mac de referencia",
+    "findings": "Lo que cambia tu día"
   }
 }

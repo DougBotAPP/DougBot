@@ -1,11 +1,23 @@
 import { isIP } from "node:net";
-import { CLI_INSTALL_CAUSES, CLI_INSTALL_STATES, INSTALLABLE_CLIS, limitIp } from "@dougbot/adapters";
+import {
+  CALIBRATION_AREAS,
+  CALIBRATION_CAUSES,
+  CALIBRATION_MODES,
+  CALIBRATION_STATES,
+  CLI_INSTALL_CAUSES,
+  CLI_INSTALL_STATES,
+  INSTALLABLE_CLIS,
+  limitIp,
+} from "@dougbot/adapters";
 import {
   ARTIFACT_LIMITS,
   allowMachineTool,
+  applyCalibrationLevel,
   askMachineCliInstall,
   askMachineTool,
   authenticateMachine,
+  CALIBRATION_LEVELS,
+  cancelMachineCalibration,
   checkMachineClis,
   computerQueue,
   computerSetup,
@@ -15,6 +27,7 @@ import {
   deleteMachine,
   denyDeviceCode,
   getDeviceCode,
+  getMachineCalibration,
   hostComputerState,
   hostKey,
   listMachineOutages,
@@ -33,11 +46,14 @@ import {
   restoreHostComputer,
   safeEqual,
   setAgentComputerTarget,
+  setCalibrationArea,
   setMachinePause,
   startDeviceCode,
   startLinkedDeviceCode,
+  startMachineCalibration,
   syncHostComputer,
   UUID,
+  undoCalibrationLevel,
   ValidationError,
 } from "@dougbot/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
@@ -794,6 +810,196 @@ export function machineAppRoutes(deps: AppDeps) {
         await askMachineCliInstall({ db, pubsub }, c.get("user").id, orgId, machineId, c.req.valid("json").tool),
         200,
       );
+    },
+  );
+
+  // A computer's measurement and the level applied there (docs/adr/doug-0071-computer-calibration.md).
+  const CalibrationAreaEnum = z.enum(CALIBRATION_AREAS).openapi({
+    description:
+      "The kind of work: `video` (video and motion), `design` (design and images), `audio` (audio and transcription), `texto` (text and social media), `codigo` (programming and automation), `ia_local` (local AI), `pesquisa` (research and strategy).",
+  });
+  const CalibrationLevelEnum = z.enum(CALIBRATION_LEVELS).openapi({
+    description: "`leve`, `equilibrado`, `desempenho` or `maximo`.",
+  });
+  const CalibrationTaskView = z.object({
+    label: z.string(),
+    time: z.string().nullable(),
+    range: z.string().nullable(),
+    seconds: z.number().nullable(),
+    origin: z.enum(["medido", "estimado", "publicado"]).nullable().openapi({
+      description:
+        "`medido` (measured there), `estimado` (computed from what was measured) or `publicado` (third parties' numbers, adjusted).",
+    }),
+    note: z.string().nullable(),
+  });
+  const CalibrationView = z
+    .object({
+      calibration: z
+        .object({
+          id: z.string(),
+          status: z.enum(CALIBRATION_STATES),
+          area: CalibrationAreaEnum,
+          mode: z.enum(CALIBRATION_MODES),
+          cause: z.enum(CALIBRATION_CAUSES).nullable(),
+          error: z.string().nullable(),
+          startedAt: z.string(),
+          finishedAt: z.string().nullable(),
+          measuredAt: z.string().nullable(),
+          stale: z.enum(["old", "battery"]).nullable().openapi({
+            description: "Why to measure again before applying a level: a week old, or measured on battery.",
+          }),
+          recommendedLevel: CalibrationLevelEnum.nullable(),
+          appliedLevel: CalibrationLevelEnum.nullable(),
+          appliedAt: z.string().nullable(),
+          canUndo: z.boolean(),
+          areas: z.array(z.object({ id: CalibrationAreaEnum, name: z.string().nullable() })),
+          machine: z
+            .object({
+              model: z.string().nullable(),
+              chip: z.string().nullable(),
+              memoryGb: z.number().nullable(),
+              cpu: z.string().nullable(),
+              gpuCores: z.number().nullable(),
+              macos: z.string().nullable(),
+            })
+            .nullable(),
+          energy: z.object({ text: z.string().nullable(), battery: z.boolean() }).nullable(),
+          components: z.array(
+            z.object({
+              id: z.string(),
+              group: z.string(),
+              name: z.string(),
+              value: z.string().nullable(),
+              unit: z.string().nullable(),
+              relative: z.number().nullable(),
+              note: z.string().nullable(),
+            }),
+          ),
+          findings: z.array(z.object({ title: z.string(), text: z.string().nullable() })),
+          warnings: z.array(z.string()),
+          reasons: z.array(z.string()),
+          levels: z.array(
+            z.object({
+              id: CalibrationLevelEnum,
+              name: z.string(),
+              summary: z.string().nullable(),
+              lines: z.array(z.string()),
+              heavyJobs: z.number().nullable(),
+              agents: z.number().nullable(),
+              model: z
+                .object({
+                  name: z.string(),
+                  memoryGb: z.number().nullable(),
+                  tokensPerSecond: z.number().nullable(),
+                  fitsNow: z.boolean().nullable(),
+                })
+                .nullable(),
+              tasks: z.array(CalibrationTaskView),
+            }),
+          ),
+        })
+        .nullable()
+        .openapi({ description: "Null: never measured." }),
+    })
+    .openapi("MachineCalibrationView");
+  const calibrationDoc = {
+    path: "/organizations/{orgId}/machines/{machineId}/calibration",
+    tags,
+    security,
+    description:
+      "Measuring, choosing the kind of work, applying a level and undoing it are the person's who paired the computer: 403 `machine.not_owner` for anyone else, `machine.managed_access` on the workspace's own computer. 400 `machine.calibrate_mac_only` on another system, `machine.calibrate_outdated` when its app is too old.",
+    responses: { 200: json(CalibrationView), 429: errorResponse("Too many measurements"), ...errors, ...cliOffline },
+  } as const;
+  const calibrationDeps = () => ({ db, hub: hub() });
+
+  app.openapi(
+    createRoute({
+      ...calibrationDoc,
+      method: "get",
+      summary: "The computer's latest measurement (any member)",
+      request: { params: MachineParams },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(await getMachineCalibration(calibrationDeps(), c.get("user").id, orgId, machineId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      ...calibrationDoc,
+      method: "post",
+      summary: "Measure the computer for a kind of work",
+      request: {
+        params: MachineParams,
+        body: body(z.object({ area: CalibrationAreaEnum, mode: z.enum(CALIBRATION_MODES).default("padrao") }).strict()),
+      },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      const limited = await cliLimited(c, userId, "calibrate");
+      if (limited) return limited;
+      return c.json(
+        await startMachineCalibration(calibrationDeps(), userId, orgId, machineId, c.req.valid("json")),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      ...calibrationDoc,
+      method: "delete",
+      summary: "Stop the measurement under way",
+      request: { params: MachineParams },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(await cancelMachineCalibration(calibrationDeps(), c.get("user").id, orgId, machineId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      ...calibrationDoc,
+      path: "/organizations/{orgId}/machines/{machineId}/calibration/area",
+      method: "put",
+      summary: "Read the latest measurement for another kind of work (nothing is measured again)",
+      request: { params: MachineParams, body: body(z.object({ area: CalibrationAreaEnum }).strict()) },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(
+        await setCalibrationArea(calibrationDeps(), c.get("user").id, orgId, machineId, c.req.valid("json").area),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      ...calibrationDoc,
+      path: "/organizations/{orgId}/machines/{machineId}/calibration/apply",
+      method: "post",
+      summary: "Apply a level: the computer's heavy jobs and agents at once",
+      request: { params: MachineParams, body: body(z.object({ level: CalibrationLevelEnum }).strict()) },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(
+        await applyCalibrationLevel(calibrationDeps(), c.get("user").id, orgId, machineId, c.req.valid("json").level),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      ...calibrationDoc,
+      path: "/organizations/{orgId}/machines/{machineId}/calibration/undo",
+      method: "post",
+      summary: "Put the computer's limits back as they were before any level",
+      request: { params: MachineParams },
+    }),
+    async (c) => {
+      const { orgId, machineId } = c.req.valid("param");
+      return c.json(await undoCalibrationLevel(calibrationDeps(), c.get("user").id, orgId, machineId), 200);
     },
   );
 

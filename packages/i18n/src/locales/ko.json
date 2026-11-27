@@ -24024,5 +24024,58 @@
       "owner": "담당자",
       "all": "모든 설정"
     }
+  },
+  "calibration": {
+    "title": "성능",
+    "about": "이 Mac을 측정하면 작업마다 걸리는 시간과 동시에 실행할 수 있는 수를 알 수 있습니다. 이 Mac에서 일하는 에이전트도 결과를 사용합니다.",
+    "offer": "아직 측정하지 않았습니다. 여기서 하는 작업 종류를 고르세요.",
+    "areaLabel": "작업 종류",
+    "lengthLabel": "소요 시간",
+    "areas": {
+      "video": "영상과 모션",
+      "design": "디자인과 이미지",
+      "audio": "오디오와 받아쓰기",
+      "texto": "글과 소셜 미디어",
+      "codigo": "프로그래밍과 자동화",
+      "ia_local": "로컬 AI",
+      "pesquisa": "리서치와 전략"
+    },
+    "modes": {
+      "rapido": "빠르게, 약 30초",
+      "padrao": "표준, 1~3분",
+      "completo": "전체, 약 5분"
+    },
+    "measure": "측정",
+    "measureAgain": "다시 측정",
+    "measuring": "측정 중입니다. Mac이 몇 초씩 최대 성능으로 돌아갑니다.",
+    "stop": "중지",
+    "ownerOnly": "이 Mac을 연결한 {{name}} 님만 측정할 수 있습니다.",
+    "failed": "측정이 끝나지 않았습니다.",
+    "toolsMissing": "이 Mac에는 Apple 명령줄 도구가 필요합니다. 그 Mac에서 `xcode-select --install`을 실행한 뒤 다시 측정하세요.",
+    "tooLong": "너무 오래 걸려 중지했습니다.",
+    "canceled": "측정을 중지했습니다.",
+    "unsupported": "이 컴퓨터는 여기서 측정할 수 없습니다.",
+    "measuredOn": "{{date}}에 측정",
+    "staleOld": "측정한 지 일주일이 넘었습니다. 단계를 적용하기 전에 다시 측정하세요.",
+    "staleBattery": "배터리로 측정했습니다. 전원에 연결하면 시간이 짧아집니다.",
+    "recommended": "추천",
+    "inUse": "사용 중: {{level}}",
+    "levelLabel": "단계",
+    "apply": "{{level}} 적용",
+    "undo": "실행 취소",
+    "heavyJobs": "동시에 하는 무거운 작업",
+    "agents": "동시에 일하는 에이전트",
+    "model": "로컬 모델",
+    "tasksLabel": "예상 시간",
+    "origin": {
+      "medido": "측정값",
+      "estimado": "추정값",
+      "publicado": "공개값"
+    },
+    "details": "자세히 보기",
+    "hideDetails": "자세히 숨기기",
+    "components": "측정한 부품",
+    "relative": "기준 Mac의 {{n}}배",
+    "findings": "하루가 달라지는 점"
   }
 }

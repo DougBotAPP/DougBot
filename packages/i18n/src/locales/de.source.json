@@ -60503,5 +60503,140 @@
   },
   "places.portalRing": {
     "value": "{{pct}}% approved"
+  },
+  "calibration.title": {
+    "value": "Performance"
+  },
+  "calibration.about": {
+    "value": "Measure this Mac to see how long each job takes there and how many run at once. The agents working on it use what it finds."
+  },
+  "calibration.offer": {
+    "value": "Not measured yet. Choose the kind of work done here."
+  },
+  "calibration.areaLabel": {
+    "value": "Kind of work"
+  },
+  "calibration.lengthLabel": {
+    "value": "Length"
+  },
+  "calibration.areas.video": {
+    "value": "Video and motion"
+  },
+  "calibration.areas.design": {
+    "value": "Design and images"
+  },
+  "calibration.areas.audio": {
+    "value": "Audio and transcription"
+  },
+  "calibration.areas.texto": {
+    "value": "Text and social media"
+  },
+  "calibration.areas.codigo": {
+    "value": "Programming and automation"
+  },
+  "calibration.areas.ia_local": {
+    "value": "Local AI"
+  },
+  "calibration.areas.pesquisa": {
+    "value": "Research and strategy"
+  },
+  "calibration.modes.rapido": {
+    "value": "Quick, about 30 s"
+  },
+  "calibration.modes.padrao": {
+    "value": "Standard, 1 to 3 min"
+  },
+  "calibration.modes.completo": {
+    "value": "Full, about 5 min"
+  },
+  "calibration.measure": {
+    "value": "Measure"
+  },
+  "calibration.measureAgain": {
+    "value": "Measure again"
+  },
+  "calibration.measuring": {
+    "value": "Measuring. The Mac runs at full speed for a few seconds at a time."
+  },
+  "calibration.stop": {
+    "value": "Stop"
+  },
+  "calibration.ownerOnly": {
+    "value": "Only {{name}}, who connected this Mac, can measure it."
+  },
+  "calibration.failed": {
+    "value": "The measurement didn't finish."
+  },
+  "calibration.toolsMissing": {
+    "value": "This Mac needs Apple's command line tools. Run `xcode-select --install` there, then measure again."
+  },
+  "calibration.tooLong": {
+    "value": "It took too long and was stopped."
+  },
+  "calibration.canceled": {
+    "value": "Measurement stopped."
+  },
+  "calibration.unsupported": {
+    "value": "This computer can't be measured from here."
+  },
+  "calibration.measuredOn": {
+    "value": "Measured {{date}}"
+  },
+  "calibration.staleOld": {
+    "value": "Measured more than a week ago. Measure again before applying a level."
+  },
+  "calibration.staleBattery": {
+    "value": "Measured on battery. On power the times are shorter."
+  },
+  "calibration.recommended": {
+    "value": "Recommended"
+  },
+  "calibration.inUse": {
+    "value": "In use: {{level}}"
+  },
+  "calibration.levelLabel": {
+    "value": "Level"
+  },
+  "calibration.apply": {
+    "value": "Apply {{level}}"
+  },
+  "calibration.undo": {
+    "value": "Undo"
+  },
+  "calibration.heavyJobs": {
+    "value": "Heavy jobs at once"
+  },
+  "calibration.agents": {
+    "value": "Agents at once"
+  },
+  "calibration.model": {
+    "value": "Local model"
+  },
+  "calibration.tasksLabel": {
+    "value": "Estimated times"
+  },
+  "calibration.origin.medido": {
+    "value": "measured"
+  },
+  "calibration.origin.estimado": {
+    "value": "estimated"
+  },
+  "calibration.origin.publicado": {
+    "value": "published"
+  },
+  "calibration.details": {
+    "value": "See details"
+  },
+  "calibration.hideDetails": {
+    "value": "Hide details"
+  },
+  "calibration.components": {
+    "value": "Measured parts"
+  },
+  "calibration.relative": {
+    "value": "{{n}}× the reference Mac"
+  },
+  "calibration.findings": {
+    "value": "What changes your day"
   }
 }

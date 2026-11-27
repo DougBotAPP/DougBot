@@ -24943,5 +24943,58 @@
       "owner": "Eigenaar",
       "all": "Alle instellingen"
     }
+  },
+  "calibration": {
+    "title": "Prestaties",
+    "about": "Meet deze Mac om te zien hoe lang elk werk erop duurt en hoeveel er tegelijk draaien. De agenten die erop werken gebruiken de uitkomst.",
+    "offer": "Nog niet gemeten. Kies het soort werk dat hier gebeurt.",
+    "areaLabel": "Soort werk",
+    "lengthLabel": "Duur",
+    "areas": {
+      "video": "Video en motion",
+      "design": "Ontwerp en beeld",
+      "audio": "Audio en transcriptie",
+      "texto": "Tekst en sociale media",
+      "codigo": "Programmeren en automatiseren",
+      "ia_local": "Lokale AI",
+      "pesquisa": "Onderzoek en strategie"
+    },
+    "modes": {
+      "rapido": "Snel, ongeveer 30 s",
+      "padrao": "Standaard, 1 tot 3 min",
+      "completo": "Volledig, ongeveer 5 min"
+    },
+    "measure": "Meten",
+    "measureAgain": "Opnieuw meten",
+    "measuring": "Bezig met meten. De Mac draait telkens een paar seconden op vol vermogen.",
+    "stop": "Stoppen",
+    "ownerOnly": "Alleen {{name}}, die deze Mac heeft verbonden, kan hem meten.",
+    "failed": "De meting is niet afgerond.",
+    "toolsMissing": "Deze Mac heeft de opdrachtregeltools van Apple nodig. Voer daar `xcode-select --install` uit en meet daarna opnieuw.",
+    "tooLong": "Het duurde te lang en is gestopt.",
+    "canceled": "Meting gestopt.",
+    "unsupported": "Deze computer kan niet van hieruit worden gemeten.",
+    "measuredOn": "Gemeten op {{date}}",
+    "staleOld": "Meer dan een week geleden gemeten. Meet opnieuw voordat je een niveau toepast.",
+    "staleBattery": "Gemeten op de accu. Aan de lader zijn de tijden korter.",
+    "recommended": "Aanbevolen",
+    "inUse": "In gebruik: {{level}}",
+    "levelLabel": "Niveau",
+    "apply": "{{level}} toepassen",
+    "undo": "Ongedaan maken",
+    "heavyJobs": "Zware taken tegelijk",
+    "agents": "Agenten tegelijk",
+    "model": "Lokaal model",
+    "tasksLabel": "Geschatte tijden",
+    "origin": {
+      "medido": "gemeten",
+      "estimado": "geschat",
+      "publicado": "gepubliceerd"
+    },
+    "details": "Details bekijken",
+    "hideDetails": "Details verbergen",
+    "components": "Gemeten onderdelen",
+    "relative": "{{n}}× de referentie-Mac",
+    "findings": "Wat je dag verandert"
   }
 }
