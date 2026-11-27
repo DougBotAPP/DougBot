@@ -75,6 +75,12 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 export interface WebToolDeps {
   braveKey?: string | null;
   searxngUrl?: string | null;
+  /**
+   * Firecrawl (docs/adr/doug-0068-firecrawl.md): `web_fetch` asks it for a page its own GET couldn't read (a block, a
+   * captcha, an error, a page that is only a JavaScript shell). The hosted service with `key`, or the operator's own
+   * with `url`.
+   */
+  firecrawl?: { key?: string | null; url?: string | null } | null;
   browser?: BrowserPageReader | null;
   fetch?: Fetch;
   resolveHost?: ResolveHost;
@@ -104,6 +110,24 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_PAGE_CHARS = 20_000;
 const MAX_REDIRECTS = 5;
 const USER_AGENT = "Mozilla/5.0 (compatible; DougBot; +https://dougbot.app)";
+/** Firecrawl renders the page in a browser of its own: slower than one GET. */
+const FIRECRAWL_TIMEOUT_MS = 45_000;
+const FIRECRAWL_API = "https://api.firecrawl.dev";
+/**
+ * One scrape is one Firecrawl credit; the usage row says it at about the Standard plan's price per credit, in billionths
+ * of a dollar (an estimate: the bill is Firecrawl's).
+ */
+export const FIRECRAWL_SCRAPE_NANO_USD = 1_000_000;
+/** Below this many characters of text, a page that answered 200 is taken for a JavaScript shell. */
+const THIN_PAGE_CHARS = 200;
+const NEEDS_SCRIPT =
+  /enable javascript|requires javascript|javascript (?:is )?(?:required|disabled)|you need to enable javascript/i;
+
+/** A page that answered but shows nothing to read: almost no text, or only "turn JavaScript on". */
+export const thinPage = (text: string) => {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length < THIN_PAGE_CHARS || (flat.length < 2000 && NEEDS_SCRIPT.test(flat));
+};
 
 /** A page that is a wall, not content: a captcha, a bot check, a sign-in gate. */
 const BLOCKED_PAGE =
@@ -280,7 +304,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   });
 
-  const record = (ctx: ToolContext, model: string) =>
+  const record = (ctx: ToolContext, model: string, costNanoUsd = 0) =>
     deps.usage
       ?.recordExternalUsage({
         orgId: ctx.orgId,
@@ -291,7 +315,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         model,
         inputTokens: 0,
         outputTokens: 0,
-        costNanoUsd: 0,
+        costNanoUsd,
       })
       .catch(() => {});
 
@@ -370,8 +394,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description:
-      "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.",
+    description: deps.firecrawl
+      ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
+      : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.",
     inputSchema: {
       type: "object",
       properties: { url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." } },
@@ -386,6 +411,16 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (refused) return refused;
       const page = await getPage(asked, ctx);
       await record(ctx, "fetch");
+      // Never for an address the guard refused: Firecrawl would open it from its own network.
+      if (deps.firecrawl && !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body))) {
+        const scraped = await scrape(page.ok ? page.url : asked, ctx);
+        if (scraped.ok) {
+          await record(ctx, "firecrawl", FIRECRAWL_SCRAPE_NANO_USD);
+          return { content: scraped.text, data: { url: scraped.url, status: scraped.status, via: "firecrawl" } };
+        }
+        if (scraped.billed) await record(ctx, "firecrawl", FIRECRAWL_SCRAPE_NANO_USD);
+        if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
+      }
       if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
       return { content: page.text, data: { url: page.url, status: page.status } };
     },
@@ -398,7 +433,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   async function getPage(
     raw: string,
     ctx: Pick<ToolContext, "signal" | "orgId">,
-  ): Promise<{ ok: true; text: string; url: string; status: number } | { ok: false; text: string }> {
+  ): Promise<
+    { ok: true; text: string; body: string; url: string; status: number } | { ok: false; text: string; guarded?: true }
+  > {
     let next = raw;
     const wait = timeout(ctx.signal);
     // Not `http`: that one also reaches the search service the operator set, which may be on this server's network.
@@ -409,7 +446,11 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       try {
         at = await assertPublicHttpsUrl(next, deps.resolveHost);
       } catch (error) {
-        return { ok: false, text: `Can't open ${next}: ${error instanceof Error ? error.message : String(error)}.` };
+        return {
+          ok: false,
+          guarded: true,
+          text: `Can't open ${next}: ${error instanceof Error ? error.message : String(error)}.`,
+        };
       }
       let res: Response;
       try {
@@ -443,9 +484,60 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         ok: true,
         status: res.status,
         url: at.toString(),
+        body: text,
         text: `Page: ${at.toString()}\n${cutText(text.trim() || "(the page is empty)", MAX_PAGE_CHARS)}`,
       };
     }
+  }
+
+  /**
+   * The page as Markdown from Firecrawl's `/v2/scrape` (its main content, rendered in its browser). Through `http`:
+   * the operator's own Firecrawl may be on this server's network, like SearXNG. `billed` when Firecrawl answered (a
+   * scrape it ran costs a credit even when the site said no).
+   */
+  async function scrape(
+    url: string,
+    ctx: Pick<ToolContext, "signal">,
+  ): Promise<{ ok: true; text: string; url: string; status: number } | { ok: false; text: string; billed: boolean }> {
+    const fc = deps.firecrawl;
+    if (!fc) return { ok: false, text: "no Firecrawl", billed: false };
+    const base = withoutTrailingSlashes(fc.url || FIRECRAWL_API);
+    let res: Response;
+    try {
+      res = await http(`${base}/v2/scrape`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          ...(fc.key ? { authorization: `Bearer ${fc.key}` } : {}),
+        },
+        body: JSON.stringify({
+          url,
+          formats: ["markdown"],
+          onlyMainContent: true,
+          timeout: FIRECRAWL_TIMEOUT_MS - 5000,
+        }),
+        signal: ctx.signal
+          ? AbortSignal.any([ctx.signal, AbortSignal.timeout(FIRECRAWL_TIMEOUT_MS)])
+          : AbortSignal.timeout(FIRECRAWL_TIMEOUT_MS),
+      });
+    } catch (error) {
+      return { ok: false, text: `Firecrawl didn't answer: ${errorText(error)}`, billed: false };
+    }
+    const body = obj(await res.json().catch(() => ({})));
+    if (!res.ok || body.success === false) {
+      return { ok: false, text: `Firecrawl answered ${res.status}`, billed: false };
+    }
+    const data = obj(body.data);
+    const meta = obj(data.metadata);
+    const status = whole(meta.statusCode) ?? 200;
+    const at = absolute(meta.url) || absolute(meta.sourceURL) || url;
+    const markdown = text(data.markdown).trim();
+    if (status >= 400) return { ok: false, text: `read in a browser, the site answered ${status}`, billed: true };
+    if (!markdown || blockedPage(markdown)) {
+      return { ok: false, text: "read in a browser, the page showed nothing or a bot check", billed: true };
+    }
+    return { ok: true, status, url: at, text: `Page: ${at}\n${cutText(markdown, MAX_PAGE_CHARS)}` };
   }
 
   const imageProviders: ImageProvider[] = [];

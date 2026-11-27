@@ -219,6 +219,64 @@ describe("web_fetch", () => {
     expect((await w.run("web_fetch", { url: "https://site.example.com/a" })).content).toContain("direct");
   });
 
+  test("Firecrawl (doug-0068): only for a page the GET couldn't read, never for a guarded address", async () => {
+    const scrapes: string[] = [];
+    const usage: { model: string; costNanoUsd: number }[] = [];
+    const firecrawl =
+      (status = 200, markdown = "# Preço\n\nR$ 10") =>
+      () =>
+        new Response(JSON.stringify({ success: true, data: { markdown, metadata: { statusCode: status } } }));
+    const routes = {
+      "https://ok.example.com/": () =>
+        new Response(`<p>${"texto ".repeat(80)}</p>`, { headers: { "content-type": "text/html" } }),
+      "https://spa.example.com/": () =>
+        new Response("<div id=root></div><noscript>Enable JavaScript</noscript>", {
+          headers: { "content-type": "text/html" },
+        }),
+      "https://shop.example.com/": () => new Response("Forbidden", { status: 403 }),
+      "https://api.firecrawl.dev/v2/scrape": firecrawl(),
+    };
+    const w = web(routes, {
+      firecrawl: { key: "fc-key" },
+      fetch: async (url, init) => {
+        if (url.includes("firecrawl")) scrapes.push(String(init?.body));
+        const hit = Object.entries(routes).find(([prefix]) => url.startsWith(prefix));
+        return hit ? hit[1]() : new Response("not found", { status: 404 });
+      },
+      usage: { recordExternalUsage: async (row) => void usage.push(row) },
+    });
+
+    const ok = await w.run("web_fetch", { url: "https://ok.example.com/" });
+    expect(ok.data?.via).toBeUndefined();
+    expect(scrapes).toHaveLength(0);
+
+    const spa = await w.run("web_fetch", { url: "https://spa.example.com/" });
+    expect(spa.content).toBe("Page: https://spa.example.com/\n# Preço\n\nR$ 10");
+    expect(spa.data?.via).toBe("firecrawl");
+    const blocked = await w.run("web_fetch", { url: "https://shop.example.com/" });
+    expect(blocked.isError).toBeUndefined();
+    expect(JSON.parse(scrapes[1] as string).url).toBe("https://shop.example.com/");
+    expect(usage.filter((u) => u.model === "firecrawl").map((u) => u.costNanoUsd)).toEqual([1_000_000, 1_000_000]);
+
+    expect((await w.run("web_fetch", { url: "https://x.internal.example/" })).isError).toBe(true);
+    expect(scrapes).toHaveLength(2);
+  });
+
+  test("Firecrawl that can't read it either: the GET's error, with why", async () => {
+    const w = web(
+      {
+        "https://shop.example.com/": () => new Response("Forbidden", { status: 403 }),
+        "https://fc.example.net/v2/scrape": () =>
+          new Response(JSON.stringify({ success: true, data: { markdown: "", metadata: { statusCode: 403 } } })),
+      },
+      { firecrawl: { url: "https://fc.example.net/" } },
+    );
+    const out = await w.run("web_fetch", { url: "https://shop.example.com/" });
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain("answered 403");
+    expect(out.content).toContain("read in a browser, the site answered 403");
+  });
+
   test("every run may read the web, a routine's included", () => {
     const routine = { kind: "routine", personId: null, brief: null } as const;
     for (const name of ["web_search", "web_fetch"])
