@@ -74,6 +74,7 @@ import { AccountMenu, MenuWorkspaces } from "../Sidebar";
 import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { useSidebarCollapsed } from "../shell-events";
 import { useReviewWords } from "../video-review/words";
+import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
@@ -635,6 +636,8 @@ interface RailPage {
   to: string;
   search?: Record<string, string>;
   icon: IconName;
+  /** A brand's own mark in place of the icon (WhatsApp's logo). */
+  mark?: ReactNode;
   label: string;
   count?: number;
 }
@@ -677,18 +680,27 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         )
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
+    // The owner, 27 November 2026: Tarefas and WhatsApp on the rail, Equipe under "…".
+    ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
+    ...(whatsappShown
+      ? [
+          {
+            id: "whatsapp",
+            to: "/org/$orgId/whatsapp",
+            icon: "phone" as const,
+            mark: <WhatsAppMark size={20} />,
+            label: "WhatsApp",
+          },
+        ]
+      : []),
     ...page("drive", "/org/$orgId/drive", "drive", t("shell.drive")),
-    ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
   ];
   const more: RailPage[] = [
-    ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
+    ...page("team", "/org/$orgId/team", "agent", t("shell.team")),
     ...page("routines", "/org/$orgId/routines", "routines", t("shell.routines")),
     { id: "memory", to: "/org/$orgId/memory", icon: "book", label: t("lab.memory") },
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
-    ...(whatsappShown
-      ? [{ id: "whatsapp", to: "/org/$orgId/whatsapp", icon: "phone" as const, label: "WhatsApp" }]
-      : []),
     ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
@@ -721,7 +733,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             aria-label={p.count ? `${p.label} · ${p.count}` : p.label}
             data-rail-label={p.label}
           >
-            <Icon name={p.icon} />
+            {p.mark ?? <Icon name={p.icon} />}
             {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
           </Link>
         ))}
