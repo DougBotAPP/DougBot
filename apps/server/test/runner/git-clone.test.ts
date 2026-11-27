@@ -62,7 +62,7 @@ beforeAll(() => {
       "\tdefaultBranch = main",
       `[url "${pathToFileURL(proxied).href}/"]`,
       `\tinsteadOf = ${BASE}`,
-      `[url "file://${github}/"]`,
+      `[url "${pathToFileURL(github).href}/"]`,
       "\tinsteadOf = https://github.com/",
       '[protocol "file"]',
       "\tallow = always",
