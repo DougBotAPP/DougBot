@@ -1,0 +1,670 @@
+/*
+ * The desktop app's own windows in the lab's shape, the site's look (apps/web/src/lab.css, docs/adr/doug-0045-simple-mode.md
+ * addendum 2026-11-26; ADR 0036): the menu bar popover ("This Mac"), Preferences, the first run and the iPhone setup.
+ * Plain sheets on a near-black ground (white on a pale ground in light), one hairline ring and a short shadow, 14
+ * corners for cards and popovers, rows of 32 with a 10 corner in menus, words at 15/22, icons 16 and muted. Lime only
+ * for what is happening now (a download, a working dot), amber for warnings. No glass, no rim gradients, no glow.
+ *
+ * The kit's components here still read the glass tokens (`--vd-*`, @dougbot/ui/vidro.css, imported by styles.css):
+ * they are set flat below, so a button, a switch or a chip in these windows is the lab's too.
+ */
+
+/* ── Tokens ── */
+:root,
+[data-theme="dark"] {
+  --dk-ground: #0a0a0a;
+  --dk-sheet: #141414;
+  --dk-ring: 0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent);
+  --dk-lift:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 5%, transparent), var(--dk-ring), 0 4px 6px -1px rgba(0, 0, 0, 0.45),
+    0 2px 4px -2px rgba(0, 0, 0, 0.45);
+  --dk-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --dk-chosen: color-mix(in srgb, var(--ink) 9%, transparent);
+  --dk-plate: color-mix(in srgb, var(--ink) 5%, transparent);
+  --dk-now: var(--db-verde-acento, #9cfa05);
+
+  --vd-ground: var(--dk-ground);
+  --vd-base: var(--dk-sheet);
+  --vd-glass: linear-gradient(var(--dk-sheet), var(--dk-sheet));
+  --vd-rim: linear-gradient(rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.11));
+  --vd-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.45), 0 2px 4px -2px rgba(0, 0, 0, 0.45);
+  --vd-pill: rgba(255, 255, 255, 0.06);
+  --vd-pill-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --vd-chosen: rgba(255, 255, 255, 0.09);
+  --vd-green: #9cfa05;
+  --vd-green-shadow: none;
+  --vd-card: var(--dk-sheet);
+  --vd-ground-art: linear-gradient(transparent, transparent);
+}
+[data-theme="light"] {
+  --dk-ground: #f4f6f2;
+  --dk-sheet: #fff;
+  --dk-lift: var(--dk-ring), 0 4px 6px -1px rgba(10, 10, 10, 0.1), 0 2px 4px -2px rgba(10, 10, 10, 0.1);
+
+  --vd-glass: linear-gradient(#fff, #fff);
+  --vd-rim: linear-gradient(rgba(10, 10, 10, 0.11), rgba(10, 10, 10, 0.11));
+  --vd-shadow: 0 4px 6px -1px rgba(10, 10, 10, 0.1), 0 2px 4px -2px rgba(10, 10, 10, 0.1);
+  --vd-pill: rgba(10, 10, 10, 0.04);
+  --vd-pill-shadow: inset 0 0 0 1px rgba(10, 10, 10, 0.1);
+  --vd-chosen: rgba(10, 10, 10, 0.07);
+  --vd-green: #9cfa05;
+  --vd-on-green: #0a0a0a;
+  --vd-green-shadow: none;
+  --vd-ground-art: linear-gradient(transparent, transparent);
+}
+
+/* ── Type: the site's words face for everything, titles at 650 (no display face, no 800) ── */
+html:root {
+  --font-sans: var(--db-f-texto);
+  --font-display: var(--db-f-texto);
+}
+body {
+  font-family: var(--db-f-texto);
+  color: var(--ink);
+}
+:focus-visible {
+  outline-color: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+
+/* The windows' ground: flat, no light, no lime. */
+[data-theme] body:not([data-window="popover"], [data-window="notch"]) {
+  background: var(--dk-ground);
+}
+
+/* ── The popover: one sheet, menu rows inside it ── */
+.dk-pop {
+  border-radius: 14px;
+  padding: 6px;
+  border: 0;
+  background: var(--dk-sheet);
+  /* Short: it has to fit the window's transparent margin (POP_PAD in Popover.tsx). */
+  box-shadow: var(--dk-lift);
+}
+.dk-ph {
+  gap: 12px;
+  padding: 6px 8px 8px 6px;
+}
+.dk-ph__text b,
+.dk-pnav__whotext b,
+.dk-ohead,
+.dk-job__text b,
+.dk-banner__head b,
+.dk-req__who b {
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.dk-ph__text b {
+  font-size: 15px;
+  line-height: 22px;
+}
+.dk-ph__text small,
+.dk-pnav__whotext small {
+  color: var(--muted);
+}
+
+/* A section's small capitals, as the lab sidebar's group names. */
+.dk-pcap,
+.dk-ctitle {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* A card inside the popover (an update, a request, a question): a quiet plate, inner corner = 14 − 6 + 2. */
+.dk-banner,
+.dk-req,
+.dk-empty,
+.dk-job--needs {
+  border: 0;
+  border-radius: 10px;
+  background: var(--dk-plate);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.dk-req__quote {
+  border-radius: 8px;
+  background: var(--dk-plate);
+  color: var(--ink2);
+}
+/* The request card fits the popover's middle down to its buttons (it's the one thing there that waits on a person):
+   the path on one line, "Liberar para" on the switch's own line, the parts closer. */
+.dk-req {
+  gap: 8px;
+  padding: 10px 12px;
+}
+.dk-req__quote {
+  padding-block: 6px;
+}
+.dk-req__fold {
+  padding-block: 6px;
+}
+.dk-req__foldtext .dk-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dk-req__for {
+  column-gap: 6px;
+  row-gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Menu rows (the site's menus): 32 tall, a 10 corner, 15/22 words, 16 icons muted. */
+.dk-mi,
+.dk-job {
+  border-radius: 10px;
+}
+.dk-mi {
+  min-height: 32px;
+  padding: 5px 10px;
+  /* 14/22 in a 380 wide popover keeps a row on one line ("Version 0.8.16 is available" and its action). */
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.dk-sub .dk-mi {
+  min-height: 32px;
+  font-size: 14px;
+}
+.dk-mi:not(:disabled):hover,
+.dk-mi:focus-visible,
+.dk-job:hover,
+.dk-iconbtn:hover,
+.dk-iconbtn:focus-visible {
+  background: var(--dk-hover);
+  box-shadow: none;
+}
+.dk-mi > .ac-icon {
+  width: 16px;
+  height: 16px;
+}
+.dk-mi > .ac-icon,
+.dk-iconbtn {
+  color: var(--muted);
+}
+.dk-mi:not(:disabled):hover > .ac-icon,
+.dk-mi:focus-visible > .ac-icon {
+  color: var(--ink);
+}
+.dk-mi__end,
+.dk-job__end {
+  color: var(--faint);
+}
+/* A shortcut reads as a Mac menu's: "⌘O" in quiet type after the words, no keycaps. */
+.dk-mi__end:has(.ac-kbd) {
+  gap: 1px;
+}
+.dk-mi__end .ac-kbd {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.dk-mi__end > .ac-icon + .ac-kbd {
+  margin-left: 6px;
+}
+/* A row's quiet action words at its end ("Ver novidades"); a version waiting shows the lime on the row's icon. */
+.dk-mi__hint {
+  color: var(--faint);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dk-psec--update .dk-mi > .ac-icon {
+  color: var(--vd-accent);
+}
+.dk-psec + .dk-psec,
+.dk-pop__foot--ruled > .dk-psec:first-child,
+.dk-psec + .dk-pop__mark + .dk-pcap--now,
+.dk-pcap--now[data-stuck] {
+  border-top-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.dk-pcap--now[data-stuck] {
+  background: var(--dk-sheet);
+}
+
+/* ── Preferences: the list of sections on the ground, the page's cards as sheets ── */
+.dk-prefs {
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 0;
+}
+.dk-pnav {
+  padding: 16px 12px 12px;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+}
+.dk-pnav__title {
+  margin: 4px 0 12px;
+  padding: 0 12px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 22px;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+.dk-pnav__who {
+  gap: 10px;
+  padding: 0 6px 12px 2px;
+}
+.dk-pnav button {
+  height: 36px;
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 450;
+}
+.dk-pnav button:hover,
+.dk-pnav button:focus-visible {
+  background: var(--dk-hover);
+  color: var(--ink);
+}
+.dk-pnav button[aria-current="page"] {
+  background: var(--dk-chosen);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.dk-pnav button > .ac-icon {
+  color: var(--muted);
+}
+.dk-pnav button[aria-current="page"] > .ac-icon {
+  color: var(--ink);
+}
+.dk-pnav__group {
+  margin: 16px 12px 4px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.dk-pnav .ac-countchip {
+  background: var(--dk-plate);
+  box-shadow: none;
+  color: var(--muted);
+}
+.dk-pnav__badge {
+  color: var(--dk-now);
+}
+[data-theme="light"] .dk-pnav__badge {
+  color: var(--vd-accent);
+}
+/* The page: a sheet beside the list, as the site's panes beside its sidebar. */
+.dk-pbody {
+  margin: 12px 12px 12px 0;
+  padding: 24px;
+  scrollbar-width: thin;
+  border-radius: 14px;
+  background: var(--dk-sheet);
+  box-shadow: var(--dk-ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-pbody {
+    animation: none;
+  }
+}
+.dk-phead {
+  margin-bottom: 16px;
+}
+.dk-phead h2 {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 28px;
+}
+.dk-phead .dk-lead {
+  color: var(--muted);
+  font-size: 14px;
+}
+.dk-ctitle {
+  margin: 24px 4px 8px;
+}
+
+/* A group of rows: a plate inside the page's sheet, hairlines between its rows. */
+.dk-card {
+  border: 0;
+  border-radius: 12px;
+  padding: 0 16px;
+  background: var(--dk-plate);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+[data-theme="light"] .dk-card {
+  background: #f7f8f5;
+}
+.dk-card[data-padded] {
+  padding: 14px 16px;
+}
+.dk-card + .dk-card {
+  margin-top: 12px;
+}
+.dk-crow {
+  padding: 12px 0;
+  border-top-color: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.dk-crow__title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.dk-crow:has(> .dk-crow__end > .ac-switch) .dk-crow__title {
+  font-weight: 400;
+}
+.dk-crow__text small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Updates: the version as a title, not a poster; the download's bar thin and lime (it is happening now). */
+.dk-ver {
+  gap: 12px;
+  padding: 12px 0;
+}
+.dk-ver__big {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 28px;
+}
+.dk-ver__text {
+  gap: 2px;
+}
+.dk-upd__label {
+  font-size: 15px;
+  font-weight: 500;
+}
+.dk-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow: none;
+}
+.dk-bar span {
+  border-radius: 2px;
+  background: var(--dk-now);
+}
+[data-theme="light"] .dk-bar span {
+  background: var(--vd-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-bar span {
+    transition: none;
+  }
+}
+.dk-changes {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink2);
+}
+
+/* About (AGPL-3.0's notices): a footnote at the page's end, small and muted, links underlined only on hover. */
+.dk-pbody:has(> .dk-about) {
+  display: flex;
+  flex-direction: column;
+}
+.dk-pbody:has(> .dk-about) > * {
+  flex: none;
+}
+.dk-about {
+  margin-top: auto;
+  padding-top: 24px;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-wrap: pretty;
+}
+.dk-about p {
+  margin: 0;
+}
+.dk-about .ac-link {
+  display: inline;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+.dk-about .ac-link:hover {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+
+/* A row's own action (Allow, Add…): a quiet plate. The lime stays on a window's one main action. */
+.dk-card .dk-crow__end .ac-btn--primary {
+  background: var(--dk-plate);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
+.dk-card .dk-crow__end .ac-btn--primary:hover:not(:disabled) {
+  background: var(--dk-chosen);
+  filter: none;
+}
+
+/* The dev frame's ground (a browser while designing): the windows' own ground, as on a desktop. */
+.dk-dev,
+body[data-window="popover"] .dk-dev {
+  background: var(--dk-ground);
+}
+.dk-dev__window {
+  border-radius: 14px;
+  background: var(--dk-ground);
+}
+
+/* ── This Mac's portrait and the spinner (bits.tsx) ── */
+.dk-mac {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--dk-mac);
+  height: var(--dk-mac);
+  border-radius: calc(var(--dk-mac) * 0.3);
+  background: var(--dk-plate);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+}
+.dk-mac > .ac-icon {
+  width: calc(var(--dk-mac) * 0.46);
+  height: calc(var(--dk-mac) * 0.46);
+}
+.dk-mac__dot {
+  position: absolute;
+  right: calc(var(--dk-mac) * 0.1);
+  bottom: calc(var(--dk-mac) * 0.1);
+  width: calc(var(--dk-mac) * 0.2);
+  height: calc(var(--dk-mac) * 0.2);
+  border-radius: 50%;
+  background: var(--dk-now);
+  box-shadow: 0 0 0 2px var(--dk-sheet);
+}
+.dk-mac[data-state="paused"] .dk-mac__dot {
+  background: var(--faint);
+}
+.dk-mac[data-state="offline"] .dk-mac__dot {
+  background: var(--dk-sheet);
+  box-shadow:
+    0 0 0 2px var(--dk-sheet),
+    inset 0 0 0 1.5px var(--faint);
+}
+.dk-spin {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-top-color: var(--dk-now);
+}
+[data-theme="light"] .dk-spin {
+  border-top-color: var(--vd-accent);
+}
+/* It turns only where motion is welcome; with reduced motion the ring stands still. */
+@media (prefers-reduced-motion: no-preference) {
+  .dk-spin {
+    animation: dk-spin 0.9s linear infinite;
+  }
+}
+@keyframes dk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* An icon's tile beside a card's title (an update, the server here): a quiet plate, the icon muted. */
+.dk-logo,
+.dk-logo--soft {
+  background: var(--dk-plate);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+  border-radius: 10px;
+}
+/* What waits on the person counts in the lime; other counts stay quiet. */
+.ac-countchip--strong,
+.dk-pcap .ac-countchip {
+  background: var(--db-verde-acento, #9cfa05);
+  color: #0a0a0a;
+  box-shadow: none;
+  font-weight: 700;
+}
+[data-theme="light"] :is(.ac-countchip--strong, .dk-pcap .ac-countchip) {
+  background: #9cfa05;
+}
+
+/* The pairing code and the toast: sheets too. */
+.dk-code {
+  border-radius: 14px;
+  background: var(--dk-plate);
+  box-shadow: var(--dk-ring);
+}
+
+/* The app's own mark (bits.tsx `BrandFace`): the official logo's tile. */
+.dk-brandface {
+  flex: none;
+  display: block;
+  border-radius: 28%;
+}
+/* A workspace with no logo of its own shows the official logo, as a tile. */
+.dk-orgmark {
+  border-radius: 28%;
+  overflow: hidden;
+}
+.dk-choose__sky > .dk-place {
+  position: absolute;
+  inset: 0;
+}
+.dk-fr__setupart > .dk-place {
+  height: 100%;
+  min-height: 0;
+}
+
+/* The first run's art (FirstRun.tsx `PlaceArt`): the ground and the place's tile in the middle, no light behind it. */
+.dk-place {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 140px;
+  border-radius: inherit;
+  background: var(--dk-plate);
+}
+.dk-place .dk-mac {
+  background: var(--dk-sheet);
+  box-shadow: var(--dk-lift);
+  color: var(--ink);
+}
+/* "Onde seu workspace vai ficar?" (FirstRun.tsx `Choose`): the official logo on a plain pane, the place chosen as a
+   chip under it; on the right, each place a sheet row with its icon, the chosen one ringed in the ink. */
+.dk-choose {
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+.dk-choose__main {
+  padding: 28px 30px;
+}
+.dk-choose__sky {
+  display: grid;
+  place-items: center;
+  background: var(--dk-plate);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.dk-choose__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.dk-choose__hero .dk-brandface {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.35);
+}
+.dk-choose__where {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--dk-sheet);
+  box-shadow: var(--dk-ring);
+  color: var(--ink);
+  animation: dk-fade-up 0.2s var(--out) both;
+}
+.dk-choose__list .ac-optrow {
+  min-height: 64px;
+  gap: 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--dk-sheet);
+  box-shadow: var(--dk-ring);
+}
+.dk-choose__list .ac-optrow:hover {
+  background: color-mix(in srgb, var(--ink) 3%, var(--dk-sheet));
+}
+.dk-choose__list .ac-optrow[data-state="checked"] {
+  --optrow-chosen: none;
+  background: var(--dk-sheet);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.dk-choose__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--dk-plate);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.dk-choose__list .ac-optrow[data-state="checked"] .dk-choose__icon {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--dk-sheet);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-choose__where {
+    animation: none;
+  }
+}
+/* The name under the logo: one lockup, then the place chosen under it. */
+.dk-choose__brand {
+  position: static;
+  z-index: 1;
+  margin-top: -6px;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+/* The first run's titles in the site's title weight. */
+:is(.dk-choose__main, .dk-fr__setup, .dk-fr__sheet, .dk-fr) h1 {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
