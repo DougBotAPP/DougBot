@@ -17,8 +17,10 @@ import {
   modelPickerSave,
   modelPickerTiles,
   modelPickerUndo,
+  type PickerAccount,
   type PickerBefore,
   type PickerModel,
+  type PickerTile,
 } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
@@ -277,28 +279,17 @@ export interface BrainTarget {
   saved(model: string): string;
 }
 
-function PickerBody({
-  agent,
-  view,
-  onClose,
-  target,
-  onMore,
-}: {
-  agent: Agent;
-  view: AgentBrain;
-  onClose: () => void;
-  target?: BrainTarget;
-  /** "Mais opções" where there is no agent panel to open (the agent's own page). */
-  onMore?: (() => void) | undefined;
-}) {
-  const { t, i18n } = useTranslation();
+/**
+ * What every picker does with a pick (the popover, the dialog, the lab's header): the AIs the agent can switch to,
+ * a pick saved at once with Desfazer in its toast, the effort set on the AI it thinks with.
+ */
+export function usePicker(agent: Agent, view: AgentBrain, onClose: () => void, target?: BrainTarget) {
+  const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   const update = useUpdateAgent(org.id, agent.id);
-  const connect = useConnectAi();
-  const openPanel = useOpenAgentPanel();
   const models = useModels();
   const credentials = useCredentials(org.id, can(org, "manage_credentials"));
   const platform = usePlatformKey(org.id);
@@ -308,16 +299,7 @@ function PickerBody({
   const tiles = modelPickerTiles(t, view, agent.ownerUserId, choices, apiModel, all).filter(
     (x) => !target?.kinds || target.kinds.includes(x.kind),
   );
-  const [tileKey, setTileKey] = useState(() => (tiles.find((x) => x.current) ?? tiles[0])?.key);
-  const tile = tiles.find((x) => x.key === tileKey) ?? tiles[0];
-  const [accountId, setAccountId] = useState<string | null | undefined>(undefined);
-  const account = tile?.accounts.find((a) => a.id === accountId) ?? tile?.accounts[0];
-  const rows = tile ? modelPickerModels(t, i18n.language, view, tile, account, choices, apiModel) : [];
-  const [q, setQ] = useState("");
-  const shown = q.trim() ? rows.filter((r) => r.label.toLowerCase().includes(q.trim().toLowerCase())) : rows;
   const [busy, setBusy] = useState(false);
-  const checked = rows.find((r) => r.checked);
-  const effortOn = tile?.current && checked && !checked.auto;
   const effort = effortOf(view.brain, view.effort);
 
   const refresh = () => {
@@ -338,8 +320,8 @@ function PickerBody({
       refresh();
     }
   };
-  const pick = async (row: PickerModel) => {
-    if (!tile || busy || row.checked) return;
+  const pick = async (tile: PickerTile, account: PickerAccount | undefined, row: PickerModel) => {
+    if (busy || row.checked) return;
     const before: PickerBefore = {
       brain: view.brain,
       account: view.account,
@@ -367,8 +349,8 @@ function PickerBody({
       refresh();
     }
   };
-  const setEffort = async (e: EffortLevel) => {
-    if (!tile || e === effort) return;
+  const setEffort = async (tile: PickerTile, e: EffortLevel) => {
+    if (e === effort) return;
     try {
       await apply({ brain: tile.kind, effort: e });
     } catch {
@@ -377,6 +359,46 @@ function PickerBody({
       refresh();
     }
   };
+  return { tiles, choices, apiModel, busy, effort, pick, setEffort };
+}
+
+function PickerBody({
+  agent,
+  view,
+  onClose,
+  target,
+  onMore,
+}: {
+  agent: Agent;
+  view: AgentBrain;
+  onClose: () => void;
+  target?: BrainTarget;
+  /** "Mais opções" where there is no agent panel to open (the agent's own page). */
+  onMore?: (() => void) | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const connect = useConnectAi();
+  const openPanel = useOpenAgentPanel();
+  const {
+    tiles,
+    choices,
+    apiModel,
+    busy,
+    effort,
+    pick: pickOn,
+    setEffort: setEffortOn,
+  } = usePicker(agent, view, onClose, target);
+  const [tileKey, setTileKey] = useState(() => (tiles.find((x) => x.current) ?? tiles[0])?.key);
+  const tile = tiles.find((x) => x.key === tileKey) ?? tiles[0];
+  const [accountId, setAccountId] = useState<string | null | undefined>(undefined);
+  const account = tile?.accounts.find((a) => a.id === accountId) ?? tile?.accounts[0];
+  const rows = tile ? modelPickerModels(t, i18n.language, view, tile, account, choices, apiModel) : [];
+  const [q, setQ] = useState("");
+  const shown = q.trim() ? rows.filter((r) => r.label.toLowerCase().includes(q.trim().toLowerCase())) : rows;
+  const checked = rows.find((r) => r.checked);
+  const effortOn = tile?.current && checked && !checked.auto;
+  const pick = (row: PickerModel) => (tile ? pickOn(tile, account, row) : undefined);
+  const setEffort = (e: EffortLevel) => (tile ? setEffortOn(tile, e) : undefined);
   const usage = account?.usage ?? null;
   const meterText = planMeterText(t, i18n.language);
   const meter = usage ? planLine(usage, meterText) : null;

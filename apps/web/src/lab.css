@@ -796,10 +796,6 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   align-items: center;
   gap: 8px;
 }
-html[data-shape="lab"] .lab-head__brain {
-  background: transparent;
-  box-shadow: none;
-}
 @media (max-width: 760px) {
   .lab-sessions__title {
     max-width: 96px;
