@@ -3295,11 +3295,16 @@ export async function artifactFile(
   return artifactFileAs(deps, { type: "person", userId }, orgId, artifactId, options);
 }
 
+/** Past this, an uploaded file asked for whole is streamed from the store, never read whole in one request. */
+const STREAMED_DOWNLOAD_BYTES = 32 * 1024 * 1024;
+
 /**
  * An uploaded file's part a `Range` asks for (a video in the chat): only those bytes read from the store where it
  * reads parts (S3, the disk), so a player's first reads and jumps never pull the whole file through the server each
  * time (every part of a 40 MB video read all 40 MB before). Null when there is no part to serve here (no range, a
- * kind that isn't an uploaded file): the caller answers the whole file as before. `"bad"`: a part past its end (416).
+ * kind that isn't an uploaded file, a small one asked for whole): the caller answers the whole file as before. A
+ * large file asked for whole, and a part where the store streams parts, come as a `stream`. `"bad"`: a part past its
+ * end (416).
  */
 export async function artifactFileRange(
   deps: ArtifactDeps,
@@ -3310,19 +3315,42 @@ export async function artifactFileRange(
   range: string | undefined,
 ): Promise<
   | { body: Uint8Array; contentType: string; filename: string; size: number; part: { start: number; end: number } }
+  | {
+      stream: ReadableStream<Uint8Array>;
+      contentType: string;
+      filename: string;
+      size: number;
+      part: { start: number; end: number } | null;
+    }
   | { bad: true; size: number }
   | null
 > {
-  if (!range) return null;
   const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
   if (a.kind !== "file") return null;
   const v = await versionRow(deps.db, a, options.version);
+  const filename = v.fileName ?? fileName(a, v.version, "bin");
+  const contentType = fileContentType(filename, v.contentType);
+  // A large file asked for whole (a download, a player without `Range`) streams from the store: one read of it whole
+  // has the store's short time limit, which a few hundred MB outlast.
+  if (!range) {
+    if (v.size <= STREAMED_DOWNLOAD_BYTES) return null;
+    const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
+    const stream = store.stream ? await store.stream(v.blobKey) : null;
+    return stream ? { stream, contentType, filename, size: v.size, part: null } : null;
+  }
+  const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
+  // Exactly the part asked for, as the store reads it, where it can: Apple's player gives up on a shorter one.
+  if (store.streamRange) {
+    const asked = rangePart(range, v.size, Number.POSITIVE_INFINITY);
+    if (asked === "bad") return { bad: true, size: v.size };
+    if (asked) {
+      const read = await store.streamRange(v.blobKey, asked.start, asked.end);
+      if (read) return { stream: read.stream, contentType, filename, size: read.total, part: asked };
+    }
+  }
   const part = rangePart(range, v.size);
   if (part === null) return null;
   if (part === "bad") return { bad: true, size: v.size };
-  const filename = v.fileName ?? fileName(a, v.version, "bin");
-  const contentType = fileContentType(filename, v.contentType);
-  const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
   if (store.getRange) {
     const read = await store.getRange(v.blobKey, part.start, part.end).catch((error: unknown) => {
       if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;

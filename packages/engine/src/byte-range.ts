@@ -16,8 +16,14 @@ export const PORTAL_FILE_RANGE_BYTES = 8 * 1024 * 1024;
  * (`bytes=0-1,4-5`: one part would answer something else than was asked), and a range that ends before it starts
  * (`bytes=5-2`: no bytes can be taken from it). A part past the file's end is the `bad` a `416` answers. An open range
  * (`bytes=0-`) and a suffix one (`bytes=-N`) end at most `PORTAL_FILE_RANGE_BYTES` past the start the range names.
+ * `cap` is that limit: a caller that streams the part (`BlobStore.streamRange`) passes `Infinity` and answers exactly
+ * what was asked, which Apple's player needs (it gives up on a shorter part than it asked for).
  */
-export function rangePart(header: string | undefined, size: number): { start: number; end: number } | "bad" | null {
+export function rangePart(
+  header: string | undefined,
+  size: number,
+  cap = PORTAL_FILE_RANGE_BYTES,
+): { start: number; end: number } | "bad" | null {
   if (!header) return null;
   // A multi-range header is ignored: the RFC 9110 lets a server answer the whole representation, and one part would
   // silently answer something the caller didn't ask for.
@@ -43,6 +49,6 @@ export function rangePart(header: string | undefined, size: number): { start: nu
   if (start >= size) return "bad";
   // An open range (`bytes=0-`) is one read's cap; a closed one keeps what it asks, up to its own cap as well.
   const asked = match[2] === "" ? Number.POSITIVE_INFINITY : Number(match[2]);
-  const end = Math.min(asked, start + PORTAL_FILE_RANGE_BYTES - 1, last);
+  const end = Math.min(asked, start + cap - 1, last);
   return { start, end };
 }

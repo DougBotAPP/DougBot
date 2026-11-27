@@ -35,6 +35,17 @@ export interface BlobStore {
   ): Promise<{ body: Uint8Array; contentType: string; total: number } | null>;
   /** The object's bytes as they are read, where the store can; without it, `get`. */
   stream?(key: string): Promise<ReadableStream<Uint8Array> | null>;
+  /**
+   * The part `start`–`end` (both included) as it is read, never whole in memory and with no short time limit, where
+   * the store can: a player that asks for a long part of a large video gets exactly that, as it arrives. `total` is
+   * the object's whole size; null when the object is missing, or when the store answered something other than the
+   * part (the caller then reads it with `getRange`).
+   */
+  streamRange?(
+    key: string,
+    start: number,
+    end: number,
+  ): Promise<{ stream: ReadableStream<Uint8Array>; contentType: string; total: number } | null>;
   delete(key: string): Promise<void>;
   /** Keys under `prefix`, at most `limit` (default 1000). */
   list(prefix: string, limit?: number): Promise<string[]>;
