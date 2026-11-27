@@ -104,6 +104,7 @@ import {
   sentence,
   smtpUrlProblem,
   sshTarget,
+  startsPrivately,
   stopCommand,
   TELEMETRY_TEXT,
   type ThisMachine,
@@ -1354,7 +1355,7 @@ async function waitForCertificate(opts: Options, ui: Ui, host: string) {
 
 async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choices: Choices): Promise<Result> {
   const url = `https://${domain}`;
-  if (envValue(env.read(), "PUBLIC_URL") !== url) {
+  if (startsPrivately(env.read(), domain)) {
     const port = envValue(env.read(), "HOST_PORT") || "3000";
     const { steps } = privateStart({ domain, port, ssh: sshTarget(process.env) });
     ui.wait("Starting DougBot privately first (docker compose up -d)", STARTING.detail);
@@ -1390,6 +1391,8 @@ async function startDomain(opts: Options, ui: Ui, domain: string, env: Env, choi
       });
       ui.ok("Account created");
     }
+  }
+  if (envValue(env.read(), "PUBLIC_URL") !== url) {
     env.save(upsertEnv(withNetworkProfile(env.read() ?? "", "https"), { PUBLIC_URL: url }));
     ui.ok(`.env: PUBLIC_URL=${url}, https in COMPOSE_PROFILES`);
   }
