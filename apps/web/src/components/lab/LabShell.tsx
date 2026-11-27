@@ -74,6 +74,7 @@ import { AccountMenu, MenuWorkspaces } from "../Sidebar";
 import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
 import { useSidebarCollapsed } from "../shell-events";
 import { useReviewWords } from "../video-review/words";
+import { RailUsage } from "./RailUsage";
 
 /** What the list shows: everything, or one kind. */
 type Kind = "all" | "agents" | "people" | "groups";
@@ -642,7 +643,8 @@ interface RailPage {
 /**
  * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
  * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
- * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications and the person's face.
+ * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
+ * (`RailUsage`) and their face.
  */
 export function PageRail({ inline = false }: { inline?: boolean }) {
   const { t } = useTranslation();
@@ -771,6 +773,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
+        {/* The person's AI plans right above their face, as the lab has them (the owner, 27 November 2026). */}
+        <RailUsage />
         <AccountMenu face />
       </div>
     </nav>

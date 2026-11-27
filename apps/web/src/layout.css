@@ -3610,8 +3610,11 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
    from the foot of the sidebar and takes all the room above it, past a dropdown's 520px: a phone's longer menu (the
    status choices in it, touch-sized items) shows whole. */
 .profile-menu {
-  width: 280px;
+  /* Never wider than the room beside its trigger (the rail's face opens it to the left), never taller than the room
+     left in the window: a short window scrolls it, a narrow one narrows it, and its rows wrap whole. */
+  width: min(280px, var(--radix-dropdown-menu-content-available-width, 280px));
   max-height: var(--radix-dropdown-menu-content-available-height);
+  overscroll-behavior: contain;
 }
 /* Your name and @ start beside your face, the name's capitals at its top, and what the face's height can't hold goes on
    under it at the menu's width: a face never owns a column, and a long name or @ wraps whole, never past the edge. */

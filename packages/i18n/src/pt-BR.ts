@@ -6508,6 +6508,10 @@ export const ptBR = {
     pages: "Páginas",
     memory: "Memória",
     usage: "Uso",
+    /** The person's AI plans as rings over their face on the rail (RailUsage.tsx): the card's title, the ring's name with each plan, and the card's button. */
+    aiUsage: "Uso das IAs",
+    aiUsageOf: "Uso das IAs: {{plans}}",
+    aiUsageRefresh: "Ver o uso de novo",
     apps: "Apps",
     help: "Ajuda",
     edit: "Editar",

@@ -598,6 +598,138 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   padding: 0 4px;
   font-size: 10px;
 }
+/* The person's AI plans over their face (RailUsage.tsx), as the lab draws them: the maker's logo inside a 34 ring, a
+   window's arc 4.5 inside the one around it, green while there is room, amber from 80%, red from 90% and at the limit. */
+.lab-usage__ring {
+  position: absolute;
+  inset: 3px;
+  width: 34px;
+  height: 34px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.lab-usage__track {
+  stroke: currentColor;
+  opacity: 0.15;
+}
+.lab-usage__arc {
+  stroke: var(--ok);
+  transition: stroke-dasharray 0.3s;
+}
+.lab-usage__arc[data-level="almost"] {
+  stroke: var(--warn);
+}
+.lab-usage__arc:is([data-level="critical"], [data-level="limited"]) {
+  stroke: var(--danger);
+}
+.lab-usage__count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-usage__arc {
+    transition: none;
+  }
+}
+/* Its card, left of the rail and level with the ring's foot: a heading with Atualizar, then each plan (its mark, its
+   name whole, its state) and a row per window (name, bar, percent, renewal) on columns every plan shares. */
+.ac-popover.lab-usage__card {
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(60vh, 420px);
+  padding: 8px;
+  overflow-y: auto;
+}
+.lab-usage__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 4px;
+  color: var(--ink);
+}
+.lab-usage__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.lab-usage__plans {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) minmax(32px, 1fr) max-content max-content;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lab-usage__plan {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 4px;
+  padding: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.lab-usage__plan > .ac-brand {
+  grid-column: 1;
+}
+.lab-usage__name,
+.lab-usage__state {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-usage__name {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lab-usage__state {
+  color: var(--warn);
+  font-weight: 600;
+}
+.lab-usage__state:is([data-level="critical"], [data-level="limited"]) {
+  color: var(--danger);
+}
+.lab-usage__window {
+  --meter-fill: var(--ink);
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.lab-usage__window[data-level="almost"] {
+  --meter-fill: var(--warn);
+}
+.lab-usage__window:is([data-level="critical"], [data-level="limited"]) {
+  --meter-fill: var(--danger);
+}
+.lab-usage__window .ac-meter {
+  height: 4px;
+}
+.lab-usage__label,
+.lab-usage__reset {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lab-usage__pct {
+  justify-self: end;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lab-usage__window:not([data-level="ok"]) .lab-usage__pct {
+  color: var(--meter-fill);
+}
+.lab-usage__reset {
+  text-align: end;
+}
 /* A page's name beside the rail (`RailLabel`): slides in from the rail, glides between buttons. */
 .lab-rail-label {
   position: fixed;

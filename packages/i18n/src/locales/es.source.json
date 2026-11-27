@@ -59613,6 +59613,15 @@
   "lab.usage": {
     "value": "Usage"
   },
+  "lab.aiUsage": {
+    "value": "AI usage"
+  },
+  "lab.aiUsageOf": {
+    "value": "AI usage: {{plans}}"
+  },
+  "lab.aiUsageRefresh": {
+    "value": "Check usage again"
+  },
   "lab.apps": {
     "value": "Apps"
   },

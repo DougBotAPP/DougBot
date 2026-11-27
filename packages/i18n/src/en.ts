@@ -6658,6 +6658,10 @@ export const en = {
     pages: "Pages",
     memory: "Memory",
     usage: "Usage",
+    /** The person's AI plans as rings over their face on the rail (RailUsage.tsx): the card's title, the ring's name with each plan, and the card's button. */
+    aiUsage: "AI usage",
+    aiUsageOf: "AI usage: {{plans}}",
+    aiUsageRefresh: "Check usage again",
     apps: "Apps",
     help: "Help",
     edit: "Edit",

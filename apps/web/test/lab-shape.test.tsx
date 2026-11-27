@@ -3,10 +3,12 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import type { AiAccounts, PlanUsage } from "@dougbot/client";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import {
   ADA_ID,
   createFakeApi,
+  fakeMachinesOf,
   GENERAL_ID,
   LODI_ID,
   ORG_ID,
@@ -77,6 +79,125 @@ describe("the shell", () => {
     expect(document.documentElement.dataset.shape).toBeUndefined();
     expect(document.querySelector(".lab-side")).toBeNull();
     expect(document.querySelector(".lab-rail")).toBeNull();
+  });
+});
+
+/** A Claude plan Ada and Atlas think with: its 5-hour window at `fiveHour`, its week at `week`. */
+const used = (fiveHour: number, week: number): PlanUsage => ({
+  windows: [
+    { kind: "five_hour", usedPercent: fiveHour, resetsAt: "2099-01-01T15:40:00.000Z" },
+    { kind: "seven_day", usedPercent: week, resetsAt: "2099-01-04T09:00:00.000Z" },
+  ],
+  source: "turn",
+  at: new Date().toISOString(),
+});
+const TEAM: AiAccounts["accounts"][number] = {
+  id: "acct_team",
+  kind: "claude_code",
+  label: "Claude Team",
+  email: "walt@acme.com",
+  plan: "team",
+  status: "active",
+  ownerId: "u-walter",
+  ownerName: "Walter",
+  mine: true,
+  usedBy: ["Ada", "Atlas"],
+  usage: used(100, 40),
+  provider: null,
+  keyHint: null,
+  machineId: "machine_1",
+  computer: "MacBook",
+};
+const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM]) => {
+  const state = withChatPrefs(seedState(), {});
+  for (const a of state.agents) a.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team" };
+  const api = createFakeApi(state);
+  fakeMachinesOf.get(api)?.setAiAccounts({
+    accounts,
+    computers: [
+      {
+        machineId: "machine_1",
+        name: "MacBook",
+        online: true,
+        mine: true,
+        canAdd: true,
+        keys: true,
+        brains: { claude_code: true, codex: true },
+      },
+    ],
+  });
+  const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
+  await settle(8);
+  return { ...r, state };
+};
+
+describe("the AI over the face", () => {
+  test("no plan says its limits: no ring", async () => {
+    await go("home");
+    expect(rail().querySelector(".lab-usage")).toBeNull();
+  });
+
+  test("a plan's ring right above the face: its maker's logo, an arc per window, its words in its name", async () => {
+    const { router } = await onPlan("home");
+    expect(railNames()).toEqual([
+      "Início",
+      "Drive",
+      "Equipe",
+      "Mais",
+      expect.stringMatching(/Notificações/),
+      expect.stringMatching(/^Uso das IAs: Claude Team, No limite até .*, 5 horas 100%, Semana 40%$/),
+      expect.stringMatching(/^Conta/),
+    ]);
+    const ring = rail().querySelector(".lab-usage") as HTMLElement;
+    expect(ring.nextElementSibling?.matches(".lab-rail__me")).toBe(true);
+    expect(ring.dataset.level).toBe("limited");
+    expect(ring.querySelector(".ac-brand")?.getAttribute("data-mark")).toBeTruthy();
+    // The week outside, the 5 hours inside, each filled by its use.
+    const arcs = [...ring.querySelectorAll(".lab-usage__arc")];
+    expect(
+      arcs.map((a) => [a.getAttribute("r"), a.getAttribute("stroke-dasharray"), a.getAttribute("data-level")]),
+    ).toEqual([
+      ["15.875", "40 100", "ok"],
+      ["11.375", "100 100", "limited"],
+    ]);
+    // A click opens Uso, as the lab's ring does.
+    await act(async () => fireEvent.click(ring));
+    await settle(4);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
+  });
+
+  test("its card: each plan, its state and a row per window, and a way to look the usage up again", async () => {
+    const { state } = await onPlan("home");
+    const ring = rail().querySelector(".lab-usage") as HTMLElement;
+    await act(async () => {
+      fireEvent.pointerEnter(ring, { pointerType: "mouse" });
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    await settle(4);
+    const card = screen().getByRole("dialog", { name: "Uso das IAs" });
+    expect(card.querySelector(".lab-usage__name")?.textContent).toBe("Claude Team");
+    expect(card.querySelector(".lab-usage__state")?.textContent).toMatch(/^No limite até /);
+    expect(
+      [...card.querySelectorAll(".lab-usage__window")].map((w) => w.querySelector(".lab-usage__pct")?.textContent),
+    ).toEqual(["100%", "40%"]);
+    const asked = () => state.calls.filter((c) => c.method === "machines.refreshAccountUsage").length;
+    const before = asked();
+    expect(before).toBeGreaterThan(0);
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver o uso de novo" })));
+    expect(asked()).toBe(before + 1);
+  });
+
+  test("the account menu no longer shows the plan", async () => {
+    await onPlan("home");
+    const face = rail().querySelector(".lab-rail__me") as HTMLElement;
+    face.focus();
+    await act(async () => {
+      fireEvent.keyDown(face, { key: "Enter" });
+      fireEvent.keyUp(face, { key: "Enter" });
+    });
+    await settle(4);
+    const menu = screen().getAllByRole("menu")[0] as HTMLElement;
+    expect(menu.textContent).not.toMatch(/Claude Team|No limite/);
   });
 });
 
