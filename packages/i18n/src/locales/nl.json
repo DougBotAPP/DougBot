@@ -11858,6 +11858,22 @@
     "unavailable": "De reserve-AI is hier niet beschikbaar.",
     "via": "de reserve-AI van DougBot"
   },
+  "fixedIp": {
+    "title": "Vast Braziliaans IP",
+    "lead": "Agenten openen sites vanaf een woonadres in Brazilië als niemands computer zijn internet uitleent.",
+    "on": "Vast Braziliaans IP gebruiken",
+    "price": "R$ 5/maand, betaald met credits.",
+    "buy": "Credits kopen",
+    "retry": "Opnieuw proberen",
+    "state": {
+      "on": "Actief · wordt verlengd op {{date}}.",
+      "onNoDate": "Actief.",
+      "noCredit": "Niet genoeg credits voor deze maand.",
+      "noneAvailable": "Nu geen IP's beschikbaar. Probeer het later.",
+      "off": "Uit bij de creditdienst."
+    },
+    "unavailable": "Het vaste IP is hier niet beschikbaar."
+  },
   "liveVoice": {
     "you": "Jij",
     "invite": {

@@ -11729,6 +11729,22 @@
     "unavailable": "Yedek yapay zekâ burada kullanılamıyor.",
     "via": "DougBot yedek yapay zekâsı"
   },
+  "fixedIp": {
+    "title": "Sabit Brezilya IP'si",
+    "lead": "Kimsenin bilgisayarı internetini ödünç vermediğinde ajanlar siteleri Brezilya'daki bir ev adresinden açar.",
+    "on": "Sabit Brezilya IP'si kullan",
+    "price": "Ayda R$ 5, kredilerle ödenir.",
+    "buy": "Kredi satın al",
+    "retry": "Tekrar dene",
+    "state": {
+      "on": "Etkin · {{date}} tarihinde yenilenir.",
+      "onNoDate": "Etkin.",
+      "noCredit": "Bu ay için yeterli kredi yok.",
+      "noneAvailable": "Şu an boş IP yok. Daha sonra tekrar deneyin.",
+      "off": "Kredi hizmetinde kapalı."
+    },
+    "unavailable": "Sabit IP burada kullanılamıyor."
+  },
   "liveVoice": {
     "you": "Siz",
     "invite": {

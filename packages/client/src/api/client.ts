@@ -202,6 +202,7 @@ import type {
   FeedbackInput,
   FeedbackOffer,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -593,6 +594,11 @@ export interface ApiClient {
   houseAi: {
     get(orgId: string): Promise<HouseAi>;
     set(orgId: string, change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi>;
+  };
+  /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): its switch and what the credit wallet said. */
+  fixedIp: {
+    get(orgId: string): Promise<FixedIp>;
+    set(orgId: string, on: boolean): Promise<FixedIp>;
   };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {

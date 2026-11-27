@@ -12336,6 +12336,22 @@ export const ptBR = {
     /** What answered, in the "Answered with …" line under the reply (`standInVia`). */
     via: "a IA reserva do DougBot",
   },
+  fixedIp: {
+    title: "IP fixo brasileiro",
+    lead: "Os agentes abrem sites de um endereço residencial no Brasil quando nenhum computador de alguém empresta a internet.",
+    on: "Usar IP fixo brasileiro",
+    price: "R$ 5/mês, pago com créditos.",
+    buy: "Comprar créditos",
+    retry: "Tentar de novo",
+    state: {
+      on: "Ativo · renova em {{date}}.",
+      onNoDate: "Ativo.",
+      noCredit: "Sem créditos para este mês.",
+      noneAvailable: "Sem IPs disponíveis agora. Tente mais tarde.",
+      off: "Desligado no serviço de créditos.",
+    },
+    unavailable: "O IP fixo não está disponível aqui.",
+  },
   liveVoice: {
     you: "Você",
     invite: {

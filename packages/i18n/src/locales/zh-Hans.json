@@ -11412,6 +11412,22 @@
     "unavailable": "这里无法使用备用 AI。",
     "via": "DougBot 备用 AI"
   },
+  "fixedIp": {
+    "title": "巴西固定 IP",
+    "lead": "当没有人的电脑借出网络时，智能体会从巴西的住宅地址打开网站。",
+    "on": "使用巴西固定 IP",
+    "price": "每月 R$ 5，用点数支付。",
+    "buy": "购买点数",
+    "retry": "重试",
+    "state": {
+      "on": "已启用 · {{date}} 续期。",
+      "onNoDate": "已启用。",
+      "noCredit": "本月点数不足。",
+      "noneAvailable": "目前没有可用的 IP，请稍后再试。",
+      "off": "已在点数服务中关闭。"
+    },
+    "unavailable": "这里无法使用固定 IP。"
+  },
   "liveVoice": {
     "you": "你",
     "invite": {

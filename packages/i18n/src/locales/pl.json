@@ -12627,6 +12627,22 @@
     "unavailable": "Zapasowa AI nie jest tu dostępna.",
     "via": "zapasową AI DougBot"
   },
+  "fixedIp": {
+    "title": "Stałe brazylijskie IP",
+    "lead": "Agenci otwierają strony z domowego adresu w Brazylii, gdy żaden komputer nie użycza swojego internetu.",
+    "on": "Używaj stałego brazylijskiego IP",
+    "price": "R$ 5/miesiąc, płatne kredytami.",
+    "buy": "Kup kredyty",
+    "retry": "Spróbuj ponownie",
+    "state": {
+      "on": "Aktywne · odnawia się {{date}}.",
+      "onNoDate": "Aktywne.",
+      "noCredit": "Za mało kredytów na ten miesiąc.",
+      "noneAvailable": "Brak wolnych IP. Spróbuj później.",
+      "off": "Wyłączone w usłudze kredytów."
+    },
+    "unavailable": "Stałe IP nie jest tu dostępne."
+  },
   "liveVoice": {
     "you": "Ty",
     "invite": {

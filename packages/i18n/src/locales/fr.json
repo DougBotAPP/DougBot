@@ -12228,6 +12228,22 @@
     "unavailable": "L'IA de secours n'est pas disponible ici.",
     "via": "l'IA de secours de DougBot"
   },
+  "fixedIp": {
+    "title": "IP fixe brésilienne",
+    "lead": "Les agents ouvrent les sites depuis une adresse résidentielle au Brésil quand aucun ordinateur ne prête sa connexion.",
+    "on": "Utiliser une IP fixe brésilienne",
+    "price": "R$ 5/mois, payé en crédits.",
+    "buy": "Acheter des crédits",
+    "retry": "Réessayer",
+    "state": {
+      "on": "Activée · renouvelée le {{date}}.",
+      "onNoDate": "Activée.",
+      "noCredit": "Pas assez de crédits pour ce mois.",
+      "noneAvailable": "Aucune IP disponible pour l'instant. Réessayez plus tard.",
+      "off": "Désactivée côté service de crédits."
+    },
+    "unavailable": "L'IP fixe n'est pas disponible ici."
+  },
   "liveVoice": {
     "you": "Vous",
     "invite": {

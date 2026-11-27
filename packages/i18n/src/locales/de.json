@@ -11787,6 +11787,22 @@
     "unavailable": "Die Reserve-KI ist hier nicht verfügbar.",
     "via": "der Reserve-KI von DougBot"
   },
+  "fixedIp": {
+    "title": "Feste brasilianische IP",
+    "lead": "Agenten öffnen Websites von einer Privatadresse in Brasilien, wenn kein Computer einer Person sein Internet leiht.",
+    "on": "Feste brasilianische IP nutzen",
+    "price": "R$ 5/Monat, mit Credits bezahlt.",
+    "buy": "Credits kaufen",
+    "retry": "Erneut versuchen",
+    "state": {
+      "on": "Aktiv · verlängert sich am {{date}}.",
+      "onNoDate": "Aktiv.",
+      "noCredit": "Nicht genug Credits für diesen Monat.",
+      "noneAvailable": "Gerade keine IPs frei. Versuch es später.",
+      "off": "Beim Credit-Dienst ausgeschaltet."
+    },
+    "unavailable": "Die feste IP ist hier nicht verfügbar."
+  },
   "liveVoice": {
     "you": "Du",
     "invite": {
