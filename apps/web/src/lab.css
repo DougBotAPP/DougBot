@@ -1036,6 +1036,11 @@ html[data-desktop][data-shape="lab"] .titlebar__search {
 html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
   display: none;
 }
+/* With the conversations open they hold the workspace's name (its switcher) and the search: the bar drew both again,
+   a row above. The bar keeps them only while the conversations are collapsed; ⌘K opens the search either way. */
+html[data-desktop][data-shape="lab"]:has(.lab-side) :is(.titlebar__workspace, .titlebar__search) {
+  display: none;
+}
 
 /* My bubble's time shows only on hover (vidro.css), so while hidden it takes no room: the last line keeps space for the
    receipt's mark alone, not a blank where the unseen time sits. On hover the time and its room come back. */
