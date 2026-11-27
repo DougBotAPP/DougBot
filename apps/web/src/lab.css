@@ -1367,3 +1367,23 @@ html[data-shape="lab"] .ac-menu .ac-menu__item .ac-icon {
 html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) .ac-icon {
   color: var(--ink);
 }
+
+/* The usage's one button (`RailUsage`): a dot of the tightest AI's colour on its corner when one runs low. */
+.lab-usage-one__dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--warn);
+}
+.lab-usage-one__dot:is([data-level="critical"], [data-level="limited"]) {
+  background: var(--danger);
+}
+/* The Mídia credits under the AIs in the same card, past a hairline. */
+.lab-usage__plans.lab-usage__credits:not(:first-child) {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lab-hair);
+}
