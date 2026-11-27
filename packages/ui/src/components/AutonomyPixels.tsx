@@ -3,7 +3,7 @@ import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
 import type { AgentColor, AgentEyes } from "./AgentLook";
 import { AgentSticker } from "./AgentSticker";
-import { reduced, token, useCanvas } from "./RunPixels";
+import { reduced, token, useCanvas } from "./canvas-kit";
 
 /**
  * How much a mission asks, drawn: the mission's

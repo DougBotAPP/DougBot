@@ -11,7 +11,7 @@ import {
 import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
 import { AgentSticker } from "./AgentSticker";
-import { reduced, useCanvas } from "./RunPixels";
+import { reduced, useCanvas } from "./canvas-kit";
 
 /**
  * The magnifier on the agent's grid: o the glass, * its shine, the rest letters of the accessories' palette (the same

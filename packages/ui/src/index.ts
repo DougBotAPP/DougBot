@@ -362,7 +362,6 @@ export {
   PageSilhouette,
   PlanStrip,
   type PlanStripCell,
-  planCellPixel,
   RunKey,
   RunLane,
   RunMark,
@@ -546,7 +545,7 @@ export {
   zonedInstant,
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
-export { pixelBurst, pixelConfetti } from "./sky/burst";
+export { pixelBurst, pixelConfetti, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
   drawSprite,

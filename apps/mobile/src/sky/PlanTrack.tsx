@@ -19,8 +19,8 @@ const LINE = 4;
 const GAP = 2;
 
 /**
- * A mission's plan as a segmented line: done segments in neutral ink, the running one pulsing lightly, the rest in
- * the rail's tone. Decorative: the screen says the plan in words.
+ * A mission's plan as a segmented line: done segments in the identity's lime (the web's `PlanStrip`), the running one
+ * pulsing lightly, the rest in the rail's tone. Decorative: the screen says the plan in words.
  */
 export function PlanTrack({ items, height = 10, style }: PlanTrackProps) {
   const { colors } = useTheme();
@@ -40,7 +40,7 @@ export function PlanTrack({ items, height = 10, style }: PlanTrackProps) {
           minWidth: 1,
           height: thickness,
           borderRadius: thickness / 2,
-          backgroundColor: state === "todo" ? colors.line : colors.ink2,
+          backgroundColor: state === "todo" ? colors.line : colors.green,
         };
         return state === "run" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the plan's order is its identity

@@ -2,8 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { bodyTones } from "../agent/engine.js";
 import { cx } from "../cx";
 import type { AgentColor } from "./AgentLook";
+import { reduced, token } from "./canvas-kit";
 import { useLocked } from "./Field";
-import { reduced, token } from "./RunPixels";
 
 export interface EffortStep<V extends string> {
   value: V;
