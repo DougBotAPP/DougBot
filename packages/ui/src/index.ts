@@ -125,6 +125,7 @@ export {
   botEstado,
 } from "./components/Avatar";
 export { BotFace } from "./components/BotFace";
+export { BotVivo, type BotVivoProps, FIGURA_DA_FORMA, opcoesDoBot } from "./components/BotVivo";
 export {
   BRAIN_ICONS,
   BrainIcon,
