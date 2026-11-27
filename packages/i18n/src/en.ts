@@ -6685,6 +6685,7 @@ export const en = {
     all: "All",
     unread: "Unread",
     noUnread: "Nothing unread.",
+    pinned: "Pinned",
     noMatch: "No conversation with that name.",
     pages: "Pages",
     memory: "Memory",

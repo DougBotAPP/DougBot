@@ -59761,6 +59761,9 @@
   "lab.noUnread": {
     "value": "Nothing unread."
   },
+  "lab.pinned": {
+    "value": "Pinned"
+  },
   "lab.noMatch": {
     "value": "No conversation with that name."
   },

@@ -6535,6 +6535,7 @@ export const ptBR = {
     all: "Todas",
     unread: "Não lidas",
     noUnread: "Nada por ler.",
+    pinned: "Fixadas",
     noMatch: "Nenhuma conversa com esse nome.",
     pages: "Páginas",
     memory: "Memória",

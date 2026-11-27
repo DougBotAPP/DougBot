@@ -12,6 +12,7 @@ import {
   GENERAL_ID,
   LODI_ID,
   ORG_ID,
+  seedDm,
   seedState,
   withChatPrefs,
   withRightHand,
@@ -57,8 +58,11 @@ describe("the shell", () => {
       expect.stringMatching(/Notificações/),
       expect.stringMatching(/^Conta/),
     ]);
-    // One list, like a chat app's: no Grupos or Pessoas sections until the person makes a category.
-    expect(side.querySelectorAll(".lab-side__heading")).toHaveLength(0);
+    // The lab's list: quiet labels over the people (agents and humans alike) and the groups.
+    expect(
+      screen().getByRole("region", { name: "Pessoas" }).querySelector(`a[href$="/dm/agent/${ADA_ID}"]`),
+    ).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Grupos" }).querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeTruthy();
     expect(document.querySelector(".sidebar__dock")).toBeNull();
   });
 
@@ -233,7 +237,7 @@ describe("the usage, one button over Configurações", () => {
 });
 
 describe("the list", () => {
-  test("the Doug first among the pinned, as a row; what I pinned next; then the rest", async () => {
+  test("the Doug alone and large on top; what I pinned under Fixadas; then the rest", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     state.sidebarView = {
       agentSort: "recent",
@@ -242,12 +246,38 @@ describe("the list", () => {
       hiddenAgents: [],
     };
     await go("home", state);
-    const pinned = screen().getByRole("list", { name: "Fixado no topo" });
-    const items = [...pinned.querySelectorAll(":scope > .lab-side__item")];
-    expect(items[0]?.getAttribute("data-doug")).toBe("true");
-    expect(items[0]?.querySelector("a")?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
-    expect(items[1]?.querySelector("a")?.getAttribute("href")).toEndWith(`/c/${GENERAL_ID}`);
-    expect(document.querySelector(".lab-side__doug")).toBeNull();
+    const scroll = document.querySelector(".lab-side__scroll");
+    const doug = scroll?.firstElementChild;
+    expect(doug?.classList.contains("lab-side__doug")).toBe(true);
+    expect(doug?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
+    // The Doug has no row of its own besides.
+    expect(document.querySelectorAll(`.lab-side__row[href$="/dm/agent/${LODI_ID}"]`)).toHaveLength(0);
+    const pinned = screen().getByRole("region", { name: "Fixadas" });
+    const items = [...pinned.querySelectorAll(".lab-side__item")];
+    expect(items).toHaveLength(1);
+    expect(items[0]?.querySelector("a")?.getAttribute("href")).toEndWith(`/c/${GENERAL_ID}`);
+    expect(screen().getByRole("region", { name: "Grupos" }).querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeNull();
+  });
+
+  test("on Todas what is unread leads under Não lidas, with its count on the face and on the tab", async () => {
+    const state = withChatPrefs(withRightHand(seedState()), {});
+    seedDm(state, { type: "agent", id: ADA_ID }, { unread: 2 });
+    state.sidebarView = {
+      agentSort: "recent",
+      showAllAgents: false,
+      pins: { agents: [], channels: [GENERAL_ID], people: [] },
+      hiddenAgents: [],
+    };
+    await go("home", state);
+    const unread = screen().getByRole("region", { name: /^Não lidas/ });
+    const row = unread.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`);
+    expect(row?.querySelector(".lab-side__face-count")?.textContent).toBe("2");
+    // Out of Pessoas while it waits, and a hairline before the rest.
+    expect(
+      screen().queryByRole("region", { name: "Pessoas" })?.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`),
+    ).toBeFalsy();
+    expect(document.querySelector(".lab-side__divider")).toBeTruthy();
+    expect(screen().getByRole("tab", { name: /Não lidas/ }).textContent).toBe("Não lidas1");
   });
 
   test("a category of my own is a section, with what I put in it", async () => {
@@ -262,8 +292,8 @@ describe("the list", () => {
     await go("home", state);
     const section = screen().getByRole("region", { name: "Clientes" });
     expect(section.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
-    // The rest under "Conversas", Ada no longer there.
-    const rest = screen().getByRole("region", { name: "Conversas" });
+    // The rest under Pessoas, Ada no longer there.
+    const rest = screen().getByRole("region", { name: "Pessoas" });
     expect(rest.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeNull();
   });
 });
