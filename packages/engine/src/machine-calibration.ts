@@ -19,7 +19,7 @@ import { untrustedBlock } from "./untrusted";
 
 /**
  * A connected Mac measured from the apps, a level recommended per kind of work, and that level applied to its runner
- * (docs/adr/doug-0071-computer-calibration.md). The runner holds the measuring scripts and runs them (`machine.calibrate`);
+ * (docs/adr/doug-0076-computer-calibration.md). The runner holds the measuring scripts and runs them (`machine.calibrate`);
  * this keeps each measurement in `machine_calibrations`, follows it with the `machine.calibration` job, reads the
  * scripts' recommendation for the apps and the agents, and sets or puts back the runner's limits.
  */

@@ -1,4 +1,4 @@
-# doug-0073: Self-hosted servers update on their own
+# doug-0077: Self-hosted servers update on their own
 
 Status: accepted, 2026-11-27. This instance's own.
 

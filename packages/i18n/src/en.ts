@@ -25859,7 +25859,7 @@ export const en = {
     },
     portalRing: "{{pct}}% approved",
   },
-  /** A computer's measurement and level (docs/adr/doug-0071-computer-calibration.md). */
+  /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: {
     title: "Performance",
     about:

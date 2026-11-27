@@ -712,7 +712,7 @@ export async function buildRunContext(
   const machineAccess = agent.machineId
     ? machineAccessOf(db, run.orgId, agent.id, agent.machineId).catch(() => null)
     : null;
-  // What that computer handles, when it was measured (docs/adr/doug-0071-computer-calibration.md).
+  // What that computer handles, when it was measured (docs/adr/doug-0076-computer-calibration.md).
   const machineCalibration =
     machineAccess && agent.machineId
       ? machineAccess

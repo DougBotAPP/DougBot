@@ -117,7 +117,7 @@ main() {
   next=$(docker image inspect --format '{{.Id}}' agentes:next)
   docker tag agentes:next agentes:current
   local services
-  # The updater is a self-hosted server's own (docs/adr/doug-0073-self-host-updates.md): here this script updates.
+  # The updater is a self-hosted server's own (docs/adr/doug-0077-self-host-updates.md): here this script updates.
   mapfile -t services < <(docker compose config --services | grep -vxE 'speech|updater')
   # Past the image's health check start period (120 s, Dockerfile): a slow boot isn't a broken version.
   if ! docker compose up --detach --wait --wait-timeout 150 "${services[@]}"; then

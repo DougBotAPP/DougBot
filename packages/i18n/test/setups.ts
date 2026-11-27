@@ -220,7 +220,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
   // or the receipt of a message a rule sent to its one candidate.
   routing: ["channelMembers.replyAloneHelp", "routing.by.jev", "routing.by.model", "receipts.by.only_agent"],
   system: [
-    // A computer's performance card shows only on a Mac's page (docs/adr/doug-0071-computer-calibration.md).
+    // A computer's performance card shows only on a Mac's page (docs/adr/doug-0076-computer-calibration.md).
     "calibration.",
     "wiki.import.howTo",
     "machines.download.step1",

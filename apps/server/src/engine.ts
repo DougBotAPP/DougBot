@@ -1189,7 +1189,7 @@ export function buildEngine(o: EngineOptions) {
     keyWrappers: () => keyWrappers,
     fetch: o.composioRelayFetch ?? publicHttpsFetch(),
   });
-  // A computer's measurement, followed until it ends (docs/adr/doug-0071-computer-calibration.md).
+  // A computer's measurement, followed until it ends (docs/adr/doug-0076-computer-calibration.md).
   handlers[MACHINE_CALIBRATION_JOB] = machineCalibrationHandler({ db, hub: machineHub });
   // A failing block of one of the right hand's lanes is left out of its prompt: it shows here.
   reportLodiLaneErrors((lane, error) => {

@@ -1818,7 +1818,7 @@ computer's backups: they hold sign-ins. The server's database never has them.
 The compose file's `updater` service does this on its own: a few minutes after a new image is
 published it downloads the compose file again, migrates, lets agents stop at their next step, swaps the
 app and goes back to the version before if the new one isn't healthy
-([doug-0073](docs/adr/doug-0073-self-host-updates.md)). `docker compose logs updater` shows what it did;
+([doug-0077](docs/adr/doug-0077-self-host-updates.md)). `docker compose logs updater` shows what it did;
 `AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
 and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
 DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or

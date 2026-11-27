@@ -3,14 +3,14 @@ import { users } from "./auth";
 import { machines } from "./machines";
 import { organizations } from "./tenancy";
 
-/** The limits on a computer's runner a level sets (docs/adr/doug-0071-computer-calibration.md). */
+/** The limits on a computer's runner a level sets (docs/adr/doug-0076-computer-calibration.md). */
 export interface CalibrationLimitsColumn {
   maxConcurrentTasks: number;
   brainMaxProcesses: number;
 }
 
 /**
- * One measurement of a connected computer (docs/adr/doug-0071-computer-calibration.md): who asked, the kind of work
+ * One measurement of a connected computer (docs/adr/doug-0076-computer-calibration.md): who asked, the kind of work
  * it recommends for, the measuring scripts' recommendation as they wrote it, the level recommended for that work, and
  * the level applied there with the runner's limits before it (what "Desfazer" puts back). The latest row of a
  * computer is its profile. Created by `EXTRA_COLUMNS`, outside the numbered migrations.

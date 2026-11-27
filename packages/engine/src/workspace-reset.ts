@@ -58,7 +58,7 @@ export const RESET_KEEPS = [
   "machine_connect_links",
   "machine_device_codes",
   "machine_rpc",
-  // A computer's measurements are facts about the computer, kept with it (docs/adr/doug-0071-computer-calibration.md).
+  // A computer's measurements are facts about the computer, kept with it (docs/adr/doug-0076-computer-calibration.md).
   "machine_calibrations",
   "connector_connections",
   "connector_tool_pins",

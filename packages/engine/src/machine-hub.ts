@@ -423,7 +423,7 @@ export function isNewWork(request: MachineRequest) {
     // Its owner looking for, or installing, a coding CLI there.
     case "clis.check":
     case "cli.install":
-    // Its owner measuring it, or setting the limits a level asks for (docs/adr/doug-0071-computer-calibration.md).
+    // Its owner measuring it, or setting the limits a level asks for (docs/adr/doug-0076-computer-calibration.md).
     case "machine.calibrate":
       return false;
     case "secret":

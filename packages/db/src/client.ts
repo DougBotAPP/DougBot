@@ -459,7 +459,7 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "media_generations_org" ON "media_generations" ("org_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
-  // Each connected computer's measurements and the level applied there (docs/adr/doug-0071-computer-calibration.md).
+  // Each connected computer's measurements and the level applied there (docs/adr/doug-0076-computer-calibration.md).
   `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

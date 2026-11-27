@@ -364,7 +364,7 @@ export interface HandlerContext {
   /** `CLI_INSTALL_PROTOCOL`: the coding CLIs looked up now, and installed from the apps. */
   clisCheck?: () => Promise<MachineReplies["clis.check"]>;
   cliInstall?: (req: Extract<MachineRequest, { op: "cli.install" }>) => MachineReplies["cli.install"];
-  /** Measuring this computer, or setting a level's limits (docs/adr/doug-0071-computer-calibration.md). */
+  /** Measuring this computer, or setting a level's limits (docs/adr/doug-0076-computer-calibration.md). */
   calibrate?: (req: Extract<MachineRequest, { op: "machine.calibrate" }>) => MachineReplies["machine.calibrate"];
   /** `IPHONE_DEV_MODE_PROTOCOL`: opening Xcode on this Mac; without it the op answers `opened: false`. */
   xcodeOpen?: () => Promise<MachineReplies["xcode.open"]>;

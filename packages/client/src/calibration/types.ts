@@ -1,4 +1,4 @@
-/** A computer's measurement as the apps read it (docs/adr/doug-0071-computer-calibration.md). */
+/** A computer's measurement as the apps read it (docs/adr/doug-0076-computer-calibration.md). */
 
 export const CALIBRATION_AREA_IDS = ["video", "design", "audio", "texto", "codigo", "ia_local", "pesquisa"] as const;
 export type CalibrationAreaId = (typeof CALIBRATION_AREA_IDS)[number];

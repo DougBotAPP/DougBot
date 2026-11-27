@@ -1,4 +1,4 @@
-/* A Mac's performance card (docs/adr/doug-0071-computer-calibration.md). */
+/* A Mac's performance card (docs/adr/doug-0076-computer-calibration.md). */
 .calib {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 #!/bin/sh
-# DougBot's updater (docs/adr/doug-0073-self-host-updates.md): the compose file's `updater` service, keeping a
+# DougBot's updater (docs/adr/doug-0077-self-host-updates.md): the compose file's `updater` service, keeping a
 # self-hosted server on the version dougbot.app runs. Every AUTO_UPDATE_EVERY minutes it pulls the app's image; when
 # that brings a new one it downloads the compose file again, migrates while the running version still serves,
 # announces the restart (SIGUSR2, docs/adr/doug-0005: agents stop at their next step), swaps the app once nothing long

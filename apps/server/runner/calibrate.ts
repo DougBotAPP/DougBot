@@ -28,7 +28,7 @@ import RECOMMEND_PY from "./calibrate/scripts/recomendar.py" with { type: "text"
 import { killTree } from "./exec";
 
 /**
- * Measuring this Mac (`machine.calibrate`, docs/adr/doug-0071-computer-calibration.md): the measuring scripts in
+ * Measuring this Mac (`machine.calibrate`, docs/adr/doug-0076-computer-calibration.md): the measuring scripts in
  * `calibrate/` (Python's standard library only, two small C and Objective-C programs they compile with the system's
  * clang), written once per version into the runner's home and run as the person the runner runs as. Nothing in a
  * request reaches a shell: it names an area and a length from fixed lists. One measurement at a time; it outlives the

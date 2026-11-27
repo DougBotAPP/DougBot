@@ -1,6 +1,6 @@
 /**
  * Copies deploy/updater/update.sh into docker-compose.yml's `updater-script` config, which the `updater` service runs
- * (docs/adr/doug-0073-self-host-updates.md): self-hosters download the compose file alone. Every $ becomes $$, which
+ * (docs/adr/doug-0077-self-host-updates.md): self-hosters download the compose file alone. Every $ becomes $$, which
  * Compose turns back into $. Run after every change to the script (`bun run sync:updater`); deploy/updater.test.ts
  * fails while the two differ.
  */

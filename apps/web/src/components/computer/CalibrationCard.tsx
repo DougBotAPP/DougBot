@@ -16,7 +16,7 @@ import { useOrg } from "../org-context";
 import "./calibration.css";
 
 /**
- * A Mac's performance (docs/adr/doug-0071-computer-calibration.md), on its page: measured from here for a kind of
+ * A Mac's performance (docs/adr/doug-0076-computer-calibration.md), on its page: measured from here for a kind of
  * work, a level recommended among four with each task's estimated time, its range and where the number comes from,
  * the level applied there (heavy jobs and agents at once) and Undo. Only who connected it measures and applies;
  * anyone reads. The measuring scripts' own sentences (reasons, findings) come in their words.

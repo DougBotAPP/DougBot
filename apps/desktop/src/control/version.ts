@@ -120,7 +120,7 @@ export function noteLines(notes: string | undefined): string[] {
 
 /**
  * Preferences › Updates › "Install updates by itself, at night": unset, on for everyone, with the server here or one
- * elsewhere (docs/adr/doug-0073-self-host-updates.md), so the app keeps up as the servers do.
+ * elsewhere (docs/adr/doug-0077-self-host-updates.md), so the app keeps up as the servers do.
  */
 export const AUTO_UPDATE_PREF = "autoUpdate";
 

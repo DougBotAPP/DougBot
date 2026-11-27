@@ -723,13 +723,13 @@ export interface CliInstall {
 }
 
 /**
- * `machine.calibrate` (docs/adr/doug-0071-computer-calibration.md): the person who connected a Mac measures what it
+ * `machine.calibrate` (docs/adr/doug-0076-computer-calibration.md): the person who connected a Mac measures what it
  * handles (processor, GPU, memory, disk, video export, network, the local AI models already there) and gets a level
  * per kind of work, with each task's estimated time. The runner holds the measuring scripts; the server names an area
  * and a length from the lists below, never a command. `apply` sets the runner's own limits (`maxConcurrentTasks`,
  * `brainMaxProcesses`) and answers what they were. Older runners answer `bad_request`: the server asks none of them.
  */
-export const CALIBRATE_PROTOCOL = 69;
+export const CALIBRATE_PROTOCOL = 72;
 /** The kinds of work a measurement recommends for (the measuring scripts' `dados/areas.json`). */
 export const CALIBRATION_AREAS = ["video", "design", "audio", "texto", "codigo", "ia_local", "pesquisa"] as const;
 export type CalibrationArea = (typeof CALIBRATION_AREAS)[number];
@@ -3000,7 +3000,7 @@ export type MachineRequest = (
   | { op: "cli.install"; action: "start" | "status" | "cancel"; tool?: InstallableCli }
   /** `IPHONE_DEV_MODE_PROTOCOL`: open Xcode on this Mac (it shows Developer Mode on a plugged iPhone). */
   | { op: "xcode.open" }
-  /** Protocol 69: measure this computer, see where it stands, stop it, or set the limits a level asks for. */
+  /** Protocol 72: measure this computer, see where it stands, stop it, or set the limits a level asks for. */
   | {
       op: "machine.calibrate";
       action: "start" | "status" | "cancel" | "apply";

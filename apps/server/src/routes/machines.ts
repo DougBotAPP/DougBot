@@ -821,7 +821,7 @@ export function machineAppRoutes(deps: AppDeps) {
     },
   );
 
-  // A computer's measurement and the level applied there (docs/adr/doug-0071-computer-calibration.md).
+  // A computer's measurement and the level applied there (docs/adr/doug-0076-computer-calibration.md).
   const CalibrationAreaEnum = z.enum(CALIBRATION_AREAS).openapi({
     description:
       "The kind of work: `video` (video and motion), `design` (design and images), `audio` (audio and transcription), `texto` (text and social media), `codigo` (programming and automation), `ia_local` (local AI), `pesquisa` (research and strategy).",

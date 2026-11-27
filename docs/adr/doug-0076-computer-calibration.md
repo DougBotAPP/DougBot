@@ -1,4 +1,4 @@
-# doug-0071: Measuring a connected Mac and recommending a level
+# doug-0076: Measuring a connected Mac and recommending a level
 
 Status: accepted, 2026-11-27. This instance's own.
 
@@ -27,7 +27,7 @@ names an area and a length from fixed lists (`CALIBRATION_AREAS`, `CALIBRATION_M
 the system's install window, so without them the measurement ends `tools_missing` and the card says the one command to
 run. Root in system mode answers `unsupported`.
 
-**Protocol 69, `machine.calibrate`** (`start`, `status`, `cancel`, `apply`), the pattern of `cli.install`: one
+**protocol 72, `machine.calibrate`** (`start`, `status`, `cancel`, `apply`), the pattern of `cli.install`: one
 measurement at a time that outlives its request; `start` carries the server's id for it (`calibrationId`, since the
 frame's own `id` is the request's), and every answer names it, so the server never takes one measurement's end for
 another's. The recommendation comes back as the scripts wrote it, under 768 KB (the published sources' list goes first).
@@ -47,7 +47,7 @@ program or installs anything.
 
 **Who does what.** Measuring, choosing the kind of work, applying and undoing are the person's who connected the Mac,
 like its programs and switches (`machine.not_owner` for anyone else, the workspace's own computer refused); anyone in
-the workspace reads the result. Only a Mac on protocol 69 is offered it (`machine.calibrate_mac_only`,
+the workspace reads the result. Only a Mac on protocol 72 is offered it (`machine.calibrate_mac_only`,
 `machine.calibrate_outdated`).
 
 **The agents read it.** An agent whose computer was measured gets "# What <computer> handles" in its context

@@ -1847,7 +1847,7 @@ export interface ApiClient {
   dashboards: DashboardsApi;
   /** Boards (Quadros, docs/adr/doug-0050-boards.md). */
   kanban: KanbanApi;
-  /** A computer's measurement and level (docs/adr/doug-0071-computer-calibration.md). */
+  /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
   /**
    * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Optional: a

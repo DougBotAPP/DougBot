@@ -2360,7 +2360,7 @@ export class RunnerDaemon implements RequestObserver {
   }
 
   /**
-   * Measuring this computer from the apps (docs/adr/doug-0071-computer-calibration.md); a level's limits are the same
+   * Measuring this computer from the apps (docs/adr/doug-0076-computer-calibration.md); a level's limits are the same
    * two the app's Preferences set, written the same way (`configSet`).
    */
   calibrator(): Calibrator {
