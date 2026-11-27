@@ -37,6 +37,7 @@ import type { BrowserViews } from "./browser-views";
 import { allowedMerge, commandApproval, mergeOf, ownBranches } from "./command-gate";
 import type { DesktopManager } from "./desktop";
 import { type DesktopSessions, hostMemAvailable, MIN_FREE_BYTES } from "./desktop-session";
+import type { EgressShare } from "./egress-share";
 import { RunnerError, toMachineError } from "./errors";
 import { runCommand } from "./exec";
 import { type CacheFill, type CloneSlots, gitSync } from "./git";
@@ -133,6 +134,7 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "phone.record",
   "phone.screenshot",
   "phone.logs",
+  "egress.dial",
 ]);
 
 /**
@@ -223,6 +225,10 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   // Installed as the runner's own user. Root answers unsupported: the agents' users get their CLIs from the
   // computer's setup, never from an install run as root.
   "cli.install": "machine",
+  // Root's: its data socket needs the machine token, and the connection is the computer's, not an agent's.
+  "egress.dial": "machine",
+  // Root's: its loopback proxy is the computer's, and root hands its agents the proxy settings.
+  "egress.proxy": "machine",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -354,6 +360,10 @@ export interface HandlerContext {
   cliInstall?: (req: Extract<MachineRequest, { op: "cli.install" }>) => MachineReplies["cli.install"];
   /** `IPHONE_DEV_MODE_PROTOCOL`: opening Xcode on this Mac; without it the op answers `opened: false`. */
   xcodeOpen?: () => Promise<MachineReplies["xcode.open"]>;
+  /** `EGRESS_SHARE_PROTOCOL`: this computer's internet lent to its workspace's own computer (ADR 0237). */
+  egressShare?: EgressShare;
+  /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet now, or no longer (ADR 0237). */
+  egressProxy?: (on: boolean) => Promise<boolean>;
 }
 
 export interface RequestScope {
@@ -704,6 +714,15 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     return handleDesktop(ctx, req);
   }
   if (req.op === "stream.open") return handleStream(ctx, req, scope);
+  if (req.op === "egress.dial") {
+    const { egressShare, streams } = ctx;
+    if (!egressShare || !streams) throw new RunnerError("bad_request", "This runner lends no connection");
+    return egressShare.dial(req, (streamId) => streams.dial(streamId, "egress", scope.signal));
+  }
+  if (req.op === "egress.proxy") {
+    if (!ctx.egressProxy) throw new RunnerError("bad_request", "This runner borrows no connection");
+    return { on: await ctx.egressProxy(req.on === true) };
+  }
   if (req.op === "secret" && ctx.systemMode?.()) {
     if (!ctx.workers?.secret) throw new RunnerError("not_allowed", "The root secret broker is unavailable");
     return ctx.workers.secret(req, scope);

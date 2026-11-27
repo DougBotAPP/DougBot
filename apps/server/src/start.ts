@@ -84,6 +84,7 @@ import {
   memoryBudget,
   meterComposio,
   moveIssueComments,
+  noticeLendingComputers,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -91,11 +92,13 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  serverLending,
   setCliSessionDefault,
   setDougTeamTexts,
   setMessageLinkBase,
   setPlatformCapDefault,
   setRestrictionNotices,
+  setServerLending,
   setWorkspaceComputers,
   shareCacheInvalidations,
   surfaceRoomFiles,
@@ -521,6 +524,9 @@ async function boot(
   // Addresses a workspace names (custom MCP servers, its own bucket, pages agents read) are pinned to public ones at
   // every request, except where the operator lets workspaces reach this server's network.
   allowPrivateOutbound(allowsPrivateEndpoints(config));
+  // ADR 0237: people's computers lend their internet to this server's own computer and its reads of web pages, except
+  // where a provisioner makes the workspaces' computers (the Cloud), which borrow alone.
+  setServerLending(config.MACHINE_PROVISIONING !== "external");
   // Per-process caches for agent/org/channel config, scopes, connections, credential rows (30 s TTL).
   enableCaches();
   enableAccountStandIns(config.AI_ACCOUNT_STAND_IN);
@@ -625,6 +631,14 @@ async function boot(
       if (moved > 0) log.info("files moved out of agent rooms", { moved });
     })
     .catch((error: unknown) => log.warn("files move out of agent rooms failed", { error: String(error) }));
+  // Off the boot path: where this server lends (ADR 0237), each owner of a computer paired before hears it once.
+  if (serverLending()) {
+    void noticeLendingComputers(database.db)
+      .then((told) => {
+        if (told > 0) log.info("lending computers' owners told", { told });
+      })
+      .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
+  }
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
@@ -874,6 +888,7 @@ async function boot(
     sandboxes?.stopAll();
     // The switch is the process's: a server started after this one sets its own.
     allowPrivateOutbound(false);
+    setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops
     // listening, and holds new requests for the next one instead of failing them.
     if (config.SHUTDOWN_DELAY_MS > 0) await Bun.sleep(config.SHUTDOWN_DELAY_MS);
