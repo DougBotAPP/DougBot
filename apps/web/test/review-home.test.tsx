@@ -158,5 +158,5 @@ test("a piece from the side comes to the front; the chips filter; Todos opens th
 test("a review's own address still opens the full page", async () => {
   const { main } = await go(`/org/${ORG_ID}/review/${VIDEO}`);
   expect(within(main).getByRole("heading", { name: "Vista Mar" })).toBeTruthy();
-  expect(within(main).getByRole("button", { name: "Pedir ajustes" })).toBeTruthy();
+  expect(within(main).getByRole("button", { name: "Pedir mudanças" })).toBeTruthy();
 });

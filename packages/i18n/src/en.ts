@@ -25184,6 +25184,17 @@ export const en = {
   },
   // Review as the mock: the first piece waiting, its comments and Approve (docs/adr/doug-0055-redesign-vidro.md).
   reviewHome: {
+    tapHint: "Tap the video where you want a change",
+    askTitle: "What should change?",
+    askPlaceholder: "Type it, or tap the microphone and say it",
+    askWhole: "In the whole video",
+    askAt: "At {{time}}",
+    askChangesButton: "Ask for changes",
+    sendChanges: "Send changes",
+    keepNote: "Save and keep watching",
+    tools: "Tools",
+    previousVersion: "See the previous version",
+    currentVersion: "Back to the current version",
     moreActions: "More actions",
     chipsLabel: "What to show",
     todo: "To see",

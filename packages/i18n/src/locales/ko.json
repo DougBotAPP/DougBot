@@ -23515,6 +23515,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "바꾸고 싶은 곳에서 영상을 탭하세요",
+    "askTitle": "무엇을 바꿀까요?",
+    "askPlaceholder": "입력하거나 마이크를 탭해 말하세요",
+    "askWhole": "영상 전체",
+    "askAt": "{{time}} 지점",
+    "askChangesButton": "수정 요청",
+    "sendChanges": "수정 요청 보내기",
+    "keepNote": "저장하고 계속 보기",
+    "tools": "도구",
+    "previousVersion": "이전 버전 보기",
+    "currentVersion": "현재 버전으로 돌아가기",
     "moreActions": "더 보기",
     "chipsLabel": "표시할 항목",
     "todo": "볼 것",
