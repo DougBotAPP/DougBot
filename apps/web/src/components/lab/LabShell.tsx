@@ -773,8 +773,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
-        {/* The person's AI plans right above their face, as the lab has them (the owner, 27 November 2026). */}
-        <RailUsage />
+        {/* Every AI connected right above the face, as the lab has them (the owner, 27 November 2026). */}
+        <RailUsage rail={railRef} inline={inline} />
         <AccountMenu face />
       </div>
     </nav>

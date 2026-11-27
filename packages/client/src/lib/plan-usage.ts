@@ -335,18 +335,50 @@ export function ownPlanLines(
   agents: readonly Pick<Agent, "name" | "ownerUserId" | "brain">[],
   me: string,
 ): OwnPlanLine[] {
+  return planLines(t, view, agents, me, false).flatMap((p) => (knownLimits(p.usage) ? [{ ...p, usage: p.usage }] : []));
+}
+
+/** One of the viewer's connected plans, its limits when known. */
+export interface ConnectedPlanLine extends Omit<OwnPlanLine, "usage"> {
+  usage: PlanUsage | null;
+}
+
+/**
+ * Every plan the viewer connected (the lab's rail, "todas as IAs conectadas"): as `ownPlanLines`, also those whose
+ * limits nobody told yet, an account of theirs no agent thinks with yet, and a computer of theirs' own sign-in
+ * before an agent uses it. Signed out everywhere, it thinks for nobody and shows nowhere.
+ */
+export function connectedPlanLines(
+  t: TFunction,
+  view: AiAccounts | undefined,
+  agents: readonly Pick<Agent, "name" | "ownerUserId" | "brain">[],
+  me: string,
+): ConnectedPlanLine[] {
+  return planLines(t, view, agents, me, true);
+}
+
+function planLines(
+  t: TFunction,
+  view: AiAccounts | undefined,
+  agents: readonly Pick<Agent, "name" | "ownerUserId" | "brain">[],
+  me: string,
+  all: boolean,
+): ConnectedPlanLine[] {
   const groups = groupPlans(view?.accounts ?? []);
   const onAccounts = new Set(groups.flatMap((g) => g.usedBy));
+  const mineComputers = new Set((view?.computers ?? []).filter((c) => c.mine).map((c) => c.machineId));
   const own = ownSignIns(view)
-    .filter((o) =>
-      agents.some(
-        ({ name, ownerUserId, brain }) =>
-          ownerUserId === me &&
-          brain?.kind === o.kind &&
-          brain.computer === o.computer &&
-          !brain.provider &&
-          !onAccounts.has(name),
-      ),
+    .filter(
+      (o) =>
+        (all && mineComputers.has(o.machineId)) ||
+        agents.some(
+          ({ name, ownerUserId, brain }) =>
+            ownerUserId === me &&
+            brain?.kind === o.kind &&
+            brain.computer === o.computer &&
+            !brain.provider &&
+            !onAccounts.has(name),
+        ),
     )
     .map((o) => ({
       key: o.key,
@@ -358,7 +390,7 @@ export function ownPlanLines(
     }));
   const accounts = groups.flatMap(({ key, logins, usedBy, usage, signedOut }) => {
     const a = logins[0];
-    return a && usedBy.length > 0 && signedOut.length < logins.length
+    return a && (usedBy.length > 0 || (all && a.mine)) && signedOut.length < logins.length
       ? [
           {
             key,
@@ -371,7 +403,7 @@ export function ownPlanLines(
         ]
       : [];
   });
-  const lines = [...own, ...accounts].flatMap((p) => (knownLimits(p.usage) ? [{ ...p, usage: p.usage }] : []));
+  const lines = [...own, ...accounts].filter((p) => all || knownLimits(p.usage));
   return lines.map(({ computer, detail, ...p }) => {
     const twins = lines.filter((l) => l.key !== p.key && l.name === p.name);
     if (twins.length === 0) return p;

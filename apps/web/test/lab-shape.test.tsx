@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { AiAccounts, PlanUsage } from "@dougbot/client";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent } from "@testing-library/react";
 import {
   ADA_ID,
   createFakeApi,
@@ -50,6 +50,8 @@ describe("the shell", () => {
       "Equipe",
       "Mais",
       expect.stringMatching(/Notificações/),
+      // The workspace's Anthropic key: every AI connected is on the rail (the owner, 27 November 2026).
+      "Uso das IAs: Claude, Sem dados de uso",
       expect.stringMatching(/^Conta/),
     ]);
     // One list, like a chat app's: no Grupos or Pessoas sections until the person makes a category.
@@ -85,8 +87,9 @@ describe("the shell", () => {
 /** A Claude plan Ada and Atlas think with: its 5-hour window at `fiveHour`, its week at `week`. */
 const used = (fiveHour: number, week: number): PlanUsage => ({
   windows: [
-    { kind: "five_hour", usedPercent: fiveHour, resetsAt: "2099-01-01T15:40:00.000Z" },
-    { kind: "seven_day", usedPercent: week, resetsAt: "2099-01-04T09:00:00.000Z" },
+    // Renewing 3 h 20 min and 2 d 4 h from now, as a real plan's windows do.
+    { kind: "five_hour", usedPercent: fiveHour, resetsAt: new Date(Date.now() + 200 * 60_000).toISOString() },
+    { kind: "seven_day", usedPercent: week, resetsAt: new Date(Date.now() + 3_120 * 60_000).toISOString() },
   ],
   source: "turn",
   at: new Date().toISOString(),
@@ -108,9 +111,28 @@ const TEAM: AiAccounts["accounts"][number] = {
   machineId: "machine_1",
   computer: "MacBook",
 };
-const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM]) => {
+const CODEX: AiAccounts["accounts"][number] = {
+  ...TEAM,
+  id: "acct_codex",
+  kind: "codex",
+  label: "ChatGPT Pro",
+  email: "walt@acme.com",
+  plan: null,
+  usedBy: ["Lodi"],
+  usage: used(10, 85),
+};
+const key = (provider: string, label = provider): State["credentials"][number] => ({
+  id: `cred-${provider}-${label}`,
+  provider,
+  label,
+  keyHint: "1234",
+  createdAt: new Date().toISOString(),
+  revokedAt: null,
+});
+const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM], credentials?: State["credentials"]) => {
   const state = withChatPrefs(seedState(), {});
   for (const a of state.agents) a.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team" };
+  if (credentials) state.credentials = credentials;
   const api = createFakeApi(state);
   fakeMachinesOf.get(api)?.setAiAccounts({
     accounts,
@@ -130,61 +152,123 @@ const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM]) =
   await settle(8);
   return { ...r, state };
 };
+const rings = () => [...rail().querySelectorAll<HTMLElement>(".lab-usage")];
+const hoverCard = async (button: HTMLElement) => {
+  await act(async () => {
+    fireEvent.pointerEnter(button, { pointerType: "mouse" });
+    await new Promise((r) => setTimeout(r, 300));
+  });
+  await settle(4);
+  return screen().getByRole("dialog", { name: "Uso das IAs" });
+};
 
-describe("the AI over the face", () => {
-  test("no plan says its limits: no ring", async () => {
-    await go("home");
+describe("every AI connected over the face", () => {
+  test("nothing connected: no ring", async () => {
+    const state = withChatPrefs(seedState(), {});
+    state.credentials = [];
+    await go("home", state);
     expect(rail().querySelector(".lab-usage")).toBeNull();
   });
 
-  test("a plan's ring right above the face: its maker's logo, an arc per window, its words in its name", async () => {
-    const { router } = await onPlan("home");
+  test("a plan's ring right above the face: its maker's logo, an arc per window of what is left, its words in its name", async () => {
+    const { router } = await onPlan("home", [TEAM], []);
     expect(railNames()).toEqual([
       "Início",
       "Drive",
       "Equipe",
       "Mais",
       expect.stringMatching(/Notificações/),
-      expect.stringMatching(/^Uso das IAs: Claude Team, No limite até .*, 5 horas 100%, Semana 40%$/),
+      "Uso das IAs: Claude Team, 5 horas 0% restante, Semana 60% restante",
       expect.stringMatching(/^Conta/),
     ]);
-    const ring = rail().querySelector(".lab-usage") as HTMLElement;
+    const ring = rings()[0] as HTMLElement;
     expect(ring.nextElementSibling?.matches(".lab-rail__me")).toBe(true);
     expect(ring.dataset.level).toBe("limited");
-    expect(ring.querySelector(".ac-brand")?.getAttribute("data-mark")).toBeTruthy();
-    // The week outside, the 5 hours inside, each filled by its use.
-    const arcs = [...ring.querySelectorAll(".lab-usage__arc")];
+    expect(ring.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("claude");
+    // The week outside with 60% left, the 5 hours inside with nothing left: its track alone, as the lab draws it.
+    expect(ring.querySelectorAll(".lab-usage__track")).toHaveLength(2);
     expect(
-      arcs.map((a) => [a.getAttribute("r"), a.getAttribute("stroke-dasharray"), a.getAttribute("data-level")]),
-    ).toEqual([
-      ["15.875", "40 100", "ok"],
-      ["11.375", "100 100", "limited"],
-    ]);
+      [...ring.querySelectorAll(".lab-usage__arc")].map((a) => [
+        a.getAttribute("r"),
+        a.getAttribute("stroke-dasharray"),
+        a.getAttribute("data-level"),
+      ]),
+    ).toEqual([["15.875", "60 100", "ok"]]);
     // A click opens Uso, as the lab's ring does.
     await act(async () => fireEvent.click(ring));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
   });
 
-  test("its card: each plan, its state and a row per window, and a way to look the usage up again", async () => {
-    const { state } = await onPlan("home");
-    const ring = rail().querySelector(".lab-usage") as HTMLElement;
-    await act(async () => {
-      fireEvent.pointerEnter(ring, { pointerType: "mouse" });
-      await new Promise((r) => setTimeout(r, 300));
-    });
-    await settle(4);
-    const card = screen().getByRole("dialog", { name: "Uso das IAs" });
-    expect(card.querySelector(".lab-usage__name")?.textContent).toBe("Claude Team");
-    expect(card.querySelector(".lab-usage__state")?.textContent).toMatch(/^No limite até /);
-    expect(
-      [...card.querySelectorAll(".lab-usage__window")].map((w) => w.querySelector(".lab-usage__pct")?.textContent),
-    ).toEqual(["100%", "40%"]);
+  test("its card, as the lab's: the plan's name and a row per window with what is left; opening it reads the usage again", async () => {
+    const { state } = await onPlan("home", [TEAM], []);
     const asked = () => state.calls.filter((c) => c.method === "machines.refreshAccountUsage").length;
     const before = asked();
-    expect(before).toBeGreaterThan(0);
-    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver o uso de novo" })));
+    const card = await hoverCard(rings()[0] as HTMLElement);
+    expect(card.querySelector(".lab-usage__name")?.textContent).toBe("Claude Team");
+    expect(
+      [...card.querySelectorAll(".lab-usage__window")].map((w) => [
+        w.querySelector(".lab-usage__label")?.textContent,
+        w.querySelector(".lab-usage__pct")?.textContent,
+        w.getAttribute("data-level"),
+      ]),
+    ).toEqual([
+      ["5 horas", "0% restante", "limited"],
+      ["Semana", "60% restante", "ok"],
+    ]);
+    expect((card.querySelectorAll(".lab-usage__fill")[1] as HTMLElement).style.inlineSize).toBe("60%");
+    expect(card.querySelector("button")).toBeNull();
     expect(asked()).toBe(before + 1);
+  });
+
+  test("an API key is listed too: its logo in the bare track, no arc, and in the card a line that it tells no usage", async () => {
+    await onPlan("home", [], [key("openai", "OpenAI da Acme")]);
+    const [ring] = rings();
+    expect(ring?.getAttribute("aria-label")).toBe("Uso das IAs: OpenAI, Sem dados de uso");
+    expect(ring?.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("openai");
+    expect(ring?.querySelectorAll(".lab-usage__track")).toHaveLength(1);
+    expect(ring?.querySelector(".lab-usage__arc")).toBeNull();
+    const card = await hoverCard(ring as HTMLElement);
+    expect(card.querySelector(".lab-usage__window")).toBeNull();
+    expect(card.querySelector(".lab-usage__name")?.textContent).toBe("OpenAI");
+    expect(card.querySelector(".lab-usage__meta")?.textContent).toBe("Sem dados de uso");
+    expect(card.querySelector(".lab-usage__value")?.textContent).toBe("Não informado");
+  });
+
+  test("several AIs: a ring each, each with its maker's logo", async () => {
+    await onPlan("home", [TEAM, CODEX], [key("deepseek"), key("gemini")]);
+    expect(rings().map((r) => r.querySelector(".ac-brand")?.getAttribute("data-mark"))).toEqual([
+      "claude",
+      "openai",
+      "deepseek",
+      "gemini",
+    ]);
+    expect(rings().map((r) => r.dataset.level)).toEqual(["limited", "almost", "ok", "ok"]);
+  });
+
+  test("more AIs than places: one ring per maker, its card listing each of them", async () => {
+    await onPlan("home", [TEAM], [key("anthropic"), key("openai"), key("deepseek"), key("gemini"), key("zai")]);
+    expect(rings()).toHaveLength(5);
+    expect(rail().querySelector(".lab-usage--more")).toBeNull();
+    const card = await hoverCard(rings()[0] as HTMLElement);
+    expect([...card.querySelectorAll(".lab-usage__name")].map((n) => n.textContent)).toEqual(["Claude Team", "Claude"]);
+  });
+
+  test('more makers than places: the tightest keep their rings, one more counts the rest as "+N"', async () => {
+    await onPlan(
+      "home",
+      [TEAM],
+      [key("openai"), key("deepseek"), key("gemini"), key("zai"), key("minimax"), key("moonshot")],
+    );
+    const shown = rings();
+    expect(shown).toHaveLength(5);
+    expect(shown[0]?.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("claude");
+    const more = shown[4] as HTMLElement;
+    expect(more.matches(".lab-usage--more")).toBe(true);
+    expect(more.querySelector(".lab-usage__count")?.textContent).toBe("+3");
+    expect(more.querySelector(".lab-usage__arc")).toBeNull();
+    const card = await hoverCard(more);
+    expect(card.querySelectorAll(".lab-usage__plan")).toHaveLength(3);
   });
 
   test("the account menu no longer shows the plan", async () => {
