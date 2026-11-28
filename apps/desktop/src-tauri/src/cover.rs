@@ -23,10 +23,12 @@ use crate::main_window;
 
 pub const LABEL: &str = "main-cover";
 
-/// The splash when the app opens stays at least this long, even when the site is ready sooner.
-pub const OPENING: Duration = Duration::from_secs(1);
-/// The cover fades out (cover.css) before it is hidden.
-const FADE: Duration = Duration::from_millis(260);
+/// The splash when the app opens stays at least this long, even when the site is ready sooner: the intro's length
+/// (launch.ts `LAUNCH.intro`, 560 ms) and a beat, so a fast page never cuts the Doug mid-rise and never waits on a
+/// still logo either.
+pub const OPENING: Duration = Duration::from_millis(600);
+/// The cover fades out (launch.ts `LAUNCH.exit`) before it is hidden.
+const FADE: Duration = Duration::from_millis(240);
 /// The DougBot ground (`--db-palco`, packages/ui dougbot-tokens.css), before the cover's page paints.
 const SKY: Color = Color(10, 10, 10, 255);
 /// Written when the window opens, removed when the site paints: still there at the next opening, the last one

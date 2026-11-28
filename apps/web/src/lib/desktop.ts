@@ -228,6 +228,50 @@ export function pageReadyAfterPaint() {
   if (inDesktopApp()) requestAnimationFrame(() => requestAnimationFrame(pageReady));
 }
 
+/** How long the cover waits, once the first screen painted, for its first data before it goes anyway. */
+export const SETTLE_CAP_MS = 1200;
+/** No fetch for this long counts as settled: one load handing over to the next (the session, then the lists). */
+export const SETTLE_QUIET_MS = 80;
+
+/** What `pageReadyWhenSettled` reads of the query client (react-query's `isFetching` and its cache's `subscribe`). */
+export interface FetchWatch {
+  fetching: () => number;
+  subscribe: (listener: () => void) => () => void;
+}
+
+/**
+ * `pageReady` once the first screen painted and its first data came (nothing fetching for `SETTLE_QUIET_MS`), or
+ * `capMs` after it painted on a slow network. The cover then thins into the workspace as it will stay, or into its
+ * skeletons as one calm state: never an empty window, nor a list that says "nothing here" before anything arrived
+ * (docs/adr/doug-0055-redesign-vidro.md, "Abrir leve"). Returns its cleanup; nothing outside the app.
+ */
+export function pageReadyWhenSettled(watch: FetchWatch, capMs = SETTLE_CAP_MS): () => void {
+  if (!inDesktopApp()) return () => {};
+  let done = false;
+  let unsubscribe = () => {};
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  let cap: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    done = true;
+    unsubscribe();
+    clearTimeout(quiet);
+    clearTimeout(cap);
+  };
+  const finish = () => {
+    if (done) return;
+    stop();
+    pageReadyAfterPaint();
+  };
+  const check = () => {
+    clearTimeout(quiet);
+    if (!done && watch.fetching() === 0) quiet = setTimeout(finish, SETTLE_QUIET_MS);
+  };
+  unsubscribe = watch.subscribe(check);
+  cap = setTimeout(finish, capMs);
+  check();
+  return stop;
+}
+
 /**
  * Links that open a new window (`target="_blank"`) in the app: the window's `on_new_window` sends them on, a page
  * of this server to the window and anything else to the browser (main_window.rs). The app's shell plugin adds

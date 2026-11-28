@@ -210,3 +210,27 @@ ui-polish rule 44). Motion is a soft light that glides or breathes, and stands s
 What stays as it was: the agents' faces and stickers, people's portraits (ADR 0166), the app icons, the agent's cursor,
 the providers' logos, a WhatsApp QR code (its pixels are the code), and the computers' and brains' portraits
 (`ComputerPortrait`, `brain/portrait.js`), which are characters the way the agents' faces are.
+
+## Addendum, 28 November 2026: opening light ("Abrir leve")
+
+The owner asked for the desktop app's opening and loading to feel like a native Mac app: smooth, light, polished.
+Frames of the opening showed what broke it: the cover left as soon as the site's root mounted, onto a window whose
+conversations said "No conversation with that name." while they loaded, whose page was blank, and whose rail gained a
+button a moment later; on a slow network the workspace's loading screen played a second Doug, hopping in a loop.
+
+1. **The cover leaves once the first screen has its first data** (`pageReadyWhenSettled` in `apps/web/src/lib/desktop.ts`:
+   nothing fetching for 80 ms), or 1.2 s after it painted on a slow network. It holds at least the intro (`OPENING`,
+   600 ms in `cover.rs`, was 1 s) and its way out is 240 ms (was 260) on the kit's `--out` curve
+   (docs/adr/doug-0078-motion-tokens.md, solved in script by `bezier` in `launch.ts`): the tile steps back 40 px to 90%
+   and is gone by three quarters of it, the stage thins from 40 ms. No ease-in-out, no half-faded tile over the page.
+2. **Under the cover the page is laid out as the workspace** (`ShellGhost`): in the app the workspace's pending screen is
+   the shell's own panels (the conversations, the page, the rail, the title bar's pill) with shapes in them, shown at
+   once (`pendingMs: 0`), never a second Doug. index.html's boot screen in the app keeps only its shapes, still: no
+   hopping Doug and no frost drawn under the cover. On the web, with no cover, the opening stays as it was.
+3. **Lists load as skeletons shaped like their rows**, never as their empty state: the conversations (`ConversationsLoading`,
+   the Doug's 56 tile and 60 rows) and Início (`LabHome`: a card of three rows). What takes a skeleton's place fades up
+   over it (`useAfterSkeleton`, `.ac-after-skeleton`: opacity, `--dur-base`, `--out`); the workspace replacing
+   `ShellGhost` fills its panels the same way, the conversations first, the page 40 ms after, the rail 80 ms after
+   (`.shell[data-arrives]`).
+4. **One calm state on a slow network**: the skeletons' sheen crosses three times and stops, so nothing moves while the
+   window waits or offscreen. Everything here is opacity and transform, once, and none of it runs with reduced motion.
