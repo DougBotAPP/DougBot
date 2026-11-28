@@ -9886,5 +9886,65 @@
   },
   "vidro.board.portal.soon": {
     "value": "Coming soon"
+  },
+  "chat.pullInfo.agent": {
+    "value": "Agent info"
+  },
+  "chat.pullInfo.channel": {
+    "value": "Group info"
+  },
+  "me.pullInfo": {
+    "value": "Pull for information"
+  },
+  "me.pullInfoHint": {
+    "value": "In a conversation, pull up past the latest message to open the agent's or the group's information."
+  },
+  "agentInfo.title": {
+    "value": "Information"
+  },
+  "agentInfo.missing": {
+    "value": "This agent isn't here anymore."
+  },
+  "agentInfo.look": {
+    "value": "Change the look on the website"
+  },
+  "agentInfo.name": {
+    "value": "Name"
+  },
+  "agentInfo.role": {
+    "value": "Title"
+  },
+  "agentInfo.rolePlaceholder": {
+    "value": "Describe what your agent does"
+  },
+  "agentInfo.doesEmpty": {
+    "value": "No instructions yet"
+  },
+  "agentInfo.brain": {
+    "value": "Brain"
+  },
+  "agentInfo.aiMore": {
+    "value": "AI settings"
+  },
+  "agentInfo.knows": {
+    "value": "Knows"
+  },
+  "agentInfo.memories": {
+    "value": "Memories"
+  },
+  "agentInfo.acts": {
+    "value": "Does"
+  },
+  "agentInfo.routines": {
+    "value": "Routines"
+  },
+  "agentInfo.usage": {
+    "value": "Usage"
+  },
+  "agentInfo.rules": {
+    "value": "Rules"
+  },
+  "agentInfo.profile": {
+    "value": "See profile"
   }
 }

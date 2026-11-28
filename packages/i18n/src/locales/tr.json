@@ -6305,7 +6305,12 @@
       "keep": "Koru",
       "now": "Şu an: {{model}}",
       "more": "Diğer seçenekler",
-      "none": "Şu anda geçilecek başka bir yapay zeka yok. Seçenek için bir hesap ya da anahtar bağlayın."
+      "none": "Şu anda geçilecek başka bir yapay zeka yok. Seçenek için bir hesap ya da anahtar bağlayın.",
+      "limited": "{{account}} hesabı sınırına ulaştı. {{name}} devam edebilsin diye başka bir hesap seçin.",
+      "onAccount": "{{account}} hesabında",
+      "connect": "Başka bir hesap bağla",
+      "noneLimited": "Şu anda başka hiçbir hesapta yer yok. Başka bir hesap bağlayın veya sınırın yenilenmesini bekleyin.",
+      "goesOn": "{{agent}}, {{model}} ile devam ediyor"
     }
   },
   "agentPage": {

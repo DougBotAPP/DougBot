@@ -20,6 +20,7 @@ import {
   ownSignInName,
   ownSignInTitle,
   signInOf,
+  withLogin,
 } from "@dougbot/client/lib/ai-accounts";
 import { advancedContents, effortOf, viewSpeedFits } from "@dougbot/client/lib/brain-advanced";
 import { computerNameOf, setupView } from "@dougbot/client/lib/computer";
@@ -240,7 +241,7 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
       current,
       title: accountTitle(a),
       // Under its owner's name the group says whose it is; the one in use says it on its own line.
-      about: !a.mine && !current ? undefined : (alsoUsed ?? accountAbout(t, c, agent.name)),
+      about: !a.mine && !current ? undefined : alsoUsed ? withLogin(t, a, alsoUsed) : accountAbout(t, c, agent.name),
       whose,
       group: a.mine ? mine : { key: `owner:${a.ownerId}`, label: whose },
       mark: <ProviderLogo id={a.provider ?? a.kind} size="xs" />,

@@ -1,5 +1,6 @@
 import type { AiAccounts } from "@dougbot/client";
 import { keys, useAiAccounts, useApi } from "@dougbot/client";
+import { accountLogin } from "@dougbot/client/lib/ai-accounts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { brandOf } from "@dougbot/client/lib/plan-usage";
 import { Button, Card, CardHeader, EmptyState, Menu, MenuItem } from "@dougbot/ui";
@@ -56,7 +57,7 @@ export function StandInOrderCard() {
   };
   const used = (a: Account) => (a.usage ? planState(a.usage).used : null);
   const line = (a: Account) =>
-    [brandOf(a), a.computer, used(a) === null ? null : `${used(a)}%`].filter(Boolean).join(" · ");
+    [accountLogin(t, a) ?? brandOf(a), a.computer, used(a) === null ? null : `${used(a)}%`].filter(Boolean).join(" · ");
 
   return (
     <Card aria-labelledby="sec-stand-in">

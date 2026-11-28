@@ -8,6 +8,7 @@ import {
   taskTime,
   taskTitle,
 } from "@dougbot/client/lib/task-manager";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -140,7 +141,8 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
  * the end, its time and a chevron, since it opens the task's screen, where it is said whole, its computer's line
  * opens and it is stopped.
  */
-function TaskRow({
+/** Drawn again only when its own data changes: a long list stays light. */
+const TaskRow = memo(function TaskRow({
   task,
   here,
   state,
@@ -180,7 +182,7 @@ function TaskRow({
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>
   );
-}
+});
 
 /** One of the list's last rows: a way out to the whole manager (chevron), or "Parar todas" in red (no icon). */
 function ActionRow({

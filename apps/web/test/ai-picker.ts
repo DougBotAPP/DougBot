@@ -123,7 +123,10 @@ export function brainRows(d: HTMLElement): BrainListRow[] {
     while (label && !label.classList.contains("arrival-opts__label")) label = label.previousElementSibling;
     return {
       title: r.querySelector(".arrival-have__title")?.textContent ?? "",
-      lines: Array.from(r.querySelectorAll(".arrival-have__line")).map((l) => l.textContent ?? ""),
+      // As the person reads them: an email's break points (`breakableEmail`) draw nothing.
+      lines: Array.from(r.querySelectorAll(".arrival-have__line")).map((l) =>
+        (l.textContent ?? "").replaceAll("\u200B", ""),
+      ),
       checked: r.getAttribute("data-state") === "checked",
       off: r.hasAttribute("data-disabled"),
       still: r.hasAttribute("data-still"),

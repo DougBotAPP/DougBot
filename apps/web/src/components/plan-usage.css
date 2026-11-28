@@ -110,6 +110,11 @@ html:not([data-pointer]) .plan-row__head:focus-visible {
   font-weight: 400;
   color: var(--muted);
 }
+/* An email is one long word: it breaks where it must rather than leave the row on a narrow screen. */
+.plan-row__owner[data-login] {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
 /* Its own column, also on a row with no meter, on the middle of the first line: `--glyph` is the size the icon is
    drawn at, which its own style sets and a height here could not change. */
 .plan-row__chevron {

@@ -459,11 +459,17 @@ describe("the agent's AI", () => {
     };
     const rows = existingRows(t, view, [key("k1"), key("k2", "2026-10-20T00:00:00.000Z")], "Ada", "pt-BR");
     expect(
-      rows.map((r) => [r.row.kind === "key" ? "key" : r.row.act, r.label, r.sub, "below" in r ? r.below : null]),
+      // As read: an email's break points (`breakableEmail`) draw nothing.
+      rows.map((r) => [
+        r.row.kind === "key" ? "key" : r.row.act,
+        r.label,
+        r.sub?.replaceAll("\u200B", ""),
+        "below" in r ? r.below : null,
+      ]),
     ).toEqual([
       ["use", "Claude Team", "team@example.com", null],
-      ["also", "Claude Pessoal · Max", "Também usada por Atlas", null],
-      ["also", "ChatGPT Plus", "Também usada por Atlas", null],
+      ["also", "Claude Pessoal · Max", "walter@acme.com.br · Também usada por Atlas", null],
+      ["also", "ChatGPT Plus", "walt@gmail.com · Também usada por Atlas", null],
       ["key", "Claude da Acme", "Claude · termina em 7f2a", "Pago por uso. Conta no orçamento da Ada."],
       ["locked", "Claude Max", "De João", null],
     ]);
@@ -856,7 +862,7 @@ describe("the agent's AI", () => {
     );
     const refused = account("oc", { provider: "opencode", keyHint: "Ex2b", status: "signed_out" });
     expect(accountRow(t, { login: refused, usedBy: [], also: false }, "Ada", "pt-BR").sub).toBe(
-      "A chave foi recusada: troque por uma nova.",
+      "chave …Ex2b · A chave foi recusada: troque por uma nova.",
     );
     expect(t("aiAccounts.page.newKey")).toBe("Trocar a chave");
   });

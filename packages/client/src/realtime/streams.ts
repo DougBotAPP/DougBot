@@ -1033,3 +1033,38 @@ export function agentStateIn(
   }
   return best;
 }
+
+/**
+ * What a run's face says, in the avatar kit's words (docs/adr/doug-0083-bot-alive.md): `pedindo` while it waits on a
+ * person (an approval, or a call held for a decision), `trabalhando` while a call runs, its computer takes a step or
+ * its words arrive, `pensando` while it thinks (before its first call, and between calls: the run's own `thinking`),
+ * else null (not at work). The working line under the reply says the same ("Pensando", "Escrevendo").
+ */
+export type RunBotState = "pensando" | "trabalhando" | "pedindo";
+
+export function botStateOfRun(r: LiveRun): RunBotState | null {
+  if (r.status === "waiting_approval") return "pedindo";
+  if (r.status !== "running" && r.status !== "queued" && r.status !== "thinking") return null;
+  const calls = (r.work ?? []).filter((w) => w.kind === "call");
+  const last = calls.at(-1);
+  if (last?.kind === "call" && last.held) return "pedindo";
+  // A call can run before the run says it writes (`agent.tool` keeps `thinking`).
+  if (last?.kind === "call" && last.running) return "trabalhando";
+  if (r.step?.tool) return "trabalhando";
+  // Running with no call: its words are on their way (`agent.typing`, `agent.draft`), the line says "escrevendo".
+  // Thinking (before a call, or between calls) keeps `thinking` until then.
+  return r.status === "running" ? "trabalhando" : "pensando";
+}
+
+const BOT_RANK: Record<RunBotState, number> = { pensando: 1, trabalhando: 2, pedindo: 3 };
+
+/** An agent's face across its live runs (optionally in one channel): asking beats working beats thinking. */
+export function botStateIn(state: StreamsState, agentId: string, channelId?: string): RunBotState | null {
+  let best: RunBotState | null = null;
+  for (const r of Object.values(state.runs)) {
+    if (r.agentId !== agentId || (channelId && r.channelId !== channelId)) continue;
+    const s = botStateOfRun(r);
+    if (s && (!best || BOT_RANK[s] > BOT_RANK[best])) best = s;
+  }
+  return best;
+}

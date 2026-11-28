@@ -4,7 +4,7 @@ import { type IslandItem, islandLead, noticeLine } from "@dougbot/client/lib/isl
 import { mediaWord } from "@dougbot/client/lib/media";
 import { quickReply, waitingCardOf } from "@dougbot/client/lib/notifications";
 import { StatusBar } from "expo-status-bar";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AccessibilityInfo,
@@ -477,7 +477,8 @@ function SmallIsland({
 }
 
 /** One notice on the open island: who and what, the whole line, and the answer right there. */
-function IslandRow({ n, onOpened }: { n: AppNotification; onOpened: () => void }) {
+/** Drawn again only when its own data changes: a long list stays light. */
+const IslandRow = memo(function IslandRow({ n, onOpened }: { n: AppNotification; onOpened: () => void }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const act = useNotificationAction(orgId);
@@ -612,7 +613,7 @@ function IslandRow({ n, onOpened }: { n: AppNotification; onOpened: () => void }
       </Pressable>
     </View>
   );
-}
+});
 
 /** A button on the island: white on the dark for the main one, a soft tint for the rest, a ring for a choice. */
 function Chip({

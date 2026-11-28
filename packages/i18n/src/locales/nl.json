@@ -6334,7 +6334,12 @@
       "keep": "Behouden",
       "now": "Nu: {{model}}",
       "more": "Meer opties",
-      "none": "Er is nu geen andere AI om op over te stappen. Koppel een account of een sleutel om opties te hebben."
+      "none": "Er is nu geen andere AI om op over te stappen. Koppel een account of een sleutel om opties te hebben.",
+      "limited": "Het account {{account}} heeft zijn limiet bereikt. Kies een ander account zodat {{name}} verder kan.",
+      "onAccount": "op het account {{account}}",
+      "connect": "Ander account koppelen",
+      "noneLimited": "Geen ander account heeft nu ruimte. Koppel een ander account of wacht tot de limiet weer vrijkomt.",
+      "goesOn": "{{agent}} gaat verder met {{model}}"
     }
   },
   "agentPage": {

@@ -835,12 +835,32 @@ export function prepareProfile(profile: string) {
 }
 
 /**
+ * Where Chrome keeps the tabs it saved, under the profile's `Default`: `Sessions` (Chrome 100 and later), a copy
+ * in `Sessions_Encrypted` (Chrome 156 writes both and restores from it when `Sessions` is gone), and the files of
+ * older versions.
+ */
+export const SAVED_TABS = [
+  "Sessions",
+  "Sessions_Encrypted",
+  "Current Session",
+  "Current Tabs",
+  "Last Session",
+  "Last Tabs",
+];
+
+/**
  * Before every start: the tabs Chrome saved go (`--restore-last-session` would open them again beside the page it
  * starts on, more of them at each restart), so the agent's browser starts on one page, or on the tabs the runner kept
- * for a computer that restarted or moved (`reopenedTabs`), never on Chrome's own pile. Its cookies stay.
+ * for a computer that restarted or moved (`reopenedTabs`), never on Chrome's own pile. Every copy goes
+ * (`SAVED_TABS`): with `Sessions_Encrypted` left, Chrome 156 restored the whole pile and added one more start page at
+ * each start. Its cookies stay.
  */
 export function forgetTabs(profile: string) {
-  return rm(path.join(profile, "Default", "Sessions"), { recursive: true, force: true }).catch(() => undefined);
+  return Promise.all(
+    SAVED_TABS.map((name) =>
+      rm(path.join(profile, "Default", name), { recursive: true, force: true }).catch(() => undefined),
+    ),
+  ).then(() => undefined);
 }
 
 /** A process asked to stop, then killed when it is still there half a second later. */

@@ -2,6 +2,7 @@ import type { ModelTier } from "@dougbot/providers";
 import { planState } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import type { AgentBrain, AiAccounts, MachineAccount, Model, PlanUsage, PlanWindow } from "../api/types";
+import { breakableEmail } from "./ai-accounts";
 import { type EffortLevel, effortOf } from "./brain-advanced";
 import {
   modelPickerModels,
@@ -44,6 +45,10 @@ export interface AccountCard {
   title: string;
   /** Whose it is, by first name; null: nobody's. */
   owner: string | null;
+  /** Its own sign-in for its owner (`accountLogin`: email, key's end), which tells two "Claude Max" apart; else null. */
+  login: string | null;
+  /** The computer it is on; null for a computer's own sign-in (its title names it). */
+  computer: string | null;
   standing: AccountStanding;
   /** The window that renews first (the 5 hours where there is one); null: no reading yet. */
   main: AccountBar | null;
@@ -104,6 +109,8 @@ export function accountCards(
   ai: Pick<AiAccounts, "accounts" | "computers"> | null | undefined,
   ownTitle: (kind: string, plan: string | null) => string,
   now = Date.now(),
+  login: (a: AiAccounts["accounts"][number]) => string | null = (a) =>
+    a.mine && a.email ? breakableEmail(a.email) : null,
 ): AccountCard[] {
   const accounts = (ai?.accounts ?? []).map(
     (a): AccountCard => ({
@@ -111,6 +118,8 @@ export function accountCards(
       mark: a.provider ?? a.kind,
       title: accountCardTitle(a),
       owner: a.ownerName?.split(" ")[0] ?? null,
+      login: login(a),
+      computer: a.computer || null,
       standing: standingOf(a, now),
       ...accountBars(a.usage, now),
       account: a,
@@ -127,6 +136,8 @@ export function accountCards(
           mark: kind,
           title: ownTitle(kind, o.plan ?? null),
           owner: null,
+          login: null,
+          computer: null,
           standing: standingOf({ usage }, now),
           ...accountBars(usage, now),
           account: null,
@@ -348,14 +359,17 @@ function bestOf(options: IntentOption[], intent: Intent): IntentOption | undefin
  * 3. Else that size on another of the agent's accounts or keys: plans before keys (a plan is already paid for),
  *    the one with the most room first, then the picker's order. An account at its limit is never offered.
  *
- * An intent with nothing of its size anywhere is left out.
+ * Where the agent thinks now is at its limit (`limitedHere`), it is left out like any other at its limit: the person
+ * opened the sheet to get the agent going again, so each intent moves it to another account or key (ADR doug-0003,
+ * addendum 2026-11-28). An intent with nothing of its size anywhere is left out.
  */
 export function intentChoices(
   view: Pick<AgentBrain, "brain" | "account">,
   options: readonly IntentOption[],
   now = Date.now(),
 ): { intent: Intent; option: IntentOption }[] {
-  const open = options.filter((o) => isCurrentPlace(view, o) || !limitedNow(o, now));
+  const stuck = limitedHere(view, options, now) !== null;
+  const open = options.filter((o) => (!stuck && isCurrentPlace(view, o)) || !limitedNow(o, now));
   return INTENTS.flatMap((intent) => {
     const tier = INTENT_TIER[intent];
     const sized = open.filter((o) => o.tier === tier);
@@ -378,6 +392,22 @@ export function intentChoices(
     return pick ? [{ intent, option: pick }] : [];
   });
 }
+
+/**
+ * The account the agent thinks with, when it is at its plan's limit now: "Trocar a IA" says so and moves it elsewhere.
+ * Null on a key, on an account with room, or with nothing known of its use.
+ */
+export function limitedHere(
+  view: Pick<AgentBrain, "brain" | "account">,
+  options: readonly IntentPlace[],
+  now = Date.now(),
+): PickerAccount | null {
+  const here = options.find((o) => isCurrentPlace(view, o) && o.account);
+  return here?.account && limitedNow(here, now) ? here.account : null;
+}
+
+/** An option thinks somewhere else than the agent does now: its line names the account it would move to. */
+export const movesAccount = (view: Pick<AgentBrain, "brain" | "account">, o: IntentPlace) => !isCurrentPlace(view, o);
 
 /**
  * The other places a chosen size runs on ("Roda na conta"): every account or key with a model of that size, the
@@ -464,7 +494,7 @@ export function agentNow(
       ? {
           mark: a.provider ?? a.kind,
           title: accountCardTitle(a),
-          login: a.email,
+          login: a.email ? breakableEmail(a.email) : null,
           owner: a.ownerName?.split(" ")[0] ?? null,
           mine: a.mine,
         }

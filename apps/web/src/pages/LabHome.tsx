@@ -11,7 +11,7 @@ import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { formatTime } from "@dougbot/client/lib/format";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { looksUnread } from "@dougbot/client/lib/unread";
-import { Avatar } from "@dougbot/ui";
+import { Avatar, cx, Skeleton, SkeletonGroup, useAfterSkeleton } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,9 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import "./lab-home.css";
+
+/** The loading card's rows, each its own width so they don't look stamped. */
+const GHOST_ROWS = ["62%", "48%", "70%"];
 
 type Go = { to: string; params?: Record<string, string>; search?: Record<string, string> };
 
@@ -89,8 +92,10 @@ export function LabHome() {
   const navigate = useNavigate();
   const dir = useDirectory(orgId);
   const waiting = useWaitingOnMe(orgId);
-  const dms = useDms(orgId).data ?? [];
-  const channels = useChannels(orgId).data ?? [];
+  const dmsQuery = useDms(orgId);
+  const channelsQuery = useChannels(orgId);
+  const dms = dmsQuery.data ?? [];
+  const channels = channelsQuery.data ?? [];
   const statuses = useAgentStatuses(orgId).data ?? [];
   const reviews = useVideoReviews(orgId).data ?? [];
   const routines = useRoutines(orgId).data ?? [];
@@ -122,135 +127,156 @@ export function LabHome() {
     waitRows.length + unreadDms.length + unreadChannels.length + working.length + inReview.length === 0 &&
     todayRoutines.length === 0;
 
+  // The first load: a card of rows where the lists will stand, never a blank page or "all caught up" too soon.
+  const loading = waiting.isPending || dmsQuery.data === undefined || channelsQuery.data === undefined;
+  const arrived = useAfterSkeleton(loading);
+
   return (
     <div className="lab-home">
       <header className="lab-home__header">
         <h1 className="lab-home__title">{t("lab.home.title")}</h1>
         <p className="lab-home__subtitle">{t("lab.home.subtitle")}</p>
       </header>
-      {waitRows.length > 0 && (
-        <Section title={t("lab.home.waiting")} count={waitRows.length}>
-          {waitRows.map(({ item, place, count }) => {
-            const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
-            const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
-            return (
-              <Row
-                key={item.id}
-                lead={
-                  agent ? (
-                    <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
-                  ) : person ? (
-                    <Avatar name={person.name} imageUrl={person.image} size="sm" />
-                  ) : undefined
-                }
-                title={agent?.name ?? person?.name ?? item.question}
-                detail={
-                  item.kind === "approval"
-                    ? t("lab.home.reason.approval")
-                    : item.question || t("lab.home.reason.question")
-                }
-                badge={count > 1 ? String(count) : undefined}
-                onOpen={() => go(place)}
-              />
-            );
-          })}
-        </Section>
+      {loading && (
+        <SkeletonGroup label={t("common.loadingList")} className="lab-home__section">
+          <Skeleton width={120} className="lab-home__ghost-title" />
+          <span className="lab-home__list lab-home__ghost-list">
+            {GHOST_ROWS.map((w) => (
+              <span key={w} className="lab-home__row lab-home__ghost-row">
+                <Skeleton shape="circle" width={28} height={28} />
+                <span className="lab-home__text">
+                  <Skeleton width={w} />
+                </span>
+              </span>
+            ))}
+          </span>
+        </SkeletonGroup>
       )}
-      {unreadDms.length + unreadChannels.length > 0 && (
-        <Section title={t("lab.home.unread")} count={unreadDms.length + unreadChannels.length}>
-          {unreadDms.map((d) => {
-            const isAgent = d.with.type === "agent";
-            const member = isAgent ? undefined : dir.memberById.get(d.with.id);
-            return (
+      <div className={cx("lab-home__lists", arrived && "ac-after-skeleton")}>
+        {waitRows.length > 0 && (
+          <Section title={t("lab.home.waiting")} count={waitRows.length}>
+            {waitRows.map(({ item, place, count }) => {
+              const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
+              const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
+              return (
+                <Row
+                  key={item.id}
+                  lead={
+                    agent ? (
+                      <AgentAvatar agentId={agent.id} name={agent.name} size="sm" />
+                    ) : person ? (
+                      <Avatar name={person.name} imageUrl={person.image} size="sm" />
+                    ) : undefined
+                  }
+                  title={agent?.name ?? person?.name ?? item.question}
+                  detail={
+                    item.kind === "approval"
+                      ? t("lab.home.reason.approval")
+                      : item.question || t("lab.home.reason.question")
+                  }
+                  badge={count > 1 ? String(count) : undefined}
+                  onOpen={() => go(place)}
+                />
+              );
+            })}
+          </Section>
+        )}
+        {unreadDms.length + unreadChannels.length > 0 && (
+          <Section title={t("lab.home.unread")} count={unreadDms.length + unreadChannels.length}>
+            {unreadDms.map((d) => {
+              const isAgent = d.with.type === "agent";
+              const member = isAgent ? undefined : dir.memberById.get(d.with.id);
+              return (
+                <Row
+                  key={d.channelId}
+                  lead={
+                    isAgent ? (
+                      <AgentAvatar agentId={d.with.id} name={d.with.name} size="sm" />
+                    ) : (
+                      <Avatar name={d.with.name} imageUrl={member?.image} size="sm" />
+                    )
+                  }
+                  title={isAgent ? agentName(d.with.id) || d.with.name : (member?.name ?? d.with.name)}
+                  detail={
+                    d.lastMessage
+                      ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind)
+                      : t("lab.home.agentChat")
+                  }
+                  badge={String(d.unread)}
+                  onOpen={() =>
+                    go(
+                      isAgent
+                        ? { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: d.with.id } }
+                        : { to: "/org/$orgId/dm/person/$userId", params: { userId: d.with.id } },
+                    )
+                  }
+                />
+              );
+            })}
+            {unreadChannels.map((c) => (
               <Row
-                key={d.channelId}
-                lead={
-                  isAgent ? (
-                    <AgentAvatar agentId={d.with.id} name={d.with.name} size="sm" />
-                  ) : (
-                    <Avatar name={d.with.name} imageUrl={member?.image} size="sm" />
-                  )
-                }
-                title={isAgent ? agentName(d.with.id) || d.with.name : (member?.name ?? d.with.name)}
+                key={c.id}
+                title={`# ${channelTitle(c)}`}
                 detail={
-                  d.lastMessage
-                    ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind)
-                    : t("lab.home.agentChat")
+                  c.lastMessage
+                    ? previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind)
+                    : t("lab.home.channel")
                 }
-                badge={String(d.unread)}
+                badge={String(c.unreadCount ?? 0)}
+                onOpen={() => go({ to: "/org/$orgId/c/$channelId", params: { channelId: c.id } })}
+              />
+            ))}
+          </Section>
+        )}
+        {inReview.length > 0 && (
+          <Section title={t("lab.home.review")} count={inReview.length}>
+            {inReview.map((r) => (
+              <Row
+                key={r.id}
+                title={r.title}
+                detail={t("lab.home.inReview")}
+                badge={t("lab.home.inReview")}
+                onOpen={() => go({ to: "/org/$orgId/review/$reviewId", params: { reviewId: r.id } })}
+              />
+            ))}
+          </Section>
+        )}
+        {working.length > 0 && (
+          <Section title={t("lab.home.working")}>
+            {working.map((s) => (
+              <Row
+                key={s.agentId}
+                lead={<AgentAvatar agentId={s.agentId} name={agentName(s.agentId)} size="sm" />}
+                title={agentName(s.agentId)}
+                detail={s.work?.channelName ? `# ${s.work.channelName}` : t("lab.home.workingNow")}
+                badge={t("lab.home.workingNow")}
                 onOpen={() =>
                   go(
-                    isAgent
-                      ? { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: d.with.id } }
-                      : { to: "/org/$orgId/dm/person/$userId", params: { userId: d.with.id } },
+                    s.work?.channelId && s.work.channelKind === "channel"
+                      ? { to: "/org/$orgId/c/$channelId", params: { channelId: s.work.channelId } }
+                      : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: s.agentId } },
                   )
                 }
               />
-            );
-          })}
-          {unreadChannels.map((c) => (
-            <Row
-              key={c.id}
-              title={`# ${channelTitle(c)}`}
-              detail={
-                c.lastMessage
-                  ? previewBody(t, c.lastMessage.preview, c.lastMessage.meta ?? null, c.lastMessage.mediaKind)
-                  : t("lab.home.channel")
-              }
-              badge={String(c.unreadCount ?? 0)}
-              onOpen={() => go({ to: "/org/$orgId/c/$channelId", params: { channelId: c.id } })}
-            />
-          ))}
-        </Section>
-      )}
-      {inReview.length > 0 && (
-        <Section title={t("lab.home.review")} count={inReview.length}>
-          {inReview.map((r) => (
-            <Row
-              key={r.id}
-              title={r.title}
-              detail={t("lab.home.inReview")}
-              badge={t("lab.home.inReview")}
-              onOpen={() => go({ to: "/org/$orgId/review/$reviewId", params: { reviewId: r.id } })}
-            />
-          ))}
-        </Section>
-      )}
-      {working.length > 0 && (
-        <Section title={t("lab.home.working")}>
-          {working.map((s) => (
-            <Row
-              key={s.agentId}
-              lead={<AgentAvatar agentId={s.agentId} name={agentName(s.agentId)} size="sm" />}
-              title={agentName(s.agentId)}
-              detail={s.work?.channelName ? `# ${s.work.channelName}` : t("lab.home.workingNow")}
-              badge={t("lab.home.workingNow")}
-              onOpen={() =>
-                go(
-                  s.work?.channelId && s.work.channelKind === "channel"
-                    ? { to: "/org/$orgId/c/$channelId", params: { channelId: s.work.channelId } }
-                    : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: s.agentId } },
-                )
-              }
-            />
-          ))}
-        </Section>
-      )}
-      {todayRoutines.length > 0 && (
-        <Section title={t("lab.home.routines")}>
-          {todayRoutines.map((r) => (
-            <Row
-              key={r.id}
-              lead={<AgentAvatar agentId={r.agentId} name={agentName(r.agentId)} size="sm" />}
-              title={r.name}
-              detail={`${formatTime(i18n.language, r.nextRunAt ?? "")} · ${agentName(r.agentId)}`}
-              badge={t("lab.home.scheduled")}
-              onOpen={() => go({ to: "/org/$orgId/routines", search: { open: r.id } })}
-            />
-          ))}
-        </Section>
-      )}
-      {empty && !waiting.isPending && <p className="lab-home__empty">{t("lab.home.empty")}</p>}
+            ))}
+          </Section>
+        )}
+        {todayRoutines.length > 0 && (
+          <Section title={t("lab.home.routines")}>
+            {todayRoutines.map((r) => (
+              <Row
+                key={r.id}
+                lead={<AgentAvatar agentId={r.agentId} name={agentName(r.agentId)} size="sm" />}
+                title={r.name}
+                detail={`${formatTime(i18n.language, r.nextRunAt ?? "")} · ${agentName(r.agentId)}`}
+                badge={t("lab.home.scheduled")}
+                onOpen={() => go({ to: "/org/$orgId/routines", search: { open: r.id } })}
+              />
+            ))}
+          </Section>
+        )}
+        {empty && !loading && <p className="lab-home__empty">{t("lab.home.empty")}</p>}
+      </div>
     </div>
   );
 }

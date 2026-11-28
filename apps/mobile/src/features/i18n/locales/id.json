@@ -579,6 +579,10 @@
           "routine": "Setiap Senin, ceritakan apa yang kamu kerjakan minggu ini"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Info agen",
+      "channel": "Info grup"
     }
   },
   "plus": {
@@ -1152,7 +1156,9 @@
       "suggested": "Disarankan",
       "all": "Semua",
       "none": "Tidak ada zona waktu dengan nama itu"
-    }
+    },
+    "pullInfo": "Tarik untuk melihat info",
+    "pullInfoHint": "Di percakapan, tarik ke atas melewati pesan terbaru untuk membuka info agen atau grup."
   },
   "delete": {
     "intro": "Ini tidak bisa dibatalkan.",
@@ -3842,5 +3848,23 @@
       "inControl": "Kamu yang mengendalikan",
       "asked": "{{name}} minta bantuanmu"
     }
+  },
+  "agentInfo": {
+    "title": "Informasi",
+    "missing": "Agen ini sudah tidak ada di sini.",
+    "look": "Ubah tampilan di situs web",
+    "name": "Nama",
+    "role": "Jabatan",
+    "rolePlaceholder": "Jelaskan apa yang dikerjakan agenmu",
+    "doesEmpty": "Belum ada instruksi",
+    "brain": "Otak",
+    "aiMore": "Pengaturan AI",
+    "knows": "Tahu",
+    "memories": "Memori",
+    "acts": "Mengerjakan",
+    "routines": "Rutinitas",
+    "usage": "Penggunaan",
+    "rules": "Aturan",
+    "profile": "Lihat profil"
   }
 }

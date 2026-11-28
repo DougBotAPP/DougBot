@@ -780,10 +780,13 @@ export const lookSettings = (home: string, o: LookOptions) => settingsOf(lookFil
  * files and the marker, the settings (`lookSettings`, a line each after the files: the arguments, each ended by a
  * NUL, in base64) go through the session's own xfconfd, on the bus of its session or panel on exactly that display
  * (in single-user mode one user runs every agent's desktop: the display tells them apart), then the panel starts
- * over to read its new settings, gtk.css and docklike's file, which a panel reads only as it starts. That is the
- * panel's D-Bus Terminate, the call `xfce4-panel --restart` makes, which runs the restart from the panel's main
- * loop: its SIGUSR1 runs it inside a plain signal handler (XFCE 4.16 to 4.20), and `--restart` itself opens a
- * dialog on the agent's screen when it fails. The agent's apps and their windows stay as they are. Then the desktop's
+ * over to read its new settings, gtk.css and docklike's file, which a panel reads only as it starts: the panel's D-Bus
+ * Terminate (quit, from its own main loop: its SIGUSR1 runs it inside a plain signal handler, XFCE 4.16 to 4.20),
+ * then, once its name left the bus (5 s at most), a new panel in the session, which the run waits to see on the bus
+ * (5 s). Not the panel's own restart (Terminate with `true`, what `xfce4-panel --restart` asks): it starts itself
+ * again while its old name is still on the bus, says "There is already a running instance" and exits, and the
+ * desktop is left with no panel at all. A panel the session started again first holds the name, and the run's own
+ * one exits. The agent's apps and their windows stay as they are. Then the desktop's
  * keeper starts in that session, detached so the look's run doesn't wait on it, where none runs yet (one already
  * there holds its lock: ADR 0168). A marker that
  * names this look already means the session shows it (it started with it, or took it here), and nothing is set
@@ -809,7 +812,13 @@ export const LOOK_SCRIPT = [
   '  [ -n "$DISPLAY" ] && [ -n "$s" ] || exit 2',
   '  export DBUS_SESSION_BUS_ADDRESS="$s"',
   '  while read -r l; do printf %s "$l" | base64 -d | xargs -0 xfconf-query || exit 3; done',
-  '  [ -z "$q" ] || dbus-send --session --print-reply --dest=org.xfce.Panel /org/xfce/Panel org.xfce.Panel.Terminate boolean:true > /dev/null || exit 4',
+  '  if [ -n "$q" ]; then',
+  "    up() { dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.xfce.Panel 2>/dev/null | grep -q 'boolean true'; }",
+  "    dbus-send --session --print-reply --dest=org.xfce.Panel /org/xfce/Panel org.xfce.Panel.Terminate boolean:false > /dev/null || exit 4",
+  "    i=0; while up && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done",
+  "    setsid -f xfce4-panel < /dev/null > /dev/null 2>&1 || exit 4",
+  "    i=0; until up; do [ $i -lt 50 ] || exit 4; sleep 0.1; i=$((i + 1)); done",
+  "  fi",
   `  setsid -f python3 -I "$h/${KEEPER_FILE}" "$h/${KEEPER_SETTINGS}" < /dev/null > /dev/null 2>&1 || true`,
   "fi",
   'mkdir -p "$(dirname "$m")" && rm -f "$m.new" && printf "%s\\n" "$v" > "$m.new" && mv -f "$m.new" "$m"',

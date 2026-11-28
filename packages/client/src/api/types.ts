@@ -6929,6 +6929,8 @@ export interface AiLimit {
   provider: string | null;
   label: string;
   plan: string | null;
+  /** Its email, to its owner only (absent: an older server). */
+  email?: string | null;
   /** When it resets; null when the plan didn't say. */
   until: string | null;
   since: string;

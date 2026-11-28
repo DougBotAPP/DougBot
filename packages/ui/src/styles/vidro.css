@@ -3288,37 +3288,20 @@ html[data-theme] .ac-composer .ac-btn {
   line-height: 16px;
   color: var(--vd-ink-3);
 }
-/* Thinking's three dots, one after the other (the line of what an agent does). */
-.vd-inl__dots {
+/* The faces of who is at work, in place of the dots (docs/adr/doug-0083-bot-alive.md): each the avatar kit's, alive in
+   its run's state, its eyes saying thinking, working or asking. Several overlap a little. */
+.vd-inl__faces {
   flex: none;
   display: inline-flex;
-  gap: 3px;
-  padding-inline: 2px;
+  align-items: center;
 }
-.vd-inl__dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--vd-accent, #9cfa05);
-  animation: vd-inl-dot 1.2s ease-in-out infinite;
+.vd-inl__faces > .ac-avatar + .ac-avatar {
+  margin-inline-start: -6px;
 }
-.vd-inl__dots i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.vd-inl__dots i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes vd-inl-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.3;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
+/* The face is the sign here, at the messages' own face size (24, `--name-face` in a DM): its presence dot is the
+   conversation's to say, never a line's. */
+.vd-inl__faces .ac-avatar__badge {
+  display: none;
 }
 /* The working line's ring: the size of the line's capitals and a hair over (12 with a 2 stroke), never a disc that
    outweighs the words beside it (the owner, 24 November 2026: "diminui o loading"). */
@@ -3383,14 +3366,13 @@ html[data-theme] .ac-composer .ac-btn {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vd-inl__ring,
-  .vd-inl__dots i {
+  .vd-inl__ring {
     animation: none;
   }
 }
 
-/* An agent's header line while it works (DmPage.tsx `DmWorkLine`): the mock's three lime dots, then what it does in
-   lay words ("montando o relatório"), never for how long. */
+/* An agent's header line while it works (`AgentDoingLine`): what it does in lay words ("montando o relatório"),
+   beside its face alive at work, never for how long. */
 .vd-doing {
   display: inline-flex;
   align-items: center;
@@ -3405,24 +3387,6 @@ html[data-theme] .ac-composer .ac-btn {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vd-dots {
-  flex: none;
-  display: inline-flex;
-  gap: 3px;
-}
-.vd-dots > i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.vd-dots > i:nth-child(1) {
-  opacity: 0.4;
-}
-.vd-dots > i:nth-child(2) {
-  opacity: 0.7;
-}
-
 /* A DM with an agent (the mock's s=chat): its rows show its small face (24) beside the first message of a run and no
    name or time over the words; the head stays for screen readers, and shows when it says something more (a status, a
    note). Groups keep names. */

@@ -3,7 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { type Artifact, closeAllLiveRooms, LiveRoom, type LiveRoomView, liveSocketUrl } from "@dougbot/client";
+import type { Artifact } from "@dougbot/client";
+import { closeAllLiveRooms, LiveRoom, type LiveRoomView, liveSocketUrl } from "@dougbot/client/live";
 import { SYSTEM } from "@dougbot/live";
 import type { PeerState } from "@dougbot/live/awareness";
 import { addSlide, deckTheme, deleteSlides, readSlide, slideIdsOf } from "@dougbot/live/slides";

@@ -120,7 +120,7 @@ function fakeComputer(lockDir: string) {
       } else if (command === "agentes-look" || command === "agentes-xvnc") {
         queueMicrotask(() => p.exit(exits.get(command) ?? 0));
       } else if (command === "sh") {
-        for (const dir of argv.slice(-4, -2)) mkdirSync(dir, { recursive: true });
+        for (const dir of argv.slice(-5, -3)) mkdirSync(dir, { recursive: true });
         queueMicrotask(() => p.exit(0));
       } else if (command === "Xtigervnc" && xvncFails !== null) {
         if (opts.log !== undefined) writeSync(opts.log, `${xvncFails}\n`);
@@ -304,14 +304,14 @@ test("start: Xvnc on a Unix socket only, VncAuth, never resized; the cookie and 
 
   // The cookie goes to xauth on stdin; the folder and HOME are made by the agent's user.
   expect(prepare.opts.input).toMatch(/^add :20 \. [0-9a-f]{32}\n$/);
-  expect(prepare.argv.slice(-4, -2)).toEqual([dir, path.join(t.folders, "dev", ".agentes", "home")]);
+  expect(prepare.argv.slice(-5, -3)).toEqual([dir, path.join(t.folders, "dev", ".agentes", "home")]);
   // The session starts neither agent: ssh-agent outlives the desktop, and gpg-agent's restart holds up its start.
   for (const agent of ["ssh-agent", "gpg-agent"]) {
-    expect(prepare.argv.at(-2)).toContain(
+    expect(prepare.argv.at(-3)).toContain(
       `<property name="${agent}" type="empty">\n      <property name="enabled" type="bool" value="false"/>`,
     );
   }
-  expect(prepare.argv.at(-1)).toContain('<property name="vblank_mode" type="string" value="off"/>');
+  expect(prepare.argv.at(-2)).toContain('<property name="vblank_mode" type="string" value="off"/>');
   const cookie = prepare.opts.input?.split(" ")[3]?.trim() ?? "";
   expect(cookie).toMatch(/^[0-9a-f]{32}$/);
 
@@ -356,7 +356,13 @@ test("start: Xvnc on a Unix socket only, VncAuth, never resized; the cookie and 
   }
 
   // XFCE gets only the session's variables: nothing of the runner's own environment.
-  expect(session.argv.slice(1)).toEqual(["--exit-with-session", "xfce4-session"]);
+  // On its own bus (`busConfig`), whose socket sits in the desktop's folder.
+  expect(session.argv.slice(1)).toEqual([
+    `--config-file=${path.join(dir, "bus.conf")}`,
+    "--exit-with-session",
+    "xfce4-session",
+  ]);
+  expect(prepare.argv.at(-1)).toContain(`<listen>unix:path=${path.join(dir, "bus.sock")}</listen>`);
   expect(session.opts.detached).toBe(true);
   expect(Object.keys(session.opts.env).sort()).toEqual(
     [
@@ -422,6 +428,13 @@ test("prepare: xfwm4 never waits for a vblank, in a fresh home and in the settin
   expect(readFileSync(settings, "utf8")).toContain('<property name="vblank_mode" type="string" value="off"/>');
   expect(readFileSync(path.join(xfconf, "xfce4-session.xml"), "utf8")).toContain('name="ssh-agent"');
   expect(readFileSync(path.join(xfconf, "xfce4-session.xml"), "utf8")).toContain('name="gpg-agent"');
+  // The session's bus listens beside the VNC socket, never in /tmp, where a clean-up as the agent took it away.
+  const dir = path.join(t.home, "desktop", "01a142cb");
+  const busConf = readFileSync(path.join(dir, "bus.conf"), "utf8");
+  expect(busConf).toContain(`<listen>unix:path=${path.join(dir, "bus.sock")}</listen>`);
+  expect(busConf).not.toContain("tmpdir");
+  expect(busConf).toContain("<standard_session_servicedirs/>");
+  expect(statSync(path.join(dir, "bus.conf")).mode & 0o777).toBe(0o600);
   // The look's own xfwm4 settings came after, the vblank still off.
   expect(readFileSync(settings, "utf8")).toContain('name="margin_bottom"');
   const home = path.join(t.folders, "dev", ".agentes", "home");
@@ -913,6 +926,10 @@ test("Terminals open when the computer restarted open again at the desktop's nex
     { pid: 9000, ppid: session.pid, name: "xfce4-session", start: 100, cpu: 1 },
   );
   t.fake.envs.set(9000, { DBUS_SESSION_BUS_ADDRESS: "unix:path=/tmp/dbus-0f1e,guid=0f1e", LD_PRELOAD: "/tmp/x.so" });
+  // Its bus and its panel are there: nothing to mend.
+  t.fake.files.add("/tmp/dbus-0f1e");
+  t.fake.stats.push({ pid: 9001, ppid: 9000, name: "xfce4-panel", start: 101, cpu: 1 });
+  t.fake.envs.set(9001, { DISPLAY: `:${display}` });
   t.clock.now += 15_000;
   await next.sweep();
   expect(terminals().map((p) => p.argv)).toEqual([
@@ -940,6 +957,79 @@ test("Terminals open when the computer restarted open again at the desktop's nex
   expect(JSON.parse(readFileSync(open, "utf8"))).toEqual({ terminals: [site] });
   await next.stop(dev);
   expect(existsSync(open)).toBe(false);
+});
+
+test("a desktop that lost its panel gets one again at once; one that lost its session's bus starts again once nobody uses it", async () => {
+  const t = setup();
+  await t.desktops.ensure(dev);
+  const dir = path.join(t.home, "desktop", "01a142cb");
+  const bus = path.join(dir, "bus.sock");
+  const session = t.fake.of("dbus-launch").at(-1);
+  if (!session) throw new Error("no session");
+  t.fake.stats.push(
+    { pid: session.pid, ppid: 1, name: "dbus-launch", start: 99, cpu: 0 },
+    { pid: 9000, ppid: session.pid, name: "xfce4-session", start: 100, cpu: 1 },
+  );
+  t.fake.envs.set(9000, { DISPLAY: ":20", DBUS_SESSION_BUS_ADDRESS: `unix:path=${bus},guid=0f1e` });
+  t.fake.files.add(bus);
+  // Another desktop's panel (single-user mode runs them all as one user) is not this one's.
+  t.fake.stats.push({ pid: 8000, ppid: 1, name: "xfce4-panel", start: 50, cpu: 1 });
+  t.fake.envs.set(8000, { DISPLAY: ":21" });
+  const panels = () => t.fake.procs.filter((p) => path.basename(p.argv.at(-1) ?? "") === "xfce4-panel");
+  t.clock.now += 15_000;
+
+  // No panel: one sweep notes it (a panel starting over is gone a moment), the next starts one in the session.
+  await t.desktops.sweep();
+  expect(panels()).toHaveLength(0);
+  await t.desktops.sweep();
+  expect(panels()).toHaveLength(1);
+  expect(panels()[0]?.opts.env).toMatchObject({
+    DISPLAY: ":20",
+    DBUS_SESSION_BUS_ADDRESS: `unix:path=${bus},guid=0f1e`,
+  });
+  expect(panels()[0]?.opts.detached).toBe(true);
+  expect(t.logs).toContain("the desktop of dev had no panel: one started again");
+  // One that is gone again waits five minutes; one that runs leaves the desktop alone.
+  await t.desktops.sweep();
+  expect(panels()).toHaveLength(1);
+  t.fake.stats.push({ pid: 9001, ppid: 1, name: "xfce4-panel", start: 120, cpu: 1 });
+  t.fake.envs.set(9001, { DISPLAY: ":20" });
+  t.clock.now += 10 * 60_000;
+  await t.desktops.sweep();
+  await t.desktops.sweep();
+  expect(panels()).toHaveLength(1);
+
+  // Its bus's socket deleted (a clean-up as the agent's user): nothing reaches its session any more. Watched, it waits.
+  t.fake.files.delete(bus);
+  const release = t.desktops.hold(dev.id);
+  await t.desktops.sweep();
+  await t.desktops.sweep();
+  expect(t.fake.of("dbus-launch")).toHaveLength(1);
+  expect(t.logs).toContain("the desktop of dev lost its session's bus; it starts again once nobody uses it");
+  release?.();
+  // A command running in one of its Terminals holds it too: a new shell would lose it.
+  t.fake.stats.push(
+    { pid: 9100, ppid: 1, name: "xfce4-terminal", start: 130, cpu: 1 },
+    { pid: 9101, ppid: 9100, name: "bash", start: 131, cpu: 0 },
+    { pid: 9102, ppid: 9101, name: "npm", start: 132, cpu: 5 },
+  );
+  t.fake.envs.set(9100, { DISPLAY: ":20" });
+  t.clock.now += 60_000;
+  await t.desktops.sweep();
+  expect(t.fake.of("dbus-launch")).toHaveLength(1);
+  // The command ended: the desktop starts again, on a bus of its own, what was open on it kept to open again.
+  t.fake.stats.splice(
+    t.fake.stats.findIndex((p) => p.pid === 9102),
+    1,
+  );
+  await t.desktops.sweep();
+  expect(t.fake.of("dbus-launch")).toHaveLength(2);
+  expect(t.fake.kills).toContainEqual([session.pid, "SIGTERM"]);
+  expect(t.logs).toContain(
+    "the desktop of dev starts again: its session's bus was gone, so it had no panel and its apps no settings",
+  );
+  expect(t.desktops.status(dev).running).toBe(true);
+  t.desktops.close();
 });
 
 /** The keeper's list of the desktop's app windows in the agent's HOME (`desktop-keeper.py` writes it). */

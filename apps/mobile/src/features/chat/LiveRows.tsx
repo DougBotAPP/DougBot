@@ -31,6 +31,7 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   FadeIn,
   FadeOut,
@@ -46,6 +47,7 @@ import { useLoop } from "@/agent/loop";
 import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, useReducedMotion, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
+import { useStillMotion } from "@/ui/motion/still";
 import { AgentFace, AgentWho, Face } from "../shared/Face";
 import { useDirectory, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -424,10 +426,16 @@ export function WorkingLine({
 function WorkRing({ reduced }: { reduced: boolean }) {
   const { scheme } = useTheme();
   const turn = useSharedValue(0);
+  // Still off screen too (a conversation under a pushed screen keeps its rows mounted).
+  const still = useStillMotion(reduced);
   useEffect(() => {
-    if (reduced) return;
+    if (still) {
+      cancelAnimation(turn);
+      return;
+    }
     turn.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.linear }), -1, false);
-  }, [reduced, turn]);
+    return () => cancelAnimation(turn);
+  }, [still, turn]);
   const spun = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
   const track = scheme === "dark" ? "rgba(255, 255, 255, 0.1)" : "rgba(13, 14, 12, 0.1)";
   const arc = scheme === "dark" ? "#9CFA05" : glassInk(scheme).green;

@@ -6,16 +6,18 @@ setupDom();
 import {
   type ApiClient,
   applyLiveEvent,
-  closeAllLiveRooms,
-  liveRoomsOpen,
   useCreateLiveFile,
-  useLiveDocVersion,
-  useLivePeers,
   useLivePresence,
-  useLiveRoom,
-  useLiveSelector,
   useSaveLiveVersion,
 } from "@dougbot/client";
+import {
+  closeAllLiveRooms,
+  liveRoomsOpen,
+  useLiveDocVersion,
+  useLivePeers,
+  useLiveRoom,
+  useLiveSelector,
+} from "@dougbot/client/live";
 import { readShapes } from "@dougbot/live";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";

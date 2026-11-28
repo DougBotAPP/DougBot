@@ -6323,7 +6323,12 @@
       "keep": "Behalten",
       "now": "Jetzt: {{model}}",
       "more": "Weitere Optionen",
-      "none": "Gerade gibt es keine andere KI zum Wechseln. Verbinde ein Konto oder einen Schlüssel, um Optionen zu haben."
+      "none": "Gerade gibt es keine andere KI zum Wechseln. Verbinde ein Konto oder einen Schlüssel, um Optionen zu haben.",
+      "limited": "Das Konto {{account}} hat sein Limit erreicht. Wähle ein anderes, damit {{name}} weitermacht.",
+      "onAccount": "im Konto {{account}}",
+      "connect": "Weiteres Konto verbinden",
+      "noneLimited": "Kein anderes Konto hat gerade Platz. Verbinde ein weiteres Konto oder warte, bis das Limit zurückgesetzt wird.",
+      "goesOn": "{{agent}} macht mit {{model}} weiter"
     }
   },
   "agentPage": {

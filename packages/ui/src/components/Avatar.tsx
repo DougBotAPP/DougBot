@@ -1,6 +1,9 @@
 import {
   type CSSProperties,
   type HTMLAttributes,
+  lazy,
+  type Ref,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,10 +22,16 @@ import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
+import { breathPhase, markLoaded, watchAvatarMotion } from "./avatar-motion";
 import { BotFace } from "./BotFace";
-import { BotVivo } from "./BotVivo";
 import { DougLogoImage } from "./Logo";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
+
+/*
+ * The avatar kit's living bots (WebGL bodies, about 260 kB) load beside the app's first paint, not inside it. Until
+ * they are in, a bot is the still face it starts from (BotFace), in the same box, so nothing moves when it swaps.
+ */
+const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
 
 export type AvatarKind = "person" | "agent";
 
@@ -74,8 +83,17 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
    * (`brand/dougbot-time.ts`); left out, the name alone does.
    */
   who?: AgenteParaBot;
-  /** The bot's state, when the caller knows it better than `state` and `presence` (a reply that just ended). */
-  estado?: DougBotEstado;
+  /**
+   * The bot's state, when the caller knows it better than `state` and `presence`: a run's (`pensando` while it thinks,
+   * `trabalhando` at work, `pedindo` waiting on a person) or a reply that just ended (`terminou`). The kit draws each;
+   * the SVG drawer, which has no `pensando`, draws it as `trabalhando`.
+   */
+  estado?: EstadoDoKit;
+  /**
+   * `true`: a still portrait whatever the page's budget; `false`: alive whatever it (a hero). Left out: alive, as the
+   * page's budget allows (docs/adr/doug-0083-bot-alive.md).
+   */
+  parado?: boolean;
   /**
    * The Doug as its official logo (the green piece it peeks from). Off, it is drawn whole as the other agents are: where
    * the faces are round and alone (the rail, the owner, 24 November 2026: "o Doug cortou, tá ficando quadrado").
@@ -94,7 +112,8 @@ export function botEstado(state: AgentState, presence: BadgePresence | null | un
   if (state === "thinking" || state === "writing") return "trabalhando";
   if (state === "waiting") return "pedindo";
   if (state === "sleeping") return "dormindo";
-  if (presence === "busy") return "trabalhando";
+  if (presence === "busy" || presence === "working") return "trabalhando";
+  if (presence === "waiting") return "pedindo";
   if (presence === "offline" || presence === "out") return "dormindo";
   return "ok";
 }
@@ -195,10 +214,21 @@ function BotPhoto({
           <path d={shellOf(bot)} transform="scale(0.008333333)" />
         </clipPath>
       </svg>
-      <img src={url} alt="" style={{ clipPath: `url(#${id})` }} onError={onFail} draggable={false} />
+      <img
+        ref={markLoaded}
+        src={url}
+        alt=""
+        style={{ clipPath: `url(#${id})` }}
+        onLoad={loaded}
+        onError={onFail}
+        draggable={false}
+      />
     </span>
   );
 }
+
+/** A photo fades in over its placeholder once decoded (`.ac-avatar img[data-loaded]`, doug-0084). */
+const loaded = (e: { currentTarget: HTMLImageElement }) => e.currentTarget.setAttribute("data-loaded", "");
 
 /**
  * One face for everyone. People show their photo, their pixel portrait or initials in a tile, with an optional
@@ -224,11 +254,13 @@ export function Avatar({
   framed,
   who,
   estado,
+  parado,
   logo = true,
   className,
   style,
+  ref,
   ...rest
-}: AvatarProps) {
+}: AvatarProps & { ref?: Ref<HTMLSpanElement> }) {
   const agent = kind === "agent";
   const bot = agent && !PIXEL_ART;
   const tile = !bot && (framed ?? (size !== "xs" && size !== "xl"));
@@ -241,17 +273,30 @@ export function Avatar({
   }`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is who it is and how it looks
   const spec = useMemo(() => botDoAgente({ ...(who ?? { name }), look: picked }), [key]);
-  const look = estado ?? botEstado(mood, presence);
+  const look: DougBotEstado = estado === "pensando" ? "trabalhando" : (estado ?? botEstado(mood, presence));
   // The avatar kit says one state more than the SVG drawer: thinking is its own (eyes up and to the side).
-  const vivo: EstadoDoKit = !estado && mood === "thinking" ? "pensando" : look;
-  // Alive where few are on screen (the profile card, the agent's page); a still portrait in rows and lists, since a
-  // live one repaints every frame.
-  const parado = size !== "lg" && size !== "xl";
+  const vivo: EstadoDoKit = estado ?? (mood === "thinking" ? "pensando" : look);
+  // Alive everywhere it shows (docs/adr/doug-0083-bot-alive.md); when the page holds more faces than glass allows, a
+  // face at work keeps the glass first, then the larger ones.
+  const prioridade =
+    (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
   // A person's photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
+  // A bot's loops (its breath, its work) pause while it is off screen: one shared observer, no render (doug-0084).
+  const own = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const el = own.current;
+    if (!bot || !el) return;
+    return watchAvatarMotion(el);
+  }, [bot]);
+  const setRef = (el: HTMLSpanElement | null) => {
+    own.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) ref.current = el;
+  };
   return (
     <span
       className={cx(
@@ -265,6 +310,7 @@ export function Avatar({
         className,
       )}
       {...a11y}
+      ref={setRef}
       data-kind={kind}
       data-state={agent ? mood : undefined}
       data-estado={bot ? look : undefined}
@@ -274,7 +320,7 @@ export function Avatar({
       data-eyes={agent && appearance?.eyes && appearance.eyes !== "round" ? appearance.eyes : undefined}
       style={
         bot
-          ? ({ "--bot-cor": corDoBot(spec), ...style } as CSSProperties)
+          ? ({ "--bot-cor": corDoBot(spec), "--bot-fase": breathPhase(seedOf(name)), ...style } as CSSProperties)
           : agent
             ? { ...appearanceStyle(appearance), ...style }
             : style
@@ -282,13 +328,16 @@ export function Avatar({
       {...rest}
     >
       {bot ? (
-        logo && spec.bot === "doug" && !imageUrl ? (
-          // The Doug's own avatar is the official logo, everywhere (docs/adr/doug-0055-redesign-vidro.md).
+        logo && spec.bot === "doug" && !imageUrl && !canDrawPortraits() ? (
+          // The Doug's own avatar is the official logo (docs/adr/doug-0055-redesign-vidro.md); where a canvas draws, the
+          // kit's Doug is that same green piece, alive (docs/adr/doug-0083-bot-alive.md).
           <DougLogoImage className="ac-bot ac-bot--logo" />
         ) : imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
         ) : canDrawPortraits() ? (
-          <BotVivo bot={spec} estado={vivo} parado={parado} />
+          <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />}>
+            <BotVivo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} />
+          </Suspense>
         ) : (
           <BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />
         )
@@ -304,8 +353,21 @@ export function Avatar({
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : imageUrl && !photoFailed ? (
-        // A photo that doesn't load (gone, or none behind the address) leaves the initials, never a broken image.
-        <img src={imageUrl} alt="" loading="lazy" onError={() => setPhotoFailed(true)} />
+        // The initials hold the place while the photo loads, and it fades in over them (doug-0084). A photo that
+        // doesn't load (gone, or none behind the address) leaves the initials, never a broken image.
+        <>
+          <span className="ac-avatar__initials" aria-hidden="true">
+            {initials ?? initialsOf(name)}
+          </span>
+          <img
+            ref={markLoaded}
+            src={imageUrl}
+            alt=""
+            loading="lazy"
+            onLoad={loaded}
+            onError={() => setPhotoFailed(true)}
+          />
+        </>
       ) : (
         <span className="ac-avatar__initials">{initials ?? initialsOf(name)}</span>
       )}

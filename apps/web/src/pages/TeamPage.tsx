@@ -23,10 +23,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
 import "./team.css";
 import { CreateAgentButton } from "@/components/new-agent/NewAgentDialog";
-
-export const TEAM_VIEWS = ["now", "list", "chart", "map", "sectors", "usage"] as const;
-export type TeamView = (typeof TEAM_VIEWS)[number];
-export const isTeamView = (v: unknown): v is TeamView => TEAM_VIEWS.includes(v as TeamView);
+import { TEAM_VIEWS, type TeamView } from "./team-views";
 
 /**
  * Equipe (ADR 0148): one page, six views of the same people, agents and setores. It opens on "Seu time agora"

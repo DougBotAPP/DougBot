@@ -52,6 +52,22 @@ let lastOnScreenAt = 0;
 export const skeletonOnScreen = () => groupsOnScreen > 0 || Date.now() - lastOnScreenAt < TAKE_OVER_MS;
 
 /**
+ * Content that takes a skeleton's place: true when one was on screen as `loading` went false (or, with no `loading`,
+ * as it mounted). Its root then takes `ac-after-skeleton` and fades up from the ground over the shapes that stood there
+ * (a crossfade, not a pop). A load that never showed a skeleton (from the cache, or under 150 ms) shows at once.
+ */
+export function useAfterSkeleton(loading = false) {
+  const [was, setWas] = useState(loading);
+  const [after, setAfter] = useState(() => !loading && skeletonOnScreen());
+  // Read at the render where it turns: the skeleton is still mounted then (its count drops after the commit).
+  if (was !== loading) {
+    setWas(loading);
+    setAfter(!loading && skeletonOnScreen());
+  }
+  return after;
+}
+
+/**
  * A loading region: `role="status"` with a label ("Carregando mensagens"). Its
  * shapes take their final size at once (no layout shift) but stay invisible
  * for `delayMs`, so fast loads never flash. One that takes over from another

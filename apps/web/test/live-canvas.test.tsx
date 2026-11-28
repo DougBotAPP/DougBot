@@ -3,14 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import {
-  type ApiClient,
-  type Artifact,
-  closeAllLiveRooms,
-  LiveRoom,
-  liveSocketUrl,
-  useLiveRoom,
-} from "@dougbot/client";
+import type { ApiClient, Artifact } from "@dougbot/client";
+import { closeAllLiveRooms, LiveRoom, liveSocketUrl, useLiveRoom } from "@dougbot/client/live";
 import type { FakeLiveServer } from "@dougbot/client/live/testing";
 import { addShape, canvasPreview, initLiveDoc, readShapes, type ShapeView } from "@dougbot/live";
 import type { Peer, PeerUser } from "@dougbot/live/awareness";

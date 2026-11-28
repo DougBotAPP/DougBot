@@ -6121,7 +6121,12 @@
       "keep": "Pertahankan",
       "now": "Sekarang: {{model}}",
       "more": "Opsi lainnya",
-      "none": "Belum ada AI lain untuk dipilih. Hubungkan akun atau kunci agar ada pilihan."
+      "none": "Belum ada AI lain untuk dipilih. Hubungkan akun atau kunci agar ada pilihan.",
+      "limited": "Akun {{account}} sudah mencapai batasnya. Pilih akun lain agar {{name}} bisa lanjut.",
+      "onAccount": "di akun {{account}}",
+      "connect": "Hubungkan akun lain",
+      "noneLimited": "Belum ada akun lain yang punya kuota sekarang. Hubungkan akun lain atau tunggu batasnya diperbarui.",
+      "goesOn": "{{agent}} lanjut dengan {{model}}"
     }
   },
   "agentPage": {

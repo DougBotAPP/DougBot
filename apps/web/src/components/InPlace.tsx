@@ -1,9 +1,22 @@
 import { useIssue } from "@dougbot/client";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-import { IssueDialog } from "@/pages/IssuePage";
+
+// The task's dialog is the task's page (with its conversation): it loads when a task opens in place, not with the
+// workspace's shell.
+const IssueDialog = lazy(() => import("@/pages/IssuePage").then((m) => ({ default: m.IssueDialog })));
 
 /** Opens a task a conversation names in its dialog, over the conversation (routines: `DetailsLink`). */
 export interface InPlace {
@@ -48,5 +61,9 @@ function IssueOver({ number, onClose }: { number: number; onClose: () => void })
     toast.show(t("issues.notFound"), "error");
     onClose();
   }, [issue.isError, toast, t, onClose]);
-  return issue.data ? <IssueDialog issue={issue.data} onClose={onClose} /> : null;
+  return issue.data ? (
+    <Suspense fallback={null}>
+      <IssueDialog issue={issue.data} onClose={onClose} />
+    </Suspense>
+  ) : null;
 }

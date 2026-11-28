@@ -46,6 +46,7 @@ export function SettingsSection({
 export function SettingNote({
   icon,
   quiet,
+  danger,
   live,
   className,
   action,
@@ -54,6 +55,8 @@ export function SettingNote({
   icon: IconName;
   /** Fainter (a count). */
   quiet?: boolean;
+  /** In the danger tone: something stopped (an AI account at its limit). */
+  danger?: boolean;
   /** It changes with the choice above (announced politely, fades in). */
   live?: boolean;
   className?: string;
@@ -62,7 +65,13 @@ export function SettingNote({
 }) {
   const note = (
     <p
-      className={cx("ac-setnote ac-iconline", quiet && "ac-setnote--quiet", live && "ac-setnote--live", className)}
+      className={cx(
+        "ac-setnote ac-iconline",
+        quiet && "ac-setnote--quiet",
+        danger && "ac-setnote--danger",
+        live && "ac-setnote--live",
+        className,
+      )}
       aria-live={live ? "polite" : undefined}
     >
       <Icon name={icon} size={14} />

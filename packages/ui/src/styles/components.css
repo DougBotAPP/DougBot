@@ -1056,6 +1056,50 @@ textarea.ac-input:not(:hover, :focus-visible) {
   object-fit: cover;
   border-radius: inherit;
 }
+/* ── Avatar motion (docs/adr/doug-0084-avatar-motion.md): transform and opacity only, the motion tokens, nothing
+   with less motion asked for. ── */
+/* A photo and the initials under it share the one cell: the initials hold the place, the photo fades in over them
+   once decoded (`data-loaded`), and they go once it is there (a photo with a see-through ground shows no letters). */
+.ac-avatar > img,
+.ac-avatar > .ac-avatar__initials {
+  grid-area: 1 / 1;
+}
+.ac-avatar__initials:has(+ img[data-loaded]) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A face arrives (a list's row, a message, a menu): it fades in from a hair smaller, never pops in. `backwards`
+     only, so once in, its own transform (a press, a hover) is free again. */
+  .ac-avatar {
+    animation: ac-avatar-in var(--dur-base) var(--out) backwards;
+  }
+  /* Photos only (a person's, an agent's cut to its bot): a bot's drawing is the kit's own picture, there at once. */
+  :is(.ac-avatar, .ac-bot--photo) > img:not(.ac-bot, [data-loaded]) {
+    opacity: 0;
+  }
+  :is(.ac-avatar, .ac-bot--photo) > img:not(.ac-bot) {
+    transition: opacity var(--dur-base) var(--out);
+  }
+  /* A face that is the whole button (it opens a profile, a card): lifts a hair on hover, gives on a press and comes
+     back on the spring. */
+  :is(button, a, [role="button"]):has(> .ac-avatar:only-child) > .ac-avatar {
+    transition: transform var(--dur-base) var(--spring);
+  }
+  :is(button, a, [role="button"]):not(:disabled):hover > .ac-avatar:only-child {
+    transform: translateY(-1px) scale(1.04);
+  }
+  :is(button, a, [role="button"]):not(:disabled):active > .ac-avatar:only-child {
+    transform: scale(0.95);
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--out);
+  }
+}
+@keyframes ac-avatar-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
 /* A person's pixel portrait: drawn a little larger than its box (whole pixels per cell) and scaled down to it. */
 .ac-portrait {
   display: block;
@@ -3572,6 +3616,13 @@ html:not([data-pointer]) a.ac-list__row:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
+/* A long list lays out only the rows near the screen: past the first two dozen (more than the tallest first screen
+   holds), a row is skipped until it comes close, at its last height or about one line's. Safe here: the list clips at
+   its edge and a row's ring is inside it. */
+.ac-list > .ac-list__row:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
 
 /* A neutral clickable row for side lists (ListRow): lead, title, meta. The lead sits on the title's first line
    (`.ac-iconline`, the row's line its own), and a long title wraps whole under it. */
@@ -5100,7 +5151,19 @@ html:not([data-pointer]) .ac-switch:focus-visible {
     inset: 0;
     background: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
     transform: translateX(-100%);
-    animation: ac-skeleton-sweep 1.2s ease-in-out infinite;
+    /* Three passes, then still: a slow network gets one calm state, and nothing keeps moving offscreen or while the
+       window waits (docs/adr/doug-0055-redesign-vidro.md, "Abrir leve"). */
+    animation: ac-skeleton-sweep 1.2s ease-in-out 3;
+  }
+  /* What takes a skeleton's place (useAfterSkeleton) fades up from the ground over it: the shapes and the content
+     share their places, so it reads as one crossfade. Opacity only, on the kit's numbers. */
+  .ac-after-skeleton {
+    animation: ac-after-skeleton var(--dur-base) var(--out) both;
+  }
+}
+@keyframes ac-after-skeleton {
+  from {
+    opacity: 0;
   }
 }
 @keyframes ac-skeleton-sweep {
@@ -11860,6 +11923,11 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 }
 .ac-setnote--quiet {
   color: var(--faint);
+}
+/* Something stopped (an AI account at its limit): the meters' own red, words and mark. */
+.ac-setnote--danger,
+.ac-setnote--danger .ac-icon {
+  color: var(--danger);
 }
 @keyframes ac-fade-up {
   from {

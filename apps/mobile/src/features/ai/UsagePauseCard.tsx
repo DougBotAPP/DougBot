@@ -160,7 +160,7 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
           <Button
             variant="secondary"
             size="sm"
-            label={t(`usageCard.${fix}`)}
+            label={fix === "changeAi" ? t("aiPanel.change") : t(`usageCard.${fix}`)}
             onPress={() => (fix === "raiseBudget" ? raiseBudget : openChangeAi)(m.author.id ?? "")}
           />
         ) : null}

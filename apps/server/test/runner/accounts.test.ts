@@ -30,6 +30,7 @@ import {
   agentAccountHome,
   CODEX_REFRESH_AFTER_MS,
   codexAuthOf,
+  codexIdentity,
   codexProbeSafe,
   grantOf,
   grokAuthOf,
@@ -2023,4 +2024,26 @@ test("system mode: root keeps a Grok copy back only from the account it lent, ne
   expect(statSync(path.join(root, "grok", id, "auth.json")).mode & 0o777).toBe(0o600);
   // A copy for an account made for one agent is never taken.
   expect(m.keepGrokAuth(LOGIN(93), grokAuth("y", at))).toBe(false);
+});
+
+test("a Codex sign-in says which ChatGPT account it is only in its id_token's claims: the email and plan, nothing else", () => {
+  const jwt = (claims: unknown) =>
+    `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+  const auth = (claims: unknown) => ({ tokens: { id_token: jwt(claims), access_token: "a", refresh_token: "r" } });
+  expect(
+    codexIdentity(auth({ email: "ana@estudio.com", "https://api.openai.com/auth": { chatgpt_plan_type: "Pro" } })),
+  ).toEqual({ email: "ana@estudio.com", plan: "pro" });
+  // A free account names no plan; a claim that isn't a plain word or an email is dropped.
+  expect(
+    codexIdentity(auth({ email: "ana@estudio.com", "https://api.openai.com/auth": { chatgpt_plan_type: "free" } })),
+  ).toEqual({
+    email: "ana@estudio.com",
+  });
+  expect(
+    codexIdentity(auth({ email: "not an email", "https://api.openai.com/auth": { chatgpt_plan_type: "pro plus!" } })),
+  ).toEqual({});
+  // No token, a key's sign-in, or a token that isn't a JWT: nothing.
+  expect(codexIdentity({ OPENAI_API_KEY: "sk-x" })).toEqual({});
+  expect(codexIdentity({ tokens: { id_token: "garbage" } })).toEqual({});
+  expect(codexIdentity(null)).toEqual({});
 });

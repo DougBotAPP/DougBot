@@ -6,15 +6,17 @@ import { Button, ProviderLogo, useNow } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useOrg } from "@/components/org-context";
+import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 
 /**
  * "Sua conta chegou ao limite" (ADR doug-0003, addendum 2026-11-27): at the top of the work area, beside the other
  * notices, while an AI account of the person's is at its plan's limit with agents stopped on it and nothing standing in.
- * Its two ways out: "Trocar a IA" (the agent's change at once, or Painel de IA for several) and the backup ("Usar … como
+ * Its two ways out: "Trocar a IA" (one agent's change opens right here, over the page; several go to the Painel de IA) and the backup ("Usar … como
  * backup" in one click when the person has an account that could be, else Connect an AI). Closing hides that episode
  * only; it goes by itself when the account has room again.
  */
@@ -62,6 +64,9 @@ function AiLimitNotice({ alert: a, now, onDismiss }: { alert: AiLimit; now: numb
   const words = aiLimitWords(t, i18n.language, a, new Date(now));
   const way = backupWay(a);
   const agentId = changeAiAgent(a);
+  const dir = useDirectory(org.id);
+  const agent = agentId ? dir.agentById.get(agentId) : undefined;
+  const [changing, setChanging] = useState(false);
   const useBackup = () => {
     if (!a.backup) return;
     const account = aiLimitAccount(a.backup);
@@ -81,11 +86,17 @@ function AiLimitNotice({ alert: a, now, onDismiss }: { alert: AiLimit; now: numb
         <span>{words.sub}</span>
       </span>
       <span className="outage__acts">
-        <Button asChild size="sm" variant={way ? "default" : "primary"}>
-          <Link to="/org/$orgId/ai" params={{ orgId: org.id }} search={agentId ? { agent: agentId } : {}}>
+        {agent ? (
+          <Button size="sm" variant={way ? "default" : "primary"} onClick={() => setChanging(true)}>
             {t("aiLimit.change")}
-          </Link>
-        </Button>
+          </Button>
+        ) : (
+          <Button asChild size="sm" variant={way ? "default" : "primary"}>
+            <Link to="/org/$orgId/ai" params={{ orgId: org.id }}>
+              {t("aiLimit.change")}
+            </Link>
+          </Button>
+        )}
         {way === "use" && a.backup && (
           <Button size="sm" variant="primary" loading={use.isPending} onClick={useBackup}>
             {t("aiLimit.useBackup", { account: aiLimitAccount(a.backup) })}
@@ -113,6 +124,7 @@ function AiLimitNotice({ alert: a, now, onDismiss }: { alert: AiLimit; now: numb
         aria-label={t("aiLimit.dismiss")}
         onClick={onDismiss}
       />
+      {changing && agent && <ChangeAiDialog agent={agent} onClose={() => setChanging(false)} />}
     </div>
   );
 }

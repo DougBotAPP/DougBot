@@ -38,7 +38,7 @@ await mockForFile("../src/components/live/canvas", () => ({
 
 const { setValues, SYSTEM, sheetIds } = await import("@dougbot/live");
 const { sheetLocale } = await import("@dougbot/live/spreadsheet");
-const { closeAllLiveRooms } = await import("@dougbot/client");
+const { closeAllLiveRooms } = await import("@dougbot/client/live");
 const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
 const { relocalize } = await import("@/components/live/LiveCover");
 const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } = await import("./fake-api");

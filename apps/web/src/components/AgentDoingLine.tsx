@@ -15,7 +15,8 @@ import { useStreams } from "@/realtime/context";
 
 /**
  * Under an agent's name while it works, as the mock and the sidebar's row (docs/adr/doug-0055-redesign-vidro.md): the
- * green "···" line of what it does ("montando o relatório"); the role line steps aside meanwhile (style sheet). The
+ * green line of what it does ("montando o relatório"), with no dots: the agent's face beside it is alive at work
+ * (docs/adr/doug-0083-bot-alive.md); the role line steps aside meanwhile (style sheet). The
  * agent's DM header and the Doug's row in the sidebar draw it (`className` for where it sits). `askStep`: where no
  * conversation of its is open (the phone's Conversas), its step is asked of the server (`ActiveRun.work`), every 10 s
  * while it works there with no line of its own.
@@ -54,11 +55,6 @@ export function AgentDoingLine({
         className={cx("work-line vd-doing", className ?? "channel__topic channel__topic--work")}
         data-tone="working"
       >
-        <span className="vd-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
         <span className="work-line__words">{own || step || t("agentWork.working")}</span>
       </span>
     );
