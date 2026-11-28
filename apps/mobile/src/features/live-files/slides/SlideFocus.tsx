@@ -1,4 +1,5 @@
-import { type ArtifactDetail, type LivePresent, type LiveRoom, useLivePeers } from "@dougbot/client";
+import type { ArtifactDetail, LivePresent } from "@dougbot/client";
+import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { Peer } from "@dougbot/live/awareness";
 import { richText } from "@dougbot/live/rich";

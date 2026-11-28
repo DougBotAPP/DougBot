@@ -1,6 +1,7 @@
-import type { Artifact, ArtifactVersion, LiveRoom } from "@dougbot/client";
+import type { Artifact, ArtifactVersion } from "@dougbot/client";
 import { useArtifactVersions } from "@dougbot/client";
 import { dayLabel, formatTime } from "@dougbot/client/lib/format";
+import type { LiveRoom } from "@dougbot/client/live";
 import {
   Button,
   cx,

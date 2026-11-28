@@ -1,4 +1,4 @@
-import { fromBase64 } from "@dougbot/live";
+import { fromBase64 } from "@dougbot/live/base64";
 import type { LiveMode } from "@dougbot/live/protocol";
 import { enc, type Requester } from "../api/http";
 import type { Artifact } from "../api/types";

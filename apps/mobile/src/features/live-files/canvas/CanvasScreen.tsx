@@ -1,13 +1,5 @@
-import {
-  type ArtifactDetail,
-  isLiveFileKind,
-  type LiveRoom,
-  type LiveSelection,
-  nextFrame,
-  useArtifact,
-  useLiveDocVersion,
-  useLivePeers,
-} from "@dougbot/client";
+import { type ArtifactDetail, isLiveFileKind, type LiveSelection, nextFrame, useArtifact } from "@dougbot/client";
+import { type LiveRoom, useLiveDocVersion, useLivePeers } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { PeerUser } from "@dougbot/live/awareness";
 import {

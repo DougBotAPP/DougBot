@@ -1,4 +1,4 @@
-import type { LiveRoom } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import { colIds, formatA1Range, peerColor, readableOn, rowIds, sheetIds, slideIdsOf } from "@dougbot/live";
 import type { Peer, PeerState, PeerUser } from "@dougbot/live/awareness";
 import { sheetName } from "@dougbot/live/spreadsheet";

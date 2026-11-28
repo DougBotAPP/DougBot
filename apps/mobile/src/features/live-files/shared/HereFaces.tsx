@@ -1,4 +1,5 @@
-import { type LivePresent, type LiveRoom, useLivePeers } from "@dougbot/client";
+import type { LivePresent } from "@dougbot/client";
+import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
 import type { Peer } from "@dougbot/live/awareness";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";

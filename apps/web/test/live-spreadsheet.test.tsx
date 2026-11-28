@@ -3,7 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { type Artifact, closeAllLiveRooms, type LiveRoom, useLivePeers } from "@dougbot/client";
+import type { Artifact } from "@dougbot/client";
+import { closeAllLiveRooms, type LiveRoom, useLivePeers } from "@dougbot/client/live";
 import { agentClientId, LOCAL } from "@dougbot/live";
 import {
   colIds,

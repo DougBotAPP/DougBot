@@ -18,9 +18,8 @@ import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Filters, GroupedRow, Icon, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text, useReducedMotion } from "@/ui";
+import { Filters, GroupedRow, Icon, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
@@ -67,9 +66,6 @@ import { useWaitingItems } from "./useWaitingItems";
 const LIVE_ROWS = 6;
 
 /** A section's "Ver todos", pushed: a kind, or one channel category (ADR 0080). */
-/** The loaded rows coming in over the quiet rows they replace: short, an ease out, never a pop. */
-const ROWS_IN = FadeIn.duration(180).easing(Easing.bezier(0.23, 1, 0.32, 1));
-
 export const openKindList = (kind: ListKind | `category-${string}`) => router.push(`/conversations/${kind}`);
 
 /**
@@ -107,7 +103,6 @@ export function ChatsScreen() {
 }
 
 function Home() {
-  const reduced = useReducedMotion();
   const { t } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -397,45 +392,39 @@ function Home() {
                 </CollapsibleSection>
               )}
             </>
+          ) : labView ? (
+            labView
           ) : (
-            // The rows land where the quiet rows stood (the same 76 high): a short fade, never a jump or a pop.
-            <Animated.View entering={reduced ? undefined : ROWS_IN}>
-              {labView ??
-                sections.map((s) => {
-                  const off = collapsed.includes(s.key);
-                  const row = (r: ConversationRow, i: number, shown: boolean) =>
-                    // The pin mark only for what the person pinned, not day one's default (every agent they made).
-                    rowOf(r, i, shown, pins.chosen && i < (s.pinned ?? 0));
-                  const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
-                  return (
-                    <CollapsibleSection
-                      key={s.key}
-                      title={sectionTitle(s)}
-                      count={s.total}
-                      collapsed={off}
-                      onToggle={() => toggle(s.key)}
-                      panel
-                      // A closed category keeps its unread channels in sight, as on the web.
-                      {...(s.categoryId && s.unread.length > 0
-                        ? { kept: s.unread.map((r, i) => row(r, i, true)) }
-                        : {})}
-                      {...(hold
-                        ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
-                        : {})}
-                    >
-                      {s.rows.map((r, i) => row(r, i, !off))}
-                      {s.more ? (
-                        <SeeAllRow
-                          label={seeAllLabel(s)}
-                          onPress={() =>
-                            openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))
-                          }
-                        />
-                      ) : null}
-                    </CollapsibleSection>
-                  );
-                })}
-            </Animated.View>
+            sections.map((s) => {
+              const off = collapsed.includes(s.key);
+              const row = (r: ConversationRow, i: number, shown: boolean) =>
+                // The pin mark only for what the person pinned, not day one's default (every agent they made).
+                rowOf(r, i, shown, pins.chosen && i < (s.pinned ?? 0));
+              const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
+              return (
+                <CollapsibleSection
+                  key={s.key}
+                  title={sectionTitle(s)}
+                  count={s.total}
+                  collapsed={off}
+                  onToggle={() => toggle(s.key)}
+                  panel
+                  // A closed category keeps its unread channels in sight, as on the web.
+                  {...(s.categoryId && s.unread.length > 0 ? { kept: s.unread.map((r, i) => row(r, i, true)) } : {})}
+                  {...(hold
+                    ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
+                    : {})}
+                >
+                  {s.rows.map((r, i) => row(r, i, !off))}
+                  {s.more ? (
+                    <SeeAllRow
+                      label={seeAllLabel(s)}
+                      onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
+                    />
+                  ) : null}
+                </CollapsibleSection>
+              );
+            })
           )}
           {others.length > 0 ? (
             <CollapsibleSection
