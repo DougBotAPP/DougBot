@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -10,7 +11,7 @@ import {
 } from "react-native-reanimated";
 import { LIST_AVATAR } from "./ListRow";
 import { Bone, SheenProvider } from "./motion/Sheen";
-import { useReducedMotion } from "./theme";
+import { useStillMotion } from "./motion/still";
 
 /**
  * The shape of a list while it loads: rows with the avatar's square and two bars where the name and the preview
@@ -59,12 +60,13 @@ const SHAPES: [number, number][] = [
   [34, 78],
 ];
 
-/** The soft pulse every bone shares: 1 → 0.55 → 1 over 1.4 s, still with reduced motion. */
+/** The soft pulse every bone shares: 1 → 0.55 → 1 over 1.4 s, still with reduced motion and off screen. */
 export function usePulse() {
-  const reduced = useReducedMotion();
+  const still = useStillMotion();
   const k = useSharedValue(1);
   useEffect(() => {
-    if (reduced) {
+    if (still) {
+      cancelAnimation(k);
       k.value = 0.8;
       return;
     }
@@ -75,7 +77,8 @@ export function usePulse() {
       ),
       -1,
     );
-  }, [k, reduced]);
+    return () => cancelAnimation(k);
+  }, [k, still]);
   return useAnimatedStyle(() => ({ opacity: k.value }));
 }
 

@@ -221,6 +221,8 @@ export function usePushedOptions(): NativeStackNavigationOptions {
       gestureEnabled: true,
       // From the right on both platforms (Android's default rises from below); a cross-fade with less motion.
       animation: reducedMotion ? "fade" : "slide_from_right",
+      // The cross-fade short (iOS keeps its own length for the push, the platform's).
+      ...(reducedMotion ? { animationDuration: 200 } : {}),
       contentStyle: { backgroundColor: colors.bg },
       ...plateBack(backTitle),
     }),

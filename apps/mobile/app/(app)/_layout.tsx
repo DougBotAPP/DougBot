@@ -31,6 +31,9 @@ import { Stage } from "@/ui/Stage";
  * stage. Sheets keep their own surface, and the places that draw the stage themselves (the tabs, a conversation, an
  * agent's profile) are left as they are.
  */
+/** A picture opening full screen: a short fade, so it reads as a cut softened, not a wait. */
+const FADE_MS = 200;
+
 const OWN_STAGE = new Set(["(tabs)", "chat/[channelId]", "agent/[id]"]);
 function stagedLayout({
   children,
@@ -205,6 +208,7 @@ function AppStack() {
         options={{
           presentation: "transparentModal",
           animation: "fade",
+          animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />
@@ -214,6 +218,7 @@ function AppStack() {
         options={{
           presentation: "transparentModal",
           animation: "fade",
+          animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />
@@ -366,6 +371,7 @@ function AppStack() {
         options={{
           presentation: "transparentModal",
           animation: "fade",
+          animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />

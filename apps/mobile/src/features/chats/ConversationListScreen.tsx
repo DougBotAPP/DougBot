@@ -1,11 +1,13 @@
 import { useChannelCategories } from "@dougbot/client";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
+import { LegendList } from "@legendapp/list/react-native";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
-import { Text } from "@/ui";
+import { SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { mayCreate } from "../new/logic";
 import { FirstUse, LoadFailed } from "../shared/FirstUse";
@@ -20,6 +22,8 @@ import { useWaitingItems } from "./useWaitingItems";
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
+/** A row's height (`ListRow`'s 76): the list's guess before it measures, so a long list opens at once. */
+const ROW_HEIGHT = 76;
 
 /**
  * Every conversation of one kind, pushed from a section's "Ver todos" on Conversas (agents, channels,
@@ -45,6 +49,12 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
   const waiting = useWaitingItems();
   const agentStates = useAgentRowStates(list.rows, work, waiting.items);
   const pull = usePullRefresh(list.refetch);
+  const renderRow = useCallback(
+    ({ item, index }: { item: ConversationRow; index: number }) => (
+      <ConversationRowView row={item} divider={index > 0} live={index < LIVE_ROWS} agent={agentStates.get(item.key)} />
+    ),
+    [agentStates],
+  );
   const { org } = useOrg();
   const personal = isPersonal(org);
   const title = categoryId
@@ -78,31 +88,27 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
       <PushedHeader title={title} solid={false} />
       <FocusLive>
-        <ScrollView
+        {/* Virtualized: only the rows on screen and a few past it are drawn, however many conversations there are. */}
+        <LegendList
+          data={list.loading || (list.failed && rows.length === 0) ? [] : rows}
+          keyExtractor={(r) => r.key}
+          renderItem={renderRow}
+          estimatedItemSize={ROW_HEIGHT}
+          extraData={agentStates}
           contentInsetAdjustmentBehavior="automatic"
           refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
           contentContainerStyle={{ paddingTop: 4, paddingBottom: insets.bottom + 24 }}
-        >
-          {list.loading ? (
-            <Text tone="faint" style={styles.center}>
-              {t("mobile.common.loading")}
-            </Text>
-          ) : list.failed && rows.length === 0 ? (
-            <LoadFailed onRetry={() => void list.refetch()} />
-          ) : rows.length === 0 ? (
-            <FirstUse {...firstStep} />
-          ) : (
-            rows.map((r, i) => (
-              <ConversationRowView
-                key={r.key}
-                row={r}
-                divider={i > 0}
-                live={i < LIVE_ROWS}
-                agent={agentStates.get(r.key)}
-              />
-            ))
-          )}
-        </ScrollView>
+          ListEmptyComponent={
+            list.loading ? (
+              // The quiet rows of the list, the same height as the ones that replace them.
+              <SkeletonList rows={6} />
+            ) : list.failed ? (
+              <LoadFailed onRetry={() => void list.refetch()} />
+            ) : (
+              <FirstUse {...firstStep} />
+            )
+          }
+        />
       </FocusLive>
     </View>
   );
@@ -110,5 +116,4 @@ export function ConversationListScreen({ kind, categoryId }: { kind: ListKind; c
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  center: { textAlign: "center", paddingVertical: 40 },
 });
