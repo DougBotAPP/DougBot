@@ -56,6 +56,65 @@ export function ReplyCard({
   const sub = [step, next].filter(Boolean).join(" · ");
   const fold = Boolean(stepsLabel && steps);
   const mark = MARKS[tone];
+  if (tone === "done")
+    return (
+      <View style={[styles.quiet, cardTop]} accessibilityRole="summary">
+        {/* A finished work is a receipt, as the web's: one quiet 12/16 line in the muted ink, the ✓ muted too, no
+            card ("✓ Pronto em 7 min  › Passos · 9"); what it delivered and its opened steps under it. */}
+        <View style={styles.quietRow}>
+          <View style={styles.quietHead}>
+            <LineIcon variant="small" name="check" size={12} color={c.muted} />
+            <Text variant="caption" tone="muted">
+              {title}
+            </Text>
+          </View>
+          {side ? (
+            onSide ? (
+              <Pressable
+                onPress={onSide}
+                accessibilityRole="button"
+                hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+              >
+                <Text variant="caption" tone="muted">
+                  {side}
+                </Text>
+              </Pressable>
+            ) : (
+              <Text variant="caption" tone="muted">
+                {side}
+              </Text>
+            )
+          ) : null}
+          {fold ? (
+            <Pressable
+              onPress={toggle}
+              accessibilityRole="button"
+              accessibilityLabel={stepsLabel ?? undefined}
+              accessibilityState={{ expanded: open }}
+              hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+              style={({ pressed }) => [styles.quietFold, pressed && styles.pressed]}
+            >
+              <View style={open ? undefined : styles.right}>
+                <Icon name="chev" size={12} color={c.muted} />
+              </View>
+              <Text variant="caption" tone="muted">
+                {stepsLabel}
+              </Text>
+            </Pressable>
+          ) : null}
+          {actions}
+        </View>
+        {chips}
+        {open && fold ? (
+          <Animated.View
+            entering={reduced ? undefined : FadeIn.duration(180)}
+            style={[styles.steps, { borderTopColor: c.line2 }]}
+          >
+            {steps}
+          </Animated.View>
+        ) : null}
+      </View>
+    );
   return (
     <View
       style={[styles.card, { backgroundColor: c.raised, borderColor: c.line2 }, cardTop]}
@@ -72,7 +131,7 @@ export function ReplyCard({
               variant="small"
               name={mark}
               size={12}
-              color={tone === "done" ? c.ok : tone === "failed" ? c.danger : tone === "stopped" ? c.muted : c.warn}
+              color={tone === "failed" ? c.danger : tone === "stopped" ? c.muted : c.warn}
             />
           )}
         </View>
@@ -319,6 +378,11 @@ const styles = StyleSheet.create({
   plan: { gap: 8 },
   planStep: { flexDirection: "row", alignItems: "center", gap: 8 },
   line: { gap: 8, marginTop: 8 },
+  // The done receipt: no card, a 20 tall line (its presses reach 44 through `hitSlop`).
+  quiet: { gap: 8, alignSelf: "flex-start", maxWidth: "100%" },
+  quietRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, minHeight: 20 },
+  quietHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  quietFold: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 20 },
   lineHead: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24, alignSelf: "flex-start" },
   lineBody: { gap: 8 },
 });

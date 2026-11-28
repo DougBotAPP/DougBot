@@ -35,7 +35,8 @@ describe("the work behind a reply: a card for long work, one quiet line for a qu
   test("the card's steps and the line start closed and come back as they were left", () => {
     const card = source("ReplyCard.tsx");
     expect(card.match(/useState\(\(\) => keptOpen\(keep\)\)/g)?.length).toBe(2);
-    expect(card.match(/accessibilityState=\{\{ expanded: open \}\}/g)?.length).toBe(2);
+    // The card's "Passos", the done receipt's (its quiet line) and the quick reply's line.
+    expect(card.match(/accessibilityState=\{\{ expanded: open \}\}/g)?.length).toBe(3);
   });
 
   test("simple screens: a step names no tool and opens on nothing it ran, got or gave", () => {

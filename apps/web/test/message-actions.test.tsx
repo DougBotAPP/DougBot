@@ -417,4 +417,40 @@ describe("message action bars", () => {
     await click(within(panel).getByRole("button", { name: "Fechar a thread" }));
     expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
   });
+
+  test("a hover changes nothing on the message itself, and my bubble's bar stands right beside it", () => {
+    const roots = [join(import.meta.dir, "../src"), join(import.meta.dir, "../../../packages/ui/src/styles")];
+    const sheets = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? sheets(join(dir, e.name)) : e.name.endsWith(".css") ? [join(dir, e.name)] : [],
+      );
+    const rules = roots.flatMap(sheets).flatMap((file) =>
+      [
+        ...readFileSync(file, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+      ].map((m) => ({ at: `${file} ${(m[1] ?? "").trim()}`, selector: m[1] ?? "", body: m[2] ?? "" })),
+    );
+    // A row's hover (or the lack of it) never reshapes or relights its words, their time or the room kept for it: a
+    // bubble that grew to show its time on hover moved everything around it. Fading the time in place is fine.
+    const reshaping = rules.filter(
+      (r) =>
+        /\.ac-msg[^,{]*:(is|not)\([^)]*:hover|\.ac-msg[^\s,{]*:hover/.test(r.selector) &&
+        /\.ac-msg__(text|stamp|time)|::after/.test(r.selector) &&
+        /(^|;)\s*(display|width|min-width|max-width|height|padding[\w-]*|margin[\w-]*|content|filter)\s*:/.test(r.body),
+    );
+    expect(reshaping.map((r) => r.at)).toEqual([]);
+    // What hangs under or over my bubble (the receipt's words, the time, reactions, "Você") doesn't widen its column, or
+    // the bar left of the column would float away from a short bubble.
+    const hang = rules.find(
+      (r) =>
+        r.selector.includes(".ac-msg--own") &&
+        r.selector.includes(".ac-msg__foot") &&
+        /margin-left:\s*-100cqi/.test(r.body),
+    );
+    expect(hang).toBeTruthy();
+    expect(
+      rules.some((r) => /^\s*\.ac-msg--own\s*$/.test(r.selector) && /container-type:\s*inline-size/.test(r.body)),
+    ).toBe(true);
+  });
 });
