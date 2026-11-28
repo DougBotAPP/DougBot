@@ -9,10 +9,11 @@ import { usePathname } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/account";
+import { openLink } from "@/lib/open-link";
 import { type SoundChoice, setSoundChoice, useSoundChoice } from "@/lib/sounds";
 import { useOrg } from "@/providers/org";
 import { WorkspaceSky } from "@/sky/Sky";
@@ -379,7 +380,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
                         ? [
                             {
                               text: t("serverOutdated.guide"),
-                              onPress: () => void Linking.openURL(outdated.howTo.guideUrl),
+                              onPress: () => openLink(outdated.howTo.guideUrl),
                             },
                           ]
                         : []),
