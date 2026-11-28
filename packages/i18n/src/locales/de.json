@@ -13046,7 +13046,8 @@
       "more": "Weitere Optionen",
       "undo": "Rückgängig",
       "saved": "{{agent}} denkt jetzt mit {{model}}.",
-      "readOnly": "Nur Admins und der Eigentümer des Agenten ändern sein Modell."
+      "readOnly": "Nur Admins und der Eigentümer des Agenten ändern sein Modell.",
+      "workspaceSaved": "Dein Gespräch mit {{name}} denkt wieder mit der KI des Workspace."
     },
     "title": "Wer denkt",
     "auto": {

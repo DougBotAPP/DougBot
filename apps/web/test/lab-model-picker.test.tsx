@@ -3,8 +3,19 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import type { AgentBrain } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, meWithRole, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  fakeAgentBrain,
+  LODI_ID,
+  meWithRole,
+  ORG_ID,
+  seedState,
+  withChatPrefs,
+  withRightHand,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -99,4 +110,81 @@ test("who can't change the agent reads the pill, with nothing to press", async (
   const pill = header.querySelector(".mpl-trigger[data-readonly]");
   expect(pill?.textContent).toBeTruthy();
   expect(pill?.getAttribute("title")).toContain("Só admins");
+});
+
+/*
+ * The team's right hand thinks with each person's own AI (ADR 0137 §11): the pill opens for any member, lists their
+ * plans (never the workspace's API key), saves `scope: "mine"` and goes back to the workspace's AI from the foot.
+ */
+async function openDoug(onPlan: boolean | null) {
+  const state = withRightHand(labState(), { brain: { kind: "claude_code", model: "Opus 5.5" } });
+  meWithRole(state, []);
+  const me = state.me?.user.id;
+  const api = createFakeApi(state);
+  const sent: unknown[] = [];
+  const view = (): AgentBrain =>
+    fakeAgentBrain(LODI_ID, {
+      scope: "mine",
+      brain: onPlan ? "claude_code" : "model",
+      ...(onPlan ? { account: "acc-ana", model: "opus", effectiveModel: "opus" } : {}),
+      accounts:
+        onPlan === null
+          ? []
+          : [
+              {
+                id: "acc-ana",
+                kind: "claude_code",
+                label: "Trabalho",
+                ownerId: me,
+                mine: true,
+                status: "active",
+                shared: true,
+                usedBy: [],
+              } as never,
+            ],
+      onlyOwner: true,
+      ownSignIn: false,
+      workspaceAi: { brain: "model", ownerId: null, servesYou: true, key: { provider: "openai", label: "OpenAI" } },
+    });
+  api.agents.brain = async () => view();
+  api.agents.setBrain = async (_org, _id, input) => {
+    sent.push(input);
+    return view();
+  };
+  await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api });
+  await settle(8);
+  const header = document.querySelector(".lab-head") as HTMLElement;
+  const trigger = within(header).getByRole("button", { name: /^Mudar o modelo de Doug/ });
+  await click(trigger);
+  return { sent, panel: document.querySelector(".mpl") as HTMLElement };
+}
+
+test("a member opens Doug's pill: their own plans, a pick saved as theirs alone", async () => {
+  const { sent, panel } = await openDoug(true);
+  const tabs = within(panel).getAllByRole("tab");
+  expect(tabs.map((b) => b.getAttribute("title"))).toEqual(["Claude"]);
+  expect(panel.textContent).toContain("Vale só para a sua conversa com o Doug.");
+  await click(within(panel).getByRole("option", { name: /Sonnet/ }));
+  // Sonnet is the plan's default: saved as null, "the brain's default".
+  expect(sent[0]).toMatchObject({ scope: "mine", brain: "claude_code", model: null });
+  expect(screen().getByText(/Sua conversa com o Doug agora pensa com Sonnet 5.5/)).toBeTruthy();
+  expect(screen().getByRole("button", { name: "Desfazer" })).toBeTruthy();
+});
+
+test("Doug's pill goes back to the workspace's AI from its foot, with Desfazer", async () => {
+  const { sent, panel } = await openDoug(true);
+  await click(within(panel).getByRole("button", { name: "Usar a do workspace" }));
+  expect(sent[0]).toEqual({ brain: "model", scope: "mine" });
+  expect(screen().getByText("Sua conversa com o Doug voltou a pensar com a IA do workspace.")).toBeTruthy();
+  await click(screen().getByRole("button", { name: "Desfazer" }));
+  expect(sent[1]).toMatchObject({ scope: "mine", brain: "claude_code", account: "acc-ana", model: "opus" });
+});
+
+test("with no plan of their own, Doug's card offers to connect one", async () => {
+  const { panel } = await openDoug(null);
+  expect(within(panel).queryAllByRole("tab")).toHaveLength(0);
+  expect(within(panel).queryByRole("button", { name: "Conectar uma IA" })).toBeNull();
+  expect(within(panel).queryByRole("listbox")).toBeNull();
+  expect(within(panel).getByRole("button", { name: "Conectar meu plano" })).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Usar a do workspace" })).toBeNull();
 });

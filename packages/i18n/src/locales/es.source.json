@@ -31608,6 +31608,9 @@
   "brain.picker.readOnly": {
     "value": "Only admins and the agent's owner change its model."
   },
+  "brain.picker.workspaceSaved": {
+    "value": "Your conversation with {{name}} is back on the workspace's AI."
+  },
   "brain.title": {
     "value": "Who thinks"
   },

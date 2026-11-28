@@ -13116,7 +13116,8 @@
       "more": "Meer opties",
       "undo": "Ongedaan maken",
       "saved": "{{agent}} denkt nu met {{model}}.",
-      "readOnly": "Alleen beheerders en de eigenaar van de agent wijzigen het model."
+      "readOnly": "Alleen beheerders en de eigenaar van de agent wijzigen het model.",
+      "workspaceSaved": "Je gesprek met {{name}} denkt weer met de AI van de workspace."
     },
     "title": "Wie denkt",
     "auto": {

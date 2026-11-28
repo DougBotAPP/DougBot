@@ -13580,6 +13580,8 @@ export const ptBR = {
       undo: "Desfazer",
       saved: "{{agent}} agora pensa com o {{model}}.",
       readOnly: "Só admins e quem é dono do agente mudam o modelo.",
+      workspaceSaved: "Sua conversa com o {{name}} voltou a pensar com a IA do workspace.",
+      workspaceSaved_female: "Sua conversa com a {{name}} voltou a pensar com a IA do workspace.",
     },
     title: "Quem pensa",
     auto: {

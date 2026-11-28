@@ -13532,7 +13532,8 @@
       "more": "Altre opzioni",
       "undo": "Annulla",
       "saved": "{{agent}} ora pensa con {{model}}.",
-      "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello."
+      "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello.",
+      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace."
     },
     "title": "Chi pensa",
     "auto": {
