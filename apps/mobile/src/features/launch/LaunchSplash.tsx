@@ -23,6 +23,7 @@ import { TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
 import { PAGE_X } from "@/ui/rhythm";
+import { stageCovers } from "@/ui/stage/DougStage";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { LAUNCH, LOGO, waitLine } from "./logic";
 
@@ -92,16 +93,24 @@ export function LaunchSplash({
   }, []);
   // Once it starts leaving it goes, whatever happens next.
   const [leaving, setLeaving] = useState(false);
+  // Signed out, the screen under it has the Doug's logo in the middle of the screen, on the stage: the tile stays where
+  // it is and hands over to it (they are the same logo in the same place), which then rises into its screen
+  // (docs/adr/doug-0060-animations.md, addendum 2026-11-28).
+  const [handing, setHanding] = useState(false);
   useEffect(() => {
-    if (ready) setLeaving(true);
-  }, [ready]);
+    if (!ready) return;
+    setLeaving(true);
+    if (!toHeader && stageCovers()) setHanding(true);
+  }, [ready, toHeader]);
   const asking = Boolean(waiting) && !leaving;
   const line = leaving || asking ? null : waitLine(late, offline);
 
   const from: TileBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
   const to: TileBox | null = toHeader
     ? { x: PAGE_X, y: insets.top + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
-    : null;
+    : handing
+      ? from
+      : null;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
   // The clock: runs through the intro and the flight, stopped while he only idles (his own blinks then).
