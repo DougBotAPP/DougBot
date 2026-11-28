@@ -2166,6 +2166,13 @@ img.ac-logo__mark {
   background: none;
   box-shadow: none;
 }
+/* The hero's face over the cover: only the bot, no square behind it (the owner, 28 November 2026: "não precisava ter
+   esse quadrado aqui, só o avatar"). The page's ring cut a face out of a painted cover; the cover here is the stage
+   itself, so the ring was a dark tile around the bot, its presence dot on the tile's corner instead of the bot's. */
+[data-theme] .agp-face {
+  background: none;
+  box-shadow: none;
+}
 
 /* ════ Round 5: 3.1's layout with the identity, and what the owner asked over it ════ */
 /* The conversation never starts under the head: 3.1's head pulled the list up under its fade (-16), which covered the
