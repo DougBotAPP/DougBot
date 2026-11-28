@@ -515,12 +515,18 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   object-fit: cover;
 }
 /* The unread count on the face's top left (the lower right is the presence dot's), ringed off it: in the accent when
-   it calls me (a DM, a mention in a group), else a quiet grey. */
+   it calls me (a DM, a mention in a group), else a quiet grey. Smaller than the kit's 20px pill, so "99+" leaves the
+   44px face in sight. */
 .lab-side__face-count.ac-count {
   position: absolute;
-  top: -4px;
-  left: -4px;
+  top: -3px;
+  left: -3px;
   z-index: 1;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: -0.01em;
   background: var(--db-verde-botao, var(--action));
   color: var(--db-verde-tinta, var(--on-action));
   font-weight: 650;
