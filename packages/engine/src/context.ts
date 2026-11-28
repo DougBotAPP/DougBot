@@ -698,7 +698,7 @@ export async function buildRunContext(
     workspaceMode(db, run.orgId),
     // What people asked every agent to keep (ADR 0167): with the org's context, in the cached prompt.
     teamMemoryForPrompt(db, run.orgId).catch(() => ""),
-    // Instinct mode (docs/adr/doug-0078-instinct-mode.md), read on every run: the switch holds on the next one.
+    // Instinct mode (docs/adr/doug-0080-instinct-mode.md), read on every run: the switch holds on the next one.
     instinctModeOf(db, run.orgId).catch(() => false),
   ]);
   const personal = mode === "personal";

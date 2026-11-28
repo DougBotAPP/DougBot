@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-/** Configurações › Geral: instinct mode (docs/adr/doug-0078-instinct-mode.md), on by default. */
+/** Configurações › Geral: instinct mode (docs/adr/doug-0080-instinct-mode.md), on by default. */
 
 afterEach(() => cleanup());
 

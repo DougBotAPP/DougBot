@@ -1541,7 +1541,7 @@ export function createToolGateway(deps: {
               : null;
       const ownJob = ownJobBrief ? await ownJobCovers(ctx, ownJobBrief, tool, call.input) : false;
       if (ownJob) approves = false;
-      // A standing rule a person set covers this call (the owner's purchase rule, docs/adr/doug-0078-instinct-mode.md).
+      // A standing rule a person set covers this call (the owner's purchase rule, docs/adr/doug-0080-instinct-mode.md).
       const byStandingRule =
         approves && tool.standingRule
           ? await tool.standingRule(takeWhy(tool.inputSchema, call.input).input, ctx).catch(() => null)
@@ -1616,7 +1616,7 @@ export function createToolGateway(deps: {
           return finish({ content, isError: !isPrompt, data: { code: refusal.code } }, "refused");
         }
       }
-      // Paying needs an approved purchase of this run (docs/adr/doug-0078-instinct-mode.md): a click on a button that
+      // Paying needs an approved purchase of this run (docs/adr/doug-0080-instinct-mode.md): a click on a button that
       // pays, or a web task that buys, takes one and runs; without one it is refused with the way to ask. A person's
       // approval of this very call stands for it.
       const pays = !approves && !ctx.approved ? paymentStepOf(tool.name, call.input) : null;

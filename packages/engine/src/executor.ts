@@ -6480,7 +6480,7 @@ async function executeRunInner(
       // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
       const pure = agent.cliSession === true && plan.kind !== "model";
       const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
-      // Instinct mode (docs/adr/doug-0078-instinct-mode.md): never for an agent set to always ask, nor between agents,
+      // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
       // nor for an agent that is its CLI's own session (its loop decides when it is done).
       const instinct =
         !pure &&

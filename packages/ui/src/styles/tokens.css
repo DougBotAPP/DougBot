@@ -109,7 +109,7 @@
      ring and never moved, so a row of options keeps its words on one line. */
   --chosen-shadow: var(--chosen-press), inset 0 0 0 1px var(--line);
   --chosen-lift: none;
-  /* Motion (docs/adr/doug-0078-motion-tokens.md): one set of curves and durations for every enter and exit, transform
+  /* Motion (docs/adr/doug-0081-motion-tokens.md): one set of curves and durations for every enter and exit, transform
      and opacity only. A press's give. */
   --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   /* Every enter and exit: a strong ease-out that covers most of the way in the first third and settles for the rest, so

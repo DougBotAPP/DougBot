@@ -577,7 +577,7 @@ export function buildEngine(o: EngineOptions) {
       createAgentStyleToolSource(),
       // The agents' own line on their commits, off or on again when a person asks any agent (ADR 0156).
       createCoAuthorToolSource(),
-      // Declaring a purchase before paying (docs/adr/doug-0078-instinct-mode.md).
+      // Declaring a purchase before paying (docs/adr/doug-0080-instinct-mode.md).
       createPurchaseToolSource(),
       // A person's feedback, sent by the agent they asked or offered by it when the app fails, where the server takes
       // feedback (ADR 0160 §11, §12).

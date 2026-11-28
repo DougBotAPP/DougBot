@@ -16,7 +16,7 @@ const View = z
   .openapi("InstinctMode");
 
 /**
- * Instinct mode (docs/adr/doug-0078-instinct-mode.md): the workspace's agents settle what can be undone themselves, a
+ * Instinct mode (docs/adr/doug-0080-instinct-mode.md): the workspace's agents settle what can be undone themselves, a
  * reply that only asks leave goes back to work, and an unanswered question gets one check-in in the day.
  */
 export function instinctRoutes(deps: AppDeps) {

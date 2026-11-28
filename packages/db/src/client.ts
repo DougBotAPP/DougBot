@@ -1314,9 +1314,9 @@ export const EXTRA_COLUMNS = [
   // the original project's migration 0316).
   `ALTER TABLE "connector_usage_days" ADD COLUMN IF NOT EXISTS "cost_nano_usd" bigint DEFAULT 0 NOT NULL`,
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
-  // Instinct mode (docs/adr/doug-0078-instinct-mode.md): on by default, a workspace's owners may turn it off.
+  // Instinct mode (docs/adr/doug-0080-instinct-mode.md): on by default, a workspace's owners may turn it off.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
-  // The owner's purchase rule (docs/adr/doug-0078-instinct-mode.md): the limit of one purchase an agent makes alone, in
+  // The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the limit of one purchase an agent makes alone, in
   // cents (null: every purchase asks), and every purchase declared before paying.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "purchase_limit_cents" integer`,
   `CREATE TABLE IF NOT EXISTS "instinct_purchases" (

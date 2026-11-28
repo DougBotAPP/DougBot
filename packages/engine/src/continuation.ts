@@ -97,7 +97,7 @@ const ESCALATION =
   "You were sent back already and gave up again: the way you took didn't work. Don't repeat any call in what you tried, not even with other words. Switch to the next family of tools you haven't used, in this order: an API or a connector (find_tools, use_tool; one the workspace hasn't connected: request_connection, then wait for it) → the browser (open the site and do it as a person would) → code you write yourself on your computer (a terminal command or a script that calls the service) → a teammate agent who may know or hold it (ask_agent). Skip a family your means don't have.";
 
 /**
- * The same families in instinct mode (docs/adr/doug-0078-instinct-mode.md): what the agent already has comes first,
+ * The same families in instinct mode (docs/adr/doug-0080-instinct-mode.md): what the agent already has comes first,
  * and a connection someone must make comes last.
  */
 const INSTINCT_ESCALATION =
@@ -411,7 +411,7 @@ export async function continuationVerdict(
     /** A personal workspace (ADR 0159): what is worth keeping is about the person, not a company. */
     personal?: boolean;
     /**
-     * Instinct mode (docs/adr/doug-0078-instinct-mode.md): also asks whether it only asked leave for what it could settle
+     * Instinct mode (docs/adr/doug-0080-instinct-mode.md): also asks whether it only asked leave for what it could settle
      * itself (`leave`).
      */
     instinct?: boolean;
@@ -680,7 +680,7 @@ export interface TurnEnd {
   evidence?: { means: string[]; tried: string[] };
   /** The goal the run set itself (`set_goal`): a nudge to go on reminds it of its checks (`goalReminder`). */
   goal?: RunGoal;
-  /** Instinct mode (docs/adr/doug-0078-instinct-mode.md): the untried nudge tries what the agent has first. */
+  /** Instinct mode (docs/adr/doug-0080-instinct-mode.md): the untried nudge tries what the agent has first. */
   instinct?: boolean;
 }
 
@@ -798,7 +798,7 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return goesOn
       ? { outcome: "continue", rule: "unbacked", verdict, nudge: UNBACKED_NUDGE }
       : { outcome: "done", rule: "unbacked_cap", verdict, ...stalled };
-  // Instinct mode (docs/adr/doug-0078-instinct-mode.md): a reply that only asked leave for what it could settle itself
+  // Instinct mode (docs/adr/doug-0080-instinct-mode.md): a reply that only asked leave for what it could settle itself
   // is held back once and the run goes and does it. Asked again, or past the cap, it is a question like any other.
   if (verdict === "leave") {
     if (t.kind === "conversation" && goesOn && !t.state.leaveNudged)

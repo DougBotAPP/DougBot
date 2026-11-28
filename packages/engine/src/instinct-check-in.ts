@@ -10,7 +10,7 @@ import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
 
 /**
- * Instinct mode's check-in (docs/adr/doug-0078-instinct-mode.md): a question an agent left unanswered gets one notice
+ * Instinct mode's check-in (docs/adr/doug-0080-instinct-mode.md): a question an agent left unanswered gets one notice
  * that wakes it in that conversation, inside the person's day, never more than twice a day per person.
  */
 
