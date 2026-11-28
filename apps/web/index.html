@@ -104,8 +104,28 @@
           link.href = file;
           document.head.append(link);
         }
+        // The pages the address opens load beside the app too (the workspace's shell, the conversation), not one after
+        // another once it starts: the build fills the list (vite-route-preload.ts).
+        const pages = /* ROUTE_FILES */ { "files": [], "routes": [] };
+        const seen = new Set();
+        for (const [pattern, places] of pages.routes) {
+          if (!new RegExp(pattern).test(location.pathname)) continue;
+          for (const i of places) {
+            const href = pages.files[i];
+            if (seen.has(href)) continue;
+            seen.add(href);
+            const link = document.createElement("link");
+            if (href.endsWith(".css")) {
+              link.rel = "preload";
+              link.as = "style";
+            } else link.rel = "modulepreload";
+            link.href = href;
+            document.head.append(link);
+          }
+        }
         const failed = () => {
-          const boot = document.querySelector("#root > .boot");
+          // Once the app started (main.tsx marks the screen `data-held`), its own error screens say it.
+          const boot = document.querySelector("body > .boot:not([data-held])");
           if (!boot || reloaded()) return;
           const lang = language();
           const words = WORDS[lang];
@@ -153,69 +173,73 @@
       /* Before the app's CSS: the theme's own colour, never white (packages/ui tokens.css --side). */
       html { background: #f6f9fd; }
       html[data-theme="dark"] { background: #0a0a0a; }
-      /* Only when the app takes long (first open, slow network): the app's opening (docs/adr/doug-0055-redesign-vidro.md,
-         the web's lighter take on the phone's): the green tile pops up from small with a soft lime glow, the official
-         logo (the Doug peeking from its corner) settles in it and the name comes under it; then he breathes while it
-         waits. Opening from the browser's cache renders the app before it shows. React replaces it. The name is in the
-         app's Manrope by its self-hosted family ("Manrope Variable", @fontsource-variable), ready before it fades in. */
-      .boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
-        background: radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.035), transparent 70%),
-          radial-gradient(500px 400px at 100% 55%, rgba(200, 206, 214, 0.1), transparent 70%) #070807;
-        opacity: 0; animation: boot-in 0.2s ease-out 0.5s forwards; }
-      html[data-theme="light"] .boot { background: radial-gradient(600px 400px at 0 0, rgba(156, 250, 5, 0.08), transparent 70%) #eef0ec; }
-      .boot__doug { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-      .boot__logo { display: block; width: 84px; height: 84px; overflow: visible; transform-origin: 50% 85%;
-        transform: scale(0.56); animation: boot-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s forwards,
-          boot-hop 3.2s cubic-bezier(0.45, 0, 0.25, 1) 1s infinite; }
-      .boot__doug::after { content: ""; order: 1; width: 46px; height: 8px; margin-top: -24px; border-radius: 50%; background: rgba(0, 0, 0, 0.5); filter: blur(3px);
-        animation: boot-shadow 3.2s cubic-bezier(0.45, 0, 0.25, 1) 1s infinite; }
-      .boot__name { order: 2; }
-      .boot__doug::before { content: ""; position: absolute; z-index: -1; top: 6px; left: 50%; margin-left: -36px; width: 72px; height: 72px; border-radius: 22px;
-        background: #9cfa05; filter: blur(28px); opacity: 0; animation: boot-glow 0.6s ease-out 0.5s forwards, boot-pulse 3.6s ease-in-out 1.1s infinite; }
-      .boot__name { font: 800 22px/1 "Manrope Variable", Manrope, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.02em; color: #f2f3ef;
-        opacity: 0; transform: translateY(4px); animation: boot-name 0.3s ease-out 0.76s forwards; }
+      /* Only when the app takes long (first open, slow network): the app's own frame, empty, where it is about to be:
+         the sidebar, the conversation with its header, messages and composer, and the rail, in the shell's numbers
+         (lab.css), the Doug on the workspace's row. It shows after 150 ms, like every skeleton (packages/ui Skeleton),
+         and stays over the app until the app draws something of its own, then fades into it (src/lib/boot-cover.ts).
+         The name is in the app's Manrope by its self-hosted family ("Manrope Variable", @fontsource-variable). */
+      .boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #070807;
+        opacity: 0; animation: boot-in 0.2s cubic-bezier(0.23, 1, 0.32, 1) 0.15s forwards; }
+      html[data-theme="light"] .boot { background: #eef0ec; }
+      .boot__ghost { position: absolute; inset: 12px 2px 12px 12px; display: grid; grid-template-columns: 300px minmax(0, 1fr) 56px; gap: 13px; pointer-events: none; }
+      .boot__ghost i { display: block; flex: none; border-radius: 10px; background: rgba(255, 255, 255, 0.07);
+        animation: boot-breathe 1.4s ease-in-out 0.35s infinite alternate; }
+      .boot__side, .boot__main, .boot__rail { position: relative; display: flex; flex-direction: column; min-height: 0;
+        border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 22px; background: rgba(18, 18, 18, 0.78); }
+      .boot__side { gap: 12px; padding: 16px 13px; }
+      html .boot__ghost i.boot__space { height: 30px; background: none; animation: none; }
+      .boot__find { display: flex; gap: 8px; }
+      .boot__ghost .boot__field { flex: 1; height: 40px; border-radius: 20px; }
+      .boot__ghost .boot__plus { width: 40px; height: 40px; border-radius: 50%; background: rgba(156, 250, 5, 0.22); }
+      .boot__ghost .boot__tabs { width: 96px; height: 14px; margin: 10px 4px 14px; }
+      .boot__ghost .boot__face { width: 56px; height: 56px; margin: 4px auto 0; border-radius: 16px; }
+      .boot__ghost .boot__label { width: 64px; height: 10px; margin: 18px 0 2px; }
+      .boot__ghost .boot__row { height: 60px; border-radius: 14px; background: rgba(255, 255, 255, 0.045); }
+      .boot__head { display: flex; align-items: center; gap: 12px; height: 77px; padding: 0 22px; flex: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+      .boot__ghost .boot__hash { width: 32px; height: 32px; border-radius: 50%; }
+      .boot__ghost .boot__title { width: 128px; height: 14px; }
+      .boot__msgs { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding: 16px 24px; }
+      .boot__ghost .boot__msg { height: 60px; width: 62%; border-radius: 14px; background: rgba(255, 255, 255, 0.05); }
+      .boot__ghost .boot__msg--short { height: 42px; width: 34%; }
+      .boot__ghost .boot__msg--own { align-self: flex-end; }
+      .boot__ghost .boot__composer { height: 56px; margin: 4px 24px 20px; border-radius: 28px;
+        background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(156, 250, 5, 0.18); }
+      .boot__rail { margin-left: 2px; align-items: center; gap: 22px; padding: 18px 0; }
+      .boot__ghost .boot__rail i { width: 20px; height: 20px; border-radius: 6px; }
+      html[data-theme="light"] .boot__ghost i { background: rgba(13, 14, 12, 0.07); }
+      html[data-theme="light"] :is(.boot__side, .boot__main, .boot__rail) { background: rgba(255, 255, 255, 0.72); border-color: rgba(13, 14, 12, 0.08); }
+      html[data-theme="light"] .boot__head { border-color: rgba(13, 14, 12, 0.07); }
+      html[data-theme="light"] .boot__ghost .boot__plus { background: rgba(110, 180, 0, 0.28); }
+      /* The Doug and the name on the workspace's row, where the app puts the workspace's logo and name. */
+      .boot__doug { position: absolute; top: 30px; left: 30px; display: flex; align-items: center; gap: 8px; }
+      .boot__logo { display: block; width: 26px; height: 26px; overflow: visible; }
+      .boot__name { font: 800 17px/1 "Manrope Variable", Manrope, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -0.02em; color: #f2f3ef; }
       html[data-theme="light"] .boot__name { color: #0d0e0c; }
-      /* The workspace itself out of focus behind the Doug (BootGhost in Sky.tsx, the same shapes), the Doug blinking
-         and his glow pulsing slowly while it loads. */
-      .boot__ghost { position: absolute; inset: 16px; display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 16px; pointer-events: none; }
-      /* The frost over it is a backdrop blur, drawn at full resolution (a filter on the shapes came out blocky in Safari). */
-      .boot__frost { position: absolute; inset: 0; -webkit-backdrop-filter: blur(12px) saturate(1.15); backdrop-filter: blur(12px) saturate(1.15); pointer-events: none; }
-      .boot__ghost i { display: block; flex: none; border-radius: 10px; background: rgba(255, 255, 255, 0.07); }
-      .boot__side, .boot__main { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 28px; background: rgba(255, 255, 255, 0.035); }
-      .boot__ghost .boot__ws { height: 56px; }
-      .boot__ghost .boot__field { height: 40px; margin-bottom: 6px; }
-      .boot__ghost .boot__on { height: 36px; background: rgba(197, 255, 82, 0.16); }
-      .boot__ghost .boot__place { height: 36px; width: 80%; background: rgba(255, 255, 255, 0.04); }
-      .boot__ghost .boot__row { height: 44px; margin-top: 4px; background: rgba(255, 255, 255, 0.05); }
-      .boot__main { padding: 28px; gap: 16px; }
-      .boot__ghost .boot__title { width: 32%; height: 34px; }
-      .boot__cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-      .boot__ghost .boot__cards i { height: 150px; border-radius: 20px; background: rgba(255, 255, 255, 0.06); }
-      .boot__ghost .boot__line { height: 56px; border-radius: 16px; background: rgba(255, 255, 255, 0.04); }
-      html[data-theme="light"] .boot__ghost i, html[data-theme="light"] .boot__side, html[data-theme="light"] .boot__main {
-        background: rgba(13, 14, 12, 0.06); border-color: rgba(13, 14, 12, 0.08); }
-      @media (max-width: 760px) { .boot__ghost { grid-template-columns: minmax(0, 1fr); } .boot__side { display: none; } }
+      /* A phone: the conversation alone, edge to edge, the Doug in its header. */
+      @media (max-width: 760px) {
+        .boot__ghost { inset: 0; grid-template-columns: minmax(0, 1fr); }
+        .boot__side, .boot__rail { display: none; }
+        .boot__main { border: 0; border-radius: 0; background: none; }
+        .boot__head { height: 81px; padding-left: 64px; }
+        .boot__ghost .boot__hash { display: none; }
+        .boot__doug { top: 28px; left: 20px; }
+        .boot__name { display: none; }
+        .boot__msgs { padding: 16px; }
+        .boot__ghost .boot__msg { width: 84%; }
+        .boot__ghost .boot__composer { margin: 4px 12px 12px; }
+      }
       .boot__logo rect[fill="#0A0A0A"] { transform-box: fill-box; transform-origin: center; animation: boot-blink 4.2s ease-in-out 1.6s infinite; }
-      @keyframes boot-hop { 0%, 100% { transform: translateY(0) rotate(0) scale(1); } 10% { transform: scale(1.08, 0.9); }
-        24% { transform: translateY(-16px) rotate(-4deg) scale(0.95, 1.06); } 34% { transform: translateY(-18px) rotate(0) scale(1); }
-        46% { transform: translateY(0) rotate(2deg) scale(1.1, 0.88); } 54% { transform: translateY(-3px) scale(0.97, 1.03); }
-        62% { transform: translateY(0) scale(1); } 80% { transform: scale(1.015, 0.985); } }
-      @keyframes boot-shadow { 0%, 62%, 100% { transform: scale(1); opacity: 1; } 10%, 46% { transform: scale(1.12, 1); } 34% { transform: scale(0.6); opacity: 0.45; } }
       @keyframes boot-blink { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 0.12; } }
-      @keyframes boot-pulse { 0%, 100% { opacity: 0.18; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.45); } }
+      @keyframes boot-breathe { from { opacity: 1; } to { opacity: 0.55; } }
       @keyframes boot-in { to { opacity: 1; } }
-      @keyframes boot-pop { to { transform: scale(1); } }
-      @keyframes boot-glow { 20% { opacity: 0.55; } to { opacity: 0; transform: scale(1.3); } }
-      @keyframes boot-name { to { opacity: 1; transform: none; } }
+      /* The desktop app shows its own cover over the page while it loads (apps/desktop/src/cover): under it the frame
+         stands still, without the Doug on the workspace's row (doug-0055 addendum). */
       html[data-desktop-boot] .boot { opacity: 1; animation: none; }
-      html[data-desktop-boot] :is(.boot__doug, .boot__frost) { display: none; }
+      html[data-desktop-boot] .boot__doug { display: none; }
       @media (prefers-reduced-motion: reduce) {
         .boot { animation-duration: 0s; }
-        .boot__logo { transform: none; animation: none; }
-        .boot__doug::before { display: none; }
-        .boot__logo rect[fill="#0A0A0A"], .boot__doug::after { animation: none; }
-        .boot__name { opacity: 1; transform: none; animation: none; }
+        .boot__ghost i, .boot__logo rect[fill="#0A0A0A"] { animation: none; }
       }
       /* A boot that failed (the script above): the theme's ink on its ground and the brand's type, as the opening it
          replaces; the button the theme's own primary (white on dark, the ink on light). */
@@ -237,7 +261,8 @@
     </style>
   </head>
   <body>
-    <div id="root"><div class="boot" aria-hidden="true"><div class="boot__ghost"><div class="boot__side"><i class="boot__ws"></i><i class="boot__field"></i><i class="boot__on"></i><i class="boot__place"></i><i class="boot__place"></i><i class="boot__place"></i><i class="boot__place"></i><i class="boot__row"></i><i class="boot__row"></i><i class="boot__row"></i><i class="boot__row"></i><i class="boot__row"></i></div><div class="boot__main"><i class="boot__title"></i><div class="boot__cards"><i></i><i></i></div><i class="boot__line"></i><i class="boot__line"></i><i class="boot__line"></i><i class="boot__line"></i></div></div><div class="boot__frost"></div><span class="boot__doug"><!-- dougbot:boot --><svg class="boot__logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" overflow="visible" role="img" aria-label="DougBot"><defs><filter id="btf" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.4"/></filter><filter id="btg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter><radialGradient id="btb" gradientUnits="userSpaceOnUse" cx="38" cy="22" r="62"><stop offset="0" stop-color="#fff" stop-opacity="0.32"/><stop offset=".5" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="btc" gradientUnits="userSpaceOnUse" x1="18" y1="10" x2="102" y2="112"><stop offset="0" stop-color="#fff" stop-opacity="0.98"/><stop offset=".28" stop-color="#fff" stop-opacity=".2"/><stop offset=".62" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0.6"/></linearGradient></defs><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" transform="translate(6 15) scale(.9) translate(-10.8 -12.57) scale(1.18)" fill="#9CFA05" opacity=".36" filter="url(#btg)"/><g transform="translate(-10.8 -12.57) scale(1.18)"><defs><linearGradient id="btka" gradientUnits="userSpaceOnUse" x1="30" y1="8" x2="92" y2="116"><stop offset="0" stop-color="#bafc50"/><stop offset=".4" stop-color="#9CFA05"/><stop offset="1" stop-color="#5e9603"/></linearGradient><linearGradient id="btkk" gradientUnits="userSpaceOnUse" x1="28" y1="22" x2="98" y2="112"><stop offset="0" stop-color="#d7fd9b" stop-opacity="0"/><stop offset=".52" stop-color="#d7fd9b" stop-opacity="0"/><stop offset="1" stop-color="#d7fd9b" stop-opacity="0.72"/></linearGradient><clipPath id="btkd"><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z"/></clipPath></defs><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="url(#btka)"/><g clip-path="url(#btkd)"><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="url(#btb)"/><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="none" stroke="url(#btkk)" stroke-width="13" filter="url(#btf)"/><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="none" stroke="url(#btc)" stroke-width="3.4"/></g><rect x="41.1" y="59.2" width="11" height="20.8" rx="5.5" fill="#0A0A0A" transform="rotate(-5 46.6 69.6)"/><rect x="67.7" y="59.2" width="11" height="20.8" rx="5.5" fill="#0A0A0A" transform="rotate(-5 73.2 69.6)"/></g></svg><b class="boot__name">DougBot</b><!-- /dougbot:boot --></span></div></div>
+    <div id="root"></div>
+    <div class="boot" aria-hidden="true"><div class="boot__ghost"><div class="boot__side"><i class="boot__space"></i><div class="boot__find"><i class="boot__field"></i><i class="boot__plus"></i></div><i class="boot__tabs"></i><i class="boot__face"></i><i class="boot__label"></i><i class="boot__row"></i><i class="boot__row"></i></div><div class="boot__main"><div class="boot__head"><i class="boot__hash"></i><i class="boot__title"></i></div><div class="boot__msgs"><i class="boot__msg"></i><i class="boot__msg boot__msg--short boot__msg--own"></i><i class="boot__msg"></i><i class="boot__msg boot__msg--own"></i><i class="boot__msg boot__msg--short"></i><i class="boot__msg boot__msg--own"></i></div><i class="boot__composer"></i></div><div class="boot__rail"><i></i><i></i><i></i><i></i><i></i></div></div><span class="boot__doug"><!-- dougbot:boot --><svg class="boot__logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" overflow="visible" role="img" aria-label="DougBot"><defs><filter id="btf" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.4"/></filter><filter id="btg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter><radialGradient id="btb" gradientUnits="userSpaceOnUse" cx="38" cy="22" r="62"><stop offset="0" stop-color="#fff" stop-opacity="0.32"/><stop offset=".5" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="btc" gradientUnits="userSpaceOnUse" x1="18" y1="10" x2="102" y2="112"><stop offset="0" stop-color="#fff" stop-opacity="0.98"/><stop offset=".28" stop-color="#fff" stop-opacity=".2"/><stop offset=".62" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity="0.6"/></linearGradient></defs><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" transform="translate(6 15) scale(.9) translate(-10.8 -12.57) scale(1.18)" fill="#9CFA05" opacity=".36" filter="url(#btg)"/><g transform="translate(-10.8 -12.57) scale(1.18)"><defs><linearGradient id="btka" gradientUnits="userSpaceOnUse" x1="30" y1="8" x2="92" y2="116"><stop offset="0" stop-color="#bafc50"/><stop offset=".4" stop-color="#9CFA05"/><stop offset="1" stop-color="#5e9603"/></linearGradient><linearGradient id="btkk" gradientUnits="userSpaceOnUse" x1="28" y1="22" x2="98" y2="112"><stop offset="0" stop-color="#d7fd9b" stop-opacity="0"/><stop offset=".52" stop-color="#d7fd9b" stop-opacity="0"/><stop offset="1" stop-color="#d7fd9b" stop-opacity="0.72"/></linearGradient><clipPath id="btkd"><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z"/></clipPath></defs><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="url(#btka)"/><g clip-path="url(#btkd)"><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="url(#btb)"/><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="none" stroke="url(#btkk)" stroke-width="13" filter="url(#btf)"/><path d="M24 74C24 92 34 102 52 102H68C86 102 96 92 96 74V52C96 34 86 21.5 70 21C59 20.6 50.5 24.2 45.6 30.2C43.2 33.2 44.6 37.6 48.6 37.8C51.2 37.9 52.9 36.7 54.5 36.3C56.1 35.9 56.9 36.9 56.4 38.4C55 42 50.4 44.1 43.6 44.9C31.8 46.6 24 54.5 24 66Z" fill="none" stroke="url(#btc)" stroke-width="3.4"/></g><rect x="41.1" y="59.2" width="11" height="20.8" rx="5.5" fill="#0A0A0A" transform="rotate(-5 46.6 69.6)"/><rect x="67.7" y="59.2" width="11" height="20.8" rx="5.5" fill="#0A0A0A" transform="rotate(-5 73.2 69.6)"/></g></svg><b class="boot__name">DougBot</b><!-- /dougbot:boot --></span></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,7 +1,9 @@
 import {
   type CSSProperties,
   type HTMLAttributes,
+  lazy,
   type Ref,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -22,9 +24,14 @@ import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
 import { breathPhase, markLoaded, watchAvatarMotion } from "./avatar-motion";
 import { BotFace } from "./BotFace";
-import { BotVivo } from "./BotVivo";
 import { DougLogoImage } from "./Logo";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
+
+/*
+ * The avatar kit's living bots (WebGL bodies, about 260 kB) load beside the app's first paint, not inside it. Until
+ * they are in, a bot is the still face it starts from (BotFace), in the same box, so nothing moves when it swaps.
+ */
+const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
 
 export type AvatarKind = "person" | "agent";
 
@@ -328,7 +335,9 @@ export function Avatar({
         ) : imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
         ) : canDrawPortraits() ? (
-          <BotVivo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} />
+          <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />}>
+            <BotVivo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} />
+          </Suspense>
         ) : (
           <BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />
         )

@@ -1,3 +1,4 @@
+// Its own entry: the package's index brings every kind's model, and this file is in the app's first load.
 import { fromBase64 } from "@dougbot/live/base64";
 import type { LiveMode } from "@dougbot/live/protocol";
 import { enc, type Requester } from "../api/http";

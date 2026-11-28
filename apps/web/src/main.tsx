@@ -15,6 +15,7 @@ import {
   installHoverPill,
   installLiquidGlass,
   installTitleTips,
+  SKELETON_DELAY_MS,
   setClientProductName,
   trackInput,
 } from "@dougbot/ui";
@@ -24,6 +25,7 @@ import { backToSignIn } from "./app/unauthorized";
 import { createBetterAuthClient } from "./auth/better-auth";
 import { copyPillAddresses } from "./chat/link-pill-copy";
 import { ErrorScreen } from "./components/ErrorScreen";
+import { PagePending } from "./components/PagePending";
 import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
 import { loadI18n, rebrandLoaded, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
@@ -37,6 +39,7 @@ import {
   startVersionWatch,
   VERSION_CHECK_MS,
 } from "./lib/app-version";
+import { holdBootCover } from "./lib/boot-cover";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -166,6 +169,11 @@ const router = createRouter({
   context: { queryClient, api },
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
+  // A page change keeps the screen before until the next one is ready; past 150 ms (the kit's skeleton delay) the next
+  // page's skeleton stands in, for at least 300 ms so it never flashes (components/PagePending.tsx).
+  defaultPendingMs: SKELETON_DELAY_MS,
+  defaultPendingMinMs: 300,
+  defaultPendingComponent: PagePending,
   scrollRestoration: true,
   scrollToTopSelectors: pageScroll.selectors,
   // No View Transitions: they freeze the whole page while the next one renders (the sidebar's pill
@@ -250,6 +258,8 @@ if (confirmation) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
+// index.html's boot screen stays over the app until the app draws something of its own, then fades into it.
+holdBootCover(root);
 
 // The address names an account. In the desktop app, whose window the app itself steers, the browser moves to it
 // before anything is read; refused (not signed in on this window any more), the page opens as whoever is. In a
