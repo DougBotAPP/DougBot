@@ -20,6 +20,12 @@ function shared(): IntersectionObserver | null {
   return observer;
 }
 
+/** Forgets the shared observer, so a test can install its own `IntersectionObserver` first. */
+export function resetAvatarMotion(): void {
+  observer?.disconnect();
+  observer = undefined;
+}
+
 /** Watches `el` until the returned function is called. */
 export function watchAvatarMotion(el: Element): () => void {
   const io = shared();

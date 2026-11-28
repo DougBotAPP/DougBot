@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Avatar } from "../src/components/Avatar";
-import { BREATH_S, breathPhase, watchAvatarMotion } from "../src/components/avatar-motion";
+import { BREATH_S, breathPhase, resetAvatarMotion, watchAvatarMotion } from "../src/components/avatar-motion";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -61,6 +61,8 @@ describe("avatar motion (doug-0084)", () => {
       }
       disconnect() {}
     } as unknown as typeof IntersectionObserver;
+    // Another file in the same run may have made the shared observer already: start from none.
+    resetAvatarMotion();
     try {
       const a = document.createElement("span");
       const b = document.createElement("span");
@@ -79,6 +81,7 @@ describe("avatar motion (doug-0084)", () => {
       expect(made[0]?.seen.size).toBe(0);
     } finally {
       globalThis.IntersectionObserver = was;
+      resetAvatarMotion();
     }
   });
 });
