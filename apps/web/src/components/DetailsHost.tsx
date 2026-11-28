@@ -1,9 +1,16 @@
 import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { type DetailsItem, OpenDetailsContext } from "@/components/details-link";
 import { UsageQueueDialog } from "@/components/UsageQueue";
-import { ApprovalDetailsDialog } from "@/pages/ApprovalsPage";
-import { RoutineDetailsDialog } from "@/pages/RoutinesPage";
+
+// The routine's and the approval's dialogs bring their whole pages (and, through them, the conversation): they load
+// when one opens, not with the workspace's shell.
+const RoutineDetailsDialog = lazy(() =>
+  import("@/pages/RoutinesPage").then((m) => ({ default: m.RoutineDetailsDialog })),
+);
+const ApprovalDetailsDialog = lazy(() =>
+  import("@/pages/ApprovalsPage").then((m) => ({ default: m.ApprovalDetailsDialog })),
+);
 
 /**
  * One details dialog for the workspace, over the page the person is on: a `DetailsLink` opens it in place and
@@ -19,8 +26,10 @@ export function DetailsHost({ children }: { children: ReactNode }) {
   return (
     <OpenDetailsContext.Provider value={setItem}>
       {children}
-      {item?.kind === "routine" && <RoutineDetailsDialog key={item.id} routineId={item.id} onClose={close} />}
-      {item?.kind === "approval" && <ApprovalDetailsDialog key={item.id} approvalId={item.id} onClose={close} />}
+      <Suspense fallback={null}>
+        {item?.kind === "routine" && <RoutineDetailsDialog key={item.id} routineId={item.id} onClose={close} />}
+        {item?.kind === "approval" && <ApprovalDetailsDialog key={item.id} approvalId={item.id} onClose={close} />}
+      </Suspense>
       {item?.kind === "usage_queue" && (
         <UsageQueueDialog
           key={item.id}

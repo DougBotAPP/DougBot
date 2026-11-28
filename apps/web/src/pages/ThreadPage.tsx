@@ -3,6 +3,7 @@ import { isOpenMission } from "@dougbot/client/lib/missions";
 import { EmptyState, OPEN_LAYER } from "@dougbot/ui";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ErrorState } from "@/components/Loading";
 import { FileOrigin, isFileThread, useFileThread } from "@/components/live/TalkBits";
 import { Main } from "@/components/Main";
@@ -11,7 +12,7 @@ import { useOrg } from "@/components/org-context";
 import { TaskConversationHeader } from "@/components/TaskConversationHeader";
 import { ArchivedNote, ContextBlock, ThreadHeader, ThreadOrigin } from "@/components/threads/ThreadView";
 import { useEscClose } from "@/hooks/useEscClose";
-import { ChannelPage, ChannelSkeleton } from "./ChannelPage";
+import { ChannelPage } from "./ChannelPage";
 
 /**
  * A thread: its header, where it came from and its

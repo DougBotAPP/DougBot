@@ -3572,6 +3572,13 @@ html:not([data-pointer]) a.ac-list__row:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
+/* A long list lays out only the rows near the screen: past the first two dozen (more than the tallest first screen
+   holds), a row is skipped until it comes close, at its last height or about one line's. Safe here: the list clips at
+   its edge and a row's ring is inside it. */
+.ac-list > .ac-list__row:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
 
 /* A neutral clickable row for side lists (ListRow): lead, title, meta. The lead sits on the title's first line
    (`.ac-iconline`, the row's line its own), and a long title wraps whole under it. */
