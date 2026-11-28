@@ -25,7 +25,9 @@ describe("motion", () => {
     // and transform only (no layout properties in the keyframes).
     expect(section).not.toMatch(/animation: [\w-]+ \d/);
     for (const d of section.matchAll(/animation: [\w-]+ (var\([^)]+\))/g))
-      expect(["var(--dur-fast)", "var(--dur-pop)", "var(--dur-base)", "var(--dur-msg)", "var(--dur-panel)"]).toContain(d[1] ?? "");
+      expect(["var(--dur-fast)", "var(--dur-pop)", "var(--dur-base)", "var(--dur-msg)", "var(--dur-panel)"]).toContain(
+        d[1] ?? "",
+      );
     // Exits are faster than entrances; ⌘K, opened by keyboard many times a day, has none.
     expect(section).toContain('.ac-dialog[data-state="closed"]');
     expect(section).toContain('.ac-menu[data-state="closed"]');
