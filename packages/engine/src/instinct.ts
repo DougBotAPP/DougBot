@@ -5,7 +5,7 @@ import { can, getMembership, requirePermission } from "./organizations";
 import { setPurchaseLimit } from "./purchases";
 
 /**
- * Instinct mode (docs/adr/doug-0078-instinct-mode.md): the workspace's agents solve instead of asking leave. One switch
+ * Instinct mode (docs/adr/doug-0080-instinct-mode.md): the workspace's agents solve instead of asking leave. One switch
  * per workspace (`organization_settings.instinct_mode`), on by default, read on every run, so turning it off or on
  * takes effect on the next run with no restart and nothing lost. What it moves, and only that:
  *

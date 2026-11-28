@@ -5,7 +5,7 @@ import { createPurchaseToolSource, itemKeyOf, paymentStepOf, setPurchaseLimit } 
 import type { ToolContext, ToolSource } from "../src/tools/types";
 import { type Fixture, setup } from "./fixtures";
 
-/** The owner's purchase rule (docs/adr/doug-0078-instinct-mode.md). */
+/** The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md). */
 
 let f: Fixture;
 afterEach(async () => {

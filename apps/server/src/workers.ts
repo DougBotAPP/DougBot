@@ -256,7 +256,7 @@ export const WORKER_INTERVALS_MS = {
   deletions: 3600_000,
   /** The right hand's ronda for people who have none yet (ADR 9005 §6): who joined or came back. Also at boot. */
   rightHandRondas: 3600_000,
-  /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0078-instinct-mode.md). */
+  /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
   /** Yesterday's stall-and-noise report, queued for an hour after the UTC day ended (once per day: its dedupe key). */
   opsReport: 3600_000,

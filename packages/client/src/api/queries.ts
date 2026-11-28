@@ -2839,7 +2839,7 @@ export function useAgentTwins(orgId: string, agentId: string) {
   return useQuery({ queryKey: keys.agentTwins(orgId, agentId), queryFn: () => api.carry.twins(orgId, agentId) });
 }
 
-/** Whether this workspace is in instinct mode (docs/adr/doug-0078-instinct-mode.md). */
+/** Whether this workspace is in instinct mode (docs/adr/doug-0080-instinct-mode.md). */
 export function useInstinctMode(orgId: string, enabled = true) {
   const api = useApi();
   return useQuery({ queryKey: keys.instinct(orgId), queryFn: () => api.orgs.instinct(orgId), enabled });

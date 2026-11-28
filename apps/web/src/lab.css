@@ -98,7 +98,7 @@ html[data-shape="lab"] .ac-msg--own[data-look="bubbles"] .ac-msg__text {
   box-shadow: inset 0 0 0 1px var(--lab-hair);
 }
 
-/* Motion: the kit's own tokens (docs/adr/doug-0078-motion-tokens.md), the same in every shape. The shell's own slow
+/* Motion: the kit's own tokens (docs/adr/doug-0081-motion-tokens.md), the same in every shape. The shell's own slow
    moves (the old sidebar's fades, the shell's lift) at the fast one. */
 html[data-shape="lab"] :is(.shell, .lab-side, .lab-rail__button, .lab-side__row, .lab-home__row, .memo__item) {
   transition-duration: var(--dur-fast);

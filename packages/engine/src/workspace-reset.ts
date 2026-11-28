@@ -95,7 +95,7 @@ export const RESET_KEEPS = [
   "house_ai_uses",
   // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md): who may report, as the workspace's invitations.
   "bug_report_invites",
-  // Purchases agents declared before paying (docs/adr/doug-0078-instinct-mode.md): money's history, and what the owner's
+  // Purchases agents declared before paying (docs/adr/doug-0080-instinct-mode.md): money's history, and what the owner's
   // rule compares a new purchase with.
   "instinct_purchases",
   "portal_clients",

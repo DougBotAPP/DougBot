@@ -5334,7 +5334,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 
 /*
- * Motion (docs/adr/doug-0078-motion-tokens.md): enters and exits on the tokens (`--dur-fast` 120, `--dur-pop` 150,
+ * Motion (docs/adr/doug-0081-motion-tokens.md): enters and exits on the tokens (`--dur-fast` 120, `--dur-pop` 150,
  * `--dur-base` 200, `--dur-msg` 260, a panel's slide `--dur-panel` 240) and one curve, `--out`; exits faster than
  * entrances, opacity and transform only (no layout shift, no blur, no will-change). Nothing moves with
  * prefers-reduced-motion. What people do by keyboard many times a day (⌘K) has none.

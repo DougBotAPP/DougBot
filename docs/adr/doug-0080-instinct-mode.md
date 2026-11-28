@@ -1,4 +1,4 @@
-# doug-0078: Instinct mode, agents that solve instead of asking leave
+# doug-0080: Instinct mode, agents that solve instead of asking leave
 
 Status: accepted, 2026-11-27. This instance's own.
 

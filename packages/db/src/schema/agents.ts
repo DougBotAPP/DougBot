@@ -575,14 +575,14 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   approvalsLevel: text().$type<"always" | "risky" | "never">().notNull().default("risky"),
   /**
-   * Instinct mode (docs/adr/doug-0078-instinct-mode.md): the workspace's agents settle what can be undone themselves,
+   * Instinct mode (docs/adr/doug-0080-instinct-mode.md): the workspace's agents settle what can be undone themselves,
    * a reply that only asks leave goes back to work, and a question left unanswered gets one check-in in the day. On by
    * default; read on every run, so turning it off or on needs no restart. A column of this instance's own
    * (`EXTRA_COLUMNS`).
    */
   instinctMode: boolean().notNull().default(true),
   /**
-   * The owner's purchase rule (docs/adr/doug-0078-instinct-mode.md): the most one purchase an agent makes without a card
+   * The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the most one purchase an agent makes without a card
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */
   purchaseLimitCents: integer(),

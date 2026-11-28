@@ -15,13 +15,13 @@ describe("motion", () => {
   test("enters and exits are short and live only inside a no-preference block", async () => {
     const all = await css();
     // The motion block alone: from its heading to the next part of the sheet.
-    const start = all.indexOf("Motion (docs/adr/doug-0078-motion-tokens.md)");
+    const start = all.indexOf("Motion (docs/adr/doug-0081-motion-tokens.md)");
     const section = all.slice(start, all.indexOf("Design system 2026-10", start));
     expect(start).toBeGreaterThan(0);
     expect(section.length).toBeGreaterThan(100);
     const outside = section.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, "");
     expect(outside).not.toMatch(/\banimation(-name)?:/);
-    // Durations are the motion tokens, never a number written here (docs/adr/doug-0078-motion-tokens.md), and opacity
+    // Durations are the motion tokens, never a number written here (docs/adr/doug-0081-motion-tokens.md), and opacity
     // and transform only (no layout properties in the keyframes).
     expect(section).not.toMatch(/animation: [\w-]+ \d/);
     for (const d of section.matchAll(/animation: [\w-]+ (var\([^)]+\))/g))
