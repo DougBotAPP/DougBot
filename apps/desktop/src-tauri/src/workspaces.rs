@@ -582,6 +582,8 @@ pub fn site_path_allowed(method: &str, path: &str) -> bool {
             // The notch's island (`island.rs`): the newest notifications, the agents' names and looks, and a reply.
             ("GET", ["notifications" | "agents"]) => true,
             ("POST", ["channels", channel, "messages"]) => good_id(channel),
+            ("GET", ["approvals", approval]) => good_id(approval),
+            ("POST", ["approvals", "decide"]) => true,
             ("PATCH", ["devices", "computers" | "phones", id]) => good_id(id),
             ("POST", ["devices", "phones", id, "stop"]) => good_id(id),
             ("POST", ["machines", "device", code, "confirm"]) => {

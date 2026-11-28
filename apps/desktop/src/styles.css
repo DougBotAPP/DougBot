@@ -2246,6 +2246,11 @@ body[data-window="notch"] {
 .dk-notch__field::placeholder {
   color: #8a8a85;
 }
+.dk-notch__decide {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .dk-notch__msg-foot {
   display: flex;
   align-items: center;

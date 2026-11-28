@@ -10,6 +10,7 @@ import type {
   MachineTask,
   MemoryUpdate,
   Message,
+  NotificationCount,
   SecretRequest,
   ThreadInfo,
   VoiceDroppedEvent,
@@ -508,8 +509,24 @@ export function RealtimeProvider({
         event.alert !== false &&
         inDesktopApp()
       ) {
-        const agentName = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id)?.name;
+        const agentOf = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id);
+        const agentName = (id: string) => agentOf(id)?.name;
         const notice = desktopNotice(tRef.current, orgId, event.notification, agentName);
+        // The notch's island on a Mac (the app picks what it shows): a new one from an agent, unread.
+        const n = event.notification;
+        const actor = n.actors.find((a) => a.type === "agent");
+        if (actor && !n.readAt && !n.doneAt) {
+          const agent = agentOf(actor.id);
+          const unread = qc.getQueryData<NotificationCount>(keys.notificationCount(orgId))?.unread ?? 0;
+          void thisMac
+            .island(
+              orgId,
+              n,
+              agent ? { name: agent.name, appearance: agent.appearance ?? undefined } : undefined,
+              unread,
+            )
+            .catch(() => {});
+        }
         if (notice)
           void thisMac
             .notify(

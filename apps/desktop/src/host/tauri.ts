@@ -113,6 +113,8 @@ export function createTauriHost(): Host {
         threadId: m.threadId ?? null,
         text,
       }),
+    islandDecide: (m, approvalId, approve) =>
+      invoke<"decided" | "skipped">("notch_decide", { server: m.server, orgId: m.orgId, approvalId, approve }),
     islandOpen: (m) => invoke<void>("notch_open", { server: m.server, link: m.link }),
     resize: (width, height) => getCurrentWindow().setSize(new LogicalSize(width, height)),
     onThisMac: (cb) =>

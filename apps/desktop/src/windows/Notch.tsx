@@ -367,8 +367,32 @@ function MessagePanel({
   }[message.mode];
   const when = message.at ? since(message.at, t, now) : "";
   const canReply = message.mode === "message" && !!message.channelId;
+  // Aprovar and Recusar only for what the server calls routine; the rest is seen in the chat.
+  const decidable = message.mode === "approval" && message.approval?.routine === true;
+  const [deciding, setDeciding] = useState<
+    "idle" | "approving" | "refusing" | "approved" | "refused" | "skipped" | "failed"
+  >("idle");
+  const busy = deciding === "approving" || deciding === "refusing";
 
-  useEffect(() => onHold(text.trim().length > 0 || sending === "sending"), [text, sending, onHold]);
+  useEffect(() => onHold(text.trim().length > 0 || sending === "sending" || busy), [text, sending, busy, onHold]);
+
+  const decide = (approve: boolean) => {
+    const id = message.approval?.id;
+    if (!id || busy) return;
+    onAct();
+    setDeciding(approve ? "approving" : "refusing");
+    host
+      .islandDecide(message, id, approve)
+      .then((r) => {
+        if (r === "skipped") {
+          setDeciding("skipped");
+          return;
+        }
+        setDeciding(approve ? "approved" : "refused");
+        setTimeout(onDone, SENT_MS);
+      })
+      .catch(() => setDeciding("failed"));
+  };
 
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -400,7 +424,32 @@ function MessagePanel({
           <small>{[message.label ?? message.orgName, when].filter(Boolean).join(" · ")}</small>
         </span>
       </div>
-      {message.text && <p className="dk-notch__msg-text">{message.text}</p>}
+      {(message.approval?.title || message.text) && (
+        <p className="dk-notch__msg-text">{message.approval?.title || message.text}</p>
+      )}
+      {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" && (
+        <div className="dk-notch__decide">
+          <Button size="sm" disabled={busy} loading={deciding === "refusing"} onClick={() => decide(false)}>
+            {t("desktop.notch.refuse")}
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy}
+            loading={deciding === "approving"}
+            onClick={() => decide(true)}
+          >
+            {t("desktop.notch.approve")}
+          </Button>
+        </div>
+      )}
+      {(deciding === "approved" || deciding === "refused") && (
+        <p className="dk-notch__msg-note dk-notch__ok">
+          {t(deciding === "approved" ? "desktop.notch.approved" : "desktop.notch.refused")}
+        </p>
+      )}
+      {deciding === "skipped" && <p className="dk-notch__msg-note">{t("desktop.notch.seeInChat")}</p>}
+      {deciding === "failed" && <p className="dk-notch__msg-note">{t("desktop.notch.decideFailed")}</p>}
       {canReply && (
         <form className="dk-notch__reply" onSubmit={send}>
           <input

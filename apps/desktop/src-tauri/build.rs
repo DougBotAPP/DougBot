@@ -35,6 +35,7 @@ const COMMANDS: &[&str] = &[
     "notch_haptic",
     "notch_reply",
     "notch_open",
+    "notch_decide",
     "this_mac",
     "this_mac_reply",
     "app_menu_set",

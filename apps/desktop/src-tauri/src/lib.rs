@@ -676,6 +676,7 @@ pub fn run() {
             notch_haptic,
             island::notch_reply,
             island::notch_open,
+            island::notch_decide,
             servers::servers_get,
             servers::server_choose,
             servers::server_remove,

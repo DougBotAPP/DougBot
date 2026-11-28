@@ -12,6 +12,7 @@
     "allow-notch-place",
     "allow-notch-haptic",
     "allow-notch-reply",
-    "allow-notch-open"
+    "allow-notch-open",
+    "allow-notch-decide"
   ]
 }

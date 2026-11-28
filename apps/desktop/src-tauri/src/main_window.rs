@@ -883,9 +883,38 @@ fn checked(request: &Value) -> Result<Value, String> {
             }
             Ok(out)
         }
+        // What the page just heard for the notch's island (`island.rs`): the notification as the inbox has it, the
+        // agent's name and look as the page knows them, the workspace's unread count. Only those keys, kept small;
+        // `island::from_page` reads the rest as it reads the server's own answers.
+        Some("island") => {
+            let notification = request.get("notification").filter(|n| n.is_object()).ok_or("bad notification")?;
+            if notification.to_string().len() > ISLAND_MAX {
+                return Err("bad notification".into());
+            }
+            let mut out = json!({
+                "kind": "island",
+                "orgId": org()?,
+                "notification": notification,
+                "unread": request.get("unread").and_then(Value::as_u64).unwrap_or(0).min(100_000),
+            });
+            if let Some(agent) = request.get("agent") {
+                let mut sent = json!({});
+                if let Some(name) = display_name(agent.get("name")) {
+                    sent["name"] = json!(name);
+                }
+                if let Some(look) = agent.get("appearance").filter(|v| v.is_object() && v.to_string().len() <= 1024) {
+                    sent["appearance"] = look.clone();
+                }
+                out["agent"] = sent;
+            }
+            Ok(out)
+        }
         _ => Err("unknown request".into()),
     }
 }
+
+/// A notification handed to the island, at most this much JSON.
+const ISLAND_MAX: usize = 16 * 1024;
 
 /// `files` reaches the popover only from the server here's own page, marked `local`: the folder it shows is this
 /// computer's.
@@ -1140,6 +1169,16 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         Some("notify") => {
             if let Ok(site) = origin.parse::<Url>() {
                 notify(&app, &request, &site);
+            }
+            return Ok(json!({}));
+        }
+        // The notch's island, at once (the minute's reading of the other servers is `workspaces.rs`'s).
+        Some("island") => {
+            let org_id = request["orgId"].as_str().unwrap_or_default();
+            let org_name = crate::menus::org_name(&app, org_id).unwrap_or_default();
+            let unread = request["unread"].as_u64().unwrap_or(0);
+            if let Some(message) = crate::island::from_page(&origin, &org_name, unread, &request) {
+                crate::island::tell_from_page(&app, message);
             }
             return Ok(json!({}));
         }
