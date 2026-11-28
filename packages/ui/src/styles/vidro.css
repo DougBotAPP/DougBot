@@ -1795,6 +1795,24 @@ button.vd-fold {
 [data-theme] .tabs-bar [role="tab"]::after {
   content: none;
 }
+/* Pill tabs say hover in their own pill, not with the strip tabs' underline (components.css) nor the sliding pill the
+   strip left (hover-pill.ts): the pill lights up in place, its radius and border its own, so nothing jumps or passes
+   over the next pill on the way. The strip clips sideways (it scrolls), so it keeps room for what a pill draws past its
+   edge: its glow when chosen, the keyboard's ring, the press's spring. Its first pill stays on the content's edge. */
+[data-theme] .tabs-bar :is(.ac-tabs__list, [role="tablist"]) {
+  margin: -4px -4px 0;
+  padding: 4px 4px 8px;
+}
+[data-theme] .tabs-bar [role="tab"]:hover:not([aria-selected="true"], :disabled) {
+  background: var(--vd-chosen);
+  color: var(--vd-ink);
+}
+html:not([data-pointer]) [data-theme] .tabs-bar [role="tab"]:focus-visible,
+html:not([data-pointer])[data-theme] .tabs-bar [role="tab"]:focus-visible {
+  outline: none;
+  border-radius: 999px;
+  box-shadow: var(--focus-ring);
+}
 .vd-label {
   margin: 22px 6px 10px;
   font-size: 10.5px;

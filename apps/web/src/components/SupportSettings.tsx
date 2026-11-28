@@ -114,7 +114,7 @@ export function SupportSection() {
       </Card>
       {askable && doug ? (
         <Card aria-labelledby="support-ask">
-          <CardHeader id="support-ask" icon="agent" title={t("settings.support.askTitle", { name: doug.name })} />
+          <CardHeader id="support-ask" icon="doug" title={t("settings.support.askTitle", { name: doug.name })} />
           <div className="settings-rows">
             {/* The row is the lead's line and the action: the title already named the agent. */}
             <PrefRow
