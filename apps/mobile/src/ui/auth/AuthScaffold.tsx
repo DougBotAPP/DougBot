@@ -1,15 +1,18 @@
 import type { Expression } from "@dougbot/ui/agent/engine";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, View } from "react-native";
-import { KeyboardAvoidingView, KeyboardToolbar } from "react-native-keyboard-controller";
-import Animated, { Easing, FadeIn } from "react-native-reanimated";
+import { KeyboardAvoidingView, KeyboardToolbar, useKeyboardState } from "react-native-keyboard-controller";
+import Animated, { Easing, FadeIn, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import type { AgentLookInput } from "@/agent/looks";
 import type { AgentMode } from "@/agent/poses";
+import { useLaunched } from "@/features/launch/launched";
 import { Sky, WorkspaceSky } from "@/sky/Sky";
 import { IconButton } from "../IconButton";
+import { StageBlock, setStageLift, useStageRequest, useStageSpacer } from "../stage/DougStage";
+import { headerBottom, type StageMood, type StageRequest, stageMood } from "../stage/stage-logic";
 import { Text } from "../Text";
 import { useTheme } from "../theme";
 
@@ -33,6 +36,10 @@ export const CENTER = { textAlign: "center" } as const;
 
 /** Entering a step: a short ease-out fade, the same curve as the rest of the UI (never ease-in). */
 const STEP_IN = FadeIn.duration(220).easing(Easing.bezier(0.23, 1, 0.32, 1));
+/** The back circle on the stage: in a moment after the block lands, as the lab's. */
+const BACK_IN = FadeIn.duration(200)
+  .delay(300)
+  .easing(Easing.bezier(0.23, 1, 0.32, 1));
 
 /** A word joiner after each hyphen inside a word: the large title never breaks "e-mail" across two lines. */
 const unbrokenHyphens = (text: string) => text.replace(/([A-Za-zÀ-ÿ])-([A-Za-zÀ-ÿ])/g, "$1-⁠$2");
@@ -81,7 +88,15 @@ export interface AuthScaffoldProps {
  * One calm question per screen: a low pixel sky with the agent on its edge, the question as the title, the answer
  * below, the keyboard open from start to end with its return key as the action. Margin 16, rhythm in 8.
  */
-export function AuthScaffold({
+export function AuthScaffold(props: AuthScaffoldProps) {
+  // Another agent asking (the first run's right hand) or a team on the edge (an invitation's): their own sky. The rest
+  // is the Doug's, on his stage.
+  const ownSky = props.hero !== undefined || (props.agent !== undefined && props.agent !== APP_AGENT);
+  return ownSky ? <SkyScaffold {...props} /> : <StageScaffold {...props} />;
+}
+
+/** The screen on a sky, its agent (or its team) standing on the sky's edge. */
+function SkyScaffold({
   title,
   subtitle,
   subtitleStrong = false,
@@ -172,6 +187,128 @@ export function AuthScaffold({
         {overlay}
       </KeyboardAvoidingView>
       {/* Outside the avoiding view: the bar follows the keyboard itself, so it is never lifted twice. */}
+      {toolbar ? (
+        <KeyboardToolbar>
+          <KeyboardToolbar.Prev />
+          <KeyboardToolbar.Next />
+          <KeyboardToolbar.Done text={t("mobile.common.done")} />
+        </KeyboardToolbar>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The screen on the Doug's stage (docs/adr/doug-0060-animations.md, addendum 2026-11-28): the lime block with his eyes
+ * takes the room the answer leaves, the answer sits under it at the screen's bottom, and every change (a step, the
+ * keyboard, the next screen) is the block moving to its new edge with the answer riding under it. While the launch is
+ * still up the block covers the screen, so the launch's tile opens into it and it then rises into place.
+ */
+function StageScaffold({
+  title,
+  subtitle,
+  subtitleStrong = false,
+  progress,
+  onBack,
+  children,
+  footer,
+  stepKey,
+  agentMode = "idle",
+  expression,
+  overlay,
+  toolbar = false,
+  scrollToFocus = false,
+}: AuthScaffoldProps) {
+  const { reducedMotion } = useTheme();
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const launched = useLaunched();
+  // The block's edge follows the room left: the page's height (less with the keyboard up) minus the answer's.
+  const [viewport, setViewport] = useState(0);
+  const [content, setContent] = useState(0);
+  const bottom = viewport > 0 && content > 0 ? headerBottom({ viewport, content, top: insets.top }) : null;
+  const typing = useKeyboardState((state) => state.isVisible);
+  const asked = stageMood(expression, agentMode);
+  // Looking down at the field being typed in, as the lab's.
+  const mood: StageMood = asked === "idle" && typing ? "down" : asked;
+  const request = useMemo<StageRequest | null>(
+    () =>
+      !launched
+        ? { shape: { kind: "cover" }, mood }
+        : bottom === null
+          ? null
+          : { shape: { kind: "header", bottom }, mood },
+    [launched, bottom, mood],
+  );
+  const active = useStageRequest(request);
+  // The block goes up with this page as it scrolls: this page's offset when it is the one shown.
+  const scrolled = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrolled.value = e.contentOffset.y;
+    setStageLift(e.contentOffset.y);
+  });
+  useEffect(() => {
+    if (active) setStageLift(scrolled.value);
+  }, [active, scrolled]);
+  const spacer = useStageSpacer();
+  return (
+    <View style={{ flex: 1 }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        enabled={!(scrollToFocus && Platform.OS === "ios")}
+        keyboardVerticalOffset={toolbar ? TOOLBAR : 0}
+      >
+        <Animated.ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
+          automaticallyAdjustKeyboardInsets={scrollToFocus}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          onLayout={(e) => setViewport(Math.round(e.nativeEvent.layout.height))}
+          contentContainerStyle={{ flexGrow: 1 }}
+        >
+          <Animated.View style={spacer} />
+          <View
+            onLayout={(e) => setContent(Math.round(e.nativeEvent.layout.height))}
+            style={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: insets.bottom + 16 }}
+          >
+            <Animated.View key={stepKey} entering={reducedMotion ? undefined : STEP_IN}>
+              {progress ? (
+                <Text variant="footnote" tone="faint" style={[CENTER, { fontWeight: "600", marginBottom: 8 }]}>
+                  {progress}
+                </Text>
+              ) : null}
+              <Text variant="display" accessibilityRole="header" accessibilityLiveRegion="polite" style={CENTER}>
+                {unbrokenHyphens(title)}
+              </Text>
+              {subtitle ? (
+                <Text
+                  variant="subhead"
+                  tone={subtitleStrong ? "ink2" : "muted"}
+                  numberOfLines={subtitleStrong ? 1 : undefined}
+                  ellipsizeMode="middle"
+                  style={[CENTER, { marginTop: 8 }, subtitleStrong ? { fontWeight: "600" } : null]}
+                >
+                  {subtitle}
+                </Text>
+              ) : null}
+              <View style={{ marginTop: 24, gap: 8 }}>{children}</View>
+              {footer ? <View style={{ marginTop: 24, alignItems: "center", gap: 12 }}>{footer}</View> : null}
+            </Animated.View>
+          </View>
+        </Animated.ScrollView>
+        {overlay}
+      </KeyboardAvoidingView>
+      <StageBlock />
+      {onBack ? (
+        <Animated.View
+          entering={reducedMotion ? undefined : BACK_IN}
+          style={{ position: "absolute", top: insets.top + 8, left: 16 }}
+        >
+          <IconButton icon="back" label={t("mobile.common.back")} onPress={onBack} plate />
+        </Animated.View>
+      ) : null}
       {toolbar ? (
         <KeyboardToolbar>
           <KeyboardToolbar.Prev />

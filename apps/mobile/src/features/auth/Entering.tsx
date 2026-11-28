@@ -1,18 +1,26 @@
 import { type Agent, keys } from "@dougbot/client";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeInUp, FadeOut } from "react-native-reanimated";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, { Easing, FadeIn, FadeInUp, FadeOut, withTiming } from "react-native-reanimated";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { useOrgMaybe } from "@/providers/org";
-import { WorkspaceSky } from "@/sky/Sky";
 import { Text, useTheme } from "@/ui";
+import { StageBlock, useStageRequest } from "@/ui/stage/DougStage";
+import {
+  STAGE_EASE_IN_OUT,
+  STAGE_MOVE_MS,
+  STAGE_PRIORITY,
+  STAGE_RADIUS,
+  type StageRequest,
+} from "@/ui/stage/stage-logic";
 import { agentLook } from "../shared/logic";
-import { OrgAvatar } from "../shared/OrgAvatar";
 
 /** How many of the team stand on the horizon. */
 const TEAM = 4;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const CURTAIN = { duration: STAGE_MOVE_MS, easing: Easing.bezier(...STAGE_EASE_IN_OUT) };
 /**
  * The team arrives on the horizon as you come in: each one rises a few points onto it and fades in, the first (the
  * one at work) leading and the others closing in behind with shrinking gaps, so the four read as one wave, not a
@@ -28,43 +36,34 @@ const arrive = (i: number, reduced: boolean) =>
         .withInitialValues({ opacity: 0, transform: [{ translateY: 14 }] });
 
 /**
- * The passage into the app after signing in: the workspace's mark over its sky, "Entrando na Acme…", and the team
- * already there on the horizon (the agents the phone knows of it; none on a first visit), so you see who you are
- * about to meet. The screen then becomes the conversations (or the first run when there is no workspace yet). It
- * also stands in for the launch splash, already gone by then, for as long as the account takes to load.
+ * The passage into the app after signing in, on the Doug's stage (docs/adr/doug-0060-animations.md, addendum
+ * 2026-11-28): the lime block comes down over the screen with him smiling, "Entrando na Acme…" under him and the team
+ * already there at the bottom (the agents the phone knows of it; none on a first visit), so you see who you are about
+ * to meet. Leaving, the block rises off the screen as one curtain and the conversations (or the first run) are there
+ * under it. It also stands in for the launch splash, already gone by then, for as long as the account takes to load.
  */
 export function Entering({ org }: { org: string | null }) {
   const { t } = useTranslation();
   const { colors: c, reducedMotion } = useTheme();
+  const { height } = useWindowDimensions();
   const state = useOrgMaybe();
   const qc = useQueryClient();
   // What the phone already holds of this workspace's agents: never a request, the account is still loading.
   const agents = state?.orgId ? (qc.getQueryData<Agent[]>(keys.agents(state.orgId)) ?? []) : [];
   const team = agents.filter((a) => !a.former).slice(0, TEAM);
+  const title = org ? t("mobile.entering.title", { org }) : t("mobile.entering.titleNew");
+  const lead = org && team.length > 0 ? t("mobile.entering.team") : t("mobile.entering.lead");
+  const request = useMemo<StageRequest>(
+    () => ({ shape: { kind: "cover" }, mood: "happy", caption: { title, text: lead } }),
+    [title, lead],
+  );
+  useStageRequest(request, STAGE_PRIORITY.loader);
   return (
     <Animated.View
-      entering={FadeIn.duration(180)}
-      exiting={FadeOut.duration(260)}
+      exiting={reducedMotion ? FadeOut.duration(200) : curtainUp(height)}
       style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}
-      accessibilityLiveRegion="polite"
     >
-      {/* This workspace's own sky (its server's: day on DougBot, dusk on a team's own), low on the screen: the
-          horizon the team stands on. It sits on the screen's bottom edge, so it comes in from nothing over its top
-          half instead of starting on a hard line, and stays whole down to the edge. */}
-      <WorkspaceSky fadeTop={0.55} fade={2} style={styles.sky} />
-      <View style={styles.center}>
-        {org ? (
-          <OrgAvatar logo={state?.org?.logo} size={72} />
-        ) : (
-          <AgentAvatar agent={{ color: "sky", eyes: "round", id: "doug", name: "Doug" }} size={88} expression="happy" />
-        )}
-        <Text variant="display" style={styles.text}>
-          {org ? t("mobile.entering.title", { org }) : t("mobile.entering.titleNew")}
-        </Text>
-        <Text variant="subhead" tone="muted" style={styles.text}>
-          {org && team.length > 0 ? t("mobile.entering.team") : t("mobile.entering.lead")}
-        </Text>
-      </View>
+      <StageBlock />
       {team.length > 0 ? (
         <View style={styles.team} accessibilityElementsHidden>
           {team.map((a, i) => (
@@ -76,7 +75,7 @@ export function Entering({ org }: { org: string | null }) {
                 framed={false}
                 mode={i === 0 ? "run" : "idle"}
               />
-              <Text variant="caption" tone="ink2" numberOfLines={1} style={styles.name}>
+              <Text variant="caption" numberOfLines={1} style={styles.name}>
                 {a.name}
               </Text>
             </Animated.View>
@@ -87,10 +86,20 @@ export function Entering({ org }: { org: string | null }) {
   );
 }
 
+/** Leaving: the whole cover rises off the top on the stage's own curve, the app there under it. */
+function curtainUp(height: number) {
+  return () => {
+    "worklet";
+    return {
+      initialValues: { transform: [{ translateY: 0 }] },
+      animations: {
+        transform: [{ translateY: withTiming(-(height + STAGE_RADIUS), CURTAIN) }],
+      },
+    };
+  };
+}
+
 const styles = StyleSheet.create({
-  sky: { position: "absolute", left: 0, right: 0, bottom: 0, height: 380 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 32 },
-  text: { textAlign: "center" },
   team: {
     position: "absolute",
     left: 32,
@@ -101,5 +110,6 @@ const styles = StyleSheet.create({
     gap: 18,
   },
   member: { alignItems: "center", gap: 4, maxWidth: 72 },
-  name: { maxWidth: 72 },
+  // The names in the logo's ink, on the lime.
+  name: { maxWidth: 72, color: "#0A0A0A", opacity: 0.8 },
 });
