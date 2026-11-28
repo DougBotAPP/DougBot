@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
-import { isTeamView, TeamPage, type TeamView } from "@/pages/TeamPage";
+import { TeamPage } from "@/pages/TeamPage";
+import { isTeamView, type TeamView } from "@/pages/team-views";
 
 /**
  * Equipe: "Seu time agora" (docs/adr/doug-0017-agents-lean.md), and `?view=` the team's other views (list, chart,
