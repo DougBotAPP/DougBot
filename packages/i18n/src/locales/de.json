@@ -2615,6 +2615,7 @@
     "closeNav": "Menü schließen",
     "collapseNav": "Seitenleiste einklappen",
     "expandNav": "Seitenleiste ausklappen",
+    "resizeNav": "Breite der Seitenleiste ändern",
     "searchWorkspace": "Workspace durchsuchen",
     "summary_one": "{{people}} Mitglied · {{agents}} Agenten",
     "summary_other": "{{people}} Mitglieder · {{agents}} Agenten",

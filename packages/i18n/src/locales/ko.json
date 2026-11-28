@@ -2557,6 +2557,7 @@
     "closeNav": "메뉴 닫기",
     "collapseNav": "사이드바 접기",
     "expandNav": "사이드바 펼치기",
+    "resizeNav": "사이드바 너비 조절",
     "searchWorkspace": "워크스페이스 검색",
     "summary_other": "멤버 {{people}}명 · 에이전트 {{agents}}명",
     "waiting": "내 확인 대기",

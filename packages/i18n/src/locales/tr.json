@@ -2615,6 +2615,7 @@
     "closeNav": "Menüyü kapat",
     "collapseNav": "Kenar çubuğunu daralt",
     "expandNav": "Kenar çubuğunu genişlet",
+    "resizeNav": "Kenar çubuğunu yeniden boyutlandır",
     "searchWorkspace": "Çalışma alanında ara",
     "summary_one": "{{people}} üye · {{agents}} ajan",
     "summary_other": "{{people}} üye · {{agents}} ajan",

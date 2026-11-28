@@ -6329,6 +6329,9 @@
   "shell.expandNav": {
     "value": "Expand sidebar"
   },
+  "shell.resizeNav": {
+    "value": "Resize sidebar"
+  },
   "shell.searchWorkspace": {
     "value": "Search the workspace"
   },

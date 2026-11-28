@@ -2615,6 +2615,7 @@
     "closeNav": "Menu sluiten",
     "collapseNav": "Zijbalk inklappen",
     "expandNav": "Zijbalk uitklappen",
+    "resizeNav": "Breedte van de zijbalk aanpassen",
     "searchWorkspace": "De werkruimte doorzoeken",
     "summary_one": "{{people}} lid · {{agents}} agents",
     "summary_other": "{{people}} leden · {{agents}} agents",

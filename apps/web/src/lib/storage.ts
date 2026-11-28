@@ -71,6 +71,8 @@ export const STORAGE_KEYS = {
   driveView: "agentes.drive.view",
   /** "1" when the person shrank the sidebar to its icon rail (desktop). */
   sidebarCollapsed: "agentes.sidebar.collapsed",
+  /** Prefix (`.lab` or `.classic`): the sidebar's width in px the person dragged it to (desktop widths). */
+  sidebarWidth: "agentes.sidebar.width",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed a channel's members column there. */

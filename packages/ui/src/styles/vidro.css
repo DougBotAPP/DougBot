@@ -167,9 +167,9 @@
     backdrop-filter: none;
     border-radius: 24px;
     margin: 12px 0 12px 12px;
-    flex-basis: 272px;
-    width: 272px;
-    min-width: 272px;
+    flex-basis: var(--side-w, 272px);
+    width: var(--side-w, 272px);
+    min-width: var(--side-w, 272px);
     padding: 16px 12px 12px;
     gap: 0;
   }

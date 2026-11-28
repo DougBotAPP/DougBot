@@ -62,6 +62,14 @@ export const toggleSidebar = () => {
   window.dispatchEvent(new Event(SIDEBAR_EVENT));
 };
 /**
+ * The sidebar to its rail (`true`) or open (`false`), by the person's hand: dragging its edge past the narrowest list,
+ * or the edge's arrow keys (`SidebarResizer.tsx`). Nothing happens when it already is so.
+ */
+export const setSidebarCollapsed = (next: boolean) => {
+  const now = isTablet() ? !tabletOpen : sidebarCollapsed || roomAsked;
+  if (now !== next) toggleSidebar();
+};
+/**
  * The sidebar's state as a page load finds it: the person's stored choice, a tablet's rail closed, no page's ask for
  * room and no toggles counted. The module keeps it in memory between loads of the app; a test harness that starts a
  * fresh app in the same process (`renderApp`) calls this, or one file's collapsed sidebar or a live file's ask for
