@@ -761,6 +761,11 @@ export function buildEngine(o: EngineOptions) {
       createWebToolSource({
         braveKey: config.BRAVE_SEARCH_API_KEY,
         searxngUrl: config.SEARXNG_URL,
+        // Pages a plain GET can't read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
+        firecrawl:
+          config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
+            ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }
+            : null,
         browser: browserTools.readPage,
         resolveHost: o.resolveHost,
         // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),

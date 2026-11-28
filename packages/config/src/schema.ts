@@ -718,6 +718,19 @@ export const envVars = {
       "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
     section: "Search",
   },
+  FIRECRAWL_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch` reads a page with this server's own GET first, and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript); each of those reads is one Firecrawl credit. Never for a private or internal address. Without it (and without `FIRECRAWL_URL`), `web_fetch` is the plain GET.",
+    section: "Search",
+    secret: true,
+  },
+  FIRECRAWL_URL: {
+    schema: z.url().optional(),
+    description:
+      "Base URL of your own Firecrawl (self-hosted), optional; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
+    section: "Search",
+  },
   GOOGLE_PLACES_API_KEY: {
     schema: z.string().optional(),
     description:
