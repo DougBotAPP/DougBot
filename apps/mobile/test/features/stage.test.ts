@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   createStageStore,
-  eyesFrame,
   HEADER_MAX_SHARE,
   HEADER_MIN,
   headerBottom,
+  LOGO_MIN,
+  LOGO_SIDE,
+  logoFrame,
   moodFace,
   STAGE_RADIUS,
   type StageRequest,
@@ -19,9 +21,9 @@ const cover: StageRequest = { shape: { kind: "cover" }, mood: "idle" };
 const header = (bottom: number): StageRequest => ({ shape: { kind: "header", bottom }, mood: "idle" });
 
 describe("the stage's edge", () => {
-  test("a cover goes past the screen, so its round corners never show", () => {
+  test("a cover's room is the whole screen; out of the camera's way it has none (the logo goes up and away)", () => {
     expect(stageEdge({ kind: "cover" }, H)).toBe(H + STAGE_RADIUS);
-    expect(stageEdge({ kind: "clear" }, H)).toBe(H + STAGE_RADIUS);
+    expect(stageEdge({ kind: "clear" }, H)).toBe(0);
   });
   test("a header's edge is its bottom; nobody asking leaves it out of sight", () => {
     expect(stageEdge({ kind: "header", bottom: 300 }, H)).toBe(300);
@@ -31,7 +33,7 @@ describe("the stage's edge", () => {
 
 describe("a header takes the room the answer leaves", () => {
   test("the answer sits at the screen's bottom when it leaves room", () => {
-    expect(headerBottom({ viewport: H, content: 420, top: TOP })).toBe(H - 420);
+    expect(headerBottom({ viewport: H, content: 560, top: TOP })).toBe(H - 560);
   });
   test("never taller than its share, however short the answer", () => {
     expect(headerBottom({ viewport: H, content: 120, top: TOP })).toBe(Math.round(H * HEADER_MAX_SHARE));
@@ -41,24 +43,25 @@ describe("a header takes the room the answer leaves", () => {
   });
 });
 
-describe("his eyes on the block", () => {
-  test("full size and in the middle on a cover", () => {
-    const f = eyesFrame(H + STAGE_RADIUS, H, TOP);
+describe("his logo in its room", () => {
+  test("on a cover: the launch's tile, in the middle of the screen, where the launch leaves it", () => {
+    const f = logoFrame(H + STAGE_RADIUS, H, TOP);
     expect(f.scale).toBe(1);
     expect(f.opacity).toBe(1);
     expect(f.center).toBe(H / 2);
+    expect(LOGO_SIDE).toBeCloseTo(93.75, 2);
   });
-  test("smaller as the block shrinks, never under a third", () => {
-    const tall = eyesFrame(460, H, TOP).scale;
-    const short = eyesFrame(200, H, TOP).scale;
+  test("smaller as the room shrinks, never under its least", () => {
+    const tall = logoFrame(TOP + 220, H, TOP).scale;
+    const short = logoFrame(TOP + 140, H, TOP).scale;
     expect(tall).toBeLessThan(1);
     expect(short).toBeLessThan(tall);
-    expect(eyesFrame(TOP + 10, H, TOP).scale).toBe(0.3);
+    expect(logoFrame(TOP + 20, H, TOP).scale).toBeCloseTo(LOGO_MIN / LOGO_SIDE, 5);
   });
-  test("a little low under the status bar, and gone when the block is only the status bar", () => {
-    expect(eyesFrame(200, H, TOP).center).toBeGreaterThan(100);
-    expect(eyesFrame(TOP, H, TOP).opacity).toBe(0);
-    expect(eyesFrame(0, H, TOP).opacity).toBe(0);
+  test("a little low under the status bar, and gone with no room", () => {
+    expect(logoFrame(300, H, TOP).center).toBeGreaterThan(150);
+    expect(logoFrame(TOP, H, TOP).opacity).toBe(0);
+    expect(logoFrame(0, H, TOP).opacity).toBe(0);
   });
 });
 

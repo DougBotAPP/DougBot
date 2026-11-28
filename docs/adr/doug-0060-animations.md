@@ -91,40 +91,39 @@ gone with it, and `tabPillX`/`TAB_PILL_SPRING` with them; so are the 2026-11-24 
 (`TAB_LIGHT`, `tabLightCenter`, `CREATE_SPRING`, `createTileIn`, the Create panel): "New" starts things again. The
 other small motions stay.
 
-## Addendum 2026-11-28: the Doug's stage before the app
+## Addendum 2026-11-28: the Doug's logo through the screens before the app
 
 The screens before the app (the launch, Entrar and its steps, the server, the camera, the confirmation of a read
 code, the camera's permission, "Entrando…") were each a screen of their own, with their own sky and agent, so every
-step was a cut. The owner asked for the flow of the lab build's phone app, whose sign-in shares one brand block
-across all of them. These screens now share **the Doug's stage**: one lime block (the logo's `#9CFA05`, its light at
-the top left) with his eyes, that every screen asks for a shape instead of drawing its own top.
+step was a cut. The owner asked for the flow of the lab build's phone app, where one brand element carries through
+the sign-in, but drawn from the Doug's own identity, not the lab's full-screen color block. These screens now share
+**the Doug's logo** (the lime glass tile, the Doug peeking from its corner, his eyes alive, a soft lime light around
+it) as one element: every screen asks the stage for a place instead of drawing its own top, over the app's own
+background.
 
-- **Shapes.** A cover (the whole screen, past its bottom so the round corners never show), a header down to an edge,
-  or clear (it comes down over the screen, then fades off the camera). Every change of shape is one move: 560 ms on
-  an ease in and out. Who the stage listens to is one rule (`createStageStore` in `ui/stage/stage-logic.ts`): the
-  highest priority (the launch over a loader over a screen), the latest among equals; with nobody asking it keeps
-  the last shape for 220 ms, so a screen leaving as the next arrives never flashes.
-- **A header takes the room the answer leaves** (`headerBottom`): the answer sits at the screen's bottom, the block
-  over it, never taller than 56% of the page and never shorter than the status bar and 116 points. The page under it
-  keeps an empty view as tall as the block's edge at every frame (`useStageSpacer`), so the answer rides right under
-  the block: a step, the keyboard or the next screen is the block moving with the answer under it. It scrolls with
-  its page.
-- **His eyes** are the face's own pills and smiles (`useDougEyes`, the same faces and blinks as the logo), black on
-  the lime, 220 points across on a cover, shrinking with the block down to a third, raised over a cover's title. The
-  screens' agent faces map to them (`stageMood`): asking the server is thinking, a wrong password surprised, a hidden
-  password closed, a success happy; with the keyboard up they look down at the field; over the camera they open wide
-  as the block fades off it.
-- **The launch opens into it.** Signed out, the launch's tile grows evenly about its middle until it covers the
-  screen (`BLOOM_MS`, only when a screen has the stage covering it: not after a restart that found it in place), then
-  fades off the stage's cover, whose block rises into the first screen's header. Signed in, the tile still flies into
+- **Places.** The middle of the screen (where the launch leaves the tile), a header room down to an edge, or out of
+  the camera's way (it rises and fades). Every change is one move: 560 ms on an ease in and out. Who the stage listens
+  to is one rule (`createStageStore` in `ui/stage/stage-logic.ts`): the highest priority (the launch over a loader
+  over a screen), the latest among equals; with nobody asking it keeps the last place for 220 ms, so a screen leaving
+  as the next arrives never flashes.
+- **A header room takes the room the answer leaves** (`headerBottom`): the answer sits at the screen's bottom, the room
+  no taller than 40% of the page and no shorter than the status bar and 116 points. The logo is centered in that room, its
+  side a share of it from the launch's tile (93.75) down to 52 with the keyboard up (`logoFrame`). The page under it
+  keeps an empty view as tall as the room at every frame (`useStageSpacer`), so the answer rides right under the
+  logo; it scrolls with its page.
+- **His face** is the logo's own (`DougFace`): the screens' agent faces map to it (`stageMood`): asking the server is
+  thinking, a wrong password surprised, a hidden password closed, a success happy; with the keyboard up he looks down
+  at the field.
+- **The launch hands over in place.** Signed out, the launch's tile stays where it is (the same logo, the same place)
+  while the launch fades off it, and the logo then rises into the first screen. Signed in, the tile still flies into
   the header's logo.
-- **The camera.** The block comes down over the screen and fades off the camera, the eyes opening wide; a read code
-  brings it back with him smiling over the server's address and "Conferindo o servidor…", and the confirmation's
-  screen lifts it into its header. The read's glass card is gone.
-- **"Entrando…"** is the stage's cover with him smiling, the workspace's name and the team arriving at the bottom;
-  leaving, the whole cover rises off the top on the same curve and the conversations are under it.
-- Every screen that asks draws its own block (`StageBlock`), all of them drawing one state on the UI thread, so it
+- **The camera.** The logo rises and fades as the camera opens; a read code veils the camera with the app's
+  background and brings the logo back to the middle, smiling over the server's address and "Conferindo o
+  servidor…"; the confirmation's screen lifts it into its place. The read's glass card is gone.
+- **"Entrando…"** is the logo in the middle, smiling, the workspace's name under it and the team arriving at the
+  bottom, fading into the conversations.
+- Every screen that asks draws its own logo (`StageBlock`), all of them drawing one state on the UI thread, so it
   works the same inside the root's overlays and the navigator. The screens before the app fade into each other in
-  220 ms instead of the platform's push, so the block never slides sideways with a screen. Screens with another
-  agent or a team on the edge (the first run's right hand, an invitation's team) keep their sky.
-- Reduced motion: no moves; the block takes its shape at once, captions and screens fade.
+  220 ms instead of the platform's push, so the logo never slides sideways with a screen. Screens with another agent
+  or a team on the edge (the first run's right hand, an invitation's team) keep their sky.
+- Reduced motion: no moves; the logo takes its place at once, captions and screens fade.

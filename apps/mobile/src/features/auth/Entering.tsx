@@ -2,25 +2,18 @@ import { type Agent, keys } from "@dougbot/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeInUp, FadeOut, withTiming } from "react-native-reanimated";
+import { StyleSheet, View } from "react-native";
+import Animated, { Easing, FadeIn, FadeInUp, FadeOut } from "react-native-reanimated";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { useOrgMaybe } from "@/providers/org";
 import { Text, useTheme } from "@/ui";
 import { StageBlock, useStageRequest } from "@/ui/stage/DougStage";
-import {
-  STAGE_EASE_IN_OUT,
-  STAGE_MOVE_MS,
-  STAGE_PRIORITY,
-  STAGE_RADIUS,
-  type StageRequest,
-} from "@/ui/stage/stage-logic";
+import { STAGE_PRIORITY, type StageRequest } from "@/ui/stage/stage-logic";
 import { agentLook } from "../shared/logic";
 
 /** How many of the team stand on the horizon. */
 const TEAM = 4;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const CURTAIN = { duration: STAGE_MOVE_MS, easing: Easing.bezier(...STAGE_EASE_IN_OUT) };
 /**
  * The team arrives on the horizon as you come in: each one rises a few points onto it and fades in, the first (the
  * one at work) leading and the others closing in behind with shrinking gaps, so the four read as one wave, not a
@@ -37,15 +30,14 @@ const arrive = (i: number, reduced: boolean) =>
 
 /**
  * The passage into the app after signing in, on the Doug's stage (docs/adr/doug-0060-animations.md, addendum
- * 2026-11-28): the lime block comes down over the screen with him smiling, "Entrando na Acme…" under him and the team
- * already there at the bottom (the agents the phone knows of it; none on a first visit), so you see who you are about
- * to meet. Leaving, the block rises off the screen as one curtain and the conversations (or the first run) are there
- * under it. It also stands in for the launch splash, already gone by then, for as long as the account takes to load.
+ * 2026-11-28): his logo comes down from the screen's top to its middle, smiling, "Entrando na Acme…" under it and the
+ * team already there at the bottom (the agents the phone knows of it; none on a first visit), so you see who you are
+ * about to meet. The screen then fades into the conversations (or the first run). It also stands in for the launch
+ * splash, already gone by then, for as long as the account takes to load.
  */
 export function Entering({ org }: { org: string | null }) {
   const { t } = useTranslation();
   const { colors: c, reducedMotion } = useTheme();
-  const { height } = useWindowDimensions();
   const state = useOrgMaybe();
   const qc = useQueryClient();
   // What the phone already holds of this workspace's agents: never a request, the account is still loading.
@@ -60,7 +52,8 @@ export function Entering({ org }: { org: string | null }) {
   useStageRequest(request, STAGE_PRIORITY.loader);
   return (
     <Animated.View
-      exiting={reducedMotion ? FadeOut.duration(200) : curtainUp(height)}
+      entering={FadeIn.duration(180)}
+      exiting={FadeOut.duration(reducedMotion ? 200 : 260)}
       style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}
     >
       <StageBlock />
@@ -75,7 +68,7 @@ export function Entering({ org }: { org: string | null }) {
                 framed={false}
                 mode={i === 0 ? "run" : "idle"}
               />
-              <Text variant="caption" numberOfLines={1} style={styles.name}>
+              <Text variant="caption" tone="ink2" numberOfLines={1} style={styles.name}>
                 {a.name}
               </Text>
             </Animated.View>
@@ -84,19 +77,6 @@ export function Entering({ org }: { org: string | null }) {
       ) : null}
     </Animated.View>
   );
-}
-
-/** Leaving: the whole cover rises off the top on the stage's own curve, the app there under it. */
-function curtainUp(height: number) {
-  return () => {
-    "worklet";
-    return {
-      initialValues: { transform: [{ translateY: 0 }] },
-      animations: {
-        transform: [{ translateY: withTiming(-(height + STAGE_RADIUS), CURTAIN) }],
-      },
-    };
-  };
 }
 
 const styles = StyleSheet.create({
@@ -110,6 +90,5 @@ const styles = StyleSheet.create({
     gap: 18,
   },
   member: { alignItems: "center", gap: 4, maxWidth: 72 },
-  // The names in the logo's ink, on the lime.
-  name: { maxWidth: 72, color: "#0A0A0A", opacity: 0.8 },
+  name: { maxWidth: 72 },
 });

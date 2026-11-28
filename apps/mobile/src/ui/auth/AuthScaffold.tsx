@@ -199,10 +199,10 @@ function SkyScaffold({
 }
 
 /**
- * The screen on the Doug's stage (docs/adr/doug-0060-animations.md, addendum 2026-11-28): the lime block with his eyes
- * takes the room the answer leaves, the answer sits under it at the screen's bottom, and every change (a step, the
- * keyboard, the next screen) is the block moving to its new edge with the answer riding under it. While the launch is
- * still up the block covers the screen, so the launch's tile opens into it and it then rises into place.
+ * The screen on the Doug's stage (docs/adr/doug-0060-animations.md, addendum 2026-11-28): his logo sits in the room
+ * the answer leaves at the top, sized to it, and every change (a step, the keyboard, the next screen) is the logo moving
+ * and resizing with the answer riding under it. While the launch is still up the logo is in the middle of the screen,
+ * where the launch's tile is, so the launch hands over to it and it then rises into place.
  */
 function StageScaffold({
   title,
@@ -219,7 +219,7 @@ function StageScaffold({
   toolbar = false,
   scrollToFocus = false,
 }: AuthScaffoldProps) {
-  const { reducedMotion } = useTheme();
+  const { colors, reducedMotion } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const launched = useLaunched();
@@ -252,7 +252,7 @@ function StageScaffold({
   }, [active, scrolled]);
   const spacer = useStageSpacer();
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior="padding"

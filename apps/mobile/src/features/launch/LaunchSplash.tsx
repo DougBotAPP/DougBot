@@ -6,7 +6,7 @@ import { BlurMask, Canvas, RoundedRect } from "@shopify/react-native-skia";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, StyleSheet, useWindowDimensions } from "react-native";
+import { Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedReaction,
@@ -23,8 +23,7 @@ import { TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
 import { DougFace } from "@/ui/motion/DougFace";
 import { PAGE_X } from "@/ui/rhythm";
-import { STAGE_BODY, STAGE_GRADIENT, stageCovers } from "@/ui/stage/DougStage";
-import { STAGE_EASE_IN_OUT, STAGE_RADIUS } from "@/ui/stage/stage-logic";
+import { stageCovers } from "@/ui/stage/DougStage";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { LAUNCH, LOGO, waitLine } from "./logic";
 
@@ -94,21 +93,24 @@ export function LaunchSplash({
   }, []);
   // Once it starts leaving it goes, whatever happens next.
   const [leaving, setLeaving] = useState(false);
-  // Opening on the Doug's stage (signed out: the sign-in's screens): the tile opens into the lime block that covers
-  // the screen, which then rises into place (docs/adr/doug-0060-animations.md, addendum 2026-11-28).
-  const [blooming, setBlooming] = useState(false);
+  // Signed out, the screen under it has the Doug's logo in the middle of the screen, on the stage: the tile stays where
+  // it is and hands over to it (they are the same logo in the same place), which then rises into its screen
+  // (docs/adr/doug-0060-animations.md, addendum 2026-11-28).
+  const [handing, setHanding] = useState(false);
   useEffect(() => {
     if (!ready) return;
     setLeaving(true);
-    if (!toHeader && !reduced && stageCovers()) setBlooming(true);
-  }, [ready, toHeader, reduced]);
+    if (!toHeader && stageCovers()) setHanding(true);
+  }, [ready, toHeader]);
   const asking = Boolean(waiting) && !leaving;
   const line = leaving || asking ? null : waitLine(late, offline);
 
   const from: TileBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
   const to: TileBox | null = toHeader
     ? { x: PAGE_X, y: insets.top + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
-    : null;
+    : handing
+      ? from
+      : null;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
   // The clock: runs through the intro and the flight, stopped while he only idles (his own blinks then).
@@ -117,8 +119,6 @@ export function LaunchSplash({
   const exitAt = useSharedValue(-1);
   const sent = useSharedValue(false);
   const sleepy = useSharedValue(false);
-  const bloom = useSharedValue(0);
-  const bloomOn = useSharedValue(false);
   const up = useSharedValue(0);
   const lineIn = useSharedValue(0);
   useEffect(() => {
@@ -138,13 +138,6 @@ export function LaunchSplash({
   const done = useRef(onDone);
   done.current = onDone;
   const finish = useCallback(() => done.current(), []);
-  useEffect(() => {
-    if (!blooming) return;
-    bloomOn.value = true;
-    bloom.value = withTiming(1, { duration: BLOOM_MS, easing: Easing.bezier(...STAGE_EASE_IN_OUT) }, (over) => {
-      if (over) scheduleOnRN(finish);
-    });
-  }, [blooming, bloom, bloomOn, finish]);
   useFrameCallback((f) => {
     clock.value += f.timeSincePreviousFrame ?? 16;
     if (leave.value && exitAt.value < 0) exitAt.value = clock.value;
@@ -171,7 +164,7 @@ export function LaunchSplash({
   useAnimatedReaction(
     () => frame.value.done,
     (over) => {
-      if (!over || sent.value || bloomOn.value) return;
+      if (!over || sent.value) return;
       sent.value = true;
       scheduleOnRN(finish);
     },
@@ -187,28 +180,7 @@ export function LaunchSplash({
   const open = useDerivedValue(() => frame.value.open);
   const lookY = useDerivedValue(() => frame.value.lookY);
 
-  const stage = useAnimatedStyle(() => ({ opacity: bloomOn.value ? 1 : frame.value.stage }));
-  // The tile's lime opening to the whole screen (its bottom corners the block's), then the splash fading off the block
-  // under it, so his eyes there come in as it goes.
-  const bloomStyle = useAnimatedStyle(() => {
-    // The tile grows evenly about its middle (a square opening, never a stretched box) until it covers the screen
-    // and the block's place below it, its corners going from the tile's to the block's.
-    const b = bloom.value;
-    const cx = fx + LOGO / 2;
-    const cy = fy + LOGO / 2;
-    const full = 2 * Math.max(cx, width - cx, cy, height + STAGE_RADIUS - cy);
-    const side = LOGO + (full - LOGO) * b;
-    const r = LOGO * 0.28;
-    return {
-      opacity: bloomOn.value ? 1 : 0,
-      left: cx - side / 2,
-      top: cy - side / 2,
-      width: side,
-      height: side,
-      borderRadius: r + (STAGE_RADIUS - r) * b,
-    };
-  });
-  const whole = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.max(0, (bloom.value - 0.78) / 0.22)) }));
+  const stage = useAnimatedStyle(() => ({ opacity: frame.value.stage }));
   // Scaled about its middle by the transform: moved by half the change so the box lands where the frame says.
   const tile = useAnimatedStyle(() => {
     const f = frame.value;
@@ -233,8 +205,8 @@ export function LaunchSplash({
 
   const lineText = line ? t(`mobile.splash.${line}`) : "";
   return (
-    <Animated.View
-      style={[StyleSheet.absoluteFill, whole]}
+    <View
+      style={StyleSheet.absoluteFill}
       pointerEvents={leaving ? "none" : "auto"}
       onLayout={onLayout}
       // One element for screen readers, except while it waits on the person: then its buttons are reachable.
@@ -276,14 +248,6 @@ export function LaunchSplash({
           drive={{ face, head, headOpacity, blink, open, lookY }}
         />
       </Animated.View>
-      <Animated.View
-        style={[
-          styles.bloom,
-          { backgroundColor: STAGE_BODY, experimental_backgroundImage: STAGE_GRADIENT },
-          bloomStyle,
-        ]}
-        pointerEvents="none"
-      />
       {waiting ? (
         <Animated.View
           style={[styles.panel, { paddingBottom: insets.bottom + 24 }, panelStyle]}
@@ -292,12 +256,9 @@ export function LaunchSplash({
           {waiting}
         </Animated.View>
       ) : null}
-    </Animated.View>
+    </View>
   );
 }
-
-/** The tile opening into the stage: a little shorter than the stage's own move, which follows it. */
-const BLOOM_MS = 460;
 
 /** How far the glow reaches past the tile, and how soft it is. */
 const GLOW_REACH = 28;
@@ -324,7 +285,6 @@ function TileGlow({ size }: { size: number }) {
 
 const styles = StyleSheet.create({
   tile: { position: "absolute" },
-  bloom: { position: "absolute", overflow: "hidden" },
   glow: { position: "absolute", left: -GLOW_REACH, top: -GLOW_REACH },
   words: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   word: { fontFamily: DB_FONTES.titulo500, fontWeight: "500", fontSize: 30, lineHeight: 38, letterSpacing: -1.05 },

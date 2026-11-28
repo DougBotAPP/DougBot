@@ -1,14 +1,16 @@
 import type { Expression } from "@dougbot/ui/agent/engine";
 import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
+import { LOGO } from "../../features/launch/logic";
 
 /**
- * The Doug's stage (docs/adr/doug-0060-animations.md, addendum 2026-11-28): one lime block with his eyes that the
- * screens before the app share. A screen never draws its own top: it asks the stage for a shape (all of the screen,
- * a header down to a point, or out of the way of the camera), a face and maybe a caption, and the block moves from
- * wherever it was to there on one curve. Pure pieces here, no React Native.
+ * The Doug's stage (docs/adr/doug-0060-animations.md, addendum 2026-11-28): his logo (the lime glass tile, the Doug
+ * peeking from its corner) is the one thing the screens before the app share. A screen never draws its own top: it asks
+ * the stage for a shape (the logo in the middle of the screen, a header room it sits in, or out of the camera's way),
+ * a face and maybe a caption, and the logo moves from wherever it was to there on one curve. Pure pieces here, no React
+ * Native.
  */
 
-/** The block's bottom corners. */
+/** How far a cover's room goes past the screen's bottom (none of it shows). */
 export const STAGE_RADIUS = 40;
 /** Every change of shape: one length, one curve. */
 export const STAGE_MOVE_MS = 560;
@@ -16,26 +18,29 @@ export const STAGE_MOVE_MS = 560;
 export const STAGE_EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 /** The curve of what comes in (the captions, the veil). */
 export const STAGE_EASE_OUT = [0.23, 1, 0.32, 1] as const;
-/** The eyes' box at full size (cover): two pills as tall as a third of the block's middle. */
-export const EYES_WIDTH = 220;
-export const EYES_HEIGHT = 170;
-/** The block grows no taller than this share of the screen as a header: the answer keeps its room. */
-export const HEADER_MAX_SHARE = 0.56;
+/** The logo at its largest: the launch's tile, so the launch hands over to it in place. */
+export const LOGO_SIDE = LOGO;
+/** Its smallest, with the keyboard up. */
+export const LOGO_MIN = 52;
+/** A header room is no taller than this share of the screen: the answer keeps its room. */
+export const HEADER_MAX_SHARE = 0.4;
+/** How far the logo goes up over a cover's title (a share of the screen's height). */
+export const TITLE_RAISE = 0.08;
 /** Its smallest header: the status bar and this much under it (a form with the keyboard up). */
 export const HEADER_MIN = 116;
 
-const FULL_EYES_SHARE = 0.65;
-const MIN_EYES_SCALE = 0.3;
-const EYES_FADE_SPAN = 80;
+/** The logo's side as a share of the room it sits in. */
+const LOGO_SHARE = 0.42;
+const FADE_SPAN = 80;
 
-/** All of the screen; a header whose bottom edge is at `bottom`; out of the camera's way (gone, the eyes too). */
+/** The logo in the middle of the screen; in a header room down to `bottom`; out of the camera's way (up and gone). */
 export type StageShape = { kind: "cover" } | { kind: "header"; bottom: number } | { kind: "clear" };
 
-/** The faces the stage makes, a little more than the eyes' own: `frame` opens them wide over the camera. */
+/** The faces the stage makes, a little more than the logo's own: `frame` opens his eyes over the camera. */
 export type StageMood = DougFaceName | "frame" | "down";
 
 export interface StageCaption {
-  /** A cover's title, under the eyes. Without one the text is a status line at the bottom. */
+  /** A cover's title, under the logo. Without one the text is a status line at the bottom. */
   title?: string;
   text: string;
 }
@@ -49,16 +54,16 @@ export interface StageRequest {
 /** Who wins when several screens ask at once: the launch over a loader over a screen, the latest among equals. */
 export const STAGE_PRIORITY = { screen: 1, loader: 2, splash: 3 } as const;
 
-/** Where the block's bottom edge goes for a shape (a cover goes past the screen so its corners never show). */
+/** Where the bottom of the logo's room goes for a shape (out of the camera's way: no room, so up and gone). */
 export function stageEdge(shape: StageShape | null, height: number): number {
-  if (!shape) return 0;
+  if (!shape || shape.kind === "clear") return 0;
   if (shape.kind === "header") return shape.bottom;
   return height + STAGE_RADIUS;
 }
 
 /**
- * A header's bottom edge: the block takes the room the answer leaves (the answer at the screen's bottom, as the lab's
- * sign-in), never taller than `HEADER_MAX_SHARE` of the screen, never shorter than the status bar and `HEADER_MIN`.
+ * A header room's bottom: the room the answer leaves (the answer at the screen's bottom), never taller than
+ * `HEADER_MAX_SHARE` of the screen, never shorter than the status bar and `HEADER_MIN`.
  */
 export function headerBottom({
   viewport,
@@ -77,16 +82,19 @@ export function headerBottom({
 }
 
 /**
- * The eyes for a block whose edge is at `edge`: centered in what shows of it (a little low under the status bar),
- * full size from two thirds of the screen down to a third of that, faded out while the block is only the status bar.
+ * The logo for a room down to `edge`: centered in what shows of it (a little low under the status bar), its side a
+ * share of the room from the launch's tile down to `LOGO_MIN`, faded out while the room is only the status bar.
+ * `scale` is against `LOGO_SIDE`.
  */
-export function eyesFrame(edge: number, height: number, top: number) {
+export function logoFrame(edge: number, height: number, top: number) {
   "worklet";
   const visible = Math.min(Math.max(edge, 0), height);
+  const room = Math.max(visible - top, 0);
+  const side = Math.min(Math.max(room * LOGO_SHARE, LOGO_MIN), LOGO_SIDE);
   return {
-    opacity: Math.min(Math.max((visible - top) / EYES_FADE_SPAN, 0), 1),
-    center: Math.max(visible / 2, top + (visible - top) * 0.45),
-    scale: Math.min(Math.max(visible / (FULL_EYES_SHARE * height), MIN_EYES_SCALE), 1),
+    opacity: Math.min(room / FADE_SPAN, 1),
+    center: Math.max(visible / 2, top + room * 0.45),
+    scale: side / LOGO_SIDE,
   };
 }
 
@@ -102,7 +110,7 @@ export function stageMood(expression: Expression | undefined, mode: string | und
   return "idle";
 }
 
-/** The eyes' own face for a stage mood (`frame` and `down` are the resting pill, opened wide or looking down). */
+/** The logo's own face for a stage mood (`frame` and `down` are his resting eyes, opened wide or looking down). */
 export function moodFace(mood: StageMood): DougFaceName {
   return mood === "frame" || mood === "down" ? "idle" : mood;
 }
