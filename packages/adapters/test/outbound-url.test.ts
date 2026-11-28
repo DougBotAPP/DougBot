@@ -52,9 +52,26 @@ describe("outboundUrlProblem", () => {
     );
   });
 
+  test("urlsIn drops an address's trailing punctuation, however long the run, and keeps a run inside it", () => {
+    const run = "!".repeat(200_000);
+    expect(urlsIn(`see https://example.com/a${run}b${run} and https://example.com/c?).`)).toEqual([
+      `https://example.com/a${run}b`,
+      "https://example.com/c",
+    ]);
+  });
+
   test("normalizeUrl: https, lowercase host, no fragment, no trailing slash", () => {
     expect(normalizeUrl("http://Example.COM/a/?b=1#frag")).toBe("https://example.com/a/?b=1");
     expect(normalizeUrl("https://example.com/")).toBe("https://example.com");
     expect(normalizeUrl("ftp://example.com")).toBeNull();
+  });
+
+  test("normalizeUrl drops the trailing slashes in time, however long a run of them inside the address", () => {
+    // Each took seconds when every `/` of the run inside read it to its end.
+    const run = "/".repeat(100_000);
+    const started = performance.now();
+    expect(normalizeUrl(`https://example.com/a${run}b${run}`)).toBe(`https://example.com/a${run}b`);
+    expect(urlsIn(`see https://example.com/a${run}b/ and`)).toEqual([`https://example.com/a${run}b`]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

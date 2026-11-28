@@ -595,6 +595,34 @@ describe("boxes as tall as their text", () => {
       expect((body().getByRole("textbox", { name: "Fixa" }) as HTMLTextAreaElement).style.height).toBe("");
     }));
 
+  test("typing never rewrites a box's own text node: the page around it isn't restyled per key", async () => {
+    function Chat() {
+      const [value, setValue] = useState("");
+      return (
+        <>
+          <Composer
+            value={value}
+            onChange={setValue}
+            onSend={() => {}}
+            label="Mensagem"
+            sendLabel="Enviar"
+            attachLabel="Anexar"
+          />
+          <Textarea aria-label="Nota" value={value} onChange={(e) => setValue(e.target.value)} />
+        </>
+      );
+    }
+    render(<Chat />);
+    const boxes = [body().getByRole("textbox", { name: "Mensagem" }), body().getByRole("textbox", { name: "Nota" })];
+    const changes: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => changes.push(...records));
+    for (const box of boxes) watch.observe(box, { childList: true, characterData: true, subtree: true });
+    for (const text of ["o", "oi", "oi tudo", ""]) await type(boxes[0] as HTMLElement, text);
+    watch.disconnect();
+    expect(changes).toHaveLength(0);
+    expect((boxes[1] as HTMLTextAreaElement).value).toBe("");
+  });
+
   test("the composer grows the same way", () =>
     measured(async () => {
       function Chat() {

@@ -418,6 +418,8 @@ export class ClaudeStreamParser {
   compacted = false;
   /** Told at the compaction itself: a runner that dies before the turn ends still knows on its next start. */
   onCompacted?: () => void;
+  /** Optional transform applied to raw `tool_result` text before the `toolText` length cut (e.g. Grok byte arrays). */
+  formatToolResult?: (text: string, toolName?: string) => string;
   /**
    * Thinks with a coding plan's key: a 403 is the plan refusing this model (switched off there, or the account), for
    * the engine to read (`claude_failed`), never the key refused, which would sign out every agent on that key.
@@ -600,13 +602,15 @@ export class ClaudeStreamParser {
           if (!call) continue;
           this.tools.delete(id);
           const name = call.name.startsWith(OUR_TOOL_PREFIX) ? call.name.slice(OUR_TOOL_PREFIX.length) : call.name;
+          const rawResult = toolResultText(block.content);
+          const resultText = this.formatToolResult ? this.formatToolResult(rawResult, call.name) : rawResult;
           events.push({
             type: "tool_call",
             id,
             name: name.slice(0, BRAIN_LIMITS.toolName),
             input: cutInput(call.input),
             executed: {
-              content: toolResultText(block.content).slice(0, BRAIN_LIMITS.toolText),
+              content: resultText.slice(0, BRAIN_LIMITS.toolText),
               ...(block.is_error === true ? { isError: true } : {}),
             },
           });
@@ -2614,13 +2618,15 @@ export class BrainManager {
     );
     writeFileSync(systemFile, started.text, { mode: fileMode });
     let mcpConfigFile: string | undefined;
-    // A `chat` turn never holds the agent's secrets, nor reads the auto memory Claude Code keeps in the account's
-    // folder (whoever else that folder is lent to can write there), nor loads the plan's claude.ai connectors.
+    // A `chat` turn never holds the agent's secrets, nor loads the plan's claude.ai connectors.
+    // Claude Code's auto memory is off unless the owner's own settings load (`personalMcp`), where theirs decide. The
+    // workspace's memory is the agent's; Claude Code's sat in the sign-in's folder, which the agent's own tools can't
+    // list (ADR 0057) and whoever else that folder is lent to can write, and its prompt section (about 2.3k
+    // characters) names the folder, so sessions in two folders shared less of their cache (ADR 0043).
     const base: NodeJS.ProcessEnv = {
       ...process.env,
-      ...(mode === "chat"
-        ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false" }
-        : (ctx.secrets?.env ?? {})),
+      ...(mode === "chat" ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : (ctx.secrets?.env ?? {})),
+      ...(launch.settingSources === undefined ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
     };
     const launched = delegated ? await delegated.launch(cwd) : null;
     // ADR 0041: the account's folder is this process's Claude Code home, and nothing else signs it in. Delegated: all

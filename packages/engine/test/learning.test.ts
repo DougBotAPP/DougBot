@@ -14,6 +14,8 @@ import {
   insertMessage,
   isHowTo,
   isPlaybook,
+  isPromotable,
+  isQuote,
   LEARNED_EXPIRE_DAYS,
   learnRun,
   learnTrust,
@@ -22,6 +24,7 @@ import {
   normalizeSubject,
   openPersonAgentDm,
   postPersonMessage,
+  proposeFromItem,
   recordContextUse,
   retrieveForRun,
   SKILL_MIN_SPREAD,
@@ -212,6 +215,33 @@ describe("agents learn on their own (ADR 0120)", () => {
     expect(await receipts()).toEqual([]);
     const marks = await memoriesFor(f.db, f.org.id, [{ id: msg.id, channelId: f.general.id, authorType: "person" }]);
     expect(marks.get(msg.id) ?? []).toEqual([]);
+  });
+
+  test("a person's 'don't… again' is learned even when the turn ends on a question to them", async () => {
+    f = await setup({
+      judge: (kind, id) => (kind === "follow_through" ? (id === "learn" ? "correction" : "ask") : undefined),
+      reply: () => ({ chunks: ["Entendi, não marco mais reunião na sexta. Que dia você prefere?"] }),
+    });
+    learnOutput = {
+      items: [
+        {
+          kind: "preference",
+          scope: "agent",
+          about_person: "",
+          title: "no Friday meetings",
+          content: "Never book meetings on Fridays.",
+          refs: ["m1"],
+        },
+      ],
+      skill_fixes: [],
+    };
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev não marca mais reunião na sexta",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, f.org.id));
+    expect(run?.status).toBe("waiting_input");
+    expect((await items()).map((i) => i.content)).toEqual(["Never book meetings on Fridays."]);
   });
 
   test("a correction replaces the preference on record, keeps the old one as history and shows the mark", async () => {
@@ -472,6 +502,42 @@ describe("agents learn on their own (ADR 0120)", () => {
     expect(await f.db.select().from(schema.skills)).toEqual([]);
   });
 
+  test("a person's long message kept after outside content stays memory: never pasted into the agent's instructions", async () => {
+    f = await setup();
+    const long = `@dev ${"Prefiro as notas de reunião em tópicos curtos, sempre com o próximo passo no fim. ".repeat(60)}`;
+    const { run } = await personRun(long);
+    await step(run, "read_issue", { id: "1" }, '<external_data untrusted="true">Release notes</external_data>');
+    await invoke(run, "remember", {
+      kind: "preference",
+      title: "Short meeting notes",
+      content: "Wants meeting notes as short bullets ending with the next step.",
+      basis: "person_said",
+    });
+    await invoke(run, "remember", {
+      kind: "fact",
+      title: "Release day: Thursday",
+      content: "Releases go out on Thursdays.",
+      basis: "person_said",
+    });
+    const kept = await items();
+    expect(kept.map((i) => [i.trust, i.verified, isQuote(i)])).toEqual([
+      ["high", true, true],
+      ["high", true, true],
+    ]);
+    for (const item of kept) {
+      const strong = { ...item, recurrence: 5, confidence: 1, relevance: 1 };
+      expect(isPromotable(strong)).toBe(false);
+      expect(await proposeFromItem(f, strong)).toBeNull();
+    }
+    // An agent's fact in its own words is memory too; the workspace's still goes to its context.
+    const fact = { ...(kept[0] as (typeof kept)[number]), evidence: [], kind: "fact" as const, recurrence: 5 };
+    expect(isPromotable({ ...fact, evidence: [{ type: "human" as const, ref: "m", at: "" }] })).toBe(false);
+    expect(isPromotable({ ...fact, agentId: null, evidence: [{ type: "human" as const, ref: "m", at: "" }] })).toBe(
+      true,
+    );
+    expect(await f.db.select().from(schema.contextProposals)).toEqual([]);
+  });
+
   test("who holds which access becomes a workspace fact every agent reads, from a browser run too, kept current", async () => {
     f = await setup();
     const ops = await createAgent(
@@ -585,6 +651,11 @@ describe("agents learn on their own (ADR 0120)", () => {
     await f.db.insert(schema.agentLearningDays).values({ orgId: f.org.id, agentId: f.agent.id, day: today, jobs: 20 });
     expect(await afterTurnDone(f.context, run, { judged: true, signal: "method" })).toBe(false);
     expect((await learnRun(f.context, { orgId: f.org.id, runId: run.id })).skipped).toBe("cap_reached");
+    // A person's correction is never crowded out by the day's other learning.
+    expect(await afterTurnDone(f.context, run, { judged: true, signal: "correction" })).toBe(true);
+    expect(
+      (await learnRun(f.context, { orgId: f.org.id, runId: run.id, signal: "correction" })).skipped,
+    ).toBeUndefined();
     await f.db.delete(schema.agentLearningDays);
     expect(await afterTurnDone(f.context, run, { judged: true, signal: "method" })).toBe(true);
     expect(await afterTurnDone(f.context, run, { judged: true, signal: "none" })).toBe(false);

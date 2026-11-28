@@ -43,7 +43,7 @@ import {
   desktopRenderer,
   inDesktopApp,
 } from "./lib/desktop";
-import { tolerateForeignDomEdits } from "./lib/dom-guard";
+import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { pageScrollReset } from "./lib/page-scroll";
@@ -60,6 +60,7 @@ import { routeTree } from "./routeTree.gen";
 // fail to load (the locale's chunk): a boot that breaks is reported too.
 catchEarlyErrors();
 tolerateForeignDomEdits();
+dropKeylessKeyEvents();
 const api = createApiClient();
 const authConfig = api.account.authConfig();
 void authConfig.then(
