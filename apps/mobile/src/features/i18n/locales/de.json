@@ -594,6 +594,10 @@
           "routine": "Sag mir jeden Montag, was du diese Woche gemacht hast"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Agenten-Info",
+      "channel": "Gruppen-Info"
     }
   },
   "plus": {
@@ -1233,7 +1237,9 @@
       "suggested": "Vorgeschlagen",
       "all": "Alle",
       "none": "Keine Zeitzone mit diesem Namen"
-    }
+    },
+    "pullInfo": "Ziehen für Infos",
+    "pullInfoHint": "Zieh in einer Unterhaltung nach der neuesten Nachricht nach oben, um die Infos des Agenten oder der Gruppe zu öffnen."
   },
   "delete": {
     "intro": "Das lässt sich nicht rückgängig machen.",
@@ -4004,5 +4010,23 @@
       "inControl": "Du hast die Kontrolle",
       "asked": "{{name}} hat dich um Hilfe gebeten"
     }
+  },
+  "agentInfo": {
+    "title": "Informationen",
+    "missing": "Dieser Agent ist nicht mehr hier.",
+    "look": "Aussehen auf der Website ändern",
+    "name": "Name",
+    "role": "Titel",
+    "rolePlaceholder": "Beschreib, was dein Agent macht",
+    "doesEmpty": "Noch keine Anweisungen",
+    "brain": "Gehirn",
+    "aiMore": "KI-Einstellungen",
+    "knows": "Weiß",
+    "memories": "Erinnerungen",
+    "acts": "Macht",
+    "routines": "Routinen",
+    "usage": "Nutzung",
+    "rules": "Regeln",
+    "profile": "Profil ansehen"
   }
 }

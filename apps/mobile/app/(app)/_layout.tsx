@@ -262,6 +262,8 @@ function AppStack() {
       <Stack.Screen name="join-requests" options={requestsSheet} />
       <Stack.Screen name="switch-computer/[machineId]" options={switchSheet} />
       <Stack.Screen name="agent-switch/[id]" options={switchSheet} />
+      {/* An agent's information, pulled from past the end of its conversation (`EndPull.tsx`). */}
+      <Stack.Screen name="agent-info/[id]" options={switchSheet} />
       <Stack.Screen name="computer-setup" options={setupSheet} />
       {/* Connect an AI: pushed screens, one question each, on the grouped gray (its bar counts the steps). */}
       <Stack.Screen
