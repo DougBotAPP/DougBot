@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type HTMLAttributes,
+  type Ref,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,6 +20,7 @@ import { initialsOf } from "../names";
 import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
+import { breathPhase, markLoaded, watchAvatarMotion } from "./avatar-motion";
 import { BotFace } from "./BotFace";
 import { BotVivo } from "./BotVivo";
 import { DougLogoImage } from "./Logo";
@@ -195,10 +197,21 @@ function BotPhoto({
           <path d={shellOf(bot)} transform="scale(0.008333333)" />
         </clipPath>
       </svg>
-      <img src={url} alt="" style={{ clipPath: `url(#${id})` }} onError={onFail} draggable={false} />
+      <img
+        ref={markLoaded}
+        src={url}
+        alt=""
+        style={{ clipPath: `url(#${id})` }}
+        onLoad={loaded}
+        onError={onFail}
+        draggable={false}
+      />
     </span>
   );
 }
+
+/** A photo fades in over its placeholder once decoded (`.ac-avatar img[data-loaded]`, doug-0079). */
+const loaded = (e: { currentTarget: HTMLImageElement }) => e.currentTarget.setAttribute("data-loaded", "");
 
 /**
  * One face for everyone. People show their photo, their pixel portrait or initials in a tile, with an optional
@@ -227,8 +240,9 @@ export function Avatar({
   logo = true,
   className,
   style,
+  ref,
   ...rest
-}: AvatarProps) {
+}: AvatarProps & { ref?: Ref<HTMLSpanElement> }) {
   const agent = kind === "agent";
   const bot = agent && !PIXEL_ART;
   const tile = !bot && (framed ?? (size !== "xs" && size !== "xl"));
@@ -252,6 +266,18 @@ export function Avatar({
   useEffect(() => setPhotoFailed(false), [imageUrl]);
   // A person's photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
+  // A bot's loops (its breath, its work) pause while it is off screen: one shared observer, no render (doug-0079).
+  const own = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const el = own.current;
+    if (!bot || !el) return;
+    return watchAvatarMotion(el);
+  }, [bot]);
+  const setRef = (el: HTMLSpanElement | null) => {
+    own.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) ref.current = el;
+  };
   return (
     <span
       className={cx(
@@ -265,6 +291,7 @@ export function Avatar({
         className,
       )}
       {...a11y}
+      ref={setRef}
       data-kind={kind}
       data-state={agent ? mood : undefined}
       data-estado={bot ? look : undefined}
@@ -274,7 +301,7 @@ export function Avatar({
       data-eyes={agent && appearance?.eyes && appearance.eyes !== "round" ? appearance.eyes : undefined}
       style={
         bot
-          ? ({ "--bot-cor": corDoBot(spec), ...style } as CSSProperties)
+          ? ({ "--bot-cor": corDoBot(spec), "--bot-fase": breathPhase(seedOf(name)), ...style } as CSSProperties)
           : agent
             ? { ...appearanceStyle(appearance), ...style }
             : style
@@ -304,8 +331,21 @@ export function Avatar({
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : imageUrl && !photoFailed ? (
-        // A photo that doesn't load (gone, or none behind the address) leaves the initials, never a broken image.
-        <img src={imageUrl} alt="" loading="lazy" onError={() => setPhotoFailed(true)} />
+        // The initials hold the place while the photo loads, and it fades in over them (doug-0079). A photo that
+        // doesn't load (gone, or none behind the address) leaves the initials, never a broken image.
+        <>
+          <span className="ac-avatar__initials" aria-hidden="true">
+            {initials ?? initialsOf(name)}
+          </span>
+          <img
+            ref={markLoaded}
+            src={imageUrl}
+            alt=""
+            loading="lazy"
+            onLoad={loaded}
+            onError={() => setPhotoFailed(true)}
+          />
+        </>
       ) : (
         <span className="ac-avatar__initials">{initials ?? initialsOf(name)}</span>
       )}

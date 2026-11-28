@@ -2013,6 +2013,58 @@ img.ac-logo__mark {
   color: var(--db-texto-leve);
 }
 
+/* ── A bot alive and calm (docs/adr/doug-0079-avatar-motion.md). At rest it breathes: a slow rise of 2% from its
+   floor, once every 6.4 s, out of step with its neighbours (`--bot-fase`, from its name), never on the 18 px faces
+   of receipts and lines of text. A reply that just ended gives one small hop with its happy eyes. The Doug's logo,
+   which has no drawn state, bobs while he works like the other bots. The live kit (`.ac-bot--vivo`) moves itself. ── */
+@media (prefers-reduced-motion: no-preference) {
+  .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo) {
+    transform-origin: 50% 90%;
+    animation: db-respira 6.4s ease-in-out var(--bot-fase, 0s) infinite;
+  }
+  .ac-avatar--bot[data-estado="terminou"] > .ac-bot:not(.ac-bot--vivo) {
+    transform-origin: 50% 90%;
+    animation: db-pronto 560ms var(--spring) 1;
+  }
+  .ac-avatar--bot[data-estado="trabalhando"] > .ac-bot--logo {
+    transform-origin: 50% 85%;
+    animation: db-corpo 1.6s var(--dg-ease, ease-in-out) infinite;
+  }
+  .ac-bot--photo[data-estado="trabalhando"] > img {
+    transform-origin: 50% 85%;
+    animation: db-corpo 1.6s var(--dg-ease, ease-in-out) infinite;
+  }
+}
+@keyframes db-respira {
+  0%,
+  100% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-0.5px) scale(1.02, 1.025);
+  }
+}
+@keyframes db-pronto {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(-3px) scale(1.05);
+  }
+  70% {
+    transform: translateY(0) scale(0.98, 1.01);
+  }
+}
+/* Off screen (one shared observer marks it, avatar-motion.ts) every loop of a face stands still. */
+.ac-avatar[data-offscreen],
+.ac-avatar[data-offscreen]::before,
+.ac-avatar[data-offscreen] * {
+  /* biome-ignore lint/complexity/noImportantStyles: a pause over every loop a face has, however specific its rule
+     (the animation shorthand resets the play state) */
+  animation-play-state: paused !important;
+}
+
 /* ── Reduced motion: nothing moves (a bot's eyes say its state by their shape, not by moving). ── */
 @media (prefers-reduced-motion: reduce) {
   .ac-bot,
