@@ -12985,7 +12985,8 @@
       "more": "Diğer seçenekler",
       "undo": "Geri al",
       "saved": "{{agent}} artık {{model}} ile düşünüyor.",
-      "readOnly": "Modeli yalnızca yöneticiler ve ajanın sahibi değiştirebilir."
+      "readOnly": "Modeli yalnızca yöneticiler ve ajanın sahibi değiştirebilir.",
+      "workspaceSaved": "{{name}} ile sohbetin yeniden çalışma alanının yapay zekâsıyla düşünüyor."
     },
     "title": "Düşünen yapay zeka",
     "auto": {

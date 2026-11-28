@@ -274,3 +274,32 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   background: var(--mpl-field);
   box-shadow: none;
 }
+
+/* The team's right hand (ADR 0137 §11): with no plan of the person's, the panel says what goes here and offers to
+   connect one; at the foot, who the choice is for and the way back to the workspace's AI, under the words when they
+   don't leave it room. */
+.mpl__empty {
+  align-items: flex-start;
+  padding-bottom: var(--space-4);
+}
+.mpl__connect {
+  margin-top: var(--space-2);
+}
+.mpl__mine {
+  flex-wrap: wrap;
+  min-height: 48px;
+}
+.mpl__foot + .mpl__mine {
+  border-top: 0;
+  padding-top: 0;
+}
+.mpl__note {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+.mpl__rail[hidden] {
+  display: none;
+}

@@ -13583,6 +13583,8 @@ export const en = {
       undo: "Undo",
       saved: "{{agent}} now thinks with {{model}}.",
       readOnly: "Only admins and the agent's owner change its model.",
+      /** The team's right hand: the person's own conversation went back to the workspace's AI ("Usar a do workspace"). */
+      workspaceSaved: "Your conversation with {{name}} is back on the workspace's AI.",
     },
     title: "Who thinks",
     auto: {

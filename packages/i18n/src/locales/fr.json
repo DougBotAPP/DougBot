@@ -13514,7 +13514,8 @@
       "more": "Plus d'options",
       "undo": "Annuler",
       "saved": "{{agent}} pense maintenant avec {{model}}.",
-      "readOnly": "Seuls les admins et le propriétaire de l'agent changent son modèle."
+      "readOnly": "Seuls les admins et le propriétaire de l'agent changent son modèle.",
+      "workspaceSaved": "Votre conversation avec {{name}} réfléchit à nouveau avec l'IA du workspace."
     },
     "title": "Qui réfléchit",
     "auto": {

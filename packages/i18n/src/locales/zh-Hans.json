@@ -12619,7 +12619,8 @@
       "more": "更多选项",
       "undo": "撤销",
       "saved": "{{agent}} 现在使用 {{model}} 思考。",
-      "readOnly": "只有管理员和智能体的所有者可以更改其模型。"
+      "readOnly": "只有管理员和智能体的所有者可以更改其模型。",
+      "workspaceSaved": "你与 {{name}} 的对话已回到工作区的 AI。"
     },
     "title": "思考方式",
     "auto": {

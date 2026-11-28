@@ -13440,7 +13440,8 @@
       "more": "Más opciones",
       "undo": "Deshacer",
       "saved": "{{agent}} ahora piensa con {{model}}.",
-      "readOnly": "Solo los administradores y el dueño del agente cambian su modelo."
+      "readOnly": "Solo los administradores y el dueño del agente cambian su modelo.",
+      "workspaceSaved": "Tu conversación con {{name}} vuelve a pensar con la IA del workspace."
     },
     "title": "Quién piensa",
     "auto": {
