@@ -4771,9 +4771,10 @@ function ActivityBar({
 }
 
 /**
- * What an agent is doing, as the mock says it under the last message (docs/adr/doug-0055-redesign-vidro.md): a small
- * turning ring, the step in lay words ("Montando a planilha"), the agent's name first in a group, and "ver" opening
- * its pane (the steps, and the stop). No clock.
+ * What an agent is doing, as the mock says it under the last message (docs/adr/doug-0055-redesign-vidro.md): the
+ * agent's own face, alive in its run's state (thinking, at work, asking: docs/adr/doug-0083-bot-alive.md), the step in
+ * lay words ("Montando a planilha"), the agent's name first in a group, and "ver" opening its pane (the steps, and the
+ * stop). No clock.
  */
 function InlineWorkLine({
   run,
@@ -4795,10 +4796,8 @@ function InlineWorkLine({
   const position = planPosition(run.plan);
   return (
     <div className="vd-inl" role="status">
-      <span className="vd-inl__dots" aria-hidden="true">
-        <i />
-        <i />
-        <i />
+      <span className="vd-inl__faces" aria-hidden="true">
+        <AgentAvatar agentId={run.agentId} channelId={run.channelId} size="sm" name={name ?? ""} />
       </span>
       <span className="vd-inl__text">
         {name && <b>{name}</b>}
@@ -4849,10 +4848,17 @@ function InlineWorkTogether({
   return (
     <div className="vd-inl" role="status">
       {ids.length > 0 && (
-        <span className="vd-inl__dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
+        // Each agent's face, alive in its own run's state, a few at most (the names say the rest).
+        <span className="vd-inl__faces" aria-hidden="true">
+          {ids.slice(0, 3).map((id) => (
+            <AgentAvatar
+              key={id}
+              agentId={id}
+              channelId={runs.find((r) => r.agentId === id)?.channelId}
+              size="sm"
+              name={nameOf(id)}
+            />
+          ))}
         </span>
       )}
       <span className="vd-inl__text">

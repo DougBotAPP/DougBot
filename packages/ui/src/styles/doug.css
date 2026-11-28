@@ -2797,8 +2797,11 @@ img.ac-logo__mark {
   position: relative;
 }
 /* …and a small "working" bubble on its top corner (the identity's green, three dots that light in turn), from the
-   36 faces up: the list and the hero row say who is at work without reading a line. */
-.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(> .ac-bot[data-estado="trabalhando"])::before {
+   36 faces up: the list and the hero row say who is at work without reading a line. Only on a face drawn still (the
+   SVG, a photo, the logo): the kit's live face says it by moving (docs/adr/doug-0083-bot-alive.md), one motion a face. */
+.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
+  > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
+)::before {
   content: "";
   position: absolute;
   top: -4px;
@@ -2817,7 +2820,9 @@ img.ac-logo__mark {
     0 2px 8px color-mix(in srgb, var(--db-verde-acento) 45%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(> .ac-bot[data-estado="trabalhando"])::before {
+  .ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
+    > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
+  )::before {
     animation: db-bolha 1.2s steps(1, end) infinite;
   }
 }
@@ -2845,7 +2850,7 @@ img.ac-logo__mark {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ac-avatar--bot:has(> .ac-bot[data-estado="trabalhando"])::before {
+  .ac-avatar--bot:has(> .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"])::before {
     animation: none;
   }
 }
@@ -2918,7 +2923,9 @@ img.ac-logo__mark {
     0 0 0 1.5px var(--presence-ring, var(--db-palco-2));
 }
 /* The working bubble, quieter: 14 by 8, its dots 1.2. */
-.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(> .ac-bot[data-estado="trabalhando"])::before {
+.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
+  > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
+)::before {
   top: -2px;
   right: -3px;
   width: 14px;

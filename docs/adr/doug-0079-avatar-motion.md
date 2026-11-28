@@ -41,3 +41,8 @@ Lightness:
 - Fifty faces in a list cost fifty small composited layers breathing and one observer, nothing per frame on the main
   thread.
 - The phone app (React Native) keeps its own motion (doug-0060).
+
+## Addendum 2026-11-28
+
+The kit's live drawing now shows on every agent's face in view (docs/adr/doug-0083-bot-alive.md). The CSS above stays
+as the fallback where no canvas draws, and none of it applies to a face the kit draws.
