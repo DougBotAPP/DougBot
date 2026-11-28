@@ -286,7 +286,13 @@ describe("Automático and the facts of now", () => {
       MODELS,
     );
     expect(now).toEqual({
-      account: { mark: "claude_code", title: "Claude Max", login: "info\u200B@farol.example", owner: "Ana", mine: true },
+      account: {
+        mark: "claude_code",
+        title: "Claude Max",
+        login: "info\u200B@farol.example",
+        owner: "Ana",
+        mine: true,
+      },
       ownSignIn: false,
       keyProvider: null,
       auto: false,
