@@ -88,6 +88,11 @@ const AiLimit = z
     provider: z.string().nullable(),
     label: z.string(),
     plan: z.string().nullable(),
+    email: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ description: "The account's email, to its owner only (`mine`); null for anyone else or unknown." }),
     until: z.string().nullable().openapi({ description: "When it resets; null when the plan didn't say." }),
     since: z.string(),
     mine: z

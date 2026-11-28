@@ -1,5 +1,6 @@
 import type { Agent, AgentBrain, AiAccounts } from "@dougbot/client";
 import { keys, useAgentBrain, useAiAccounts, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
+import { breakableEmail } from "@dougbot/client/lib/ai-accounts";
 import {
   accountCardTitle,
   agentModelChip,
@@ -163,7 +164,7 @@ function Choices({
   // Automático stays on the account the agent thinks with: at its limit, it gets nobody going again.
   const auto = stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
   const limitNote = stuck ? (
-    <Note icon="clock">
+    <Note icon="clock" danger>
       {t("aiPanel.dialog.limited", {
         account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
         name: agent.name,
@@ -224,7 +225,10 @@ function Choices({
     const owner = a.mine ? undefined : a.ownerName?.split(" ")[0];
     return owner ? t("mobile.aiPanel.sheet.accountOf", { account: accountCardTitle(a), owner }) : accountCardTitle(a);
   };
-  const loginOf = (o: Shown) => accountOf(o)?.email ?? null;
+  const loginOf = (o: Shown) => {
+    const email = accountOf(o)?.email;
+    return email ? breakableEmail(email) : null;
+  };
   const placeMark = (o: Shown) => o.account?.provider ?? o.tile.mark;
   // A choice that moves the agent to another account or key says where.
   const samePlace = (o: Shown) =>
@@ -260,7 +264,7 @@ function Choices({
     chooseAction(
       `${t("mobile.aiPanel.sheet.standIn")}. ${t("mobile.aiPanel.sheet.standInAll")}`,
       others.map((a: Account) => ({
-        label: a.email ? `${accountCardTitle(a)} (${a.email})` : accountCardTitle(a),
+        label: a.email ? `${accountCardTitle(a)} (${breakableEmail(a.email)})` : accountCardTitle(a),
         onPress: () =>
           void api.machines.setStandInOrder(orgId, standInOrderWith(mine, a.id)).then(
             () => {

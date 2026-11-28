@@ -1,6 +1,6 @@
 import type { AiAccounts, PlanAccountInfo, PlanAccountUsage, PlanServes, PlanUseKind } from "@dougbot/client";
 import { keys, useAiAccounts, useApi, useModels, usePlanUsage } from "@dougbot/client";
-import { removableLogins } from "@dougbot/client/lib/ai-accounts";
+import { breakableEmail, removableLogins } from "@dougbot/client/lib/ai-accounts";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatPercent, formatTokensShort, formatUsd, joinNames } from "@dougbot/client/lib/format";
@@ -219,7 +219,7 @@ function AccountRow({
   );
   // Who it is (the viewer's own by its sign-in, so two "Claude Max" read apart; anyone else's by whose it is), who uses
   // it, on which computer where there are several, and how many logins it stands for: each moves to the next line whole (ADR doug-0003, addendum 2026-11-28).
-  const who = (account.mine && account.email) || accountOwner(t, account);
+  const who = (account.mine && account.email && breakableEmail(account.email)) || accountOwner(t, account);
   const facts = [who, computer, servesText(t, account), loginsText(t, account)].filter((f): f is string => Boolean(f));
   const owner = facts.length > 0;
   const chips = Boolean(account.plan) || Boolean(account.signedOut);

@@ -117,7 +117,7 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   );
 
   const limitNote = stuck && (
-    <SettingNote icon="alert">
+    <SettingNote icon="alert" danger>
       {t("aiPanel.dialog.limited", {
         account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
         name: agent.name,

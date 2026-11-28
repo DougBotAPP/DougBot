@@ -216,9 +216,15 @@ test("who sees it: its owner, and administrators for an account that serves ever
   const carla = await addMember(f.db, f.org.id, "member", "Carla");
   const { a } = await accounts(f, bruna.id);
   await noteAiLimit(f, { orgId: f.org.id, accountId: a, agentId: f.agent.id });
-  expect((await aiLimitAlertsFor(f, bruna.id, f.org.id))[0]).toMatchObject({ mine: true });
+  await f.db.update(schema.machineAccounts).set({ email: "bruna@estudio.com" }).where(eq(schema.machineAccounts.id, a));
+  // Its owner reads which account by its email (ADR doug-0003, addendum 2026-11-28); nobody else gets it.
+  expect((await aiLimitAlertsFor(f, bruna.id, f.org.id))[0]).toMatchObject({ mine: true, email: "bruna@estudio.com" });
   // The workspace's owner is an administrator: theirs to change the agents' AI, not to set Bruna's order.
-  expect((await aiLimitAlertsFor(f, f.owner.id, f.org.id))[0]).toMatchObject({ mine: false, backup: null });
+  expect((await aiLimitAlertsFor(f, f.owner.id, f.org.id))[0]).toMatchObject({
+    mine: false,
+    backup: null,
+    email: null,
+  });
   expect(await aiLimitAlertsFor(f, carla.id, f.org.id)).toHaveLength(0);
   expect((await notices(f)).map((n) => n.userId).sort()).toEqual([bruna.id, f.owner.id].sort());
 

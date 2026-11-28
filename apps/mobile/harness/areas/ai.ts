@@ -244,6 +244,7 @@ export const AI_FIXTURES: Fixture[] = [
         provider: null,
         label: "Claude",
         plan: "max",
+        email: "ana.ribeiro.estudiofarol.trabalho@gmail.com",
         until: ahead(95),
         since: ago(5),
         mine: true,

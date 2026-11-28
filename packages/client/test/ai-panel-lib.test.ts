@@ -210,7 +210,7 @@ describe("the three intents", () => {
     if (!smart) throw new Error("no smart choice");
     expect(movesAccount(v, smart)).toBe(true);
     // Each place says who it is: the second account by its email.
-    expect(smart.account?.who).toBe("ana@estudio.com");
+    expect(smart.account?.who).toBe("ana\u200B@estudio.com");
     // With room again, nothing is at its limit and the agent stays where it is.
     expect(limitedHere(view(), choose(view()).options, NOW)).toBeNull();
   });
@@ -286,7 +286,7 @@ describe("Automático and the facts of now", () => {
       MODELS,
     );
     expect(now).toEqual({
-      account: { mark: "claude_code", title: "Claude Max", login: "info@farol.example", owner: "Ana", mine: true },
+      account: { mark: "claude_code", title: "Claude Max", login: "info\u200B@farol.example", owner: "Ana", mine: true },
       ownSignIn: false,
       keyProvider: null,
       auto: false,
@@ -406,7 +406,7 @@ describe("the accounts' cards", () => {
       computer: "Mac",
     };
     const cards = accountCards({ accounts: [one, two, theirs], computers: [] }, () => "", NOW);
-    expect(cards.map((c) => c.login)).toEqual(["ana@estudio.com", "ana.pessoal@gmail.com", null]);
+    expect(cards.map((c) => c.login)).toEqual(["ana\u200B@estudio.com", "ana.\u200Bpessoal\u200B@gmail.com", null]);
   });
 
   test("the hour a limit renews, as each language says it", () => {

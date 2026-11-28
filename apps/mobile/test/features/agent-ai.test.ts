@@ -459,7 +459,13 @@ describe("the agent's AI", () => {
     };
     const rows = existingRows(t, view, [key("k1"), key("k2", "2026-10-20T00:00:00.000Z")], "Ada", "pt-BR");
     expect(
-      rows.map((r) => [r.row.kind === "key" ? "key" : r.row.act, r.label, r.sub, "below" in r ? r.below : null]),
+      // As read: an email's break points (`breakableEmail`) draw nothing.
+      rows.map((r) => [
+        r.row.kind === "key" ? "key" : r.row.act,
+        r.label,
+        r.sub?.replaceAll("\u200B", ""),
+        "below" in r ? r.below : null,
+      ]),
     ).toEqual([
       ["use", "Claude Team", "team@example.com", null],
       ["also", "Claude Pessoal · Max", "walter@acme.com.br · Também usada por Atlas", null],

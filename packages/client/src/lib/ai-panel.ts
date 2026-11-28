@@ -2,6 +2,7 @@ import type { ModelTier } from "@dougbot/providers";
 import { planState } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import type { AgentBrain, AiAccounts, MachineAccount, Model, PlanUsage, PlanWindow } from "../api/types";
+import { breakableEmail } from "./ai-accounts";
 import { type EffortLevel, effortOf } from "./brain-advanced";
 import {
   modelPickerModels,
@@ -108,7 +109,8 @@ export function accountCards(
   ai: Pick<AiAccounts, "accounts" | "computers"> | null | undefined,
   ownTitle: (kind: string, plan: string | null) => string,
   now = Date.now(),
-  login: (a: AiAccounts["accounts"][number]) => string | null = (a) => (a.mine ? a.email : null),
+  login: (a: AiAccounts["accounts"][number]) => string | null = (a) =>
+    a.mine && a.email ? breakableEmail(a.email) : null,
 ): AccountCard[] {
   const accounts = (ai?.accounts ?? []).map(
     (a): AccountCard => ({
@@ -492,7 +494,7 @@ export function agentNow(
       ? {
           mark: a.provider ?? a.kind,
           title: accountCardTitle(a),
-          login: a.email,
+          login: a.email ? breakableEmail(a.email) : null,
           owner: a.ownerName?.split(" ")[0] ?? null,
           mine: a.mine,
         }

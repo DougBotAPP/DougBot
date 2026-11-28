@@ -7,6 +7,7 @@ import {
   renewsWhen,
 } from "@dougbot/client/lib/ai-panel";
 import { agentThinks } from "@dougbot/client/lib/brain";
+import { PLAN_TONE, planLevel } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -36,7 +37,10 @@ const STANDING_WORD: Record<AccountStanding, string> = {
   signed_out: "mobile.aiPanel.signedOut",
 };
 
-/** How a card's pill and first bar are colored: amber near or at the limit. */
+/**
+ * How a card's pill is colored: the warning tone near the limit, danger at it (the meters' `PLAN_TONE`, the web's red
+ * "No limite"), never the brand's lime alone, which reads as "all good".
+ */
 const warns = (s: AccountStanding) => s === "almost" || s === "limited";
 
 /** A bar's words: when the limit renews ("Limite renova às 15h"), else the window's name; its use on the right. */
@@ -62,7 +66,10 @@ export function AccountCardView({
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
   const warn = warns(card.standing);
-  const amber = colors.amberInk;
+  const limited = card.standing === "limited";
+  const amber = limited ? colors.danger : colors.amberInk;
+  // The first bar and its number follow the meters' own levels: ink, warning from 80%, danger from 90% and at it.
+  const barTone = card.main ? colors[PLAN_TONE[planLevel(card.main.used, limited)]] : colors.ink;
   const body = (
     <View style={[styles.card, { backgroundColor: colors.raised, borderColor: colors.line }]}>
       <View style={styles.cardHead}>
@@ -94,7 +101,10 @@ export function AccountCardView({
           style={[
             styles.pill,
             warn
-              ? { backgroundColor: colors.warnSoft, borderColor: withAlphaOf(amber, 0.3) }
+              ? {
+                  backgroundColor: limited ? withAlphaOf(amber, 0.14) : colors.warnSoft,
+                  borderColor: withAlphaOf(amber, 0.3),
+                }
               : { backgroundColor: colors.raised2, borderColor: colors.line },
           ]}
         >
@@ -111,12 +121,17 @@ export function AccountCardView({
             </Text>
             <Text
               variant="caption"
-              style={[styles.medium, styles.tight15, styles.num, { color: warn ? amber : colors.muted }]}
+              style={[
+                styles.medium,
+                styles.tight15,
+                styles.num,
+                { color: barTone === colors.ink ? colors.muted : barTone },
+              ]}
             >
               {`${card.main.used}%`}
             </Text>
           </View>
-          <Bar used={card.main.used} color={warn ? amber : colors.ink} thick />
+          <Bar used={card.main.used} color={barTone} thick />
         </>
       ) : (
         <Text variant="caption" tone="muted" style={styles.meterLine}>
