@@ -6123,6 +6123,24 @@
       "connect": "连接另一个账号",
       "noneLimited": "目前没有其他账号还有余量。请连接另一个账号，或等待额度重置。",
       "goesOn": "{{agent}} 使用 {{model}} 继续"
+    },
+    "noQuota": {
+      "title": "现在没有额度",
+      "sub": "这些智能体停在了限额上。把它们一起换到还有余量的 AI。",
+      "agents": "没有额度的智能体",
+      "plan": "{{account}} 已达到限额",
+      "planUnknown": "套餐已达到限额",
+      "budget": "本月预算已用完",
+      "to": "换到",
+      "key": "工作区密钥",
+      "keyLine": "自动，按用量付费",
+      "used": "已用 {{percent}}%",
+      "of": "{{name}} 的",
+      "moves": "将换到 {{place}}",
+      "keyBudget": "密钥解决不了。预算属于智能体本身。",
+      "checking": "正在查看谁可以切换…",
+      "go_other": "切换 {{count}} 个智能体",
+      "pick": "选择智能体"
     }
   },
   "agentPage": {

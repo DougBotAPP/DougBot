@@ -52,6 +52,7 @@ import { AccountCardView, PanelHeading, UsesList } from "./AiPanel";
 import { openChangeAi } from "./ChangeAiSheet";
 import { openKeyForAll } from "./KeyForAllScreen";
 import { openConnectAi } from "./NoAiCard";
+import { NoQuotaSection } from "./NoQuota";
 import { alertKeyRefused, Note, PlanHoldNote, usePlanHold } from "./parts";
 
 /*
@@ -232,6 +233,8 @@ export function AiAccountsScreen() {
         {hold && !again ? <PlanHoldNote org={org} /> : null}
         {ai.isLoading ? <ActivityIndicator color={c.muted} /> : null}
         {ai.isError ? <Note icon="x">{t("common.loadFailed")}</Note> : null}
+        {/* "Sem cota agora": the agents stopped at a limit, moved to an AI with room in one go. */}
+        {hold ? null : <NoQuotaSection />}
         {none ? (
           <FirstUse place="ai" size="panel" acts label={t("aiAccounts.page.connect")} onPress={() => openConnectAi()} />
         ) : null}

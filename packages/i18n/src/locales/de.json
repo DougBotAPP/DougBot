@@ -6329,6 +6329,25 @@
       "connect": "Weiteres Konto verbinden",
       "noneLimited": "Kein anderes Konto hat gerade Platz. Verbinde ein weiteres Konto oder warte, bis das Limit zurückgesetzt wird.",
       "goesOn": "{{agent}} macht mit {{model}} weiter"
+    },
+    "noQuota": {
+      "title": "Gerade ohne Kontingent",
+      "sub": "Diese Agenten sind an einem Limit stehen geblieben. Verschiebe sie zu einer KI mit Platz.",
+      "agents": "Agenten ohne Kontingent",
+      "plan": "{{account}} hat sein Limit erreicht",
+      "planUnknown": "Der Plan hat sein Limit erreicht",
+      "budget": "Das Monatsbudget ist aufgebraucht",
+      "to": "Wechseln zu",
+      "key": "Schlüssel des Workspace",
+      "keyLine": "Automatisch, Bezahlung nach Nutzung",
+      "used": "{{percent}} % genutzt",
+      "of": "von {{name}}",
+      "moves": "Wechselt zu {{place}}",
+      "keyBudget": "Ein Schlüssel hilft nicht. Das Budget gehört dem Agenten selbst.",
+      "checking": "Prüfe, wer wechseln kann…",
+      "go_one": "{{count}} Agenten wechseln",
+      "go_other": "{{count}} Agenten wechseln",
+      "pick": "Wähle die Agenten"
     }
   },
   "agentPage": {

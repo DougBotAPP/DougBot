@@ -6526,6 +6526,26 @@
       "connect": "Connecter un autre compte",
       "noneLimited": "Aucun autre compte n'a de marge pour l'instant. Connectez un autre compte ou attendez que la limite se renouvelle.",
       "goesOn": "{{agent}} continue avec {{model}}"
+    },
+    "noQuota": {
+      "title": "Sans quota pour l'instant",
+      "sub": "Ces agents se sont arrêtés à une limite. Passe-les à une IA qui a de la marge.",
+      "agents": "Agents sans quota",
+      "plan": "{{account}} a atteint sa limite",
+      "planUnknown": "Le forfait a atteint sa limite",
+      "budget": "Le budget du mois est épuisé",
+      "to": "Passer à",
+      "key": "Clé de l'espace",
+      "keyLine": "Automatique, payé à l'usage",
+      "used": "{{percent}} % utilisé",
+      "of": "de {{name}}",
+      "moves": "Passe à {{place}}",
+      "keyBudget": "Une clé n'y change rien. Le budget est celui de l'agent.",
+      "checking": "Vérification de qui peut changer…",
+      "go_one": "Changer {{count}} agent",
+      "go_many": "Changer {{count}} agents",
+      "go_other": "Changer {{count}} agents",
+      "pick": "Choisis les agents"
     }
   },
   "agentPage": {
