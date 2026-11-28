@@ -653,7 +653,7 @@ function ProviderSteps({
           </Locked>
           {current?.ok && (
             <section className="stack-4" style={{ gap: 8 }} aria-label={t("storage.steps")}>
-              <SettingNote icon="check" live>
+              <SettingNote icon="check" live success>
                 {t("storage.connect.passed")}
               </SettingNote>
               <SettingNote icon="info" quiet>

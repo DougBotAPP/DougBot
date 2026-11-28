@@ -633,7 +633,7 @@ export function ExistingThinks({ agent, used }: { agent: PlanAgent; used: Existi
       {untested && !keyThinks(untested) ? (
         <KeyUntested cred={untested} onTested={setUntested} />
       ) : (
-        <SettingNote icon="check" live>
+        <SettingNote icon="check" live success>
           {thinksWithLine(t, used.scope, agent.name, used.label)}
         </SettingNote>
       )}
@@ -840,7 +840,7 @@ export function PlanWithoutAgent({
       />
       {has ? (
         <>
-          <SettingNote icon="check" live>
+          <SettingNote icon="check" live success>
             {t("connectAi.forNewAgents", { label: has.label })}
           </SettingNote>
           {choice === "gemini" && geminiPersonal(has) && (
@@ -1296,7 +1296,7 @@ function PlanSteps({
   if (allDone || (everyone && todo.length === 0)) {
     return (
       <>
-        <SettingNote icon="check" live>
+        <SettingNote icon="check" live success>
           {everyone
             ? t("connectAi.doneAll", {
                 names: namesText(
@@ -1325,7 +1325,7 @@ function PlanSteps({
     const label = ownSignInLower(t, kind);
     return (
       <>
-        <SettingNote icon="check" live>
+        <SettingNote icon="check" live success>
           {everyone
             ? t("connectAi.doneAll", {
                 names: namesText(
@@ -1890,7 +1890,7 @@ export function KeyPanel({
         <SettingNote icon="lock">{t("connectAi.keyLocked")}</SettingNote>
       ) : saved ? (
         (savedNote ?? (
-          <SettingNote icon="check" live>
+          <SettingNote icon="check" live success>
             {t("connectAi.key.saved")}
           </SettingNote>
         ))

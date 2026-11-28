@@ -143,7 +143,7 @@ export function EndpointForm({
       <>
         <Body>
           {saved.cred.reused && (
-            <SettingNote icon="check" live>
+            <SettingNote icon="check" live success>
               {t("settings.keyResaved")}
             </SettingNote>
           )}

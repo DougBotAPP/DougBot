@@ -57,6 +57,10 @@
   width: 72px;
   height: 72px;
 }
+/* The scene is decoration (its words are beside it): no presence dot on the faces, whatever their live presence. */
+.team-scene .ac-avatar__badge {
+  display: none;
+}
 /* Up: each one hops once, one after the other. */
 .team-scene__cast[data-awake] .team-scene__agent {
   animation: team-hop 0.52s var(--spring) both;
@@ -240,7 +244,9 @@
     radial-gradient(60% 90% at 50% 100%, color-mix(in srgb, #9cfa05 16%, transparent), transparent 70%),
     var(--vd-ground-art, none), var(--vd-ground, #070807);
 }
-[data-theme] .arrival-hero canvas {
+/* Only the sky's canvas: the agents on it are drawn on canvases too (their living glass, doug-0083), and hiding every
+   canvas left the hero empty but for a face's presence dot. */
+[data-theme] .arrival-hero .team-scene > .ac-sky {
   display: none;
 }
 .arrival-points {
@@ -821,12 +827,14 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
 
 /* A plan's or a key's panel is the dialog's own content here, not a card inside it: no face, no edge; its words start
    on the title's edge, with no icon leading a line of them. Also over the Doug theme's glass card (`[data-theme]
-   .ac-card` in doug.css, as specific as this and loaded after): its face and edge round a panel with no padding cut
-   through the first line. */
+   .ac-card` in doug.css, and vidro.css's lighter glass with its edge, as specific as `[data-theme] .arrival-chat
+   .ai-panel` and loaded after): its face and edge round a panel with no padding cut through the first line, a square
+   box that reads as a field. */
 .arrival-chat .ai-panel,
-[data-theme] .arrival-chat .ai-panel {
+[data-theme] .arrival-chat .ai-panel.ac-card {
   --card-pad: 0px;
   padding: 0;
+  border: 0;
   background: none;
   box-shadow: none;
   border-radius: 0;
