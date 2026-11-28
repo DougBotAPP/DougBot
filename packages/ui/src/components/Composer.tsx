@@ -986,6 +986,10 @@ export function Composer({
     );
 
   const optionId = (i: number) => `${listId}-${i}`;
+  // Arrow keys move the highlight through a list that scrolls: keep it in view.
+  useEffect(() => {
+    if (open) document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, current, listId]);
   const textarea = (
     <textarea
       ref={ref}
