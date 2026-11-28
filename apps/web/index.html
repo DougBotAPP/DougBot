@@ -38,6 +38,9 @@
         else if (t !== "light") t = "dark";
         document.documentElement.dataset.theme = t;
       } catch (e) {}
+      // In the desktop app its cover plays the opening over this page: here only the workspace's shapes, still (no
+      // Doug hopping in a loop and no frost under the cover, nothing to draw that nobody sees).
+      if (window.__agentesDesktop) document.documentElement.setAttribute("data-desktop-boot", "");
     </script>
     <script>
       // The app's own files didn't load while the boot sky is up (a deploy replaced them, the connection broke): one
@@ -205,6 +208,8 @@
       @keyframes boot-pop { to { transform: scale(1); } }
       @keyframes boot-glow { 20% { opacity: 0.55; } to { opacity: 0; transform: scale(1.3); } }
       @keyframes boot-name { to { opacity: 1; transform: none; } }
+      html[data-desktop-boot] .boot { opacity: 1; animation: none; }
+      html[data-desktop-boot] :is(.boot__doug, .boot__frost) { display: none; }
       @media (prefers-reduced-motion: reduce) {
         .boot { animation-duration: 0s; }
         .boot__logo { transform: none; animation: none; }

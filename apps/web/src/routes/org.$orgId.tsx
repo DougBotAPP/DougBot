@@ -3,7 +3,7 @@ import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { usePageTextSize } from "@/chat/look";
 import { AiLimitNotices } from "@/components/AiLimitNotices";
@@ -32,6 +32,7 @@ import { OrgProvider } from "@/components/org-context";
 import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ServerOutdatedBanner } from "@/components/ServerOutdated";
+import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
@@ -62,9 +63,16 @@ export const Route = createFileRoute("/org/$orgId")({
     return { me, membership };
   },
   component: OrgLayout,
-  // Opening the workspace takes a moment (the session check): the sky rises meanwhile.
-  pendingComponent: BootSplash,
+  // Opening the workspace takes a moment (the session check): the sky rises meanwhile. In the desktop app, whose cover
+  // already played the opening, the workspace's skeleton stands there at once instead (docs/adr/doug-0055-redesign-
+  // vidro.md, "Abrir leve"): never an empty window between the cover and the workspace, and never a second Doug.
+  pendingComponent: WorkspacePending,
+  ...(inDesktopApp() ? { pendingMs: 0, pendingMinMs: 0 } : {}),
 });
+
+function WorkspacePending() {
+  return inDesktopApp() ? <ShellGhost /> : <BootSplash />;
+}
 
 function OrgLayout() {
   const loaded = Route.useRouteContext();
@@ -125,6 +133,8 @@ function OrgLayout() {
       delete root.dataset.shape;
     };
   }, [lab]);
+  // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
+  const [arrives] = useState(ghostOnScreen);
   // Outside the shell the app's window has no title bar: the page's top drags it.
   const strip = inDesktopApp() && <DesktopDragStrip />;
 
@@ -158,7 +168,7 @@ function OrgLayout() {
                   <ConnectAiProvider>
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
-                      <div className="shell" data-shape={lab ? "lab" : undefined}>
+                      <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
                         <RefetchBar />
                         <CommandMenu />
                         <LeaveChannelDialog />

@@ -5100,7 +5100,19 @@ html:not([data-pointer]) .ac-switch:focus-visible {
     inset: 0;
     background: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
     transform: translateX(-100%);
-    animation: ac-skeleton-sweep 1.2s ease-in-out infinite;
+    /* Three passes, then still: a slow network gets one calm state, and nothing keeps moving offscreen or while the
+       window waits (docs/adr/doug-0055-redesign-vidro.md, "Abrir leve"). */
+    animation: ac-skeleton-sweep 1.2s ease-in-out 3;
+  }
+  /* What takes a skeleton's place (useAfterSkeleton) fades up from the ground over it: the shapes and the content
+     share their places, so it reads as one crossfade. Opacity only, on the kit's numbers. */
+  .ac-after-skeleton {
+    animation: ac-after-skeleton var(--dur-base) var(--out) both;
+  }
+}
+@keyframes ac-after-skeleton {
+  from {
+    opacity: 0;
   }
 }
 @keyframes ac-skeleton-sweep {

@@ -13,6 +13,22 @@
 .lab-home__header {
   margin-bottom: 24px;
 }
+/* The first load (LabHome): a section's title and a card of three rows, the real ones' sizes. */
+.lab-home__ghost-title {
+  margin: 4px 0 12px;
+}
+.lab-home__ghost-list {
+  display: block;
+}
+.lab-home__ghost-row {
+  cursor: default;
+}
+.lab-home__ghost-row + .lab-home__ghost-row {
+  border-top: 1px solid var(--lab-hair, var(--line));
+}
+.lab-home__ghost-row:hover {
+  background: transparent;
+}
 .lab-home__title {
   margin: 0;
   color: var(--ink);
