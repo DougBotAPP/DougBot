@@ -1306,6 +1306,12 @@ export interface ApiClient {
          * another file or another conversation.
          */
         liveRef?: LiveRefInput;
+        /**
+         * The web page open beside the conversation, read by the browser extension
+         * (docs/adr/doug-0078-browser-extension.md). The server stores `meta.page`; 400 `message.page` for an address
+         * that isn't http or https.
+         */
+        page?: { url: string; title?: string; selection?: string; text?: string };
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;

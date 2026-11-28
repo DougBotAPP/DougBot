@@ -44,6 +44,7 @@ import { type MessageMemory, memoriesFor } from "./message-memories";
 import { readableBody, voiceOf } from "./message-preview";
 import { quietNoticeSql } from "./notices";
 import { can } from "./organizations";
+import { cleanPageRef } from "./page-ref";
 import { maySql } from "./permissions";
 import { afterReplyAnswered } from "./questions";
 import { isQuickAck } from "./quick-ack";
@@ -1274,6 +1275,11 @@ export async function postPersonMessage(
      * with the file's kind and title. Only that conversation's own file (`message.live_ref` otherwise).
      */
     liveRef?: { artifactId: string; selection?: LiveAskSelection } | null;
+    /**
+     * The web page open beside the conversation, sent from the browser extension
+     * (docs/adr/doug-0078-browser-extension.md): checked and cut by `cleanPageRef`, stored as `meta.page`.
+     */
+    page?: { url: string; title?: string; selection?: string; text?: string } | null;
   },
   /**
    * `place`: the conversation and this person's keys there, when the caller already let them speak in it without
@@ -1307,6 +1313,7 @@ export async function postPersonMessage(
     throw new ValidationError("Only a message in a live file's conversation points at the file", "message.live_ref");
   }
   const liveRef = input.liveRef ? await liveRefFor(deps.db, orgId, channelId, input.liveRef) : null;
+  const page = input.page ? cleanPageRef(input.page) : null;
   const clientId = normalizeClientId(input.clientId);
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
@@ -1328,10 +1335,11 @@ export async function postPersonMessage(
       : null;
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
-    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef
+    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
+          ...(page ? { page } : {}),
           ...(replyTo ? { replyTo } : {}),
           ...(files ? { artifacts: files } : {}),
           ...(media ? { media } : {}),

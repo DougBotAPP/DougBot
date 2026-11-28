@@ -38,6 +38,10 @@
         "vite": "^8.3.0",
       },
     },
+    "apps/extension": {
+      "name": "@dougbot/extension",
+      "version": "0.1.0",
+    },
     "apps/mobile": {
       "name": "@dougbot/mobile",
       "version": "0.0.0",
@@ -612,6 +616,8 @@
     "@dougbot/desktop": ["@dougbot/desktop@workspace:apps/desktop"],
 
     "@dougbot/engine": ["@dougbot/engine@workspace:packages/engine"],
+
+    "@dougbot/extension": ["@dougbot/extension@workspace:apps/extension"],
 
     "@dougbot/i18n": ["@dougbot/i18n@workspace:packages/i18n"],
 

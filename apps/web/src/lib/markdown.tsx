@@ -14,6 +14,7 @@ import { MermaidOrCode } from "@/components/artifacts/Mermaid";
 import { ChartOrCode } from "@/components/ChartBlock";
 import { CodeBlock } from "@/components/CodeBlock";
 import { TableBox } from "@/components/TableBox";
+import { besideClick } from "@/lib/extension";
 
 /**
  * A small, safe Markdown renderer for chat messages and artifact documents
@@ -121,8 +122,17 @@ function link(href: string, key: string, children: ReactNode, bare = false) {
     );
   const pill = bare ? linkPill(href) : null;
   if (pill) return <LinkPill key={key} href={href} pill={pill} />;
+  // In the browser extension's side panel the page opens in a tab beside it, read for the conversation
+  // (docs/adr/doug-0078-browser-extension.md); a modified click still opens it as a browser would.
   return (
-    <a key={key} href={href} target="_blank" rel="noopener noreferrer" className="ac-link">
+    <a
+      key={key}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="ac-link"
+      onClick={(e) => besideClick(e, href)}
+    >
       {children}
     </a>
   );

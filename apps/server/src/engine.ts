@@ -90,6 +90,7 @@ import {
   createNativeConnectorToolSource,
   createPassToolSource,
   createPermissionToolSource,
+  createPersonBrowserToolSource,
   createPhoneToolSource,
   createPlaceToolSource,
   createPortalToolSource,
@@ -784,6 +785,9 @@ export function buildEngine(o: EngineOptions) {
         vision,
         publicUrl: config.PUBLIC_URL,
       }),
+      // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
+      // open, and only in a run that person is behind.
+      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({

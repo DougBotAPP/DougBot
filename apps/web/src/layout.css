@@ -15348,3 +15348,66 @@ html:not([data-pointer]) .rh-set__face-edit:focus-visible {
   fill: currentColor;
   stroke: none;
 }
+
+/*
+ * The web page beside the browser extension's side panel (docs/adr/doug-0078-browser-extension.md): "Usar esta página"
+ * over the composer, the page once read, and the line over a message sent with one.
+ */
+.composer-page--use {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.composer-page--use:hover .composer-quote__who {
+  color: var(--ink);
+}
+html:not([data-pointer]) .composer-page--use:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.composer-page--use .composer-quote__who {
+  flex: none;
+}
+/* The page's title and the site wrap whole, never cut (a long title takes a second line). */
+.composer-page__title,
+.composer-page__host {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.composer-page__host {
+  flex: 1;
+  font-weight: 400;
+}
+/* A long title takes more lines: the 🌐 and × stay on the first line's middle (`--cap` of its 18 px line). */
+.composer-page {
+  align-items: flex-start;
+}
+.composer-page > .ac-icon {
+  margin-top: 1px;
+}
+/* The line over a message sent with a page: the site, then its title, both whole (wrapping under, never cut). */
+.msg-page {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  text-decoration: none;
+}
+.msg-page > .ac-icon {
+  margin-top: 2px;
+}
+.msg-page > .msg-quote__who {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.msg-page > .msg-quote__excerpt {
+  flex: 1 1 12em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.composer-quote + .composer-page {
+  margin-top: var(--space-1);
+}

@@ -63,6 +63,9 @@ function isOrigin(value: string): boolean {
 /** Claude model ids accepted as defaults. Prices live in `@dougbot/providers` (`MODEL_CATALOG`). */
 const modelId = z.string().regex(/^[a-z0-9][a-z0-9.-]*$/, "must be a model id such as claude-sonnet-5-5");
 
+/** DougBot's own browser extension (apps/extension): the id the  in its manifest gives it, unpacked or installed. */
+export const DOUGBOT_EXTENSION_ID = "hildbhfekmjjhjfbhcjoofmmgnckbjnj";
+
 export const envVars = {
   NODE_ENV: {
     schema: z.enum(["development", "test", "production"]).default("development"),
@@ -110,6 +113,23 @@ export const envVars = {
       "Other origins this instance is opened at, comma-separated (`http://192.168.0.10:3000`, `https://agentes.tail1234.ts.net`). `PUBLIC_URL` is always trusted; these are too, for sign-in and for saving from those addresses (the sign-in origin check, the app's writes and its WebSockets). Each is http or https, host and port, with no path; a trailing slash is dropped. Unset (default): `PUBLIC_URL` only.",
     section: "Server",
     example: "http://192.168.0.10:3000,https://agentes.tail1234.ts.net",
+  },
+  BROWSER_EXTENSION_IDS: {
+    schema: z
+      .string()
+      // DougBot's own extension, built from apps/extension (its manifest's key fixes this id).
+      .default(DOUGBOT_EXTENSION_ID)
+      .transform((value) =>
+        value
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.string().regex(/^[a-p]{32}$/, "must be a Chrome extension id: 32 letters from a to p"))),
+    description:
+      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name it there too to keep it.",
+    section: "Server",
+    example: "abcdefghijklmnopabcdefghijklmnop",
   },
   LANDING_URL: {
     schema: z.url().optional(),

@@ -1,0 +1,175 @@
+/*
+ * The extension's own screens (docs/adr/doug-0078-browser-extension.md): connect, sign in, and the bar over the app.
+ * DougBot's identity tokens (`tokens.css`, copied from packages/ui at build) and its faces (Inter for words, Manrope for
+ * titles, packed in the extension: Manifest V3 loads nothing from outside), in both themes; the kit's numbers: 40 px
+ * controls (30% radius), a label 4 from its field, fields 16 apart, 16 from the panel's sides.
+ */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("fonts/manrope-latin-wght-normal.woff2") format("woff2-variations");
+}
+:root {
+  --control-h: 40px;
+  --control-r: 12px;
+}
+/* On the body: Chrome puts its own font on an extension page's body, over anything set higher. */
+body {
+  font: 14px / 20px var(--db-f-texto);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--db-palco);
+  color: var(--db-texto);
+}
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.options #root {
+  height: auto;
+}
+iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+.view {
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+}
+h1 {
+  margin: 0 0 8px;
+  font: 700 18px / 24px var(--db-f-titulo);
+  letter-spacing: -0.01em;
+}
+.lead {
+  margin: 0 0 16px;
+  color: var(--db-texto-2);
+}
+label {
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+}
+input {
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--db-linha-2);
+  border-radius: var(--control-r);
+  background: var(--db-palco-2);
+  color: var(--db-texto);
+  font: inherit;
+}
+.note {
+  margin: 4px 0 0;
+  color: var(--db-erro);
+  font-size: 13px;
+  line-height: 18px;
+}
+.note:empty {
+  display: none;
+}
+button {
+  height: var(--control-h);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--control-r);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.view > button {
+  margin-top: 16px;
+}
+.view > button + button {
+  margin-top: 8px;
+}
+button.small {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.primary {
+  background: var(--db-verde);
+  color: var(--db-verde-tinta);
+}
+.secondary {
+  background: var(--db-palco-3);
+  color: var(--db-texto);
+  box-shadow: inset 0 0 0 1px var(--db-vidro-borda);
+}
+/* The house link: ink, 600, a quiet underline (the kit's `.ac-link`). */
+.view > .link {
+  align-self: flex-start;
+  height: auto;
+  margin-top: 16px;
+  padding: 0;
+  background: none;
+  color: var(--db-texto);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--db-linha-2);
+  text-underline-offset: 3px;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--db-verde-acento);
+  outline-offset: 2px;
+}
+/* The bar over the app: the words, then its buttons beside them while they fit, under them otherwise. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--db-vidro-borda);
+  background: var(--db-palco-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.bar[hidden] {
+  display: none;
+}
+/* Its words at their whole width first: when they don't fit on one line, they take the row and the buttons go under. */
+.bar__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.bar__actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}

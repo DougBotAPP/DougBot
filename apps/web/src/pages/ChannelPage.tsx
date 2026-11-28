@@ -166,6 +166,7 @@ import {
 import { noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages";
+import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
 import { proofOf } from "@dougbot/client/lib/proof";
@@ -401,6 +402,7 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
+import { PageBar, PageRefLine } from "@/components/PageBits";
 import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
@@ -463,6 +465,7 @@ import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
+import { dropBesidePage, inExtension, useExtensionPage } from "@/lib/extension";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
 import { lookOf } from "@/lib/look";
@@ -1212,6 +1215,9 @@ function ChannelView({
       }}
     />
   ) : null;
+  // The page beside the browser extension's side panel (docs/adr/doug-0078-browser-extension.md): null elsewhere.
+  const besidePage = useExtensionPage();
+  const pageBar = inExtension() ? <PageBar onDrop={() => composer.current?.focus()} /> : null;
   const emojiPicker = useEmojiLabels();
   const emojiLabels = useMemo(() => ({ ...emojiPicker, button: t("channel.emoji") }), [emojiPicker, t]);
   const formatLabels: ComposerFormatLabels = useMemo(
@@ -2422,6 +2428,11 @@ function ChannelView({
       };
       fileHere.dropAbout();
     }
+    // The page beside the extension's side panel goes with the message, then the bar is free for the next one.
+    if (besidePage.status === "ready" && besidePage.page) {
+      meta.page = besidePage.page;
+      dropBesidePage();
+    }
     // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
     if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
     // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
@@ -3160,15 +3171,21 @@ function ChannelView({
                                         }}
                                       />
                                       {aboutBar}
+                                      {pageBar}
                                     </>
                                   ) : aboutBar ? (
-                                    aboutBar
+                                    <>
+                                      {aboutBar}
+                                      {pageBar}
+                                    </>
                                   ) : finishing ? (
                                     <div className="composer-quote" role="note">
                                       <Icon name="edit" size={16} />
                                       <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
                                     </div>
-                                  ) : undefined
+                                  ) : (
+                                    (pageBar ?? undefined)
+                                  )
                                 }
                                 attachments={
                                   files.length > 0
@@ -5114,6 +5131,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   const quoted = useMemo(() => replyOf(m.meta) ?? replyContext ?? null, [m.meta, replyContext]);
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
+  const page = useMemo(() => pageRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
   const missionDecision = m.author.type === "agent" && meta.missionDecision ? m : null;
@@ -5329,10 +5347,11 @@ export const TimelineMessage = memo(function TimelineMessage({
         }
         bare={waiting || !bodyShown}
         quote={
-          quoted || liveRef ? (
+          quoted || liveRef || page ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
+              {page && <PageRefLine page={page} />}
             </>
           ) : undefined
         }

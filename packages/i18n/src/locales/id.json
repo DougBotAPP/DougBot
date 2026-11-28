@@ -2944,6 +2944,14 @@
     "quoteNoWords": "Pesan tanpa teks",
     "replyingTo": "Membalas {{name}}",
     "cancelReply": "Batalkan balasan",
+    "page": {
+      "use": "Gunakan halaman ini",
+      "attached": "Halaman: {{title}}",
+      "drop": "Hapus halaman",
+      "reading": "Membaca halaman…",
+      "failed": "Tidak bisa dibaca. Izinkan di bilah di atas.",
+      "line": "Dikirim dengan halaman {{title}} ({{host}})"
+    },
     "jumpMissing": "Pesan itu tidak bisa dijangkau di sini. Mungkin sudah dihapus atau terlalu jauh ke belakang.",
     "emoji": "Emoji",
     "uploading": "mengunggah…",

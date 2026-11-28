@@ -3201,6 +3201,14 @@
     "quoteNoWords": "Wiadomość bez tekstu",
     "replyingTo": "Odpowiadasz: {{name}}",
     "cancelReply": "Anuluj odpowiedź",
+    "page": {
+      "use": "Użyj tej strony",
+      "attached": "Strona: {{title}}",
+      "drop": "Usuń stronę",
+      "reading": "Czytanie strony…",
+      "failed": "Nie udało się odczytać. Zezwól na pasku powyżej.",
+      "line": "Wysłano ze stroną {{title}} ({{host}})"
+    },
     "jumpMissing": "Nie udało się dotrzeć do tej wiadomości. Mogła zostać usunięta lub jest zbyt stara.",
     "emoji": "Emoji",
     "uploading": "przesyłanie…",

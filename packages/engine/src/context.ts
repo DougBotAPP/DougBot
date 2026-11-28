@@ -51,6 +51,7 @@ import { type Message, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
 import { handoffGuidance, noticeForOthers, noticeText } from "./notices";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
+import { pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
 import { isQuickAck } from "./quick-ack";
@@ -2158,14 +2159,15 @@ function fileList(meta: Message["meta"] | undefined): string {
 /**
  * Files attached to someone else's message (a person's or another agent's): titles and ids, so the agent can open or
  * send them with its file tools instead of searching the Drive for a file by name. Then what the message points at in
- * a live file (`meta.liveRef`, ADR 0199).
+ * a live file (`meta.liveRef`, ADR 0199), and the web page sent with it from the browser extension (`meta.page`,
+ * docs/adr/doug-0078-browser-extension.md).
  */
 export function attachedLine(m: Pick<Message, "meta">): string {
   const list = fileList(m.meta);
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}`;
 }
 
 /**

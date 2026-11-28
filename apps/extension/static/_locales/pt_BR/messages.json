@@ -1,0 +1,126 @@
+{
+  "name": {
+    "message": "DougBot"
+  },
+  "description": {
+    "message": "Converse com os agentes da sua equipe no painel lateral do Chrome, sobre a página em que você está."
+  },
+  "actionTitle": {
+    "message": "Abrir o DougBot ao lado desta página"
+  },
+  "setupTitle": {
+    "message": "Conectar ao DougBot"
+  },
+  "setupLead": {
+    "message": "O endereço em que você abre o DougBot. O Chrome pede uma vez para a extensão poder acessá-lo."
+  },
+  "setupField": {
+    "message": "Endereço do servidor"
+  },
+  "setupConnect": {
+    "message": "Conectar"
+  },
+  "setupBadAddress": {
+    "message": "Digite um endereço como https://dougbot.app."
+  },
+  "setupDenied": {
+    "message": "Sem essa permissão a extensão não consegue abrir o DougBot. Tente de novo e escolha Permitir."
+  },
+  "signInTitle": {
+    "message": "Entre no DougBot"
+  },
+  "signInLead": {
+    "message": "Entre numa aba: este painel abre suas conversas assim que você entrar."
+  },
+  "signInOpen": {
+    "message": "Entrar"
+  },
+  "signInDone": {
+    "message": "Já entrei"
+  },
+  "changeServer": {
+    "message": "Trocar servidor"
+  },
+  "offline": {
+    "message": "Não deu para chegar a $HOST$. Confira a conexão e tente de novo.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "retry": {
+    "message": "Tentar de novo"
+  },
+  "allowRead": {
+    "message": "Deixar o DougBot ler as páginas de $HOST$?",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "allow": {
+    "message": "Permitir"
+  },
+  "notNow": {
+    "message": "Agora não"
+  },
+  "unreadable": {
+    "message": "O Chrome não deixa extensões lerem esta página."
+  },
+  "dismiss": {
+    "message": "Fechar"
+  },
+  "agentAsk": {
+    "message": "$NAME$ quer usar suas abas nesta janela. Você vê cada passo e pode parar quando quiser.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentAllowed": {
+    "message": "Os agentes podem usar suas abas nesta janela."
+  },
+  "agentWorking": {
+    "message": "$NAME$ está usando suas abas.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentStop": {
+    "message": "Parar"
+  },
+  "agentConfirm": {
+    "message": "$NAME$ quer clicar em “$LABEL$”. Isso não se desfaz.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "label": {
+        "content": "$2"
+      }
+    }
+  },
+  "agentApprove": {
+    "message": "Aprovar"
+  },
+  "agentDecline": {
+    "message": "Não"
+  },
+  "modeApprove": {
+    "message": "Aprovar envios"
+  },
+  "modeAuto": {
+    "message": "Automático"
+  },
+  "modeApproveHint": {
+    "message": "Antes de enviar, pagar, excluir ou publicar, o agente pede sua aprovação aqui. Clique para deixar automático."
+  },
+  "modeAutoHint": {
+    "message": "O agente faz tudo sem perguntar; o Parar continua aqui. Clique para pedir aprovação antes de enviar."
+  }
+}

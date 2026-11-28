@@ -1,6 +1,7 @@
 import type { ApiClient, NotificationCount, NotificationEvent, PushDeviceInput } from "@dougbot/client";
 import type { AuthClient } from "@/auth/client";
 import { inDesktopApp } from "./desktop";
+import { inExtension } from "./extension";
 import { type PushOpen, pushOpenFrom } from "./push-open";
 
 /**
@@ -61,7 +62,9 @@ export function readPushEnvironment(): PushEnvironment {
     serviceWorker: "serviceWorker" in navigator,
     pushManager: "PushManager" in window,
     notification: "Notification" in window,
-    desktopApp: inDesktopApp(),
+    // The browser extension's side panel is a frame Chrome won't let ask for notifications: the same as the desktop app
+    // (docs/adr/doug-0078-browser-extension.md).
+    desktopApp: inDesktopApp() || inExtension(),
     userAgent: navigator.userAgent ?? "",
     maxTouchPoints: navigator.maxTouchPoints ?? 0,
     standalone,
