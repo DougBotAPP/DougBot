@@ -61,6 +61,15 @@ document.head.appendChild(css);
 
 function words(k, d){ return (st.words && st.words[k]) || d; }
 function px(v){ var n = parseFloat(v); return isFinite(n) ? n : 0; }
+/* Spacing is told in percent of the font size, so it keeps its look when the size changes. "normal" is about 120%. */
+function lineHeightOf(cs){
+  var f = px(cs.fontSize), n = parseFloat(cs.lineHeight);
+  return f > 0 && isFinite(n) ? Math.round(n / f * 100) : 120;
+}
+function letterSpacingOf(cs){
+  var f = px(cs.fontSize), n = parseFloat(cs.letterSpacing);
+  return f > 0 && isFinite(n) ? Math.round(n / f * 100) : 0;
+}
 function hex(c){
   if (!c) return null;
   var m = c.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s\/]+([\d.]+%?))?/);
@@ -223,6 +232,8 @@ function info(el){
     kind: kind,
     text: simple ? el.innerText : null,
     fontSize: Math.round(px(cs.fontSize)),
+    lineHeight: lineHeightOf(cs),
+    letterSpacing: letterSpacingOf(cs),
     color: hex(cs.color),
     fill: kind === "shape" ? hex(cs.backgroundColor) : null,
     opacity: Math.round(parseFloat(cs.opacity) * 100),
@@ -357,6 +368,8 @@ function change(el, patch){
     el.innerHTML = String(patch.text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
   }
   if (patch.fontSize !== undefined) el.style.fontSize = patch.fontSize + "px";
+  if (patch.lineHeight !== undefined) el.style.lineHeight = String(patch.lineHeight / 100);
+  if (patch.letterSpacing !== undefined) el.style.letterSpacing = patch.letterSpacing / 100 + "em";
   if (patch.color !== undefined) el.style.color = patch.color;
   if (patch.fill !== undefined) el.style.background = patch.fill;
   if (patch.opacity !== undefined) el.style.opacity = String(patch.opacity / 100);
@@ -687,6 +700,10 @@ export interface LayerInfo {
   /** Its words, when it is plain text (no inner markup): the side panel can rewrite them in a field. */
   text: string | null;
   fontSize: number;
+  /** Percent of the font size (100 = lines touch, 120 is about normal). */
+  lineHeight: number;
+  /** Percent of the font size; 0 is none, negative tightens. */
+  letterSpacing: number;
   color: string | null;
   fill: string | null;
   /** 0–100. */
@@ -704,6 +721,8 @@ export interface LayerInfo {
 export type LayerPatch = Partial<{
   text: string;
   fontSize: number;
+  lineHeight: number;
+  letterSpacing: number;
   color: string;
   fill: string;
   opacity: number;
