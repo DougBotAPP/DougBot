@@ -25,7 +25,7 @@ import {
   taskTitle,
   type WaitCause,
 } from "@dougbot/client/lib/task-manager";
-import { type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -675,7 +675,16 @@ function ComputerRow({ computer, divider }: { computer: ComputerSummary; divider
  * One that ended today, one line: its agent's face, its title and where, how it ended as a mark (in words on its
  * screen) and when. It opens its screen too.
  */
-function EndedRow({ task, divider, meId }: { task: EndedTask; divider: boolean; meId: string | null }) {
+/** Drawn again only when its own data changes: a long list stays light. */
+const EndedRow = memo(function EndedRow({
+  task,
+  divider,
+  meId,
+}: {
+  task: EndedTask;
+  divider: boolean;
+  meId: string | null;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
@@ -709,14 +718,23 @@ function EndedRow({ task, divider, meId }: { task: EndedTask; divider: boolean; 
       </Text>
     </Pressable>
   );
-}
+});
 
 /**
  * A return an agent set (ADR 0037), one line: the clock, her words and where (the agent, the conversation), when it
  * comes. A tap or a long press opens its sheet (`ReturnSheet`): the row's words cut at the end, and a return has no
  * screen of its own.
  */
-function ReturnRow({ item, divider, now }: { item: PendingReturn; divider: boolean; now: number }) {
+/** Drawn again only when its own data changes: a long list stays light. */
+const ReturnRow = memo(function ReturnRow({
+  item,
+  divider,
+  now,
+}: {
+  item: PendingReturn;
+  divider: boolean;
+  now: number;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
@@ -760,10 +778,19 @@ function ReturnRow({ item, divider, now }: { item: PendingReturn; divider: boole
       <Icon name="right" size={15} color={c.faint} />
     </Pressable>
   );
-}
+});
 
 /** A return that won't come, among what ended today: who canceled it (nobody: its time found it couldn't). */
-function CanceledReturnRow({ item, divider, meId }: { item: CanceledReturn; divider: boolean; meId: string | null }) {
+/** Drawn again only when its own data changes: a long list stays light. */
+const CanceledReturnRow = memo(function CanceledReturnRow({
+  item,
+  divider,
+  meId,
+}: {
+  item: CanceledReturn;
+  divider: boolean;
+  meId: string | null;
+}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const dir = useDirectory();
@@ -801,7 +828,7 @@ function CanceledReturnRow({ item, divider, meId }: { item: CanceledReturn; divi
       </Text>
     </Pressable>
   );
-}
+});
 
 /**
  * A return's sheet, where its row's words are whole (note A: rows are one line): her words, whose and where, when it

@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./api/http-client": "./src/api/http-client.ts",
     "./lib/*": "./src/lib/*.ts",
+    "./live": "./src/live/index.ts",
     "./live/testing": "./src/live/testing.ts"
   },
   "scripts": {

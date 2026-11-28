@@ -35,17 +35,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import {
-  CardHorizon,
-  CHROME_MAX_SCALE,
-  Icon,
-  LineIcon,
-  PixelOrbit,
-  PressScale,
-  Text,
-  useReducedMotion,
-  useTheme,
-} from "@/ui";
+import { CardHorizon, CHROME_MAX_SCALE, Icon, LineIcon, PixelOrbit, PressScale, Text, useTheme } from "@/ui";
+import { useStillMotion } from "@/ui/motion/still";
 import { Line } from "../chat/ChartCard";
 import { AgentFace } from "../shared/Face";
 import { useSurface } from "../shared/parts";
@@ -582,7 +573,8 @@ export function BuildingSweep({
   still?: boolean;
 }) {
   const { scheme } = useTheme();
-  const reduced = useReducedMotion() || still;
+  // Still with Reduce Motion, when asked and off screen.
+  const reduced = useStillMotion(still);
   const tones = widgetTones(color, scheme === "dark");
   const [width, onLayout] = useWidth();
   const band = Math.max(24, Math.round(width * 0.4));

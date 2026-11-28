@@ -2,7 +2,7 @@ import { useVault, type VaultConnection, type VaultItem, type VaultOverview } fr
 import { joinNames } from "@dougbot/client/lib/format";
 import { webSettingsUrl } from "@dougbot/client/lib/server";
 import { vaultNoAgents } from "@dougbot/client/lib/vault";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -391,7 +391,8 @@ function Items({
   );
 }
 
-function ItemRow({ item, first, starred }: { item: VaultItem; first: boolean; starred: boolean }) {
+/** Drawn again only when its own data changes: a long list stays light. */
+const ItemRow = memo(function ItemRow({ item, first, starred }: { item: VaultItem; first: boolean; starred: boolean }) {
   const { t } = useTranslation();
   const look = useVaultLook();
   const line = itemLine(item) || t(`mobile.vault.kind.${item.kind}`);
@@ -418,7 +419,7 @@ function ItemRow({ item, first, starred }: { item: VaultItem; first: boolean; st
       {item.missing ? <Icon name="wait" size={16} color={look.sub} /> : null}
     </PressScale>
   );
-}
+});
 
 /** The password managers this person sees connected, then one row per source to connect. */
 function Connections({ data }: { data: VaultOverview }) {

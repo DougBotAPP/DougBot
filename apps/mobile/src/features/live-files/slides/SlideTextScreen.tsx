@@ -1,4 +1,5 @@
-import { type LiveRoom, useArtifact } from "@dougbot/client";
+import { useArtifact } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import { readShapeById, shapeTextFragment, updateShape } from "@dougbot/live/canvas";
 import { editParagraphTexts, type RichDoc } from "@dougbot/live/rich";

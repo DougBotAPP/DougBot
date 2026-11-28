@@ -1,4 +1,4 @@
-import type { LiveRoom } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import { LIVE_LIMITS, LOCAL } from "@dougbot/live";
 import { setNotes, slideNotes } from "@dougbot/live/slides";
 import { Icon } from "@dougbot/ui";

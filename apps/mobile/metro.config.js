@@ -19,6 +19,15 @@ const workspaceRoot = path.resolve(projectRoot, "../..");
 
 const config = getDefaultConfig(projectRoot);
 
+// A module runs when it is first used, not when the app opens (`inlineRequires`): without it the launch ran almost
+// every module of the app (3,847 of 3,901 on the harness before the home showed), every screen's included. Imports
+// for their side effects alone (`import "./x"`) still run in order at the top.
+const baseTransformOptions = config.transformer.getTransformOptions;
+config.transformer.getTransformOptions = async (...args) => {
+  const base = await baseTransformOptions(...args);
+  return { ...base, transform: { ...base.transform, inlineRequires: true } };
+};
+
 config.watchFolders = [workspaceRoot];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),

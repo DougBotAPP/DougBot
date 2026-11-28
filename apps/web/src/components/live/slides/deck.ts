@@ -1,5 +1,6 @@
-import type { LiveRoom } from "@dougbot/client";
-import { nextFrame, useLiveDocVersion } from "@dougbot/client";
+import { nextFrame } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
+import { useLiveDocVersion } from "@dougbot/client/live";
 import {
   type DeckView,
   deckTheme,

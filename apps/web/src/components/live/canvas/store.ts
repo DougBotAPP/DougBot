@@ -1,5 +1,5 @@
-import type { LiveRoom } from "@dougbot/client";
 import { nextFrame } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import { compareStack } from "@dougbot/live";
 import { readShape, type ShapeView, shapesMapOf } from "@dougbot/live/canvas";
 import { useEffect, useMemo, useSyncExternalStore } from "react";

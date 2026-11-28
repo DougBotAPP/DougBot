@@ -1,11 +1,5 @@
-import {
-  type ArtifactDetail,
-  isLiveFileKind,
-  type LivePresent,
-  type LiveRoom,
-  useArtifact,
-  useLivePeers,
-} from "@dougbot/client";
+import { type ArtifactDetail, isLiveFileKind, type LivePresent, useArtifact } from "@dougbot/client";
+import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { Peer } from "@dougbot/live/awareness";
 import {

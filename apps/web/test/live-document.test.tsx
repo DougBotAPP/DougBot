@@ -3,7 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { type Artifact, type ArtifactDetail, closeAllLiveRooms, type LiveRoomView } from "@dougbot/client";
+import type { Artifact, ArtifactDetail } from "@dougbot/client";
+import { closeAllLiveRooms, type LiveRoomView } from "@dougbot/client/live";
 import { agentClientId, SYSTEM } from "@dougbot/live";
 import {
   DOC_BODY,

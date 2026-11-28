@@ -5,12 +5,12 @@ import {
   useArtifact,
   useArtifactVersions,
   useFileConversation,
-  useLivePeers,
   useRestoreLiveVersion,
   useSaveLiveVersion,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockHour, dayLabel, formatTime } from "@dougbot/client/lib/format";
+import { useLivePeers } from "@dougbot/client/live";
 import type { Peer } from "@dougbot/live/awareness";
 import {
   Button,

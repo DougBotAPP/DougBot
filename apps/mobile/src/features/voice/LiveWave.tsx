@@ -1,6 +1,7 @@
 import { memo, type ReactNode, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
+  cancelAnimation,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
@@ -8,7 +9,8 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { useReducedMotion, useTheme } from "@/ui";
+import { useTheme } from "@/ui";
+import { useStillMotion } from "@/ui/motion/still";
 import { BAR_FLOOR, BAR_GAP, BAR_W, LIVE_BARS } from "./player-rules";
 
 /** The lime that is ours: the brand's in dark, its deep green in light (4.5:1 on the ice). */
@@ -62,15 +64,20 @@ function LiveBar({
   return <Animated.View style={[styles.bar, { backgroundColor: color }, style]} />;
 }
 
-/** The small red dot of a recording, breathing (still with reduced motion). */
+/** The small red dot of a recording, breathing (still with reduced motion and off screen). */
 export function RecordingDot() {
   const { colors } = useTheme();
-  const reduced = useReducedMotion();
+  const still = useStillMotion();
   const beat = useSharedValue(1);
   useEffect(() => {
-    if (reduced) return;
+    if (still) {
+      cancelAnimation(beat);
+      beat.value = 1;
+      return;
+    }
     beat.value = withRepeat(withSequence(withTiming(0.35, { duration: 600 }), withTiming(1, { duration: 600 })), -1);
-  }, [beat, reduced]);
+    return () => cancelAnimation(beat);
+  }, [beat, still]);
   const style = useAnimatedStyle(() => ({ opacity: beat.value }));
   return <Animated.View style={[styles.dot, { backgroundColor: colors.danger }, style]} />;
 }
