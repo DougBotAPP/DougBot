@@ -300,6 +300,17 @@ export const thisMac = {
   notify: (title: string, body: string, path: string, stop?: { orgId: string; phoneId: string }) =>
     invoke<unknown>({ kind: "notify", title, body, path, ...stop }),
   /**
+   * The notch's island on a Mac, at once: a notification as it arrived, the agent's name and look as this page knows
+   * them, and the workspace's unread count. The app shows only an agent's message, question, approval or failed run,
+   * and only while the window is behind (apps/desktop/src-tauri/src/island.rs).
+   */
+  island: (
+    orgId: string,
+    notification: AppNotification,
+    agent: { name: string; appearance?: unknown } | undefined,
+    unread: number,
+  ) => invoke<unknown>({ kind: "island", orgId, notification, unread, ...(agent ? { agent } : {}) }),
+  /**
    * On the server the app runs here: the app signs its owner in (its owner key buys a one-time sign-in, which
    * this window trades at `/desktop/handover`; the key never reaches the page). The window moves there.
    */

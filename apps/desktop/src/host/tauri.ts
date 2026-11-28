@@ -23,6 +23,7 @@ import {
   type BadgeCounts,
   type CompatMode,
   type Host,
+  type IslandMessage,
   type MenuAction,
   type NotchInfo,
   type RunnerInfo,
@@ -102,6 +103,19 @@ export function createTauriHost(): Host {
     setNotch: (on) => invoke<void>("notch_set", { on }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
     notchPlace: (width, height) => invoke<NotchInfo | null>("notch_place", { width, height }),
+    notchHaptic: () => invoke<void>("notch_haptic"),
+    onIslandMessage: (cb) => subscribe<IslandMessage>("notch-message", cb),
+    islandReply: (m, text) =>
+      invoke<void>("notch_reply", {
+        server: m.server,
+        orgId: m.orgId,
+        channelId: m.channelId,
+        threadId: m.threadId ?? null,
+        text,
+      }),
+    islandDecide: (m, approvalId, approve) =>
+      invoke<"decided" | "skipped">("notch_decide", { server: m.server, orgId: m.orgId, approvalId, approve }),
+    islandOpen: (m) => invoke<void>("notch_open", { server: m.server, link: m.link }),
     resize: (width, height) => getCurrentWindow().setSize(new LogicalSize(width, height)),
     onThisMac: (cb) =>
       subscribe<{ id: number; request: ThisMacRequest }>("this-mac://request", (p) => cb(p.id, p.request)),

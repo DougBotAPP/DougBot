@@ -36,6 +36,29 @@ export interface RunnerStateChange {
   removed: boolean;
 }
 
+/**
+ * What the island says of the person's workspaces (`island.rs`): an agent's new message (answered on the island),
+ * a question, an approval waiting or a run that failed; `link` opens that conversation.
+ */
+export interface IslandMessage {
+  server: string;
+  orgId: string;
+  orgName: string;
+  id: string;
+  mode: "message" | "question" | "approval" | "failed";
+  agent: { id: string; name: string; look?: { color?: string; eyes?: string; accessory?: string } } | null;
+  text: string;
+  label?: string;
+  at: string;
+  /** Where a reply goes; absent: "Abrir chat" only. */
+  channelId?: string;
+  threadId?: string;
+  link: string;
+  unread: number;
+  /** An approval waiting: Aprovar and Recusar on the island only when the server calls it `routine`. */
+  approval?: { id: string; routine: boolean; title?: string };
+}
+
 /** The MacBook's notch, in points. */
 export interface NotchInfo {
   width: number;
@@ -177,6 +200,23 @@ export interface Host {
   notchInfo(): Promise<NotchInfo | null>;
   /** Sizes and shows the notch window over the notch (0 × 0 hides it); null when there's no notch. */
   notchPlace(width: number, height: number): Promise<NotchInfo | null>;
+  /** A light tap of the trackpad under the finger (a Force Touch trackpad), as the island opens or a button acts. */
+  notchHaptic(): Promise<void>;
+  /** The island's news about the person's workspaces (the notch window only). */
+  onIslandMessage(cb: (message: IslandMessage) => void): () => void;
+  /** The person's reply from the island: their own message in that conversation, posted by the server's route. */
+  islandReply(m: Pick<IslandMessage, "server" | "orgId" | "channelId" | "threadId">, text: string): Promise<void>;
+  /**
+   * Aprovar (only as routine: the server decides nothing else) or Recusar on the island: `skipped` when the server
+   * didn't (not routine after all, already decided, not the person's), which the chat then shows.
+   */
+  islandDecide(
+    m: Pick<IslandMessage, "server" | "orgId">,
+    approvalId: string,
+    approve: boolean,
+  ): Promise<"decided" | "skipped">;
+  /** "Abrir chat": the main window, at that conversation. */
+  islandOpen(m: Pick<IslandMessage, "server" | "link">): Promise<void>;
   /** The current window's size in points (the popover follows its content). */
   resize(width: number, height: number): Promise<void>;
   /** The site in the main window asking this computer (the popover answers, `this_mac` in main_window.rs). */

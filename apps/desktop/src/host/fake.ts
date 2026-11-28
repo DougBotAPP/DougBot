@@ -110,6 +110,33 @@ const FIRST_ORGS: ServerWorkspace[] = [
   { id: "o-norte", name: "Estúdio Norte", logo: null, unread: 3, waiting: 0, pair: true },
 ];
 
+/** An agent's reply, for `?island=message`. */
+const FAKE_ISLAND_MESSAGE = {
+  server: FAKE_SERVER,
+  orgId: "org-acme",
+  orgName: "Acme",
+  id: "n1",
+  mode: "message" as const,
+  agent: { id: "a-midia", name: "Estrategista de Mídia", look: { color: "violet" } },
+  text: "Fechei o plano de mídia de dezembro: três campanhas, verba dividida por canal e o calendário no Drive. Quer que eu já agende as primeiras peças?",
+  at: new Date().toISOString(),
+  channelId: "c1",
+  link: "/org/org-acme/c/c1",
+  unread: 20,
+};
+
+/** A routine approval waiting, for `?island=approval`. */
+const FAKE_ISLAND_APPROVAL = {
+  ...FAKE_ISLAND_MESSAGE,
+  id: "n2",
+  mode: "approval" as const,
+  agent: { id: "a-dev", name: "Dev", look: { color: "amber" } },
+  text: "Comentar na issue #42 com o resumo do que foi corrigido.",
+  channelId: undefined,
+  unread: 3,
+  approval: { id: "ap1", routine: true, title: "Comentar na issue #42" },
+};
+
 /** A 14" MacBook Pro's notch. */
 const FAKE_NOTCH = { width: 186, height: 32 };
 /** A claim link as the setup prints it, for the `link` scenario. */
@@ -516,6 +543,25 @@ export function createFakeHost(
     },
     notchInfo: async () => FAKE_NOTCH,
     notchPlace: async () => FAKE_NOTCH,
+    notchHaptic: async () => {},
+    // `?island=message` drops an agent's message on the fake notch a moment after it opens.
+    onIslandMessage: (cb) => {
+      const which = new URLSearchParams(location.search).get("island");
+      const message = which === "message" ? FAKE_ISLAND_MESSAGE : which === "approval" ? FAKE_ISLAND_APPROVAL : null;
+      if (!message) return () => {};
+      const timer = setTimeout(() => cb(message), 800);
+      return () => clearTimeout(timer);
+    },
+    islandReply: async (_m, text) => {
+      console.info("[fake] island reply:", text);
+      await new Promise((r) => setTimeout(r, 400));
+    },
+    islandDecide: async (_m, approvalId, approve) => {
+      console.info("[fake] island decide:", approvalId, approve ? "approve" : "refuse");
+      await new Promise((r) => setTimeout(r, 400));
+      return "decided" as const;
+    },
+    islandOpen: async (m) => console.info("[fake] island open:", m.link),
     resize: async () => {},
     localServer: async () => local,
     onLocalServer: (cb) => {

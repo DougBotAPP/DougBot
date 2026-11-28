@@ -136,6 +136,12 @@ export interface ControlJob {
   startedAt: string;
   /** A background task (survives runner restarts). */
   background?: boolean;
+  /**
+   * A brain turn's agent is using the computer (its screen, mouse and keys) or a browser, by its last tool that did
+   * (`usingAt`, ISO); the app takes it as current for a while after. Absent: neither, or an older runner.
+   */
+  using?: "computer" | "browser";
+  usingAt?: string;
 }
 
 /** One line of the local activity log (`<home>/activity.jsonl`). */
