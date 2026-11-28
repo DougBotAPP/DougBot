@@ -42,12 +42,15 @@ export function SettingsSection({
 /**
  * A quiet line with an icon under a list (an example, a rule that always holds, a count, a lock reason). `action`: its
  * one way out (a button), laid out as an action line: beside the words while they fit on one line, else under them.
+ * `success`: what just went right (an AI connected, a key saved, a test passed), in the ink with its icon in the kit's
+ * round tick (`.ac-tick`), so it reads as done, not as a hint.
  */
 export function SettingNote({
   icon,
   quiet,
   danger,
   live,
+  success,
   className,
   action,
   children,
@@ -59,6 +62,8 @@ export function SettingNote({
   danger?: boolean;
   /** It changes with the choice above (announced politely, fades in). */
   live?: boolean;
+  /** Something that just went right: the ink, and the icon in a round tick. */
+  success?: boolean;
   className?: string;
   action?: ReactNode;
   children: ReactNode;
@@ -70,11 +75,18 @@ export function SettingNote({
         quiet && "ac-setnote--quiet",
         danger && "ac-setnote--danger",
         live && "ac-setnote--live",
+        success && "ac-setnote--success",
         className,
       )}
       aria-live={live ? "polite" : undefined}
     >
-      <Icon name={icon} size={14} />
+      {success ? (
+        <span className="ac-tick ac-setnote__tick" aria-hidden="true">
+          <Icon name={icon} size={14} />
+        </span>
+      ) : (
+        <Icon name={icon} size={14} />
+      )}
       <span>{children}</span>
     </p>
   );

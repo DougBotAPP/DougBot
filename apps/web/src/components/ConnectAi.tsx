@@ -739,6 +739,7 @@ function ConnectAiDialog({
       <SettingNote
         icon="check"
         live
+        success
         action={
           savedKey.outcome.kind === "other" && (
             <Button loading={makingDefault} disabled={makingDefault} onClick={() => void keyForAll(savedKey.key)}>
@@ -755,7 +756,7 @@ function ConnectAiDialog({
     )
   ) : (
     keyNote && (
-      <SettingNote icon="check" live>
+      <SettingNote icon="check" live success>
         {keyNote}
       </SettingNote>
     )
@@ -1329,7 +1330,16 @@ function ConnectAiDialog({
           : wide
             ? t("arrival.connect.title")
             : t("connectAi.titleFor", agentGrammar(asked.name));
-    const mark = chosen ? choice : account ? planOfAccount(account) : selected?.kind === "key" ? "key" : undefined;
+    // What it thinks with now, once a row the person already had is used: its mark lights at the end of the trail.
+    const mark = chosen
+      ? choice
+      : used
+        ? used.choice
+        : account
+          ? planOfAccount(account)
+          : selected?.kind === "key"
+            ? "key"
+            : undefined;
     // Someone else's plan: its owner hears of it and may take it back.
     const lends = account !== undefined && !account.mine && account.ownerId !== asked.ownerUserId;
     const back = stepping || listing || (adding && rows.length > 0 && !chosen && !used);

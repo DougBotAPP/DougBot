@@ -11929,6 +11929,23 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 .ac-setnote--danger .ac-icon {
   color: var(--danger);
 }
+/* What just went right (`success`: an AI connected, a key saved): the body's 14/20 in the ink, so it reads as the
+   outcome and not as a hint, and its icon in the kit's round tick (`.ac-tick`), as tall as the line and filled: the
+   one mark on the screen that says it worked. */
+.ac-setnote--success {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+.ac-setnote__tick {
+  width: 20px;
+  height: 20px;
+  background: var(--ok);
+  color: var(--surface, #fff);
+}
+.ac-setnote .ac-setnote__tick > .ac-icon {
+  color: inherit;
+}
 @keyframes ac-fade-up {
   from {
     opacity: 0;

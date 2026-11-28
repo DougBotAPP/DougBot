@@ -723,7 +723,7 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
             )}
           </div>
           {arrived && (
-            <SettingNote icon="check" live>
+            <SettingNote icon="check" live success>
               {t("agentPage.work.brain.add.done", { account: arrived.label, computer: s.computerName })}
             </SettingNote>
           )}

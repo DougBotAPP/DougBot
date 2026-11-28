@@ -207,7 +207,7 @@ export function JevSteps({
           {error ?? t("jev.steps.sealed")}
         </p>
         {saved && (
-          <SettingNote icon="check" live>
+          <SettingNote icon="check" live success>
             {saved}
           </SettingNote>
         )}

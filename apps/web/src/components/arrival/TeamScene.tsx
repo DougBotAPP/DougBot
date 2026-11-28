@@ -73,6 +73,11 @@ export function TeamScene({
                 framed={false}
                 state={asleep ? "sleeping" : writing ? "writing" : "idle"}
                 expression={asleep || writing ? undefined : expression}
+                // Up, the face says so whatever its live presence (one with no AI yet reads as offline, asleep):
+                // glad once something worked (`happy`), else plainly awake.
+                {...(asleep || writing
+                  ? {}
+                  : { estado: expression === "happy" ? ("terminou" as const) : ("ok" as const) })}
               />
             </span>
           ))}

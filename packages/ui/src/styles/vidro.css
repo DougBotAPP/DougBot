@@ -4402,6 +4402,12 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   }
 }
 
+/* A success note's tick (`SettingNote`'s `success`): the main button's lime and ink, the brand's one "done" color. */
+[data-theme] .ac-setnote__tick {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
+}
+
 /* Cards inside a panel: a lighter glass, the same lit edge, no blur of their own. */
 [data-theme] :is(.ac-card, .live-block, .rh-cards > .rq),
 .vd-card,

@@ -188,7 +188,9 @@ function SpeechProviderPicker({ view }: { view: SpeechKey }) {
         {error ? (
           <p className="ac-field__error">{error}</p>
         ) : tested ? (
-          <SettingNote icon="check">{t("voice.settings.tested")}</SettingNote>
+          <SettingNote icon="check" success>
+            {t("voice.settings.tested")}
+          </SettingNote>
         ) : (
           <p className="ac-field__example">{local ? t("voice.settings.ownHelp") : t("voice.settings.sealed")}</p>
         )}

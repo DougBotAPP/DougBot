@@ -14283,6 +14283,12 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .ai-panel--plan .ai-panel__row > .ac-setnote > :first-child {
   margin-inline: calc((var(--lead) - 14px) / 2);
 }
+/* A success note's tick (`SettingNote`'s `success`) is as wide as the lead: it fills it, the words where they were. */
+.ai-panel--plan > .ac-setnote--success.ac-iconline > :first-child,
+.ai-panel--plan .ai-panel__row > .ac-setnote--success > :first-child,
+.ai-panel > .agp-addacct__step ~ .ac-setnote--success > :first-child {
+  margin-inline: calc((var(--lead, 20px) - 20px) / 2);
+}
 .ai-panel--plan .agp-addacct__step > i {
   margin-inline: calc((var(--lead) - 20px) / 2);
 }
