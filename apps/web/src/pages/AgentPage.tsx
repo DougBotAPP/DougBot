@@ -859,6 +859,7 @@ function AgentProfile({
           <div className="agp-tabs" ref={top}>
             <Tabs
               label={t("agentPage.tabsLabel", g)}
+              bar="agp-tabs__bar"
               value={view}
               onValueChange={(next) => goTo(next)}
               items={(personal
