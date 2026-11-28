@@ -164,7 +164,7 @@ export const HANDED_TASK_GUIDANCE =
   "Only you see this. Tell them here once, in a line or two in their language: what came of the task and, when it stopped, what it waits on and who can move it. Offer a next step only when there is one (hand it over again, ask whoever it waits on), and take none by yourself. If this conversation shows they know already, pass.";
 
 /**
- * How the run woken by instinct mode's check-in follows up (docs/adr/doug-0073-instinct-mode.md): one useful line, never a
+ * How the run woken by instinct mode's check-in follows up (docs/adr/doug-0078-instinct-mode.md): one useful line, never a
  * reminder of what the person owes, or the work itself when it can settle the question alone.
  */
 export const INSTINCT_CHECK_IN_GUIDANCE =
@@ -227,7 +227,7 @@ export function noticeText(
           : "Do now what they asked that the work didn't do and didn't say why not, then tell them what came of it. If the report says it did, says why not, or says it waits on them,";
       return `${head}\n${end} ${ask} pass: nothing is posted.`;
     }
-    // Instinct mode's check-in (docs/adr/doug-0073-instinct-mode.md): its own question, unanswered for hours.
+    // Instinct mode's check-in (docs/adr/doug-0078-instinct-mode.md): its own question, unanswered for hours.
     case "instinct_check_in":
       return `[${n.refs?.hours ? `${n.refs.hours} hours ago` : "Earlier"} you asked this here and nobody answered since (your own words)]: ${n.text}${
         current ? `\n${INSTINCT_CHECK_IN_GUIDANCE}` : ""

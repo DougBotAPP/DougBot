@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
 import {
@@ -10,6 +9,7 @@ import {
 import { type PlanId, planOf } from "@dougbot/providers/plans";
 import { killTree } from "./exec";
 import { cliSpawn } from "./executors";
+import { type ChildProcess, spawn } from "./spawn";
 
 /**
  * Plan usage (protocol 19), read without touching any token: the CLIs and the

@@ -358,6 +358,8 @@ export interface WorkspaceLimits {
   /** `ownStorage`: new files go to the workspace's own bucket, which no limit counts. */
   storage: { usedBytes: number; limitBytes: number | null; ownStorage: boolean };
   uploads: { usedBytes24h: number; limitBytesPerDay: number | null };
+  /** What vendors that bill per call (X) charged this month, against the month's limit, in US$. Absent from older servers. */
+  connectors?: { usedUsd: number; limitUsd: number | null };
 }
 
 /** Where in the app a billing link is opened from: the billing service opens on what it came for (ADR 0079). */
@@ -2733,6 +2735,8 @@ export interface ConnectorDef {
   available: boolean;
   /** The vendor hasn't approved DougBot yet: greyed out with a lock, nothing to open. Older servers leave it out. */
   soon?: boolean;
+  /** A connector of ours that needs a developer app this self-hosted server hasn't registered (ADR 0170). */
+  needsApp?: boolean;
   /** Connects through Composio (ADR 0107): its page signs in. Unavailable on a server without Composio. */
   via?: "composio";
   /** Where it connects, by the way this server picked (a `remote_mcp` entry's address). */
@@ -2829,7 +2833,7 @@ export interface AgentTwins {
  * A separate operation (ADR doug-0035): the copies of this workspace's agents elsewhere carry only their craft, both
  * ways; facts, decisions, notes, clients and connections stay in each company.
  */
-/** Instinct mode (docs/adr/doug-0073-instinct-mode.md): the agents solve instead of asking leave. */
+/** Instinct mode (docs/adr/doug-0078-instinct-mode.md): the agents solve instead of asking leave. */
 export interface InstinctMode {
   on: boolean;
   /** The most one purchase an agent makes without a card may cost, in cents; null: every purchase asks. */
@@ -4792,7 +4796,8 @@ export type RoutineEvent =
   | "issue.created"
   | "deploy.succeeded"
   | "frameio.comment_created"
-  | "frameio.file_uploaded";
+  | "frameio.file_uploaded"
+  | "telegram.message";
 
 /**
  * The rule as the API sends it: monthly/yearly positions are in `byWeekday`
@@ -5526,6 +5531,12 @@ export interface Machine {
   /** The public address measured through an agent process, absent on older runners. */
   egress?: { ip: string; country?: string; at: string } | null;
   networkTransition?: { state: "draining" | "restart_required"; deadline: string; agents: string[] } | null;
+  /**
+   * ADR 0237, a computer that borrows (the workspace's own; on a self-hosted server, its own computer too): the
+   * person's computer whose internet its agents' web traffic uses now, and who connected it. Null or absent: its usual
+   * way out.
+   */
+  egressVia?: { machineId: string; name: string; userName: string | null } | null;
   /**
    * The workspace's own computer, online, has its agents waiting for their way out: none of the proxies its network
    * requires works now, so their connections are refused for a while. Absent from an older server: they don't wait.
@@ -6974,7 +6985,7 @@ export interface AiComputer {
    * "Conta deste computador": each CLI's own sign-in there, on a computer the viewer connected (absent: a server
    * too old to say). Its plan and usage when the computer reported them.
    */
-  own?: Partial<Record<MachineAccountKind, { plan?: string; usage?: PlanUsage }>>;
+  own?: Partial<Record<MachineAccountKind, { plan?: string; usage?: PlanUsage; account?: string }>>;
 }
 
 /** A plan's usage window: how much of it is used (0–100) and when it resets. */
@@ -7513,6 +7524,11 @@ export type NotificationKind =
    * the computer itself, and done once it says so.
    */
   | "device.folder_request"
+  /**
+   * ADR 0237: a computer paired before agents could use a person's internet lends its own now (its owner, else who
+   * configures the workspace), once: `source.machineId`, its name in `source.label`. Inbox only, "Turn off" on the row.
+   */
+  | "device.internet_shared"
   /**
    * "Pedir a um admin" (`POST …/admin-asks`): the asker as actor, what in `latest.reason` (`channel_agent` with
    * `source.channelId` and `agentId`, waiting until added; `create_agents`; `webhook` with the service in `latest.title`).
@@ -9084,6 +9100,11 @@ export interface ComputerDevice {
   belongsToWorkspace: boolean;
   /** While an agent's own computer is full, replies people wait on may think here: to its owner, to anyone else. */
   spill: { own: boolean; others: boolean };
+  /**
+   * ADR 0237: whether its owner lends its internet, and whether it carried agents' web traffic lately. Null (or absent
+   * from an older server): nothing to lend to.
+   */
+  shareInternet?: { on: boolean; inUse: boolean } | null;
   systemMode: boolean;
   audience: DeviceAudience;
   status: DeviceStatus;
@@ -9117,6 +9138,11 @@ export interface DeviceJoinRequest {
 export interface DevicesList {
   devices: ComputerDevice[];
   requests: DeviceJoinRequest[];
+  /**
+   * ADR 0237: people's computers here lend their internet (the workspace has its own computer, or a self-hosted
+   * server lends). Absent from an older server: only where the workspace has its own computer (`lendsInternet`).
+   */
+  lendsInternet?: boolean;
 }
 
 /** A one-line install: works once, for a few minutes, and the computer still asks to join. */
@@ -9212,6 +9238,8 @@ export interface ComputerDeviceInput {
   audience?: DeviceAudience;
   belongsToWorkspace?: boolean;
   maxTasks?: number;
+  /** ADR 0237: lend its internet to the workspace's own computer (its owner); on again picks it first. */
+  shareInternet?: boolean;
   spill?: { own?: boolean; others?: boolean };
 }
 
@@ -9714,6 +9742,25 @@ export interface HouseAi {
   /** Whether it may answer now. */
   state: "unconfigured" | "off" | "limit" | "empty" | "ready";
   /** The person may change it (`configure`). */
+  editable: boolean;
+}
+
+/**
+ * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): a residential address the workspace rents with its credits,
+ * that its agents' web traffic leaves through when nobody's computer lends its internet. Never its credentials.
+ */
+export interface FixedIp {
+  /** This server offers it (the credit wallet). */
+  available: boolean;
+  on: boolean;
+  /** What the wallet said last: `on` (in use), `no_credit`, `none_available`, `off`. */
+  status: "off" | "on" | "no_credit" | "none_available";
+  /** The month's price in credits. */
+  monthlyCredits: number | null;
+  /** When the next month is charged, while on. */
+  renewsAt: string | null;
+  country: "BR" | null;
+  /** The person may turn it on or off (`configure`). */
   editable: boolean;
 }
 

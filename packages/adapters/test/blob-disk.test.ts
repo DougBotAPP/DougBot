@@ -97,3 +97,15 @@ test("a part that begins before the first byte is refused the same way by every 
   await expect(store.getRange?.("orgs/o1/part", 5, 2)).rejects.toThrow(RangeError);
   await expect(store.getRange?.("orgs/o1/part", 1.5, 2)).rejects.toThrow(RangeError);
 });
+
+test("a part streams off the disk exactly as asked, with the file's whole size", async () => {
+  const store = createDiskBlobStore(dir);
+  await store.put("orgs/o1/streamed", bytes("0123456789"), { contentType: "video/mp4" });
+  const read = await store.streamRange?.("orgs/o1/streamed", 2, 5);
+  expect(read && [new TextDecoder().decode(await new Response(read.stream).arrayBuffer()), read.total]).toEqual([
+    "2345",
+    10,
+  ]);
+  expect(await store.streamRange?.("orgs/o1/missing", 0, 1)).toBeNull();
+  await expect(store.streamRange?.("orgs/o1/streamed", -1, 4)).rejects.toThrow(RangeError);
+});

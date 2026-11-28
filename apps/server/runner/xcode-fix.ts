@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -7,6 +6,7 @@ import type { XcodeBlocked, XcodeFix, XcodeFixKind } from "@dougbot/adapters/mac
 import { killTree } from "./exec";
 import { shQuote } from "./install-script";
 import { pageLocale, XCODE_PROMPT } from "./page-words";
+import { type ChildProcess, spawn } from "./spawn";
 import { findXcodeApp } from "./toolchains";
 
 /**

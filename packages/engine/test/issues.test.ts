@@ -393,6 +393,50 @@ describe("issues", () => {
     ]);
   });
 
+  test("a long run: the list reads only its tail and still shows its last calls, a permission's answer included", async () => {
+    f = await setup({ issueTools: true });
+    await grantScopes(f.db, f.org.id, f.agent.id, ISSUES);
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const issue = await createIssue(deps, person(f.owner.id), f.org.id, { title: "Migração grande" });
+    await askAgentToImplement(deps, f.owner.id, f.org.id, issue.id, f.agent.id);
+    const [run] = await f.db.select().from(schema.agentRuns);
+    if (!run) throw new Error("no run");
+    const call = (name: string, input: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+      const toolUseId = crypto.randomUUID();
+      return addRunStep(f.db, run, "tool_call", { toolUseId, name, input, ...more }).then(() => toolUseId);
+    };
+    const answer = (toolUseId: string, content: Record<string, unknown>) =>
+      addRunStep(f.db, run, "tool_result", {
+        toolUseId,
+        name: "permission_prompt",
+        isError: false,
+        content: JSON.stringify(content),
+      });
+    // Far more calls than the list reads, each with a large input and a result the list never needs.
+    for (let i = 0; i < 150; i++) {
+      const id = await call("create_issue", { title: `Step ${i}`, description: "x".repeat(2_000) });
+      await addRunStep(f.db, run, "tool_result", { toolUseId: id, name: "create_issue", content: "y".repeat(2_000) });
+    }
+    // A call in a person's own connection is never shown.
+    await call("create_issue", { title: "Mine" }, { personal: true });
+    // Refused after waiting on a person, among the last calls.
+    const asked = await call("permission_prompt", { tool_name: "Bash", input: { command: "npm publish" } });
+    await answer(asked, { status: "pending", request_id: "req-9" });
+    const poll = await call("permission_prompt", { request_id: "req-9" });
+    await answer(poll, { behavior: "deny", code: "person" });
+    for (let i = 150; i < 156; i++) await call("create_issue", { title: `Step ${i}` });
+
+    const expected = [
+      ["Step 149", null],
+      ["npm publish", "refused"],
+      ...[150, 151, 152, 153, 154, 155].map((i) => [`Step ${i}`, null]),
+    ];
+    const [listed] = await listIssues(f.db, person(f.owner.id), f.org.id);
+    expect(listed?.work?.steps.map((s) => [s.detail, s.outcome ?? null])).toEqual(expected);
+    const read = await getIssue(f.db, person(f.owner.id), f.org.id, { id: issue.id });
+    expect(read.work?.steps.map((s) => [s.detail, s.outcome ?? null])).toEqual(expected);
+  });
+
   test("every run of the assignee in the task's conversation works on it: a reply there, a computer task's end; a run elsewhere doesn't", async () => {
     f = await setup();
     const deps = { db: f.db, pubsub: f.pubsub };

@@ -43,6 +43,7 @@ import { desktopRoutes } from "./routes/app/desktop";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
+import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
 import { houseAiRoutes } from "./routes/app/house-ai";
@@ -280,6 +281,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", liveVoiceRoutes(deps));
     api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
+    api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));

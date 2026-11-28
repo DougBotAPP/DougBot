@@ -459,6 +459,18 @@ export const organizationSettings = pgTable("organization_settings", {
   /** The most credits the house AI may spend in a month here; null: no limit but the wallet. */
   houseAiMonthlyCredits: integer(),
   /**
+   * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the agents' web traffic leaves through a residential proxy
+   * rented from Zim Mídia and paid monthly from its credits, when no person's computer lends its internet. Off until an
+   * owner or admin turns it on.
+   */
+  fixedIp: boolean().notNull().default(false),
+  /** What the wallet said last: `on`, `no_credit`, `none_available` or `off`. */
+  fixedIpStatus: text().$type<"off" | "on" | "no_credit" | "none_available">(),
+  /** The proxy's address and credentials, sealed (`sealSecret`): read only by this server, never sent to a client. */
+  fixedIpProxy: jsonb().$type<{ ciphertext: string; wrappedDataKey: string; kekId: string }>(),
+  /** When the wallet charges the next month. */
+  fixedIpRenewsAt: timestamp({ withTimezone: true }),
+  /**
    * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `gpt-live` (GPT-Live 1, the
    * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
    */
@@ -563,14 +575,14 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   approvalsLevel: text().$type<"always" | "risky" | "never">().notNull().default("risky"),
   /**
-   * Instinct mode (docs/adr/doug-0073-instinct-mode.md): the workspace's agents settle what can be undone themselves,
+   * Instinct mode (docs/adr/doug-0078-instinct-mode.md): the workspace's agents settle what can be undone themselves,
    * a reply that only asks leave goes back to work, and a question left unanswered gets one check-in in the day. On by
    * default; read on every run, so turning it off or on needs no restart. A column of this instance's own
    * (`EXTRA_COLUMNS`).
    */
   instinctMode: boolean().notNull().default(true),
   /**
-   * The owner's purchase rule (docs/adr/doug-0073-instinct-mode.md): the most one purchase an agent makes without a card
+   * The owner's purchase rule (docs/adr/doug-0078-instinct-mode.md): the most one purchase an agent makes without a card
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */
   purchaseLimitCents: integer(),

@@ -10,11 +10,15 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Icon, Text } from "@/ui";
+import { Button, Icon, Text } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { fraction, pictureBox, REVIEW_FPS, ringsAt } from "./logic";
 import { ownSource, useReviewWords } from "./media";
+
+/** How many times a failed load is tried again on its own before the error shows, and the wait before each. */
+const AUTO_RETRIES = 2;
+const RETRY_DELAY_MS = 1500;
 
 /** Where a tap on the picture asks for a note: the moment and the point on the picture. */
 export interface PicturePoint {
@@ -72,7 +76,30 @@ export function ReviewStage({
   const [aspect, setAspect] = useState(9 / 16);
 
   useEventListener(player, "playingChange", ({ isPlaying }) => setPlaying(isPlaying));
+  // A load that fails (a dropped connection, the server restarting) is tried again on its own a couple of times
+  // before the error shows, and the error has a button that loads it again.
+  const tries = useRef(0);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const reload = () => {
+    if (!mounted.current) return;
+    setFailed(false);
+    setLoading(true);
+    void player.replaceAsync(source).catch(() => setFailed(true));
+  };
   useEventListener(player, "statusChange", ({ status }) => {
+    if (status === "error" && tries.current < AUTO_RETRIES) {
+      tries.current += 1;
+      setLoading(true);
+      setTimeout(reload, RETRY_DELAY_MS * tries.current);
+      return;
+    }
+    if (status === "readyToPlay") tries.current = 0;
     setLoading(status === "loading");
     setFailed(status === "error");
   });
@@ -158,10 +185,20 @@ export function ReviewStage({
           </View>
         ) : null}
         {failed ? (
-          <View style={styles.center} pointerEvents="none">
+          <View style={[styles.center, styles.failed]}>
             <Text variant="footnote" style={styles.onBlack}>
               {w.failed}
             </Text>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={w.editor.retry}
+              onPress={() => {
+                tapHaptic();
+                tries.current = 0;
+                reload();
+              }}
+            />
           </View>
         ) : null}
       </View>
@@ -322,6 +359,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 16,
   },
+  // Over the player's own broken-video mark, so the words and the button stand alone.
+  failed: { backgroundColor: "#000", gap: 12 },
   onBlack: { color: "#fff", textAlign: "center" },
   ring: {
     position: "absolute",

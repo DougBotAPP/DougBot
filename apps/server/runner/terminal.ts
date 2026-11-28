@@ -13,6 +13,7 @@ import { type DesktopSystem, NOT_AS_ROOT, runnerEnv } from "./desktop-session";
 import { RunnerError } from "./errors";
 import { hasBunTerminal, runtimeName } from "./launch";
 import { agentFolderName } from "./paths";
+import { bunSpawn } from "./spawn";
 import type { DataSocket } from "./streams";
 
 /**
@@ -96,7 +97,7 @@ const spawnPty: SpawnPty = (argv, o) => {
   const lastOutput = new Promise<void>((resolve) => {
     eof = () => resolve();
   });
-  const proc = Bun.spawn(argv, {
+  const proc = bunSpawn(argv, {
     cwd: o.cwd,
     env: o.env,
     terminal: { cols: o.cols, rows: o.rows, data: (_t, bytes) => o.data(bytes), exit: () => eof() },

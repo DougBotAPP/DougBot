@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { chmodSync, chownSync, rmSync, statSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
@@ -6,6 +5,7 @@ import path from "node:path";
 import type { MachineErrorCode } from "@dougbot/adapters/machine-protocol";
 import { BROWSER_ICON, NOTE_ICON, NOTE_WM_CLASS, WAIT_WM_CLASS } from "./desktop-look";
 import { toMachineError } from "./errors";
+import { spawn } from "./spawn";
 
 /**
  * Browser on an agent's desktop (ADR 0058 §7): the dock's and the apps menu's Browser runs

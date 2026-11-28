@@ -8634,6 +8634,46 @@
     "custom_write": {
       "label": "Schrijftools",
       "description": "De schrijftools gebruiken. Tools die als gevoelig zijn gemarkeerd, vragen altijd om goedkeuring."
+    },
+    "telegram_messages_read": {
+      "label": "Berichten lezen",
+      "description": "De chats van de bot tonen en lezen wat mensen hem schreven of waar hij zit."
+    },
+    "telegram_messages_write": {
+      "label": "Berichten sturen",
+      "description": "Berichten en bestanden als de bot sturen, bewerken en vastzetten. Berichten verwijderen, mensen verbannen en uitnodigingslinks vragen om goedkeuring."
+    },
+    "x_posts_read": {
+      "label": "Posts lezen",
+      "description": "De posts en vermeldingen van het account lezen, posts op id en recente posts via zoeken."
+    },
+    "x_posts_write": {
+      "label": "Posten",
+      "description": "Op het account posten, met afbeeldingen of een video uit de Drive. Een post verwijderen vraagt om goedkeuring."
+    },
+    "threads_posts_read": {
+      "label": "Posts lezen",
+      "description": "De posts van het account lezen, met reacties, vermeldingen en resultaten."
+    },
+    "threads_posts_write": {
+      "label": "Posten en reageren",
+      "description": "Posten met afbeeldingen of video's uit de Drive, reageren en reacties verbergen. Een post verwijderen vraagt om goedkeuring."
+    },
+    "meta_ads_ads_read": {
+      "label": "Advertenties lezen",
+      "description": "Advertentieaccounts, campagnes, advertentiesets en advertenties tonen en hun resultaten lezen."
+    },
+    "meta_ads_ads_write": {
+      "label": "Advertenties beheren",
+      "description": "Campagnes, advertentiesets en advertenties maken (altijd gepauzeerd), bewerken en pauzeren. Aanzetten en een budget wijzigen vragen altijd. Archiveren en verwijderen vragen."
+    },
+    "tiktok_videos_read": {
+      "label": "Video's lezen",
+      "description": "Het profiel, de openbare video's en wat de maker mag posten lezen."
+    },
+    "tiktok_videos_write": {
+      "label": "Video's naar concepten sturen",
+      "description": "Een video uit de Drive naar de TikTok-concepten van de maker sturen, die de post daar afmaakt. Elke upload vraagt om goedkeuring."
     }
   },
   "issues": {
@@ -9715,6 +9755,9 @@
       "frameio": {
         "comment_created": "Nieuwe reactie op Frame.io",
         "file_uploaded": "Nieuw bestand op Frame.io"
+      },
+      "telegram": {
+        "message": "Bericht aan de Telegram-bot"
       }
     },
     "when": {
@@ -11869,6 +11912,22 @@
     },
     "unavailable": "De reserve-AI is hier niet beschikbaar.",
     "via": "de reserve-AI van DougBot"
+  },
+  "fixedIp": {
+    "title": "Vast Braziliaans IP",
+    "lead": "Agenten openen sites vanaf een woonadres in Brazilië als niemands computer zijn internet uitleent.",
+    "on": "Vast Braziliaans IP gebruiken",
+    "price": "R$ 5/maand, betaald met credits.",
+    "buy": "Credits kopen",
+    "retry": "Opnieuw proberen",
+    "state": {
+      "on": "Actief · wordt verlengd op {{date}}.",
+      "onNoDate": "Actief.",
+      "noCredit": "Niet genoeg credits voor deze maand.",
+      "noneAvailable": "Nu geen IP's beschikbaar. Probeer het later.",
+      "off": "Uit bij de creditdienst."
+    },
+    "unavailable": "Het vaste IP is hier niet beschikbaar."
   },
   "liveVoice": {
     "you": "Jij",
@@ -14370,7 +14429,8 @@
       },
       "meta_ads": {
         "1": "Campagnes en resultaten bekijken",
-        "2": "Campagnes maken en bijsturen"
+        "2": "Campagnes maken en bijsturen",
+        "ask": "Advertenties aanzetten en budgetten wijzigen vraagt altijd om je goedkeuring"
       },
       "google_docs": {
         "1": "Documenten zoeken en lezen",
@@ -14512,6 +14572,30 @@
         "1": "De tabellen bekijken",
         "2": "De data bevragen om te antwoorden",
         "3": "Wijzigt nooit iets"
+      },
+      "telegram": {
+        "1": "Lezen wat mensen de bot schrijven",
+        "2": "Berichten en bestanden als de bot sturen",
+        "ask": "Verwijderen, verbannen en uitnodigingslinks vragen altijd om je goedkeuring"
+      },
+      "x": {
+        "1": "Posts en vermeldingen van het account lezen",
+        "2": "Posten met afbeeldingen of een video",
+        "ask": "Posts verwijderen vraagt altijd om je goedkeuring"
+      },
+      "threads": {
+        "1": "Posts, reacties en resultaten bekijken",
+        "2": "Posten met afbeeldingen of video's en reageren",
+        "ask": "Posts verwijderen vraagt altijd om je goedkeuring"
+      },
+      "tiktok": {
+        "1": "Profiel en video's bekijken",
+        "2": "Video's naar je concepten sturen om in TikTok af te maken",
+        "ask": "Elke upload vraagt altijd om je goedkeuring"
+      },
+      "tiktok_ads": {
+        "1": "Campagnes, advertentiegroepen en resultaten bekijken",
+        "2": "Campagnes en advertenties maken en aanpassen"
       }
     },
     "connectedList": "Gekoppeld",
@@ -14661,8 +14745,14 @@
       "youtube": "Video's, reacties, afspeellijsten en statistieken van het YouTube-kanaal.",
       "pinterest": "Pins, borden en statistieken op Pinterest.",
       "reddit": "Posts, reacties en community's op Reddit.",
-      "whatsapp": "Berichten en sjablonen van WhatsApp Business."
-    }
+      "whatsapp": "Berichten en sjablonen van WhatsApp Business.",
+      "telegram": "Een eigen Telegram-bot: zijn chats, groepen en kanalen.",
+      "x": "Posts op je X-account: schrijven, vermeldingen lezen en zoeken.",
+      "threads": "Posts en reacties op je Threads-account.",
+      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
+      "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten."
+    },
+    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15504,7 +15594,39 @@
       "ignore_usage_limit": "Gebruikslimiet negeren",
       "send_feedback": "Feedback sturen",
       "offer_feedback": "Aanbieden om een probleem te melden",
-      "contact_support": "Support om hulp vragen"
+      "contact_support": "Support om hulp vragen",
+      "list_chats": "Chats tonen",
+      "read_messages": "Berichten lezen",
+      "get_chat": "Chat bekijken",
+      "send_file": "Bestand sturen",
+      "edit_message": "Bericht bewerken",
+      "pin_message": "Bericht vastzetten",
+      "ban_member": "Lid verbannen",
+      "create_invite_link": "Uitnodigingslink maken",
+      "get_my_posts": "Mijn posts bekijken",
+      "get_mentions": "Vermeldingen bekijken",
+      "search_recent": "Recente posts zoeken",
+      "get_replies": "Reacties bekijken",
+      "get_insights": "Resultaten bekijken",
+      "reply": "Reageren",
+      "hide_reply": "Reactie verbergen",
+      "list_ad_accounts": "Advertentieaccounts tonen",
+      "list_campaigns": "Campagnes tonen",
+      "list_ad_sets": "Advertentiesets tonen",
+      "list_ads": "Advertenties tonen",
+      "create_campaign": "Campagne maken",
+      "create_ad_set": "Advertentieset maken",
+      "create_ad": "Advertentie maken",
+      "update": "Bijwerken",
+      "pause": "Pauzeren",
+      "activate": "Aanzetten",
+      "set_budget": "Budget instellen",
+      "archive": "Archiveren",
+      "delete": "Verwijderen",
+      "list_videos": "Video's tonen",
+      "get_creator_info": "Postopties bekijken",
+      "get_post_status": "Uploadstatus bekijken",
+      "upload_draft": "Naar concepten sturen"
     }
   },
   "toolReview": {
@@ -15715,6 +15837,13 @@
       "asks_other": "{{count}} acties vragen om goedkeuring in de chat.",
       "adjust": "Aanpassen",
       "ok": "Klaar"
+    },
+    "telegram": {
+      "token": "Bottoken",
+      "steps": "Open in Telegram @BotFather, stuur /newbot, kies een naam en een gebruikersnaam die op “bot” eindigt en plak hier de token die je krijgt. Om een groep te lezen, voeg je de bot toe. Om in een kanaal te posten, maak je hem daar admin."
+    },
+    "x": {
+      "consent": "Agents met toegang tot X posten zelf op dit account. Een post verwijderen vraagt eerst, en de pagina van elke agent beperkt wat hij mag. Een X-account werkt in één workspace tegelijk."
     }
   },
   "database": {
@@ -16649,6 +16778,8 @@
       "notLinkMaker": "Alleen wie de link heeft gemaakt, kan deze computer laten deelnemen.",
       "widenForbidden": "Admins kunnen alleen beperken wie iemands eigen apparaat mag gebruiken.",
       "spillOwnerOnly": "Alleen wie deze computer heeft gekoppeld, kan antwoorden hier laten denken. Uitzetten kan wel.",
+      "shareOwnerOnly": "Alleen wie deze computer heeft verbonden, kan agents het internet ervan laten gebruiken. Jij kunt het uitzetten.",
+      "shareConnectedOnly": "Alleen een computer die iemand heeft verbonden, kan zijn internet met de agents delen.",
       "notHome": "Agents wonen op de computer van de workspace en gebruiken deze als ze hem bij naam noemen."
     },
     "machine": {
@@ -16797,7 +16928,9 @@
       "restart": "De sessies van de computer starten opnieuw om het netwerk toe te passen. Nieuw werk wacht tot dit klaar is.",
       "line": "Uitgaand IP {{ip}}",
       "hint": "Het adres dat websites zien als de agents browsen. Het verandert mee met het netwerk van de computer.",
-      "waiting": "Het internet van de agents wordt opnieuw verbonden. Hun verbindingen wachten tot het terug is."
+      "waiting": "Het internet van de agents wordt opnieuw verbonden. Hun verbindingen wachten tot het terug is.",
+      "via": "Agents gebruiken het internet van {{name}}",
+      "viaHint": "Websites zien de locatie van die computer. Wie hem heeft verbonden, kan het op zijn pagina uitzetten."
     },
     "online": "Online",
     "offline": "Offline",
@@ -17069,6 +17202,12 @@
     "belongsHint": "Het blijft als de persoon die het koppelde vertrekt, en iedereen kan het gebruiken zolang niemand de eigenaar is.",
     "spillOwn": "Jouw antwoorden kunnen hier denken",
     "spillOwnHint": "Als de computer van een agent vol is, starten zijn antwoorden voor jou hier.",
+    "shareInternet": "Agents gebruiken het internet van deze computer",
+    "shareInternetHint": "Websites die de agents openen, gaan via de verbinding van deze computer en zien dus jouw locatie. Alleen websites en nooit iets op je eigen netwerk. Zolang deze computer offline is, gebruiken de agents hun gewone verbinding.",
+    "shareInternetInUse": "Nu in gebruik",
+    "shareInternetOther": "Agents gebruiken nu {{name}}",
+    "shareInternetPick": "Deze gebruiken",
+    "shareInternetJoin": "De agents openen ook websites via het internet van deze computer, dus websites zien jouw locatie. Je kunt het op zijn pagina uitzetten.",
     "spillOthers": "Agenten van anderen kunnen hier denken",
     "spillOthersHint": "Als de computer van een agent vol is, kunnen zijn antwoorden voor andere mensen ook hier starten.",
     "connectedBy": "Gekoppeld door {{name}}",
@@ -17586,6 +17725,10 @@
       "toolRequest": "<b>{{who}}</b> vraagt je {{tool}} aan te zetten op je <b>{{deviceName}}</b>",
       "cliRequest": "<b>{{who}}</b> vraagt je {{tool}} te installeren op je <b>{{deviceName}}</b>",
       "folderRequest": "<b>{{who}}</b> vraagt je om de map {{path}} op je <b>{{deviceName}}</b>",
+      "internetShared": "Agents openen websites nu via het internet van <b>{{deviceName}}</b>",
+      "internetSharedLine": "Alleen de agents van deze workspace, alleen websites, nooit iets op het eigen netwerk van de computer. Zolang hij offline is, gebruiken ze hun gewone verbinding.",
+      "internetOff": "Uitzetten",
+      "internetOffDone": "Agents gebruiken het internet van {{deviceName}} niet meer.",
       "once": "Eén keer toestaan",
       "always": "Altijd",
       "no": "Nee",
@@ -18918,7 +19061,18 @@
       "failed": "Geblokkeerd · niet afgemaakt",
       "failedWhy": "Geblokkeerd · niet afgemaakt: {{why}}"
     },
-    "working": "Op de achtergrond"
+    "working": "Op de achtergrond",
+    "card": {
+      "background": "Op de achtergrond",
+      "left": "nog ~{{duration}}",
+      "for": "al {{duration}}",
+      "done": "Klaar in {{duration}}",
+      "ready": "Klaar",
+      "taskClosed": "Taak #{{number}} gesloten",
+      "steps": "Stappen · {{done}} van {{total}}",
+      "stepsAll": "Stappen · {{count}}",
+      "working": "Bezig"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -19247,6 +19401,12 @@
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
         "writing": "Geschreven"
+      },
+      "line": {
+        "done_one": "Klaar · {{count}} stap",
+        "done_other": "Klaar · {{count}} stappen",
+        "step": "stap {{n}}",
+        "stepOf": "stap {{n}} van {{total}}"
       }
     },
     "activity": {
@@ -20560,7 +20720,9 @@
     "seatsPaid_one": "{{count}} betaalde plek",
     "seatsPaid_other": "{{count}} betaalde plekken",
     "noLimit": "Geen limiet",
-    "ownBucket": "Op je eigen bucket, zonder limiet van ons"
+    "ownBucket": "Op je eigen bucket, zonder limiet van ons",
+    "connectors": "X deze maand",
+    "shareUsed": "{{share}} gebruikt"
   },
   "limits": {
     "members": {
@@ -22655,7 +22817,11 @@
     },
     "post": {
       "editTitle": "Post bewerken",
-      "saved": "Post bijgewerkt."
+      "saved": "Post bijgewerkt.",
+      "deleted": "Post verwijderd.",
+      "deleteTitle": "Deze post verwijderen?",
+      "deleteOf": "Post {{title}} verwijderen",
+      "deleteText": "“{{title}}” verdwijnt uit het portaal en de klant ziet hem niet meer. De bestanden blijven in de Drive."
     },
     "schedule": {
       "action": "Post inplannen",
@@ -24918,6 +25084,7 @@
     "all": "Alle",
     "unread": "Ongelezen",
     "noUnread": "Niets ongelezen.",
+    "pinned": "Vastgezet",
     "noMatch": "Geen gesprek met die naam.",
     "pages": "Pagina's",
     "memory": "Geheugen",
@@ -25018,5 +25185,58 @@
       "owner": "Eigenaar",
       "all": "Alle instellingen"
     }
+  },
+  "calibration": {
+    "title": "Prestaties",
+    "about": "Meet deze Mac om te zien hoe lang elk werk erop duurt en hoeveel er tegelijk draaien. De agenten die erop werken gebruiken de uitkomst.",
+    "offer": "Nog niet gemeten. Kies het soort werk dat hier gebeurt.",
+    "areaLabel": "Soort werk",
+    "lengthLabel": "Duur",
+    "areas": {
+      "video": "Video en motion",
+      "design": "Ontwerp en beeld",
+      "audio": "Audio en transcriptie",
+      "texto": "Tekst en sociale media",
+      "codigo": "Programmeren en automatiseren",
+      "ia_local": "Lokale AI",
+      "pesquisa": "Onderzoek en strategie"
+    },
+    "modes": {
+      "rapido": "Snel, ongeveer 30 s",
+      "padrao": "Standaard, 1 tot 3 min",
+      "completo": "Volledig, ongeveer 5 min"
+    },
+    "measure": "Meten",
+    "measureAgain": "Opnieuw meten",
+    "measuring": "Bezig met meten. De Mac draait telkens een paar seconden op vol vermogen.",
+    "stop": "Stoppen",
+    "ownerOnly": "Alleen {{name}}, die deze Mac heeft verbonden, kan hem meten.",
+    "failed": "De meting is niet afgerond.",
+    "toolsMissing": "Deze Mac heeft de opdrachtregeltools van Apple nodig. Voer daar `xcode-select --install` uit en meet daarna opnieuw.",
+    "tooLong": "Het duurde te lang en is gestopt.",
+    "canceled": "Meting gestopt.",
+    "unsupported": "Deze computer kan niet van hieruit worden gemeten.",
+    "measuredOn": "Gemeten op {{date}}",
+    "staleOld": "Meer dan een week geleden gemeten. Meet opnieuw voordat je een niveau toepast.",
+    "staleBattery": "Gemeten op de accu. Aan de lader zijn de tijden korter.",
+    "recommended": "Aanbevolen",
+    "inUse": "In gebruik: {{level}}",
+    "levelLabel": "Niveau",
+    "apply": "{{level}} toepassen",
+    "undo": "Ongedaan maken",
+    "heavyJobs": "Zware taken tegelijk",
+    "agents": "Agenten tegelijk",
+    "model": "Lokaal model",
+    "tasksLabel": "Geschatte tijden",
+    "origin": {
+      "medido": "gemeten",
+      "estimado": "geschat",
+      "publicado": "gepubliceerd"
+    },
+    "details": "Details bekijken",
+    "hideDetails": "Details verbergen",
+    "components": "Gemeten onderdelen",
+    "relative": "{{n}}× de referentie-Mac",
+    "findings": "Wat je dag verandert"
   }
 }

@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +5,7 @@ import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from 
 import { thisRunner } from "./launch";
 import { RUNNER_COMMAND } from "./names";
 import type { ScopeKind } from "./scope-gate";
+import { spawnSync } from "./spawn";
 import { xmlEscape } from "./xml";
 
 export const SERVICE_NAME = RUNNER_COMMAND;

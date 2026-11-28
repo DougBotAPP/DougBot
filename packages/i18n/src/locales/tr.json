@@ -8554,6 +8554,46 @@
     "custom_write": {
       "label": "Yazma araçları",
       "description": "Yazma araçlarını kullanma. Hassas olarak işaretlenenler her zaman onay ister."
+    },
+    "telegram_messages_read": {
+      "label": "Mesajları okuma",
+      "description": "Botun sohbetlerini listeler, ona veya bulunduğu yerde yazılanları okur."
+    },
+    "telegram_messages_write": {
+      "label": "Mesaj gönderme",
+      "description": "Bot olarak mesaj ve dosya gönderir, düzenler ve sabitler. Mesaj silme, kişi yasaklama ve davet bağlantıları onay ister."
+    },
+    "x_posts_read": {
+      "label": "Gönderileri okuma",
+      "description": "Hesabın gönderilerini ve bahsetmelerini, kimliğe göre gönderileri ve aramayla son gönderileri okur."
+    },
+    "x_posts_write": {
+      "label": "Paylaşma",
+      "description": "Drive'dan görseller veya bir videoyla hesapta paylaşır. Gönderi silmek onay ister."
+    },
+    "threads_posts_read": {
+      "label": "Gönderileri okuma",
+      "description": "Hesabın gönderilerini, yanıtlarını, bahsetmelerini ve sonuçlarını okur."
+    },
+    "threads_posts_write": {
+      "label": "Paylaşma ve yanıtlama",
+      "description": "Drive'dan görsel veya videolarla paylaşır, yanıtlar ve yanıtları gizler. Gönderi silmek onay ister."
+    },
+    "meta_ads_ads_read": {
+      "label": "Reklamları okuma",
+      "description": "Reklam hesaplarını, kampanyaları, reklam setlerini ve reklamları listeler, sonuçlarını okur."
+    },
+    "meta_ads_ads_write": {
+      "label": "Reklamları yönetme",
+      "description": "Kampanya, reklam seti ve reklam oluşturur (her zaman duraklatılmış), düzenler ve duraklatır. Etkinleştirmek ve bütçe değiştirmek her zaman onay ister. Arşivleme ve silme de ister."
+    },
+    "tiktok_videos_read": {
+      "label": "Videoları okuma",
+      "description": "Üreticinin profilini, herkese açık videolarını ve neleri paylaşabileceğini okur."
+    },
+    "tiktok_videos_write": {
+      "label": "Videoları taslaklara gönderme",
+      "description": "Drive'daki bir videoyu üreticinin TikTok taslaklarına gönderir, paylaşımı orada tamamlar. Her yükleme onay ister."
     }
   },
   "issues": {
@@ -9626,6 +9666,9 @@
       "frameio": {
         "comment_created": "Frame.io'da yeni yorum",
         "file_uploaded": "Frame.io'da yeni dosya"
+      },
+      "telegram": {
+        "message": "Telegram botuna mesaj"
       }
     },
     "when": {
@@ -11740,6 +11783,22 @@
     },
     "unavailable": "Yedek yapay zekâ burada kullanılamıyor.",
     "via": "DougBot yedek yapay zekâsı"
+  },
+  "fixedIp": {
+    "title": "Sabit Brezilya IP'si",
+    "lead": "Kimsenin bilgisayarı internetini ödünç vermediğinde ajanlar siteleri Brezilya'daki bir ev adresinden açar.",
+    "on": "Sabit Brezilya IP'si kullan",
+    "price": "Ayda R$ 5, kredilerle ödenir.",
+    "buy": "Kredi satın al",
+    "retry": "Tekrar dene",
+    "state": {
+      "on": "Etkin · {{date}} tarihinde yenilenir.",
+      "onNoDate": "Etkin.",
+      "noCredit": "Bu ay için yeterli kredi yok.",
+      "noneAvailable": "Şu an boş IP yok. Daha sonra tekrar deneyin.",
+      "off": "Kredi hizmetinde kapalı."
+    },
+    "unavailable": "Sabit IP burada kullanılamıyor."
   },
   "liveVoice": {
     "you": "Siz",
@@ -14236,7 +14295,8 @@
       },
       "meta_ads": {
         "1": "Kampanyaları ve sonuçları görür",
-        "2": "Kampanya oluşturur ve ayarlar"
+        "2": "Kampanya oluşturur ve ayarlar",
+        "ask": "Reklamları etkinleştirmek ve bütçe değiştirmek her zaman onayınızı ister"
       },
       "google_docs": {
         "1": "Belgeleri arar ve okur",
@@ -14378,6 +14438,30 @@
         "1": "Tabloları görür",
         "2": "Yanıt vermek için verileri sorgular",
         "3": "Hiçbir şeyi değiştirmez"
+      },
+      "telegram": {
+        "1": "İnsanların bota yazdıklarını okuma",
+        "2": "Bot olarak mesaj ve dosya gönderme",
+        "ask": "Silme, yasaklama ve davet bağlantıları her zaman onayınızı ister"
+      },
+      "x": {
+        "1": "Hesabın gönderilerini ve bahsetmelerini okuma",
+        "2": "Görsel veya videoyla paylaşma",
+        "ask": "Gönderi silmek her zaman onayınızı ister"
+      },
+      "threads": {
+        "1": "Gönderileri, yanıtları ve sonuçları görme",
+        "2": "Görsel veya videoyla paylaşma ve yanıtlama",
+        "ask": "Gönderi silmek her zaman onayınızı ister"
+      },
+      "tiktok": {
+        "1": "Profili ve videoları görme",
+        "2": "Videoları TikTok'ta tamamlamak için taslaklara gönderme",
+        "ask": "Her yükleme her zaman onayınızı ister"
+      },
+      "tiktok_ads": {
+        "1": "Kampanyaları, reklam gruplarını ve sonuçları gör",
+        "2": "Kampanya ve reklam oluştur ve ayarla"
       }
     },
     "connectedList": "Bağlı",
@@ -14527,8 +14611,14 @@
       "youtube": "YouTube kanalının videoları, yorumları, oynatma listeleri ve analizleri.",
       "pinterest": "Pinterest pinleri, panoları ve analizleri.",
       "reddit": "Reddit gönderileri, yorumları ve toplulukları.",
-      "whatsapp": "WhatsApp Business mesajları ve şablonları."
-    }
+      "whatsapp": "WhatsApp Business mesajları ve şablonları.",
+      "telegram": "Size ait bir Telegram botu: sohbetleri, grupları ve kanalları.",
+      "x": "X hesabınızdaki gönderiler: yazma, bahsetmeleri okuma ve arama.",
+      "threads": "Threads hesabınızdaki gönderiler ve yanıtlar.",
+      "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar.",
+      "tiktok_ads": "TikTok reklam kampanyaları, reklam grupları, reklamlar ve sonuçları."
+    },
+    "needsApp": "Bu sunucunun henüz bir {{name}} uygulaması yok: sunucuyu yöneten kişi {{name}}'de bir uygulama kaydeder ve değişkenlerini ayarlar (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15370,7 +15460,39 @@
       "ignore_usage_limit": "Kullanım sınırını yok say",
       "send_feedback": "Geri bildirim gönder",
       "offer_feedback": "Sorun bildirmeyi öner",
-      "contact_support": "Destekten yardım istemek"
+      "contact_support": "Destekten yardım istemek",
+      "list_chats": "Sohbetleri listele",
+      "read_messages": "Mesajları oku",
+      "get_chat": "Sohbeti gör",
+      "send_file": "Dosya gönder",
+      "edit_message": "Mesajı düzenle",
+      "pin_message": "Mesajı sabitle",
+      "ban_member": "Üyeyi yasakla",
+      "create_invite_link": "Davet bağlantısı oluştur",
+      "get_my_posts": "Gönderilerimi gör",
+      "get_mentions": "Bahsetmeleri gör",
+      "search_recent": "Son gönderileri ara",
+      "get_replies": "Yanıtları gör",
+      "get_insights": "Sonuçları gör",
+      "reply": "Yanıtla",
+      "hide_reply": "Yanıtı gizle",
+      "list_ad_accounts": "Reklam hesaplarını listele",
+      "list_campaigns": "Kampanyaları listele",
+      "list_ad_sets": "Reklam setlerini listele",
+      "list_ads": "Reklamları listele",
+      "create_campaign": "Kampanya oluştur",
+      "create_ad_set": "Reklam seti oluştur",
+      "create_ad": "Reklam oluştur",
+      "update": "Güncelle",
+      "pause": "Duraklat",
+      "activate": "Etkinleştir",
+      "set_budget": "Bütçe belirle",
+      "archive": "Arşivle",
+      "delete": "Sil",
+      "list_videos": "Videoları listele",
+      "get_creator_info": "Paylaşım seçeneklerini gör",
+      "get_post_status": "Yükleme durumunu gör",
+      "upload_draft": "Taslaklara gönder"
     }
   },
   "toolReview": {
@@ -15581,6 +15703,13 @@
       "asks_other": "{{count}} işlem sohbette onay ister.",
       "adjust": "Ayarla",
       "ok": "Tamam"
+    },
+    "telegram": {
+      "token": "Bot token'ı",
+      "steps": "Telegram'da @BotFather'ı açın, /newbot gönderin, bir ad ve “bot” ile biten bir kullanıcı adı seçin, sonra verdiği token'ı buraya yapıştırın. Bir grubu okumak için botu gruba ekleyin. Bir kanalda paylaşmak için orada yönetici yapın."
+    },
+    "x": {
+      "consent": "X verilen ajanlar bu hesapta kendi başına paylaşım yapar. Gönderi silmek önce sorar ve her ajanın sayfası neler yapabileceğini daraltır. Bir X hesabı aynı anda tek bir çalışma alanında çalışır."
     }
   },
   "database": {
@@ -16515,6 +16644,8 @@
       "notLinkMaker": "Bu bilgisayarı yalnızca bağlantıyı oluşturan kişi katılmaya izin verebilir.",
       "widenForbidden": "Yöneticiler birinin kendi cihazını kimin kullanabileceğini yalnızca daraltabilir.",
       "spillOwnerOnly": "Yanıtların bu bilgisayarda düşünmesine yalnızca onu bağlayan kişi izin verebilir. Kapatmak senin elinde.",
+      "shareOwnerOnly": "Ajanların bu bilgisayarın internetini kullanmasına yalnızca onu bağlayan kişi izin verebilir. Sen kapatabilirsin.",
+      "shareConnectedOnly": "İnternetini ajanlarla yalnızca birinin bağladığı bir bilgisayar paylaşabilir.",
       "notHome": "Ajanlar workspace bilgisayarında yaşar ve adını söylediklerinde bunu kullanır."
     },
     "machine": {
@@ -16663,7 +16794,9 @@
       "restart": "Bilgisayar oturumları ağı uygulamak için yeniden başlıyor. Yeni işler bu bitene kadar bekler.",
       "line": "Çıkış IP’si {{ip}}",
       "hint": "Ajanlar gezinirken sitelerin gördüğü adres. Bilgisayarın ağı değişince güncellenir.",
-      "waiting": "Ajanların internet bağlantısı yeniden kuruluyor. Bağlantıları geri gelene kadar bekler."
+      "waiting": "Ajanların internet bağlantısı yeniden kuruluyor. Bağlantıları geri gelene kadar bekler.",
+      "via": "Ajanlar {{name}} bilgisayarının internetini kullanıyor",
+      "viaHint": "Siteler o bilgisayarın konumunu görür. Onu bağlayan kişi bunu sayfasından kapatabilir."
     },
     "online": "Çevrimiçi",
     "offline": "Çevrimdışı",
@@ -16935,6 +17068,12 @@
     "belongsHint": "Onu bağlayan kişi ayrıldığında burada kalır ve sahibi olmadığı sürece herkes kullanabilir.",
     "spillOwn": "Sana gelen yanıtlar burada düşünebilir",
     "spillOwnHint": "Bir ajanın bilgisayarı dolduğunda sana gelen yanıtları burada başlar.",
+    "shareInternet": "Ajanlar bu bilgisayarın internetini kullanır",
+    "shareInternetHint": "Ajanların açtığı siteler bu bilgisayarın bağlantısından geçer, bu yüzden konumunu görür. Yalnızca web siteleri açılır, kendi ağındaki hiçbir şeye asla erişilmez. Bu bilgisayar çevrimdışıyken ajanlar her zamanki bağlantılarını kullanır.",
+    "shareInternetInUse": "Şu an kullanılıyor",
+    "shareInternetOther": "Ajanlar şu an {{name}} kullanıyor",
+    "shareInternetPick": "Bunu kullan",
+    "shareInternetJoin": "Ajanlar siteleri bu bilgisayarın interneti üzerinden de açacak, bu yüzden siteler konumunu görecek. Bunu sayfasından kapatabilirsin.",
     "spillOthers": "Başkalarının ajanları burada düşünebilir",
     "spillOthersHint": "Bir ajanın bilgisayarı dolduğunda başkalarına gelen yanıtları da burada başlayabilir.",
     "connectedBy": "Bağlayan: {{name}}",
@@ -17452,6 +17591,10 @@
       "toolRequest": "<b>{{who}}</b>, <b>{{deviceName}}</b> cihazınızda {{tool}} açmanızı istiyor",
       "cliRequest": "<b>{{who}}</b>, <b>{{deviceName}}</b> cihazınıza {{tool}} kurmanızı istiyor",
       "folderRequest": "<b>{{who}}</b>, <b>{{deviceName}}</b> cihazınızda {{path}} klasörünü istiyor",
+      "internetShared": "Ajanlar artık web sitelerini <b>{{deviceName}}</b> bilgisayarının internetiyle açıyor",
+      "internetSharedLine": "Yalnızca bu çalışma alanının ajanları, yalnızca web siteleri, bilgisayarın kendi ağındaki hiçbir şeye asla erişmez. Çevrimdışıyken ajanlar her zamanki bağlantılarını kullanır.",
+      "internetOff": "Kapat",
+      "internetOffDone": "Ajanlar artık {{deviceName}} bilgisayarının internetini kullanmıyor.",
       "once": "Bir kez izin ver",
       "always": "Her zaman",
       "no": "Hayır",
@@ -18784,7 +18927,18 @@
       "failed": "Engellendi · bitmedi",
       "failedWhy": "Engellendi · bitmedi: {{why}}"
     },
-    "working": "Arka planda"
+    "working": "Arka planda",
+    "card": {
+      "background": "Arka planda",
+      "left": "~{{duration}} kaldı",
+      "for": "{{duration}} oldu",
+      "done": "{{duration}} içinde hazır",
+      "ready": "Hazır",
+      "taskClosed": "Görev #{{number}} kapandı",
+      "steps": "Adımlar · {{done}}/{{total}}",
+      "stepsAll": "Adımlar · {{count}}",
+      "working": "Çalışıyor"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -19102,6 +19256,12 @@
         "typing": "Yazdı",
         "recordingVoice": "Ses kaydetti",
         "writing": "Yazdı"
+      },
+      "line": {
+        "done_one": "Bitti · {{count}} adım",
+        "done_other": "Bitti · {{count}} adım",
+        "step": "adım {{n}}",
+        "stepOf": "adım {{n}}/{{total}}"
       }
     },
     "activity": {
@@ -20367,7 +20527,9 @@
     "seatsPaid_one": "{{count}} ücreti ödenmiş yer",
     "seatsPaid_other": "{{count}} ücreti ödenmiş yer",
     "noLimit": "Sınırsız",
-    "ownBucket": "Kendi depolama alanınızda, bizden bir sınır olmadan"
+    "ownBucket": "Kendi depolama alanınızda, bizden bir sınır olmadan",
+    "connectors": "Bu ay X",
+    "shareUsed": "{{share}} kullanıldı"
   },
   "limits": {
     "members": {
@@ -22400,7 +22562,11 @@
     },
     "post": {
       "editTitle": "Gönderiyi düzenle",
-      "saved": "Gönderi güncellendi."
+      "saved": "Gönderi güncellendi.",
+      "deleted": "Gönderi silindi.",
+      "deleteTitle": "Bu gönderi silinsin mi?",
+      "deleteOf": "{{title}} gönderisini sil",
+      "deleteText": "“{{title}}” portaldan çıkar ve müşteri artık onu görmez. Dosyaları Drive'da kalır."
     },
     "schedule": {
       "action": "Gönderiyi planla",
@@ -24662,6 +24828,7 @@
     "all": "Tümü",
     "unread": "Okunmamış",
     "noUnread": "Okunmamış bir şey yok.",
+    "pinned": "Sabitlenenler",
     "noMatch": "Bu adla bir sohbet yok.",
     "pages": "Sayfalar",
     "memory": "Hafıza",
@@ -24762,5 +24929,58 @@
       "owner": "Sorumlu",
       "all": "Tüm ayarlar"
     }
+  },
+  "calibration": {
+    "title": "Performans",
+    "about": "Bu Mac'i ölçerek her işin orada ne kadar sürdüğünü ve kaç tanesinin aynı anda çalıştığını görün. Üzerinde çalışan ajanlar da sonucu kullanır.",
+    "offer": "Henüz ölçülmedi. Burada yapılan iş türünü seçin.",
+    "areaLabel": "İş türü",
+    "lengthLabel": "Süre",
+    "areas": {
+      "video": "Video ve hareketli grafik",
+      "design": "Tasarım ve görsel",
+      "audio": "Ses ve transkripsiyon",
+      "texto": "Metin ve sosyal medya",
+      "codigo": "Programlama ve otomasyon",
+      "ia_local": "Yerel yapay zekâ",
+      "pesquisa": "Araştırma ve strateji"
+    },
+    "modes": {
+      "rapido": "Hızlı, yaklaşık 30 sn",
+      "padrao": "Standart, 1 ila 3 dk",
+      "completo": "Tam, yaklaşık 5 dk"
+    },
+    "measure": "Ölç",
+    "measureAgain": "Yeniden ölç",
+    "measuring": "Ölçülüyor. Mac birkaç saniyelik aralıklarla tam güçte çalışır.",
+    "stop": "Durdur",
+    "ownerOnly": "Bu Mac'i yalnızca onu bağlayan {{name}} ölçebilir.",
+    "failed": "Ölçüm tamamlanmadı.",
+    "toolsMissing": "Bu Mac'in Apple komut satırı araçlarına ihtiyacı var. Orada `xcode-select --install` çalıştırın, sonra yeniden ölçün.",
+    "tooLong": "Çok uzun sürdü ve durduruldu.",
+    "canceled": "Ölçüm durduruldu.",
+    "unsupported": "Bu bilgisayar buradan ölçülemez.",
+    "measuredOn": "Ölçüm tarihi: {{date}}",
+    "staleOld": "Bir haftadan uzun süre önce ölçüldü. Bir seviye uygulamadan önce yeniden ölçün.",
+    "staleBattery": "Pille ölçüldü. Prize takılıyken süreler daha kısadır.",
+    "recommended": "Önerilen",
+    "inUse": "Kullanımda: {{level}}",
+    "levelLabel": "Seviye",
+    "apply": "{{level}} uygula",
+    "undo": "Geri al",
+    "heavyJobs": "Aynı anda ağır iş",
+    "agents": "Aynı anda ajan",
+    "model": "Yerel model",
+    "tasksLabel": "Tahmini süreler",
+    "origin": {
+      "medido": "ölçüldü",
+      "estimado": "tahmin",
+      "publicado": "yayımlanmış"
+    },
+    "details": "Ayrıntıları gör",
+    "hideDetails": "Ayrıntıları gizle",
+    "components": "Ölçülen parçalar",
+    "relative": "Referans Mac'in {{n}} katı",
+    "findings": "Gününüzü değiştirenler"
   }
 }

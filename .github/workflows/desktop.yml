@@ -18,6 +18,8 @@ name: Desktop
 # current version as artifacts. `platforms` can leave systems out, also from a release: the server gives each
 # system the newest release that has its download. macOS runners cost about 10x
 # Linux minutes: this runs only by hand, never per PR; pushing a tag starts nothing.
+# Release notes ("What's new" in the app): the `notes` input, else the version's section of
+# apps/desktop/RELEASE_NOTES.md, else the commit subjects since the last release (`release_notes` below).
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +30,7 @@ on:
         options: [fix, feature, major, none, current]
         default: fix
       notes:
-        description: "Release notes (optional; default = commit subjects since the last release)"
+        description: "Release notes, one per line or `\\n` between them (optional; default = the version's section of apps/desktop/RELEASE_NOTES.md, then commit subjects since the last release)"
         type: string
         required: false
       platforms:
@@ -71,6 +73,21 @@ jobs:
           HAS_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The notes the app shows on "What's new" (the tag's message, read by `publish`): this run's `notes` (a typed
+          # `\n` is a new line), else the version's own section of apps/desktop/RELEASE_NOTES.md ("## 0.8.17"), else
+          # the commit subjects since the last tag matching $2. Never an empty or generic note when something is written.
+          release_notes() {
+            local version="$1" match="$2" found prev
+            if [ -n "$NOTES" ]; then printf '%b\n' "$NOTES"; return; fi
+            found=$(awk -v v="$version" '
+              /^## / { on = ($2 == v || $2 == "v" v); next }
+              on && /^#/ { on = 0 }
+              on { print }
+            ' apps/desktop/RELEASE_NOTES.md 2>/dev/null | sed '/./,$!d')
+            if [ -n "$found" ]; then printf '%s\n' "$found"; return; fi
+            prev=$(git describe --tags --abbrev=0 --match "$match" 2>/dev/null || true)
+            git log -n 40 --no-merges --format='- %s' ${prev:+"$prev"..HEAD}
+          }
           # DougBot: `current` publishes the version main already carries (the upstream's bumps arrive with every
           # sync), so this fork never edits the version lines the upstream changes: only a tag goes up, with this
           # job's own token, and no deploy key is needed. The tag is `dougbot-desktop-v<version>`: the upstream's
@@ -82,6 +99,7 @@ jobs:
             fi
             CURRENT=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
             TAG="dougbot-desktop-v$CURRENT"
+            NOTES=$(release_notes "$CURRENT" "dougbot-desktop-v*")
             # A tag with no release is a run whose builds failed: this run takes the tag over.
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
               echo "::error::Version $CURRENT is already released ($TAG): wait for the next version to arrive on main"
@@ -89,7 +107,7 @@ jobs:
             fi
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -f -a "$TAG" -m "${NOTES:-DougBot $CURRENT}"
+            git tag -f -a "$TAG" -m "$NOTES"
             git push --force origin "refs/tags/$TAG"
             echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
             exit 0
@@ -115,12 +133,9 @@ jobs:
             echo "::error::Tag $TAG already exists"
             exit 1
           fi
-          PREV=$(git describe --tags --abbrev=0 --match 'desktop-v*' 2>/dev/null || true)
-          if [ -z "$NOTES" ]; then
-            # -n, not `| head`: with more than 40 commits head closes the pipe, git log dies of it and
-            # pipefail ends the step (exit 141).
-            NOTES=$(git log -n 40 --no-merges --format='- %s' ${PREV:+"$PREV"..HEAD})
-          fi
+          # -n, not `| head` (in release_notes): with more than 40 commits head closes the pipe, git log dies of it
+          # and pipefail ends the step (exit 141).
+          NOTES=$(release_notes "$NEXT" "desktop-v*")
           # Only the version line changes (jq would reformat the whole file).
           for f in apps/desktop/src-tauri/tauri.conf.json apps/desktop/package.json; do
             perl -0pi -e "s/\"version\": \"\Q$CURRENT\E\"/\"version\": \"$NEXT\"/" "$f"

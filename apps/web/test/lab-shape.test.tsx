@@ -12,6 +12,7 @@ import {
   GENERAL_ID,
   LODI_ID,
   ORG_ID,
+  seedDm,
   seedState,
   withChatPrefs,
   withRightHand,
@@ -50,14 +51,18 @@ describe("the shell", () => {
       "Tarefas",
       "Apps",
       "Mais",
-      expect.stringMatching(/Notificações/),
+      // From the top of its foot: the usage (one button for every AI connected: here the workspace's Anthropic key),
+      // Configurações, the notifications, the face (the owner, 27 November 2026).
+      "Uso · Uso das IAs: Claude, Sem dados de uso",
       "Configurações",
-      // The workspace's Anthropic key: every AI connected is on the rail (the owner, 27 November 2026).
-      "Uso das IAs: Claude, Sem dados de uso",
+      expect.stringMatching(/Notificações/),
       expect.stringMatching(/^Conta/),
     ]);
-    // One list, like a chat app's: no Grupos or Pessoas sections until the person makes a category.
-    expect(side.querySelectorAll(".lab-side__heading")).toHaveLength(0);
+    // The lab's list: quiet labels over the people (agents and humans alike) and the groups.
+    expect(
+      screen().getByRole("region", { name: "Pessoas" }).querySelector(`a[href$="/dm/agent/${ADA_ID}"]`),
+    ).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Grupos" }).querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeTruthy();
     expect(document.querySelector(".sidebar__dock")).toBeNull();
   });
 
@@ -154,7 +159,7 @@ const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM], c
   await settle(8);
   return { ...r, state };
 };
-const rings = () => [...rail().querySelectorAll<HTMLElement>(".lab-usage")];
+const usage = () => rail().querySelector<HTMLElement>(".lab-usage-one");
 const hoverCard = async (button: HTMLElement) => {
   await act(async () => {
     fireEvent.pointerEnter(button, { pointerType: "mouse" });
@@ -164,53 +169,45 @@ const hoverCard = async (button: HTMLElement) => {
   return screen().getByRole("dialog", { name: "Uso das IAs" });
 };
 
-describe("every AI connected over the face", () => {
-  test("nothing connected: no ring", async () => {
+describe("the usage, one button over Configurações", () => {
+  test("nothing connected: no button", async () => {
     const state = withChatPrefs(seedState(), {});
     state.credentials = [];
     await go("home", state);
-    expect(rail().querySelector(".lab-usage")).toBeNull();
+    expect(usage()).toBeNull();
   });
 
-  test("a plan's ring right above the face: its maker's logo, an arc per window of what is left, its words in its name", async () => {
-    const { router } = await onPlan("home", [TEAM], []);
-    expect(railNames()).toEqual([
-      "Início",
-      "Tarefas",
-      "Apps",
-      "Mais",
-      expect.stringMatching(/Notificações/),
-      "Configurações",
-      "Uso das IAs: Claude Team, 5 horas 0% restante, Semana 60% restante",
-      expect.stringMatching(/^Conta/),
-    ]);
-    const ring = rings()[0] as HTMLElement;
-    expect(ring.nextElementSibling?.matches(".lab-rail__me")).toBe(true);
-    expect(ring.dataset.level).toBe("limited");
-    expect(ring.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("claude");
-    // The week outside with 60% left, the 5 hours inside with nothing left: its track alone, as the lab draws it.
-    expect(ring.querySelectorAll(".lab-usage__track")).toHaveLength(2);
-    expect(
-      [...ring.querySelectorAll(".lab-usage__arc")].map((a) => [
-        a.getAttribute("r"),
-        a.getAttribute("stroke-dasharray"),
-        a.getAttribute("data-level"),
-      ]),
-    ).toEqual([["15.875", "60 100", "ok"]]);
-    // A click opens Uso, as the lab's ring does.
-    await act(async () => fireEvent.click(ring));
+  test("one button whatever is connected, above Configurações; a dot of the tightest AI's colour; a click opens Uso", async () => {
+    const { router } = await onPlan("home", [TEAM, CODEX], [key("deepseek"), key("gemini")]);
+    expect(rail().querySelectorAll(".lab-usage-one")).toHaveLength(1);
+    const button = usage() as HTMLElement;
+    expect(button.nextElementSibling?.getAttribute("aria-label")).toBe("Configurações");
+    expect(button.dataset.level).toBe("limited");
+    expect(button.querySelector(".lab-usage-one__dot")?.getAttribute("data-level")).toBe("limited");
+    expect(button.getAttribute("aria-label")).toMatch(/^Uso · Uso das IAs: Claude Team, 5 horas 0% restante/);
+    await act(async () => fireEvent.click(button));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
   });
 
-  test("its card, as the lab's: the plan's name and a row per window with what is left; opening it reads the usage again", async () => {
-    const { state } = await onPlan("home", [TEAM], []);
+  test("no dot while every AI has room", async () => {
+    await onPlan("home", [], [key("openai")]);
+    expect(usage()?.querySelector(".lab-usage-one__dot")).toBeNull();
+  });
+
+  test("its card lists every AI connected, as the lab's, and opening it reads the usage again", async () => {
+    const { state } = await onPlan("home", [TEAM, CODEX], [key("deepseek")]);
     const asked = () => state.calls.filter((c) => c.method === "machines.refreshAccountUsage").length;
     const before = asked();
-    const card = await hoverCard(rings()[0] as HTMLElement);
-    expect(card.querySelector(".lab-usage__name")?.textContent).toBe("Claude Team");
+    const card = await hoverCard(usage() as HTMLElement);
+    expect([...card.querySelectorAll(".lab-usage__name")].map((n) => n.textContent)).toEqual([
+      "Claude Team",
+      "ChatGPT Pro",
+      "DeepSeek",
+    ]);
+    const team = card.querySelector(".lab-usage__plan") as HTMLElement;
     expect(
-      [...card.querySelectorAll(".lab-usage__window")].map((w) => [
+      [...team.querySelectorAll(".lab-usage__window")].map((w) => [
         w.querySelector(".lab-usage__label")?.textContent,
         w.querySelector(".lab-usage__pct")?.textContent,
         w.getAttribute("data-level"),
@@ -219,59 +216,10 @@ describe("every AI connected over the face", () => {
       ["5 horas", "0% restante", "limited"],
       ["Semana", "60% restante", "ok"],
     ]);
-    expect((card.querySelectorAll(".lab-usage__fill")[1] as HTMLElement).style.inlineSize).toBe("60%");
+    // An API key tells no usage: a line that says so.
+    expect([...card.querySelectorAll(".lab-usage__meta")].map((m) => m.textContent)).toContain("Sem dados de uso");
     expect(card.querySelector("button")).toBeNull();
     expect(asked()).toBe(before + 1);
-  });
-
-  test("an API key is listed too: its logo in the bare track, no arc, and in the card a line that it tells no usage", async () => {
-    await onPlan("home", [], [key("openai", "OpenAI da Acme")]);
-    const [ring] = rings();
-    expect(ring?.getAttribute("aria-label")).toBe("Uso das IAs: OpenAI, Sem dados de uso");
-    expect(ring?.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("openai");
-    expect(ring?.querySelectorAll(".lab-usage__track")).toHaveLength(1);
-    expect(ring?.querySelector(".lab-usage__arc")).toBeNull();
-    const card = await hoverCard(ring as HTMLElement);
-    expect(card.querySelector(".lab-usage__window")).toBeNull();
-    expect(card.querySelector(".lab-usage__name")?.textContent).toBe("OpenAI");
-    expect(card.querySelector(".lab-usage__meta")?.textContent).toBe("Sem dados de uso");
-    expect(card.querySelector(".lab-usage__value")?.textContent).toBe("Não informado");
-  });
-
-  test("several AIs: a ring each, each with its maker's logo", async () => {
-    await onPlan("home", [TEAM, CODEX], [key("deepseek"), key("gemini")]);
-    expect(rings().map((r) => r.querySelector(".ac-brand")?.getAttribute("data-mark"))).toEqual([
-      "claude",
-      "openai",
-      "deepseek",
-      "gemini",
-    ]);
-    expect(rings().map((r) => r.dataset.level)).toEqual(["limited", "almost", "ok", "ok"]);
-  });
-
-  test("more AIs than places: one ring per maker, its card listing each of them", async () => {
-    await onPlan("home", [TEAM], [key("anthropic"), key("openai"), key("deepseek"), key("gemini"), key("zai")]);
-    expect(rings()).toHaveLength(5);
-    expect(rail().querySelector(".lab-usage--more")).toBeNull();
-    const card = await hoverCard(rings()[0] as HTMLElement);
-    expect([...card.querySelectorAll(".lab-usage__name")].map((n) => n.textContent)).toEqual(["Claude Team", "Claude"]);
-  });
-
-  test('more makers than places: the tightest keep their rings, one more counts the rest as "+N"', async () => {
-    await onPlan(
-      "home",
-      [TEAM],
-      [key("openai"), key("deepseek"), key("gemini"), key("zai"), key("minimax"), key("moonshot")],
-    );
-    const shown = rings();
-    expect(shown).toHaveLength(5);
-    expect(shown[0]?.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("claude");
-    const more = shown[4] as HTMLElement;
-    expect(more.matches(".lab-usage--more")).toBe(true);
-    expect(more.querySelector(".lab-usage__count")?.textContent).toBe("+3");
-    expect(more.querySelector(".lab-usage__arc")).toBeNull();
-    const card = await hoverCard(more);
-    expect(card.querySelectorAll(".lab-usage__plan")).toHaveLength(3);
   });
 
   test("the account menu no longer shows the plan", async () => {
@@ -289,7 +237,7 @@ describe("every AI connected over the face", () => {
 });
 
 describe("the list", () => {
-  test("the Doug first among the pinned, as a row; what I pinned next; then the rest", async () => {
+  test("the Doug alone and large on top; what I pinned under Fixadas; then the rest", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     state.sidebarView = {
       agentSort: "recent",
@@ -298,12 +246,38 @@ describe("the list", () => {
       hiddenAgents: [],
     };
     await go("home", state);
-    const pinned = screen().getByRole("list", { name: "Fixado no topo" });
-    const items = [...pinned.querySelectorAll(":scope > .lab-side__item")];
-    expect(items[0]?.getAttribute("data-doug")).toBe("true");
-    expect(items[0]?.querySelector("a")?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
-    expect(items[1]?.querySelector("a")?.getAttribute("href")).toEndWith(`/c/${GENERAL_ID}`);
-    expect(document.querySelector(".lab-side__doug")).toBeNull();
+    const scroll = document.querySelector(".lab-side__scroll");
+    const doug = scroll?.firstElementChild;
+    expect(doug?.classList.contains("lab-side__doug")).toBe(true);
+    expect(doug?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
+    // The Doug has no row of its own besides.
+    expect(document.querySelectorAll(`.lab-side__row[href$="/dm/agent/${LODI_ID}"]`)).toHaveLength(0);
+    const pinned = screen().getByRole("region", { name: "Fixadas" });
+    const items = [...pinned.querySelectorAll(".lab-side__item")];
+    expect(items).toHaveLength(1);
+    expect(items[0]?.querySelector("a")?.getAttribute("href")).toEndWith(`/c/${GENERAL_ID}`);
+    expect(screen().getByRole("region", { name: "Grupos" }).querySelector(`a[href$="/c/${GENERAL_ID}"]`)).toBeNull();
+  });
+
+  test("on Todas what is unread leads under Não lidas, with its count on the face and on the tab", async () => {
+    const state = withChatPrefs(withRightHand(seedState()), {});
+    seedDm(state, { type: "agent", id: ADA_ID }, { unread: 2 });
+    state.sidebarView = {
+      agentSort: "recent",
+      showAllAgents: false,
+      pins: { agents: [], channels: [GENERAL_ID], people: [] },
+      hiddenAgents: [],
+    };
+    await go("home", state);
+    const unread = screen().getByRole("region", { name: /^Não lidas/ });
+    const row = unread.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`);
+    expect(row?.querySelector(".lab-side__face-count")?.textContent).toBe("2");
+    // Out of Pessoas while it waits, and a hairline before the rest.
+    expect(
+      screen().queryByRole("region", { name: "Pessoas" })?.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`),
+    ).toBeFalsy();
+    expect(document.querySelector(".lab-side__divider")).toBeTruthy();
+    expect(screen().getByRole("tab", { name: /Não lidas/ }).textContent).toBe("Não lidas1");
   });
 
   test("a category of my own is a section, with what I put in it", async () => {
@@ -318,8 +292,8 @@ describe("the list", () => {
     await go("home", state);
     const section = screen().getByRole("region", { name: "Clientes" });
     expect(section.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeTruthy();
-    // The rest under "Conversas", Ada no longer there.
-    const rest = screen().getByRole("region", { name: "Conversas" });
+    // The rest under Pessoas, Ada no longer there.
+    const rest = screen().getByRole("region", { name: "Pessoas" });
     expect(rest.querySelector(`a[href$="/dm/agent/${ADA_ID}"]`)).toBeNull();
   });
 });

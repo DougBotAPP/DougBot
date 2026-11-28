@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createCipheriv, createHash, randomBytes, randomInt } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -46,6 +45,7 @@ import { hasBunTerminal, runtimeName, thisRunner } from "./launch";
 import { seconds, tailLines } from "./logfile";
 import { agentFolderName } from "./paths";
 import { KeyedQueue } from "./queue";
+import { spawn } from "./spawn";
 
 /**
  * The agents' desktops (ADR 0058 §1): per agent, one Xtigervnc (the X server

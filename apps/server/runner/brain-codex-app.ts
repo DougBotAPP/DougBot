@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -40,6 +39,7 @@ import {
 } from "./mcp";
 import { isInside } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { type ChildProcess, spawn } from "./spawn";
 
 /**
  * Codex brain turns on `codex app-server` (protocol 15, live steering): the

@@ -329,6 +329,22 @@ export function videoReviewRoutes(deps: AppDeps) {
         headers: { "accept-ranges": "bytes", "content-range": `bytes */${video.size}` },
       });
     }
+    if ("stream" in video) {
+      const { start, end } = video.part;
+      return new Response(video.stream, {
+        status: 206,
+        headers: {
+          "content-type": video.contentType,
+          "content-length": String(end - start + 1),
+          "content-range": `bytes ${start}-${end}/${video.size}`,
+          "accept-ranges": "bytes",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "sandbox",
+          "x-video-quality": "original",
+          "cache-control": "private, no-store, no-transform",
+        },
+      });
+    }
     if ("part" in video) {
       const { start } = video.part;
       return new Response(video.body as Uint8Array<ArrayBuffer>, {

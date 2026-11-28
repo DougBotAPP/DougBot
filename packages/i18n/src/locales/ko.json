@@ -8292,6 +8292,46 @@
     "custom_write": {
       "label": "쓰기 도구",
       "description": "쓰기 도구를 사용해요. 민감하다고 표시된 도구는 항상 승인을 요청해요."
+    },
+    "telegram_messages_read": {
+      "label": "메시지 읽기",
+      "description": "봇의 채팅을 나열하고, 사람들이 봇에게 또는 봇이 있는 곳에 쓴 내용을 읽습니다."
+    },
+    "telegram_messages_write": {
+      "label": "메시지 보내기",
+      "description": "봇으로 메시지와 파일을 보내고, 수정하고, 고정합니다. 메시지 삭제, 사용자 차단, 초대 링크는 승인을 요청합니다."
+    },
+    "x_posts_read": {
+      "label": "게시물 읽기",
+      "description": "계정의 게시물과 멘션, ID로 게시물, 검색으로 최근 게시물을 읽습니다."
+    },
+    "x_posts_write": {
+      "label": "게시하기",
+      "description": "Drive의 사진이나 동영상과 함께 계정에 게시합니다. 게시물 삭제는 승인을 요청합니다."
+    },
+    "threads_posts_read": {
+      "label": "게시물 읽기",
+      "description": "계정의 게시물, 답글, 멘션과 성과를 읽습니다."
+    },
+    "threads_posts_write": {
+      "label": "게시와 답글",
+      "description": "Drive의 사진이나 동영상과 함께 게시하고, 답글을 달고 숨깁니다. 게시물 삭제는 승인을 요청합니다."
+    },
+    "meta_ads_ads_read": {
+      "label": "광고 읽기",
+      "description": "광고 계정, 캠페인, 광고 세트, 광고를 나열하고 성과를 읽습니다."
+    },
+    "meta_ads_ads_write": {
+      "label": "광고 관리",
+      "description": "캠페인, 광고 세트, 광고를 만들고(항상 일시 중지 상태) 수정하고 일시 중지합니다. 활성화와 예산 변경은 항상 승인을 요청합니다. 보관과 삭제도 승인을 요청합니다."
+    },
+    "tiktok_videos_read": {
+      "label": "동영상 읽기",
+      "description": "크리에이터의 프로필, 공개 동영상, 게시 가능한 항목을 읽습니다."
+    },
+    "tiktok_videos_write": {
+      "label": "동영상을 임시 보관함에 보내기",
+      "description": "Drive 동영상을 크리에이터의 TikTok 임시 보관함에 보내 그곳에서 게시를 마칩니다. 업로드할 때마다 승인을 요청합니다."
     }
   },
   "issues": {
@@ -9343,6 +9383,9 @@
       "frameio": {
         "comment_created": "Frame.io에 새 댓글",
         "file_uploaded": "Frame.io에 새 파일"
+      },
+      "telegram": {
+        "message": "텔레그램 봇에게 온 메시지"
       }
     },
     "when": {
@@ -11345,6 +11388,22 @@
     },
     "unavailable": "예비 AI를 여기서 사용할 수 없습니다.",
     "via": "DougBot 예비 AI"
+  },
+  "fixedIp": {
+    "title": "브라질 고정 IP",
+    "lead": "누구의 컴퓨터도 인터넷을 빌려주지 않을 때 에이전트는 브라질의 가정용 주소로 사이트를 엽니다.",
+    "on": "브라질 고정 IP 사용",
+    "price": "월 R$ 5, 크레딧으로 결제.",
+    "buy": "크레딧 구매",
+    "retry": "다시 시도",
+    "state": {
+      "on": "사용 중 · {{date}}에 갱신.",
+      "onNoDate": "사용 중.",
+      "noCredit": "이번 달 크레딧이 부족합니다.",
+      "noneAvailable": "지금은 사용할 수 있는 IP가 없습니다. 나중에 다시 시도하세요.",
+      "off": "크레딧 서비스에서 꺼져 있습니다."
+    },
+    "unavailable": "여기서는 고정 IP를 사용할 수 없습니다."
   },
   "liveVoice": {
     "you": "나",
@@ -13759,7 +13818,8 @@
       },
       "meta_ads": {
         "1": "캠페인과 성과 보기",
-        "2": "캠페인 만들기와 조정"
+        "2": "캠페인 만들기와 조정",
+        "ask": "광고 활성화와 예산 변경은 항상 승인을 요청합니다"
       },
       "google_docs": {
         "1": "문서 검색과 읽기",
@@ -13901,6 +13961,30 @@
         "1": "테이블 보기",
         "2": "데이터를 조회해 답변하기",
         "3": "아무것도 변경하지 않음"
+      },
+      "telegram": {
+        "1": "사람들이 봇에게 쓴 내용 읽기",
+        "2": "봇으로 메시지와 파일 보내기",
+        "ask": "삭제, 차단, 초대 링크는 항상 승인을 요청합니다"
+      },
+      "x": {
+        "1": "계정의 게시물과 멘션 읽기",
+        "2": "사진이나 동영상과 함께 게시",
+        "ask": "게시물 삭제는 항상 승인을 요청합니다"
+      },
+      "threads": {
+        "1": "게시물, 답글, 성과 보기",
+        "2": "사진이나 동영상과 함께 게시하고 답글 달기",
+        "ask": "게시물 삭제는 항상 승인을 요청합니다"
+      },
+      "tiktok": {
+        "1": "프로필과 동영상 보기",
+        "2": "동영상을 임시 보관함에 보내 TikTok에서 마무리",
+        "ask": "업로드할 때마다 항상 승인을 요청합니다"
+      },
+      "tiktok_ads": {
+        "1": "캠페인, 광고 그룹, 성과 보기",
+        "2": "캠페인과 광고 만들기 및 조정"
       }
     },
     "connectedList": "연결됨",
@@ -14045,8 +14129,14 @@
       "youtube": "YouTube 채널의 동영상, 댓글, 재생목록, 분석.",
       "pinterest": "Pinterest 핀, 보드, 분석.",
       "reddit": "Reddit 게시물, 댓글, 커뮤니티.",
-      "whatsapp": "WhatsApp Business 메시지와 템플릿."
-    }
+      "whatsapp": "WhatsApp Business 메시지와 템플릿.",
+      "telegram": "내 텔레그램 봇: 채팅, 그룹, 채널.",
+      "x": "내 X 계정의 게시물: 작성, 멘션 읽기, 검색.",
+      "threads": "내 Threads 계정의 게시물과 답글.",
+      "tiktok": "내 TikTok 프로필과 동영상, 임시 보관함에 보낸 동영상.",
+      "tiktok_ads": "TikTok 광고 캠페인, 광고 그룹, 광고와 그 성과."
+    },
+    "needsApp": "이 서버에는 아직 {{name}} 앱이 없습니다. 서버 운영자가 {{name}}에 앱을 등록하고 변수를 설정해야 합니다(docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "verb-last",
@@ -14888,7 +14978,39 @@
       "ignore_usage_limit": "사용 한도 무시",
       "send_feedback": "피드백 보내기",
       "offer_feedback": "문제 신고 제안",
-      "contact_support": "지원팀에 도움 요청하기"
+      "contact_support": "지원팀에 도움 요청하기",
+      "list_chats": "채팅 목록",
+      "read_messages": "메시지 읽기",
+      "get_chat": "채팅 보기",
+      "send_file": "파일 보내기",
+      "edit_message": "메시지 수정",
+      "pin_message": "메시지 고정",
+      "ban_member": "멤버 차단",
+      "create_invite_link": "초대 링크 만들기",
+      "get_my_posts": "내 게시물 보기",
+      "get_mentions": "멘션 보기",
+      "search_recent": "최근 게시물 검색",
+      "get_replies": "답글 보기",
+      "get_insights": "성과 보기",
+      "reply": "답글 달기",
+      "hide_reply": "답글 숨기기",
+      "list_ad_accounts": "광고 계정 목록",
+      "list_campaigns": "캠페인 목록",
+      "list_ad_sets": "광고 세트 목록",
+      "list_ads": "광고 목록",
+      "create_campaign": "캠페인 만들기",
+      "create_ad_set": "광고 세트 만들기",
+      "create_ad": "광고 만들기",
+      "update": "업데이트",
+      "pause": "일시 중지",
+      "activate": "활성화",
+      "set_budget": "예산 설정",
+      "archive": "보관",
+      "delete": "삭제",
+      "list_videos": "동영상 목록",
+      "get_creator_info": "게시 옵션 보기",
+      "get_post_status": "업로드 상태 보기",
+      "upload_draft": "임시 보관함에 보내기"
     }
   },
   "toolReview": {
@@ -15078,6 +15200,13 @@
       "asks_other": "작업 {{count}}개는 채팅에서 승인을 요청해요.",
       "adjust": "조정",
       "ok": "완료"
+    },
+    "telegram": {
+      "token": "봇 토큰",
+      "steps": "텔레그램에서 @BotFather를 열고 /newbot을 보낸 뒤, 이름과 “bot”으로 끝나는 사용자 이름을 정하고 받은 토큰을 여기에 붙여 넣으세요. 그룹을 읽으려면 봇을 추가하고, 채널에 게시하려면 그곳의 관리자로 지정하세요."
+    },
+    "x": {
+      "consent": "X 권한을 받은 에이전트는 이 계정에 스스로 게시합니다. 게시물 삭제는 먼저 묻고, 각 에이전트 페이지에서 할 수 있는 일을 좁힐 수 있습니다. X 계정은 한 번에 하나의 워크스페이스에서만 작동합니다."
     }
   },
   "database": {
@@ -15999,6 +16128,8 @@
       "notLinkMaker": "링크를 만든 사람만 이 컴퓨터를 참여시킬 수 있어요.",
       "widenForbidden": "관리자는 다른 사람의 개인 기기를 쓸 수 있는 사람을 줄이는 것만 할 수 있어요.",
       "spillOwnerOnly": "이 컴퓨터에서 답장이 생각하도록 허용할 수 있는 사람은 컴퓨터를 연결한 사람뿐입니다. 끄는 것은 할 수 있어요.",
+      "shareOwnerOnly": "이 컴퓨터를 연결한 사람만 에이전트가 이 컴퓨터의 인터넷을 쓰게 할 수 있어요. 끄는 건 할 수 있어요.",
+      "shareConnectedOnly": "누군가 연결한 컴퓨터만 에이전트와 인터넷을 나눌 수 있어요.",
       "notHome": "에이전트는 워크스페이스 컴퓨터에 있고, 이름을 부를 때 이 컴퓨터를 써요."
     },
     "machine": {
@@ -16146,7 +16277,9 @@
       "restart": "네트워크를 적용하려고 컴퓨터 세션을 다시 시작하고 있어요. 새 작업은 끝날 때까지 기다려요.",
       "line": "출구 IP {{ip}}",
       "hint": "에이전트가 웹을 탐색할 때 사이트에 보이는 주소예요. 컴퓨터의 네트워크가 바뀌면 함께 바뀌어요.",
-      "waiting": "에이전트의 인터넷을 다시 연결하고 있어요. 돌아올 때까지 연결이 기다려요."
+      "waiting": "에이전트의 인터넷을 다시 연결하고 있어요. 돌아올 때까지 연결이 기다려요.",
+      "via": "에이전트가 {{name}}의 인터넷을 써요",
+      "viaHint": "사이트에는 그 컴퓨터의 위치가 보여요. 연결한 사람이 그 컴퓨터 페이지에서 끌 수 있어요."
     },
     "online": "온라인",
     "offline": "오프라인",
@@ -16415,6 +16548,12 @@
     "belongsHint": "연결한 사람이 떠나도 남아 있고, 소유자가 없는 동안에는 누구나 사용할 수 있어요.",
     "spillOwn": "내 답장을 여기서 생각할 수 있어요",
     "spillOwnHint": "에이전트의 컴퓨터가 가득 차면 나에게 오는 답장이 여기서 시작돼요.",
+    "shareInternet": "에이전트가 이 컴퓨터의 인터넷을 써요",
+    "shareInternetHint": "에이전트가 여는 사이트는 이 컴퓨터의 연결을 거치므로 사이트에 내 위치가 보여요. 웹사이트만 열고, 내 네트워크에 있는 것에는 절대 접근하지 않아요. 이 컴퓨터가 오프라인인 동안에는 에이전트가 평소 연결을 써요.",
+    "shareInternetInUse": "지금 사용 중",
+    "shareInternetOther": "에이전트가 지금 {{name}}을(를) 써요",
+    "shareInternetPick": "이걸로 쓰기",
+    "shareInternetJoin": "에이전트가 이 컴퓨터의 인터넷으로도 사이트를 열기 때문에 사이트에 내 위치가 보여요. 컴퓨터 페이지에서 끌 수 있어요.",
     "spillOthers": "다른 사람의 에이전트도 여기서 생각할 수 있어요",
     "spillOthersHint": "에이전트의 컴퓨터가 가득 차면 다른 사람에게 가는 답장도 여기서 시작될 수 있어요.",
     "connectedBy": "{{name}} 님이 연결함",
@@ -16929,6 +17068,10 @@
       "toolRequest": "<b>{{who}}</b>님이 회원님의 <b>{{deviceName}}</b>에서 {{tool}}을(를) 켜 달라고 요청합니다",
       "cliRequest": "<b>{{who}}</b> 님이 <b>{{deviceName}}</b>에 {{tool}}을(를) 설치해 달라고 요청합니다",
       "folderRequest": "<b>{{who}}</b>님이 회원님의 <b>{{deviceName}}</b>에서 {{path}} 폴더를 요청합니다",
+      "internetShared": "이제 에이전트가 <b>{{deviceName}}</b>의 인터넷으로 웹사이트를 열어요",
+      "internetSharedLine": "이 워크스페이스의 에이전트만, 웹사이트만 열고, 그 컴퓨터의 네트워크에는 절대 접근하지 않아요. 오프라인인 동안에는 평소 연결을 써요.",
+      "internetOff": "끄기",
+      "internetOffDone": "에이전트가 더 이상 {{deviceName}}의 인터넷을 쓰지 않아요.",
       "once": "한 번 허용",
       "always": "항상",
       "no": "아니요",
@@ -18237,7 +18380,18 @@
       "failed": "막힘 · 끝내지 못함",
       "failedWhy": "막힘 · 끝내지 못함: {{why}}"
     },
-    "working": "백그라운드"
+    "working": "백그라운드",
+    "card": {
+      "background": "백그라운드에서 진행 중",
+      "left": "약 {{duration}} 남음",
+      "for": "{{duration}} 경과",
+      "done": "{{duration}} 만에 완료",
+      "ready": "완료",
+      "taskClosed": "작업 #{{number}} 완료됨",
+      "steps": "단계 · {{done}}/{{total}}",
+      "stepsAll": "단계 · {{count}}",
+      "working": "작업 중"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18551,6 +18705,11 @@
         "typing": "작성했어요",
         "recordingVoice": "오디오를 녹음했어요",
         "writing": "작성했어요"
+      },
+      "line": {
+        "done_other": "완료 · {{count}}단계",
+        "step": "{{n}}단계",
+        "stepOf": "{{n}}/{{total}}단계"
       }
     },
     "activity": {
@@ -19804,7 +19963,9 @@
     "usedOf": "{{limit}} 중 {{used}}",
     "seatsPaid_other": "결제한 자리 {{count}}개",
     "noLimit": "제한 없음",
-    "ownBucket": "자체 버킷 사용, 저희 쪽 제한 없음"
+    "ownBucket": "자체 버킷 사용, 저희 쪽 제한 없음",
+    "connectors": "이번 달 X",
+    "shareUsed": "{{share}} 사용"
   },
   "limits": {
     "members": {
@@ -21795,7 +21956,11 @@
     },
     "post": {
       "editTitle": "게시물 편집",
-      "saved": "게시물을 업데이트했어요."
+      "saved": "게시물을 업데이트했어요.",
+      "deleted": "게시물을 삭제했어요.",
+      "deleteTitle": "이 게시물을 삭제할까요?",
+      "deleteOf": "게시물 {{title}} 삭제",
+      "deleteText": "“{{title}}”이(가) 포털에서 사라지고 클라이언트에게 더 이상 보이지 않아요. 파일은 Drive에 남아요."
     },
     "schedule": {
       "action": "게시물 예약",
@@ -23998,6 +24163,7 @@
     "all": "전체",
     "unread": "읽지 않음",
     "noUnread": "읽지 않은 항목이 없습니다.",
+    "pinned": "고정됨",
     "noMatch": "그 이름의 대화가 없습니다.",
     "pages": "페이지",
     "memory": "메모리",
@@ -24098,5 +24264,58 @@
       "owner": "담당자",
       "all": "모든 설정"
     }
+  },
+  "calibration": {
+    "title": "성능",
+    "about": "이 Mac을 측정하면 작업마다 걸리는 시간과 동시에 실행할 수 있는 수를 알 수 있습니다. 이 Mac에서 일하는 에이전트도 결과를 사용합니다.",
+    "offer": "아직 측정하지 않았습니다. 여기서 하는 작업 종류를 고르세요.",
+    "areaLabel": "작업 종류",
+    "lengthLabel": "소요 시간",
+    "areas": {
+      "video": "영상과 모션",
+      "design": "디자인과 이미지",
+      "audio": "오디오와 받아쓰기",
+      "texto": "글과 소셜 미디어",
+      "codigo": "프로그래밍과 자동화",
+      "ia_local": "로컬 AI",
+      "pesquisa": "리서치와 전략"
+    },
+    "modes": {
+      "rapido": "빠르게, 약 30초",
+      "padrao": "표준, 1~3분",
+      "completo": "전체, 약 5분"
+    },
+    "measure": "측정",
+    "measureAgain": "다시 측정",
+    "measuring": "측정 중입니다. Mac이 몇 초씩 최대 성능으로 돌아갑니다.",
+    "stop": "중지",
+    "ownerOnly": "이 Mac을 연결한 {{name}} 님만 측정할 수 있습니다.",
+    "failed": "측정이 끝나지 않았습니다.",
+    "toolsMissing": "이 Mac에는 Apple 명령줄 도구가 필요합니다. 그 Mac에서 `xcode-select --install`을 실행한 뒤 다시 측정하세요.",
+    "tooLong": "너무 오래 걸려 중지했습니다.",
+    "canceled": "측정을 중지했습니다.",
+    "unsupported": "이 컴퓨터는 여기서 측정할 수 없습니다.",
+    "measuredOn": "{{date}}에 측정",
+    "staleOld": "측정한 지 일주일이 넘었습니다. 단계를 적용하기 전에 다시 측정하세요.",
+    "staleBattery": "배터리로 측정했습니다. 전원에 연결하면 시간이 짧아집니다.",
+    "recommended": "추천",
+    "inUse": "사용 중: {{level}}",
+    "levelLabel": "단계",
+    "apply": "{{level}} 적용",
+    "undo": "실행 취소",
+    "heavyJobs": "동시에 하는 무거운 작업",
+    "agents": "동시에 일하는 에이전트",
+    "model": "로컬 모델",
+    "tasksLabel": "예상 시간",
+    "origin": {
+      "medido": "측정값",
+      "estimado": "추정값",
+      "publicado": "공개값"
+    },
+    "details": "자세히 보기",
+    "hideDetails": "자세히 숨기기",
+    "components": "측정한 부품",
+    "relative": "기준 Mac의 {{n}}배",
+    "findings": "하루가 달라지는 점"
   }
 }

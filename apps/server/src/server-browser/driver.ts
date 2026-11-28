@@ -162,6 +162,8 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
       }
     });
 
+  /** Each session's proxy address: its workspace's (`urlFor`), so its pages may leave through its fixed IP. */
+  const proxyOf = new Map<string, string>();
   /** Every call names its session's own profile, downloads and the proxy: a launch always has them. */
   const flags = (session: string) => [
     "--session",
@@ -171,7 +173,7 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
     "--download-path",
     path.join(options.dir, "downloads", session),
     "--proxy",
-    options.proxy.url,
+    proxyOf.get(session) ?? options.proxy.url,
     // Chrome skips a proxy for loopback by default: this sends loopback through it too, where it is refused.
     "--proxy-bypass",
     "<-loopback>",
@@ -265,8 +267,9 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
   }
 
   return {
-    link(key: string): BrowserLink {
+    link(key: string, orgId?: string): BrowserLink {
       const session = sessionOf(key);
+      if (orgId) proxyOf.set(session, options.proxy.urlFor(orgId));
       return {
         act: (c) => act(session, c),
         async batch(commands) {

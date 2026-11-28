@@ -15,7 +15,7 @@ import {
 import { CHECK_IN, inCheckInWindow, sweepInstinctCheckIns } from "../src/instinct-check-in";
 import { type Fixture, setup } from "./fixtures";
 
-/** Instinct mode (docs/adr/doug-0073-instinct-mode.md). */
+/** Instinct mode (docs/adr/doug-0078-instinct-mode.md). */
 
 let f: Fixture;
 afterEach(async () => {

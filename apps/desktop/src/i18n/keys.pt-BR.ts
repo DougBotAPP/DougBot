@@ -497,6 +497,11 @@ export const desktopPtBR = {
     linkBody: "Se não foi você que pediu, escolha Agora não.",
     waiting: "Esperando {{by}} deixar entrar…",
     done: "Conectado a {{org}}",
+    internet: "Agentes usam a internet deste computador",
+    internetOn: "Os sites que os agentes abrem veem a sua localização",
+    internetOff: "Desligado: os agentes usam a conexão de sempre",
+    internetHint:
+      "Os agentes do workspace abrem sites pela conexão deste computador. Só sites e nunca nada da sua própria rede. Enquanto este computador estiver offline, eles usam a conexão de sempre.",
     addFolders: "Adicionar pastas",
     expired: "Este link expirou. Crie outro em Dispositivos.",
     openDevices: "Abrir Dispositivos",

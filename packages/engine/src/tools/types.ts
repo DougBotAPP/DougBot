@@ -75,6 +75,8 @@ export interface ToolOutput {
    * not read: a house skill's (docs/adr/doug-0063-protected-house-material.md).
    */
   shownContent?: string;
+  /** What the vendor bills this server for the call (X), in nano-US$: the gateway adds it to the connector's day. */
+  costNanoUsd?: number;
   /** Ground truth this call produced (tests passed, PR merged…), recorded by the gateway. */
   outcome?: { kind: OutcomeKind; subject?: string; summary?: string; details?: Record<string, unknown> };
   /** Built-in `ask_user` only: suspend the run until a person answers this question (its `why` is the gateway's). */
@@ -152,7 +154,7 @@ export interface ToolDefinition {
   /**
    * A standing rule a person set that covers this call of a sensitive tool, read when the call would open a card: the
    * words the agent reads when it does (no card, no `why`), or null. The owner's purchase rule is one
-   * (`purchaseRuleCovers`, docs/adr/doug-0073-instinct-mode.md).
+   * (`purchaseRuleCovers`, docs/adr/doug-0078-instinct-mode.md).
    */
   standingRule?(input: Record<string, unknown>, ctx: ToolContext): Promise<string | null>;
   /**

@@ -41,6 +41,7 @@ import { instinctBlock, instinctModeOf } from "./instinct";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
 import { fileConversationBrief, liveRefLine } from "./live/conversation";
+import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
@@ -696,7 +697,7 @@ export async function buildRunContext(
     workspaceMode(db, run.orgId),
     // What people asked every agent to keep (ADR 0167): with the org's context, in the cached prompt.
     teamMemoryForPrompt(db, run.orgId).catch(() => ""),
-    // Instinct mode (docs/adr/doug-0073-instinct-mode.md), read on every run: the switch holds on the next one.
+    // Instinct mode (docs/adr/doug-0078-instinct-mode.md), read on every run: the switch holds on the next one.
     instinctModeOf(db, run.orgId).catch(() => false),
   ]);
   const personal = mode === "personal";
@@ -714,6 +715,13 @@ export async function buildRunContext(
   const machineAccess = agent.machineId
     ? machineAccessOf(db, run.orgId, agent.id, agent.machineId).catch(() => null)
     : null;
+  // What that computer handles, when it was measured (docs/adr/doug-0076-computer-calibration.md).
+  const machineCalibration =
+    machineAccess && agent.machineId
+      ? machineAccess
+          .then((a) => (a && agent.machineId ? calibrationText(db, run.orgId, agent.machineId, a.name) : null))
+          .catch(() => null)
+      : null;
   // The secrets people already gave it (names only), so it uses them instead of asking again. In a mission's
   // thread its tools act on the mission's computer (ADR 0029): that one's secrets, none when it has no computer.
   const heldSecrets = threadInfo?.missionId
@@ -1293,6 +1301,7 @@ export async function buildRunContext(
     ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
     ...(fileBrief ? [{ conversation: true, text: fileBrief }] : []),
+    ...(machineCalibration ? await machineCalibration.then((text) => (text ? [{ text }] : [])) : []),
     ...(machineAccess
       ? await machineAccess.then((a) =>
           a

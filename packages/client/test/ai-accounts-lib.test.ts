@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
-import type { AiComputer, Credential, MachineAccount, PlanUsage } from "../src/api/types";
+import type { AiAccounts, AiComputer, Credential, MachineAccount, PlanUsage } from "../src/api/types";
 import {
   accountAbout,
   accountChain,
@@ -290,6 +290,19 @@ describe("the computers' own sign-ins", () => {
       ["mac:codex", "MacBook Air", "codex", null, u],
     ]);
     expect(ownSignIns(undefined)).toEqual([]);
+  });
+
+  test("a computer's own sign-in that is one of the viewer's accounts there is listed as that account, not twice", () => {
+    const own = { claude_code: { plan: "pro", account: "acc-1" } };
+    const listed = (accounts: { id: string; machineId: string }[]) =>
+      ownSignIns({
+        computers: [computer({ own })],
+        accounts: accounts as unknown as AiAccounts["accounts"],
+      }).map((r) => r.key);
+    expect(listed([{ id: "acc-1", machineId: "mac" }])).toEqual([]);
+    // The account isn't there (removed meanwhile), or is on another computer: the sign-in stands by itself.
+    expect(listed([])).toEqual(["mac:claude_code"]);
+    expect(listed([{ id: "acc-1", machineId: "pc" }])).toEqual(["mac:claude_code"]);
   });
 
   test("OpenCode's free tier is a choice where its CLI runs, never a sign-in anyone has", () => {

@@ -12,6 +12,7 @@ import type { Expression } from "../agent/engine.js";
 import { addLiveAgent, drawLive, type LiveAgent } from "../agent/live";
 import { PIXEL_ART } from "../brand/doug";
 import DougBot, { type DougBotEstado } from "../brand/dougbot-avatar.js";
+import type { EstadoDoKit } from "../brand/dougbot-avatares.js";
 import { type AgenteParaBot, botDoAgente, corDoBot } from "../brand/dougbot-time";
 import { cx } from "../cx";
 import { initialsOf } from "../names";
@@ -19,6 +20,7 @@ import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
 import { BotFace } from "./BotFace";
+import { BotVivo } from "./BotVivo";
 import { DougLogoImage } from "./Logo";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
 
@@ -240,6 +242,11 @@ export function Avatar({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is who it is and how it looks
   const spec = useMemo(() => botDoAgente({ ...(who ?? { name }), look: picked }), [key]);
   const look = estado ?? botEstado(mood, presence);
+  // The avatar kit says one state more than the SVG drawer: thinking is its own (eyes up and to the side).
+  const vivo: EstadoDoKit = !estado && mood === "thinking" ? "pensando" : look;
+  // Alive where few are on screen (the profile card, the agent's page); a still portrait in rows and lists, since a
+  // live one repaints every frame.
+  const parado = size !== "lg" && size !== "xl";
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
@@ -280,6 +287,8 @@ export function Avatar({
           <DougLogoImage className="ac-bot ac-bot--logo" />
         ) : imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
+        ) : canDrawPortraits() ? (
+          <BotVivo bot={spec} estado={vivo} parado={parado} />
         ) : (
           <BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />
         )

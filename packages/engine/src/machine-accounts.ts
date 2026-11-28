@@ -526,6 +526,76 @@ const duplicateOf = async (
       ? sameAccount(db, row, same, true)
       : null;
 
+/** How long after a change a login is never swept (`sweepDeadLogins`): a sign-in again to it may be under way. */
+const DEAD_LOGIN_QUIET_MS = ACCOUNT_LOGIN_TTL_MS + 60_000;
+
+/**
+ * A login's identity says nothing against another's: the same email (a key account: the same last 4), or either one
+ * unknown. Gemini's CLI never says which Google account signed in, so its logins are always unknown.
+ */
+const mayBeSame = (a: AccountIdentity, b: AccountIdentity, key: boolean) => {
+  const [x, y] = key ? [a.keyHint, b.keyHint] : [a.email?.toLowerCase(), b.email?.toLowerCase()];
+  return !x || !y || x === y;
+};
+
+/**
+ * Dead logins beside `live` (ADR 0059, addendum 2026-11-27): its owner's other logins of the same CLI and plan on
+ * the same computer that are signed out, that no agent and no person's own AI for the right hand thinks with, and
+ * whose identity says nothing against `live`'s (`mayBeSame`). `neverAnswered`: only those that never answered a turn
+ * either, a sign-in that never worked. A sign-in made again after one went out is what they were; kept, each took the
+ * next number ("Gemini 2", "Gemini 3") and stayed listed as signed out.
+ */
+async function deadLogins(
+  db: Executor,
+  live: AccountKey & Pick<MachineAccountRow, "id"> & AccountIdentity,
+  neverAnswered: boolean,
+  quietSince?: Date,
+): Promise<MachineAccountRow[]> {
+  const rows = await db
+    .select()
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, live.orgId),
+        eq(machineAccounts.machineId, live.machineId),
+        eq(machineAccounts.kind, live.kind),
+        live.createdBy ? eq(machineAccounts.createdBy, live.createdBy) : isNull(machineAccounts.createdBy),
+        live.provider ? eq(machineAccounts.provider, live.provider) : isNull(machineAccounts.provider),
+        eq(machineAccounts.status, "signed_out"),
+        ne(machineAccounts.id, live.id),
+        neverAnswered ? isNull(machineAccounts.lastSuccessAt) : undefined,
+        quietSince ? sql`${machineAccounts.updatedAt} < ${quietSince.toISOString()}` : undefined,
+        sql`not exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId}
+          and ${agents.brainAccountId} = ${machineAccounts.id})`,
+        sql`not exists (select 1 from ${rightHandBrains} where ${rightHandBrains.orgId} = ${machineAccounts.orgId}
+          and ${rightHandBrains.brainAccountId} = ${machineAccounts.id})`,
+      ),
+    );
+  return rows.filter((r) => mayBeSame(r, live, Boolean(live.provider)));
+}
+
+/**
+ * Every computer's dead logins that never worked, beside a signed-in login of their owner's (`deadLogins`), become
+ * tombstones for the runner to remove: what was left before a new sign-in cleared them by itself. The refs to remove.
+ */
+async function sweepDeadLogins(db: Executor, orgId: string, machineId: string, now: Date) {
+  const live = await db
+    .select()
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        eq(machineAccounts.machineId, machineId),
+        eq(machineAccounts.status, "active"),
+      ),
+    );
+  const dead = new Map<string, MachineAccountRow>();
+  const quiet = new Date(now.getTime() - DEAD_LOGIN_QUIET_MS);
+  for (const row of live) for (const d of await deadLogins(db, row, true, quiet)) dead.set(d.id, d);
+  await tombstone(db, orgId, [...dead.keys()], now);
+  return [...dead.values()].map((r) => ({ kind: kindOf(r), id: r.id }));
+}
+
 interface Settled {
   /** The account as stored now; null: it isn't this computer's. */
   row: MachineAccountRow | null;
@@ -538,6 +608,8 @@ interface Settled {
   other?: { email: string | null; duplicate?: MachineAccountRow };
   /** Agents released (a duplicate that some agent already used). */
   released: string[];
+  /** Dead logins a new sign-in made tombstones of (`deadLogins`): for the runner to remove. */
+  cleared?: MachineAccountRef[];
   /** Something people see changed. */
   changed: boolean;
 }
@@ -642,6 +714,15 @@ async function settleAccount(
   // The runner says it when it knows it; one that just started doesn't yet (the last stays).
   const usage = info.usage ? { usage: accountReading(row.provider, row.usage, info.usage) } : {};
   if (signingIn) {
+    // Signed in: the owner's dead logins of this CLI here go first, so the name isn't numbered past them.
+    const dead = status === "active" ? await deadLogins(db, { ...row, ...identity }, false) : [];
+    await tombstone(
+      db,
+      orgId,
+      dead.map((d) => d.id),
+      now,
+    );
+    const cleared = dead.map((d) => ({ kind: kindOf(d), id: d.id }));
     // A login of an account its owner already has here (one per agent) takes that account's name.
     const label =
       (await sameAccount(db, row, identity))?.label ??
@@ -654,7 +735,10 @@ async function settleAccount(
       )
       .returning();
     // Finished meanwhile by the other path (the runner's report, the person's poll): as it is now.
-    if (!done) return settleAccount(db, orgId, machine, info, false, now);
+    if (!done) {
+      const settled = await settleAccount(db, orgId, machine, info, false, now);
+      return { ...settled, cleared: [...cleared, ...(settled.cleared ?? [])] };
+    }
     await recordAudit(db, {
       orgId,
       actor: { type: "person", id: row.createdBy },
@@ -662,7 +746,7 @@ async function settleAccount(
       target: { type: "machine_account", id: row.id },
       details: { machineId: machine.id, kind: row.kind, plan, ...(row.provider ? { provider: row.provider } : {}) },
     });
-    return { row: done, released: [], changed: true };
+    return { row: done, released: [], changed: true, ...(cleared.length ? { cleared } : {}) };
   }
   const same =
     email === row.email &&
@@ -769,6 +853,7 @@ export async function syncMachineAccounts(
         const settled = await settleAccount(tx, orgId, machine, a, false, now);
         if (settled.changed) changed = true;
         released.push(...settled.released);
+        remove.push(...(settled.cleared ?? []));
         continue;
       }
       const [elsewhere] = await tx
@@ -842,6 +927,10 @@ export async function syncMachineAccounts(
       if (moved?.status === "removing") remove.push({ kind: a.kind, id: a.id });
       else if (moved) changed = true;
     }
+    // What a report can't say by itself: logins left dead beside one that works (ADR 0059, addendum 2026-11-27).
+    const swept = await sweepDeadLogins(tx, orgId, machineId, now);
+    remove.push(...swept.filter((d) => !remove.some((r) => r.id === d.id)));
+    changed ||= swept.length > 0;
     return { changed, released, remove };
   });
   if (!out) return [];
@@ -1353,7 +1442,13 @@ export async function beginAccountLogin(
   const authMethod: AuthMethod = plan || cliKey ? "api_key" : (method ?? "cli_login");
   const loginId = again ? accountId : crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ACCOUNT_LOGIN_TTL_MS).toISOString();
-  if (!again) {
+  if (again) {
+    // Signing in again: not a dead login for a while (`sweepDeadLogins`), though it is still signed out.
+    await deps.db
+      .update(machineAccounts)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, loginId)));
+  } else {
     await deps.db.insert(machineAccounts).values({
       id: loginId,
       orgId,
@@ -1522,6 +1617,7 @@ export async function accountLoginStatus(
   }
   if (info.id !== row.id) return { state: "failed", error: "The computer reported another account." };
   const settled = await deps.db.transaction((tx) => settleAccount(tx, orgId, machine, info, true));
+  if (settled.cleared?.length) await removeOnComputer(deps, orgId, machine.id, settled.cleared);
   forgetAgents(orgId, settled.released);
   await wakeAgentsBrainWaits(deps, orgId, settled.released);
   if (settled.other) {

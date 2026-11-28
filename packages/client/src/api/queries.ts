@@ -142,6 +142,7 @@ import type {
   EndpointModel,
   FileConversation,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   GifCategory,
   GifKey,
@@ -612,6 +613,30 @@ export const useSetHouseAi = (orgId: string) => {
       qc.setQueryData(keys.houseAi(orgId), view);
       // The Doug may think again with it: its no-AI cards read the AI status.
       void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    },
+  });
+};
+
+/** The workspace's fixed Brazilian IP: its switch and what the wallet said (docs/adr/doug-0075-ip-fixo.md). */
+export const useFixedIp = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.fixedIp(orgId),
+    queryFn: () => api.fixedIp.get(orgId),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+/** Turns the fixed IP on (the wallet charges the first month) or off (`configure`). */
+export const useSetFixedIp = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean): Promise<FixedIp> => api.fixedIp.set(orgId, on),
+    onSuccess: (view) => {
+      qc.setQueryData(keys.fixedIp(orgId), view);
+      // The first month came out of the credits.
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "media"] });
     },
   });
 };
@@ -2810,7 +2835,7 @@ export function useAgentTwins(orgId: string, agentId: string) {
   return useQuery({ queryKey: keys.agentTwins(orgId, agentId), queryFn: () => api.carry.twins(orgId, agentId) });
 }
 
-/** Whether this workspace is in instinct mode (docs/adr/doug-0073-instinct-mode.md). */
+/** Whether this workspace is in instinct mode (docs/adr/doug-0078-instinct-mode.md). */
 export function useInstinctMode(orgId: string, enabled = true) {
   const api = useApi();
   return useQuery({ queryKey: keys.instinct(orgId), queryFn: () => api.orgs.instinct(orgId), enabled });
@@ -8204,6 +8229,18 @@ export function usePortalJob(orgId: string, jobId: string | null) {
     if (was.jobId === jobId && was.state === "sending" && state && state !== "sending") void refreshPortal(qc, orgId);
   }, [qc, orgId, jobId, state]);
   return query;
+}
+
+/** Deletes a post sent to the portal, before it is scheduled; the card it was sent from leaves with it. */
+export function useDeletePortalItem(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { client: string; itemId: string }) =>
+      portalOf(api).deleteItem(orgId, input.client, input.itemId),
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
 }
 
 /** Completes or changes a post at the portal (title, caption, date, status, editor). */

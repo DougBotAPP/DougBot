@@ -116,7 +116,7 @@ html[data-shape="lab"] :is(.shell, .lab-side, .lab-rail__button, .lab-side__row,
 /* Long lists draw only what is on screen. */
 html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
   content-visibility: auto;
-  contain-intrinsic-size: auto 56px;
+  contain-intrinsic-size: auto 60px;
 }
 
 /* ── The shape: conversations, the page, the rail ── */
@@ -168,15 +168,16 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  padding: 0 0 0 8px;
+  padding: 0 0 0 4px;
 }
+/* The workspace: its mark, its name, the up and down chevrons of a switcher (the lab's). */
 .lab-side__org {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 44px;
+  gap: 8px;
+  height: 40px;
   padding: 0 8px 0 0;
   border: 0;
   background: transparent;
@@ -190,28 +191,12 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
 .lab-side__org-mark {
   flex: none;
 }
-/* The workspace's name, the product's small under it. */
-.lab-side__org-words {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.lab-side__org-name,
-.lab-side__org-brand {
+.lab-side__org-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.lab-side__org-name {
   line-height: 20px;
-}
-.lab-side__org-brand {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 14px;
 }
 .lab-side__org > .ac-icon {
   flex: none;
@@ -222,6 +207,7 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   align-items: center;
   gap: 8px;
 }
+/* The search, a round pill with the filter inside it at its end. */
 .lab-side__search {
   flex: 1 1 auto;
   min-width: 0;
@@ -229,8 +215,8 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 4px 0 12px;
-  border-radius: 12px;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
   background: var(--lab-control);
   box-shadow: inset 0 0 0 1px var(--lab-hair);
   color: var(--muted);
@@ -269,11 +255,12 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   font: inherit;
   cursor: pointer;
 }
+/* Round inside the round pill, as far from its end as from its top (4). */
 .lab-side__filter {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: 999px;
 }
 .lab-side__filter:hover,
 .lab-side__filter[data-on] {
@@ -306,6 +293,9 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
 }
 .lab-side__tablist > button {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 36px;
   padding: 0 4px;
   border: 0;
@@ -329,6 +319,22 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   border-radius: 2px;
   background: var(--ink);
 }
+/* How many conversations are unread, a small round count beside "Não lidas". */
+.lab-side__tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .lab-side__scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -340,7 +346,6 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* The Doug, pinned on top as a tile. */
 .lab-side__list {
   display: flex;
   flex-direction: column;
@@ -352,6 +357,7 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
 .lab-side__item {
   position: relative;
 }
+/* One hairline between what is unread and the rest. */
 .lab-side__divider {
   flex: none;
   height: 1px;
@@ -359,14 +365,40 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   border: 0;
   background: var(--lab-hair);
 }
-/* The Doug leads the pinned rows with a quiet accent: its own color barely there, no tile. */
-.lab-side__item[data-doug] > .lab-side__row {
-  background: color-mix(in srgb, var(--agent) 7%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 14%, transparent);
+/* The Doug, alone on top: its face large and its name under it, centred. */
+.lab-side__doug {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 12px 16px 8px;
+  border-radius: 16px;
+  color: var(--ink);
+  text-decoration: none;
 }
-.lab-side__item[data-doug] > .lab-side__row:hover,
-.lab-side__item[data-doug] > .lab-side__row[data-status="active"] {
-  background: color-mix(in srgb, var(--agent) 11%, transparent);
+.lab-side__doug:hover {
+  background: var(--lab-hover);
+}
+.lab-side__doug[data-status="active"] {
+  background: var(--lab-active);
+}
+.lab-side__doug-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 20px;
+}
+.lab-side__doug[data-unread="true"] .lab-side__doug-name {
+  font-weight: 650;
+}
+html:not([data-pointer]) .lab-side__doug:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 /* A row's menu (pin, category): over its time on hover or focus, always there on a touch screen. */
 .lab-side__more {
@@ -414,16 +446,12 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.lab-side__row-pin {
-  flex: none;
-  display: inline-flex;
-  color: var(--faint, var(--muted));
-}
 .lab-side__heading-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 6px;
   padding-right: 4px;
 }
 .lab-side__heading-row > .lab-side__heading {
@@ -434,20 +462,32 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
+/* A section's label in small capitals, quiet (Não lidas, Fixadas, a category, Pessoas, Grupos), on its list's edge. */
 .lab-side__heading {
-  margin: 0 0 4px;
-  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  /* 8 above its list with the section's gap of 2. */
+  margin: 0 0 6px;
+  padding: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 650;
-  letter-spacing: 0.08em;
+  line-height: 16px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.lab-side__heading-count {
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* A conversation: its face, then its name, tag and time over one line of what was said. */
 .lab-side__row {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 56px;
+  min-height: 60px;
   padding: 8px;
   border-radius: 14px;
   color: var(--ink);
@@ -459,22 +499,36 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
 .lab-side__row[data-status="active"] {
   background: var(--lab-active);
 }
-.lab-side__row > .ac-avatar,
-.lab-side__group-face {
+.lab-side__face {
+  position: relative;
   flex: none;
+  display: inline-flex;
 }
-.lab-side__group-face {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+.lab-side__row .lab-side__face > :is(.ac-avatar, .lab-side__group-face) {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+/* A group's face is round: a person's is the kit's rounded square, an agent's its bot. */
+.lab-side__row .lab-side__face > .lab-side__group-face {
+  border-radius: 50%;
   object-fit: cover;
 }
-.lab-side__group-face--mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--lab-control);
-  color: var(--muted);
+/* The unread count on the face's top left (the lower right is the presence dot's), ringed off it: in the accent when
+   it calls me (a DM, a mention in a group), else a quiet grey. */
+.lab-side__face-count.ac-count {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  z-index: 1;
+  background: var(--db-verde-botao, var(--action));
+  color: var(--db-verde-tinta, var(--on-action));
+  font-weight: 650;
+  box-shadow: 0 0 0 2px var(--lab-pane);
+}
+.lab-side__face-count--quiet.ac-count {
+  background: color-mix(in srgb, var(--ink) 16%, var(--lab-pane));
+  color: var(--ink);
 }
 .lab-side__row-text {
   flex: 1 1 auto;
@@ -483,45 +537,55 @@ html:not([data-pointer]) .lab-side__more:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
-.lab-side__row-top,
-.lab-side__row-bottom {
+.lab-side__row-top {
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
 }
-.lab-side__row-bottom {
-  align-items: center;
-}
 .lab-side__row-name {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 15px;
   font-weight: 550;
+  line-height: 20px;
+}
+/* An agent's role beside its name: a small quiet tag that gives way first. */
+.lab-side__row-tag {
+  flex: 0 100 auto;
+  min-width: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--lab-control);
+  box-shadow: inset 0 0 0 1px var(--lab-hair);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
 }
 .lab-side__row-time {
   flex: none;
+  margin-left: auto;
   color: var(--muted);
   font-size: 13px;
 }
 .lab-side__row-line {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
   font-size: 14px;
+  line-height: 18px;
 }
 .lab-side__row[data-unread="true"] :is(.lab-side__row-name, .lab-side__row-line) {
   color: var(--ink);
   font-weight: 650;
-}
-.lab-side__row-count {
-  flex: none;
 }
 .lab-side__empty {
   margin: 8px;
@@ -1366,4 +1430,99 @@ html[data-shape="lab"] .ac-menu .ac-menu__item .ac-icon {
 }
 html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) .ac-icon {
   color: var(--ink);
+}
+
+/* The usage's one button (`RailUsage`): a dot of the tightest AI's colour on its corner when one runs low. */
+.lab-usage-one__dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--warn);
+}
+.lab-usage-one__dot:is([data-level="critical"], [data-level="limited"]) {
+  background: var(--danger);
+}
+/* The Mídia credits under the AIs in the same card, past a hairline. */
+.lab-usage__plans.lab-usage__credits:not(:first-child) {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lab-hair);
+}
+
+/* Floating cards (popovers: the usage card, pickers, hover cards) and dialogs in the lab's shape, as the lab draws its
+   own (dougbot-079 action-menu.css, primitives.css): the sheet's plain ground instead of the glass, one hairline ring
+   and a short shadow, a 14 corner for a card and 20 for a dialog, and room inside (12 in a card, 24 in a dialog) so
+   nothing sits against the edge (the owner, 27 November 2026). Menus already follow it (above). */
+html[data-shape="lab"] :is(.ac-popover, .ac-dialog) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  background: #141414;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 5%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent),
+    0 12px 32px -12px rgba(0, 0, 0, 0.6);
+}
+html[data-shape="lab"][data-theme="light"] :is(.ac-popover, .ac-dialog) {
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent),
+    0 12px 32px -14px rgba(10, 10, 10, 0.18);
+}
+html[data-shape="lab"] .ac-popover {
+  border-radius: 14px;
+}
+html[data-shape="lab"] .ac-popover:not(:has(> .ac-menu__item, > [role="group"] > .ac-menu__item)) {
+  padding: 12px;
+}
+html[data-shape="lab"] .ac-dialog {
+  --r-outer: 20px;
+  --pad: 24px;
+  --dialog-pad: 24px;
+  border-radius: 20px;
+}
+html[data-shape="lab"] .ac-dialog__scrim {
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+html[data-shape="lab"][data-theme="light"] .ac-dialog__scrim {
+  background: rgba(20, 20, 20, 0.18);
+}
+/* The usage card: more room around its rows than a picker's, the lab's width. */
+html[data-shape="lab"] .ac-popover.lab-usage__card {
+  width: min(360px, calc(100vw - 16px));
+  padding: 14px 16px 16px;
+  gap: 12px;
+}
+/* A window running low reads amber, not the lime the glass gives `--warn` (vidro.css): lime is what is happening now,
+   amber is "careful" (the kit's own warn tones, tokens.css). */
+html[data-shape="lab"] :is(.lab-usage__card, .lab-usage-one) {
+  --warn: #e0a84a;
+}
+html[data-shape="lab"][data-theme="light"] :is(.lab-usage__card, .lab-usage-one) {
+  --warn: #9a5b00;
+}
+
+/* Someone else's words in the lab sit on the page with no box (vidro.css), so they keep none of a bubble's room: no
+   padding above and below (it opened a gap under every line of a run of messages), no time and receipt inside (the
+   receipt is a mark on my own messages, as in WhatsApp; the time stays in the row's hover), and no room kept for them
+   at the end of the last line (it pushed the mark to a line of its own). As the phone already does (vidro.css). */
+html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+  padding-block: 0;
+}
+html[data-shape="lab"] .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text > .ac-msg__stamp {
+  display: none;
+}
+html[data-shape="lab"] .ac-msg[data-look]:not(.ac-msg--own) .ac-msg__text .md > p:last-child::after,
+html[data-shape="lab"]
+  .ac-msg[data-look]:not(.ac-msg--own)
+  .ac-msg__text
+  .md
+  > :is(ul, ol):last-child
+  > li:last-child::after {
+  content: none;
 }

@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 69;
+export const MACHINE_PROTOCOL_VERSION = 72;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -720,6 +720,53 @@ export interface CliInstall {
   state: (typeof CLI_INSTALL_STATES)[number];
   message?: string;
   cause?: (typeof CLI_INSTALL_CAUSES)[number];
+}
+
+/**
+ * `machine.calibrate` (docs/adr/doug-0076-computer-calibration.md): the person who connected a Mac measures what it
+ * handles (processor, GPU, memory, disk, video export, network, the local AI models already there) and gets a level
+ * per kind of work, with each task's estimated time. The runner holds the measuring scripts; the server names an area
+ * and a length from the lists below, never a command. `apply` sets the runner's own limits (`maxConcurrentTasks`,
+ * `brainMaxProcesses`) and answers what they were. Older runners answer `bad_request`: the server asks none of them.
+ */
+export const CALIBRATE_PROTOCOL = 72;
+/** The kinds of work a measurement recommends for (the measuring scripts' `dados/areas.json`). */
+export const CALIBRATION_AREAS = ["video", "design", "audio", "texto", "codigo", "ia_local", "pesquisa"] as const;
+export type CalibrationArea = (typeof CALIBRATION_AREAS)[number];
+export const isCalibrationArea = (v: unknown): v is CalibrationArea =>
+  (CALIBRATION_AREAS as readonly unknown[]).includes(v);
+/** How long it measures: about 30 s, 1 to 3 min, about 5 min (with the warm-up test). */
+export const CALIBRATION_MODES = ["rapido", "padrao", "completo"] as const;
+export type CalibrationMode = (typeof CALIBRATION_MODES)[number];
+export const isCalibrationMode = (v: unknown): v is CalibrationMode =>
+  (CALIBRATION_MODES as readonly unknown[]).includes(v);
+export const CALIBRATION_STATES = ["running", "done", "failed", "canceled", "unsupported"] as const;
+/**
+ * Why a measurement failed, as a code the apps word (`message` has the rest): `tools_missing`, no Python or no
+ * compiler without Apple's command line tools (the runner never starts the system's install window for them).
+ */
+export const CALIBRATION_CAUSES = ["tools_missing", "too_long"] as const;
+/** The largest recommendation the runner sends back (it drops the published sources' list past it). */
+export const CALIBRATION_RESULT_MAX = 768 * 1024;
+/**
+ * Where a measurement stands: `running`, `done` (`result`: the scripts' recommendation, as they wrote it), `failed`,
+ * `canceled`, `unsupported` (not a Mac, or system mode: root measures nobody's work).
+ */
+export interface CalibrationRun {
+  /** The server's id for it, sent with `start` as `calibrationId`: a later `status` answers about this one or another. */
+  id: string;
+  state: (typeof CALIBRATION_STATES)[number];
+  area: CalibrationArea;
+  mode: CalibrationMode;
+  startedAt: string;
+  message?: string;
+  cause?: (typeof CALIBRATION_CAUSES)[number];
+  result?: Record<string, unknown>;
+}
+/** The runner's limits a level sets, and what they were before. */
+export interface CalibrationLimits {
+  maxConcurrentTasks: number;
+  brainMaxProcesses: number;
 }
 
 export type PhonePlatform = "android" | "ios";
@@ -1652,6 +1699,8 @@ export interface StreamHello {
   type: "stream.hello";
   token: string;
   streamId: string;
+  /** `EGRESS_SHARE_PROTOCOL`: the workspace's computer asks for a connection there through a lent one. */
+  egress?: { host: string; port: number };
 }
 
 /**
@@ -2037,12 +2086,29 @@ export interface RunnerExecutorInfo {
   authMethod?: string;
   plan?: string;
   /**
+   * `claude` only: which account the computer's own sign-in is, as fingerprints (`ownSignInPrint`), never the email
+   * or the organization themselves: of the email Claude Code says, and of its Claude organization's id. The server
+   * reads the same of each account it keeps, so the computer's own sign-in and an account added for the same
+   * Claude account are one account in the apps (docs/adr/doug-0009-own-sign-in-falls-to-an-account.md, addendum 2026-11-27). Absent: unknown (an
+   * older runner, signed out, or the CLI didn't say).
+   */
+  account?: string;
+  accountOrg?: string;
+  /**
    * Protocol 36, `cursor`: the models its sign-in lists (`agent models`), and which its plan includes when the CLI
    * says. Protocol 39, `opencode`: the models `opencode models` lists (`provider/model`), `free` on OpenCode's free tier.
    * Protocol 43, `grok`: the models `grok models` lists. Protocol 44, `antigravity`: the models `agy models` lists.
    */
   models?: CursorModelInfo[];
 }
+
+/**
+ * What a fingerprint of the computer's own sign-in is (`RunnerExecutorInfo.account`): the first 32 hex characters of
+ * the SHA-256 of `OWN_SIGN_IN_SALT`, a colon and the value (the email lowercased and trimmed, or the organization's
+ * id as the CLI says it). The runner and the server each compute it with their own SHA-256.
+ */
+export const OWN_SIGN_IN_SALT = "dougbot-own-sign-in";
+export const OWN_SIGN_IN_PRINT = /^[0-9a-f]{32}$/;
 
 /** A model Cursor's CLI (`agent models`) or OpenCode's (`opencode models`) lists. */
 export interface CursorModelInfo {
@@ -2325,6 +2391,88 @@ export const ROUTE_TIMEOUT_MS = 30_000;
 /** Largest `brain.route` fields (characters; the schema as JSON). */
 export const ROUTE_LIMITS = { system: 8000, prompt: 32_000, schema: 8000 } as const;
 
+/**
+ * Protocol 70 (ADR 0237, docs/adr/doug-0073-internet-emprestada.md): a person's computer may lend its internet
+ * connection to its workspace's own computer. `egress.dial` asks it to open one TCP connection to `host`:`port`
+ * (`EGRESS_SHARE`'s ports only, a name it resolves itself or a public address, never one on its own network) and to
+ * carry its bytes on a data socket it dials for `streamId`; it answers once that socket is ready. A data socket's
+ * `stream.hello` may carry `egress`: the workspace's computer asks the server for such a connection, and the server
+ * answers `stream.ready` once a lent connection carries it, or closes the socket (`STREAM_CLOSE.unreachable`: none is
+ * lent now; `refused`: that destination isn't carried). The server asks no older runner, and `welcome.egressRelay`
+ * goes to the workspace's computer alone.
+ */
+export const EGRESS_SHARE_PROTOCOL = 70;
+/** What a lent connection carries, at most. */
+export const EGRESS_SHARE = {
+  /** The web only: anything else leaves the workspace's computer its usual way. */
+  ports: [80, 443] as readonly number[],
+  /** Connections open at once through one lending computer. */
+  open: 256,
+  /** How long the lending computer waits to reach the destination. */
+  connectMs: 10_000,
+} as const;
+/**
+ * From this protocol on (ADR 0237, self-hosted servers; docs/adr/doug-0073-internet-emprestada.md): a computer that
+ * borrows a person's internet without the Cloud's guard (this server's own computer, or one marked the workspace's
+ * with its own switch off) runs a loopback proxy (HTTP CONNECT and SOCKS5 on one port) and hands its agents' processes
+ * and browsers the proxy settings. Its connections to ports 80 and 443 go out through a lending computer like the
+ * workspace computer's (`stream.hello` with `egress`); anything else, a refusal, or no lender online goes out the
+ * computer's usual way. `welcome.egressProxy` turns it on at connect, `egress.proxy` when the computer's role changes.
+ * The server sends neither to an older runner.
+ */
+export const EGRESS_PROXY_PROTOCOL = 71;
+/**
+ * From this protocol on (docs/adr/doug-0075-ip-fixo.md): a workspace that turned on the fixed Brazilian IP has its
+ * computers' web traffic leave through that residential proxy when no person's computer lends its internet (ADR
+ * 0237): `welcome.egressUpstream` at connect and `egress.upstream` when it changes carry the proxy's address and
+ * credentials, which the runner keeps in memory only and chains its loopback proxy (or the workspace computer's relay
+ * socket) to. A connection the proxy fails falls back to the computer's own way; a few in a row and the runner says
+ * `egress.upstream_failed`, the server asks for another address. The server sends neither to an older runner.
+ */
+export const EGRESS_UPSTREAM_PROTOCOL = 72;
+/** A residential proxy a computer's web traffic is chained to (`EGRESS_UPSTREAM_PROTOCOL`). Never logged or shown. */
+export interface EgressUpstream {
+  protocol: "http" | "socks5";
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+}
+/** An `EgressUpstream` from the wire, or null. */
+export function parseEgressUpstream(v: unknown): EgressUpstream | null {
+  if (!isObject(v)) return null;
+  if (v.protocol !== "http" && v.protocol !== "socks5") return null;
+  if (!isEgressHost(v.host) || typeof v.port !== "number" || !Number.isInteger(v.port) || v.port < 1 || v.port > 65535)
+    return null;
+  // SOCKS5's username/password (RFC 1929) are at most 255 bytes each.
+  const short = (x: unknown): x is string => typeof x === "string" && x.length <= 255 && !/[\r\n]/.test(x);
+  if (!short(v.username) || !short(v.password)) return null;
+  return { protocol: v.protocol, host: v.host, port: v.port, username: v.username, password: v.password };
+}
+/**
+ * Hosts a borrowing computer's agents always reach their own way (`NO_PROXY`): the AI CLIs' model and sign-in
+ * services, so a key or a sign-in never depends on someone's home connection.
+ */
+export const EGRESS_DIRECT_HOSTS = [
+  ".anthropic.com",
+  ".claude.ai",
+  ".claude.com",
+  ".openai.com",
+  ".chatgpt.com",
+  ".googleapis.com",
+  ".cursor.sh",
+  ".x.ai",
+] as const;
+/** A host `egress.dial` takes: a DNS name or an IP literal, short and plain. */
+export const isEgressHost = (v: unknown): v is string =>
+  typeof v === "string" &&
+  v.length > 0 &&
+  v.length <= 253 &&
+  (/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$/.test(v) ||
+    /^[0-9A-Fa-f:.]+$/.test(v));
+/** A target `stream.hello` or `egress.dial` names: a host as `isEgressHost` and one of `EGRESS_SHARE.ports`. */
+export const isEgressTarget = (v: unknown): v is { host: string; port: number } =>
+  isObject(v) && isEgressHost(v.host) && typeof v.port === "number" && EGRESS_SHARE.ports.includes(v.port);
 /** `brain.route` (protocol 24): one answer in `schema`'s shape from the account's CLI. */
 export interface BrainRouteRequest {
   kind: AccountKind;
@@ -2852,6 +3000,25 @@ export type MachineRequest = (
   | { op: "cli.install"; action: "start" | "status" | "cancel"; tool?: InstallableCli }
   /** `IPHONE_DEV_MODE_PROTOCOL`: open Xcode on this Mac (it shows Developer Mode on a plugged iPhone). */
   | { op: "xcode.open" }
+  /** Protocol 72: measure this computer, see where it stands, stop it, or set the limits a level asks for. */
+  | {
+      op: "machine.calibrate";
+      action: "start" | "status" | "cancel" | "apply";
+      /** `start`: the server's id for the measurement (`CalibrationRun.id`); the frame's own `id` is the request's. */
+      calibrationId?: string;
+      area?: CalibrationArea;
+      mode?: CalibrationMode;
+      limits?: CalibrationLimits;
+    }
+  /** `EGRESS_SHARE_PROTOCOL`: one connection to `host`:`port`, its bytes on the data socket `streamId`. */
+  | { op: "egress.dial"; streamId: string; host: string; port: number }
+  /** `EGRESS_PROXY_PROTOCOL`: this computer now borrows a person's internet (`on`) or no longer does. */
+  | { op: "egress.proxy"; on: boolean }
+  /**
+   * `EGRESS_UPSTREAM_PROTOCOL`: the fixed IP's proxy this computer's web traffic chains to now, or none. Filled by the
+   * hub just before it is sent on the socket (never stored in `machine_rpc`).
+   */
+  | { op: "egress.upstream"; upstream: EgressUpstream | null }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -2932,6 +3099,10 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "clis.check",
   "cli.install",
   "xcode.open",
+  "machine.calibrate",
+  "egress.dial",
+  "egress.proxy",
+  "egress.upstream",
 ];
 
 /** What each op answers with `ok: true`. */
@@ -3103,6 +3274,14 @@ export interface MachineReplies {
   "clis.check": { executors: NonNullable<RunnerInfo["executors"]> };
   "cli.install": { install: CliInstall | null };
   "xcode.open": { opened: boolean };
+  /** `limits`: after `apply`, what they are now and what they were. */
+  "machine.calibrate": {
+    calibration: CalibrationRun | null;
+    limits?: { before: CalibrationLimits; after: CalibrationLimits };
+  };
+  "egress.dial": { connected: true };
+  "egress.proxy": { on: boolean };
+  "egress.upstream": { on: boolean };
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */
@@ -3205,6 +3384,15 @@ export type ServerFrame =
       /** Only the workspace’s managed computer observes its agents’ public route. */
       observeEgress?: boolean;
       /**
+       * `EGRESS_SHARE_PROTOCOL`, the workspace's managed computer alone: it offers its network guard a local SOCKS5
+       * socket whose connections go out through a computer a person lent (ADR 0237).
+       */
+      egressRelay?: boolean;
+      /** `EGRESS_PROXY_PROTOCOL`: this computer borrows a person's internet through its loopback proxy (ADR 0237). */
+      egressProxy?: boolean;
+      /** `EGRESS_UPSTREAM_PROTOCOL`: the fixed IP's proxy its web traffic chains to (docs/adr/doug-0075-ip-fixo.md). */
+      egressUpstream?: EgressUpstream;
+      /**
        * The server runs each `mcp.call` once per `callId` and answers a copy with the first answer: a call cut by
        * a reconnect may be sent again. Absent (older servers): sent again it would run twice.
        */
@@ -3305,6 +3493,8 @@ export type RunnerFrame =
   | { type: "accounts.changed"; accounts: RunnerAccountInfo[]; ownUsage?: OwnPlanUsage }
   /** Protocol 41: the coding CLIs found changed since `hello` (`hello.executors`, whole). */
   | { type: "executors.changed"; executors: NonNullable<RunnerInfo["executors"]> }
+  /** `EGRESS_UPSTREAM_PROTOCOL`: the fixed IP's proxy failed several connections in a row here. */
+  | { type: "egress.upstream_failed" }
   /** What `hello.toolchains` said changed (an Apple team found, Xcode updated), whole. An older server drops it. */
   | { type: "toolchains.changed"; toolchains: RunnerToolchains }
   /** `PHONES_PROTOCOL`: the phones it reaches changed (one came or went, a state or a holder changed), whole. */
@@ -3542,6 +3732,9 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
     if (!isObject(e) || !isString(e.version)) continue;
     const authMethod = word(e.authMethod);
     const plan = word(e.plan);
+    const print = (x: unknown) => (name === "claude" && isString(x) && OWN_SIGN_IN_PRINT.test(x) ? x : undefined);
+    const account = print(e.account);
+    const accountOrg = account ? print(e.accountOrg) : undefined;
     const path = name === "codex" && isString(e.path) && /^[^\0\r\n]{1,500}$/.test(e.path) ? e.path : undefined;
     out[name] = {
       version: e.version.replace(/\s+/g, " ").trim().slice(0, 80),
@@ -3549,6 +3742,8 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
       ...(typeof e.loggedIn === "boolean" ? { loggedIn: e.loggedIn } : {}),
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),
+      ...(account ? { account } : {}),
+      ...(accountOrg ? { accountOrg } : {}),
     };
     const models = name === "claude" || name === "codex" ? [] : parseCursorModels(e.models);
     if (models.length) out[name] = { ...out[name], models } as RunnerExecutorInfo;
@@ -3910,6 +4105,8 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
       const ownUsage = parseOwnUsage(f.ownUsage);
       return { type: "accounts.changed", accounts: parseAccounts(f.accounts), ...(ownUsage ? { ownUsage } : {}) };
     }
+    case "egress.upstream_failed":
+      return { type: "egress.upstream_failed" };
     case "executors.changed":
       return isObject(f.executors) ? { type: "executors.changed", executors: parseExecutors(f.executors) } : null;
     case "toolchains.changed":
@@ -4603,10 +4800,13 @@ export const isStreamId = (v: unknown): v is string => typeof v === "string" && 
 
 /** A data socket's `stream.hello` (server side); null when it isn't one. The token is checked by the caller. */
 export function parseStreamHello(raw: string): StreamHello | null {
-  const f = smallJson(raw, 512);
+  // Room for the longest token and an `egress` host (253), never for padding.
+  const f = smallJson(raw, 640);
   if (!isObject(f) || f.type !== "stream.hello" || !isStreamId(f.streamId)) return null;
   if (!isString(f.token) || !f.token.startsWith(MACHINE_TOKEN_PREFIX) || f.token.length > 200) return null;
-  return { type: "stream.hello", token: f.token, streamId: f.streamId };
+  if (f.egress !== undefined && !isEgressTarget(f.egress)) return null;
+  const egress = f.egress === undefined ? {} : { egress: { host: f.egress.host, port: f.egress.port } };
+  return { type: "stream.hello", token: f.token, streamId: f.streamId, ...egress };
 }
 
 /** A terminal's size within `STREAM_LIMITS` (whole columns and rows). */

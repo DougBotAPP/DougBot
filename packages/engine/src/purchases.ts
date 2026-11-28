@@ -5,7 +5,7 @@ import { requirePermission } from "./organizations";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 
 /**
- * The owner's purchase rule (docs/adr/doug-0073-instinct-mode.md). An agent declares a purchase before paying with
+ * The owner's purchase rule (docs/adr/doug-0078-instinct-mode.md). An agent declares a purchase before paying with
  * `purchase_check` (the item, its page, the store, the unit price, how many). It is a sensitive tool: a card asks a
  * person, unless the owner's rule covers it (`purchaseRuleCovers`): a limit is set, a person already approved this same
  * item, the new unit price is no higher than the last approved one, and the whole purchase is under the limit. Either

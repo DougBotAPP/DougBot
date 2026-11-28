@@ -1,5 +1,5 @@
 /**
- * Instinct mode with a real agent (docs/adr/doug-0073-instinct-mode.md): everyday requests sent to an agent in a DM,
+ * Instinct mode with a real agent (docs/adr/doug-0078-instinct-mode.md): everyday requests sent to an agent in a DM,
  * with instinct mode off and on, through the real engine path (prompt, Tool Gateway, tool loop, the turn's end). The
  * agent thinks on a real model, and so does the turn-end judgment; every other judgment is the fake one. Manual, never
  * in CI (it calls the model and costs a few cents).

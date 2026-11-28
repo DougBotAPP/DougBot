@@ -1,5 +1,6 @@
 import type { ComputerDevice, DeviceStatus, PhoneDevice } from "@dougbot/client";
 import { useRoles } from "@dougbot/client";
+import { lendsInternet } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,7 +25,7 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { successHaptic, useSurface } from "../shared/parts";
 import { audienceText, computerPortrait, type DeviceJoin, joinFacts, phonePortrait, statusView } from "./logic";
-import { useDeviceMutation } from "./queries";
+import { useDeviceMutation, useDevices } from "./queries";
 
 /** A device's state: its chip (with its icon, the agent's face, or amber when it needs you) and the words after it. */
 export function StatusLine({
@@ -116,11 +117,23 @@ export function JoinRequestCard({ request: r }: { request: DeviceJoin }) {
       <Text variant="small" tone="muted">
         {joinFacts(t, r)}
       </Text>
+      <JoinInternetLine />
       <View style={styles.buttons}>
         <JoinButtons request={r} />
       </View>
     </View>
   );
+}
+
+/** Under Let it join, where computers lend their internet: this one will too (ADR 0237). */
+export function JoinInternetLine() {
+  const { t } = useTranslation();
+  const lends = lendsInternet(useDevices().data);
+  return lends ? (
+    <Text variant="small" tone="muted">
+      {t("devices.shareInternetJoin")}
+    </Text>
+  ) : null;
 }
 
 /** Let it join / Deny for a computer asking to join, on its card or on its notice in Atividade. */

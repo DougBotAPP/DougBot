@@ -69,17 +69,15 @@ async function open(view: WorkView) {
   );
   rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(8);
-  return document.querySelector(".ac-workline") as HTMLElement;
+  return document.querySelector(".reply-card") as HTMLElement;
 }
 
 describe("Aguardando sua resposta, in the chat", () => {
-  test("the row says what it asks, in place of the last update, and Abrir thread opens the panel beside the chat", async () => {
+  test("the card says what it asks, in place of the last update, and Abrir thread opens the panel beside the chat", async () => {
     const line = await open(work());
-    expect(line.querySelector(".ac-workline__text")?.textContent).toContain("Aguardando sua resposta");
-    const asked = line.querySelector(".ac-workline__question") as HTMLElement;
-    expect(asked.textContent).toBe(QUESTION);
-    expect(asked.getAttribute("title")).toBe(QUESTION);
-    expect(line.querySelector(".ac-workline__update")).toBeNull();
+    expect(line.querySelector(".reply-card__title")?.textContent).toContain("Aguardando sua resposta");
+    // What it asks is the card's step line, never the last update beside it.
+    expect(line.querySelector(".reply-card__sub")?.textContent).toBe(QUESTION);
     await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Abrir thread" })));
     await settle(6);
     const panel = document.querySelector(".thread-panel") as HTMLElement;
@@ -108,8 +106,10 @@ describe("Aguardando sua resposta, in the chat", () => {
     cleanup();
     const busy = await open(work({ state: "working", question: null }));
     expect(within(busy).queryByRole("button", { name: "Abrir thread" })).toBeNull();
-    expect(busy.querySelector(".ac-workline__question")).toBeNull();
-    expect(busy.querySelector(".ac-workline__update")?.textContent).toBe("Revisei a lista.");
+    expect(busy.querySelector(".reply-card__title")?.textContent).toBe("Em segundo plano");
+    expect(busy.querySelector(".reply-card__sub")?.textContent).toBe("Revisei a lista.");
+    // Parar, always in sight while it works.
+    expect(within(busy).getByRole("button", { name: "Parar" })).toBeTruthy();
   });
 });
 
@@ -127,9 +127,9 @@ describe("the last update, once", () => {
     state.messages.push(message("u1", "anchor", UPDATE, { meta: { workUpdate: { id: "w1", seq: 1 } } }));
     rendered = await renderApp(`/org/${ORG_ID}/threads/anchor`, { api: createFakeApi(state) });
     await settle(8);
-    const line = document.querySelector(".ac-workline") as HTMLElement;
-    expect(line.querySelector(".ac-workline__text")?.textContent).toContain("Em segundo plano");
-    expect(line.querySelector(".ac-workline__update")).toBeNull();
+    const line = document.querySelector(".reply-card") as HTMLElement;
+    expect(line.querySelector(".reply-card__title")?.textContent).toContain("Em segundo plano");
+    expect(line.querySelector(".reply-card__sub")).toBeNull();
     const shown = Array.from(document.querySelectorAll(".ac-msg")).filter((m) => m.textContent?.includes(UPDATE));
     expect(shown).toHaveLength(1);
   });
@@ -150,8 +150,8 @@ test("an anchor in a thread its updates no longer go to keeps the last update on
   state.messages.push(message("anchor", "root", "Vou cuidar disso.", { longWork: view }));
   rendered = await renderApp(`/org/${ORG_ID}/threads/root`, { api: createFakeApi(state) });
   await settle(8);
-  const line = document.querySelector(".ac-workline") as HTMLElement;
-  expect(line.querySelector(".ac-workline__update")?.textContent).toBe(UPDATE);
+  const line = document.querySelector(".reply-card") as HTMLElement;
+  expect(line.querySelector(".reply-card__sub")?.textContent).toBe(UPDATE);
 });
 
 test("waiting on your approval, its card shows under the line too: approved there, the thread's card is approved as well", async () => {
@@ -187,10 +187,61 @@ test("waiting on your approval, its card shows under the line too: approved ther
   // The card stays where it was clicked, saying how it ended.
   expect(within(document.body).queryByRole("button", { name: /^Aprovar/ })).toBeNull();
   // The thread holds the same request: decided there too, nothing left to approve.
-  const line = document.querySelector(".ac-workline") as HTMLElement;
+  const line = document.querySelector(".reply-card") as HTMLElement;
   await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Abrir thread" })));
   await settle(6);
   const panel = document.querySelector(".thread-panel") as HTMLElement;
   expect(panel.textContent).toContain("Aprovado por você");
   expect(within(panel).queryByRole("button", { name: /^Aprovar/ })).toBeNull();
+});
+
+describe("the card under the anchor (ADR doug-0046 addendum 2026-11-27)", () => {
+  const plan: WorkView["plan"] = [
+    { id: "p1", text: "Li a concepção do projeto", state: "done" },
+    { id: "p2", text: "Buscando filmes de referência", state: "doing" },
+    { id: "p3", text: "Montar a lista com trechos", state: "todo" },
+    { id: "p4", text: "Salvar no Drive", state: "todo" },
+  ];
+  test("at work: what's left, the bar, the step it is on, Passos opening the plan, Tarefa and Parar", async () => {
+    const card = await open(
+      work({
+        state: "working",
+        question: null,
+        plan,
+        estimateAt: new Date(Date.now() + 8 * 60_000).toISOString(),
+        nextUpdateAt: new Date(Date.now() + 10 * 60_000 + 20_000).toISOString(),
+      }),
+    );
+    expect(card.querySelector(".reply-card__side")?.textContent).toBe("faltam ~8 min");
+    expect(card.querySelector(".reply-card__bar")?.getAttribute("aria-valuenow")).toBe("25");
+    expect(card.querySelector(".reply-card__sub")?.textContent).toBe(
+      "Buscando filmes de referência · próximo update em ~10 min",
+    );
+    expect(within(card).getByRole("button", { name: "Tarefa #5" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Parar" })).toBeTruthy();
+    const fold = within(card).getByRole("button", { name: "Passos · 1 de 4" });
+    await act(async () => fireEvent.click(fold));
+    expect(card.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
+    expect(card.querySelector(".reply-card__plan-step--doing")?.textContent).toBe("Buscando filmes de referência");
+  });
+
+  test("done: ready in its time, the task it closed, the steps folded and Ver resultado", async () => {
+    const card = await open(
+      work({
+        status: "done",
+        state: null,
+        question: null,
+        plan: plan.map((p) => ({ ...p, state: "done" as const })),
+        startedAt: new Date(Date.now() - 7 * 60_000).toISOString(),
+        finishedAt: new Date().toISOString(),
+        resultMessageId: "ask",
+      }),
+    );
+    expect(card.querySelector(".reply-card__title")?.textContent).toBe("Pronto em 7 min");
+    expect(card.querySelector(".reply-card__side")?.textContent).toBe("Tarefa #5 fechada");
+    expect(card.querySelector(".reply-card__bar")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Passos · 4" }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(card).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
+  });
 });

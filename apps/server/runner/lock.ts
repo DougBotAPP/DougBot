@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { errnoCode } from "./errors";
+import { execFileSync } from "./spawn";
 
 /**
  * One runner per home (ADR 0036 §4): `<home>/runner.lock` holds the PID of

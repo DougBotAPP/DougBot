@@ -137,6 +137,9 @@ describe("S3 client against the fake server", () => {
     expect(read?.total).toBe(10);
     // A part before the first byte is refused, as every store refuses it.
     await expect(store.getRange?.("a/long.mp4", -1, 4)).rejects.toThrow(RangeError);
+    // Streamed, such a bucket's whole answer is no part: null, and the caller reads it with `getRange`.
+    expect(await store.streamRange?.("a/long.mp4", 2, 5)).toBeNull();
+    await expect(store.streamRange?.("a/long.mp4", -1, 4)).rejects.toThrow(RangeError);
   });
 
   test("a part past the object's end is the bucket's `416`, not an unexpected error", () => {

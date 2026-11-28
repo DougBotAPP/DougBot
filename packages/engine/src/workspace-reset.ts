@@ -58,6 +58,8 @@ export const RESET_KEEPS = [
   "machine_connect_links",
   "machine_device_codes",
   "machine_rpc",
+  // A computer's measurements are facts about the computer, kept with it (docs/adr/doug-0076-computer-calibration.md).
+  "machine_calibrations",
   "connector_connections",
   "connector_tool_pins",
   "custom_tools",
@@ -93,7 +95,7 @@ export const RESET_KEEPS = [
   "house_ai_uses",
   // `/reportabug`'s invitations (docs/adr/doug-0064-report-a-bug.md): who may report, as the workspace's invitations.
   "bug_report_invites",
-  // Purchases agents declared before paying (docs/adr/doug-0073-instinct-mode.md): money's history, and what the owner's
+  // Purchases agents declared before paying (docs/adr/doug-0078-instinct-mode.md): money's history, and what the owner's
   // rule compares a new purchase with.
   "instinct_purchases",
   "portal_clients",
@@ -243,6 +245,7 @@ export const RESET_ERASES = [
   "skills",
   "team_action_checks",
   "team_actions",
+  "telegram_updates",
   "thread_follows",
   "thread_reads",
   "thread_reflections",

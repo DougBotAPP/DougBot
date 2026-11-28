@@ -1,6 +1,6 @@
-import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process";
 import type { Writable } from "node:stream";
 import { isExecutable } from "./executors";
+import { type ChildProcess, type SpawnOptions, spawn } from "./spawn";
 
 /**
  * System mode under systemd: an agent's Chrome and its AI CLIs run in slices

@@ -2,7 +2,14 @@ import { type Issue, type Message, useApi, useApprovals, useChannels, type WorkV
 import { workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import { blockedText, workLine, workPlanProgress, workWaitsOnPerson } from "@dougbot/client/lib/long-work";
+import {
+  blockedText,
+  workCard,
+  workIsOver,
+  workLine,
+  workPlanProgress,
+  workWaitsOnPerson,
+} from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -17,6 +24,8 @@ import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { tapHaptic, useSurface } from "../shared/parts";
 import { ApprovalInline } from "./cards";
 import { RowPartContext, useCardTop } from "./look";
+import { ProofLine } from "./ProofLine";
+import { PlanSteps, ReplyCard, ReplyCardAction } from "./ReplyCard";
 
 /** The conversation's list scrolls to one of its messages (false: it doesn't show it). */
 export const JumpToMessageContext = createContext<((messageId: string) => boolean) | null>(null);
@@ -60,7 +69,7 @@ function useLine(work: WorkView, inUpdatesThread = false) {
     canStop: managesAgent(agent) || agent?.ownerUserId === meId || work.requestedByUserId === meId,
     inUpdatesThread,
   });
-  return { view, stop, t };
+  return { view, stop, t, now };
 }
 
 /** The work's thread, where its updates are, on the question it waits on. */
@@ -234,10 +243,85 @@ export function MessageWorkLine({ message, threaded }: { message: Message; threa
   const hidden = inside || (threaded && !workWaitsOnPerson(work));
   return (
     <>
-      <Line work={work} inUpdatesThread={inside} onThread={hidden ? undefined : () => router.push(threadHref(work))} />
+      <AnchorCard
+        message={message}
+        work={work}
+        inUpdatesThread={inside}
+        onThread={hidden ? undefined : () => router.push(threadHref(work))}
+      />
       {/* In its thread the card is right there; elsewhere a copy of it, decided here as well. */}
       {!inside && <WorkApproval work={work} />}
     </>
+  );
+}
+
+/**
+ * The work as a card under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27), as
+ * the web's: how it stands, what's left, the bar, the step it is on, "Passos" opening the plan, Abrir thread, Tarefa,
+ * Parar; once done, "Pronto em 7 min", the task it closed, what it delivered and Ver resultado.
+ */
+function AnchorCard({
+  message,
+  work,
+  onThread,
+  inUpdatesThread,
+}: {
+  message: Message;
+  work: WorkView;
+  onThread?: (() => void) | undefined;
+  inUpdatesThread?: boolean;
+}) {
+  const { view, stop, t, now } = useLine(work, inUpdatesThread);
+  const jump = useContext(JumpToMessageContext);
+  const card = workCard(t, work, view, now);
+  const over = workIsOver(work);
+  const number = view.task?.number;
+  const openTask = number ? () => router.push(`/issues/${number}`) : undefined;
+  const seeResult = (messageId: string) => {
+    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId));
+  };
+  return (
+    <ReplyCard
+      tone={view.tone}
+      title={card.title}
+      side={card.side}
+      onSide={view.tone === "done" ? openTask : undefined}
+      progress={card.progress}
+      step={card.step}
+      next={view.next}
+      stepsLabel={card.steps}
+      steps={<PlanSteps plan={work.plan} />}
+      chips={over ? <ProofLine message={message} /> : null}
+      keep={`work:${work.id}`}
+      actions={
+        <>
+          {onThread && view.threadId && !over ? (
+            <ReplyCardAction label={t("work.openThread")} onPress={onThread} />
+          ) : null}
+          {view.task && openTask && view.tone !== "done" ? (
+            <ReplyCardAction label={view.task.label} onPress={openTask} />
+          ) : null}
+          {view.stop ? (
+            <ReplyCardAction
+              label={t("work.stop")}
+              danger
+              disabled={stop.isPending}
+              onPress={() => {
+                haptics.firm();
+                stop.mutate(view.stop?.runId as string);
+              }}
+            />
+          ) : null}
+          {view.result ? (
+            <ReplyCardAction
+              label={view.result.label}
+              primary
+              onPress={() => seeResult(view.result?.messageId as string)}
+            />
+          ) : null}
+        </>
+      }
+    />
   );
 }
 

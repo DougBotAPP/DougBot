@@ -17,7 +17,7 @@ export function centsOf(text: string): number | null | undefined {
 }
 
 /**
- * Configurações › Geral: instinct mode (docs/adr/doug-0073-instinct-mode.md), on by default. Read by who configures the
+ * Configurações › Geral: instinct mode (docs/adr/doug-0078-instinct-mode.md), on by default. Read by who configures the
  * workspace, changed by owners and administrators.
  */
 export function InstinctModeCard() {

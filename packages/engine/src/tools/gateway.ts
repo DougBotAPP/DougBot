@@ -67,7 +67,7 @@ import {
 import { carriesCredential, promptAnswer, toolCommand, toolDetail } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
 import { checkToolCall } from "./checks";
-import { connectorFirst } from "./connector-first";
+import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
 import { type BlockedTool, compactSchema, presentTools, resolveCall } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
@@ -704,7 +704,16 @@ export function createToolGateway(deps: {
     if (tool.connector) {
       const { orgId, agentId } = ctx;
       const errors = output.isError ? 1 : 0;
-      await countToolCall(ctx.db, { orgId, agentId, connector: tool.connector, calls: 1, errors, approvalsGiven });
+      const costNanoUsd = output.costNanoUsd;
+      await countToolCall(ctx.db, {
+        orgId,
+        agentId,
+        connector: tool.connector,
+        calls: 1,
+        errors,
+        approvalsGiven,
+        costNanoUsd,
+      });
     }
     return output;
   }
@@ -1452,6 +1461,18 @@ export function createToolGateway(deps: {
           if (way) return finish({ content: way, data: { code: "secret.connector_first" } });
         }
       }
+      // A page of a service we connect natively: the connector is suggested first, once per conversation.
+      const opens = tool.connectionId || !deps.catalog ? [] : browserOpens(tool.name, call.input);
+      if (deps.catalog && opens.length > 0) {
+        const tools = { usable: await grantedFor(ctx, authority, all), all: [...all.values()] };
+        const first = await browserFirst(ctx, deps.catalog, opens, tools).catch(() => null);
+        if (first) {
+          return finish({
+            content: first.content,
+            data: { code: BROWSER_CONNECTOR_FIRST, connectors: first.connectors },
+          });
+        }
+      }
       const problems = validateJson(tool.inputSchema, call.input);
       if (problems.length > 0) {
         // Through a directory the model never saw the schema up front: show it, so the next call can be right.
@@ -1520,7 +1541,7 @@ export function createToolGateway(deps: {
               : null;
       const ownJob = ownJobBrief ? await ownJobCovers(ctx, ownJobBrief, tool, call.input) : false;
       if (ownJob) approves = false;
-      // A standing rule a person set covers this call (the owner's purchase rule, docs/adr/doug-0073-instinct-mode.md).
+      // A standing rule a person set covers this call (the owner's purchase rule, docs/adr/doug-0078-instinct-mode.md).
       const byStandingRule =
         approves && tool.standingRule
           ? await tool.standingRule(takeWhy(tool.inputSchema, call.input).input, ctx).catch(() => null)
@@ -1595,7 +1616,7 @@ export function createToolGateway(deps: {
           return finish({ content, isError: !isPrompt, data: { code: refusal.code } }, "refused");
         }
       }
-      // Paying needs an approved purchase of this run (docs/adr/doug-0073-instinct-mode.md): a click on a button that
+      // Paying needs an approved purchase of this run (docs/adr/doug-0078-instinct-mode.md): a click on a button that
       // pays, or a web task that buys, takes one and runs; without one it is refused with the way to ask. A person's
       // approval of this very call stands for it.
       const pays = !approves && !ctx.approved ? paymentStepOf(tool.name, call.input) : null;

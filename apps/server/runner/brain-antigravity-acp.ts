@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { BrainSteerReply } from "@dougbot/adapters/machine-protocol";
@@ -19,8 +18,9 @@ import {
 import type { CodexBrainEvent } from "./brain-codex";
 import { cursorPrompt } from "./brain-cursor";
 import { killTree } from "./exec";
-import { AGY_BIN, resolveCommand } from "./executors";
+import { AGY_BIN, cliSpawn } from "./executors";
 import { CODEX_MCP_SERVER, redactDeep } from "./mcp";
+import { type ChildProcess, spawn } from "./spawn";
 
 /**
  * An Antigravity turn over the Agent Client Protocol (`agy acp`, `acp.ts`), so a person's messages reach the turn
@@ -189,11 +189,14 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
   starting.add(input.runId);
   let child: ChildProcess;
   try {
-    child = (opts.spawn ?? spawn)(resolveCommand(opts.bin ?? AGY_BIN, t.env.PATH), ["acp"], {
+    // On Windows found on the PATH, never in the agent's folder; a `.cmd` launcher as the lab starts one (`cliSpawn`).
+    const run = cliSpawn([opts.bin ?? AGY_BIN], ["acp"], t.env.PATH);
+    child = (opts.spawn ?? spawn)(run.file, run.args, {
       cwd: input.cwd,
-      env: t.env,
+      env: run.env ? { ...t.env, ...run.env } : t.env,
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,
+      windowsVerbatimArguments: run.windowsVerbatimArguments,
     });
   } catch {
     starting.delete(input.runId);

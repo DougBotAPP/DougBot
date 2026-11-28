@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import os from "node:os";
 import path, { win32 } from "node:path";
@@ -12,6 +11,7 @@ import { killTree } from "./exec";
 import { envValue, findOnWindowsPath, isFile } from "./executors";
 import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CODEX_RELEASES } from "./install-script";
 import { mergePathWith } from "./login-path";
+import { type ChildProcess, spawn } from "./spawn";
 
 /**
  * A coding CLI installed on this computer from the apps (`cli.install`), as the person the runner runs as: the

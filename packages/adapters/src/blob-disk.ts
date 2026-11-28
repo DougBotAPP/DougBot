@@ -68,6 +68,16 @@ export function createDiskBlobStore(root: string): BlobStore {
       const file = Bun.file(pathOf(key));
       return (await file.exists()) ? file.stream() : null;
     },
+    async streamRange(key, start, end) {
+      if (!readableRange(start, end)) throw badBlobRange(start, end);
+      const path = pathOf(key);
+      const file = Bun.file(path);
+      if (!(await file.exists())) return null;
+      const size = file.size;
+      if (start >= size) return null;
+      const contentType = await readFile(`${path}.type`, "utf8").catch(() => "application/octet-stream");
+      return { stream: file.slice(start, Math.min(end, size - 1) + 1).stream(), contentType, total: size };
+    },
     async delete(key) {
       const path = pathOf(key);
       await rm(`${path}.type`, { force: true });

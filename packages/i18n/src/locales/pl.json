@@ -9158,6 +9158,46 @@
     "custom_write": {
       "label": "Narzędzia do zapisu",
       "description": "Korzystanie z narzędzi do zapisu. Te oznaczone jako wrażliwe zawsze proszą o zatwierdzenie."
+    },
+    "telegram_messages_read": {
+      "label": "Czytanie wiadomości",
+      "description": "Lista czatów bota i odczyt tego, co ludzie do niego napisali lub tam, gdzie jest."
+    },
+    "telegram_messages_write": {
+      "label": "Wysyłanie wiadomości",
+      "description": "Wysyłanie, edytowanie i przypinanie wiadomości i plików jako bot. Usuwanie wiadomości, banowanie osób i linki zaproszeń wymagają zatwierdzenia."
+    },
+    "x_posts_read": {
+      "label": "Czytanie postów",
+      "description": "Czytanie postów i wzmianek konta, postów po id i najnowszych postów z wyszukiwania."
+    },
+    "x_posts_write": {
+      "label": "Publikowanie",
+      "description": "Publikowanie na koncie, ze zdjęciami lub filmem z Drive. Usunięcie posta wymaga zatwierdzenia."
+    },
+    "threads_posts_read": {
+      "label": "Czytanie postów",
+      "description": "Czytanie postów konta, odpowiedzi, wzmianek i wyników."
+    },
+    "threads_posts_write": {
+      "label": "Publikowanie i odpowiedzi",
+      "description": "Publikowanie ze zdjęciami lub filmami z Drive, odpowiadanie i ukrywanie odpowiedzi. Usunięcie posta wymaga zatwierdzenia."
+    },
+    "meta_ads_ads_read": {
+      "label": "Czytanie reklam",
+      "description": "Lista kont reklamowych, kampanii, zestawów reklam i reklam oraz ich wyniki."
+    },
+    "meta_ads_ads_write": {
+      "label": "Zarządzanie reklamami",
+      "description": "Tworzenie kampanii, zestawów reklam i reklam (zawsze wstrzymanych), edycja i wstrzymywanie. Włączenie i zmiana budżetu zawsze pytają. Archiwizacja i usuwanie pytają."
+    },
+    "tiktok_videos_read": {
+      "label": "Czytanie filmów",
+      "description": "Czytanie profilu, publicznych filmów i tego, co twórca może publikować."
+    },
+    "tiktok_videos_write": {
+      "label": "Wysyłanie filmów do wersji roboczych",
+      "description": "Wysyłanie filmu z Drive do wersji roboczych TikToka twórcy, który tam kończy post. Każde przesłanie wymaga zatwierdzenia."
     }
   },
   "issues": {
@@ -10280,6 +10320,9 @@
       "frameio": {
         "comment_created": "Nowy komentarz w Frame.io",
         "file_uploaded": "Nowy plik w Frame.io"
+      },
+      "telegram": {
+        "message": "Wiadomość do bota w Telegramie"
       }
     },
     "when": {
@@ -12638,6 +12681,22 @@
     },
     "unavailable": "Zapasowa AI nie jest tu dostępna.",
     "via": "zapasową AI DougBot"
+  },
+  "fixedIp": {
+    "title": "Stałe brazylijskie IP",
+    "lead": "Agenci otwierają strony z domowego adresu w Brazylii, gdy żaden komputer nie użycza swojego internetu.",
+    "on": "Używaj stałego brazylijskiego IP",
+    "price": "R$ 5/miesiąc, płatne kredytami.",
+    "buy": "Kup kredyty",
+    "retry": "Spróbuj ponownie",
+    "state": {
+      "on": "Aktywne · odnawia się {{date}}.",
+      "onNoDate": "Aktywne.",
+      "noCredit": "Za mało kredytów na ten miesiąc.",
+      "noneAvailable": "Brak wolnych IP. Spróbuj później.",
+      "off": "Wyłączone w usłudze kredytów."
+    },
+    "unavailable": "Stałe IP nie jest tu dostępne."
   },
   "liveVoice": {
     "you": "Ty",
@@ -15313,7 +15372,8 @@
       },
       "meta_ads": {
         "1": "Podgląd kampanii i wyników",
-        "2": "Tworzenie i dostosowywanie kampanii"
+        "2": "Tworzenie i dostosowywanie kampanii",
+        "ask": "Włączanie reklam i zmiana budżetów zawsze prosi o Twoje zatwierdzenie"
       },
       "google_docs": {
         "1": "Wyszukiwanie i czytanie dokumentów",
@@ -15455,6 +15515,30 @@
         "1": "Podgląd tabel",
         "2": "Zapytania do danych, żeby odpowiedzieć",
         "3": "Nigdy niczego nie zmienia"
+      },
+      "telegram": {
+        "1": "Czytanie tego, co ludzie piszą do bota",
+        "2": "Wysyłanie wiadomości i plików jako bot",
+        "ask": "Usuwanie, banowanie i linki zaproszeń zawsze proszą o Twoje zatwierdzenie"
+      },
+      "x": {
+        "1": "Czytanie postów i wzmianek konta",
+        "2": "Publikowanie ze zdjęciami lub filmem",
+        "ask": "Usuwanie postów zawsze prosi o Twoje zatwierdzenie"
+      },
+      "threads": {
+        "1": "Przeglądanie postów, odpowiedzi i wyników",
+        "2": "Publikowanie ze zdjęciami lub filmami i odpowiadanie",
+        "ask": "Usuwanie postów zawsze prosi o Twoje zatwierdzenie"
+      },
+      "tiktok": {
+        "1": "Przeglądanie profilu i filmów",
+        "2": "Wysyłanie filmów do wersji roboczych do dokończenia w TikToku",
+        "ask": "Każde przesłanie zawsze prosi o Twoje zatwierdzenie"
+      },
+      "tiktok_ads": {
+        "1": "Przeglądaj kampanie, grupy reklam i wyniki",
+        "2": "Twórz i dostosowuj kampanie i reklamy"
       }
     },
     "connectedList": "Połączone",
@@ -15614,8 +15698,14 @@
       "youtube": "Filmy, komentarze, playlisty i statystyki kanału YouTube.",
       "pinterest": "Piny, tablice i statystyki na Pintereście.",
       "reddit": "Posty, komentarze i społeczności na Reddicie.",
-      "whatsapp": "Wiadomości i szablony WhatsApp Business."
-    }
+      "whatsapp": "Wiadomości i szablony WhatsApp Business.",
+      "telegram": "Twój bot w Telegramie: jego czaty, grupy i kanały.",
+      "x": "Posty na Twoim koncie X: pisanie, czytanie wzmianek i wyszukiwanie.",
+      "threads": "Posty i odpowiedzi na Twoim koncie Threads.",
+      "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych.",
+      "tiktok_ads": "Kampanie, grupy reklam i reklamy TikTok oraz ich wyniki."
+    },
+    "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -16457,7 +16547,39 @@
       "ignore_usage_limit": "Ignoruj limit użycia",
       "send_feedback": "Wyślij opinię",
       "offer_feedback": "Zaproponuj zgłoszenie problemu",
-      "contact_support": "Poprosić support o pomoc"
+      "contact_support": "Poprosić support o pomoc",
+      "list_chats": "Lista czatów",
+      "read_messages": "Czytaj wiadomości",
+      "get_chat": "Pokaż czat",
+      "send_file": "Wyślij plik",
+      "edit_message": "Edytuj wiadomość",
+      "pin_message": "Przypnij wiadomość",
+      "ban_member": "Zbanuj członka",
+      "create_invite_link": "Utwórz link zaproszenia",
+      "get_my_posts": "Pokaż moje posty",
+      "get_mentions": "Pokaż wzmianki",
+      "search_recent": "Szukaj najnowszych postów",
+      "get_replies": "Pokaż odpowiedzi",
+      "get_insights": "Pokaż wyniki",
+      "reply": "Odpowiedz",
+      "hide_reply": "Ukryj odpowiedź",
+      "list_ad_accounts": "Lista kont reklamowych",
+      "list_campaigns": "Lista kampanii",
+      "list_ad_sets": "Lista zestawów reklam",
+      "list_ads": "Lista reklam",
+      "create_campaign": "Utwórz kampanię",
+      "create_ad_set": "Utwórz zestaw reklam",
+      "create_ad": "Utwórz reklamę",
+      "update": "Aktualizuj",
+      "pause": "Wstrzymaj",
+      "activate": "Włącz",
+      "set_budget": "Ustaw budżet",
+      "archive": "Archiwizuj",
+      "delete": "Usuń",
+      "list_videos": "Lista filmów",
+      "get_creator_info": "Pokaż opcje publikacji",
+      "get_post_status": "Pokaż stan przesyłania",
+      "upload_draft": "Wyślij do wersji roboczych"
     }
   },
   "toolReview": {
@@ -16710,6 +16832,13 @@
       "asks_other": "{{count}} akcji prosi o zatwierdzenie na czacie.",
       "adjust": "Dostosuj",
       "ok": "Gotowe"
+    },
+    "telegram": {
+      "token": "Token bota",
+      "steps": "W Telegramie otwórz @BotFather, wyślij /newbot, wybierz nazwę i nazwę użytkownika kończącą się na „bot”, a potem wklej tu otrzymany token. Aby czytać grupę, dodaj do niej bota. Aby publikować na kanale, zrób go tam administratorem."
+    },
+    "x": {
+      "consent": "Agenci z dostępem do X publikują na tym koncie samodzielnie. Usunięcie posta najpierw pyta, a strona każdego agenta ogranicza, co może robić. Konto X działa naraz tylko w jednym workspace."
     }
   },
   "database": {
@@ -17670,6 +17799,8 @@
       "notLinkMaker": "Tylko osoba, która utworzyła link, może wpuścić ten komputer.",
       "widenForbidden": "Administratorzy mogą tylko zawęzić, kto korzysta z czyjegoś własnego urządzenia.",
       "spillOwnerOnly": "Tylko osoba, która podłączyła ten komputer, może pozwolić odpowiedziom myśleć na nim. Ty możesz to wyłączyć.",
+      "shareOwnerOnly": "Tylko osoba, która podłączyła ten komputer, może pozwolić agentom korzystać z jego internetu. Ty możesz to wyłączyć.",
+      "shareConnectedOnly": "Internetem z agentami może dzielić się tylko komputer, który ktoś podłączył.",
       "notHome": "Agenci działają na komputerze workspace i używają tego, gdy podadzą jego nazwę."
     },
     "machine": {
@@ -17820,7 +17951,9 @@
       "restart": "Sesje komputera uruchamiają się ponownie, aby zastosować sieć. Nowa praca czeka, aż to się skończy.",
       "line": "IP wyjściowe {{ip}}",
       "hint": "Adres, który widzą strony, gdy agenci przeglądają sieć. Zmienia się razem z siecią komputera.",
-      "waiting": "Ponownie łączymy agentów z internetem. Ich połączenia czekają, aż wróci."
+      "waiting": "Ponownie łączymy agentów z internetem. Ich połączenia czekają, aż wróci.",
+      "via": "Agenci korzystają z internetu komputera {{name}}",
+      "viaHint": "Strony widzą lokalizację tego komputera. Osoba, która go podłączyła, może to wyłączyć na jego stronie."
     },
     "online": "Online",
     "offline": "Offline",
@@ -18094,6 +18227,12 @@
     "belongsHint": "Zostaje, gdy osoba, która je podłączyła, odchodzi, a dopóki nie ma właściciela, każdy może go używać.",
     "spillOwn": "Twoje odpowiedzi mogą myśleć tutaj",
     "spillOwnHint": "Gdy komputer agenta jest pełny, jego odpowiedzi dla ciebie zaczynają się tutaj.",
+    "shareInternet": "Agenci korzystają z internetu tego komputera",
+    "shareInternetHint": "Strony otwierane przez agentów przechodzą przez połączenie tego komputera, więc widzą Twoją lokalizację. Tylko strony internetowe i nigdy nic w Twojej własnej sieci. Gdy ten komputer jest offline, agenci korzystają ze zwykłego połączenia.",
+    "shareInternetInUse": "Teraz w użyciu",
+    "shareInternetOther": "Agenci korzystają teraz z komputera {{name}}",
+    "shareInternetPick": "Użyj tego",
+    "shareInternetJoin": "Agenci będą też otwierać strony przez internet tego komputera, więc strony zobaczą Twoją lokalizację. Możesz to wyłączyć na jego stronie.",
     "spillOthers": "Agenci innych osób mogą myśleć tutaj",
     "spillOthersHint": "Gdy komputer agenta jest pełny, jego odpowiedzi dla innych osób też mogą zacząć się tutaj.",
     "connectedBy": "Podłączone przez: {{name}}",
@@ -18617,6 +18756,10 @@
       "toolRequest": "<b>{{who}}</b> prosi Cię o włączenie: {{tool}} na <b>{{deviceName}}</b>",
       "cliRequest": "<b>{{who}}</b> prosi o zainstalowanie {{tool}} na Twoim <b>{{deviceName}}</b>",
       "folderRequest": "<b>{{who}}</b> prosi Cię o folder {{path}} na <b>{{deviceName}}</b>",
+      "internetShared": "Agenci otwierają teraz strony przez internet komputera <b>{{deviceName}}</b>",
+      "internetSharedLine": "Tylko agenci tego workspace’u, tylko strony internetowe, nigdy nic z jego własnej sieci. Gdy jest offline, korzystają ze swojego zwykłego połączenia.",
+      "internetOff": "Wyłącz",
+      "internetOffDone": "Agenci nie korzystają już z internetu komputera {{deviceName}}.",
       "once": "Zezwól raz",
       "always": "Zawsze",
       "no": "Nie",
@@ -20010,7 +20153,18 @@
       "failed": "Zablokowane · nie zakończono",
       "failedWhy": "Zablokowane · nie zakończono: {{why}}"
     },
-    "working": "W tle"
+    "working": "W tle",
+    "card": {
+      "background": "W tle",
+      "left": "zostało ~{{duration}}",
+      "for": "od {{duration}}",
+      "done": "Gotowe w {{duration}}",
+      "ready": "Gotowe",
+      "taskClosed": "Zadanie #{{number}} zamknięte",
+      "steps": "Kroki · {{done}} z {{total}}",
+      "stepsAll": "Kroki · {{count}}",
+      "working": "Pracuje"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -20347,6 +20501,14 @@
         "typing": "Pisanie",
         "recordingVoice": "Nagrywanie dźwięku",
         "writing": "Pisanie"
+      },
+      "line": {
+        "done_one": "Gotowe · {{count}} krok",
+        "done_few": "Gotowe · {{count}} kroki",
+        "done_many": "Gotowe · {{count}} kroków",
+        "done_other": "Gotowe · {{count}} kroku",
+        "step": "krok {{n}}",
+        "stepOf": "krok {{n}} z {{total}}"
       }
     },
     "activity": {
@@ -21683,7 +21845,9 @@
     "seatsPaid_many": "{{count}} opłaconych miejsc",
     "seatsPaid_other": "{{count}} opłaconego miejsca",
     "noLimit": "Bez limitu",
-    "ownBucket": "Na twoim własnym buckecie, bez limitu z naszej strony"
+    "ownBucket": "Na twoim własnym buckecie, bez limitu z naszej strony",
+    "connectors": "X w tym miesiącu",
+    "shareUsed": "Wykorzystano {{share}}"
   },
   "limits": {
     "members": {
@@ -23821,7 +23985,11 @@
     },
     "post": {
       "editTitle": "Edytuj post",
-      "saved": "Post zaktualizowany."
+      "saved": "Post zaktualizowany.",
+      "deleted": "Post usunięty.",
+      "deleteTitle": "Usunąć ten post?",
+      "deleteOf": "Usuń post {{title}}",
+      "deleteText": "„{{title}}” znika z portalu i klient już go nie widzi. Pliki zostają w Drive."
     },
     "schedule": {
       "action": "Zaplanuj post",
@@ -26202,6 +26370,7 @@
     "all": "Wszystkie",
     "unread": "Nieprzeczytane",
     "noUnread": "Nic nieprzeczytanego.",
+    "pinned": "Przypięte",
     "noMatch": "Brak rozmowy o tej nazwie.",
     "pages": "Strony",
     "memory": "Pamięć",
@@ -26302,5 +26471,58 @@
       "owner": "Odpowiedzialny",
       "all": "Wszystkie ustawienia"
     }
+  },
+  "calibration": {
+    "title": "Wydajność",
+    "about": "Zmierz tego Maca, aby wiedzieć, ile trwa na nim każda praca i ile może działać naraz. Agenci, którzy na nim pracują, korzystają z wyniku.",
+    "offer": "Jeszcze nie zmierzono. Wybierz rodzaj pracy wykonywanej tutaj.",
+    "areaLabel": "Rodzaj pracy",
+    "lengthLabel": "Czas trwania",
+    "areas": {
+      "video": "Wideo i motion",
+      "design": "Projektowanie i obraz",
+      "audio": "Dźwięk i transkrypcja",
+      "texto": "Tekst i media społecznościowe",
+      "codigo": "Programowanie i automatyzacja",
+      "ia_local": "Lokalna AI",
+      "pesquisa": "Badania i strategia"
+    },
+    "modes": {
+      "rapido": "Szybki, około 30 s",
+      "padrao": "Standardowy, od 1 do 3 min",
+      "completo": "Pełny, około 5 min"
+    },
+    "measure": "Zmierz",
+    "measureAgain": "Zmierz ponownie",
+    "measuring": "Trwa pomiar. Mac co chwilę pracuje przez kilka sekund na pełnej mocy.",
+    "stop": "Zatrzymaj",
+    "ownerOnly": "Tylko {{name}}, kto połączył tego Maca, może go zmierzyć.",
+    "failed": "Pomiar się nie zakończył.",
+    "toolsMissing": "Ten Mac potrzebuje narzędzi wiersza poleceń Apple. Uruchom na nim `xcode-select --install`, a potem zmierz ponownie.",
+    "tooLong": "Trwało to za długo i zostało zatrzymane.",
+    "canceled": "Pomiar zatrzymany.",
+    "unsupported": "Tego komputera nie można zmierzyć stąd.",
+    "measuredOn": "Zmierzono {{date}}",
+    "staleOld": "Zmierzono ponad tydzień temu. Zmierz ponownie przed zastosowaniem poziomu.",
+    "staleBattery": "Zmierzono na baterii. Na zasilaniu czasy są krótsze.",
+    "recommended": "Zalecany",
+    "inUse": "W użyciu: {{level}}",
+    "levelLabel": "Poziom",
+    "apply": "Zastosuj {{level}}",
+    "undo": "Cofnij",
+    "heavyJobs": "Ciężkie zadania naraz",
+    "agents": "Agenci naraz",
+    "model": "Model lokalny",
+    "tasksLabel": "Szacowane czasy",
+    "origin": {
+      "medido": "zmierzone",
+      "estimado": "szacowane",
+      "publicado": "opublikowane"
+    },
+    "details": "Zobacz szczegóły",
+    "hideDetails": "Ukryj szczegóły",
+    "components": "Zmierzone podzespoły",
+    "relative": "{{n}}× referencyjny Mac",
+    "findings": "Co zmienia twój dzień"
   }
 }

@@ -8333,6 +8333,46 @@
     "custom_write": {
       "label": "写入类工具",
       "description": "使用写入类工具。标记为敏感的工具始终需要审批。"
+    },
+    "telegram_messages_read": {
+      "label": "读取消息",
+      "description": "列出机器人的聊天，读取别人发给它或在它所在之处写的内容。"
+    },
+    "telegram_messages_write": {
+      "label": "发送消息",
+      "description": "以机器人身份发送、编辑和置顶消息与文件。删除消息、封禁成员和邀请链接需要审批。"
+    },
+    "x_posts_read": {
+      "label": "读取帖子",
+      "description": "读取账号的帖子和提及、按 id 查看帖子，以及搜索最近的帖子。"
+    },
+    "x_posts_write": {
+      "label": "发帖",
+      "description": "在账号上发帖，可附 Drive 中的图片或视频。删除帖子需要审批。"
+    },
+    "threads_posts_read": {
+      "label": "读取帖子",
+      "description": "读取账号的帖子、回复、提及和数据。"
+    },
+    "threads_posts_write": {
+      "label": "发帖和回复",
+      "description": "发帖可附 Drive 中的图片或视频，回复和隐藏回复。删除帖子需要审批。"
+    },
+    "meta_ads_ads_read": {
+      "label": "读取广告",
+      "description": "列出广告账户、广告系列、广告组和广告，并读取数据。"
+    },
+    "meta_ads_ads_write": {
+      "label": "管理广告",
+      "description": "创建广告系列、广告组和广告（始终为暂停状态），编辑和暂停。开启和修改预算始终需要审批。归档和删除也需要审批。"
+    },
+    "tiktok_videos_read": {
+      "label": "读取视频",
+      "description": "读取创作者的资料、公开视频和可发布的内容。"
+    },
+    "tiktok_videos_write": {
+      "label": "把视频发到草稿",
+      "description": "把 Drive 中的视频发到创作者的 TikTok 草稿，由其在那里完成发布。每次上传都需要审批。"
     }
   },
   "issues": {
@@ -9390,6 +9430,9 @@
       "frameio": {
         "comment_created": "Frame.io 上有新评论",
         "file_uploaded": "Frame.io 上有新文件"
+      },
+      "telegram": {
+        "message": "发给 Telegram 机器人的消息"
       }
     },
     "when": {
@@ -11423,6 +11466,22 @@
     },
     "unavailable": "这里无法使用备用 AI。",
     "via": "DougBot 备用 AI"
+  },
+  "fixedIp": {
+    "title": "巴西固定 IP",
+    "lead": "当没有人的电脑借出网络时，智能体会从巴西的住宅地址打开网站。",
+    "on": "使用巴西固定 IP",
+    "price": "每月 R$ 5，用点数支付。",
+    "buy": "购买点数",
+    "retry": "重试",
+    "state": {
+      "on": "已启用 · {{date}} 续期。",
+      "onNoDate": "已启用。",
+      "noCredit": "本月点数不足。",
+      "noneAvailable": "目前没有可用的 IP，请稍后再试。",
+      "off": "已在点数服务中关闭。"
+    },
+    "unavailable": "这里无法使用固定 IP。"
   },
   "liveVoice": {
     "you": "你",
@@ -13835,7 +13894,8 @@
       },
       "meta_ads": {
         "1": "查看广告系列和效果",
-        "2": "创建和调整广告系列"
+        "2": "创建和调整广告系列",
+        "ask": "开启广告和修改预算始终需要你的审批"
       },
       "google_docs": {
         "1": "搜索和读取文档",
@@ -13977,6 +14037,30 @@
         "1": "查看数据表",
         "2": "查询数据来回答问题",
         "3": "从不更改任何内容"
+      },
+      "telegram": {
+        "1": "读取别人发给机器人的内容",
+        "2": "以机器人身份发送消息和文件",
+        "ask": "删除、封禁和邀请链接始终需要你的审批"
+      },
+      "x": {
+        "1": "读取账号的帖子和提及",
+        "2": "附图片或视频发帖",
+        "ask": "删除帖子始终需要你的审批"
+      },
+      "threads": {
+        "1": "查看帖子、回复和数据",
+        "2": "附图片或视频发帖并回复",
+        "ask": "删除帖子始终需要你的审批"
+      },
+      "tiktok": {
+        "1": "查看资料和视频",
+        "2": "把视频发到草稿，在 TikTok 中完成",
+        "ask": "每次上传始终需要你的审批"
+      },
+      "tiktok_ads": {
+        "1": "查看广告系列、广告组和效果",
+        "2": "创建和调整广告系列与广告"
       }
     },
     "connectedList": "已连接",
@@ -14121,8 +14205,14 @@
       "youtube": "YouTube 频道的视频、评论、播放列表和数据分析。",
       "pinterest": "Pinterest 的 Pin 图、图板和数据分析。",
       "reddit": "Reddit 的帖子、评论和社区。",
-      "whatsapp": "WhatsApp Business 消息和模板。"
-    }
+      "whatsapp": "WhatsApp Business 消息和模板。",
+      "telegram": "你自己的 Telegram 机器人：它的聊天、群组和频道。",
+      "x": "你的 X 账号上的帖子：发帖、查看提及和搜索。",
+      "threads": "你的 Threads 账号上的帖子和回复。",
+      "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。",
+      "tiktok_ads": "TikTok 广告系列、广告组、广告及其效果。"
+    },
+    "needsApp": "此服务器还没有 {{name}} 应用：运维者需在 {{name}} 注册一个应用并设置其变量（docs/social-apps-checklist.md）。"
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -14964,7 +15054,39 @@
       "ignore_usage_limit": "忽略用量上限",
       "send_feedback": "发送反馈",
       "offer_feedback": "提议报告问题",
-      "contact_support": "向支持求助"
+      "contact_support": "向支持求助",
+      "list_chats": "列出聊天",
+      "read_messages": "读取消息",
+      "get_chat": "查看聊天",
+      "send_file": "发送文件",
+      "edit_message": "编辑消息",
+      "pin_message": "置顶消息",
+      "ban_member": "封禁成员",
+      "create_invite_link": "创建邀请链接",
+      "get_my_posts": "查看我的帖子",
+      "get_mentions": "查看提及",
+      "search_recent": "搜索最近的帖子",
+      "get_replies": "查看回复",
+      "get_insights": "查看数据",
+      "reply": "回复",
+      "hide_reply": "隐藏回复",
+      "list_ad_accounts": "列出广告账户",
+      "list_campaigns": "列出广告系列",
+      "list_ad_sets": "列出广告组",
+      "list_ads": "列出广告",
+      "create_campaign": "创建广告系列",
+      "create_ad_set": "创建广告组",
+      "create_ad": "创建广告",
+      "update": "更新",
+      "pause": "暂停",
+      "activate": "开启",
+      "set_budget": "设置预算",
+      "archive": "归档",
+      "delete": "删除",
+      "list_videos": "列出视频",
+      "get_creator_info": "查看发布选项",
+      "get_post_status": "查看上传状态",
+      "upload_draft": "发到草稿"
     }
   },
   "toolReview": {
@@ -15154,6 +15276,13 @@
       "asks_other": "{{count}} 项操作会在聊天中请求审批。",
       "adjust": "调整",
       "ok": "完成"
+    },
+    "telegram": {
+      "token": "机器人令牌",
+      "steps": "在 Telegram 中打开 @BotFather，发送 /newbot，取一个名字和以“bot”结尾的用户名，然后把它给你的令牌粘贴到这里。要读取群组，把机器人加进去。要在频道发帖，把它设为那里的管理员。"
+    },
+    "x": {
+      "consent": "获得 X 权限的智能体会自行在此账号发帖。删除帖子前会先询问，每个智能体的页面可以限制它能做的事。一个 X 账号同一时间只能在一个工作区使用。"
     }
   },
   "database": {
@@ -16075,6 +16204,8 @@
       "notLinkMaker": "只有创建链接的人才能让这台电脑加入。",
       "widenForbidden": "管理员只能缩小可以使用他人个人设备的人员范围。",
       "spillOwnerOnly": "只有连接这台电脑的人才能让回复在这里思考。你可以把它关掉。",
+      "shareOwnerOnly": "只有连接这台电脑的人才能让智能体使用它的网络。你可以关闭它。",
+      "shareConnectedOnly": "只有有人连接的电脑才能与智能体共享网络。",
       "notHome": "智能体住在工作区的电脑上，点名时才使用这台电脑。"
     },
     "machine": {
@@ -16222,7 +16353,9 @@
       "restart": "电脑会话正在重启以应用网络设置。新工作会等到完成后再开始。",
       "line": "出口 IP {{ip}}",
       "hint": "智能体浏览网页时网站看到的地址。电脑的网络变化时会随之更新。",
-      "waiting": "正在重新连接智能体的网络。网络恢复前，它们的连接会等待。"
+      "waiting": "正在重新连接智能体的网络。网络恢复前，它们的连接会等待。",
+      "via": "智能体正在使用 {{name}} 的网络",
+      "viaHint": "网站会看到那台电脑的位置。连接它的人可以在它的页面上关闭。"
     },
     "online": "在线",
     "offline": "离线",
@@ -16493,6 +16626,12 @@
     "belongsHint": "连接它的人离开后它仍会保留，没有所有者时所有人都可以使用。",
     "spillOwn": "给你的回复可以在这里思考",
     "spillOwnHint": "智能体的电脑满了时，它给你的回复会在这里开始。",
+    "shareInternet": "智能体使用这台电脑的网络",
+    "shareInternetHint": "智能体打开的网站会经过这台电脑的网络连接，所以网站会看到你的位置。仅限网站，绝不会访问你自己网络中的任何内容。这台电脑离线时，智能体使用平常的连接。",
+    "shareInternetInUse": "正在使用",
+    "shareInternetOther": "智能体正在使用 {{name}}",
+    "shareInternetPick": "使用这台",
+    "shareInternetJoin": "智能体也会通过这台电脑的网络打开网站，所以网站会看到你的位置。你可以在它的页面上关闭。",
     "spillOthers": "其他人的智能体也可以在这里思考",
     "spillOthersHint": "智能体的电脑满了时，它给其他人的回复也可以在这里开始。",
     "connectedBy": "由 {{name}} 连接",
@@ -17007,6 +17146,10 @@
       "toolRequest": "<b>{{who}}</b> 请你在你的 <b>{{deviceName}}</b> 上打开{{tool}}",
       "cliRequest": "<b>{{who}}</b> 请你在 <b>{{deviceName}}</b> 上安装 {{tool}}",
       "folderRequest": "<b>{{who}}</b> 请你在你的 <b>{{deviceName}}</b> 上开放文件夹 {{path}}",
+      "internetShared": "智能体现在通过 <b>{{deviceName}}</b> 的网络打开网站",
+      "internetSharedLine": "仅限此工作区的智能体，仅限网站，绝不访问它所在网络中的任何内容。它离线时，智能体会使用平常的连接。",
+      "internetOff": "关闭",
+      "internetOffDone": "智能体不再使用 {{deviceName}} 的网络。",
       "once": "允许一次",
       "always": "始终允许",
       "no": "不允许",
@@ -18309,7 +18452,18 @@
       "failed": "已阻塞 · 未完成",
       "failedWhy": "已阻塞 · 未完成：{{why}}"
     },
-    "working": "后台进行中"
+    "working": "后台进行中",
+    "card": {
+      "background": "后台运行中",
+      "left": "还剩约 {{duration}}",
+      "for": "已进行 {{duration}}",
+      "done": "{{duration}}完成",
+      "ready": "已完成",
+      "taskClosed": "任务 #{{number}} 已关闭",
+      "steps": "步骤 · {{done}}/{{total}}",
+      "stepsAll": "步骤 · {{count}}",
+      "working": "进行中"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -18634,6 +18788,11 @@
         "typing": "撰写了",
         "recordingVoice": "录制了语音",
         "writing": "撰写了"
+      },
+      "line": {
+        "done_other": "已完成 · {{count}} 个步骤",
+        "step": "第 {{n}} 步",
+        "stepOf": "第 {{n}}/{{total}} 步"
       }
     },
     "activity": {
@@ -19935,7 +20094,9 @@
     "usedOf": "{{used}} / {{limit}}",
     "seatsPaid_other": "已付费 {{count}} 个席位",
     "noLimit": "无限制",
-    "ownBucket": "在你自己的存储桶上，我们不设限制"
+    "ownBucket": "在你自己的存储桶上，我们不设限制",
+    "connectors": "本月 X",
+    "shareUsed": "已用 {{share}}"
   },
   "limits": {
     "members": {
@@ -21988,7 +22149,11 @@
     },
     "post": {
       "editTitle": "编辑帖子",
-      "saved": "帖子已更新。"
+      "saved": "帖子已更新。",
+      "deleted": "帖子已删除。",
+      "deleteTitle": "删除这个帖子？",
+      "deleteOf": "删除帖子 {{title}}",
+      "deleteText": "“{{title}}”将从门户移除，客户将不再看到它。文件仍保留在 Drive 中。"
     },
     "schedule": {
       "action": "排期发布",
@@ -24192,6 +24357,7 @@
     "all": "全部",
     "unread": "未读",
     "noUnread": "没有未读。",
+    "pinned": "已置顶",
     "noMatch": "没有这个名字的对话。",
     "pages": "页面",
     "memory": "记忆",
@@ -24292,5 +24458,58 @@
       "owner": "负责人",
       "all": "全部设置"
     }
+  },
+  "calibration": {
+    "title": "性能",
+    "about": "测量这台 Mac，了解每项工作在上面要多久、能同时运行几项。在它上面工作的智能体也会使用结果。",
+    "offer": "尚未测量。请选择这里做的工作类型。",
+    "areaLabel": "工作类型",
+    "lengthLabel": "时长",
+    "areas": {
+      "video": "视频与动效",
+      "design": "设计与图像",
+      "audio": "音频与转写",
+      "texto": "文字与社交媒体",
+      "codigo": "编程与自动化",
+      "ia_local": "本地 AI",
+      "pesquisa": "研究与策略"
+    },
+    "modes": {
+      "rapido": "快速，约 30 秒",
+      "padrao": "标准，1 到 3 分钟",
+      "completo": "完整，约 5 分钟"
+    },
+    "measure": "测量",
+    "measureAgain": "重新测量",
+    "measuring": "正在测量。Mac 会每次满载运行几秒。",
+    "stop": "停止",
+    "ownerOnly": "只有连接这台 Mac 的 {{name}} 可以测量它。",
+    "failed": "测量没有完成。",
+    "toolsMissing": "这台 Mac 需要 Apple 命令行工具。在它上面运行 `xcode-select --install`，然后重新测量。",
+    "tooLong": "耗时太长，已停止。",
+    "canceled": "测量已停止。",
+    "unsupported": "无法从这里测量这台电脑。",
+    "measuredOn": "测量于 {{date}}",
+    "staleOld": "测量已超过一周。应用档位前请重新测量。",
+    "staleBattery": "在电池供电时测量。接通电源时用时更短。",
+    "recommended": "推荐",
+    "inUse": "使用中：{{level}}",
+    "levelLabel": "档位",
+    "apply": "应用{{level}}",
+    "undo": "撤销",
+    "heavyJobs": "同时进行的重任务",
+    "agents": "同时工作的智能体",
+    "model": "本地模型",
+    "tasksLabel": "预计时间",
+    "origin": {
+      "medido": "实测",
+      "estimado": "估算",
+      "publicado": "公开数据"
+    },
+    "details": "查看详情",
+    "hideDetails": "隐藏详情",
+    "components": "已测量的部件",
+    "relative": "参考 Mac 的 {{n}} 倍",
+    "findings": "改变你日常的发现"
   }
 }

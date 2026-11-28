@@ -125,6 +125,7 @@ test("a mark beside words (an orbit, the waiting mark) centres on the capitals, 
   for (const f of [
     "features/chat/ConsultationScreen.tsx",
     "features/chat/WorkLine.tsx",
+    "features/chat/ReplyCard.tsx",
     "features/auth/AskWaiting.tsx",
     "features/auth/AuthFlow.tsx",
     "features/issues/IssueScreen.tsx",

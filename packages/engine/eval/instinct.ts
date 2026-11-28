@@ -1,5 +1,5 @@
 /**
- * Instinct mode's benchmark (docs/adr/doug-0073-instinct-mode.md): the turn-end judgment (`continuationVerdict`) on
+ * Instinct mode's benchmark (docs/adr/doug-0078-instinct-mode.md): the turn-end judgment (`continuationVerdict`) on
  * real replies, with instinct mode off and on, against a real model as the judge. Manual, never in CI (it calls the
  * model and costs a few cents).
  *

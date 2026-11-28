@@ -1,7 +1,8 @@
 /*
  * The lab's shape for the workspace (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): on the left one list of
- * conversations (the workspace and its switcher, a search with a filter and "+", Todas and Não lidas, the Doug as a
- * pinned tile, then the groups and the people, agents and humans alike, each with its time and last line); on the right
+ * conversations (the workspace and its switcher, a search with a filter and "+", Todas and Não lidas, the Doug alone and
+ * large on top, then what is unread, the pinned, the person's categories, Pessoas (agents and humans alike) and Grupos,
+ * each row a face, a name, a time and a last line, as the lab's own list); on the right
  * a slim rail of pages, the person's face at its foot. Every person gets it by default; Modo Dev keeps the full sidebar
  * (`Sidebar.tsx`). Nothing here reads or changes anything new: it draws the lists the app already loads.
  */
@@ -36,7 +37,6 @@ import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import {
   Avatar,
   Button,
-  brandName,
   CountBadge,
   cx,
   Dialog,
@@ -52,10 +52,9 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
-  subscribeBrand,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
@@ -93,7 +92,7 @@ interface Row extends Listed {
   agent?: Agent;
   member?: Member;
   channel?: Channel;
-  /** The Doug (the right hand, ADR 0137): always first among the pinned, with a quiet accent. */
+  /** The Doug (the right hand, ADR 0137): alone and large on top of the list. */
   doug?: boolean;
 }
 
@@ -114,8 +113,6 @@ type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; f
 
 /** The conversations, left of the page: the lab's sidebar. */
 export function LabSidebar() {
-  // The product's name under the workspace's (a client's own name where it has one, ADR doug-0032).
-  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
@@ -156,7 +153,8 @@ export function LabSidebar() {
         kind: "agent",
         name: a.name,
         at: d?.lastMessage?.createdAt ?? null,
-        line: dmLine(d) ?? a.role ?? null,
+        // Its role goes beside the name as a tag (`ConversationRow`); with nothing said yet, the line is its presence.
+        line: dmLine(d),
         unread: d?.unread ?? 0,
         calls: true,
         channelId: d?.channelId ?? null,
@@ -210,36 +208,46 @@ export function LabSidebar() {
     (kind === "groups" && r.kind === "group");
   const keep = (r: Row) =>
     ofKind(r) && (!q || r.name.toLocaleLowerCase(i18n.language).includes(q)) && (!unreadOnly || r.unread > 0);
-  const rows = [...agentRows, ...personRows, ...groupRows].filter(keep);
+  const everyRow = [...agentRows, ...personRows, ...groupRows];
+  const rows = everyRow.filter(keep);
+  const unreadCount = everyRow.filter((r) => r.unread > 0).length;
   const pinnedKeys = new Set<string>([
     ...pins.agents.map((id) => `a:${id}`),
     ...pins.people.map((id) => `p:${id}`),
     ...pins.channels.map((id) => `c:${id}`),
   ]);
   const doug = rows.find((r) => r.doug);
+  // On Todas what is unread leads, under the Doug, out of its usual place; on Não lidas every row is, in its place.
+  const lifts = (r: Row) => !unreadOnly && r.unread > 0;
+  const unreadRows = arrangeConversations(
+    rows.filter((r) => !r.doug && lifts(r)),
+    new Set(),
+    [],
+  ).rest;
   const list = arrangeConversations(
-    rows.filter((r) => !r.doug),
+    rows.filter((r) => !r.doug && !lifts(r)),
     pinnedKeys,
     folders,
   );
-  const pinnedRows = doug ? [doug, ...list.pinned] : list.pinned;
-  // Sections show only once the person made a category; a filter or a search hides the empty ones.
+  const peopleRows = list.rest.filter((r) => r.kind !== "group");
+  const groupRowsShown = list.rest.filter((r) => r.kind === "group");
+  // A category stays in sight while empty, so the person sees where to put things; a filter or a search hides it, and
+  // so does having its every row up in Não lidas.
   const narrowed = Boolean(q) || unreadOnly || kind !== "all";
-  const folderParts = list.folders.filter((f) => f.rows.length > 0 || !narrowed);
-  const nothing = pinnedRows.length === 0 && list.rest.length === 0 && folderParts.every((f) => f.rows.length === 0);
+  const folderParts = list.folders.filter((f) => f.rows.length > 0 || (!narrowed && f.folder.items.length === 0));
+  const below = list.pinned.length + peopleRows.length + groupRowsShown.length + folderParts.length;
+  const nothing = !doug && unreadRows.length === 0 && below === 0 && folderParts.every((f) => f.rows.length === 0);
 
   if (!compact && collapsed) return null;
 
   const rowMenu = (r: Row) => {
     const inFolder = folderOf(folders, r.key);
-    const pinned = r.doug || pinnedKeys.has(r.key);
+    const pinned = pinnedKeys.has(r.key);
     return (
       <>
-        {!r.doug && (
-          <MenuItem icon="pin" onSelect={() => toggle(PIN_KIND[r.kind], idOfKey(r.key))}>
-            {pinned ? t("sidebarPins.unpin") : t("sidebarPins.pin")}
-          </MenuItem>
-        )}
+        <MenuItem icon="pin" onSelect={() => toggle(PIN_KIND[r.kind], idOfKey(r.key))}>
+          {pinned ? t("sidebarPins.unpin") : t("sidebarPins.pin")}
+        </MenuItem>
         <MenuSub icon="folder" label={t("lab.folders.moveTo")}>
           {folders.map((f) => (
             <MenuItem
@@ -264,15 +272,18 @@ export function LabSidebar() {
       </>
     );
   };
-  const rowOf = (r: Row) => (
-    <ConversationRow
-      key={r.key}
-      row={r}
-      pinned={r.doug || pinnedKeys.has(r.key)}
-      onPrefetch={prefetch}
-      menu={rowMenu(r)}
-    />
-  );
+  const rowOf = (r: Row) => <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={rowMenu(r)} />;
+  /** A quiet label over its rows (Não lidas, Fixadas, Pessoas, Grupos), nothing when it has none. */
+  const section = (id: string, label: string, inside: Row[], count?: number) =>
+    inside.length > 0 && (
+      <section key={id} className="lab-side__section" aria-label={label}>
+        <h2 className="lab-side__heading">
+          {label}
+          {count ? <span className="lab-side__heading-count">{count}</span> : null}
+        </h2>
+        <ul className="lab-side__list">{inside.map(rowOf)}</ul>
+      </section>
+    );
 
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
@@ -308,12 +319,9 @@ export function LabSidebar() {
           className="profile-menu"
           trigger={
             <button type="button" className="lab-side__org" aria-label={t("shell.workspaceMenuOf", { name: org.name })}>
-              <DougMark size={30} className="lab-side__org-mark" />
-              <span className="lab-side__org-words">
-                <span className="lab-side__org-name">{org.name}</span>
-                <span className="lab-side__org-brand">{brand}</span>
-              </span>
-              <Icon name="chevronDown" size={16} />
+              <DougMark size={24} className="lab-side__org-mark" />
+              <span className="lab-side__org-name">{org.name}</span>
+              <Icon name="chevronsUpDown" size={16} />
             </button>
           }
         >
@@ -383,6 +391,7 @@ export function LabSidebar() {
           </button>
           <button type="button" role="tab" aria-selected={unreadOnly} onClick={() => setUnreadOnly(true)}>
             {t("lab.unread")}
+            {unreadCount > 0 && <span className="lab-side__tab-count">{badgeCount(unreadCount)}</span>}
           </button>
         </div>
         <Menu
@@ -409,15 +418,11 @@ export function LabSidebar() {
       </div>
 
       <div className="lab-side__scroll">
-        {pinnedRows.length > 0 && (
-          <ul className="lab-side__list" aria-label={t("sidebarPins.pinned")}>
-            {pinnedRows.map(rowOf)}
-          </ul>
-        )}
-        {/* The pinned block stands apart from what follows: a thin line between them. */}
-        {pinnedRows.length > 0 && (list.rest.length > 0 || folderParts.length > 0) && (
-          <hr className="lab-side__divider" />
-        )}
+        {doug && <DougHero row={doug} onPrefetch={prefetch} />}
+        {section("unread", t("lab.unread"), unreadRows, unreadRows.length)}
+        {/* What waits for me stands apart from the rest: one hairline between them. */}
+        {unreadRows.length > 0 && below > 0 && <hr className="lab-side__divider" />}
+        {section("pinned", t("lab.pinned"), list.pinned)}
         {folderParts.map(({ folder, rows: inside }) => (
           <section key={folder.id} className="lab-side__section" aria-label={folder.name}>
             <div className="lab-side__heading-row">
@@ -451,12 +456,8 @@ export function LabSidebar() {
             )}
           </section>
         ))}
-        {list.rest.length > 0 && (
-          <section className="lab-side__section" aria-label={t("lab.conversations")}>
-            {folders.length > 0 && <h2 className="lab-side__heading">{t("lab.conversations")}</h2>}
-            <ul className="lab-side__list">{list.rest.map(rowOf)}</ul>
-          </section>
-        )}
+        {section("people", t("lab.kinds.people"), peopleRows)}
+        {section("groups", t("lab.kinds.groups"), groupRowsShown)}
         {nothing && <p className="lab-side__empty">{unreadOnly && !q ? t("lab.noUnread") : t("lab.noMatch")}</p>}
       </div>
 
@@ -537,14 +538,50 @@ function FolderNameDialog({
   );
 }
 
+/** A row's face, with its unread count on its corner (in the accent only when it calls me: a DM, a mention in a group). */
+function FaceWithCount({ row: r, face }: { row: Row; face: ReactNode }) {
+  return (
+    <span className="lab-side__face">
+      {face}
+      {r.unread > 0 && (
+        <CountBadge className={cx("lab-side__face-count", !r.calls && "lab-side__face-count--quiet")}>
+          {badgeCount(r.unread)}
+        </CountBadge>
+      )}
+    </span>
+  );
+}
+
+/** The Doug, alone and large on top of the list: its face and its name, centred (the lab's). */
+function DougHero({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
+  const { org } = useOrg();
+  const shown = useAgentPresence(r.agent?.id ?? null);
+  if (!r.agent) return null;
+  return (
+    <Link
+      className="lab-side__doug"
+      data-unread={r.unread > 0}
+      to="/org/$orgId/dm/agent/$agentId"
+      params={{ orgId: org.id, agentId: r.agent.id }}
+      onMouseEnter={() => r.channelId && onPrefetch(r.channelId)}
+      onFocus={() => r.channelId && onPrefetch(r.channelId)}
+      onClick={() => r.channelId && markOpen(r.channelId)}
+    >
+      <FaceWithCount
+        row={r}
+        face={<AgentAvatar agentId={r.agent.id} name={r.name} size="lg" presence={shown?.presence ?? null} />}
+      />
+      <span className="lab-side__doug-name">{r.name}</span>
+    </Link>
+  );
+}
+
 function ConversationRow({
   row: r,
-  pinned,
   menu,
   onPrefetch,
 }: {
   row: Row;
-  pinned: boolean;
   menu: ReactNode;
   onPrefetch: (channelId: string) => void;
 }) {
@@ -554,16 +591,16 @@ function ConversationRow({
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
   const line = r.line ?? (presence ? t(`presence.${presence}`) : null);
+  const tag = r.agent?.role?.trim() || null;
   const face: ReactNode = r.agent ? (
     <AgentAvatar agentId={r.agent.id} name={r.name} size="md" presence={agentShown?.presence ?? null} />
   ) : r.member ? (
     <Avatar name={r.name} size="md" imageUrl={r.member.image} presence={presence ?? null} />
   ) : r.channel?.icon ? (
-    <ChannelPhoto icon={r.channel.icon} size={36} className="lab-side__group-face" />
+    <ChannelPhoto icon={r.channel.icon} size={44} className="lab-side__group-face" />
   ) : (
-    <span className="lab-side__group-face lab-side__group-face--mark" aria-hidden="true">
-      <Icon name="channel" size={18} />
-    </span>
+    // A group with no photo of its own: a round face from its name, never a boxed icon.
+    <Avatar name={r.name} size="md" className="lab-side__group-face" />
   );
   const common = {
     className: "lab-side__row",
@@ -574,25 +611,14 @@ function ConversationRow({
   };
   const body = (
     <>
-      {face}
+      <FaceWithCount row={r} face={face} />
       <span className="lab-side__row-text">
         <span className="lab-side__row-top">
           <span className="lab-side__row-name">{r.name}</span>
+          {tag && <span className="lab-side__row-tag">{tag}</span>}
           {r.at && <time className="lab-side__row-time">{when(i18n.language, r.at)}</time>}
         </span>
-        <span className="lab-side__row-bottom">
-          {line && <span className="lab-side__row-line">{line}</span>}
-          {pinned && !r.unread && (
-            <span className="lab-side__row-pin" role="img" aria-label={t("sidebarPins.pinned")}>
-              <Icon name="pin" size={14} />
-            </span>
-          )}
-          {r.unread > 0 && (
-            <CountBadge className={cx("lab-side__row-count", !r.calls && "lab-side__row-count--quiet")}>
-              {badgeCount(r.unread)}
-            </CountBadge>
-          )}
-        </span>
+        {line && <span className="lab-side__row-line">{line}</span>}
       </span>
     </>
   );
@@ -610,7 +636,7 @@ function ConversationRow({
     </Link>
   );
   return (
-    <li className="lab-side__item" data-doug={r.doug || undefined}>
+    <li className="lab-side__item">
       {link}
       <Menu
         align="end"
@@ -788,6 +814,19 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         </Menu>
       </div>
       <div className="lab-rail__group lab-rail__end">
+        {/* From the top: the usage of every AI connected, Configurações, the notifications, the face (the owner, 27
+            November 2026). */}
+        <RailUsage />
+        {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
+        <Link
+          to="/org/$orgId/settings"
+          params={{ orgId }}
+          className="lab-rail__button"
+          aria-label={t("shell.settings")}
+          data-rail-label={t("shell.settings")}
+        >
+          <Icon name="cog" />
+        </Link>
         <Link
           to="/org/$orgId/notifications"
           params={{ orgId }}
@@ -798,18 +837,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           <Icon name="bell" />
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
-        {/* Configurações right by the notifications (the owner, 27 November 2026), as the full app's dock had it. */}
-        <Link
-          to="/org/$orgId/settings"
-          params={{ orgId }}
-          className="lab-rail__button"
-          aria-label={t("shell.settings")}
-          data-rail-label={t("shell.settings")}
-        >
-          <Icon name="cog" />
-        </Link>
-        {/* Every AI connected right above the face, as the lab has them (the owner, 27 November 2026). */}
-        <RailUsage rail={railRef} inline={inline} />
         <AccountMenu face />
       </div>
     </nav>

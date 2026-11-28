@@ -426,6 +426,49 @@ describe("a client's board", () => {
     expect(cardsIn("Em produção")).toEqual([]);
   });
 
+  test("a post waiting for approval or approved is deleted from its card, only after a yes", async () => {
+    const { state } = await go("portal?client=acme-foods");
+    const waiting = within(column("Para aprovação")).getByRole("article", { name: "Reel de inauguração" });
+    await click(within(waiting).getByRole("button", { name: "Excluir o post Reel de inauguração" }));
+    const dialog = screen().getByRole("dialog", { name: "Excluir este post?" });
+    expect(dialog.textContent).toContain("“Reel de inauguração” sai do portal e o cliente deixa de vê-lo.");
+    expect(calls(state, "portal.deleteItem")).toEqual([]);
+    await click(within(dialog).getByRole("button", { name: "Excluir" }));
+    expect(calls(state, "portal.deleteItem")).toEqual([[ORG_ID, "acme-foods", "p1"]]);
+    expect(cardsIn("Para aprovação")).toEqual([]);
+    cleanup();
+
+    const approved = await go("portal?client=blue-studio");
+    const post = within(column("Aprovado")).getByRole("article", { name: "Antes e depois" });
+    await click(within(post).getByRole("button", { name: "Excluir o post Antes e depois" }));
+    await click(
+      within(screen().getByRole("dialog", { name: "Excluir este post?" })).getByRole("button", { name: "Excluir" }),
+    );
+    expect(calls(approved.state, "portal.deleteItem")).toEqual([[ORG_ID, "blue-studio", "p5"]]);
+    expect(cardsIn("Aprovado")).toEqual([]);
+  });
+
+  test("a post on its way out or already out can't be deleted from the board", async () => {
+    await go("portal?client=acme-foods");
+    const scheduled = within(column("Agendado")).getByRole("article", { name: "Receita da semana" });
+    expect(within(scheduled).queryByRole("button", { name: /^Excluir/ })).toBeNull();
+  });
+
+  test("Por etapa stays a tab: after Cronograma or Materiais, one click brings the board back", async () => {
+    const { router } = await go("portal?client=acme-foods");
+    const tab = (name: RegExp) => within(main()).getByRole("radio", { name });
+    expect(tab(/^Por etapa$/).getAttribute("aria-checked")).toBe("true");
+    await click(tab(/^Cronograma$/));
+    expect(router.state.location.search).toEqual({ client: "acme-foods", tab: "plan" });
+    await click(tab(/^Por etapa$/));
+    expect(router.state.location.search).toEqual({ client: "acme-foods" });
+    expect(cardsIn("Para aprovação")).toEqual(["Reel de inauguração"]);
+    await click(tab(/^Materiais$/));
+    expect(router.state.location.search).toEqual({ client: "acme-foods", tab: "materials" });
+    await click(tab(/^Por etapa$/));
+    expect(router.state.location.search).toEqual({ client: "acme-foods" });
+  });
+
   test("Subir para aprovação from a card: its fields and files go, the send is followed to its end", async () => {
     const { state, portal, services } = await go("portal?client=acme-foods");
     portal.holdSends = true;

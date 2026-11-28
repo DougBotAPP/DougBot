@@ -57,6 +57,8 @@ Third-party software keeps its own license. The license texts are next to what t
   Font License 1.1, Copyright 2020 The JetBrains Mono Project Authors), the clock of the agent
   browser's start page.
 - apps/web/public/connectors: icons from Simple Icons (CC0 1.0).
+- packages/ui/src/brand/dougbot-avatares.js: the DougBot avatar kit, which bundles Open Bot Avatar
+  0.5.1 (MIT, Copyright (c) 2026 Dominik Scholz). The license text is at the top of the file.
 - packages/ui/src/brand/marks.ts: the marks of Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
   MiniMax and OpenCode, Gemini's as gemini.png in apps/web/public/brands and
   apps/mobile/assets/images/brands. apps/web/public/brands/postgresql.svg: PostgreSQL's

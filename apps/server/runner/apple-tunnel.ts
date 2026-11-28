@@ -1,4 +1,3 @@
-import type { ChildProcess } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
@@ -8,6 +7,7 @@ import { tunnelOf } from "./apple-devices";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { REASON_WORDS, runTool, startTool } from "./phones";
+import type { ChildProcess } from "./spawn";
 import { loopbackForward } from "./usbmux";
 
 /**

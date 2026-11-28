@@ -293,3 +293,47 @@ test("a post sent with no card: the overview pictures it by its own first pictur
   // Someone with no session reads nothing.
   expect((await t.app.request(`${base}/portal/pictures/${entry?.picture}`)).status).toBe(401);
 });
+
+test("a post waiting for approval or approved is deleted from the board: it leaves the client's page and its files", async () => {
+  const { api } = await start();
+  const { client } = (await (
+    await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
+  ).json()) as { client: { link: string } };
+  const token = client.link.split("/").at(-1) as string;
+  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const send = async (title: string) => {
+    const upload = await portal.upload("post.png", new Uint8Array([1, 2, 3]));
+    return (await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title, caption: "x" })).item;
+  };
+  const waiting = (await send("Para aprovar")) as string;
+  const approved = (await send("Aprovado")) as string;
+  await portal.editItem("padaria-aurora", approved, { status: "approved" });
+  const page = (await (await t.app.request(`/p/api/${token}`)).json()) as { waiting: { media: { id: string }[] }[] };
+  const fileId = page.waiting[0]?.media[0]?.id as string;
+
+  expect((await api(`/portal/clients/padaria-aurora/items/${waiting}`, { method: "DELETE" })).status).toBe(204);
+  expect((await api(`/portal/clients/padaria-aurora/items/${approved}`, { method: "DELETE" })).status).toBe(204);
+  expect((await portal.items()).map((i) => i.id)).toEqual([]);
+  expect(((await (await t.app.request(`/p/api/${token}`)).json()) as { waiting: unknown[] }).waiting).toEqual([]);
+  expect((await t.app.request(`/p/api/${token}/files/${fileId}`)).status).toBe(404);
+  // Gone is gone: a second try is refused, as every refusal of the portal is.
+  const again = await api(`/portal/clients/padaria-aurora/items/${waiting}`, { method: "DELETE" });
+  expect(again.status).toBe(400);
+  expect(await code(again)).toBe("portal.refused");
+});
+
+test("a post already released for publication can't be deleted from the board", async () => {
+  const { api } = await start();
+  await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } });
+  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const upload = await portal.upload("post.png", new Uint8Array([1, 2, 3]));
+  const item = (
+    await portal.send({ client: "padaria-aurora", type: "image", files: [upload], title: "Já vai", caption: "x" })
+  ).item as string;
+  await portal.editItem("padaria-aurora", item, { status: "approved" });
+  await portal.scheduleItem("padaria-aurora", item, new Date(Date.now() + 86_400_000).toISOString());
+  const refused = await api(`/portal/clients/padaria-aurora/items/${item}`, { method: "DELETE" });
+  expect(refused.status).toBe(400);
+  expect(await code(refused)).toBe("portal.refused");
+  expect((await portal.items()).map((i) => i.id)).toEqual([item]);
+});

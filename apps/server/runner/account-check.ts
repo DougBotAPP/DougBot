@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { type lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import {
@@ -16,6 +15,7 @@ import type { StoredConfig } from "./config";
 import { resolveCommand } from "./executors";
 import { CLAUDE_PROBE_ARGS, jsonLines } from "./plan-usage";
 import { type RunCommand, runSync, systemdBooted } from "./service";
+import { execFile } from "./spawn";
 
 /**
  * Whether this computer may offer Claude's own login for all agents, asked at the runner's start and every
@@ -90,10 +90,10 @@ export async function accountSelfCheck(c: SelfCheck): Promise<string | null> {
 
   const [claude = "claude", ...pre] = c.cli ?? [];
   const file = resolveCommand(claude, process.env.PATH);
-  const cli = c.cli ? file : realpathSync(file);
+  const cli = c.cli ? file : realpathSync.native(file);
   try {
     trustedRootFile(cli, "Claude CLI", c.stat);
-    for (const [i, part] of c.relay.entries()) trustedRootFile(realpathSync(part), "runner", c.stat, i > 0);
+    for (const [i, part] of c.relay.entries()) trustedRootFile(realpathSync.native(part), "runner", c.stat, i > 0);
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
