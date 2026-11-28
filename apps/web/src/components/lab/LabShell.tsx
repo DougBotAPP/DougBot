@@ -58,7 +58,16 @@ import {
   useAfterSkeleton,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
@@ -289,8 +298,6 @@ export function LabSidebar() {
   const below = list.pinned.length + peopleRows.length + groupRowsShown.length + folderParts.length;
   const nothing = !doug && unreadRows.length === 0 && below === 0 && folderParts.every((f) => f.rows.length === 0);
 
-  if (!compact && collapsed) return null;
-
   const rowMenu = (r: Row) => {
     const inFolder = folderOf(folders, r.key);
     const pinned = pinnedKeys.has(r.key);
@@ -361,6 +368,32 @@ export function LabSidebar() {
         ]
       : []),
   ];
+
+  // Collapsed: the conversations as a column of faces (the owner, 28 November 2026), every one of them, in the list's
+  // order with no search or filter: the Doug, what is unread, the pinned, the categories, the rest.
+  if (!compact && collapsed) {
+    const railUnread = arrangeConversations(
+      everyRow.filter((r) => !r.doug && r.unread > 0),
+      new Set(),
+      [],
+    ).rest;
+    const railList = arrangeConversations(
+      everyRow.filter((r) => !r.doug && r.unread === 0),
+      pinnedKeys,
+      folders,
+    );
+    return (
+      <ConversationsRail
+        doug={everyRow.find((r) => r.doug) ?? null}
+        rows={[...railUnread, ...railList.pinned, ...railList.folders.flatMap((f) => f.rows), ...railList.rest]}
+        loading={listLoading}
+        onExpand={toggleCollapsed}
+        onPrefetch={prefetch}
+        createItems={createItems}
+        creating={<NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} category={null} />}
+      />
+    );
+  }
 
   return (
     <nav className="sidebar lab-side" aria-label={t("shell.nav")} {...drawer?.navProps}>
@@ -630,6 +663,146 @@ function DougHero({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
   );
 }
 
+type AgentShown = NonNullable<ReturnType<typeof useAgentPresence>>["presence"];
+type PersonShown = NonNullable<ReturnType<typeof usePersonPresence>>["presence"];
+
+/** A row's face: the agent's, the person's (with their presence), or the group's photo or a round face from its name. */
+function rowFace(r: Row, agent: AgentShown | null, person: PersonShown | null): ReactNode {
+  return r.agent ? (
+    <AgentAvatar agentId={r.agent.id} name={r.name} size="md" presence={agent} />
+  ) : r.member ? (
+    <Avatar name={r.name} size="md" imageUrl={r.member.image} presence={person} />
+  ) : r.channel?.icon ? (
+    <ChannelPhoto icon={r.channel.icon} size={44} className="lab-side__group-face" />
+  ) : (
+    // A group with no photo of its own: a round face from its name, never a boxed icon.
+    <Avatar name={r.name} size="md" className="lab-side__group-face" />
+  );
+}
+
+/**
+ * The conversations collapsed (the owner, 28 November 2026: the sidebar's toggle and its edge shrink it to a rail
+ * instead of hiding it): one column of faces, the Doug first, each with its unread count and presence, its name
+ * beside it on hover (`RailLabel`), the chosen one on the list's plate; "+" at the foot. No face of the person nor
+ * settings: the pages' rail on the right has both. The arrows move between the faces.
+ */
+function ConversationsRail({
+  doug,
+  rows,
+  loading,
+  onExpand,
+  onPrefetch,
+  createItems,
+  creating,
+}: {
+  doug: Row | null;
+  rows: Row[];
+  loading: boolean;
+  onExpand: () => void;
+  onPrefetch: (channelId: string) => void;
+  createItems: ReactNode[];
+  creating: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const navRef = useRef<HTMLElement>(null);
+  const move = (e: KeyboardEvent<HTMLUListElement>) => {
+    const faces = [...e.currentTarget.querySelectorAll<HTMLElement>(".lab-side__rail-face")];
+    const at = faces.indexOf(document.activeElement as HTMLElement);
+    const to = RAIL_KEYS[e.key]?.(at, faces.length);
+    if (to === undefined || at < 0) return;
+    e.preventDefault();
+    faces[Math.max(0, Math.min(faces.length - 1, to))]?.focus();
+  };
+  return (
+    <nav ref={navRef} className="sidebar lab-side lab-side--rail" aria-label={t("shell.nav")}>
+      <Button
+        variant="ghost"
+        iconOnly
+        icon="sidebar"
+        className="lab-side__rail-toggle"
+        data-sidebar-toggle=""
+        aria-label={t("shell.expandNav")}
+        data-rail-label={t("shell.expandNav")}
+        onClick={onExpand}
+      />
+      <ul className="lab-side__rail-list" onKeyDown={move}>
+        {loading &&
+          GHOST_NAMES.map((name) => (
+            <li key={name} className="lab-side__rail-ghost">
+              <Skeleton shape="circle" width={44} height={44} />
+            </li>
+          ))}
+        {doug && <RailFace row={doug} onPrefetch={onPrefetch} />}
+        {doug && rows.length > 0 && <li aria-hidden="true" className="lab-side__rail-divider" />}
+        {rows.map((r) => (
+          <RailFace key={r.key} row={r} onPrefetch={onPrefetch} />
+        ))}
+      </ul>
+      <Menu
+        align="end"
+        side="right"
+        label={t("lab.new")}
+        trigger={
+          <button
+            type="button"
+            className="lab-side__new lab-side__rail-new"
+            aria-label={t("lab.new")}
+            data-rail-label={t("lab.new")}
+          >
+            <Icon name="plus" size={18} />
+          </button>
+        }
+      >
+        {createItems}
+      </Menu>
+      {creating}
+      <RailLabel rail={navRef} side="right" />
+    </nav>
+  );
+}
+
+/** The rail's keys: where each sends the focus, from the face it is on among how many. */
+const RAIL_KEYS: Record<string, (at: number, count: number) => number> = {
+  ArrowDown: (at) => at + 1,
+  ArrowUp: (at) => at - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
+
+/** One conversation on the rail: its face, which opens it. */
+function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
+  const { org } = useOrg();
+  const agentShown = useAgentPresence(r.agent?.id ?? null);
+  const personShown = usePersonPresence(r.member?.userId ?? null);
+  const common = {
+    className: "lab-side__rail-face",
+    "data-unread": r.unread > 0,
+    "aria-label": r.unread > 0 ? `${r.name} · ${badgeCount(r.unread)}` : r.name,
+    "data-rail-label": r.name,
+    onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
+    onFocus: () => r.channelId && onPrefetch(r.channelId),
+    onClick: () => r.channelId && markOpen(r.channelId),
+  };
+  const face = <FaceWithCount row={r} face={rowFace(r, agentShown?.presence ?? null, personShown?.presence ?? null)} />;
+  return (
+    <li>
+      {r.agent ? (
+        <Link {...common} to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: r.agent.id }}>
+          {face}
+        </Link>
+      ) : r.member ? (
+        <Link {...common} to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: r.member.userId }}>
+          {face}
+        </Link>
+      ) : (
+        <Link {...common} to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: r.channelId ?? "" }}>
+          {face}
+        </Link>
+      )}
+    </li>
+  );
+}
+
 function ConversationRow({
   row: r,
   menu,
@@ -646,16 +819,7 @@ function ConversationRow({
   const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
   const line = r.line ?? (presence ? t(`presence.${presence}`) : null);
   const tag = r.agent?.role?.trim() || null;
-  const face: ReactNode = r.agent ? (
-    <AgentAvatar agentId={r.agent.id} name={r.name} size="md" presence={agentShown?.presence ?? null} />
-  ) : r.member ? (
-    <Avatar name={r.name} size="md" imageUrl={r.member.image} presence={presence ?? null} />
-  ) : r.channel?.icon ? (
-    <ChannelPhoto icon={r.channel.icon} size={44} className="lab-side__group-face" />
-  ) : (
-    // A group with no photo of its own: a round face from its name, never a boxed icon.
-    <Avatar name={r.name} size="md" className="lab-side__group-face" />
-  );
+  const face = rowFace(r, agentShown?.presence ?? null, personShown?.presence ?? null);
   const common = {
     className: "lab-side__row",
     "data-unread": r.unread > 0,
@@ -740,7 +904,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const orgId = org.id;
   const navigate = useNavigate();
   const compact = useMediaQuery(COMPACT_QUERY);
-  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const hiddenTools = useHiddenTools();
   const shown = (id: string) => !hiddenTools.includes(id);
   const portalOn = usePortalOn();
@@ -810,18 +973,6 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
       {!inline && <RailLabel rail={railRef} />}
       <div className="lab-rail__group">
-        {!inline && collapsed && (
-          <button
-            type="button"
-            className="lab-rail__button"
-            data-sidebar-toggle=""
-            aria-label={t("shell.expandNav")}
-            data-rail-label={t("shell.expandNav")}
-            onClick={toggleCollapsed}
-          >
-            <Icon name="message" />
-          </button>
-        )}
         {pages.map((p) => (
           <Link
             key={p.id}
@@ -902,11 +1053,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
  * that slides in from the rail and, moving to another button, glides along to it instead of blinking. On the body,
  * since the rail clips what leaves it; a touch shows none (the label is the button's `aria-label` anyway).
  */
-type RailTip = { label: string; top: number; right: number; glide: boolean; on: boolean };
+type RailTip = { label: string; top: number; x: number; glide: boolean; on: boolean };
 
-function RailLabel({ rail }: { rail: RefObject<HTMLElement | null> }) {
+/** `left`: the pages' rail, its label on its left; `right`: the conversations' rail, on its right. */
+function RailLabel({ rail, side = "left" }: { rail: RefObject<HTMLElement | null>; side?: "left" | "right" }) {
   // Always on the page, hidden until wanted, so its first showing slides in too.
-  const [tip, setTip] = useState<RailTip>({ label: "", top: 0, right: 0, glide: false, on: false });
+  const [tip, setTip] = useState<RailTip>({ label: "", top: 0, x: 0, glide: false, on: false });
   useEffect(() => {
     const nav = rail.current;
     if (!nav) return;
@@ -919,7 +1071,7 @@ function RailLabel({ rail }: { rail: RefObject<HTMLElement | null> }) {
       setTip({
         label,
         top: box.top + box.height / 2,
-        right: window.innerWidth - box.left + 12,
+        x: side === "right" ? box.right + 12 : window.innerWidth - box.left + 12,
         glide: shown,
         on: true,
       });
@@ -950,14 +1102,15 @@ function RailLabel({ rail }: { rail: RefObject<HTMLElement | null> }) {
       nav.removeEventListener("focusout", hide);
       window.removeEventListener("scroll", hide, true);
     };
-  }, [rail]);
+  }, [rail, side]);
   return createPortal(
     <span
       className="lab-rail-label"
       aria-hidden="true"
+      data-side={side}
       data-shown={tip.on ? "" : undefined}
       data-glide={tip.glide ? "" : undefined}
-      style={{ "--tip-y": `${tip.top}px`, right: tip.right } as CSSProperties}
+      style={{ "--tip-y": `${tip.top}px`, [side === "right" ? "left" : "right"]: tip.x } as CSSProperties}
     >
       {tip.label}
     </span>,

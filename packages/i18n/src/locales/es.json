@@ -2674,6 +2674,7 @@
     "closeNav": "Cerrar menú",
     "collapseNav": "Contraer la barra lateral",
     "expandNav": "Expandir la barra lateral",
+    "resizeNav": "Cambiar el ancho de la barra lateral",
     "searchWorkspace": "Buscar en el espacio de trabajo",
     "summary_one": "{{people}} miembro · {{agents}} agentes",
     "summary_many": "{{people}} miembros · {{agents}} agentes",

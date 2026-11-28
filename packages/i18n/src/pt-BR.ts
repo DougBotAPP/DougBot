@@ -2670,6 +2670,7 @@ export const ptBR = {
     closeNav: "Fechar menu",
     collapseNav: "Minimizar barra lateral",
     expandNav: "Expandir barra lateral",
+    resizeNav: "Redimensionar barra lateral",
     searchWorkspace: "Buscar no workspace",
     summary_one: "{{people}} membro · {{agents}} agentes",
     summary_other: "{{people}} membros · {{agents}} agentes",

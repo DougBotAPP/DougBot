@@ -35,6 +35,7 @@ import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ServerOutdatedBanner } from "@/components/ServerOutdated";
 import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { Sidebar } from "@/components/Sidebar";
+import { SidebarResizer } from "@/components/SidebarResizer";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
 import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
@@ -178,6 +179,8 @@ function OrgLayout() {
                           <>
                             <NavScrim />
                             {lab ? <LabSidebar /> : <Sidebar />}
+                            {/* Its edge: dragged, the sidebar's width (the owner, 28 November 2026). */}
+                            <SidebarResizer shape={lab ? "lab" : "classic"} />
                             <ShellBar />
                             <PlacesTabBar />
                           </>

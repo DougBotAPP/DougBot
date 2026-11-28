@@ -2734,6 +2734,7 @@
     "closeNav": "Zamknij menu",
     "collapseNav": "Zwiń pasek boczny",
     "expandNav": "Rozwiń pasek boczny",
+    "resizeNav": "Zmień szerokość paska bocznego",
     "searchWorkspace": "Szukaj w przestrzeni roboczej",
     "summary_one": "{{people}} członek · agenci: {{agents}}",
     "summary_few": "{{people}} członków · agenci: {{agents}}",

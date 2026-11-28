@@ -236,9 +236,9 @@ pre,
 }
 @media (min-width: 761px) {
   [data-theme] .sidebar {
-    flex-basis: 272px;
-    width: 272px;
-    min-width: 272px;
+    flex-basis: var(--side-w, 272px);
+    width: var(--side-w, 272px);
+    min-width: var(--side-w, 272px);
     height: auto;
     margin: 12px 0 12px 12px;
     border-radius: 24px;

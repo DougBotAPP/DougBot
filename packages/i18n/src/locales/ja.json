@@ -2557,6 +2557,7 @@
     "closeNav": "メニューを閉じる",
     "collapseNav": "サイドバーを折りたたむ",
     "expandNav": "サイドバーを展開",
+    "resizeNav": "サイドバーの幅を変更",
     "searchWorkspace": "ワークスペースを検索",
     "summary_other": "メンバー{{people}}人 · エージェント{{agents}}体",
     "waiting": "あなたの対応待ち",

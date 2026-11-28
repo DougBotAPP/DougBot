@@ -158,8 +158,8 @@ html[data-shape="lab"] .shell__work > .outages {
 
 /* The conversations (the lab's sidebar). */
 html[data-shape="lab"] .shell .sidebar.lab-side {
-  flex: 0 0 300px;
-  width: 300px;
+  flex: 0 0 var(--side-w, 300px);
+  width: var(--side-w, 300px);
   min-width: 0;
   height: auto;
   display: flex;
@@ -173,6 +173,83 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   box-shadow: var(--lab-silver-rim);
   overflow: hidden;
   contain: layout paint;
+}
+/* Collapsed (ConversationsRail): the same card, as narrow as the full sidebar's rail (68), a column of faces. Each face
+   (44) sits on a 52 plate, 8 from the card's sides, hovered and chosen as the list's rows are; faces 12 apart. */
+html[data-shape="lab"] .shell .sidebar.lab-side.lab-side--rail {
+  flex-basis: 68px;
+  width: 68px;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px 12px;
+}
+.lab-side__rail-toggle {
+  flex: none;
+}
+.lab-side__rail-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  /* Room for a plate's focus ring inside the scroller, which would cut it at its edges. */
+  margin: 0 -8px;
+  padding: 4px 8px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* No thumb: in a 68 card any scrollbar takes the faces' room (the wheel and the keys scroll it). */
+  scrollbar-width: none;
+}
+.lab-side__rail-list::-webkit-scrollbar {
+  display: none;
+}
+.lab-side__rail-list > li {
+  flex: none;
+  display: flex;
+}
+.lab-side__rail-face,
+.lab-side__rail-ghost {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.lab-side__rail-face:hover {
+  background: var(--lab-hover);
+}
+.lab-side__rail-face[data-status="active"] {
+  background: var(--lab-active);
+}
+html:not([data-pointer]) .lab-side__rail-face:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.lab-side__rail-face .lab-side__face > :is(.ac-avatar, .lab-side__group-face) {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+.lab-side__rail-face .lab-side__face > .lab-side__group-face {
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* The Doug apart from the rest, as on the list. */
+.lab-side__rail-list > .lab-side__rail-divider {
+  width: 28px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--lab-hair);
+}
+.lab-side__rail-new {
+  flex: none;
 }
 .lab-side__top {
   display: flex;
@@ -939,6 +1016,10 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
   opacity: 1;
   transform: none;
 }
+/* The conversations' rail, on the left: its label on its right, sliding in from it. */
+.lab-rail-label[data-side="right"]:not([data-shown]) {
+  transform: translateX(-8px);
+}
 .lab-rail-label[data-glide] {
   transition:
     opacity var(--dur-fast) var(--out),
@@ -954,7 +1035,8 @@ html:not([data-pointer]) :is(.lab-rail__button, .lab-side__filter, .lab-side__ne
 }
 @media (prefers-reduced-motion: reduce) {
   .lab-rail-label,
-  .lab-rail-label[data-glide] {
+  .lab-rail-label[data-glide],
+  .lab-rail-label[data-side="right"]:not([data-shown]) {
     transform: none;
     transition: opacity var(--dur-fast) linear;
   }
@@ -1342,8 +1424,13 @@ html[data-desktop][data-shape="lab"] .lab-side__top [data-sidebar-toggle] {
   display: none;
 }
 /* With the conversations open they hold the workspace's name (its switcher) and the search: the bar drew both again,
-   a row above. The bar keeps them only while the conversations are collapsed; ⌘K opens the search either way. */
-html[data-desktop][data-shape="lab"]:has(.lab-side) :is(.titlebar__workspace, .titlebar__search) {
+   a row above. The bar keeps them only while the conversations are collapsed (to their rail of faces, which has
+   neither); ⌘K opens the search either way. */
+html[data-desktop][data-shape="lab"]:has(.lab-side:not(.lab-side--rail)) :is(.titlebar__workspace, .titlebar__search) {
+  display: none;
+}
+/* The bar's own toggle opens the rail again: the rail's would be the same button twice. */
+html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
   display: none;
 }
 
