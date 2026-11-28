@@ -1340,6 +1340,34 @@ export function parseCursorStatus(status: number | null, output: string): Omit<R
   return { loggedIn, ...(email && email.length <= 254 ? { email } : {}) };
 }
 
+/**
+ * Which ChatGPT account a Codex sign-in is (ADR doug-0003, addendum 2026-11-28): `codex login status` names none, so
+ * the email and plan come from the claims of the `id_token` its `auth.json` keeps (`email`, and
+ * `https://api.openai.com/auth`'s `chatgpt_plan_type`). Only those two words are read: the token itself is never
+ * checked, kept or sent, and nothing here leaves the computer but them. Empty for anything else.
+ */
+export function codexIdentity(auth: unknown): { email?: string; plan?: string } {
+  const tokens = (auth as { tokens?: { id_token?: unknown } } | null)?.tokens;
+  const jwt = typeof tokens?.id_token === "string" && tokens.id_token.length <= 16_000 ? tokens.id_token : null;
+  const payload = jwt?.split(".")[1];
+  if (!payload) return {};
+  let claims: Record<string, unknown>;
+  try {
+    claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+  if (!claims || typeof claims !== "object") return {};
+  const email =
+    typeof claims.email === "string" && claims.email.length <= 254 && EMAIL.test(claims.email)
+      ? claims.email
+      : undefined;
+  const openai = claims["https://api.openai.com/auth"] as { chatgpt_plan_type?: unknown } | undefined;
+  const raw = typeof openai?.chatgpt_plan_type === "string" ? openai.chatgpt_plan_type.toLowerCase() : undefined;
+  const plan = raw && /^[a-z][\w.-]{0,39}$/.test(raw) && raw !== "free" ? raw : undefined;
+  return { ...(email ? { email } : {}), ...(plan ? { plan } : {}) };
+}
+
 /** `codex login status` (`Logged in using ChatGPT`, on either stream): signed in when it exits 0 and says so. */
 export function parseCodexStatus(status: number | null, output: string): Omit<RunnerAccountInfo, "id" | "kind"> {
   const text = stripAnsi(output);
@@ -2693,6 +2721,10 @@ export class AccountManager {
             : kind === "antigravity"
               ? parseAgyStatus(r.status, `${r.stdout}\n${r.stderr}`, agyAuthOf(dir))
               : parseCodexStatus(r.status, `${r.stdout}\n${r.stderr}`);
+    // Codex says which account only in its sign-in's claims.
+    if (kind === "codex" && status.loggedIn) {
+      Object.assign(status, codexIdentity(readSmallJson(path.join(dir, CODEX_AUTH_FILE), MAX_CODEX_AUTH_CHARS)));
+    }
     if (kind === "grok" && status.loggedIn) this.keepGrokModels(parseGrokModels(r.stdout));
     // Timed out, or didn't start.
     const unknown = r.status === null ? { statusUnknown: true as const } : {};

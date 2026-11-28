@@ -70,6 +70,8 @@ export function AiRow({
       leading={<ProviderLogo id={row.mark} size="sm" off={row.off} />}
       label={row.label}
       {...(row.sub ? { sub: row.sub } : {})}
+      // The line starts with the account's own email (ADR doug-0003, addendum 2026-11-28): it wraps, never cut.
+      subLines={0}
       {...(row.below ? { belowText: row.below } : {})}
       {...(checked !== undefined ? { checked } : {})}
       disabled={disabled}
@@ -86,23 +88,27 @@ export function Note({
   icon,
   children,
   live = false,
+  danger = false,
 }: {
   icon: IconName | ReactElement;
   children: ReactNode;
   live?: boolean;
+  /** In the danger tone whatever its mark (`x` always is): an account at its limit. */
+  danger?: boolean;
 }) {
   const c = useColors();
+  const red = danger || icon === "x";
   return (
     <View style={styles.note} accessibilityLiveRegion={live ? "polite" : undefined}>
       {/* On the words' first line, where the eye reads it, never at the line's top; a mark on its capitals. */}
       {typeof icon === "string" ? (
-        <LineIcon name={icon} variant="small" size={15} color={icon === "x" ? c.danger : c.muted} />
+        <LineIcon name={icon} variant="small" size={15} color={red ? c.danger : c.muted} />
       ) : (
         <LineIcon variant="small" size={15} mark>
           {icon}
         </LineIcon>
       )}
-      <Text variant="small" tone={icon === "x" ? "danger" : "muted"} style={styles.grow}>
+      <Text variant="small" tone={red ? "danger" : "muted"} style={styles.grow}>
         {children}
       </Text>
     </View>

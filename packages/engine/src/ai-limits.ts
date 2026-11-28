@@ -59,6 +59,8 @@ export interface AiLimitAlert {
   provider: string | null;
   label: string;
   plan: string | null;
+  /** Its email, to its owner only: the alert names which account (ADR doug-0003, addendum 2026-11-28). */
+  email: string | null;
   /** When it resets; null: the plan didn't say. */
   until: string | null;
   since: string;
@@ -86,6 +88,7 @@ async function accountRow(db: Database, orgId: string, accountId: string) {
       kind: machineAccounts.kind,
       label: machineAccounts.label,
       plan: machineAccounts.plan,
+      email: machineAccounts.email,
       provider: machineAccounts.provider,
       status: machineAccounts.status,
       usage: machineAccounts.usage,
@@ -404,6 +407,7 @@ export async function aiLimitAlertsFor(
       provider: account.provider,
       label: account.label,
       plan: account.plan,
+      email: mine ? account.email : null,
       until: episode.until?.toISOString() ?? null,
       since: episode.startedAt.toISOString(),
       mine,

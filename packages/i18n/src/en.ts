@@ -6908,6 +6908,11 @@ export const en = {
       now: "Now: {{model}}",
       more: "More options",
       none: "No other AI to switch to now. Connect an account or a key to have options.",
+      limited: "The {{account}} account hit its limit. Pick another one for {{name}} to carry on.",
+      onAccount: "on the {{account}} account",
+      connect: "Connect another account",
+      noneLimited: "No other account has room now. Connect another account or wait for the limit to reset.",
+      goesOn: "{{agent}} carries on with {{model}}",
     },
   },
   agentPage: {

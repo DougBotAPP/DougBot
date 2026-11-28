@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AiLimit } from "../api/types";
-import { accountTitle } from "./ai-accounts";
+import { accountTitle, breakableEmail } from "./ai-accounts";
 import { namesText } from "./format";
 import { resetWhen } from "./plan-usage";
 
@@ -29,13 +29,17 @@ export function aiLimitWhen(locale: string, until: string, now = new Date()) {
   return day ? `${day} ${time}` : time;
 }
 
+/** The account at its limit as the alert's title names it: its name and plan, and its email for its owner. */
+export const aiLimitTitleAccount = (a: Pick<AiLimit, "label" | "plan" | "email">) =>
+  a.email ? `${aiLimitAccount(a)} · ${breakableEmail(a.email)}` : aiLimitAccount(a);
+
 /**
- * The alert's words: the title ("Sua conta Claude · Max chegou ao limite até 18:00") and the line under it ("Ana e
+ * The alert's words: the title ("Sua conta Claude · Max · ana@estudio.com chegou ao limite até 18:00") and the line under it ("Ana e
  * Bruno pararam. Troque a IA ou adicione uma conta de backup."). Someone else's account (an administrator's view of
  * one that serves everyone) asks only for another AI: the backup order is its owner's.
  */
 export function aiLimitWords(t: TFunction, locale: string, a: AiLimit, now = new Date()) {
-  const account = aiLimitAccount(a);
+  const account = aiLimitTitleAccount(a);
   const until = a.until && Date.parse(a.until) > now.getTime() ? aiLimitWhen(locale, a.until, now) : null;
   const key = a.mine ? (until ? "titleUntil" : "title") : until ? "titleSharedUntil" : "titleShared";
   const title = t(`aiLimit.${key}`, { account, when: until ?? "" });

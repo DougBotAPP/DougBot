@@ -487,12 +487,13 @@ function PickerBody({
                 {tile.accounts.map((a) => (
                   <option key={a.id ?? "own"} value={a.id ?? ""}>
                     {a.label}
+                    {a.who ? ` · ${a.who}` : ""}
                     {fullest(a.usage)}
                   </option>
                 ))}
               </select>
             ) : (
-              account && <span className="mp__plan">{account.label}</span>
+              account && <span className="mp__plan">{[account.label, account.who].filter(Boolean).join(" · ")}</span>
             )}
           </div>
           {meter?.line && (

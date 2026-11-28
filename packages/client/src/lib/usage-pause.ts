@@ -146,9 +146,10 @@ export function usageWaitOf(meta: Record<string, unknown> | null | undefined): U
 }
 
 /**
- * The way out of a wait, on the agent's page, for a note whose wait isn't only time: another model for a model's own
- * limit or the region it needs (its owner or an admin), a higher limit for a spent budget (an admin). Null for a plan's
- * limit, which only time ends, and for anyone who couldn't do it.
+ * The way out of a wait, for a note whose wait isn't only time: another model for a model's own limit or the region it
+ * needs (its owner or an admin, on the agent's page), a higher limit for a spent budget (an admin), and another AI for a
+ * plan at its limit ("Trocar IA", opened over the conversation: the agent goes on with the new one at once, ADR
+ * doug-0003, addendum 2026-11-28). Null for anyone who couldn't do it.
  */
 export function usageWaitFix(
   meta: Record<string, unknown> | null | undefined,
@@ -156,15 +157,33 @@ export function usageWaitFix(
 ) {
   const code = meta?.bodyCode;
   return waitFix(
-    code === "budget_wait" ? "budget" : typeof code === "string" && code.startsWith("plan_model_") ? "model" : null,
+    code === "budget_wait"
+      ? "budget"
+      : typeof code === "string" && code.startsWith("plan_model_")
+        ? "model"
+        : planLimitNote(meta)
+          ? "plan"
+          : null,
     who,
   );
 }
 
-/** `usageWaitFix`'s rule, for a wait on a spent budget (`budget`) or on one model's own refusal (`model`). */
-export function waitFix(on: "budget" | "model" | null, who: { admin: boolean; owner: boolean }) {
+/**
+ * `usageWaitFix`'s rule, for a wait on a spent budget (`budget`), one model's own refusal (`model`) or the whole plan's
+ * limit (`plan`).
+ */
+export function waitFix(
+  on: "budget" | "model" | null,
+  who: { admin: boolean; owner: boolean },
+): "raiseBudget" | "changeModel" | null;
+export function waitFix(
+  on: "budget" | "model" | "plan" | null,
+  who: { admin: boolean; owner: boolean },
+): "raiseBudget" | "changeModel" | "changeAi" | null;
+export function waitFix(on: "budget" | "model" | "plan" | null, who: { admin: boolean; owner: boolean }) {
   if (on === "budget") return who.admin ? ("raiseBudget" as const) : null;
-  return on === "model" && (who.admin || who.owner) ? ("changeModel" as const) : null;
+  if (!who.admin && !who.owner) return null;
+  return on === "model" ? ("changeModel" as const) : on === "plan" ? ("changeAi" as const) : null;
 }
 
 const CLOSED_REASONS = new Set(["solved", "withdrawn", "task_canceled", "mixed"]);

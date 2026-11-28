@@ -9,7 +9,7 @@ import type {
   Model,
   PlanUsage,
 } from "../api/types";
-import { accountChoices, accountTitle, ownSignInReady } from "./ai-accounts";
+import { accountChoices, accountTitle, accountWho, ownSignInReady } from "./ai-accounts";
 import { thinksWith } from "./brain";
 import { isClaudeAlias } from "./brain-advanced";
 import { namesComputers } from "./machines";
@@ -524,6 +524,11 @@ export interface PickerAccount {
   label: string;
   usage: PlanUsage | null;
   provider: string | null;
+  /**
+   * Who it is (`accountWho`): its email or key's end for its owner, whose it is for anyone else; null for the
+   * computer's own sign-in or one that can't say. Absent where a caller built the account by hand.
+   */
+  who?: string | null;
 }
 
 /** One AI the agent could think with, as a logo tile: a plan on its computer, or an API provider's key. */
@@ -580,7 +585,13 @@ export function modelPickerTiles(
   for (const a of view.accounts) {
     const theirs = a.mine || a.ownerId === ownerUserId || a.id === view.account;
     if (!theirs || !runs(a.kind) || (a.status !== "active" && a.id !== view.account)) continue;
-    add(planOfAccount(a), { id: a.id, label: accountTitle(a), usage: a.usage, provider: a.provider });
+    add(planOfAccount(a), {
+      id: a.id,
+      label: accountTitle(a),
+      usage: a.usage,
+      provider: a.provider,
+      who: accountWho(t, a),
+    });
   }
   for (const o of view.options) {
     if (o.kind === "model" || !runs(o.kind)) continue;

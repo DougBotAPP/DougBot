@@ -1055,6 +1055,27 @@ test("signing in again as another account: it stays signed out with its agents, 
   expect((await agentRow()).brainAccountId).toBe(CLAUDE_ID);
 });
 
+test("ChatGPT logins that never said who they were learn their email and plan: neither is signed out as another account", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  const SECOND = "0193dddd-0000-4000-8000-000000000009";
+  // Two logins of one ChatGPT account, from before runners read Codex's claims: no email on either.
+  await addAccount(machineId, CODEX_ID, "codex", { plan: "plus" });
+  await addAccount(machineId, SECOND, "codex", { label: "Codex", plan: "plus" });
+  await syncMachineAccounts({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, [
+    { id: CODEX_ID, kind: "codex", loggedIn: true, email: "ana@estudio.com", plan: "pro" },
+    { id: SECOND, kind: "codex", loggedIn: true, email: "ana@estudio.com", plan: "pro" },
+  ]);
+  for (const id of [CODEX_ID, SECOND]) {
+    expect(await accountRow(id)).toMatchObject({ status: "active", email: "ana@estudio.com", plan: "pro" });
+  }
+  // Once known, another email there is another account, as for Claude.
+  await syncMachineAccounts({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, [
+    { id: CODEX_ID, kind: "codex", loggedIn: true, email: "bob@other.com", plan: "pro" },
+  ]);
+  expect(await accountRow(CODEX_ID)).toMatchObject({ status: "signed_out", email: "ana@estudio.com" });
+});
+
 /** A runner where ChatGPT signs in with a device code at once, as `email`. */
 function codexRunner(machineId: string, email: string) {
   return fakeHub(machineId, (req) => {

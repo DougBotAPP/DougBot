@@ -6759,6 +6759,11 @@ export const ptBR = {
       now: "Agora: {{model}}",
       more: "Mais opções",
       none: "Nenhuma outra IA para trocar agora. Conecte uma conta ou uma chave para ter opções.",
+      limited: "A conta {{account}} chegou ao limite. Escolha outra para {{name}} continuar.",
+      onAccount: "na conta {{account}}",
+      connect: "Conectar outra conta",
+      noneLimited: "Nenhuma outra conta tem espaço agora. Conecte outra conta ou espere o limite renovar.",
+      goesOn: "{{agent}} continua com {{model}}",
     },
   },
   agentPage: {

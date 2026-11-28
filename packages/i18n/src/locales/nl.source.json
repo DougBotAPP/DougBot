@@ -15413,6 +15413,21 @@
   "aiPanel.dialog.none": {
     "value": "No other AI to switch to now. Connect an account or a key to have options."
   },
+  "aiPanel.dialog.limited": {
+    "value": "The {{account}} account hit its limit. Pick another one for {{name}} to carry on."
+  },
+  "aiPanel.dialog.onAccount": {
+    "value": "on the {{account}} account"
+  },
+  "aiPanel.dialog.connect": {
+    "value": "Connect another account"
+  },
+  "aiPanel.dialog.noneLimited": {
+    "value": "No other account has room now. Connect another account or wait for the limit to reset."
+  },
+  "aiPanel.dialog.goesOn": {
+    "value": "{{agent}} carries on with {{model}}"
+  },
   "agentPage.work.sentenceMember": {
     "value": "Thinks with <brain/><end>.</end>"
   },

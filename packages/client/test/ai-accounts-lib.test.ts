@@ -5,8 +5,11 @@ import {
   accountAbout,
   accountChain,
   accountChoices,
+  accountLogin,
   accountTitle,
+  accountWho,
   agentsToGive,
+  breakableEmail,
   chainHasRoom,
   endsOnClaude,
   existingAi,
@@ -29,6 +32,7 @@ import {
   signInPlan,
   unusedCopies,
 } from "../src/lib/ai-accounts";
+import { aiLimitTitleAccount, aiLimitWords } from "../src/lib/ai-limits";
 import { accountName, usageSourcePart } from "../src/lib/plan-usage";
 
 const usage = (at: string, usedPercent: number): PlanUsage => ({
@@ -462,11 +466,14 @@ describe("an account's line in an agent's account choice", () => {
     accountAbout(t, { login: login("k", over), usedBy: [], also: false }, "Ada");
 
   test("a coding plan's key that its endpoint refused asks for a new key; a sign-in that ended, to sign in again", () => {
-    expect(about({ status: "signed_out" })).toBe("aiAccounts.page.keyRefused");
+    // Each after the account's own sign-in, which tells two of one maker apart.
+    expect(about({ status: "signed_out" })).toBe("aiAccounts.page.keyEnds · aiAccounts.page.keyRefused");
     expect(about({ status: "signed_out", provider: null, keyHint: null, email: "ana@acme.com" })).toBe(
-      "agentPage.work.brain.accountSignedOut",
+      "ana\u200B@acme.com · agentPage.work.brain.accountSignedOut",
     );
     expect(about({})).toBe("aiAccounts.page.keyEnds");
+    // Someone else's: whose it is, no sign-in.
+    expect(about({ mine: false, ownerName: "Bruno Lima", keyHint: null })).toBe("agentPage.work.brain.accountOf");
   });
 
   test("one the computer couldn't check says so, never signed out", () => {
@@ -643,5 +650,68 @@ describe("a batch removal takes only what the viewer may remove (`removableLogin
     expect(removableLogins(accounts, "grok").map((a) => a.id)).toEqual(["mine"]);
     expect(removableLogins(accounts, "codex").map((a) => a.id)).toEqual(["chatgpt"]);
     expect(removableLogins([], "grok")).toEqual([]);
+  });
+});
+
+describe("who an account is", () => {
+  const tt = ((key: string, o?: Record<string, unknown>) => (o ? `${key}${JSON.stringify(o)}` : key)) as TFunction;
+  test("the viewer's own by its email, else its key's end; anyone else's by whose it is", () => {
+    const mine = { mine: true, email: "ana@estudio.com", keyHint: null, ownerName: "Ana Ribeiro" };
+    expect(accountLogin(tt, mine)).toBe("ana\u200B@estudio.com");
+    expect(accountWho(tt, mine)).toBe("ana\u200B@estudio.com");
+    const key = { ...mine, email: null, keyHint: "a1b2" };
+    expect(accountWho(tt, key)).toBe('aiAccounts.page.keyEnds{"hint":"a1b2"}');
+    const theirs = { mine: false, email: null, keyHint: null, ownerName: "Bruno Lima" };
+    expect(accountLogin(tt, theirs)).toBeNull();
+    expect(accountWho(tt, theirs)).toBe('usageViews.whose{"name":"Bruno"}');
+    // The viewer's own that can't say which it is (a token for all agents): nothing to show, never "de Ana".
+    expect(accountWho(tt, { ...mine, email: null })).toBeNull();
+  });
+});
+
+describe("an email on a narrow line", () => {
+  const B = "​";
+  test("it may break before the @ and after a dot of its name, never inside the domain or a word", () => {
+    expect(breakableEmail("ana.ribeiro.estudiofarol.trabalho@gmail.com")).toBe(
+      `ana.${B}ribeiro.${B}estudiofarol.${B}trabalho${B}@gmail.com`,
+    );
+    expect(breakableEmail("financeiro.estudiofarol@outlook.com")).toBe(`financeiro.${B}estudiofarol${B}@outlook.com`);
+    expect(breakableEmail("a_b-c+d@sub.example.com")).toBe(`a_${B}b-${B}c+${B}d${B}@sub.example.com`);
+    // The domain stays whole, whatever its dots.
+    expect(breakableEmail("x@a.very.long.subdomain.example.com").split(B).at(-1)).toBe(
+      "@a.very.long.subdomain.example.com",
+    );
+  });
+  test("a piece too long for any line keeps its ends around …; what isn't an email stays", () => {
+    expect(breakableEmail("conta1comumenderecobemcompridodemais@x.com")).toBe(`conta1comumender…demais${B}@x.com`);
+    expect(breakableEmail("chave …a1b2")).toBe("chave …a1b2");
+    expect(breakableEmail("@x.com")).toBe("@x.com");
+  });
+});
+
+describe("the alert at the top names the account", () => {
+  const tt = ((key: string, o?: Record<string, unknown>) => (o ? `${key}${JSON.stringify(o)}` : key)) as TFunction;
+  const alert = {
+    id: "e1",
+    accountId: "a1",
+    machineId: "m1",
+    kind: "claude_code" as const,
+    provider: null,
+    label: "Claude",
+    plan: "max",
+    until: null,
+    since: "2026-11-28T00:00:00.000Z",
+    mine: true,
+    agents: [{ id: "x", name: "Sony" }],
+    backup: null,
+  };
+  test("its owner reads which account by its email; anyone else, by its name and plan", () => {
+    expect(aiLimitTitleAccount({ ...alert, email: "ana.ribeiro@gmail.com" })).toBe(
+      "Claude · Max · ana.​ribeiro​@gmail.com",
+    );
+    expect(aiLimitWords(tt, "pt-BR", { ...alert, email: "ana@x.com" }).title).toBe(
+      'aiLimit.title{"account":"Claude · Max · ana​@x.com","when":""}',
+    );
+    expect(aiLimitTitleAccount({ ...alert, email: null })).toBe("Claude · Max");
   });
 });

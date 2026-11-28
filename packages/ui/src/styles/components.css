@@ -11917,6 +11917,11 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 .ac-setnote--quiet {
   color: var(--faint);
 }
+/* Something stopped (an AI account at its limit): the meters' own red, words and mark. */
+.ac-setnote--danger,
+.ac-setnote--danger .ac-icon {
+  color: var(--danger);
+}
 @keyframes ac-fade-up {
   from {
     opacity: 0;
