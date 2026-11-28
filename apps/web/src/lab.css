@@ -134,6 +134,22 @@ html[data-shape="lab"] :is(.lab-side__item, .lab-home__list > li) {
     box-shadow: inset 0 0 0 1px var(--lab-hair);
     contain: layout paint;
   }
+  /* The page and the docked pane beside the chat are solid: vidro.css's glass layer (a ::before with the grain, the
+     diagonal sheen and a 40px backdrop blur) painted over the solid pane, so a dark chat showed the sheen's steps as
+     diagonal bands, the grain, and the blur's tile seams in the Mac app's WebKit. */
+  html[data-shape="lab"]
+  :is(
+    .shell__pages,
+    .shell__main--chat:has(> .channel__body > :is(.dm-side:not(.dm-side--float), .thread-panel--docked))
+  )::before {
+    content: none;
+  }
+  html[data-shape="lab"] [data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked),
+  html[data-shape="lab"][data-theme] :is(.dm-side:not(.dm-side--float), .thread-panel--docked) {
+    background: var(--lab-pane);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 html[data-shape="lab"] .shell__work > .outages {
   border-radius: var(--lab-radius);
