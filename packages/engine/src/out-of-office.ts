@@ -64,6 +64,10 @@ export async function outOfOffice(
       continue;
     }
     if (!a.machineId) continue;
+    // The right hand thinks with each person's own AI (ADR 0137 §11) and never waits for its plan (§7): its row's
+    // account, or the computer's own sign-in, at its limit says nothing of the AI a person reaches it with, which
+    // `…/ai-status` reads per person. Out of office would grey its face for everyone and hold what they send.
+    if (isRightHand(a)) continue;
     // The agent's own account thinks when it has one on its computer (`brainAccountFor`), else the computer's sign-in.
     const account = a.brainAccountId ? accounts.get(a.brainAccountId) : undefined;
     const usable = account && account.machineId === a.machineId && account.kind === kind ? account : undefined;

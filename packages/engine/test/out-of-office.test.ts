@@ -92,6 +92,15 @@ test("a plan at its limit: out, though the workspace has a key (the API never st
   expect((await statusOf(f, f.agent.id))?.presence).toBe("online");
 });
 
+test("the right hand is never out for a plan: its row's account or the computer's sign-in says nothing of a person's own AI", async () => {
+  f = await setup();
+  await f.db.update(schema.agents).set({ builtin: "right_hand" }).where(eq(schema.agents.id, f.agent.id));
+  const machineId = await onPlan(f, f.agent.id);
+  notePlanLimit(machineId, "claude_code", new Date(Date.now() + 2 * 3600_000).toISOString());
+  expect((await statusOf(f, f.agent.id))?.presence).toBe("online");
+  expect([...(await outOfOfficeIds(f.db, f.org.id, [f.agent.id]))]).toEqual([]);
+});
+
 test("at its account's limit, an agent with another account of the order that has room is not out", async () => {
   f = await setup();
   const fx = f;
