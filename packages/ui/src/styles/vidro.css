@@ -3055,6 +3055,22 @@ html[data-theme] .ac-composer .ac-btn {
     var(--vd-rim) border-box;
   box-shadow: var(--vd-shadow);
 }
+/* An ⓘ's note and a button's longer tip (`.ac-hint__bubble`) are the same ink plate as every other tip
+   (`.ac-tip--title`): the page's colours swapped, no glass rim, in both themes. */
+.ac-hint__bubble.ac-glass,
+[data-theme] .ac-hint__bubble.ac-glass {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--on-ink, var(--bg));
+  box-shadow: var(--e2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
 [data-theme] .ac-menu__item:is(:hover, [data-highlighted]) {
   background: var(--vd-pill);
 }
