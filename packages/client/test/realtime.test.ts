@@ -5,6 +5,8 @@ import {
   agentStateOfRun,
   applyChannelEvent,
   BROWSER_UNWATCH_DELAY_MS,
+  botStateIn,
+  botStateOfRun,
   emptyStreams,
   expectReply,
   MISSED_MESSAGE_GRACE_MS,
@@ -791,6 +793,35 @@ describe("live agent runs: their words show whole, once posted", () => {
     s = applyChannelEvent(s, { type: "agent.run", ...base, status: "running" });
     expect(runsInChannel(s, "c1")[0]?.status).toBe("running");
     expect(Object.keys(runsInChannel(s, "c1")[0] ?? {})).not.toContain("text");
+  });
+
+  test("the face in the kit's words: thinking, at a call, thinking again, writing, asking; nothing once it ends", () => {
+    let s = applyChannelEvent(emptyStreams, { type: "agent.run", ...base, status: "running" });
+    expect(botStateIn(s, "atlas")).toBe("pensando");
+    s = play([tool("github_list_prs", "t1")], s);
+    expect(botStateIn(s, "atlas")).toBe("trabalhando");
+    s = play([tool(null, "t1")], s);
+    expect(botStateIn(s, "atlas")).toBe("pensando");
+    s = play([{ type: "agent.typing", ...base } as Ev], s);
+    expect(botStateIn(s, "atlas")).toBe("trabalhando");
+    s = play([{ type: "agent.draft", ...base, key: "k", at: 0, text: "Vou ver." } as Ev], s);
+    expect(botStateIn(s, "atlas")).toBe("trabalhando");
+    expect(botStateIn(s, "atlas", "other")).toBeNull();
+    const row = runsInChannel(s, "c1")[0] as Parameters<typeof botStateOfRun>[0];
+    expect(botStateOfRun({ ...row, status: "waiting_approval" })).toBe("pedindo");
+    const held = {
+      kind: "call" as const,
+      id: "t2",
+      tool: "merge",
+      connector: null,
+      detail: null,
+      code: null,
+      output: [],
+    };
+    expect(botStateOfRun({ ...row, work: [{ ...held, running: false, held: true }] })).toBe("pedindo");
+    expect(botStateOfRun({ ...row, status: "done" })).toBeNull();
+    // Thinking again after a call (the run's own `thinking`): thinking, whatever came before.
+    expect(botStateOfRun({ ...row, status: "thinking", draft: undefined })).toBe("pensando");
   });
 
   test("an older server's deltas only say it writes: their text is never kept, so nothing can show then change", () => {

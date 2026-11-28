@@ -1056,6 +1056,50 @@ textarea.ac-input:not(:hover, :focus-visible) {
   object-fit: cover;
   border-radius: inherit;
 }
+/* ── Avatar motion (docs/adr/doug-0079-avatar-motion.md): transform and opacity only, the motion tokens, nothing
+   with less motion asked for. ── */
+/* A photo and the initials under it share the one cell: the initials hold the place, the photo fades in over them
+   once decoded (`data-loaded`), and they go once it is there (a photo with a see-through ground shows no letters). */
+.ac-avatar > img,
+.ac-avatar > .ac-avatar__initials {
+  grid-area: 1 / 1;
+}
+.ac-avatar__initials:has(+ img[data-loaded]) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A face arrives (a list's row, a message, a menu): it fades in from a hair smaller, never pops in. `backwards`
+     only, so once in, its own transform (a press, a hover) is free again. */
+  .ac-avatar {
+    animation: ac-avatar-in var(--dur-base) var(--out) backwards;
+  }
+  /* Photos only (a person's, an agent's cut to its bot): a bot's drawing is the kit's own picture, there at once. */
+  :is(.ac-avatar, .ac-bot--photo) > img:not(.ac-bot, [data-loaded]) {
+    opacity: 0;
+  }
+  :is(.ac-avatar, .ac-bot--photo) > img:not(.ac-bot) {
+    transition: opacity var(--dur-base) var(--out);
+  }
+  /* A face that is the whole button (it opens a profile, a card): lifts a hair on hover, gives on a press and comes
+     back on the spring. */
+  :is(button, a, [role="button"]):has(> .ac-avatar:only-child) > .ac-avatar {
+    transition: transform var(--dur-base) var(--spring);
+  }
+  :is(button, a, [role="button"]):not(:disabled):hover > .ac-avatar:only-child {
+    transform: translateY(-1px) scale(1.04);
+  }
+  :is(button, a, [role="button"]):not(:disabled):active > .ac-avatar:only-child {
+    transform: scale(0.95);
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--out);
+  }
+}
+@keyframes ac-avatar-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
 /* A person's pixel portrait: drawn a little larger than its box (whole pixels per cell) and scaled down to it. */
 .ac-portrait {
   display: block;
