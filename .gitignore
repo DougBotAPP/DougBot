@@ -28,3 +28,6 @@ i18n-work/
 
 # Local demo seeds for screenshots, never committed.
 apps/server/.demo-seed/
+
+# What a new version brings, written before the image is built (apps/web/vite-release-notes.ts).
+release-log.txt

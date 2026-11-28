@@ -12033,6 +12033,65 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
   color: var(--muted);
 }
 
+/* A new version of the app is out (apps/web UpdateCard): the toast's glass and info glow, its title and version, what
+   the version brings (three notes, then all of them in a list that scrolls), Recarregar and Depois. */
+.ac-update {
+  --toast-tone: var(--info);
+  width: min(400px, calc(100vw - 32px));
+}
+.ac-toast.ac-update > .ac-icon {
+  margin-block: var(--toast-line-pad);
+}
+.ac-update__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block: var(--toast-line-pad);
+}
+.ac-update__meta {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ac-update__news {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ac-update__notes {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: break-word;
+}
+.ac-update__notes[data-all] {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* More notes wait under "Mostrar todas": the last one shown fades out. */
+.ac-update__notes[data-fade] {
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.ac-update__more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ── Agents asking agents ── */
 /* What was asked and answered, opened in place under the pair row or in the panel. */
 .ac-consult__body {

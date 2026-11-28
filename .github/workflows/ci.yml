@@ -615,6 +615,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commits' subjects are what the new version brings (apps/web/vite-release-notes.ts keeps 300).
+          fetch-depth: 400
+      # The image's context has no .git: the web build reads the notes from this file (RELEASE_LOG_ARGS).
+      - name: Release notes
+        run: git log -n300 --no-merges --format='%H %s' > release-log.txt
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:

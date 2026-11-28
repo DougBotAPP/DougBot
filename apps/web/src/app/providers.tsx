@@ -6,6 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import { ApiProvider } from "@/api/context";
 import type { AuthClient } from "@/auth/client";
 import { AuthProvider } from "@/auth/context";
+import { UpdateCard } from "@/components/UpdateCard";
 import { ThemeProvider } from "@/lib/theme";
 import { ToastProvider, type ToastStore } from "@/lib/toast";
 import { SocketFactoryContext } from "@/realtime/context";
@@ -28,7 +29,7 @@ export function AppProviders({ services, children }: { services: AppServices; ch
         <QueryClientProvider client={services.queryClient}>
           <ApiProvider client={services.api}>
             <AuthProvider client={services.auth}>
-              <ToastProvider store={services.toasts} closeLabel={services.i18n.t("common.close")}>
+              <ToastProvider store={services.toasts} closeLabel={services.i18n.t("common.close")} lead={<UpdateCard />}>
                 {services.createSocket ? (
                   <SocketFactoryContext.Provider value={services.createSocket}>
                     {children}

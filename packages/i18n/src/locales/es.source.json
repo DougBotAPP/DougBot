@@ -86,6 +86,21 @@
   "common.reload": {
     "value": "Reload"
   },
+  "common.updateTitle": {
+    "value": "Update ready"
+  },
+  "common.updateNews": {
+    "value": "New"
+  },
+  "common.updateShowAll": {
+    "value": "Show all {{count}}"
+  },
+  "common.updateShowLess": {
+    "value": "Show less"
+  },
+  "common.updateLater": {
+    "value": "Later"
+  },
   "common.copy": {
     "value": "Copy"
   },
