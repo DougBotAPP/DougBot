@@ -594,6 +594,10 @@
           "routine": "Vertel me elke maandag wat je deze week hebt gedaan"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Agentinfo",
+      "channel": "Groepsinfo"
     }
   },
   "plus": {
@@ -1233,7 +1237,9 @@
       "suggested": "Voorgesteld",
       "all": "Alle",
       "none": "Geen tijdzone met die naam"
-    }
+    },
+    "pullInfo": "Trekken voor info",
+    "pullInfoHint": "Trek in een gesprek na het nieuwste bericht omhoog om de info van de agent of de groep te openen."
   },
   "delete": {
     "intro": "Dit kan niet ongedaan worden.",
@@ -4004,5 +4010,23 @@
       "inControl": "Jij hebt de controle",
       "asked": "{{name}} vroeg om je hulp"
     }
+  },
+  "agentInfo": {
+    "title": "Informatie",
+    "missing": "Deze agent is er niet meer.",
+    "look": "Uiterlijk wijzigen op de website",
+    "name": "Naam",
+    "role": "Titel",
+    "rolePlaceholder": "Beschrijf wat je agent doet",
+    "doesEmpty": "Nog geen instructies",
+    "brain": "Brein",
+    "aiMore": "AI-instellingen",
+    "knows": "Weet",
+    "memories": "Herinneringen",
+    "acts": "Doet",
+    "routines": "Routines",
+    "usage": "Gebruik",
+    "rules": "Regels",
+    "profile": "Profiel bekijken"
   }
 }

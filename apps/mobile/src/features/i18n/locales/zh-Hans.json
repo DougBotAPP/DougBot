@@ -579,6 +579,10 @@
           "routine": "每周一，告诉我你这周做了什么"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "智能体信息",
+      "channel": "群组信息"
     }
   },
   "plus": {
@@ -1152,7 +1156,9 @@
       "suggested": "推荐",
       "all": "全部",
       "none": "没有这个名称的时区"
-    }
+    },
+    "pullInfo": "下拉查看信息",
+    "pullInfoHint": "在对话中，越过最新消息继续向上拉，即可打开智能体或群组的信息。"
   },
   "delete": {
     "intro": "此操作无法撤销。",
@@ -3842,5 +3848,23 @@
       "inControl": "由你控制",
       "asked": "{{name}} 请你帮忙"
     }
+  },
+  "agentInfo": {
+    "title": "信息",
+    "missing": "这个智能体已不在这里。",
+    "look": "在网站上更改外观",
+    "name": "名称",
+    "role": "头衔",
+    "rolePlaceholder": "描述你的智能体做什么",
+    "doesEmpty": "还没有指令",
+    "brain": "大脑",
+    "aiMore": "AI 设置",
+    "knows": "知道",
+    "memories": "记忆",
+    "acts": "做什么",
+    "routines": "例行任务",
+    "usage": "用量",
+    "rules": "规则",
+    "profile": "查看资料"
   }
 }

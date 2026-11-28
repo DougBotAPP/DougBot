@@ -609,6 +609,10 @@
           "routine": "Ogni lunedì, dimmi cosa hai fatto questa settimana"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Info dell'agente",
+      "channel": "Info del gruppo"
     }
   },
   "plus": {
@@ -1310,7 +1314,9 @@
       "suggested": "Suggeriti",
       "all": "Tutti",
       "none": "Nessun fuso orario con quel nome"
-    }
+    },
+    "pullInfo": "Tira per le informazioni",
+    "pullInfoHint": "In una conversazione, tira verso l'alto dopo l'ultimo messaggio per aprire le informazioni dell'agente o del gruppo."
   },
   "delete": {
     "intro": "Non si può annullare.",
@@ -4151,5 +4157,23 @@
       "inControl": "Hai il controllo",
       "asked": "{{name}} ha chiesto il tuo aiuto"
     }
+  },
+  "agentInfo": {
+    "title": "Informazioni",
+    "missing": "Questo agente non è più qui.",
+    "look": "Cambia l'aspetto sul sito",
+    "name": "Nome",
+    "role": "Titolo",
+    "rolePlaceholder": "Descrivi cosa fa il tuo agente",
+    "doesEmpty": "Ancora nessuna istruzione",
+    "brain": "Cervello",
+    "aiMore": "Impostazioni dell'IA",
+    "knows": "Sa",
+    "memories": "Ricordi",
+    "acts": "Fa",
+    "routines": "Routine",
+    "usage": "Utilizzo",
+    "rules": "Regole",
+    "profile": "Vedi profilo"
   }
 }

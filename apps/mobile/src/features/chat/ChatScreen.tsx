@@ -115,6 +115,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import {
   KeyboardController,
   KeyboardEvents,
@@ -129,7 +130,9 @@ import Animated, {
   FadeInDown,
   FadeOut,
   Keyframe,
+  useAnimatedRef,
   useAnimatedStyle,
+  useScrollViewOffset,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -146,6 +149,7 @@ import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { useRealtime } from "@/providers/realtime";
 import {
+  AgentAvatar,
   Button,
   Composer,
   type ComposerProps,
@@ -164,6 +168,7 @@ import {
 } from "@/ui";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { router } from "@/ui/navigation";
+import { openAgentInfo } from "../agents/AgentInfoSheet";
 import { botColor } from "../agents/ProfileView";
 import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
@@ -212,6 +217,7 @@ import { ConversationSwitcher } from "./ConversationSwitcher";
 import { takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
 import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
+import { ChatEndPullRing, PULL_FACE, useChatEndPull } from "./EndPull";
 import { EventLine } from "./EventLine";
 import { FirstDay } from "./FirstDay";
 import { FreshSession } from "./FreshSession";
@@ -252,6 +258,7 @@ import { NoAiBanner } from "./NoAiBanner";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
 import { PinnedLines, PinsSheet } from "./PinsSheet";
 import { PickContext, type PickOffer } from "./pick-context";
+import { usePullInfo } from "./pull-info";
 import { QuoteBar } from "./QuoteLine";
 import { AgentLocked, UnavailableLines } from "./ReachLines";
 import { ReturnLine, ReturnsSheet, useReturnsHere } from "./Returns";
@@ -2655,6 +2662,55 @@ function Chat({
     return state.listen("isFollowingEnd", setAtEnd);
   }, [showList]);
 
+  // ── Pulling past the end ──
+  // Past the latest message a pull opens who or where this is (`EndPull.tsx`): the agent's information, or the group's.
+  // What it reads lives on the UI thread: the list's offset (from its own scroll view), whether it sits at its end
+  // (Legend List's `isAtEnd`, changing only at the edge) and whether a finger is on it.
+  const listScroll = useAnimatedRef<Animated.ScrollView>();
+  const listOffset = useScrollViewOffset(listScroll);
+  const listAtEnd = useSharedValue(false);
+  const listDragged = useSharedValue(false);
+  useEffect(() => {
+    if (!showList) return;
+    const state = listRef.current?.getState();
+    if (!state) return;
+    listAtEnd.value = state.isAtEnd;
+    return state.listen("isAtEnd", (end) => {
+      listAtEnd.value = end;
+    });
+  }, [showList, listAtEnd]);
+  const pullOn = usePullInfo();
+  const pullOpens = isThread ? null : dmAgent ? () => openAgentInfo(dmAgent.id) : channel && !dm ? openMembers : null;
+  const pullOpensRef = useRef(pullOpens);
+  pullOpensRef.current = pullOpens;
+  const openFromPull = useCallback(() => pullOpensRef.current?.(), []);
+  const pullHere = pullOn && pullOpens !== null;
+  // The face in the ring: the agent's, in its color, or the group's photo.
+  const pullFace = useMemo(
+    () =>
+      !pullHere
+        ? null
+        : dmAgent
+          ? {
+              face: <AgentAvatar agent={agentLook(dmAgent)} size={PULL_FACE} name={dmAgent.name} live={false} />,
+              color: accent ?? c.agent,
+              label: t("mobile.chat.pullInfo.agent"),
+            }
+          : channel
+            ? {
+                face: <GroupPhoto icon={channel.icon} size={PULL_FACE} faces={groupFaces} />,
+                color: c.agent,
+                label: t("mobile.chat.pullInfo.channel"),
+              }
+            : null,
+    [pullHere, dmAgent, channel, groupFaces, accent, c.agent, t],
+  );
+  const endPull = useChatEndPull({
+    motion: { scrollOffset: listOffset, atEnd: listAtEnd, dragging: listDragged },
+    enabled: pullHere && showList,
+    onOpen: openFromPull,
+  });
+
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end.
   // Read as the lists arrive: a notification can open it before them.
@@ -2786,11 +2842,16 @@ function Chat({
   const onDragStart = useCallback(() => {
     dragging.current = true;
     showDay();
-  }, [showDay]);
+    listDragged.value = true;
+  }, [showDay, listDragged]);
   const onScrollSettled = useCallback(() => {
     releaseAtEnd();
     hideDay();
   }, [releaseAtEnd, hideDay]);
+  const onDragEnd = useCallback(() => {
+    listDragged.value = false;
+    onScrollSettled();
+  }, [onScrollSettled, listDragged]);
   const openPinsRef = useRef(openPins);
   openPinsRef.current = openPins;
   const openPinsHere = useCallback(() => openPinsRef.current(), []);
@@ -2868,92 +2929,97 @@ function Chat({
               <>
                 {/* Mounted before the first message too: a list that appears while the keyboard is already up never
                   hears it open, and its first message landed under it. */}
-                <Animated.View style={[styles.grow, listFade]}>
-                  {/* The list's frame, where the waiting requests' cards are measured from (never flattened away). */}
-                  <View ref={listFrame} collapsable={false} style={styles.grow} onLayout={watchList} {...tapAway}>
-                    {/* The right hand's cards here show the place its work in this conversation is on. */}
-                    <ConversationSeat
-                      orgId={orgId}
-                      channelId={channelId}
-                      rightHandId={rightHandId}
-                      dm={Boolean(dm) || thread.data?.channelKind === "dm"}
-                    >
-                      <StickerStageContext.Provider value={stickers}>
-                        <JumpToMessageContext.Provider value={jumpToMessage}>
-                          <RowLookContext.Provider value={rowLook}>
-                            <StoppedRunsContext.Provider value={stoppedRuns}>
-                              <StopsMovedOnContext.Provider value={stopsMoved}>
-                                <PickContext.Provider value={pickOffer}>
-                                  <OpenedMessagesContext.Provider value={openedMessages}>
-                                    <ConversationList
-                                      ref={listRef}
-                                      style={styles.grow}
-                                      onLayout={onListLayout}
-                                      onContentSizeChange={onContentSize}
-                                      data={shownRows}
-                                      keyExtractor={rowKey}
-                                      getItemType={rowType}
-                                      renderItem={renderItem}
-                                      // The list redraws mounted rows only when this changes: what a row shows beyond its
-                                      // message (the thread link that loads after it, a held state) lives in `renderItem`'s
-                                      // dependencies.
-                                      extraData={renderItem}
-                                      // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
-                                      // a message's average, so opening a long conversation corrects few places.
-                                      estimatedItemSize={ESTIMATED_ROW}
-                                      estimatedListSize={listSize}
-                                      drawDistance={Math.round(windowHeight)}
-                                      // Opens at the latest message; a short conversation starts under the header and
-                                      // grows down to the composer (the redesign's conversation, as the mockups draw it).
-                                      initialScrollAtEnd
-                                      // New messages, a reply growing word by word and the working line keep the end in view,
-                                      // but only while the person is near it.
-                                      maintainScrollAtEnd={!readHold}
-                                      maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
-                                      // Older pages above and rows changing size keep what is on screen still.
-                                      maintainVisibleContentPosition
-                                      // Our own insets, never the system's (the keyboard library's advice for chat lists): the
-                                      // bar's room is the content's top padding, the indicator kept below the bar.
-                                      contentInsetAdjustmentBehavior="never"
-                                      automaticallyAdjustContentInsets={false}
-                                      scrollIndicatorInsets={listIndicator}
-                                      // Still while a sheet or the agent's computer covers the conversation.
-                                      freeze={freeze}
-                                      onReady={revealList}
-                                      onStartReached={loadOlder}
-                                      // A look at the waiting requests' cards and the live rows, once a frame and only while
-                                      // there is one.
-                                      onScroll={onListScroll}
-                                      onViewableItemsChanged={onViewable}
-                                      viewabilityConfig={STICKER_VIEW}
-                                      onScrollBeginDrag={onDragStart}
-                                      onScrollEndDrag={onScrollSettled}
-                                      onMomentumScrollBegin={showDay}
-                                      onMomentumScrollEnd={onScrollSettled}
-                                      onStartReachedThreshold={0.5}
-                                      keyboardDismissMode="interactive"
-                                      keyboardShouldPersistTaps="handled"
-                                      keyboardOffset={lift}
-                                      // The dock's height (who is working, someone typing, the connection, a request out of
-                                      // view) and the keyboard move the conversation only at its end. Above it nothing moves:
-                                      // with the library's default the words being read shifted each time an agent started
-                                      // or finished, under the person's finger.
-                                      keyboardLiftBehavior="whenAtEnd"
-                                      contentInsetEndAdjustment={endInset}
-                                      contentContainerStyle={listPad}
-                                      ListHeaderComponent={listHeader}
-                                    />
-                                  </OpenedMessagesContext.Provider>
-                                </PickContext.Provider>
-                              </StopsMovedOnContext.Provider>
-                            </StoppedRunsContext.Provider>
-                          </RowLookContext.Provider>
-                        </JumpToMessageContext.Provider>
-                      </StickerStageContext.Provider>
-                    </ConversationSeat>
-                    <DatePill day={topDay} shown={dayShown} top={hasPin ? 8 : headerHeight + 8} />
-                  </View>
-                </Animated.View>
+                {/* Android's pull past the end moves the list itself (`EndPull.tsx`): its pan only takes a touch that
+                  starts at the end and goes up; iOS draws its own band and the pan is off there. */}
+                <GestureDetector gesture={endPull.gesture}>
+                  <Animated.View style={[styles.grow, listFade, endPull.listStyle]}>
+                    {/* The list's frame, where the waiting requests' cards are measured from (never flattened away). */}
+                    <View ref={listFrame} collapsable={false} style={styles.grow} onLayout={watchList} {...tapAway}>
+                      {/* The right hand's cards here show the place its work in this conversation is on. */}
+                      <ConversationSeat
+                        orgId={orgId}
+                        channelId={channelId}
+                        rightHandId={rightHandId}
+                        dm={Boolean(dm) || thread.data?.channelKind === "dm"}
+                      >
+                        <StickerStageContext.Provider value={stickers}>
+                          <JumpToMessageContext.Provider value={jumpToMessage}>
+                            <RowLookContext.Provider value={rowLook}>
+                              <StoppedRunsContext.Provider value={stoppedRuns}>
+                                <StopsMovedOnContext.Provider value={stopsMoved}>
+                                  <PickContext.Provider value={pickOffer}>
+                                    <OpenedMessagesContext.Provider value={openedMessages}>
+                                      <ConversationList
+                                        ref={listRef}
+                                        refScrollView={listScroll}
+                                        style={styles.grow}
+                                        onLayout={onListLayout}
+                                        onContentSizeChange={onContentSize}
+                                        data={shownRows}
+                                        keyExtractor={rowKey}
+                                        getItemType={rowType}
+                                        renderItem={renderItem}
+                                        // The list redraws mounted rows only when this changes: what a row shows beyond its
+                                        // message (the thread link that loads after it, a held state) lives in `renderItem`'s
+                                        // dependencies.
+                                        extraData={renderItem}
+                                        // Until a row of a kind (`rowType`) is measured, it is taken for this tall: about
+                                        // a message's average, so opening a long conversation corrects few places.
+                                        estimatedItemSize={ESTIMATED_ROW}
+                                        estimatedListSize={listSize}
+                                        drawDistance={Math.round(windowHeight)}
+                                        // Opens at the latest message; a short conversation starts under the header and
+                                        // grows down to the composer (the redesign's conversation, as the mockups draw it).
+                                        initialScrollAtEnd
+                                        // New messages, a reply growing word by word and the working line keep the end in view,
+                                        // but only while the person is near it.
+                                        maintainScrollAtEnd={!readHold}
+                                        maintainScrollAtEndThreshold={STICK_TO_END_THRESHOLD}
+                                        // Older pages above and rows changing size keep what is on screen still.
+                                        maintainVisibleContentPosition
+                                        // Our own insets, never the system's (the keyboard library's advice for chat lists): the
+                                        // bar's room is the content's top padding, the indicator kept below the bar.
+                                        contentInsetAdjustmentBehavior="never"
+                                        automaticallyAdjustContentInsets={false}
+                                        scrollIndicatorInsets={listIndicator}
+                                        // Still while a sheet or the agent's computer covers the conversation.
+                                        freeze={freeze}
+                                        onReady={revealList}
+                                        onStartReached={loadOlder}
+                                        // A look at the waiting requests' cards and the live rows, once a frame and only while
+                                        // there is one.
+                                        onScroll={onListScroll}
+                                        onViewableItemsChanged={onViewable}
+                                        viewabilityConfig={STICKER_VIEW}
+                                        onScrollBeginDrag={onDragStart}
+                                        onScrollEndDrag={onDragEnd}
+                                        onMomentumScrollBegin={showDay}
+                                        onMomentumScrollEnd={onScrollSettled}
+                                        onStartReachedThreshold={0.5}
+                                        keyboardDismissMode="interactive"
+                                        keyboardShouldPersistTaps="handled"
+                                        keyboardOffset={lift}
+                                        // The dock's height (who is working, someone typing, the connection, a request out of
+                                        // view) and the keyboard move the conversation only at its end. Above it nothing moves:
+                                        // with the library's default the words being read shifted each time an agent started
+                                        // or finished, under the person's finger.
+                                        keyboardLiftBehavior="whenAtEnd"
+                                        contentInsetEndAdjustment={endInset}
+                                        contentContainerStyle={listPad}
+                                        ListHeaderComponent={listHeader}
+                                      />
+                                    </OpenedMessagesContext.Provider>
+                                  </PickContext.Provider>
+                                </StopsMovedOnContext.Provider>
+                              </StoppedRunsContext.Provider>
+                            </RowLookContext.Provider>
+                          </JumpToMessageContext.Provider>
+                        </StickerStageContext.Provider>
+                      </ConversationSeat>
+                      <DatePill day={topDay} shown={dayShown} top={hasPin ? 8 : headerHeight + 8} />
+                    </View>
+                  </Animated.View>
+                </GestureDetector>
                 {showList ? null : (
                   // A conversation with nothing yet: the agent's first day or a quiet line, over the empty list. One
                   // whose messages couldn't be read says so, under its name, with "Tentar de novo": never a blank page.
@@ -3015,6 +3081,9 @@ function Chat({
               since the last visit is marked in the timeline by the quiet "Novas" line. */}
             {peeking ? null : (
               <KeyboardStickyView offset={{ opened: lift }} style={styles.composerDock} pointerEvents="box-none">
+                {pullFace ? (
+                  <ChatEndPullRing pull={endPull} face={pullFace.face} color={pullFace.color} label={pullFace.label} />
+                ) : null}
                 {/* Right above the composer and its working line, in the same dock: it rides the keyboard with them and
                   moves with the box in the same frame when the field grows a line (placed from the box's measured
                   height it came a render later). */}

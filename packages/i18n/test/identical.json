@@ -5284,6 +5284,7 @@
       "vidro.phone.agent"
     ],
     "fr": [
+      "agentInfo.routines",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
       "devices.os.android",
@@ -5398,6 +5399,7 @@
       "vidro.agenda.kind.routine"
     ],
     "de": [
+      "agentInfo.name",
       "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
@@ -5577,6 +5579,7 @@
       "vidro.agenda.kind.routine"
     ],
     "nl": [
+      "agentInfo.routines",
       "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
