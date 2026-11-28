@@ -15,6 +15,7 @@ mod discover;
 mod dock;
 mod graphics;
 mod host_sync;
+mod island;
 mod local_server;
 mod main_window;
 mod menus;
@@ -565,7 +566,8 @@ fn update_cancel(download: tauri::State<'_, UpdateDownload>) {
     }
 }
 
-/// Turns the notch on or off (Preferences › General; the popover applies the saved choice at start).
+/// Turns the notch on or off (Preferences › General, on by default on a Mac; the popover applies the saved choice
+/// at start).
 #[tauri::command]
 async fn notch_set(app: AppHandle, on: bool) -> Result<(), String> {
     notch::set_enabled(&app, on)
@@ -579,6 +581,11 @@ async fn notch_info(app: AppHandle) -> Result<Option<notch::NotchInfo>, String> 
 #[tauri::command]
 async fn notch_place(app: AppHandle, width: f64, height: f64) -> Result<Option<notch::NotchInfo>, String> {
     notch::place(&app, width, height)
+}
+
+#[tauri::command]
+async fn notch_haptic(app: AppHandle) -> Result<(), String> {
+    notch::haptic(&app)
 }
 
 /// The app was "agentes" before it became "agentes.chat", and the login item is named after the app: the old
@@ -666,6 +673,9 @@ pub fn run() {
             notch_set,
             notch_info,
             notch_place,
+            notch_haptic,
+            island::notch_reply,
+            island::notch_open,
             servers::servers_get,
             servers::server_choose,
             servers::server_remove,

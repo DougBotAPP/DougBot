@@ -1720,6 +1720,8 @@ export type RequestOutcome =
 export interface RequestObserver {
   started(id: string, req: MachineRequest): void;
   finished(id: string, req: MachineRequest, outcome: RequestOutcome): void;
+  /** A frame the request sent on its way (a brain turn's events). */
+  sent?(id: string, req: MachineRequest, frame: RunnerFrame): void;
 }
 
 /** Tests: what admission reads. */
@@ -1906,6 +1908,7 @@ export class RequestRunner {
       },
       emit: (frame) => {
         if (this.closed) return;
+        if (this.observer?.sent) this.observe(() => this.observer?.sent?.(id, req, frame));
         try {
           this.send(frame);
         } catch {

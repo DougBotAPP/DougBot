@@ -110,6 +110,21 @@ const FIRST_ORGS: ServerWorkspace[] = [
   { id: "o-norte", name: "Estúdio Norte", logo: null, unread: 3, waiting: 0, pair: true },
 ];
 
+/** An agent's reply, for `?island=message`. */
+const FAKE_ISLAND_MESSAGE = {
+  server: FAKE_SERVER,
+  orgId: "org-acme",
+  orgName: "Acme",
+  id: "n1",
+  mode: "message" as const,
+  agent: { id: "a-midia", name: "Estrategista de Mídia", look: { color: "violet" } },
+  text: "Fechei o plano de mídia de dezembro: três campanhas, verba dividida por canal e o calendário no Drive. Quer que eu já agende as primeiras peças?",
+  at: new Date().toISOString(),
+  channelId: "c1",
+  link: "/org/org-acme/c/c1",
+  unread: 20,
+};
+
 /** A 14" MacBook Pro's notch. */
 const FAKE_NOTCH = { width: 186, height: 32 };
 /** A claim link as the setup prints it, for the `link` scenario. */
@@ -516,6 +531,18 @@ export function createFakeHost(
     },
     notchInfo: async () => FAKE_NOTCH,
     notchPlace: async () => FAKE_NOTCH,
+    notchHaptic: async () => {},
+    // `?island=message` drops an agent's message on the fake notch a moment after it opens.
+    onIslandMessage: (cb) => {
+      if (new URLSearchParams(location.search).get("island") !== "message") return () => {};
+      const timer = setTimeout(() => cb(FAKE_ISLAND_MESSAGE), 800);
+      return () => clearTimeout(timer);
+    },
+    islandReply: async (_m, text) => {
+      console.info("[fake] island reply:", text);
+      await new Promise((r) => setTimeout(r, 400));
+    },
+    islandOpen: async (m) => console.info("[fake] island open:", m.link),
     resize: async () => {},
     localServer: async () => local,
     onLocalServer: (cb) => {

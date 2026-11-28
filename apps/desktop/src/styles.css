@@ -2050,30 +2050,69 @@ body[data-window="notch"] {
   height: 100%;
   background: transparent;
 }
-.dk-notch__island {
+/* The shape: the island and its two top corners curving into the menu bar (as the hardware's notch). It springs
+   between sizes; under the pointer it swells and its wings move out a little. */
+.dk-notch__shape {
+  --dk-notch-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
   position: absolute;
   top: 0;
   left: 50%;
   transform: translateX(-50%);
   width: var(--dk-notch-w);
   height: var(--dk-notch-h);
+  transition:
+    width 0.42s var(--dk-notch-spring),
+    height 0.42s var(--dk-notch-spring);
+}
+.dk-notch__shape[data-hover] {
+  --dk-notch-spring: cubic-bezier(0.3, 1.45, 0.55, 1);
+}
+/* A still shadow under the dropped island (never animated). */
+.dk-notch__shape[data-big] .dk-notch__island {
+  box-shadow: 0 18px 34px -14px rgba(0, 0, 0, 0.55);
+}
+.dk-notch__island {
+  position: absolute;
+  inset: 0;
   border-radius: 0 0 var(--dk-notch-r) var(--dk-notch-r);
   overflow: hidden;
   background: #000;
   color: #f2f2ef;
-  transition:
-    width 0.42s cubic-bezier(0.34, 1.3, 0.5, 1),
-    height 0.42s cubic-bezier(0.34, 1.3, 0.5, 1),
-    border-radius 0.42s cubic-bezier(0.34, 1.3, 0.5, 1),
-    box-shadow 0.3s;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-radius 0.42s var(--dk-notch-spring);
 }
-.dk-notch__island[data-big] {
-  box-shadow: 0 18px 34px -14px rgba(0, 0, 0, 0.55);
+/* The agent has this Mac's mouse and keys: a thin warm ring says it while the island shows. */
+.dk-notch__shape[data-use="computer"] .dk-notch__island {
+  box-shadow:
+    inset 0 -1px 0 rgba(233, 176, 79, 0.55),
+    inset 1px 0 0 rgba(233, 176, 79, 0.25),
+    inset -1px 0 0 rgba(233, 176, 79, 0.25);
+}
+.dk-notch__shoulder {
+  position: absolute;
+  top: 0;
+  width: var(--dk-notch-s);
+  height: var(--dk-notch-s);
+  overflow: visible;
+  transition:
+    width 0.42s var(--dk-notch-spring),
+    height 0.42s var(--dk-notch-spring),
+    left 0.42s var(--dk-notch-spring),
+    right 0.42s var(--dk-notch-spring);
+}
+.dk-notch__shoulder path {
+  fill: #000;
+}
+.dk-notch__shoulder--l {
+  left: calc(var(--dk-notch-s) * -1);
+}
+.dk-notch__shoulder--r {
+  right: calc(var(--dk-notch-s) * -1);
 }
 .dk-notch__wing {
   position: absolute;
   top: 0;
-  height: var(--dk-notch-top);
+  height: var(--dk-notch-ear);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2096,6 +2135,16 @@ body[data-window="notch"] {
 }
 .dk-notch__wing > * {
   flex: none;
+}
+.dk-notch__wing--l,
+.dk-notch__wing--r {
+  transition: transform 0.42s var(--dk-notch-spring);
+}
+.dk-notch__shape[data-hover] .dk-notch__wing--l {
+  transform: translateX(-6px) scale(1.08);
+}
+.dk-notch__shape[data-hover] .dk-notch__wing--r {
+  transform: translateX(6px) scale(1.08);
 }
 .dk-notch__wing--l {
   left: 12px;
@@ -2126,12 +2175,83 @@ body[data-window="notch"] {
 .dk-notch__muted {
   color: #a3a39e;
 }
+.dk-notch__use {
+  flex: none;
+  color: #e9b04f;
+}
 .dk-notch__peek {
   position: absolute;
   left: 0;
   right: 0;
   top: var(--dk-notch-top);
   padding: 6px 16px 14px;
+}
+/* What drops in fades and settles as the island opens around it: transform and opacity only, once. */
+.dk-notch__peek,
+.dk-notch__body {
+  animation: dk-notch-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+@keyframes dk-notch-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+/* A message: its first lines, the reply and "Abrir chat". */
+.dk-notch__msg {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+.dk-notch__msg-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #d7d7d2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.dk-notch__msg-note {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: #e9b04f;
+}
+.dk-notch__msg-note.dk-notch__ok {
+  color: #5fc48a;
+}
+.dk-notch__reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.dk-notch__reply:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.dk-notch__field {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-size: 13px;
+  color: #f2f2ef;
+}
+.dk-notch__field::placeholder {
+  color: #8a8a85;
+}
+.dk-notch__msg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
 }
 .dk-notch__top {
   all: unset;

@@ -175,6 +175,7 @@ import {
 } from "./supervisor";
 import { type SettledTask, TaskManager } from "./tasks";
 import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalUser } from "./terminal";
+import { requestUseOf, type ToolUse, toolUseOf } from "./tool-use";
 import { appleToolchains, cachedToolchains, TOOLCHAINS_FILE, xcodeBlocked } from "./toolchains";
 import { XcodeFixer, type XcodeFixOptions } from "./xcode-fix";
 
@@ -431,6 +432,8 @@ export interface DaemonOptions {
 const taskWhat = (job: Pick<ControlJob, "summary" | "said">): Record<string, string> =>
   job.said?.executor ? { executor: job.said.executor } : { what: job.summary };
 
+/** A brain job's `using` is told to the app again only after this long (it is current for a while on the app). */
+const USING_TOLD_MS = 5_000;
 export class RunnerDaemon implements RequestObserver {
   private stored: StoredConfig | null = null;
   private config: RunnerConfig | null = null;
@@ -2977,6 +2980,8 @@ export class RunnerDaemon implements RequestObserver {
   }
 
   started(id: string, req: MachineRequest) {
+    const use = requestUseOf(req.op);
+    if (use && req.agent) this.queue(() => this.markUsing(String(req.agent?.id), use));
     const d = this.describe(req);
     if (!d) return;
     const agent = this.agentRef(req.agent);
@@ -2997,6 +3002,29 @@ export class RunnerDaemon implements RequestObserver {
       this.jobs.set(id, job);
       this.emit({ kind: "job.started", job });
     });
+  }
+
+  /** A brain turn's tool that uses the computer or a browser marks its job (the notch says so). */
+  sent(id: string, req: MachineRequest, frame: RunnerFrame) {
+    if (req.op !== "brain.turn" || frame.type !== "brain.event") return;
+    const event = (frame as { event?: { type?: unknown; name?: unknown } }).event;
+    if (event?.type !== "tool_started" && event?.type !== "tool_call") return;
+    const use = typeof event.name === "string" ? toolUseOf(event.name) : null;
+    if (use) this.queue(() => this.markUsing(null, use, id));
+  }
+
+  /** Marks the brain job (`jobId`, else the agent's) as using `use` now; told to the app at most every few seconds. */
+  private markUsing(agentId: string | null, use: ToolUse, jobId?: string) {
+    const job = jobId
+      ? this.jobs.get(jobId)
+      : [...this.jobs.values()].find((j) => j.kind === "brain" && j.agent?.id === agentId);
+    if (!job) return;
+    const now = this.now();
+    const last = job.usingAt ? Date.parse(job.usingAt) : Number.NaN;
+    if (job.using === use && Number.isFinite(last) && now - last < USING_TOLD_MS) return;
+    const next: ControlJob = { ...job, using: use, usingAt: new Date(now).toISOString() };
+    this.jobs.set(job.id, next);
+    this.emit({ kind: "job.started", job: next });
   }
 
   finished(id: string, req: MachineRequest, outcome: RequestOutcome) {

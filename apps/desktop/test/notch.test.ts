@@ -6,8 +6,11 @@ import {
   finishedOf,
   type NotchHome,
   type NotchWork,
+  notchDefault,
   notchStateOf,
   oldestStart,
+  startedUseOf,
+  USING_MS,
 } from "../src/control/notch";
 import { elapsedClock } from "../src/ui/time";
 
@@ -85,6 +88,15 @@ describe("notchStateOf", () => {
   test("paused with nothing going on: idle, the notch hides", () => {
     expect(notchStateOf([home({ paused: { paused: true, until: null } })]).kind).toBe("idle");
   });
+  test("a brain using the computer or a browser says so, for a while after its last such tool", () => {
+    const usingAt = "2026-10-20T15:01:00Z";
+    const at = Date.parse(usingAt);
+    const brain = job({ kind: "brain", summary: "pensando", using: "computer", usingAt });
+    expect(notchStateOf([home({}, [brain])], at + 5_000).work[0]).toMatchObject({ use: "computer" });
+    expect(notchStateOf([home({}, [brain])], at + USING_MS).work[0]?.use).toBeUndefined();
+    // Its own browser is the browser.
+    expect(notchStateOf([home({ browsers: [using] })]).work[0]).toMatchObject({ use: "browser" });
+  });
   test("paused beats working", () => {
     expect(notchStateOf([home({ paused: { paused: true, until: null } }, [job()])]).kind).toBe("paused");
   });
@@ -130,4 +142,29 @@ describe("clock", () => {
     expect(oldestStart(work)).toBe(Date.parse("2026-10-20T15:00:00Z"));
     expect(oldestStart([])).toBeNull();
   });
+});
+
+describe("startedUseOf", () => {
+  const w = (agent: string, use?: NotchWork["use"]): NotchWork => ({
+    key: `h1:${agent}:${use ?? "job"}`,
+    homeId: "h1",
+    agent: { id: agent, name: agent },
+    summary: "",
+    ...(use ? { use } : {}),
+  });
+  test("an agent that starts using the computer or a browser, the computer first", () => {
+    expect(startedUseOf([], [w("a1", "browser"), w("a2", "computer")])).toMatchObject({ agent: { id: "a2" } });
+    expect(startedUseOf([w("a1")], [w("a1", "browser")])).toMatchObject({ use: "browser" });
+  });
+  test("once per agent and use while it goes on; nothing for other work", () => {
+    expect(startedUseOf([w("a1", "browser")], [w("a1", "browser")])).toBeNull();
+    expect(startedUseOf([], [w("a1")])).toBeNull();
+    expect(startedUseOf([w("a1", "browser")], [w("a1", "computer")])).toMatchObject({ use: "computer" });
+  });
+});
+
+test("the notch is on by default only on a Mac", () => {
+  expect(notchDefault("mac")).toBe(true);
+  expect(notchDefault("linux")).toBe(false);
+  expect(notchDefault("windows")).toBe(false);
 });
