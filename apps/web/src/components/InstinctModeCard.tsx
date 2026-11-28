@@ -1,20 +1,11 @@
 import { useInstinctMode, useSetInstinctMode } from "@dougbot/client";
+import { centsOf, reaisOf } from "@dougbot/client/lib/instinct";
 import { can } from "@dougbot/client/lib/permissions";
 import { Card, CardHeader, Field, InfoHint, Input, SettingNote, Switch } from "@dougbot/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-
-/** Reais as the field shows them ("200" or "200,50"), and back to cents; empty is no limit, null when unreadable. */
-const reaisOf = (cents: number | null) =>
-  cents === null ? "" : (cents / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
-export function centsOf(text: string): number | null | undefined {
-  const t = text.trim().replace(/^r\$\s*/i, "");
-  if (!t) return null;
-  const n = Number(t.replace(/\./g, "").replace(",", "."));
-  return Number.isFinite(n) && n >= 0 && n <= 100_000 ? Math.round(n * 100) : undefined;
-}
 
 /**
  * Configurações › Geral: instinct mode (docs/adr/doug-0080-instinct-mode.md), on by default. Read by who configures the

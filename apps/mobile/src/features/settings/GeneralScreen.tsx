@@ -53,6 +53,7 @@ import { errorHaptic, goBack, MONO, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { DevModeSwitch } from "./DevModeSwitch";
+import { InstinctModeSection } from "./InstinctModeSection";
 import { missingIdeas, nameOnLeave, withIdea, zoneLabel } from "./logic";
 import { chooseAction, Gap, SettingsPage } from "./parts";
 
@@ -458,6 +459,7 @@ export function GeneralScreen() {
         </>
       )}
 
+      <InstinctModeSection />
       <TeamMemory />
       <UsageStatistics />
       {/* Modo Dev lives in Geral (rule 4): each person's own, so it shows whoever opens the page. */}

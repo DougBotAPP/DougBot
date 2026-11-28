@@ -20,6 +20,8 @@ const connection = (id: string, connector: string, label: string, accountLabel: 
 });
 
 export const SETTINGS_FIXTURES: Fixture[] = [
+  // Geral: instinct mode on, as every workspace starts, with the owner's purchase limit set (docs/adr/doug-0080-instinct-mode.md).
+  fixed("GET", "/api/app/organizations/[^/]+/instinct", { on: true, purchaseLimitCents: 20_000, canEdit: true }),
   // What waits in each workspace, for the switcher's counts.
   fixed("GET", "/api/app/me/unread", {
     organizations: [

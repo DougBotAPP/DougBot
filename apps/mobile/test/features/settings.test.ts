@@ -246,6 +246,14 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
     expect(src("ai/AiAccountsScreen.tsx")).toContain("<PersonalParts />");
   });
 
+  test("General has instinct mode for who configures the workspace, as the web's card", () => {
+    expect(src("settings/GeneralScreen.tsx")).toContain("<InstinctModeSection />");
+    const section = src("settings/InstinctModeSection.tsx");
+    expect(section).toContain('useInstinctMode(orgId, org ? can(org, "configure") : false)');
+    expect(section).toContain("disabled={!view.canEdit || set.isPending}");
+    expect(section).toContain("set.mutate({ purchaseLimitCents: cents }, { onError: failed })");
+  });
+
   test("About you and General have the mode row, which opens the switch for who configures the workspace", () => {
     const general = src("settings/GeneralScreen.tsx");
     expect(general).toContain('label={t("settings.mode.label")}');
