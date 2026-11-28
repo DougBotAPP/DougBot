@@ -11,7 +11,15 @@
  * This window has its own store, as every window; Rust only finds the notch and places the window.
  */
 import { Button, Icon, normalizeAppearance } from "@dougbot/ui";
-import { type CSSProperties, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
 import { saidText } from "../control/activity";
@@ -43,8 +51,11 @@ const HOVER = { width: 32, height: 8 };
 const SHOULDER = { closed: 6, big: 19 };
 /** Transparent margin around the dropped island, for its shadow. */
 const PAD = { x: 24, bottom: 36 };
-/** The island's spring (`.dk-notch__shape`); the window shrinks after it. */
-const SETTLE_MS = 450;
+/** The window shrinks this long after the island starts closing (the lab island's collapse settle). */
+const SETTLE_MS = 700;
+/** Leaving, the content fades this long (`dk-notch-out`); the island waits the first part of it before closing. */
+const EXIT_MS = 280;
+const EXIT_LEAD_MS = 90;
 const PEEK_MS = { needs: 6000, use: 4500, done: 5000 };
 /** A message panel stays this long while the pointer is away and nothing is typed in it. */
 const MESSAGE_MS = 12_000;
@@ -52,6 +63,10 @@ const MESSAGE_MS = 12_000;
 const SENT_MS = 1200;
 
 type Mode = "closed" | "peek" | "open" | "message";
+/** What the dropped island holds. */
+type Panel = "peek" | "open" | "message";
+/** Which of the lab's springs the island's size takes (`.dk-notch__shape[data-motion]`). */
+type Motion = "open" | "close" | "hover";
 interface Done {
   work: NotchWork;
   ms: number;
@@ -73,6 +88,7 @@ export function Notch() {
   const [bodyHeight, setBodyHeight] = useState(0);
   const [message, setMessage] = useState<IslandMessage | null>(null);
   const [held, setHeld] = useState(false);
+  const lastPeek = useRef<ReactNode>(null);
   const body = useRef<HTMLDivElement>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -210,22 +226,66 @@ export function Notch() {
   const nw = info?.width ?? 0;
   const nh = info?.height ?? 0;
   const dropping = mode === "peek" && (state.kind === "needs" || showUse || showDone);
-  const swell = visible && hover && mode === "closed";
-  const island = !visible
+  const panel: Panel | null = !visible
+    ? null
+    : mode === "open"
+      ? "open"
+      : mode === "message" && message
+        ? "message"
+        : dropping
+          ? "peek"
+          : null;
+
+  // Leaving, as the lab's island: the content fades and shrinks for EXIT_MS while the island keeps its size the
+  // first EXIT_LEAD_MS of it, then closes. Set before paint, so the content never blinks out.
+  const [leaving, setLeaving] = useState<{ panel: Panel; holding: boolean } | null>(null);
+  const lastPanel = useRef<Panel | null>(null);
+  useLayoutEffect(() => {
+    const was = lastPanel.current;
+    lastPanel.current = panel;
+    if (panel || !was) {
+      setLeaving(null);
+      return;
+    }
+    setLeaving({ panel: was, holding: true });
+    const lead = setTimeout(() => setLeaving((l) => (l ? { ...l, holding: false } : l)), EXIT_LEAD_MS);
+    const gone = setTimeout(() => setLeaving(null), EXIT_MS);
+    return () => {
+      clearTimeout(lead);
+      clearTimeout(gone);
+    };
+  }, [panel]);
+  const shown = panel ?? leaving?.panel ?? null;
+  const sized = panel ?? (leaving?.holding ? leaving.panel : null);
+  const showing = visible || leaving !== null;
+
+  const swell = visible && hover && mode === "closed" && !sized;
+  const island = !showing
     ? { width: nw, height: nh, radius: 10 }
-    : mode === "open" || mode === "message"
+    : sized === "open" || sized === "message"
       ? { width: OPEN_WIDTH, height: nh + bodyHeight, radius: 24 }
-      : dropping
+      : sized === "peek"
         ? { width: PEEK.width, height: nh + PEEK.extra, radius: 22 }
         : swell
           ? { width: nw + WING * 2 + HOVER.width, height: nh + HOVER.height, radius: 16 }
           : { width: nw + WING * 2, height: nh, radius: 14 };
-  const big = visible && (mode === "open" || mode === "message" || dropping);
+  const big = showing && sized !== null;
   const shoulder = big ? SHOULDER.big : SHOULDER.closed;
   // Closed, the window keeps room to swell and for the corners' curve, so the pointer never leaves it mid-spring.
   const closedRoom = { x: (HOVER.width / 2 + SHOULDER.closed) * 2, y: HOVER.height };
   const winWidth = big ? island.width + PAD.x * 2 : nw + WING * 2 + closedRoom.x;
   const winHeight = big ? island.height + PAD.bottom : nh + closedRoom.y;
+
+  // The spring for the size it goes to: growing opens, shrinking closes, the pointer's few points swell.
+  const lastSize = useRef({ width: island.width, height: island.height, motion: "close" as Motion });
+  if (island.width !== lastSize.current.width || island.height !== lastSize.current.height) {
+    const dw = island.width - lastSize.current.width;
+    const dh = island.height - lastSize.current.height;
+    const small = Math.abs(dw) <= HOVER.width + 0.5 && Math.abs(dh) <= HOVER.height + 0.5;
+    const motion: Motion = small && !big ? "hover" : dw > 0 || dh > 0 ? "open" : "close";
+    lastSize.current = { width: island.width, height: island.height, motion };
+  }
+  const motion = lastSize.current.motion;
 
   // The window grows before the island springs open and shrinks after it settles, so nothing is cut;
   // hidden once the island is back to the notch's own size.
@@ -236,16 +296,16 @@ export function Notch() {
       placed.current = { width, height };
       void host.notchPlace(width, height).catch(() => {});
     };
-    const target = visible ? { width: winWidth, height: winHeight } : { width: 0, height: 0 };
+    const target = showing ? { width: winWidth, height: winHeight } : { width: 0, height: 0 };
     const cur = placed.current;
     if (target.width >= cur.width && target.height >= cur.height) {
       place(target.width, target.height);
       return;
     }
-    if (visible) place(Math.max(cur.width, target.width), Math.max(cur.height, target.height));
+    if (showing) place(Math.max(cur.width, target.width), Math.max(cur.height, target.height));
     const timer = setTimeout(() => place(target.width, target.height), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [host, info, visible, winWidth, winHeight]);
+  }, [host, info, showing, winWidth, winHeight]);
 
   const homeOf = (id: string) => homes.find((h) => h.homeId === id);
   const style = {
@@ -254,8 +314,18 @@ export function Notch() {
     "--dk-notch-r": `${island.radius}px`,
     "--dk-notch-s": `${shoulder}px`,
     "--dk-notch-top": `${nh}px`,
-    "--dk-notch-ear": `${mode === "closed" ? island.height : nh}px`,
+    "--dk-notch-ear": `${sized ? nh : island.height}px`,
   } as CSSProperties;
+  // The dropped line, kept while it fades out (what it said may be gone by then: a timer cleared it).
+  const peekNode =
+    state.kind === "needs" && state.help[0] ? (
+      <HelpLine home={homeOf(state.help[0].homeId)} help={state.help[0]} onAct={haptic} />
+    ) : showUse && using ? (
+      <UseLine home={homeOf(using.homeId)} work={using} />
+    ) : done ? (
+      <DoneLine home={homeOf(done.work.homeId)} done={done} />
+    ) : null;
+  if (peekNode && panel === "peek") lastPeek.current = peekNode;
   const use = state.work.some((w) => w.use === "computer")
     ? "computer"
     : state.work.some((w) => w.use === "browser")
@@ -268,15 +338,21 @@ export function Notch() {
         className="dk-notch__shape"
         data-big={big || undefined}
         data-hover={swell || undefined}
+        data-motion={motion}
         data-use={visible ? use : undefined}
         style={style}
-        onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "mouse") return;
+          // A tap of the trackpad as the pointer reaches it, as the lab's island.
+          if (visible) haptic();
+          setHover(true);
+        }}
         onPointerLeave={() => setHover(false)}
       >
         <Shoulder side="l" />
         <Shoulder side="r" />
         <div className="dk-notch__island">
-          {visible && mode !== "open" && mode !== "message" && (
+          {visible && !sized && (
             <button
               type="button"
               className="dk-notch__hit"
@@ -287,21 +363,15 @@ export function Notch() {
               }}
             />
           )}
-          {visible && mode !== "open" && mode !== "message" && (
-            <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={dropping} />
+          {visible && sized !== "open" && sized !== "message" && (
+            <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={sized === "peek"} />
           )}
-          {visible && dropping && (
-            <div className="dk-notch__peek">
-              {state.kind === "needs" && state.help[0] ? (
-                <HelpLine home={homeOf(state.help[0].homeId)} help={state.help[0]} onAct={haptic} />
-              ) : showUse && using ? (
-                <UseLine home={homeOf(using.homeId)} work={using} />
-              ) : done ? (
-                <DoneLine home={homeOf(done.work.homeId)} done={done} />
-              ) : null}
+          {shown === "peek" && (
+            <div className="dk-notch__peek" data-leaving={!panel || undefined}>
+              {peekNode ?? lastPeek.current}
             </div>
           )}
-          {visible && (mode === "open" || mode === "message") && (
+          {panel && panel !== "peek" && (
             <button
               type="button"
               className="dk-notch__top"
@@ -309,8 +379,8 @@ export function Notch() {
               onClick={() => setMode("closed")}
             />
           )}
-          {visible && mode === "message" && message && (
-            <div className="dk-notch__body" ref={body}>
+          {shown === "message" && message && (
+            <div className="dk-notch__body" ref={body} data-leaving={!panel || undefined}>
               <MessagePanel
                 key={message.id}
                 home={homes.find((h) => h.status?.org?.id === message.orgId)}
@@ -322,8 +392,8 @@ export function Notch() {
               />
             </div>
           )}
-          {visible && mode === "open" && (
-            <div className="dk-notch__body" ref={body}>
+          {shown === "open" && (
+            <div className="dk-notch__body" ref={body} data-leaving={!panel || undefined}>
               <OpenList homes={homes} state={state} done={showDone ? done : null} now={now} onAct={haptic} />
             </div>
           )}
