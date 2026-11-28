@@ -47,6 +47,7 @@ import { tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { pageScrollReset } from "./lib/page-scroll";
+import { fetchUpdate, loadedCommit, updateCard } from "./lib/release-notes";
 import { showReturnNotices } from "./lib/return-notices";
 import { installScrollingMark } from "./lib/scrolling-mark";
 import { snapshotStore } from "./lib/snapshot-store";
@@ -188,10 +189,15 @@ const versionWatch = startVersionWatch(
   createVersionWatch({
     loaded: loadedEntry(),
     fetchHtml: fetchIndexHtml,
+    // What the new version brings when the server says (release.json), else the plain toast.
     onStale: () =>
-      toasts.show(i18n.t("common.newVersion"), "info", {
-        label: i18n.t("common.reload"),
-        run: () => window.location.reload(),
+      void fetchUpdate(loadedCommit()).then((update) => {
+        if (update) updateCard.show(update);
+        else
+          toasts.show(i18n.t("common.newVersion"), "info", {
+            label: i18n.t("common.reload"),
+            run: () => window.location.reload(),
+          });
       }),
   }),
 );

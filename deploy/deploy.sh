@@ -87,6 +87,9 @@ main() {
     docker pull --quiet "$DEPLOY_IMAGE"
     docker tag "$DEPLOY_IMAGE" agentes:next
   else
+    # What the new version brings, for the open tabs' update card: the image's context has no .git
+    # (apps/web/vite-release-notes.ts, RELEASE_LOG_ARGS).
+    git log -n300 --no-merges --format='%H %s' >release-log.txt
     docker build --tag agentes:next .
   fi
   if [[ -n $version ]]; then
