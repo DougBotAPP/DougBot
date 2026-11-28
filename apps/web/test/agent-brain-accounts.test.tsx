@@ -169,7 +169,9 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     const { state } = await onMac({ accounts: [work, shared] });
     const d = await brainDialog();
     await toScreen(d, "Trocar de conta");
-    expect(brainRows(d).find((r) => r.title === "Pessoal · Max")?.lines).toEqual(["walt@pessoal.com · Também usada por Theo"]);
+    expect(brainRows(d).find((r) => r.title === "Pessoal · Max")?.lines).toEqual([
+      "walt@pessoal.com · Também usada por Theo",
+    ]);
     await pickRow(d, "Pessoal");
     expect(mainButton(d)?.textContent).toBe("Trocar para Pessoal · Max");
     await click(mainButton(d) as HTMLElement);
@@ -266,7 +268,9 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     const { state } = await onMac({ brain: "codex", effectiveModel: "gpt-6-sol", accounts: [theo] });
     const d = await brainDialog();
     await toScreen(d, "Trocar de conta");
-    expect(brainRows(d).find((r) => r.title === "Pessoal · Plus")?.lines).toEqual(["walt@pessoal.com · Também usada por Theo"]);
+    expect(brainRows(d).find((r) => r.title === "Pessoal · Plus")?.lines).toEqual([
+      "walt@pessoal.com · Também usada por Theo",
+    ]);
     await pickRow(d, "Pessoal");
     expect(mainButton(d)?.textContent).toBe("Fazer login para a Ada");
     await click(mainButton(d) as HTMLElement);

@@ -227,7 +227,9 @@ describe("IA e uso › Contas with many accounts and long names", () => {
     expect(third.tagName).toBe("BUTTON");
     await click(third);
     expect(third.getAttribute("aria-expanded")).toBe("true");
-    expect(rows[2]?.textContent?.replaceAll("\u200B", "")).toContain("conta-3-com-um-endereco-bem-comprido@subdominio.example.com");
+    expect(rows[2]?.textContent?.replaceAll("\u200B", "")).toContain(
+      "conta-3-com-um-endereco-bem-comprido@subdominio.example.com",
+    );
     expect(within(rows[2] as HTMLElement).getByRole("button", { name: "Desconectar" })).toBeTruthy();
   });
 });
