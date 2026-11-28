@@ -222,6 +222,7 @@ import { LateReplyRow, SessionAtMessageSheet } from "./LateReply";
 import { browsingRuns, WorkingLine } from "./LiveRows";
 import { useChatLive } from "./live";
 import {
+  approvalIdOf,
   buildRows,
   type ChatRow,
   dayInView,
@@ -369,6 +370,14 @@ const COMPOSER_INPUT_ID = "chat-composer";
 const HOLD_MS = 900;
 /** Holding a message opens the system's menu where there is one (iOS); elsewhere, the app's sheet. */
 const NATIVE_MENU = Platform.OS === "ios";
+/**
+ * A message with an approval card under it (its own, or its run's under the work line) keeps the system's menu off on
+ * iOS: the menu's hold covers the whole row and took "Segure para aprovar"'s hold from the button. Its hold opens the
+ * app's sheet instead, which a press on the card's own buttons never reaches.
+ */
+function holdsDecision(m: Message): boolean {
+  return m.author.type === "agent" && (Boolean(approvalIdOf(m.meta)) || Boolean(m.longWork));
+}
 /** The notifications line was shown and answered here: it doesn't come back on this screen. */
 const OFFER_DONE = "done";
 /** How long the list keeps ignoring the keyboard after what covered it closed (its closing animation, ms). */
@@ -1584,10 +1593,8 @@ function Chat({
     [canMission, isThread, linkThreads, canReply, onReply],
   );
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
-  const onLongPress = useMemo(
-    () => (NATIVE_MENU ? undefined : (m: Message) => sheet.open(<MessageActions {...menuOf(m)} />)),
-    [sheet, menuOf],
-  );
+  const sheetMenu = useCallback((m: Message) => sheet.open(<MessageActions {...menuOf(m)} />), [sheet, menuOf]);
+  const onLongPress = NATIVE_MENU ? undefined : sheetMenu;
 
   // ── Pins ──
   const rowsRef = useRef<Row[]>([]);
@@ -2280,14 +2287,14 @@ function Chat({
         meId={meId}
         thread={isThread ? undefined : linkThreads.get(item.message.id)}
         inThread={isThread}
-        {...(onLongPress ? { onLongPress } : {})}
+        {...(onLongPress || holdsDecision(item.message) ? { onLongPress: onLongPress ?? sheetMenu } : {})}
         onRetry={onRetry}
         onQuote={onQuote}
         receipt={item.message.id === markAt ? receipt : undefined}
         seenBy={item.message.id === seenId ? seenBy : undefined}
       />
     ),
-    [isThread, linkThreads, meId, onLongPress, onRetry, onQuote, markAt, receipt, seenId, seenBy],
+    [isThread, linkThreads, meId, onLongPress, sheetMenu, onRetry, onQuote, markAt, receipt, seenId, seenBy],
   );
 
   const renderItem = useCallback(
@@ -2391,7 +2398,7 @@ function Chat({
                   app's sheet. A message still on its way can't be swiped, and its menu offers only copying its words;
                   the same views stand around it either way, so it isn't drawn again when it turns sent. */}
               <SwipeReply enabled={canReply && !item.message.local} onReply={() => onReply(item.message)}>
-                {NATIVE_MENU ? (
+                {NATIVE_MENU && !holdsDecision(item.message) ? (
                   <MessageMenuFor
                     context={menuOf(item.message)}
                     href={chatHref(item.message.channelId, item.message.threadId, item.message.id)}
