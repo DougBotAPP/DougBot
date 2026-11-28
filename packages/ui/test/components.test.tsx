@@ -400,7 +400,7 @@ test("an avatar's initials are a box of their own trimmed to their capitals, so 
   );
   const [initials, photo] = [...container.querySelectorAll(".ac-avatar")];
   expect(initials?.querySelector(":scope > .ac-avatar__initials")?.textContent).toBe("JS");
-  // A photo's initials hold its place until it loads, hidden from readers, and leave once it is there (doug-0079).
+  // A photo's initials hold its place until it loads, hidden from readers, and leave once it is there (doug-0084).
   expect(photo?.querySelector(":scope > .ac-avatar__initials")?.getAttribute("aria-hidden")).toBe("true");
   expect(photo?.querySelector(":scope > .ac-avatar__initials + img")).not.toBeNull();
   const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();

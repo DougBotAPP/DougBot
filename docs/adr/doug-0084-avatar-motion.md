@@ -1,4 +1,4 @@
-# doug-0079: Avatars that feel alive, at the price of CSS
+# doug-0084: Avatars that feel alive, at the price of CSS
 
 Status: accepted, 2026-11-28. This instance's own. Builds on doug-0060 (animations with the Doug) and uses the motion
 tokens of doug-0078 (`--out`, `--spring`, `--dur-fast`, `--dur-base`), which already exist on every build.

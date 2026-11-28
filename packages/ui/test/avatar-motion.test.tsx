@@ -9,7 +9,7 @@ setupDom();
 
 const css = (f: string) => readFileSync(new URL(`../src/styles/${f}`, import.meta.url), "utf8");
 
-describe("avatar motion (doug-0079)", () => {
+describe("avatar motion (doug-0084)", () => {
   test("a photo keeps its initials under it while it loads, in the same cell", () => {
     const html = renderToStaticMarkup(<Avatar name="Ada Lovelace" imageUrl="https://example.com/a.png" />);
     expect(html).toContain('class="ac-avatar__initials"');

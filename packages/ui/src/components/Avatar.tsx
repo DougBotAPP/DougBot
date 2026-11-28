@@ -220,7 +220,7 @@ function BotPhoto({
   );
 }
 
-/** A photo fades in over its placeholder once decoded (`.ac-avatar img[data-loaded]`, doug-0079). */
+/** A photo fades in over its placeholder once decoded (`.ac-avatar img[data-loaded]`, doug-0084). */
 const loaded = (e: { currentTarget: HTMLImageElement }) => e.currentTarget.setAttribute("data-loaded", "");
 
 /**
@@ -278,7 +278,7 @@ export function Avatar({
   useEffect(() => setPhotoFailed(false), [imageUrl]);
   // A person's photo that is a drawn portrait (ADR 0166) is drawn here from its recipe, crisp at this size.
   const portrait = !agent && imageUrl && canDrawPortraits() ? recipeOfUrl(imageUrl) : null;
-  // A bot's loops (its breath, its work) pause while it is off screen: one shared observer, no render (doug-0079).
+  // A bot's loops (its breath, its work) pause while it is off screen: one shared observer, no render (doug-0084).
   const own = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
     const el = own.current;
@@ -344,7 +344,7 @@ export function Avatar({
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
       ) : imageUrl && !photoFailed ? (
-        // The initials hold the place while the photo loads, and it fades in over them (doug-0079). A photo that
+        // The initials hold the place while the photo loads, and it fades in over them (doug-0084). A photo that
         // doesn't load (gone, or none behind the address) leaves the initials, never a broken image.
         <>
           <span className="ac-avatar__initials" aria-hidden="true">

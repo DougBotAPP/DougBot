@@ -1,7 +1,7 @@
 # doug-0083: Agents' faces alive everywhere, as the avatar kit's board
 
 Status: accepted, 2026-11-28. This instance's own. Changes where the avatar kit 0.3 stays alive (the kit's own guide
-left it to the owner) and builds on the CSS motion of doug-0079.
+left it to the owner) and builds on the CSS motion of doug-0084.
 
 ## Context
 
@@ -34,7 +34,7 @@ flat (`chapado`) hold 60; a still one costs nothing.
   it.
 - **The Doug** is the kit's Doug (the same green piece with the black head) wherever a canvas draws; the official logo
   stays where none does.
-- **One motion a face**: doug-0079's breath, hop and working bob never apply to a face the kit draws, and the CSS
+- **One motion a face**: doug-0084's breath, hop and working bob never apply to a face the kit draws, and the CSS
   "working" bubble shows only on a face drawn still (the SVG, a photo, the logo). The CSS stays as the fallback where
   there is no canvas (`BotFace`).
 - Reduced motion: the kit reads `prefers-reduced-motion` itself and stops. No WebGL2: the kit falls back to the flat

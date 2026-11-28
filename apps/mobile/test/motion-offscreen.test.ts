@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 /**
- * Nothing animates where nobody sees it (docs/adr/doug-0078-iphone-leve.md): the native stack keeps the screens under
+ * Nothing animates where nobody sees it (docs/adr/doug-0082-iphone-leve.md): the native stack keeps the screens under
  * a pushed one mounted, and a loop on the UI thread there would keep drawing. Every file with a looping animation
  * (`withRepeat`) reads the screen's focus, through `useStillMotion` (Reduce Motion or off screen) or the living
  * things' own `useLivePaused`. The few listed here are on screen whenever they exist.

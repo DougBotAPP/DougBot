@@ -1,5 +1,5 @@
 /**
- * The avatars' motion off screen (docs/adr/doug-0079-avatar-motion.md): one observer for every moving face on the
+ * The avatars' motion off screen (docs/adr/doug-0084-avatar-motion.md): one observer for every moving face on the
  * page, which marks a face out of sight with `data-offscreen`, and the CSS pauses its loops there. No state, no render:
  * the attribute is set on the element itself, so a list of fifty faces costs one `observe` each and nothing per frame.
  */

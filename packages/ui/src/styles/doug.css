@@ -2013,7 +2013,7 @@ img.ac-logo__mark {
   color: var(--db-texto-leve);
 }
 
-/* ── A bot alive and calm (docs/adr/doug-0079-avatar-motion.md). At rest it breathes: a slow rise of 2% from its
+/* ── A bot alive and calm (docs/adr/doug-0084-avatar-motion.md). At rest it breathes: a slow rise of 2% from its
    floor, once every 6.4 s, out of step with its neighbours (`--bot-fase`, from its name), never on the 18 px faces
    of receipts and lines of text. A reply that just ended gives one small hop with its happy eyes. The Doug's logo,
    which has no drawn state, bobs while he works like the other bots. The live kit (`.ac-bot--vivo`) moves itself. ── */

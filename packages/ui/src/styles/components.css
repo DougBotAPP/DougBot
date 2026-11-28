@@ -1056,7 +1056,7 @@ textarea.ac-input:not(:hover, :focus-visible) {
   object-fit: cover;
   border-radius: inherit;
 }
-/* ── Avatar motion (docs/adr/doug-0079-avatar-motion.md): transform and opacity only, the motion tokens, nothing
+/* ── Avatar motion (docs/adr/doug-0084-avatar-motion.md): transform and opacity only, the motion tokens, nothing
    with less motion asked for. ── */
 /* A photo and the initials under it share the one cell: the initials hold the place, the photo fades in over them
    once decoded (`data-loaded`), and they go once it is there (a photo with a see-through ground shows no letters). */
