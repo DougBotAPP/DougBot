@@ -6506,7 +6506,12 @@
       "keep": "Mantener",
       "now": "Ahora: {{model}}",
       "more": "Más opciones",
-      "none": "No hay otra IA a la que cambiar ahora. Conecta una cuenta o una clave para tener opciones."
+      "none": "No hay otra IA a la que cambiar ahora. Conecta una cuenta o una clave para tener opciones.",
+      "limited": "La cuenta {{account}} llegó a su límite. Elige otra para que {{name}} siga.",
+      "onAccount": "en la cuenta {{account}}",
+      "connect": "Conectar otra cuenta",
+      "noneLimited": "Ninguna otra cuenta tiene margen ahora. Conecta otra cuenta o espera a que el límite se renueve.",
+      "goesOn": "{{agent}} sigue con {{model}}"
     }
   },
   "agentPage": {

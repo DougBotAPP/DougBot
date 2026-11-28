@@ -6522,7 +6522,12 @@
       "keep": "Mantieni",
       "now": "Ora: {{model}}",
       "more": "Altre opzioni",
-      "none": "Al momento non c'è un'altra IA a cui passare. Collega un account o una chiave per avere delle opzioni."
+      "none": "Al momento non c'è un'altra IA a cui passare. Collega un account o una chiave per avere delle opzioni.",
+      "limited": "L'account {{account}} ha raggiunto il limite. Scegline un altro perché {{name}} continui.",
+      "onAccount": "sull'account {{account}}",
+      "connect": "Collega un altro account",
+      "noneLimited": "Nessun altro account ha margine ora. Collega un altro account o aspetta che il limite si rinnovi.",
+      "goesOn": "{{agent}} continua con {{model}}"
     }
   },
   "agentPage": {

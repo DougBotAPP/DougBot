@@ -9,6 +9,7 @@ import {
   type IntentOption,
   intentChoices,
   intentOptions,
+  limitedHere,
   placesFor,
   pricesInReais,
   samePick,
@@ -48,7 +49,8 @@ import { Note } from "./parts";
  * packages/client/src/lib/ai-panel.ts), each with its model, what changes, what it costs and, when it moves the agent,
  * the account it moves to; the account it runs on, which follows the choice and can be changed; the account that takes
  * over when the quota runs out (the person's stand-in order, ADR doug-0003); then "Trocar para …". Nothing changes
- * before that tap, and the toast after it undoes it.
+ * before that tap, and the toast after it undoes it. With the agent's account at its limit it says so on top and offers
+ * only places with room (no Automático on that account); what waited goes on with the new one (addendum 2026-11-28).
  */
 
 /** Opens the sheet for an agent. */
@@ -157,7 +159,17 @@ function Choices({
   const api_ = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const options = intentOptions(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
   const picks = intentChoices(view, options);
-  const auto = autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
+  const stuck = limitedHere(view, options);
+  // Automático stays on the account the agent thinks with: at its limit, it gets nobody going again.
+  const auto = stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
+  const limitNote = stuck ? (
+    <Note icon="clock">
+      {t("aiPanel.dialog.limited", {
+        account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
+        name: agent.name,
+      })}
+    </Note>
+  ) : null;
   const now = agentNow(view, agent.model, models);
   const currentChoice: Choice | undefined = auto?.current ? "auto" : picks.find((p) => p.option.current)?.intent;
   // The current choice comes marked; on a model none of them is, the balanced one, ready to switch to.
@@ -178,8 +190,9 @@ function Choices({
   if (picks.length === 0 && !auto)
     return (
       <>
+        {limitNote}
         <Text variant="body" tone="muted">
-          {t("mobile.aiPanel.sheet.none")}
+          {stuck ? t("aiPanel.dialog.noneLimited") : t("mobile.aiPanel.sheet.none")}
         </Text>
         <Button
           variant="secondary"
@@ -294,7 +307,9 @@ function Choices({
       successHaptic();
       onClose();
       toast({
-        title: t("brain.picker.saved", { agent: agent.name, model: chosen.label }),
+        title: stuck
+          ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: chosen.label })
+          : t("brain.picker.saved", { agent: agent.name, model: chosen.label }),
         icon: "check",
         action: {
           label: t("brain.picker.undo"),
@@ -343,6 +358,7 @@ function Choices({
 
   return (
     <>
+      {limitNote}
       <Text variant="caption" tone="muted" style={styles.section}>
         {t("mobile.aiPanel.sheet.nowTitle")}
       </Text>

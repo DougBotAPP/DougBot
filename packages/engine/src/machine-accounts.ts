@@ -678,7 +678,10 @@ async function settleAccount(
   // runner reports a new login at once.
   // ponytail: that login stays in the account's folder on the computer until it signs in again or is removed (nothing
   // thinks with a signed-out account); a runner sign-out that keeps the folder, if a stray login there ever matters.
-  if (!signingIn && info.loggedIn && (email !== row.email || keyHint !== row.keyHint)) {
+  // An account that never said who it was and now does (Codex's, from runners that read its sign-in's claims, ADR
+  // doug-0003, addendum 2026-11-28) learned its identity: not another account, nor a reason to sign one of its logins out.
+  const learned = row.email === null && info.email !== undefined && keyHint === row.keyHint;
+  if (!signingIn && !learned && info.loggedIn && (email !== row.email || keyHint !== row.keyHint)) {
     const otherEmail = Boolean(row.email && info.email && row.email.toLowerCase() !== info.email.toLowerCase());
     const duplicate = await sameAccount(db, row, { email, keyHint, providerOrgId: state.providerOrgId });
     if (otherEmail || (duplicate && !loginPerAgent(row.kind, row.provider))) {

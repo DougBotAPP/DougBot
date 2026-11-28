@@ -6520,7 +6520,12 @@
       "keep": "Garder",
       "now": "Actuellement : {{model}}",
       "more": "Plus d'options",
-      "none": "Aucune autre IA disponible pour le moment. Connectez un compte ou une clé pour avoir le choix."
+      "none": "Aucune autre IA disponible pour le moment. Connectez un compte ou une clé pour avoir le choix.",
+      "limited": "Le compte {{account}} a atteint sa limite. Choisissez-en un autre pour que {{name}} continue.",
+      "onAccount": "sur le compte {{account}}",
+      "connect": "Connecter un autre compte",
+      "noneLimited": "Aucun autre compte n'a de marge pour l'instant. Connectez un autre compte ou attendez que la limite se renouvelle.",
+      "goesOn": "{{agent}} continue avec {{model}}"
     }
   },
   "agentPage": {

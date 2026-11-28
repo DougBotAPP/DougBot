@@ -199,16 +199,17 @@ describe("IA e uso › Contas with many accounts and long names", () => {
     usage: i === 11 ? null : used(5 * i, i < 2 ? 96 - 10 * i : 7 * i),
   }));
 
-  test("each is one row: whole name, plan, owner's first name and one meter; only those near a limit start open", async () => {
+  test("each is one row: whole name, plan, its own email and computer, and one meter; only those near a limit start open", async () => {
     await go("settings/usage", onPlans(), MANY);
     const plans = screen().getByRole("region", { name: "Contas" });
     // The seeded computer's own sign-in comes first.
     const rows = ([...plans.querySelectorAll(".plan-row")] as HTMLElement[]).slice(1);
     expect(rows).toHaveLength(12);
     const heads = rows.map((r) => r.querySelector(".plan-row__head") as HTMLElement);
-    // Names wrap whole, never cut: the words are all there, the plan and whose it is after them.
+    // Names wrap whole, never cut: the words are all there, the plan and which account it is after them (the
+    // viewer's own by its email, so twelve alike read apart, and the computer, there being two).
     expect(heads.map((h) => h.querySelector(".plan-acct__name")?.textContent)).toEqual(
-      MANY.map((a) => `${a.label}\u2002Team\u2002de Maximiliano`),
+      MANY.map((a) => `${a.label}\u2002Team\u2002${a.email} · MacBook`),
     );
     // One meter each, none while nothing is known: never 0%.
     expect(heads.map((h) => within(h).queryAllByRole("meter").length)).toEqual([...Array(11).fill(1), 0]);

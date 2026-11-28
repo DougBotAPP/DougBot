@@ -5,7 +5,9 @@ import {
   accountAbout,
   accountChain,
   accountChoices,
+  accountLogin,
   accountTitle,
+  accountWho,
   agentsToGive,
   chainHasRoom,
   endsOnClaude,
@@ -462,11 +464,14 @@ describe("an account's line in an agent's account choice", () => {
     accountAbout(t, { login: login("k", over), usedBy: [], also: false }, "Ada");
 
   test("a coding plan's key that its endpoint refused asks for a new key; a sign-in that ended, to sign in again", () => {
-    expect(about({ status: "signed_out" })).toBe("aiAccounts.page.keyRefused");
+    // Each after the account's own sign-in, which tells two of one maker apart.
+    expect(about({ status: "signed_out" })).toBe("aiAccounts.page.keyEnds · aiAccounts.page.keyRefused");
     expect(about({ status: "signed_out", provider: null, keyHint: null, email: "ana@acme.com" })).toBe(
-      "agentPage.work.brain.accountSignedOut",
+      "ana@acme.com · agentPage.work.brain.accountSignedOut",
     );
     expect(about({})).toBe("aiAccounts.page.keyEnds");
+    // Someone else's: whose it is, no sign-in.
+    expect(about({ mine: false, ownerName: "Bruno Lima", keyHint: null })).toBe("agentPage.work.brain.accountOf");
   });
 
   test("one the computer couldn't check says so, never signed out", () => {
@@ -643,5 +648,21 @@ describe("a batch removal takes only what the viewer may remove (`removableLogin
     expect(removableLogins(accounts, "grok").map((a) => a.id)).toEqual(["mine"]);
     expect(removableLogins(accounts, "codex").map((a) => a.id)).toEqual(["chatgpt"]);
     expect(removableLogins([], "grok")).toEqual([]);
+  });
+});
+
+describe("who an account is", () => {
+  const tt = ((key: string, o?: Record<string, unknown>) => (o ? `${key}${JSON.stringify(o)}` : key)) as TFunction;
+  test("the viewer's own by its email, else its key's end; anyone else's by whose it is", () => {
+    const mine = { mine: true, email: "ana@estudio.com", keyHint: null, ownerName: "Ana Ribeiro" };
+    expect(accountLogin(tt, mine)).toBe("ana@estudio.com");
+    expect(accountWho(tt, mine)).toBe("ana@estudio.com");
+    const key = { ...mine, email: null, keyHint: "a1b2" };
+    expect(accountWho(tt, key)).toBe('aiAccounts.page.keyEnds{"hint":"a1b2"}');
+    const theirs = { mine: false, email: null, keyHint: null, ownerName: "Bruno Lima" };
+    expect(accountLogin(tt, theirs)).toBeNull();
+    expect(accountWho(tt, theirs)).toBe('usageViews.whose{"name":"Bruno"}');
+    // The viewer's own that can't say which it is (a token for all agents): nothing to show, never "de Ana".
+    expect(accountWho(tt, { ...mine, email: null })).toBeNull();
   });
 });

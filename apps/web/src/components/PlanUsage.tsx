@@ -217,10 +217,10 @@ function AccountRow({
       <KindShares account={account} window={window} />
     </>
   );
-  // Whose it is, who uses it and how many logins it stands for: each moves to the next line whole.
-  const facts = [accountOwner(t, account), servesText(t, account), loginsText(t, account)].filter((f): f is string =>
-    Boolean(f),
-  );
+  // Who it is (the viewer's own by its sign-in, so two "Claude Max" read apart; anyone else's by whose it is), who uses
+  // it, on which computer where there are several, and how many logins it stands for: each moves to the next line whole (ADR doug-0003, addendum 2026-11-28).
+  const who = (account.mine && account.email) || accountOwner(t, account);
+  const facts = [who, computer, servesText(t, account), loginsText(t, account)].filter((f): f is string => Boolean(f));
   const owner = facts.length > 0;
   const chips = Boolean(account.plan) || Boolean(account.signedOut);
   return (
@@ -255,7 +255,12 @@ function AccountRow({
               {facts.map((f, i) => (
                 <Fragment key={f}>
                   {i > 0 && " "}
-                  <span className="plan-row__owner">{i > 0 ? `· ${f}` : f}</span>
+                  <span
+                    className="plan-row__owner"
+                    data-login={i === 0 && account.mine && account.email ? "" : undefined}
+                  >
+                    {i > 0 ? `· ${f}` : f}
+                  </span>
                 </Fragment>
               ))}
             </span>
@@ -292,9 +297,7 @@ function AccountRow({
         <div className="plan-row__body">
           {held && (
             <>
-              <span className="plan-acct__sub">
-                {[brandOf(account), account.email, computer].filter(Boolean).join(" · ")}
-              </span>
+              <span className="plan-acct__sub">{brandOf(account)}</span>
               {account.usage ? (
                 <>
                   <PlanMeter

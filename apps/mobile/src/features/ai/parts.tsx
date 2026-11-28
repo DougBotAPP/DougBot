@@ -70,6 +70,8 @@ export function AiRow({
       leading={<ProviderLogo id={row.mark} size="sm" off={row.off} />}
       label={row.label}
       {...(row.sub ? { sub: row.sub } : {})}
+      // The line starts with the account's own email (ADR doug-0003, addendum 2026-11-28): it wraps, never cut.
+      subLines={0}
       {...(row.below ? { belowText: row.below } : {})}
       {...(checked !== undefined ? { checked } : {})}
       disabled={disabled}

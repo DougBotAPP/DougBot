@@ -12,6 +12,7 @@ import {
   useUpdateSettings,
 } from "@dougbot/client";
 import {
+  accountLogin,
   agentsToGive,
   endsOnClaude,
   keyRemovalText,
@@ -204,8 +205,11 @@ export function AiAccountsScreen() {
   // Under a hold its note says what comes first: an invitation to connect a plan would contradict it.
   const none = !hold && ai.isSuccess && rows.length === 0 && own.length === 0;
   // A computer's own sign-in by its CLI's plan ("Claude Max"), as its account would be named.
-  const cards = accountCards(ai.data, (kind, plan) =>
-    accountCardTitle({ label: t(`aiAccounts.connect.${kind}`), plan }),
+  const cards = accountCards(
+    ai.data,
+    (kind, plan) => accountCardTitle({ label: t(`aiAccounts.connect.${kind}`), plan }),
+    Date.now(),
+    (a) => accountLogin(t, a),
   );
   const team = dir.agents.filter((a) => !a.former && a.seesDetails !== false);
   const admin = can(org, "manage_agents");

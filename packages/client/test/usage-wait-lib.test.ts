@@ -132,7 +132,7 @@ test("a model's own limit: the note names the model and the way out, the brain c
   ).toEqual({ machineId: "m1", account: "a1", model: "glm-5.3", to: "GLM-5.3" });
 });
 
-test("a wait's way out: another model for its owner or an admin, a higher budget for an admin, none for a plan's limit", () => {
+test("a wait's way out: another model or another AI for its owner or an admin, a higher budget for an admin", () => {
   const anyone = { admin: false, owner: false };
   const owner = { admin: false, owner: true };
   const admin = { admin: true, owner: false };
@@ -148,7 +148,12 @@ test("a wait's way out: another model for its owner or an admin, a higher budget
   }
   expect(usageWaitFix({ bodyCode: "budget_wait" }, admin)).toBe("raiseBudget");
   expect(usageWaitFix({ bodyCode: "budget_wait" }, owner)).toBeNull();
-  expect(usageWaitFix({ bodyCode: "plan_limit_wait" }, admin)).toBeNull();
+  // A whole plan at its limit: "Trocar IA" for whoever may change the agent's AI, on every note of that wait.
+  for (const bodyCode of ["plan_limit_wait", "plan_limit_wait_unknown", "plan_limit_all_wait", "plan_limit_cut"]) {
+    expect(usageWaitFix({ bodyCode }, owner)).toBe("changeAi");
+    expect(usageWaitFix({ bodyCode }, admin)).toBe("changeAi");
+    expect(usageWaitFix({ bodyCode }, anyone)).toBeNull();
+  }
 });
 
 test("a plan limit's note says when the plan was last checked; no other note does", () => {

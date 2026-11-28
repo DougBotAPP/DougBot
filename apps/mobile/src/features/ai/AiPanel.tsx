@@ -71,8 +71,21 @@ export function AccountCardView({
           <Text variant="subhead" tone="ink" style={[styles.semibold, styles.tight17]} numberOfLines={1}>
             {card.title}
           </Text>
-          {card.owner || where ? (
-            <Text variant="caption" tone="muted" style={styles.owner} numberOfLines={1}>
+          {/* Who it is: the person's own by its email, so two "Claude Max" read apart (ADR doug-0003, addendum
+              2026-11-28), anyone else's by whose it is; then where. A long email wraps, never cut. */}
+          {card.login ? (
+            <>
+              <Text variant="caption" tone="muted" style={styles.owner}>
+                {card.login}
+              </Text>
+              {where ? (
+                <Text variant="caption" tone="muted" style={styles.owner}>
+                  {where}
+                </Text>
+              ) : null}
+            </>
+          ) : card.owner || where ? (
+            <Text variant="caption" tone="muted" style={styles.owner}>
               {[card.owner ? t("mobile.aiPanel.of", { name: card.owner }) : null, where].filter(Boolean).join(" · ")}
             </Text>
           ) : null}

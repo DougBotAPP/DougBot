@@ -169,7 +169,7 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     const { state } = await onMac({ accounts: [work, shared] });
     const d = await brainDialog();
     await toScreen(d, "Trocar de conta");
-    expect(brainRows(d).find((r) => r.title === "Pessoal · Max")?.lines).toEqual(["Também usada por Theo"]);
+    expect(brainRows(d).find((r) => r.title === "Pessoal · Max")?.lines).toEqual(["walt@pessoal.com · Também usada por Theo"]);
     await pickRow(d, "Pessoal");
     expect(mainButton(d)?.textContent).toBe("Trocar para Pessoal · Max");
     await click(mainButton(d) as HTMLElement);
@@ -216,7 +216,7 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     // The computer's own sign-in says its plan under its name, as "Seus planos" titles it; Ana's other account,
     // thinking for nobody here, isn't Ada's to pick.
     expect(rows.find((r) => r.title === "A conta que os seus agentes dividem")?.lines).toEqual(["Claude · Max"]);
-    expect(rows.find((r) => r.title === "Pessoal · Max")?.lines).toEqual(["Também usada por Theo"]);
+    expect(rows.find((r) => r.title === "Pessoal · Max")?.lines).toEqual(["walt@pessoal.com · Também usada por Theo"]);
     expect(rows.map((r) => r.title)).not.toContain("Claude Team 3");
     await pickRow(d, "Pessoal");
     expect(mainButton(d)?.textContent).toBe("Fazer login para a Ada");
@@ -266,7 +266,7 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     const { state } = await onMac({ brain: "codex", effectiveModel: "gpt-6-sol", accounts: [theo] });
     const d = await brainDialog();
     await toScreen(d, "Trocar de conta");
-    expect(brainRows(d).find((r) => r.title === "Pessoal · Plus")?.lines).toEqual(["Também usada por Theo"]);
+    expect(brainRows(d).find((r) => r.title === "Pessoal · Plus")?.lines).toEqual(["walt@pessoal.com · Também usada por Theo"]);
     await pickRow(d, "Pessoal");
     expect(mainButton(d)?.textContent).toBe("Fazer login para a Ada");
     await click(mainButton(d) as HTMLElement);
@@ -455,7 +455,8 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
   test("a signed-out account says so and offers to sign in again, its own email going to Claude's sign-in unasked", async () => {
     const { state } = await onMac({ account: "acct_work", accounts: [{ ...work, status: "signed_out" }] });
     const d = await brainDialog();
-    expect(brainRows(d)[0]?.lines).toContain("Saiu da conta, entre de novo");
+    // Its own email first: which of the person's accounts it is.
+    expect(brainRows(d)[0]?.lines).toContain("walt@acme.com · Saiu da conta, entre de novo");
     expect(mainButton(d)?.textContent).toBe("Entrar de novo");
     await click(mainButton(d) as HTMLElement);
     expect(brainScreen(d)).toBe("Entrar de novo");
@@ -666,7 +667,7 @@ describe("Quem pensa: a plan with a login per agent, and plans on the Cloud", ()
     await toScreen(d, "Trocar de conta");
     // One row for the account, not one per login: Claude's account choice is Claude's alone.
     const rows = brainRows(d).filter((r) => r.title === "GLM Coding");
-    expect(rows.map((r) => [r.lines, r.mark])).toEqual([[["Também usada por Theo e Lia"], "zai"]]);
+    expect(rows.map((r) => [r.lines, r.mark])).toEqual([[["chave …4f2a · Também usada por Theo e Lia"], "zai"]]);
     await pickRow(d, "GLM Coding");
     expect(mainButton(d)?.textContent).toBe("Fazer login para a Ada");
     await click(mainButton(d) as HTMLElement);

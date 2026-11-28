@@ -14,11 +14,12 @@ import {
   usagePauseText,
   usageWaitFix,
 } from "@dougbot/client/lib/usage-pause";
-import { EventPillAction, Icon, Locked, useNow } from "@dougbot/ui";
+import { Button, EventPillAction, Icon, Locked, useNow } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ButtonHTMLAttributes, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { SeeUsageQueue } from "@/components/UsageQueue";
@@ -102,7 +103,8 @@ export function DontRunButton({
 }
 
 /**
- * Under an agent's "I'll answer when the plan resets": "Don't run it" ("Não rodar estas 3" for the later turns it
+ * Under an agent's "I'll answer when the plan resets": "Trocar a IA" for whoever may change its AI (the change opens over
+ * the conversation, and the agent goes on with the new AI at once: ADR doug-0003, addendum 2026-11-28), "Don't run it" ("Não rodar estas 3" for the later turns it
  * speaks for), while the run still waits, and "Ver fila": everything else it picks up when the limit is back.
  */
 export function UsageWaitCancel({ message, wait }: { message: Message; wait: UsageWait }) {
@@ -114,10 +116,17 @@ export function UsageWaitCancel({ message, wait }: { message: Message; wait: Usa
   const admin = managesAgent(agent);
   const may = mayContinueUsage(wait, me.user.id, owner, admin);
   const fix = usageWaitFix(message.meta, { admin, owner: owner === me.user.id });
+  const [changing, setChanging] = useState(false);
   return (
     <span className="cq__acts">
       {message.author.id && <UsageChecked message={message} agentId={message.author.id} />}
-      {fix && message.author.id && (
+      {fix === "changeAi" && agent && (
+        <Button size="sm" onClick={() => setChanging(true)}>
+          {t("aiPanel.change")}
+        </Button>
+      )}
+      {changing && agent && <ChangeAiDialog agent={agent} onClose={() => setChanging(false)} />}
+      {fix && fix !== "changeAi" && message.author.id && (
         <Link
           to="/org/$orgId/agents/$agentId"
           params={{ orgId: org.id, agentId: message.author.id }}

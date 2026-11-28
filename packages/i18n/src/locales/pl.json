@@ -6736,7 +6736,12 @@
       "keep": "Zostaw",
       "now": "Teraz: {{model}}",
       "more": "Więcej opcji",
-      "none": "Nie ma teraz innej AI do wyboru. Połącz konto lub klucz, żeby mieć opcje."
+      "none": "Nie ma teraz innej AI do wyboru. Połącz konto lub klucz, żeby mieć opcje.",
+      "limited": "Konto {{account}} osiągnęło limit. Wybierz inne, aby {{name}} mógł kontynuować.",
+      "onAccount": "na koncie {{account}}",
+      "connect": "Połącz inne konto",
+      "noneLimited": "Żadne inne konto nie ma teraz zapasu. Połącz inne konto albo poczekaj, aż limit się odnowi.",
+      "goesOn": "{{agent}} kontynuuje z {{model}}"
     }
   },
   "agentPage": {
