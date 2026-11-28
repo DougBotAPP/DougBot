@@ -54,7 +54,7 @@ import {
   MenuSub,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
@@ -903,7 +903,7 @@ function RailLabel({ rail }: { rail: RefObject<HTMLElement | null> }) {
       aria-hidden="true"
       data-shown={tip.on ? "" : undefined}
       data-glide={tip.glide ? "" : undefined}
-      style={{ top: tip.top, right: tip.right }}
+      style={{ "--tip-y": `${tip.top}px`, right: tip.right } as CSSProperties}
     >
       {tip.label}
     </span>,

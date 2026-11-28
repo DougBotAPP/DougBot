@@ -138,7 +138,7 @@
 }
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .shell__scrim {
-    animation: ac-fade-in 160ms ease-out;
+    animation: ac-fade-in var(--dur-base) var(--out);
   }
 }
 @media (prefers-reduced-motion: reduce) {

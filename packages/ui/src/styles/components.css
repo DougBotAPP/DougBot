@@ -1537,7 +1537,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-tip {
-    animation: ac-tip-in 120ms ease both;
+    animation: ac-tip-in var(--dur-fast) var(--out) both;
   }
 }
 @keyframes ac-tip-in {
@@ -1601,19 +1601,34 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   line-height: 16px;
   color: var(--ink-muted);
 }
-/* New rows slide in a little (opacity/transform only) */
+/* A message that arrives (never the history a page loads: `entering` is only set on rows new since the list was
+   drawn) lands from 8 px below at 98%, from its own corner, with a hair of overshoot. One I send rises 12 px and is
+   there at once, no fade: what I just did never waits on its animation. Opacity and transform only. */
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--enter {
-    animation: ac-msg-enter 180ms ease-out both;
+    transform-origin: left bottom;
+    animation: ac-msg-enter var(--dur-msg) var(--arrive) both;
+  }
+  .ac-msg--own.ac-msg--enter {
+    transform-origin: right bottom;
+    animation: ac-msg-sent var(--dur-msg) var(--out) both;
   }
 }
 @keyframes ac-msg-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ac-msg-sent {
+  from {
+    transform: translateY(12px);
+  }
+  to {
     transform: none;
   }
 }
@@ -4555,7 +4570,7 @@ html:not([data-pointer]) .ac-color__hue:focus-visible {
     animation: ac-turn-in var(--dur-panel) var(--out) both;
   }
   .ac-turn__in[data-first] {
-    animation: ac-fade-in 160ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 @keyframes ac-turn-out {
@@ -5072,19 +5087,25 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 .ac-skeleton-group[data-visible] .ac-skeleton {
   visibility: visible;
 }
+/* The sheen crosses each block as a moved layer (transform), never a moved background: a list of skeletons repaints
+   nothing while it waits, the compositor slides it. */
 @media (prefers-reduced-motion: no-preference) {
   .ac-skeleton-group[data-visible] .ac-skeleton {
-    background:
-      linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-shine) 50%, var(--skeleton) 100%) 0 0 / 300% 100%;
+    position: relative;
+    overflow: hidden;
+  }
+  .ac-skeleton-group[data-visible] .ac-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
+    transform: translateX(-100%);
     animation: ac-skeleton-sweep 1.2s ease-in-out infinite;
   }
 }
 @keyframes ac-skeleton-sweep {
-  from {
-    background-position: 100% 0;
-  }
   to {
-    background-position: 0 0;
+    transform: translateX(100%);
   }
 }
 .ac-skeleton-conversation {
@@ -5218,7 +5239,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-pixdone::before {
-    animation: ac-pixdone-pop 160ms ease-out both;
+    animation: ac-pixdone-pop var(--dur-base) var(--out) both;
   }
 }
 @keyframes ac-pixdone-pop {
@@ -5313,17 +5334,18 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 
 /*
- * Motion (2026-10): enters and exits, 120–200 ms (`--dur-fast`, `--dur-base`; a side panel's slide `--dur-panel`), ease-out,
- * exits faster than entrances, opacity and transform only (no layout shift). Nothing moves with
+ * Motion (docs/adr/doug-0078-motion-tokens.md): enters and exits on the tokens (`--dur-fast` 120, `--dur-pop` 150,
+ * `--dur-base` 200, `--dur-msg` 260, a panel's slide `--dur-panel` 240) and one curve, `--out`; exits faster than
+ * entrances, opacity and transform only (no layout shift, no blur, no will-change). Nothing moves with
  * prefers-reduced-motion. What people do by keyboard many times a day (⌘K) has none.
  */
 @media (prefers-reduced-motion: no-preference) {
   .ac-dialog__scrim[data-state="open"] {
-    animation: ac-fade-in 160ms ease-out;
+    animation: ac-fade-in var(--dur-base) var(--out);
   }
   /* Exits: Radix keeps the element until its exit ends. */
   .ac-dialog__scrim[data-state="closed"] {
-    animation: ac-fade-out var(--dur-fast) ease-out forwards;
+    animation: ac-fade-out var(--dur-fast) var(--out) forwards;
   }
   .ac-dialog[data-state="closed"],
   .ac-details[data-state="closed"] {
@@ -5331,7 +5353,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   .ac-menu[data-state="closed"],
   .ac-hint__bubble[data-state="closed"] {
-    animation: ac-fade-out var(--dur-fast) ease-out forwards;
+    animation: ac-fade-out var(--dur-fast) var(--out) forwards;
   }
   /* A toast rises in, and a new one coming fast picks up from where the last one was (a transition, not keyframes). */
   .ac-toast {
@@ -5364,7 +5386,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   /* A tab's content fades in (no slide: arrow keys switch tabs too). */
   .ac-tabpanel[data-state="active"] {
-    animation: ac-fade-in var(--dur-fast) ease-out;
+    animation: ac-fade-in var(--dur-fast) var(--out);
   }
   /* Chips, cards and pills changing state change color, never jump. */
   .ac-chip {
@@ -5385,13 +5407,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   .ac-new-messages {
     animation: ac-pill-in var(--dur-fast) var(--out);
   }
-  .ac-dialog[data-state="open"] {
-    animation: ac-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
+  .ac-dialog[data-state="open"],
   .ac-details[data-state="open"] {
-    animation: ac-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: ac-dialog-in var(--dur-base) var(--out);
   }
-  /* Menus, selects and popovers grow from their trigger with a 4 px slide. */
+  /* Menus, selects and popovers grow from their trigger (scale 0.96) with a 4 px slide. */
   .ac-menu[data-state="open"],
   .ac-menu[data-state="delayed-open"],
   .ac-hint__bubble[data-state="open"] {
@@ -5399,7 +5419,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
       --radix-dropdown-menu-content-transform-origin,
       var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, top center))
     );
-    animation: ac-pop-down 140ms ease-out;
+    animation: ac-pop-down var(--dur-pop) var(--out);
   }
   .ac-menu[data-state="open"][data-side="top"],
   .ac-hint__bubble[data-state="open"][data-side="top"] {
@@ -5415,7 +5435,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   /* Lists: rows rise in, staggered, the first time the list appears. */
   .ac-list--stagger > * {
-    animation: ac-rise 180ms ease-out both;
+    animation: ac-rise var(--dur-base) var(--out) both;
   }
   .ac-list--stagger > :nth-child(2) {
     animation-delay: 20ms;
@@ -5459,7 +5479,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.97);
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.97);
   }
   to {
     opacity: 1;
@@ -5469,7 +5489,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-down {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5479,7 +5499,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-up {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    transform: translateY(4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5489,7 +5509,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-left {
   from {
     opacity: 0;
-    transform: translateX(4px) scale(0.98);
+    transform: translateX(4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5499,7 +5519,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-right {
   from {
     opacity: 0;
-    transform: translateX(-4px) scale(0.98);
+    transform: translateX(-4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5571,11 +5591,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   color: var(--ink);
   box-shadow: var(--e1), var(--top);
   transition:
-    transform 0.18s var(--spring),
-    box-shadow 0.18s var(--out),
-    background-color 0.15s,
-    color 0.15s,
-    filter 0.15s;
+    transform var(--dur-base) var(--spring),
+    box-shadow var(--dur-base) var(--out),
+    background-color var(--dur-fast),
+    color var(--dur-fast),
+    filter var(--dur-fast);
 }
 .ac-btn:hover {
   background: var(--raised);
@@ -5583,6 +5603,9 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 .ac-btn:active:not(:disabled) {
   transform: scale(0.97) translateY(0.5px);
+  /* Down at once on the plain curve, the spring only on the way back. */
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--out);
 }
 /*
  * A toggle that is on (`aria-pressed`) stays pushed in, hovered or not; a ghost one keeps its hover plate. Keyboard
@@ -10984,32 +11007,30 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     padding-top: 12px;
   }
 }
-/* Their entrance on phones: up from the bottom edge (the centered one would jump sideways). */
+/* Their entrance on phones: a sheet slides up from the bottom edge on the sheet curve, opaque the whole way, and back
+   down faster (the centered one would jump sideways). */
 @media (prefers-reduced-motion: no-preference) {
   @media (max-width: 640px) {
     .ac-dialog[data-state="open"],
     .ac-details[data-state="open"] {
-      animation-name: ac-sheet-up;
+      animation: ac-sheet-up var(--dur-panel) var(--drawer);
     }
     .ac-dialog[data-state="closed"],
     .ac-details[data-state="closed"] {
-      animation-name: ac-sheet-down;
+      animation: ac-sheet-down var(--dur-base) var(--out) forwards;
     }
   }
 }
 @keyframes ac-sheet-down {
   to {
-    opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(100%);
   }
 }
 @keyframes ac-sheet-up {
   from {
-    opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(100%);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }

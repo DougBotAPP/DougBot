@@ -465,7 +465,7 @@ html:not([data-pointer]) .nw-quiet:focus-visible {
   overflow-wrap: anywhere;
 }
 .nw-build__step > span {
-  animation: ac-fade-in 200ms ease-out both;
+  animation: ac-fade-in var(--dur-base) var(--out) both;
 }
 .nw-build__still {
   display: grid;
