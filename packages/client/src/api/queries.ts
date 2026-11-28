@@ -2835,6 +2835,21 @@ export function useAgentTwins(orgId: string, agentId: string) {
   return useQuery({ queryKey: keys.agentTwins(orgId, agentId), queryFn: () => api.carry.twins(orgId, agentId) });
 }
 
+/** Whether this workspace is in instinct mode (docs/adr/doug-0078-instinct-mode.md). */
+export function useInstinctMode(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.instinct(orgId), queryFn: () => api.orgs.instinct(orgId), enabled });
+}
+
+export function useSetInstinctMode(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
+    onSuccess: (view) => qc.setQueryData(keys.instinct(orgId), view),
+  });
+}
+
 /** Whether this workspace is a separate operation (ADR doug-0035): what its agents carry to the owner's others. */
 export function useSeparateOperation(orgId: string, enabled = true) {
   const api = useApi();

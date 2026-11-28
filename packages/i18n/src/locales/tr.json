@@ -4060,6 +4060,18 @@
     "failed": "Değiştirilemedi. Tekrar dene.",
     "craftOnly": "Ayrı işletme: yalnızca zanaat gidip gelir."
   },
+  "instinct": {
+    "title": "İçgüdü modu",
+    "help": "Ajanlar izin istemek yerine çözer: geri alınabilecek şeylere kendileri karar verir, ellerindekiyle yapar ve açık kalan bir soruya günde bir kez geri döner. Para harcamak, senin adına göndermek, silmek ve yayınlamak hâlâ sorar.",
+    "switch": "İzin istemeden çöz",
+    "switchHelp": "Her ajanın bir sonraki mesajından itibaren geçerli. Her zaman soran bir ajan sormaya devam eder.",
+    "adminsOnly": "Yalnızca sahipler ve yöneticiler değiştirir.",
+    "failed": "Kaydedilemedi. Tekrar dene.",
+    "purchaseLimit": "Tek başına şu tutara kadar alır",
+    "purchaseLimitHelp": "Bir ajan kartsız yalnızca buradan birinin zaten onayladığı aynı ürünü, aynı veya daha düşük fiyata ve yalnızca tüm alışveriş bu tutara sığdığında alır. Gerisi sorar. Boş: her alışveriş sorar.",
+    "purchaseLimitExample": "Örn. 200",
+    "purchaseLimitOff": "Her alışveriş sorar"
+  },
   "separateOperation": {
     "title": "Ayrı işletme",
     "help": "Buradaki ajanlar, iki şirketin çalışanı gibi diğer çalışma alanlarınızda da çalışır. Yalnızca zanaat gidip gelir: diğer şirketten hiçbir şeyin adını anmayan talimatlar, skill'ler, dersler, kurallar ve tercihler. Olgular, kararlar, notlar, müşteriler ve bağlantılar her birinde kalır.",

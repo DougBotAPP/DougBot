@@ -225,6 +225,7 @@ import type {
   ImportPlan,
   InstallableCli,
   Instance,
+  InstinctMode,
   Invitation,
   InvitationPreview,
   InvitationState,
@@ -899,6 +900,10 @@ export interface ApiClient {
       orgId: string,
       input: { level: ApprovalsLevel; everyAgent?: boolean },
     ): Promise<{ level: ApprovalsLevel; ownAgents: number }>;
+    /** Whether the workspace is in instinct mode (docs/adr/doug-0078-instinct-mode.md). */
+    instinct(orgId: string): Promise<InstinctMode>;
+    /** Owners and administrators: turns instinct mode on or off. */
+    setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;

@@ -32,6 +32,7 @@ export * from "./notifications";
 export * from "./operator";
 export * from "./phone";
 export * from "./portal";
+export * from "./purchases";
 export * from "./push";
 export * from "./runtime";
 export * from "./sandbox";

@@ -47,6 +47,7 @@ import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
 import { houseAiRoutes } from "./routes/app/house-ai";
+import { instinctRoutes } from "./routes/app/instinct";
 import { inviteRoutes } from "./routes/app/invites";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
@@ -281,6 +282,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
+    api.route("/app", instinctRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
     api.route("/app", githubAppRoutes(deps));

@@ -11,7 +11,8 @@ import { untrustedBlock } from "./untrusted";
  * a change (`proposal_result`), how a vote it started came out (`poll_result`), its own follow-up (`follow_up`: the line it set, and at
  * its time the notice that wakes it, `refs.wake`), agents its @mention couldn't wake (`wake_skipped`, ADR 0097), a person stopping one of its tasks (`run_stopped`, ADR 0128),
  * something that happened on GitHub to an item it worked on or that names the app (`github_event`, `git/github-events.ts`), its background
- * work ending after people's messages were passed on to it (`work_follow_up`, `works.ts`). Stored on the notice
+ * work ending after people's messages were passed on to it (`work_follow_up`, `works.ts`), a question it asked that
+ * nobody answered in instinct mode's check-in hours (`instinct_check_in`, `instinct.ts`). Stored on the notice
  * message as `meta.notice`; the agent's context reads it as an event, never
  * as a person's words.
  *
@@ -33,7 +34,8 @@ export type NoticeKind =
   | "work_check_in"
   | "run_stopped"
   | "github_event"
-  | "work_follow_up";
+  | "work_follow_up"
+  | "instinct_check_in";
 
 /**
  * Notices only for the agent they are for: another agent's note, the late result of a wait it stopped waiting on, what
@@ -48,6 +50,7 @@ export const AGENT_ONLY_NOTICES: readonly NoticeKind[] = [
   "poll_result",
   "work_check_in",
   "work_follow_up",
+  "instinct_check_in",
 ];
 
 /** Whether a message is a notice only its agent reads (`AGENT_ONLY_NOTICES`). */
@@ -161,6 +164,13 @@ export const HANDED_TASK_GUIDANCE =
   "Only you see this. Tell them here once, in a line or two in their language: what came of the task and, when it stopped, what it waits on and who can move it. Offer a next step only when there is one (hand it over again, ask whoever it waits on), and take none by yourself. If this conversation shows they know already, pass.";
 
 /**
+ * How the run woken by instinct mode's check-in follows up (docs/adr/doug-0078-instinct-mode.md): one useful line, never a
+ * reminder of what the person owes, or the work itself when it can settle the question alone.
+ */
+export const INSTINCT_CHECK_IN_GUIDANCE =
+  "Only you see this. If you can settle it yourself now with what you have (a sensible default, something you can undo), do it and tell them in one line that it is done and what you assumed. Otherwise send them one short line in their language, a yes-or-no question that moves it ('did you settle the Brasília flight, or shall I take it?'), never a reminder of what they owe, never the whole question again. If the conversation shows it no longer matters, pass.";
+
+/**
  * A notice as the agent it is for reads it in its conversation (null when the message isn't one); `personal`: a
  * personal workspace's words (ADR 0159).
  */
@@ -217,6 +227,11 @@ export function noticeText(
           : "Do now what they asked that the work didn't do and didn't say why not, then tell them what came of it. If the report says it did, says why not, or says it waits on them,";
       return `${head}\n${end} ${ask} pass: nothing is posted.`;
     }
+    // Instinct mode's check-in (docs/adr/doug-0078-instinct-mode.md): its own question, unanswered for hours.
+    case "instinct_check_in":
+      return `[${n.refs?.hours ? `${n.refs.hours} hours ago` : "Earlier"} you asked this here and nobody answered since (your own words)]: ${n.text}${
+        current ? `\n${INSTINCT_CHECK_IN_GUIDANCE}` : ""
+      }`;
     // A person stopped one of its tasks (ADR 0128); the reason is that person's words.
     case "run_stopped":
       return `[A person stopped your task]: ${n.text}`;

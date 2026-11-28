@@ -1314,6 +1314,30 @@ export const EXTRA_COLUMNS = [
   // the original project's migration 0316).
   `ALTER TABLE "connector_usage_days" ADD COLUMN IF NOT EXISTS "cost_nano_usd" bigint DEFAULT 0 NOT NULL`,
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
+  // Instinct mode (docs/adr/doug-0078-instinct-mode.md): on by default, a workspace's owners may turn it off.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
+  // The owner's purchase rule (docs/adr/doug-0078-instinct-mode.md): the limit of one purchase an agent makes alone, in
+  // cents (null: every purchase asks), and every purchase declared before paying.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "purchase_limit_cents" integer`,
+  `CREATE TABLE IF NOT EXISTS "instinct_purchases" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "item_key" text NOT NULL,
+    "item" text NOT NULL,
+    "store" text NOT NULL DEFAULT '',
+    "url" text,
+    "unit_cents" integer NOT NULL,
+    "quantity" integer NOT NULL DEFAULT 1,
+    "currency" text NOT NULL DEFAULT 'BRL',
+    "decided" text NOT NULL,
+    "decided_by_user_id" text,
+    "used_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

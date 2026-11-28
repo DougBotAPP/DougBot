@@ -4196,6 +4196,18 @@
     "failed": "No se pudo cambiar. Inténtalo de nuevo.",
     "craftOnly": "Operación separada: solo el oficio va y viene."
   },
+  "instinct": {
+    "title": "Modo Instinto",
+    "help": "Los agentes resuelven en vez de pedir permiso: deciden solos lo que se puede deshacer, lo hacen con lo que tienen y vuelven una vez al día a una pregunta que dejaste abierta. Gastar dinero, enviar en tu nombre, borrar y publicar siguen pidiendo permiso.",
+    "switch": "Resolver sin pedir permiso",
+    "switchHelp": "Vale desde el próximo mensaje de cada agente. Un agente que siempre pregunta sigue preguntando.",
+    "adminsOnly": "Solo los dueños y administradores lo cambian.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "purchaseLimit": "Compra solo hasta",
+    "purchaseLimitHelp": "Un agente compra sin tarjeta solo el mismo artículo que alguien de aquí ya aprobó, al mismo precio o menor, y solo cuando la compra entera cabe en este monto. Lo demás pide permiso. Vacío: toda compra pide.",
+    "purchaseLimitExample": "Ej.: 200",
+    "purchaseLimitOff": "Toda compra pide"
+  },
   "separateOperation": {
     "title": "Operación separada",
     "help": "Los agentes de aquí también trabajan en tus otros espacios de trabajo, como empleados de dos empresas. Solo el oficio va y viene: instrucciones, skills, lecciones, reglas y preferencias que no nombran nada de la otra empresa. Los hechos, decisiones, notas, clientes y conexiones se quedan en cada una.",

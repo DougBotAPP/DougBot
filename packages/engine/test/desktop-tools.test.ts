@@ -414,7 +414,7 @@ test("a plan that stops with the agent's browser on the screen says its window i
   const d = await desktopSetup();
   await d.grant(DESKTOP_SCOPE, SANDBOX_SCOPE);
   d.s.look = lookOf(`${THUNAR}\n- window "Shop - Chromium" [agent browser: use browser_do]`, "Shop - Chromium");
-  const out = await d.call("desktop_do", { steps: [{ do: "click", target: "the Buy now button" }] });
+  const out = await d.call("desktop_do", { steps: [{ do: "click", target: "the Add to cart button" }] });
   expect(out.isError).toBe(true);
   expect(out.content).toContain("Your browser's window is on this screen: what is in it is for browser_do");
   expect(acts(d.calls)).toEqual([]);

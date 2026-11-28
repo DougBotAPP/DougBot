@@ -504,7 +504,7 @@ export async function wakeFollowUp(deps: { db: Database; pubsub?: PubSub }, orgI
  * At a follow-up's time the agent is still in its conversation and may answer the person behind the run that
  * set it, who can still post there: neither changed since (a removal doesn't cancel the line, its time does).
  */
-async function stillHere(tx: Executor, run: AgentRun) {
+export async function stillHere(tx: Executor, run: AgentRun) {
   const personId = (await runAuthority(tx, run)).personId;
   const agents = await eligibleChannelAgents(
     tx,

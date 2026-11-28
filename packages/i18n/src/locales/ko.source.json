@@ -9844,6 +9844,36 @@
   "agentTwins.craftOnly": {
     "value": "Separate operation: only the craft goes back and forth."
   },
+  "instinct.title": {
+    "value": "Instinct mode"
+  },
+  "instinct.help": {
+    "value": "The agents solve instead of asking leave: they settle what can be undone themselves, do it with what they have, and come back once in the day to a question you left open. Spending money, sending in your name, deleting and publishing still ask."
+  },
+  "instinct.switch": {
+    "value": "Solve without asking leave"
+  },
+  "instinct.switchHelp": {
+    "value": "Takes effect on each agent's next message. An agent set to always ask keeps asking."
+  },
+  "instinct.adminsOnly": {
+    "value": "Only owners and administrators change it."
+  },
+  "instinct.failed": {
+    "value": "Couldn't save. Try again."
+  },
+  "instinct.purchaseLimit": {
+    "value": "Buys alone up to"
+  },
+  "instinct.purchaseLimitHelp": {
+    "value": "An agent buys without a card only the same item someone here already approved, at the same price or lower, and only when the whole purchase fits this amount. Anything else asks. Empty: every purchase asks."
+  },
+  "instinct.purchaseLimitExample": {
+    "value": "E.g. 200"
+  },
+  "instinct.purchaseLimitOff": {
+    "value": "Every purchase asks"
+  },
   "separateOperation.title": {
     "value": "Separate operation"
   },

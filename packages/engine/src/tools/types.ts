@@ -152,6 +152,12 @@ export interface ToolDefinition {
    */
   asksNobody?(input: Record<string, unknown>): boolean;
   /**
+   * A standing rule a person set that covers this call of a sensitive tool, read when the call would open a card: the
+   * words the agent reads when it does (no card, no `why`), or null. The owner's purchase rule is one
+   * (`purchaseRuleCovers`, docs/adr/doug-0078-instinct-mode.md).
+   */
+  standingRule?(input: Record<string, unknown>, ctx: ToolContext): Promise<string | null>;
+  /**
    * A call that carries `why` (in the tool's own schema) asks a person's approval first: how an agent asks for
    * a command the computer held for a person (ADR 0053 §3, amended 2026-10-30).
    */

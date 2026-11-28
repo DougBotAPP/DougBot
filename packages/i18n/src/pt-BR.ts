@@ -4273,6 +4273,19 @@ export const ptBR = {
     failed: "Não deu para mudar. Tente de novo.",
     craftOnly: "Operação separada: só o ofício vai e vem.",
   },
+  instinct: {
+    title: "Modo Instinto",
+    help: "Os agentes resolvem em vez de pedir licença: decidem sozinhos o que dá para desfazer, fazem com o que têm e voltam uma vez no dia a uma pergunta que você deixou aberta. Gastar dinheiro, enviar em seu nome, apagar e publicar continuam pedindo autorização.",
+    switch: "Resolver sem pedir licença",
+    switchHelp: "Vale a partir da próxima mensagem de cada agente. Um agente que sempre pergunta continua perguntando.",
+    adminsOnly: "Só donos e administradores mudam.",
+    failed: "Não deu para salvar. Tente de novo.",
+    purchaseLimit: "Compra sozinho até",
+    purchaseLimitHelp:
+      "Um agente compra sem cartão só o mesmo item que alguém daqui já aprovou, pelo mesmo preço ou menor, e só quando a compra inteira cabe neste valor. O resto pede autorização. Vazio: toda compra pede.",
+    purchaseLimitExample: "Ex.: 200",
+    purchaseLimitOff: "Toda compra pede",
+  },
   separateOperation: {
     title: "Operação separada",
     help: "Os agentes daqui também trabalham nos seus outros workspaces, como funcionários de duas empresas. Só o ofício vai e vem: como trabalham, habilidades, lições, regras e preferências que não citam nada da outra empresa. Fatos, decisões, notas, clientes e conexões ficam em cada uma.",

@@ -351,6 +351,7 @@ export interface FakeState {
   agentTwins?: Record<string, AgentTwins>;
   /** Whether the workspace is a separate operation (ADR doug-0035); absent: off, the owner may change it. */
   separateOperation?: SeparateOperation;
+  instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -2413,6 +2414,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         // Money: admins only, like the backend.
         ...(seesCost() ? { defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50 } : {}),
       }),
+      instinct: async () =>
+        structuredClone({ purchaseLimitCents: null, ...(state.instinct ?? { on: true, canEdit: true }) }),
+      setInstinct: async (orgId, input) => {
+        log("orgs.setInstinct", orgId, input);
+        const now = { on: true, canEdit: true, purchaseLimitCents: null, ...state.instinct };
+        state.instinct = { ...now, ...input };
+        return structuredClone({ purchaseLimitCents: null, ...state.instinct });
+      },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.

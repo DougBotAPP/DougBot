@@ -4384,6 +4384,19 @@ export const en = {
     failed: "Couldn't change it. Try again.",
     craftOnly: "Separate operation: only the craft goes back and forth.",
   },
+  instinct: {
+    title: "Instinct mode",
+    help: "The agents solve instead of asking leave: they settle what can be undone themselves, do it with what they have, and come back once in the day to a question you left open. Spending money, sending in your name, deleting and publishing still ask.",
+    switch: "Solve without asking leave",
+    switchHelp: "Takes effect on each agent's next message. An agent set to always ask keeps asking.",
+    adminsOnly: "Only owners and administrators change it.",
+    failed: "Couldn't save. Try again.",
+    purchaseLimit: "Buys alone up to",
+    purchaseLimitHelp:
+      "An agent buys without a card only the same item someone here already approved, at the same price or lower, and only when the whole purchase fits this amount. Anything else asks. Empty: every purchase asks.",
+    purchaseLimitExample: "E.g. 200",
+    purchaseLimitOff: "Every purchase asks",
+  },
   separateOperation: {
     title: "Separate operation",
     help: "The agents here also work in your other workspaces, like people employed by two companies. Only the craft goes back and forth: way of working, skills, lessons, rules and preferences that name nothing of the other company. Facts, decisions, notes, clients and connections stay in each.",

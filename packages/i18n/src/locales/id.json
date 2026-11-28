@@ -3945,6 +3945,18 @@
     "failed": "Tidak bisa diubah. Coba lagi.",
     "craftOnly": "Operasi terpisah: hanya keahlian yang bolak-balik."
   },
+  "instinct": {
+    "title": "Mode Insting",
+    "help": "Agen menyelesaikan alih-alih meminta izin: hal yang bisa dibatalkan mereka putuskan sendiri, dikerjakan dengan apa yang ada, dan pertanyaan yang kamu biarkan terbuka ditindaklanjuti sekali dalam sehari. Mengeluarkan uang, mengirim atas namamu, menghapus, dan menerbitkan tetap meminta izin.",
+    "switch": "Selesaikan tanpa minta izin",
+    "switchHelp": "Berlaku sejak pesan berikutnya dari setiap agen. Agen yang diatur selalu bertanya tetap bertanya.",
+    "adminsOnly": "Hanya pemilik dan administrator yang mengubahnya.",
+    "failed": "Tidak bisa menyimpan. Coba lagi.",
+    "purchaseLimit": "Membeli sendiri hingga",
+    "purchaseLimitHelp": "Agen membeli tanpa kartu hanya barang yang sama yang sudah disetujui seseorang di sini, dengan harga sama atau lebih rendah, dan hanya jika seluruh pembelian muat dalam jumlah ini. Sisanya meminta izin. Kosong: setiap pembelian meminta izin.",
+    "purchaseLimitExample": "Mis. 200",
+    "purchaseLimitOff": "Setiap pembelian meminta izin"
+  },
   "separateOperation": {
     "title": "Operasi terpisah",
     "help": "Agen di sini juga bekerja di workspace Anda yang lain, seperti karyawan dua perusahaan. Hanya keahlian yang bolak-balik: instruksi, skill, pelajaran, aturan, dan preferensi yang tidak menyebut apa pun dari perusahaan lain. Fakta, keputusan, catatan, klien, dan koneksi tetap di masing-masing.",
