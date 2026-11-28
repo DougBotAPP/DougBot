@@ -61,6 +61,7 @@ import {
   domainAllowed,
   dragDelay,
   findChrome,
+  forgetTabs,
   type InputState,
   isWebPage,
   jpegSize,
@@ -72,6 +73,7 @@ import {
   type OwnChrome,
   readableDisplay,
   relayCommands,
+  SAVED_TABS,
   type StreamSocket,
   selectFieldScript,
 } from "../../runner/browser";
@@ -5104,4 +5106,25 @@ describe("one deadline for a whole command", () => {
       }
     },
   );
+});
+
+test("before a start every copy of the tabs Chrome saved goes, Chrome 156's encrypted one too; its cookies stay", async () => {
+  const profile = tempDir("chrome-tabs-");
+  dirs.push(profile);
+  const def = path.join(profile, "Default");
+  // Chrome 156 writes Sessions and Sessions_Encrypted, and restores from the second when the first is gone: with
+  // it left, each start restored the whole pile and added one more start page.
+  for (const dir of ["Sessions", "Sessions_Encrypted"]) {
+    mkdirSync(path.join(def, dir), { recursive: true });
+    writeFileSync(path.join(def, dir, "Tabs_1"), "tabs");
+  }
+  writeFileSync(path.join(def, "Current Session"), "older Chrome");
+  writeFileSync(path.join(def, "Cookies"), "signed in");
+  mkdirSync(path.join(def, "Session Storage"), { recursive: true });
+  await forgetTabs(profile);
+  for (const name of SAVED_TABS) expect(existsSync(path.join(def, name))).toBe(false);
+  expect(readFileSync(path.join(def, "Cookies"), "utf8")).toBe("signed in");
+  expect(existsSync(path.join(def, "Session Storage"))).toBe(true);
+  // A profile Chrome never ran on: nothing to remove, nothing fails.
+  await forgetTabs(path.join(profile, "none"));
 });
