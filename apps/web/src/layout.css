@@ -10531,13 +10531,8 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   gap: var(--space-2);
 }
-.agp-glass.ac-btn {
-  background: var(--sky-glass);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 1px var(--sky-line);
-  color: var(--sky-ink);
-}
+/* The cover's glass buttons (`.agp-glass`) are in over-pages.css: the redesign's clear pill for a button with no
+   variant (vidro.css, unlayered) outranked them here. */
 
 /* Cells in one card, no shadow, a hairline (the memory's counts; the overview's rows restyle them below). */
 .agp-work {
@@ -10977,16 +10972,27 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   }
 }
 
-/* Tabs: they stick to the top while the page scrolls. */
-.agp-tabs .ac-tabs {
+/* Tabs: their bar sticks to the top while the page scrolls, on a ground nothing shows through (inside the glass
+   panels `--bg` is see-through, so the bar takes the glass's own base; the lab sets its pane). The ground and hairline
+   are the bar's, not the strip's: the strip fades at a side with more tabs, and a fade on the ground let what scrolled
+   under it show. What the tab shows (a face's presence dot, a card's raised parts) stays under the bar: the panel is
+   its own stacking context. */
+.agp-tabs__bar {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  margin: 18px 0 0;
-  padding: 0 var(--agp-gutter);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  margin: var(--space-4) 0 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--agp-bar, color-mix(in srgb, var(--vd-base, var(--bg)) 88%, transparent));
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+}
+.agp-tabs__bar > .ac-tabs {
+  padding: 0 var(--agp-gutter);
+  border-bottom: 0;
+}
+.agp-tabs > .ac-tabpanel {
+  isolation: isolate;
 }
 .agp-tabs .ac-tab {
   display: inline-flex;

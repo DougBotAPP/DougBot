@@ -167,3 +167,18 @@ html:not([data-pointer]) .wiki-link:focus-visible {
 .about-foot .ac-num {
   font-weight: inherit;
 }
+
+/*
+ * The glass buttons on an agent's sky (its cover: Back to the agent, Conversar, "…", full screen): the sky's glass and
+ * its deep ink, whatever the theme, as the sky is the same blue in both. Here and not in layout.css: the redesign's
+ * clear pill for a button with no variant (vidro.css, unlayered, its hover too) beat the app's layer, and Back and
+ * Conversar came out as a dark pill with the sky's navy words on it, unreadable in dark.
+ */
+.agp-glass.ac-btn,
+.agp-glass.ac-btn:hover:not(:disabled) {
+  background: var(--sky-glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 0 0 1px var(--sky-line);
+  color: var(--sky-ink);
+}

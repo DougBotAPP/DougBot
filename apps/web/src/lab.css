@@ -66,7 +66,7 @@ html[data-shape="lab"]
   .drive-uploads,
   .sky-chip,
   .agp-glass,
-  .agp-tabs .ac-tabs,
+  .agp-tabs__bar,
   .agp-savebar,
   .search-box__menu,
   .portal-card
@@ -1569,4 +1569,18 @@ html[data-shape="lab"]
   > :is(ul, ol):last-child
   > li:last-child::after {
   content: none;
+}
+
+/* The agent page's tab bar, stuck at the top, on what the page sits on (the lab blurs nothing, so a see-through bar
+   showed the page scrolling under its tabs): the ground on a phone, the pane from 761px and in the panel. */
+html[data-shape="lab"] .agp {
+  --agp-bar: var(--lab-ground);
+}
+@media (min-width: 761px) {
+  html[data-shape="lab"] .agp {
+    --agp-bar: var(--lab-pane);
+  }
+}
+html[data-shape="lab"] .agp--panel {
+  --agp-bar: var(--lab-pane);
 }

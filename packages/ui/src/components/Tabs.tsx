@@ -20,6 +20,7 @@ export function Tabs<V extends string>({
   label,
   variant = "line",
   after,
+  bar,
   children,
 }: {
   value: V;
@@ -29,6 +30,11 @@ export function Tabs<V extends string>({
   variant?: "line" | "segmented";
   /** At the end of the list, after the tabs: a menu of the tabs that don't fit ("More"). */
   after?: ReactNode;
+  /**
+   * A class for a box around the list: a strip that sticks takes its ground and hairline there, so the strip's own
+   * fade at a scrolled side never turns the ground see-through over what scrolls under it.
+   */
+  bar?: string;
   children: ReactNode;
 }) {
   const seg = variant === "segmented";
@@ -66,37 +72,40 @@ export function Tabs<V extends string>({
     if (tab.left < strip.left) list.scrollLeft -= strip.left - tab.left;
     else if (tab.right > strip.right) list.scrollLeft += tab.right - strip.right;
   }, [index]);
+  const list = (
+    <RTabs.List ref={listRef} className={seg ? "ac-seg ac-tabs--seg" : "ac-tabs"} aria-label={label}>
+      {seg && pill && (
+        <span
+          className="ac-seg__pill"
+          aria-hidden="true"
+          style={{ "--x": `${pill.x}px`, "--w": `${pill.w}px` } as CSSProperties}
+        />
+      )}
+      {items.map((item, i) => (
+        <RTabs.Trigger
+          key={item.value}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          value={item.value}
+          className={seg ? "ac-seg__item" : "ac-tab"}
+          data-on={(seg && item.value === value) || undefined}
+        >
+          {item.label}
+          {item.count !== undefined && (
+            <>
+              {" "}
+              <span className="ac-tab__count">{item.count}</span>
+            </>
+          )}
+        </RTabs.Trigger>
+      ))}
+      {after}
+    </RTabs.List>
+  );
   return (
     <RTabs.Root value={value} onValueChange={(v) => onValueChange(v as V)} style={{ display: "contents" }}>
-      <RTabs.List ref={listRef} className={seg ? "ac-seg ac-tabs--seg" : "ac-tabs"} aria-label={label}>
-        {seg && pill && (
-          <span
-            className="ac-seg__pill"
-            aria-hidden="true"
-            style={{ "--x": `${pill.x}px`, "--w": `${pill.w}px` } as CSSProperties}
-          />
-        )}
-        {items.map((item, i) => (
-          <RTabs.Trigger
-            key={item.value}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            value={item.value}
-            className={seg ? "ac-seg__item" : "ac-tab"}
-            data-on={(seg && item.value === value) || undefined}
-          >
-            {item.label}
-            {item.count !== undefined && (
-              <>
-                {" "}
-                <span className="ac-tab__count">{item.count}</span>
-              </>
-            )}
-          </RTabs.Trigger>
-        ))}
-        {after}
-      </RTabs.List>
+      {bar ? <div className={bar}>{list}</div> : list}
       {children}
     </RTabs.Root>
   );

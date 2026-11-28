@@ -239,7 +239,10 @@
   display: flex;
   gap: 8px;
 }
-.nac__glass.ac-btn {
+/* Its hover too: the redesign's clear pill (vidro.css) took a button with no variant's hover to a dark glass under
+   the sky's navy words. */
+.nac__glass.ac-btn,
+.nac__glass.ac-btn:hover:not(:disabled) {
   background: var(--sky-glass);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
