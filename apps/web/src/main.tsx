@@ -5,6 +5,8 @@ import { I18nextProvider } from "react-i18next";
 // Doug: ahead of styles.css, the stylesheets in their old order (vite-boot-styles.ts).
 import "./boot-styles";
 import "./styles.css";
+// The side panel's chat-first look, unlayered after the rest (docs/adr/doug-0078-browser-extension.md).
+import "./extension.css";
 import { authConfigQuery, createApiClient, createSnapshot, keys, type Me, meQuery, outbox } from "@dougbot/client";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -46,6 +48,7 @@ import {
 import { tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { startExtensionBridge } from "./lib/extension";
 import { pageScrollReset } from "./lib/page-scroll";
 import { showReturnNotices } from "./lib/return-notices";
 import { installScrollingMark } from "./lib/scrolling-mark";
@@ -140,6 +143,8 @@ snapshot.start();
 const accountMoved = takeAccountMove();
 const asAccount = accountInLink(window.location.search);
 if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
+// In the browser extension's side panel: the bridge to the tab beside it (docs/adr/doug-0078-browser-extension.md).
+startExtensionBridge();
 followAccountChanges();
 watchAccount(api, () => queryClient.getQueryData<Me | null>(keys.me)?.user.id ?? null);
 // What waits for the connection survives a reload of this tab: a new version loaded after a deploy, for one.

@@ -3108,6 +3108,14 @@
     "quoteNoWords": "Mensaje sin texto",
     "replyingTo": "Respondiendo a {{name}}",
     "cancelReply": "Cancelar respuesta",
+    "page": {
+      "use": "Usar esta página",
+      "attached": "Página: {{title}}",
+      "drop": "Quitar la página",
+      "reading": "Leyendo la página…",
+      "failed": "No se pudo leer. Permítelo en la barra de arriba.",
+      "line": "Enviado con la página {{title}} ({{host}})"
+    },
     "jumpMissing": "No se pudo llegar a ese mensaje aquí. Puede que se haya borrado o esté demasiado atrás.",
     "emoji": "Emoji",
     "uploading": "subiendo…",

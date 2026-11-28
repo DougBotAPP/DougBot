@@ -112,6 +112,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, inDesktopApp, thisMac } from "@/lib/desktop";
+import { inExtension, ticketedSocket } from "@/lib/extension";
 import { feedIsland, island } from "@/lib/island";
 import { notificationAudience } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
@@ -448,7 +449,11 @@ export function RealtimeProvider({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one socket per org; toast and language are read live
   useEffect(() => {
-    const conn = new RealtimeConnection({ url: realtimeUrl(window.location, orgId), createSocket });
+    // In the browser extension's side panel the socket opens with a ticket (docs/adr/doug-0078-browser-extension.md).
+    const conn = new RealtimeConnection({
+      url: realtimeUrl(window.location, orgId),
+      createSocket: inExtension() ? ticketedSocket(createSocket) : createSocket,
+    });
     // Catch up over HTTP after a reconnect: events sent while offline are gone.
     const offReconnect = conn.onReconnect(() => {
       // A reconnect is often a deploy: is this tab still on the app the server serves?

@@ -7343,6 +7343,24 @@
   "channel.cancelReply": {
     "value": "Cancel reply"
   },
+  "channel.page.use": {
+    "value": "Use this page"
+  },
+  "channel.page.attached": {
+    "value": "Page: {{title}}"
+  },
+  "channel.page.drop": {
+    "value": "Remove the page"
+  },
+  "channel.page.reading": {
+    "value": "Reading the page…"
+  },
+  "channel.page.failed": {
+    "value": "Couldn't read it. Allow it in the bar above."
+  },
+  "channel.page.line": {
+    "value": "Sent with the page {{title}} ({{host}})"
+  },
   "channel.jumpMissing": {
     "value": "Couldn't reach that message here. It may be deleted or too far back."
   },

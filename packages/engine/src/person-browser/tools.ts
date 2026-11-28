@@ -1,0 +1,305 @@
+import type { PubSub } from "@dougbot/adapters";
+import { getAgentCached } from "../agents";
+import { MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
+import { BROWSER_SCOPE } from "../browser/types";
+import type { Judge } from "../judge";
+import { personBehindCall } from "../requester";
+import {
+  createLookMemory,
+  createTargetCache,
+  FRESH_LOOK_MS,
+  findInPage,
+  formatPlanReport,
+  KNOWN_LOOK_MS,
+  MAX_WAIT_MS,
+  runPlan,
+  type ScreenStep,
+  type ScreenVerb,
+  screenStepOf,
+  type TargetCache,
+} from "../screen";
+import type { JsonSchema } from "../tools/json-schema";
+import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import {
+  callTab,
+  TAB_ACT_MS,
+  TAB_ASK_MS,
+  TAB_LOOK_MS,
+  type TabCall,
+  type TabLink,
+  TabLinkError,
+  tabLinkOf,
+} from "./link";
+import { observationOfTab, type PersonTabLink, personTabSurface } from "./surface";
+
+export interface PersonBrowserDeps {
+  pubsub?: PubSub;
+  /** Targets in words, checks and finds (ADR 0054), as on the agent's own browser. */
+  judge?: Judge;
+  vision?: () => boolean;
+  targets?: TargetCache;
+  now?: () => number;
+}
+
+const VERBS: readonly ScreenVerb[] = [
+  "open",
+  "click",
+  "double_click",
+  "right_click",
+  "fill",
+  "type",
+  "select",
+  "check",
+  "uncheck",
+  "press",
+  "scroll",
+  "hover",
+  "wait",
+  "back",
+  "read",
+];
+
+const targetProp = {
+  type: "string",
+  description:
+    "What to act on: its number from the page (`e7`) or plain words (`the Save button`, `the Email field`). For something that can't be undone (pay, delete, send), give its number.",
+  maxLength: 500,
+} as const;
+
+const STEP_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: {
+    do: { type: "string", enum: [...VERBS] },
+    target: targetProp,
+    url: { type: "string", description: "`open`: the full address (https://…).", maxLength: 2048 },
+    text: {
+      type: "string",
+      description:
+        "`fill`: what to write. `type`: what to type where the focus is. `wait`: wait until this text shows.",
+      maxLength: 10_000,
+    },
+    value: { type: "string", description: "`select`: the option's value or visible text.", maxLength: 1000 },
+    key: { type: "string", description: "`press`: `Enter`, `Tab`, `Escape`, `Control+a`…", maxLength: 64 },
+    direction: { type: "string", enum: ["up", "down", "left", "right"] },
+    pixels: { type: "integer", minimum: 50, maximum: 10_000 },
+    until: { type: "string", description: "`wait`: until this is true on the page, in words.", maxLength: 500 },
+    seconds: { type: "integer", minimum: 1, maximum: MAX_WAIT_MS / 1000, description: "`wait`: at most this long." },
+    find: {
+      type: "string",
+      description: "`read`: what to get from the page: only the lines that answer it.",
+      maxLength: 500,
+    },
+    expect: {
+      type: "string",
+      description: "After this step the page should show this. It is checked; the plan stops there when it isn't true.",
+      maxLength: 500,
+    },
+  },
+  required: ["do"],
+  additionalProperties: false,
+};
+
+const NO_JUDGE: Judge = {
+  name: "none",
+  ask() {
+    return Promise.reject(new Error("name it by its number from person_browser_read: this server can't match words"));
+  },
+};
+
+/** What every description says: whose browser it is, and what that asks of the agent. */
+const WHOSE =
+  "The browser of the person you work for in this run, in their own Chrome beside their DougBot panel, signed in to their accounts. They see every step and can stop you at any time. Use it when they ask you to do something in their browser or on a site where they are signed in and you are not; for anything else your own browser is better. Never pay, send something to other people, delete or publish there without their clear yes in this conversation first. Passwords are never typed: they sign in themselves.";
+
+const MODE_APPROVE =
+  "The person's panel is in \"Aprovar envios\": the step that can't be undone (a form's submit, send, pay, buy, delete, publish, Enter that sends a form) waits for their Aprovar in the panel, up to about three minutes. Plan the whole task anyway; if they say no, that step fails and says so: don't try it again, ask them in the chat.";
+const MODE_AUTO =
+  'The person\'s panel is in "Automático": your steps run without asking them, final clicks included, so still get their clear yes in this conversation before paying, sending to other people, deleting or publishing.';
+
+/**
+ * The person's own browser as tools (docs/adr/doug-0079-person-browser.md): `person_browser_read` and
+ * `person_browser_do` (plans on the screen layer, ADR 0054), under `browser:use`. Offered only in a run a person is
+ * behind, and only while that person's DougBot panel is open in their Chrome (`tabLinkOf`); the first call asks them
+ * there ("Ana quer usar suas abas"), and Parar ends it. The page reaches the model only as untrusted content.
+ */
+export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSource {
+  const pubsub = deps.pubsub;
+  const judge = deps.judge ?? NO_JUDGE;
+  const targets = deps.targets ?? createTargetCache();
+  const now = deps.now ?? Date.now;
+  const seen = createLookMemory(now);
+
+  /** The person's tab for this call, asking them first when they haven't let agents act there yet. */
+  async function linkFor(
+    ctx: ToolContext,
+  ): Promise<{ ok: true; link: PersonTabLink; key: string } | { ok: false; text: string }> {
+    if (!pubsub) return { ok: false, text: "The person's browser isn't available on this server." };
+    const person = await personBehindCall(ctx);
+    if (!person) {
+      return { ok: false, text: "Nobody is behind this run, so there is no person's browser to use: use your own." };
+    }
+    let link: TabLink | null = await tabLinkOf(ctx.db, ctx.orgId, person);
+    if (!link) {
+      return {
+        ok: false,
+        text: "The person's DougBot panel isn't open in their Chrome now. Use your own browser, or ask them to open the panel (the DougBot button in Chrome's toolbar).",
+      };
+    }
+    const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
+    const who = { id: ctx.agentId, name: agent?.name ?? "Agent" };
+    const call = (c: TabCall, timeoutMs: number) =>
+      callTab(
+        { db: ctx.db, pubsub },
+        { orgId: ctx.orgId, userId: person, link: link as TabLink, call: c, timeoutMs, signal: ctx.signal },
+      );
+    if (!link.allowed) {
+      try {
+        const answer = await call({ agent: who, op: "ask" }, TAB_ASK_MS);
+        if (answer.allowed !== true) throw new TabLinkError("refused", "refused");
+      } catch (error) {
+        if (error instanceof TabLinkError && error.code === "timeout") {
+          return {
+            ok: false,
+            text: "You asked to use the person's browser and they didn't answer in two minutes. Say in the chat what you'd do there, and ask them to tap Permitir in the DougBot panel.",
+          };
+        }
+        return {
+          ok: false,
+          text:
+            error instanceof Error && error.message !== "refused"
+              ? error.message
+              : "The person didn't let you use their browser now. Do it another way, or ask them.",
+        };
+      }
+      link = { ...link, allowed: true };
+    }
+    return {
+      ok: true,
+      key: `${ctx.orgId}:${person}:${ctx.agentId}`,
+      link: {
+        look: () => call({ agent: who, op: "look" }, TAB_LOOK_MS),
+        act: (action, settle) => call({ agent: who, op: "act", action, settle }, TAB_ACT_MS),
+        capture: () => call({ agent: who, op: "capture" }, TAB_LOOK_MS),
+      },
+    };
+  }
+
+  async function plan(ctx: ToolContext, steps: ScreenStep[]): Promise<ToolOutput> {
+    const linked = await linkFor(ctx);
+    if (!linked.ok) return { content: linked.text, isError: true };
+    const report = await runPlan(
+      {
+        judge,
+        orgId: ctx.orgId,
+        agentId: ctx.agentId,
+        runId: ctx.runId,
+        surface: personTabSurface({ link: linked.link, onLook: (o) => seen.remember(linked.key, o) }),
+        cache: targets,
+        scope: `person:${linked.key}`,
+        signal: ctx.signal,
+        last: seen.within(linked.key, FRESH_LOOK_MS),
+        before: seen.within(linked.key, KNOWN_LOOK_MS),
+        vision: deps.vision?.() === true,
+        // A dialog in the person's own browser may be theirs ("Leave this page?"): never closed on a guess.
+        dismiss: false,
+        now,
+      },
+      steps,
+    );
+    const f = formatPlanReport(report);
+    const content = `${f.summary}${f.screen ? `\n${wrapPage(f.screen)}` : ""}`;
+    const nothingDone = report.steps.every((s) => s.status !== "done" && !s.ran);
+    return {
+      content,
+      ...(f.failed && nothingDone ? { isError: true } : {}),
+      data: {
+        personBrowser: true,
+        trail: report.steps
+          .filter((s) => s.status !== "skipped")
+          .map((s) => ({
+            tool: `person_browser_${s.step.do}`,
+            ...(s.status === "failed" && !s.ran ? { failed: true } : {}),
+          })),
+      },
+    };
+  }
+
+  const definitions: ToolDefinition[] = [
+    {
+      name: "person_browser_read",
+      description: `Reads the page in the person's own browser: the tab you work in there, or the one in front of them when you haven't opened one. ${WHOSE} Each button, field and link has a number (\`e7\`). To get one thing, say it in \`find\`.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          find: { type: "string", description: "What you're looking for (`the order total`).", maxLength: 500 },
+        },
+        additionalProperties: false,
+      },
+      scope: BROWSER_SCOPE,
+      readsOutside: true,
+      execute: async (input, ctx) => {
+        const linked = await linkFor(ctx);
+        if (!linked.ok) return { content: linked.text, isError: true };
+        let look: Awaited<ReturnType<PersonTabLink["look"]>>;
+        try {
+          look = await linked.link.look();
+        } catch (error) {
+          return { content: error instanceof Error ? error.message : String(error), isError: true };
+        }
+        if (!look.look) return { content: "The person's browser didn't return the page.", isError: true };
+        const page = observationOfTab(look.look);
+        seen.remember(linked.key, page);
+        const question = typeof input.find === "string" ? input.find.trim() : "";
+        if (question && deps.judge) {
+          const found = await findInPage({
+            judge,
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            runId: ctx.runId,
+            question,
+            observation: page,
+          }).catch(() => null);
+          if (found && found.answered !== "no") return { content: wrapPage(found.text) };
+          if (found) return { content: `Nothing on the page answers "${question}". Read it whole (no \`find\`).` };
+        }
+        const head = `Now in ${look.look.url ?? "a page"}${look.look.title ? ` — ${look.look.title}` : ""}`;
+        return { content: wrapPage(`${head}\n${look.look.snapshot.trim() || "(the page is empty)"}`) };
+      },
+    },
+    {
+      name: "person_browser_do",
+      description: `Does steps in the person's own browser in one go (open, fill, click, wait), checking each one. ${WHOSE} The first \`open\` makes a tab of yours there, beside theirs; without one you act on the tab in front of them. Name each target in words or by its number; give \`expect\` on steps whose result matters. Each step waits for the page to settle and the answer says what changed.`,
+      inputSchema: {
+        type: "object",
+        properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },
+        required: ["steps"],
+        additionalProperties: false,
+      },
+      scope: BROWSER_SCOPE,
+      readsOutside: true,
+      execute: async (input, ctx) => {
+        const raw = Array.isArray(input.steps) ? input.steps : [];
+        const steps = raw.map((s) => screenStepOf(s, VERBS));
+        if (steps.length === 0 || steps.some((s) => s === null)) {
+          return { content: "Give `steps`, each with a known `do`.", isError: true };
+        }
+        return plan(ctx, steps as ScreenStep[]);
+      },
+    },
+  ];
+
+  return {
+    name: "person_browser",
+    async tools(ctx) {
+      if (!pubsub) return [];
+      const person = await personBehindCall(ctx).catch(() => null);
+      if (!person) return [];
+      const link = await tabLinkOf(ctx.db, ctx.orgId, person);
+      if (!link) return [];
+      // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.
+      const note = link.mode === "auto" ? MODE_AUTO : MODE_APPROVE;
+      return definitions.map((t) =>
+        t.name === "person_browser_do" ? { ...t, description: `${t.description} ${note}` } : t,
+      );
+    },
+  };
+}

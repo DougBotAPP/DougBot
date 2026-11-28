@@ -46,6 +46,7 @@ import {
   upsertInPages,
   withServerCounts,
 } from "../lib/notifications";
+import { pageRefOf } from "../lib/page-ref";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
 import {
@@ -2146,6 +2147,8 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
   const media = messageMediaOf(meta);
   // The quote bar of a live file's conversation (ADR 0199): the server adds the file's kind and title.
   const about = liveRefOf(meta);
+  // The page beside the conversation, from the browser extension (docs/adr/doug-0078-browser-extension.md).
+  const page = pageRefOf(meta);
   return {
     body,
     clientId,
@@ -2158,6 +2161,7 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(about
       ? { liveRef: { artifactId: about.artifactId, ...(about.selection ? { selection: about.selection } : {}) } }
       : {}),
+    ...(page ? { page } : {}),
   };
 }
 

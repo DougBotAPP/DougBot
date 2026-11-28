@@ -2939,6 +2939,14 @@
     "quoteNoWords": "텍스트 없는 메시지",
     "replyingTo": "{{name}}님에게 답장 중",
     "cancelReply": "답장 취소",
+    "page": {
+      "use": "이 페이지 사용",
+      "attached": "페이지: {{title}}",
+      "drop": "페이지 빼기",
+      "reading": "페이지를 읽는 중…",
+      "failed": "읽을 수 없어요. 위 막대에서 허용하세요.",
+      "line": "페이지 {{title}}와 함께 보냄 ({{host}})"
+    },
     "jumpMissing": "여기서는 그 메시지로 이동할 수 없습니다. 삭제되었거나 너무 오래된 메시지일 수 있습니다.",
     "emoji": "이모지",
     "uploading": "업로드 중…",

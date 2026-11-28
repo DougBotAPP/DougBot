@@ -3023,6 +3023,14 @@
     "quoteNoWords": "Nachricht ohne Text",
     "replyingTo": "Antwort an {{name}}",
     "cancelReply": "Antwort abbrechen",
+    "page": {
+      "use": "Diese Seite verwenden",
+      "attached": "Seite: {{title}}",
+      "drop": "Seite entfernen",
+      "reading": "Seite wird gelesen…",
+      "failed": "Konnte sie nicht lesen. Erlaube es in der Leiste oben.",
+      "line": "Mit der Seite {{title}} gesendet ({{host}})"
+    },
     "jumpMissing": "Diese Nachricht ist hier nicht erreichbar. Sie wurde vielleicht gelöscht oder liegt zu weit zurück.",
     "emoji": "Emoji",
     "uploading": "wird hochgeladen…",

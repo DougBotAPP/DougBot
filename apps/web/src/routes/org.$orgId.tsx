@@ -29,6 +29,7 @@ import { PushOpens } from "@/components/NotificationOpen";
 import { NotMember } from "@/components/NotMember";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
+import { TabLinkBridge } from "@/components/PageBits";
 import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ServerOutdatedBanner } from "@/components/ServerOutdated";
@@ -146,6 +147,7 @@ function OrgLayout() {
   return (
     <OrgProvider org={membership} me={me}>
       <RealtimeProvider orgId={membership.id}>
+        <TabLinkBridge orgId={membership.id} />
         <HeaderSearchProvider>
           <ArtifactViewerProvider>
             <NavDrawerProvider>

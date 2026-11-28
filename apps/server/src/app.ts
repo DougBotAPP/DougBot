@@ -67,6 +67,7 @@ import { planUsageRoutes } from "./routes/app/plan-usage";
 import { portalRoutes } from "./routes/app/portal";
 import { pushRoutes } from "./routes/app/push";
 import { questionRoutes } from "./routes/app/questions";
+import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
 import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
@@ -76,6 +77,7 @@ import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
+import { tabLinkRoutes } from "./routes/app/tab-link";
 import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
@@ -167,8 +169,18 @@ export interface AppOptions {
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
-const APP_CSP =
-  "frame-ancestors 'none'; base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+const APP_CSP_REST = "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+const APP_CSP = `frame-ancestors 'none'; ${APP_CSP_REST}`;
+
+/**
+ * The app's pages as the browser extension's side panel shows them (docs/adr/doug-0078-browser-extension.md): framed
+ * only by the extensions named in `BROWSER_EXTENSION_IDS` (any extension in development), never by a site. Null when
+ * no extension may, and for the API, which is never a page.
+ */
+export function extensionFrameCsp(ids: readonly string[] | undefined, development: boolean): string | null {
+  const ancestors = development ? ["chrome-extension:"] : (ids ?? []).map((id) => `chrome-extension://${id}`);
+  return ancestors.length > 0 ? `frame-ancestors ${ancestors.join(" ")}; ${APP_CSP_REST}` : null;
+}
 
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
@@ -269,6 +281,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
+    api.route("/app", realtimeTicketRoutes(deps));
+    api.route("/app", tabLinkRoutes(deps));
     api.route("/app", jevRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
     api.route("/app", bugReportRoutes(deps));
@@ -414,10 +428,19 @@ export function createApp(options: AppOptions) {
   // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs)
   // and the bot check.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
+  const extensionCsp = extensionFrameCsp(
+    options.services?.config.BROWSER_EXTENSION_IDS,
+    options.services?.config.NODE_ENV === "development",
+  );
   app.use("*", async (c, next) => {
     await next();
     const h = c.res.headers;
-    if (!h.has("x-frame-options")) h.set("x-frame-options", "DENY");
+    // The side panel of our own browser extension frames the app's pages (never the API, never another site's page):
+    // `frame-ancestors` names it, and `X-Frame-Options` can't, so it is left off there.
+    const framed =
+      extensionCsp && !c.req.path.startsWith("/api/") && (h.get("content-type") ?? "").startsWith("text/html");
+    if (framed && !h.has("content-security-policy")) h.set("content-security-policy", extensionCsp);
+    if (!framed && !h.has("x-frame-options")) h.set("x-frame-options", "DENY");
     if (!h.has("content-security-policy")) h.set("content-security-policy", APP_CSP);
     if (httpsPublicUrl && !h.has("strict-transport-security")) h.set("strict-transport-security", "max-age=63072000");
   });

@@ -2939,6 +2939,14 @@
     "quoteNoWords": "无文字消息",
     "replyingTo": "正在回复 {{name}}",
     "cancelReply": "取消回复",
+    "page": {
+      "use": "使用此页面",
+      "attached": "页面：{{title}}",
+      "drop": "移除页面",
+      "reading": "正在读取页面…",
+      "failed": "无法读取。请在上方栏中允许。",
+      "line": "随页面 {{title}} 发送（{{host}}）"
+    },
     "jumpMissing": "无法在此处跳转到该消息。它可能已被删除或过于久远。",
     "emoji": "表情",
     "uploading": "上传中…",

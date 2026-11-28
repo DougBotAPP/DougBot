@@ -3110,6 +3110,14 @@
     "quoteNoWords": "Message sans texte",
     "replyingTo": "Réponse à {{name}}",
     "cancelReply": "Annuler la réponse",
+    "page": {
+      "use": "Utiliser cette page",
+      "attached": "Page : {{title}}",
+      "drop": "Retirer la page",
+      "reading": "Lecture de la page…",
+      "failed": "Impossible de la lire. Autorisez-la dans la barre ci-dessus.",
+      "line": "Envoyé avec la page {{title}} ({{host}})"
+    },
     "jumpMissing": "Impossible d'atteindre ce message ici. Il a peut-être été supprimé ou il est trop ancien.",
     "emoji": "Emoji",
     "uploading": "envoi…",

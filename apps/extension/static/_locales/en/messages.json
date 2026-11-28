@@ -1,0 +1,126 @@
+{
+  "name": {
+    "message": "DougBot"
+  },
+  "description": {
+    "message": "Talk with your team's agents in Chrome's side panel, about the page you're on."
+  },
+  "actionTitle": {
+    "message": "Open DougBot beside this page"
+  },
+  "setupTitle": {
+    "message": "Connect to DougBot"
+  },
+  "setupLead": {
+    "message": "The address you open DougBot at. Chrome asks once to let the extension reach it."
+  },
+  "setupField": {
+    "message": "Server address"
+  },
+  "setupConnect": {
+    "message": "Connect"
+  },
+  "setupBadAddress": {
+    "message": "Type an address such as https://dougbot.app."
+  },
+  "setupDenied": {
+    "message": "Without that permission the extension can't open DougBot. Try again and choose Allow."
+  },
+  "signInTitle": {
+    "message": "Sign in to DougBot"
+  },
+  "signInLead": {
+    "message": "Sign in in a tab: this panel opens your conversations once you're in."
+  },
+  "signInOpen": {
+    "message": "Sign in"
+  },
+  "signInDone": {
+    "message": "I've signed in"
+  },
+  "changeServer": {
+    "message": "Change server"
+  },
+  "offline": {
+    "message": "Couldn't reach $HOST$. Check your connection and try again.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "retry": {
+    "message": "Try again"
+  },
+  "allowRead": {
+    "message": "Let DougBot read pages on $HOST$?",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "allow": {
+    "message": "Allow"
+  },
+  "notNow": {
+    "message": "Not now"
+  },
+  "unreadable": {
+    "message": "Chrome doesn't let extensions read this page."
+  },
+  "dismiss": {
+    "message": "Close"
+  },
+  "agentAsk": {
+    "message": "$NAME$ wants to use your tabs in this window. You see every step and can stop it any time.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentAllowed": {
+    "message": "Agents may use your tabs in this window."
+  },
+  "agentWorking": {
+    "message": "$NAME$ is using your tabs.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "agentStop": {
+    "message": "Stop"
+  },
+  "agentConfirm": {
+    "message": "$NAME$ wants to click “$LABEL$”. This can't be undone.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "label": {
+        "content": "$2"
+      }
+    }
+  },
+  "agentApprove": {
+    "message": "Approve"
+  },
+  "agentDecline": {
+    "message": "No"
+  },
+  "modeApprove": {
+    "message": "Approve sends"
+  },
+  "modeAuto": {
+    "message": "Automatic"
+  },
+  "modeApproveHint": {
+    "message": "Before sending, paying, deleting or publishing, the agent asks for your approval here. Click to make it automatic."
+  },
+  "modeAutoHint": {
+    "message": "The agent does it all without asking; Stop stays here. Click to approve before sending."
+  }
+}

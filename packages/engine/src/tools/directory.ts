@@ -385,7 +385,16 @@ export const CORE_GROUPS: ReadonlySet<string> = new Set(["", "context", "memory"
  * And the Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md), listed to it alone: a website's task is what
  * it is asked most, so it is in hand from the first turn, never behind a search for tools.
  */
-const CORE_TOOLS: ReadonlySet<string> = new Set(["read_wiki_page", "search_wiki", "vault_list", "web_task"]);
+const CORE_TOOLS: ReadonlySet<string> = new Set([
+  "read_wiki_page",
+  "search_wiki",
+  "vault_list",
+  "web_task",
+  // The person's own browser (docs/adr/doug-0079-person-browser.md): offered only while their DougBot panel is open
+  // beside the page, so in hand from the first turn when it is.
+  "person_browser_read",
+  "person_browser_do",
+]);
 
 /**
  * Tools of the core groups that few runs use (token-trim B3): a group of their own, loaded on demand like any other.
@@ -838,6 +847,10 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
   if (names.has("browser_open") || names.has("browser_do"))
     out.push(
       "your browser (`browser_*`): any website or web app, search engines included, used as a person would, signed in to their account with their help (a service with no connector but a web version)",
+    );
+  if (names.has("person_browser_do"))
+    out.push(
+      "the person's own Chrome beside their DougBot panel (`person_browser_*`): the page in front of them and the sites they are signed in to, for what they ask you to do there",
     );
   if (names.has("run_code")) out.push("your computer's terminal (`run_code`): commands, scripts, files");
   if (names.has("vault_list"))

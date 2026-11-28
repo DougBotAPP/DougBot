@@ -1,0 +1,329 @@
+import {
+  chooseOption,
+  finalOf,
+  pageLoaded,
+  pointOf,
+  type Snapshot,
+  selectContents,
+  settlePage,
+  snapshotPage,
+  stateOf,
+  viewport,
+} from "./page-scripts";
+import { webUrl } from "./protocol";
+
+/*
+ * An agent's actions in a tab of the person's Chrome (docs/adr/doug-0079-person-browser.md), through Chrome's
+ * debugger: real mouse and keyboard input (`Input.*`), the page read in an isolated world of its own (`page-scripts.ts`),
+ * a screenshot for the judge's eyes. One action, its settling and the look after it are one call, as the agent's own
+ * browser does them (`packages/engine/src/browser/surface.ts`).
+ */
+
+export type Target = { ref: string } | { x: number; y: number };
+
+/** The screen layer's actions this tab does (`ScreenAction` in the engine); anything else is refused by name. */
+export type TabAction =
+  | { kind: "open"; url: string }
+  | { kind: "back" }
+  | { kind: "click" | "double_click" | "right_click" | "hover" | "check" | "uncheck"; at: Target }
+  | { kind: "fill"; at: Target; text: string }
+  | { kind: "type"; text: string; at?: Target }
+  | { kind: "select"; at: Target; value: string }
+  | { kind: "press"; key: string }
+  | { kind: "scroll"; direction: "up" | "down" | "left" | "right"; pixels: number }
+  | { kind: "pause"; ms: number };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const MAX_LINES = 2500;
+
+const send = <T = Record<string, unknown>>(tabId: number, method: string, params?: Record<string, unknown>) =>
+  chrome.debugger.sendCommand<T>({ tabId }, method, params);
+
+/** The isolated world of each tab's current document. */
+const worlds = new Map<number, { key: string; context: number }>();
+
+async function worldOf(tabId: number): Promise<number> {
+  const { frameTree } = await send<{ frameTree: { frame: { id: string; loaderId: string } } }>(
+    tabId,
+    "Page.getFrameTree",
+  );
+  const key = `${frameTree.frame.id}:${frameTree.frame.loaderId}`;
+  const known = worlds.get(tabId);
+  if (known?.key === key) return known.context;
+  const { executionContextId } = await send<{ executionContextId: number }>(tabId, "Page.createIsolatedWorld", {
+    frameId: frameTree.frame.id,
+    worldName: "dougbot",
+  });
+  worlds.set(tabId, { key, context: executionContextId });
+  return executionContextId;
+}
+
+/** Runs one of `page-scripts.ts`'s functions in the tab; a document replaced meanwhile is tried again on the new one. */
+async function run<A extends unknown[], T>(tabId: number, fn: (...args: A) => T, ...args: A): Promise<Awaited<T>> {
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const context = await worldOf(tabId);
+      const out = await send<{
+        result: { value?: unknown };
+        exceptionDetails?: { text?: string; exception?: { description?: string } };
+      }>(tabId, "Runtime.evaluate", {
+        expression: `(${fn.toString()})(...${JSON.stringify(args)})`,
+        contextId: context,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      if (out.exceptionDetails) {
+        throw new Error(out.exceptionDetails.exception?.description ?? out.exceptionDetails.text ?? "the page refused");
+      }
+      return out.result.value as Awaited<T>;
+    } catch (error) {
+      last = error;
+      const text = error instanceof Error ? error.message : String(error);
+      if (!/context|destroyed|Cannot find|navigat/i.test(text)) throw error;
+      worlds.delete(tabId);
+      await sleep(250);
+    }
+  }
+  throw last instanceof Error ? last : new Error(String(last));
+}
+
+export const forgetTab = (tabId: number) => worlds.delete(tabId);
+
+export async function look(tabId: number): Promise<Snapshot> {
+  return run(tabId, snapshotPage, MAX_LINES);
+}
+
+async function pointFor(tabId: number, at: Target): Promise<{ x: number; y: number }> {
+  if ("x" in at) return at;
+  const p = await run(tabId, pointOf, at.ref.replace(/^@/, ""));
+  if ("error" in p) throw new Error(p.error);
+  if (p.covered) throw new Error(`${at.ref} is covered by ${p.covered}`);
+  return p;
+}
+
+async function mouse(
+  tabId: number,
+  at: { x: number; y: number },
+  button: "left" | "right" = "left",
+  clicks = 1,
+): Promise<void> {
+  const base = { x: at.x, y: at.y, button, buttons: button === "left" ? 1 : 2 };
+  await send(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, button: "none" });
+  for (let n = 1; n <= clicks; n++) {
+    await send(tabId, "Input.dispatchMouseEvent", { ...base, type: "mousePressed", clickCount: n });
+    await send(tabId, "Input.dispatchMouseEvent", { ...base, type: "mouseReleased", clickCount: n });
+  }
+}
+
+/** Key names as people write them, to what the debugger's key events take. */
+const KEYS: Record<string, { key: string; code: string; keyCode: number; text?: string }> = {
+  enter: { key: "Enter", code: "Enter", keyCode: 13, text: "\r" },
+  tab: { key: "Tab", code: "Tab", keyCode: 9 },
+  escape: { key: "Escape", code: "Escape", keyCode: 27 },
+  esc: { key: "Escape", code: "Escape", keyCode: 27 },
+  backspace: { key: "Backspace", code: "Backspace", keyCode: 8 },
+  delete: { key: "Delete", code: "Delete", keyCode: 46 },
+  space: { key: " ", code: "Space", keyCode: 32, text: " " },
+  arrowup: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
+  arrowdown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
+  arrowleft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
+  arrowright: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+  up: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
+  down: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
+  left: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
+  right: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+  home: { key: "Home", code: "Home", keyCode: 36 },
+  end: { key: "End", code: "End", keyCode: 35 },
+  pageup: { key: "PageUp", code: "PageUp", keyCode: 33 },
+  pagedown: { key: "PageDown", code: "PageDown", keyCode: 34 },
+};
+const MODIFIERS: Record<string, number> = {
+  alt: 1,
+  option: 1,
+  control: 2,
+  ctrl: 2,
+  meta: 4,
+  cmd: 4,
+  command: 4,
+  shift: 8,
+};
+
+export function keyOf(
+  combo: string,
+): { modifiers: number; key: string; code: string; keyCode: number; text?: string } | null {
+  const parts = combo
+    .split("+")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const last = parts.pop();
+  if (!last) return null;
+  let modifiers = 0;
+  for (const p of parts) {
+    const m = MODIFIERS[p.toLowerCase()];
+    if (m === undefined) return null;
+    modifiers |= m;
+  }
+  const named = KEYS[last.toLowerCase()];
+  if (named) return { modifiers, ...named };
+  if (/^f([1-9]|1[0-2])$/i.test(last)) {
+    const n = Number(last.slice(1));
+    return { modifiers, key: `F${n}`, code: `F${n}`, keyCode: 111 + n };
+  }
+  if (last.length === 1) {
+    const upper = last.toUpperCase();
+    const letter = /[A-Z]/.test(upper);
+    const digit = /[0-9]/.test(last);
+    return {
+      modifiers,
+      key: modifiers & 8 ? upper : last,
+      code: letter ? `Key${upper}` : digit ? `Digit${last}` : "",
+      keyCode: upper.charCodeAt(0),
+      // With Control, Alt or Meta a letter is a shortcut, not text.
+      ...(modifiers & 7 ? {} : { text: modifiers & 8 ? upper : last }),
+    };
+  }
+  return null;
+}
+
+async function press(tabId: number, combo: string) {
+  const k = keyOf(combo);
+  if (!k) throw new Error(`"${combo}" is not a key this browser knows (try Enter, Tab, Escape, Control+a)`);
+  const { text, ...key } = k;
+  await send(tabId, "Input.dispatchKeyEvent", {
+    type: text ? "keyDown" : "rawKeyDown",
+    ...key,
+    windowsVirtualKeyCode: key.keyCode,
+    ...(text ? { text, unmodifiedText: text } : {}),
+  });
+  await send(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...key, windowsVirtualKeyCode: key.keyCode });
+}
+
+async function act(tabId: number, action: TabAction): Promise<void> {
+  switch (action.kind) {
+    case "open": {
+      const url = webUrl(action.url);
+      if (!url) throw new Error("only http and https addresses open in the person's browser");
+      forgetTab(tabId);
+      await send(tabId, "Page.navigate", { url });
+      return;
+    }
+    case "back":
+      forgetTab(tabId);
+      await send(tabId, "Runtime.evaluate", { expression: "history.back()" });
+      return;
+    case "pause":
+      await sleep(Math.min(action.ms, 30_000));
+      return;
+    case "click":
+      return mouse(tabId, await pointFor(tabId, action.at));
+    case "double_click":
+      return mouse(tabId, await pointFor(tabId, action.at), "left", 2);
+    case "right_click":
+      return mouse(tabId, await pointFor(tabId, action.at), "right");
+    case "hover": {
+      const p = await pointFor(tabId, action.at);
+      await send(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, button: "none" });
+      return;
+    }
+    case "check":
+    case "uncheck": {
+      if ("x" in action.at) throw new Error("a box is ticked by its element, not by a point on the page");
+      const s = await run(tabId, stateOf, action.at.ref.replace(/^@/, ""));
+      if ("error" in s) throw new Error(s.error);
+      if (s.checked !== (action.kind === "check")) await mouse(tabId, await pointFor(tabId, action.at));
+      return;
+    }
+    case "select": {
+      if ("x" in action.at) throw new Error("a list is picked by its element, not a point on the page");
+      const out = await run(tabId, chooseOption, action.at.ref.replace(/^@/, ""), action.value);
+      if ("error" in out) throw new Error(out.error);
+      return;
+    }
+    case "fill": {
+      if (!("x" in action.at)) {
+        const s = await run(tabId, stateOf, action.at.ref.replace(/^@/, ""));
+        if ("error" in s) throw new Error(s.error);
+        if (s.select) {
+          const out = await run(tabId, chooseOption, action.at.ref.replace(/^@/, ""), action.text);
+          if ("error" in out) throw new Error(out.error);
+          return;
+        }
+      }
+      await mouse(tabId, await pointFor(tabId, action.at));
+      if (!("x" in action.at)) await run(tabId, selectContents, action.at.ref.replace(/^@/, ""));
+      else await press(tabId, "Control+a");
+      if (action.text) await send(tabId, "Input.insertText", { text: action.text });
+      else await press(tabId, "Backspace");
+      return;
+    }
+    case "type":
+      if (action.at) await mouse(tabId, await pointFor(tabId, action.at));
+      await send(tabId, "Input.insertText", { text: action.text });
+      return;
+    case "press":
+      return press(tabId, action.key);
+    case "scroll": {
+      const v = await run(tabId, viewport);
+      const d = action.pixels;
+      const [dx, dy] =
+        action.direction === "down"
+          ? [0, d]
+          : action.direction === "up"
+            ? [0, -d]
+            : action.direction === "right"
+              ? [d, 0]
+              : [-d, 0];
+      await send(tabId, "Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: Math.round(v.width / 2),
+        y: Math.round(v.height / 2),
+        deltaX: dx,
+        deltaY: dy,
+      });
+      return;
+    }
+    default:
+      throw new Error(`${(action as { kind: string }).kind.replace("_", " ")} isn't done in the person's browser`);
+  }
+}
+
+/** After a click or a key the page may answer later: it gets 400 ms for its first change. */
+const LATE = new Set(["click", "double_click", "press"]);
+
+/** One action; with `settle`, waits until the page stops changing and reads it again. */
+export async function perform(tabId: number, action: TabAction, settle: boolean): Promise<Snapshot | null> {
+  await act(tabId, action);
+  if (!settle) return null;
+  const quiet = () => run(tabId, settlePage, LATE.has(action.kind) ? 400 : 0).catch(() => true);
+  await quiet();
+  await run(tabId, pageLoaded, 8000).catch(() => true);
+  await run(tabId, settlePage, 0).catch(() => true);
+  return look(tabId);
+}
+
+/** The tab as a JPEG in CSS pixels, for the judge's eyes. */
+export async function capture(tabId: number): Promise<{ data: string; width: number; height: number }> {
+  const v = await run(tabId, viewport);
+  const { data } = await send<{ data: string }>(tabId, "Page.captureScreenshot", {
+    format: "jpeg",
+    quality: 60,
+    clip: { x: v.x, y: v.y, width: v.width, height: v.height, scale: 1 },
+  });
+  return { data, width: v.width, height: v.height };
+}
+
+/**
+ * The step that can't be undone in this action, or null: a click on a form's submit or on a control that says send,
+ * pay, delete…, or Enter that sends a form. Its words, for the panel's question ("Aprovar envios").
+ */
+export async function finalStep(tabId: number, action: TabAction): Promise<string | null> {
+  let out: { final: boolean; label: string };
+  if (action.kind === "click" || action.kind === "double_click") {
+    const target = "x" in action.at ? { x: action.at.x, y: action.at.y } : { ref: action.at.ref };
+    out = await run(tabId, finalOf, target, null);
+  } else if (action.kind === "press") {
+    out = await run(tabId, finalOf, null, action.key);
+  } else return null;
+  return out.final ? out.label || "?" : null;
+}
