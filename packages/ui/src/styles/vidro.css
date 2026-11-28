@@ -638,7 +638,16 @@
   justify-content: flex-end;
   align-items: baseline;
   gap: 8px;
+  /* One fixed line, so the bar beside the bubble (below) knows how far down the bubble starts. */
+  height: 22px;
   margin-bottom: 4px;
+}
+/* With a mouse the bar stands left of my bubble, on its first line (components.css): under this line, as far down as
+   the line, its 4px and the gap before the bubble. */
+@media not ((hover: none) or (pointer: coarse)) {
+  .ac-msg--own > .ac-msg__body:has(> .ac-msg__own-head) > .ac-msg__actions {
+    top: calc(22px + 4px + var(--msg-part-gap) + 7px + var(--msg-line) / 2 - var(--cap-mid) - 14px);
+  }
 }
 .ac-msg__own-head > b {
   font-family: var(--db-f-titulo);
