@@ -23,8 +23,8 @@ test("the activity bar's room opens and closes in a glide (by its cap, from 0), 
   expect(last(topLevel(css), '.ac-typing[data-active="true"]', "height")).toBeUndefined();
   const motion = atRule(css, "@media (prefers-reduced-motion: no-preference)");
   const glide = last(motion, ".channel__composer > .ac-typing", "transition") ?? "";
-  expect(glide).toContain("max-height 180ms");
-  expect(glide).toContain("margin 180ms");
+  expect(glide).toContain("max-height var(--dur-base)");
+  expect(glide).toContain("margin var(--dur-base)");
   expect(last(topLevel(css), ".channel__composer > .ac-typing", "transition")).toBeUndefined();
 });
 

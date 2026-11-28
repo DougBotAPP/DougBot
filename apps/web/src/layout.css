@@ -1252,10 +1252,10 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .channel__composer > .ac-typing {
     transition:
-      max-height 180ms ease-out,
-      margin 180ms ease-out,
-      background-color 180ms ease-out,
-      box-shadow 180ms ease-out;
+      max-height var(--dur-base) var(--out),
+      margin var(--dur-base) var(--out),
+      background-color var(--dur-base) var(--out),
+      box-shadow var(--dur-base) var(--out);
   }
 }
 /* Messages fade out at the list's bottom edge, above the composer: a mask on the list itself, so a hovered
@@ -6348,7 +6348,7 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .channel__messages[data-fresh] .ac-msg,
   .channel__messages[data-fresh] .ac-divider {
-    animation: content-in 240ms ease-out both;
+    animation: content-in var(--dur-panel) var(--out) both;
   }
 }
 @keyframes content-in {
@@ -6379,14 +6379,14 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 }
 
 /*
- * Route transitions: only the main column moves (opacity + 4 px), 160 ms, as each page's main mounts.
+ * Route transitions: only the main column moves (opacity + 4 px), `--dur-base` on `--out`, as each page's main mounts.
  * No View Transitions: the browser freezes the whole page while the new one renders, so the
  * sidebar's sliding pill stopped halfway and jumped. Nothing moves with prefers-reduced-motion.
  */
 @media (prefers-reduced-motion: no-preference) {
   /* A thread opening in the side panel has its own entrance; a view taking over from its own skeleton is already in. */
   .shell__main:not(.thread-panel__chat, [data-continues]) {
-    animation: page-in 160ms ease-out both;
+    animation: page-in var(--dur-base) var(--out) both;
   }
 }
 @keyframes page-in {
@@ -7724,7 +7724,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-typing__said {
-    animation: ac-fade-in 160ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 .ac-typing__about {
@@ -7769,7 +7769,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .ac-typing__people,
   .ac-typing__group {
-    animation: ac-fade-in 160ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 /* Who records a voice message comes last, as a group: their mark and their faces, then their words, keeping their
@@ -14046,7 +14046,7 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .channel__conn {
-    animation: ac-msg-enter 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: ac-msg-enter var(--dur-msg) var(--out) both;
   }
 }
 
@@ -14705,7 +14705,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .ac-receipt__check[data-steer] > :first-child,
   .ac-receipt__seen > .ac-receipt__check {
-    animation: ac-fade-in 200ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 /* The receipt's lines under the agents: who picked them, or how they are picked, and last when the message went out

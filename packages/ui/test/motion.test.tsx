@@ -14,15 +14,20 @@ const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
 describe("motion", () => {
   test("enters and exits are short and live only inside a no-preference block", async () => {
     const all = await css();
-    const section = all.slice(all.indexOf("Motion (2026-10)"));
+    // The motion block alone: from its heading to the next part of the sheet.
+    const start = all.indexOf("Motion (docs/adr/doug-0078-motion-tokens.md)");
+    const section = all.slice(start, all.indexOf("Design system 2026-10", start));
+    expect(start).toBeGreaterThan(0);
     expect(section.length).toBeGreaterThan(100);
     const outside = section.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, "");
     expect(outside).not.toMatch(/\banimation(-name)?:/);
-    // 120–200 ms, opacity and transform only (no layout properties in the keyframes).
-    for (const ms of section.matchAll(/animation: [a-z-]+ (\d+)ms/g)) {
-      expect(Number(ms[1])).toBeGreaterThanOrEqual(120);
-      expect(Number(ms[1])).toBeLessThanOrEqual(200);
-    }
+    // Durations are the motion tokens, never a number written here (docs/adr/doug-0078-motion-tokens.md), and opacity
+    // and transform only (no layout properties in the keyframes).
+    expect(section).not.toMatch(/animation: [\w-]+ \d/);
+    for (const d of section.matchAll(/animation: [\w-]+ (var\([^)]+\))/g))
+      expect(["var(--dur-fast)", "var(--dur-pop)", "var(--dur-base)", "var(--dur-msg)", "var(--dur-panel)"]).toContain(
+        d[1] ?? "",
+      );
     // Exits are faster than entrances; ⌘K, opened by keyboard many times a day, has none.
     expect(section).toContain('.ac-dialog[data-state="closed"]');
     expect(section).toContain('.ac-menu[data-state="closed"]');
