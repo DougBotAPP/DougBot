@@ -6311,6 +6311,25 @@
       "connect": "Başka bir hesap bağla",
       "noneLimited": "Şu anda başka hiçbir hesapta yer yok. Başka bir hesap bağlayın veya sınırın yenilenmesini bekleyin.",
       "goesOn": "{{agent}}, {{model}} ile devam ediyor"
+    },
+    "noQuota": {
+      "title": "Şu an kotası yok",
+      "sub": "Bu ajanlar bir limitte durdu. Hepsini yeri olan bir yapay zekâya geçir.",
+      "agents": "Kotası olmayan ajanlar",
+      "plan": "{{account}} limitine ulaştı",
+      "planUnknown": "Plan limitine ulaştı",
+      "budget": "Bu ayın bütçesi bitti",
+      "to": "Geçilecek yer",
+      "key": "Çalışma alanının anahtarı",
+      "keyLine": "Otomatik, kullandıkça öde",
+      "used": "%{{percent}} kullanıldı",
+      "of": "{{name}} adlı kişinin",
+      "moves": "{{place}} hesabına geçer",
+      "keyBudget": "Anahtar işe yaramaz. Bütçe ajanın kendisine ait.",
+      "checking": "Kimin geçebileceğine bakılıyor…",
+      "go_one": "{{count}} ajanı geçir",
+      "go_other": "{{count}} ajanı geçir",
+      "pick": "Ajanları seç"
     }
   },
   "agentPage": {

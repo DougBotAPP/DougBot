@@ -234,5 +234,17 @@ never moved the agent by itself), and two "Claude Max" read alike on the Painel 
    change). An account that never said who it was and now does learned its identity: `settleAccount` doesn't take that
    for a sign-in as another account, so logins made before keep their agents.
 
+5. **All of them at once: "Sem cota agora".** At the top of the Painel de IA (web and phone), while an agent the viewer
+   may change (`mayPickModel`, never the right hand) is stopped at a limit: out of office or waiting on its plan or
+   budget (`…/agent-status`), or stopped on an account at its limit (`…/ai-limits`). They are listed with the account
+   that ran out and when it comes back, all picked, with one place with room to move them to: an account or a
+   computer's own sign-in not at its limit, plans first, those on the computer the agents think on first, then the
+   emptiest, and the workspace's key on Automático last (never as the way out of a spent budget, which is the agent's
+   own on any key). The rule is `packages/client/src/lib/no-quota.ts` (`stuckAgents`, `quotaTargets`, `targetHelps`,
+   `movers`). "Trocar N agentes" goes through "Usar em outros agentes" (`applySetup`, its preview first), so each agent
+   is decided by its own rules and says under its name what it would do or why it can't; one that would keep its own
+   account at its limit is left out. No new endpoint, column or setting. There is no undo: putting them back would put
+   them on the account at its limit, and going back when it renews is the backup order's job (above).
+
 Not done: the alert's title still names the account by its label and plan, not its email; the DM header's picker shows
 the account's email in its account choice but doesn't open on another account by itself when this one is at its limit.

@@ -6340,6 +6340,25 @@
       "connect": "Ander account koppelen",
       "noneLimited": "Geen ander account heeft nu ruimte. Koppel een ander account of wacht tot de limiet weer vrijkomt.",
       "goesOn": "{{agent}} gaat verder met {{model}}"
+    },
+    "noQuota": {
+      "title": "Nu zonder quotum",
+      "sub": "Deze agents zijn bij een limiet gestopt. Zet ze over naar een AI met ruimte.",
+      "agents": "Agents zonder quotum",
+      "plan": "{{account}} heeft zijn limiet bereikt",
+      "planUnknown": "Het abonnement heeft zijn limiet bereikt",
+      "budget": "Het budget van deze maand is op",
+      "to": "Overzetten naar",
+      "key": "Sleutel van de workspace",
+      "keyLine": "Automatisch, betalen per gebruik",
+      "used": "{{percent}}% gebruikt",
+      "of": "van {{name}}",
+      "moves": "Gaat naar {{place}}",
+      "keyBudget": "Een sleutel helpt niet. Het budget is van de agent zelf.",
+      "checking": "Kijken wie kan wisselen…",
+      "go_one": "{{count}} agent wisselen",
+      "go_other": "{{count}} agents wisselen",
+      "pick": "Kies de agents"
     }
   },
   "agentPage": {

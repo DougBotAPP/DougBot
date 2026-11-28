@@ -6512,6 +6512,26 @@
       "connect": "Conectar otra cuenta",
       "noneLimited": "Ninguna otra cuenta tiene margen ahora. Conecta otra cuenta o espera a que el límite se renueve.",
       "goesOn": "{{agent}} sigue con {{model}}"
+    },
+    "noQuota": {
+      "title": "Sin cuota ahora",
+      "sub": "Estos agentes se detuvieron en un límite. Pásalos a una IA con espacio.",
+      "agents": "Agentes sin cuota",
+      "plan": "{{account}} llegó a su límite",
+      "planUnknown": "El plan llegó a su límite",
+      "budget": "Se agotó el presupuesto del mes",
+      "to": "Cambiar a",
+      "key": "Clave del workspace",
+      "keyLine": "Automático, se paga por uso",
+      "used": "{{percent}} % usado",
+      "of": "de {{name}}",
+      "moves": "Pasa a {{place}}",
+      "keyBudget": "Una clave no lo resuelve. El presupuesto es del propio agente.",
+      "checking": "Viendo quién puede cambiar…",
+      "go_one": "Cambiar {{count}} agente",
+      "go_many": "Cambiar {{count}} agentes",
+      "go_other": "Cambiar {{count}} agentes",
+      "pick": "Elige los agentes"
     }
   },
   "agentPage": {

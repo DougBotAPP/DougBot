@@ -15428,6 +15428,57 @@
   "aiPanel.dialog.goesOn": {
     "value": "{{agent}} carries on with {{model}}"
   },
+  "aiPanel.noQuota.title": {
+    "value": "Out of quota now"
+  },
+  "aiPanel.noQuota.sub": {
+    "value": "These agents stopped at a limit. Move them to an AI with room."
+  },
+  "aiPanel.noQuota.agents": {
+    "value": "Agents out of quota"
+  },
+  "aiPanel.noQuota.plan": {
+    "value": "{{account}} hit its limit"
+  },
+  "aiPanel.noQuota.planUnknown": {
+    "value": "Its plan hit its limit"
+  },
+  "aiPanel.noQuota.budget": {
+    "value": "This month's budget is spent"
+  },
+  "aiPanel.noQuota.to": {
+    "value": "Move to"
+  },
+  "aiPanel.noQuota.key": {
+    "value": "Workspace key"
+  },
+  "aiPanel.noQuota.keyLine": {
+    "value": "Automatic, pays per use"
+  },
+  "aiPanel.noQuota.used": {
+    "value": "{{percent}}% used"
+  },
+  "aiPanel.noQuota.of": {
+    "value": "{{name}}'s"
+  },
+  "aiPanel.noQuota.moves": {
+    "value": "Goes to {{place}}"
+  },
+  "aiPanel.noQuota.keyBudget": {
+    "value": "A key doesn't help. The budget is the agent's own."
+  },
+  "aiPanel.noQuota.checking": {
+    "value": "Checking who can switch…"
+  },
+  "aiPanel.noQuota.go": {
+    "value": {
+      "one": "Switch {{count}} agent",
+      "other": "Switch {{count}} agents"
+    }
+  },
+  "aiPanel.noQuota.pick": {
+    "value": "Pick the agents"
+  },
   "agentPage.work.sentenceMember": {
     "value": "Thinks with <brain/><end>.</end>"
   },

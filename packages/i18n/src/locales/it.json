@@ -6528,6 +6528,26 @@
       "connect": "Collega un altro account",
       "noneLimited": "Nessun altro account ha margine ora. Collega un altro account o aspetta che il limite si rinnovi.",
       "goesOn": "{{agent}} continua con {{model}}"
+    },
+    "noQuota": {
+      "title": "Senza quota ora",
+      "sub": "Questi agenti si sono fermati a un limite. Spostali su un'IA con spazio.",
+      "agents": "Agenti senza quota",
+      "plan": "{{account}} ha raggiunto il limite",
+      "planUnknown": "Il piano ha raggiunto il limite",
+      "budget": "Il budget del mese è finito",
+      "to": "Passa a",
+      "key": "Chiave del workspace",
+      "keyLine": "Automatico, si paga a consumo",
+      "used": "{{percent}}% usato",
+      "of": "di {{name}}",
+      "moves": "Passa a {{place}}",
+      "keyBudget": "Una chiave non risolve. Il budget è dell'agente stesso.",
+      "checking": "Verifico chi può cambiare…",
+      "go_one": "Cambia {{count}} agente",
+      "go_many": "Cambia {{count}} agenti",
+      "go_other": "Cambia {{count}} agenti",
+      "pick": "Scegli gli agenti"
     }
   },
   "agentPage": {

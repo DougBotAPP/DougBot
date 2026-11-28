@@ -6127,6 +6127,24 @@
       "connect": "Hubungkan akun lain",
       "noneLimited": "Belum ada akun lain yang punya kuota sekarang. Hubungkan akun lain atau tunggu batasnya diperbarui.",
       "goesOn": "{{agent}} lanjut dengan {{model}}"
+    },
+    "noQuota": {
+      "title": "Kuota habis sekarang",
+      "sub": "Agen-agen ini berhenti di batas. Pindahkan ke AI yang masih ada ruang.",
+      "agents": "Agen tanpa kuota",
+      "plan": "{{account}} mencapai batasnya",
+      "planUnknown": "Paketnya mencapai batas",
+      "budget": "Anggaran bulan ini habis",
+      "to": "Pindah ke",
+      "key": "Kunci workspace",
+      "keyLine": "Otomatis, bayar sesuai pemakaian",
+      "used": "{{percent}}% terpakai",
+      "of": "milik {{name}}",
+      "moves": "Pindah ke {{place}}",
+      "keyBudget": "Kunci tidak membantu. Anggaran itu milik agennya sendiri.",
+      "checking": "Memeriksa siapa yang bisa pindah…",
+      "go_other": "Pindahkan {{count}} agen",
+      "pick": "Pilih agennya"
     }
   },
   "agentPage": {

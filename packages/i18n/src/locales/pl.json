@@ -6742,6 +6742,27 @@
       "connect": "Połącz inne konto",
       "noneLimited": "Żadne inne konto nie ma teraz zapasu. Połącz inne konto albo poczekaj, aż limit się odnowi.",
       "goesOn": "{{agent}} kontynuuje z {{model}}"
+    },
+    "noQuota": {
+      "title": "Teraz bez limitu",
+      "sub": "Ci agenci zatrzymali się na limicie. Przenieś ich do AI, która ma zapas.",
+      "agents": "Agenci bez limitu",
+      "plan": "{{account}} osiągnęło limit",
+      "planUnknown": "Plan osiągnął limit",
+      "budget": "Budżet na ten miesiąc się skończył",
+      "to": "Przenieś do",
+      "key": "Klucz workspace",
+      "keyLine": "Automatycznie, płatność za użycie",
+      "used": "Użyto {{percent}}%",
+      "of": "należy do {{name}}",
+      "moves": "Przechodzi do {{place}}",
+      "keyBudget": "Klucz nie pomoże. Budżet należy do samego agenta.",
+      "checking": "Sprawdzam, kto może się przenieść…",
+      "go_one": "Przenieś {{count}} agenta",
+      "go_few": "Przenieś {{count}} agentów",
+      "go_many": "Przenieś {{count}} agentów",
+      "go_other": "Przenieś {{count}} agenta",
+      "pick": "Wybierz agentów"
     }
   },
   "agentPage": {

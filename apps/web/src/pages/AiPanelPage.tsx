@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ChangeAiDialog } from "@/components/ai/ChangeAiDialog";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
+import { NoQuota } from "@/components/ai/NoQuota";
 import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -48,6 +49,7 @@ export function AiPanelPage({ agentId, onDone }: { agentId?: string | undefined;
           </Button>
         }
       />
+      <NoQuota />
       <section className="aip-group" aria-labelledby="aip-uses">
         <GroupHeading id="aip-uses" title={t("aiPanel.uses")} count={dir.loading ? undefined : ordered.length} />
         <Card className="aip-list">
