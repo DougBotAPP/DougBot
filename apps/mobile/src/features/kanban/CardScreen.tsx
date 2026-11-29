@@ -1,8 +1,10 @@
-import type { KanbanAuthor, KanbanBoard, KanbanCard, KanbanCardPatch } from "@dougbot/client";
+import type { KanbanAuthor, KanbanBoard, KanbanCard, KanbanCardPatch, KanbanFieldDef } from "@dougbot/client";
 import {
   cardOf,
   checklistCount,
   dueState,
+  formatFieldValue,
+  isCardStale,
   useAgents,
   useDeleteKanbanCard,
   useKanbanBoard,
@@ -32,7 +34,7 @@ import { DateSheet } from "../portal/CardEdit";
 import { useFailed } from "../routines/hooks";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
-import { showActionSheet } from "../shared/PickerSheet";
+import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { PromptForm, SheetTitle } from "../shared/PromptForm";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { PushedHeader, successHaptic } from "../shared/parts";
@@ -112,6 +114,7 @@ function CardPage({ boardId, cardId }: { boardId: string; cardId: string }) {
     >
       <View style={styles.parts}>
         <Facts board={board.data} card={card} />
+        {board.data.fields && board.data.fields.length > 0 ? <CustomFields board={board.data} card={card} /> : null}
         <Description boardId={boardId} card={card} />
         <Checklist boardId={boardId} card={card} />
         <Comments boardId={boardId} card={card} />
@@ -120,15 +123,29 @@ function CardPage({ boardId, cardId }: { boardId: string; cardId: string }) {
   );
 }
 
-/** "…" in the bar: delete the card, asked first. */
+/** "…" in the bar: archive/restore or delete the card, asked first. */
 function CardMenu({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
   const may = useMayChange();
+  const update = useUpdateKanbanCard(orgId, board.id);
   const remove = useDeleteKanbanCard(orgId, board.id);
   if (!may) return null;
+  const toggleArchive = () => {
+    const archived = !card.archivedAt;
+    update.mutate(
+      { cardId: card.id, archived },
+      {
+        onSuccess: () => {
+          toast({ title: t(archived ? "mobile.kanban.archivedToast" : "mobile.kanban.restoredToast"), icon: "check" });
+          if (archived) router.back();
+        },
+        onError: failed,
+      },
+    );
+  };
   const askDelete = () =>
     Alert.alert(
       t("mobile.kanban.card.deleteCardTitle", { title: card.title }),
@@ -154,6 +171,10 @@ function CardMenu({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
       label={t("mobile.kanban.card.cardOptions")}
       onPress={() =>
         showActionSheet(card.title, [
+          {
+            label: card.archivedAt ? t("mobile.kanban.card.restore") : t("mobile.kanban.card.archive"),
+            onPress: toggleArchive,
+          },
           { label: t("mobile.kanban.card.deleteCard"), destructive: true, onPress: askDelete },
         ])
       }
@@ -239,6 +260,14 @@ function Facts({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
       <GroupedRow
         label={t("mobile.kanban.card.list")}
         value={listName}
+        {...(card.archivedAt
+          ? { valueNote: t("mobile.kanban.card.archivedBadge") }
+          : (() => {
+              const currentList = board.lists.find((l) => l.id === card.listId);
+              return currentList && isCardStale(card, currentList)
+                ? { valueNote: t("mobile.kanban.card.staleBadge") }
+                : {};
+            })())}
         {...(may && board.lists.length > 1 ? { menu: true, onPress: () => setPicking(!picking) } : {})}
       />
       {picking
@@ -293,6 +322,113 @@ function Facts({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
           : {})}
       />
     </GroupedList>
+  );
+}
+
+/** Typed custom fields defined on the board, read and edited in place. */
+function CustomFields({ board, card }: { board: KanbanBoard; card: KanbanCard }) {
+  const { t, i18n } = useTranslation();
+  const orgId = useOrgId();
+  const sheet = useSheet();
+  const dir = useDirectory();
+  const members = useMembers(orgId).data ?? [];
+  const may = useMayChange();
+  const patch = useCardPatch(board.id, card.id);
+  const fields = board.fields ?? [];
+  if (fields.length === 0) return null;
+
+  const setVal = (fieldId: string, next: string | number | boolean | string[] | null) => {
+    patch({ values: { [fieldId]: next } });
+  };
+
+  const displayOf = (f: KanbanFieldDef): string => {
+    const raw = card.values?.[f.id];
+    if (raw === undefined || raw === null || raw === "") return "—";
+    if (f.type === "person" && typeof raw === "string") {
+      return dir.nameOf({ type: "user", id: raw }) || raw;
+    }
+    return formatFieldValue(f, raw, i18n.language) || "—";
+  };
+
+  const editField = async (f: KanbanFieldDef) => {
+    const raw = card.values?.[f.id];
+    if (f.type === "select") {
+      const picked = await pickOne({
+        title: f.name,
+        options: [{ key: "__clear__", label: "—" }, ...(f.options ?? []).map((o) => ({ key: o.id, label: o.label }))],
+        value: typeof raw === "string" ? raw : "",
+      });
+      if (picked !== null) setVal(f.id, picked === "__clear__" ? null : picked);
+      return;
+    }
+    if (f.type === "person") {
+      const picked = await pickOne({
+        title: f.name,
+        options: [{ key: "__clear__", label: "—" }, ...members.map((m) => ({ key: m.userId, label: m.name }))],
+        value: typeof raw === "string" ? raw : "",
+      });
+      if (picked !== null) setVal(f.id, picked === "__clear__" ? null : picked);
+      return;
+    }
+    if (f.type === "date") {
+      sheet.open(
+        <DateSheet title={f.name} day={typeof raw === "string" ? raw : null} onSave={(day) => setVal(f.id, day)} />,
+      );
+      return;
+    }
+    sheet.open(
+      <PromptForm
+        title={f.name}
+        placeholder={f.name}
+        submitLabel={t("mobile.kanban.save")}
+        initial={raw !== undefined && raw !== null ? String(raw) : ""}
+        limit={{ max: 500 }}
+        onSubmit={(text) => {
+          sheet.close();
+          const trimmed = text.trim();
+          if (!trimmed) {
+            setVal(f.id, null);
+            return;
+          }
+          if (f.type === "currency" || f.type === "number") {
+            const parsed = Number(trimmed.replace(",", "."));
+            if (Number.isFinite(parsed)) setVal(f.id, parsed);
+            return;
+          }
+          setVal(f.id, trimmed);
+        }}
+      />,
+    );
+  };
+
+  return (
+    <View style={styles.say}>
+      <GroupedHeader>{t("mobile.kanban.card.customFields")}</GroupedHeader>
+      <GroupedList>
+        {fields.map((f) =>
+          f.type === "checkbox" ? (
+            <GroupedRow
+              key={f.id}
+              label={f.name}
+              toggle={card.values?.[f.id] === true}
+              disabled={!may}
+              {...(may ? { onPress: () => setVal(f.id, card.values?.[f.id] !== true) } : {})}
+            />
+          ) : (
+            <GroupedRow
+              key={f.id}
+              label={f.name}
+              value={displayOf(f)}
+              {...(may
+                ? f.type === "select" || f.type === "person"
+                  ? { menu: true, onPress: () => void editField(f) }
+                  : { chevron: true, onPress: () => void editField(f) }
+                : {})}
+            />
+          ),
+        )}
+      </GroupedList>
+    </View>
   );
 }
 
