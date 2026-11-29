@@ -914,3 +914,67 @@ test("two different messages that read alike are both sent", () => {
   }
   expect(sent.join("")).toBe("Feito.\n\nFeito.");
 });
+
+test("app-server narration: pre-tool commentary never leaks; post-tool commentary promotes when final is empty", () => {
+  // (i) Pre-tool commentary + tool + empty final -> done.text === ""
+  const pre = new CodexAppMapper({ cwd: "" });
+  pre.started({ id: "m1", type: "agentMessage", phase: "commentary" });
+  pre.completed({ id: "m1", type: "agentMessage", phase: "commentary", text: "Vou rodar os testes..." });
+  pre.started({ id: "c1", type: "commandExecution" });
+  pre.completed({ id: "c1", type: "commandExecution", command: "bun test", aggregatedOutput: "ok", exitCode: 0, status: "completed" });
+  const preEnd = pre.end({ id: "t1", status: "completed" } as never, SESSION, []);
+  expect(preEnd.at(-1)).toEqual({ type: "done", text: "", session: { id: SESSION } });
+
+  // (ii) Tool + post-tool commentary + empty final -> commentary promoted with text_delta, whitespace trimmed.
+  const post = new CodexAppMapper({ cwd: "" });
+  post.completed({ id: "c1", type: "commandExecution", command: "bun test", aggregatedOutput: "ok", exitCode: 0, status: "completed" });
+  post.started({ id: "m2", type: "agentMessage", phase: "commentary" });
+  expect(post.completed({ id: "m2", type: "agentMessage", text: "  Pronto, tudo passou. \n" }).text).toBeUndefined();
+  post.completed({ id: "m3", type: "agentMessage", phase: "final_answer", text: "   \n" });
+  const postEnd = post.end({ id: "t2", status: "completed" } as never, SESSION, []);
+  expect(postEnd[0]).toEqual({ type: "text_delta", text: "Pronto, tudo passou." });
+  expect(postEnd.at(-1)).toEqual({ type: "done", text: "Pronto, tudo passou.", session: { id: SESSION } });
+
+  // (iii) turn.status === "failed" with 5xx or stream drop carries retryable: true, cause, worked: true.
+  const overloaded = new CodexAppMapper({ cwd: "" });
+  overloaded.completed({ id: "c1", type: "commandExecution", command: "git status", aggregatedOutput: "", exitCode: 0, status: "completed" });
+  expect(
+    overloaded.end(
+      { id: "t3", status: "failed", error: { message: "Server overloaded", codexErrorInfo: "serverOverloaded" } } as never,
+      SESSION,
+      [],
+    ),
+  ).toEqual([
+    {
+      type: "error",
+      code: "codex_failed",
+      message: "Server overloaded",
+      retryable: true,
+      cause: "provider_transient",
+      worked: true,
+    },
+  ]);
+
+  const dropped = new CodexAppMapper({ cwd: "" });
+  dropped.completed({ id: "c1", type: "commandExecution", command: "git status", aggregatedOutput: "", exitCode: 0, status: "completed" });
+  expect(
+    dropped.end(
+      {
+        id: "t4",
+        status: "failed",
+        error: { message: "Stream disconnected", codexErrorInfo: "responseStreamDisconnected" },
+      } as never,
+      SESSION,
+      [],
+    ),
+  ).toEqual([
+    {
+      type: "error",
+      code: "codex_failed",
+      message: "Stream disconnected",
+      retryable: true,
+      cause: "network",
+      worked: true,
+    },
+  ]);
+});

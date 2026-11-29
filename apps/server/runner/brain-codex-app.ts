@@ -478,13 +478,20 @@ const usageDiff = (a: TokenUsageBreakdown, b: TokenUsageBreakdown): TokenUsageBr
   reasoningOutputTokens: Math.max(0, num(a.reasoningOutputTokens) - num(b.reasoningOutputTokens)),
 });
 
+const CODEX_APP_TOOLS = new Set(["commandExecution", "fileChange", "mcpToolCall", "imageGeneration", "webSearch"]);
+
 /**
  * App-server notifications of one `brain.turn` (one or more Codex turns, with
  * "Parar e mandar") → the events `codex exec` gives for a turn.
  */
 export class CodexAppMapper {
-  /** The last agent message of the Codex turn running now. */
-  private answer?: string;
+  /** Final answer message of the Codex turn running now (ADR doug-0094). */
+  private finalAnswer?: string;
+  /** Commentary message emitted after the last tool step; promoted if no final answer follows. */
+  private postToolCommentary?: string;
+  private postToolCommentaryId?: string;
+  /** Phase recorded from `item/started` (`commentary` vs `final_answer`), by item id. */
+  private readonly itemPhases = new Map<string, string>();
   /** Agent messages already sent, streamed or whole (by item id): Codex may complete one twice. */
   private readonly sent = new Set<string>();
   private lastDeltaItem: string | null = null;
@@ -537,21 +544,42 @@ export class CodexAppMapper {
     return this.textOf(itemId, delta);
   }
 
+  /** `item/started`: records message phase and clears pre-tool narration when a tool begins (ADR doug-0094). */
+  started(item: Record<string, unknown>) {
+    const id = str(item.id);
+    if (item.type === "agentMessage" && id && str(item.phase)) {
+      this.itemPhases.set(id, str(item.phase));
+      return;
+    }
+    if (CODEX_APP_TOOLS.has(str(item.type))) {
+      this.finalAnswer = undefined;
+      this.postToolCommentary = undefined;
+      this.postToolCommentaryId = undefined;
+    }
+  }
+
   /** `item/completed`: executed tool calls, the answer, and the text of a message that wasn't streamed. */
   completed(item: Record<string, unknown>): { events: CodexBrainEvent[]; text?: string } {
     const id = str(item.id) || `codex-${randomUUID()}`;
-    if (
-      item.type === "commandExecution" ||
-      item.type === "fileChange" ||
-      item.type === "mcpToolCall" ||
-      item.type === "imageGeneration"
-    )
+    if (CODEX_APP_TOOLS.has(str(item.type))) {
       this.worked = true;
+      this.finalAnswer = undefined;
+      this.postToolCommentary = undefined;
+      this.postToolCommentaryId = undefined;
+    }
     switch (item.type) {
       case "agentMessage": {
         const t = str(item.text);
-        if (!t.trim()) return { events: [] };
-        this.answer = this.clean(t);
+        const cleaned = this.clean(t).trim();
+        const phase = str(item.phase) || this.itemPhases.get(id) || "";
+        this.itemPhases.delete(id);
+        if (!cleaned) return { events: [] };
+        if (phase === "commentary") {
+          this.postToolCommentary = cleaned;
+          this.postToolCommentaryId = id;
+          return { events: [] };
+        }
+        this.finalAnswer = cleaned;
         if (this.sent.has(id)) return { events: [] };
         this.sent.add(id);
         return { events: [], text: this.textOf(id, t) };
@@ -605,8 +633,10 @@ export class CodexAppMapper {
 
   /** A Codex turn ended and another starts in the same `brain.turn` ("Parar e mandar"): its answer, if it had one. */
   nextTurn(): string | undefined {
-    const a = this.answer;
-    this.answer = undefined;
+    const a = this.finalAnswer || this.postToolCommentary;
+    this.finalAnswer = undefined;
+    this.postToolCommentary = undefined;
+    this.postToolCommentaryId = undefined;
     return a;
   }
 
@@ -614,8 +644,18 @@ export class CodexAppMapper {
   end(turn: Turn, sessionId: string, held: string[]): CodexBrainEvent[] {
     if (turn.status === "completed") {
       const u = this.base && this.total ? usageDiff(this.total, this.base) : undefined;
-      const answer = [...held, this.answer ?? ""].filter(Boolean).join("\n\n");
+      const promoted = !this.finalAnswer && Boolean(this.postToolCommentary);
+      const picked = this.finalAnswer?.trim() || this.postToolCommentary?.trim() || "";
+      const answer = [...held, picked]
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join("\n\n");
+      const promotedDelta: CodexBrainEvent[] =
+        promoted && picked && (!this.postToolCommentaryId || !this.sent.has(this.postToolCommentaryId))
+          ? [{ type: "text_delta", text: picked }]
+          : [];
       return [
+        ...promotedDelta,
         {
           type: "usage",
           input: u?.inputTokens ?? 0,
@@ -631,16 +671,13 @@ export class CodexAppMapper {
         { type: "done", text: answer, session: { id: sessionId } },
       ];
     }
-    const info = turn.error?.codexErrorInfo;
+    const info = typeof turn.error?.codexErrorInfo === "string" ? turn.error.codexErrorInfo : undefined;
     const message = this.clean(
       str(turn.error?.message) ||
         this.lastError ||
         (turn.status === "interrupted" ? "Codex stopped the turn" : "The turn failed"),
     );
-    if (info === "usageLimitExceeded")
-      return [{ type: "limit" }, { type: "error", code: "plan_limit", message, worked: this.worked }];
-    if (info === "unauthorized") return [{ type: "error", code: "not_logged_in", message, retryable: true }];
-    return codexProblem(message, turn.status === "failed", this.worked);
+    return codexProblem(message, turn.status === "failed", this.worked, info);
   }
 }
 
@@ -1350,12 +1387,14 @@ export class CodexAppServers implements CodexAppRunner {
               }
               return;
             }
-            // An image takes a while and says nothing until it is done: its call starts now (the chat shows its place).
-            if (method === "item/started" && item.type === "imageGeneration" && str(item.id)) {
-              emit({ type: "tool_started", id: str(item.id), name: "image_generation" });
+            if (method === "item/started") {
+              mapper.started(item);
+              // An image takes a while and says nothing until it is done: its call starts now (the chat shows its place).
+              if (item.type === "imageGeneration" && str(item.id)) {
+                emit({ type: "tool_started", id: str(item.id), name: "image_generation" });
+              }
               return;
             }
-            if (method !== "item/completed") return;
             const out = mapper.completed(item);
             if (out.text) addText(out.text);
             for (const e of out.events) emit(e);

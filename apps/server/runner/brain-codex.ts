@@ -13,6 +13,7 @@ import {
   isAccountId,
   isBrainEffort,
   isContextTokens,
+  type ProviderFailureCause,
 } from "@dougbot/adapters/machine-protocol";
 import {
   ACCOUNT_MISSING_MESSAGE,
@@ -118,7 +119,15 @@ export type CodexBrainEvent =
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string } }
-  | { type: "error"; code: string; message: string; retryable?: boolean; worked?: boolean }
+  | {
+      type: "error";
+      code: string;
+      message: string;
+      retryable?: boolean;
+      worked?: boolean;
+      cause?: ProviderFailureCause;
+      httpStatus?: number;
+    }
   /** Protocol 15 (app-server only): messages handed with `brain.steer` that the turn read. */
   | { type: "steer_read"; uuids: string[] }
   | { type: "speed_fallback"; message: string }
@@ -332,7 +341,8 @@ const CODEX_FAST_REFUSED = /service[_ ]tier|fast[_ ]mode|priority/i;
  * retry, and a plan's limit or a lost sign-in aren't about speed.
  */
 const fastMayHaveFailed = (error: Extract<CodexBrainEvent, { type: "error" }>) =>
-  error.code === "codex_failed" && (!error.retryable || CODEX_FAST_REFUSED.test(error.message));
+  error.code === "codex_failed" &&
+  (!error.retryable || error.cause === "provider_transient" || CODEX_FAST_REFUSED.test(error.message));
 
 /** The computer's own Codex is on a ChatGPT sign-in, not an API key, where Fast bills the key at a higher rate. */
 const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform">) =>
@@ -657,18 +667,73 @@ export function codexFileChangeCall(item: {
   };
 }
 
+const CODEX_NETWORK =
+  /\bE(?:CONNRESET|CONNREFUSED|CONNABORTED|TIMEDOUT|NOTFOUND|AI_AGAIN|HOSTUNREACH|NETUNREACH|PIPE)\b|socket hang up|stream disconnected|connection (?:error|reset|refused|closed|lost)|fetch failed|httpConnectionFailed|responseStreamDisconnected/i;
+const CODEX_TIMEOUT = /\btimed?\s*out\b|\btimeout\b|\bdeadline exceeded\b/i;
+const CODEX_RATE_LIMIT = /\b429\b|rate[ _-]?limit|too many requests/i;
+const CODEX_TRANSIENT =
+  /\b5(?:0[0234]|2[0-9])\b|overloaded|serverOverloaded|internalServerError|internal server error|service unavailable|bad gateway|upstream request failed|model is at capacity/i;
+
 /**
- * How a Codex turn that went wrong ends: a usage limit is `limit` then
- * `plan_limit`, a failed sign-in `not_logged_in` (the server marks the
- * account signed out, ADR 0041), anything else `codex_failed` (retryable
- * unless the turn itself failed).
+ * How a Codex turn that went wrong ends (ADR doug-0094): a usage limit is `limit` then
+ * `plan_limit`, a failed sign-in `not_logged_in` (the server marks the account signed out,
+ * ADR 0041), transient provider/network/timeout/429 errors carry `retryable: true` and `cause`
+ * even when `turn.status === "failed"`, and anything else stays `codex_failed`.
  */
-export function codexProblem(problem: string, turnFailed: boolean, worked = false): CodexBrainEvent[] {
-  if (USAGE_LIMIT.test(problem))
+export function codexProblem(
+  problem: string,
+  turnFailed: boolean,
+  worked = false,
+  info?: string,
+): CodexBrainEvent[] {
+  const didWork = worked ? { worked: true } : {};
+  if (info === "usageLimitExceeded" || USAGE_LIMIT.test(problem))
     return [{ type: "limit" }, { type: "error", code: "plan_limit", message: problem, worked }];
-  if (CODEX_AUTH.test(problem)) return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
-  return [{ type: "error", code: "codex_failed", message: problem, ...(turnFailed ? {} : { retryable: true }) }];
+  if (info === "unauthorized" || CODEX_AUTH.test(problem))
+    return [{ type: "error", code: "not_logged_in", message: problem, retryable: true, ...didWork }];
+  if (info === "httpConnectionFailed" || info === "responseStreamDisconnected" || CODEX_NETWORK.test(problem)) {
+    return [{ type: "error", code: "codex_failed", message: problem, retryable: true, cause: "network", ...didWork }];
+  }
+  if (info === "timeout" || CODEX_TIMEOUT.test(problem)) {
+    return [{ type: "error", code: "timeout", message: problem, retryable: true, ...didWork }];
+  }
+  if (CODEX_RATE_LIMIT.test(problem)) {
+    return [
+      {
+        type: "error",
+        code: "codex_failed",
+        message: problem,
+        retryable: true,
+        cause: "quota",
+        httpStatus: 429,
+        ...didWork,
+      },
+    ];
+  }
+  if (info === "internalServerError" || info === "serverOverloaded" || CODEX_TRANSIENT.test(problem)) {
+    return [
+      {
+        type: "error",
+        code: "codex_failed",
+        message: problem,
+        retryable: true,
+        cause: "provider_transient",
+        ...didWork,
+      },
+    ];
+  }
+  return [
+    {
+      type: "error",
+      code: "codex_failed",
+      message: problem,
+      ...(turnFailed ? {} : { retryable: true }),
+      ...didWork,
+    },
+  ];
 }
+
+const CODEX_EXEC_TOOLS = new Set(["command_execution", "file_change", "mcp_tool_call", "image_generation", "web_search"]);
 
 /**
  * `codex exec --json` lines → brain events, plus what the turn's end needs
@@ -676,12 +741,25 @@ export function codexProblem(problem: string, turnFailed: boolean, worked = fals
  */
 export class CodexEventMapper {
   thread?: string;
-  answer?: string;
+  private finalAnswer?: string;
+  private postToolCommentary?: string;
+  private clearedAfterTool = false;
   completed = false;
   failed?: string;
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+
+  /** The turn's picked answer: final answer first, else post-tool commentary (ADR doug-0094). */
+  get answer(): string | undefined {
+    return this.finalAnswer || this.postToolCommentary;
+  }
+
+  private clearNarration() {
+    if (this.finalAnswer || this.postToolCommentary) this.clearedAfterTool = true;
+    this.finalAnswer = undefined;
+    this.postToolCommentary = undefined;
+  }
 
   constructor(
     private readonly opts: { cwd: string; model?: string; redact?: (text: string) => string } = { cwd: "" },
@@ -740,8 +818,9 @@ export class CodexEventMapper {
         return [];
       case "item.started":
       case "item.updated": {
-        // Its to-do list as it changes; any other item says what it did once completed.
+        // Its to-do list as it changes; tool starts clear any pre-tool narration so it never leaks as final answer.
         const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (CODEX_EXEC_TOOLS.has(str(item.type))) this.clearNarration();
         if (item.type !== "todo_list") return [];
         const items = codexTodoPlan(item);
         return items ? [{ type: "plan", items }] : [];
@@ -749,12 +828,17 @@ export class CodexEventMapper {
       case "item.completed": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
         const id = str(item.id) || `codex-${Math.random().toString(36).slice(2)}`;
-        if (item.type === "command_execution" || item.type === "file_change" || item.type === "mcp_tool_call")
+        if (CODEX_EXEC_TOOLS.has(str(item.type))) {
           this.worked = true;
+          this.clearNarration();
+        }
         switch (item.type) {
           case "agent_message": {
-            const t = str(item.text);
-            if (t.trim()) this.answer = this.clean(t);
+            const cleaned = this.clean(str(item.text)).trim();
+            if (!cleaned) return [];
+            this.clearedAfterTool = false;
+            if (str(item.phase) === "commentary") this.postToolCommentary = cleaned;
+            else this.finalAnswer = cleaned;
             return [];
           }
           case "todo_list": {
@@ -800,7 +884,8 @@ export class CodexEventMapper {
             ? "Codex ended without finishing the turn"
             : `Codex exited with code ${input.exitCode ?? "?"}${input.stderr ? `: ${this.clean(input.stderr)}` : ""}`)));
     if (problem) return codexProblem(problem, this.failed !== undefined, this.worked);
-    const text = this.answer ?? this.clean(input.lastFile?.trim() ?? "");
+    const text =
+      this.finalAnswer || this.postToolCommentary || (this.clearedAfterTool ? "" : this.clean(input.lastFile?.trim() ?? ""));
     return [
       ...(text ? [{ type: "text_delta" as const, text }] : []),
       { type: "done", text, session: { id: input.sessionId } },
