@@ -154,6 +154,7 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { replaceBoundSession } from "./cli-session/bindings";
 import { appendWorkEvent, recordedBrain } from "./cli-session/events";
 import { holdForLane } from "./cli-session/lanes";
 import { catalogBrain } from "./cli-session/tool-catalog";
@@ -3818,7 +3819,14 @@ async function executeRunInner(
     }
     const to = next.plan?.account;
     if (!next.plan || !to || !next.plan.session) return next;
+    const oldSessionId = plan.session?.id;
     await db.update(agentRuns).set({ brainSessionId: next.plan.session.id }).where(eq(agentRuns.id, run.id));
+    if (agent.cliSession === true && oldSessionId) {
+      await replaceBoundSession(db, run.orgId, agent.id, oldSessionId, next.plan.session.id, {
+        machineId: next.plan.session.machineId,
+        accountId: to.id,
+      });
+    }
     plan = next.plan;
     triedThisClaim.add(to.id);
     // Back on the agent's own account (it reset while the run waited on another): the run is no longer moved.
@@ -5264,9 +5272,18 @@ async function executeRunInner(
           );
           // An agent with repositories works in its checkouts, on its own computer.
           if (!personId || (await agentRepositoryList(db, run.orgId, agent.id)).length > 0) return null;
+          const oldSessionId = plan.session?.id;
           const session = { id: Bun.randomUUIDv7() };
           const found = await spillTarget(deps, agent, plan, personId, session);
-          if (found) await db.update(agentRuns).set({ brainSessionId: session.id }).where(eq(agentRuns.id, run.id));
+          if (found) {
+            await db.update(agentRuns).set({ brainSessionId: session.id }).where(eq(agentRuns.id, run.id));
+            if (agent.cliSession === true && oldSessionId) {
+              await replaceBoundSession(db, run.orgId, agent.id, oldSessionId, session.id, {
+                machineId: found.machineId,
+                accountId: found.plan.account?.id ?? null,
+              });
+            }
+          }
           return found;
         };
         const place = {
@@ -5732,8 +5749,12 @@ async function executeRunInner(
             plan.session &&
             !plan.missionId
           ) {
+            const oldSessionId = plan.session.id;
             const fresh = Bun.randomUUIDv7();
             await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
+            if (agent.cliSession === true) {
+              await replaceBoundSession(db, run.orgId, agent.id, oldSessionId, fresh);
+            }
             plan = { ...plan, model: undefined, session: { ...plan.session, id: fresh, resume: false } };
             transcript.codexModelRefused = true;
             await saveTranscript(db, transcript);
@@ -5744,12 +5765,39 @@ async function executeRunInner(
           // mission's folder is the mission's to make again.
           const gone = error instanceof BrainFailure ? missingTurnFolder(error.message) : null;
           if (gone && executed.length === 0 && plan.session && !plan.missionId && !transcript.sessionLost) {
+            const oldSessionId = plan.session.id;
             const fresh = Bun.randomUUIDv7();
             await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
+            if (agent.cliSession === true) {
+              await replaceBoundSession(db, run.orgId, agent.id, oldSessionId, fresh);
+            }
             plan = { ...plan, session: { ...plan.session, id: fresh, resume: false } };
             transcript.sessionLost = gone;
             await saveTranscript(db, transcript);
             later(() => addRunStep(db, run, "context", { sessionLost: gone }));
+            continue;
+          }
+          // The CLI session expected to be resumed is no longer on the computer (`requireResume` / protocol 73,
+          // docs/adr/doug-0092-history-recall-and-session-handoff.md): start a fresh replacement session with the
+          // bounded conversation handoff instead of running an empty session without history.
+          if (
+            error instanceof BrainFailure &&
+            error.code === "session_not_found" &&
+            executed.length === 0 &&
+            plan.session &&
+            !plan.missionId &&
+            !transcript.sessionReplaced
+          ) {
+            const oldSessionId = plan.session.id;
+            const fresh = Bun.randomUUIDv7();
+            await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
+            if (agent.cliSession === true) {
+              await replaceBoundSession(db, run.orgId, agent.id, oldSessionId, fresh);
+            }
+            plan = { ...plan, session: { ...plan.session, id: fresh, resume: false } };
+            transcript.sessionReplaced = true;
+            await saveTranscript(db, transcript);
+            later(() => addRunStep(db, run, "context", { sessionReplaced: { from: oldSessionId, to: fresh } }));
             continue;
           }
           // The plan refused the rest of a turn that worked (the runner says so; an older one is taken as having

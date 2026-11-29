@@ -164,6 +164,47 @@ export async function bindingOfSession(
   return row ?? null;
 }
 
+/**
+ * Replaces an existing bound session in place (e.g. after `session_not_found`, a missing folder, or a mid-run move),
+ * recording `replacedFrom` and resetting `delivered` and turn counters so the replacement session receives its full
+ * initial context and handoff (docs/adr/doug-0092-history-recall-and-session-handoff.md).
+ */
+export async function replaceBoundSession(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  oldSessionId: string,
+  newSessionId: string,
+  at?: { machineId?: string; accountId?: string | null },
+  now = new Date(),
+): Promise<AgentCliSession | null> {
+  if (oldSessionId === newSessionId) return bindingOfSession(db, orgId, agentId, oldSessionId);
+  const [row] = await db
+    .update(agentCliSessions)
+    .set({
+      sessionId: newSessionId,
+      replacedFrom: oldSessionId,
+      ...(at?.machineId !== undefined ? { machineId: at.machineId } : {}),
+      ...(at?.accountId !== undefined ? { accountId: at.accountId } : {}),
+      state: "live",
+      unloadedAt: null,
+      delivered: null,
+      turns: 0,
+      reviewedTurns: 0,
+      createdAt: now,
+      lastTurnAt: now,
+    })
+    .where(
+      and(
+        eq(agentCliSessions.orgId, orgId),
+        eq(agentCliSessions.agentId, agentId),
+        eq(agentCliSessions.sessionId, oldSessionId),
+      ),
+    )
+    .returning();
+  return row ?? null;
+}
+
 /** A turn of the session ended (any way): one more turn, live again. */
 export async function countTurn(db: Executor, bindingId: string, orgId: string, now = new Date()) {
   const [row] = await db

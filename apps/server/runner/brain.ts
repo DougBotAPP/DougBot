@@ -2263,12 +2263,20 @@ export class BrainManager {
     }
     const keepAlive = req.keepAlive !== false;
     warm = Boolean(live);
-    if (!live && keepAlive) {
-      if (this.alive(ctx.agent.id) >= this.max) this.closeIdle(this.lruIdle(ctx.agent.id));
-      // Over the cap when every process is busy or holds work: the turn still gets its own (the agent works on
-      // several conversations at once); `trim` closes the extra as turns end.
-      live = await this.spawn(key, session, cwd, req, ctx, sig, true, this.resumeFor(cwd, session, req, ctx));
-      started = live;
+    if (!live) {
+      const resume = this.resumeFor(cwd, session, req, ctx);
+      if (req.requireResume === true && !resume) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
+      if (keepAlive) {
+        if (this.alive(ctx.agent.id) >= this.max) this.closeIdle(this.lruIdle(ctx.agent.id));
+        // Over the cap when every process is busy or holds work: the turn still gets its own (the agent works on
+        // several conversations at once); `trim` closes the extra as turns end.
+        live = await this.spawn(key, session, cwd, req, ctx, sig, true, resume);
+        started = live;
+      } else {
+        return this.oneShot(key, session, cwd, req, ctx, sig, resume, true);
+      }
     }
     if (live) {
       const out = await this.onLive(live, req, ctx);
@@ -2289,9 +2297,15 @@ export class BrainManager {
         `[${ctx.agent.handle}] brain process for ${session.slice(0, 8)} died mid-turn (${died}); resuming one-shot`,
       );
       if (live.proc.stderr.startsWith("ENOENT")) return this.cliMissing();
+      if (req.requireResume === true && WRONG_SESSION_FLAG.test(live.proc.stderr)) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
       // Started without our MCP server: a moment for the bridge before the next process dials it.
       if (MCP_MISSING.test(live.proc.stderr)) await this.mcpPause();
       const resume = this.resumeFor(cwd, session, req, ctx, true);
+      if (req.requireResume === true && !resume) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
       return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, line);
     }
     return this.oneShot(key, session, cwd, req, ctx, sig, this.resumeFor(cwd, session, req, ctx), true);
@@ -2526,6 +2540,9 @@ export class BrainManager {
     const fast = Date.now() - live.proc.startedAt <= FAST_FAIL_MS;
     // Never into `--resume` on a delegated CLI: a transcript it doesn't own is what that answer may mean.
     if (mayRetryFlag && fast && WRONG_SESSION_FLAG.test(live.proc.stderr) && (resume || !ctx.delegated)) {
+      if (req.requireResume === true && resume) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
       return this.oneShot(key, session, cwd, req, ctx, sig, !resume, false, earlier, stalledBefore);
     }
     // Started without our MCP server (`MCP_MISSING`): once more on a new process, resuming what this one did. Once a
