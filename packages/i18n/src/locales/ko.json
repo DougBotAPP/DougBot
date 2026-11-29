@@ -3170,7 +3170,8 @@
       "follow_up": "{{name}}와(과)의 대화를 이어가요",
       "follow_up_female": "{{name}}와(과)의 대화를 이어가요",
       "default": "아무도 부르지 않아서 {{name}}이(가) 답했어요",
-      "default_female": "아무도 부르지 않아서 {{name}}이(가) 답했어요"
+      "default_female": "아무도 부르지 않아서 {{name}}이(가) 답했어요",
+      "lead": "{{name}}이(가) 여기서 진행을 맡았습니다"
     }
   },
   "rightHand": {
@@ -24400,5 +24401,28 @@
     "components": "측정한 부품",
     "relative": "기준 Mac의 {{n}}배",
     "findings": "하루가 달라지는 점"
+  },
+  "channelLead": {
+    "title": "채널 리더",
+    "help": "공유 채널에서 여러 에이전트 협업 요청과 담당자가 없는 메시지를 한 에이전트가 조율해요. 직접 멘션은 항상 지목한 에이전트에게 바로 전달돼요.",
+    "modeLabel": "리더 모드",
+    "modeOff": "꺼짐",
+    "modeExplicit": "선택한 채널만",
+    "modeDougDefault": "공유 채널에서 기본으로 Doug",
+    "adminsOnly": "워크스페이스를 설정하는 사람만 바꿀 수 있어요.",
+    "failed": "저장하지 못했어요. 다시 시도해 주세요.",
+    "channelLeadLabel": "채널 리더",
+    "channelLeadHelp": "워크스페이스에서 채널 리더가 켜져 있을 때 여러 에이전트 요청과 담당자가 없는 메시지를 여기서 조율해요.",
+    "channelLeadInherit": "워크스페이스 기본값 따르기",
+    "channelLeadAgent": "특정 에이전트",
+    "channelLeadNone": "리더 없음",
+    "chooseAgent": "에이전트 선택",
+    "isolatedLabel": "독립 메모리",
+    "isolatedHelp": "에이전트가 여기서 배우거나 기억한 내용은 이 채널에만 남고 다른 대화에는 나타나지 않아요.",
+    "browserLabel": "이 채널의 브라우저",
+    "browserHelp": "여기서 페이지를 열거나 웹을 탐색할 수 있는 에이전트를 정해요.",
+    "browserMembers": "브라우저가 있는 모든 멤버",
+    "browserAgent": "에이전트 한 명만",
+    "browserNone": "아무도 안 됨"
   }
 }

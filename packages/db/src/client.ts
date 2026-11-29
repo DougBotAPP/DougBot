@@ -1441,6 +1441,13 @@ export const EXTRA_COLUMNS = [
     "reverted_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "memory_cleanup_proposals_org_agent_idx" ON "memory_cleanup_proposals" ("org_id", "agent_id", "created_at")`,
+  // Channel lead, isolated memory and per-channel browser policy (docs/adr/doug-0097-channel-lead-and-context.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "channel_lead_mode" text NOT NULL DEFAULT 'off'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "lead_mode" text NOT NULL DEFAULT 'inherit'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "lead_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

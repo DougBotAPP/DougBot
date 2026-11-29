@@ -15,7 +15,10 @@ import {
   openAgentDm,
   PLAIN_WORDS_LINE,
   postPersonMessage,
+  REPEATED_REQUEST_MAX_CHARS,
+  thisTurnParts,
   toTurns,
+  turnNotes,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -417,4 +420,41 @@ test("the person's app language is a line of the turn", async () => {
   const line = system.find((b) => b.text.startsWith("The person's app language"));
   expect(line?.text).toBe("The person's app language: ja, Japanese. Still reply in the language they write in.");
   expect((line as { turn?: boolean } | undefined)?.turn).toBe(true);
+});
+
+test("turnNotes repeats concise request at the end on long turns, uses a pointer past 2000 chars, and skips short turns", () => {
+  const stable = { text: "# Organization\nAcme" };
+  const where = { turn: true, text: "# Where you are\nChannel #general" };
+  const bigMemory = { turn: true, found: true, text: `# What you know\n${"m".repeat(4500)}` };
+
+  // Short single-message turn: does not duplicate needlessly.
+  const short = turnNotes([stable, where], 0, [{ role: "user", content: "[Ana]: oi" }]);
+  expect(short.notes?.text).not.toContain("## Current request");
+
+  // Long context with concise request (<= 2000 chars): repeats request at the very end, outside cached system.
+  const concise = turnNotes([stable, where, bigMemory], 0, [{ role: "user", content: "[Ana]: revise o plano de Q3" }]);
+  expect(concise.system[0]?.text).toBe(stable.text);
+  expect(concise.notes?.text).toEndWith("## Current request, again\n[Ana]: revise o plano de Q3");
+
+  // >= 4 messages also triggers repetition even with short text.
+  const multi = turnNotes([stable, where], 3, [
+    { role: "user", content: "[Ana]: msg 1" },
+    { role: "assistant", content: "ok 1" },
+    { role: "user", content: "[Ana]: msg 2" },
+    { role: "user", content: "[Ana]: msg 3\n\n(current message) [Ana]: manda o resumo" },
+  ]);
+  expect(multi.notes?.text).toEndWith("## Current request, again\n[Ana]: manda o resumo");
+
+  // Long request (> 2000 chars): 1-line pointer instead of duplicating the full text.
+  const huge = "x".repeat(REPEATED_REQUEST_MAX_CHARS + 50);
+  const pointer = turnNotes([stable, where, bigMemory], 0, [{ role: "user", content: `[Ana]: ${huge}` }]);
+  expect(pointer.notes?.text).toContain("## Current request\nAnswer the current request shown above in full");
+  expect(pointer.notes?.text).not.toContain(huge);
+
+  // thisTurnParts supports the same per-turn request reminder without affecting the clipped head.
+  const parts = thisTurnParts([stable, where, bigMemory], new Date(), {
+    request: { text: "check deploy status", messageCount: 5 },
+  });
+  expect(parts.head).not.toContain("Current request");
+  expect(parts.found).toEndWith("## Current request, again\ncheck deploy status");
 });

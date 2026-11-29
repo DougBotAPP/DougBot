@@ -24,6 +24,7 @@ import { type AgentActionView, actionsFor } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
 import { audienceSql, notifyBlocked } from "./audience";
+import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -787,6 +788,10 @@ export async function insertMessageWithRuns(
   // Where the message may go: no thread, or a top-level message of this channel (`m` checks it too).
   // Who may wake agents here: the person's `talk_to_agents` in this channel (ADR 0134).
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
+  // Single-answer @everyone picked the channel lead (docs/adr/doug-0097-channel-lead-and-context.md §1): allow the
+  // right hand when selected as lead even if it is not an explicit channel member.
+  const everyoneLeadBy =
+    everyoneShapeOf(input.meta)?.answer === "one" ? (everyoneShapeOf(input.meta)?.by ?? null) : null;
   const threadOk = sql`(${threadId}::uuid is null or exists (
           select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
             and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))`;
@@ -848,6 +853,13 @@ export async function insertMessageWithRuns(
         join ${channelMembers} cm on cm.agent_id = a.id and cm.channel_id = ${input.channelId}::uuid
         where exists (select 1 from everyone) and a.org_id = ${input.orgId}::uuid and a.archived_at is null
           and a.operator_hold_at is null and a.id not in (select id from named)
+          and ${audienceSql("a", sql`${userId}::text`, inChannel)}
+        union
+        select a.id from ${agents} a
+        where exists (select 1 from everyone) and ${everyoneLeadBy}::uuid is not null and a.id = ${everyoneLeadBy}::uuid
+          and a.org_id = ${input.orgId}::uuid and a.archived_at is null
+          and a.operator_hold_at is null and a.id not in (select id from named)
+          and ${rightHandReaches(sql`a`, sql`${input.channelId}::uuid`)}
           and ${audienceSql("a", sql`${userId}::text`, inChannel)}
       ), mentioned as (
         select id from named union all select id from everyone_agents
@@ -1659,16 +1671,23 @@ export async function classifyEveryone(
         limit 1`),
     ).length > 0;
   const ids = targets.map((t) => t.id);
+  const leadId = await resolveChannelLead(db as Database, {
+    orgId: input.orgId,
+    channelId: input.channelId,
+    authorUserId: input.userId,
+    candidates: targets.map((t) => ({ id: t.id })),
+  });
   const decide = (answer: EveryoneAnswer, best: string, error?: string) => {
-    const by = answer === "one" && !named ? best : null;
-    const runs = answer === "each" ? ids : by ? [by] : [];
+    const chosen = answer === "one" && !named ? (leadId ?? best) : null;
+    const runs = answer === "each" ? ids : chosen ? [chosen] : [];
+    const scoreIds = chosen && !ids.includes(chosen) ? [...ids, chosen] : ids;
     return {
       strategy: `everyone-${judge.name}`,
-      scores: ids.map((agentId) => ({ agentId, score: runs.includes(agentId) ? 1 : 0 })),
+      scores: scoreIds.map((agentId) => ({ agentId, score: runs.includes(agentId) ? 1 : 0 })),
       addressees: runs,
       referenced: ids.filter((id) => !runs.includes(id)),
-      reason: `everyone: ${answer}${named ? " (an agent named too)" : ""}`,
-      shape: { answer, ...(by ? { by } : {}) },
+      reason: `everyone: ${answer}${named ? " (an agent named too)" : chosen && chosen === leadId ? " (channel lead)" : ""}`,
+      shape: { answer, ...(chosen ? { by: chosen } : {}) },
       ...(error ? { error } : {}),
     };
   };

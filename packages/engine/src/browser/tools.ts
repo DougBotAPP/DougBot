@@ -31,6 +31,7 @@ import {
 import { and, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
+import { channelBrowserVerdict } from "../channel-policies";
 import { ToolOffError } from "../errors";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
@@ -842,6 +843,8 @@ export function createBrowserToolSource(
       }
     | { ok: false; text: string; noComputer?: true }
   > {
+    const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+    if (!policy.allowed) return { ok: false, text: policy.text };
     if (!hub) return { ok: false, text: "Connected computers are not available on this server.", noComputer: true };
     const caller = hub;
     // `own`: a web search's page never goes to a shared, signed-in profile, nor takes its turn.
@@ -1431,6 +1434,8 @@ export function createBrowserToolSource(
       // A person in control of this browser, or asked to take it, makes the agent wait; after
       // they had it, only reading (or opening a page) works until the agent has seen the page again.
       execute: async (input, ctx) => {
+        const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+        if (!policy.allowed) return { content: policy.text, isError: true };
         if (restarts) await endHandoffForRestart({ db: ctx.db, pubsub: deps.pubsub }, ctx);
         const waiting = await waitIfPersonInControl(ctx.db, ctx, deps.pubsub);
         if (waiting) return waiting;
@@ -2019,6 +2024,8 @@ export function createBrowserToolSource(
       additionalProperties: false,
     },
     async execute(input, ctx) {
+      const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+      if (!policy.allowed) return { content: policy.text, isError: true };
       const name = str(input.name).trim();
       seen.forget(await seenKey(ctx));
       if (name.toLowerCase() === "own") {

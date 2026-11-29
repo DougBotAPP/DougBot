@@ -46,7 +46,7 @@ import {
   runMemoryReviewJob,
 } from "./context/memory-review";
 import { REFLECT_DEFAULTS, reflectThread } from "./context/reflect";
-import { judgeOf, summaryModelReady } from "./context/summaries";
+import { ensureThreadSummary, judgeOf, SUMMARIZE_AHEAD_JOB, summaryModelReady } from "./context/summaries";
 import { reportDroppedMentions, tellWakeSkipped } from "./continuation";
 import { SESSION_COMPACT_JOB } from "./conversation-sessions";
 import { DESIGN_DELIVER_JOB, deliverDesign } from "./design-delivery";
@@ -328,6 +328,7 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
       maxHops: deps.maxHops,
     },
     hasAi: (orgId) => orgHasAi({ db: deps.db, gateway: deps.gateway, machines: deps.machines }, orgId),
+    ai: { gateway: deps.gateway, machines: deps.machines ?? null },
     outOfOffice: (orgId, ids) => outOfOfficeIds(deps.db, orgId, ids),
     routing: { jev: () => jevPicks(jev?.key), smallModel, plans },
     quietMs: router.quietMs,
@@ -1044,6 +1045,15 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         threadRootId: String(job.payload.threadRootId),
         messageId: typeof job.payload.messageId === "string" ? job.payload.messageId : undefined,
       });
+    },
+    // Ahead-of-time thread summary queued at 0.75 of maxMessages (docs/adr/doug-0097-channel-lead-and-context.md §4).
+    [SUMMARIZE_AHEAD_JOB]: async (job) => {
+      if (!deps.context) return;
+      const orgId = orgOf(job);
+      if (!(await summaryModelReady(deps.context, orgId))) return;
+      const threadRootId = String(job.payload.threadRootId ?? "");
+      if (!threadRootId) return;
+      await ensureThreadSummary(deps.context, orgId, threadRootId, { force: true });
     },
     "context.feedback": async (job) => {
       await applyReactionFeedback(deps.db, {

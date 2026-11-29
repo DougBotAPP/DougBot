@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { decidesAgentApprovals } from "../approval-rules";
 import { fedByRoutine, type RunAuthority } from "../authority";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
@@ -128,6 +129,43 @@ export async function approvalsLevelOf(db: Executor, orgId: string, agentId: str
     .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
   if (!row) return DEFAULT_APPROVALS_LEVEL;
   return cliApprovalsLevel(row.level, row.cliSession, row.cliAccess);
+}
+
+/**
+ * Effective approvals level for one run (docs/adr/doug-0097-channel-lead-and-context.md §3):
+ * applies `cliApprovalsLevel`, then enforces the shared-channel guard for the right hand — when the right hand is set
+ * to `never` ("Nunca perguntar") and runs in a shared channel (`channels.kind === 'channel'`) for someone who is
+ * neither its owner nor holds `approve_actions`, its effective level drops to `risky` so external/destructive actions
+ * require approval cards while internal work and delegation continue without friction.
+ */
+export async function effectiveApprovalsLevel(
+  db: Executor,
+  input: { orgId: string; agentId: string; channelId: string },
+  authority: RunAuthority | null,
+): Promise<ApprovalsLevel> {
+  const [agent] = await db
+    .select({
+      level: schema.agents.approvalsLevel,
+      cliSession: schema.agents.cliSession,
+      cliAccess: schema.agents.cliAccess,
+      builtin: schema.agents.builtin,
+      ownerUserId: schema.agents.ownerUserId,
+    })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, input.orgId), eq(schema.agents.id, input.agentId)));
+  if (!agent) return DEFAULT_APPROVALS_LEVEL;
+  const base = cliApprovalsLevel(agent.level, agent.cliSession, agent.cliAccess);
+  if (base !== "never" || agent.builtin !== "right_hand") return base;
+  const [ch] = await db
+    .select({ kind: schema.channels.kind })
+    .from(schema.channels)
+    .where(and(eq(schema.channels.orgId, input.orgId), eq(schema.channels.id, input.channelId)));
+  if (ch?.kind !== "channel") return base;
+  const personId = authority?.personId ?? null;
+  if (personId && (await decidesAgentApprovals(db, input.orgId, personId, agent.ownerUserId))) {
+    return base;
+  }
+  return "risky";
 }
 
 /** A computer turn's `permissions.asks`: the level, when it isn't the default. */

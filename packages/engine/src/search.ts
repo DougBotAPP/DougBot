@@ -279,11 +279,12 @@ export async function agentSearchChannels(
         visibility: channels.visibility,
         kind: channels.kind,
         dmKey: channels.dmKey,
+        isolated: channels.isolated,
       })
       .from(channelMembers)
       .innerJoin(channels, eq(channels.id, channelMembers.channelId))
       .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId), isNull(channels.archivedAt))),
-  )) as { id: string; visibility: string; kind: string; dmKey: string | null }[];
+  )) as { id: string; visibility: string; kind: string; dmKey: string | null; isolated: boolean }[];
   const room = rows.find((r) => r.id === currentChannelId && isRoutineRoomKey(r.dmKey));
   const reports = room?.dmKey && !files ? await routineReportChannel(db, orgId, agentId, room.dmKey) : null;
   return rows
@@ -291,7 +292,7 @@ export async function agentSearchChannels(
       (r) =>
         r.id === currentChannelId ||
         r.id === reports ||
-        (r.visibility === "public" && r.kind === "channel" && !isRoutineRoomKey(r.dmKey)),
+        (!r.isolated && r.visibility === "public" && r.kind === "channel" && !isRoutineRoomKey(r.dmKey)),
     )
     .map((r) => r.id);
 }

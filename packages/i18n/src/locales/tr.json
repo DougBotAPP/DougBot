@@ -3268,7 +3268,8 @@
       "reply": "{{name}} kişisine bir yanıt",
       "only_agent": "Burada bahsedilmeden yalnızca {{name}} yanıtlar",
       "follow_up": "{{name}} ile konuşmayı sürdürüyor",
-      "default": "Kimse çağrılmadı, bu yüzden {{name}} yanıtladı"
+      "default": "Kimse çağrılmadı, bu yüzden {{name}} yanıtladı",
+      "lead": "{{name}} burada liderliği üstlendi"
     }
   },
   "rightHand": {
@@ -25066,5 +25067,28 @@
     "components": "Ölçülen parçalar",
     "relative": "Referans Mac'in {{n}} katı",
     "findings": "Gününüzü değiştirenler"
+  },
+  "channelLead": {
+    "title": "Kanal lideri",
+    "help": "Paylaşılan kanallarda birden fazla ajanı ilgilendiren istekleri ve sahipsiz mesajları tek bir ajan koordine eder. Doğrudan etiketlemeler her zaman adı geçen ajana gider.",
+    "modeLabel": "Lider modu",
+    "modeOff": "Kapalı",
+    "modeExplicit": "Yalnızca seçilen kanallar",
+    "modeDougDefault": "Paylaşılan kanallarda varsayılan olarak Doug",
+    "adminsOnly": "Bunu yalnızca çalışma alanını yapılandıran kişiler değiştirebilir.",
+    "failed": "Kaydedilemedi. Tekrar deneyin.",
+    "channelLeadLabel": "Kanal lideri",
+    "channelLeadHelp": "Çalışma alanında kanal lideri açıkken çoklu ajan isteklerini ve sahipsiz mesajları burada koordine eder.",
+    "channelLeadInherit": "Çalışma alanı varsayılanını izle",
+    "channelLeadAgent": "Belirli bir ajan",
+    "channelLeadNone": "Lider yok",
+    "chooseAgent": "Bir ajan seçin",
+    "isolatedLabel": "Yalıtılmış bellek",
+    "isolatedHelp": "Ajanların burada öğrendiği veya hatırladığı bilgiler yalnızca bu kanalda kalır ve başka konuşmalarda görünmez.",
+    "browserLabel": "Bu kanaldaki tarayıcı",
+    "browserHelp": "Burada hangi ajanların sayfa açabileceğini veya webde gezinebileceğini belirler.",
+    "browserMembers": "Tarayıcısı olan herhangi bir üye",
+    "browserAgent": "Yalnızca tek bir ajan",
+    "browserNone": "Hiç kimse"
   }
 }

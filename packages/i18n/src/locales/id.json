@@ -3170,7 +3170,8 @@
       "follow_up": "Melanjutkan obrolan dengan {{name}}",
       "follow_up_female": "Melanjutkan obrolan dengan {{name}}",
       "default": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab",
-      "default_female": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab"
+      "default_female": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab",
+      "lead": "{{name}} memimpin respons di sini"
     }
   },
   "rightHand": {
@@ -24511,5 +24512,28 @@
     "components": "Komponen yang diukur",
     "relative": "{{n}}× Mac acuan",
     "findings": "Yang mengubah harimu"
+  },
+  "channelLead": {
+    "title": "Pimpinan kanal",
+    "help": "Satu agen mengoordinasikan permintaan lintas agen dan pesan terbuka di kanal bersama. Sebutan langsung selalu langsung menuju agen yang disebut.",
+    "modeLabel": "Mode pimpinan",
+    "modeOff": "Nonaktif",
+    "modeExplicit": "Hanya kanal terpilih",
+    "modeDougDefault": "Doug secara bawaan di kanal bersama",
+    "adminsOnly": "Hanya orang yang mengatur workspace yang bisa mengubah ini.",
+    "failed": "Gagal menyimpan. Coba lagi.",
+    "channelLeadLabel": "Pimpinan kanal",
+    "channelLeadHelp": "Mengoordinasikan permintaan lintas agen dan pesan terbuka di sini saat pimpinan kanal aktif untuk workspace.",
+    "channelLeadInherit": "Ikuti bawaan workspace",
+    "channelLeadAgent": "Agen tertentu",
+    "channelLeadNone": "Tanpa pimpinan",
+    "chooseAgent": "Pilih agen",
+    "isolatedLabel": "Memori terisolasi",
+    "isolatedHelp": "Hal yang dipelajari atau diingat agen di sini tetap hanya di kanal ini dan tidak pernah muncul di percakapan lain.",
+    "browserLabel": "Peramban di kanal ini",
+    "browserHelp": "Mengatur agen mana yang boleh membuka halaman atau menjelajah web di sini.",
+    "browserMembers": "Anggota mana pun yang punya peramban",
+    "browserAgent": "Hanya satu agen",
+    "browserNone": "Tidak seorang pun"
   }
 }
