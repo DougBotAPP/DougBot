@@ -1686,13 +1686,9 @@ async function executeRunInner(
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
     }
     if (status === "done") {
-      await markConsultationsHandledForRun(
-        db,
-        run,
-        triggerMessage?.meta,
-        transcript?.consumedConsultationIds ?? [],
-        [...readIds],
-      ).catch(() => {});
+      await markConsultationsHandledForRun(db, run, triggerMessage?.meta, transcript?.consumedConsultationIds ?? [], [
+        ...readIds,
+      ]).catch(() => {});
     }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
@@ -3843,7 +3839,8 @@ async function executeRunInner(
     await deferred;
     // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account.
     // Someone else's account is named with its owner, either side: two people's accounts often share a label.
-    const say = !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null && cause !== "empty_answer";
+    const say =
+      !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null && cause !== "empty_answer";
     let note: Message | null = null;
     if (say) {
       t.accountMoveSaid = true;

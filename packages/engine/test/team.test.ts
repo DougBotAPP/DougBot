@@ -465,7 +465,8 @@ test("find_agent and loadDelegatorAgentStats expose working/queued/ready status,
     triggerMessageId: callerMsg.id,
   };
   const findTool = (await createFindAgentToolSource().tools(ctx)).find((t) => t.name === FIND_AGENT_TOOL);
-  const out = await findTool!.execute({}, ctx);
+  if (!findTool) throw new Error("expected find_agent tool");
+  const out = await findTool.execute({}, ctx);
   expect(out.content).toContain("State: working, queued: 3");
   expect(out.content).toContain("waiting: task_limit");
   expect(out.content).toContain("State: queued, queued: 1, waiting: approval");

@@ -253,36 +253,32 @@ describe("dispatchMentions", () => {
   test("agents DM isolates distinct origin thread lanes without mixing pendingMessageIds (ADR doug-0090)", async () => {
     const infra = await qa();
     const t1 = await post("@dev thread 1");
-    const [r1] = await f.db
-      .select()
-      .from(schema.agentRuns)
-      .where(eq(schema.agentRuns.triggerMessageId, t1.id));
-    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, r1!.id));
+    const [r1] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, t1.id));
+    if (!r1) throw new Error("expected r1");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, r1.id));
     const t2 = await post("@dev thread 2");
-    const [r2] = await f.db
-      .select()
-      .from(schema.agentRuns)
-      .where(eq(schema.agentRuns.triggerMessageId, t2.id));
+    const [r2] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, t2.id));
+    if (!r2) throw new Error("expected r2");
     const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
 
     const askLane1 = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: dm.id,
-      author: { type: "agent", agentId: f.agent.id, runId: r1!.id, hop: 1 },
+      author: { type: "agent", agentId: f.agent.id, runId: r1.id, hop: 1 },
       body: "Check task for thread 1",
       meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `${f.general.id}:${t1.id}` } },
     });
     const askLane2 = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: dm.id,
-      author: { type: "agent", agentId: f.agent.id, runId: r2!.id, hop: 1 },
+      author: { type: "agent", agentId: f.agent.id, runId: r2.id, hop: 1 },
       body: "Check task for thread 2",
       meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `${f.general.id}:${t2.id}` } },
     });
     const followUpLane1 = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: dm.id,
-      author: { type: "agent", agentId: f.agent.id, runId: r1!.id, hop: 1 },
+      author: { type: "agent", agentId: f.agent.id, runId: r1.id, hop: 1 },
       body: "Extra detail for thread 1",
       meta: { consultation: { id: Bun.randomUUIDv7(), laneKey: `${f.general.id}:${t1.id}` } },
     });
@@ -351,8 +347,10 @@ describe("dispatchMentions", () => {
     const run1Id = a1.res && "created" in a1.res ? a1.res.created.id : "";
     await f.db.update(schema.agentRuns).set({ status: "waiting_approval" }).where(eq(schema.agentRuns.id, run1Id));
     await kickParkedWakes(f.db, f.org.id, infra.id);
-    const [kicked] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.id, parked[0]!.id));
-    expect(kicked!.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    const parkedJob = parked[0];
+    if (!parkedJob) throw new Error("expected parked job");
+    const [kicked] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.id, parkedJob.id));
+    expect(kicked?.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
 
     await deliverParked(f.db, f.org.id, {
       messageId: a3.m.id,
@@ -360,10 +358,7 @@ describe("dispatchMentions", () => {
       trigger: "dm",
       look: 1,
     });
-    const [started3] = await f.db
-      .select()
-      .from(schema.agentRuns)
-      .where(eq(schema.agentRuns.triggerMessageId, a3.m.id));
+    const [started3] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, a3.m.id));
     expect(started3?.status).toBe("queued");
   });
 });

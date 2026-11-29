@@ -14,7 +14,7 @@ import {
   startOrJoinRun,
   type ToolContext,
 } from "../src";
-import { stopOf, SYSTEM_STOP_REASONS } from "../src/runs";
+import { SYSTEM_STOP_REASONS, stopOf } from "../src/runs";
 import { toolPolicy } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -24,13 +24,18 @@ afterEach(async () => {
 });
 
 async function makeAgent(name: string, handle = name.toLowerCase()) {
-  return createAgent(f.db, f.owner.id, f.org.id, {
-    name,
-    handle,
-    role: `${name} agent`,
-    instructions: `You are ${name}.`,
-    model: f.agent.model,
-  });
+  return createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    {
+      name,
+      handle,
+      role: `${name} agent`,
+      instructions: `You are ${name}.`,
+    },
+    { model: f.agent.model },
+  );
 }
 
 async function runInterrupt(
@@ -189,7 +194,8 @@ describe("interrupt_agent (ADR doug-0090)", () => {
     });
 
     const [sharedRow] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, sharedRunId));
-    expect(await isRunOwnedSolelyBy(f.db, sharedRow!, f.agent.id)).toEqual({ owned: false, reason: "shared_run" });
+    if (!sharedRow) throw new Error("expected sharedRow");
+    expect(await isRunOwnedSolelyBy(f.db, sharedRow, f.agent.id)).toEqual({ owned: false, reason: "shared_run" });
     const sharedRes = await runInterrupt(f.agent.id, callerRunId, f.general.id, callerMsg.id, { agent: "@infra" });
     expect(sharedRes.isError).toBe(true);
     const [stillShared] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, sharedRunId));
@@ -382,7 +388,7 @@ describe("interrupt_agent (ADR doug-0090)", () => {
       .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.channelId, dm.id)));
     const notice = dmMsgs.find((m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "agent_interrupted");
     expect(notice).toBeDefined();
-    expect((notice?.meta.notice as { text?: string }).text).toBe("Root cause already found locally");
+    expect((notice?.meta.notice as { text?: string } | undefined)?.text).toBe("Root cause already found locally");
 
     const infraRuns = await f.db
       .select()
@@ -393,7 +399,7 @@ describe("interrupt_agent (ADR doug-0090)", () => {
 
   test("run-policy allows a routine to call interrupt_agent on work it delegated", () => {
     const decision = toolPolicy(
-      { kind: "routine", routineId: "r-1", creatorUserId: "u-1", brief: null },
+      { kind: "routine", personId: null, brief: null },
       { name: INTERRUPT_AGENT_TOOL, scope: "" },
       "risky",
     );

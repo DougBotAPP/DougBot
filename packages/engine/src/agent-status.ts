@@ -1019,7 +1019,9 @@ export async function loadDelegatorAgentStats(
     db
       .select({
         agentId: agentRuns.agentId,
-        lastAt: sql<string | Date | null>`max(coalesce(${agentRuns.finishedAt}, ${agentRuns.heartbeatAt}, ${agentRuns.updatedAt}))`,
+        lastAt: sql<
+          string | Date | null
+        >`max(coalesce(${agentRuns.finishedAt}, ${agentRuns.heartbeatAt}, ${agentRuns.updatedAt}))`,
       })
       .from(agentRuns)
       .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.agentId, uniqueIds)))
@@ -1110,7 +1112,11 @@ export async function loadDelegatorAgentStats(
       if (outageWait) waits.add("outage");
       if (
         questionRunIds.has(r.id) ||
-        (r.status === "waiting_input" && compWait === null && usageWait === null && !outageWait && !secretRunIds.has(r.id))
+        (r.status === "waiting_input" &&
+          compWait === null &&
+          usageWait === null &&
+          !outageWait &&
+          !secretRunIds.has(r.id))
       ) {
         waits.add("input");
       }

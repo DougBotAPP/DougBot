@@ -44,7 +44,14 @@ export async function isRunOwnedSolelyBy(
   db: Executor,
   run: Pick<
     AgentRun,
-    "id" | "orgId" | "agentId" | "channelId" | "background" | "triggerMessageId" | "pendingMessageIds" | "afterMessageIds"
+    | "id"
+    | "orgId"
+    | "agentId"
+    | "channelId"
+    | "background"
+    | "triggerMessageId"
+    | "pendingMessageIds"
+    | "afterMessageIds"
   >,
   callerAgentId: string,
 ): Promise<{ owned: true } | { owned: false; reason: OwnershipRefusal }> {

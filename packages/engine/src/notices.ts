@@ -209,7 +209,11 @@ export function noticeText(
       const wakeGuidance =
         current && n.refs?.wake
           ? `${unansweredLine}\n${
-              isBatchOrNote ? (n.refs.pending ? handedBackPartly(n.refs.pending) : HANDED_BACK_GUIDANCE) : CONSULT_REPORT_RULES
+              isBatchOrNote
+                ? n.refs.pending
+                  ? handedBackPartly(n.refs.pending)
+                  : HANDED_BACK_GUIDANCE
+                : CONSULT_REPORT_RULES
             }`
           : current && n.refs?.kind !== "note" && !n.refs?.batch
             ? `\n${CONSULT_REPORT_RULES}`

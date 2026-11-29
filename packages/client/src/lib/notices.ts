@@ -236,6 +236,7 @@ export function noticeView(
     case "talker_reply":
     case "run_stopped":
     case "instinct_check_in":
+    case "agent_interrupted":
       return line("chat.notice.other", { name: names.author });
     default:
       kind satisfies never;
