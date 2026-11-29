@@ -84,11 +84,16 @@ import { codexModelRefused } from "./brains/codex";
 import { ModelBrain } from "./brains/model";
 import type { ComputerTurn } from "./brains/prompt";
 import {
+  accountFailureKey,
+  apiFailureKey,
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
+  brainModelFor,
   brainSpeedFor,
   chainStandIn,
+  clearProviderFailure,
+  computerBrainUnavailable,
   forgetModelLimit,
   forgetPlanLimit,
   type ModelScope,
@@ -96,8 +101,10 @@ import {
   noteAnswered,
   noteModelLimit,
   notePlanLimit,
+  noteProviderFailure,
   noteUnlocked,
   offRefusal,
+  providerFailureHeld,
   recordRunBrain,
   refusalScope,
   regionRefusal,
@@ -497,6 +504,15 @@ import {
   workQueueWaitId,
   workTopic,
 } from "./works";
+import {
+  CONTINUE_AFTER_WORK_CAUSES,
+  classifyTurnFailure,
+  isFailoverEligible,
+  PRE_WORK_FAILOVER_CAUSES,
+  PROVIDER_COOLDOWN_CAUSES,
+  type TurnFailureCause,
+} from "./turn-failure";
+import { neutralizeUntrusted } from "./untrusted";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -511,6 +527,7 @@ const {
   routineRuns,
   secretRequests,
   machineAccounts,
+  teamActions,
   users,
 } = schema;
 /** A bridged call can land a moment after the text the brain streamed before it: its text up to this much later counts as before. */
@@ -776,9 +793,18 @@ export interface Transcript {
   fallback?: { from: BrainKind; code: string; message: string; resetsAt?: string; quiet?: true };
   /**
    * The key that stood in for the right hand's plan was refused (no credit, a wrong key) before it answered a turn: the
-   * run went back to its own brain, and no key stands in for it again.
+   * run went back to its own brain, and no key stands in for it again. Legacy flag kept for older transcripts; newer
+   * runs track `keyStandInRefused` and `houseStandInRefused` separately (ADR doug-0094).
    */
   standInRefused?: true;
+  /** The workspace API key stand-in was refused (401/402): the right hand may still fall back to house AI (ADR doug-0094). */
+  keyStandInRefused?: true;
+  /** The house AI stand-in was refused: no further model stand-in for this run (ADR doug-0094). */
+  houseStandInRefused?: true;
+  /** Account or API model keys already failed over from in this turn (max 1 failover per pair, ADR doug-0094). */
+  failoverTried?: string[];
+  /** True once this run failed over to a backup so `team_actions` deduplicates same-run external calls (ADR doug-0094). */
+  failedOver?: true;
   /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
   house?: true;
   /** Fast was refused on a turn of this run, which went on at standard speed (`meta.speedFallback`). */
@@ -919,9 +945,11 @@ export interface Transcript {
   interruptedTurn?: {
     prompt: string;
     executed: string[];
+    /** Structured tool steps captured before failover so the backup never repeats completed actions (ADR doug-0094). */
+    steps?: InterruptedStep[];
     drops: number;
     early?: number;
-    cause?: "restart" | "plan_limit" | "no_tools";
+    cause?: "restart" | "plan_limit" | "no_tools" | TurnFailureCause;
   };
   /**
    * Claude Code started this run's turn without our MCP server (`claudeToolsMissing`): the turn went once more on the
@@ -1065,20 +1093,58 @@ export const TOOLS_MISSING_RETRY_MS = 5_000;
  */
 export const COMPUTER_QUEUE_NOTE_MS = 10 * 60_000;
 
-/** What a computer brain is asked again after its computer dropped mid-turn. */
+/** One tool step captured when a turn failed after starting work, handed to the backup provider (ADR doug-0094). */
+export interface InterruptedStep {
+  id: string;
+  name: string;
+  label: string;
+  status: "completed" | "failed" | "interrupted";
+  summary?: string;
+  externalRef?: string;
+}
+
+/** What a computer brain (or backup) is asked when resuming a turn interrupted after starting work (ADR doug-0094). */
 export function interruptedTurnPrompt(
   t: NonNullable<Transcript["interruptedTurn"]>,
   extra: string | null = null,
 ): string {
-  const done = t.executed.length > 0 ? ` Already done in it, do not repeat: ${t.executed.join(", ")}.` : "";
   const why =
     t.cause === "restart"
       ? "the server restarted"
-      : t.cause === "plan_limit"
+      : t.cause === "plan_limit" || t.cause === "usage_limit"
         ? "the plan's usage limit was reached"
         : t.cause === "no_tools"
           ? "Claude Code started without your tools (they are back now)"
-          : "the computer disconnected";
+          : t.cause === "authentication"
+            ? "the previous provider rejected authentication"
+            : t.cause === "rate_limit"
+              ? "the previous provider hit a rate limit"
+              : t.cause === "provider_unavailable"
+                ? "the previous provider became unavailable"
+                : t.cause === "network"
+                  ? "the connection to the previous provider dropped"
+                  : t.cause === "timeout"
+                    ? "the previous provider timed out"
+                    : "the computer disconnected";
+  if (t.steps && t.steps.length > 0) {
+    const lines = t.steps.map((s) => {
+      const parts = [`- ${s.label} [${s.status}]`];
+      if (s.summary) parts.push(s.summary);
+      if (s.externalRef) parts.push(`(external: ${s.externalRef})`);
+      return parts.join(": ");
+    });
+    const done = t.executed.length > 0 ? ` Already done in it, do not repeat: ${t.executed.join(", ")}.` : "";
+    return [
+      `The previous provider stopped after starting this task because ${why}.${done} Do not repeat completed actions (especially external sends/writes). Check the outcome of any interrupted action before retrying it.`,
+      ["[work steps]", ...lines, "[end work steps]"].join("\n"),
+      "Pick up where you left off and finish it. What you were asked:",
+      t.prompt,
+      extra,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+  const done = t.executed.length > 0 ? ` Already done in it, do not repeat: ${t.executed.join(", ")}.` : "";
   return [
     `Your previous turn was cut off because ${why}.${done} Pick up where you left off and finish it. What you were asked:`,
     t.prompt,
@@ -3745,20 +3811,19 @@ async function executeRunInner(
   /** Accounts this claim thought with or was refused on: each at most once (a park with a timer separates claims). */
   const triedThisClaim = new Set<string>();
   /**
-   * At its plan's limit the run goes on with the next account of the workspace's order (ADR 0041 §6), in a fresh
-   * session there with the conversation so far, and says so once per run. Never a turn the plan cut after it worked
-   * (`turnStaysOnItsComputer`: a fresh session can't see what it did there), nor a spilled run. `room`: long work also
-   * needs the next account under the pause line. `cause`: what moved it, as its line says (the plan's limit, the pause
-   * line or the paid extra usage it would go into). What `nextAccountPlan` found; null where no move is looked for.
+   * Moves the run to the next eligible account in the workspace's / owner's order (ADR 0041 §6, ADR doug-0003,
+   * ADR doug-0094), in a fresh session there. Supports cross-brain failover in `use_order` when `allowCrossBrain`
+   * is true, never switches when `brainAccountPinned` is true, and caps failover to once per (turn, account).
    */
   const moveToNextAccount = async (
-    cause: "limit" | "line" | "extra",
+    cause: "limit" | "line" | "extra" | TurnFailureCause,
     room?: (usage: PlanUsage | null, accountId: string) => boolean,
-    options: { cut?: true } = {},
+    options: { cut?: true; allowCrossBrain?: boolean; quiet?: boolean } = {},
   ): Promise<NextAccount | null> => {
     const t = transcript as Transcript;
     const home = plan.account;
     if (plan.kind === "model" || !home || t.spill) return null;
+    if (agent.brainAccountPinned) return null;
     // A turn the plan cut after it worked moves only from where it was cut, told what it already did (`cut`, ADR
     // doug-0003 §2): a later look before a turn leaves it on its account.
     if (!options.cut && turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause))
@@ -3766,6 +3831,16 @@ async function executeRunInner(
     const prev = t.accountMove;
     // A stand-in `resolveBrain` picked (`standsInFor`, ADR doug-0003) still has the agent's own account behind it.
     const own = prev?.from ?? home.standsInFor?.id ?? home.id;
+    const fromKind = plan.kind;
+    const machineId = plan.session?.machineId;
+    const failedKey = machineId ? accountFailureKey(machineId, fromKind, home.id) : null;
+    if (failedKey) {
+      const triedKeys = new Set(t.failoverTried ?? []);
+      // Cap at 1 failover from the same account in a single turn to prevent loops (ADR doug-0094).
+      if (cause !== "line" && cause !== "extra" && triedKeys.has(failedKey)) return null;
+      triedKeys.add(failedKey);
+      t.failoverTried = [...triedKeys];
+    }
     triedThisClaim.add(home.id);
     const tried = [...triedThisClaim];
     const person = isRightHand(agent) ? await rightHandPerson(db, agent, run) : null;
@@ -3774,43 +3849,104 @@ async function executeRunInner(
       forPerson: person,
       own,
     });
-    // None there (another brain than Claude Code's or Codex's own sign-in, a coding plan, a login for one agent): the
-    // owner's other account of the same plan where the server lets accounts stand in (`standInAccount`), else the next
-    // of the same brain in the owner's own order (`chainStandIn`), as ADR doug-0003 had them (addendum 2026-11-20).
-    const machineId = plan.session?.machineId;
+    // None in same-kind shared accounts: try owner stand-in (`standInAccount`) or owner `use_order` (`chainStandIn`),
+    // including cross-brain when `allowCrossBrain` is set (ADR doug-0003, ADR doug-0094).
     if (!next.plan && machineId && plan.session && !plan.missionId && !agent.brainAccountPinned) {
-      // The refusal was the account's own limit: the stand-in looks read it from this process's cache.
-      if (cause === "limit") notePlanLimit(machineId, plan.kind, undefined, Date.now(), home.id);
+      if (cause === "limit" || cause === "usage_limit") {
+        notePlanLimit(machineId, fromKind, undefined, Date.now(), home.id);
+      }
       const { standsInFor, ...mine } = home;
       const ownAccount = standsInFor ? { ...mine, ...standsInFor } : home;
-      const other =
-        (await standInAccount(db, run.orgId, plan.kind, machineId, ownAccount).catch(() => undefined)) ??
-        (await chainStandIn(
-          db,
-          run.orgId,
-          plan.kind,
-          machineId,
-          home,
-          Date.now(),
-          isRightHand(agent) ? { person } : undefined,
-        )
-          .then((c) => (c?.kind === plan.kind ? c.account : undefined))
-          .catch(() => undefined));
-      if (other && !tried.includes(other.id)) {
+      const triedSet = new Set(tried);
+      const sameBrainStandIn = await standInAccount(db, run.orgId, fromKind, machineId, ownAccount).catch(
+        () => undefined,
+      );
+      if (
+        sameBrainStandIn &&
+        !triedSet.has(sameBrainStandIn.id) &&
+        !(t.failoverTried ?? []).includes(accountFailureKey(machineId, fromKind, sameBrainStandIn.id))
+      ) {
         const { usage: _usage, unavailable: _unavailable, ...rest } = plan;
         next = {
-          plan: { ...rest, account: other, session: { ...plan.session, id: Bun.randomUUIDv7(), resume: false } },
+          plan: {
+            ...rest,
+            account: sameBrainStandIn,
+            session: { ...plan.session, id: Bun.randomUUIDv7(), resume: false },
+          },
           lentBy: null,
         };
+      } else {
+        // Walk `chainStandIn` excluding already-tried or unavailable candidates.
+        const chainExclude = new Set(triedSet);
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const candidate = await chainStandIn(
+            db,
+            run.orgId,
+            fromKind,
+            machineId,
+            home,
+            Date.now(),
+            isRightHand(agent) ? { person } : undefined,
+            chainExclude,
+          ).catch(() => undefined);
+          if (!candidate) break;
+          chainExclude.add(candidate.account.id);
+          if (candidate.kind !== fromKind && !options.allowCrossBrain) continue;
+          const candKey = accountFailureKey(machineId, candidate.kind, candidate.account.id);
+          if ((t.failoverTried ?? []).includes(candKey)) continue;
+          const nextModel =
+            candidate.kind === fromKind ? plan.model : (candidate.model ?? brainModelFor(candidate.kind, agent, null));
+          let candUsage: PlanUsage | null = null;
+          if (candidate.kind !== fromKind && deps.machines) {
+            const [status, stored] = await Promise.all([
+              deps.machines.status(machineId).catch(() => null),
+              storedPlanUsage(db, run.orgId, machineId, candidate.kind, candidate.account.id).catch(() => null),
+            ]);
+            candUsage = stored;
+            if (
+              computerBrainUnavailable(
+                candidate.kind,
+                machineId,
+                status,
+                Date.now(),
+                candidate.account,
+                true,
+                stored,
+                nextModel,
+              )
+            ) {
+              continue;
+            }
+          }
+          const { usage: _usage, unavailable: _unavailable, ...rest } = plan;
+          next = {
+            plan: {
+              ...rest,
+              kind: candidate.kind,
+              ...(nextModel ? { model: nextModel } : {}),
+              account: candidate.account,
+              ...(candUsage ? { usage: candUsage } : {}),
+              session: { ...plan.session, id: Bun.randomUUIDv7(), resume: false },
+            },
+            lentBy: null,
+          };
+          break;
+        }
       }
     }
     const to = next.plan?.account;
     if (!next.plan || !to || !next.plan.session) return next;
     await db.update(agentRuns).set({ brainSessionId: next.plan.session.id }).where(eq(agentRuns.id, run.id));
     plan = next.plan;
+    if (plan.kind !== fromKind) {
+      brain = createBrain(deps, thinker, run, plan.kind, turnToken, () => transcript as Transcript);
+      if (plan.kind !== "claude_code") onDemandForOtherBrain(t);
+      await recordRunBrain(db, run.id, plan.kind);
+      run = { ...run, brain: plan.kind };
+    }
     triedThisClaim.add(to.id);
     // Back on the agent's own account (it reset while the run waited on another): the run is no longer moved.
-    if (to.id === own) delete t.accountMove;
+    if (to.id === own && plan.kind === fromKind) delete t.accountMove;
     else
       t.accountMove = {
         from: own,
@@ -3818,13 +3954,25 @@ async function executeRunInner(
         ...(next.lentBy ? { lentBy: next.lentBy } : {}),
         tried: [...tried, to.id],
       };
-    t.freshSession = next.plan.session.id;
-    await noteMoved();
-    later(() => addRunStep(db, run, "context", { accountMove: t.accountMove }));
+    t.failedOver = true;
+    if (options.cut) {
+      // `nextPrompt` already carries `interruptedTurnPrompt` with `[work steps]`: avoid prepending `movedSessionNote`.
+      notedFor = next.plan.session.id;
+      delete t.freshSession;
+    } else {
+      t.freshSession = next.plan.session.id;
+      await noteMoved();
+    }
+    later(() =>
+      addRunStep(db, run, "context", {
+        accountMove: t.accountMove,
+        ...(plan.kind !== fromKind ? { crossBrainFailover: { from: fromKind, to: plan.kind, cause } } : {}),
+      }),
+    );
     await deferred;
-    // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account.
-    // Someone else's account is named with its owner, either side: two people's accounts often share a label.
-    const say = !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null;
+    // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account,
+    // nor quiet retries (empty-turn retry). Marked transient (`retrying: true`) for external chat mirrors (ADR doug-0094).
+    const say = !options.quiet && !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null;
     let note: Message | null = null;
     if (say) {
       t.accountMoveSaid = true;
@@ -3841,13 +3989,15 @@ async function executeRunInner(
           ? (["plan_account_moved_line", "is near its limit"] as const)
           : cause === "extra"
             ? (["plan_account_moved_extra", "would go into paid extra usage"] as const)
-            : (["plan_account_moved", "hit its limit"] as const);
+            : cause === "limit" || cause === "usage_limit"
+              ? (["plan_account_moved", "hit its limit"] as const)
+              : (["provider_failover_moved", "ran into a provider error"] as const);
       note = await db.transaction((tx) =>
         post(
           tx,
           replyThreadId,
           `The ${fromName} account ${why}. I'm going on with the ${toName} account.`,
-          bodyCode(code, { from: fromName, to: toName }),
+          { ...bodyCode(code, { from: fromName, to: toName }), retrying: true },
           undefined,
           true,
         ),
@@ -3860,10 +4010,70 @@ async function executeRunInner(
     }
     return next;
   };
+
+  /**
+   * Fails over a model-brain turn to the next eligible entry in `agent.backupModels` (or house AI for the right hand)
+   * through the Model Gateway, preserving completed `tool_use`/`tool_result` pairs in `transcript.messages`
+   * (ADR doug-0094). Never switches when `brainAccountPinned` is true.
+   */
+  const failoverModelBrain = async (cause: TurnFailureCause): Promise<boolean> => {
+    const t = transcript as Transcript;
+    if (plan.kind !== "model" || agent.brainAccountPinned) return false;
+    const currentKey = apiFailureKey(run.orgId, thinker.credentialId, thinker.model);
+    const triedKeys = new Set(t.failoverTried ?? []);
+    if (triedKeys.has(currentKey)) return false;
+    triedKeys.add(currentKey);
+    t.failoverTried = [...triedKeys];
+
+    const backups = Array.isArray(agent.backupModels) ? agent.backupModels.slice(0, 8) : [];
+    const now = Date.now();
+    const candidates: Array<{ model: string; credentialId: string | null; house?: true }> = [];
+    for (const entry of backups) {
+      if (!entry || typeof entry.model !== "string" || !entry.model.trim()) continue;
+      const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
+      candidates.push({ model: entry.model.trim(), credentialId: credId });
+    }
+    if (isRightHand(agent) && !t.house && !t.houseStandInRefused && !t.standInRefused) {
+      const housed = houseThinker(agent);
+      candidates.push({ model: housed.model, credentialId: housed.credentialId ?? null, house: true });
+    }
+
+    for (const cand of candidates) {
+      const key = apiFailureKey(run.orgId, cand.credentialId, cand.model);
+      if (triedKeys.has(key) || providerFailureHeld(key, now)) continue;
+      const candidateThinker: Agent = cand.house
+        ? houseThinker(thinker)
+        : { ...thinker, brain: "model", model: cand.model, credentialId: cand.credentialId };
+      if (!(await deps.gateway.hasModelCredential(candidateThinker).catch(() => false))) continue;
+      // Preserve completed tool_use/tool_result pairs; trim only a dangling unanswered assistant tool_use block if any.
+      const last = t.messages.at(-1);
+      if (
+        last?.role === "assistant" &&
+        Array.isArray(last.content) &&
+        last.content.some((b) => b.type === "tool_use")
+      ) {
+        t.messages.pop();
+      }
+      const prevModel = thinker.model;
+      thinker = candidateThinker;
+      if (cand.house) t.house = true;
+      t.failedOver = true;
+      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      await saveTranscript(db, t);
+      later(() =>
+        addRunStep(db, run, "context", {
+          modelFailover: { from: prevModel, to: thinker.model, cause, ...(cand.house ? { house: true } : {}) },
+        }),
+      );
+      return true;
+    }
+    return false;
+  };
   /** The run is no longer moved: its next claim starts on its agent's own account, in a fresh session. */
   const leaveMovedAccount = async () => {
     const t = transcript as Transcript;
     delete t.accountMove;
+    delete t.failoverTried;
     t.freshSession = Bun.randomUUIDv7();
     await db.update(agentRuns).set({ brainSessionId: t.freshSession }).where(eq(agentRuns.id, run.id));
   };
@@ -3876,17 +4086,25 @@ async function executeRunInner(
    * room for the turn (`busy`) is asked again every `COMPUTER_BUSY_RETRY_MS` until it runs.
    */
   const brainUnavailable = async (
-    u: BrainUnavailability & { queued?: boolean; retryAt?: number },
+    u: BrainUnavailability & { queued?: boolean; retryAt?: number; cause?: TurnFailureCause },
     look?: "first" | "again",
   ): Promise<"fallback" | "waited" | "failed" | "no" | "back" | "canceled" | "moved"> => {
     const from = plan.kind;
     if (from === "model") return "no";
     const t = transcript as Transcript;
-    // The account's limit (not one model's): the next account in the order takes the turn, the right hand's too.
-    const next =
+    // The account's limit (not one model's) or any pre-work failover cause (auth, 5xx, network, timeout, rate limit):
+    // try the next account in order (including cross-brain in `use_order`) before failing or parking (ADR doug-0094).
+    const moveCause: "limit" | TurnFailureCause | null =
       u.code === "plan_limit" && !u.scope
-        ? await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined)
-        : null;
+        ? "limit"
+        : u.code === "not_logged_in"
+          ? "authentication"
+          : u.cause && PRE_WORK_FAILOVER_CAUSES.has(u.cause)
+            ? u.cause
+            : null;
+    const next = moveCause
+      ? await moveToNextAccount(moveCause, (await longNow()) ? underTheLine : undefined, { allowCrossBrain: true })
+      : null;
     if (next?.plan) return "moved";
     const machineId = plan.session?.machineId ?? agent.machineId ?? null;
     if (look && machineId && u.code === "machine_offline") {
@@ -3904,7 +4122,8 @@ async function executeRunInner(
     const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
     // The Doug on a plan (ADR 0137 §7, amended 2026-11-15; ADR doug-0003, addendum 2026-11-20, item 7): with no next
     // account of the person it answers (above), the workspace's key takes the turn over when it can (its reply gets
-    // one line saying so); else one line says why. Only waiting its turn for room stays a wait.
+    // one line saying so), else house AI (ADR doug-0047). Workspace key refusal still allows house AI (ADR doug-0094).
+    const allStandInsRefused = Boolean(t.standInRefused || (t.keyStandInRefused && t.houseStandInRefused));
     const rightHandKey =
       isRightHand(agent) &&
       u.code !== "busy" &&
@@ -3912,10 +4131,12 @@ async function executeRunInner(
       u.code !== "tools_not_locked" &&
       !u.queued &&
       !onlyThisComputer &&
-      !t.standInRefused
-        ? await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, u.code, { keyOnly: true }).catch(
-            () => null,
-          )
+      !allStandInsRefused
+        ? await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, u.code, {
+            keyOnly: true,
+            ...(t.keyStandInRefused ? { skipKey: true } : {}),
+            ...(t.houseStandInRefused ? { skipHouse: true } : {}),
+          }).catch(() => null)
         : null;
     // Last, the house AI (docs/adr/doug-0047-house-ai.md): its model on its key.
     const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
@@ -4134,6 +4355,7 @@ async function executeRunInner(
     const t = transcript as Transcript;
     const was = t.fallback;
     if (!standIn || !was) return null;
+    const wasHouse = Boolean(t.house);
     ({ plan, brain } = standIn);
     ctx.loadedGroups = standIn.loadedGroups;
     if (standIn.toolGroups) t.toolGroups = standIn.toolGroups;
@@ -4142,11 +4364,14 @@ async function executeRunInner(
     standIn = null;
     delete t.fallback;
     delete t.house;
-    t.standInRefused = true;
+    // Separate workspace-key refusal from house-AI refusal so a 401/402 on the workspace key still lets the Doug fall
+    // back to house AI (ADR doug-0094).
+    if (wasHouse) t.houseStandInRefused = true;
+    else t.keyStandInRefused = true;
     await recordRunBrain(db, run.id, plan.kind);
     run = { ...run, brain: plan.kind };
     const { cause, provider } = providerFailureOf(error);
-    await addRunStep(db, run, "context", { standInRefused: { cause, provider } });
+    await addRunStep(db, run, "context", { standInRefused: { cause, provider, house: wasHouse } });
     const handled = await brainUnavailable({
       code: was.code,
       message: was.message,
@@ -5586,6 +5811,7 @@ async function executeRunInner(
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
             forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            clearProviderFailure(accountFailureKey(planMachine, turnPlan.kind, account?.id));
             // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
             if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
             const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
@@ -5665,9 +5891,29 @@ async function executeRunInner(
           .set({ transcript: storedTranscript(transcript), updatedAt: new Date() })
           .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")))
           .catch(() => {});
+        // The person behind it is at their monthly limit (ADR 0141) or agent budget exhausted: never trigger failover.
+        if (error instanceof PersonLimitError) return failPersonLimit(error.personId);
+        if (error instanceof BudgetExceededError) {
+          return waitForUsage({ code: "budget", message: error.message, soon: error.byReservations });
+        }
+        // Record temporary provider cooldown for eligible failure causes (ADR doug-0094).
+        // Computer `plan_limit` already records its own reset-based cooldown via `notePlanLimit` (`refusalOf`).
+        const turnCause = classifyTurnFailure(error);
+        const isPlanLimit = error instanceof BrainFailure && error.code === "plan_limit";
+        if (PROVIDER_COOLDOWN_CAUSES.has(turnCause) && !isPlanLimit) {
+          if (turnPlan.kind !== "model") {
+            const failMachineId = turnPlan.session?.machineId;
+            if (failMachineId) {
+              noteProviderFailure(accountFailureKey(failMachineId, turnPlan.kind, turnPlan.account?.id), turnCause);
+            }
+          } else {
+            noteProviderFailure(apiFailureKey(run.orgId, thinker.credentialId, thinker.model), turnCause);
+          }
+        }
         // Tools already ran in this computer turn (their side effects happened; they aren't in the
         // transcript): no retried job may redo the turn from scratch,
-        // they would run them again. Post what the brain said and what it did instead, and end the run there.
+        // they would run them again. Fail over carrying captured steps when allowed (ADR doug-0094),
+        // else post what the brain said and what it did and end the run there.
         if (turnPlan.kind !== "model") {
           const executed = await executedSince(db, run.id, turnStepSeq, executedNow);
           // A full disk there fails every turn the same way, a wait for the computer included: only freeing space helps.
@@ -5714,8 +5960,7 @@ async function executeRunInner(
             continue;
           }
           // The plan refused the rest of a turn that worked (the runner says so; an older one is taken as having
-          // worked): never ended there nor handed to the API, which can't see what it did. It waits for the plan and
-          // the same session finishes the turn.
+          // worked): carry captured steps to the next account (same-CLI or cross-brain, ADR doug-0094), else wait.
           if (
             machineId &&
             error instanceof BrainFailure &&
@@ -5723,21 +5968,24 @@ async function executeRunInner(
             (error.worked !== false || executed.length > 0)
           ) {
             const prev = transcript.interruptedTurn;
+            const steps = await capturedStepsSince(db, run.orgId, run.id, turnStepSeq, executedNow);
             transcript.interruptedTurn = {
               prompt: prev?.prompt ?? prompt,
               executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
+              ...(steps.length > 0 ? { steps: [...(prev?.steps ?? []), ...steps].slice(-MAX_INTERRUPTED_STEPS) } : {}),
               drops: prev?.drops ?? 0,
               ...(prev?.early ? { early: prev.early } : {}),
               cause: "plan_limit",
             };
             const refusal = await refusalOf(machineId, error);
             // The next account has room: the cut turn goes on there now, told what it already did (ADR doug-0003,
-            // addendum 2026-11-20: the one path of a move, `moveToNextAccount`).
+            // ADR doug-0094).
             if (!refusal.scope) {
               const before = nextPrompt;
               nextPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
               const moved = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined, {
                 cut: true,
+                allowCrossBrain: true,
               });
               if (moved?.plan) {
                 await saveTranscript(db, transcript);
@@ -5780,7 +6028,77 @@ async function executeRunInner(
           const killed = isRightHand(agent) && error instanceof BrainFailure && error.code === "tools_not_locked";
           // Stopped before it did anything: the next account of the order, on a brain that locks, takes the turn.
           if (killed && machineId && executed.length === 0 && (await useLockedStandIn(machineId))) continue;
-          if (executed.length > 0 && !killed) {
+          const workedAfter = executed.length > 0 || (error instanceof BrainFailure && error.worked === true);
+          if (workedAfter && !killed) {
+            // Post-work failover for eligible provider failures (ADR doug-0094): carry structured work steps to the
+            // next account (same-CLI or cross-brain in `use_order`), or for the Doug to workspace key / house AI.
+            if (CONTINUE_AFTER_WORK_CAUSES.has(turnCause) && !agent.brainAccountPinned && !plan.missionId) {
+              const prev = transcript.interruptedTurn;
+              const steps = await capturedStepsSince(db, run.orgId, run.id, turnStepSeq, executedNow);
+              transcript.interruptedTurn = {
+                prompt: prev?.prompt ?? prompt,
+                executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
+                ...(steps.length > 0
+                  ? { steps: [...(prev?.steps ?? []), ...steps].slice(-MAX_INTERRUPTED_STEPS) }
+                  : {}),
+                drops: prev?.drops ?? 0,
+                ...(prev?.early ? { early: prev.early } : {}),
+                cause: turnCause,
+              };
+              const before = nextPrompt;
+              const handoffPrompt = interruptedTurnPrompt(transcript.interruptedTurn);
+              nextPrompt = handoffPrompt;
+              const moved = await moveToNextAccount(turnCause, (await longNow()) ? underTheLine : undefined, {
+                cut: true,
+                allowCrossBrain: true,
+              });
+              if (moved?.plan) {
+                await saveTranscript(db, transcript);
+                continue;
+              }
+              // For the Doug only: when no computer account can continue, fall back to workspace key / house AI
+              // carrying the work-steps handoff so completed actions are never repeated (ADR doug-0047, ADR doug-0094).
+              const allStandInsRefused = Boolean(
+                transcript.standInRefused || (transcript.keyStandInRefused && transcript.houseStandInRefused),
+              );
+              if (isRightHand(agent) && !allStandInsRefused) {
+                const failureCode = error instanceof BrainFailure ? error.code : "brain_failed";
+                const rightHandKey = await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, failureCode, {
+                  keyOnly: true,
+                  ...(transcript.keyStandInRefused ? { skipKey: true } : {}),
+                  ...(transcript.houseStandInRefused ? { skipHouse: true } : {}),
+                }).catch(() => null);
+                const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
+                if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
+                  thinker = keyThinker;
+                  if (rightHandKey.house) transcript.house = true;
+                  transcript.failedOver = true;
+                  await leaveLine();
+                  standIn = { plan, brain, toolGroups: transcript.toolGroups, loadedGroups: ctx.loadedGroups };
+                  transcript.fallback = {
+                    from: turnPlan.kind,
+                    code: failureCode,
+                    message: error instanceof Error ? error.message : String(error),
+                    quiet: true,
+                  };
+                  const autoEffort = isAutoModel(agent.model) ? transcript.autoModel?.effort : undefined;
+                  plan = { kind: "model", ...(autoEffort ? { effort: autoEffort } : {}) };
+                  brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                  onDemandForOtherBrain(transcript);
+                  appendUserText(transcript, handoffPrompt);
+                  await saveTranscript(db, transcript);
+                  await recordRunBrain(db, run.id, "model");
+                  run = { ...run, brain: "model" };
+                  await addRunStep(db, run, "context", {
+                    brainFallback: { from: turnPlan.kind, code: failureCode, cause: turnCause },
+                  });
+                  standInUsed = rightHandKey;
+                  continue;
+                }
+              }
+              nextPrompt = before;
+              delete transcript.interruptedTurn;
+            }
             const failure =
               error instanceof BrainFailure
                 ? { code: error.code, message: error.message }
@@ -5789,12 +6107,12 @@ async function executeRunInner(
             return interruptedAfterTools(turnPlan.kind, failure, names, deltas.lastText());
           }
         }
-        // A computer brain that can't answer now (offline, not logged in, plan limit, a retryable failure):
-        // the model brain retries the turn, or the run waits for the computer.
+        // A computer brain that can't answer now (offline, not logged in, plan limit, or any pre-work failover cause):
+        // try the next account / stand-in before failing or parking (ADR doug-0094).
         if (
           turnPlan.kind !== "model" &&
           error instanceof BrainFailure &&
-          (error.retryable || UNAVAILABLE_CODES.has(error.code))
+          (error.retryable || UNAVAILABLE_CODES.has(error.code) || PRE_WORK_FAILOVER_CAUSES.has(turnCause))
         ) {
           const machineId = turnPlan.session?.machineId;
           const refusal =
@@ -5829,32 +6147,36 @@ async function executeRunInner(
             }
           }
           // Its runner restarts into its new version once the turns there end (ADR doug-0005): the run waits its turn,
-          // quietly, as for room. The account's own limit: the next account takes the turn at once (`brainUnavailable`).
+          // quietly, as for room. The account's own limit or failure: the next account takes the turn (`brainUnavailable`).
           const handled = await brainUnavailable(
             error.code === RUNNER_RESTARTING
               ? { code: "busy", message: error.message, queued: true, retryAt: Date.now() + RUNNER_RESTART_RETRY_MS }
-              : { code: error.code, message: error.message, ...refusal },
+              : { code: error.code, message: error.message, ...refusal, cause: turnCause },
           );
           if (handled === "fallback" || handled === "moved") continue;
           if (handled === "waited" || handled === "failed") return;
         }
-        // The person behind it is at their monthly limit (ADR 0141): the agent says so with "Pedir mais" and stops.
-        if (error instanceof PersonLimitError) return failPersonLimit(error.personId);
-        // The agent's monthly budget: the run waits for the next month or a raise.
-        if (error instanceof BudgetExceededError) {
-          return waitForUsage({ code: "budget", message: error.message, soon: error.byReservations });
-        }
         // Held or suspended meanwhile: that is why, whatever the brain made of the refusal.
         const paused = await standingRefusal(db, run.orgId, run.agentId);
         if (paused) return fail(paused.message);
-        // The key standing in for the right hand's plan was refused before it answered: back to that plan.
+        // The key standing in for the right hand's plan was refused before it answered: back to that plan (and try
+        // house AI next when only the workspace key was refused, ADR doug-0094).
         if (turnPlan.kind === "model" && error instanceof ProviderError && keyRefused(error)) {
           const back = await backToOwnBrain(error);
+          if (back?.handled === "fallback" || back?.handled === "moved") continue;
           if (back?.handled === "waited" || back?.handled === "failed") return;
           // Nothing to wait for either: the run ends on why its own plan couldn't answer, never on the key's error.
           if (back) {
             const { code, message } = back.was;
             return fail(`brain_unavailable: ${message}`, { code, detail: message });
+          }
+        }
+        // Model-brain failover to `agents.backup_models` (or house AI for the right hand), through the Model Gateway
+        // so budget and usage are enforced on every attempt (ADR doug-0094).
+        if (turnPlan.kind === "model") {
+          const modelWorked = (transcript.executedCalls ?? 0) > 0;
+          if (isFailoverEligible(turnCause, modelWorked) && (await failoverModelBrain(turnCause))) {
+            continue;
           }
         }
         // A CLI's failure says who failed it and what it said; the computer only ran it. One that refused to start
@@ -5922,7 +6244,12 @@ async function executeRunInner(
       }
       await deltas.flush();
       // The key answered a turn: from here the transcript is its own, and the run stays with it.
-      if (turnPlan.kind === "model") standIn = null;
+      if (turnPlan.kind === "model") {
+        standIn = null;
+        clearProviderFailure(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
+      }
+      // Clear per-turn failover cap once a turn finishes (keep `failedOver` for same-run `team_actions` dedupe).
+      if (result.toolCalls.length === 0) delete transcript.failoverTried;
       if (transcript.outage?.noteId) await outageOver(transcript.outage.noteId).catch(() => {});
       const passedLine = transcript.outage?.line;
       delete transcript.outage;
@@ -7147,6 +7474,104 @@ async function lastStepSeq(db: Executor, runId: string): Promise<number> {
     .from(schema.agentRunSteps)
     .where(eq(schema.agentRunSteps.runId, runId));
   return Number(row?.seq ?? 0);
+}
+
+/** Maximum steps included in a failover `[work steps]` handoff (ADR doug-0094). */
+const MAX_INTERRUPTED_STEPS = 20;
+const STEP_SUMMARY_MAX = 300;
+
+function sanitizeStepSummary(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const clean = neutralizeUntrusted(maskCredentials(raw)).replace(/\s+/g, " ").trim();
+  if (!clean) return undefined;
+  return clean.length > STEP_SUMMARY_MAX ? `${cutText(clean, STEP_SUMMARY_MAX - 1)}…` : clean;
+}
+
+/**
+ * Captures structured tool steps (`completed` / `failed` / `interrupted`) executed in a computer turn since `fromSeq`,
+ * enriched with short sanitized summaries and `team_actions` external references recorded for `runId` (ADR doug-0094).
+ */
+async function capturedStepsSince(
+  db: Executor,
+  orgId: string,
+  runId: string,
+  fromSeq: number,
+  reported: { id: string; name: string; input?: unknown; result?: ToolResult }[],
+): Promise<InterruptedStep[]> {
+  const [steps, actions] = await Promise.all([
+    db
+      .select({ kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
+      .from(schema.agentRunSteps)
+      .where(
+        and(
+          eq(schema.agentRunSteps.runId, runId),
+          inArray(schema.agentRunSteps.kind, ["tool_call", "tool_result"]),
+          sql`${schema.agentRunSteps.seq} > ${fromSeq}`,
+        ),
+      )
+      .orderBy(schema.agentRunSteps.seq),
+    db
+      .select({ tool: teamActions.tool, summary: teamActions.summary, ref: teamActions.ref })
+      .from(teamActions)
+      .where(and(eq(teamActions.orgId, orgId), eq(teamActions.runId, runId)))
+      .orderBy(teamActions.createdAt)
+      .catch(() => []),
+  ]);
+
+  const byId = new Map<string, InterruptedStep>();
+  const actionByTool = new Map<string, string>();
+  for (const a of actions) {
+    const desc = sanitizeStepSummary(a.ref ? `${a.summary} (${a.ref})` : a.summary);
+    if (desc) actionByTool.set(a.tool, desc);
+  }
+
+  for (const { kind, data } of steps) {
+    const id = typeof data.toolUseId === "string" ? data.toolUseId : null;
+    const name = typeof data.name === "string" ? data.name : null;
+    if (name && isSayNow(name)) continue;
+    if (kind === "tool_call") {
+      const key = id ?? `call:${byId.size}`;
+      const toolName = name ?? "tool";
+      byId.set(key, {
+        id: key,
+        name: toolName,
+        label: executedLabel(toolName, data.input),
+        status: "interrupted",
+      });
+      continue;
+    }
+    const key = id ?? `res:${byId.size}`;
+    const existing = byId.get(key);
+    const toolName = name ?? existing?.name ?? "tool";
+    const status: InterruptedStep["status"] = data.isError === true ? "failed" : "completed";
+    const summary = sanitizeStepSummary(data.content);
+    const externalRef = actionByTool.get(toolName);
+    byId.set(key, {
+      id: key,
+      name: toolName,
+      label: existing?.label ?? executedLabel(toolName, undefined),
+      status,
+      ...(summary ? { summary } : {}),
+      ...(externalRef ? { externalRef } : {}),
+    });
+  }
+
+  for (const c of reported) {
+    if (isSayNow(c.name)) continue;
+    const status: InterruptedStep["status"] = c.result?.isError ? "failed" : "completed";
+    const summary = sanitizeStepSummary(c.result?.content);
+    const externalRef = actionByTool.get(c.name);
+    byId.set(c.id, {
+      id: c.id,
+      name: c.name,
+      label: executedLabel(c.name, c.input),
+      status,
+      ...(summary ? { summary } : {}),
+      ...(externalRef ? { externalRef } : {}),
+    });
+  }
+
+  return [...byId.values()].slice(-MAX_INTERRUPTED_STEPS);
 }
 
 /**

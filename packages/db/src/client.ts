@@ -153,6 +153,8 @@ export const EXTRA_COLUMNS = [
       AND "name" = left(split_part("prompt", E'\n', 1), 60)`,
   // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
+  // Ordered backup API models for turn-level failover on model brains (docs/adr/doug-0094-turn-failover-and-recovery.md).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "backup_models" jsonb`,
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): off for every agent until turned on.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_session" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_access" text NOT NULL DEFAULT 'full'`,

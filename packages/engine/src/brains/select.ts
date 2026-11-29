@@ -905,9 +905,12 @@ export async function chainStandIn(
   account: BrainAccount | undefined,
   now = Date.now(),
   answers?: { person: string | null },
+  exclude?: ReadonlySet<string>,
 ): Promise<{ kind: BrainKind; model?: string; account: BrainAccount } | undefined> {
-  if (kind === "model" || !account || account.status !== "active") return undefined;
+  if (kind === "model" || !account) return undefined;
   const own = account.standsInFor ?? account;
+  // A signed-out own account doesn't hand over silently at initial resolve, unless caller explicitly excludes it (failover, ADR doug-0094).
+  if (account.status !== "active" && !exclude?.has(account.id)) return undefined;
   const { machineAccounts, machines } = schema;
   const rows = await db
     .select({
@@ -929,7 +932,15 @@ export async function chainStandIn(
       ),
     )
     .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
-  const mine = rows.find((r) => r.id === own.id);
+  const mine =
+    rows.find((r) => r.id === own.id) ??
+    (exclude?.has(account.id)
+      ? await db
+          .select({ createdBy: machineAccounts.createdBy })
+          .from(machineAccounts)
+          .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, own.id)))
+          .then(([r]) => (r ? { ...r } : undefined))
+      : undefined);
   if (!mine?.createdBy) return undefined;
   const order = rows.filter(
     (r) =>
@@ -943,10 +954,10 @@ export async function chainStandIn(
   const past = (r: (typeof rows)[number]) =>
     handsOver(limitKey(machineId, r.kind as BrainKind, r.id), r.usage as PlanUsage | null, now) ||
     Boolean(providerFailureHeld(accountFailureKey(machineId, r.kind as BrainKind, r.id), now));
-  // The account thinking now (its own, or one `standInAccount` chose) still has room: it goes on.
+  // The account thinking now (its own, or one `standInAccount` chose) still has room and isn't excluded: it goes on.
   const thinking = rows.find((r) => r.id === account.id);
-  if (thinking && !past(thinking)) return undefined;
-  const next = order.find((r) => r.id !== own.id && r.id !== account.id && !past(r));
+  if (thinking && !exclude?.has(thinking.id) && !past(thinking)) return undefined;
+  const next = order.find((r) => r.id !== own.id && r.id !== account.id && !exclude?.has(r.id) && !past(r));
   if (!next) return undefined;
   const [machine] = await db
     .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })
