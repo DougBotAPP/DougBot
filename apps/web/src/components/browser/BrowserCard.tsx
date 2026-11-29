@@ -36,6 +36,7 @@ import {
   useAgentBrowserHandoff,
   useAgentBrowserSettings,
   useAgentScreenControl,
+  useApi,
   useBrowserHandoffMutations,
   useBrowserProfileMutations,
   useBrowserProfiles,
@@ -48,6 +49,7 @@ import { formatTime, lowerFirst } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@dougbot/client/lib/machines";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
+import type { PageAnnotation, PageViewport } from "@dougbot/client/lib/page-ref";
 import { can as canDo } from "@dougbot/client/lib/permissions";
 import { useSeat } from "@dougbot/client/lib/seat-context";
 import { isBlankPage } from "@dougbot/client/lib/sites";
@@ -87,6 +89,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { TOUCH, useMatchMedia } from "@/hooks/useMatchMedia";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { usePageVisible } from "@/hooks/useWindowActive";
+import { annotationSummaryLabel, drawAnnotationsOnImage, setPendingAnnotatedPage } from "@/lib/annotations";
 import { pastes } from "@/lib/keys";
 import { useToast } from "@/lib/toast";
 import { useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
@@ -560,6 +563,37 @@ export function BrowserCard({
     live.sendInput(events);
   };
 
+  // Visual annotation mode over the Agent Browser live picture (docs/adr/doug-0087-browser-annotation-mode.md).
+  const api = useApi();
+  const [annotating, setAnnotating] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  const [attachingPins, setAttachingPins] = useState(false);
+  const [pins, setPins] = useState<PageAnnotation[]>([]);
+  const [pinViewport, setPinViewport] = useState<PageViewport | null>(null);
+  const [pinPageUrl, setPinPageUrl] = useState<string | null>(null);
+  const [pinPageTitle, setPinPageTitle] = useState<string | null>(null);
+
+  const stopAnnotating = useCallback(() => {
+    setAnnotating(false);
+    setInspecting(false);
+    setPins([]);
+    setPinViewport(null);
+    setPinPageUrl(null);
+    setPinPageTitle(null);
+  }, []);
+
+  useEffect(() => {
+    if (!annotating) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      stopAnnotating();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [annotating, stopAnnotating]);
+
   // Where a point of the window lands on the page as shown now: null off it, its nearest edge with `clamp`.
   const meta = useMemo(() => (live.frame ? frameMetadata(live.frame) : undefined), [live.frame]);
   const toPage = (p: { x: number; y: number }, clamp = false) => {
@@ -585,6 +619,39 @@ export function BrowserCard({
   };
 
   const onPagePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (annotating) {
+      if (e.button !== 0 || inspecting) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (pins.length >= 10) {
+        toast.show(t("channel.page.limitReached"));
+        return;
+      }
+      const at = toPage({ x: e.clientX, y: e.clientY });
+      if (!at || !api.browser.inspect) return;
+      setInspecting(true);
+      void api.browser
+        .inspect(org.id, agentId, { x: at.x, y: at.y }, seat)
+        .then((res) => {
+          const el = res.element;
+          if (!res.found || !el) {
+            toast.show(t("browser.annotate.notFound"));
+            return;
+          }
+          if (res.viewport) setPinViewport(res.viewport);
+          if (res.url) setPinPageUrl(res.url);
+          if (res.title) setPinPageTitle(res.title);
+          setPins((prev) => {
+            if (prev.length >= 10) return prev;
+            return [...prev, { ...el, index: prev.length + 1, note: "" }];
+          });
+        })
+        .catch(() => {
+          toast.show(t("browser.annotate.failed"), "error");
+        })
+        .finally(() => setInspecting(false));
+      return;
+    }
     if (!inControl) return;
     const p = { x: e.clientX, y: e.clientY };
     if (e.pointerType === "touch") {
@@ -934,6 +1001,11 @@ export function BrowserCard({
   const asking = useAskControl(
     surface && canTakeOver && !inControl && !otherInControl && Boolean(frame) && !blocker && !switchingTo,
   );
+  const canAnnotate =
+    !profile && !shows && Boolean(frame) && !otherInControl && !blocker && !closed && Boolean(api.browser.inspect);
+  useEffect(() => {
+    if (annotating && !canAnnotate) stopAnnotating();
+  }, [annotating, canAnnotate, stopAnnotating]);
 
   // The agent's own request is open and mine: its card (under the request) is the control, not this one.
   if (!given && handoff?.kind === "ask" && inControl) return null;
@@ -1138,6 +1210,58 @@ export function BrowserCard({
       {t("desktop.seeWhole")}
     </Button>
   );
+  const annotateBtn = canAnnotate && (
+    <Button
+      size="sm"
+      variant={annotating ? "primary" : "ghost"}
+      icon="pin"
+      iconOnly={framed && !annotating}
+      aria-label={t("browser.annotate.button")}
+      title={t("browser.annotate.button")}
+      aria-pressed={annotating}
+      onClick={() => (annotating ? stopAnnotating() : setAnnotating(true))}
+    >
+      {t("browser.annotate.button")}
+    </Button>
+  );
+  const attachAnnotations = async () => {
+    if (!frame || pins.length === 0 || attachingPins) return;
+    const url = pinPageUrl ?? pageUrl;
+    if (!url || !/^https?:\/\//i.test(url)) {
+      toast.show(t("browser.annotate.failed"), "error");
+      return;
+    }
+    const vp: PageViewport = pinViewport ?? {
+      width: Math.max(1, frame.metadata.deviceWidth),
+      height: Math.max(1, frame.metadata.deviceHeight),
+    };
+    setAttachingPins(true);
+    try {
+      let screenshot: File | null = null;
+      const img = imgRef.current;
+      if (img?.complete && img.naturalWidth > 0) {
+        try {
+          const blob = await drawAnnotationsOnImage(img, vp, pins);
+          screenshot = new File([blob], "anotacao-navegador.jpg", { type: "image/jpeg" });
+        } catch {
+          screenshot = null;
+        }
+      }
+      setPendingAnnotatedPage(
+        {
+          url,
+          title: pinPageTitle ?? frame.metadata.title ?? host ?? url,
+          viewport: vp,
+          annotations: pins,
+        },
+        screenshot,
+      );
+      stopAnnotating();
+      if (full) setFull(false);
+    } finally {
+      setAttachingPins(false);
+    }
+  };
   const titleText = (
     <b className={asTitle === "ask" ? "is-ask" : undefined} title={asTitle === "ask" ? title : undefined}>
       {title}
@@ -1325,6 +1449,7 @@ export function BrowserCard({
           </button>
           <span className="brw-ac__acts">
             {!inControl && watchActs}
+            {annotateBtn}
             {seeWhole}
             {!blocker && <FullScreenButton full={full} onToggle={() => setFull((v) => !v)} />}
             {!full && (
@@ -1400,7 +1525,8 @@ export function BrowserCard({
               ref={pageRef}
               className={[
                 "brw-ac__page",
-                inControl && "is-control",
+                inControl && !annotating && "is-control",
+                annotating && "is-annotating",
                 capturing && "is-capturing",
                 frame.metadata.emulated && "is-emulated",
               ]
@@ -1424,7 +1550,47 @@ export function BrowserCard({
               {inControl && <textarea ref={pasteRef} className="brw-paste" tabIndex={-1} aria-hidden="true" />}
               <LivePicture frame={frame} alt={t("browser.live.page", g)} imgRef={imgRef} />
               {/* Nobody in control: the agent works, and its cursor shows where (ADR 0040 §7.2). */}
-              {!controller && <AgentCursor agentId={agentId} name={name} color={color} pointer={live.pointer} />}
+              {!controller && !annotating && (
+                <AgentCursor agentId={agentId} name={name} color={color} pointer={live.pointer} />
+              )}
+              {annotating &&
+                pins.length > 0 &&
+                (() => {
+                  const vpW = Math.max(1, pinViewport?.width ?? frame.metadata.deviceWidth);
+                  const vpH = Math.max(1, pinViewport?.height ?? frame.metadata.deviceHeight);
+                  const annFrame = {
+                    aspectRatio: `${vpW} / ${vpH}`,
+                    width: `min(100cqw, 100cqh * ${vpW / vpH})`,
+                  } as CSSProperties;
+                  return (
+                    <span className="brw-cur-layer brw-ann-layer" aria-hidden="true">
+                      <span className="brw-cur-frame" style={annFrame}>
+                        {pins.map((pin) => (
+                          <Fragment key={pin.index}>
+                            <span
+                              className="brw-ann-rect"
+                              style={{
+                                left: `${(pin.rect.x / vpW) * 100}%`,
+                                top: `${(pin.rect.y / vpH) * 100}%`,
+                                width: `${(pin.rect.width / vpW) * 100}%`,
+                                height: `${(pin.rect.height / vpH) * 100}%`,
+                              }}
+                            />
+                            <span
+                              className="brw-ann-badge"
+                              style={{
+                                left: `${Math.max(1, Math.min(99, (pin.rect.x / vpW) * 100))}%`,
+                                top: `${Math.max(1, Math.min(99, (pin.rect.y / vpH) * 100))}%`,
+                              }}
+                            >
+                              {pin.index}
+                            </span>
+                          </Fragment>
+                        ))}
+                      </span>
+                    </span>
+                  );
+                })()}
               {mark && <span key={mark.key} className="brw-mark" style={{ left: mark.x, top: mark.y }} />}
               {(sliding || scrolling) && (
                 <span className="brw-ac__capture" role="status" data-esc-layer="">
@@ -1468,8 +1634,9 @@ export function BrowserCard({
           )}
           {!shows && cover}
           {framed && !inControl && !otherInControl && (!shows || screenState === "live") && (
-            <span className={confirmStop ? "brw-mf__over is-pinned" : "brw-mf__over"}>
+            <span className={confirmStop || annotating ? "brw-mf__over is-pinned" : "brw-mf__over"}>
               {watchActs}
+              {annotateBtn}
               {seeWhole}
               {!blocker && <FullScreenButton full={full} onToggle={() => setFull(true)} />}
             </span>
@@ -1490,6 +1657,72 @@ export function BrowserCard({
           </ol>
         )}
       </div>
+      {annotating && (
+        <section className="brw-ac__foot brw-ann-foot" aria-label={t("channel.page.annotatingTitle")}>
+          <div className="brw-ann-head">
+            <Icon name="pin" size={14} />
+            <span className="brw-ann-title">
+              {inspecting
+                ? t("browser.annotate.inspecting")
+                : t("channel.page.annotating", { count: pins.length, max: 10 })}
+            </span>
+            <span className="brw-grow" />
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              disabled={pins.length === 0 || attachingPins}
+              loading={attachingPins}
+              onClick={() => void attachAnnotations()}
+            >
+              {t("browser.annotate.attach")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={stopAnnotating}>
+              {t("channel.page.cancelAnnotate")}
+            </Button>
+          </div>
+          {pins.length === 0 ? (
+            <p className="brw-ann-hint">{t("browser.annotate.hint")}</p>
+          ) : (
+            <ul className="composer-pins" aria-label={t("channel.page.annotationsList")}>
+              {pins.map((pin) => (
+                <li key={pin.index} className="composer-pin">
+                  <span className="composer-pin__badge" aria-hidden="true">
+                    #{pin.index}
+                  </span>
+                  <span className="composer-pin__meta" title={pin.selector}>
+                    {annotationSummaryLabel(pin)}
+                  </span>
+                  <input
+                    type="text"
+                    className="composer-pin__input"
+                    value={pin.note}
+                    maxLength={1000}
+                    placeholder={t("channel.page.notePlaceholder")}
+                    aria-label={t("channel.page.pinNoteLabel", { index: pin.index })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPins((prev) => prev.map((p) => (p.index === pin.index ? { ...p, note: val } : p)));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="composer-pin__remove"
+                    aria-label={t("channel.page.removePin", { index: pin.index })}
+                    onClick={() =>
+                      setPins((prev) =>
+                        prev.filter((p) => p.index !== pin.index).map((p, i) => ({ ...p, index: i + 1 })),
+                      )
+                    }
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {inControl &&
         (failing ? (
           <div className="brw-ac__foot brw-ac__fail">

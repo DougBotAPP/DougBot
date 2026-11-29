@@ -244,6 +244,7 @@ jobs:
             packages/engine/test/outbound.test.ts
             packages/engine/test/outbound-pinning.test.ts
             packages/engine/test/browser-handoff.test.ts
+            packages/engine/test/page-ref.test.ts
             packages/engine/test/channel-refs.test.ts
             packages/engine/test/approval-portal.test.ts
             packages/engine/test/approval-portal-tasks.test.ts
@@ -262,6 +263,8 @@ jobs:
             apps/web/test/portal-plan.test.tsx
             apps/web/test/portal-overview.test.tsx
             apps/server/test/runner/browser.test.ts
+            apps/server/test/browser-inspect.test.ts
+            apps/extension/test/protocol.test.ts
             packages/db/test/migrate-steps.test.ts
             packages/db/test/schema.test.ts
             apps/web/test/browser-card-stack.test.tsx
