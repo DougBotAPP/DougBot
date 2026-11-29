@@ -1346,6 +1346,12 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
+  // Native integrated Google Workspace connector (docs/adr/doug-0090-native-google-workspace.md): incremental
+  // OAuth bundle scopes held across round trips, unified Gmail mail_accounts link and historyId/watch push state.
+  `ALTER TABLE "oauth_states" ADD COLUMN IF NOT EXISTS "oauth_scopes" text`,
+  `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "connector_connection_id" uuid REFERENCES "connector_connections"("id") ON DELETE set null`,
+  `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "cursor" text`,
+  `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "push_expires_at" timestamp with time zone`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

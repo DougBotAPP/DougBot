@@ -1,10 +1,37 @@
 import type { Config } from "./schema";
 
+export const GOOGLE_BUNDLES = ["calendar", "drive", "drive_file", "gmail"] as const;
+export type GoogleBundle = (typeof GOOGLE_BUNDLES)[number];
+
+const GOOGLE_BUNDLE_SET = new Set<string>(GOOGLE_BUNDLES);
+const DEFAULT_GOOGLE_BUNDLES: GoogleBundle[] = ["calendar", "drive", "gmail"];
+
+/**
+ * Parses `CONNECTOR_GOOGLE_BUNDLES` into a validated, deduplicated list of bundles.
+ * Empty defaults to `calendar,drive,gmail` (GCP Internal / CASA-verified apps). When both `drive` and
+ * `drive_file` are listed, keeps `drive` since it subsumes `drive_file`.
+ */
+export function parseGoogleBundles(raw?: string): GoogleBundle[] {
+  const parts = (raw ?? "")
+    .split(/[\s,]+/)
+    .map((p) => p.trim().toLowerCase())
+    .filter((p): p is GoogleBundle => GOOGLE_BUNDLE_SET.has(p));
+  if (parts.length === 0) return [...DEFAULT_GOOGLE_BUNDLES];
+  const unique = [...new Set(parts)];
+  return unique.includes("drive") ? unique.filter((b) => b !== "drive_file") : unique;
+}
+
+export interface ConnectorOAuthApp {
+  clientId: string;
+  clientSecret: string;
+  configId?: string;
+  bundles?: readonly string[];
+}
+
 /** OAuth apps of the connectors configured in this deployment (by connector id). */
-export function connectorOAuthApps(
-  config: Config,
-): Record<string, { clientId: string; clientSecret: string; configId?: string } | undefined> {
+export function connectorOAuthApps(config: Config): Record<string, ConnectorOAuthApp | undefined> {
   const pair = (id?: string, secret?: string) => (id && secret ? { clientId: id, clientSecret: secret } : undefined);
+  const google = pair(config.CONNECTOR_GOOGLE_CLIENT_ID, config.CONNECTOR_GOOGLE_CLIENT_SECRET);
   return {
     github: pair(config.CONNECTOR_GITHUB_CLIENT_ID, config.CONNECTOR_GITHUB_CLIENT_SECRET),
     sentry: pair(config.CONNECTOR_SENTRY_CLIENT_ID, config.CONNECTOR_SENTRY_CLIENT_SECRET),
@@ -18,6 +45,9 @@ export function connectorOAuthApps(
           const app = pair(config.CONNECTOR_META_ADS_APP_ID, config.CONNECTOR_META_ADS_APP_SECRET);
           return app && { ...app, configId: config.CONNECTOR_META_ADS_CONFIG_ID };
         })()
+      : undefined,
+    "google-workspace": google
+      ? { ...google, bundles: parseGoogleBundles(config.CONNECTOR_GOOGLE_BUNDLES) }
       : undefined,
   };
 }

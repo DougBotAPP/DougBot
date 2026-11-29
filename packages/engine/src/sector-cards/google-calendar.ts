@@ -1,12 +1,19 @@
 import type { Database } from "@dougbot/db";
 import type { AgendaTone } from "@dougbot/ui/blocks/spec";
 import type { ConnectorTriggerDeps } from "../connector-triggers";
-import { activeConnections, connectionHeaders } from "../connectors/connections";
+import { connectorScope } from "../connectors/catalog";
+import {
+  activeConnections,
+  type ConnectorConnection,
+  connectionHeaders,
+  connectionSecret,
+} from "../connectors/connections";
 import { customScope } from "../connectors/custom";
 import { connectOverHttp, type McpSession } from "../connectors/mcp";
+import { GOOGLE_CALENDAR_SCOPE } from "../connectors/native/google/oauth";
 import { presetForServer } from "../connectors/presets";
 import { zonedParts, zonedTimeForward } from "../cron";
-import { hasScope } from "../tools/scopes";
+import { freshGrantedKeys, grantKey, hasScope, isAllowed, toolAccess } from "../tools/scopes";
 
 /**
  * The Agenda card reads the Google Calendar of the workspace's Google Calendar connection (ADR 0107: through Composio),
@@ -102,17 +109,63 @@ export function dayBounds(at: Date, zone: string, days = 0): { from: Date; to: D
 }
 
 /**
- * The workspace's Google Calendar connection the right hand may read, or null. The team's only: a person's own serves
- * only runs they are behind (ADR 0099 addendum 2026-11-15), and a card is read by more than them.
+ * The workspace's Google Calendar connection the right hand may read, or null (prefers native `google-workspace`, falls
+ * back to Composio's Google Calendar MCP). The team's only: a person's own serves only runs they are behind
+ * (ADR 0099 addendum 2026-11-15), and a card is read by more than them.
  */
 export async function calendarConnection(db: Database, orgId: string, agentId: string) {
-  const found = (await activeConnections(db, orgId))
-    .filter((c) => !c.ownerUserId && presetForServer(c.serverUrl)?.id === "google-calendar" && c.status === "active")
+  const all = (await activeConnections(db, orgId))
+    .filter((c) => !c.ownerUserId && c.status === "active")
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  for (const c of found) {
-    if (await hasScope(db, orgId, agentId, c.id, customScope(c.id, "read"))) return c;
+  const granted = await freshGrantedKeys(db, orgId, agentId);
+  for (const c of all) {
+    if (c.connector !== "google-workspace") continue;
+    if (c.oauthScopes !== null && !c.oauthScopes.split(/[\s,]+/).includes(GOOGLE_CALENDAR_SCOPE)) continue;
+    if (
+      isAllowed(
+        toolAccess(granted, {
+          name: `${c.toolPrefix}_calendar_list_events`,
+          scope: connectorScope("google-workspace", "calendar.read"),
+          connectionId: c.id,
+        }),
+      )
+    ) {
+      return c;
+    }
+  }
+  for (const c of all) {
+    if (presetForServer(c.serverUrl)?.id !== "google-calendar") continue;
+    if (
+      granted.has(grantKey(c.id, customScope(c.id, "read"))) ||
+      (await hasScope(db, orgId, agentId, c.id, customScope(c.id, "read")))
+    ) {
+      return c;
+    }
   }
   return null;
+}
+
+async function readNativeDay(
+  deps: ConnectorTriggerDeps,
+  connection: ConnectorConnection,
+  from: Date,
+  to: Date,
+): Promise<DayEvent[]> {
+  const secret = await connectionSecret(deps, connection);
+  if (!secret?.accessToken) throw new Error("calendar_no_token");
+  const params = new URLSearchParams({
+    timeMin: from.toISOString(),
+    timeMax: to.toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "50",
+  });
+  const res = await (deps.http ?? fetch)(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, {
+    headers: { authorization: `Bearer ${secret.accessToken}` },
+    signal: AbortSignal.timeout(CALENDAR_READ_MS),
+  });
+  if (!res.ok) throw new Error(`calendar_http_${res.status}`);
+  return eventsOfAnswer(await res.json());
 }
 
 /** One day's events through the session (the primary calendar). */
@@ -151,6 +204,9 @@ export async function calendarReader(
   if (!connection) return null;
   return async (from, to) => {
     const read = async () => {
+      if (connection.connector === "google-workspace") {
+        return readNativeDay(deps, connection, from, to);
+      }
       const session = await (deps.connect ?? connectOverHttp)(connection, await connectionHeaders(deps, connection));
       try {
         return await readDay(session, from, to);

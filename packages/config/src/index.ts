@@ -1,7 +1,16 @@
 import { createECDH } from "node:crypto";
 import { type Config, configSchema, envVars } from "./schema";
 
-export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
+export {
+  type ConnectorOAuthApp,
+  composioAuthConfigs,
+  connectorOAuthApps,
+  GOOGLE_BUNDLES,
+  type GoogleBundle,
+  githubAppConfig,
+  mcpCallerIdentity,
+  parseGoogleBundles,
+} from "./connectors";
 export { type Config, DOUGBOT_EXTENSION_ID, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
 
 /**

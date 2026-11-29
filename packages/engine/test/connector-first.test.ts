@@ -270,8 +270,8 @@ test("a connected service's site: its tools first; a site of no connector opens"
 test("a service's sites and other names find its connector", () => {
   expect(connectorsForUrl("https://business.facebook.com/latest/home")).toEqual(["meta-ads", "facebook"]);
   expect(connectorsForUrl("https://adsmanager.facebook.com/adsmanager")).toEqual(["meta-ads"]);
-  expect(connectorsForUrl("https://docs.google.com/spreadsheets/d/1")).toEqual(["google-sheets"]);
-  expect(connectorsForUrl("https://docs.google.com/document/d/1")).toEqual(["google-docs"]);
+  expect(connectorsForUrl("https://docs.google.com/spreadsheets/d/1")).toEqual(["google-sheets", "google-workspace"]);
+  expect(connectorsForUrl("https://docs.google.com/document/d/1")).toEqual(["google-docs", "google-workspace"]);
   expect(connectorsForUrl("https://acme.atlassian.net/jira")).toEqual(["atlassian"]);
   expect(connectorsForUrl("https://acme.github.io/")).toEqual([]);
   expect(connectorsForUrl("https://github.com.example.com/")).toEqual([]);

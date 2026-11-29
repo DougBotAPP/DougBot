@@ -4,6 +4,7 @@ import {
   type KeyWrapper,
   type MailAccountRef,
   type MailAdapters,
+  MailAuthError,
   MailError,
   type MailPreset,
   type MailProvider,
@@ -27,14 +28,19 @@ import {
 import { recordAudit } from "../audit";
 import { caches } from "../cache";
 import { countComposioConnection } from "../connector-usage";
+import { connectionSecret, type OAuthApps, startOAuth } from "../connectors/connections";
+import { GOOGLE_GMAIL_MODIFY_SCOPE } from "../connectors/native/google/oauth";
 import { composioToolkitUrl } from "../connectors/presets";
 import { openSecret, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { isBlockedAddress, type ResolveHost, resolveHostDns } from "../net-guard";
 import { can, requirePermission } from "../organizations";
 import { closedRefusal, orgStanding } from "../standing";
+import { syncGoogleWorkspaceMailbox } from "./google-sync";
 import { isEmailAddress, normalizeAddress } from "./text";
 import { restartMailWatches } from "./watches";
+
+export { syncGoogleWorkspaceMailbox };
 
 const { mailAccounts, mailAgentPolicies, mailWatches, agentScopes, connectorConnections, users } = schema;
 
@@ -47,6 +53,12 @@ export interface MailDeps {
   keyWrappers: KeyWrapper[];
   /** Absent or null members = that path is off on this server. */
   mail?: MailAdapters | null;
+  /** Server OAuth apps (used to refresh native Google Workspace tokens and start direct Gmail OAuth). */
+  oauthApps?: OAuthApps;
+  /** Injected HTTP fetch (tests). */
+  http?: typeof fetch;
+  /** Optional Google Pub/Sub topic for instant Gmail push watches. */
+  pubsubTopic?: string | null;
   /** Public base URL, for Composio's callback. */
   publicUrl: string;
   /** DNS for the SSRF guard on custom IMAP/SMTP hosts (tests: fake). */
@@ -59,7 +71,7 @@ export interface MailDeps {
 export interface MailAccountView {
   id: string;
   provider: "gmail" | "outlook" | "imap";
-  via: "composio" | "imap";
+  via: "composio" | "imap" | "google";
   address: string;
   label: string;
   status: "pending" | "active" | "needs_reconnect";
@@ -533,6 +545,121 @@ export async function startComposioConnect(
 }
 
 /**
+ * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`, including the `gmail` bundle
+ * alongside configured default bundles).
+ */
+export async function startGoogleMailConnect(
+  deps: MailDeps,
+  actorId: string,
+  orgId: string,
+  options: { returnTo?: string; personal?: boolean } = {},
+): Promise<{ authorizeUrl: string; state: string }> {
+  const app = deps.oauthApps?.["google-workspace"];
+  if (!deps.mail?.google || !app || (app.bundles && !app.bundles.includes("gmail"))) {
+    throw new ConflictError("Direct Gmail OAuth is not configured on this server", "mail.google_disabled");
+  }
+  const baseBundles = app.bundles && app.bundles.length > 0 ? [...app.bundles] : ["calendar", "drive", "gmail"];
+  const bundles = [...new Set([...baseBundles, "gmail"])];
+  return startOAuth(
+    {
+      db: deps.db,
+      keyWrappers: deps.keyWrappers,
+      oauthApps: deps.oauthApps,
+      publicUrl: deps.publicUrl,
+      http: deps.http,
+      resolveHost: deps.resolveHost,
+      now: deps.now,
+    },
+    actorId,
+    orgId,
+    "google-workspace",
+    { returnTo: options.returnTo ?? "/mail", personal: options.personal ?? true, bundles },
+  );
+}
+
+/**
+ * Migrates an existing Gmail Composio `mail_accounts` row to a connected native `google-workspace` connection for the
+ * same address, keeping agents, policies and watches intact while leaving Composio untouched (`revoke: false`).
+ */
+export async function migrateComposioGmailToGoogle(
+  deps: MailDeps,
+  actorId: string,
+  orgId: string,
+  accountId: string,
+  connectionId: string,
+): Promise<MailAccountView> {
+  const row = await loadAccount(deps.db, orgId, accountId);
+  await requireMailboxManager(deps.db, actorId, orgId, row);
+  if (row.provider !== "gmail" || row.via !== "composio") {
+    throw new ValidationError("Only a Composio Gmail mailbox can be switched to Google Workspace");
+  }
+  const [conn] = await deps.db
+    .select()
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.id, connectionId),
+        eq(connectorConnections.orgId, orgId),
+        eq(connectorConnections.connector, "google-workspace"),
+        isNull(connectorConnections.revokedAt),
+      ),
+    );
+  if (!conn || conn.status !== "active") {
+    throw new ValidationError("Connect Google Workspace first before switching Gmail to it");
+  }
+  const scopes = new Set((conn.oauthScopes ?? "").split(/[\s,]+/).filter(Boolean));
+  if (conn.oauthScopes !== null && !scopes.has(GOOGLE_GMAIL_MODIFY_SCOPE)) {
+    throw new ConflictError("Reconnect Google Workspace with Gmail permissions first", "mail.google_scope_missing");
+  }
+  if (row.address && conn.accountLabel && normalizeAddress(conn.accountLabel) !== row.address) {
+    throw new ConflictError(
+      `Google Workspace is connected to ${conn.accountLabel}, not ${row.address}`,
+      "mail.address_mismatch",
+    );
+  }
+  const now = deps.now?.() ?? new Date();
+  const watches = await deps.db.select().from(mailWatches).where(eq(mailWatches.accountId, row.id));
+  const composio = composioOf(deps);
+  if (composio) {
+    const triggers = watches.flatMap((w) => (w.externalTriggerId ? [w.externalTriggerId] : []));
+    await forgetAtComposio(composio.client, row.externalAccountId, triggers, false).catch(() => {});
+  }
+  await deps.db.transaction(async (tx) => {
+    await tx
+      .update(mailAccounts)
+      .set({
+        via: "google",
+        connectorConnectionId: conn.id,
+        externalAccountId: null,
+        address: row.address || normalizeAddress(conn.accountLabel ?? ""),
+        status: "active",
+        lastError: null,
+        updatedAt: now,
+      })
+      .where(eq(mailAccounts.id, row.id));
+    await tx
+      .update(mailWatches)
+      .set({
+        externalTriggerId: null,
+        cursor: null,
+        pushExpiresAt: null,
+        status: "active",
+        lastError: null,
+        updatedAt: now,
+      })
+      .where(eq(mailWatches.accountId, row.id));
+    await recordAudit(tx, {
+      orgId,
+      actor: { type: "person", id: actorId },
+      action: "mail_account.migrated_to_google",
+      target: { type: "mail_account", id: row.id },
+      details: { connectionId: conn.id, address: row.address || conn.accountLabel },
+    });
+  });
+  return getMailAccountView(deps.db, orgId, row.id, actorId);
+}
+
+/**
  * Applies Composio's state of an account to our row: active (with its
  * address) or, for an account that never worked, disconnected. Returns
  * `active`, `pending` (Composio hasn't finished the sign-in, nothing
@@ -895,6 +1022,39 @@ export async function accountRef(deps: MailDeps, row: MailAccountRow, password?:
     via: row.via as MailAccountRef["via"],
     address: row.address,
   };
+  if (row.via === "google") {
+    if (!row.connectorConnectionId) throw new MailAuthError("Gmail connection was disconnected");
+    const [conn] = await deps.db
+      .select()
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.id, row.connectorConnectionId),
+          eq(connectorConnections.orgId, row.orgId),
+          isNull(connectorConnections.revokedAt),
+        ),
+      );
+    if (!conn || conn.status === "needs_reconnect") {
+      throw new MailAuthError("Google Workspace needs to be reconnected");
+    }
+    const scopes = new Set((conn.oauthScopes ?? "").split(/[\s,]+/).filter(Boolean));
+    if (conn.oauthScopes !== null && !scopes.has(GOOGLE_GMAIL_MODIFY_SCOPE)) {
+      throw new MailAuthError("Gmail permission bundle was not granted on Google Workspace");
+    }
+    const secret = await connectionSecret(
+      {
+        db: deps.db,
+        keyWrappers: deps.keyWrappers,
+        oauthApps: deps.oauthApps,
+        publicUrl: deps.publicUrl,
+        http: deps.http,
+        now: deps.now,
+      },
+      conn,
+    );
+    if (!secret?.accessToken) throw new MailAuthError("Google Workspace token is missing or expired");
+    return { ...base, accessToken: secret.accessToken };
+  }
   if (row.via !== "imap") {
     return { ...base, externalAccountId: row.externalAccountId, externalUserId: composioUserId(row.orgId) };
   }
@@ -925,11 +1085,12 @@ export async function accountRef(deps: MailDeps, row: MailAccountRow, password?:
 /** The connector for an account's path; null when that path is off on this server. */
 export function connectorFor(deps: Pick<MailDeps, "mail">, via: string) {
   if (via === "composio") return deps.mail?.composio?.connector ?? null;
+  if (via === "google") return deps.mail?.google?.connector ?? null;
   if (via === "imap") return deps.mail?.imap?.connector ?? null;
   return null;
 }
 
-const PATH_NAMES: Record<string, string> = { composio: "Gmail/Outlook", imap: "IMAP" };
+const PATH_NAMES: Record<string, string> = { composio: "Gmail/Outlook", google: "Gmail", imap: "IMAP" };
 
 /** Opens one mailbox of the org (backend only; the caller closes it). */
 export async function openMailProvider(deps: MailDeps, orgId: string, accountId: string): Promise<MailProvider> {
@@ -985,8 +1146,11 @@ export async function suggestMailAddresses(deps: MailDeps, actorId: string, orgI
 }
 
 /** Which paths this server offers (`GET …/mail/providers`). */
-export function mailProviders(mail: MailAdapters | null | undefined) {
+export function mailProviders(mail: MailAdapters | null | undefined, oauthApps?: OAuthApps) {
+  const googleApp = oauthApps?.["google-workspace"];
+  const google = Boolean(mail?.google && googleApp && (!googleApp.bundles || googleApp.bundles.includes("gmail")));
   return {
+    google,
     composio: !!mail?.composio,
     imap: !!mail?.imap,
     presets: mail?.imap?.presets ?? [],

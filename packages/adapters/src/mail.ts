@@ -127,8 +127,10 @@ export interface MailAccountRef {
   id: string;
   orgId: string;
   provider: "gmail" | "outlook" | "imap";
-  via: "composio" | "imap";
+  via: "composio" | "imap" | "google";
   address: string;
+  /** Native Google Workspace (`via = google`): fresh OAuth access token opened by the engine. */
+  accessToken?: string | null;
   /** Composio connected account id. */
   externalAccountId?: string | null;
   /** Composio user id the connected account belongs to. */
@@ -170,6 +172,8 @@ export class MailError extends Error {
 export interface MailPollState {
   lastUid: number;
   uidValidity: number;
+  /** Provider history cursor (Gmail REST `historyId` when `via = google`). */
+  cursor?: string | null;
 }
 
 /**
@@ -341,10 +345,18 @@ export class ComposioSignatureError extends Error {
   }
 }
 
+/** Registers or renews a Gmail Pub/Sub watch for push notifications. */
+export type GoogleMailWatch = (
+  accessToken: string,
+  topicName: string,
+) => Promise<{ historyId: string; expiration: Date }>;
+
 /** The mail adapters the server wires (each absent when not configured). */
 export interface MailAdapters {
   /** Gmail and Outlook through Composio; null = Composio not configured. */
   composio: { client: ComposioClient; connector: MailConnector } | null;
   /** Any IMAP/SMTP server; null = off. */
   imap: { connector: MailConnector; poller: MailPoller; tester: MailConnectionTester; presets: MailPreset[] } | null;
+  /** Gmail through native Google Workspace OAuth (`via = google`). */
+  google?: { connector: MailConnector; poller: MailPoller; watch: GoogleMailWatch } | null;
 }

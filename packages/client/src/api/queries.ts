@@ -2782,8 +2782,22 @@ export function useConnectWithKey(orgId: string) {
 export function useStartOAuth(orgId: string) {
   const api = useApi();
   return useMutation({
-    mutationFn: ({ connector, returnTo, personal }: { connector: string; returnTo: string; personal?: boolean }) =>
-      api.connectors.startOAuth(orgId, connector, { returnTo, ...(personal ? { personal } : {}) }),
+    mutationFn: ({
+      connector,
+      returnTo,
+      personal,
+      bundles,
+    }: {
+      connector: string;
+      returnTo: string;
+      personal?: boolean;
+      bundles?: string[];
+    }) =>
+      api.connectors.startOAuth(orgId, connector, {
+        returnTo,
+        ...(personal ? { personal } : {}),
+        ...(bundles?.length ? { bundles } : {}),
+      }),
   });
 }
 
@@ -3165,6 +3179,22 @@ export function useMailAction(orgId: string) {
     connectComposio: useMutation({
       mutationFn: (input: { provider: "gmail" | "outlook"; label?: string; accountId?: string; desktop?: boolean }) =>
         api.mail.connectComposio(orgId, input),
+    }),
+    startGoogle: useMutation({
+      mutationFn: (input: { personal?: boolean; returnTo?: string } = {}) =>
+        api.mail.startGoogle ? api.mail.startGoogle(orgId, input) : Promise.reject(new Error("unavailable")),
+    }),
+    migrateGoogle: useMutation({
+      mutationFn: ({ accountId, connectionId }: { accountId: string; connectionId: string }) =>
+        api.mail.migrateGoogle
+          ? api.mail.migrateGoogle(orgId, accountId, connectionId)
+          : Promise.reject(new Error("unavailable")),
+      onSuccess: () => {
+        void done();
+        void qc.invalidateQueries({ queryKey: keys.connections(orgId) });
+        void qc.invalidateQueries({ queryKey: keys.access(orgId) });
+        void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      },
     }),
     update: useMutation({
       mutationFn: ({ accountId, ...input }: MailAccountUpdate & { accountId: string }) =>

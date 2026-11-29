@@ -281,6 +281,13 @@ export const CONNECTOR_ALL = "connector:*";
 export const toolAllowScope = (name: string) => `tool:${name}`;
 export const toolDenyScope = (name: string) => `deny:${name}`;
 
+/**
+ * Connector scopes holding personal mailbox data (ADR 0038 / docs/adr/doug-0090-native-google-workspace.md) that
+ * wildcard grants (`*` and `connector:*`) must never cover automatically: only an explicit grant on that scope or
+ * tool enables them.
+ */
+export const isPrivateConnectorScope = (scope: string) => scope.startsWith("google-workspace:gmail.");
+
 export type AccessState = "granted" | "inherited" | "denied" | "off";
 
 /**
@@ -297,7 +304,8 @@ export function toolAccess(
   if (granted.has(grantKey(conn, toolDenyScope(tool.name)))) return "denied";
   if (granted.has(grantKey(conn, toolAllowScope(tool.name)))) return "granted";
   if (tool.scope === "" && !conn) return "inherited";
-  if (conn && granted.has(grantKey(conn, CONNECTOR_ALL))) return "inherited";
+  const privateScope = isPrivateConnectorScope(tool.scope);
+  if (conn && !privateScope && granted.has(grantKey(conn, CONNECTOR_ALL))) return "inherited";
   if (granted.has(grantKey(conn, tool.scope))) return "granted";
   // Write implies read for built-ins (`issues:write` ⇒ `list_issues`, `drive:write` ⇒ `read_artifact`…).
   const writeScope = impliedByWrite(tool.scope);
@@ -309,7 +317,8 @@ export function toolAccess(
     granted.has(grantKey(null, ALL_TOOLS)) &&
     !NOT_IN_ALL.has(tool.scope) &&
     !tool.scope.startsWith("mail:") &&
-    !tool.scope.startsWith("database:")
+    !tool.scope.startsWith("database:") &&
+    !privateScope
   )
     return "inherited";
   return "off";

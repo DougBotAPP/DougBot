@@ -12,6 +12,7 @@ import {
   createErrorReporter,
   createEvolutionGoGateway,
   createGiphyGifs,
+  createGoogleMailAdapter,
   createImapConnectionTester,
   createImapMailConnector,
   createImapPoller,
@@ -1142,6 +1143,7 @@ function mailAdapters(
   const imapOptions = { checkHost };
   return {
     composio: composio ? { client: composio, connector: createComposioMailConnector(composio) } : null,
+    google: createGoogleMailAdapter(),
     imap: config.MAIL_IMAP_ENABLED
       ? {
           connector: createImapMailConnector(imapOptions),

@@ -42,6 +42,7 @@ export interface NativeConnection {
   label: string;
   accountLabel: string | null;
   accountId: string | null;
+  oauthScopes: string | null;
 }
 
 /** One tool call's means: the connection's fresh secret, the network, the database, the agent's Drive. */
@@ -53,6 +54,15 @@ export interface NativeCall {
   ctx: ToolContext;
   /** An uploaded Drive file by its id, read as the agent (refused when it may not read it). */
   file(id: string): Promise<NativeFile>;
+  /** Saves downloaded bytes into the agent's Drive as a by-product file and returns its id, reach and text preview. */
+  saveFile?(input: { title?: string; name: string; bytes: Uint8Array; contentType: string; note?: string }): Promise<{
+    id: string;
+    title: string;
+    reach: string;
+    text?: string;
+    note?: string;
+    images?: ToolOutput["images"];
+  }>;
   /** A link of ours to that file the vendor can fetch for an hour, or null when the internet can't reach this server. */
   mediaLink?(id: string): Promise<string | null>;
 }
@@ -63,6 +73,10 @@ export interface NativeTool {
   input: { properties: Record<string, JsonSchema>; required?: string[] };
   /** What it returns is other people's words (messages, mentions, replies): read as data. */
   external?: true;
+  /** Provider OAuth scopes: when `connection.oauthScopes` is known, at least one must be granted to expose this tool. */
+  requiredOAuthScopes?: readonly string[];
+  /** Sensitive tools whose risk depends on the call (e.g., Calendar events without external attendees skip approval). */
+  asksNobody?(input: Record<string, unknown>, connection: NativeConnection): boolean;
   /**
    * The most the call may cost, in nano-US$, where the vendor bills this server per call (X): checked against the
    * workspace's `connectorUsdPerMonth` before it runs. What it did cost comes back as the output's `costNanoUsd`.

@@ -2497,7 +2497,15 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       {
         db,
         judge: deps.context ? judgeOf(deps.context) : null,
-        mail: deps.keyWrappers ? { keyWrappers: deps.keyWrappers, mail: deps.mail, publicUrl: "" } : null,
+        mail: deps.keyWrappers
+          ? {
+              keyWrappers: deps.keyWrappers,
+              mail: deps.mail,
+              oauthApps: deps.connectors?.oauthApps,
+              http: deps.connectors?.http,
+              publicUrl: deps.connectors?.publicUrl ?? "",
+            }
+          : null,
       },
       { routine, run, agent, personId: creator },
     );

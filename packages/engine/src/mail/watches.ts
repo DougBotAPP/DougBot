@@ -3,7 +3,7 @@ import { and, type Database, type Executor, eq, inArray, isNull, schema } from "
 import { ValidationError } from "../errors";
 import { isRightHandId } from "../right-hand";
 import { hasScope } from "../tools/scopes";
-import { composioUserId } from "./accounts";
+import { accountRef, composioUserId, type MailDeps } from "./accounts";
 import { normalizeAddressRule } from "./text";
 
 const { mailWatches, mailAccounts, routines } = schema;
@@ -96,7 +96,11 @@ export async function watchesOf(db: Database, routineIds: string[]) {
   return new Map(rows.map((r) => [r.routineId, r]));
 }
 
-type SyncDeps = { db: Database; mail?: MailAdapters | null };
+type SyncDeps = {
+  db: Database;
+  mail?: MailAdapters | null;
+  pubsubTopic?: string | null;
+} & Partial<Pick<MailDeps, "keyWrappers" | "oauthApps" | "publicUrl" | "http" | "now">>;
 
 async function dropTrigger(deps: SyncDeps, watch: MailWatchRow) {
   if (watch.externalTriggerId) await deps.mail?.composio?.client.deleteTrigger(watch.externalTriggerId).catch(() => {});
@@ -147,6 +151,8 @@ export async function syncMailWatch(
         externalTriggerId: null,
         lastUid: null,
         uidValidity: null,
+        cursor: null,
+        pushExpiresAt: null,
         status: "active",
         lastError: null,
         updatedAt: now,
@@ -156,6 +162,52 @@ export async function syncMailWatch(
   }
   if (!row) throw new Error("mail watch upsert returned nothing");
   const [account] = await deps.db.select().from(mailAccounts).where(eq(mailAccounts.id, row.accountId));
+  if (account?.via === "google") {
+    if (!routine.active) {
+      if (row.pushExpiresAt) {
+        [row] = await deps.db
+          .update(mailWatches)
+          .set({ pushExpiresAt: null, updatedAt: now })
+          .where(eq(mailWatches.id, row.id))
+          .returning();
+      }
+      return row ?? null;
+    }
+    const watchFn = deps.mail?.google?.watch;
+    if (watchFn && deps.pubsubTopic && deps.keyWrappers?.length && account.status === "active" && !row.pushExpiresAt) {
+      try {
+        const ref = await accountRef(
+          {
+            db: deps.db,
+            keyWrappers: deps.keyWrappers,
+            mail: deps.mail,
+            oauthApps: deps.oauthApps,
+            publicUrl: deps.publicUrl ?? "",
+            http: deps.http,
+            now: deps.now,
+          },
+          account,
+        );
+        if (ref.accessToken) {
+          const started = await watchFn(ref.accessToken, deps.pubsubTopic);
+          [row] = await deps.db
+            .update(mailWatches)
+            .set({
+              cursor: row.cursor ?? (started.historyId || null),
+              pushExpiresAt: started.expiration,
+              status: "active",
+              lastError: null,
+              updatedAt: now,
+            })
+            .where(eq(mailWatches.id, row.id))
+            .returning();
+        }
+      } catch {
+        // Non-fatal: periodic worker poll & watch renewal will retry cleanly.
+      }
+    }
+    return row ?? null;
+  }
   if (account?.via !== "composio") return row;
   const client = deps.mail?.composio?.client;
   if (!routine.active) {
@@ -224,10 +276,10 @@ export async function restartMailWatches(deps: SyncDeps, accountId: string) {
   }
 }
 
-/** IMAP: a resumed routine starts again from "now" (no burst of everything that arrived while paused). */
+/** IMAP / Gmail: a resumed routine starts again from "now" (no burst of everything that arrived while paused). */
 export async function resetMailWatchState(db: Database, routineId: string) {
   await db
     .update(mailWatches)
-    .set({ lastUid: null, uidValidity: null, updatedAt: new Date() })
+    .set({ lastUid: null, uidValidity: null, cursor: null, updatedAt: new Date() })
     .where(eq(mailWatches.routineId, routineId));
 }

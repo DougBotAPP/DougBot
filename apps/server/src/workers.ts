@@ -72,6 +72,7 @@ import {
   refreshNativeTokens,
   refreshPlanModels,
   releaseJobs,
+  renewGoogleMailWatches,
   settleHouseAiCharges,
   sweepCompanyRequests,
   sweepEndedInboxes,
@@ -240,8 +241,10 @@ export const WORKER_INTERVALS_MS = {
   /** Wiki pages in the trash past 30 days are removed with their history. */
   wikiPurge: 6 * 3600_000,
   voiceExpiry: 24 * 3600_000,
-  /** How often watched IMAP folders are looked at (each is checked every `MAIL_POLL_SECONDS`). */
+  /** How often watched folders (IMAP and native Gmail history) are looked at (`MAIL_POLL_SECONDS`). */
   mailPoll: 30_000,
+  /** Gmail Pub/Sub watch renewal (watches expire after 7 days). */
+  googleWatchRenew: 6 * 3600_000,
   /** The approval portal's cards and their tasks (ADR 9001 §11): a change on either side is on the other by then. */
   portalTasks: 20_000,
   /** Telegram bots on a server the internet doesn't reach: `getUpdates` (ADR 0170 §5). */
@@ -618,13 +621,20 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   const mail = deps.mail;
-  if (mail?.deps.mail?.imap) {
+  if (mail?.deps.mail?.imap || mail?.deps.mail?.google) {
     every("mailPoll", Math.min(WORKER_INTERVALS_MS.mailPoll, mail.pollSeconds * 1000), async () => {
       const r = await pollMailWatches(mail.deps, { intervalMs: mail.pollSeconds * 1000, concurrency: 5 });
       if (r.fired > 0) {
         log.info("mail routines fired", r);
         void ticks.get("outbox")?.();
       } else if (r.failed > 0) log.warn("mail polls failed", r);
+    });
+  }
+  const pubsubTopic = mail?.deps.pubsubTopic;
+  if (mail && pubsubTopic && mail.deps.mail?.google?.watch) {
+    every("googleWatchRenew", WORKER_INTERVALS_MS.googleWatchRenew, async () => {
+      const r = await renewGoogleMailWatches(mail.deps, pubsubTopic);
+      if (r.failed > 0) log.warn("google gmail watch renewal failed", r);
     });
   }
   const composio = mail?.deps.mail?.composio;

@@ -9256,6 +9256,32 @@ export const ptBR = {
       description:
         "Enviar um vídeo do Drive aos rascunhos do TikTok do criador, que termina o post lá. Cada envio pede aprovação.",
     },
+    google_workspace_calendar_read: {
+      label: "Ler Google Agenda",
+      description: "Listar agendas, ler eventos e consultar horários livres ou ocupados.",
+    },
+    google_workspace_calendar_write: {
+      label: "Gerenciar Google Agenda",
+      description: "Criar, atualizar e responder eventos. Convidar pessoas de fora ou apagar eventos pede aprovação.",
+    },
+    google_workspace_drive_read: {
+      label: "Ler Google Drive",
+      description: "Buscar e listar arquivos, ver detalhes e exportar ou baixar documentos.",
+    },
+    google_workspace_drive_write: {
+      label: "Gerenciar Google Drive",
+      description:
+        "Criar documentos, editar e enviar arquivos, criar pastas e mover arquivos. Compartilhar sempre pede aprovação e mover para a lixeira pede aprovação.",
+    },
+    google_workspace_gmail_read: {
+      label: "Ler Gmail",
+      description: "Listar e buscar mensagens, ler conversas e ver marcadores e rascunhos.",
+    },
+    google_workspace_gmail_write: {
+      label: "Escrever no Gmail",
+      description:
+        "Criar rascunhos, organizar marcadores e enviar, responder ou encaminhar emails conforme as regras da caixa.",
+    },
   },
   issues: {
     missions: {
@@ -15005,13 +15031,43 @@ export const ptBR = {
         "2": "Enviar vídeos aos seus rascunhos para terminar no TikTok",
         ask: "Cada envio sempre pede sua aprovação",
       },
+      google_workspace: {
+        "1": "Ler, criar e atualizar eventos no Google Agenda",
+        "2": "Buscar, ler, exportar, enviar e editar arquivos no Google Drive",
+        "3": "Ler, criar rascunhos, organizar e responder no Gmail quando incluído e liberado por agente",
+        ask: "Convidar pessoas de fora, apagar eventos, compartilhar arquivos no Drive e enviar emails pedem aprovação",
+      },
     },
     connectedList: "Conectados",
     connected: "Conectado",
     connectedAs: "Conectado como {{account}}",
     reconnectAdds: "Reconecte o {{name}} para os agentes também poderem {{what}}.",
     sendsToo: "Envia também: <names/>. Para mudar, use Reconectar.",
-    adds: { github_project: "usar o GitHub Projects (ler quadros e mover cards)" },
+    adds: {
+      github_project: "usar o GitHub Projects (ler quadros e mover cards)",
+      google_workspace_https___www_googleapis_com_auth_calendar: "usar o Google Agenda",
+      google_workspace_https___www_googleapis_com_auth_drive: "usar o Google Drive",
+      google_workspace_https___www_googleapis_com_auth_drive_file: "criar e editar arquivos no Google Drive",
+      google_workspace_https___www_googleapis_com_auth_gmail_modify: "ler e organizar o Gmail",
+      google_workspace_https___www_googleapis_com_auth_gmail_compose: "criar rascunhos no Gmail",
+      google_workspace_https___www_googleapis_com_auth_gmail_send: "enviar emails no Gmail",
+    },
+    googleMigration: {
+      title: "Conexão direta com o Google disponível",
+      description:
+        "Você pode trocar seus conectores do Google e caixas do Gmail da Composio pela integração direta com o Google Workspace sem perder as regras dos agentes.",
+      action: "Migrar para Google",
+      done: "Caixa migrada para o Google Workspace direto.",
+      connectFirst: "Conecte o Google Workspace com Gmail primeiro para migrar esta caixa.",
+    },
+    googleGmailAccess: {
+      title: "Acesso ao Gmail (separado de Agenda e Drive)",
+      hint: "O Gmail continua privado por padrão e nunca liga com Todas as ferramentas ou com Agenda e Drive.",
+      none: "Sem acesso",
+      read: "Só ler",
+      write: "Ler e escrever",
+      onlyOwner: "Só quem conectou esta conta libera acesso ao Gmail.",
+    },
     toolsCount_one: "{{count}} ferramenta",
     toolsCount_other: "{{count}} ferramentas",
     active: "Ativo",
@@ -15076,6 +15132,7 @@ export const ptBR = {
       intercom_eu: "Intercom (Europa)",
     },
     descriptions: {
+      google_workspace: "Gmail, Google Agenda e Google Drive em uma conexão direta com o Google.",
       github: "Código, PRs, issues e Actions.",
       sentry: "Erros, eventos e releases.",
       linear: "Issues, projetos e ciclos.",
@@ -15640,6 +15697,35 @@ export const ptBR = {
       patch_event: "Alterar evento",
       delete_event: "Apagar evento",
       propose_event: "Propor reunião",
+      search: "Buscar mensagens",
+      read: "Ler mensagem",
+      get_attachment: "Baixar anexo",
+      create_draft: "Criar rascunho",
+      update_draft: "Editar rascunho",
+      modify_labels: "Organizar marcadores",
+      mark: "Marcar email",
+      send: "Enviar email",
+      forward: "Encaminhar email",
+      trash: "Mover para a lixeira",
+      calendar_list_calendars: "Listar agendas",
+      calendar_list_events: "Listar eventos da agenda",
+      calendar_get_event: "Ver evento da agenda",
+      calendar_freebusy: "Ver horários livres",
+      calendar_respond_event: "Responder convite",
+      calendar_create_event: "Criar evento na agenda",
+      calendar_update_event: "Alterar evento na agenda",
+      calendar_delete_event: "Apagar evento da agenda",
+      drive_search: "Buscar no Drive",
+      drive_get_file: "Ver detalhes do arquivo",
+      drive_read_file: "Ler ou baixar arquivo",
+      drive_list_comments: "Listar comentários",
+      drive_create_file: "Criar ou enviar arquivo",
+      drive_update_file: "Alterar arquivo",
+      drive_create_folder: "Criar pasta",
+      drive_move_file: "Mover arquivo",
+      drive_comment: "Comentar no arquivo",
+      drive_share_file: "Compartilhar arquivo",
+      drive_trash_file: "Mover arquivo para a lixeira",
       get_projects_in_team: "Listar os projetos de uma equipe",
       get_files_in_project: "Listar os arquivos de um projeto",
       get_file_nodes: "Ler partes de um arquivo",
@@ -16155,6 +16241,30 @@ export const ptBR = {
     namePlaceholder: "Ex.: Suporte",
     continueIn: "Continuar no {{name}}",
     continueInComposio: "Continuar na Composio",
+    googleBundles: {
+      title: "O que incluir",
+      help: "Escolha quais aplicativos do Google Workspace os agentes podem usar nesta conta.",
+      privacyGmail: "O Gmail continua privado por padrão e ainda exige liberação por agente depois de conectar.",
+      pickOne: "Escolha pelo menos um aplicativo do Google Workspace.",
+      bundles: {
+        calendar: {
+          label: "Google Agenda",
+          desc: "Ler compromissos, criar e atualizar eventos e consultar horários livres.",
+        },
+        drive: {
+          label: "Google Drive (Drive inteiro)",
+          desc: "Buscar, ler, exportar, enviar e organizar arquivos no Drive.",
+        },
+        drive_file: {
+          label: "Google Drive (arquivos criados e abertos)",
+          desc: "Permissão menor no Drive: só arquivos criados ou abertos por esta integração.",
+        },
+        gmail: {
+          label: "Gmail",
+          desc: "Ler conversas, criar rascunhos, organizar marcadores e enviar emails com regras.",
+        },
+      },
+    },
     /** Conectar o GitHub onde o servidor tem o app DougBot: o app primeiro, uma conta depois. */
     github: {
       how: "Como os agentes entram no GitHub",

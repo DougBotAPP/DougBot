@@ -1287,12 +1287,12 @@
       "templateLeadPersonal": "Agents voor je dag. Je kunt later alles wijzigen.",
       "agents_one": "{{count}} agent",
       "agents_other": "{{count}} agents",
+      "allTeams": "Alle teams bekijken",
       "skip": "Overslaan",
       "aiTitle": "Koppel je abonnement.",
       "aiLead": "Log één keer in. Je agents gebruiken je abonnement.",
       "next": "Volgende",
-      "opening": "DougBot wordt geopend…",
-      "allTeams": "Alle teams bekijken"
+      "opening": "DougBot wordt geopend…"
     },
     "stepsLabel": "Stappen om te beginnen",
     "deleteLink": "Deze werkruimte verwijderen",
@@ -6270,6 +6270,123 @@
     "budgetInvalid": "Gebruik een waarde groter dan nul.",
     "notFound": "Deze agent bestaat niet of is gearchiveerd."
   },
+  "lab": {
+    "newGroup": "Nieuwe groep",
+    "search": "Zoeken",
+    "filter": "Filteren",
+    "kinds": {
+      "all": "Alles",
+      "agents": "Agenten",
+      "people": "Mensen",
+      "groups": "Groepen"
+    },
+    "new": "Nieuw",
+    "show": "Tonen",
+    "all": "Alle",
+    "unread": "Ongelezen",
+    "noUnread": "Niets ongelezen.",
+    "pinned": "Vastgezet",
+    "noMatch": "Geen gesprek met die naam.",
+    "pages": "Pagina's",
+    "memory": "Geheugen",
+    "usage": "Gebruik",
+    "aiUsage": "AI-gebruik",
+    "aiUsageOf": "AI-gebruik: {{plans}}",
+    "aiUsageRefresh": "Gebruik opnieuw bekijken",
+    "aiUsageLeft": "{{percent}}% over",
+    "aiUsageNoReading": "Geen gebruiksgegevens",
+    "aiUsageNoLimit": "Geen limiet gemeld",
+    "aiUsageNotReported": "Niet gemeld",
+    "aiUsageUnavailable": "Niet beschikbaar",
+    "aiUsageResetDays": "{{days}} d {{hours}} u",
+    "aiUsageResetHours": "{{hours}} u {{minutes}} min",
+    "aiUsageResetMinutes": "{{minutes}} min",
+    "aiUsageCredits": "Tegoed",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} tegoed",
+    "apps": "Apps",
+    "help": "Hulp",
+    "edit": "Bewerken",
+    "clear": "Wissen",
+    "memoryNew": "Nieuwe notitie",
+    "memorySearch": "Zoeken in notities",
+    "memoryNotes": "Notities",
+    "memoryNoNotes": "Nog geen notities.",
+    "memoryLearned": "Wat de agenten leerden",
+    "memoryPick": "Kies links een notitie.",
+    "memoryOf": "Wat {{name}} leerde",
+    "memoryLinksHere": "Notities die hierheen linken",
+    "memoryNoteTitle": "Titel",
+    "memoryNoteBody": "Schrijf de notitie. [[Andere notitie]] linkt ernaar.",
+    "memoryCreate": "Notitie maken",
+    "sessionNew": "Nieuwe sessie",
+    "sessionNewWith": "Nieuwe sessie met {{name}}",
+    "sessionAlreadyNew": "Deze sessie is al nieuw",
+    "sessionClose": "Deze sessie sluiten en teruggaan naar de vorige",
+    "sessions": "Andere sessies",
+    "sessionUntitled": "Sessie zonder titel",
+    "sessionFirst": "Gesprek",
+    "home": {
+      "title": "Wacht op jou",
+      "subtitle": "Wat nu je aandacht verdient",
+      "waiting": "Wacht op je antwoord",
+      "unread": "Ongelezen",
+      "review": "In review",
+      "inReview": "In review",
+      "working": "Agenten aan het werk",
+      "workingNow": "Aan het werk",
+      "routines": "Routines van vandaag",
+      "scheduled": "Gepland",
+      "empty": "Niets wacht op je. Alles bij.",
+      "agentChat": "Gesprek met een agent",
+      "channel": "Groep",
+      "reason": {
+        "approval": "Vraagt je goedkeuring",
+        "question": "Stelde een vraag"
+      }
+    },
+    "listOptions": "Lijstopties",
+    "rowOptions": "Opties voor {{name}}",
+    "conversations": "Gesprekken",
+    "folders": {
+      "moveTo": "Naar categorie verplaatsen",
+      "new": "Nieuwe categorie",
+      "takeOut": "Uit {{name}} halen",
+      "options": "Opties voor {{name}}",
+      "rename": "Categorie hernoemen",
+      "delete": "Categorie verwijderen",
+      "empty": "Nog niets hier. Zet een gesprek hier via zijn menu.",
+      "name": "Naam",
+      "placeholder": "Klanten, Team, Persoonlijk…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Ontwerp",
+      "needsYou": "Wacht op jou",
+      "materials": "Materiaal",
+      "decisions": "Beslissingen",
+      "parts": "Wat op je wacht",
+      "subtitle": "Materiaal om te beoordelen en beslissingen die op je wachten",
+      "waitingMaterials": "Materiaal in beoordeling: {{count}}",
+      "waitingDecisions": "Beslissingen die op je wachten: {{count}}"
+    },
+    "portal": {
+      "clients": "Klanten",
+      "waiting": "Wacht op de klant: {{count}}",
+      "copyLink": "Portaallink van {{name}} kopiëren",
+      "copied": "Link gekopieerd."
+    },
+    "agent": {
+      "brain": "Brein",
+      "knows": "Weet",
+      "does": "Doet",
+      "rules": "Regels",
+      "instructions": "Instructies",
+      "none": "Nog niets",
+      "audience": "Wie ermee mag praten",
+      "owner": "Eigenaar",
+      "all": "Alle instellingen"
+    }
+  },
   "simpleMode": {
     "agent": {
       "does": "Wat het doet",
@@ -8731,6 +8848,30 @@
     "tiktok_videos_write": {
       "label": "Video's naar concepten sturen",
       "description": "Een video uit de Drive naar de TikTok-concepten van de maker sturen, die de post daar afmaakt. Elke upload vraagt om goedkeuring."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Google Agenda lezen",
+      "description": "Agenda's weergeven, afspraken lezen en beschikbaarheid bekijken."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Google Agenda beheren",
+      "description": "Afspraken maken, bijwerken en beantwoorden. Externe gasten uitnodigen of verwijderen vraagt toestemming."
+    },
+    "google_workspace_drive_read": {
+      "label": "Google Drive lezen",
+      "description": "Bestanden zoeken en tonen, details bekijken en documenten exporteren of downloaden."
+    },
+    "google_workspace_drive_write": {
+      "label": "Google Drive beheren",
+      "description": "Documenten maken, bestanden bijwerken en uploaden, mappen maken en verplaatsen. Delen en prullenbak vragen toestemming."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Gmail lezen",
+      "description": "Berichten tonen en zoeken, gesprekken lezen en labels en concepten bekijken."
+    },
+    "google_workspace_gmail_write": {
+      "label": "Schrijven in Gmail",
+      "description": "Concepten maken, labels ordenen en mail verzenden, beantwoorden of doorsturen volgens de regels."
     }
   },
   "issues": {
@@ -14485,6 +14626,10 @@
         "1": "Bezoeken, funnels en omzet bekijken",
         "2": "Funnels maken en bewerken"
       },
+      "tiktok_ads": {
+        "1": "Campagnes, advertentiegroepen en resultaten bekijken",
+        "2": "Campagnes en advertenties maken en aanpassen"
+      },
       "meta_ads": {
         "1": "Campagnes en resultaten bekijken",
         "2": "Campagnes maken en bijsturen",
@@ -14651,9 +14796,11 @@
         "2": "Video's naar je concepten sturen om in TikTok af te maken",
         "ask": "Elke upload vraagt altijd om je goedkeuring"
       },
-      "tiktok_ads": {
-        "1": "Campagnes, advertentiegroepen en resultaten bekijken",
-        "2": "Campagnes en advertenties maken en aanpassen"
+      "google_workspace": {
+        "1": "Google Agenda-afspraken lezen, maken en bijwerken",
+        "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
+        "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
+        "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
       }
     },
     "connectedList": "Gekoppeld",
@@ -14662,7 +14809,28 @@
     "reconnectAdds": "Verbind {{name}} opnieuw zodat agents ook {{what}}.",
     "sendsToo": "Stuurt ook mee: <names/>. Gebruik Opnieuw koppelen om dat te wijzigen.",
     "adds": {
-      "github_project": "GitHub Projects kunnen gebruiken (borden lezen en kaarten verplaatsen)"
+      "github_project": "GitHub Projects kunnen gebruiken (borden lezen en kaarten verplaatsen)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "Google Agenda te gebruiken",
+      "google_workspace_https___www_googleapis_com_auth_drive": "Google Drive te gebruiken",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "bestanden in Google Drive te maken en bewerken",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail te lezen en ordenen",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail-concepten te maken",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "e-mails via Gmail te verzenden"
+    },
+    "googleMigration": {
+      "title": "Directe Google-verbinding beschikbaar",
+      "description": "Je kunt Composio Gmail- en Google-connectors omzetten naar direct Google Workspace zonder agentregels te verliezen.",
+      "action": "Overstappen op Google",
+      "done": "Mailbox omgezet naar direct Google Workspace.",
+      "connectFirst": "Koppel eerst Google Workspace met Gmail om bestaande mailboxen over te zetten."
+    },
+    "googleGmailAccess": {
+      "title": "Gmail-toegang (los van Agenda & Drive)",
+      "hint": "Gmail blijft standaard privé en wordt nooit aangezet door Alle tools of Agenda/Drive.",
+      "none": "Geen toegang",
+      "read": "Alleen lezen",
+      "write": "Lezen & schrijven",
+      "onlyOwner": "Alleen wie dit account heeft gekoppeld kan Gmail-toegang geven."
     },
     "toolsCount_one": "{{count}} tool",
     "toolsCount_other": "{{count}} tools",
@@ -14723,6 +14891,7 @@
       "intercom_eu": "Intercom (EU)"
     },
     "descriptions": {
+      "google_workspace": "Gmail, Google Agenda en Google Drive in één directe Google-koppeling.",
       "github": "Code, PR's, issues en Actions.",
       "sentry": "Fouten, events en releases.",
       "linear": "Issues, projecten en cycli.",
@@ -14780,6 +14949,7 @@
       "mixpanel": "Events, rapporten en funnels.",
       "amplitude": "Grafieken, dashboards en experimenten.",
       "himetrica": "Bezoekers, funnels, omzet en zoekverkeer.",
+      "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten.",
       "meta_ads": "Advertentiecampagnes en resultaten op Facebook en Instagram.",
       "klaviyo": "Campagnes, flows, lijsten en profielen.",
       "millionsend": "E-mailcampagnes, lijsten en contacten.",
@@ -14807,8 +14977,7 @@
       "telegram": "Een eigen Telegram-bot: zijn chats, groepen en kanalen.",
       "x": "Posts op je X-account: schrijven, vermeldingen lezen en zoeken.",
       "threads": "Posts en reacties op je Threads-account.",
-      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
-      "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten."
+      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten."
     },
     "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
@@ -15285,6 +15454,35 @@
       "patch_event": "Event bijwerken",
       "delete_event": "Event verwijderen",
       "propose_event": "Vergadering voorstellen",
+      "search": "Berichten zoeken",
+      "read": "Bericht lezen",
+      "get_attachment": "Bijlage ophalen",
+      "create_draft": "Concept maken",
+      "update_draft": "Concept bijwerken",
+      "modify_labels": "Labels bijwerken",
+      "mark": "E-mail markeren",
+      "send": "E-mail verzenden",
+      "forward": "E-mail doorsturen",
+      "trash": "Naar prullenbak",
+      "calendar_list_calendars": "Agenda's tonen",
+      "calendar_list_events": "Afspraken tonen",
+      "calendar_get_event": "Afspraak bekijken",
+      "calendar_freebusy": "Beschikbaarheid bekijken",
+      "calendar_respond_event": "Uitnodiging beantwoorden",
+      "calendar_create_event": "Afspraak maken",
+      "calendar_update_event": "Afspraak bijwerken",
+      "calendar_delete_event": "Afspraak verwijderen",
+      "drive_search": "Zoeken in Drive",
+      "drive_get_file": "Bestandsdetails bekijken",
+      "drive_read_file": "Bestand lezen of downloaden",
+      "drive_list_comments": "Opmerkingen tonen",
+      "drive_create_file": "Bestand maken of uploaden",
+      "drive_update_file": "Bestand bijwerken",
+      "drive_create_folder": "Map maken",
+      "drive_move_file": "Bestand verplaatsen",
+      "drive_comment": "Opmerking plaatsen",
+      "drive_share_file": "Bestand delen",
+      "drive_trash_file": "Bestand naar prullenbak",
       "get_projects_in_team": "Projecten van een team weergeven",
       "get_files_in_project": "Bestanden van een project weergeven",
       "get_file_nodes": "Delen van een bestand lezen",
@@ -15817,6 +16015,30 @@
     "namePlaceholder": "Bijv. Support",
     "continueIn": "Verder op {{name}}",
     "continueInComposio": "Verder op Composio",
+    "googleBundles": {
+      "title": "Wat je wilt koppelen",
+      "help": "Kies welke Google Workspace-apps agenten in dit account mogen gebruiken.",
+      "privacyGmail": "Gmail blijft standaard privé en vraagt na het koppelen nog steeds toegang per agent.",
+      "pickOne": "Kies minstens één Google Workspace-app.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Agenda",
+          "desc": "Agenda's lezen, afspraken maken en bijwerken en beschikbaarheid bekijken."
+        },
+        "drive": {
+          "label": "Google Drive (volledige Drive)",
+          "desc": "Bestanden in je hele Drive zoeken, lezen, exporteren, uploaden en ordenen."
+        },
+        "drive_file": {
+          "label": "Google Drive (gemaakte & geopende bestanden)",
+          "desc": "Beperkter Drive-bereik: alleen bestanden die met deze koppeling zijn gemaakt of geopend."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Gesprekken lezen, concepten maken, labels ordenen en mail sturen volgens regels."
+        }
+      }
+    },
     "github": {
       "how": "Hoe agents GitHub bereiken",
       "app": "De DougBot-app",
@@ -17260,14 +17482,14 @@
     "belongsHint": "Het blijft als de persoon die het koppelde vertrekt, en iedereen kan het gebruiken zolang niemand de eigenaar is.",
     "spillOwn": "Jouw antwoorden kunnen hier denken",
     "spillOwnHint": "Als de computer van een agent vol is, starten zijn antwoorden voor jou hier.",
+    "spillOthers": "Agenten van anderen kunnen hier denken",
+    "spillOthersHint": "Als de computer van een agent vol is, kunnen zijn antwoorden voor andere mensen ook hier starten.",
     "shareInternet": "Agents gebruiken het internet van deze computer",
     "shareInternetHint": "Websites die de agents openen, gaan via de verbinding van deze computer en zien dus jouw locatie. Alleen websites en nooit iets op je eigen netwerk. Zolang deze computer offline is, gebruiken de agents hun gewone verbinding.",
     "shareInternetInUse": "Nu in gebruik",
     "shareInternetOther": "Agents gebruiken nu {{name}}",
     "shareInternetPick": "Deze gebruiken",
     "shareInternetJoin": "De agents openen ook websites via het internet van deze computer, dus websites zien jouw locatie. Je kunt het op zijn pagina uitzetten.",
-    "spillOthers": "Agenten van anderen kunnen hier denken",
-    "spillOthersHint": "Als de computer van een agent vol is, kunnen zijn antwoorden voor andere mensen ook hier starten.",
     "connectedBy": "Gekoppeld door {{name}}",
     "downloadFor": "Downloaden voor {{system}}",
     "downloadApp": "De app downloaden",
@@ -19051,8 +19273,8 @@
       "hoursMinutes": "{{h}} u {{m}} min"
     },
     "line": {
-      "estimate": "Op de achtergrond · ca. {{duration}}",
       "working": "Op de achtergrond · {{duration}}",
+      "estimate": "Op de achtergrond · ca. {{duration}}",
       "next": "volgende update over ongeveer {{minutes}} min",
       "nextSoon": "volgende update elk moment",
       "queued": "In de rij · begint als een van de andere klussen van {{agent}} klaar is (#{{position}} in de rij)",
@@ -19076,6 +19298,17 @@
     "plan": "Het plan van de agent",
     "planProgress": "{{done}} van {{total}}",
     "lastUpdate": "Laatste update",
+    "card": {
+      "background": "Op de achtergrond",
+      "left": "nog ~{{duration}}",
+      "for": "al {{duration}}",
+      "done": "Klaar in {{duration}}",
+      "ready": "Klaar",
+      "taskClosed": "Taak #{{number}} gesloten",
+      "steps": "Stappen · {{done}} van {{total}}",
+      "stepsAll": "Stappen · {{count}}",
+      "working": "Bezig"
+    },
     "shareEveryone": "Aan iedereen laten zien",
     "shared": "Iedereen in de werkruimte ziet deze kaart nu",
     "shareFailed": "Kon deze kaart niet aan iedereen laten zien. Alleen wie om het werk vroeg, wie de kaart maakte of een beheerder kan dat.",
@@ -19119,18 +19352,7 @@
       "failed": "Geblokkeerd · niet afgemaakt",
       "failedWhy": "Geblokkeerd · niet afgemaakt: {{why}}"
     },
-    "working": "Op de achtergrond",
-    "card": {
-      "background": "Op de achtergrond",
-      "left": "nog ~{{duration}}",
-      "for": "al {{duration}}",
-      "done": "Klaar in {{duration}}",
-      "ready": "Klaar",
-      "taskClosed": "Taak #{{number}} gesloten",
-      "steps": "Stappen · {{done}} van {{total}}",
-      "stepsAll": "Stappen · {{count}}",
-      "working": "Bezig"
-    }
+    "working": "Op de achtergrond"
   },
   "chat": {
     "speedFallback": {
@@ -19292,6 +19514,12 @@
       "block_female": "Wat zij deed",
       "details": "Details bekijken",
       "hideDetails": "Details verbergen",
+      "line": {
+        "done_one": "Klaar · {{count}} stap",
+        "done_other": "Klaar · {{count}} stappen",
+        "step": "stap {{n}}",
+        "stepOf": "stap {{n}} van {{total}}"
+      },
       "used_one": "{{count}} tool gebruikt",
       "used_other": "{{count}} tools gebruikt",
       "times": "×{{count}}",
@@ -19459,12 +19687,6 @@
         "typing": "Geschreven",
         "recordingVoice": "Audio opgenomen",
         "writing": "Geschreven"
-      },
-      "line": {
-        "done_one": "Klaar · {{count}} stap",
-        "done_other": "Klaar · {{count}} stappen",
-        "step": "stap {{n}}",
-        "stepOf": "stap {{n}} van {{total}}"
       }
     },
     "activity": {
@@ -25126,123 +25348,6 @@
       "noScreen": "Hier geen eigen computer."
     },
     "portalRing": "{{pct}}% goedgekeurd"
-  },
-  "lab": {
-    "newGroup": "Nieuwe groep",
-    "search": "Zoeken",
-    "filter": "Filteren",
-    "kinds": {
-      "all": "Alles",
-      "agents": "Agenten",
-      "people": "Mensen",
-      "groups": "Groepen"
-    },
-    "new": "Nieuw",
-    "show": "Tonen",
-    "all": "Alle",
-    "unread": "Ongelezen",
-    "noUnread": "Niets ongelezen.",
-    "pinned": "Vastgezet",
-    "noMatch": "Geen gesprek met die naam.",
-    "pages": "Pagina's",
-    "memory": "Geheugen",
-    "usage": "Gebruik",
-    "aiUsage": "AI-gebruik",
-    "aiUsageOf": "AI-gebruik: {{plans}}",
-    "aiUsageRefresh": "Gebruik opnieuw bekijken",
-    "aiUsageLeft": "{{percent}}% over",
-    "aiUsageNoReading": "Geen gebruiksgegevens",
-    "aiUsageNoLimit": "Geen limiet gemeld",
-    "aiUsageNotReported": "Niet gemeld",
-    "aiUsageUnavailable": "Niet beschikbaar",
-    "aiUsageResetDays": "{{days}} d {{hours}} u",
-    "aiUsageResetHours": "{{hours}} u {{minutes}} min",
-    "aiUsageResetMinutes": "{{minutes}} min",
-    "aiUsageCredits": "Tegoed",
-    "aiUsageCreditsOf": "{{name}}: {{credits}} tegoed",
-    "apps": "Apps",
-    "help": "Hulp",
-    "edit": "Bewerken",
-    "clear": "Wissen",
-    "memoryNew": "Nieuwe notitie",
-    "memorySearch": "Zoeken in notities",
-    "memoryNotes": "Notities",
-    "memoryNoNotes": "Nog geen notities.",
-    "memoryLearned": "Wat de agenten leerden",
-    "memoryPick": "Kies links een notitie.",
-    "memoryOf": "Wat {{name}} leerde",
-    "memoryLinksHere": "Notities die hierheen linken",
-    "memoryNoteTitle": "Titel",
-    "memoryNoteBody": "Schrijf de notitie. [[Andere notitie]] linkt ernaar.",
-    "memoryCreate": "Notitie maken",
-    "sessionNew": "Nieuwe sessie",
-    "sessionNewWith": "Nieuwe sessie met {{name}}",
-    "sessionAlreadyNew": "Deze sessie is al nieuw",
-    "sessionClose": "Deze sessie sluiten en teruggaan naar de vorige",
-    "sessions": "Andere sessies",
-    "sessionUntitled": "Sessie zonder titel",
-    "sessionFirst": "Gesprek",
-    "home": {
-      "title": "Wacht op jou",
-      "subtitle": "Wat nu je aandacht verdient",
-      "waiting": "Wacht op je antwoord",
-      "unread": "Ongelezen",
-      "review": "In review",
-      "inReview": "In review",
-      "working": "Agenten aan het werk",
-      "workingNow": "Aan het werk",
-      "routines": "Routines van vandaag",
-      "scheduled": "Gepland",
-      "empty": "Niets wacht op je. Alles bij.",
-      "agentChat": "Gesprek met een agent",
-      "channel": "Groep",
-      "reason": {
-        "approval": "Vraagt je goedkeuring",
-        "question": "Stelde een vraag"
-      }
-    },
-    "listOptions": "Lijstopties",
-    "rowOptions": "Opties voor {{name}}",
-    "conversations": "Gesprekken",
-    "folders": {
-      "moveTo": "Naar categorie verplaatsen",
-      "new": "Nieuwe categorie",
-      "takeOut": "Uit {{name}} halen",
-      "options": "Opties voor {{name}}",
-      "rename": "Categorie hernoemen",
-      "delete": "Categorie verwijderen",
-      "empty": "Nog niets hier. Zet een gesprek hier via zijn menu.",
-      "name": "Naam",
-      "placeholder": "Klanten, Team, Persoonlijk…"
-    },
-    "review": {
-      "video": "Video",
-      "design": "Ontwerp",
-      "needsYou": "Wacht op jou",
-      "materials": "Materiaal",
-      "decisions": "Beslissingen",
-      "parts": "Wat op je wacht",
-      "subtitle": "Materiaal om te beoordelen en beslissingen die op je wachten",
-      "waitingMaterials": "Materiaal in beoordeling: {{count}}",
-      "waitingDecisions": "Beslissingen die op je wachten: {{count}}"
-    },
-    "portal": {
-      "clients": "Klanten",
-      "waiting": "Wacht op de klant: {{count}}",
-      "copyLink": "Portaallink van {{name}} kopiëren",
-      "copied": "Link gekopieerd."
-    },
-    "agent": {
-      "brain": "Brein",
-      "knows": "Weet",
-      "does": "Doet",
-      "rules": "Regels",
-      "instructions": "Instructies",
-      "none": "Nog niets",
-      "audience": "Wie ermee mag praten",
-      "owner": "Eigenaar",
-      "all": "Alle instellingen"
-    }
   },
   "calibration": {
     "title": "Prestaties",
