@@ -495,10 +495,29 @@ export class CodexAppMapper {
   /** Model requests of this `brain.turn`, and the most input one read. */
   private calls = 0;
   private maxContext = 0;
+  /** Latest single-call context occupancy and model context window (docs/adr/doug-0093-stable-cli-session.md). */
+  private lastContext?: number;
+  private contextWindow?: number;
   /** An `error` notification Codex won't retry (the turn's own error says more). */
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+
+  get lastContextTokens(): number | undefined {
+    return this.lastContext;
+  }
+
+  get windowTokens(): number | undefined {
+    return this.contextWindow;
+  }
+
+  /** Resets per-turn accumulation after pre-turn compaction while keeping the latest context occupancy and window. */
+  resetBase() {
+    this.base = undefined;
+    this.total = undefined;
+    this.calls = 0;
+    this.maxContext = 0;
+  }
 
   constructor(
     private readonly opts: {
@@ -590,8 +609,21 @@ export class CodexAppMapper {
 
   /** `thread/tokenUsage/updated`. */
   usage(tokenUsage: unknown) {
-    if (!isObj(tokenUsage) || !isObj(tokenUsage.total)) return;
-    const u = tokenUsage as unknown as Partial<ThreadTokenUsage> & { total: TokenUsageBreakdown };
+    if (!isObj(tokenUsage)) return;
+    const u = tokenUsage as unknown as Partial<ThreadTokenUsage>;
+    if (typeof u.modelContextWindow === "number" && Number.isFinite(u.modelContextWindow) && u.modelContextWindow > 0) {
+      this.contextWindow = Math.round(u.modelContextWindow);
+    }
+    if (isObj(u.last)) {
+      const lastTotal =
+        typeof u.last.totalTokens === "number" && Number.isFinite(u.last.totalTokens) && u.last.totalTokens > 0
+          ? Math.round(u.last.totalTokens)
+          : typeof u.last.inputTokens === "number" && Number.isFinite(u.last.inputTokens) && u.last.inputTokens > 0
+            ? Math.round(u.last.inputTokens)
+            : undefined;
+      if (lastTotal !== undefined) this.lastContext = lastTotal;
+    }
+    if (!isObj(u.total)) return;
     // The first one of this `brain.turn`: the thread's totals before its first model request.
     if (!this.base) this.base = isObj(u.last) ? usageDiff(u.total, u.last) : u.total;
     // Totals, not sums: Codex says the same usage again (rate-limit updates) without counting twice.
@@ -610,26 +642,30 @@ export class CodexAppMapper {
     return a;
   }
 
-  /** `turn/completed`: `usage` + `done` (held answers first), or how it failed. */
+  /** `turn/completed`: `usage` (only when reported, never fake zeros) + `done` (held answers first), or how it failed. */
   end(turn: Turn, sessionId: string, held: string[]): CodexBrainEvent[] {
     if (turn.status === "completed") {
       const u = this.base && this.total ? usageDiff(this.total, this.base) : undefined;
       const answer = [...held, this.answer ?? ""].filter(Boolean).join("\n\n");
-      return [
-        {
+      const events: CodexBrainEvent[] = [];
+      if (u) {
+        events.push({
           type: "usage",
-          input: u?.inputTokens ?? 0,
-          output: u?.outputTokens ?? 0,
+          input: u.inputTokens,
+          output: u.outputTokens,
           source: "plan",
           ...(this.opts.model ? { model: this.opts.model } : {}),
           // Codex counts cached input inside `inputTokens`.
-          ...(u && u.cachedInputTokens > 0 ? { cacheRead: u.cachedInputTokens } : {}),
-          ...(u && u.cacheWriteInputTokens > 0 ? { cacheWrite: u.cacheWriteInputTokens } : {}),
+          ...(u.cachedInputTokens > 0 ? { cacheRead: u.cachedInputTokens } : {}),
+          ...(u.cacheWriteInputTokens > 0 ? { cacheWrite: u.cacheWriteInputTokens } : {}),
           ...(this.calls > 0 ? { calls: this.calls } : {}),
           ...(this.maxContext > 0 ? { maxContext: this.maxContext } : {}),
-        },
-        { type: "done", text: answer, session: { id: sessionId } },
-      ];
+          ...(this.lastContext && this.lastContext > 0 ? { lastContextTokens: this.lastContext } : {}),
+          ...(this.contextWindow && this.contextWindow > 0 ? { contextWindow: this.contextWindow } : {}),
+        });
+      }
+      events.push({ type: "done", text: answer, session: { id: sessionId } });
+      return events;
     }
     const info = turn.error?.codexErrorInfo;
     const message = this.clean(
@@ -739,6 +775,7 @@ interface AppLive {
   threadKey: string;
   client: CodexAppClient;
   sig: string;
+  sigParts: Record<string, unknown>;
   threadId: string | null;
   /** The tool names its thread opened with (`mcp.tools`): what its Codex listed, once. */
   tools: Set<string> | null;
@@ -779,6 +816,12 @@ export interface CodexAppServersOptions {
 }
 
 const canceledEvent: CodexBrainEvent = { type: "error", code: "canceled", message: "The turn was canceled." };
+/** How long `thread/compact/start` RPC may take to respond. */
+const COMPACT_RPC_MS = 10_000;
+/** Default deadline for pre-turn compaction (`compactFirst`, docs/adr/doug-0093-stable-cli-session.md). */
+const COMPACT_DEFAULT_TIMEOUT_MS = 120_000;
+/** How long we wait for `turn/completed` after interrupting a timed-out compaction turn. */
+const COMPACT_INTERRUPT_GRACE_MS = 3_000;
 
 export class CodexAppServers implements CodexAppRunner {
   private readonly live = new Map<string, AppLive>();
@@ -791,11 +834,18 @@ export class CodexAppServers implements CodexAppRunner {
   private readonly turns = new Map<string, string | null>();
   /** `<bin>@<version>` whose app-server didn't start: exec for it from then on. */
   private readonly broken = new Set<string>();
+  /** Count of structural process restarts due to configuration changes (docs/adr/doug-0093-stable-cli-session.md). */
+  private configRestarts = 0;
   private closed = false;
   private readonly log: (line: string) => void;
 
   constructor(private readonly opts: CodexAppServersOptions) {
     this.log = opts.log ?? (() => {});
+  }
+
+  /** Number of structural config-triggered process restarts recorded by this manager. */
+  get configRestartCount() {
+    return this.configRestarts;
   }
 
   setLimits(limits: { idleMs?: number; maxProcesses?: number }) {
@@ -886,8 +936,8 @@ export class CodexAppServers implements CodexAppRunner {
     if (!handled) await viaExec();
   }
 
-  private signature(input: CodexTurnInput, opts: CodexTurnOptions) {
-    return JSON.stringify({
+  private signatureParts(input: CodexTurnInput, opts: CodexTurnOptions): Record<string, unknown> {
+    return {
       cwd: input.cwd,
       roots: input.writableRoots ?? [],
       account: input.account?.home ?? null,
@@ -899,7 +949,21 @@ export class CodexAppServers implements CodexAppRunner {
       profile: input.profile ?? "work",
       // The context limit is the process's (`-c`): another one is another process.
       context: input.contextTokens ?? null,
-    });
+    };
+  }
+
+  private diffSignatureFields(
+    prev: Record<string, unknown>,
+    next: Record<string, unknown>,
+    stale: boolean,
+  ): string[] {
+    const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+    const diff: string[] = [];
+    for (const k of keys) {
+      if (JSON.stringify(prev[k]) !== JSON.stringify(next[k])) diff.push(k);
+    }
+    if (stale) diff.push("mcpTools");
+    return diff.sort();
   }
 
   private async runTurn(
@@ -912,7 +976,8 @@ export class CodexAppServers implements CodexAppRunner {
       opts.emit(canceledEvent);
       return true;
     }
-    const sig = this.signature(input, opts);
+    const sigParts = this.signatureParts(input, opts);
+    const sig = JSON.stringify(sigParts);
     let live = this.live.get(key);
     // Codex lists our tools when its thread opens and never again (codex-cli 0.165.0 doesn't follow
     // `tools/list_changed`: its `mcp_tool_list_changed` feature is under development and off): other tool names
@@ -921,6 +986,13 @@ export class CodexAppServers implements CodexAppRunner {
     const listed = live?.tools;
     const stale = !!listed && !!input.mcp.tools && input.mcp.tools.split(" ").some((n) => !listed.has(n));
     if (live && (live.client.exited || live.sig !== sig || stale)) {
+      if (!live.client.exited && (live.sig !== sig || stale)) {
+        const diffFields = this.diffSignatureFields(live.sigParts, sigParts, stale);
+        this.configRestarts += 1;
+        this.log(
+          `codex cli_config_restart reason=configuration-change fields=${diffFields.join(",")} count=${this.configRestarts}`,
+        );
+      }
       if (stale) this.log(`codex app-server for ${input.sessionId.slice(0, 8)}: its tools changed; starting it again`);
       this.drop(live);
       live = undefined;
@@ -931,7 +1003,7 @@ export class CodexAppServers implements CodexAppRunner {
       if (lru) this.drop(lru);
       // Over the cap when every app-server is busy: the turn still gets its own (steering reaches it, never exec's
       // `unsupported`); `trim` closes the extra as turns end.
-      const started = await this.start(key, threadKey, sig, input, opts);
+      const started = await this.start(key, threadKey, sig, sigParts, input, opts);
       if (!started) return false;
       live = started;
     }
@@ -951,6 +1023,7 @@ export class CodexAppServers implements CodexAppRunner {
     key: string,
     threadKey: string,
     sig: string,
+    sigParts: Record<string, unknown>,
     input: CodexTurnInput & { version: string },
     opts: CodexTurnOptions,
   ): Promise<AppLive | null> {
@@ -1050,6 +1123,7 @@ export class CodexAppServers implements CodexAppRunner {
       threadKey,
       client,
       sig,
+      sigParts,
       threadId: null,
       tools: null,
       busy: false,
@@ -1172,6 +1246,14 @@ export class CodexAppServers implements CodexAppRunner {
     return new Promise<AppOutcome>((resolve) => {
       let settled = false;
       let canceled = false;
+      /** Pre-turn compaction phase (`compactFirst`, docs/adr/doug-0093-stable-cli-session.md). */
+      let compacting = input.compactFirst === true;
+      let compactTurnId: string | null = null;
+      let compactTimedOut = false;
+      let compactTimer: ReturnType<typeof setTimeout> | null = null;
+      let compactInterruptTimer: ReturnType<typeof setTimeout> | null = null;
+      /** Consecutive provider retries observed during this turn (`error` with `willRetry: true`). */
+      let retryAttempt = 0;
       /** The Codex turn running now (null while one starts). */
       let turnId: string | null = null;
       /** Steered inputs not read yet: our `clientUserMessageId` → the message uuids it carries. */
@@ -1212,8 +1294,15 @@ export class CodexAppServers implements CodexAppRunner {
         flush();
         opts.emit(e);
       };
+      const clearCompactTimers = () => {
+        if (compactTimer) clearTimeout(compactTimer);
+        if (compactInterruptTimer) clearTimeout(compactInterruptTimer);
+        compactTimer = null;
+        compactInterruptTimer = null;
+      };
       const finish = (events: CodexBrainEvent[], out: AppOutcome = {}) => {
         if (settled) return;
+        clearCompactTimers();
         flush();
         settled = true;
         for (const e of events) opts.emit(e);
@@ -1249,11 +1338,57 @@ export class CodexAppServers implements CodexAppRunner {
             finish(codexProblem(redact(message), false));
           });
       };
+      const afterCompaction = (status: "completed" | "failed" | "timed_out", reason?: string) => {
+        if (!compacting || settled || canceled) return;
+        clearCompactTimers();
+        compacting = false;
+        compactTurnId = null;
+        emit({
+          type: "compaction",
+          status,
+          trigger: "requested",
+          ...(mapper.lastContextTokens !== undefined ? { usedTokens: mapper.lastContextTokens } : {}),
+          ...(mapper.windowTokens !== undefined ? { contextWindow: mapper.windowTokens } : {}),
+          ...(reason ? { reason: reason.slice(0, 200) } : {}),
+        });
+        mapper.resetBase();
+        startTurn(input.runId, [input.prompt]);
+      };
+      const startCompaction = () => {
+        const timeoutMs = input.compactionTimeoutMs ?? COMPACT_DEFAULT_TIMEOUT_MS;
+        emit({ type: "compaction", status: "started", trigger: "requested" });
+        compactTimer = setTimeout(() => {
+          if (!compacting || settled || canceled) return;
+          compactTimedOut = true;
+          if (compactTurnId) {
+            void interrupt(compactTurnId);
+            const graceMs = Math.min(COMPACT_INTERRUPT_GRACE_MS, Math.max(50, Math.floor(timeoutMs / 2)));
+            compactInterruptTimer = setTimeout(() => afterCompaction("timed_out", "compaction timed out"), graceMs);
+            compactInterruptTimer.unref?.();
+          } else {
+            afterCompaction("timed_out", "compaction timed out");
+          }
+        }, timeoutMs);
+        compactTimer.unref?.();
+        client
+          .request<TurnStartResponse>("thread/compact/start", { threadId }, Math.min(COMPACT_RPC_MS, timeoutMs))
+          .then((r) => {
+            const id = str(r?.turn?.id);
+            if (compacting && !compactTurnId && id) compactTurnId = id;
+            if (canceled && compactTurnId) void interrupt(compactTurnId);
+          })
+          .catch((err: unknown) => {
+            if (client.exited) return;
+            const msg = err instanceof Error ? err.message : String(err);
+            afterCompaction(compactTimedOut ? "timed_out" : "failed", msg);
+          });
+      };
 
       live.turn = {
         runId: input.runId,
         steer: async (messages) => {
           if (settled || canceled) return { status: "no_turn" };
+          if (compacting) return { status: "no_turn", reason: "Compacting context" };
           const uuids = messages.map((m) => m.uuid);
           // Interrupting already: these join the messages the next turn starts with.
           if (restart) {
@@ -1329,15 +1464,32 @@ export class CodexAppServers implements CodexAppRunner {
         switch (method) {
           case "turn/started": {
             const id = isObj(params.turn) ? str(params.turn.id) : "";
+            if (compacting) {
+              if (!compactTurnId && id) compactTurnId = id;
+              return;
+            }
             if (!turnId && id) turnId = id;
             return;
           }
           case "item/agentMessage/delta":
-            addText(mapper.delta(params));
+            if (!compacting) addText(mapper.delta(params));
             return;
           case "item/started":
           case "item/completed": {
             const item = isObj(params.item) ? params.item : {};
+            if (method === "item/completed" && item.type === "contextCompaction") {
+              if (!compacting) {
+                emit({
+                  type: "compaction",
+                  status: "completed",
+                  trigger: "native",
+                  ...(mapper.lastContextTokens !== undefined ? { usedTokens: mapper.lastContextTokens } : {}),
+                  ...(mapper.windowTokens !== undefined ? { contextWindow: mapper.windowTokens } : {}),
+                });
+              }
+              return;
+            }
+            if (compacting) return;
             if ((item.type === "commandExecution" || item.type === "fileChange") && str(item.id)) {
               if (method === "item/started") items.set(str(item.id), item);
               else items.delete(str(item.id));
@@ -1361,6 +1513,18 @@ export class CodexAppServers implements CodexAppRunner {
             for (const e of out.events) emit(e);
             return;
           }
+          case "thread/compacted": {
+            if (!compacting) {
+              emit({
+                type: "compaction",
+                status: "completed",
+                trigger: "native",
+                ...(mapper.lastContextTokens !== undefined ? { usedTokens: mapper.lastContextTokens } : {}),
+                ...(mapper.windowTokens !== undefined ? { contextWindow: mapper.windowTokens } : {}),
+              });
+            }
+            return;
+          }
           case "thread/tokenUsage/updated":
             mapper.usage(params.tokenUsage);
             return;
@@ -1372,11 +1536,31 @@ export class CodexAppServers implements CodexAppRunner {
           }
           case "error": {
             const error = isObj(params.error) ? params.error : {};
-            if (params.willRetry !== true && str(error.message)) mapper.lastError = str(error.message);
+            const msg = str(error.message);
+            if (params.willRetry === true) {
+              retryAttempt += 1;
+              emit({
+                type: "provider_retry",
+                attempt: retryAttempt,
+                ...(msg ? { error: msg.slice(0, 160) } : {}),
+              });
+            } else if (msg) {
+              mapper.lastError = msg;
+            }
             return;
           }
           case "turn/completed":
-            if (isObj(params.turn)) completed(params.turn as unknown as Turn);
+            if (isObj(params.turn)) {
+              const turn = params.turn as unknown as Turn;
+              if (compacting) {
+                if (compactTurnId && turn.id !== compactTurnId) return;
+                if (compactTimedOut) afterCompaction("timed_out", "compaction timed out");
+                else if (turn.status === "completed") afterCompaction("completed");
+                else afterCompaction("failed", str(turn.error?.message) || mapper.lastError || turn.status);
+                return;
+              }
+              completed(turn);
+            }
             return;
           default:
             return;
@@ -1416,12 +1600,15 @@ export class CodexAppServers implements CodexAppRunner {
       });
       function onAbort() {
         canceled = true;
+        clearCompactTimers();
+        if (compacting && compactTurnId) void interrupt(compactTurnId);
         if (turnId) void interrupt(turnId);
         finish([canceledEvent], { canceled: true });
       }
       if (opts.signal.aborted) return onAbort();
       opts.signal.addEventListener("abort", onAbort, { once: true });
-      startTurn(input.runId, [input.prompt]);
+      if (compacting) startCompaction();
+      else startTurn(input.runId, [input.prompt]);
     });
   }
 

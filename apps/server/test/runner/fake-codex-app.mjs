@@ -89,6 +89,7 @@ function appServer() {
   /** The thread's token totals (a resumed thread starts with some). */
   const total = { input: 1000, cached: 400, output: 100 };
 
+  const modelContextWindow = process.env.FAKE_CODEX_WINDOW ? Number(process.env.FAKE_CODEX_WINDOW) : null;
   const usage = (input, cached, output) => {
     const last = {
       totalTokens: input + output,
@@ -112,13 +113,13 @@ function appServer() {
     note("thread/tokenUsage/updated", {
       threadId: THREAD,
       turnId: active?.id,
-      tokenUsage: { total: t, last, modelContextWindow: null },
+      tokenUsage: { total: t, last, modelContextWindow },
     });
     // Codex says it again (rate limits): the turn's usage must not count it twice.
     note("thread/tokenUsage/updated", {
       threadId: THREAD,
       turnId: active?.id,
-      tokenUsage: { total: t, last, modelContextWindow: null },
+      tokenUsage: { total: t, last, modelContextWindow },
     });
   };
   const item = (kind, it) => note(kind, { item: it, threadId: THREAD, turnId: active?.id });
@@ -168,6 +169,28 @@ function appServer() {
       case "thread/resume":
         if (params.threadId !== THREAD) return fail(`no rollout found for thread id ${params.threadId}`);
         return ok({ thread: { id: THREAD }, model: params.model ?? "gpt-5.5", cwd: params.cwd });
+      case "thread/compact/start": {
+        if (active) return fail("a turn is already running");
+        const mode = process.env.FAKE_CODEX_COMPACT ?? "ok";
+        if (mode === "rpc_error") return fail("compaction rpc failed");
+        active = { id: `compact-${++turns}`, mode: "compact" };
+        ok({ turn: { id: active.id, items: [], status: "inProgress", error: null } });
+        note("turn/started", {
+          threadId: THREAD,
+          turn: { id: active.id, items: [], status: "inProgress", error: null },
+        });
+        if (mode === "hang") return;
+        const delay = Number(process.env.FAKE_CODEX_COMPACT_MS ?? 25);
+        return setTimeout(() => {
+          if (!active || active.mode !== "compact") return;
+          if (mode === "fail") {
+            return complete("failed", { message: "compaction failed", codexErrorInfo: "other" });
+          }
+          usage(40_000, 30_000, 100);
+          item("item/completed", { type: "contextCompaction", id: `cmp-${turns}` });
+          complete("completed");
+        }, delay);
+      }
       case "turn/start": {
         if (active) return fail("a turn is already running");
         const prompt = params.input.map((i) => i.text).join("\n");
@@ -346,6 +369,24 @@ function appServer() {
         if (active.mode) {
           message("m-wait", "Working on it", true);
           return;
+        }
+        if (/\bRETRIES3\b/.test(prompt)) {
+          for (let i = 1; i <= 3; i++) {
+            note("error", {
+              error: { message: `Reconnecting... ${i}/5`, codexErrorInfo: null },
+              willRetry: true,
+              threadId: THREAD,
+              turnId: active.id,
+            });
+          }
+        }
+        if (/\bNATIVE_COMPACT\b/.test(prompt)) {
+          usage(55_000, 40_000, 200);
+          item("item/completed", { type: "contextCompaction", id: "cmp-native" });
+        }
+        if (/\bNO_USAGE\b/.test(prompt)) {
+          message("m-nousage", "done-no-usage", true);
+          return complete("completed");
         }
         message("m-pong", "pong", true);
         usage(17806, 6912, 5);
