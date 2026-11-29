@@ -210,6 +210,8 @@ import type {
   RoleInput,
   RondaSchedule,
   Routine,
+  RoutineBrain,
+  RoutineBrainInput,
   RoutineHook,
   RoutineInput,
   RoutinePatch,
@@ -5404,6 +5406,31 @@ export const useRoutineRuns = (orgId: string, id: string | null) => {
     enabled: Boolean(id),
   });
 };
+
+/** What thinks on one routine: its own AI, or its agent's (`docs/adr/doug-0085-routine-brain.md`). */
+export const useRoutineBrain = (orgId: string, id: string | null, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.routineBrain(orgId, id ?? ""),
+    queryFn: () => api.routines.brain(orgId, id ?? ""),
+    enabled: Boolean(id) && enabled,
+  });
+};
+
+/** Sets an AI of its own for a routine (`RoutineBrainInput`), or `null` to return to the agent's own AI. */
+export function useSetRoutineBrain(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: RoutineBrainInput | null): Promise<RoutineBrain> =>
+      input === null ? api.routines.clearBrain(orgId, id) : api.routines.setBrain(orgId, id, input),
+    meta: { silent: true },
+    onSuccess: (next) => {
+      qc.setQueryData(keys.routineBrain(orgId, id), next);
+      void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
+    },
+  });
+}
 
 /** A webhook routine's address and latest calls (ADR 0106), for who manages it. */
 export const useRoutineHook = (orgId: string, id: string | null) => {

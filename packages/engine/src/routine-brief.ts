@@ -12,6 +12,8 @@
  * (notifications, approvals), but the run never acts as them.
  */
 
+import { type RoutineBrainSetting, routineBrainOf } from "./routine-brain";
+
 /**
  * What a routine may do while nobody watches: always `act`, the agent's own permissions (ADR 0109). `read`
  * (look and report) is only an old stored value, read as `act`; the column stays for now.
@@ -61,6 +63,10 @@ export interface RoutineBrief {
    * in place of the agent's brain. Absent: the agent's own.
    */
   model?: string;
+  /**
+   * A routine's own AI (`docs/adr/doug-0085-routine-brain.md`), in place of the agent's brain for this background run.
+   */
+  brain?: RoutineBrainSetting;
 }
 
 /** The brief of a message's meta (`meta.routineBrief`), when well formed; null for any other message. */
@@ -84,6 +90,7 @@ export function routineBriefOf(meta: Record<string, unknown> | null | undefined)
     ...widgetOf(b.widget),
     ...(typeof b.aiUserId === "string" || b.aiUserId === null ? { aiUserId: b.aiUserId } : {}),
     ...(typeof b.model === "string" && b.model ? { model: b.model } : {}),
+    ...(routineBrainOf(b.brain) ? { brain: routineBrainOf(b.brain) as RoutineBrainSetting } : {}),
   };
 }
 

@@ -1,6 +1,8 @@
 import type {
   Agent,
+  AgentBrain,
   Routine,
+  RoutineBrainInput,
   RoutineEvent,
   RoutineHookCall,
   RoutineHookMethod,
@@ -13,21 +15,27 @@ import type {
 } from "@dougbot/client";
 import {
   ROUTINE_HOOK_METHODS,
+  useAgentBrain,
   useCalendar,
   useChannels,
+  useCredentials,
   useDms,
   useMachineOutages,
   useMailAccounts,
+  useModels,
   useRoutineAction,
+  useRoutineBrain,
   useRoutineHook,
   useRoutineHookAction,
   useRoutineRuns,
   useRoutines,
   useRuleDescribe,
   useRuleParse,
+  useSetRoutineBrain,
 } from "@dougbot/client";
 import { approvalTitle, ownActionName, routineVaultKey, splitOwnActions } from "@dougbot/client/lib/approval-words";
 import { createsRoutinesFor, managesAgent } from "@dougbot/client/lib/audience";
+import { agentThinks } from "@dougbot/client/lib/brain";
 import type { RunStatus } from "@dougbot/client/lib/calendar";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
@@ -75,6 +83,7 @@ import {
   hookCurl,
   isRefusedHookCall,
   onceParts,
+  routineBrainSummary,
   routineHookUrl,
   timezoneName,
 } from "@dougbot/client/lib/routines";
@@ -133,6 +142,7 @@ import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { CancelAhead } from "@/components/ApprovalItem";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { useActors } from "@/components/actors";
+import { type BrainTarget, ModelPickerButton } from "@/components/ai/ModelPicker";
 import {
   type ConnectorTriggerDraft,
   ConnectorTriggerFields,
@@ -823,6 +833,8 @@ function RoutineRow({
   const needsLook = !done && routineStateWords(r).tone === "waiting";
   // Its agent as the directory has it: whether I may make (or copy, or take over) a routine for it.
   const itsAgent = actors.dir.agentById.get(r.agentId);
+  const models = useModels();
+  const ownAiSummary = routineBrainSummary(t, r.brain, models.data?.models ?? [], { onlyOwn: true });
   const fix = needsLook ? fixFor(r, itsAgent) : null;
   // Paused near its plan's limit: said quietly (it picks up by itself), with no fix.
   const showState = needsLook || r.state === "usage_paused";
@@ -947,6 +959,11 @@ function RoutineRow({
           {reminder && (
             <Chip icon="bell" className="routine-row__chip">
               {t("routines.reminder")}
+            </Chip>
+          )}
+          {ownAiSummary && (
+            <Chip icon="sparkle" className="routine-row__chip">
+              {t("routines.ai.ownChip", { model: ownAiSummary.label })}
             </Chip>
           )}
           {mailTrouble(r) && (
@@ -2063,7 +2080,102 @@ function RoutineStrip({
           )}
         </p>
       )}
+      <RoutineStripAi routine={r} onSaved={onSaved} />
       {edits && part && <RoutineDialog open routine={r} part={part} onSaved={onSaved} onClose={() => setPart(null)} />}
+    </div>
+  );
+}
+
+/**
+ * The routine's AI control and indicator on `RoutineStrip` (`docs/adr/doug-0085-routine-brain.md`): toggles between
+ * "Usar a IA do agente" and "Escolher IA para esta rotina", reusing `ModelPickerButton` + `BrainTarget`, with a clear
+ * badge/indication on the strip.
+ */
+function RoutineStripAi({ routine: r, onSaved }: { routine: Routine; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const actors = useActors();
+  const toast = useToast();
+  const models = useModels();
+  const fired = hasFired(r);
+  const reminder = r.target.type === "conversation" && r.target.reminder === true;
+  const itsAgent = actors.dir.agentById.get(r.agentId);
+  const agentName = actors.name({ type: "agent", id: r.agentId });
+  const editable = r.canManage && !fired && !reminder && Boolean(itsAgent);
+  const brain = useRoutineBrain(org.id, r.id, editable);
+  const setBrain = useSetRoutineBrain(org.id, r.id);
+  const allModels = models.data?.models ?? [];
+  const summary = routineBrainSummary(t, r.brain, allModels);
+  const own = brain.data?.own ?? Boolean(r.brain.own);
+
+  if (reminder) return null;
+  if (!editable || !itsAgent) {
+    if (!r.brain.own || !summary) return null;
+    return (
+      <div className="routine-props__line" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <Chip icon="sparkle" className="routine-row__chip">
+          {t("routines.ai.ownChip", { model: summary.label })}
+        </Chip>
+        <span>{t("routines.ai.ownHint", { model: summary.label, agent: agentName })}</span>
+      </div>
+    );
+  }
+
+  const owner = itsAgent.ownerUserId ? actors.dir.memberById.get(itsAgent.ownerUserId) : undefined;
+  const target: BrainTarget | undefined = brain.data
+    ? {
+        view: brain.data,
+        apiModel: brain.data.apiModel,
+        thinks: agentThinks(
+          t,
+          { id: itsAgent.id, brain: brain.data.line ?? undefined, model: brain.data.apiModel },
+          { owner: owner?.name.split(" ")[0], agents: actors.dir.agents, models: allModels },
+        ),
+        apply: async (pick, model) => {
+          await setBrain.mutateAsync({ ...(pick ? { brain: pick } : {}), ...(model !== undefined ? { model } : {}) });
+          await brain.refetch();
+          onSaved();
+        },
+        saved: (model) => t("routines.ai.saved", { model }),
+      }
+    : undefined;
+
+  const chooseMode = (next: "agent" | "own") => {
+    if ((next === "own") === own) return;
+    setBrain.mutate(next === "own" ? {} : null, {
+      onSuccess: () => {
+        void brain.refetch();
+        onSaved();
+        if (next === "agent") toast.show(t("routines.ai.restored", { agent: itsAgent.name }));
+      },
+      onError: (err) => toast.show(errorText(t, err), "error"),
+    });
+  };
+
+  const meaning =
+    own && summary
+      ? t("routines.ai.ownHint", { model: summary.label, agent: agentName })
+      : t("routines.ai.agentHint", { agent: agentName });
+
+  return (
+    <div className="routine-props__line" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <Segmented
+        size="sm"
+        label={t("routines.ai.label")}
+        value={own ? "own" : "agent"}
+        onValueChange={chooseMode}
+        options={[
+          { value: "agent" as const, label: t("routines.ai.agent") },
+          { value: "own" as const, label: t("routines.ai.own") },
+        ]}
+      />
+      {own && target && <ModelPickerButton agent={itsAgent} size="sm" target={target} />}
+      {own && summary && (
+        <Chip icon="sparkle" className="routine-row__chip">
+          {t("routines.ai.ownChip", { model: summary.label })}
+        </Chip>
+      )}
+      <span>{meaning}</span>
     </div>
   );
 }
@@ -2489,6 +2601,9 @@ function RoutineDialog({
   );
   // When it posts.
   const [report, setReport] = useState<RoutineReport>(routine?.report ?? "when_new");
+  const [aiMode, setAiMode] = useState<"agent" | "own">(() => (routine?.brain.own ? "own" : "agent"));
+  const [draftBrain, setDraftBrain] = useState<RoutineBrainInput | null>(null);
+  const chosenAgent = actors.dir.agentById.get(agentId);
   const say = useSay();
   const [touched, setTouched] = useState(false);
   // One source of truth for "when": the rule (the picker), with the phrase kept in step.
@@ -2623,6 +2738,11 @@ function RoutineDialog({
                 : r.trigger.type !== "schedule" || JSON.stringify(toApiRule(rule)) !== savedRule;
     if (triggerChanged) patch.trigger = trigger();
     if (report !== r.report) patch.report = report;
+    if (aiMode === "agent" && r.brain.own) {
+      patch.brain = null;
+    } else if (aiMode === "own" && (!r.brain.own || draftBrain !== null)) {
+      patch.brain = draftBrain ?? {};
+    }
     return patch;
   };
   // A routine on someone's computer that runs hourly or more often: say how often it wakes that computer.
@@ -2702,6 +2822,7 @@ function RoutineDialog({
           target: targetValue(),
           trigger: trigger(),
           report,
+          ...(aiMode === "own" ? { brain: draftBrain ?? { model: chosenAgent?.model || "auto" } } : {}),
         },
       },
       {
@@ -2761,7 +2882,10 @@ function RoutineDialog({
                 <Field label={t("routines.form.agent")} id="nr-agent">
                   <Select
                     value={agentId || undefined}
-                    onValueChange={setAgentId}
+                    onValueChange={(nextAgentId) => {
+                      setAgentId(nextAgentId);
+                      setDraftBrain((prev) => (prev?.brain?.brain && prev.brain.brain !== "model" ? null : prev));
+                    }}
                     options={agents.map((a) => ({
                       value: a.id,
                       label: a.name,
@@ -2950,6 +3074,30 @@ function RoutineDialog({
                     }))}
                   />
                 </Field>
+                {chosenAgent && (
+                  <Field label={t("routines.ai.label")} group>
+                    <Segmented
+                      label={t("routines.ai.label")}
+                      value={aiMode}
+                      onValueChange={(v) => {
+                        setAiMode(v);
+                        if (v === "agent") setDraftBrain(null);
+                      }}
+                      options={[
+                        { value: "agent" as const, label: t("routines.ai.agent") },
+                        { value: "own" as const, label: t("routines.ai.own") },
+                      ]}
+                    />
+                    {aiMode === "own" && (
+                      <DialogRoutineAiPicker
+                        agent={chosenAgent}
+                        routine={routine?.agentId === chosenAgent.id ? routine : undefined}
+                        draft={draftBrain}
+                        onChange={setDraftBrain}
+                      />
+                    )}
+                  </Field>
+                )}
                 <div className="ac-field">
                   <HintLine
                     name={t("common.about", { label: t("routines.panel.ownActions") })}
@@ -3003,6 +3151,128 @@ function RoutineDialog({
         </DialogFooter>
       </Dialog>
     </Dialog>
+  );
+}
+
+/**
+ * Model / AI selector inside `RoutineDialog` when "Escolher IA para esta rotina" is active: reuses `BrainTarget` and
+ * `ModelPickerButton` while keeping changes in the dialog's draft until `Criar` / `Salvar` is pressed.
+ */
+function DialogRoutineAiPicker({
+  agent,
+  routine,
+  draft,
+  onChange,
+}: {
+  agent: Agent;
+  routine: Routine | undefined;
+  draft: RoutineBrainInput | null;
+  onChange: (next: RoutineBrainInput) => void;
+}) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const actors = useActors();
+  const models = useModels();
+  const credentials = useCredentials(org.id, can(org, "manage_credentials"));
+  const canReadAgentBrain = agent.ownerUserId === me.user.id || managesAgent(agent);
+  const routineBrain = useRoutineBrain(org.id, routine?.id ?? null, Boolean(routine));
+  const agentBrain = useAgentBrain(org.id, agent.id, !routine && canReadAgentBrain);
+
+  const agentKind = agent.brain?.kind ?? "model";
+  const fallbackView: AgentBrain = {
+    agentId: agent.id,
+    brain: agentKind,
+    model: agentKind === "model" ? null : (agent.brain?.model ?? null),
+    effectiveModel: agentKind === "model" ? null : (agent.brain?.model ?? null),
+    computer: null,
+    options: [
+      { kind: "model", available: true, models: [], defaultModel: null },
+      ...(agentKind !== "model" ? [{ kind: agentKind, available: true, models: [], defaultModel: null }] : []),
+    ],
+    machines: [],
+    canEdit: true,
+    account: null,
+    accountPinned: false,
+    effort: null,
+    speed: "standard",
+    contextTokens: null,
+    accounts: [],
+    canManageAccounts: false,
+    accountsSupported: false,
+    onlyOwner: true,
+    canUsePlans: false,
+    canUseOthersPlans: false,
+    ownSignIn: false,
+    ownUsage: {},
+    autonomy: "always",
+    keys: (credentials.data ?? []).map((k) => ({ id: k.id, provider: k.provider })),
+  };
+
+  const base = routineBrain.data ?? agentBrain.data ?? fallbackView;
+  const baseApiModel = routineBrain.data?.apiModel ?? agent.model;
+  const pickedBrain = draft?.brain;
+  const effectiveKind = pickedBrain?.brain ?? (draft?.model !== undefined ? "model" : base.brain);
+  const effectiveApiModel = draft?.model ?? baseApiModel;
+  const effectivePlanModel =
+    effectiveKind === "model"
+      ? null
+      : pickedBrain?.model !== undefined
+        ? pickedBrain.model
+        : effectiveKind === base.brain
+          ? base.model
+          : null;
+  const effectiveAccount =
+    effectiveKind === "model"
+      ? null
+      : pickedBrain?.account !== undefined
+        ? pickedBrain.account
+        : effectiveKind === base.brain
+          ? base.account
+          : null;
+  const effectiveEffort =
+    pickedBrain?.effort !== undefined ? pickedBrain.effort : effectiveKind === base.brain ? base.effort : null;
+
+  const view: AgentBrain = {
+    ...base,
+    brain: effectiveKind,
+    model: effectivePlanModel,
+    effectiveModel: effectiveKind === "model" ? null : (effectivePlanModel ?? base.effectiveModel),
+    account: effectiveAccount,
+    effort: effectiveEffort,
+  };
+
+  const owner = agent.ownerUserId ? actors.dir.memberById.get(agent.ownerUserId) : undefined;
+  const allModels = models.data?.models ?? [];
+  const line =
+    effectiveKind === "model"
+      ? { kind: "model" as const, model: null }
+      : { kind: effectiveKind, model: effectivePlanModel };
+  const target: BrainTarget = {
+    view,
+    apiModel: effectiveApiModel,
+    thinks: agentThinks(
+      t,
+      { id: agent.id, brain: line, model: effectiveApiModel },
+      { owner: owner?.name.split(" ")[0], agents: actors.dir.agents, models: allModels },
+    ),
+    apply: async (pick, model) => {
+      onChange({
+        brain: {
+          brain: pick?.brain ?? (model !== undefined ? "model" : effectiveKind),
+          model: pick?.model !== undefined ? pick.model : effectivePlanModel,
+          account: pick?.account !== undefined ? pick.account : effectiveAccount,
+          effort: pick?.effort !== undefined ? pick.effort : effectiveEffort,
+        },
+        ...(model !== undefined ? { model } : draft?.model !== undefined && !pick?.brain ? { model: draft.model } : {}),
+      });
+    },
+    saved: (model) => t("routines.ai.saved", { model }),
+  };
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      <ModelPickerButton agent={agent} size="row" target={target} />
+    </div>
   );
 }
 

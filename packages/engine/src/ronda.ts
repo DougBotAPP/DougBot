@@ -533,12 +533,6 @@ export function rondaModelOf(target: unknown): { model?: string } {
 export async function withRondaModel<
   T extends { orgId: string; brain: string; model: string; credentialId: string | null },
 >(db: Executor, agent: T, run: { orgId: string; id: string; background?: boolean }): Promise<T> {
-  // Only a routine's run is a ronda's, and a routine's run is a background one: a person's message reads nothing here
-  // (this runs up to three times before every model call, on the hot path's budget).
-  if (run.background === false) return agent;
-  const { runAuthorityById } = await import("./authority");
-  const authority = await runAuthorityById(db, run.orgId, run.id).catch(() => null);
-  const model = authority?.kind === "routine" ? authority.brief?.model : undefined;
-  if (!model) return agent;
-  return { ...agent, brain: "model", model, credentialId: null };
+  const { withRoutineBrain } = await import("./routine-brain");
+  return withRoutineBrain(db, agent, run);
 }
