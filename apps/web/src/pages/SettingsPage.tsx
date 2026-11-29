@@ -101,6 +101,7 @@ import { DevicePage } from "@/components/devices/DevicePage";
 import { DevicesSection } from "@/components/devices/DevicesSection";
 import { ImportExportSection } from "@/components/ImportFlow";
 import { InstinctModeCard } from "@/components/InstinctModeCard";
+import { MemoryReviewCard } from "@/components/MemoryReviewCard";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
@@ -734,6 +735,7 @@ function GeneralSection() {
       {personal ? contextCard : workspaceCard}
       {personal ? workspaceCard : contextCard}
       <InstinctModeCard />
+      <MemoryReviewCard />
       <WorkspaceToolsCard />
 
       <TeamMemoryCard />

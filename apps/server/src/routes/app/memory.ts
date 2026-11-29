@@ -98,6 +98,13 @@ const Memory = z
       description:
         "Among the agent's copies in other workspaces (ADR doug-0013): `all` goes to every copy, `here` stays in this workspace; null never leaves it (learned in a channel).",
     }),
+    inclusion: z.enum(["essential", "searchable"]).optional().openapi({
+      description:
+        "How this memory enters turns when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md): `essential` goes in every turn up to budget, `searchable` enters on relevance.",
+    }),
+    userControlled: z.boolean().optional().openapi({
+      description: "Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never changes it.",
+    }),
     updatedAt: z.string(),
     from: z
       .object({
@@ -328,6 +335,8 @@ async function memoryViews(db: Database, items: ContextItem[], visible: readonly
       disputed: i.disputed,
       channelId: i.channelIds[0] ?? null,
       reach: twinReachOf(i),
+      inclusion: i.inclusion === "essential" ? ("essential" as const) : ("searchable" as const),
+      userControlled: Boolean(i.userControlled),
       updatedAt: i.updatedAt.toISOString(),
     };
   });
@@ -676,6 +685,10 @@ export function memoryRoutes(deps: AppDeps) {
               description:
                 "Where the agent works in other workspaces too (ADR doug-0013): `here` keeps it in this one, `all` sends it to every copy.",
             }),
+            inclusion: z.enum(["essential", "searchable"]).optional().openapi({
+              description:
+                "Choose whether this memory goes in every turn (`essential`) or only on relevance (`searchable`). Marks the item user-controlled.",
+            }),
           }),
         ),
       },
@@ -690,6 +703,7 @@ export function memoryRoutes(deps: AppDeps) {
         archived: input.archived,
         confirmed: input.confirmed,
         reach: input.reach,
+        inclusion: input.inclusion,
       });
       // The memory mark on the message it came from changes for everyone in the channel.
       await announceMessageMemories({ db, pubsub: deps.adapters.pubsub }, orgId, row).catch(() => {});

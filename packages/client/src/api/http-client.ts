@@ -166,6 +166,8 @@ import type {
   ImportPlan,
   Instance,
   InstinctMode,
+  MemoryReviewSettings,
+  SkillSuggestionSaveResult,
   Invitation,
   InvitationPreview,
   InvitationState,
@@ -1058,6 +1060,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
       setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
+      memoryReview: (orgId) => request<MemoryReviewSettings>(`${org(orgId)}/memory-review`),
+      setMemoryReview: (orgId, input) =>
+        request<MemoryReviewSettings>(`${org(orgId)}/memory-review`, { method: "PUT", json: input }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>
@@ -1673,6 +1678,18 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { archived } }),
       setReach: (orgId, id, reach) =>
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { reach } }),
+      setInclusion: (orgId, id, inclusion) =>
+        request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { inclusion } }),
+      saveSkillSuggestion: (orgId, agentId, messageId) =>
+        request<SkillSuggestionSaveResult>(
+          `${org(orgId)}/agents/${enc(agentId)}/skill-suggestions/${enc(messageId)}/save`,
+          { json: {} },
+        ),
+      dismissSkillSuggestion: (orgId, agentId, messageId) =>
+        request<{ dismissed: true }>(
+          `${org(orgId)}/agents/${enc(agentId)}/skill-suggestions/${enc(messageId)}/dismiss`,
+          { json: {} },
+        ),
       confirm: (orgId, id) =>
         request<Memory>(`${org(orgId)}/memories/${enc(id)}`, { method: "PATCH", json: { confirmed: true } }),
       revert: async (orgId, id) => {

@@ -61,6 +61,7 @@ import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
 import { mediaRoutes } from "./routes/app/media";
 import { memoryRoutes } from "./routes/app/memory";
+import { memoryReviewRoutes } from "./routes/app/memory-review";
 import { missionRoutes } from "./routes/app/missions";
 import { notificationRoutes } from "./routes/app/notifications";
 import { personUsageRoutes } from "./routes/app/person-usage";
@@ -297,6 +298,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", memoryReviewRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
     api.route("/app", githubAppRoutes(deps));

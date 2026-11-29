@@ -324,6 +324,12 @@ import { ChannelPermissions } from "@/components/ChannelPermissions";
 import { ChannelPinnedBar } from "@/components/ChannelPins";
 import { InlineProposal, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
 import {
+  MemoryReviewNotice,
+  memoryReviewNoticeOf,
+  SkillSuggestionCard,
+  skillSuggestionOf,
+} from "@/components/MemoryReviewChat";
+import {
   AppViaTag,
   NoticeLine,
   RoutineReport,
@@ -5094,6 +5100,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   const usageWait = m.author.type === "agent" ? usageWaitOf(meta) : null;
   // A picture or PDF it opened reached its AI as text only: "Trocar modelo" under the reply that says so.
   const filesFix = m.author.type === "agent" ? filesTextOnlyOf(meta) : null;
+  // Background memory & skill reviewer notices and Ask-first skill cards (docs/adr/doug-0096-memory-reviewer.md).
+  const skillSuggestion = m.author.type === "agent" ? skillSuggestionOf(meta) : null;
+  const memoryReviewNotice = m.author.type === "agent" ? memoryReviewNoticeOf(meta) : null;
   const card =
     approvalId ||
     waitNotice ||
@@ -5102,6 +5111,8 @@ export const TimelineMessage = memo(function TimelineMessage({
     actionCard ||
     proposalId ||
     memoryUpdates.length > 0 ||
+    skillSuggestion ||
+    memoryReviewNotice ||
     question ||
     secretRequest ||
     missionCard ||
@@ -5206,6 +5217,8 @@ export const TimelineMessage = memo(function TimelineMessage({
       !issueWork &&
       !waitNotice &&
       !noAi &&
+      !skillSuggestion &&
+      !memoryReviewNotice &&
       !(actionCard && !weekCard) &&
       // A question's card already says it: its own text isn't repeated above.
       !(question && body.trim() === question.text.trim()) &&
@@ -5670,6 +5683,17 @@ export const TimelineMessage = memo(function TimelineMessage({
               memoryUpdates
                 .filter((u) => u.action === "proposed")
                 .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
+            {memoryReviewNotice && (
+              <MemoryReviewNotice message={m} notice={memoryReviewNotice} agentId={agent?.id ?? m.author.id ?? null} />
+            )}
+            {skillSuggestion && (agent?.id || m.author.id) && (
+              <SkillSuggestionCard
+                message={m}
+                suggestion={skillSuggestion}
+                agentId={agent?.id ?? m.author.id ?? ""}
+                readOnly={readOnly}
+              />
+            )}
             {waitNotice && <WaitingCard notice={waitNotice} agentId={m.author.id ?? null} />}
             {m.author.type === "agent" && <WaitToolOffAction meta={meta} />}
             {deviceWait && <DeviceWaitCard wait={deviceWait} message={m} />}

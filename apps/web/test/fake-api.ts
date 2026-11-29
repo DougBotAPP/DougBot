@@ -352,6 +352,7 @@ export interface FakeState {
   /** Whether the workspace is a separate operation (ADR doug-0035); absent: off, the owner may change it. */
   separateOperation?: SeparateOperation;
   instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
+  memoryReview?: { interval: 0 | 10 | 20 | 40; skillLearning: "automatic" | "ask" | "off"; canEdit: boolean };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -2422,6 +2423,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.instinct = { ...now, ...input };
         return structuredClone({ purchaseLimitCents: null, ...state.instinct });
       },
+      memoryReview: async () =>
+        structuredClone(state.memoryReview ?? { interval: 0, skillLearning: "automatic", canEdit: true }),
+      setMemoryReview: async (orgId, input) => {
+        log("orgs.setMemoryReview", orgId, input);
+        const now = {
+          interval: 0 as 0 | 10 | 20 | 40,
+          skillLearning: "automatic" as "automatic" | "ask" | "off",
+          canEdit: true,
+          ...state.memoryReview,
+        };
+        state.memoryReview = { ...now, ...input };
+        return structuredClone(state.memoryReview);
+      },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.
@@ -4312,6 +4326,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       setPinned: async (orgId, id, pinned) => patchMemory(orgId, id, { pinned }),
       setArchived: async (orgId, id, archived) => patchMemory(orgId, id, { archived }),
       setReach: async (orgId, id, reach) => patchMemory(orgId, id, { reach }),
+      setInclusion: async (orgId, id, inclusion) => {
+        log("memory.setInclusion", orgId, id, inclusion);
+        const m = state.memories.find((x) => x.id === id);
+        if (!m) throw new ApiError(404, "not_found", "Memory not found");
+        m.inclusion = inclusion;
+        m.userControlled = true;
+        return structuredClone(m);
+      },
+      saveSkillSuggestion: async (orgId, agentId, messageId) => {
+        log("memory.saveSkillSuggestion", orgId, agentId, messageId);
+        return { alreadySaved: false, action: "created", skillId: "skill-1", slug: "skill-1", name: "skill-1", revision: 1 };
+      },
+      dismissSkillSuggestion: async (orgId, agentId, messageId) => {
+        log("memory.dismissSkillSuggestion", orgId, agentId, messageId);
+        return { dismissed: true };
+      },
       confirm: async (orgId, id) => patchMemory(orgId, id, { confirmed: true }),
       listTeam: async () => state.memories.filter((m) => !m.agentId && !m.archived),
       makeTeam: async (orgId, id) => {
