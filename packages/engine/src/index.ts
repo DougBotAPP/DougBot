@@ -158,6 +158,7 @@ export {
   type SkillLearningMode,
   setMemoryReviewSettings,
 } from "./context/memory-review";
+export * from "./context/memory-cleanup";
 export * from "./context/memory-review-apply";
 export * from "./context/memory-review-prompt";
 export * from "./context/outcomes";

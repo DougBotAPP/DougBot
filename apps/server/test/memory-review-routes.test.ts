@@ -161,3 +161,59 @@ test("skill-suggestions save is idempotent and dismiss marks pending card dismis
   const [reloaded] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, dismissMsg.id));
   expect((reloaded?.meta as { skillSuggestion?: { status?: string } }).skillSuggestion?.status).toBe("dismissed");
 });
+
+test("memory-cleanup admin routes: propose -> latest -> apply -> revert and member 403", async () => {
+  let archiveId = "";
+  t = await createTestServer({
+    env: { ALLOW_SIGNUP: "true" },
+    reply: () => ({
+      chunks: [
+        JSON.stringify({
+          archive: [{ itemId: archiveId, reason: "Duplicate legacy note" }],
+          merge: [],
+          promoteToSkill: [],
+          rewriteInstructions: null,
+        }),
+      ],
+    }),
+  });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const org = `/api/app/organizations/${orgId}`;
+
+  const item = await insertContextItem(t.db, {
+    orgId,
+    agentId,
+    scopeType: "agent",
+    scopeId: agentId,
+    kind: "fact",
+    title: "Stale fact",
+    content: "Old legacy note to archive.",
+    inclusion: "searchable",
+    userControlled: false,
+    createdByKind: "system",
+  });
+  archiveId = item.id;
+
+  expect((await bia(`${org}/agents/${agentId}/memory-cleanup/propose`, { json: {} })).status).toBe(403);
+  expect((await bia(`${org}/agents/${agentId}/memory-cleanup/latest`)).status).toBe(403);
+
+  const proposedRes = await owner(`${org}/agents/${agentId}/memory-cleanup/propose`, { json: {} });
+  expect(proposedRes.status).toBe(200);
+  const proposed = (await proposedRes.json()) as { id: string; status: string };
+  expect(proposed.status).toBe("proposed");
+
+  const latestRes = await owner(`${org}/agents/${agentId}/memory-cleanup/latest`);
+  expect(latestRes.status).toBe(200);
+  expect(((await latestRes.json()) as { proposal: { id: string } | null }).proposal?.id).toBe(proposed.id);
+
+  const appliedRes = await owner(`${org}/memory-cleanup/${proposed.id}/apply`, { json: {} });
+  expect(appliedRes.status).toBe(200);
+  expect(((await appliedRes.json()) as { status: string }).status).toBe("applied");
+
+  const revertedRes = await owner(`${org}/memory-cleanup/${proposed.id}/revert`, { json: {} });
+  expect(revertedRes.status).toBe(200);
+  expect(((await revertedRes.json()) as { status: string }).status).toBe("reverted");
+});

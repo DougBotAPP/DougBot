@@ -1,7 +1,11 @@
 import {
+  applyMemoryCleanup,
   dismissSkillSuggestion,
   getMemoryReviewSettings,
+  latestMemoryCleanupProposal,
   MisconfiguredError,
+  proposeMemoryCleanup,
+  revertMemoryCleanup,
   saveSkillSuggestion,
   setMemoryReviewSettings,
 } from "@dougbot/engine";
@@ -35,6 +39,36 @@ const SkillSuggestionSaved = z
     revision: z.number().int(),
   })
   .openapi("SkillSuggestionSaveResult");
+
+const CleanupProposal = z
+  .object({
+    id: z.uuid(),
+    orgId: z.uuid(),
+    agentId: z.uuid(),
+    status: z.enum(["proposed", "applied", "reverted", "dismissed"]),
+    plan: z.record(z.string(), z.unknown()),
+    snapshot: z.record(z.string(), z.unknown()).nullable(),
+    decidedBy: z.string().nullable(),
+    createdAt: z.string(),
+    appliedAt: z.string().nullable(),
+    revertedAt: z.string().nullable(),
+  })
+  .openapi("MemoryCleanupProposal");
+
+function serializeProposal(row: Awaited<ReturnType<typeof proposeMemoryCleanup>>) {
+  return {
+    id: row.id,
+    orgId: row.orgId,
+    agentId: row.agentId,
+    status: row.status,
+    plan: row.plan as unknown as Record<string, unknown>,
+    snapshot: (row.snapshot as unknown as Record<string, unknown> | null) ?? null,
+    decidedBy: row.decidedBy,
+    createdAt: row.createdAt.toISOString(),
+    appliedAt: row.appliedAt ? row.appliedAt.toISOString() : null,
+    revertedAt: row.revertedAt ? row.revertedAt.toISOString() : null,
+  };
+}
 
 /**
  * Memory reviewer settings and Ask-first skill suggestion actions (docs/adr/doug-0096-memory-reviewer.md).
@@ -122,6 +156,88 @@ export function memoryReviewRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await dismissSkillSuggestion(deps.db, c.get("user").id, orgId, messageId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/memory-cleanup/propose",
+      tags,
+      security,
+      summary: "Propose a one-time reversible memory cleanup for an agent (read-only until applied)",
+      description: "Owners and administrators (`administrator`). Mutates nothing in `context_items` or `agents`.",
+      request: {
+        params: OrgParams.extend({ agentId: z.uuid() }),
+        body: body(z.object({})),
+      },
+      responses: { 200: json(CleanupProposal), ...errors },
+    }),
+    async (c) => {
+      if (!deps.extras?.context) throw new MisconfiguredError("Model gateway is not configured on this server");
+      const { orgId, agentId } = c.req.valid("param");
+      const row = await proposeMemoryCleanup(deps.extras.context, c.get("user").id, orgId, agentId);
+      return c.json(serializeProposal(row), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agents/{agentId}/memory-cleanup/latest",
+      tags,
+      security,
+      summary: "Read the latest one-time memory cleanup proposal for an agent",
+      description: "Owners and administrators (`administrator`).",
+      request: { params: OrgParams.extend({ agentId: z.uuid() }) },
+      responses: { 200: json(z.object({ proposal: CleanupProposal.nullable() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const row = await latestMemoryCleanupProposal(deps.db, c.get("user").id, orgId, agentId);
+      return c.json({ proposal: row ? serializeProposal(row) : null }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/memory-cleanup/{proposalId}/apply",
+      tags,
+      security,
+      summary: "Apply a proposed memory cleanup (stores snapshot for byte-for-byte revert)",
+      description: "Owners and administrators (`administrator`).",
+      request: {
+        params: OrgParams.extend({ proposalId: z.uuid() }),
+        body: body(z.object({})),
+      },
+      responses: { 200: json(CleanupProposal), ...errors },
+    }),
+    async (c) => {
+      const { orgId, proposalId } = c.req.valid("param");
+      const row = await applyMemoryCleanup(deps.db, c.get("user").id, orgId, proposalId);
+      return c.json(serializeProposal(row), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/memory-cleanup/{proposalId}/revert",
+      tags,
+      security,
+      summary: "Revert an applied memory cleanup byte-for-byte from its snapshot",
+      description: "Owners and administrators (`administrator`).",
+      request: {
+        params: OrgParams.extend({ proposalId: z.uuid() }),
+        body: body(z.object({})),
+      },
+      responses: { 200: json(CleanupProposal), ...errors },
+    }),
+    async (c) => {
+      const { orgId, proposalId } = c.req.valid("param");
+      const row = await revertMemoryCleanup(deps.db, c.get("user").id, orgId, proposalId);
+      return c.json(serializeProposal(row), 200);
     },
   );
 
