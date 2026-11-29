@@ -326,6 +326,10 @@ export interface NewContextItem {
   disputed?: boolean;
   /** How far it goes among the agent's copies in other workspaces; unset: as its kind says (`memoryReach`). */
   reach?: "all" | "here" | null;
+  /** Always injected (`essential`) or fetched on demand (`searchable`) (docs/adr/doug-0096-memory-reviewer.md). */
+  inclusion?: "essential" | "searchable" | null;
+  /** Person-written or manually pinned/classified: protected from the background reviewer. */
+  userControlled?: boolean;
 }
 
 /** Inserts an item (content checked) and enqueues its indexing, in the caller's transaction. */
@@ -359,6 +363,8 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
       relatedIds: input.relatedIds ?? [],
       disputed: input.disputed ?? false,
       reach: input.reach ?? null,
+      inclusion: input.inclusion ?? null,
+      userControlled: input.userControlled ?? input.createdByKind === "person",
     })
     .returning();
   if (!row) throw new Error("context item insert returned nothing");
@@ -371,7 +377,12 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
 /** Replaces `old` by a new version (history kept: `superseded_by`, archived). */
 export async function supersede(tx: Executor, old: ContextItem, next: NewContextItem): Promise<ContextItem> {
   // A new version goes as far as the old one did, unless it says otherwise.
-  const row = await insertContextItem(tx, { ...next, reach: next.reach !== undefined ? next.reach : old.reach });
+  const row = await insertContextItem(tx, {
+    ...next,
+    reach: next.reach !== undefined ? next.reach : old.reach,
+    inclusion: next.inclusion !== undefined ? next.inclusion : old.inclusion,
+    userControlled: next.userControlled !== undefined ? next.userControlled : old.userControlled,
+  });
   await tx
     .update(contextItems)
     .set({ version: old.version + 1 })
@@ -773,6 +784,8 @@ export async function editContextItem(
     confirmed?: boolean;
     /** Kept in this workspace or in every copy of the agent (ADR doug-0013 addendum 2026-11-19). */
     reach?: "all" | "here";
+    /** Always injected (`essential`) or on demand (`searchable`) (docs/adr/doug-0096-memory-reviewer.md). */
+    inclusion?: "essential" | "searchable";
   },
   judge?: Judge,
 ): Promise<ContextItem> {
@@ -783,7 +796,8 @@ export async function editContextItem(
     input.content === undefined &&
     input.pinned === undefined &&
     input.archived === undefined &&
-    input.reach === undefined;
+    input.reach === undefined &&
+    input.inclusion === undefined;
   if (!onlyConfirms || !(await saidBy(db, actorId, item))) await requireEdit(db, actorId, item);
   // A rule passes `requireEdit` only for its giver, the agent's owner or an admin: people who may give it anyway.
   if (input.content !== undefined && input.content !== item.content && item.kind !== "rule") {
@@ -809,6 +823,8 @@ export async function editContextItem(
         confidence: Math.max(item.confidence, 0.9),
         pinned: input.pinned ?? item.pinned,
         reach: input.reach ?? item.reach,
+        inclusion: input.inclusion ?? item.inclusion,
+        userControlled: true,
         createdByKind: "person",
         // A rule holds by its giver (`rulesForPerson`): an owner's or admin's edit keeps it the giver's.
         createdById: item.kind === "rule" && item.createdByKind === "person" ? (item.createdById ?? actorId) : actorId,
@@ -825,10 +841,12 @@ export async function editContextItem(
         item.evidence.some((e) => e.type === "app") &&
         !isVerified(item.evidence)));
   const reaches = input.reach !== undefined && input.reach !== current.reach;
-  if (confirms || input.pinned !== undefined || input.archived !== undefined || reaches) {
+  const inclusions = input.inclusion !== undefined && input.inclusion !== current.inclusion;
+  if (confirms || input.pinned !== undefined || input.archived !== undefined || reaches || inclusions) {
     const evidence = confirms
       ? mergeEvidence(item.evidence, [{ type: "human", ref: actorId, at: new Date().toISOString() }])
       : undefined;
+    const markUserControlled = input.pinned !== undefined || inclusions;
     const [row] = await db
       .update(contextItems)
       .set({
@@ -840,6 +858,8 @@ export async function editContextItem(
           ? { status: input.archived ? ("archived" as const) : ("active" as const) }
           : {}),
         ...(reaches ? { reach: input.reach } : {}),
+        ...(inclusions ? { inclusion: input.inclusion } : {}),
+        ...(markUserControlled ? { userControlled: true } : {}),
         updatedAt: new Date(),
       })
       .where(eq(contextItems.id, current.id))
@@ -856,6 +876,12 @@ export async function deleteContextItem(db: Database, actorId: string, orgId: st
   await requireEdit(db, actorId, item);
   await db.transaction(async (tx) => {
     await tx.delete(contextItems).where(eq(contextItems.id, itemId));
+    if (item.agentId) {
+      await tx
+        .update(agents)
+        .set({ memoryReviewEpoch: sql`${agents.memoryReviewEpoch} + 1` })
+        .where(and(eq(agents.orgId, orgId), eq(agents.id, item.agentId)));
+    }
     await enqueueIndex(tx, { orgId, kind: "context_item", sourceId: itemId });
   });
 }
@@ -875,6 +901,7 @@ export async function addContextItemByPerson(
     title?: string;
     agentId?: string | null;
     pinned?: boolean;
+    inclusion?: "essential" | "searchable";
     viaApp?: boolean;
   },
   judge?: Judge,
@@ -894,6 +921,8 @@ export async function addContextItemByPerson(
       title: input.title,
       content: input.content,
       pinned: input.pinned,
+      inclusion: input.inclusion,
+      userControlled: true,
       trust: "high",
       evidence: [{ type: input.viaApp ? "app" : "human", ref: actorId, at: new Date().toISOString() }],
       confidence: input.viaApp ? 0.8 : 0.95,

@@ -797,6 +797,24 @@ export async function requireAgentManager(db: Database, actorId: string, orgId: 
   return { agent, membership };
 }
 
+/**
+ * The gate of what who edits the agent does (`editsAgent`: its owner, who manages it, its "Quem pode editar", ADR
+ * 0085 addendum of 2026-11-17). 403 for anyone else, 404 when there is none. Reads what the rule needs of it
+ * (`ACCESS_COLUMNS`), never its instructions.
+ */
+export async function requireAgentEditor(db: Database, actorId: string, orgId: string, agentId: string) {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const [agent] = await db
+    .select({ id: agents.id, archivedAt: agents.archivedAt, ...ACCESS_COLUMNS })
+    .from(agents)
+    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
+  if (!agent) throw new NotFoundError("Agent not found");
+  if (!editsAgent(agent, actorId, membership)) {
+    throw new ForbiddenError("Only who can edit the agent can do this");
+  }
+  return { agent, membership };
+}
+
 /** One change of an agent as `PATCH …/agents/{agentId}` sends it: its fields, who talks to it, who edits it, its look. */
 export interface AgentEdit {
   /** `updateAgent`'s. */

@@ -37,6 +37,10 @@ export const LEARNED_KEY = "learned";
 export const isLearnedLine = (meta: Record<string, unknown> | null | undefined) =>
   typeof meta?.[LEARNED_KEY] === "object" && meta[LEARNED_KEY] !== null;
 
+/** True for silent messages posted by the background memory/skill reviewer (docs/adr/doug-0096-memory-reviewer.md). */
+export const isMemoryReviewLine = (meta: Record<string, unknown> | null | undefined): boolean =>
+  Boolean(meta && (meta.memoryReview === true || meta.skillSuggestion != null));
+
 /** How the skill came to be: made in the run, made from how-tos it used again and again, or changed in the run. */
 export type LearnedHow = "created" | "promoted" | "updated";
 

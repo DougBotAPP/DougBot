@@ -2849,6 +2849,52 @@ export interface InstinctMode {
   canEdit: boolean;
 }
 
+export type MemoryReviewInterval = 0 | 10 | 20 | 40;
+export type SkillLearningMode = "automatic" | "ask" | "off";
+export type MemoryInclusion = "essential" | "searchable";
+
+/** Background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
+export interface MemoryReviewSettings {
+  interval: MemoryReviewInterval;
+  skillLearning: SkillLearningMode;
+  canEdit: boolean;
+}
+
+export interface SkillSuggestionSaveResult {
+  alreadySaved: boolean;
+  action: "created" | "updated";
+  skillId: string;
+  slug: string;
+  name: string;
+  revision: number;
+}
+
+export interface MemoryReviewChangeMeta {
+  op: "add" | "update" | "forget";
+  itemId: string;
+  content: string;
+  previousContent?: string;
+  inclusion?: MemoryInclusion;
+}
+
+export interface SkillEventMeta {
+  action: "created" | "updated";
+  skillId: string;
+  slug: string;
+  name: string;
+  revision: number;
+}
+
+export interface SkillSuggestionMeta {
+  action: "create" | "update";
+  skillId?: string;
+  name: string;
+  lesson: string;
+  status: "pending" | "saved" | "dismissed";
+  savedSkillId?: string;
+  savedRevision?: number;
+}
+
 export interface SeparateOperation {
   on: boolean;
   /** Names kept here by hand: clients, projects, people. */
@@ -3008,6 +3054,10 @@ export interface Memory {
    * workspace; null (or absent) never leaves it.
    */
   reach?: "all" | "here" | null;
+  /** How this memory enters turns when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md). */
+  inclusion?: MemoryInclusion;
+  /** Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never touches it. */
+  userControlled?: boolean;
   channelId?: string | null;
   /** A `rule` the viewer may remove: its giver, the agent's owner or an admin. */
   removable?: boolean;

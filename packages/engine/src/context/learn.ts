@@ -26,6 +26,7 @@ import {
   savedReceiptLine,
 } from "./items";
 import { changeSkillAsAgent } from "./learned-skills";
+import { memoryReviewSettingsOf } from "./memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./summaries";
 
 const {
@@ -205,6 +206,9 @@ export async function afterTurnDone(
 ) {
   try {
     const { db } = deps;
+    // When the background memory reviewer is enabled (docs/adr/doug-0096-memory-reviewer.md), `executor.ts` calls
+    // `recordReviewTurn` on run completion and legacy `context.learn` / `agents.learned` stay off.
+    if ((await memoryReviewSettingsOf(db, run.orgId)).interval > 0) return false;
     const cfg = learnConfig(deps);
     const [calls, { ids: usedHowTos, counted }] = await Promise.all([runCalls(db, run), injectedHowTos(db, run)]);
     // Once per run, however many turns it ends: a run that took more messages is still one reuse.
