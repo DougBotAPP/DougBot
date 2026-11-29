@@ -163,11 +163,6 @@ export const agents = pgTable(
     houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
-    /**
-     * Ordered backup API models (up to 8 `{ model, credentialId? }`) used for turn-level failover and zero-step
-     * `empty_reply` recovery (ADR doug-0090, ADR doug-0094). Created by `EXTRA_COLUMNS`.
-     */
-    backupModels: jsonb().$type<Array<{ model: string; credentialId?: string | null }> | null>(),
     /** Optional cap on concurrent non-main-DM tasks for this agent (default 4, ADR doug-0090). Created by `EXTRA_COLUMNS`. */
     taskLimit: integer(),
     /**
@@ -175,6 +170,11 @@ export const agents = pgTable(
      * only exists when a module (Cloud) provides one; otherwise calls fail.
      */
     credentialId: uuid().references(() => providerCredentials.id, { onDelete: "set null" }),
+    /**
+     * Ordered backup API models (up to 8 `{ model, credentialId? }`) used for turn-level failover and zero-step
+     * `empty_reply` recovery (ADR doug-0090, ADR doug-0094). Created by `EXTRA_COLUMNS`.
+     */
+    backupModels: jsonb().$type<Array<{ model: string; credentialId?: string | null }> | null>(),
     /** Person accountable for this agent (receives approvals, budget alerts). */
     ownerUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** Spend cap per calendar month (UTC) in nano-USD (1e-9 USD). Null = the organization's default (`organization_settings.default_agent_budget_nano_usd`). */

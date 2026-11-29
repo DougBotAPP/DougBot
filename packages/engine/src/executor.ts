@@ -1576,6 +1576,10 @@ async function executeRunInner(
   /** Tells the channel the run stopped: idle, finished, and the receipt for the trigger message. */
   /** Messages that got receipts (`message.actions` goes out once they are published). */
   const withReceipts: string[] = [];
+  /** Messages this run already read (declared before `finished` so early exits like `catch_up_closed` can read it). */
+  const readIds = new Set<string>();
+  /** Trigger message metadata, populated once loaded so `finished` never hits TDZ on early exits. */
+  let finishedTriggerMeta: Message["meta"] | undefined;
   /**
    * The first message a run woken by a routine's report posted (ADR 0053 §7): when the run stops, the
    * routine run links to it and its creator hears about it (`recordRoutineReportMessage`).
@@ -1686,7 +1690,7 @@ async function executeRunInner(
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
     }
     if (status === "done") {
-      await markConsultationsHandledForRun(db, run, triggerMessage?.meta, transcript?.consumedConsultationIds ?? [], [
+      await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [
         ...readIds,
       ]).catch(() => {});
     }
@@ -2186,6 +2190,7 @@ async function executeRunInner(
   // Started by a routine: its answer carries the routine (the app shows a small tag on the
   // agent's message, since the routine's own call isn't shown), and it may end in silence.
   const triggerMessage = trigger ?? topTrigger ?? (await getMessage(db, run.orgId, run.triggerMessageId));
+  finishedTriggerMeta = triggerMessage?.meta;
   // The routine that called it (`viaRoutine`) and whether the router brought it in after another agent
   // spoke (`joined`, ADR 0034): every message it posts says so, cards included (`runMessageMeta`).
   const runMeta = runMessageMeta(run, triggerMessage);
@@ -3155,8 +3160,6 @@ async function executeRunInner(
     if (!standingErrorDetail(row?.error ?? "")) await redispatchPending("canceled");
   };
 
-  /** Messages this run already read (a "stop and send" for one of them has nothing to interrupt). */
-  const readIds = new Set<string>();
   /**
    * A person's message to this agent read during the run (between steps or live): the run owes them an
    * answer and can't pass anymore, and an unattended run acts for that person from then on (`steeredBy`,
