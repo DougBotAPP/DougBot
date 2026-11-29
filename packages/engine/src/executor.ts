@@ -574,11 +574,15 @@ export interface EngineDeps {
    */
   quietByTyping?: boolean;
   /**
-   * The first words (docs/adr/doug-0037-conversation-pace.md): a person who asks for work hears a short line from the
-   * agent in about a second (`quick-ack.ts`). Needs a calibrated judge in `context`. Off: the run says nothing until
-   * its answer.
+   * Opt-in opening acknowledgement (docs/adr/doug-0037-conversation-pace.md, docs/adr/doug-0098-agent-communication-policy.md):
+   * off by default (`QUICK_ACK=off`), so the run starts work directly without a stock confirmation or `quick_ack` judge call.
    */
   quickAck?: boolean;
+  /**
+   * Opt-in status-line judges (`agent_status` and `status_fits`, ADR 0084, docs/adr/doug-0098-agent-communication-policy.md):
+   * off by default (`STATUS_JUDGE=off`), leaving deterministic `STICKY` status candidates, `followWork` and `set_status`.
+   */
+  statusJudge?: boolean;
   /** Memory and summaries (ADR 0017). Without it the context is the recent conversation only. */
   context?: ContextDeps;
   /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_delta_ms`, `run_ms`), for logs. */
@@ -2151,9 +2155,10 @@ async function executeRunInner(
     void queryTrace
       .run({ count: 0 }, async () => {
         const lines = await statusCandidates(db, run, granted);
-        // A CLI session's status line comes from its work (`followWork`), never a judge (§12).
+        // By default (`statusJudge` off, doug-0098) and in CLI sessions (§12), status lines come deterministically
+        // from sticky work (`task`, `mission`, `routine`) and `followWork` with zero judge calls.
         const pick =
-          judge && !cliPure
+          deps.statusJudge && judge && !cliPure
             ? await askRunStatus(judge, {
                 orgId: run.orgId,
                 agentId: agent.id,
@@ -5220,7 +5225,13 @@ async function executeRunInner(
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;
       const toolScope: RunToolScope | null = deps.tools
-        ? { deps: { db, pubsub: deps.pubsub, judge }, tools: deps.tools, ctx, where, turnTools }
+        ? {
+            deps: { db, pubsub: deps.pubsub, judge, statusJudge: deps.statusJudge === true && !cliPure },
+            tools: deps.tools,
+            ctx,
+            where,
+            turnTools,
+          }
         : null;
 
       // A shared computer's line (`roomGate`): its first turn waits behind the runs ahead, and agents' turns are spaced.
@@ -7240,7 +7251,17 @@ export async function executeToolForRun(
   id: RunIdentity,
   call: { id: string; name: string; input: unknown },
 ): Promise<ToolResult> {
-  const { result } = await invokeToolForRun({ db: deps.db, pubsub: deps.pubsub, tools: deps.tools ?? null }, id, call);
+  const { result } = await invokeToolForRun(
+    {
+      db: deps.db,
+      pubsub: deps.pubsub,
+      tools: deps.tools ?? null,
+      judge: deps.context?.judge ?? null,
+      statusJudge: deps.statusJudge === true,
+    },
+    id,
+    call,
+  );
   return { ...result, isError: result.isError === true };
 }
 

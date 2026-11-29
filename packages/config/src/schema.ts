@@ -580,6 +580,24 @@ export const envVars = {
       "When an agent @mentions another, minimum probability (0–1) that the message plainly asks that agent to do something for it to answer. A mention is credit or a reference unless it asks: agents ask each other with ask_agent and tell_agent.",
     section: "Agents",
   },
+  QUICK_ACK: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Opt-in opening line before an agent's first reply on a work request (`quick_ack`, docs/adr/doug-0037-conversation-pace.md, docs/adr/doug-0098-agent-communication-policy.md). `off` (default): agents start work directly without a stock confirmation or extra judge call; `on` enables it.",
+    section: "Agents",
+  },
+  STATUS_JUDGE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Opt-in judge calls (`agent_status` and `status_fits`, ADR 0084, docs/adr/doug-0098-agent-communication-policy.md) that pick an agent's status line at the start of a run and recheck custom `set_status` lines mid-run. `off` (default): status lines come deterministically from tasks, missions, routines, tool activity and `set_status` with zero judge calls; `on` enables the judge.",
+    section: "Agents",
+  },
   AGENT_MAX_OUTPUT_TOKENS: {
     schema: z.coerce.number().int().min(256).max(128_000).default(16_000),
     description: "Upper bound on tokens an agent may generate in one reply.",

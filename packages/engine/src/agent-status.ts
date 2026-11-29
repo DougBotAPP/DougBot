@@ -783,7 +783,7 @@ async function writeAutoLine(
  * work changes (under 0.3, the automatic line takes its place). Best effort: never fails the call.
  */
 export async function followWork(
-  deps: { db: Database; pubsub?: PubSub; judge?: Judge | null },
+  deps: { db: Database; pubsub?: PubSub; judge?: Judge | null; statusJudge?: boolean },
   ctx: Pick<ToolContext, "orgId" | "agentId" | "runId">,
   tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "connectorLabel" | "ownerUserId">,
   now = new Date(),
@@ -820,7 +820,7 @@ export async function followWork(
       .update(agents)
       .set({ statusKind: act.kind })
       .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
-    if (!deps.judge || !a.text) return;
+    if (!deps.statusJudge || !deps.judge || !a.text) return;
     const still = await stillFits(deps.judge, ctx, a.text, act.text).catch(() => null);
     const stale = still !== null && still < AGENT_LINE_STALE_BELOW;
     if (stale && (await writeAutoLine(deps, target, act, { now, keepOwn: false }))) {
