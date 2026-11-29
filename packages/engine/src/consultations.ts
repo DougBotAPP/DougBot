@@ -225,6 +225,7 @@ export function createAskAgentToolSource(
 
       const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
       const consultationId = Bun.randomUUIDv7();
+      const laneKey = `${ctx.channelId}:${ctx.threadRootId}`;
       const relays = await runReadOutsideById(db, ctx.orgId, ctx.runId);
       const created = await db.transaction(async (tx) => {
         const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
@@ -233,10 +234,10 @@ export function createAskAgentToolSource(
           channelId: channel.id,
           author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: reached.hop },
           body: question,
-          meta: { consultation: { id: consultationId }, ...(relays ? { readOutside: true } : {}) },
+          meta: { consultation: { id: consultationId, laneKey }, ...(relays ? { readOutside: true } : {}) },
         });
-        // A run of the consulted agent still active in this DM for the same person reads the question at
-        // its next step: the consultation waits on that run then. Another person's run never takes it.
+        // A run of the consulted agent still active in this DM for the same person and lane reads the question at
+        // its next step: the consultation waits on that run then. Another person's or thread's run never takes it.
         const started = await startOrJoinRun(tx, message, target.id, "dm", { park: 1 });
         const targetRunId = started ? ("created" in started ? started.created.id : started.joined) : null;
         const [row] = await tx
@@ -253,6 +254,7 @@ export function createAskAgentToolSource(
             waitId,
             question,
             chain,
+            laneKey,
             expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
           })
           .returning();
@@ -500,6 +502,7 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
         chain,
         deferStart: braked,
         headsUp,
+        laneKey: `${ctx.channelId}:${ctx.threadRootId}`,
       });
       if (!sent) {
         return {
@@ -623,12 +626,15 @@ export async function sendNote(
     deferStart?: boolean;
     /** News from a run answering another agent: that answer neither waits for it nor carries its reply. */
     headsUp?: boolean;
+    /** Origin conversation/thread lane isolating distinct user threads in the agents' DM (ADR doug-0090). */
+    laneKey?: string | null;
   },
 ) {
   const consultationId = Bun.randomUUIDv7();
   return db.transaction(async (tx) => {
     const channel = await openAgentDm(tx, input.orgId, input.agentId, input.targetAgentId);
     if (await sameNoteSent(tx, input, channel.id, input.body)) return null;
+    const laneKey = input.laneKey ?? null;
     const message = await insertMessage(tx, {
       orgId: input.orgId,
       channelId: channel.id,
@@ -641,11 +647,11 @@ export async function sendNote(
           ...(input.fromMention ? { mention: true } : {}),
           ...(input.headsUp ? { headsUp: true } : {}),
         },
-        consultation: { id: consultationId },
+        consultation: { id: consultationId, ...(laneKey ? { laneKey } : {}) },
         ...((await runReadOutsideById(tx, input.orgId, input.runId)) ? { readOutside: true } : {}),
       },
     });
-    // A run of the other agent at work in this DM for the same person takes it: the row waits on that run.
+    // A run of the other agent at work in this DM for the same person and lane takes it: the row waits on that run.
     const started = input.deferStart ? null : await startOrJoinRun(tx, message, input.targetAgentId, "dm", { park: 1 });
     // A mention's copy that run already answers an open note of this chain for: no row of its own, so what comes of
     // both goes back once (ADR 0032 "Calm wakes").
@@ -678,6 +684,7 @@ export async function sendNote(
       question: input.body,
       chain: input.chain,
       expectsReply: !input.headsUp,
+      laneKey,
       expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
     });
     return { message, consultationId };

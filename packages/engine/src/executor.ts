@@ -1696,6 +1696,8 @@ async function executeRunInner(
     }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
+    // Any ending (done, failed, canceled, waiting_approval, waiting_input) frees a `task_limit` slot (ADR doug-0090).
+    await kickParkedWakes(db, run.orgId, run.agentId).catch(() => {});
   };
 
   /**
