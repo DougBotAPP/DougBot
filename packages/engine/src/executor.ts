@@ -805,6 +805,8 @@ export interface Transcript {
   failoverTried?: string[];
   /** True once this run failed over to a backup so `team_actions` deduplicates same-run external calls (ADR doug-0094). */
   failedOver?: true;
+  /** True once this turn automatically retried a zero-step empty answer (max 1 retry, ADR doug-0094). */
+  emptyRetried?: true;
   /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
   house?: true;
   /** Fast was refused on a turn of this run, which went on at standard speed (`meta.speedFallback`). */
@@ -5574,6 +5576,9 @@ async function executeRunInner(
         if (admitted && !admitted.fromLine) await publishQueueChanged(deps.pubsub, run.orgId, admitted.machineId);
       }
       const turnPlan = plan;
+      const turnExecutedBefore = transcript.executedCalls ?? 0;
+      const messagesBeforeTurn = transcript.messages.length;
+      let planEmittedInTurn = false;
       // Where this computer turn's steps start (the bridge records a step per tool it runs).
       const turnStepSeq = plan.kind !== "model" ? await lastStepSeq(db, run.id) : 0;
       /** Calls the computer brain said it ran in this turn (through the bridge or on its own). */
@@ -5730,6 +5735,7 @@ async function executeRunInner(
             // Its plan (Claude Code's TodoWrite, Codex's plan): kept on the run and told to the conversation, so the
             // agent's pane shows the steps still to come and the working line how far it is ("3 de 4").
             onPlan: (items) => {
+              planEmittedInTurn = true;
               later(() => keepRunPlan({ db, pubsub: deps.pubsub }, run, where.threadId, items));
             },
             // Its CLI went quiet and the computer stopped it: on the trail, where it was and for how long.
@@ -6248,8 +6254,11 @@ async function executeRunInner(
         standIn = null;
         clearProviderFailure(apiFailureKey(run.orgId, thinker.credentialId, thinker.model));
       }
-      // Clear per-turn failover cap once a turn finishes (keep `failedOver` for same-run `team_actions` dedupe).
-      if (result.toolCalls.length === 0) delete transcript.failoverTried;
+      // Clear per-turn failover cap once the turn produces work or text (not on an empty zero-step reply, which may
+      // still fail over once below; keep `failedOver` for same-run `team_actions` dedupe, ADR doug-0094).
+      if (result.toolCalls.length > 0 || result.executedCount > 0 || textOf(result.content).trim().length > 0) {
+        delete transcript.failoverTried;
+      }
       if (transcript.outage?.noteId) await outageOver(transcript.outage.noteId).catch(() => {});
       const passedLine = transcript.outage?.line;
       delete transcript.outage;
@@ -6703,6 +6712,72 @@ async function executeRunInner(
                 ? bodyCode("done")
                 : undefined;
       const t = transcript;
+      const executedCountInTurn = (t.executedCalls ?? 0) - turnExecutedBefore;
+      const emptyExempt =
+        policy.mayPass ||
+        wantsQuiet ||
+        sentinelOnly ||
+        Boolean(t.passed || t.reacted || t.mediaSent || t.reported) ||
+        planEmittedInTurn ||
+        Boolean(runMeta.compaction || triggerMessage?.meta?.compaction) ||
+        Boolean(runMeta.planMode || triggerMessage?.meta?.planMode) ||
+        Boolean(plan.missionId && (await missionAsksPerson(db, plan.missionId).catch(() => false)));
+      const zeroStepEmpty = executedCountInTurn === 0 && !text && !anythingPosted && !silent && !emptyExempt;
+      // Zero-step empty turn (0 text, 0 steps): retry once preferring a backup, fail on 2nd empty (ADR doug-0094).
+      if (zeroStepEmpty) {
+        if (await isCanceled()) return cancel();
+        if (t.emptyRetried || run.turns >= maxTurns) return fail("empty_reply");
+        t.emptyRetried = true;
+        if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
+        let switched: { from: string; to: string } | null = null;
+        if (!agent.brainAccountPinned) {
+          if (turnPlan.kind !== "model") {
+            const moved = await moveToNextAccount("empty_answer", undefined, { allowCrossBrain: true, quiet: true });
+            if (moved?.plan) {
+              nextPrompt = prompt;
+              switched = { from: turnPlan.kind, to: moved.plan.kind };
+            } else {
+              const allStandInsRefused = Boolean(t.standInRefused || (t.keyStandInRefused && t.houseStandInRefused));
+              if (isRightHand(agent) && !allStandInsRefused) {
+                const rightHandKey = await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, "empty_reply", {
+                  keyOnly: true,
+                  ...(t.keyStandInRefused ? { skipKey: true } : {}),
+                  ...(t.houseStandInRefused ? { skipHouse: true } : {}),
+                }).catch(() => null);
+                const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
+                if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
+                  thinker = keyThinker;
+                  if (rightHandKey.house) t.house = true;
+                  t.failedOver = true;
+                  await leaveLine();
+                  standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
+                  t.fallback = { from: turnPlan.kind, code: "empty_reply", message: "Empty reply" };
+                  plan = { kind: "model", ...(plan.missionId ? { missionId: plan.missionId } : {}) };
+                  brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                  await recordRunBrain(db, run.id, "model");
+                  run = { ...run, brain: "model" };
+                  switched = { from: turnPlan.kind, to: thinker.model };
+                }
+              }
+            }
+          } else {
+            const prevModel = thinker.model;
+            if (await failoverModelBrain("empty_answer")) {
+              switched = { from: prevModel, to: thinker.model };
+            }
+          }
+        }
+        if (!switched && turnPlan.kind !== "model") nextPrompt = prompt;
+        later(() =>
+          addRunStep(db, run, "context", {
+            emptyRetry: switched ? { switched: true, ...switched } : { switched: false },
+          }),
+        );
+        await saveTranscript(db, t);
+        continue;
+      }
+      delete t.emptyRetried;
+      delete t.failoverTried;
       // How the turn ends (ADR 0097): it goes on in this run (told why), it waits on something durable, it asks a
       // person with a card, or it is done. One choke point for every run kind but a routine's (above).
       const decided = t.decided;
@@ -6824,7 +6899,11 @@ async function executeRunInner(
         bound: t.stuck?.endAt !== undefined ? "stuck" : t.wrapUpNoted ? "step_limit" : null,
         quiet: silent && !judged,
         decided: decided && !silent && !said && !capped && !closingSummary(t, true) ? decided : null,
-        unanswered: !silent && !viaRoutine && !words && (sentinelOnly || (!text && !anythingPosted)),
+        unanswered:
+          !silent &&
+          !viaRoutine &&
+          !words &&
+          (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
         mission: Boolean(plan.missionId),

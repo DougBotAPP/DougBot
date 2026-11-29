@@ -8,8 +8,10 @@ import {
   ROUTE_LIMITS,
 } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { ProviderError } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
+  clearProviderFailures,
   createWhatsAppAccount,
   handleWhatsAppEvent,
   listWhatsAppChats,
@@ -29,7 +31,11 @@ import { pairMachine, RUNNER } from "./machine-fixtures";
 /** The number's agent answering its conversations: when it answers, when it stays quiet, when it hands over. */
 
 let f: Fixture;
-afterEach(() => f?.close());
+afterEach(() => {
+  clearProviderFailures();
+  forgetHouseBalances();
+  return f?.close();
+});
 
 const ANA = "5511999990000@s.whatsapp.net";
 const answerOf = (answer: Partial<WhatsAppAgentAnswer>) => () => ({
@@ -760,5 +766,94 @@ describe("voice notes", () => {
     await answer("", voiceMessage);
     expect(voiceOut.spoken).toHaveLength(1);
     expect(gateway.last("send")?.text).toBe("Tudo certo!");
+  });
+});
+
+describe("model failover and empty-turn retry (ADR doug-0094)", () => {
+  test("empty answer retries once preferring backup_models and delivers the reply", async () => {
+    let call = 0;
+    f = await setup({
+      reply: (req) => {
+        call++;
+        if (call === 1) return { chunks: [] };
+        expect(req.model).toBe("claude-haiku-5-5");
+        return { chunks: [JSON.stringify({ action: "reply", messages: ["Oi! Tudo ótimo por aqui."], note: "" })] };
+      },
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ backupModels: [{ model: "claude-haiku-5-5" }] })
+      .where(eq(schema.agents.id, f.agent.id));
+    const { gateway, deps, hears } = await answering();
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(f.provider.calls.map((c) => c.request.model)).toEqual([f.agent.model, "claude-haiku-5-5"]);
+    expect(gateway.last("send")?.text).toBe("Oi! Tudo ótimo por aqui.");
+  });
+
+  test("2nd consecutive empty answer hands over immediately without burning outbox retries", async () => {
+    f = await setup({ reply: () => ({ chunks: ["   "] }) });
+    const { gateway, deps, hears, chat } = await answering();
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    // Even without finalAttempt, PermanentJobError hands over on the 2nd empty reply.
+    expect(await answerWhatsAppChat(deps, job)).toBe("failed");
+    expect(f.provider.calls).toHaveLength(2);
+    expect((await chat())?.agent).toBe("person");
+    expect((await chat())?.agentNote).toContain("empty_reply");
+    expect(gateway.calls.some((c) => c.op === "send")).toBe(false);
+  });
+
+  test("brain=model fails over on 503/429 to backup_models and house AI through Model Gateway", async () => {
+    const house: HouseAi = {
+      apiKey: "sk-house-wa",
+      media: {
+        balance: async () => ({ balance: 500 }),
+        chargeAi: async () => ({ credits: 1, unpaid: 0, balance: 499, repeated: false }),
+      },
+    };
+    const seen: string[] = [];
+    f = await setup({
+      house,
+      reply: (req) => {
+        seen.push(req.model);
+        if (seen.length === 1) throw new ProviderError("Service Unavailable", true, 503);
+        if (seen.length === 2) throw new ProviderError("Rate limited", true, 429);
+        return { chunks: [JSON.stringify({ action: "reply", messages: ["Respondido pela casa."], note: "" })] };
+      },
+    });
+    await setHouseAi(f.db, house, f.owner.id, f.org.id, { on: true });
+    await f.db
+      .update(schema.agents)
+      .set({ backupModels: [{ model: "claude-haiku-5-5" }] })
+      .where(eq(schema.agents.id, f.agent.id));
+    const { gateway, deps, hears } = await answering();
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    expect(await answerWhatsAppChat(deps, job)).toBe("reply");
+    expect(seen).toEqual([f.agent.model, "claude-haiku-5-5", HOUSE_AI_MODEL]);
+    expect(gateway.last("send")?.text).toBe("Respondido pela casa.");
+  });
+
+  test("BudgetExceededError on brain=model never triggers failover to backup_models", async () => {
+    f = await setup({ reply: () => ({ chunks: [JSON.stringify({ action: "reply", messages: ["Não deveria"], note: "" })] }) });
+    await f.db
+      .update(schema.agents)
+      .set({ monthlyBudgetNanoUsd: 1, backupModels: [{ model: "claude-haiku-5-5" }] })
+      .where(eq(schema.agents.id, f.agent.id));
+    const periodStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    await f.db
+      .insert(schema.agentBudgetPeriods)
+      .values({ orgId: f.org.id, agentId: f.agent.id, periodStart, spentNanoUsd: 100 })
+      .onConflictDoUpdate({
+        target: [schema.agentBudgetPeriods.agentId, schema.agentBudgetPeriods.periodStart],
+        set: { spentNanoUsd: 100 },
+      });
+    const { deps, hears } = await answering();
+    const job = await hears("oi");
+    if (!job) throw new Error("no job queued");
+    await expect(answerWhatsAppChat(deps, job)).rejects.toThrow();
+    expect(f.provider.calls).toHaveLength(0);
   });
 });
