@@ -48,6 +48,9 @@ import {
   type ToolContext,
   wakesLater,
 } from "../src";
+import { chainOfRun } from "../src/consultations";
+import { continueRun } from "../src/continue-run";
+import { runErrorDetail } from "../src/runs";
 import { type Fixture, setup } from "./fixtures";
 import { fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -2559,5 +2562,330 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     expect(back).toHaveLength(1);
     expect(refsOf(back[0] as (typeof back)[number]).agentId).toBe(ops.id);
     expect(await runsOf(f.agent.id)).toHaveLength(3);
+  });
+
+  describe("empty_answer recovery, quiet turns, duplicate wakes, and hardened chainOf (ADR doug-0090)", () => {
+  test("0-step empty response retries once on backupModel when configured and succeeds", async () => {
+    const modelsSeen: string[] = [];
+    let attempt = 0;
+    f = await setup({
+      askAgent: true,
+      reply: (req) => {
+        modelsSeen.push(req.model);
+        attempt++;
+        if (attempt === 1) return { chunks: [] };
+        return answer("Recovered on backup model.");
+      },
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ backupModel: "claude-haiku-5-5" })
+      .where(eq(schema.agents.id, f.agent.id));
+
+    await post("@dev give me a summary");
+    await drainOutbox(f.db, f.handlers);
+
+    const runs = await runsOf(f.agent.id);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.status).toBe("done");
+    expect(modelsSeen).toEqual([f.agent.model, "claude-haiku-5-5"]);
+    const steps = await f.db
+      .select()
+      .from(schema.agentRunSteps)
+      .where(eq(schema.agentRunSteps.runId, runs[0]?.id ?? ""));
+    expect(steps.some((s) => s.kind === "error" && (s.data as { reason?: string }).reason === "empty_answer")).toBe(
+      true,
+    );
+    expect(
+      steps.some(
+        (s) =>
+          s.kind === "context" &&
+          (s.data as { emptyAnswerRetry?: { to?: string } }).emptyAnswerRetry?.to === "claude-haiku-5-5",
+      ),
+    ).toBe(true);
+  });
+
+  test("0-step empty response without backupModel retries once on same model and fails with empty_answer", async () => {
+    let calls = 0;
+    f = await setup({
+      askAgent: true,
+      reply: () => {
+        calls++;
+        return { chunks: [] };
+      },
+    });
+    await post("@dev respond please");
+    await drainOutbox(f.db, f.handlers);
+
+    const runs = await runsOf(f.agent.id);
+    expect(runs).toHaveLength(1);
+    expect(calls).toBe(2);
+    expect(runs[0]?.status).toBe("failed");
+    expect(runs[0]?.error).toBe("empty_answer");
+    expect(runErrorDetail("empty_answer")).toEqual({ errorCode: "run.empty_answer" });
+  });
+
+  test("quiet turns (heads_up note and agent_interrupted notice) end done silently on empty response with 0 retries", async () => {
+    let infraCalls = 0;
+    f = await setup({
+      askAgent: true,
+      reply: (req) => {
+        if (youAre(req, "Infra")) {
+          infraCalls++;
+          return { chunks: [] };
+        }
+        if (lastText(req).includes("tool_result")) return answer("Sent heads up.");
+        return {
+          chunks: [],
+          toolUses: [{ name: "tell_agent", input: { agent: "@infra", message: "FYI deploy done", heads_up: true } }],
+        };
+      },
+    });
+    const infra = await addInfra();
+    await post("@dev notify infra");
+    await drainOutbox(f.db, f.handlers);
+
+    // 1. heads_up note: Infra got 1 call, returned empty, ended done silently (no retry, no empty_answer failure).
+    expect(infraCalls).toBe(1);
+    const infraRuns = await runsOf(infra.id);
+    expect(infraRuns).toHaveLength(1);
+    expect(infraRuns[0]?.status).toBe("done");
+    expect(infraRuns[0]?.error).toBeNull();
+
+    // 2. agent_interrupted notice: even if a run starts on it and returns empty, it ends done silently with 0 retries.
+    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+    const noticeMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+      body: "Interrupted by requester",
+      meta: { notice: { kind: "agent_interrupted", text: "No longer needed", from: "@dev" } },
+    });
+    await startOrJoinRun(f.db, noticeMsg, infra.id, "dm");
+    await drainOutbox(f.db, f.handlers);
+
+    expect(infraCalls).toBe(2);
+    const afterRuns = await runsOf(infra.id);
+    expect(afterRuns).toHaveLength(2);
+    expect(afterRuns[1]?.status).toBe("done");
+    expect(afterRuns[1]?.error).toBeNull();
+  });
+
+  test("late duplicate consult_reply after handled real reply ends done silently, but after synthetic failure is NOT silenced", async () => {
+    let devWakeCalls = 0;
+    f = await setup({
+      askAgent: true,
+      reply: (req) => {
+        if (youAre(req, "Infra")) return answer("Status: done\nResult: Real answer.\nEvidence: check");
+        if (lastText(req).includes("tool_result")) return answer("Asked @infra.");
+        if (lastText(req).includes("Real answer.")) {
+          devWakeCalls++;
+          // First real wake answers; second duplicate wake returns empty.
+          return devWakeCalls === 1 ? answer("Relayed real answer.") : { chunks: [] };
+        }
+        if (lastText(req).includes("Later real answer.") || lastText(req).includes("Your last response was empty")) {
+          return { chunks: [] };
+        }
+        return { chunks: [], toolUses: [{ name: "ask_agent", input: { agent: "@infra", question: "Check X?" } }] };
+      },
+    });
+    const infra = await addInfra();
+    await post("@dev ask infra about X");
+    await drainOutbox(f.db, f.handlers);
+
+    const [cReal] = await consultations();
+    expect(cReal?.status).toBe("answered");
+    expect(cReal?.handledAt).toBeInstanceOf(Date);
+    expect(cReal?.handledByRunId).toBeTruthy();
+
+    // Simulate a late duplicate consult_reply for the same (askerRunId, targetAgentId) -> silent done with 1 call (no retry).
+    const dupMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+      body: "Real answer.",
+      meta: {
+        notice: {
+          kind: "consult_reply",
+          text: "Real answer.",
+          from: "@infra",
+          refs: { consultationId: cReal?.id, agentId: infra.id, kind: "question" },
+        },
+        consultation: { id: cReal?.id },
+      },
+    });
+    await startOrJoinRun(f.db, dupMsg, f.agent.id, "mention");
+    await drainOutbox(f.db, f.handlers);
+
+    const devRuns = await runsOf(f.agent.id);
+    const dupRun = devRuns.find((r) => r.triggerMessageId === dupMsg.id);
+    expect(dupRun?.status).toBe("done");
+    expect(dupRun?.error).toBeNull();
+    expect(devWakeCalls).toBe(2); // no retry!
+
+    // Now test a consultation whose previous record was a syntheticFailure (handledAt stays null):
+    // a subsequent consult_reply returning empty is NOT silenced and fails with empty_answer after 1 retry.
+    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+    const qMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: devRuns[0]?.id ?? null, hop: 1, stretchId: null },
+      body: "Check Y?",
+    });
+    const fakeAskerRun = devRuns[1] as AgentRun;
+    const synthId = Bun.randomUUIDv7();
+    await f.db.insert(schema.agentConsultations).values({
+      id: synthId,
+      orgId: f.org.id,
+      askerRunId: fakeAskerRun.id,
+      askerAgentId: f.agent.id,
+      targetAgentId: infra.id,
+      channelId: dm.id,
+      messageId: qMsg.id,
+      waitId: `async:${Bun.randomUUIDv7()}`,
+      question: "Check Y?",
+      status: "failed",
+      syntheticFailure: true,
+      chain: [f.agent.id],
+      expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+    });
+    const qMsg2 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: devRuns[0]?.id ?? null, hop: 1, stretchId: null },
+      body: "Check Y again?",
+    });
+    const realLateId = Bun.randomUUIDv7();
+    await f.db.insert(schema.agentConsultations).values({
+      id: realLateId,
+      orgId: f.org.id,
+      askerRunId: fakeAskerRun.id,
+      askerAgentId: f.agent.id,
+      targetAgentId: infra.id,
+      channelId: dm.id,
+      messageId: qMsg2.id,
+      waitId: `async:${Bun.randomUUIDv7()}`,
+      question: "Check Y?",
+      status: "answered",
+      syntheticFailure: false,
+      chain: [f.agent.id],
+      expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+    });
+    const lateWake = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+      body: "Later real answer.",
+      meta: {
+        notice: {
+          kind: "consult_reply",
+          text: "Later real answer.",
+          from: "@infra",
+          refs: { consultationId: realLateId, agentId: infra.id, kind: "question" },
+        },
+        consultation: { id: realLateId },
+      },
+    });
+    await startOrJoinRun(f.db, lateWake, f.agent.id, "mention");
+    await drainOutbox(f.db, f.handlers);
+
+    const lateRun = (await runsOf(f.agent.id)).find((r) => r.triggerMessageId === lateWake.id);
+    expect(lateRun?.status).toBe("failed");
+    expect(lateRun?.error).toBe("empty_answer");
+  });
+
+  test("hardened chainOf blocks hand-back across continueRun, @mention from another agent, and multiple joined consultations", async () => {
+    f = await setup({ askAgent: true, reply: () => answer("ok") });
+    const infra = await addInfra();
+    const ops = await addAgent("Ops");
+
+    // 1. Multiple consultations joined onto one target run: BOTH askers are in chainOfRun (no limit(1) drop).
+    const dm1 = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+    const dm2 = await openAgentDm(f.db, f.org.id, ops.id, infra.id);
+    const m1 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm1.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+      body: "Ask 1",
+    });
+    const m2 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm2.id,
+      author: { type: "agent", agentId: ops.id, runId: null, hop: 1, stretchId: null },
+      body: "Ask 2",
+    });
+    const started = await startOrJoinRun(f.db, m1, infra.id, "dm");
+    const infraRunId = started && "created" in started ? started.created.id : "";
+    expect(infraRunId).toBeTruthy();
+
+    const askerRun = await startOrJoinRun(f.db, m2, f.agent.id, "dm");
+    const askerRunId = askerRun && "created" in askerRun ? askerRun.created.id : "";
+    await f.db.insert(schema.agentConsultations).values([
+      {
+        id: Bun.randomUUIDv7(),
+        orgId: f.org.id,
+        askerRunId,
+        askerAgentId: f.agent.id,
+        targetAgentId: infra.id,
+        channelId: dm1.id,
+        messageId: m1.id,
+        targetRunId: infraRunId,
+        waitId: `async:${Bun.randomUUIDv7()}`,
+        question: "Ask 1",
+        chain: [f.agent.id],
+        expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+      },
+      {
+        id: Bun.randomUUIDv7(),
+        orgId: f.org.id,
+        askerRunId,
+        askerAgentId: ops.id,
+        targetAgentId: infra.id,
+        channelId: dm2.id,
+        messageId: m2.id,
+        targetRunId: infraRunId,
+        waitId: `async:${Bun.randomUUIDv7()}`,
+        question: "Ask 2",
+        chain: [ops.id],
+        expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+      },
+    ]);
+    const joinedChain = await chainOfRun(f.db, f.org.id, infraRunId);
+    expect(joinedChain).toContain(f.agent.id);
+    expect(joinedChain).toContain(ops.id);
+
+    // 2. continueRun preserves chainOf across the continuation boundary (triggerMessage.agentRunId -> stopped run).
+    const stoppedReply = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm1.id,
+      author: { type: "agent", agentId: infra.id, runId: infraRunId, hop: 1 },
+      body: "Partial work before stop",
+      meta: { canceled: { by: f.owner.id } },
+    });
+    await f.db
+      .update(schema.agentRuns)
+      .set({
+        status: "canceled",
+        error: `canceled_by:${f.owner.id}`,
+        replyMessageId: stoppedReply.id,
+        transcript: { system: [], messages: [], postedUpTo: 0, postedCount: 0 },
+      })
+      .where(eq(schema.agentRuns.id, infraRunId));
+    const { runId: continuedId } = await continueRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, infraRunId);
+    const continuedChain = await chainOfRun(f.db, f.org.id, continuedId);
+    expect(continuedChain).toContain(f.agent.id);
+    expect(continuedChain).toContain(ops.id);
+
+    // 3. @mention from another agent in a channel: chainOfRun includes the mentioning agent.
+    const mentionMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: ops.id, runId: null, hop: 1, stretchId: null },
+      body: "@infra check this channel thread",
+    });
+    const mentionStarted = await startOrJoinRun(f.db, mentionMsg, infra.id, "mention");
+    const mentionRunId = mentionStarted && "created" in mentionStarted ? mentionStarted.created.id : "";
+    expect(await chainOfRun(f.db, f.org.id, mentionRunId)).toContain(ops.id);
+  });
   });
 });

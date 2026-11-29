@@ -163,6 +163,8 @@ import {
   answersHandOffs,
   answersOpen,
   consultedInBackground,
+  isHandledDuplicateWake,
+  markConsultationsHandledForRun,
   onConsultedRunFinished,
 } from "./consultations";
 import {
@@ -283,6 +285,7 @@ import {
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
+import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
   notifyCatchUpClosed,
   notifyCatchUpClosedAsker,
@@ -736,6 +739,10 @@ export interface Transcript {
   routineRecord?: string;
   /** Tool calls the run made so far, every brain and turn (the controller's progress check reads it). */
   executedCalls?: number;
+  /** Whether a 0-step empty answer already triggered its single recovery retry (docs/adr/doug-0090-agent-handoff-contract.md). */
+  emptyAnswerRetried?: boolean;
+  /** Consultation IDs drained into this run's prompt (`buildRunContext`) to mark handled on `done`. */
+  consumedConsultationIds?: string[];
   /** A computer brain's own tool calls (not ours through the bridge), as the judge reads them (`callLine`): the last 20. */
   harnessTried?: string[];
   /** The last judged turn end: `waiting` holds a mission from going on by itself (`keepGoingBlocker`). */
@@ -1677,6 +1684,15 @@ async function executeRunInner(
       if (!turnEnd || turnEnd.outcome === "continue")
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
+    }
+    if (status === "done") {
+      await markConsultationsHandledForRun(
+        db,
+        run,
+        triggerMessage?.meta,
+        transcript?.consumedConsultationIds ?? [],
+        [...readIds],
+      ).catch(() => {});
     }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
@@ -2782,6 +2798,7 @@ async function executeRunInner(
       ),
       postedUpTo: context.messages.length,
       postedCount: 0,
+      ...(context.drainedConsultationIds?.length ? { consumedConsultationIds: context.drainedConsultationIds } : {}),
     };
     const t0 = transcript;
     later(() => saveTranscript(db, t0));
@@ -3752,7 +3769,7 @@ async function executeRunInner(
    * line or the paid extra usage it would go into). What `nextAccountPlan` found; null where no move is looked for.
    */
   const moveToNextAccount = async (
-    cause: "limit" | "line" | "extra",
+    cause: "limit" | "line" | "extra" | "empty_answer",
     room?: (usage: PlanUsage | null, accountId: string) => boolean,
     options: { cut?: true } = {},
   ): Promise<NextAccount | null> => {
@@ -3824,7 +3841,7 @@ async function executeRunInner(
     await deferred;
     // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account.
     // Someone else's account is named with its owner, either side: two people's accounts often share a label.
-    const say = !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null;
+    const say = !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null && cause !== "empty_answer";
     let note: Message | null = null;
     if (say) {
       t.accountMoveSaid = true;
@@ -6475,6 +6492,71 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
+      // Empty answer recovery and quiet-turn exit (docs/adr/doug-0090-agent-handoff-contract.md):
+      // A turn that produced no text and posted nothing ends silently when no reply was expected (routine, heads_up,
+      // agent_interrupted, self-report notice, or late duplicate of an already-handled consult_reply). Otherwise, a
+      // 0-step empty response (excluding explicit NO_REPLY sentinels) gets one recovery retry (preferring backup_model
+      // or a stand-in account) before failing with `empty_answer`.
+      if (!text && !anythingPosted && !silent) {
+        const noSteps = work === 0 && (t.executedCalls ?? 0) === 0;
+        const quietTurn =
+          run.background ||
+          viaRoutine !== null ||
+          isSilentTurnTrigger(triggerMessage?.meta) ||
+          (await isHandledDuplicateWake(db, run, triggerMessage?.meta, [...readIds]).catch(() => false));
+        if (quietTurn) {
+          if (await endQuietly("empty", "quiet_turn")) return;
+          continue;
+        }
+        if (noSteps && !sentinelOnly) {
+          if (!t.emptyAnswerRetried && !capped) {
+            t.emptyAnswerRetried = true;
+            await addRunStep(db, run, "error", { reason: "empty_answer", retrying: true });
+            const backup = agent.backupModel?.trim() || null;
+            if (plan.kind === "model") {
+              if (backup && backup !== thinker.model) {
+                const candidate: Agent = { ...thinker, model: backup };
+                const canUse = await deps.gateway.hasModelCredential(candidate).catch(() => false);
+                if (canUse) {
+                  const from = thinker.model;
+                  thinker = candidate;
+                  await modelInfoFor(db, thinker.model, run.orgId).catch(() => null);
+                  brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                  await addRunStep(db, run, "context", { emptyAnswerRetry: { from, to: backup } });
+                }
+              }
+            } else if (backup && backup !== plan.model && plan.session) {
+              const from = plan.model ?? null;
+              const freshId = Bun.randomUUIDv7();
+              plan = { ...plan, model: backup, session: { ...plan.session, id: freshId, resume: false } };
+              await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+              t.freshSession = freshId;
+              await addRunStep(db, run, "context", { emptyAnswerRetry: { from, to: backup } });
+            } else if (!agent.brainAccountPinned) {
+              const moved = await moveToNextAccount("empty_answer").catch(() => null);
+              if (!moved?.plan && plan.session) {
+                const freshId = Bun.randomUUIDv7();
+                plan = { ...plan, session: { ...plan.session, id: freshId, resume: false } };
+                await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+                t.freshSession = freshId;
+              }
+            } else if (plan.session) {
+              const freshId = Bun.randomUUIDv7();
+              plan = { ...plan, session: { ...plan.session, id: freshId, resume: false } };
+              await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+              t.freshSession = freshId;
+            }
+            const retryPrompt = betweenAgents
+              ? "Your last response was empty (no tool calls and no text). Answer this hand-off now using:\nStatus: done | partial | blocked\nResult: <concrete answer>\nEvidence: <tool, file, command, or none>\n(and Unblock: <concrete step> if blocked)."
+              : "Your last response was empty (no tool calls and no text). Answer the request directly now.";
+            appendUserText(t, retryPrompt);
+            if (plan.kind !== "model") nextPrompt = retryPrompt;
+            await saveTranscript(db, t);
+            continue;
+          }
+          return fail("empty_answer");
+        }
+      }
       // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
       // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
       // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
@@ -7242,6 +7324,17 @@ export async function executeToolForRun(
 ): Promise<ToolResult> {
   const { result } = await invokeToolForRun({ db: deps.db, pubsub: deps.pubsub, tools: deps.tools ?? null }, id, call);
   return { ...result, isError: result.isError === true };
+}
+
+/**
+ * Whether a trigger message expects no reply when the model outputs nothing (docs/adr/doug-0090-agent-handoff-contract.md):
+ * a `heads_up` note, an `agent_interrupted` notice, or a self-report notice (`SELF_REPORT_NOTICES`).
+ * Real `consult_reply` wakes are NOT silent unless `isHandledDuplicateWake` confirms they were already handled.
+ */
+function isSilentTurnTrigger(meta: Record<string, unknown> | null | undefined): boolean {
+  if ((meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true) return true;
+  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind | undefined;
+  return kind === "agent_interrupted" || (kind !== undefined && SELF_REPORT_NOTICES.includes(kind));
 }
 
 const hasToolUse = (m: Transcript["messages"][number]) =>

@@ -7,6 +7,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -48,7 +49,7 @@ import { untrustedBlock } from "./untrusted";
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { inWorkspaceWords } from "./workspace-mode";
 
-const { agentConsultations, agentRuns, agents, channels, machines, messages, outbox, users } = schema;
+const { agentConsultations, agentRunSteps, agentRuns, agents, channels, machines, messages, outbox, users } = schema;
 
 export const ASK_AGENT_TOOL = "ask_agent";
 export const TELL_AGENT_TOOL = "tell_agent";
@@ -183,7 +184,7 @@ export function createAskAgentToolSource(
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
     description:
-      "Ask another agent of the organization something, e.g. a dev agent asking @infra how staging is deployed. It answers privately, with its own tools and knowledge, acting for the same person you are helping. You never wait for it: the call returns at once and its answer reaches you later as a message in this conversation (you are woken with it even after your turn ended); don't ask again meanwhile. Meanwhile do what you can yourself (read the code, the logs) and tell the person what you asked and what you found so far. Use it when another agent knows or can do something you need for this task (its role says so); don't use it for what you can do yourself, and never to ask a person (use ask_user). Never relay to an agent what the person already asked that agent directly (it got the message too and is answering it): if it is already working on it here, you are told so; wait for its answer in the conversation. Write the question so it stands alone: the other agent doesn't see this conversation. To hand an agent work, use tell_agent.",
+      "Ask another agent of the organization something, e.g. a dev agent asking @infra how staging is deployed. It answers privately, with its own tools and knowledge, acting for the same person you are helping. You never wait for it: the call returns at once and its answer reaches you later as a message in this conversation (you are woken with it even after your turn ended); don't ask again meanwhile. Meanwhile do what you can yourself (read the code, the logs) and tell the person what you asked and what you found so far. Use it when another agent knows or can do something you need for this task (its role says so); don't use it for what you can do yourself, and never to ask a person (use ask_user). Never use ask_agent to send work or questions back to the agent who asked you — answer in your own reply (or report Status: blocked with Unblock:). Never relay to an agent what the person already asked that agent directly (it got the message too and is answering it): if it is already working on it here, you are told so; wait for its answer in the conversation. Write the question so it stands alone: the other agent doesn't see this conversation. To hand an agent work, use tell_agent.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -208,11 +209,12 @@ export function createAskAgentToolSource(
       const same = await sameRequestRun(db, ctx, target.id);
       if (same) return same;
       // This run may itself answer a consultation: the chain goes on from there.
-      const chain = [...(await chainOf(db, ctx)), ctx.agentId];
+      const parentChain = await chainInfoOf(db, ctx);
+      const chain = [...parentChain.chain, ctx.agentId];
       if (chain.includes(target.id)) {
         return refuse(`@${handle} is already part of this consultation (it asked you). Answer with what you know.`);
       }
-      if (chain.length > MAX_CONSULTATION_CHAIN) {
+      if (parentChain.maxDepth + 1 > MAX_CONSULTATION_CHAIN) {
         return refuse(
           "This is already a consultation between agents: answer with what you know, without asking another agent.",
         );
@@ -296,16 +298,134 @@ const TELL_TEAM_EXAMPLE =
 const TELL_PERSONAL_EXAMPLE =
   "Hand another of this person's agents work to do, or news it should act on, e.g. @inbox to hand a bill it found to @finance, or @trips that the flights are booked so it watches for changes.";
 
+/**
+ * The agents already in the chain of consultations/requests this run answers (empty when it answers none).
+ * Follows `continueRun` chains via `triggerMessage.runId`, unions every joined consultation row (`targetRunId` or
+ * `messageId`) without `limit(1)`, and includes any agent author on the trigger or steered inbox messages
+ * (docs/adr/doug-0090-agent-handoff-contract.md).
+ */
+async function chainInfoOf(
+  db: Executor,
+  ctx: Pick<ToolContext, "orgId" | "runId">,
+): Promise<{ chain: string[]; maxDepth: number }> {
+  const runIds: string[] = [];
+  const messageIds = new Set<string>();
+  const ancestors = new Set<string>();
+  let selfAgentId: string | null = null;
+  let currentRunId: string | null = ctx.runId;
+
+  for (let hop = 0; hop < 10 && currentRunId; hop++) {
+    if (runIds.includes(currentRunId)) break;
+    runIds.push(currentRunId);
+    const [run] = await db
+      .select({
+        agentId: agentRuns.agentId,
+        triggerMessageId: agentRuns.triggerMessageId,
+        pendingMessageIds: agentRuns.pendingMessageIds,
+      })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, currentRunId)));
+    if (!run) break;
+    if (!selfAgentId) selfAgentId = run.agentId;
+    messageIds.add(run.triggerMessageId);
+    for (const id of run.pendingMessageIds ?? []) messageIds.add(id);
+
+    const [trigger] = await db
+      .select({
+        authorType: messages.authorType,
+        authorAgentId: messages.authorAgentId,
+        agentRunId: messages.agentRunId,
+        meta: messages.meta,
+      })
+      .from(messages)
+      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, run.triggerMessageId)));
+    if (
+      trigger?.authorType === "agent" &&
+      trigger.authorAgentId &&
+      trigger.authorAgentId !== selfAgentId &&
+      !trigger.meta?.notice
+    ) {
+      ancestors.add(trigger.authorAgentId);
+    }
+    // `continueRun` / `autoContinue` triggers on the stopped run's own reply (`trigger.agentRunId` is the previous run).
+    if (
+      trigger?.authorType === "agent" &&
+      trigger.authorAgentId === selfAgentId &&
+      trigger.agentRunId &&
+      !runIds.includes(trigger.agentRunId)
+    ) {
+      currentRunId = trigger.agentRunId;
+    } else {
+      currentRunId = null;
+    }
+  }
+
+  if (runIds.length === 0) return { chain: [], maxDepth: 0 };
+
+  const steeredSteps = await db
+    .select({ data: agentRunSteps.data })
+    .from(agentRunSteps)
+    .where(
+      and(
+        eq(agentRunSteps.orgId, ctx.orgId),
+        inArray(agentRunSteps.runId, runIds),
+        eq(agentRunSteps.kind, "context"),
+        sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
+      ),
+    );
+  for (const s of steeredSteps) {
+    const ids = (s.data as { steeredMessageIds?: unknown }).steeredMessageIds;
+    if (Array.isArray(ids)) {
+      for (const id of ids) if (typeof id === "string") messageIds.add(id);
+    }
+  }
+
+  const allMessageIds = [...messageIds];
+  const [parents, agentMsgs] = await Promise.all([
+    db
+      .select({ chain: agentConsultations.chain, askerAgentId: agentConsultations.askerAgentId })
+      .from(agentConsultations)
+      .where(
+        and(
+          eq(agentConsultations.orgId, ctx.orgId),
+          or(
+            inArray(agentConsultations.targetRunId, runIds),
+            allMessageIds.length > 0 ? inArray(agentConsultations.messageId, allMessageIds) : undefined,
+          ),
+        ),
+      ),
+    allMessageIds.length > 0
+      ? db
+          .select({ authorAgentId: messages.authorAgentId, meta: messages.meta })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.orgId, ctx.orgId),
+              inArray(messages.id, allMessageIds),
+              eq(messages.authorType, "agent"),
+              isNotNull(messages.authorAgentId),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+
+  let maxDepth = 0;
+  for (const p of parents) {
+    if (p.chain.length > maxDepth) maxDepth = p.chain.length;
+    for (const id of p.chain) {
+      if (id !== selfAgentId) ancestors.add(id);
+    }
+    if (p.askerAgentId !== selfAgentId) ancestors.add(p.askerAgentId);
+  }
+  for (const m of agentMsgs) {
+    if (m.authorAgentId && m.authorAgentId !== selfAgentId && !m.meta?.notice) ancestors.add(m.authorAgentId);
+  }
+  return { chain: [...ancestors], maxDepth };
+}
+
 /** The agents already in the chain of consultations this run answers (empty when it answers none). */
 async function chainOf(db: Executor, ctx: Pick<ToolContext, "orgId" | "runId">) {
-  // Several questions and notes can reach one run: the latest one's chain.
-  const [parent] = await db
-    .select({ chain: agentConsultations.chain })
-    .from(agentConsultations)
-    .where(and(eq(agentConsultations.orgId, ctx.orgId), eq(agentConsultations.targetRunId, ctx.runId)))
-    .orderBy(desc(agentConsultations.createdAt))
-    .limit(1);
-  return parent?.chain ?? [];
+  return (await chainInfoOf(db, ctx)).chain;
 }
 
 /**
@@ -321,7 +441,7 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
   return {
     name: TELL_AGENT_TOOL,
     description:
-      "Hand another agent of the organization work to do, or news it should act on, e.g. @sales to hand its client notes to @support, or @infra that a deploy finished so it watches the metrics. It works on it privately, with its own tools and permissions, for the same person you are helping, and the people here see it's on it. It returns at once; carry on. What comes of it reaches you here by itself, even after your turn ends, with everything else you handed off this turn: don't check on it, send it again or set a follow_up for it. Give the whole job to the agent that owns it, with everything it needs, and let it bring in the others; don't send heads-ups to agents that only have to wait. Write the note so it stands alone: the agent doesn't see this conversation. For an answer you need for the task, use ask_agent.",
+      "Hand another agent of the organization work to do, or news it should act on, e.g. @sales to hand its client notes to @support, or @infra that a deploy finished so it watches the metrics. It works on it privately, with its own tools and permissions, for the same person you are helping, and the people here see it's on it. It returns at once; carry on. What comes of it reaches you here by itself, even after your turn ends, with everything else you handed off this turn: don't check on it, send it again or set a follow_up for it. Never use tell_agent to send work back to the agent who asked you — report the result or Status: blocked (with Unblock:) in your own reply. Give the whole job to the agent that owns it, with everything it needs, and let it bring in the others; don't send heads-ups to agents that only have to wait. Write the note so it stands alone: the agent doesn't see this conversation. For an answer you need for the task, use ask_agent.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -2528,4 +2648,142 @@ export async function consultedFor(
 ): Promise<string | null> {
   if (!ctx.runId || !(await consultationOrigin(ctx.db, ctx.orgId, ctx.runId))) return null;
   return personBehindCall(ctx);
+}
+
+/**
+ * Extracts all consultation IDs referenced by a `consult_reply` notice message's `meta`.
+ * Returns `null` when the message is NOT a `consult_reply` notice, or `{ ids, syntheticFailure }`.
+ */
+export function consultReplyMetaOf(
+  meta: Record<string, unknown> | null | undefined,
+): { ids: string[]; syntheticFailure: boolean } | null {
+  const notice = meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
+  if (notice?.kind !== "consult_reply") return null;
+  const refs = notice.refs ?? {};
+  const syntheticFailure = refs.syntheticFailure === true;
+  const ids = new Set<string>();
+  if (Array.isArray(refs.consultationIds)) {
+    for (const id of refs.consultationIds) {
+      if (typeof id === "string" && id) ids.add(id);
+    }
+  }
+  if (typeof refs.consultationId === "string" && refs.consultationId) ids.add(refs.consultationId);
+  const direct = (meta?.consultation as { id?: unknown } | undefined)?.id;
+  if (typeof direct === "string" && direct) ids.add(direct);
+  return { ids: [...ids], syntheticFailure };
+}
+
+/**
+ * Marks real (non-synthetic, answered) consultations as handled by `runId` so late duplicate wakes for the same
+ * `(askerRunId, targetAgentId)` can end silently without retrying or failing (docs/adr/doug-0090-agent-handoff-contract.md).
+ */
+export async function markConsultationsHandled(
+  db: Executor,
+  orgId: string,
+  runId: string,
+  consultationIds: readonly string[],
+) {
+  const unique = [...new Set(consultationIds.filter(Boolean))];
+  if (unique.length === 0) return;
+  await db
+    .update(agentConsultations)
+    .set({ handledByRunId: runId, handledAt: new Date() })
+    .where(
+      and(
+        eq(agentConsultations.orgId, orgId),
+        inArray(agentConsultations.id, unique),
+        eq(agentConsultations.status, "answered"),
+        eq(agentConsultations.syntheticFailure, false),
+        isNull(agentConsultations.handledAt),
+      ),
+    );
+}
+
+/**
+ * Marks any real `consult_reply` consultations consumed by a finished run (trigger, drained person-turn hand-offs,
+ * and steered inbox messages). Costs zero queries when the run touched no `consult_reply` and drained none.
+ */
+export async function markConsultationsHandledForRun(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId">,
+  triggerMeta: Record<string, unknown> | null | undefined,
+  drainedIds: readonly string[],
+  readMessageIds: readonly string[],
+) {
+  const ids = new Set<string>(drainedIds);
+  const fromTrigger = consultReplyMetaOf(triggerMeta);
+  if (fromTrigger && !fromTrigger.syntheticFailure) {
+    for (const id of fromTrigger.ids) ids.add(id);
+  }
+  if (readMessageIds.length > 0) {
+    const rows = await db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, [...readMessageIds])));
+    for (const r of rows) {
+      const parsed = consultReplyMetaOf(r.meta);
+      if (parsed && !parsed.syntheticFailure) {
+        for (const id of parsed.ids) ids.add(id);
+      }
+    }
+  }
+  if (ids.size === 0) return;
+  await markConsultationsHandled(db, run.orgId, run.id, [...ids]);
+}
+
+/**
+ * True when this run's trigger (and any inbox messages it read) consists exclusively of `consult_reply` notices whose
+ * `(askerRunId, targetAgentId)` already has a handled real answer (`handledAt IS NOT NULL` and `syntheticFailure = false`).
+ * Costs zero queries on non-`consult_reply` turns (docs/adr/doug-0090-agent-handoff-contract.md).
+ */
+export async function isHandledDuplicateWake(
+  db: Executor,
+  run: Pick<AgentRun, "orgId" | "triggerMessageId">,
+  triggerMeta: Record<string, unknown> | null | undefined,
+  readMessageIds: readonly string[] = [],
+): Promise<boolean> {
+  const fromTrigger = consultReplyMetaOf(triggerMeta);
+  if (!fromTrigger || fromTrigger.ids.length === 0) return false;
+
+  const consultationIds = new Set<string>(fromTrigger.ids);
+  if (readMessageIds.length > 0) {
+    const rows = await db
+      .select({ meta: messages.meta })
+      .from(messages)
+      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, [...readMessageIds])));
+    for (const r of rows) {
+      const parsed = consultReplyMetaOf(r.meta);
+      if (!parsed || parsed.ids.length === 0) return false;
+      for (const id of parsed.ids) consultationIds.add(id);
+    }
+  }
+
+  const targetIds = [...consultationIds];
+  const referenced = await db
+    .select({
+      id: agentConsultations.id,
+      askerRunId: agentConsultations.askerRunId,
+      targetAgentId: agentConsultations.targetAgentId,
+    })
+    .from(agentConsultations)
+    .where(and(eq(agentConsultations.orgId, run.orgId), inArray(agentConsultations.id, targetIds)));
+  if (referenced.length === 0) return false;
+
+  const askerRunIds = [...new Set(referenced.map((r) => r.askerRunId))];
+  const handled = await db
+    .select({
+      askerRunId: agentConsultations.askerRunId,
+      targetAgentId: agentConsultations.targetAgentId,
+    })
+    .from(agentConsultations)
+    .where(
+      and(
+        eq(agentConsultations.orgId, run.orgId),
+        inArray(agentConsultations.askerRunId, askerRunIds),
+        isNotNull(agentConsultations.handledAt),
+        eq(agentConsultations.syntheticFailure, false),
+      ),
+    );
+  const handledPairs = new Set(handled.map((h) => `${h.askerRunId}:${h.targetAgentId}`));
+  return referenced.every((r) => handledPairs.has(`${r.askerRunId}:${r.targetAgentId}`));
 }
