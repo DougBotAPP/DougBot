@@ -691,9 +691,7 @@ export async function updateAgent(
   const editorRemoval = Boolean(owner && current.editorUserIds.includes(owner));
   const anyFieldChanged =
     editorRemoval ||
-    Object.entries(planned).some(
-      ([k, v]) => v !== undefined && !sameAgentValue(current[k as keyof Agent], v),
-    );
+    Object.entries(planned).some(([k, v]) => v !== undefined && !sameAgentValue(current[k as keyof Agent], v));
   if (!anyFieldChanged) {
     options.onResult?.({ changed: false, machineRelevant: false });
     return current;

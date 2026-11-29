@@ -2358,7 +2358,10 @@ export class BrainManager {
     const plan = keyPlan && planForTurn(keyPlan, req.model);
     const planModel = plan ? claudeCodeModel(plan, req.model) : undefined;
     const planEnv = plan
-      ? createHash("sha256").update(JSON.stringify(accountSettingsEnv(plan, planModel))).digest("hex").slice(0, 16)
+      ? createHash("sha256")
+          .update(JSON.stringify(accountSettingsEnv(plan, planModel)))
+          .digest("hex")
+          .slice(0, 16)
       : null;
     return {
       cwd,

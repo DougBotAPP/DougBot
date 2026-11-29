@@ -98,7 +98,6 @@ import {
 } from "./brains/compaction";
 import { ModelBrain } from "./brains/model";
 import type { ComputerTurn } from "./brains/prompt";
-import { recordSessionStart, type SessionStartReason } from "./brains/session-metrics";
 import {
   type BrainPlan,
   type BrainUnavailability,
@@ -122,6 +121,7 @@ import {
   storedPlanUsage,
   UNAVAILABLE_CODES,
 } from "./brains/select";
+import { recordSessionStart, type SessionStartReason } from "./brains/session-metrics";
 import {
   BRAIN_NAMES,
   BRAIN_PLAN_NAMES,
@@ -169,11 +169,11 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { bindSession } from "./cli-session/bindings";
 import { recordedBrain } from "./cli-session/events";
 import { holdForLane } from "./cli-session/lanes";
-import { catalogBrain } from "./cli-session/tool-catalog";
-import { bindSession } from "./cli-session/bindings";
 import { pieceOf } from "./cli-session/pieces";
+import { catalogBrain } from "./cli-session/tool-catalog";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
@@ -5513,7 +5513,11 @@ async function executeRunInner(
           if (compactionPlan.action === "rotate_handoff") {
             const oldSessionId = turnPlan.session.id;
             const conversation = replyThreadId ?? run.channelId;
-            const freshId = brainSessionId(agent.id, `${conversation}:${run.id}:handoff:${computerTurns}`, turnPlan.kind);
+            const freshId = brainSessionId(
+              agent.id,
+              `${conversation}:${run.id}:handoff:${computerTurns}`,
+              turnPlan.kind,
+            );
             await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
             if (agent.cliSession === true) {
               const piece = await pieceOf(db, run, conversation, triggerMessage?.meta ?? null);
@@ -5565,7 +5569,7 @@ async function executeRunInner(
             compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
           }
         }
-        const activeSessionId = turnPlan.kind !== "model" ? turnPlan.session?.id ?? null : null;
+        const activeSessionId = turnPlan.kind !== "model" ? (turnPlan.session?.id ?? null) : null;
         // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
         // what changed since at the top of the turn.
         sessionTurn = await cliSessionTurn(

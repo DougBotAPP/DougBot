@@ -2852,22 +2852,31 @@ test.if(posix)("delegated: root refuses what the CLI asks on stdout, and the tur
   expect(lines.join("\n")).toContain("control_request elicitation");
 });
 
-test.if(posix)("delegated: live setters change model and effort on the same PID while inbound control_requests stay refused", async () => {
-  const lines: string[] = [];
-  const s = delegatedSetup();
-  (s.m as unknown as { log: (l: string) => void }).log = (l) => lines.push(l);
-  const r1 = await s.turn(1, "STATE", { model: "sonnet", effort: "medium" });
-  expect(r1.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain("model=sonnet effort=medium");
-  const r2 = await s.turn(2, "STATE", { model: "opus", effort: "high", session: { id: SESSION(1), resume: true } });
-  expect(r2.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain("model=opus effort=high");
-  expect(s.spawns().length).toBe(1);
-  const r3 = await s.turn(3, "ASKCONTROL", { model: "opus", effort: "high", session: { id: SESSION(1), resume: true } });
-  const ended3 = r3.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("");
-  expect(ended3).toContain("Not allowed with this sign-in");
-  expect(s.spawns().length).toBe(1);
-  expect(s.m.configRestartCount).toBe(0);
-  expect(lines.join("\n")).toContain("control_request elicitation");
-});
+test.if(posix)(
+  "delegated: live setters change model and effort on the same PID while inbound control_requests stay refused",
+  async () => {
+    const lines: string[] = [];
+    const s = delegatedSetup();
+    (s.m as unknown as { log: (l: string) => void }).log = (l) => lines.push(l);
+    const r1 = await s.turn(1, "STATE", { model: "sonnet", effort: "medium" });
+    expect(r1.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain(
+      "model=sonnet effort=medium",
+    );
+    const r2 = await s.turn(2, "STATE", { model: "opus", effort: "high", session: { id: SESSION(1), resume: true } });
+    expect(r2.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain("model=opus effort=high");
+    expect(s.spawns().length).toBe(1);
+    const r3 = await s.turn(3, "ASKCONTROL", {
+      model: "opus",
+      effort: "high",
+      session: { id: SESSION(1), resume: true },
+    });
+    const ended3 = r3.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("");
+    expect(ended3).toContain("Not allowed with this sign-in");
+    expect(s.spawns().length).toBe(1);
+    expect(s.m.configRestartCount).toBe(0);
+    expect(lines.join("\n")).toContain("control_request elicitation");
+  },
+);
 
 test("delegated: what the CLI would act on in a message itself goes in as text", () => {
   const ZW = "\u200b";
@@ -3285,29 +3294,26 @@ test.if(posix)(
   },
 );
 
-test.if(posix)(
-  "coding plan model switch changing settings env restarts Claude process (doug-0093)",
-  async () => {
-    const planDir = tempDir("claude-plan-");
-    dirs.push(planDir);
-    writeFileSync(path.join(planDir, "provider.json"), JSON.stringify({ provider: "zai", key: "zai-test-key" }));
-    const logs: string[] = [];
-    const { m, spawns, turn } = setup({
-      accounts: { accountDir: (kind, id) => (kind === "claude_code" && id === ACCOUNT ? planDir : null) },
-      log: (l) => logs.push(l),
-    });
-    // Z.ai maps haiku -> glm-5.3-flash and opus -> glm-5.3, changing CLAUDE_CODE_SUBAGENT_MODEL in settingsEnv.
-    const a = await turn(1, "STATE", { account: ACCOUNT, model: "haiku" });
-    expect(a.final).toMatchObject({ type: "done" });
-    const b = await turn(2, "STATE", { account: ACCOUNT, model: "opus" });
-    expect(b.final).toMatchObject({ type: "done" });
-    expect(spawns()).toHaveLength(2);
-    expect(m.configRestartCount).toBe(1);
-    expect(logs.some((l) => l.includes("claude cli_config_restart") && l.includes("fields=planEnv"))).toBe(true);
-    // Switching between two models that map to the same settingsEnv reuses the warm process.
-    const c = await turn(3, "STATE", { account: ACCOUNT, model: "sonnet" });
-    expect(c.final).toMatchObject({ type: "done" });
-    expect(spawns()).toHaveLength(2);
-    expect(m.configRestartCount).toBe(1);
-  },
-);
+test.if(posix)("coding plan model switch changing settings env restarts Claude process (doug-0093)", async () => {
+  const planDir = tempDir("claude-plan-");
+  dirs.push(planDir);
+  writeFileSync(path.join(planDir, "provider.json"), JSON.stringify({ provider: "zai", key: "zai-test-key" }));
+  const logs: string[] = [];
+  const { m, spawns, turn } = setup({
+    accounts: { accountDir: (kind, id) => (kind === "claude_code" && id === ACCOUNT ? planDir : null) },
+    log: (l) => logs.push(l),
+  });
+  // Z.ai maps haiku -> glm-5.3-flash and opus -> glm-5.3, changing CLAUDE_CODE_SUBAGENT_MODEL in settingsEnv.
+  const a = await turn(1, "STATE", { account: ACCOUNT, model: "haiku" });
+  expect(a.final).toMatchObject({ type: "done" });
+  const b = await turn(2, "STATE", { account: ACCOUNT, model: "opus" });
+  expect(b.final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(2);
+  expect(m.configRestartCount).toBe(1);
+  expect(logs.some((l) => l.includes("claude cli_config_restart") && l.includes("fields=planEnv"))).toBe(true);
+  // Switching between two models that map to the same settingsEnv reuses the warm process.
+  const c = await turn(3, "STATE", { account: ACCOUNT, model: "sonnet" });
+  expect(c.final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(2);
+  expect(m.configRestartCount).toBe(1);
+});

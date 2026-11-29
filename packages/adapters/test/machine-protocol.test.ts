@@ -68,7 +68,9 @@ describe("machine-protocol session compaction (doug-0093)", () => {
       usedTokens: 64_000,
       contextWindow: 200_000,
     });
-    expect(parseBrainEvent({ type: "compaction", status: "timed_out", trigger: "requested", reason: "deadline" })).toEqual({
+    expect(
+      parseBrainEvent({ type: "compaction", status: "timed_out", trigger: "requested", reason: "deadline" }),
+    ).toEqual({
       type: "compaction",
       status: "timed_out",
       trigger: "requested",

@@ -953,11 +953,7 @@ export class CodexAppServers implements CodexAppRunner {
     };
   }
 
-  private diffSignatureFields(
-    prev: Record<string, unknown>,
-    next: Record<string, unknown>,
-    stale: boolean,
-  ): string[] {
+  private diffSignatureFields(prev: Record<string, unknown>, next: Record<string, unknown>, stale: boolean): string[] {
     const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
     const diff: string[] = [];
     for (const k of keys) {

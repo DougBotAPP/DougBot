@@ -55,8 +55,8 @@ const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): Machine
   protocol: SESSION_COMPACTION_PROTOCOL,
   executors: {
     claude: { version: "2.1.300", loggedIn: true },
-    codex: { version: "0.170.0", loggedIn: true },
-    antigravity: { version: "1.0.0", loggedIn: true },
+    codex: { version: "0.170.0" },
+    antigravity: { version: "1.0.0" },
     detectedAt: new Date().toISOString(),
   },
   ...over,
@@ -265,7 +265,14 @@ describe("executor integration with PGlite", () => {
     const { brain, seen } = scriptedBrain("codex", (turn, n) => {
       if (n === 0) {
         return [
-          { type: "usage", input: 1000, output: 100, source: "plan", lastContextTokens: 170_000, contextWindow: 200_000 },
+          {
+            type: "usage",
+            input: 1000,
+            output: 100,
+            source: "plan",
+            lastContextTokens: 170_000,
+            contextWindow: 200_000,
+          },
           { type: "done", text: "turno 1" },
         ];
       }
@@ -341,7 +348,14 @@ describe("executor integration with PGlite", () => {
     const { brain, seen } = scriptedBrain("codex", (_turn, n) => {
       if (n === 0) {
         return [
-          { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 120_000, contextWindow: 200_000 },
+          {
+            type: "usage",
+            input: 500,
+            output: 100,
+            source: "plan",
+            lastContextTokens: 120_000,
+            contextWindow: 200_000,
+          },
           { type: "done", text: "ok 1" },
         ];
       }
@@ -351,7 +365,14 @@ describe("executor integration with PGlite", () => {
           { type: "provider_retry", attempt: 2, error: "503" },
           { type: "provider_retry", attempt: 3, error: "503" },
           { type: "provider_retry", attempt: 4, error: "503" },
-          { type: "usage", input: 500, output: 100, source: "plan", lastContextTokens: 125_000, contextWindow: 200_000 },
+          {
+            type: "usage",
+            input: 500,
+            output: 100,
+            source: "plan",
+            lastContextTokens: 125_000,
+            contextWindow: 200_000,
+          },
           { type: "done", text: "ok 2" },
         ];
       }
@@ -448,7 +469,7 @@ describe("executor integration with PGlite", () => {
       body: "@dev primeiro",
     });
     await drainOutbox(f.db, handlers);
-    const firstId = seen[0]?.session?.id;
+    const firstId = seen[0]?.session?.id ?? "";
     expect(firstId).toBeTruthy();
 
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
@@ -456,12 +477,12 @@ describe("executor integration with PGlite", () => {
       threadId: q.id,
     });
     await drainOutbox(f.db, handlers);
-    const secondId = seen[1]?.session?.id;
+    const secondId = seen[1]?.session?.id ?? "";
     expect(secondId).toBeTruthy();
     expect(secondId).not.toBe(firstId);
     expect(seen[1]?.session?.resume).toBe(false);
     expect(seen[1]?.session?.startReason).toBe("retired-session");
-    expect(replaced).toEqual([{ previousSessionId: firstId!, newSessionId: secondId!, reason: "retired-session" }]);
+    expect(replaced).toEqual([{ previousSessionId: firstId, newSessionId: secondId, reason: "retired-session" }]);
 
     // Verify agent_cli_sessions binding was updated to the rotated session so turn 3 resumes it!
     const bindings = await f.db

@@ -967,7 +967,13 @@ test.skipIf(!posix)(
     ]);
     // Per-turn usage after resetBase reflects only the user turn, not the compaction turn.
     expect(second.events).toContainEqual(
-      expect.objectContaining({ type: "usage", input: 17806, output: 5, lastContextTokens: 17811, contextWindow: 200_000 }),
+      expect.objectContaining({
+        type: "usage",
+        input: 17806,
+        output: 5,
+        lastContextTokens: 17811,
+        contextWindow: 200_000,
+      }),
     );
     expect(second.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
   },

@@ -182,7 +182,7 @@ function appServer() {
         if (mode === "hang") return;
         const delay = Number(process.env.FAKE_CODEX_COMPACT_MS ?? 25);
         return setTimeout(() => {
-          if (!active || active.mode !== "compact") return;
+          if (active?.mode !== "compact") return;
           if (mode === "fail") {
             return complete("failed", { message: "compaction failed", codexErrorInfo: "other" });
           }

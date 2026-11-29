@@ -349,7 +349,8 @@ export function autoApplied(
     return out;
   }
   if (isAutoModel(plan.model)) {
-    const pinned = choice === PINNED_PLAN_CHOICE || ("source" in choice && choice.source === "kept" && choice.tier === "medium");
+    const pinned =
+      choice === PINNED_PLAN_CHOICE || ("source" in choice && choice.source === "kept" && choice.tier === "medium");
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }

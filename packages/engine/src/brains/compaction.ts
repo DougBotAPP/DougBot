@@ -1,4 +1,8 @@
-import { type BrainCompactionStatus, type BrainCompactionTrigger, SESSION_COMPACTION_PROTOCOL } from "@dougbot/adapters";
+import {
+  type BrainCompactionStatus,
+  type BrainCompactionTrigger,
+  SESSION_COMPACTION_PROTOCOL,
+} from "@dougbot/adapters";
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import type { BrainKind } from "./types";
 
@@ -110,10 +114,7 @@ export function planPreTurnCompaction(
   if (state.lastUsedTokens === null || window === null) {
     return { action: "none", estimatedTokens: null, window };
   }
-  if (
-    state.lastCompactedTokens !== null &&
-    state.lastUsedTokens < state.lastCompactedTokens + minimumGrowth(window)
-  ) {
+  if (state.lastCompactedTokens !== null && state.lastUsedTokens < state.lastCompactedTokens + minimumGrowth(window)) {
     return { action: "none", estimatedTokens: state.lastUsedTokens, window };
   }
   const estimatedInput = Math.ceil(inputText.length / CHARACTERS_PER_TOKEN);

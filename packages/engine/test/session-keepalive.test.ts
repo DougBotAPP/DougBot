@@ -55,7 +55,7 @@ const statusOf = (machineId: string, over: Partial<MachineStatus> = {}): Machine
   protocol: MACHINE_PROTOCOL_VERSION,
   executors: {
     claude: { version: "2.1.300", loggedIn: true },
-    codex: { version: "0.170.0", loggedIn: true },
+    codex: { version: "0.170.0" },
     detectedAt: new Date().toISOString(),
   },
   ...over,
@@ -93,6 +93,7 @@ describe("no-op profile and brain saves", () => {
 
     try {
       const [before] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+      if (!before) throw new Error("missing agent");
       const auditsBefore = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.orgId, f.org.id));
 
       let updateRes = { changed: true, machineRelevant: true };
@@ -101,7 +102,7 @@ describe("no-op profile and brain saves", () => {
         f.owner.id,
         f.org.id,
         f.agent.id,
-        { name: before!.name, handle: before!.handle, role: before!.role, instructions: before!.instructions },
+        { name: before.name, handle: before.handle, role: before.role, instructions: before.instructions },
         {
           pubsub: f.pubsub,
           onResult: (r) => {
@@ -118,10 +119,10 @@ describe("no-op profile and brain saves", () => {
         f.org.id,
         f.agent.id,
         {
-          fields: { name: before!.name, role: before!.role },
-          audience: { mode: before!.audienceMode, userIds: before!.audienceUserIds, roleIds: before!.audienceRoleIds },
-          editors: { userIds: before!.editorUserIds, roleIds: before!.editorRoleIds },
-          appearance: before!.appearance,
+          fields: { name: before.name, role: before.role },
+          audience: { mode: before.audienceMode, userIds: before.audienceUserIds, roleIds: before.audienceRoleIds },
+          editors: { userIds: before.editorUserIds, roleIds: before.editorRoleIds },
+          appearance: before.appearance,
         },
         {
           onResult: (r) => {
@@ -132,8 +133,9 @@ describe("no-op profile and brain saves", () => {
       expect(editRes).toEqual({ changed: false, machineRelevant: false });
 
       const [after] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+      if (!after) throw new Error("missing agent");
       const auditsAfter = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.orgId, f.org.id));
-      expect(after!.updatedAt.getTime()).toBe(before!.updatedAt.getTime());
+      expect(after.updatedAt.getTime()).toBe(before.updatedAt.getTime());
       expect(auditsAfter.length).toBe(auditsBefore.length);
       expect(events).toEqual([]);
 
@@ -144,7 +146,7 @@ describe("no-op profile and brain saves", () => {
         f.owner.id,
         f.org.id,
         f.agent.id,
-        { fields: { name: before!.name, instructions: "New instructions for dev." } },
+        { fields: { name: before.name, instructions: "New instructions for dev." } },
         {
           onResult: (r) => {
             instrRes = r;
@@ -237,7 +239,7 @@ describe("standingKey stability, deploy fallback, and session start counters", (
       body: "@dev oi",
     });
     await drainOutbox(f.db, handlers);
-    const sid1 = seen[0]?.session?.id;
+    const sid1 = seen[0]?.session?.id ?? "";
     expect(seen[0]?.session?.startReason).toBe("new-session");
     expect(sessionStartCounts()).toEqual({ "claude_code:new-session": 1 });
 
@@ -278,11 +280,11 @@ describe("standingKey stability, deploy fallback, and session start counters", (
       threadId: q.id,
     });
     await drainOutbox(f.db, handlers);
-    const sid2 = seen[2]?.session?.id;
+    const sid2 = seen[2]?.session?.id ?? "";
     expect(sid2).toBeTruthy();
     expect(sid2).not.toBe(sid1);
     expect(seen[2]?.session).toMatchObject({ resume: false, startReason: "configuration-change" });
-    expect(replaced).toEqual([{ previousSessionId: sid1!, newSessionId: sid2!, reason: "configuration-change" }]);
+    expect(replaced).toEqual([{ previousSessionId: sid1, newSessionId: sid2, reason: "configuration-change" }]);
     expect(sessionStartCounts()).toEqual({
       "claude_code:new-session": 1,
       "claude_code:configuration-change": 1,
@@ -310,9 +312,10 @@ describe("standingKey stability, deploy fallback, and session start counters", (
 
     // Simulate a pre-deploy state: remove standingKey from the run's transcript and remove the brain_sessions row.
     const [run1] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, f.org.id));
-    const t1 = { ...(run1!.transcript as Record<string, unknown>) };
+    if (!run1) throw new Error("missing run1");
+    const t1 = { ...(run1.transcript as Record<string, unknown>) };
     delete t1.standingKey;
-    await f.db.update(schema.agentRuns).set({ transcript: t1 }).where(eq(schema.agentRuns.id, run1!.id));
+    await f.db.update(schema.agentRuns).set({ transcript: t1 }).where(eq(schema.agentRuns.id, run1.id));
     await f.db.delete(schema.brainSessions).where(eq(schema.brainSessions.orgId, f.org.id));
 
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
@@ -350,10 +353,8 @@ describe("standingKey stability, deploy fallback, and session start counters", (
         createdBy: f.owner.id,
       })
       .returning();
-    await f.db
-      .update(schema.agents)
-      .set({ brainAccountId: accA!.id })
-      .where(eq(schema.agents.id, f.agent.id));
+    if (!accA || !accB) throw new Error("missing accounts");
+    await f.db.update(schema.agents).set({ brainAccountId: accA.id }).where(eq(schema.agents.id, f.agent.id));
 
     const { brain, seen } = scriptedBrain("codex", () => [
       { type: "usage", input: 500, output: 50, source: "plan", lastContextTokens: 170_000, contextWindow: 200_000 },
@@ -362,14 +363,17 @@ describe("standingKey stability, deploy fallback, and session start counters", (
     const handlers = createJobHandlers({
       ...f.jobDeps,
       brains: { codex: () => brain },
-      machines: { status: async (id) => statusOf(id, { protocol: Math.max(ACCOUNTS_PROTOCOL, MACHINE_PROTOCOL_VERSION) }) },
+      machines: {
+        status: async (id) => statusOf(id, { protocol: Math.max(ACCOUNTS_PROTOCOL, MACHINE_PROTOCOL_VERSION) }),
+      },
     });
 
     const q = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev na conta A",
     });
     await drainOutbox(f.db, handlers);
-    const sidA = seen[0]?.session?.id!;
+    const sidA = seen[0]?.session?.id ?? "";
+    expect(sidA).toBeTruthy();
 
     // Poison account A's brain_sessions compaction brake.
     await f.db
@@ -378,17 +382,15 @@ describe("standingKey stability, deploy fallback, and session start counters", (
       .where(and(eq(schema.brainSessions.orgId, f.org.id), eq(schema.brainSessions.id, sidA)));
 
     // Switch agent to account B: must start a fresh session with account-switch and clean budget counters!
-    await f.db
-      .update(schema.agents)
-      .set({ brainAccountId: accB!.id })
-      .where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.agents).set({ brainAccountId: accB.id }).where(eq(schema.agents.id, f.agent.id));
 
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev na conta B",
       threadId: q.id,
     });
     await drainOutbox(f.db, handlers);
-    const sidB = seen[1]?.session?.id!;
+    const sidB = seen[1]?.session?.id ?? "";
+    expect(sidB).toBeTruthy();
     expect(sidB).not.toBe(sidA);
     expect(seen[1]?.session).toMatchObject({ resume: false, startReason: "account-switch" });
 
@@ -397,15 +399,20 @@ describe("standingKey stability, deploy fallback, and session start counters", (
       .from(schema.brainSessions)
       .where(and(eq(schema.brainSessions.orgId, f.org.id), eq(schema.brainSessions.id, sidB)));
     expect(rowB).toBeDefined();
-    expect(rowB!.accountId).toBe(accB!.id);
-    expect(rowB!.failedCompactions).toBe(0);
-    expect(rowB!.compactionStoppedReason).toBeNull();
+    expect(rowB?.accountId).toBe(accB.id);
+    expect(rowB?.failedCompactions).toBe(0);
+    expect(rowB?.compactionStoppedReason).toBeNull();
   });
 
   test("computer/plan brain on Automático uses fixed pinned model with zero judge calls", async () => {
-    f = await setup();
-    await setupClaudeAgent(f, { brain: "claude_code", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL });
     let judgeCalls = 0;
+    f = await setup({
+      judge: (kind, id) => {
+        if (kind === "auto_model") judgeCalls++;
+        return kind === "auto_model" ? (id === "tier" ? "large" : "high") : undefined;
+      },
+    });
+    await setupClaudeAgent(f, { brain: "claude_code", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL });
     const { brain, seen } = scriptedBrain("claude_code", () => [
       { type: "usage", input: 500, output: 50, source: "plan" },
       { type: "done", text: "ok" },
@@ -414,12 +421,6 @@ describe("standingKey stability, deploy fallback, and session start counters", (
       ...f.jobDeps,
       brains: { claude_code: () => brain },
       machines: { status: async (id) => statusOf(id) },
-      judge: {
-        complete: async () => {
-          judgeCalls++;
-          return { text: '{"tier":"large","effort":"high","reason":"test"}', usage: { input: 10, output: 5 } };
-        },
-      } as never,
     });
 
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
