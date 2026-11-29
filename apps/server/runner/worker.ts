@@ -103,7 +103,14 @@ const NOTHING_ALLOWED: WorkerState = {
 function parseWorkerState(f: Record<string, unknown>): WorkerState | null {
   const access = parseAccess(f.access);
   const paused = parsePause(f.paused);
-  const limits = { ...DEFAULT_LIMITS, ...(f.limits as Partial<WorkerState["limits"]>) };
+  const rawLimits = (f.limits ?? {}) as Partial<WorkerState["limits"]>;
+  const limits: WorkerState["limits"] = {
+    maxConcurrentTasks: rawLimits.maxConcurrentTasks ?? DEFAULT_LIMITS.maxConcurrentTasks,
+    taskMaxSeconds: rawLimits.taskMaxSeconds ?? DEFAULT_LIMITS.taskMaxSeconds,
+    brainIdleMinutes: rawLimits.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes,
+    ...(rawLimits.brainIdleCustom === true ? { brainIdleCustom: true } : {}),
+    brainMaxProcesses: rawLimits.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
+  };
   const viewers = Number.isSafeInteger(f.desktopViewers) ? Math.max(0, f.desktopViewers as number) : 0;
   const account = f.account === null || isAccountId(f.account) ? { account: f.account } : {};
   const accounts = Array.isArray(f.accounts) ? { accounts: f.accounts.filter(isAccountId) } : {};
@@ -600,8 +607,12 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
   });
   link.onTaskOut = (taskId, stream, line) => tasks.hostedOutput(taskId, stream, line);
   await tasks.init();
-  const brainLimits = () => ({
-    idleMs: state.limits.brainIdleMinutes * 60_000,
+  const brainStartLimits = () => ({
+    ...(state.limits.brainIdleCustom ? { idleMs: state.limits.brainIdleMinutes * 60_000 } : {}),
+    maxProcesses: state.limits.brainMaxProcesses,
+  });
+  const brainUpdateLimits = () => ({
+    idleMs: state.limits.brainIdleCustom ? state.limits.brainIdleMinutes * 60_000 : null,
     maxProcesses: state.limits.brainMaxProcesses,
   });
   const brains = new BrainManager({
@@ -609,14 +620,14 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     mcp: mcpCommand,
     accounts,
     ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
-    ...brainLimits(),
+    ...brainStartLimits(),
     ...(cli ? { spawn: cli } : {}),
     log,
   });
   const codexRuns = new Map<string, McpTaskInfo>();
   const codexApp = new CodexAppServers({
     runs: codexRuns,
-    ...brainLimits(),
+    ...brainStartLimits(),
     ...(cli ? { spawn: cli } : {}),
     onRateLimits: (account, rateLimits) => {
       if (account) link.usage("codex", account, rateLimits);
@@ -850,8 +861,8 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     state = next;
     setEgressProxy(next.egressProxy ?? null);
     tasks.setLimits({ maxConcurrent: next.limits.maxConcurrentTasks, defaultMaxSeconds: next.limits.taskMaxSeconds });
-    brains.setLimits(brainLimits());
-    codexApp.setLimits(brainLimits());
+    brains.setLimits(brainUpdateLimits());
+    codexApp.setLimits(brainUpdateLimits());
     if (next.account !== undefined) {
       brains.keepAccount(next.account, next.accounts);
       tasks.keepAccount(next.account, next.accounts);

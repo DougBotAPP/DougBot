@@ -1,4 +1,5 @@
 import {
+  type BrainIdleTier,
   type BrainTurnTimings,
   CODEX_FOLDER_PROTOCOL,
   PERMISSION_TOOL,
@@ -3492,6 +3493,12 @@ async function executeRunInner(
   let touchedAccount: string | undefined;
   /** This run ranks first in its computer's line, a person waiting on it: every computer turn of the claim says so. */
   let personWaiting = false;
+  /** Cached repository list for `spillOver` and `idleTier` (`doug-0095` §3) so the run checks it at most once. */
+  let reposOnce: Promise<string[]> | null = null;
+  const linkedRepos = () => {
+    reposOnce ??= agentRepositoryList(db, run.orgId, agent.id).catch(() => []);
+    return reposOnce;
+  };
   /** The plan said "limit" during the current computer turn (`onLimit`): a turn that went on anyway proves no room. */
   let turnLimited = false;
   // Brought in without being named: another agent may have answered the same message since (the context
@@ -5251,7 +5258,7 @@ async function executeRunInner(
             await runAuthority(db, { ...run, transcript: transcript as unknown as Record<string, unknown> }),
           );
           // An agent with repositories works in its checkouts, on its own computer.
-          if (!personId || (await agentRepositoryList(db, run.orgId, agent.id)).length > 0) return null;
+          if (!personId || (await linkedRepos()).length > 0) return null;
           const session = { id: Bun.randomUUIDv7() };
           const found = await spillTarget(deps, agent, plan, personId, session);
           if (found) await db.update(agentRuns).set({ brainSessionId: session.id }).where(eq(agentRuns.id, run.id));
@@ -5420,6 +5427,12 @@ async function executeRunInner(
       try {
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
+        const idleTier: BrainIdleTier | undefined =
+          turnPlan.kind === "model"
+            ? undefined
+            : isCodingAgent(agent, !isCodingAgent(agent) && (await linkedRepos()).length > 0)
+              ? "coding"
+              : "default";
         // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
         // what changed since at the top of the turn.
         sessionTurn = await cliSessionTurn(
@@ -5431,6 +5444,7 @@ async function executeRunInner(
             found: computerTurns === 0 || !turnPlan.session?.resume,
             personId,
             personWaiting,
+            ...(idleTier ? { idleTier } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
             // (what came in meanwhile may name another repository).
             ...(earlyCode?.plan === turnPlan && computerTurns === 0
@@ -6830,6 +6844,11 @@ export const computerMediaNote = (tools: string[]) =>
  * why it was called, what was found for this trigger) comes as "# This turn"
  * at the top of every turn's prompt (`thisTurn`, ADR 0053 §10).
  */
+/** Whether an agent gets the longer `"coding"` CLI retention tier (`doug-0095` §3): `junin` or any agent with linked repos. */
+export function isCodingAgent(agent: Pick<Agent, "handle" | "houseTemplate">, hasRepositories = false): boolean {
+  return agent.houseTemplate === "junin" || agent.handle === "junin" || hasRepositories;
+}
+
 function brainTurnOf(
   run: AgentRun,
   agent: Agent,
@@ -6842,6 +6861,7 @@ function brainTurnOf(
     code?: Promise<CodeSetup | null>;
     personId?: string | null;
     personWaiting?: boolean;
+    idleTier?: BrainIdleTier;
     unattended?: boolean;
   } = {},
 ): ComputerTurn {
@@ -6906,6 +6926,7 @@ function brainTurnOf(
     ...(options.code ? { code: options.code } : {}),
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),
+    ...(options.idleTier ? { idleTier: options.idleTier } : {}),
   };
 }
 

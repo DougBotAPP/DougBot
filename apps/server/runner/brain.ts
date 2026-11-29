@@ -20,10 +20,12 @@ import {
   type AgentScope,
   BRAIN_LIMITS,
   type BrainEffort,
+  type BrainIdleTier,
   type BrainPlanItem,
   type BrainSteerReply,
   type BrainSteerRequest,
   type BrainTurnRequest,
+  brainIdleTierOf,
   brainPlanItems,
   isAccountId,
   isBrainEffort,
@@ -182,6 +184,9 @@ import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from 
 export const brainKey = (agentId: string, session: string) => `${agentId}:${session}`;
 
 export const BRAIN_IDLE_MS = 3 * 60_000;
+/** Default idle retention per profile when `brainIdleMinutes` is not manually set (`doug-0095` §3). */
+export const BRAIN_DEFAULT_IDLE_MS = 10 * 60_000;
+export const BRAIN_CODING_IDLE_MS = 45 * 60_000;
 export const BRAIN_MAX_PROCESSES = 1;
 /**
  * How long a session's first system text is kept after its last use: Claude Code's prompt cache lives 1 hour
@@ -1868,6 +1873,8 @@ export interface BrainManagerOptions {
   /** How Claude Code starts (a worker under systemd: in the agent's AI CLIs slice, `scope-gate.ts`). */
   spawn?: Spawn;
   idleMs?: number;
+  /** Tests: override per-profile idle windows when `idleMs` is unset. */
+  tierIdleMs?: { default: number; coding: number };
   maxProcesses?: number;
   deltaMs?: number;
   /** Tests: `STEER_FOLLOW_UP_MS`. */
@@ -1915,6 +1922,7 @@ interface Live {
   /** A new session: its next turn opens with "# This conversation" (protocol 40, `turnPrompt`). */
   opening: boolean;
   busy: boolean;
+  tier: BrainIdleTier;
   lastUsed: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
   persistent: boolean;
@@ -2079,10 +2087,21 @@ export class BrainManager {
     return keep !== undefined && l.account !== null && !keep.has(l.account);
   }
 
-  /** New limits from the config: idle time for processes started from now on, the process cap at once. */
-  setLimits(limits: { idleMs?: number; maxProcesses?: number }) {
-    if (limits.idleMs !== undefined) this.opts.idleMs = limits.idleMs;
-    if (limits.maxProcesses !== undefined) this.opts.maxProcesses = limits.maxProcesses;
+  /** New limits from the config: idle time for processes started from now on (`null` restores tier defaults), cap at once. */
+  setLimits(limits: { idleMs?: number | null; maxProcesses?: number }) {
+    if (limits.idleMs === null) delete this.opts.idleMs;
+    else if (limits.idleMs !== undefined) this.opts.idleMs = limits.idleMs;
+    if (limits.maxProcesses !== undefined) {
+      this.opts.maxProcesses = limits.maxProcesses;
+      for (const agentId of new Set([...this.live.values()].map((l) => l.agentId))) this.trim(agentId);
+    }
+  }
+
+  /** Idle window in ms for `tier` (`idleMs` override wins over profile defaults). */
+  idleMsFor(tier: BrainIdleTier): number {
+    if (this.opts.idleMs !== undefined) return this.opts.idleMs;
+    if (this.opts.tierIdleMs) return tier === "coding" ? this.opts.tierIdleMs.coding : this.opts.tierIdleMs.default;
+    return tier === "coding" ? BRAIN_CODING_IDLE_MS : BRAIN_DEFAULT_IDLE_MS;
   }
 
   /** Persistent processes alive now (tests, status). */
@@ -2439,6 +2458,7 @@ export class BrainManager {
     stalledBefore?: StallInfo,
   ): Promise<TurnOutcome> {
     live.busy = true;
+    live.tier = brainIdleTierOf(req.idleTier);
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
     const bridge = this.bridge.get(live.id);
@@ -2869,6 +2889,7 @@ export class BrainManager {
       opening: !resume || !started.kept,
       // Its turn comes next (`onLive`): a turn starting meanwhile must not take it for an idle one to close.
       busy: true,
+      tier: brainIdleTierOf(req.idleTier),
       lastUsed: this.now(),
       idleTimer: null,
       persistent,
@@ -2963,7 +2984,7 @@ export class BrainManager {
       if (!this.canRelease(live)) return this.armIdle(live);
       this.log(`brain process ${live.key.split(":")[1]?.slice(0, 8) ?? ""} idle; closing`);
       this.drop(live);
-    }, this.opts.idleMs ?? BRAIN_IDLE_MS);
+    }, this.idleMsFor(live.tier));
     live.idleTimer.unref?.();
   }
 
@@ -2972,23 +2993,31 @@ export class BrainManager {
   }
 
   /**
-   * The least recently used process between turns that holds no work of the agent's (of `agentId`'s when given).
-   * `spare` (a `brainKey`) comes last: the turn waiting for room would start that session again at once.
+   * The next idle process to close: `default` LRU first, then `coding` LRU, and `spare` (the waiting turn's own
+   * session) last (`doug-0095` §3). Within one `agentId`, all sessions share the agent's tier so LRU decides.
    */
   private lruIdle(agentId?: string, spare?: string): Live | undefined {
     let lru: Live | undefined;
-    const rank = (l: Live) => (l.key === spare ? Number.MAX_SAFE_INTEGER : l.lastUsed);
+    const compare = (a: Live, b: Live) => {
+      const aSpare = a.key === spare ? 1 : 0;
+      const bSpare = b.key === spare ? 1 : 0;
+      if (aSpare !== bSpare) return aSpare - bSpare;
+      const aCoding = a.tier === "coding" ? 1 : 0;
+      const bCoding = b.tier === "coding" ? 1 : 0;
+      if (aCoding !== bCoding) return aCoding - bCoding;
+      return a.lastUsed - b.lastUsed;
+    };
     for (const l of this.live.values()) {
       if (!l.persistent || !this.canRelease(l) || (agentId !== undefined && l.agentId !== agentId)) continue;
-      if (!lru || rank(l) < rank(lru)) lru = l;
+      if (!lru || compare(l, lru) < 0) lru = l;
     }
     return lru;
   }
 
-  /** What `reclaimIdle(spare)` would close: when it was last used, and whether it is `spare`'s (system mode's root picks). */
-  idleCandidate(spare?: string): { since: number; spare: boolean } | null {
+  /** What `reclaimIdle(spare)` would close: when it was last used, its tier, and whether it is `spare`'s. */
+  idleCandidate(spare?: string): { since: number; spare: boolean; tier: BrainIdleTier } | null {
     const l = this.lruIdle(undefined, spare);
-    return l ? { since: l.lastUsed, spare: l.key === spare } : null;
+    return l ? { since: l.lastUsed, spare: l.key === spare, tier: l.tier } : null;
   }
 
   private closeIdle(l: Live | undefined, why = "for another conversation") {
@@ -3054,9 +3083,12 @@ export class BrainManager {
     return targets.length;
   }
 
-  /** Critical memory or `park` (doug-0095 §4): closes every releasable idle process at once. */
-  async releaseAllIdle(_opts?: { includeCoding?: boolean }): Promise<number> {
-    const targets = [...this.live.values()].filter((l) => l.persistent && this.canRelease(l));
+  /** Critical memory or `park` (doug-0095 §4): closes every releasable idle process at once (`includeCoding` defaults to true). */
+  async releaseAllIdle(opts?: { includeCoding?: boolean }): Promise<number> {
+    const includeCoding = opts?.includeCoding !== false;
+    const targets = [...this.live.values()].filter(
+      (l) => l.persistent && (includeCoding || l.tier !== "coding") && this.canRelease(l),
+    );
     if (targets.length === 0) return 0;
     await Promise.all(
       targets.map((l) => {

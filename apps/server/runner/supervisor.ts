@@ -20,6 +20,7 @@ import { AGENT_WORKER_HOMES } from "@dougbot/adapters/command-policy";
 import {
   type AccountKind,
   type AgentScope,
+  type BrainIdleTier,
   grantedTo,
   HEARTBEAT_MS,
   inRange,
@@ -167,7 +168,13 @@ export interface WorkerState {
   commitHost?: string;
   access: RunnerAccess;
   paused: RunnerPause;
-  limits: { maxConcurrentTasks: number; taskMaxSeconds: number; brainIdleMinutes: number; brainMaxProcesses: number };
+  limits: {
+    maxConcurrentTasks: number;
+    taskMaxSeconds: number;
+    brainIdleMinutes: number;
+    brainIdleCustom?: boolean;
+    brainMaxProcesses: number;
+  };
   /** People watching or controlling its agent's desktop (root's): its Chrome there isn't idle meanwhile. */
   desktopViewers?: number;
   /** Its agent holds its browser (`keep_running`, ADR 0176): it isn't closed as idle meanwhile. */
@@ -217,7 +224,7 @@ function desktopUseOf(req: MachineRequest): WorkerDesktopUse | null {
 /** A worker's answer to `brain.reclaim`. */
 export interface BrainReclaimed {
   closed: boolean;
-  idle?: { since: number; spare: boolean };
+  idle?: { since: number; spare: boolean; tier?: BrainIdleTier };
   /** A peek: `spare` has an open CLI. */
   warm?: boolean;
   /** A browser peek: when the agent's browser `BrowserManager.reclaimIdle` would close was last used. */

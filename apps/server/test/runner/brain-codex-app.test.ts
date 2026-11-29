@@ -13,6 +13,8 @@ import {
 } from "../../runner/brain-codex";
 import {
   approvalCalls,
+  CODEX_APP_IDLE_MS,
+  CODEX_APP_MAX_PROCESSES,
   CodexAppMapper,
   CodexAppServers,
   type CodexAppServersOptions,
@@ -1006,4 +1008,47 @@ test.skipIf(!posix)(
     expect(t.rpcs("thread/resume").at(-1)).toMatchObject({ threadId: THREAD });
   },
   15_000,
+);
+
+test.skipIf(!posix)(
+  "Codex defaults to 30m idle and 1 warm process per agent; reclaimIdle evicts default before coding and critical memory closes both",
+  async () => {
+    expect(CODEX_APP_IDLE_MS).toBe(30 * 60_000);
+    expect(CODEX_APP_MAX_PROCESSES).toBe(1);
+
+    let clock = 8_000_000;
+    const JUNIN = { id: "0193bbbb-bbbb-7ccc-8ddd-eeeeffff0099", handle: "junin" };
+    const SESSION_JUNIN = "0193cccc-0000-7000-8000-000000000099";
+    const t = await setup({ now: () => clock });
+    const juninFolder = await agentWorkspace(path.join(t.root, "ws"), JUNIN);
+    mkdirSync(path.join(juninFolder, "app"), { recursive: true });
+    const juninCtx = { ...t.ctx, folder: juninFolder };
+
+    // Older coding session (JUNIN) vs newer default session (AGENT)
+    await start(
+      juninCtx,
+      request(51, "Say pong", { agent: JUNIN, session: { id: SESSION_JUNIN, resume: false }, idleTier: "coding" }),
+    ).done;
+    clock += 10_000;
+    await start(t.ctx, request(52, "Say pong")).done;
+    expect(t.app.size).toBe(2);
+    expect(t.app.idleCandidate()).toEqual({ since: 8_010_000, spare: false, tier: "default" });
+
+    // Normal reclaim evicts default first, sparing JUNIN
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.process(AGENT.id, SESSION)).toBeUndefined();
+    expect(t.app.process(JUNIN.id, SESSION_JUNIN)?.exited).toBe(false);
+
+    // Critical memory (`includeCoding: true`) closes JUNIN too
+    expect(await t.app.releaseAllIdle({ includeCoding: false })).toBe(0);
+    expect(await t.app.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(t.app.size).toBe(0);
+
+    // Manual override via setLimits(idleMs) and reset via setLimits({ idleMs: null })
+    t.app.setLimits({ idleMs: 45_000 });
+    expect(t.app.idleMsFor("coding")).toBe(45_000);
+    t.app.setLimits({ idleMs: null });
+    expect(t.app.idleMsFor("coding")).toBe(CODEX_APP_IDLE_MS);
+  },
+  20_000,
 );

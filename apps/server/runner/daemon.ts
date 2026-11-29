@@ -207,9 +207,17 @@ const MEMORY_READ = process.platform === "linux";
 export const DEFAULT_LIMITS = {
   maxConcurrentTasks: 3,
   taskMaxSeconds: 4 * 3600,
-  brainIdleMinutes: MEMORY_READ ? 20 : 3,
-  brainMaxProcesses: MEMORY_READ ? 2 : 1,
+  brainIdleMinutes: MEMORY_READ ? 10 : 3,
+  brainMaxProcesses: 1,
 } as const;
+
+/** Custom `idleMs` override when `brainIdleMinutes` is set in `config.json` (or on a host without memory reads). */
+const customIdleMs = (brainIdleMinutes: number | undefined): number | undefined =>
+  brainIdleMinutes !== undefined
+    ? brainIdleMinutes * 60_000
+    : MEMORY_READ
+      ? undefined
+      : DEFAULT_LIMITS.brainIdleMinutes * 60_000;
 
 /** Bounds for `config.set` (the app's Preferences). */
 const LIMIT_BOUNDS: Record<keyof typeof DEFAULT_LIMITS, [number, number]> = {
@@ -1092,7 +1100,7 @@ export class RunnerDaemon implements RequestObserver {
         defaultMaxSeconds: paired.taskMaxSeconds ?? DEFAULT_LIMITS.taskMaxSeconds,
       });
       const brainLimits = {
-        idleMs: (paired.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+        idleMs: customIdleMs(paired.brainIdleMinutes) ?? null,
         maxProcesses: paired.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       };
       this.session.brains.setLimits(brainLimits);
@@ -1125,6 +1133,7 @@ export class RunnerDaemon implements RequestObserver {
         maxConcurrentTasks: c?.maxConcurrentTasks ?? DEFAULT_LIMITS.maxConcurrentTasks,
         taskMaxSeconds: c?.taskMaxSeconds ?? DEFAULT_LIMITS.taskMaxSeconds,
         brainIdleMinutes: c?.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes,
+        ...(c?.brainIdleMinutes !== undefined || !MEMORY_READ ? { brainIdleCustom: true } : {}),
         brainMaxProcesses: c?.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       },
     };
@@ -1303,11 +1312,12 @@ export class RunnerDaemon implements RequestObserver {
       ...(this.opts.caffeinate !== undefined ? { caffeinate: this.opts.caffeinate } : {}),
     });
     await tasks.init();
+    const initialIdleMs = customIdleMs(config.brainIdleMinutes);
     const brains = new BrainManager({
       root: path.join(home, "brains"),
       mcp: mcpCommand,
       runnerHome: home,
-      idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+      ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       accounts: this.accounts,
       log,
@@ -1316,7 +1326,7 @@ export class RunnerDaemon implements RequestObserver {
     // Codex turns on long-lived app-servers (live steering); `codex exec` where they can't run.
     const codexApp = new CodexAppServers({
       runs: codexRuns,
-      idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+      ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       onRateLimits: (account, rateLimits) =>
         this.accounts.noteCodexRateLimits(account ?? OWN_USAGE_ID.codex, rateLimits),
@@ -1547,7 +1557,7 @@ export class RunnerDaemon implements RequestObserver {
           grants: (agentId) => realFoldersFor(this.access(), agentId),
           relay: this.self.command,
           shared: () => this.stored?.claudeSharedLogin,
-          idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
+          ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
           maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
           log,
         });

@@ -5,7 +5,13 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { CommandProfile, CommandScope } from "@dougbot/adapters/command-policy";
-import { type BrainSteerReply, type BrainSteerRequest, isBrainEffort } from "@dougbot/adapters/machine-protocol";
+import {
+  type BrainIdleTier,
+  type BrainSteerReply,
+  type BrainSteerRequest,
+  brainIdleTierOf,
+  isBrainEffort,
+} from "@dougbot/adapters/machine-protocol";
 import { accountEnv, withoutContainers, yieldRoute } from "./accounts";
 import {
   CODEX_DIRECT_MCP_CONFIG,
@@ -109,8 +115,8 @@ import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from 
 
 /** The first Codex whose app-server has `turn/steer` and the shapes below: older ones run their turns on `codex exec`. */
 export const CODEX_APP_MIN_VERSION = "0.163.0";
-export const CODEX_APP_IDLE_MS = 10 * 60_000;
-export const CODEX_APP_MAX_PROCESSES = 3;
+export const CODEX_APP_IDLE_MS = 30 * 60_000;
+export const CODEX_APP_MAX_PROCESSES = 1;
 /** Text deltas are sent at most this often (batched), as Claude Code's. */
 export const CODEX_APP_DELTA_MS = 50;
 const START_TIMEOUT_MS = 20_000;
@@ -779,6 +785,7 @@ interface AppLive {
   /** The tool names its thread opened with (`mcp.tools`): what its Codex listed, once. */
   tools: Set<string> | null;
   busy: boolean;
+  tier: BrainIdleTier;
   lastUsed: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
   /** The bridge entry between turns (no run: its calls are refused quietly). */
@@ -800,6 +807,8 @@ export interface CodexAppServersOptions {
   /** The MCP bridge's registry (the daemon's Codex runs): each process's server is `mcp --run <process id>`. */
   runs: Map<string, McpTaskInfo>;
   idleMs?: number;
+  /** Tests: override per-profile idle windows when `idleMs` is unset. */
+  tierIdleMs?: { default: number; coding: number };
   maxProcesses?: number;
   /** Tests: the delta batching and how long `initialize` may take. */
   deltaMs?: number;
@@ -857,9 +866,22 @@ export class CodexAppServers implements CodexAppRunner {
     return false;
   }
 
-  setLimits(limits: { idleMs?: number; maxProcesses?: number }) {
-    if (limits.idleMs !== undefined) this.opts.idleMs = limits.idleMs;
-    if (limits.maxProcesses !== undefined) this.opts.maxProcesses = limits.maxProcesses;
+  setLimits(limits: { idleMs?: number | null; maxProcesses?: number }) {
+    if (limits.idleMs === null) delete this.opts.idleMs;
+    else if (limits.idleMs !== undefined) this.opts.idleMs = limits.idleMs;
+    if (limits.maxProcesses !== undefined) {
+      this.opts.maxProcesses = limits.maxProcesses;
+      for (const agentId of new Set([...this.live.values()].map((l) => l.agentId))) {
+        void this.trimTo(agentId, limits.maxProcesses);
+      }
+    }
+  }
+
+  /** Idle window in ms for `tier` (`idleMs` override wins over profile defaults). */
+  idleMsFor(tier: BrainIdleTier): number {
+    if (this.opts.idleMs !== undefined) return this.opts.idleMs;
+    if (this.opts.tierIdleMs) return tier === "coding" ? this.opts.tierIdleMs.coding : this.opts.tierIdleMs.default;
+    return CODEX_APP_IDLE_MS;
   }
 
   /** App-servers alive now. */
@@ -1111,6 +1133,7 @@ export class CodexAppServers implements CodexAppRunner {
       threadId: null,
       tools: null,
       busy: false,
+      tier: brainIdleTierOf(input.idleTier),
       lastUsed: this.now(),
       idleTimer: null,
       bridge,
@@ -1132,6 +1155,7 @@ export class CodexAppServers implements CodexAppRunner {
 
   private async onLive(live: AppLive, input: CodexTurnInput, opts: CodexTurnOptions): Promise<AppOutcome> {
     live.busy = true;
+    live.tier = brainIdleTierOf(input.idleTier);
     live.workHold.clear();
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
@@ -1538,7 +1562,7 @@ export class CodexAppServers implements CodexAppRunner {
         this.log(`codex app-server for ${live.sessionId.slice(0, 8)} idle; closing`);
         void this.drop(live);
       });
-    }, this.opts.idleMs ?? CODEX_APP_IDLE_MS);
+    }, this.idleMsFor(live.tier));
     live.idleTimer.unref?.();
   }
 
@@ -1552,16 +1576,24 @@ export class CodexAppServers implements CodexAppRunner {
   }
 
   private lruCandidates(agentId?: string, spare?: string): AppLive[] {
-    const rank = (l: AppLive) => (this.matchesKey(l, spare) ? Number.MAX_SAFE_INTEGER : l.lastUsed);
+    const compare = (a: AppLive, b: AppLive) => {
+      const aSpare = this.matchesKey(a, spare) ? 1 : 0;
+      const bSpare = this.matchesKey(b, spare) ? 1 : 0;
+      if (aSpare !== bSpare) return aSpare - bSpare;
+      const aCoding = a.tier === "coding" ? 1 : 0;
+      const bCoding = b.tier === "coding" ? 1 : 0;
+      if (aCoding !== bCoding) return aCoding - bCoding;
+      return a.lastUsed - b.lastUsed;
+    };
     return [...this.live.values()]
       .filter((l) => this.canReleaseSync(l) && (agentId === undefined || l.agentId === agentId))
-      .sort((a, b) => rank(a) - rank(b));
+      .sort(compare);
   }
 
-  /** What `reclaimIdle(spare)` would close: when it was last used, and whether it is `spare`'s. */
-  idleCandidate(spare?: string): { since: number; spare: boolean } | null {
+  /** What `reclaimIdle(spare)` would close: when it was last used, its tier, and whether it is `spare`'s. */
+  idleCandidate(spare?: string): { since: number; spare: boolean; tier: BrainIdleTier } | null {
     const l = this.lruCandidates(undefined, spare)[0];
-    return l ? { since: l.lastUsed, spare: this.matchesKey(l, spare) } : null;
+    return l ? { since: l.lastUsed, spare: this.matchesKey(l, spare), tier: l.tier } : null;
   }
 
   private async closeAndWaitExit(live: AppLive, why: string): Promise<void> {
@@ -1621,9 +1653,10 @@ export class CodexAppServers implements CodexAppRunner {
     return toClose.length;
   }
 
-  /** Critical memory or `park` (doug-0095 §4): closes every releasable idle app-server at once. */
-  async releaseAllIdle(_opts?: { includeCoding?: boolean }): Promise<number> {
-    const candidates = this.lruCandidates();
+  /** Critical memory or `park` (doug-0095 §4): closes every releasable idle app-server at once (`includeCoding` defaults to true). */
+  async releaseAllIdle(opts?: { includeCoding?: boolean }): Promise<number> {
+    const includeCoding = opts?.includeCoding !== false;
+    const candidates = this.lruCandidates().filter((l) => includeCoding || l.tier !== "coding");
     const toClose: AppLive[] = [];
     for (const l of candidates) {
       const held = await this.holdsWork(l);

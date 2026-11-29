@@ -1,5 +1,6 @@
 import {
   type BrainEffort,
+  type BrainIdleTier,
   type BrainPlanItem,
   type BrainSpeed,
   type BrainStallPhase,
@@ -162,6 +163,8 @@ export interface BrainTurn {
   contextTokens?: number;
   /** Computer brains: a person waits on this turn (the line's first rank); the runner holds a slot for one. */
   personWaiting?: boolean;
+  /** Computer brains: idle retention profile (`doug-0095` §3); `"coding"` for `junin` and repository-backed agents. */
+  idleTier?: BrainIdleTier;
   /** The text the person/system sent that starts this turn (also the last user message). */
   trigger: string;
   /**

@@ -30,10 +30,13 @@ import {
   STEER_PROTOCOL,
   type WireBrainEvent,
 } from "@dougbot/adapters/machine-protocol";
-import { ownSignInPrint as engineOwnSignInPrint } from "@dougbot/engine";
+import { ownSignInPrint as engineOwnSignInPrint, isCodingAgent } from "@dougbot/engine";
 import { accountSettingsEnv } from "../../runner/accounts";
 import {
   BRAIN_BUILTIN_TOOLS,
+  BRAIN_CODING_IDLE_MS,
+  BRAIN_DEFAULT_IDLE_MS,
+  BRAIN_MAX_PROCESSES,
   BrainManager,
   type BrainManagerOptions,
   type BrainTurnContext,
@@ -3207,7 +3210,13 @@ test.if(posix)(
     const p3 = m.process(AGENT.id, SESSION(3));
     for (let step = 0; step < 11; step++) {
       clock += 20 * 60_000;
-      m.toolNotice(AGENT.id, { session: SESSION(3), shellId: `bg-${step}`, command: "watch", status: "running" });
+      m.toolNotice(AGENT.id, {
+        session: SESSION(3),
+        shellId: `bg-${step}`,
+        summary: "watch",
+        status: "running",
+        outputFile: "/tmp/out",
+      });
     }
     // 220 minutes elapsed (< 240m), changed just now: still held
     await new Promise((r) => setTimeout(r, 90));
@@ -3216,7 +3225,13 @@ test.if(posix)(
 
     // Crosses 4h (240m) right after another change: ceiling overrides fresh activity
     clock += 20 * 60_000 + 1;
-    m.toolNotice(AGENT.id, { session: SESSION(3), shellId: "bg-last", command: "watch", status: "running" });
+    m.toolNotice(AGENT.id, {
+      session: SESSION(3),
+      shellId: "bg-last",
+      summary: "watch",
+      status: "running",
+      outputFile: "/tmp/out",
+    });
     expect(p3?.holdsWork).toBe(false);
     await waitFor(() => p3?.exited === true, 2000);
   },
@@ -3237,5 +3252,93 @@ test.if(posix)(
 
     handoff = false;
     await waitFor(() => proc?.exited === true && m.size === 0, 2000);
+  },
+);
+
+test("idleTier classification and wire compatibility: JUNIN and repo agents get coding; unknown values fall back to default", () => {
+  expect(BRAIN_DEFAULT_IDLE_MS).toBe(10 * 60_000);
+  expect(BRAIN_CODING_IDLE_MS).toBe(45 * 60_000);
+  expect(BRAIN_MAX_PROCESSES).toBe(1);
+
+  expect(isCodingAgent({ handle: "junin", houseTemplate: null }, false)).toBe(true);
+  expect(isCodingAgent({ handle: "dev-helper", houseTemplate: "junin" }, false)).toBe(true);
+  expect(isCodingAgent({ handle: "bia", houseTemplate: "bia" }, true)).toBe(true);
+  expect(isCodingAgent({ handle: "bia", houseTemplate: "bia" }, false)).toBe(false);
+
+  expect(
+    parseServerFrame(line({ type: "request", id: "r1", op: "brain.turn", runId: RUN(1), idleTier: "coding" })),
+  ).toMatchObject({ op: "brain.turn", idleTier: "coding" });
+  expect(
+    parseServerFrame(line({ type: "request", id: "r2", op: "brain.turn", runId: RUN(2), idleTier: "default" })),
+  ).toMatchObject({ op: "brain.turn", idleTier: "default" });
+  const unknown = parseServerFrame(
+    line({ type: "request", id: "r3", op: "brain.turn", runId: RUN(3), idleTier: "turbo" }),
+  ) as Record<string, unknown>;
+  expect(unknown.op).toBe("brain.turn");
+  expect("idleTier" in unknown).toBe(false);
+});
+
+test.if(posix)(
+  "idleTier profiles: coding stays warm longer than default, manual idleMs overrides both, and reclaimIdle evicts default before coding",
+  async () => {
+    let clock = 5_000_000;
+    const JUNIN = { id: "0193bbbb-bbbb-7ccc-8ddd-eeeeffff0099", handle: "junin", name: "Junin" };
+    const { m, ws } = setup({
+      tierIdleMs: { default: 60, coding: 320 },
+      now: () => clock,
+    });
+    const devFolder = await agentWorkspace(ws, AGENT);
+    const juninFolder = await agentWorkspace(ws, JUNIN);
+    const runFor = (
+      n: number,
+      agent: typeof AGENT,
+      folder: string,
+      sessionId: string,
+      idleTier?: "default" | "coding",
+    ) =>
+      m.turn(
+        {
+          runId: RUN(n),
+          kind: "claude_code",
+          session: { id: sessionId, resume: false },
+          cwd: "",
+          system: "You are helpful.",
+          prompt: "ok",
+          mcp: { token: `tok_${n}` },
+          ...(idleTier ? { idleTier } : {}),
+        },
+        { agent, folder, signal: new AbortController().signal, emit: () => {} },
+      );
+
+    // Default closes after ~60ms while coding stays warm past 150ms
+    await runFor(61, JUNIN, juninFolder, SESSION(61), "coding");
+    await runFor(62, AGENT, devFolder, SESSION(62));
+    expect(m.size).toBe(2);
+    await waitFor(() => m.process(AGENT.id, SESSION(62)) === undefined, 1500);
+    expect(m.process(JUNIN.id, SESSION(61))?.exited).toBe(false);
+    await waitFor(() => m.process(JUNIN.id, SESSION(61)) === undefined, 1500);
+
+    // Reclaim priority: older coding (clock=5_000_000) survives while newer default (clock=5_010_000) closes first
+    m.setLimits({ idleMs: 60_000 });
+    expect(m.idleMsFor("coding")).toBe(60_000);
+    expect(m.idleMsFor("default")).toBe(60_000);
+    m.setLimits({ idleMs: null });
+    expect(m.idleMsFor("coding")).toBe(320);
+
+    m.setLimits({ idleMs: 60_000 });
+    clock = 5_000_000;
+    await runFor(63, JUNIN, juninFolder, SESSION(63), "coding");
+    clock = 5_010_000;
+    await runFor(64, AGENT, devFolder, SESSION(64), "default");
+    expect(m.idleCandidate()).toEqual({ since: 5_010_000, spare: false, tier: "default" });
+    expect(await m.reclaimIdle()).toBe(true);
+    expect(m.process(AGENT.id, SESSION(64))).toBeUndefined();
+    expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
+
+    // Critical memory (`releaseAllIdle({ includeCoding: true })`) closes coding too
+    expect(await m.releaseAllIdle({ includeCoding: false })).toBe(0);
+    expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
+    expect(await m.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(m.size).toBe(0);
   },
 );

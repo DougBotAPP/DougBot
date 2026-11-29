@@ -475,6 +475,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...accountFields(status?.protocol, turn),
           ...contextFields(status?.protocol, turn, "claude_code"),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
+          ...(turn.idleTier ? { idleTier: turn.idleTier } : {}),
         };
         deps.hub
           .call<"brain.turn">(

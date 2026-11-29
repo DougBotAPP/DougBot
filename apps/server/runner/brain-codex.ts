@@ -7,11 +7,13 @@ import { type CommandProfile, shellWords } from "@dougbot/adapters/command-polic
 import {
   type AgentScope,
   type BrainEffort,
+  type BrainIdleTier,
   type BrainPlanItem,
   type BrainSpeed,
   brainPlanItems,
   isAccountId,
   isBrainEffort,
+  isBrainIdleTier,
   isContextTokens,
 } from "@dougbot/adapters/machine-protocol";
 import {
@@ -179,6 +181,8 @@ export interface CodexBrainTurnRequest {
   permissions?: { mode?: "plan" | "work" | "chat"; asks?: "always" | "never" };
   /** Protocol 16: false for a background turn (no app-server is kept for it). */
   keepAlive?: boolean;
+  /** Idle retention and reclaim priority profile (`doug-0095` §3; absent: `default`). */
+  idleTier?: BrainIdleTier;
 }
 
 /**
@@ -870,6 +874,8 @@ export interface CodexTurnInput {
   asks?: "never";
   /** Protocol 16: false for a background turn: its app-server closes when the turn ends. */
   keepAlive?: boolean;
+  /** Idle retention and reclaim priority profile (`doug-0095` §3; absent: `default`). */
+  idleTier?: BrainIdleTier;
   /** Protocol 41: the team's right hand (`codexTurnArgs`' `chat`), always on `codex exec`, killed at a tool of Codex's own. */
   chat?: boolean;
 }
@@ -1218,6 +1224,7 @@ export async function handleCodexBrainTurn(
         profile: codexProfileOf(req),
         ...(req.permissions?.asks === "never" ? { asks: "never" as const } : {}),
         ...(req.keepAlive === false ? { keepAlive: false } : {}),
+        ...(isBrainIdleTier(req.idleTier) ? { idleTier: req.idleTier } : {}),
         ...(chat ? { chat } : {}),
       },
       {
