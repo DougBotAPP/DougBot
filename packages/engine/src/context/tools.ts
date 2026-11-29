@@ -22,6 +22,7 @@ import { agentsByHandle, handleOf } from "../agents";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "../agents-dm-reads";
 import { runAuthorityById, UUID } from "../authority";
 import { caches } from "../cache";
+import { isChannelIsolated } from "../channel-policies";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
 import { personAgentDmKey } from "../dms";
@@ -338,6 +339,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             .select({ id: schema.channels.id, kind: schema.channels.kind, dmKey: schema.channels.dmKey })
             .from(schema.channels)
             .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+          const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const res = await consolidateItem(
             ctx.db,
             {
@@ -350,11 +352,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: howToSubject(str(input.key).trim() || title),
               content: str(input.how).trim(),
               sourceIds: [ctx.triggerMessageId],
-              // Where it was worked out: a public channel's reaches every run, a private one's stays there, and an
-              // agents' DM's that names nobody reaches the agent's other work (ADR 0167).
-              channelIds: here
-                ? await howToChannels(ctx.db, ctx.orgId, here, `${title}\n${str(input.how)}`)
-                : [ctx.channelId],
+              // Isolated channels keep every saved memory inside the channel (docs/adr/doug-0097-channel-lead-and-context.md §4).
+              channelIds: isolated
+                ? [ctx.channelId]
+                : here
+                  ? await howToChannels(ctx.db, ctx.orgId, here, `${title}\n${str(input.how)}`)
+                  : [ctx.channelId],
               trust,
               evidence: [
                 { type: "self", ref: ctx.triggerMessageId, agentId: ctx.agentId, at: new Date().toISOString() },
@@ -362,6 +365,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               confidence: trust === "high" ? 0.8 : 0.5,
               createdByKind: "agent",
               createdById: ctx.agentId,
+              ...(isolated ? { reach: "here" as const } : {}),
             },
             { ...memoryJudging(deps), mayReplace: (old) => old.createdByKind !== "person" },
           );
@@ -668,8 +672,10 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             .select({ kind: schema.channels.kind })
             .from(schema.channels)
             .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
+          const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const theirsAlone =
-            kept.person !== null || (!rule && input.everywhere === true && said && here?.kind === "dm");
+            !isolated &&
+            (kept.person !== null || (!rule && input.everywhere === true && said && here?.kind === "dm"));
           // A rule's authority is the person who wrote this run's message: another agent's or a page's words give none.
           if (rule && !said) return { content: NOT_THEIR_RULE, isError: true };
           // Trust comes from the item's own source (ADR 0167): the person's own message vouches for it, also in a run
@@ -687,7 +693,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: str(input.key).trim() || str(input.title) || content.slice(0, 120),
               content: quote ?? content,
               quoted: quote !== null,
-              everywhere: input.everywhere !== false,
+              everywhere: isolated ? false : input.everywhere !== false,
+              isolated,
             });
           }
           const res = await consolidateItem(
@@ -704,10 +711,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               subject: str(input.key).trim() || str(input.title) || content.slice(0, 120),
               content: quote ?? content,
               sourceIds: [ctx.triggerMessageId],
-              // A rule about the agent's own conduct holds in every conversation: no channel keeps it out of a run.
-              // Only when a person said it. What the right hand keeps for a person stays in their DM with it.
-              // Its rule too: it holds by its giver, not by channel (`rulesForPerson`), and lists only to who reads there.
-              channelIds: (rule || input.everywhere === true) && !kept.person && said ? [] : [ctx.channelId],
+              // Isolated channels force channelIds = [ctx.channelId] and reach = 'here' (doug-0097 §4).
+              channelIds: isolated
+                ? [ctx.channelId]
+                : (rule || input.everywhere === true) && !kept.person && said
+                  ? []
+                  : [ctx.channelId],
               trust: said ? "high" : trust,
               evidence: said
                 ? [
@@ -722,7 +731,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               confidence: said ? 0.95 : trust === "low" ? 0.5 : 0.75,
               createdByKind: said ? "person" : "agent",
               createdById: said ? person : ctx.agentId,
-              reach: input.reach === "this_workspace" ? "here" : input.reach === "all_workspaces" ? "all" : undefined,
+              reach: isolated
+                ? "here"
+                : input.reach === "this_workspace"
+                  ? "here"
+                  : input.reach === "all_workspaces"
+                    ? "all"
+                    : undefined,
             },
             // Only a person's words replace what a person wrote; the agent's own finding stands beside it. A rule
             // replaces only its giver's own.
@@ -787,6 +802,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const author = requester && learned.outside ? await triggerPerson(ctx) : null;
           const said = author?.id === requester ? quoteOf(author.body) : null;
           const quote = said && item.trust === "high" && personSaid(item) ? `${item.content}\n${said}` : said;
+          const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const next = await ctx.db.transaction(async (tx) => {
             const row = await supersede(tx, item, {
               orgId: ctx.orgId,
@@ -799,7 +815,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               title: quote ? str(input.title).trim() || cutText(str(input.content), 200) : str(input.title).trim(),
               content: quote ?? str(input.content),
               sourceIds: [...item.sourceIds, ctx.triggerMessageId],
-              channelIds: item.kind === "rule" ? [] : [...new Set([...item.channelIds, ctx.channelId])],
+              channelIds: isolated
+                ? [ctx.channelId]
+                : item.kind === "rule"
+                  ? []
+                  : [...new Set([...item.channelIds, ctx.channelId])],
+              ...(isolated ? { reach: "here" as const } : {}),
               trust,
               evidence: requester
                 ? [
@@ -1276,10 +1297,17 @@ async function saveForTeam(
     content: string;
     quoted: boolean;
     everywhere: boolean;
+    isolated?: boolean;
   },
 ) {
   const membership = await getMembership(ctx.db, input.person, ctx.orgId);
   if (!membership || closedRefusal(membership.standing) || !can(membership, "review_memory")) {
+    if (input.isolated) {
+      return {
+        content: "This channel is isolated: team-wide context proposals cannot be created from inside an isolated channel.",
+        isError: true,
+      };
+    }
     const { proposals } = await proposeChange(deps, {
       orgId: ctx.orgId,
       agentId: ctx.agentId,
@@ -1319,7 +1347,8 @@ async function saveForTeam(
       subject: input.subject,
       content: input.content,
       sourceIds: [ctx.triggerMessageId],
-      channelIds: input.everywhere ? [] : [ctx.channelId],
+      channelIds: input.isolated ? [ctx.channelId] : input.everywhere ? [] : [ctx.channelId],
+      ...(input.isolated ? { reach: "here" as const } : {}),
       trust: "high",
       evidence: [
         {
@@ -1393,6 +1422,12 @@ async function changeableItem(ctx: ToolContext, id: string, requester: string | 
     return "Not found.";
   }
   if (item.agentId && item.agentId !== ctx.agentId) return "That memory belongs to another agent.";
+  // Isolated channel guard (docs/adr/doug-0097-channel-lead-and-context.md §4): never edit or forget memories from outside this channel.
+  if (await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId)) {
+    if (item.channelIds.length !== 1 || item.channelIds[0] !== ctx.channelId) {
+      return "This channel is isolated: you can only change or forget memories saved inside this channel.";
+    }
+  }
   // The right hand is in every person's DM: of its own memory, only this person's is theirs to change.
   if (kept.person && item.agentId && !(item.scopeType === "person" && item.scopeId === kept.person))
     return "Not found.";

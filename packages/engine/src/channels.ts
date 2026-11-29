@@ -18,6 +18,7 @@ import { resolveChannelAgentAsks } from "./admin-asks";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { caches } from "./cache";
 import { endOfCategory, requireCategoryInOrg } from "./channel-categories";
+import { demoteChannelAgentPolicies } from "./channel-policies";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged, publishOrgEvent, publishUserEvent } from "./events";
 import { followsThreadSql, threadReadAtSql } from "./follows";
@@ -998,6 +999,8 @@ export async function removeChannelMember(
     return;
   }
   caches.scopes.deletePrefix(`${orgId}:${member.agentId}:visible`);
+  // Fail-closed: if the removed agent was this channel's browser or lead agent, demote atomically (doug-0097 §2, §4).
+  if (gone.length > 0) await demoteChannelAgentPolicies(db, orgId, member.agentId, channelId);
   await publishChannelEvent(options.pubsub, {
     type: "channel.member_removed",
     channelId,

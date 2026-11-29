@@ -43,7 +43,7 @@ const holdsRules = (db: Executor, orgId: string, agentId: string) =>
  */
 export async function rulesForPerson(
   db: Executor,
-  input: { orgId: string; agentId: string; ownerUserId: string | null; personId: string | null },
+  input: { orgId: string; agentId: string; ownerUserId: string | null; personId: string | null; channelId?: string },
 ) {
   const rows = await db
     .select({
@@ -53,6 +53,7 @@ export async function rulesForPerson(
       at: contextItems.createdAt,
       name: users.name,
       scopeType: contextItems.scopeType,
+      channelIds: contextItems.channelIds,
     })
     .from(contextItems)
     .leftJoin(users, eq(users.id, contextItems.createdById))
@@ -76,7 +77,11 @@ export async function rulesForPerson(
       ),
     ),
   );
-  return rows.filter((r) => r.scopeType === "person" || holds.get(r.by ?? ""));
+  return rows.filter(
+    (r) =>
+      (r.channelIds.length === 0 || (input.channelId ? r.channelIds.includes(input.channelId) : false)) &&
+      (r.scopeType === "person" || holds.get(r.by ?? "")),
+  );
 }
 
 /** "# Rules people gave you" for a run, or "" when none holds in it. */
@@ -92,6 +97,7 @@ export async function rulesForRun(
     agentId: agent.id,
     ownerUserId: agent.ownerUserId,
     personId: ruleReaderOf(authority),
+    channelId: run.channelId,
   });
   if (rules.length === 0) return { text: "", itemIds: [] };
   const lines = rules.map(

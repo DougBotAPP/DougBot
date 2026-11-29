@@ -27,6 +27,7 @@ import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
+import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
 import { peopleAllIn } from "./channels";
 import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
 import { teamMemoryForPrompt } from "./context/tools";
@@ -1470,6 +1471,12 @@ export async function buildRunContext(
               }${
                 referenced.length > 0
                   ? `\n${referenced.join(", ")} ${referenced.length > 1 ? "are" : "is"} only mentioned in this message as part of what you are asked: no request went to ${referenced.length > 1 ? "them" : "it"}.`
+                  : ""
+              }${channel.kind === "channel" && channel.isolated ? `\n${ISOLATED_MEMORY_RULE}` : ""}${
+                channel.kind === "channel"
+                  ? await channelBrowserRuleLine(db, run.orgId, run.channelId, agent.id).then((line) =>
+                      line ? `\n${line}` : "",
+                    )
                   : ""
               }`,
     },
