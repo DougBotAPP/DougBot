@@ -39,7 +39,8 @@ html:not([data-pointer]) .vr-card:focus-visible {
   background: var(--sunken);
 }
 
-.vr-card__poster video {
+.vr-card__poster video,
+.vr-card__poster img {
   width: 100%;
   height: 100%;
   object-fit: cover;
