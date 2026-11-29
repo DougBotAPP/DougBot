@@ -8,6 +8,7 @@ import { listsAgentSql, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import type { AutoModels } from "./auto-model";
 import { caches } from "./cache";
+import { channelLeadModeCacheKey } from "./channel-lead";
 import {
   CHANNEL_BROWSER_MODES,
   CHANNEL_LEAD_MODES,
@@ -296,6 +297,7 @@ export async function updateOrgSettings(
   if (input.defaultAgentBudgetNanoUsd !== undefined) await resumeBudgetWaits(db, orgId, null);
   caches.orgs.delete(`${orgId}:action-check`);
   caches.orgs.delete(`${orgId}:auto-models`);
+  caches.orgs.delete(channelLeadModeCacheKey(orgId));
   caches.orgs.delete(mediaSettingsCacheKey(orgId));
   caches.orgs.delete(workspaceModeCacheKey(orgId));
   caches.zones.deletePrefix(`${orgId}:`);

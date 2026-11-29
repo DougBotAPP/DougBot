@@ -16,6 +16,7 @@ import {
   DEFAULT_ROUTER_POLICY,
   decidedByOf,
   effectiveApprovalsLevel,
+  enableCaches,
   insertMessage,
   LEAD_STRATEGY,
   openAgentDm,
@@ -37,7 +38,10 @@ beforeEach(async () => {
   f = await setup({ rightHand: true });
 });
 
-afterEach(() => f.close());
+afterEach(async () => {
+  enableCaches(false);
+  await f.close();
+});
 
 async function getDougId(): Promise<string> {
   const id = await rightHandId(f.db, f.org.id);
@@ -694,5 +698,28 @@ describe("hybrid router integration with channel lead (doug-0097 §1)", () => {
     const out = await strategy.decide({ ...baseInput, hasChannelLead: true });
     expect(seenQuestions.needs_coordination).toBeDefined();
     expect(out.needsCoordination).toBe(0.88);
+  });
+
+  test("channelLeadModeOf caches per org and setChannelLeadMode invalidates the matching key", async () => {
+    enableCaches(true);
+    const dougId = await getDougId();
+    const ch = await createChannel(f.db, f.owner.id, f.org.id, { name: "cache-lead", visibility: "public" });
+    await addChannelMember(f.db, f.owner.id, f.org.id, ch.id, { agentId: dougId });
+    await addChannelMember(f.db, f.owner.id, f.org.id, ch.id, { agentId: f.agent.id });
+
+    // Cached as 'off' on first read.
+    expect(await channelLeadModeOf(f.db, f.org.id)).toBe("off");
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: ch.id, authorUserId: f.owner.id })).toBeNull();
+
+    // Switching mode invalidates `${orgId}:channel-lead` immediately.
+    await setChannelLeadMode(f.db, f.owner.id, f.org.id, "doug_default");
+    expect(await channelLeadModeOf(f.db, f.org.id)).toBe("doug_default");
+    const lead = await resolveChannelLead(f.db, { orgId: f.org.id, channelId: ch.id, authorUserId: f.owner.id });
+    expect(lead).toBe(dougId);
+
+    // Switching back to 'off' drops the cached mode immediately as well.
+    await setChannelLeadMode(f.db, f.owner.id, f.org.id, "off");
+    expect(await channelLeadModeOf(f.db, f.org.id)).toBe("off");
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: ch.id, authorUserId: f.owner.id })).toBeNull();
   });
 });

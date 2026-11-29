@@ -23,15 +23,20 @@ export const CHANNEL_LEAD_PROMPT = [
   "- Consolidate delegated results into one clear, direct answer for the person.",
 ].join("\n");
 
-/** Workspace-level channel lead mode (`organization_settings.channel_lead_mode`), defaulting to `'off'`. */
+/** The cache key `setChannelLeadMode` and `updateOrgSettings` drop when the mode changes. */
+export const channelLeadModeCacheKey = (orgId: string) => `${orgId}:channel-lead`;
+
+/** Workspace-level channel lead mode (`organization_settings.channel_lead_mode`), cached per org and defaulting to `'off'`. */
 export async function channelLeadModeOf(db: Database, orgId: string): Promise<OrgChannelLeadMode> {
-  const [row] = await db
-    .select({ channelLeadMode: organizationSettings.channelLeadMode })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  const mode = row?.channelLeadMode;
-  if (mode === "explicit" || mode === "doug_default") return mode;
-  return "off";
+  return caches.orgs.getOrLoad(channelLeadModeCacheKey(orgId), async () => {
+    const [row] = await db
+      .select({ channelLeadMode: organizationSettings.channelLeadMode })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    const mode = row?.channelLeadMode;
+    if (mode === "explicit" || mode === "doug_default") return mode;
+    return "off";
+  }) as Promise<OrgChannelLeadMode>;
 }
 
 export interface ChannelLeadModeView {
@@ -77,7 +82,7 @@ export async function setChannelLeadMode(
       target: organizationSettings.orgId,
       set: { channelLeadMode: mode, updatedAt: new Date() },
     });
-  caches.orgs.delete(orgId);
+  caches.orgs.delete(channelLeadModeCacheKey(orgId));
   if (before !== mode) {
     await recordAudit(db, {
       orgId,
