@@ -1131,7 +1131,17 @@ export class CodexAppServers implements CodexAppRunner {
         this.log(
           `codex thread ${stored.slice(0, 8)} not resumed (${err instanceof Error ? err.message : String(err)})`,
         );
+        opts.threads.delete(live.threadKey);
       }
+    }
+    if (input.requireResume) {
+      opts.emit({
+        type: "error",
+        code: "session_not_found",
+        message: "The CLI session is no longer on this computer.",
+        retryable: true,
+      });
+      return {};
     }
     const instructions = input.system.trim();
     try {
