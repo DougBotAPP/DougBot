@@ -16,7 +16,7 @@
 // `account/rateLimits/read` answers the 5 hours at 12% and the week at 55%. `sandbox … echo MXC_OK` (Codex's MXC
 // check) prints MXC_OK when $FAKE_CODEX_MXC is 1, else fails as Codex does without MXC.
 import { spawn } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 async function spawnTestChildren() {
@@ -54,7 +54,10 @@ if (args[0] === "login") {
   process.exit(0);
 }
 const log = (o) => {
-  if (process.env.FAKE_CODEX_LOG) appendFileSync(process.env.FAKE_CODEX_LOG, `${JSON.stringify(o)}\n`);
+  if (!process.env.FAKE_CODEX_LOG) return;
+  try {
+    appendFileSync(process.env.FAKE_CODEX_LOG, `${JSON.stringify(o)}\n`);
+  } catch {}
 };
 log({
   start: args[0],
@@ -111,6 +114,16 @@ function appServer() {
   let active = null;
   /** Requests sent to the runner (approvals), by id: what to do with its answer. */
   const asked = new Map();
+  const terminals = new Set();
+  const activeTerminals = () => {
+    const file = process.env.FAKE_CODEX_TERMS_FILE;
+    if (file && existsSync(file)) {
+      try {
+        return readFileSync(file, "utf8").trim().split(/\s+/).filter(Boolean);
+      } catch {}
+    }
+    return [...terminals];
+  };
   let askedIds = 0;
   const askRunner = (method, params, then) => {
     const id = `srv-${++askedIds}`;
@@ -199,9 +212,23 @@ function appServer() {
       case "thread/resume":
         if (params.threadId !== THREAD) return fail(`no rollout found for thread id ${params.threadId}`);
         return ok({ thread: { id: THREAD }, model: params.model ?? "gpt-5.5", cwd: params.cwd });
+      case "thread/backgroundTerminals/list":
+        if (process.env.FAKE_CODEX_OLD_THREAD_RPCS === "1") {
+          return send({ id, error: { code: -32601, message: `unknown method ${method}` } });
+        }
+        return ok({ data: activeTerminals().map((tid) => ({ id: tid })) });
+      case "thread/unsubscribe":
+        if (process.env.FAKE_CODEX_OLD_THREAD_RPCS === "1") {
+          return send({ id, error: { code: -32601, message: `unknown method ${method}` } });
+        }
+        return ok({});
       case "turn/start": {
         if (active) return fail("a turn is already running");
         const prompt = params.input.map((i) => i.text).join("\n");
+        const bgStart = /\bBGTERM\s+(\S+)/.exec(prompt);
+        if (bgStart?.[1]) terminals.add(bgStart[1]);
+        const bgEnd = /\bENDTERM\s+(\S+)/.exec(prompt);
+        if (bgEnd?.[1]) terminals.delete(bgEnd[1]);
         active = {
           id: `turn-${++turns}`,
           mode: /\bWAIT_END\b/.test(prompt) ? "wait_end" : /\bWAIT\b/.test(prompt) ? "wait" : "",

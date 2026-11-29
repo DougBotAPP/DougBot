@@ -41,6 +41,7 @@ import { isInside } from "./paths";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { type ChildProcess, spawn } from "./spawn";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
 
 /**
  * Codex brain turns on `codex app-server` (protocol 15, live steering): the
@@ -116,6 +117,9 @@ const START_TIMEOUT_MS = 20_000;
 const RPC_TIMEOUT_MS = 60_000;
 /** `turn/steer` and `turn/interrupt` answer at once. */
 const STEER_RPC_MS = 5_000;
+/** `thread/backgroundTerminals/list` and `thread/unsubscribe` best-effort timeout (doug-0095 §2). */
+const THREAD_CHECK_TIMEOUT_MS = 1_500;
+const RECLAIM_EXIT_MS = 2_000;
 const CLOSE_GRACE_MS = 3_000;
 const STDERR_KEEP = 4000;
 
@@ -394,6 +398,36 @@ export class CodexAppClient {
     }
     this.exitHandlers.add(handler);
     return () => this.exitHandlers.delete(handler);
+  }
+
+  /** Active background terminals on `threadId` (`thread/backgroundTerminals/list`); `[]` on error or older CLIs. */
+  async listBackgroundTerminals(threadId: string): Promise<string[]> {
+    if (this.exited || !threadId) return [];
+    try {
+      const res = await this.request<unknown>("thread/backgroundTerminals/list", { threadId }, THREAD_CHECK_TIMEOUT_MS);
+      const items = Array.isArray(res)
+        ? res
+        : isObj(res) && Array.isArray(res.data)
+          ? res.data
+          : isObj(res) && Array.isArray(res.terminals)
+            ? res.terminals
+            : [];
+      return items.map((it, idx) =>
+        isObj(it) ? str(it.id) || str(it.terminalId) || str(it.processId) || JSON.stringify(it) : String(it ?? idx),
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  /** Best-effort `thread/unsubscribe` before closing an idle app-server (doug-0095 §2). */
+  async unsubscribeThread(threadId: string): Promise<void> {
+    if (this.exited || !threadId) return;
+    try {
+      await this.request("thread/unsubscribe", { threadId }, THREAD_CHECK_TIMEOUT_MS);
+    } catch {
+      // Older Codex CLIs (-32601) or unresponsive servers close via stdin/signals.
+    }
   }
 
   /** Ends its input (the app-server exits) and kills the group if it lingers. */
@@ -751,6 +785,8 @@ interface AppLive {
   bridge: McpTaskInfo | null;
   /** The turn in progress: messages for it mid-turn. */
   turn: { runId: string; steer(messages: SteerMessage[]): Promise<BrainSteerReply> } | null;
+  workHold: WorkHoldTracker;
+  dropped?: boolean;
 }
 
 interface AppOutcome {
@@ -777,6 +813,10 @@ export interface CodexAppServersOptions {
   onRateLimits?: (account: string | null, rateLimits: unknown) => void;
   /** How `codex app-server` starts (a worker under systemd: in the agent's AI CLIs slice, `scope-gate.ts`). */
   spawn?: Spawn;
+  /** Whether a person's browser handoff (`pending` or `active`) holds this agent's session open (doug-0095 §2). */
+  hasHandoff?: (agentId: string) => boolean;
+  /** Clock for idle and held-work ceilings (tests). */
+  now?: () => number;
   log?: (line: string) => void;
 }
 
@@ -798,6 +838,23 @@ export class CodexAppServers implements CodexAppRunner {
 
   constructor(private readonly opts: CodexAppServersOptions) {
     this.log = opts.log ?? (() => {});
+  }
+
+  private now() {
+    return (this.opts.now ?? Date.now)();
+  }
+
+  private matchesKey(live: AppLive, key: string | undefined): boolean {
+    if (!key) return false;
+    return live.key === key || `${live.agentId}:${live.sessionId}` === key;
+  }
+
+  /** Whether the session `key` (`brainKey`) has an open app-server: its next turn starts no new process. */
+  warm(key: string): boolean {
+    for (const l of this.live.values()) {
+      if (!l.client.exited && this.matchesKey(l, key)) return true;
+    }
+    return false;
   }
 
   setLimits(limits: { idleMs?: number; maxProcesses?: number }) {
@@ -929,8 +986,7 @@ export class CodexAppServers implements CodexAppRunner {
     }
     if (!live) {
       const agent = input.agentId ?? "";
-      const lru = this.alive(agent) >= this.max ? this.lruIdle(agent) : undefined;
-      if (lru) this.drop(lru);
+      if (this.alive(agent) >= this.max) await this.trimTo(agent, this.max - 1);
       // Over the cap when every app-server is busy: the turn still gets its own (steering reaches it, never exec's
       // `unsupported`); `trim` closes the extra as turns end.
       const started = await this.start(key, threadKey, sig, input, opts);
@@ -940,12 +996,12 @@ export class CodexAppServers implements CodexAppRunner {
     const out = await this.onLive(live, input, opts);
     if (out.died) {
       this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn; running it with exec`);
-      this.drop(live);
+      void this.drop(live, true);
       return false;
     }
     // Canceled, a steered message it never read (Codex might still act on it unheard), or a background
     // turn (nothing stays alive for it): the process goes.
-    if (out.canceled || out.unread?.length || input.keepAlive === false) this.drop(live);
+    if (out.canceled || out.unread?.length || input.keepAlive === false) void this.drop(live);
     return true;
   }
 
@@ -1055,15 +1111,16 @@ export class CodexAppServers implements CodexAppRunner {
       threadId: null,
       tools: null,
       busy: false,
-      lastUsed: Date.now(),
+      lastUsed: this.now(),
       idleTimer: null,
       bridge,
       turn: null,
+      workHold: new WorkHoldTracker(),
     };
     this.live.set(key, live);
     // Gone while idle: forgotten; the next turn starts it again (resumed).
     client.onExit(() => {
-      if (!live.busy) this.drop(live);
+      if (!live.busy) void this.drop(live, true);
     });
     const account = input.account?.id ?? null;
     client.onNotification((method, params) => {
@@ -1075,6 +1132,7 @@ export class CodexAppServers implements CodexAppRunner {
 
   private async onLive(live: AppLive, input: CodexTurnInput, opts: CodexTurnOptions): Promise<AppOutcome> {
     live.busy = true;
+    live.workHold.clear();
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
     // The bridge relays for this run now, with its server token.
@@ -1102,10 +1160,10 @@ export class CodexAppServers implements CodexAppRunner {
       if (this.running.get(input.runId) === live) this.running.delete(input.runId);
       live.busy = false;
       live.turn = null;
-      live.lastUsed = Date.now();
+      live.lastUsed = this.now();
       if (live.bridge && this.opts.runs.has(live.id)) this.opts.runs.set(live.id, live.bridge);
       if (this.live.get(live.key) === live) this.armIdle(live);
-      this.trim(live.agentId);
+      await this.trimTo(live.agentId, this.max);
     }
   }
 
@@ -1439,13 +1497,47 @@ export class CodexAppServers implements CodexAppRunner {
         : Promise.resolve({ ok: false, error: "This computer can't ask DougBot (no local endpoint)." });
   }
 
+  private canReleaseSync(live: AppLive, quietLimitMs = WORK_HOLD_QUIET_MS): boolean {
+    return (
+      !live.busy &&
+      !live.dropped &&
+      !live.client.exited &&
+      !live.workHold.isHeld(this.now(), quietLimitMs) &&
+      !this.opts.hasHandoff?.(live.agentId)
+    );
+  }
+
+  private syncTerminalsHold(live: AppLive, terminals: string[], now: number) {
+    const sig = terminals.slice().sort().join(",");
+    if (terminals.length > 0 && !live.workHold.active) {
+      live.workHold.update(true, Math.min(now, live.lastUsed), sig);
+      return;
+    }
+    live.workHold.update(terminals.length > 0, now, sig);
+  }
+
+  private async holdsWork(live: AppLive, quietLimitMs = WORK_HOLD_QUIET_MS): Promise<boolean> {
+    if (live.client.exited || !live.threadId) {
+      live.workHold.clear();
+      return false;
+    }
+    const terminals = await live.client.listBackgroundTerminals(live.threadId);
+    const now = this.now();
+    this.syncTerminalsHold(live, terminals, now);
+    return live.workHold.isHeld(now, quietLimitMs);
+  }
+
   private armIdle(live: AppLive) {
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = setTimeout(() => {
-      if (!live.busy) {
+      if (live.busy || live.dropped) return;
+      if (this.opts.hasHandoff?.(live.agentId)) return this.armIdle(live);
+      void this.holdsWork(live).then((held) => {
+        if (live.busy || live.dropped || this.live.get(live.key) !== live) return;
+        if (held || this.opts.hasHandoff?.(live.agentId)) return this.armIdle(live);
         this.log(`codex app-server for ${live.sessionId.slice(0, 8)} idle; closing`);
-        this.drop(live);
-      }
+        void this.drop(live);
+      });
     }, this.opts.idleMs ?? CODEX_APP_IDLE_MS);
     live.idleTimer.unref?.();
   }
@@ -1459,36 +1551,112 @@ export class CodexAppServers implements CodexAppRunner {
     return [...this.live.values()].filter((l) => l.agentId === agentId && !l.client.exited).length;
   }
 
-  private lruIdle(agentId: string): AppLive | undefined {
-    let lru: AppLive | undefined;
-    for (const l of this.live.values()) {
-      if (l.busy || l.agentId !== agentId) continue;
-      if (!lru || l.lastUsed < lru.lastUsed) lru = l;
-    }
-    return lru;
+  private lruCandidates(agentId?: string, spare?: string): AppLive[] {
+    const rank = (l: AppLive) => (this.matchesKey(l, spare) ? Number.MAX_SAFE_INTEGER : l.lastUsed);
+    return [...this.live.values()]
+      .filter((l) => this.canReleaseSync(l) && (agentId === undefined || l.agentId === agentId))
+      .sort((a, b) => rank(a) - rank(b));
   }
 
-  /** Back within the agent's cap once its turns end, least recently used idle first. */
-  private trim(agentId: string) {
-    while (this.alive(agentId) > this.max) {
-      const l = this.lruIdle(agentId);
-      if (!l) return;
-      this.drop(l);
+  /** What `reclaimIdle(spare)` would close: when it was last used, and whether it is `spare`'s. */
+  idleCandidate(spare?: string): { since: number; spare: boolean } | null {
+    const l = this.lruCandidates(undefined, spare)[0];
+    return l ? { since: l.lastUsed, spare: this.matchesKey(l, spare) } : null;
+  }
+
+  private async closeAndWaitExit(live: AppLive, why: string): Promise<void> {
+    this.log(`codex app-server for ${live.sessionId.slice(0, 8)} idle; closing ${why}`);
+    await this.drop(live);
+    if (live.client.exited) return;
+    await new Promise<void>((resolve) => {
+      const late = setTimeout(resolve, RECLAIM_EXIT_MS);
+      late.unref?.();
+      live.client.onExit(() => {
+        clearTimeout(late);
+        resolve();
+      });
+    });
+  }
+
+  /** Back within `limit` for `agentId`, least recently used non-held idle first. */
+  private async trimTo(agentId: string, limit: number) {
+    if (this.alive(agentId) <= limit) return;
+    for (const l of this.lruCandidates(agentId)) {
+      if (this.alive(agentId) <= limit) return;
+      const held = await this.holdsWork(l);
+      if (held || l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) continue;
+      if (this.alive(agentId) <= limit) return;
+      void this.drop(l);
     }
   }
 
-  private drop(live: AppLive) {
+  /** Closes the least recently used idle app-server that holds no background terminals; `spare` last. */
+  async reclaimIdle(spare?: string): Promise<boolean> {
+    for (const l of this.lruCandidates(undefined, spare)) {
+      const held = await this.holdsWork(l);
+      if (held || l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) continue;
+      await this.closeAndWaitExit(l, "to make room for a turn");
+      return true;
+    }
+    return false;
+  }
+
+  /** Low memory (doug-0095 §2, §4): closes idle app-servers whose background terminals have been quiet for `quietMs`. */
+  async releaseQuietHeld(quietMs = WORK_HOLD_LOW_MEM_QUIET_MS): Promise<number> {
+    const candidates = [...this.live.values()].filter(
+      (l) => !l.busy && !l.dropped && !l.client.exited && !this.opts.hasHandoff?.(l.agentId),
+    );
+    const toClose: AppLive[] = [];
+    for (const l of candidates) {
+      if (!l.threadId) continue;
+      const terminals = await l.client.listBackgroundTerminals(l.threadId);
+      const now = this.now();
+      this.syncTerminalsHold(l, terminals, now);
+      if (terminals.length === 0 || l.workHold.isHeld(now, quietMs)) continue;
+      if (l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) continue;
+      toClose.push(l);
+    }
+    if (toClose.length === 0) return 0;
+    await Promise.all(toClose.map((l) => this.closeAndWaitExit(l, "holding quiet background work")));
+    return toClose.length;
+  }
+
+  /** Critical memory or `park` (doug-0095 §4): closes every releasable idle app-server at once. */
+  async releaseAllIdle(_opts?: { includeCoding?: boolean }): Promise<number> {
+    const candidates = this.lruCandidates();
+    const toClose: AppLive[] = [];
+    for (const l of candidates) {
+      const held = await this.holdsWork(l);
+      if (held || l.busy || l.dropped || this.opts.hasHandoff?.(l.agentId)) continue;
+      toClose.push(l);
+    }
+    if (toClose.length === 0) return 0;
+    await Promise.all(toClose.map((l) => this.closeAndWaitExit(l, "to free memory")));
+    return toClose.length;
+  }
+
+  private drop(live: AppLive, immediate = false): Promise<void> {
+    if (live.dropped) return Promise.resolve();
+    live.dropped = true;
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
+    live.workHold.clear();
     if (this.live.get(live.key) === live) this.live.delete(live.key);
     this.opts.runs.delete(live.id);
     live.bridge = null;
-    live.client.close();
+    if (live.client.exited) return Promise.resolve();
+    if (immediate || !live.threadId) {
+      live.client.close();
+      return Promise.resolve();
+    }
+    return live.client.unsubscribeThread(live.threadId).finally(() => {
+      live.client.close();
+    });
   }
 
   /** The runner is exiting: every process is closed. */
   close() {
     this.closed = true;
-    for (const l of [...this.live.values()]) this.drop(l);
+    for (const l of [...this.live.values()]) void this.drop(l, true);
   }
 }

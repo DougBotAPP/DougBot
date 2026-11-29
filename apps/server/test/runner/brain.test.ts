@@ -67,6 +67,7 @@ import { handleRequest } from "../../runner/handlers";
 import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToolCache } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
 import { claudeSessionFile } from "../../runner/tasks";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -3172,3 +3173,69 @@ test.if(posix)("turn.context: the worker's answer: the folder as the agent resol
   expect(said).toContain("?? CLAUDE.md");
   expect(said).toContain("first");
 });
+
+test.if(posix)(
+  "held-work ceilings: keeps server alive in normal idle, releases after 10m in releaseQuietHeld, 30m quiet, or 4h max even when active",
+  async () => {
+    let clock = 1_000_000;
+    const { m, turn } = setup({ idleMs: 40, now: () => clock });
+
+    // 1. Holds during normal idle (< 30m), then releases at 10m via releaseQuietHeld
+    await turn(1, "SERVE s1", { session: { id: SESSION(1), resume: false } });
+    const p1 = m.process(AGENT.id, SESSION(1));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(p1?.exited).toBe(false);
+    expect(await m.releaseQuietHeld()).toBe(0);
+
+    clock += WORK_HOLD_LOW_MEM_QUIET_MS;
+    expect(p1?.holdsWork).toBe(true); // normal 30m hold still active
+    expect(await m.reclaimIdle()).toBe(false);
+    expect(await m.releaseQuietHeld()).toBe(1);
+    expect(p1?.exited).toBe(true);
+
+    // 2. Releases automatically after 30m without state change
+    await turn(2, "SERVE s2", { session: { id: SESSION(2), resume: false } });
+    const p2 = m.process(AGENT.id, SESSION(2));
+    clock += WORK_HOLD_QUIET_MS - 1_000;
+    await new Promise((r) => setTimeout(r, 90));
+    expect(p2?.exited).toBe(false);
+    clock += 2_000;
+    await waitFor(() => p2?.exited === true, 2000);
+
+    // 3. Releases after 4h absolute ceiling even if tasks keep changing every 20m
+    await turn(3, "SERVE s3", { session: { id: SESSION(3), resume: false } });
+    const p3 = m.process(AGENT.id, SESSION(3));
+    for (let step = 0; step < 11; step++) {
+      clock += 20 * 60_000;
+      m.toolNotice(AGENT.id, { session: SESSION(3), shellId: `bg-${step}`, command: "watch", status: "running" });
+    }
+    // 220 minutes elapsed (< 240m), changed just now: still held
+    await new Promise((r) => setTimeout(r, 90));
+    expect(p3?.exited).toBe(false);
+    expect(await m.reclaimIdle()).toBe(false);
+
+    // Crosses 4h (240m) right after another change: ceiling overrides fresh activity
+    clock += 20 * 60_000 + 1;
+    m.toolNotice(AGENT.id, { session: SESSION(3), shellId: "bg-last", command: "watch", status: "running" });
+    expect(p3?.holdsWork).toBe(false);
+    await waitFor(() => p3?.exited === true, 2000);
+  },
+);
+
+test.if(posix)(
+  "browser handoff guard: neither idle timeout nor reclaimIdle closes an agent's CLI while hasHandoff is true",
+  async () => {
+    let handoff = true;
+    const { m, turn } = setup({ idleMs: 40, hasHandoff: (id) => id === AGENT.id && handoff });
+    await turn(1, "open login page");
+    const proc = m.process(AGENT.id, SESSION(1));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(proc?.exited).toBe(false);
+    expect(m.idleCandidate()).toBeNull();
+    expect(await m.reclaimIdle()).toBe(false);
+    expect(await m.releaseAllIdle({ includeCoding: true })).toBe(0);
+
+    handoff = false;
+    await waitFor(() => proc?.exited === true && m.size === 0, 2000);
+  },
+);
