@@ -78,6 +78,25 @@ describe("the settings", () => {
     expect(rows()).toContain("Desenvolvedor");
   });
 
+  test("Modo Instinto shows on Geral's own list, on by default, and its switch saves it (docs/adr/doug-0080-instinct-mode.md)", async () => {
+    const { state } = await go("settings/start");
+    const toggle = screen().getByRole("switch", { name: "Modo Instinto" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await click(toggle);
+    expect(state.instinct?.on).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  test("who can't change Modo Instinto sees whether it is on, the switch locked", async () => {
+    const state = simple();
+    state.instinct = { on: true, canEdit: false };
+    await go("settings/start", state);
+    const toggle = screen().getByRole("switch", { name: "Modo Instinto" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.hasAttribute("disabled") || toggle.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(screen().getByText("Só donos e administradores mudam.")).toBeTruthy();
+  });
+
   test("with Modo Dev, Geral shows the technical groups first and its own rows folded under one Geral row after them", async () => {
     await go("settings/start", withChatPrefs(seedState(), { advanced: true }));
     const body = document.querySelector(".vd-settings") as HTMLElement;
