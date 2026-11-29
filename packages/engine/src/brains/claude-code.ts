@@ -14,6 +14,7 @@ import {
   LOCKED_BRAIN_PROTOCOL,
   type PubSub,
   parseBrainEvent,
+  SESSION_COMPACTION_PROTOCOL,
   SPEED_PROTOCOL,
   STEER_PROTOCOL,
   type WireBrainEvent,
@@ -229,6 +230,23 @@ export function speedFields(
 ): Pick<BrainTurnRequest, "speed"> {
   if (!turn.speed || (protocol !== undefined && protocol < SPEED_PROTOCOL)) return {};
   return { speed: turn.speed };
+}
+
+/**
+ * Pre-turn compaction fields (docs/adr/doug-0093-stable-cli-session.md), sent only to runners at
+ * `SESSION_COMPACTION_PROTOCOL` or newer.
+ */
+export function compactionFields(
+  protocol: number | undefined,
+  turn: Pick<BrainTurn, "compactFirst" | "compactionTimeoutMs">,
+): Pick<BrainTurnRequest, "compactFirst" | "compactionTimeoutMs"> {
+  if (!turn.compactFirst || (protocol ?? 0) < SESSION_COMPACTION_PROTOCOL) return {};
+  return {
+    compactFirst: true,
+    ...(turn.compactionTimeoutMs !== undefined && turn.compactionTimeoutMs > 0
+      ? { compactionTimeoutMs: Math.round(turn.compactionTimeoutMs) }
+      : {}),
+  };
 }
 
 /** A CLI the computer doesn't list: not installed, or there and failing to start (`executors.broken`) with its error. */
@@ -474,6 +492,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),
           ...contextFields(status?.protocol, turn, "claude_code"),
+          ...compactionFields(status?.protocol, turn),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
         };
         deps.hub
