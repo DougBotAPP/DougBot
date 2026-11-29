@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { asc, eq, schema } from "@dougbot/db";
-import { systemText, textOf } from "@dougbot/providers";
+import { textOf } from "@dougbot/providers";
 import {
   absorbToolData,
   buildRunContext,

@@ -160,7 +160,8 @@ describe("the tools and their group", () => {
     await drainOutbox(f.db, f.handlers);
     const system = systemText(f.provider.calls[0]?.request.system ?? "");
     expect(system).not.toContain("generate_image");
-    const tools = await createLiveFileToolSource({ artifacts: f.artifactDeps, live: f.live }).tools({} as never);
+    const run = await runFor();
+    const tools = await lazy.tools(ctxOf(run));
     expect(tools.find((t) => t.name === "create_spreadsheet")?.description).toContain("a budget, a list, a tracker");
     expect(PICTURE_CHOICE).toContain("generate_image for new artwork");
   });

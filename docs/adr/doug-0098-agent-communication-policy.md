@@ -120,8 +120,9 @@ Over successive iterations, product conduct and reply rules accumulated across `
 
 ## Consequences
 
-- `system[0]` drops by ~67% (from ~18,001 characters to < 6,500 characters, enforced at `<= 7,500`), and
-  `RIGHT_HAND_RESOLVE` drops by ~80% (from 3,471 characters to < 800 characters, enforced at `<= 900`), freeing ~14k
-  characters in every run's prompt budget.
+- `system[0]` drops by 62.7% (from 18,001 characters to 6,707 characters, enforced at `<= 7,500`), `# Conduct` measures
+  2,775 characters (`<= 2,800`), `# Instinct mode` drops from 2,806 to 323 characters (-88.5%), and `RIGHT_HAND_RESOLVE`
+  drops by 78.0% (from 3,471 characters to 764 characters, enforced at `<= 900`), freeing ~14,001 characters on the
+  right hand (~11,294 on a regular agent) in every run's prompt budget.
 - Two per-run Jev judge calls (`quick_ack` and `agent_status`) plus mid-run `status_fits` are eliminated by default.
 - CI snapshot and character-ceiling tests in `conduct-policy.test.ts` and `prompt-text.test.ts` prevent prompt creep.
