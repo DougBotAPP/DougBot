@@ -17,6 +17,7 @@ import {
   postPersonMessage,
   removeChannelMember,
   retrieveForRun,
+  rulesForPerson,
   rulesForRun,
   type ToolContext,
   twinReachOf,
@@ -161,11 +162,33 @@ describe("isolated channel memory (doug-0097 §4)", () => {
     expect(retrievedInGeneral.text).not.toContain("Cliente Alfa");
 
     // Rules for a run in #general do not include the isolated channel's rule, while runs in #cliente-alfa do.
+    // Omitting channelId in rulesForPerson also keeps the channel-restricted rule out.
     const [generalRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, generalCtx.runId));
     const [isoRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, isoCtx.runId));
     if (!generalRun || !isoRun) throw new Error("missing runs");
     expect((await rulesForRun(f.db, generalRun, f.agent)).text).not.toContain("tom formal com o cliente Alfa");
     expect((await rulesForRun(f.db, isoRun, f.agent)).text).toContain("tom formal com o cliente Alfa");
+    expect(
+      (
+        await rulesForPerson(f.db, {
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          ownerUserId: f.agent.ownerUserId,
+          personId: f.owner.id,
+        })
+      ).map((r) => r.content),
+    ).not.toContain("Sempre usar tom formal com o cliente Alfa.");
+    expect(
+      (
+        await rulesForPerson(f.db, {
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          ownerUserId: f.agent.ownerUserId,
+          personId: f.owner.id,
+          channelId: clientCh.id,
+        })
+      ).map((r) => r.content),
+    ).toContain("Sempre usar tom formal com o cliente Alfa.");
 
     // One-way flow: global memory still flows INTO the isolated channel.
     const retrievedInIso = await retrieveForRun(f.jobDeps.context, {

@@ -77,11 +77,14 @@ export async function rulesForPerson(
       ),
     ),
   );
-  return rows.filter(
-    (r) =>
-      (r.channelIds.length === 0 || (input.channelId ? r.channelIds.includes(input.channelId) : false)) &&
-      (r.scopeType === "person" || holds.get(r.by ?? "")),
-  );
+  return rows.filter((r) => {
+    // A person-scoped rule (the right hand's, ADR 0137) carries its DM in `channelIds` only to keep it out of
+    // memory review lists; it follows its giver across runs, including into isolated channels (which enforce a
+    // one-way outward fence, docs/adr/doug-0097-channel-lead-and-context.md §4).
+    if (r.scopeType === "person") return true;
+    const inChannel = r.channelIds.length === 0 || (input.channelId ? r.channelIds.includes(input.channelId) : false);
+    return inChannel && Boolean(holds.get(r.by ?? ""));
+  });
 }
 
 /** "# Rules people gave you" for a run, or "" when none holds in it. */
