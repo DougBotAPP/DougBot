@@ -2852,6 +2852,23 @@ test.if(posix)("delegated: root refuses what the CLI asks on stdout, and the tur
   expect(lines.join("\n")).toContain("control_request elicitation");
 });
 
+test.if(posix)("delegated: live setters change model and effort on the same PID while inbound control_requests stay refused", async () => {
+  const lines: string[] = [];
+  const s = delegatedSetup();
+  (s.m as unknown as { log: (l: string) => void }).log = (l) => lines.push(l);
+  const r1 = await s.turn(1, "STATE", { model: "sonnet", effort: "medium" });
+  expect(r1.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain("model=sonnet effort=medium");
+  const r2 = await s.turn(2, "STATE", { model: "opus", effort: "high", session: { id: SESSION(1), resume: true } });
+  expect(r2.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("")).toContain("model=opus effort=high");
+  expect(s.spawns().length).toBe(1);
+  const r3 = await s.turn(3, "ASKCONTROL", { model: "opus", effort: "high", session: { id: SESSION(1), resume: true } });
+  const ended3 = r3.events.flatMap((e) => (e.type === "done" ? [e.text] : [])).join("");
+  expect(ended3).toContain("Not allowed with this sign-in");
+  expect(s.spawns().length).toBe(1);
+  expect(s.m.configRestartCount).toBe(0);
+  expect(lines.join("\n")).toContain("control_request elicitation");
+});
+
 test("delegated: what the CLI would act on in a message itself goes in as text", () => {
   const ZW = "\u200b";
   expect(neutralizeCliInput("!cat secrets")).toBe(`${ZW}!cat secrets`);

@@ -35,7 +35,10 @@ export type NoticeKind =
   | "run_stopped"
   | "github_event"
   | "work_follow_up"
-  | "instinct_check_in";
+  | "instinct_check_in"
+  | "context_compaction_ineffective"
+  | "context_compaction_stopped"
+  | "provider_retrying";
 
 /**
  * Notices only for the agent they are for: another agent's note, the late result of a wait it stopped waiting on, what
@@ -71,7 +74,14 @@ export const agentOnlyNoticeSql = (meta: SQL): SQL =>
  * English. Conversation previews, unread counts, a thread's activity, notifications and search skip them, like the
  * agent-only ones.
  */
-export const QUIET_NOTICES: readonly NoticeKind[] = ["run_stopped", "follow_up", "wake_skipped"];
+export const QUIET_NOTICES: readonly NoticeKind[] = [
+  "run_stopped",
+  "follow_up",
+  "wake_skipped",
+  "context_compaction_ineffective",
+  "context_compaction_stopped",
+  "provider_retrying",
+];
 
 /** Agent-only or quiet (`QUIET_NOTICES`): never news, never found. */
 export const isQuietNotice = (meta: Record<string, unknown> | null | undefined) =>
@@ -89,6 +99,9 @@ export const SELF_REPORT_NOTICES: readonly NoticeKind[] = [
   "work_check_in",
   "run_stopped",
   "talker_reply",
+  "context_compaction_ineffective",
+  "context_compaction_stopped",
+  "provider_retrying",
 ];
 
 /** Agent-only or quiet, in SQL, on a message's `meta`: left out of previews, unread counts and thread activity. */
@@ -258,6 +271,10 @@ export function noticeText(
       }`;
     case "github_event":
       return githubEventText(n, from, current);
+    case "context_compaction_ineffective":
+    case "context_compaction_stopped":
+    case "provider_retrying":
+      return `[Session notice]: ${n.text}`;
     default:
       return `[${from ?? "Notice"}]: ${n.text}`;
   }

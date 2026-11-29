@@ -22,6 +22,9 @@ export const NOTICE_KINDS = [
   "github_event",
   "work_follow_up",
   "instinct_check_in",
+  "context_compaction_ineffective",
+  "context_compaction_stopped",
+  "provider_retrying",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -225,6 +228,17 @@ export function noticeView(
       if (r.answerFor) return line("chat.notice.github.asked", values, detail);
       return { ...line(githubLineKey(r), values, detail), answer: r.outside === "1" && !r.answeredBy };
     }
+    // Session compaction brakes and provider retries (docs/adr/doug-0093-stable-cli-session.md): plain localized lines,
+    // never exposing internal text or error payloads.
+    case "context_compaction_ineffective":
+      return line("chat.notice.compactionIneffective", { name: names.author });
+    case "context_compaction_stopped":
+      return line("chat.notice.compactionStopped", { name: names.author });
+    case "provider_retrying":
+      return line(
+        notice.refs.largeContext === "1" ? "chat.notice.providerRetryingCompact" : "chat.notice.providerRetrying",
+        { name: names.author },
+      );
     // A return's line is the bar's (`isReturnLine`), never one of the conversation's.
     case "follow_up":
     case "proposal_result":

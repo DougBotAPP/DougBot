@@ -18617,6 +18617,10 @@
       "wakeSkippedAnon": "Sebutan dari {{name}} tidak sampai ke agen lain",
       "wakeSkippedAudience": "Hanya sebagian orang yang boleh memanggil {{agents}}, dan pekerjaan {{name}} ini tidak datang dari salah satu dari mereka. Orang yang boleh memanggil {{agents}} bisa meneruskan permintaannya.",
       "wakeSkippedCallable": "Pengaturan {{name}} tidak mengizinkannya memanggil {{agents}} (proyek lain, atau tidak ada di daftar agen yang boleh dipanggil). Orang yang mengurus {{name}} bisa mengubahnya di halaman agen.",
+      "compactionIneffective": "Percakapan {{name}} masih hampir penuh meski sudah diringkas. Memulai sesi baru dapat membantu.",
+      "compactionStopped": "{{name}} menjeda ringkasan konteks otomatis setelah beberapa kali gagal.",
+      "providerRetrying": "Penyedia model {{name}} sedang mencoba ulang giliran ini.",
+      "providerRetryingCompact": "Penyedia model {{name}} sedang mencoba ulang giliran ini. Giliran berikutnya akan meringkas konteks terlebih dahulu.",
       "github": {
         "comment": "{{who}} berkomentar di PR #{{number}} ({{repo}}) di GitHub",
         "commentIssue": "{{who}} berkomentar di issue #{{number}} ({{repo}}) di GitHub",

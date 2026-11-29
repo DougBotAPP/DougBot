@@ -19675,6 +19675,12 @@ export const ptBR = {
         "Só algumas pessoas podem chamar {{agents}}, e este trabalho de {{name}} não veio de nenhuma delas. Alguém que pode chamar {{agents}} passa o pedido adiante.",
       wakeSkippedCallable:
         "As configurações de {{name}} não deixam chamar {{agents}} (outro projeto, ou fora da lista de agentes que pode chamar). Quem cuida de {{name}} muda isso na página do agente.",
+      compactionIneffective:
+        "A conversa de {{name}} continua quase cheia mesmo depois de resumir. Iniciar uma nova sessão pode ajudar.",
+      compactionStopped: "{{name}} pausou o resumo automático de contexto após falhas seguidas.",
+      providerRetrying: "O provedor do modelo de {{name}} está tentando este turno novamente.",
+      providerRetryingCompact:
+        "O provedor do modelo de {{name}} está tentando este turno novamente. O próximo turno vai resumir o contexto antes.",
       /**
        * O que aconteceu no GitHub num item em que um agente trabalhou, ou que chamou o app: `who` é o nome do membro
        * ou o login no GitHub, `name` o do agente. "Ver" abre o que a pessoa escreveu lá e o link.

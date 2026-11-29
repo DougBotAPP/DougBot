@@ -231,7 +231,7 @@ import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
-import { publishDelivery } from "./delivery";
+import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
@@ -5638,6 +5638,31 @@ async function executeRunInner(
                       ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
                     }),
                   );
+                  if (!run.background) {
+                    later(async () => {
+                      const delivered = await deliverNotice(db, {
+                        orgId: run.orgId,
+                        agentId: run.agentId,
+                        channelId: run.channelId,
+                        threadId: replyThreadId,
+                        hop: run.hop,
+                        stretchId: run.stretchId,
+                        wake: false,
+                        notice: {
+                          kind: brake.kind,
+                          text:
+                            brake.kind === "context_compaction_ineffective"
+                              ? "Context remained nearly full after repeated compaction attempts."
+                              : "Automatic context compaction paused after repeated failures.",
+                          refs: {
+                            sessionId: activeSessionId,
+                            ...(brake.percent !== undefined ? { percent: String(brake.percent) } : {}),
+                          },
+                        },
+                      });
+                      await publishDelivery(deps.pubsub, delivered);
+                    });
+                  }
                 }
               }
             },
@@ -5655,6 +5680,31 @@ async function executeRunInner(
                     ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
                   }),
                 );
+                if (!run.background) {
+                  later(async () => {
+                    const delivered = await deliverNotice(db, {
+                      orgId: run.orgId,
+                      agentId: run.agentId,
+                      channelId: run.channelId,
+                      threadId: replyThreadId,
+                      hop: run.hop,
+                      stretchId: run.stretchId,
+                      wake: false,
+                      notice: {
+                        kind: brake.kind,
+                        text:
+                          brake.kind === "context_compaction_ineffective"
+                            ? "Context remained nearly full after repeated compaction attempts."
+                            : "Automatic context compaction paused after repeated failures.",
+                        refs: {
+                          sessionId: activeSessionId,
+                          ...(brake.percent !== undefined ? { percent: String(brake.percent) } : {}),
+                        },
+                      },
+                    });
+                    await publishDelivery(deps.pubsub, delivered);
+                  });
+                }
               }
             },
             onRetry: (ev) => {
@@ -5677,6 +5727,31 @@ async function executeRunInner(
                   providerRetrying: { attempt: ev.attempt, largeContext: retried.largeContext },
                 }),
               );
+              if (!run.background) {
+                later(async () => {
+                  const delivered = await deliverNotice(db, {
+                    orgId: run.orgId,
+                    agentId: run.agentId,
+                    channelId: run.channelId,
+                    threadId: replyThreadId,
+                    hop: run.hop,
+                    stretchId: run.stretchId,
+                    wake: false,
+                    notice: {
+                      kind: "provider_retrying",
+                      text: retried.largeContext
+                        ? "Provider is retrying this turn; the next turn will compact context first."
+                        : "Provider is retrying this turn.",
+                      refs: {
+                        sessionId: activeSessionId,
+                        attempt: String(ev.attempt),
+                        largeContext: retried.largeContext ? "1" : "0",
+                      },
+                    },
+                  });
+                  await publishDelivery(deps.pubsub, delivered);
+                });
+              }
             },
             refusedByPlan: (message) =>
               regionRefusal(turnPlan.account?.provider, turnPlan.model, message) ||
