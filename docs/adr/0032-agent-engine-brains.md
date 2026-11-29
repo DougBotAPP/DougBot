@@ -304,3 +304,14 @@ Product decision: the switch "If the computer stops answering, answer through th
 - **Being ready says the same.** `agentAiState` no longer counts a workspace key as an AI for a computer agent, `orgAiStatus` reports a different `background` state only for the right hand, and a plan at its limit is out of office whatever key the workspace has (`outOfOffice` drops `hasModel`, and so do the router's and the teammates prompt's callers).
 - **The column.** `agents.brain_fallback` stays in the schema, unused, while the previous release still reads it during a deploy and on rollback. A deploy-safe migration of a later release drops it. `PUT …/brain` takes an older app's `fallback` (deprecated) and ignores it. Saved setups no longer carry it. The brain view and the operator API's agent (`v1`, ADR 0056) keep it as a deprecated, always-`false` field for callers that still read it (phone builds without this change). A change in what the agent thinks with wakes its computer waits (`wakeAgentUsageWaits`), since someone else's plan no longer has a stand-in and no reconnect signals its fix: its brain, account or model (`setAgentBrain`), a plan taken back or leaving it (`releaseAgents`), its computer moved or removed, or a new owner who clears its plan. A turn its computer cut off after tools ran keeps waiting for that computer, and a routine's slot past its catch-up window is missed, as when the computer comes back. Commands or a coding tool turned on resume the waits on that computer through the hub's online hook (`access.changed`).
 - **The right hand.** Here it never stood in on a key (ADR 0137 §7 as this instance has it): its DM says why it can't think, after the next account of its person's order had its turn (ADR 0041 §6, ADR doug-0003). `rightHandStandIn` and the key's stand-in for it are not part of this instance.
+
+## Addendum (2026-11-29): post-work failover, Codex post-tool commentary, and OpenCode retry grace
+
+See `docs/adr/doug-0094-turn-failover-and-recovery.md`. As an exception to §5 (`interruptedAfterTools`), when a computer
+brain fails after executing tools on an eligible provider failure and the agent is not pinned (`!brain_account_pinned`),
+the engine now captures structured `[work steps]` (tool calls, results, and `team_actions`) and continues the turn on
+the next eligible backup in `use_order` (or workspace key / `house-ai` for the Doug), while same-run `team_actions`
+deduplication prevents repeated external actions and `waiting_approval`/`waiting_input` pauses always take precedence.
+In the runner, Codex promotes post-tool `commentary` when `final_answer` is empty (resetting on tool calls) and
+OpenCode grants silence grace for the first `_meta["opencode/retry"]` event while failing fast on repeated timeout
+retries, without bumping the runner protocol version.
