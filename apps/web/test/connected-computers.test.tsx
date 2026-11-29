@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { PIXEL_ART } from "@dougbot/ui";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -386,7 +387,9 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect(document.body.textContent).toContain("Ada agora usa Escritório.");
     expect(within(card).getByRole("combobox", { name: "Computador de Ada" }).textContent).toContain("Escritório");
     // The row's portrait is the Mac's.
-    expect(document.querySelector(".dv-row canvas.ac-computer")?.getAttribute("data-kind")).toBe("mac");
+    expect(
+      document.querySelector(`.dv-row ${PIXEL_ART ? "canvas" : "svg"}.ac-computer`)?.getAttribute("data-kind"),
+    ).toBe("mac");
   });
 
   test("which computer each agent uses: this server's computer, before its runner names it, by what it is", async () => {

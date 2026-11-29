@@ -2393,7 +2393,7 @@ export const en = {
       runAnyway: "Run anyway",
       activities: "Activities",
       readingLists: "Reading package lists... Done",
-      settingUp: "Setting up agentes-chat ({{version}}) ...",
+      settingUp: "Setting up dougbot ({{version}}) ...",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -6693,6 +6693,7 @@ export const en = {
     viewMemory: "View memory",
     runsSearch: "Search runs",
     runsPlaceholder: "Search by group, PR or topic",
+    runsPlaceholderSimple: "Search by group or subject",
     runsEmpty: "No runs matching “{{q}}”.",
     runsNone: "No runs yet.",
     runNoText: "No text",

@@ -39,10 +39,10 @@ export const webSettingsUrl = (server: string, orgId: string, section: string) =
   `${withoutTrailingSlashes(server)}/org/${encodeURIComponent(orgId)}/settings/${section}`;
 
 /**
- * `agenteschat://connect?server=<origin>[&token=<one-time sign-in>][&claim=<owner claim>]` opens the phone or
- * the desktop app on that server. DougBot: the desktop app also answers to `dougbot://`, so both are read.
+ * `dougbot://connect?server=<origin>[&token=<one-time sign-in>][&claim=<owner claim>]` opens the phone or
+ * the desktop app on that server. Legacy `agenteschat://` links are also read for backwards compatibility.
  */
-const CONNECT_LINK = /^(?:agenteschat|dougbot):\/\/\/?connect\/?(?:\?(.*))?$/i;
+const CONNECT_LINK = /^(?:dougbot|agenteschat):\/\/\/?connect\/?(?:\?(.*))?$/i;
 /** A one-time sign-in or an owner claim inside a connect link. */
 const LINK_SECRET = /^[A-Za-z0-9_-]{20,200}$/;
 const MAX_LINK = 2048;

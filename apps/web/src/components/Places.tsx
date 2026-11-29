@@ -1,6 +1,7 @@
 import { usePortalOverview, useTasksUnread, useVideoReviews } from "@dougbot/client";
 import { type PLACE_PATHS, PLACES, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import { portalTotals } from "@dougbot/client/lib/portal";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Icon, type IconName } from "@dougbot/ui";
@@ -11,10 +12,15 @@ import { useNavDrawer } from "./NavDrawer";
 import { useOrg } from "./org-context";
 import { useHiddenTools, usePortalOn } from "./SidebarSetup";
 
-const PLACE_ICONS: Record<Place, IconName> = {
+type NavPlace = Place | "issues";
+
+const LAB_PLACES: readonly NavPlace[] = ["conversations", "portal", "issues", "review", "tools"];
+
+const PLACE_ICONS: Record<NavPlace, IconName> = {
   conversations: "message",
-  portal: "portalHouse",
+  portal: "approve",
   decisions: "decide",
+  issues: "issues",
   review: "video",
   tools: "tiles",
 };
@@ -24,21 +30,27 @@ const PLACE_TO = {
   conversations: "/org/$orgId/home",
   portal: "/org/$orgId/portal",
   decisions: "/org/$orgId/waiting",
+  issues: "/org/$orgId/issues",
   review: "/org/$orgId/review",
   tools: "/org/$orgId/tools",
-} as const satisfies Record<Place, `/org/$orgId${(typeof PLACE_PATHS)[Place]}`>;
+} as const satisfies Record<NavPlace, `/org/$orgId${(typeof PLACE_PATHS)[Place] | "/issues"}`>;
 
 /**
  * The five places at the top of the sidebar (docs/adr/doug-0055-redesign-vidro.md): Conversas, Portal, Decisões,
  * Revisão and Ferramentas. Decisões counts what waits on me; Portal and Revisão show a dot while something there waits
  * on the team. Portal is listed even where the workspace has no approval portal (`portalHere`): it opens "Em breve"
- * there, with no dot. Revisão only on a server with video review.
+ * there, with no dot. Revisão only on a server with video review. In the lab's shape (`labShape`), Decisões unifies
+ * into Revisão (combined count) and Tarefas takes its slot.
  */
 export function PlacesNav({ waiting }: { waiting: number }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const drawer = useNavDrawer();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const here = placeOfPath(pathname);
+  const lab = labShape(org);
+  const rawHere = placeOfPath(pathname);
+  const isIssues = /^\/org\/[^/]+\/issues(?:\/|$)/.test(pathname);
+  const here: NavPlace | null = lab ? (isIssues ? "issues" : rawHere === "decisions" ? "review" : rawHere) : rawHere;
   const portalOn = usePortalOn();
   const hidden = useHiddenTools();
   const overview = usePortalOverview(org.id, portalOn && !hidden.includes("portal"));
@@ -48,15 +60,26 @@ export function PlacesNav({ waiting }: { waiting: number }) {
     return counts.adjusting + counts.approved > 0;
   })();
   const reviewsWaiting = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const reviewTotal = reviewsWaiting + waiting;
+  const reviewAria = [
+    reviewsWaiting > 0 ? t("lab.review.waitingMaterials", { count: reviewsWaiting }) : "",
+    waiting > 0 ? t("lab.review.waitingDecisions", { count: waiting }) : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   // Tarefas is a tile of Ferramentas: a mention of me in a task's conversation counts on Ferramentas (red, as on a
   // channel), a reply I haven't read makes it bold (ADR 0145).
   const tasks = useTasksUnread(org.id);
-  const shown = PLACES.filter(
+  const source: readonly NavPlace[] = lab ? LAB_PLACES : PLACES;
+  const shown = source.filter(
     (p) =>
       (p !== "portal" || !hidden.includes("portal")) &&
-      (p !== "review" || (reviews.isSuccess && !hidden.includes("review"))),
+      (p !== "issues" || !hidden.includes("issues")) &&
+      (p !== "review" || (!hidden.includes("review") && (reviews.isSuccess || (lab && waiting > 0)))),
   );
-  const mark = (p: Place) =>
+  const label = (p: NavPlace) => (p === "issues" ? t("shell.issues") : t(`places.${p}`));
+  const onHome = pathname.replace(/\/$/, "") === `/org/${org.id}/home`;
+  const mark = (p: NavPlace) =>
     p === "tools" && tasks.mentions > 0 ? (
       <span
         className="places__count places__count--mention"
@@ -69,7 +92,11 @@ export function PlacesNav({ waiting }: { waiting: number }) {
       <span className="places__count" role="img" aria-label={t("notifications.summaryWaiting", { count: waiting })}>
         {badgeCount(waiting)}
       </span>
-    ) : (p === "portal" && portalWaits) || (p === "review" && reviewsWaiting > 0) ? (
+    ) : p === "review" && lab && reviewTotal > 0 ? (
+      <span className="places__count" role="img" aria-label={reviewAria}>
+        {badgeCount(reviewTotal)}
+      </span>
+    ) : (p === "portal" && portalWaits) || (p === "review" && !lab && reviewsWaiting > 0) ? (
       <span
         className="places__dot"
         role="img"
@@ -87,9 +114,17 @@ export function PlacesNav({ waiting }: { waiting: number }) {
           data-place={p}
           aria-current={here === p ? "page" : undefined}
           data-unread={p === "tools" ? tasks.unread > 0 : undefined}
+          onClick={
+            p === "conversations" && drawer?.compact && !drawer.open && onHome
+              ? (e) => {
+                  e.preventDefault();
+                  drawer.show();
+                }
+              : undefined
+          }
         >
           <Icon name={PLACE_ICONS[p]} size={18} />
-          <span className="places__label">{t(`places.${p}`)}</span>
+          <span className="places__label">{label(p)}</span>
           {mark(p)}
         </Link>
       ))}

@@ -2,6 +2,7 @@ import {
   ApiError,
   instanceQuery,
   invitationQuery,
+  type Me,
   meQuery,
   type SignInOptions,
   type SignInProvider,
@@ -15,7 +16,7 @@ import {
   errorText,
   signInRefusalText,
 } from "@dougbot/client/lib/errors";
-import { signInFor } from "@dougbot/client/lib/guards";
+import { membershipIn, signInFor } from "@dougbot/client/lib/guards";
 import { type HumanAction, isHumanCheckRefusal, withHumanCheck } from "@dougbot/client/lib/human-check";
 import { serverHost } from "@dougbot/client/lib/server";
 import {
@@ -97,6 +98,26 @@ const REDEEM_FOR_MS = 10 * 60_000;
  */
 const ownerRefusal = (e: unknown) =>
   e === "owner_gone" ? "auth.desktopOwner.gone" : e === "owner_none" ? "auth.desktopOwner.none" : undefined;
+
+/**
+ * If a post-sign-in destination points inside `/org/<orgId>...` and the authenticated user is not a member of `<orgId>`,
+ * drop a matching `lastOrg` and send them to `/` (`landingFor`) instead of a dead-end `NotMember` screen.
+ */
+export function resolvePostAuthRedirect(me: Me | null | undefined, to: string | undefined): string {
+  const dest = to ?? "/";
+  if (!me) return dest;
+  const match = /^\/org\/([^/?#]+)/.exec(dest);
+  if (!match) return dest;
+  let orgId = match[1] as string;
+  try {
+    orgId = decodeURIComponent(orgId);
+  } catch {
+    // Keep the raw segment if malformed.
+  }
+  if (membershipIn(me, orgId)) return dest;
+  if (storage.get(STORAGE_KEYS.lastOrg) === orgId) storage.remove(STORAGE_KEYS.lastOrg);
+  return "/";
+}
 
 /** Help under a new password, live: what's missing, or "Senha ok." */
 export function passwordHelp(t: TFunction, password: string) {
@@ -314,7 +335,8 @@ export function AuthPage({
     if (adding) announceAccountChange();
     qc.clear();
     if (to.startsWith("/api/")) return window.location.assign(to);
-    await navigate({ href: to });
+    const me = /^\/org\/[^/?#]+/.test(to) ? await qc.ensureQueryData(meQuery(api)).catch(() => null) : null;
+    await navigate({ href: resolvePostAuthRedirect(me, to) });
   };
 
   const signIn = async () => {

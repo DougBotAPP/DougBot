@@ -2362,7 +2362,7 @@
       "runAnyway": "Uruchom mimo to",
       "activities": "Podgląd",
       "readingLists": "Czytanie list pakietów... Gotowe",
-      "settingUp": "Konfigurowanie pakietu agentes-chat ({{version}}) ..."
+      "settingUp": "Konfigurowanie pakietu dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6640,6 +6640,7 @@
     "viewMemory": "Zobacz pamięć",
     "runsSearch": "Szukaj uruchomień",
     "runsPlaceholder": "Szukaj po kanale, PR lub temacie",
+    "runsPlaceholderSimple": "Szukaj po kanale lub temacie",
     "runsEmpty": "Brak uruchomień pasujących do „{{q}}”.",
     "runsNone": "Brak uruchomień.",
     "runNoText": "Bez tekstu",

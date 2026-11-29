@@ -869,6 +869,22 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
 [data-theme] :is(.ac-input, .ac-select__trigger, .ac-textarea) {
   background: var(--db-palco-2);
 }
+/* Switch thumb: solid opaque fills across both themes so it never disappears on #9cfa05 or dark tracks. */
+[data-theme="dark"] .ac-switch__thumb {
+  background: #ededed;
+}
+[data-theme="light"] .ac-switch__thumb {
+  background: #ffffff;
+}
+[data-theme] .ac-switch[data-state="checked"] .ac-switch__thumb {
+  background: var(--on-action, #0a0a0a);
+}
+[data-theme="dark"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--db-texto-3, #6b6b6b);
+}
+[data-theme="light"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--line-strong, #b5bab0);
+}
 /* Presence: round dots with a ring cut from the surface (Nordus's StatusDot), no pixel cells. Offline and hidden stay
    outlines, as the kit draws them. */
 [data-theme] .ac-presence {
@@ -2918,11 +2934,15 @@ img.ac-logo__mark {
 [data-theme] .ac-avatar--bot > .ac-avatar__badge .ac-presence {
   width: 6px;
   height: 6px;
+  max-width: 6px;
+  max-height: 6px;
   box-shadow: 0 0 0 1.5px var(--presence-ring, var(--db-palco-2));
 }
 [data-theme] .ac-avatar--bot:is(.ac-avatar--xs, .ac-avatar--sm) > .ac-avatar__badge .ac-presence {
   width: 5px;
   height: 5px;
+  max-width: 5px;
+  max-height: 5px;
 }
 [data-theme] .ac-avatar--bot > .ac-avatar__badge .ac-presence:is([data-presence="offline"], [data-presence="hidden"]) {
   box-shadow:

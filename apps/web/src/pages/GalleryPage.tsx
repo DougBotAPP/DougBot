@@ -503,7 +503,7 @@ Semana ${Math.round(used / 2)}% · renova sex às 10:00`}
           }
           statusLabel="Aguardando você"
           title="Fazer merge do PR #42 em main"
-          detail="github.merge · agentes-chat/app · PR 42 · testes passando · expira em 23 h"
+          detail="github.merge · dougbot/app · PR 42 · testes passando · expira em 23 h"
           actions={
             <>
               <Button variant="primary" size="sm">

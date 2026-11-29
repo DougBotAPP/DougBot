@@ -2303,7 +2303,7 @@
       "runAnyway": "Ejecutar de todas formas",
       "activities": "Actividades",
       "readingLists": "Leyendo lista de paquetes... Hecho",
-      "settingUp": "Configurando agentes-chat ({{version}}) ..."
+      "settingUp": "Configurando dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6416,6 +6416,7 @@
     "viewMemory": "Ver memoria",
     "runsSearch": "Buscar ejecuciones",
     "runsPlaceholder": "Busca por grupo, PR o tema",
+    "runsPlaceholderSimple": "Busca por grupo o tema",
     "runsEmpty": "No hay ejecuciones que coincidan con “{{q}}”.",
     "runsNone": "Todavía no hay ejecuciones.",
     "runNoText": "Sin texto",

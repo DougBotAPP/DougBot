@@ -229,9 +229,6 @@ html:not([data-pointer]) .issues-layout:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.issues-mini {
-  image-rendering: pixelated;
-}
 .issues-mini__well {
   fill: var(--sunken);
 }
@@ -1215,7 +1212,6 @@ body.issues-dragging * {
   position: fixed;
   z-index: var(--z-floating);
   pointer-events: none;
-  image-rendering: pixelated;
 }
 @media (prefers-reduced-motion: reduce) {
   .issue-card.is-picked {

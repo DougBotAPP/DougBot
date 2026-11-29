@@ -2155,6 +2155,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
    in Manrope 800 with its count in a pill; each card a light card with its labels on top (the kind and the team's, in
    the brand's lime or clear glass), the title, the stage as a dot and its word, then the badges and its people. */
 .portal-plan .portal-canvas {
+  --canvas: var(--lab-pane, var(--vd-base, var(--pane)));
   background: none;
   box-shadow: none;
   padding-inline: 0;
@@ -2500,6 +2501,8 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   display: none;
 }
 [data-theme] .page.portal .portal-canvas {
+  /* No canvas behind the lists, so the feathered edges fade into the page's own surface in both dark and light themes. */
+  --canvas: var(--lab-pane, var(--vd-base));
   background: none;
   box-shadow: none;
 }

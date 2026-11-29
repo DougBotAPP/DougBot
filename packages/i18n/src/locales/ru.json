@@ -2362,7 +2362,7 @@
       "runAnyway": "Выполнить в любом случае",
       "activities": "Обзор",
       "readingLists": "Чтение списков пакетов… Готово",
-      "settingUp": "Настраивается пакет agentes-chat ({{version}}) …"
+      "settingUp": "Настраивается пакет dougbot ({{version}}) …"
     }
   },
   "appIcon": {
@@ -6634,6 +6634,7 @@
     "viewMemory": "Посмотреть память",
     "runsSearch": "Поиск по запускам",
     "runsPlaceholder": "Ищите по каналу, PR или теме",
+    "runsPlaceholderSimple": "Ищите по каналу или теме",
     "runsEmpty": "Нет запусков по запросу «{{q}}».",
     "runsNone": "Запусков пока нет.",
     "runNoText": "Без текста",

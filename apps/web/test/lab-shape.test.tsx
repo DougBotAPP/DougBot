@@ -3,11 +3,12 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { AiAccounts, PlanUsage } from "@dougbot/client";
+import type { AiAccounts, AppNotification, PlanUsage } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import {
   ADA_ID,
   createFakeApi,
+  ENG_ID,
   fakeMachinesOf,
   GENERAL_ID,
   LODI_ID,
@@ -17,6 +18,7 @@ import {
   withChatPrefs,
   withRightHand,
 } from "./fake-api";
+import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -316,6 +318,58 @@ describe("Home", () => {
   test("is Esperando por você", async () => {
     await go("home");
     expect(screen().getByRole("heading", { level: 1, name: "Esperando por você" })).toBeTruthy();
+  });
+
+  test("differentiates multiple approvals by channel and question, and resolves working agent channel title from channelById", async () => {
+    const notifications: AppNotification[] = [
+      notification({
+        id: "n-ap-eng",
+        kind: "approval",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { approvalId: "ap-eng", channelId: ENG_ID },
+        latest: { title: "Publicar release" },
+      }),
+      notification({
+        id: "n-ap-gen",
+        kind: "approval",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { approvalId: "ap-gen", channelId: GENERAL_ID },
+        latest: { title: "" },
+      }),
+    ];
+    const state = withChatPrefs(seedState({ notifications }), {});
+    const eng = state.channels.find((c) => c.id === ENG_ID);
+    if (eng) eng.name = "Canal de Engenharia";
+    state.agentStatuses = [
+      {
+        agentId: ADA_ID,
+        presence: "online",
+        status: null,
+        activeAt: new Date().toISOString(),
+        work: {
+          state: "working",
+          ask: null,
+          channelId: ENG_ID,
+          channelName: "engenharia-slug",
+          channelKind: "channel",
+          since: new Date().toISOString(),
+          runId: "run-eng-1",
+          threadId: null,
+          messageId: null,
+          forAgentId: null,
+          routine: false,
+          count: 1,
+        },
+      },
+    ];
+    await go("home", state);
+    const details = [...document.querySelectorAll(".lab-home__row-detail")].map((el) => el.textContent);
+    expect(details).toContain("# Canal de Engenharia · Pede sua aprovação · Publicar release");
+    expect(details).toContain("# general · Pede sua aprovação");
+    expect(details).toContain("# Canal de Engenharia");
+    expect(details).not.toContain("# engenharia-slug");
   });
 });
 

@@ -17,6 +17,7 @@ import { NO_PROJECT } from "@dougbot/client/lib/issue-projects";
 import { issueEventText } from "@dougbot/client/lib/issues";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName } from "@dougbot/client/lib/portal";
+import { devModeOn } from "@dougbot/client/lib/simple-mode";
 import { foldSteps, shownSteps } from "@dougbot/client/lib/work";
 import {
   Alert,
@@ -953,7 +954,9 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           <WhoSeesButton select value={i.audience ?? { mode: "everyone" }} onClick={() => setChoosing(true)} />,
         )}
       {choosing && <IssueWhoSeesDialog issue={i} onClose={() => setChoosing(false)} />}
-      <span className="ac-props__sep" aria-hidden="true" />
+      {(i.pullRequests.length > 0 || i.labels.length > 0 || devModeOn(org) || Boolean(i.githubUrl)) && (
+        <span className="ac-props__sep" aria-hidden="true" />
+      )}
       {i.pullRequests.map((pr) => (
         <a
           key={pr.number}
@@ -972,7 +975,7 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           {l}
         </span>
       ))}
-      <GithubLink issue={i} />
+      {(devModeOn(org) || Boolean(i.githubUrl)) && <GithubLink issue={i} />}
     </div>
   );
 }

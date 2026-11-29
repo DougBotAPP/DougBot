@@ -16,7 +16,7 @@ import {
   sheetLocale,
   sheetName,
 } from "@dougbot/live/spreadsheet";
-import { isApple } from "@dougbot/ui";
+import { isApple, PIXEL_ART } from "@dougbot/ui";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import type * as Y from "yjs";
@@ -493,6 +493,43 @@ describe("the spreadsheet editor", () => {
     expect(s.cell(0, 0)?.s?.i).toBe(1);
   });
 
+  test("the toolbar shows horizontal scroll arrows when overflowing and scrolls smoothly on click", async () => {
+    await open([[1]]);
+    const wrap = document.querySelector(".sheet-tools__wrap") as HTMLElement;
+    const barEl = screen().getByRole("toolbar");
+    let left = 0;
+    const scrolled: (ScrollToOptions | undefined)[] = [];
+    Object.defineProperties(barEl, {
+      clientWidth: { configurable: true, get: () => 300 },
+      scrollWidth: { configurable: true, get: () => 900 },
+      scrollLeft: { configurable: true, get: () => left, set: (v: number) => (left = v) },
+    });
+    barEl.scrollBy = ((opts?: ScrollToOptions) => {
+      scrolled.push(opts);
+    }) as typeof barEl.scrollBy;
+
+    const measure = () =>
+      act(async () => {
+        fireEvent.scroll(barEl);
+      });
+    await measure();
+    expect(wrap.getAttribute("data-sides")).toBe("end");
+    expect(screen().queryByRole("button", { name: "Anteriores" })).toBeNull();
+    fireEvent.click(screen().getByRole("button", { name: "Próximos" }));
+    expect(scrolled.at(-1)).toEqual({ left: 220, behavior: "smooth" });
+
+    left = 200;
+    await measure();
+    expect(wrap.getAttribute("data-sides")).toBe("both");
+    fireEvent.click(screen().getByRole("button", { name: "Anteriores" }));
+    expect(scrolled.at(-1)).toEqual({ left: -220, behavior: "smooth" });
+
+    left = 600;
+    await measure();
+    expect(wrap.getAttribute("data-sides")).toBe("start");
+    expect(screen().queryByRole("button", { name: "Próximos" })).toBeNull();
+  });
+
   test("sheet tabs: add one, rename it in place, delete it after confirming", async () => {
     const s = await open([[1]]);
     await act(() => {
@@ -569,6 +606,10 @@ describe("the spreadsheet editor", () => {
     await waitFor(() => expect(document.querySelector(".sheet-grid__tag")?.getAttribute("data-shown")).toBe("true"));
     // An agent: its cursor over the cells.
     await waitFor(() => expect(document.querySelector(".sheet-grid__cursors .lf-cur--agent")).not.toBeNull());
+    if (!PIXEL_ART) {
+      expect(document.querySelector(".sheet-grid__cursors .lf-cur--agent .lf-cur__arrow")).not.toBeNull();
+      expect(document.querySelector(".sheet-grid__cursors .lf-cur--agent .lf-cur__pixels")).toBeNull();
+    }
     expect(document.querySelectorAll(".sheet-grid__tag")).toHaveLength(1);
   });
 

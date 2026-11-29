@@ -1,7 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { setupDom } from "@dougbot/ui/testing/dom";
+
+setupDom();
+
 import { en, ptBR } from "@dougbot/i18n";
-import { PERSON_DEFAULT, PERSON_FIELDS, type PersonRecipe } from "@dougbot/ui";
-import { NAMED_FIELDS, optionsOf, switchBuild, tabsOf } from "@/components/AvatarBuilder";
+import { PERSON_DEFAULT, PERSON_FIELDS, type PersonRecipe, PIXEL_ART } from "@dougbot/ui";
+import { cleanup } from "@testing-library/react";
+import { createElement } from "react";
+import { ChangeAvatarDialog, NAMED_FIELDS, optionsOf, switchBuild, tabsOf } from "@/components/AvatarBuilder";
+import { createFakeApi, seedState } from "./fake-api";
+import { renderPage, screen, settle } from "./render";
+
+afterEach(() => cleanup());
 
 const she: PersonRecipe = { ...PERSON_DEFAULT, build: "f", hair: "wavy", skin: "s4", eyes: "green", bg: "rose" };
 
@@ -40,4 +50,18 @@ describe("avatar builder", () => {
     expect(back).toMatchObject({ build: "f", hair: "wavy", skin: "s2" });
     expect(switchBuild(back, "m", bearded)).toMatchObject({ beard: "full" });
   });
+
+  test.skipIf(PIXEL_ART)(
+    "with PIXEL_ART off, ChangeAvatarDialog opens ProfilePhotoDialog directly and skips the pixel choice dialog",
+    async () => {
+      await renderPage(createElement(ChangeAvatarDialog, { open: true, onClose: () => {} }), {
+        api: createFakeApi(seedState()),
+        org: true,
+      });
+      await settle(3);
+      expect(screen().getByRole("dialog", { name: ptBR.photo.title })).toBeTruthy();
+      expect(screen().queryByRole("dialog", { name: ptBR.portrait.ask.title })).toBeNull();
+      expect(screen().queryByRole("dialog", { name: ptBR.portrait.title })).toBeNull();
+    },
+  );
 });

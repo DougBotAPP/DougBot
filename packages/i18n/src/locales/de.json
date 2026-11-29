@@ -2245,7 +2245,7 @@
       "runAnyway": "Trotzdem ausführen",
       "activities": "Aktivitäten",
       "readingLists": "Paketlisten werden gelesen… Fertig",
-      "settingUp": "agentes-chat ({{version}}) wird eingerichtet …"
+      "settingUp": "dougbot ({{version}}) wird eingerichtet …"
     }
   },
   "appIcon": {
@@ -6238,6 +6238,7 @@
     "viewMemory": "Gedächtnis ansehen",
     "runsSearch": "Ausführungen durchsuchen",
     "runsPlaceholder": "Nach Kanal, PR oder Thema suchen",
+    "runsPlaceholderSimple": "Nach Kanal oder Thema suchen",
     "runsEmpty": "Keine Ausführungen zu „{{q}}“.",
     "runsNone": "Noch keine Ausführungen.",
     "runNoText": "Kein Text",

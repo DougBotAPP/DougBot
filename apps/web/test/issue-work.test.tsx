@@ -4,10 +4,10 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { Message } from "@dougbot/client";
-import { cleanup } from "@testing-library/react";
+import { cleanup, within } from "@testing-library/react";
 import { IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderPage, settle } from "./render";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { renderApp, renderPage, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -58,5 +58,25 @@ describe("asking an agent to implement an issue", () => {
     expect(line.textContent).toMatch(/Ada pegou a tarefa #24 · Checkout quebra/);
     expect(line.querySelector("a")?.getAttribute("href")).toBe(`/org/${ORG_ID}/issues/24`);
     expect(line.textContent).not.toContain("iss_1");
+  });
+});
+
+describe("GitHub link visibility under Modo Dev", () => {
+  test("hides add-GitHub button when Modo Dev is off and issue has no githubUrl, but keeps existing githubUrl chip", async () => {
+    const api = createFakeApi(withChatPrefs(seedState(), {}));
+    await renderApp(`/org/${ORG_ID}/issues/131`, { api });
+    await settle(6);
+    const strip = screen().getByRole("group", { name: "Detalhes da tarefa" });
+    expect(within(strip).queryByRole("button", { name: "Adicionar link do GitHub" })).toBeNull();
+    cleanup();
+
+    const withLink = createFakeApi(withChatPrefs(seedState(), {}));
+    const task = await withLink.issues.get(ORG_ID, 131);
+    await withLink.issues.update(ORG_ID, task.id, { githubUrl: "https://github.com/acme/app/pull/40" });
+    await renderApp(`/org/${ORG_ID}/issues/131`, { api: withLink });
+    await settle(6);
+    expect(
+      within(screen().getByRole("group", { name: "Detalhes da tarefa" })).getByRole("link", { name: "app#40" }),
+    ).toBeTruthy();
   });
 });

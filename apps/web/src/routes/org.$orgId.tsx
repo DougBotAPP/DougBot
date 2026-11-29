@@ -59,6 +59,9 @@ export const Route = createFileRoute("/org/$orgId")({
   beforeLoad: async ({ context, location, params }) => {
     const me = await requireUserIn(context, location.href, params.orgId);
     const membership = membershipIn(me, params.orgId);
+    if (!membership && storage.get(STORAGE_KEYS.lastOrg) === params.orgId) {
+      storage.remove(STORAGE_KEYS.lastOrg);
+    }
     // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
     if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
       throw redirect({ to: "/onboarding" });
@@ -98,12 +101,15 @@ function OrgLayout() {
   // An agent picked as the app icon follows its name and look in its workspace (ADR 0179).
   useFollowPickedAgent(orgId);
   useEffect(() => {
-    if (!membership) return;
+    if (!membership) {
+      if (storage.get(STORAGE_KEYS.lastOrg) === orgId) storage.remove(STORAGE_KEYS.lastOrg);
+      return;
+    }
     storage.set(STORAGE_KEYS.lastOrg, membership.id);
     // Where "Onde você parou" opens, and the workspace on screen: its bare address now means Início (ADR 0108).
     showWorkspace(membership.id);
     rememberPlace(membership.id, path);
-  }, [membership, path]);
+  }, [membership, orgId, path]);
   // Where "Criar agente" and the other flows go back to when left.
   useEffect(() => notePlace(href), [href]);
   // A workspace shown as being deleted that leaves `GET /me` was deleted for good: on to the person's start.

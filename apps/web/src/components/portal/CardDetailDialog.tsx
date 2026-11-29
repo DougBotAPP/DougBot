@@ -13,7 +13,6 @@ import {
   portalClientName,
   portalDayOf,
   portalErrorText,
-  portalLink,
   portalOrderAt,
   portalSendDate,
   portalTaskNumbers,
@@ -57,6 +56,7 @@ import { useCopyCardLink } from "./card-link";
 import { usePortalPeople, WhoFace } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { PortalFiles } from "./PortalFiles";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { LabelChip, StageChip } from "./stage";
 
 /** The hour a post date starts with when it had none. */
@@ -82,15 +82,19 @@ export function CardDetailDialog({
   cardId,
   onClose,
   onSend,
+  clientLinks,
 }: {
   client: string;
   /** The card open; null: none. */
   cardId: string | null;
   onClose: () => void;
   onSend: (card: PlanCard) => void;
+  clientLinks?: Record<string, string>;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const plan = usePortalPlan(org.id, cardId ? client : null);
   const card = cardId && plan.data ? (planCards(plan.data).find((c) => c.id === cardId) ?? null) : null;
   // A description being written is kept from a stray press outside or Esc.
@@ -140,7 +144,14 @@ export function CardDetailDialog({
     >
       <DeleteCardDialog card={deleting ? card : null} onClose={() => setDeleting(false)} onDeleted={onClose} />
       {card && plan.data && (
-        <Detail key={card.id} card={card} plan={plan.data} onSend={() => onSend(card)} onWriting={setWriting} />
+        <Detail
+          key={card.id}
+          card={card}
+          plan={plan.data}
+          clientLinks={links}
+          onSend={() => onSend(card)}
+          onWriting={setWriting}
+        />
       )}
     </Dialog>
   );
@@ -149,11 +160,13 @@ export function CardDetailDialog({
 function Detail({
   card,
   plan,
+  clientLinks,
   onSend,
   onWriting,
 }: {
   card: PlanCard;
   plan: PortalPlan;
+  clientLinks?: Record<string, string>;
   onSend: () => void;
   onWriting: (writing: boolean) => void;
 }) {
@@ -170,7 +183,7 @@ function Detail({
   const day = portalDayOf(card.date);
   const time = portalTimeOf(card.date) ?? DEFAULT_TIME;
   const checks = portalChecks(card);
-  const link = portalLink(card.link);
+  const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links: clientLinks });
   const rightHand = rightHandOf(dir.agents);
   const dateLabels = {
     previousMonth: t("common.previousMonth"),

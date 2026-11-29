@@ -822,6 +822,55 @@ describe("a card opened", () => {
     );
   });
 
+  test("an embedded self-link on a sent card resolves Abrir no portal to links[client] or hides it when unavailable", async () => {
+    const publicLink = "https://test.example/p/0123456789abcdef01234567";
+    const selfLink = `${window.location.origin}/org/${ORG_ID}/portal?client=acme`;
+    const embedded = seedState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: true } });
+
+    await go(`${PLAN}&card=c-000002`, embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) => ({ ...item, link: selfLink }));
+      portal.accounts = {
+        acme: {
+          id: "acc-acme",
+          client: "acme",
+          name: "Acme",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    const dialog = screen().getByRole("dialog", { name: "Carrossel de receitas" });
+    expect(within(dialog).getByRole("link", { name: "Abrir no portal" }).getAttribute("href")).toBe(publicLink);
+    // Close dialog and check the card's menu item on PlanBoard too.
+    await click(within(dialog).getByRole("button", { name: "Fechar" }));
+    const menu = await openMenu(
+      within(card("Carrossel de receitas")).getByRole("button", { name: "Ações: Carrossel de receitas" }),
+    );
+    expect(within(menu).getByRole("menuitem", { name: "Abrir no portal" })).toBeTruthy();
+    cleanup();
+
+    // Without a public link, both CardDetailDialog and PlanCardFace menu hide "Abrir no portal".
+    await go(`${PLAN}&card=c-000002`, embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) => ({ ...item, link: selfLink }));
+      portal.accounts = {};
+    });
+    const noLinkDialog = screen().getByRole("dialog", { name: "Carrossel de receitas" });
+    expect(within(noLinkDialog).queryByRole("button", { name: "Subir para aprovação" })).toBeNull();
+    expect(within(noLinkDialog).queryByRole("link", { name: "Abrir no portal" })).toBeNull();
+    await click(within(noLinkDialog).getByRole("button", { name: "Fechar" }));
+    const noLinkMenu = await openMenu(
+      within(card("Carrossel de receitas")).getByRole("button", { name: "Ações: Carrossel de receitas" }),
+    );
+    expect(within(noLinkMenu).queryByRole("menuitem", { name: "Abrir no portal" })).toBeNull();
+  });
+
   test("a team card on the Quadro tab opens the same dialog", async () => {
     const { router } = await go("portal?client=acme");
     const column = main().querySelector('.issues-col[aria-label="Em produção"]') as HTMLElement;

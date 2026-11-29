@@ -2188,7 +2188,7 @@
       "runAnyway": "Tetap jalankan",
       "activities": "Aktivitas",
       "readingLists": "Membaca daftar paket... Selesai",
-      "settingUp": "Menyiapkan agentes-chat ({{version}}) ..."
+      "settingUp": "Menyiapkan dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6041,6 +6041,7 @@
     "viewMemory": "Lihat memori",
     "runsSearch": "Cari proses",
     "runsPlaceholder": "Cari menurut kanal, PR, atau topik",
+    "runsPlaceholderSimple": "Cari menurut kanal atau topik",
     "runsEmpty": "Tidak ada proses yang cocok dengan “{{q}}”.",
     "runsNone": "Belum ada proses.",
     "runNoText": "Tanpa teks",

@@ -451,7 +451,7 @@ export const desktopPtBR = {
     restoreFailed: "Esse backup não iniciou, então o DougBot voltou como estava. Tente o outro backup.",
     restoreUnreadable: "Esse backup não abre. Tente o outro.",
     erase: "Apagar e começar de novo…",
-    eraseTitle: "Apagar o agentes.chat neste {{device}}?",
+    eraseTitle: "Apagar o DougBot neste {{device}}?",
     eraseBody:
       "Os workspaces dele somem para todos que os usam, em qualquer aparelho. Os dados dele vão para {{path}} e ficam lá. O que os agentes dele guardavam neste {{device}}, como navegadores e logins, é apagado. Os arquivos dos agentes em ~/agentes são seus e ficam onde estão. Depois você configura de novo, com um novo dono.",
     eraseConfirm: "Apagar",
@@ -459,7 +459,7 @@ export const desktopPtBR = {
     eraseMoveFailed:
       "Não deu para mover os dados, então nada foi apagado e eles continuam em {{path}}. Ele fica parado até você iniciar de novo.",
     eraseHeld:
-      "Outro servidor do agentes.chat está usando a pasta dele, então nada foi apagado. Pare esse servidor e tente de novo.",
+      "Outro servidor do DougBot está usando a pasta dele, então nada foi apagado. Pare esse servidor e tente de novo.",
     noPassword: "Crie uma senha para entrar pelo celular e por outros computadores.",
     addPassword: "Criar uma senha",
     keep: "Manter funcionando",
@@ -665,7 +665,7 @@ export const desktopPtBR = {
       compatTryCard: "Tentar a placa de novo",
       compatOwn:
         "Quem decide agora é a variável WEBKIT_DISABLE_DMABUF_RENDERER. Para escolher aqui, saia do app e abra sem ela.",
-      reopenTitle: "Reabrir o agentes.chat?",
+      reopenTitle: "Reabrir o DougBot?",
       reopenBody:
         "Os agentes não podem usar este computador até o app abrir de novo. O que já está rodando termina antes.",
     },

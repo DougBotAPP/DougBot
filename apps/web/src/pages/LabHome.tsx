@@ -96,6 +96,7 @@ export function LabHome() {
   const channelsQuery = useChannels(orgId);
   const dms = dmsQuery.data ?? [];
   const channels = channelsQuery.data ?? [];
+  const channelById = new Map(channels.map((c) => [c.id, c]));
   const statuses = useAgentStatuses(orgId).data ?? [];
   const reviews = useVideoReviews(orgId).data ?? [];
   const routines = useRoutines(orgId).data ?? [];
@@ -158,6 +159,9 @@ export function LabHome() {
             {waitRows.map(({ item, place, count }) => {
               const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
               const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
+              const ch = item.source.channelId ? channelById.get(item.source.channelId) : undefined;
+              const where = ch && !dmChannels.has(ch.id) ? `# ${channelTitle(ch)}` : null;
+              const question = item.question.trim();
               return (
                 <Row
                   key={item.id}
@@ -171,8 +175,8 @@ export function LabHome() {
                   title={agent?.name ?? person?.name ?? item.question}
                   detail={
                     item.kind === "approval"
-                      ? t("lab.home.reason.approval")
-                      : item.question || t("lab.home.reason.question")
+                      ? [where, t("lab.home.reason.approval"), question].filter(Boolean).join(" · ")
+                      : question || t("lab.home.reason.question")
                   }
                   badge={count > 1 ? String(count) : undefined}
                   onOpen={() => go(place)}
@@ -243,22 +247,31 @@ export function LabHome() {
         )}
         {working.length > 0 && (
           <Section title={t("lab.home.working")}>
-            {working.map((s) => (
-              <Row
-                key={s.agentId}
-                lead={<AgentAvatar agentId={s.agentId} name={agentName(s.agentId)} size="sm" />}
-                title={agentName(s.agentId)}
-                detail={s.work?.channelName ? `# ${s.work.channelName}` : t("lab.home.workingNow")}
-                badge={t("lab.home.workingNow")}
-                onOpen={() =>
-                  go(
-                    s.work?.channelId && s.work.channelKind === "channel"
-                      ? { to: "/org/$orgId/c/$channelId", params: { channelId: s.work.channelId } }
-                      : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: s.agentId } },
-                  )
-                }
-              />
-            ))}
+            {working.map((s) => {
+              const ch = s.work?.channelId ? channelById.get(s.work.channelId) : undefined;
+              const where =
+                ch && !dmChannels.has(ch.id) && s.work?.channelKind !== "dm"
+                  ? `# ${channelTitle(ch)}`
+                  : s.work?.channelName
+                    ? `# ${s.work.channelName}`
+                    : t("lab.home.workingNow");
+              return (
+                <Row
+                  key={s.agentId}
+                  lead={<AgentAvatar agentId={s.agentId} name={agentName(s.agentId)} size="sm" />}
+                  title={agentName(s.agentId)}
+                  detail={where}
+                  badge={t("lab.home.workingNow")}
+                  onOpen={() =>
+                    go(
+                      s.work?.channelId && s.work.channelKind === "channel"
+                        ? { to: "/org/$orgId/c/$channelId", params: { channelId: s.work.channelId } }
+                        : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: s.agentId } },
+                    )
+                  }
+                />
+              );
+            })}
           </Section>
         )}
         {todayRoutines.length > 0 && (

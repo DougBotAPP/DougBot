@@ -423,12 +423,12 @@
     "restoreFailed": "Quel backup non è partito, quindi DougBot è tornato com'era. Prova l'altro backup.",
     "restoreUnreadable": "Quel backup non si apre. Prova l'altro.",
     "erase": "Cancella e ricomincia da capo…",
-    "eraseTitle": "Cancellare agentes.chat su questo {{device}}?",
+    "eraseTitle": "Cancellare DougBot su questo {{device}}?",
     "eraseBody": "I suoi spazi di lavoro spariscono per tutti quelli che li usano, su ogni dispositivo. I suoi dati vengono spostati in {{path}} e restano lì. Ciò che i suoi agenti tenevano su questo {{device}}, come i loro browser e gli accessi, viene eliminato. I file degli agenti in ~/agentes sono tuoi e restano dove sono. Poi lo configuri di nuovo con un nuovo proprietario.",
     "eraseConfirm": "Cancella",
     "erased": "Cancellato. I suoi vecchi dati sono in {{path}}.",
     "eraseMoveFailed": "Non è stato possibile spostare i suoi dati, quindi non è stato cancellato nulla e restano in {{path}}. Resta fermo finché non lo avvii di nuovo.",
-    "eraseHeld": "Un altro server agentes.chat sta usando la sua cartella, quindi non è stato cancellato nulla. Ferma quel server, poi riprova.",
+    "eraseHeld": "Un altro server DougBot sta usando la sua cartella, quindi non è stato cancellato nulla. Ferma quel server, poi riprova.",
     "noPassword": "Aggiungi una password per accedere dal telefono e da altri computer.",
     "addPassword": "Aggiungi una password",
     "keep": "Tienilo acceso",
@@ -621,7 +621,7 @@
       "compatFellBack": "La finestra non si è aperta con la scheda grafica, quindi si è aperta in modalità compatibilità.",
       "compatTryCard": "Riprova con la scheda grafica",
       "compatOwn": "Ora decide WEBKIT_DISABLE_DMABUF_RENDERER. Per scegliere qui, esci dall'app e riaprila senza quella variabile.",
-      "reopenTitle": "Riaprire agentes.chat?",
+      "reopenTitle": "Riaprire DougBot?",
       "reopenBody": "Gli agenti non possono usare questo computer finché l'app non si riapre. Quello che è già in corso finisce prima."
     },
     "thisMac": {

@@ -10,7 +10,6 @@ import {
   PORTAL_BOARD_COLUMNS,
   PORTAL_STATUS_LOOK,
   portalErrorText,
-  portalLink,
   portalMovedAcross,
   portalScheduling,
   portalWhen,
@@ -46,6 +45,7 @@ import {
 import { useCopyCardLink } from "./card-link";
 import { ItemDialog } from "./ItemDialog";
 import { COLUMN_ICON } from "./PortalOverview";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { StageChip } from "./stage";
 
@@ -75,15 +75,19 @@ export function PortalBoard({
   changes,
   onOpen,
   onSend,
+  clientLinks,
 }: {
   board: Board;
   changes: boolean;
   /** A team card pressed: it opens in the card's dialog. */
   onOpen: (cardId: string) => void;
   onSend: (card: PortalCard) => void;
+  clientLinks?: Record<string, string>;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const toast = useToast();
   const helpId = useId();
   const move = useMovePortalCardState(org.id, board.client);
@@ -204,6 +208,7 @@ export function PortalBoard({
                     <PostCard
                       key={item.id}
                       item={item}
+                      link={resolvePortalLink(item.link, { orgId: org.id, client: item.client, links })}
                       onEdit={changes ? () => setEditingItem(item) : undefined}
                       // A post can leave the portal until it is released for publication: after that it is the
                       // publishing service's, and the portal refuses.
@@ -354,12 +359,14 @@ function TeamCard({
  */
 function PostCard({
   item,
+  link,
   onEdit,
   onDelete,
   onSchedule,
   onApprove,
 }: {
   item: PortalItem;
+  link: string | null;
   onEdit?: () => void;
   onDelete?: () => void;
   onSchedule?: () => void;
@@ -368,7 +375,6 @@ function PostCard({
   const { t, i18n } = useTranslation();
   const look = PORTAL_STATUS_LOOK[item.status];
   const when = portalWhen(i18n.language, item.scheduledFor);
-  const link = portalLink(item.link);
   const facts: LineFact[] = [
     ...(when ? [{ key: "date", icon: "calendar" as const, text: when }] : []),
     ...(item.editor ? [{ key: "editor", icon: "person" as const, text: item.editor }] : []),

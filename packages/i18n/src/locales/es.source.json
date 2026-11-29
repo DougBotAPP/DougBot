@@ -5460,7 +5460,7 @@
     "value": "Reading package lists... Done"
   },
   "install.scene.settingUp": {
-    "value": "Setting up agentes-chat ({{version}}) ..."
+    "value": "Setting up dougbot ({{version}}) ..."
   },
   "appIcon.title": {
     "value": "App icon"
@@ -15204,6 +15204,9 @@
   },
   "agent.runsPlaceholder": {
     "value": "Search by channel, PR or topic"
+  },
+  "agent.runsPlaceholderSimple": {
+    "value": "Search by group or subject"
   },
   "agent.runsEmpty": {
     "value": "No runs matching “{{q}}”."
