@@ -2694,6 +2694,19 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
     padding: 0 6px;
     font-size: 13px;
   }
+  /* With the board by stage beside Cronograma and Materiais, three tabs and Quadro | Calendário don't fit one row of
+     a phone (their words ran over each other): the tabs take the row, the schedule's views the one under it. */
+  [data-theme]
+    .page.portal
+    .portal-tabs:has(> .portal-views):has(> .ac-seg:first-child .ac-seg__item ~ .ac-seg__item ~ .ac-seg__item) {
+    flex-wrap: wrap;
+  }
+  [data-theme]
+    .page.portal
+    .portal-tabs:has(> .portal-views)
+    > .ac-seg:first-child:has(.ac-seg__item ~ .ac-seg__item ~ .ac-seg__item) {
+    flex: 1 1 100%;
+  }
   [data-theme] .page.portal .portal-tabs > .ac-seg {
     -webkit-mask-image: none;
     mask-image: none;
