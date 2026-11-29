@@ -96,7 +96,12 @@
       "cloud": "Na serwerze Douga",
       "cloudText": "Najprościej. Zajmiemy się wszystkim.",
       "own": "Mam własny serwer",
-      "ownText": "Serwer twojej firmy albo taki, który zainstalowałeś."
+      "ownText": "Serwer twojej firmy albo taki, który zainstalowałeś.",
+      "recommended": "Polecane",
+      "perkReady": "Gotowe od razu",
+      "perkUpdated": "Zawsze aktualne",
+      "perkNoInstall": "Nic do instalowania",
+      "tagline": "Tu ludzie i agenci AI pracują razem."
     }
   },
   "org": {

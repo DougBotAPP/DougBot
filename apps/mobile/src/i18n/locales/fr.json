@@ -94,7 +94,12 @@
       "cloud": "Sur le serveur de Doug",
       "cloudText": "Le plus simple. On s’occupe de tout.",
       "own": "J’ai mon propre serveur",
-      "ownText": "Celui de votre entreprise, ou un que vous avez installé."
+      "ownText": "Celui de votre entreprise, ou un que vous avez installé.",
+      "recommended": "Recommandé",
+      "perkReady": "Prêt tout de suite",
+      "perkUpdated": "Toujours à jour",
+      "perkNoInstall": "Rien à installer",
+      "tagline": "Là où humains et agents IA travaillent ensemble."
     }
   },
   "org": {

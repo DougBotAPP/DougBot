@@ -31,15 +31,11 @@ import { AuthFootLine } from "@/ui/auth/ServerLine";
 import { Shake } from "@/ui/auth/Shake";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
 import { Button } from "@/ui/Button";
-import { DougLogo } from "@/ui/DougLogo";
 import { haptics } from "@/ui/haptics";
-import { Icon } from "@/ui/Icon";
 import { LineIcon } from "@/ui/LineIcon";
 import { Locked } from "@/ui/Locked";
 import { router } from "@/ui/navigation";
-import { OptionTile } from "@/ui/OptionTile";
 import { Text } from "@/ui/Text";
-import { useTheme } from "@/ui/theme";
 import { rememberConfirmationSent } from "./confirmation";
 import { useHumanCheck } from "./HumanCheck";
 import {
@@ -53,6 +49,7 @@ import {
 } from "./human-check";
 import { pendingInvite } from "./invite";
 import { signInPurpose } from "./links";
+import { WhereBrand, WhereChoice } from "./WhereChoice";
 import { firstSignInStep } from "./where";
 
 /**
@@ -78,16 +75,6 @@ export const SERVER_CHOSEN = "server-chosen";
 const OFFLINE_RETRY_MS = 5000;
 /** The no-connection line: the orbit on the first line of its words. */
 const OFFLINE_LINE = { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 8 } as const;
-/** "Onde fica o seu DougBot?": each choice a row, its face (the logo, or a server on a chip) the size of a list's. */
-const WHERE_FACE = 44;
-const WHERE_ROW = { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 4 } as const;
-const WHERE_ICON = {
-  width: WHERE_FACE,
-  height: WHERE_FACE,
-  borderRadius: 12,
-  alignItems: "center",
-  justifyContent: "center",
-} as const;
 /** "Entrar com e-mail" under the QR code's line: 24 from it (the stack's 8 and 16), apart from the main action. */
 const QR_EMAIL = { alignItems: "center", marginTop: 16 } as const;
 
@@ -165,7 +152,6 @@ export function AuthFlow({
       chosen: readValueSync(SERVER_CHOSEN) !== null || readValueSync(LAST_EMAIL) !== null || serverUrl() !== API_URL,
     }),
   );
-  const { colors } = useTheme();
   const server = useServer();
   const [step, setStep] = useState<Step>(opening);
   // How this phone signed in last, read once: the e-mail's Continuar carries "Último usado" as a provider's button does.
@@ -425,7 +411,7 @@ export function AuthFlow({
   // Steps without a subtitle: their field and buttons say it (the new password's meter gives the minimum).
   const who = email.trim();
   const bubble: Record<Step, [string, string?]> = {
-    where: [t("mobile.auth.where.title"), t("mobile.auth.where.lead")],
+    where: [t("mobile.auth.where.title")],
     qr: [t("mobile.auth.qr.title")],
     email:
       start === "up"
@@ -521,6 +507,7 @@ export function AuthFlow({
       expression={expression}
       overlay={human.view}
       subtitleStrong={strongLead}
+      brand={step === "where" ? <WhereBrand /> : undefined}
       footer={
         step === "qr" ? (
           <AuthFootLine />
@@ -534,41 +521,7 @@ export function AuthFlow({
         )
       }
     >
-      {step === "where" ? (
-        <View style={{ gap: 12 }}>
-          {(["cloud", "own"] as const).map((where) => {
-            const name = t(`mobile.auth.where.${where}`);
-            const text = t(`mobile.auth.where.${where}Text`);
-            return (
-              <OptionTile
-                key={where}
-                pressed={false}
-                label={`${name}. ${text}`}
-                onPress={where === "cloud" ? chooseCloud : chooseOwn}
-              >
-                <View style={WHERE_ROW}>
-                  {where === "cloud" ? (
-                    <DougLogo size={WHERE_FACE} />
-                  ) : (
-                    <View style={[WHERE_ICON, { backgroundColor: colors.chip }]}>
-                      <Icon name="server" size={22} color={colors.ink} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="callout" tone="ink" style={{ fontWeight: "600" }}>
-                      {name}
-                    </Text>
-                    <Text variant="footnote" tone="muted">
-                      {text}
-                    </Text>
-                  </View>
-                  <Icon name="right" size={15} color={colors.faint} />
-                </View>
-              </OptionTile>
-            );
-          })}
-        </View>
-      ) : null}
+      {step === "where" ? <WhereChoice onCloud={chooseCloud} onOwn={chooseOwn} /> : null}
 
       {step === "qr" ? (
         <>

@@ -208,3 +208,10 @@ Approved from prototypes after the first: the run that failed was left out.
 - **A message sent** (`Composer`'s `data-sent`, `motion.css`): the send button pops where it is with a soft lime glow.
 - **"Go to…"** (`DougSeek` in `CommandPalette`, where the magnifier was): his eyes follow what is typed, then the row
   chosen with the arrows.
+- **The phone's opening plays to the end** (`LaunchSplash`, `SHOWN_MS`): an app ready at once still shows the walk until
+  he is the logo with the name under it, then hands over. Handing over to the stage's logo in the same place, he
+  dissolves with the stage, never two logos at once.
+- **The first question on a new phone** (`WhereBrand` and `WhereChoice` in `apps/mobile/src/features/auth`): the stage's
+  logo big (a header room may ask for `big`: up to `LOGO_BIG`, drawn at that side and scaled, lower in its room), the
+  name as the signature writes it and what DougBot is in one line, then the question; the Doug's server as one featured
+  card in the identity's black glass with the lime's light and its three reasons, one's own server as a quiet row.

@@ -227,6 +227,21 @@
   "auth.where.ownText": {
     "value": "Your company's, or one you installed."
   },
+  "auth.where.recommended": {
+    "value": "Recommended"
+  },
+  "auth.where.perkReady": {
+    "value": "Ready now"
+  },
+  "auth.where.perkUpdated": {
+    "value": "Always up to date"
+  },
+  "auth.where.perkNoInstall": {
+    "value": "Nothing to install"
+  },
+  "auth.where.tagline": {
+    "value": "Where people and AI agents work together."
+  },
   "org.noneTitle": {
     "value": "You're not in a workspace yet"
   },

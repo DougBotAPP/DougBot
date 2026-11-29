@@ -118,6 +118,11 @@ export const mobilePtBR = {
       cloudText: "O jeito mais fácil. A gente cuida de tudo.",
       own: "Tenho meu próprio servidor",
       ownText: "O da sua empresa, ou um que você instalou.",
+      recommended: "Recomendado",
+      perkReady: "Pronto na hora",
+      perkUpdated: "Sempre atualizado",
+      perkNoInstall: "Nada para instalar",
+      tagline: "Onde pessoas e agentes de IA trabalham juntos.",
     },
   },
   org: {

@@ -12,7 +12,7 @@ import { useLaunched } from "@/features/launch/launched";
 import { Sky, WorkspaceSky } from "@/sky/Sky";
 import { IconButton } from "../IconButton";
 import { StageBlock, setStageLift, useStageRequest, useStageSpacer } from "../stage/DougStage";
-import { headerBottom, type StageMood, type StageRequest, stageMood } from "../stage/stage-logic";
+import { HEADER_BIG_SHARE, headerBottom, type StageMood, type StageRequest, stageMood } from "../stage/stage-logic";
 import { Text } from "../Text";
 import { useTheme } from "../theme";
 
@@ -82,6 +82,11 @@ export interface AuthScaffoldProps {
    * who'll work with you are seen before any field. Same overlap as the agent, so the title keeps its place.
    */
   hero?: ReactNode;
+  /**
+   * On the Doug's stage: the logo big (up to `LOGO_BIG`) and this in place of the title and subtitle (the first
+   * question on a new phone, which opens on the brand).
+   */
+  brand?: ReactNode;
 }
 
 /**
@@ -218,15 +223,20 @@ function StageScaffold({
   overlay,
   toolbar = false,
   scrollToFocus = false,
+  brand,
 }: AuthScaffoldProps) {
   const { colors, reducedMotion } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const launched = useLaunched();
+  const big = brand !== undefined;
   // The block's edge follows the room left: the page's height (less with the keyboard up) minus the answer's.
   const [viewport, setViewport] = useState(0);
   const [content, setContent] = useState(0);
-  const bottom = viewport > 0 && content > 0 ? headerBottom({ viewport, content, top: insets.top }) : null;
+  const bottom =
+    viewport > 0 && content > 0
+      ? headerBottom({ viewport, content, top: insets.top, maxShare: big ? HEADER_BIG_SHARE : undefined })
+      : null;
   const typing = useKeyboardState((state) => state.isVisible);
   const asked = stageMood(expression, agentMode);
   // Looking down at the field being typed in, as the lab's.
@@ -237,8 +247,8 @@ function StageScaffold({
         ? { shape: { kind: "cover" }, mood }
         : bottom === null
           ? null
-          : { shape: { kind: "header", bottom }, mood },
-    [launched, bottom, mood],
+          : { shape: { kind: "header", bottom, big }, mood },
+    [launched, bottom, mood, big],
   );
   const active = useStageRequest(request);
   // The block goes up with this page as it scrolls: this page's offset when it is the one shown.
@@ -279,20 +289,24 @@ function StageScaffold({
                   {progress}
                 </Text>
               ) : null}
-              <Text variant="display" accessibilityRole="header" accessibilityLiveRegion="polite" style={CENTER}>
-                {unbrokenHyphens(title)}
-              </Text>
-              {subtitle ? (
-                <Text
-                  variant="subhead"
-                  tone={subtitleStrong ? "ink2" : "muted"}
-                  numberOfLines={subtitleStrong ? 1 : undefined}
-                  ellipsizeMode="middle"
-                  style={[CENTER, { marginTop: 8 }, subtitleStrong ? { fontWeight: "600" } : null]}
-                >
-                  {subtitle}
-                </Text>
-              ) : null}
+              {brand ?? (
+                <>
+                  <Text variant="display" accessibilityRole="header" accessibilityLiveRegion="polite" style={CENTER}>
+                    {unbrokenHyphens(title)}
+                  </Text>
+                  {subtitle ? (
+                    <Text
+                      variant="subhead"
+                      tone={subtitleStrong ? "ink2" : "muted"}
+                      numberOfLines={subtitleStrong ? 1 : undefined}
+                      ellipsizeMode="middle"
+                      style={[CENTER, { marginTop: 8 }, subtitleStrong ? { fontWeight: "600" } : null]}
+                    >
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                </>
+              )}
               <View style={{ marginTop: 24, gap: 8 }}>{children}</View>
               {footer ? <View style={{ marginTop: 24, alignItems: "center", gap: 12 }}>{footer}</View> : null}
             </Animated.View>

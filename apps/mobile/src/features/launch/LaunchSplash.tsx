@@ -1,6 +1,6 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
-import { type Landing, openingFrame } from "@dougbot/ui/motion/doug-walk";
+import { type Landing, OPENING, openingFrame } from "@dougbot/ui/motion/doug-walk";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,9 +27,11 @@ import { LAUNCH, LOGO, waitLine } from "./logic";
 
 /** The header's small logo the tile lands on (`TabTop`: 28 at the page's side, centered in its `TOP_ROW`). */
 const HEADER_LOGO = 28;
+/** The opening always plays this far: he is the logo and the name is in (`OPENING`). */
+const SHOWN_MS = OPENING.wordsFrom + OPENING.wordsMs + 50;
 
 export interface LaunchSplashProps {
-  /** The session and the organization are known: it may leave (at once: nothing waits for the intro). */
+  /** The session and the organization are known: it may leave, once the walk has made the logo. */
   ready: boolean;
   /** The brand fonts are in (the name waits for them). */
   fontsReady: boolean;
@@ -51,14 +53,14 @@ export interface LaunchSplashProps {
 }
 
 /**
- * Opening the app (docs/adr/doug-0060-animations.md). It starts exactly on the native launch image: the green glass
- * tile, empty and small. The tile pops up on a spring with a soft lime glow; then the Doug rises into it until his
- * head fills it, peeking (the official logo), blinks and settles. As soon as the app is ready (never waiting for any of
- * that) the tile flies into the header's small logo while the stage under it fades into the home, his eyes smiling on
- * the way. Ready by the intro's end, the whole of it is 0.9 s; ready at once, only the 0.36 s flight. One clock on the
- * UI thread (`launchFrame`), stopped while he only idles. Slow: one line says it's connecting; no network: one line
- * says so. Waiting on the person (`waiting`: a server that doesn't answer) the logo goes up and closes its eyes, the
- * panel comes in at the bottom. Reduced motion: still; the Doug fades into the tile, a short fade out.
+ * Opening the app (docs/adr/doug-0060-animations.md, addendum 2026-11-29). It starts exactly on the native launch image:
+ * the green glass tile, empty and small. The tile pops, the Doug walks in from the left, jumps into it, lands and comes
+ * closer until his head fills it (the official logo), with the name under it: the web's frames (`openingFrame`) drawn by
+ * `DougWalkStage`. It always plays that far (`SHOWN_MS`, about 2.8 s); ready by then, the tile flies into the header's
+ * logo (signed in) or hands over to the stage's logo in the same place (signed out). Not ready, he waits in his tile.
+ * Slow: one line says it's connecting; no network: one line says so. Waiting on the person (`waiting`: a server that
+ * doesn't answer) the logo goes up and closes its eyes, the panel comes in at the bottom. Reduced motion: still; the
+ * Doug fades into the tile, a short fade out, as soon as it is ready.
  */
 export function LaunchSplash({
   ready,
@@ -141,7 +143,9 @@ export function LaunchSplash({
   const finish = useCallback(() => done.current(), []);
   useFrameCallback((f) => {
     clock.value += f.timeSincePreviousFrame ?? 16;
-    if (leave.value && exitAt.value < 0) exitAt.value = clock.value;
+    // The walk is the opening: it leaves once ready, but never before he has jumped in and become the logo with its
+    // name (an app ready at once still shows it; reduced motion goes as soon as it is ready).
+    if (leave.value && exitAt.value < 0 && (reduced || clock.value >= SHOWN_MS)) exitAt.value = clock.value;
   });
 
   const lx = land?.x ?? 0;
@@ -171,6 +175,8 @@ export function LaunchSplash({
   // The name as he becomes the logo; a line said while it waits goes with the stage (it never waits for the name).
   const nameStyle = useAnimatedStyle(() => ({ opacity: frame.value.words }));
   const lineStyle = useAnimatedStyle(() => ({ opacity: lineIn.value * frame.value.stage }));
+  // Handing over to the stage's logo in the same place: he dissolves into it with the stage, never two logos at once.
+  const dougStyle = useAnimatedStyle(() => ({ opacity: handing ? frame.value.stage : 1 }));
   const panelStyle = useAnimatedStyle(() => ({ opacity: up.value * frame.value.stage }));
 
   // The native image goes once this first frame is laid out (they look the same).
@@ -212,7 +218,9 @@ export function LaunchSplash({
         </Animated.View>
       </Animated.View>
       {/* The Doug walking into his tile and becoming the logo (`DougWalkStage`, the web's frames). */}
-      <DougWalkStage frame={frame} tile={from} raise={lifted} sleepy={sleepy} />
+      <Animated.View style={[StyleSheet.absoluteFill, dougStyle]} pointerEvents="none">
+        <DougWalkStage frame={frame} tile={from} raise={lifted} sleepy={sleepy} />
+      </Animated.View>
       {waiting ? (
         <Animated.View
           style={[styles.panel, { paddingBottom: insets.bottom + 24 }, panelStyle]}

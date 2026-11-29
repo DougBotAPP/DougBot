@@ -94,7 +94,12 @@
       "cloud": "Auf Dougs Server",
       "cloudText": "Am einfachsten. Wir kümmern uns um alles.",
       "own": "Ich habe meinen eigenen Server",
-      "ownText": "Der deiner Firma oder einer, den du installiert hast."
+      "ownText": "Der deiner Firma oder einer, den du installiert hast.",
+      "recommended": "Empfohlen",
+      "perkReady": "Sofort bereit",
+      "perkUpdated": "Immer aktuell",
+      "perkNoInstall": "Nichts zu installieren",
+      "tagline": "Wo Menschen und KI-Agenten zusammenarbeiten."
     }
   },
   "org": {
