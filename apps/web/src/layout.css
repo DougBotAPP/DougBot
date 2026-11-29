@@ -5582,7 +5582,6 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
   border-radius: 22px;
   background: radial-gradient(closest-side, rgba(156, 250, 5, 0.6), rgba(156, 250, 5, 0));
   opacity: 0;
-  animation: cflow-plug 1.4s ease-out 1.1s both;
 }
 @keyframes cflow-plug {
   30% {
@@ -5592,9 +5591,9 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
   .cflow__plug-logo::after {
-    animation: none;
+    animation: cflow-plug 1.4s ease-out 1.1s both;
   }
 }
 
