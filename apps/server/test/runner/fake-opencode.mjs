@@ -161,6 +161,19 @@ async function prompt(id, params) {
     });
     return done("end_turn");
   }
+  if (said.includes("STEER_END_UNREAD")) {
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_1",
+      content: { type: "text", text: "Almost done." },
+    });
+    await new Promise((resolve) => {
+      running.steer = resolve;
+      setTimeout(resolve, 3000);
+    });
+    // Ends immediately with no further step or output after `_session/steering` arrived.
+    return done("end_turn");
+  }
   if (said.includes("STEER")) {
     update(sid, { sessionUpdate: "tool_call", toolCallId: "call_1", ...own, kind: "execute", status: "pending" });
     update(sid, {

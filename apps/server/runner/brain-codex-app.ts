@@ -1191,6 +1191,17 @@ export class CodexAppServers implements CodexAppRunner {
       const items = new Map<string, Record<string, unknown>>();
       /** Approvals end with the turn: one still waiting for a person is refused then. */
       const approvals = new AbortController();
+      /** Open approval requests waiting on a person: never call `turn/interrupt` while > 0. */
+      let personRequests = 0;
+      let turnStartedEmitted = false;
+      const markTurnStarted = (id: string) => {
+        if (!id || turnId) return;
+        turnId = id;
+        if (!turnStartedEmitted) {
+          turnStartedEmitted = true;
+          emit({ type: "turn_started" });
+        }
+      };
 
       /** Sends the text so far; a batch (`whole` false) keeps back its last `hold` characters for the next one. */
       const flush = (whole = true) => {
@@ -1231,6 +1242,7 @@ export class CodexAppServers implements CodexAppRunner {
         client.request("turn/interrupt", { threadId, turnId: id }, STEER_RPC_MS).catch(() => undefined);
       const startTurn = (clientId: string, texts: string[]) => {
         turnId = null;
+        turnStartedEmitted = false;
         client
           .request<TurnStartResponse>("turn/start", {
             threadId,
@@ -1239,7 +1251,8 @@ export class CodexAppServers implements CodexAppRunner {
             ...overrides,
           })
           .then((r) => {
-            if (!turnId) turnId = str(r?.turn?.id) || null;
+            const id = str(r?.turn?.id);
+            if (id) markTurnStarted(id);
             if (canceled && turnId) void interrupt(turnId);
           })
           .catch((err: unknown) => {
@@ -1262,7 +1275,7 @@ export class CodexAppServers implements CodexAppRunner {
           }
           const current = turnId;
           if (!current) return { status: "no_turn", reason: "Codex is starting the turn" };
-          if (messages.some((m) => m.urgent)) {
+          if (personRequests === 0 && messages.some((m) => m.urgent === true && m.waitsForRunningTools !== true)) {
             const batch = [...messages];
             restart = batch;
             try {
@@ -1329,7 +1342,7 @@ export class CodexAppServers implements CodexAppRunner {
         switch (method) {
           case "turn/started": {
             const id = isObj(params.turn) ? str(params.turn.id) : "";
-            if (!turnId && id) turnId = id;
+            if (id) markTurnStarted(id);
             return;
           }
           case "item/agentMessage/delta":
@@ -1403,16 +1416,21 @@ export class CodexAppServers implements CodexAppRunner {
           this.log(`codex approval declined on Windows: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
           return Promise.resolve({ result: { decision: "decline" } });
         }
+        personRequests++;
         return decideApproval(calls, ask, {
           scope,
           profile: input.profile ?? "work",
           signal: approvals.signal,
           ...(input.asks ? { asks: input.asks } : {}),
-        }).then((decision) => {
-          if (decision === "decline")
-            this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
-          return { result: { decision } };
-        });
+        })
+          .then((decision) => {
+            if (decision === "decline")
+              this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
+            return { result: { decision } };
+          })
+          .finally(() => {
+            personRequests = Math.max(0, personRequests - 1);
+          });
       });
       function onAbort() {
         canceled = true;

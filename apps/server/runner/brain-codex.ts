@@ -121,6 +121,8 @@ export type CodexBrainEvent =
   | { type: "error"; code: string; message: string; retryable?: boolean; worked?: boolean }
   /** Protocol 15 (app-server only): messages handed with `brain.steer` that the turn read. */
   | { type: "steer_read"; uuids: string[] }
+  /** Protocol 74: the turn started and can take live steers now. */
+  | { type: "turn_started" }
   | { type: "speed_fallback"; message: string }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
   | { type: "file"; path: string }
@@ -925,7 +927,7 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
     emit: (event) => {
       if (event.type === "error" && !first.started && fastMayHaveFailed(event)) first.refused = event.message;
       else {
-        first.started = true;
+        if (event.type !== "turn_started") first.started = true;
         opts.emit(event);
       }
     },

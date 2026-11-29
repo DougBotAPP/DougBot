@@ -1377,7 +1377,12 @@ function doBrainSteer(
   const messages = req.messages.map((m) => {
     if (typeof m?.uuid !== "string" || !STEER_UUID.test(m.uuid)) throw new RunnerError("bad_request", "Invalid uuid");
     if (typeof m.text !== "string" || !m.text.trim()) throw new RunnerError("bad_request", "Empty message");
-    return { uuid: m.uuid, text: m.text.slice(0, STEER_LIMITS.text), ...(m.urgent === true ? { urgent: true } : {}) };
+    return {
+      uuid: m.uuid,
+      text: m.text.slice(0, STEER_LIMITS.text),
+      ...(m.urgent === true ? { urgent: true } : {}),
+      ...(m.waitsForRunningTools === true ? { waitsForRunningTools: true } : {}),
+    };
   });
   const turnOnly = turnOnlyRuns.get(runId);
   if (turnOnly) return { status: "unsupported", reason: `${turnOnly} reads messages only between turns` };

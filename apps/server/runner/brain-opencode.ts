@@ -840,7 +840,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     }
     const text = reader.answer || reader.streamed;
     if (stopReason === "refusal" && !text.trim()) return fail("model_refused", "The model refused to answer.");
-    readSteered(true);
+    readSteered(false);
     emit({ type: "done", text, session: { id: input.sessionId } });
   } catch (err) {
     if (stopped()) return;

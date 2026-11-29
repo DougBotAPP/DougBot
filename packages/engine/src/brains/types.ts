@@ -188,6 +188,8 @@ export interface SteerMessage {
   text: string;
   /** "Parar e mandar": read now (the running tool moved to the background); a brain that can't is `unsupported`. */
   urgent?: boolean;
+  /** Non-person messages (teammates, routines, notices) wait for running tools and never preempt. */
+  waitsForRunningTools?: boolean;
 }
 
 /**
@@ -247,6 +249,8 @@ export type BrainEvent =
     }
   /** Messages handed mid-turn (`BrainIO.steerable`) that the turn read, by their `uuid`. */
   | { type: "steer_read"; uuids: string[] }
+  /** The computer brain's turn started and can accept `brain.steer` now (docs/adr/doug-0091-steer-like-lab.md). */
+  | { type: "turn_started" }
   /** Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
   /** A computer brain started a call of its own: shown only, its `tool_call` with `executed` follows. */

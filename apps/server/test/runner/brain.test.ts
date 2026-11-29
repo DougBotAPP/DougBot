@@ -20,6 +20,7 @@ import {
   LOCKED_BRAIN_PROTOCOL,
   MACHINE_PROTOCOL_VERSION,
   type MachineRequest,
+  PERMISSION_TOOL,
   parseBrainEvent,
   parseExecutors,
   parseRunnerFrame,
@@ -27,6 +28,7 @@ import {
   parseToolNotice,
   parseTurnContext,
   type RunnerFrame,
+  STEER_POLICY_PROTOCOL,
   STEER_PROTOCOL,
   type WireBrainEvent,
 } from "@dougbot/adapters/machine-protocol";
@@ -1477,7 +1479,10 @@ test.if(posix)(
 test.if(posix)("plan limit and login failures end the turn with retryable errors", async () => {
   const { turn } = setup();
   const lim = await turn(1, "LIMIT");
-  expect(lim.events[0]).toMatchObject({ type: "limit", resetsAt: new Date(1900000000 * 1000).toISOString() });
+  expect(lim.events.find((e) => e.type === "limit")).toMatchObject({
+    type: "limit",
+    resetsAt: new Date(1900000000 * 1000).toISOString(),
+  });
   expect(lim.final).toMatchObject({ type: "error", code: "plan_limit", retryable: true });
   const auth = await turn(2, "AUTH");
   expect(auth.final).toMatchObject({ type: "error", code: "not_logged_in", retryable: true });
@@ -2244,7 +2249,7 @@ const NOW_CLI = { version: "2.1.309", caps: CAPS_NOW };
 async function steerWhenReady(
   m: BrainManager,
   run: string,
-  messages: { uuid: string; text: string; urgent?: boolean }[],
+  messages: { uuid: string; text: string; urgent?: boolean; waitsForRunningTools?: boolean }[],
 ) {
   let reply = m.steer(AGENT.id, { runId: run, session: SESSION(1), messages });
   const start = Date.now();
@@ -2257,6 +2262,8 @@ async function steerWhenReady(
 
 test("protocol 15: brain.steer parses; steer_read events travel, empty ones are dropped", () => {
   expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(STEER_PROTOCOL);
+  expect(MACHINE_PROTOCOL_VERSION).toBeGreaterThanOrEqual(STEER_POLICY_PROTOCOL);
+  expect(parseBrainEvent({ type: "turn_started" })).toEqual({ type: "turn_started" });
   expect(
     parseServerFrame(
       line({ type: "request", id: "r1", op: "brain.steer", runId: RUN(1), session: SESSION(1), messages: [] }),
@@ -2407,6 +2414,128 @@ test.if(posix)("urgent: `now` where the CLI can move work aside; unsupported whe
     expect((await pending).final).toMatchObject({ text: "echo 1: STEER work +now/human: stop that" });
   });
 });
+
+test.if(posix)(
+  "steer policy: person steer preempts running tool with priority now and recovers from aborted_tools",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, turn } = setup();
+      const pending = turn(1, "STEERABORT work");
+      await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+      const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "muda o plano" }]);
+      expect(reply).toEqual({ status: "accepted", accepted: [U(1)] });
+      const { final, events } = await pending;
+      expect(events.some((e) => e.type === "turn_started")).toBe(true);
+      expect(events).toContainEqual({
+        type: "tool_call",
+        id: "s1",
+        name: "Bash",
+        input: { command: "make" },
+        executed: { content: "Interrupted by user message.", isError: true },
+      });
+      expect(events.filter((e) => e.type === "steer_read")).toEqual([{ type: "steer_read", uuids: [U(1)] }]);
+      expect(final).toMatchObject({ type: "done", text: "aborted-followup +now/human: muda o plano" });
+    });
+  },
+);
+
+test.if(posix)(
+  "steer policy: person steer with no tool in flight uses priority next; non-human steer waits for running tools",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, turn } = setup();
+      // No tool in flight yet when `STEER` waits: normal human steer gets priority "next".
+      const idle = turn(1, "STEER no-tool");
+      expect(await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "nota rapida" }])).toEqual({
+        status: "accepted",
+        accepted: [U(1)],
+      });
+      const r1 = await idle;
+      expect(r1.events.some((e) => e.type === "turn_started")).toBe(true);
+      expect(r1.final).toMatchObject({ text: "echo 1: STEER no-tool +next/human: nota rapida" });
+
+      // Tool in flight, but `waitsForRunningTools: true` (agent/routine): never "now", no human origin.
+      const busy = turn(2, "STEERINFLIGHT teammate");
+      await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+      expect(
+        await steerWhenReady(m, RUN(2), [{ uuid: U(2), text: "reporte do colega", waitsForRunningTools: true }]),
+      ).toEqual({ status: "accepted", accepted: [U(2)] });
+      expect((await busy).final).toMatchObject({ text: "echo 2: STEERINFLIGHT teammate +next/-: reporte do colega" });
+    });
+  },
+);
+
+test.if(posix)("steer policy: CLI without interrupt_send_now_v1 degrades normal human steer to next", async () => {
+  await withCli({ version: "2.1.220", caps: CAPS_NEXT }, async () => {
+    const { m, turn } = setup();
+    const pending = turn(1, "STEERINFLIGHT old-cli");
+    await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+    expect(await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "continua assim" }])).toEqual({
+      status: "accepted",
+      accepted: [U(1)],
+    });
+    expect((await pending).final).toMatchObject({
+      text: "echo 1: STEERINFLIGHT old-cli +next/human: continua assim",
+    });
+  });
+});
+
+test.if(posix)(
+  "steer policy: pending permission_prompt keeps personRequests active between polls and prevents priority now",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      let bridgeRef: McpBridge | null = null;
+      const { m, spawns, turn } = setup({ onTurnEnd: (id) => bridgeRef?.clearPersonWaits(id) });
+      let permResponse = JSON.stringify({ status: "pending", request_id: "perm-1" });
+      const bridge = new McpBridge({
+        socketPath: "unused",
+        task: (id) => m.mcpTask(id),
+        onCall: (id, delta) => m.bridgeCall(id, delta),
+        onPersonWait: (id, delta) => m.personWait(id, delta),
+        callTimeoutMs: 2000,
+      });
+      bridgeRef = bridge;
+      bridge.attach((f) => {
+        if (f.type === "mcp.call") {
+          bridge.result({ type: "mcp.result", callId: f.callId, ok: true, text: permResponse });
+        }
+      });
+
+      const pending = turn(1, "STEERINFLIGHT card-open");
+      await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
+      const args = spawns()[0]?.args ?? [];
+      const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8")) as {
+        mcpServers: { agentes: { args: string[]; env: { AGENTES_MCP_TOKEN: string } } };
+      };
+      const bridgeId = config.mcpServers.agentes.args.at(-1) as string;
+      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN;
+
+      // Initial permission_prompt returns `pending` and exits the RPC (simulating the sleep between polls).
+      const first = await bridge.handle({
+        taskId: bridgeId,
+        token,
+        tool: PERMISSION_TOOL,
+        args: { tool_name: "Bash", input: { command: "rm -rf tmp" } },
+      });
+      expect(first.ok).toBe(true);
+      const proc = m.process(AGENT.id, SESSION(1));
+      expect(proc?.personRequests).toBe(1);
+
+      // Even with a tool in flight AND urgent=true, steer must use priority "next" so the open card is not canceled.
+      const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "espera ai", urgent: true }]);
+      expect(reply).toEqual({ status: "accepted", accepted: [U(1)] });
+
+      // Subsequent poll resolves the card -> personRequests returns to 0.
+      permResponse = JSON.stringify({ behavior: "allow", updatedInput: { command: "rm -rf tmp" } });
+      await bridge.handle({ taskId: bridgeId, token, tool: PERMISSION_TOOL, args: { request_id: "perm-1" } });
+      expect(proc?.personRequests).toBe(0);
+
+      expect((await pending).final).toMatchObject({
+        text: "echo 1: STEERINFLIGHT card-open +next/human: espera ai",
+      });
+    });
+  },
+);
 
 test.if(posix)(
   "work an urgent message moved to the background: the request waits for the CLI's own turn, answers join",

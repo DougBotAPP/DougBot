@@ -375,6 +375,10 @@ export interface ParsedBrainLine {
   authRetry?: boolean;
   /** An `api_retry` said how long the CLI waits before trying again (`retry_delay_ms`): a quiet wait it announced. */
   retryInMs?: number;
+  /** Result ended because running tools or streaming were aborted (`aborted_tools` / `aborted_streaming`). */
+  abortedTools?: boolean;
+  /** Tools that were still in flight when an `aborted_tools` result arrived, so the runner can close their chips. */
+  interruptedTools?: Array<{ id: string; name: string; input: unknown }>;
 }
 
 /** A task of Claude Code's (`system/task_*`: a Bash command, a subagent…). */
@@ -636,10 +640,26 @@ export class ClaudeStreamParser {
   }
 
   private result(ev: Record<string, unknown>): ParsedBrainLine {
+    const terminalReason = str(ev.terminal_reason);
+    const abortedTools = terminalReason === "aborted_tools" || terminalReason === "aborted_streaming";
+    const interruptedTools = abortedTools
+      ? [...this.tools.entries()].map(([id, call]) => ({
+          id,
+          name: (call.name.startsWith(OUR_TOOL_PREFIX) ? call.name.slice(OUR_TOOL_PREFIX.length) : call.name).slice(
+            0,
+            BRAIN_LIMITS.toolName,
+          ),
+          input: cutInput(call.input),
+        }))
+      : undefined;
     const parsed = this.resultInner(ev);
     const read = readUuids(ev);
     if (read.length) parsed.events.unshift({ type: "steer_read", uuids: read });
     if (typeof ev.queued_turn_count === "number") parsed.queued = ev.queued_turn_count;
+    if (abortedTools) {
+      parsed.abortedTools = true;
+      if (interruptedTools?.length) parsed.interruptedTools = interruptedTools;
+    }
     return parsed;
   }
 
@@ -1138,6 +1158,8 @@ export class ClaudeProcess {
   lastOutputAt = Date.now();
   /** Calls of its MCP server that our bridge is relaying now (`BrainManager.bridgeCall`): it waits on us meanwhile. */
   bridgeCalls = 0;
+  /** Open person-facing cards on this process (`BrainManager.personWait`): steers never preempt while > 0. */
+  personRequests = 0;
   /** When one of those started or ended: its silence counts from there too. */
   bridgeChangedAt = 0;
   /** Its shell timeout when a command sets none (`BASH_DEFAULT_TIMEOUT_MS` in its env, else the CLI's own). */
@@ -1523,6 +1545,15 @@ export function runTurnOnProcess(
     let quietUntil = 0;
     /** Steered messages written to this turn and not yet said read. */
     const outstanding = new Set<string>();
+    /** Priority-"now" steers written to this turn and not yet confirmed via `steer_read`. */
+    const untakenNowSteers = new Set<string>();
+    let turnStartedEmitted = false;
+    const emitTurnStarted = () => {
+      if (turnStartedEmitted) return;
+      turnStartedEmitted = true;
+      flush();
+      opts.emit({ type: "turn_started" });
+    };
     /** Answers of results that came while steered messages were still queued: they lead the final one. */
     const held: string[] = [];
     let followUp: ReturnType<typeof setTimeout> | null = null;
@@ -1575,18 +1606,32 @@ export function runTurnOnProcess(
         if (!support.next) {
           return { status: "unsupported", reason: `Claude Code ${version()} reads messages only between turns` };
         }
-        const urgent = messages.some((m) => m.urgent);
-        // Urgent where the CLI can't move work aside: the engine stops the turn and starts it again instead. A
-        // delegated call moves aside in its worker, whatever the CLI can do.
-        if (urgent && !support.now && !opts.onUrgent) {
+        const urgentRequested = messages.some((m) => m.urgent === true && m.waitsForRunningTools !== true);
+        // Explicit "Parar e mandar" where the CLI can't move work aside and no person card is open: the engine
+        // stops and restarts the turn instead. A delegated call moves aside in its worker, whatever the CLI can do.
+        if (urgentRequested && proc.personRequests === 0 && !support.now && !opts.onUrgent) {
           return { status: "unsupported", reason: `Claude Code ${version()} can't take an urgent message mid-turn` };
         }
+        let triggeredNow = false;
+        const hasInFlightTools = proc.parser.inFlight().length > 0;
         for (const m of messages) {
-          const priority = m.urgent && support.now ? "now" : "next";
-          proc.write(userMessageLine(input(m.text), { uuid: m.uuid, priority, origin: { kind: "human" } }));
+          const human = m.waitsForRunningTools !== true;
+          const useNow = human && proc.personRequests === 0 && support.now && (m.urgent === true || hasInFlightTools);
+          const priority = useNow ? "now" : "next";
+          proc.write(
+            userMessageLine(input(m.text), {
+              uuid: m.uuid,
+              priority,
+              ...(human ? { origin: { kind: "human" } } : {}),
+            }),
+          );
           outstanding.add(m.uuid);
+          if (useNow) {
+            untakenNowSteers.add(m.uuid);
+            triggeredNow = true;
+          }
         }
-        if (urgent) opts.onUrgent?.();
+        if ((triggeredNow || urgentRequested) && proc.personRequests === 0) opts.onUrgent?.();
         return { status: "accepted", accepted: messages.map((m) => m.uuid) };
       },
       task: (t) => {
@@ -1667,6 +1712,7 @@ export function runTurnOnProcess(
         return;
       }
       // The next turn began: it reads the notices that came before it.
+      if (parsed.turnStart) emitTurnStarted();
       if (between && (parsed.turnStart || parsed.events.length > 0)) {
         between = false;
         unheard = 0;
@@ -1679,7 +1725,11 @@ export function runTurnOnProcess(
       for (const e of parsed.events) {
         if (e.type === "steer_read") {
           // Only ours (the list may name messages this turn never sent).
-          const ours = e.uuids.filter((u) => outstanding.delete(u));
+          const ours = e.uuids.filter((u) => {
+            const had = outstanding.delete(u);
+            untakenNowSteers.delete(u);
+            return had;
+          });
           if (ours.length) {
             flush();
             opts.emit({ type: "steer_read", uuids: ours });
@@ -1701,12 +1751,37 @@ export function runTurnOnProcess(
         finish({ final: canceled, interrupted: true });
         return;
       }
+      // A priority-"now" steer aborted running tools (docs/adr/doug-0091-steer-like-lab.md): close their pending chips
+      // and keep the turn open while the CLI starts the follow-up turn that reads the steer.
+      if (parsed.abortedTools && !opts.signal?.aborted && !proc.exited && untakenNowSteers.size > 0) {
+        flush();
+        for (const call of parsed.interruptedTools ?? []) {
+          opts.emit(
+            clean({
+              type: "tool_call",
+              id: call.id,
+              name: call.name,
+              input: call.input,
+              executed: { content: "Interrupted by user message.", isError: true },
+            }),
+          );
+        }
+        if (final.type === "done") {
+          if (final.text) held.push(final.text);
+          heldFinal = final;
+        }
+        between = true;
+        unheard = 0;
+        proc.parser.beginTurn();
+        followUp = setTimeout(() => finish(heldFinal ? { final: heldEnd(heldFinal) } : { died: true }), followUpMs);
+        return;
+      }
       // The CLI runs another turn for this request: steered messages still queued (the turn ended before
       // a tool boundary), work moved to the background still running, or a background task's notice the
       // model never saw. This request goes on until that turn's result and the answers join. A plan
       // limit or a failed login ends it (the next turn would fail the same way).
       const goesOn = final.type === "done" || (final.type === "error" && final.code === "claude_failed");
-      const queuedMessages = outstanding.size > 0 && parsed.queued !== 0;
+      const queuedMessages = (outstanding.size > 0 && parsed.queued !== 0) || untakenNowSteers.size > 0;
       const work = movedRunning();
       const notice = unheard > 0;
       unheard = 0;
@@ -1796,6 +1871,7 @@ export function runTurnOnProcess(
     if (opts.signal?.aborted) return onAbort();
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     proc.write(userMessageLine(input(prompt)));
+    if (proc.initSeen) emitTurnStarted();
     if (opts.endInput) proc.endInput();
   });
 }
@@ -1838,6 +1914,8 @@ export interface BrainManagerOptions {
   dueWaitMs?: number;
   /** Tests: `MCP_MISSING_RETRY_MS`. */
   mcpRetryMs?: number;
+  /** Called when a turn finishes on process `id`, so the MCP bridge can release tracked person waits. */
+  onTurnEnd?: (id: string) => void;
   /** Tests: how long each phase of a turn may stay quiet (`CLAUDE_SILENCE`). */
   silence?: ClaudeSilence;
   log?: (line: string) => void;
@@ -2095,6 +2173,16 @@ export class BrainManager {
     if (!proc) return;
     proc.bridgeCalls = Math.max(0, proc.bridgeCalls + delta);
     proc.bridgeChangedAt = Date.now();
+  }
+
+  /**
+   * A person-facing card opened (+1) or settled (-1) on process `id` (docs/adr/doug-0091-steer-like-lab.md):
+   * while `personRequests > 0`, live steers wait instead of preempting running tools.
+   */
+  personWait(id: string, delta: 1 | -1) {
+    const proc = this.bridge.get(id)?.proc;
+    if (!proc) return;
+    proc.personRequests = Math.max(0, proc.personRequests + delta);
   }
 
   /**
@@ -2469,6 +2557,8 @@ export class BrainManager {
       if (this.running.get(req.runId) === live) this.running.delete(req.runId);
       live.busy = false;
       live.lastUsed = Date.now();
+      live.proc.personRequests = 0;
+      this.opts.onTurnEnd?.(live.id);
       if (bridge) {
         bridge.runId = null;
         bridge.runToken = null;
