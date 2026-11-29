@@ -3224,6 +3224,18 @@
     "routineTagTip": "Otwórz rutynę",
     "routineReport": "Zobacz raport",
     "routineReportHide": "Ukryj raport",
+    "routineCard": {
+      "checked": "Sprawdzone",
+      "missing": "Brakuje",
+      "next": "Dalej",
+      "whyYou": "Utworzone przez ciebie {{date}}",
+      "whyOther": "Utworzone przez {{name}} {{date}}",
+      "full": "Zobacz pełny raport",
+      "hideFull": "Ukryj pełny raport",
+      "details": "Zobacz szczegóły",
+      "open": "Otwórz rutynę",
+      "pause": "Wstrzymaj"
+    },
     "messages": "Wiadomości",
     "members": "Członkowie: {{names}}",
     "details": "Szczegóły kanału",

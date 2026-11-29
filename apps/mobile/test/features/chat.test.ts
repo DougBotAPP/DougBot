@@ -1281,7 +1281,7 @@ describe("automatic lines (notices) and fast replies", () => {
     );
     expect(own).toEqual({
       kind: "notice",
-      icon: "clock",
+      icon: "routines",
       key: "chat.notice.routineHandoff",
       values: { routine: "Sentry diário" },
       detail: { content: "3 erros novos" },

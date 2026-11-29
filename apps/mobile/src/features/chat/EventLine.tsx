@@ -3,6 +3,7 @@ import { type ConsultNoticeFold, pairItemOf } from "@dougbot/client/lib/consult-
 import { agentsByAnyHandle } from "@dougbot/client/lib/directory";
 import { errorText } from "@dougbot/client/lib/errors";
 import { consultationOfNotice, noticeOf, stoppedNoticeOf } from "@dougbot/client/lib/notices";
+import { routineReportOf } from "@dougbot/client/lib/routines";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -13,6 +14,7 @@ import { keepOpen, keptOpen } from "./kept-sizes";
 import { eventLineOf } from "./logic";
 import { useQuietInset } from "./look";
 import { MessageText } from "./MessageText";
+import { RoutineReportCard } from "./RoutineReportCard";
 import { StoppedLine } from "./StoppedLine";
 
 /**
@@ -74,6 +76,20 @@ export const EventLine = memo(function EventLine({
       />
     );
   if (!line) return null;
+  // A routine's report in parts: its card, in place of the line and its folded text.
+  const notice = noticeOf(message.meta);
+  const parts = notice?.kind === "routine_handoff" ? routineReportOf(message.meta) : null;
+  if (parts && notice?.refs.routineId)
+    return (
+      <View style={[styles.line, { paddingLeft: inset, marginTop: gap }]}>
+        <RoutineReportCard
+          routineId={notice.refs.routineId}
+          name={notice.refs.routineName ?? ""}
+          parts={parts}
+          text={message.body.trim() || notice.text}
+        />
+      </View>
+    );
   return (
     <View style={[styles.line, { paddingLeft: inset, marginTop: gap }]}>
       <EventPill

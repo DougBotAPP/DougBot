@@ -2967,6 +2967,18 @@
     "routineTagTip": "Buka rutinitas",
     "routineReport": "Lihat laporan",
     "routineReportHide": "Sembunyikan laporan",
+    "routineCard": {
+      "checked": "Sudah dicek",
+      "missing": "Kurang",
+      "next": "Berikutnya",
+      "whyYou": "Kamu buat pada {{date}}",
+      "whyOther": "{{name}} buat pada {{date}}",
+      "full": "Lihat laporan lengkap",
+      "hideFull": "Sembunyikan laporan lengkap",
+      "details": "Lihat detail",
+      "open": "Buka rutinitas",
+      "pause": "Jeda"
+    },
     "messages": "Pesan",
     "members": "Anggota: {{names}}",
     "details": "Detail kanal",

@@ -3223,6 +3223,18 @@
     "routineTagTip": "Открыть регулярную задачу",
     "routineReport": "Показать отчёт",
     "routineReportHide": "Скрыть отчёт",
+    "routineCard": {
+      "checked": "Проверено",
+      "missing": "Не хватает",
+      "next": "Дальше",
+      "whyYou": "Вы создали {{date}}",
+      "whyOther": "{{name}} создал(а) {{date}}",
+      "full": "Весь отчёт",
+      "hideFull": "Скрыть весь отчёт",
+      "details": "Подробнее",
+      "open": "Открыть рутину",
+      "pause": "Пауза"
+    },
     "messages": "Сообщения",
     "members": "Участники: {{names}}",
     "details": "О канале",

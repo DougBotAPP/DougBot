@@ -3051,6 +3051,18 @@
     "routineTagTip": "Rutini aç",
     "routineReport": "Raporu gör",
     "routineReportHide": "Raporu gizle",
+    "routineCard": {
+      "checked": "Kontrol edildi",
+      "missing": "Eksik",
+      "next": "Sıradaki",
+      "whyYou": "{{date}} tarihinde sen kurdun",
+      "whyOther": "{{date}} tarihinde {{name}} kurdu",
+      "full": "Tam raporu gör",
+      "hideFull": "Tam raporu gizle",
+      "details": "Ayrıntıları gör",
+      "open": "Rutini aç",
+      "pause": "Duraklat"
+    },
     "messages": "Mesajlar",
     "members": "Üyeler: {{names}}",
     "details": "Kanal ayrıntıları",

@@ -3051,6 +3051,18 @@
     "routineTagTip": "Routine öffnen",
     "routineReport": "Bericht ansehen",
     "routineReportHide": "Bericht ausblenden",
+    "routineCard": {
+      "checked": "Geprüft",
+      "missing": "Fehlt",
+      "next": "Als Nächstes",
+      "whyYou": "Von dir eingerichtet am {{date}}",
+      "whyOther": "Von {{name}} eingerichtet am {{date}}",
+      "full": "Ganzen Bericht ansehen",
+      "hideFull": "Ganzen Bericht ausblenden",
+      "details": "Details ansehen",
+      "open": "Routine öffnen",
+      "pause": "Pausieren"
+    },
     "messages": "Nachrichten",
     "members": "Mitglieder: {{names}}",
     "details": "Kanaldetails",

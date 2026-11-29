@@ -2967,6 +2967,18 @@
     "routineTagTip": "打开例行工作",
     "routineReport": "查看报告",
     "routineReportHide": "隐藏报告",
+    "routineCard": {
+      "checked": "已核对",
+      "missing": "缺少",
+      "next": "下一步",
+      "whyYou": "你于 {{date}} 创建",
+      "whyOther": "{{name}} 于 {{date}} 创建",
+      "full": "查看完整报告",
+      "hideFull": "隐藏完整报告",
+      "details": "查看详情",
+      "open": "打开例行任务",
+      "pause": "暂停"
+    },
     "messages": "消息",
     "members": "成员：{{names}}",
     "details": "频道详情",

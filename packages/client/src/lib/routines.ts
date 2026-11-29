@@ -37,6 +37,45 @@ export function routineReplyOf(m: { author: { type: string }; meta?: Record<stri
 }
 
 /**
+ * A routine's report in parts (`meta.routineReport`, from `hand_off`'s `report`): what it checked, what is missing,
+ * what comes next, what is out of its reach, or one line when nothing changed. The message's text stays the full
+ * report behind them. Null when the message has none (older reports, a routine's greeting).
+ */
+export interface RoutineReportParts {
+  checked: string[];
+  missing: string[];
+  next: string[];
+  blocked: string | null;
+  /** Nothing changed since the last report: only `headline` shows. */
+  nothingNew: boolean;
+  headline: string | null;
+}
+
+export function routineReportOf(meta: Record<string, unknown> | null | undefined): RoutineReportParts | null {
+  const r = meta?.routineReport;
+  if (!r || typeof r !== "object") return null;
+  const raw = r as Record<string, unknown>;
+  const list = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
+  const line = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const parts: RoutineReportParts = {
+    checked: list(raw.checked),
+    missing: list(raw.missing),
+    next: list(raw.next),
+    blocked: line(raw.blocked),
+    headline: line(raw.headline),
+    nothingNew: false,
+  };
+  parts.nothingNew = raw.nothingNew === true && parts.headline !== null;
+  const empty =
+    !parts.checked.length && !parts.missing.length && !parts.next.length && !parts.blocked && !parts.headline;
+  return empty ? null : parts;
+}
+
+/** A routine report's three lists, in the order they show, each with its own label and mark. */
+export const ROUTINE_REPORT_SECTIONS = ["checked", "missing", "next"] as const;
+
+/**
  * A person's message carrying `meta.routine`: a routine's call or firing written as its creator (before
  * routines fired in their own room, ADR 0053 §4). Never shown: it isn't something the person said.
  */

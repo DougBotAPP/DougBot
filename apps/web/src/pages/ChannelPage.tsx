@@ -183,7 +183,7 @@ import {
 } from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
+import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { picksForMe, replyAloneKey } from "@dougbot/client/lib/routing";
 import { planPosition } from "@dougbot/client/lib/run-plan";
 import { ConversationSeat } from "@dougbot/client/lib/seat-context";
@@ -421,6 +421,7 @@ import {
   WaitMark,
 } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
+import { RoutineReportCard } from "@/components/RoutineReportCard";
 import { SidePanel } from "@/components/SidePanel";
 import { ActivitySky, ChannelWelcome, chartColorOf, colorOf } from "@/components/Sky";
 import { isStoppable, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
@@ -4891,6 +4892,8 @@ export const TimelineMessage = memo(function TimelineMessage({
   // What a routine found, told by its agent (`meta.routine`): a tag that opens the routine, and the report
   // it answers on demand (that report's own line folds into this message).
   const routine = routineReplyOf(m);
+  // Its report in parts (`meta.routineReport`): a card in place of the tag and the text, the text behind it.
+  const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(false);
   // The other messages it shows a piece of: its routine's report, and the messages its run read (`steerNote`).
   const shownIds = useMemo(
@@ -5194,6 +5197,8 @@ export const TimelineMessage = memo(function TimelineMessage({
   const bodyShown = live
     ? false
     : !missionCard &&
+      // A routine's report in parts shows its text inside its card.
+      !routineParts &&
       // A request says its action itself ("Pedido de aprovação: …" would repeat it).
       !approvalId &&
       // A secret request's card names the key itself: its fallback text ("Theo asked for a key") is for pushes.
@@ -5329,7 +5334,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                   {t("channel.reminder")}
                 </span>
               )}
-              {routine && (
+              {routine && !routineParts && (
                 <RoutineTag
                   routine={routine}
                   report={report}
@@ -5504,6 +5509,9 @@ export const TimelineMessage = memo(function TimelineMessage({
         ) : (
           <Parts resetKey={m}>
             {routine && report && reportOpen && <RoutineReport text={report} />}
+            {routine && routineParts && (
+              <RoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={body} />
+            )}
             {bodyShown && (
               <MessageText key="body" style={workOver ? { opacity: 0.6 } : undefined}>
                 {decided && <ReviewDecisionHead decision={decided} mention={renderMention} />}

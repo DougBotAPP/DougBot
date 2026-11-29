@@ -597,6 +597,17 @@ const summaryOf = async (ctx: ToolContext, r: RoutineView) => {
  * A routine is the agent's background work (ADR 0053): it speaks only by
  * handing its findings off to the conversation it reports to.
  */
+/**
+ * A routine's title: what it is about, in the person's words. Without one its name is its instructions' first words,
+ * which say when and where ("Todos os dias às 9h…, nesta DM"), never what, and that is what heads its reports.
+ */
+const ROUTINE_TITLE_SCHEMA = {
+  type: "string",
+  maxLength: 120,
+  description:
+    'Always give it: what the routine is about, 2 to 6 words in the person\'s language (e.g. "Documentos da Espanha", "Resumo de vendas"), never its schedule or where it reports. It heads every report.',
+} as const;
+
 export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSource {
   const routineDeps = (ctx: ToolContext): RoutineDeps => ({ ...deps, db: ctx.db });
   const tools: ToolDefinition[] = [
@@ -669,7 +680,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           schedule: SCHEDULE_INPUT,
           trigger: TRIGGER_SCHEMA,
           prompt: { type: "string", minLength: 1, maxLength: 10_000 },
-          title: { type: "string", maxLength: 120 },
+          title: ROUTINE_TITLE_SCHEMA,
           channel: { type: "string", maxLength: 100, description: "Report in this channel instead of here" },
           report: REPORT_SCHEMA,
           agent: {
