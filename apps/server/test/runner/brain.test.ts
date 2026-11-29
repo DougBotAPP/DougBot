@@ -359,6 +359,7 @@ test("parser: a turn's usage says how many API calls it made and the most uncach
       calls: 3,
       maxUncached: 3400,
       maxContext: 14040,
+      lastContextTokens: 14040,
     },
   ]);
   // It reaches the server as said.
@@ -1767,16 +1768,15 @@ test.if(posix)(
     // Same account and effort: the same process.
     await turn(2, "second", { account: ACCOUNT });
     expect(logged()).toHaveLength(1);
-    // Another effort: a new process (resumed: it answered in this account).
-    const c = await turn(3, "third", { account: ACCOUNT, effort: "low" });
+    // Another effort on the same account: applied live via apply_flag_settings on the same process (doug-0093).
+    const c = await turn(3, "STATE", { account: ACCOUNT, effort: "low" });
     expect(c.final).toMatchObject({ type: "done" });
-    expect(logged()).toHaveLength(2);
-    expect(logged()[1]?.args.join(" ")).toContain("--effort low");
-    expect(logged()[1]?.args.slice(-2)).toEqual(["--resume", SESSION(1)]);
+    expect(logged()).toHaveLength(1);
+    expect(c.final.type === "done" && c.final.text).toContain("effort=low");
     // Back on the machine's own sign-in: a new process, not in the account's folder.
     await turn(4, "fourth");
-    expect(logged()).toHaveLength(3);
-    expect(logged()[2]?.configDir).not.toBe(accountDir);
+    expect(logged()).toHaveLength(2);
+    expect(logged()[1]?.configDir).not.toBe(accountDir);
   },
 );
 
@@ -3172,3 +3172,125 @@ test.if(posix)("turn.context: the worker's answer: the folder as the agent resol
   expect(said).toContain("?? CLAUDE.md");
   expect(said).toContain("first");
 });
+
+test.if(posix)(
+  "live setters (doug-0093): model and effort changes keep the same Claude process PID without restart",
+  async () => {
+    const controlFile = path.join(tempDir("claude-ctrl-"), "controls.jsonl");
+    dirs.push(path.dirname(controlFile));
+    process.env.FAKE_CLAUDE_CONTROL_LOG = controlFile;
+    try {
+      const logs: string[] = [];
+      const { m, spawns, turn } = setup({ log: (l) => logs.push(l) });
+      const first = await turn(1, "STATE", { model: "sonnet", effort: "medium" });
+      expect(first.final).toMatchObject({ type: "done" });
+      const pid1 = spawns()[0]?.pid;
+      expect(first.final.type === "done" && first.final.text).toBe(`state pid=${pid1} model=sonnet effort=medium`);
+
+      const second = await turn(2, "STATE", { model: "opus", effort: "high" });
+      expect(second.final).toMatchObject({ type: "done" });
+      expect(spawns()).toHaveLength(1);
+      expect(second.final.type === "done" && second.final.text).toBe(`state pid=${pid1} model=opus effort=high`);
+
+      // Clearing effort back to default also uses live apply_flag_settings without restart.
+      const third = await turn(3, "STATE", { model: "opus" });
+      expect(spawns()).toHaveLength(1);
+      expect(third.final.type === "done" && third.final.text).toBe(`state pid=${pid1} model=opus effort=none`);
+
+      const controls = readFileSync(controlFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { pid: number; request: Record<string, unknown> });
+      expect(controls.map((c) => c.request)).toEqual([
+        { subtype: "initialize" },
+        { subtype: "set_model", model: "opus" },
+        { subtype: "apply_flag_settings", settings: { effortLevel: "high" } },
+        { subtype: "apply_flag_settings", settings: { effortLevel: null } },
+      ]);
+      expect(m.configRestartCount).toBe(0);
+      expect(logs.some((l) => l.includes("cli_config_restart"))).toBe(false);
+    } finally {
+      delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+    }
+  },
+);
+
+test.if(posix)(
+  "live setters fallback (doug-0093): older CLI rejecting or timing out falls back cleanly to process restart",
+  async () => {
+    for (const mode of ["error", "hang"] as const) {
+      process.env.FAKE_CLAUDE_LIVE_SETTERS = mode;
+      try {
+        const { spawns, turn } = setup({ controlTimeoutMs: 120 });
+        const a = await turn(1, "STATE", { model: "sonnet" });
+        expect(a.final).toMatchObject({ type: "done" });
+        expect(spawns()).toHaveLength(1);
+        const b = await turn(2, "STATE", { model: "opus", effort: "high" });
+        expect(b.final).toMatchObject({ type: "done" });
+        expect(spawns()).toHaveLength(2);
+        expect(b.final.type === "done" && b.final.text).toContain("model=opus effort=high");
+      } finally {
+        delete process.env.FAKE_CLAUDE_LIVE_SETTERS;
+      }
+    }
+  },
+);
+
+test.if(posix)(
+  "telemetry and cli_config_restart (doug-0093): lastContextTokens, contextWindow, provider_retry, native compaction and restart counters",
+  async () => {
+    process.env.FAKE_CLAUDE_CONTEXT_WINDOW = "200000";
+    try {
+      const logs: string[] = [];
+      const { m, spawns, turn } = setup({ log: (l) => logs.push(l) });
+      const res = await turn(1, "RETRIES3 COMPACT CTXUSAGE42000", { model: "sonnet" });
+      expect(res.final).toMatchObject({ type: "done" });
+      expect(res.events.filter((e) => e.type === "provider_retry")).toEqual([
+        { type: "provider_retry", attempt: 1, delayMs: 100, error: "overloaded" },
+        { type: "provider_retry", attempt: 2, delayMs: 200, error: "overloaded" },
+        { type: "provider_retry", attempt: 3, delayMs: 300, error: "overloaded" },
+      ]);
+      expect(res.events).toContainEqual({ type: "compaction", status: "completed", trigger: "native" });
+      expect(res.events).toContainEqual(
+        expect.objectContaining({ type: "usage", lastContextTokens: 42000, contextWindow: 200000 }),
+      );
+
+      // Structural change (contextTokens): restarts process and logs cli_config_restart with diff fields and count.
+      await turn(2, "secret prompt text never logged", { model: "sonnet", contextTokens: 400_000 });
+      expect(spawns()).toHaveLength(2);
+      expect(m.configRestartCount).toBe(1);
+      const restartLog = logs.find((l) => l.includes("cli_config_restart"));
+      expect(restartLog).toBe("claude cli_config_restart reason=configuration-change fields=context count=1");
+      expect(logs.join("\n")).not.toContain("secret prompt text never logged");
+    } finally {
+      delete process.env.FAKE_CLAUDE_CONTEXT_WINDOW;
+    }
+  },
+);
+
+test.if(posix)(
+  "coding plan model switch changing settings env restarts Claude process (doug-0093)",
+  async () => {
+    const planDir = tempDir("claude-plan-");
+    dirs.push(planDir);
+    writeFileSync(path.join(planDir, "provider.json"), JSON.stringify({ provider: "zai", key: "zai-test-key" }));
+    const logs: string[] = [];
+    const { m, spawns, turn } = setup({
+      accounts: { accountDir: (kind, id) => (kind === "claude_code" && id === ACCOUNT ? planDir : null) },
+      log: (l) => logs.push(l),
+    });
+    // Z.ai maps haiku -> glm-5.3-flash and opus -> glm-5.3, changing CLAUDE_CODE_SUBAGENT_MODEL in settingsEnv.
+    const a = await turn(1, "STATE", { account: ACCOUNT, model: "haiku" });
+    expect(a.final).toMatchObject({ type: "done" });
+    const b = await turn(2, "STATE", { account: ACCOUNT, model: "opus" });
+    expect(b.final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+    expect(logs.some((l) => l.includes("claude cli_config_restart") && l.includes("fields=planEnv"))).toBe(true);
+    // Switching between two models that map to the same settingsEnv reuses the warm process.
+    const c = await turn(3, "STATE", { account: ACCOUNT, model: "sonnet" });
+    expect(c.final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+  },
+);

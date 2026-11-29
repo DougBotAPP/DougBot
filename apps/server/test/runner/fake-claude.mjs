@@ -189,6 +189,9 @@ const init = () =>
 init();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let turns = 0;
+let currentModel = flag("--model") ?? "claude-sonnet";
+let currentEffort = flag("--effort") ?? null;
+const controlLog = process.env.FAKE_CLAUDE_CONTROL_LOG;
 // Lines wait here: a turn may read the ones sent while it runs ("STEER"), the rest start the next turns.
 const queue = [];
 let wake = null;
@@ -458,6 +461,20 @@ async function answer(line) {
     });
     await sleep(600);
   }
+  const retries = /RETRIES(\d+)/.exec(prompt);
+  if (retries) {
+    const count = Number(retries[1]);
+    for (let i = 1; i <= count; i++) {
+      out({
+        type: "system",
+        subtype: "api_retry",
+        attempt: i,
+        max_retries: 10,
+        retry_delay_ms: 100 * i,
+        error: "overloaded",
+      });
+    }
+  }
   if (prompt.includes("QUIETWAIT")) await sleep(1500);
   if (prompt.includes("ASKCONTROL")) {
     out({
@@ -569,7 +586,24 @@ async function answer(line) {
     });
     if (/ECHOSPLIT|ECHOSHAPE|ECHOLONGSHAPE/.test(prompt)) await sleep(150);
   }
-  out({ type: "assistant", message: { content: [{ type: "text", text: "Hello world" }] }, parent_tool_use_id: null });
+  const ctxUsage = /CTXUSAGE(\d+)/.exec(prompt);
+  out({
+    type: "assistant",
+    message: {
+      ...(ctxUsage
+        ? {
+            id: `msg_ctx_${turns}`,
+            usage: {
+              input_tokens: Number(ctxUsage[1]),
+              cache_read_input_tokens: 0,
+              cache_creation_input_tokens: 0,
+            },
+          }
+        : {}),
+      content: [{ type: "text", text: "Hello world" }],
+    },
+    parent_tool_use_id: null,
+  });
   if (prompt.includes("PWTOOL")) {
     // A shell call with $AGENT_PW written out in its command (a password with quotes and a backslash).
     out({
@@ -608,6 +642,7 @@ async function answer(line) {
       parent_tool_use_id: null,
     });
   }
+  const ctxWindow = Number(process.env.FAKE_CLAUDE_CONTEXT_WINDOW || "0");
   out({
     type: "result",
     subtype: "success",
@@ -621,9 +656,17 @@ async function answer(line) {
         ? said.join("")
         : prompt.includes("ASKCONTROL")
           ? `control ${controlAnswer?.subtype}: ${controlAnswer?.error}`
-          : `echo ${turns}: ${prompt}${steered}`,
+          : prompt.includes("STATE")
+            ? `state pid=${process.pid} model=${currentModel} effort=${currentEffort ?? "none"}`
+            : `echo ${turns}: ${prompt}${steered}`,
     usage: { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 1, output_tokens: 7 },
-    modelUsage: { [flag("--model") ?? "claude-sonnet"]: { inputTokens: 10, outputTokens: 7 } },
+    modelUsage: {
+      [currentModel]: {
+        inputTokens: 10,
+        outputTokens: 7,
+        ...(ctxWindow > 0 ? { contextWindow: ctxWindow } : {}),
+      },
+    },
     ...(read.length && resultUuids ? { user_message_uuid: read.at(-1), user_message_uuids: read } : {}),
     ...(version ? { queued_turn_count: queue.length } : {}),
   });
@@ -644,8 +687,26 @@ function answerControl(req) {
     process.stdout.write(
       `${JSON.stringify({ type: "control_response", response: { subtype, request_id: req.request_id, ...body } })}\n`,
     );
+  if (controlLog) appendFileSync(controlLog, `${JSON.stringify({ pid: process.pid, request: req.request })}\n`);
   const mode = process.env.FAKE_CLAUDE_USAGE ?? "";
-  if (req.request?.subtype === "initialize") return reply("success", { response: { commands: [] } });
+  const liveMode = process.env.FAKE_CLAUDE_LIVE_SETTERS ?? "";
+  if (req.request?.subtype === "initialize") {
+    if (liveMode === "init_hang") return;
+    if (liveMode === "init_error") return reply("error", { error: "initialize unsupported" });
+    return reply("success", { response: { commands: [] } });
+  }
+  if (req.request?.subtype === "set_model") {
+    if (liveMode === "hang") return;
+    if (liveMode === "error") return reply("error", { error: "set_model unsupported" });
+    currentModel = String(req.request.model ?? "claude-sonnet");
+    return reply("success", {});
+  }
+  if (req.request?.subtype === "apply_flag_settings") {
+    if (liveMode === "hang") return;
+    if (liveMode === "error") return reply("error", { error: "apply_flag_settings unsupported" });
+    currentEffort = req.request.settings?.effortLevel ?? null;
+    return reply("success", {});
+  }
   // The interrupt (docs/adr/doug-0068-agent-as-cli-session.md §5): an "INTERRUPTIBLE" turn ends with its result.
   if (req.request?.subtype === "interrupt") {
     interrupted = true;
