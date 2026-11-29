@@ -259,7 +259,8 @@ export async function taskConversationSummaries(
   const channel = sql`coalesce(i.conversation_channel_id, i.thread_channel_id)`;
   const root = sql`(case when i.conversation_channel_id is not null then i.conversation_root_id else i.thread_root_id end)`;
   const shown = sql`m.org_id = i.org_id and m.channel_id = ${channel}
-    and m.thread_id = ${root} and m.deleted_at is null and not ${quietNoticeSql(sql`m.meta`)}`;
+    and m.thread_id = ${root} and m.deleted_at is null and not ${quietNoticeSql(sql`m.meta`)}
+    and m.meta->>'workUpdate' is null`;
   const found = rowsOf<{
     id: string;
     channel_id: string;

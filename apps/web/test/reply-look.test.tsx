@@ -112,15 +112,16 @@ async function open() {
 }
 
 describe("card or line under a reply", () => {
-  test("long work at it: a card with what's left, the bar, the step, Passos, Abrir thread, Tarefa and Parar", async () => {
+  test("long work at it: a card with what's left, the bar, the step, Passos, Tarefa and Parar", async () => {
     await open();
     const cards = document.querySelectorAll(".reply-card");
     expect(cards).toHaveLength(3);
     const working = document.querySelector(".reply-card--working") as HTMLElement;
     expect(working.querySelector(".reply-card__title")?.textContent).toBe("Em segundo plano");
     expect(working.querySelector(".reply-card__side")?.textContent).toBe("faltam ~8 min");
-    for (const name of ["Passos · 1 de 4", "Abrir thread", "Tarefa #97", "Parar"])
+    for (const name of ["Passos · 1 de 4", "Tarefa #97", "Parar"])
       expect(within(working).getByRole("button", { name })).toBeTruthy();
+    expect(within(working).queryByRole("button", { name: "Abrir thread" })).toBeNull();
     await act(async () => fireEvent.click(within(working).getByRole("button", { name: "Passos · 1 de 4" })));
     expect(working.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
   });
