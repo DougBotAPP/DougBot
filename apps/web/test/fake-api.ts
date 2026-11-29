@@ -394,6 +394,8 @@ export interface FakeState {
   lodiSwitches?: { teamWatch?: boolean; welcomePeople?: boolean };
   /** The workspace's approvals level (ADR 0173); unset: `risky`. */
   approvalsLevel?: "always" | "risky" | "never";
+  /** The workspace's busy-message mode (docs/adr/doug-0091-steer-like-lab.md); unset: `steer`. */
+  busyMessageMode?: "steer" | "queue";
   memories: Memory[];
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
@@ -2409,6 +2411,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         teamWatch: state.lodiSwitches?.teamWatch ?? true,
         welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
         approvalsLevel: state.approvalsLevel ?? "risky",
+        busyMessageMode: state.busyMessageMode ?? "steer",
         ...mediaSettings(state),
         mode: personalOrg(orgId) ? "personal" : "team",
         // Money: admins only, like the backend.
@@ -2430,6 +2433,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           if (everyAgent || a.approvalsLevelOwn === false)
             Object.assign(a, { approvalsLevel: level, approvalsLevelOwn: false });
         return { level, ownAgents: state.agents.filter((a) => a.approvalsLevelOwn === true).length };
+      },
+      setBusyMessageMode: async (orgId, { mode }) => {
+        log("orgs.setBusyMessageMode", orgId, { mode });
+        state.busyMessageMode = mode;
+        return { mode };
       },
       updateSettings: async (orgId, input) => {
         log("orgs.updateSettings", orgId, input);

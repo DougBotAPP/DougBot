@@ -44,6 +44,7 @@ import {
 import { recordAudit } from "./audit";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
+import { BUSY_MESSAGE_MODES, type BusyMessageMode, isBusyMessageMode } from "./busy-mode";
 import { caches } from "./cache";
 import { newAgentCliSession } from "./cli-session/default";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
@@ -129,6 +130,8 @@ export interface AgentInput {
   autonomyBrakes?: Partial<AutonomySettings>;
   /** How much it asks before acting (ADR 0173): its own choice; null follows the workspace's. */
   approvalsLevel?: ApprovalsLevel | null;
+  /** How messages arriving mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
+  busyMessageMode?: BusyMessageMode | null;
 }
 
 /**
@@ -188,6 +191,9 @@ export async function validateAgentFields(db: Database, orgId: string, input: Pa
   }
   if (input.approvalsLevel != null && !APPROVALS_LEVELS.includes(input.approvalsLevel)) {
     throw new ValidationError(`approvalsLevel must be one of: ${APPROVALS_LEVELS.join(", ")}`);
+  }
+  if (input.busyMessageMode != null && !isBusyMessageMode(input.busyMessageMode)) {
+    throw new ValidationError(`busyMessageMode must be one of: ${BUSY_MESSAGE_MODES.join(", ")}`);
   }
   if (
     input.mediaMonthlyCredits !== undefined &&
@@ -321,6 +327,10 @@ export async function createAgent(
   // How much it asks (ADR 0173) is for who edits any agent, at its creation too.
   if (input.approvalsLevel != null && !can(membership, "manage_agents")) {
     throw new ForbiddenError("Only who manages agents can set how much an agent asks");
+  }
+  // Busy-message mode override (docs/adr/doug-0091-steer-like-lab.md) follows the same permission.
+  if (input.busyMessageMode != null && !can(membership, "manage_agents")) {
+    throw new ForbiddenError("Only who manages agents can set an agent's busy-message mode");
   }
   // So are its brakes (ADR 0131), stored normalized as on an edit.
   if (input.autonomyBrakes !== undefined && !can(membership, "manage_agents")) {
@@ -992,6 +1002,8 @@ export const agentView = (a: Agent) => ({
   approvalsLevel: a.approvalsLevel,
   /** Whether that level is its own choice; false: it follows the workspace's. */
   approvalsLevelOwn: a.approvalsLevelOwn,
+  /** Per-agent busy-message override (`steer` | `queue`), or null to inherit the workspace default. */
+  busyMessageMode: isBusyMessageMode(a.busyMessageMode) ? a.busyMessageMode : null,
   createdAt: a.createdAt,
 });
 

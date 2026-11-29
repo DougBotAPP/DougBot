@@ -1346,6 +1346,9 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
+  // Busy-message steering mode (docs/adr/doug-0091-steer-like-lab.md): workspace default and per-agent override.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "busy_message_mode" text NOT NULL DEFAULT 'steer'`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "busy_message_mode" text`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

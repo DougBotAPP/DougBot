@@ -245,6 +245,12 @@ export const agents = pgTable(
      */
     approvalsLevelOwn: boolean().notNull().default(false),
     /**
+     * How messages sent while this agent is busy are delivered (docs/adr/doug-0091-steer-like-lab.md): `steer`
+     * delivers into the running turn; `queue` holds them until the turn ends. Null follows the workspace default
+     * (`organization_settings.busy_message_mode`). Created by `EXTRA_COLUMNS`.
+     */
+    busyMessageMode: text().$type<"steer" | "queue">(),
+    /**
      * Who thinks for it (ADR 0032): `model` (the API, default), `claude_code`
      * or `codex` on its computer; validated in code (`brain-settings.ts`).
      */
@@ -586,6 +592,12 @@ export const organizationSettings = pgTable("organization_settings", {
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */
   purchaseLimitCents: integer(),
+  /**
+   * Default busy-message mode for agents in this workspace (docs/adr/doug-0091-steer-like-lab.md): `steer` (default)
+   * delivers messages into the active turn, `queue` starts a new turn after the current one ends. Created by
+   * `EXTRA_COLUMNS`.
+   */
+  busyMessageMode: text().$type<"steer" | "queue">().notNull().default("steer"),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
