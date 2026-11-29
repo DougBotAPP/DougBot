@@ -41,6 +41,7 @@ import {
 import { withRondaModel } from "../ronda";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
+import type { TurnFailureCause } from "../turn-failure";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
 import { loadBrainSession } from "./compaction";
 import { recordSessionStart, type SessionReplacement, type SessionStartReason } from "./session-metrics";
@@ -126,6 +127,74 @@ export function forgetPlanLimit(machineId: string, kind: BrainKind, accountId?: 
 /** Tests: forget the plan limits seen. */
 export function clearPlanLimits() {
   planLimits.clear();
+}
+
+/**
+ * Temporary in-memory cooldown for accounts and API credentials/models that failed a turn
+ * (ADR doug-0094): 10 minutes for transient/provider failures, exponential backoff (5–60 min)
+ * for repeated authentication refusals. Cleared immediately when a turn completes successfully.
+ */
+export const PROVIDER_FAILURE_HOLD_MS = 10 * 60_000;
+export const AUTH_REFUSAL_BASE_MS = 5 * 60_000;
+export const AUTH_REFUSAL_MAX_MS = 60 * 60_000;
+
+interface ProviderFailureEntry {
+  until: number;
+  cause: TurnFailureCause;
+  authCount: number;
+}
+
+const providerFailures = new Map<string, ProviderFailureEntry>();
+
+/** Cooldown key for a computer brain account (or the computer's own sign-in when `accountId` is absent). */
+export const accountFailureKey = (machineId: string, kind: BrainKind, accountId?: string | null) =>
+  `account:${machineId}:${kind}:${accountId ?? "own"}`;
+
+/** Cooldown key for an API credential and model pair (`credentialId` absent: platform key). */
+export const apiFailureKey = (orgId: string, credentialId: string | null | undefined, model: string) =>
+  `api:${orgId}:${credentialId ?? "platform"}:${model}`;
+
+/**
+ * Records a provider failure cooldown for `key` (ADR doug-0094). Authentication refusals back off
+ * exponentially (5 min, 10 min, 20 min, 40 min, capped at 60 min); other causes hold for 10 min.
+ */
+export function noteProviderFailure(key: string, cause: TurnFailureCause, now = Date.now()): number {
+  const prev = providerFailures.get(key);
+  let hold: number;
+  let authCount = 0;
+  if (cause === "authentication") {
+    const withinWindow = prev && prev.authCount > 0 && now <= prev.until + AUTH_REFUSAL_MAX_MS;
+    // Another failure while already held keeps the same step; a failure after cooldown expired escalates.
+    authCount = withinWindow ? (prev.until > now ? prev.authCount : prev.authCount + 1) : 1;
+    hold = Math.min(AUTH_REFUSAL_MAX_MS, AUTH_REFUSAL_BASE_MS * 2 ** (authCount - 1));
+  } else {
+    hold = PROVIDER_FAILURE_HOLD_MS;
+  }
+  const until = Math.max(prev && prev.until > now ? prev.until : 0, now + hold);
+  providerFailures.set(key, { until, cause, authCount });
+  return until;
+}
+
+/** Returns the active failure hold for `key`, or null when expired or absent (ADR doug-0094). */
+export function providerFailureHeld(key: string, now = Date.now()): { until: number; cause: TurnFailureCause } | null {
+  const entry = providerFailures.get(key);
+  if (!entry) return null;
+  if (entry.until > now) return { until: entry.until, cause: entry.cause };
+  // Keep auth refusal history inside the backoff window so a repeat refusal right after expiry escalates.
+  if (entry.authCount === 0 || now > entry.until + AUTH_REFUSAL_MAX_MS) {
+    providerFailures.delete(key);
+  }
+  return null;
+}
+
+/** A turn completed cleanly on `key`: drop any failure cooldown and reset auth backoff (ADR doug-0094). */
+export function clearProviderFailure(key: string) {
+  providerFailures.delete(key);
+}
+
+/** Tests: forget every recorded provider failure cooldown. */
+export function clearProviderFailures() {
+  providerFailures.clear();
 }
 
 /**
@@ -738,19 +807,21 @@ export async function standInAccount(
   const mine = rows.find((r) => r.id === own.id);
   if (!mine?.createdBy) return undefined;
   const key = (id: string) => limitKey(machineId, kind, id);
+  const failed = (id: string) => Boolean(providerFailureHeld(accountFailureKey(machineId, kind, id), now));
   const usage = (r: (typeof rows)[number]) => r.usage as PlanUsage | null;
-  if (!handsOver(key(own.id), usage(mine), now)) return undefined;
+  if (!handsOver(key(own.id), usage(mine), now) && !failed(own.id)) return undefined;
   const others = rows.filter(
     (r) =>
       r.id !== own.id &&
       r.createdBy === mine.createdBy &&
       r.serves === mine.serves &&
-      (r.provider ?? null) === (mine.provider ?? null),
+      (r.provider ?? null) === (mine.provider ?? null) &&
+      !failed(r.id),
   );
-  // One under the line first; with none, and `own` at its very limit, one that still has any room.
+  // One under the line first; with none, and `own` at its very limit (or failed), one that still has any room.
   const other =
     others.find((r) => !handsOver(key(r.id), usage(r), now)) ??
-    (planLimitNow(key(own.id), usage(mine), now)
+    (planLimitNow(key(own.id), usage(mine), now) || failed(own.id)
       ? others.find((r) => !planLimitNow(key(r.id), usage(r), now))
       : undefined);
   if (!other) return undefined;
@@ -833,9 +904,12 @@ export async function chainStandIn(
   account: BrainAccount | undefined,
   now = Date.now(),
   answers?: { person: string | null },
+  exclude?: ReadonlySet<string>,
 ): Promise<{ kind: BrainKind; model?: string; account: BrainAccount } | undefined> {
-  if (kind === "model" || !account || account.status !== "active") return undefined;
+  if (kind === "model" || !account) return undefined;
   const own = account.standsInFor ?? account;
+  // A signed-out own account doesn't hand over silently at initial resolve, unless caller explicitly excludes it (failover, ADR doug-0094).
+  if (account.status !== "active" && !exclude?.has(account.id)) return undefined;
   const { machineAccounts, machines } = schema;
   const rows = await db
     .select({
@@ -857,7 +931,15 @@ export async function chainStandIn(
       ),
     )
     .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
-  const mine = rows.find((r) => r.id === own.id);
+  const mine =
+    rows.find((r) => r.id === own.id) ??
+    (exclude?.has(account.id)
+      ? await db
+          .select({ createdBy: machineAccounts.createdBy })
+          .from(machineAccounts)
+          .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, own.id)))
+          .then(([r]) => (r ? { ...r } : undefined))
+      : undefined);
   if (!mine?.createdBy) return undefined;
   const order = rows.filter(
     (r) =>
@@ -869,11 +951,12 @@ export async function chainStandIn(
   );
   if (order.length === 0) return undefined;
   const past = (r: (typeof rows)[number]) =>
-    handsOver(limitKey(machineId, r.kind as BrainKind, r.id), r.usage as PlanUsage | null, now);
-  // The account thinking now (its own, or one `standInAccount` chose) still has room: it goes on.
+    handsOver(limitKey(machineId, r.kind as BrainKind, r.id), r.usage as PlanUsage | null, now) ||
+    Boolean(providerFailureHeld(accountFailureKey(machineId, r.kind as BrainKind, r.id), now));
+  // The account thinking now (its own, or one `standInAccount` chose) still has room and isn't excluded: it goes on.
   const thinking = rows.find((r) => r.id === account.id);
-  if (thinking && !past(thinking)) return undefined;
-  const next = order.find((r) => r.id !== own.id && r.id !== account.id && !past(r));
+  if (thinking && !exclude?.has(thinking.id) && !past(thinking)) return undefined;
+  const next = order.find((r) => r.id !== own.id && r.id !== account.id && !exclude?.has(r.id) && !past(r));
   if (!next) return undefined;
   const [machine] = await db
     .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })

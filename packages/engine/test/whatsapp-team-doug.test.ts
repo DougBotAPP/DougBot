@@ -1,16 +1,26 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeWhatsAppGateway } from "@dougbot/adapters";
+import { createFakeWhatsAppGateway, MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
+import { ProviderError } from "@dougbot/providers";
 import {
   answerWhatsAppChat,
+  type Brain,
   cardLine,
+  clearPlanLimits,
+  clearProviderFailures,
+  clearUnlocked,
+  createJobHandlers,
   createWhatsAppAccount,
+  drainOutbox,
+  enableAccountStandIns,
   handleWhatsAppEvent,
   listWhatsAppAccounts,
+  type MachineStatus,
   mirrorAgentReply,
   openPersonAgentDm,
   postPersonMessage,
   rightHandId,
+  setStandInOrder,
   setWhatsAppContact,
   teamDougHere,
   updateWhatsAppAccount,
@@ -19,6 +29,7 @@ import {
   whatsappAgentState,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 /**
  * The team talks with the Doug on a number (docs/adr/doug-0043-doug-on-whatsapp.md): with it on, a member's messages
@@ -27,6 +38,10 @@ import { addMember, type Fixture, setup } from "./fixtures";
 
 let f = undefined as unknown as Fixture;
 afterEach(async () => {
+  enableAccountStandIns(false);
+  clearPlanLimits();
+  clearProviderFailures();
+  clearUnlocked();
   const open = f;
   f = undefined as unknown as Fixture;
   await open?.close();
@@ -295,5 +310,172 @@ describe("talking with the Doug on a number", () => {
     expect(teamDougHere({ teamDoug: false }, chat)).toBe(false);
     // Turned off in that one conversation: the Doug says nothing there either.
     expect(whatsappAgentState(account, { ...chat, agentOff: true }).state).toBe("off");
+  });
+
+  test("cardLine suppresses transient retry, failover, wait, ack and outage statuses (ADR doug-0094)", () => {
+    for (const meta of [
+      { brainUnavailable: { brain: "Claude Code", code: "offline" } },
+      { brainInterrupted: { executed: ["Bash"] } },
+      { usageWait: { until: "2026-11-29T18:00:00Z" } },
+      { stepLimit: true },
+      { ack: { runId: "r1" } },
+      { retrying: true },
+      { canceled: true, retrying: true },
+      { bodyCode: "provider_unavailable" },
+      { bodyCode: "provider_back" },
+      { bodyCode: "provider_failover_moved" },
+      { bodyCode: "provider_wait_overloaded" },
+      { bodyCode: "plan_account_moved" },
+      { bodyCode: "plan_account_moved_line" },
+      { bodyCode: "computer_dropped_offline" },
+    ]) {
+      expect(cardLine(meta)).toBeNull();
+    }
+    // Explicit user stop (not retrying) is preserved.
+    expect(cardLine({ canceled: true })).toBeUndefined();
+  });
+
+  test("mirrored DM stays clean during post-work failover, empty-turn retry, and parkOutage (ADR doug-0094)", async () => {
+    const machineStatus = (id: string): MachineStatus => ({
+      id,
+      orgId: "org",
+      name: "Box",
+      online: true,
+      execAllowed: true,
+      os: "linux",
+      protocol: MACHINE_PROTOCOL_VERSION,
+      executors: {
+        claude: { version: "2.1.318", loggedIn: true },
+        codex: { version: "0.118.0" },
+        detectedAt: new Date().toISOString(),
+      },
+    });
+
+    // 1) Post-work failover on mirrored DM: only the final answer reaches WhatsApp (no move note, no Stopped.).
+    f = await setup({ rightHand: true });
+    enableAccountStandIns(true);
+    const { gateway, deps, account, hears } = await number(false);
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { teamDoug: true });
+    const dougId = (await rightHandId(f.db, f.org.id)) as string;
+    const { chatId } = await hears(ANA, "oi");
+    await setWhatsAppContact(deps, f.owner.id, f.org.id, account.id, chatId, { member: f.owner.id });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, dougId);
+
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Box",
+      protocol: MACHINE_PROTOCOL_VERSION,
+    });
+    const a = crypto.randomUUID();
+    const b = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values([
+      {
+        id: a,
+        orgId: f.org.id,
+        machineId,
+        kind: "claude_code",
+        label: "Claude 1",
+        status: "active",
+        shared: true,
+        createdBy: f.owner.id,
+      },
+      {
+        id: b,
+        orgId: f.org.id,
+        machineId,
+        kind: "codex",
+        label: "Codex 1",
+        status: "active",
+        shared: true,
+        createdBy: f.owner.id,
+      },
+    ]);
+    await setStandInOrder({ db: f.db }, f.owner.id, f.org.id, [a, b]);
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", machineId, brainAccountId: a })
+      .where(eq(schema.agents.id, dougId));
+
+    const claudeBrain: Brain = {
+      kind: "claude_code",
+      async *run() {
+        yield { type: "text_delta", text: "Parcial que nunca deve vazar" };
+        yield { type: "tool_call", id: "t1", name: "Bash", input: { command: "echo hi" }, executed: { content: "hi" } };
+        yield {
+          type: "error",
+          code: "claude_failed",
+          message: "503 Service Unavailable",
+          retryable: true,
+          worked: true,
+          cause: "provider_transient",
+        };
+      },
+    };
+    const codexBrain: Brain = {
+      kind: "codex",
+      async *run() {
+        yield { type: "done", text: "Tudo pronto no WhatsApp!" };
+      },
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => claudeBrain, codex: () => codexBrain },
+      machines: { status: async () => machineStatus(machineId) },
+    });
+    const asked = await hears(ANA, "verifica pra mim");
+    expect(await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string })).toBe("relayed");
+    await drainOutbox(f.db, handlers);
+
+    // Mirror every agent message created in the DM (as the server's message.created listener does).
+    const dmMsgs = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorType, "agent")));
+    // Ensure a transient move note was actually posted in the app DM (and suppressed on WhatsApp).
+    expect(dmMsgs.some((m) => (m.meta as Record<string, unknown>)?.bodyCode === "provider_failover_moved")).toBe(true);
+    for (const m of dmMsgs) await mirrorAgentReply(deps, m);
+
+    const sentTexts = gateway.calls.filter((c) => c.op === "send").map((c) => c.text);
+    expect(sentTexts).toEqual(["Tudo pronto no WhatsApp!"]);
+    await f.close();
+
+    // 2) Empty-turn retry + parkOutage on mirrored DM: zero transient leaks.
+    let emptyAttempt = 0;
+    f = await setup({
+      rightHand: true,
+      reply: () => {
+        emptyAttempt++;
+        if (emptyAttempt === 1) return { chunks: [] };
+        if (emptyAttempt === 2) return { chunks: ["Resposta limpa após retry vazio."] };
+        throw new ProviderError("503 Service Unavailable", true, 503);
+      },
+    });
+    const second = await number(false);
+    await updateWhatsAppAccount(second.deps, f.owner.id, f.org.id, second.account.id, { teamDoug: true });
+    const doug2 = (await rightHandId(f.db, f.org.id)) as string;
+    const { chatId: chatId2 } = await second.hears(ANA, "oi");
+    await setWhatsAppContact(second.deps, f.owner.id, f.org.id, second.account.id, chatId2, { member: f.owner.id });
+    const dm2 = await openPersonAgentDm(f.db, f.org.id, f.owner.id, doug2);
+
+    const handlers2 = createJobHandlers(f.jobDeps);
+    const q1 = await second.hears(ANA, "primeira pergunta");
+    expect(await answerWhatsAppChat(second.deps, q1.job as { chatId: string; messageId: string })).toBe("relayed");
+    await drainOutbox(f.db, handlers2);
+
+    // Now trigger parkOutage on a second message (all retries fail 503).
+    const q2 = await second.hears(ANA, "segunda pergunta");
+    expect(await answerWhatsAppChat(second.deps, q2.job as { chatId: string; messageId: string })).toBe("relayed");
+    await drainOutbox(f.db, handlers2, { maxBatches: 10 }).catch(() => {});
+
+    const dm2Msgs = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.channelId, dm2.id), eq(schema.messages.authorType, "agent")));
+    for (const m of dm2Msgs) await mirrorAgentReply(second.deps, m);
+
+    const sentTexts2 = second.gateway.calls.filter((c) => c.op === "send").map((c) => c.text);
+    expect(sentTexts2).toEqual(["Resposta limpa após retry vazio."]);
+    expect(sentTexts2.join("\n")).not.toContain("Stopped");
+    expect(sentTexts2.join("\n")).not.toContain("stopped before finishing");
+    expect(sentTexts2.join("\n")).not.toContain("account");
   });
 });

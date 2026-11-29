@@ -483,15 +483,44 @@ export async function mirrorAgentReply(
   return sent;
 }
 
+const TRANSIENT_BODY_CODES = new Set([
+  "provider_unavailable",
+  "provider_back",
+  "provider_failover_moved",
+  "brain_unavailable",
+]);
+
+const isTransientBodyCode = (code: unknown): boolean =>
+  typeof code === "string" &&
+  (TRANSIENT_BODY_CODES.has(code) ||
+    code.startsWith("provider_wait_") ||
+    code.startsWith("plan_account_moved") ||
+    code.startsWith("computer_dropped"));
+
 /**
  * What a message of the agent's says on WhatsApp when it is more than words (docs/adr/doug-0043-doug-on-whatsapp.md):
  * undefined, a plain answer (its own text goes); null, nothing for the person there (a note for the agent, a card for
- * someone else's click); else the line that goes instead. A card is decided only in the app, so its line says what
- * waits and where, in lay words, never the card's own text (a tool's title, an English preview).
+ * someone else's click, or a transient retry/failover/wait status — ADR doug-0094); else the line that goes instead.
+ * A card is decided only in the app, so its line says what waits and where, in lay words, never the card's own text
+ * (a tool's title, an English preview).
  */
 export function cardLine(meta: unknown): string | null | undefined {
   const m = (meta ?? {}) as Record<string, unknown>;
-  if (m.notice || m.noAi || m.autonomyNote || m.movedOn) return null;
+  if (
+    m.notice ||
+    m.noAi ||
+    m.autonomyNote ||
+    m.movedOn ||
+    m.brainUnavailable ||
+    m.brainInterrupted ||
+    m.usageWait ||
+    m.stepLimit ||
+    m.ack ||
+    m.retrying ||
+    isTransientBodyCode(m.bodyCode)
+  ) {
+    return null;
+  }
   if (typeof m.approvalId === "string") {
     return "Isso precisa de uma aprovação antes de eu seguir. Está na nossa conversa no app: assim que for aprovado, eu continuo.";
   }
