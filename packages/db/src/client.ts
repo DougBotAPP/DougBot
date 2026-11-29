@@ -1346,6 +1346,13 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
+  // Channel lead, isolated memory and per-channel browser policy (docs/adr/doug-0097-channel-lead-and-context.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "channel_lead_mode" text NOT NULL DEFAULT 'off'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "lead_mode" text NOT NULL DEFAULT 'inherit'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "lead_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

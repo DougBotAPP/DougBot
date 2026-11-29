@@ -586,6 +586,12 @@ export const organizationSettings = pgTable("organization_settings", {
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */
   purchaseLimitCents: integer(),
+  /**
+   * Workspace-level channel lead mode (docs/adr/doug-0097-channel-lead-and-context.md): `off` (default, plain router),
+   * `explicit` (only channels with an explicit lead agent), or `doug_default` (the right hand defaults as lead of
+   * eligible public multi-agent channels). Created by `EXTRA_COLUMNS`.
+   */
+  channelLeadMode: text().$type<"off" | "explicit" | "doug_default">().notNull().default("off"),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
