@@ -5,6 +5,7 @@ import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { executesHere, RUN_STALE_MS } from "./cancel";
 import { onConsultedRunFinished } from "./consultations";
+import { kickParkedWakes } from "./dispatch";
 import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
@@ -384,6 +385,8 @@ async function failInterrupted(deps: { db: Database; pubsub?: PubSub }, run: Age
   }
   // What was sent to it and not read gets a run of its own.
   await releaseInbox(db, deps.pubsub, run, { reason: "interrupted" }).catch(() => null);
+  // Dead worker freed a `task_limit` slot: wake any parked delegations now (ADR doug-0090).
+  await kickParkedWakes(db, run.orgId, run.agentId).catch(() => {});
   return true;
 }
 

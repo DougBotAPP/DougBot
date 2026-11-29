@@ -1376,6 +1376,15 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "messages_org_channel_id_idx" ON "messages" USING btree ("org_id", "channel_id", "id") WHERE "messages"."deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "messages_org_channel_created_id_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC, "id" DESC) WHERE "messages"."deleted_at" IS NULL`,
   `ALTER TABLE "agent_cli_sessions" ADD COLUMN IF NOT EXISTS "replaced_from" text`,
+  // Agent-to-agent hand-off contract (docs/adr/doug-0090-agent-handoff-contract.md): reply expectation, per-thread lane,
+  // synthetic failure marker, handled tracking, backup model and concurrent task limit.
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "expects_reply" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "lane_key" text`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "synthetic_failure" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_by_run_id" uuid`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_at" timestamp with time zone`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "backup_model" text`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "task_limit" integer`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

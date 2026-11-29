@@ -1,5 +1,11 @@
 import { and, asc, type Database, desc, eq, gte, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
-import { type AgentStatusView, lineInEnglish, loadAgentStatuses } from "./agent-status";
+import {
+  type AgentStatusView,
+  type DelegatorAgentStats,
+  lineInEnglish,
+  loadAgentStatuses,
+  loadDelegatorAgentStats,
+} from "./agent-status";
 import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiStates } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
@@ -340,7 +346,7 @@ export function teamPrompt(
     others.length > TEAM_IN_PROMPT
       ? `${others.length} other agents ${where}.`
       : `Other agents ${personal ? "of this person" : "in this organization"}: ${others.map(whoLine).join(", ")}.`;
-  return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Use \`${FIND_AGENT_TOOL}\` to see who knows or can do something and what each one can do. When you need another agent's answer for the task, ask it with \`ask_agent\`; to hand one work, use \`tell_agent\`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself.`;
+  return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Use \`${FIND_AGENT_TOOL}\` to see who knows or can do something and what each one can do. When you need another agent's answer for the task, ask it with \`ask_agent\`; to hand one work, use \`tell_agent\`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself. Never hand a task back to the colleague who sent it to you, and never send a bare acknowledgement back after receiving a reply.`;
 }
 
 const words = (s: string) =>
@@ -406,20 +412,55 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       }
       const ids = scored.map((x) => x.a.id);
       const ownerIds = [...new Set(scored.map((x) => x.a.ownerUserId).filter((id): id is string => !!id))];
-      const [scopes, owners, statuses] = await Promise.all([
+      const [scopes, owners, statuses, delegatorStats] = await Promise.all([
         rosterScopeNames(db, deps.machines, ctx.orgId, ids),
         ownerIds.length
           ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))
           : Promise.resolve([]),
         loadAgentStatuses(db, ctx.orgId, new Date(), ids),
+        loadDelegatorAgentStats(db, ctx.orgId, ids),
       ]);
       const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
+      const agentsData = scored.map(({ a }) => {
+        const stats: DelegatorAgentStats = delegatorStats.get(a.id) ?? {
+          agentId: a.id,
+          status: "ready",
+          queuedMessages: 0,
+          turnStartedAt: null,
+          waitingFor: [],
+          lastActivityAt: null,
+        };
+        return {
+          id: a.id,
+          handle: a.handle,
+          name: a.name,
+          role: a.role,
+          status: stats.status,
+          queuedMessages: stats.queuedMessages,
+          turnStartedAt: stats.turnStartedAt,
+          waitingFor: stats.waitingFor,
+          lastActivityAt: stats.lastActivityAt,
+        };
+      });
       const content = scored
         .map(({ a }) => {
           const about = a.instructions.trim().replace(/\s+/g, " ");
           const owner = owners.find((o) => o.id === a.ownerUserId)?.name;
+          const stats = delegatorStats.get(a.id);
+          const statBits = stats
+            ? [
+                stats.status,
+                stats.queuedMessages > 0 ? `queued: ${stats.queuedMessages}` : "",
+                stats.turnStartedAt ? `turn started: ${stats.turnStartedAt}` : "",
+                stats.waitingFor.length > 0 ? `waiting: ${stats.waitingFor.join(", ")}` : "",
+                stats.lastActivityAt ? `last activity: ${stats.lastActivityAt}` : "",
+              ]
+                .filter(Boolean)
+                .join(", ")
+            : "";
           return [
             `@${a.handle}: ${a.name}${a.role ? `, ${a.role}` : ""}${presenceNote(statusOf.get(a.id))}`,
+            statBits ? `  State: ${statBits}` : "",
             `  Can: ${summarizeScopes(scopes.filter((s) => s.agentId === a.id).map((s) => s.scope))}`,
             a.groupName ? `  Department: ${a.groupName}` : "",
             owner ? `  Responsible person: ${owner}` : "",
@@ -429,7 +470,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
             .join("\n");
         })
         .join("\n");
-      return { content };
+      return { content, data: { agents: agentsData } };
     },
   };
   return {

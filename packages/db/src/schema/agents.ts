@@ -163,6 +163,10 @@ export const agents = pgTable(
     houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
+    /** Optional fallback model tried once on an `empty_answer` turn with zero steps (ADR doug-0090). Created by `EXTRA_COLUMNS`. */
+    backupModel: text(),
+    /** Optional cap on concurrent non-main-DM tasks for this agent (default 4, ADR doug-0090). Created by `EXTRA_COLUMNS`. */
+    taskLimit: integer(),
     /**
      * Provider credential this agent bills to. Null = the platform key, which
      * only exists when a module (Cloud) provides one; otherwise calls fail.

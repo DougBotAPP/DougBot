@@ -38,6 +38,7 @@ import {
   createFollowUpToolSource,
   createHandOffToolSource,
   createHistoryToolSource,
+  createInterruptAgentToolSource,
   createIssueToolSource,
   createJobHandlers,
   createLocalKeyWrapper,
@@ -371,6 +372,7 @@ export async function setup(
     ...(options.askAgent
       ? [
           createAskAgentToolSource({ pubsub, ai: { gateway, machines: machineHub }, judge: context.judge }),
+          createInterruptAgentToolSource({ pubsub }),
           createFindAgentToolSource({ machines: machineHub }),
         ]
       : []),

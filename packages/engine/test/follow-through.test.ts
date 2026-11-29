@@ -41,7 +41,7 @@ import {
   toolPolicy,
   wakeFollowUp,
 } from "../src";
-import { advance, decideTurnEnd, type TurnEnd, toolsNamed } from "../src/continuation";
+import { advance, continuationVerdict, decideTurnEnd, type TurnEnd, toolsNamed } from "../src/continuation";
 import { personCanPost } from "../src/routine-state";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -1474,5 +1474,28 @@ describe("a reply that names its own tools to a person", () => {
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls.length).toBe(2);
     expect((await agentMessages(f)).map((m) => m.body)).toEqual([answer, answer]);
+  });
+
+  test("relaying a colleague's Status: blocked + Unblock: reply is judged done, never untried", async () => {
+    const blockedNotice = [
+      "[Reply to your question to @infra]: Status: blocked",
+      "Result: Cannot deploy staging because AWS SSO expired.",
+      "Evidence: none",
+      "Unblock: Sign in to AWS SSO so @infra can continue.",
+    ].join("\n");
+    const fakeJudge = {
+      ask: async () => ({ verdict: { choice: "untried", probabilities: { untried: 0.9, done: 0.1 } } }),
+    };
+    const verdict = await continuationVerdict(fakeJudge as never, {
+      orgId: "00000000-0000-0000-0000-000000000001",
+      agentId: "00000000-0000-0000-0000-000000000002",
+      runId: "00000000-0000-0000-0000-000000000003",
+      request: blockedNotice,
+      reply: "@infra is blocked because AWS SSO expired. To unblock: sign in to AWS SSO.",
+      means: ["teammates (`ask_agent`, `tell_agent`)"],
+      tried: [],
+      runKind: "conversation",
+    });
+    expect(verdict).toBe("done");
   });
 });

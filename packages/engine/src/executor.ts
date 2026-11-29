@@ -190,6 +190,8 @@ import {
   answersHandOffs,
   answersOpen,
   consultedInBackground,
+  isHandledDuplicateWake,
+  markConsultationsHandledForRun,
   onConsultedRunFinished,
 } from "./consultations";
 import {
@@ -311,6 +313,7 @@ import {
 } from "./messages";
 import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
+import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
   notifyCatchUpClosed,
   notifyCatchUpClosedAsker,
@@ -790,6 +793,10 @@ export interface Transcript {
   routineRecord?: string;
   /** Tool calls the run made so far, every brain and turn (the controller's progress check reads it). */
   executedCalls?: number;
+  /** Whether a 0-step empty answer already triggered its single recovery retry (docs/adr/doug-0090-agent-handoff-contract.md). */
+  emptyAnswerRetried?: boolean;
+  /** Consultation IDs drained into this run's prompt (`buildRunContext`) to mark handled on `done`. */
+  consumedConsultationIds?: string[];
   /** A computer brain's own tool calls (not ours through the bridge), as the judge reads them (`callLine`): the last 20. */
   harnessTried?: string[];
   /** The last judged turn end: `waiting` holds a mission from going on by itself (`keepGoingBlocker`). */
@@ -1787,8 +1794,15 @@ async function executeRunInner(
         await addRunStep(db, run, "context", { continuation: { outcome: "done", rule: "ended" } }).catch(() => {});
       await resolveRunFailed({ db, pubsub: deps.pubsub }, run).catch(() => {});
     }
+    if (status === "done") {
+      await markConsultationsHandledForRun(db, run, triggerMessage?.meta, transcript?.consumedConsultationIds ?? [], [
+        ...readIds,
+      ]).catch(() => {});
+    }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
+    // Any ending (done, failed, canceled, waiting_approval, waiting_input) frees a `task_limit` slot (ADR doug-0090).
+    await kickParkedWakes(db, run.orgId, run.agentId).catch(() => {});
   };
 
   /**
@@ -2903,6 +2917,7 @@ async function executeRunInner(
       ),
       postedUpTo: context.messages.length,
       postedCount: 0,
+      ...(context.drainedConsultationIds?.length ? { consumedConsultationIds: context.drainedConsultationIds } : {}),
     };
     const t0 = transcript;
     later(() => saveTranscript(db, t0));
@@ -4048,7 +4063,13 @@ async function executeRunInner(
     await deferred;
     // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account,
     // nor quiet retries (empty-turn retry). Marked transient (`retrying: true`) for external chat mirrors (ADR doug-0094).
-    const say = !options.quiet && !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null;
+    const say =
+      !options.quiet &&
+      !t.accountMoveSaid &&
+      to.id !== own &&
+      !run.background &&
+      viaRoutine === null &&
+      cause !== "empty_answer";
     let note: Message | null = null;
     if (say) {
       t.accountMoveSaid = true;
@@ -7102,6 +7123,7 @@ async function executeRunInner(
                 ? bodyCode("done")
                 : undefined;
       const t = transcript;
+      const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
       const executedCountInTurn = (t.executedCalls ?? 0) - turnExecutedBefore;
       const emptyExempt =
         policy.mayPass ||
@@ -7112,15 +7134,51 @@ async function executeRunInner(
         Boolean(runMeta.compaction || triggerMessage?.meta?.compaction) ||
         Boolean(runMeta.planMode || triggerMessage?.meta?.planMode) ||
         Boolean(plan.missionId && (await missionAsksPerson(db, plan.missionId).catch(() => false)));
-      const zeroStepEmpty = executedCountInTurn === 0 && !text && !anythingPosted && !silent && !emptyExempt;
-      // Zero-step empty turn (0 text, 0 steps): retry once preferring a backup, fail on 2nd empty (ADR doug-0094).
+      const zeroStepEmpty = executedCountInTurn === 0 && !text && !anythingPosted && !silent;
       if (zeroStepEmpty) {
+        const quietTurn =
+          run.background ||
+          isSilentTurnTrigger(triggerMessage?.meta) ||
+          (await isHandledDuplicateWake(db, run, triggerMessage?.meta, [...readIds]).catch(() => false));
+        if (quietTurn) {
+          if (await endQuietly("empty", "quiet_turn")) return;
+          continue;
+        }
+      }
+      // Zero-step empty turn (0 text, 0 steps): retry once preferring a backup, fail on 2nd empty (ADR doug-0090, ADR doug-0094).
+      if (zeroStepEmpty && !emptyExempt) {
         if (await isCanceled()) return stopCanceled("");
-        if (t.emptyRetried || run.turns >= maxTurns) return fail("empty_reply");
+        if (t.emptyRetried || t.emptyAnswerRetried || run.turns >= maxTurns) {
+          return fail(betweenAgents || agent.backupModel ? "empty_answer" : "empty_reply");
+        }
         t.emptyRetried = true;
+        t.emptyAnswerRetried = true;
         if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
+        later(() => addRunStep(db, run, "error", { reason: "empty_answer", retrying: true }));
         let switched: { from: string; to: string } | null = null;
-        if (!agent.brainAccountPinned) {
+        const singleBackup = agent.backupModel?.trim() || null;
+        if (singleBackup) {
+          if (turnPlan.kind === "model" && singleBackup !== thinker.model) {
+            const candidate: Agent = { ...thinker, model: singleBackup };
+            if (await deps.gateway.hasModelCredential(candidate).catch(() => false)) {
+              const from = thinker.model;
+              thinker = candidate;
+              await modelInfoFor(db, thinker.model, run.orgId).catch(() => null);
+              brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+              switched = { from, to: singleBackup };
+              later(() => addRunStep(db, run, "context", { emptyAnswerRetry: { from, to: singleBackup } }));
+            }
+          } else if (turnPlan.kind !== "model" && singleBackup !== plan.model && plan.session) {
+            const from = plan.model ?? "";
+            const freshId = Bun.randomUUIDv7();
+            plan = { ...plan, model: singleBackup, session: { ...plan.session, id: freshId, resume: false } };
+            await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+            t.freshSession = freshId;
+            switched = { from, to: singleBackup };
+            later(() => addRunStep(db, run, "context", { emptyAnswerRetry: { from: from || null, to: singleBackup } }));
+          }
+        }
+        if (!switched && !agent.brainAccountPinned) {
           if (turnPlan.kind !== "model") {
             const moved = await moveToNextAccount("empty_answer", undefined, { allowCrossBrain: true, quiet: true });
             if (moved?.plan) {
@@ -7164,6 +7222,12 @@ async function executeRunInner(
           }
         }
         if (!switched && turnPlan.kind !== "model") nextPrompt = prompt;
+        if (betweenAgents) {
+          const retryPrompt =
+            "Your last response was empty (no tool calls and no text). Answer this hand-off now using:\nStatus: done | partial | blocked\nResult: <concrete answer>\nEvidence: <tool, file, command, or none>\n(and Unblock: <concrete step> if blocked).";
+          appendUserText(t, retryPrompt);
+          if (plan.kind !== "model") nextPrompt = retryPrompt;
+        }
         later(() =>
           addRunStep(db, run, "context", {
             emptyRetry: switched ? { switched: true, ...switched } : { switched: false },
@@ -7173,12 +7237,12 @@ async function executeRunInner(
         continue;
       }
       delete t.emptyRetried;
+      delete t.emptyAnswerRetried;
       delete t.failoverTried;
       // How the turn ends (ADR 0097): it goes on in this run (told why), it waits on something durable, it asks a
       // person with a card, or it is done. One choke point for every run kind but a routine's (above).
       const decided = t.decided;
       delete t.decided;
-      const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
       // A mission's report card is its answer (`silent`): what it said there is what is judged. The reply it held back,
       // posted alone, was judged already.
       const judged = !silent
@@ -8169,6 +8233,17 @@ export async function executeToolForRun(
 ): Promise<ToolResult> {
   const { result } = await invokeToolForRun({ db: deps.db, pubsub: deps.pubsub, tools: deps.tools ?? null }, id, call);
   return { ...result, isError: result.isError === true };
+}
+
+/**
+ * Whether a trigger message expects no reply when the model outputs nothing (docs/adr/doug-0090-agent-handoff-contract.md):
+ * a `heads_up` note, an `agent_interrupted` notice, or a self-report notice (`SELF_REPORT_NOTICES`).
+ * Real `consult_reply` wakes are NOT silent unless `isHandledDuplicateWake` confirms they were already handled.
+ */
+function isSilentTurnTrigger(meta: Record<string, unknown> | null | undefined): boolean {
+  if ((meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true) return true;
+  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind | undefined;
+  return kind === "agent_interrupted" || (kind !== undefined && SELF_REPORT_NOTICES.includes(kind));
 }
 
 const hasToolUse = (m: Transcript["messages"][number]) =>
