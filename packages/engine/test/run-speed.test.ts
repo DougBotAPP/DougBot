@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { type ModelRequest, systemText, textOf } from "@dougbot/providers";
-import { createLlmJudge, drainOutbox, postPersonMessage, type ToolSource } from "../src";
+import { createLlmJudge, drainOutbox, postPersonMessage, setInstinctMode, type ToolSource } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -126,6 +126,7 @@ test("told to go on, a turn that only re-runs the same call earns no second nudg
 test("the small model judging without Jev: the questions lead as a cached prefix, and a slow answer ends the wait", async () => {
   const judgeRequests: ModelRequest[] = [];
   f = await setup({
+    conductJudges: true,
     reply: (request) => {
       if (!request.outputSchema) return { chunks: ["Pronto: está salvo."] };
       judgeRequests.push(request);
@@ -140,6 +141,8 @@ test("the small model judging without Jev: the questions lead as a cached prefix
       return { chunks: ["{"], hold: slow };
     },
   });
+  // With instinct mode on (ADR doug-0080), a failed judgment falls back to code (`leaveByWords`); off, `judge_error` stands.
+  await setInstinctMode(f.db, f.owner.id, f.org.id, false);
   f.context.judge = createLlmJudge({
     gateway: f.gateway,
     resolveModel: async () => "claude-haiku-5-5",

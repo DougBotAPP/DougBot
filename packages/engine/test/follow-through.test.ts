@@ -176,18 +176,27 @@ test("the prompt asks to finish what it starts, and names follow_up only when th
   f = await setup({ followUps: true, reply: () => ({ chunks: ["ok"] }) });
   await ask(f, "@dev oi");
   await drainOutbox(f.db, f.handlers);
-  const withTool = systemText(f.provider.calls[0]?.request.system ?? []);
-  expect(withTool).toContain("Finish what you start.");
-  expect(withTool).toContain("set a follow_up to come back to it");
-  expect(withTool).toContain("After a person approves or answers what you waited on, go on with the task at once");
+  const reqWithTool = f.provider.calls[0]?.request;
+  const withTool = systemText(reqWithTool?.system ?? []);
+  expect(withTool).toContain(
+    "Carry the whole request to the end in this turn unless waiting on an approval, answer or wake; never stop on a promise",
+  );
+  expect(withTool).toContain("follow_up");
+  expect(reqWithTool?.tools?.find((t) => t.name === "follow_up")?.description).toContain(
+    "Use it instead of promising to come back",
+  );
   await f.close();
 
   f = await setup({ react: true, reply: () => ({ chunks: ["ok"] }) });
   await ask(f, "@dev oi");
   await drainOutbox(f.db, f.handlers);
-  const without = systemText(f.provider.calls[0]?.request.system ?? []);
-  expect(without).toContain("Finish what you start.");
+  const reqWithout = f.provider.calls[0]?.request;
+  const without = systemText(reqWithout?.system ?? []);
+  expect(without).toContain(
+    "Carry the whole request to the end in this turn unless waiting on an approval, answer or wake; never stop on a promise",
+  );
   expect(without).not.toContain("follow_up");
+  expect(reqWithout?.tools?.find((t) => t.name === "follow_up")).toBeUndefined();
 });
 
 test("follow_up: a line now; at its time the agent wakes in the same thread with its note, for the same person", async () => {

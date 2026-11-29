@@ -1,5 +1,6 @@
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import { recordAudit } from "./audit";
+import { caches } from "./cache";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
 import { setPurchaseLimit } from "./purchases";
@@ -25,13 +26,18 @@ const { organizationSettings } = schema;
 /** A workspace with no settings row is in instinct mode. */
 export const INSTINCT_DEFAULT = true;
 
-/** Whether the workspace is in instinct mode, read fresh (a switch must hold on the very next run). */
+/** The cache key `setInstinctMode` and `updateOrgSettings` drop when the switch changes. */
+export const instinctModeCacheKey = (orgId: string) => `${orgId}:instinct`;
+
+/** Whether the workspace is in instinct mode (cached per org and invalidated on change so the switch holds at once). */
 export async function instinctModeOf(db: Executor, orgId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ on: organizationSettings.instinctMode })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  return row?.on ?? INSTINCT_DEFAULT;
+  return caches.orgs.getOrLoad(instinctModeCacheKey(orgId), async () => {
+    const [row] = await db
+      .select({ on: organizationSettings.instinctMode })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return row?.on ?? INSTINCT_DEFAULT;
+  }) as Promise<boolean>;
 }
 
 export interface InstinctModeView {
@@ -87,6 +93,7 @@ export async function setInstinctMode(
     }
     if (change.purchaseLimitCents !== undefined) await setPurchaseLimit(tx, actorId, orgId, change.purchaseLimitCents);
   });
+  caches.orgs.delete(instinctModeCacheKey(orgId));
   return getInstinctMode(db, actorId, orgId);
 }
 

@@ -23,6 +23,7 @@ import { invalidateDefaults, modelInfoFor } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged } from "./events";
 import { agentBudgetState } from "./gateway";
+import { instinctModeCacheKey } from "./instinct";
 import {
   AGENT_MEDIA_LEVELS,
   type AgentMediaLevel,
@@ -289,6 +290,7 @@ export async function updateOrgSettings(
   if (input.defaultAgentBudgetNanoUsd !== undefined) await resumeBudgetWaits(db, orgId, null);
   caches.orgs.delete(`${orgId}:action-check`);
   caches.orgs.delete(`${orgId}:auto-models`);
+  caches.orgs.delete(instinctModeCacheKey(orgId));
   caches.orgs.delete(mediaSettingsCacheKey(orgId));
   caches.orgs.delete(workspaceModeCacheKey(orgId));
   caches.zones.deletePrefix(`${orgId}:`);

@@ -70,7 +70,7 @@ describe("what earlier runs did", () => {
     expect(prompt).toContain("# Recent actions in this thread");
     expect(prompt).toMatch(/@dev create_issue → Created #1 \[todo\] Integração com TikTok Ads.*\(ok\)/);
     expect(prompt).toContain(
-      "check its current state with the matching tool (`list_issues`, `read_artifact`, `list_events`…), not `search_context`",
+      "Never claim a service was checked, sent or done without a tool result or teammate reply in this run",
     );
     expect(prompt).toContain("Never say you didn't do");
   });
