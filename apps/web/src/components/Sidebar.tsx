@@ -3021,9 +3021,8 @@ export function MenuWorkspaces() {
                   key={o.id}
                   leading={shown.leading}
                   description={[shown.sub, g.here ? notes.get(o.id) : null].filter(Boolean).join(" · ") || undefined}
-                  hint={
-                    o.current ? t("shell.youAreHere") : o.unread > 0 ? <CountChip>{o.unread}</CountChip> : undefined
-                  }
+                  current={o.current}
+                  hint={!o.current && o.unread > 0 ? <CountChip>{o.unread}</CountChip> : undefined}
                   onSelect={() => {
                     if (g.here) {
                       if (!o.current) go(o.id);
@@ -3037,6 +3036,8 @@ export function MenuWorkspaces() {
             {g.here && newWorkspace}
           </Fragment>
         ))}
+        {/* What adds one, apart from the list it adds to. */}
+        <MenuSeparator />
         {groups.some((g) => g.desktop) && (
           <MenuItem
             icon="plus"
@@ -3059,13 +3060,14 @@ export function MenuWorkspaces() {
             key={o.id}
             leading={shown.leading}
             description={[shown.sub, notes.get(o.id)].filter(Boolean).join(" · ") || undefined}
-            hint={o.id === org.id ? t("shell.youAreHere") : undefined}
+            current={o.id === org.id}
             onSelect={() => o.id !== org.id && go(o.id)}
           >
             {shown.name}
           </MenuItem>
         );
       })}
+      <MenuSeparator />
       {newWorkspace}
       {addAccount}
     </>

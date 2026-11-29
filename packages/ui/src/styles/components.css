@@ -2659,12 +2659,18 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
   color: var(--faint);
 }
 .ac-menu__item[aria-selected="true"],
-.ac-menu__item[data-state="checked"] {
+.ac-menu__item[data-state="checked"],
+.ac-menu__item[aria-current="true"] > .ac-menu__label {
   font-weight: 600;
 }
 .ac-menu__item[aria-selected="true"] .ac-menu__check,
-.ac-menu__item[data-state="checked"] .ac-menu__check {
+.ac-menu__item[data-state="checked"] .ac-menu__check,
+.ac-menu__item[aria-current="true"] > .ac-menu__check {
   visibility: visible;
+}
+/* The description under a current row's name keeps its own weight. */
+.ac-menu__item[aria-current="true"] .ac-menu__desc {
+  font-weight: 400;
 }
 /* On a one-line row's name, in its middle as the name is, however tall the lead beside them (a logo's tile). */
 .ac-menu__item:not(:has(> .ac-menu__label > .ac-menu__desc)) > .ac-menu__check {

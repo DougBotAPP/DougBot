@@ -57,6 +57,7 @@ export function MenuItem({
   children,
   description,
   hint,
+  current,
 }: {
   onSelect?: () => void;
   icon?: IconName;
@@ -68,12 +69,15 @@ export function MenuItem({
   description?: ReactNode;
   /** Quiet text on the right: the current value of what it opens ("Só o que é arriscado"). */
   hint?: ReactNode;
+  /** Where the person is now (their open workspace): the name in bold and a check at the row's end, as a select's choice. */
+  current?: boolean;
 }) {
   return (
     <DropdownMenu.Item
       className={cx("ac-menu__item", danger && "ac-menu__item--danger")}
       onSelect={onSelect}
       disabled={disabled}
+      aria-current={current || undefined}
     >
       {leading ? (
         <span className="ac-menu__leading" aria-hidden="true">
@@ -89,6 +93,11 @@ export function MenuItem({
         {description && <span className="ac-menu__desc">{description}</span>}
       </span>
       {hint && <span className="ac-menu__hint">{hint}</span>}
+      {current && (
+        <svg className="ac-menu__check" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m5.5 10.5 3 3 6-7" />
+        </svg>
+      )}
     </DropdownMenu.Item>
   );
 }

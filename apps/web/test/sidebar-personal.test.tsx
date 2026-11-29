@@ -96,13 +96,19 @@ describe("a personal workspace's sidebar", () => {
       "Sua conta",
       "Configurações",
       // A personal workspace of mine is me: my face (its initial here) and my name, never the workspace's.
-      "WWalterVocê está aqui",
+      "WWalter",
       "Novo workspace",
       // Another account beside this one (ADR 0183).
-      "Adicionar contaEntrar com outra conta sem sair desta",
+      "Adicionar contaOutra conta, sem sair desta",
       "Sair",
     ]);
     expect(menu.textContent).toContain("Seus workspaces");
+    // The workspace I'm in is marked as the current one (its name in bold and a check), not with words.
+    const here = within(menu)
+      .getAllByRole("menuitem")
+      .filter((el) => el.getAttribute("aria-current") === "true");
+    expect(here.map((el) => el.textContent)).toEqual(["WWalter"]);
+    expect(here[0]?.querySelector(".ac-menu__check")).not.toBeNull();
   });
 
   test("no tool in sight while nothing waits; one More at the end with Início, Go to… and every tool", async () => {
