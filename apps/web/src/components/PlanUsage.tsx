@@ -220,7 +220,10 @@ function AccountRow({
   // Who it is (the viewer's own by its sign-in, so two "Claude Max" read apart; anyone else's by whose it is), who uses
   // it, on which computer where there are several, and how many logins it stands for: each moves to the next line whole (ADR doug-0003, addendum 2026-11-28).
   const who = (account.mine && account.email && breakableEmail(account.email)) || accountOwner(t, account);
-  const facts = [who, computer, servesText(t, account), loginsText(t, account)].filter((f): f is string => Boolean(f));
+  // Deduplicated: a computer named like its login would otherwise repeat (and collide as a key).
+  const facts = [
+    ...new Set([who, computer, servesText(t, account), loginsText(t, account)].filter((f): f is string => Boolean(f))),
+  ];
   const owner = facts.length > 0;
   const chips = Boolean(account.plan) || Boolean(account.signedOut);
   return (

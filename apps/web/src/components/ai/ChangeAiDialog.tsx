@@ -6,6 +6,7 @@ import {
   type IntentPlace,
   intentChoices,
   intentOptions,
+  intentPlaces,
   limitedHere,
   movesAccount,
   pricesInReais,
@@ -91,17 +92,18 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   const platform = usePlatformKey(org.id);
   const choices = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const options = intentOptions(t, i18n.language, view, agent.ownerUserId, choices, agent.model, models);
-  const picks = intentChoices(view, options);
-  const stuck = limitedHere(view, options);
+  const stuck = limitedHere(view, intentPlaces(t, view, agent.ownerUserId, choices, agent.model, models));
+  const picks = intentChoices(view, options, Date.now(), stuck !== null);
   const connect = useConnectAi();
   const mayConnect = useMayConnectAi();
   // "Claude 2 · ana@estudio.com", a key by its maker's tile: where an option would move the agent to.
   const placeName = (o: IntentPlace) =>
     o.account ? [o.account.label, o.account.who].filter(Boolean).join(" · ") : o.tile.name;
   const currentIntent = picks.find((p) => p.option.current)?.intent;
-  const [intent, setIntent] = useState<Intent | undefined>(
-    currentIntent ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent,
-  );
+  // Derived on every render until the person picks, so models and keys that load after the dialog opens still preselect.
+  const defaultIntent = currentIntent ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent;
+  const [pickedIntent, setIntent] = useState<Intent | undefined>(undefined);
+  const intent = pickedIntent && picks.some((p) => p.intent === pickedIntent) ? pickedIntent : defaultIntent;
   const [busy, setBusy] = useState(false);
   const more = (
     <Button asChild variant="link">

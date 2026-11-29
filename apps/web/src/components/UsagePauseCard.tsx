@@ -3,6 +3,7 @@ import { keys, useApi, useUsageQueue } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockAt } from "@dougbot/client/lib/format";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 import {
   answerAnywayOpen,
   mayAnswerAnyway,
@@ -120,7 +121,8 @@ export function UsageWaitCancel({ message, wait }: { message: Message; wait: Usa
   return (
     <span className="cq__acts">
       {message.author.id && <UsageChecked message={message} agentId={message.author.id} />}
-      {fix === "changeAi" && agent && (
+      {/* The Doug thinks with each person's own AI (ADR 0137 §11), set in its settings, never by this dialog. */}
+      {fix === "changeAi" && agent && !isRightHand(agent) && (
         <Button size="sm" onClick={() => setChanging(true)}>
           {t("aiPanel.change")}
         </Button>

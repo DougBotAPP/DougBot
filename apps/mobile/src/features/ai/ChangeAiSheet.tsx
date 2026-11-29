@@ -10,6 +10,7 @@ import {
   type IntentOption,
   intentChoices,
   intentOptions,
+  intentPlaces,
   limitedHere,
   placesFor,
   pricesInReais,
@@ -21,6 +22,7 @@ import {
 import { mayPickModel, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
 import { contextSize } from "@dougbot/client/lib/context-limits";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { mayConnectAi } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { modelChoices, providerLabel } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -159,8 +161,9 @@ function Choices({
   const mine = useAiAccounts(orgId, view.canUsePlans).data?.accounts ?? [];
   const api_ = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const options = intentOptions(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
-  const picks = intentChoices(view, options);
-  const stuck = limitedHere(view, options);
+  const stuck = limitedHere(view, intentPlaces(t, view, agent.ownerUserId, api_, agent.model, models));
+  const picks = intentChoices(view, options, Date.now(), stuck !== null);
+  const mayConnect = mayConnectAi(agent, useMeId(), org);
   // Automático stays on the account the agent thinks with: at its limit, it gets nobody going again.
   const auto = stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
   const limitNote = stuck ? (
@@ -173,10 +176,13 @@ function Choices({
   ) : null;
   const now = agentNow(view, agent.model, models);
   const currentChoice: Choice | undefined = auto?.current ? "auto" : picks.find((p) => p.option.current)?.intent;
-  // The current choice comes marked; on a model none of them is, the balanced one, ready to switch to.
-  const [choice, setChoice] = useState<Choice | undefined>(
-    initialIntent ?? currentChoice ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent,
-  );
+  // The current choice comes marked; on a model none of them is, the balanced one, ready to switch to. Derived on
+  // every render until the person picks, so models and keys that load after the sheet opens still preselect one.
+  const defaultChoice =
+    initialIntent ?? currentChoice ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent;
+  const [picked, setChoice] = useState<Choice | undefined>(undefined);
+  const offered = (c: Choice | undefined) => (c === "auto" ? auto !== null : picks.some((p) => p.intent === c));
+  const choice = picked && offered(picked) ? picked : defaultChoice;
   // A place chosen by hand for an intent ("Roda na conta"); else the rule's.
   const [moved, setMoved] = useState<Partial<Record<Intent, IntentOption>>>({});
   const [busy, setBusy] = useState(false);
@@ -198,7 +204,7 @@ function Choices({
         <Button
           variant="secondary"
           wide
-          label={t("brain.picker.connect")}
+          label={t(stuck ? "aiPanel.dialog.connect" : "brain.picker.connect")}
           onPress={go(() => openConnectAi({ agentId: agent.id }))}
         />
       </>
@@ -235,9 +241,13 @@ function Choices({
     o.tile.kind === "model"
       ? view.brain === "model" && (o === autoShown || o.tile.provider === now.keyProvider)
       : view.brain === o.tile.kind && (o.account?.id ?? null) === view.account;
+  // The exact place a switch goes to, as the web says it ("GPT-6.1 Sol · ChatGPT Plus"): the account when it moves.
+  const target = chosen ? (samePlace(chosen) ? chosen.label : `${chosen.label} · ${placeName(chosen)}`) : "";
   const pickPlace = () => {
     if (!chosenIntent || !chosenOption) return;
-    const others = placesFor(options, chosenOption, chosenIntent).filter((o) => !samePick(o, chosenOption));
+    const others = placesFor(options, chosenOption, chosenIntent, Date.now(), stuck !== null).filter(
+      (o) => !samePick(o, chosenOption),
+    );
     if (others.length === 0) return;
     chooseAction(
       t("mobile.aiPanel.sheet.runsOn"),
@@ -312,7 +322,7 @@ function Choices({
       onClose();
       toast({
         title: stuck
-          ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: chosen.label })
+          ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: target })
           : t("brain.picker.saved", { agent: agent.name, model: chosen.label }),
         icon: "check",
         action: {
@@ -474,7 +484,9 @@ function Choices({
             sub={loginOf(chosen)}
             mark={placeMark(chosen)}
             onPress={
-              chosenIntent && chosenOption && placesFor(options, chosenOption, chosenIntent).length > 1
+              chosenIntent &&
+              chosenOption &&
+              placesFor(options, chosenOption, chosenIntent, Date.now(), stuck !== null).length > 1
                 ? pickPlace
                 : undefined
             }
@@ -505,12 +517,24 @@ function Choices({
         <Button
           variant="primary"
           wide
-          label={t("mobile.aiPanel.sheet.switchTo", { intent: choice ? choiceName(choice) : "" })}
+          label={
+            stuck && chosen
+              ? t("aiPanel.dialog.switchTo", { model: target })
+              : t("mobile.aiPanel.sheet.switchTo", { intent: choice ? choiceName(choice) : "" })
+          }
           disabled={!changes}
           loading={busy}
           onPress={() => void save()}
           hint={t("mobile.aiPanel.sheet.title", g)}
         />
+        {stuck && mayConnect ? (
+          <Button
+            variant="ghost"
+            wide
+            label={t("aiPanel.dialog.connect")}
+            onPress={go(() => openConnectAi({ agentId: agent.id }))}
+          />
+        ) : null}
         <Button variant="ghost" wide label={t("common.cancel")} onPress={onClose} />
       </View>
     </>

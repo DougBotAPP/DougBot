@@ -351,6 +351,24 @@ function bestOf(options: IntentOption[], intent: Intent): IntentOption | undefin
 }
 
 /**
+ * Every account and key the picker lists, models aside: `limitedHere` reads the current one from here, since a place at
+ * its limit may list no model the intents size (every one refused, or none in the catalog) and so be absent from
+ * `intentOptions`.
+ */
+export function intentPlaces(
+  t: TFunction,
+  view: Parameters<typeof intentOptions>[2],
+  ownerUserId: string | null,
+  api: [string, ModelChoice[]][],
+  apiModel: string | null,
+  models: readonly Model[],
+): IntentPlace[] {
+  return modelPickerTiles(t, view, ownerUserId, api, apiModel, models).flatMap((tile): IntentPlace[] =>
+    tile.kind === "model" ? [{ tile, account: undefined }] : tile.accounts.map((account) => ({ tile, account })),
+  );
+}
+
+/**
  * The sheet's three choices, one per intent, by one rule:
  *
  * 1. The model the agent runs now, when it has the intent's size: that intent shows it, marked "Atual".
@@ -367,8 +385,8 @@ export function intentChoices(
   view: Pick<AgentBrain, "brain" | "account">,
   options: readonly IntentOption[],
   now = Date.now(),
+  stuck = limitedHere(view, options, now) !== null,
 ): { intent: Intent; option: IntentOption }[] {
-  const stuck = limitedHere(view, options, now) !== null;
   const open = options.filter((o) => (!stuck && isCurrentPlace(view, o)) || !limitedNow(o, now));
   return INTENTS.flatMap((intent) => {
     const tier = INTENT_TIER[intent];
@@ -411,15 +429,18 @@ export const movesAccount = (view: Pick<AgentBrain, "brain" | "account">, o: Int
 
 /**
  * The other places a chosen size runs on ("Roda na conta"): every account or key with a model of that size, the
- * chosen one first, each with the model the rule would take there.
+ * chosen one first, each with the model the rule would take there; with `stuck` (`limitedHere`), never the account at
+ * its limit.
  */
 export function placesFor(
   options: readonly IntentOption[],
   chosen: IntentOption,
   intent: Intent,
   now = Date.now(),
+  stuck = false,
 ): IntentOption[] {
-  const sized = options.filter((o) => o.tier === chosen.tier && (o.current || !limitedNow(o, now)));
+  // The current account stays listed while it has room or its limit is not what the sheet is about; never once it is.
+  const sized = options.filter((o) => o.tier === chosen.tier && ((!stuck && o.current) || !limitedNow(o, now)));
   const keys = [...new Set(sized.map((o) => `${o.tile.key}|${o.account?.id ?? ""}`))];
   const picks = keys.flatMap((key) => {
     const here = sized.filter((o) => `${o.tile.key}|${o.account?.id ?? ""}` === key);
