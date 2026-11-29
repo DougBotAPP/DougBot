@@ -1,4 +1,4 @@
-import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useRef } from "react";
 import { cx } from "../cx";
 import { idleBlink } from "../motion/doug-face";
 import {
@@ -65,19 +65,46 @@ function useScene(
     const reduced = reducedMotion();
     const start = performance.now();
     let asked = 0;
+    // Off screen (scrolled away, a closed panel) no frame is asked for; back in view it goes on from where the time is.
+    let seen = true;
     const tick = () => {
+      asked = 0;
       const done = paint(performance.now() - start, reduced);
-      asked = !done && !reduced ? requestAnimationFrame(tick) : 0;
+      if (!done && !reduced && seen) asked = requestAnimationFrame(tick);
     };
+    const wake = () => {
+      if (!asked) tick();
+    };
+    wakers.set(svg, wake);
+    const watch =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => {
+            seen = entries.some((e) => e.isIntersecting);
+            if (seen) wake();
+            else {
+              cancelAnimationFrame(asked);
+              asked = 0;
+            }
+          })
+        : null;
+    watch?.observe(svg);
     tick();
     return () => {
       cancelAnimationFrame(asked);
+      watch?.disconnect();
+      wakers.delete(svg);
       if (typeof built !== "function") built.dispose();
       svg.replaceChildren();
     };
   }, [rebuild]);
   return ref;
 }
+
+/** Each mounted scene's way to paint again after a change (a decision, waking up) without starting its time over. */
+const wakers = new WeakMap<SVGSVGElement, () => void>();
+const wakeScene = (svg: SVGSVGElement | null) => {
+  if (svg) wakers.get(svg)?.();
+};
 
 /** A tile (the logo's green glass) at (0, 0) side 1, with its clip for what is inside it. */
 function tileIn(parent: Element, defs: Element, id: string) {
@@ -167,7 +194,8 @@ export function DougNap({
   useEffect(() => {
     if (awake && wokeAt.current === null) wokeAt.current = clock.current;
     if (!awake) wokeAt.current = null;
-  }, [awake]);
+    wakeScene(ref.current);
+  }, [awake, ref]);
   return <Svg innerRef={ref} width={size} height={size} className={className} />;
 }
 
@@ -464,45 +492,41 @@ export function DougApprove({
   const decidedAt = useRef<number | null>(null);
   const how = useRef(decided);
   const clock = useRef(0);
-  const [, wake] = useState(0);
-  const ref = useScene(
-    (svg, id) => {
-      svg.setAttribute("viewBox", `0 0 ${APPROVE.width} ${APPROVE.height}`);
-      svg.setAttribute("overflow", "visible");
-      const defs = el("defs", {}, svg);
-      // His box clips him at its bottom (the card's top edge), and nowhere else.
-      const clip = el("clipPath", { id: `${id}b` }, defs);
-      el("rect", { x: -40, y: -60, width: APPROVE.width + 80, height: APPROVE.height + 60 }, clip);
-      const head = createDougHead(el("g", { "clip-path": `url(#${id}b)` }, svg), "green");
-      const bits = Array.from({ length: 16 }, (_, i) =>
-        el(
-          "rect",
-          { class: i % 3 === 0 ? "db-scene__bit db-scene__bit--light" : "db-scene__bit", width: 5, height: 2.6, rx: 1 },
-          svg,
-        ),
-      );
-      return (ms, reduced) => {
-        clock.current = ms;
-        const f = approveFrame(ms, decidedAt.current, how.current === "approved", celebrate, reduced);
-        head.draw(f.doug, f.eyes);
-        bits.forEach((b, i) => {
-          const c = f.confetti[i];
-          b.setAttribute("opacity", String(c?.opacity ?? 0));
-          if (c) b.setAttribute("transform", `translate(${c.x} ${c.y}) rotate(${c.turn})`);
-        });
-        return f.done;
-      };
-    },
-    // Decided after a still frame (reduced motion): built again, to draw the decided frame.
-    `${decidedAt.current === null ? "w" : "d"}`,
-  );
+  const ref = useScene((svg, id) => {
+    svg.setAttribute("viewBox", `0 0 ${APPROVE.width} ${APPROVE.height}`);
+    svg.setAttribute("overflow", "visible");
+    const defs = el("defs", {}, svg);
+    // His box clips him at its bottom (the card's top edge), and nowhere else.
+    const clip = el("clipPath", { id: `${id}b` }, defs);
+    el("rect", { x: -40, y: -60, width: APPROVE.width + 80, height: APPROVE.height + 60 }, clip);
+    const head = createDougHead(el("g", { "clip-path": `url(#${id}b)` }, svg), "green");
+    const bits = Array.from({ length: 16 }, (_, i) =>
+      el(
+        "rect",
+        { class: i % 3 === 0 ? "db-scene__bit db-scene__bit--light" : "db-scene__bit", width: 5, height: 2.6, rx: 1 },
+        svg,
+      ),
+    );
+    return (ms, reduced) => {
+      clock.current = ms;
+      const f = approveFrame(ms, decidedAt.current, how.current === "approved", celebrate, reduced);
+      head.draw(f.doug, f.eyes);
+      bits.forEach((b, i) => {
+        const c = f.confetti[i];
+        b.setAttribute("opacity", String(c?.opacity ?? 0));
+        if (c) b.setAttribute("transform", `translate(${c.x} ${c.y}) rotate(${c.turn})`);
+      });
+      return f.done;
+    };
+  });
   useEffect(() => {
     how.current = decided;
     if (decided !== "waiting" && decidedAt.current === null) {
       decidedAt.current = clock.current;
-      wake((n) => n + 1);
+      // Painted again from where its time is: the decided frames follow the waiting ones.
+      wakeScene(ref.current);
     }
-  }, [decided]);
+  }, [decided, ref]);
   return <Svg innerRef={ref} width={APPROVE.width} height={APPROVE.height} className={className} />;
 }
 
@@ -635,5 +659,11 @@ export function DougSeek({
       return reduced;
     };
   });
+  // With less motion asked for nothing runs: a change paints his eyes again.
+  useEffect(() => {
+    void typing;
+    void choosing;
+    wakeScene(ref.current);
+  }, [typing, choosing, ref]);
   return <Svg innerRef={ref} width={size} height={size} className="ac-palette__doug" />;
 }
