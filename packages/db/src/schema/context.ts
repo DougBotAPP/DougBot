@@ -162,6 +162,16 @@ export const contextItems = pgTable(
      * workspace), `here` (this workspace's business), null as its kind says (`memoryReach`). Created by `EXTRA_COLUMNS`.
      */
     reach: text().$type<"all" | "here">(),
+    /**
+     * Whether the memory is always injected in every conversation (`essential`) or fetched on demand (`searchable`)
+     * (docs/adr/doug-0096-memory-reviewer.md). Null for legacy rows. Created by `EXTRA_COLUMNS`.
+     */
+    inclusion: text().$type<"essential" | "searchable">(),
+    /**
+     * A person wrote, edited or manually chose this memory's inclusion/pin (docs/adr/doug-0096-memory-reviewer.md):
+     * the background reviewer never updates or forgets it. Created by `EXTRA_COLUMNS`.
+     */
+    userControlled: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -378,4 +388,68 @@ export const threadReflections = pgTable(
     lastAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.orgId)],
+);
+
+/** A silent notice held until an active run in the conversation finishes (docs/adr/doug-0096-memory-reviewer.md). */
+export interface MemoryReviewHeldNotice {
+  body: string;
+  meta: Record<string, unknown>;
+}
+
+/**
+ * Per-conversation state for the background memory and skill reviewer (docs/adr/doug-0096-memory-reviewer.md).
+ * Tracks turn counts, review cursor, single-flight lock per agent, and notices held while a run is active.
+ * Created by `EXTRA_COLUMNS`.
+ */
+export const memoryReviewState = pgTable(
+  "memory_review_state",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid()
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    channelId: uuid().notNull(),
+    threadId: uuid(),
+    turnsSinceReview: integer().notNull().default(0),
+    lastReviewedMessageId: uuid(),
+    lastTurnAt: timestamp({ withTimezone: true }),
+    runningSince: timestamp({ withTimezone: true }),
+    pending: boolean().notNull().default(false),
+    pendingReason: text(),
+    heldNotices: jsonb().$type<MemoryReviewHeldNotice[]>().notNull().default([]),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("memory_review_state_idle_idx").on(t.orgId, t.turnsSinceReview, t.lastTurnAt),
+    index("memory_review_state_agent_running_idx").on(t.orgId, t.agentId, t.runningSince),
+  ],
+);
+
+/**
+ * Reversible one-time memory cleanup proposals for existing agents (docs/adr/doug-0096-memory-reviewer.md):
+ * phase 1 writes only a `proposed` plan; phase 2 applies with an explicit owner/admin OK and stores a full
+ * `snapshot` so `revertMemoryCleanup` can restore byte-for-byte. Created by `EXTRA_COLUMNS`.
+ */
+export const memoryCleanupProposals = pgTable(
+  "memory_cleanup_proposals",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid()
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    status: text().$type<"proposed" | "applied" | "reverted" | "dismissed">().notNull(),
+    plan: jsonb().$type<Record<string, unknown>>().notNull(),
+    snapshot: jsonb().$type<Record<string, unknown>>(),
+    decidedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    appliedAt: timestamp({ withTimezone: true }),
+    revertedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index("memory_cleanup_proposals_org_agent_idx").on(t.orgId, t.agentId, t.createdAt)],
 );

@@ -216,6 +216,9 @@ export const RESET_ERASES = [
   "mail_seen",
   "mail_sends",
   "mail_watches",
+  // Background memory reviewer state and cleanup proposals (docs/adr/doug-0096-memory-reviewer.md).
+  "memory_cleanup_proposals",
+  "memory_review_state",
   "message_client_ids",
   "message_pins",
   "message_reactions",
@@ -242,6 +245,7 @@ export const RESET_ERASES = [
   "search_documents",
   "secret_requests",
   "skill_files",
+  "skill_revisions",
   "skills",
   "team_action_checks",
   "team_actions",
