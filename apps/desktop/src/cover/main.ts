@@ -13,8 +13,8 @@ import { invoke } from "@tauri-apps/api/core";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/manrope/index.css";
 import "./cover.css";
-import { mountDougStage } from "@dougbot/ui/motion/doug-stage";
 import { openingFrame, switchFrame, type WalkFrame, waitingFrame } from "@dougbot/ui/motion/doug-walk";
+import { mountDougStage } from "@dougbot/ui/stage/doug-stage";
 import {
   coverHere,
   coverTailnet,

@@ -2670,7 +2670,9 @@
   },
   "splash": {
     "slow": "Łączenie…",
-    "offline": "Brak połączenia. Próbujemy ponownie."
+    "offline": "Brak połączenia. Próbujemy ponownie.",
+    "switching": "Zmiana workspace’u",
+    "opening": "Otwieranie: {{name}}"
   },
   "onb": {
     "logo": "Logo",

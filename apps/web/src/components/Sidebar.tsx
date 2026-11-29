@@ -89,8 +89,6 @@ import {
   CountBadge,
   CountChip,
   cx,
-  DougLogoImage,
-  DougNap,
   Icon,
   type IconName,
   Kbd,
@@ -149,7 +147,7 @@ import { switchAccount } from "@/lib/accounts";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
-import { inDesktopApp, onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
+import { onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
@@ -157,7 +155,6 @@ import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
 import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
 import { rightHandSeen, STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
 import { useStreams } from "@/realtime/context";

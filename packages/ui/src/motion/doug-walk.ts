@@ -139,12 +139,30 @@ export const PEEK: DougPose = {
 export const LIFT = -0.86;
 export const LIFT_SHRINK = 0.7;
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const seg = (ms: number, from: number, to: number) => clamp01((ms - from) / (to - from));
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
+/*
+ * Every function here is a worklet (the phone's launch runs them on the UI thread, ADR doug-0060 §2): helpers come
+ * before their users, since Reanimated's plugin makes each one a `const` where it stands
+ * (apps/mobile/test/motion-worklets.test.ts loads and calls them through that transform).
+ */
+function lerp(a: number, b: number, t: number) {
+  "worklet";
+  return a + (b - a) * t;
+}
+function seg(ms: number, from: number, to: number) {
+  "worklet";
+  return clamp01((ms - from) / (to - from));
+}
+function easeInOut(t: number) {
+  "worklet";
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+function easeOut(t: number) {
+  "worklet";
+  return 1 - (1 - t) ** 3;
+}
 
 export function lerpPose(a: DougPose, b: DougPose, t: number): DougPose {
+  "worklet";
   return {
     x: lerp(a.x, b.x, t),
     y: lerp(a.y, b.y, t),
@@ -160,6 +178,7 @@ const STANDING = 1 - FRONT.size * WALK.base;
 
 /** The tile's pop: from 0.56 of its size past it and back, a spring settled by `OPENING.pop`. */
 export function tilePop(ms: number): number {
+  "worklet";
   const P = OPENING.pop;
   if (ms <= 0) return 0.56;
   if (ms >= P) return 1;
@@ -170,6 +189,7 @@ export function tilePop(ms: number): number {
 
 /** A walk on the floor from `x0` to `x1` in `steps` little hops, rocking side to side; `ms` into it of `length`. */
 export function walkPose(ms: number, length: number, x0: number, x1: number, steps: number) {
+  "worklet";
   const k = clamp01(ms / length);
   const step = k * steps;
   const f = step % 1;
@@ -188,6 +208,7 @@ export function walkPose(ms: number, length: number, x0: number, x1: number, ste
 
 /** A jump along an arc from `a` to `b`, `apex` above the straight line, leaning `lean` degrees at its start. */
 export function jumpPose(ms: number, a: DougPose, b: DougPose, apex: number, lean = -8): DougPose {
+  "worklet";
   const k = clamp01(ms / WALK.jumpMs);
   const stretch = Math.sin(k * Math.PI) * 0.08;
   return {
@@ -201,35 +222,40 @@ export function jumpPose(ms: number, a: DougPose, b: DougPose, apex: number, lea
 }
 
 /** A squash on landing, `k` 0 → 1. */
-const landed = (pose: DougPose, k: number): DougPose => {
+function landed(pose: DougPose, k: number): DougPose {
+  "worklet";
   const s = Math.sin(clamp01(k) * Math.PI) * 0.1;
   return { ...pose, squashX: 1 + s, squashY: 1 - s };
-};
+}
 
-const base = (doug: DougPose | null): WalkFrame => ({
-  tile: 1,
-  tileTurn: 1,
-  tileOpacity: 1,
-  glow: 0,
-  doug,
-  dougOpacity: 1,
-  outside: 0,
-  floor: 0,
-  face: "idle",
-  lookX: 0,
-  lookY: 0,
-  blink: 0,
-  words: 1,
-  lift: 0,
-  landX: 0,
-  landY: 0,
-  shrink: 1,
-  stage: 1,
-  done: false,
-});
+function base(doug: DougPose | null): WalkFrame {
+  "worklet";
+  return {
+    tile: 1,
+    tileTurn: 1,
+    tileOpacity: 1,
+    glow: 0,
+    doug,
+    dougOpacity: 1,
+    outside: 0,
+    floor: 0,
+    face: "idle",
+    lookX: 0,
+    lookY: 0,
+    blink: 0,
+    words: 1,
+    lift: 0,
+    landX: 0,
+    landY: 0,
+    shrink: 1,
+    stage: 1,
+    done: false,
+  };
+}
 
 /** Waiting in the logo: looks left, right, blinks, then a small hop that never lifts him past the bleed. */
 export function waitingFrame(ms: number): WalkFrame {
+  "worklet";
   const t = (((ms % OPENING.waitLoop) + OPENING.waitLoop) % OPENING.waitLoop) / OPENING.waitLoop;
   const lookX =
     t < 0.08
@@ -261,6 +287,7 @@ export function waitingFrame(ms: number): WalkFrame {
 
 /** The opening `ms` after it started, before the host is ready. */
 export function openingIntro(ms: number): WalkFrame {
+  "worklet";
   const O = OPENING;
   const pop = tilePop(ms);
   const glow = ms < 500 ? Math.sin(clamp01(ms / 500) * Math.PI) * 0.7 : 0;
@@ -313,6 +340,7 @@ export function openingIntro(ms: number): WalkFrame {
 
 /** The switch `ms` after it started (it loops), before the host is ready. */
 export function switchLoop(ms: number): WalkFrame {
+  "worklet";
   const S = SWITCH;
   const t = ((ms % S.loop) + S.loop) % S.loop;
   const blink = idleBlink(t, 5);
@@ -379,14 +407,19 @@ export interface Landing {
 export const LAND_MS = 420;
 
 /** Whether he is in his place (the logo, at rest) in this frame: the way out needs no flight then. */
-const inPlace = (f: WalkFrame) =>
-  f.doug !== null && f.outside === 0 && Math.abs(f.doug.size - PEEK.size) < 1e-6 && f.tile === 1 && f.tileTurn === 1;
+function inPlace(f: WalkFrame) {
+  "worklet";
+  return (
+    f.doug !== null && f.outside === 0 && Math.abs(f.doug.size - PEEK.size) < 1e-6 && f.tile === 1 && f.tileTurn === 1
+  );
+}
 
 /**
  * The way out from `at` (the frame when the host was ready), `ms` after it: the flight into his place when he wasn't in
  * it, then the lift and fade. `exitLength` says how long the whole is.
  */
 export function leaving(at: WalkFrame, ms: number, land?: Landing | null): WalkFrame {
+  "worklet";
   const fly = inPlace(at) ? 0 : WALK.fly;
   if (ms < fly) {
     const k = easeInOut(clamp01(ms / fly));
@@ -435,11 +468,14 @@ export function leaving(at: WalkFrame, ms: number, land?: Landing | null): WalkF
 }
 
 /** How long the way out from `at` takes (ms), landing on a logo or not. */
-export const exitLength = (at: WalkFrame, landing = false) =>
-  (inPlace(at) ? 0 : WALK.fly) + (landing ? LAND_MS : WALK.exit);
+export function exitLength(at: WalkFrame, landing = false) {
+  "worklet";
+  return (inPlace(at) ? 0 : WALK.fly) + (landing ? LAND_MS : WALK.exit);
+}
 
 /** Reduced motion: the logo fades in, stays still, and the whole fades out once ready. */
 function reducedFrame(ms: number, exitAt: number | null, words: number): WalkFrame {
+  "worklet";
   const out = exitAt === null ? 0 : clamp01((ms - exitAt) / WALK.exit);
   return {
     ...base(PEEK),
@@ -462,6 +498,7 @@ export function openingFrame(
   skip = false,
   land?: Landing | null,
 ): WalkFrame {
+  "worklet";
   if (reduced) return reducedFrame(skip ? Math.max(ms, WALK.reducedIn) : ms, exitAt, 1);
   const at = (t: number) => (skip ? waitingFrame(t) : openingIntro(t));
   if (exitAt === null || ms < exitAt) return at(ms);
@@ -470,6 +507,7 @@ export function openingFrame(
 
 /** The switch's frame `ms` after it started, `from` into its loop (a page that loaded again starts walking in). */
 export function switchFrame(ms: number, exitAt: number | null, reduced: boolean, from = 0): WalkFrame {
+  "worklet";
   if (reduced) return reducedFrame(ms, exitAt, 1);
   if (exitAt === null || ms < exitAt) return switchLoop(ms + from);
   return leaving(switchLoop(exitAt + from), ms - exitAt);

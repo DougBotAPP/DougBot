@@ -6,11 +6,9 @@ import {
   agentGradient,
   agentTones,
   botDoAgente,
-  brandName,
   cloudAt,
   corDoBot,
   cx,
-  DougFace,
   drawSprite,
   EYE,
   formingField,
@@ -30,11 +28,10 @@ import {
   softTones,
   spriteTone,
   starAt,
-  subscribeBrand,
   workspaceInk,
   workspaceTones,
 } from "@dougbot/ui";
-import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";

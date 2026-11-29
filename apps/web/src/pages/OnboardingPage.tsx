@@ -290,7 +290,7 @@ export function OnboardingPage() {
       else await qc.invalidateQueries({ queryKey: keys.me });
       // Over the workspace it opens: the Doug rises into his tile, which turns into this workspace's icon.
       const made = done.me?.organizations.find((o) => o.id === target.orgId);
-      showWorkspaceReady(made?.name ?? org.trim(), made?.logo ?? null);
+      showWorkspaceReady(made?.name ?? name.trim(), made?.logo ?? null);
       const params = { orgId: target.orgId };
       // The AI was offered here (or the plan left, which the Doug's card leads with): the beta notice alone.
       const search = { [ARRIVAL_PARAM]: ARRIVAL_BETA_ONLY } as never;

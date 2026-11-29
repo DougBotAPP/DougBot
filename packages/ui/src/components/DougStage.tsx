@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 import { cx } from "../cx";
-import { type DougStageHandle, mountDougStage } from "../motion/doug-stage";
 import { type Landing, openingFrame, switchFrame } from "../motion/doug-walk";
+import { type DougStageHandle, mountDougStage } from "../stage/doug-stage";
 
 const reducedMotion = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches === true;
@@ -9,7 +9,7 @@ const reducedMotion = () =>
 /**
  * The Doug walking into his tile (docs/adr/doug-0060-animations.md, addendum 2026-11-29): the opening (`opening`) or
  * the workspace switch (`switch`, a loop), played from `motion/doug-walk` by one requestAnimationFrame clock and drawn
- * by `motion/doug-stage`. `size` is the tile's side; he walks and jumps outside it, so leave room around it. When
+ * by `stage/doug-stage`. `size` is the tile's side; he walks and jumps outside it, so leave room around it. When
  * `leaving` turns true the way out plays (into his place if he wasn't there, then the tile lifts and fades) and
  * `onLeft` follows; with `landOn` (the opening) it lands on that logo instead, shrinking into it while the stage thins.
  * Decoration: the words beside it say what is happening.

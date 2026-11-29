@@ -145,7 +145,7 @@ openings. Chosen over prototypes made from the identity's own art:
   a walk in from the left, a hop in, closer again; with "Switching workspace…" and "Opening <name>".
 - **Nothing waits for it** (§4 still holds): when the host is ready he flies into his place (`WALK.fly`) and the tile
   lifts and fades (`WALK.exit`). Reduced motion: the logo fades in and out.
-- **Drawing** (`motion/doug-stage.ts`): one framework-free SVG renderer, mounted by the web's `DougStage`
+- **Drawing** (`stage/doug-stage.ts`): one framework-free SVG renderer, mounted by the web's `DougStage`
   (`packages/ui`) and by the desktop's cover, so both play the same frames. The web's boot screen and the switch's
   curtain are `apps/web/src/components/DougScreens.tsx` (`BootSplash`, `WorkspaceSwitch`): the curtain starts on any
   move from one workspace to another, stays at least 1.1 s, and goes on in a page that loaded for a switch (another
@@ -158,7 +158,7 @@ openings. Chosen over prototypes made from the identity's own art:
 
 The owner approved eight small scenes from prototypes, all in `packages/ui/src/motion/doug-scenes.ts` (pure functions
 of the time, held by `packages/ui/test/doug-scenes.test.ts`) and drawn by `components/DougScenes.tsx` with the one head
-renderer `createDougHead` (`motion/doug-stage.ts`): green glass outside a tile, black in one, the logo's bigger
+renderer `createDougHead` (`stage/doug-stage.ts`): green glass outside a tile, black in one, the logo's bigger
 cropped self in a tile, transform and opacity only, one still frame with reduced motion.
 
 - **No connection** (`DougNap`, the web's `ErrorScreen` when the server doesn't answer): asleep in his dimmed tile with

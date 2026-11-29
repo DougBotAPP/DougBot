@@ -27,8 +27,8 @@ import {
   WALKER,
   walkerFrame,
 } from "../motion/doug-scenes";
-import { createDougHead, DOUG_GROUND_URI, DOUG_NIGHT_URI, el } from "../motion/doug-stage";
 import { PEEK } from "../motion/doug-walk";
+import { createDougHead, DOUG_GROUND_URI, DOUG_NIGHT_URI, el } from "../stage/doug-stage";
 
 /**
  * The Doug's small scenes around the app (docs/adr/doug-0060-animations.md, addendum 2026-11-30), each an SVG built

@@ -25,27 +25,35 @@ export interface SceneEyes {
   blink: number;
 }
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const seg = (ms: number, from: number, to: number) => clamp01((ms - from) / (to - from));
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const easeOut = (t: number) => 1 - (1 - t) ** 3;
-const eyes = (face: DougFaceName = "idle", lookX = 0, lookY = 0, blink = 0): SceneEyes => ({
-  face,
-  lookX,
-  lookY,
-  blink,
-});
-const pose = (x: number, y: number, size: number, turn = 0, squashX = 1, squashY = 1): DougPose => ({
-  x,
-  y,
-  size,
-  turn,
-  squashX,
-  squashY,
-});
+/* Every function here is a worklet, as in `doug-walk` (the phone may run a scene on the UI thread): helpers first. */
+function lerp(a: number, b: number, t: number) {
+  "worklet";
+  return a + (b - a) * t;
+}
+function seg(ms: number, from: number, to: number) {
+  "worklet";
+  return clamp01((ms - from) / (to - from));
+}
+function easeInOut(t: number) {
+  "worklet";
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+function easeOut(t: number) {
+  "worklet";
+  return 1 - (1 - t) ** 3;
+}
+function eyes(face: DougFaceName = "idle", lookX = 0, lookY = 0, blink = 0): SceneEyes {
+  "worklet";
+  return { face, lookX, lookY, blink };
+}
+function pose(x: number, y: number, size: number, turn = 0, squashX = 1, squashY = 1): DougPose {
+  "worklet";
+  return { x, y, size, turn, squashX, squashY };
+}
 
 /** A step of a walk, `k` 0 → 1 over `steps` hops: how high this hop is (0–1) and how far he rocks. */
 export function step(k: number, steps: number) {
+  "worklet";
   const f = (k * steps) % 1;
   const hop = Math.sin(f * Math.PI);
   return { hop, rock: (Math.floor(k * steps) % 2 ? 1 : -1) * WALK.rock * hop };
@@ -73,6 +81,7 @@ export interface NapFrame {
 
 /** `ms` since it showed; `wokeAt` when the connection came back (null while it hasn't). */
 export function napFrame(ms: number, wokeAt: number | null, reduced = false): NapFrame {
+  "worklet";
   if (wokeAt === null || ms < wokeAt) {
     const breath = reduced ? 0 : Math.sin((ms / NAP.breathMs) * 2 * Math.PI) * 0.012;
     const zz = reduced
@@ -107,12 +116,14 @@ export const PEEK_BOX = { width: 120, height: 66, size: 92, asleep: 12, awake: 2
 
 /** His head over the box's bottom edge, `rise` 0 (asleep, low) → 1 (awake, up a little). */
 export function peekPose(rise: number): DougPose {
+  "worklet";
   const below = lerp(PEEK_BOX.asleep, PEEK_BOX.awake, clamp01(rise));
   return pose(PEEK_BOX.width / 2, PEEK_BOX.height - below, PEEK_BOX.size);
 }
 
 /** Where his eyes look for a pointer at (`dx`, `dy`) from his head's middle, in CSS pixels. */
 export function lookAt(dx: number, dy: number): { lookX: number; lookY: number } {
+  "worklet";
   return { lookX: Math.max(-1, Math.min(1, dx / 160)), lookY: Math.max(-1, Math.min(0.6, dy / 120)) };
 }
 
@@ -121,6 +132,7 @@ export function lookAt(dx: number, dy: number): { lookX: number; lookY: number }
 export const WALKER = { width: 56, height: 26, size: 22, from: 12, to: 44, lapMs: 2400, steps: 4 } as const;
 
 export function walkerFrame(ms: number, reduced = false): { doug: DougPose; eyes: SceneEyes } {
+  "worklet";
   const W = WALKER;
   const floor = W.height - 1;
   const standing = floor - W.size * WALK.base;
@@ -150,6 +162,7 @@ export interface LostFrame {
 }
 
 export function lostFrame(ms: number, reduced = false): LostFrame {
+  "worklet";
   const L = LOST;
   const standing = L.floor - L.size * WALK.base;
   const middle = L.width / 2;
@@ -205,6 +218,7 @@ export interface ReadyFrame {
 }
 
 export function readyFrame(ms: number, reduced = false): ReadyFrame {
+  "worklet";
   const R = READY;
   if (reduced) return { tileTurn: 1, theirs: true, doug: null, eyes: eyes(), confetti: [], words: 1 };
   const turn = seg(ms, R.turnFrom, R.turnTo);
@@ -243,6 +257,7 @@ export function readyFrame(ms: number, reduced = false): ReadyFrame {
 export const CHEER = { width: 64, height: 52, size: 50, up: 400, down: 1300, length: 1700 } as const;
 
 export function cheerFrame(ms: number): { doug: DougPose; eyes: SceneEyes; done: boolean } {
+  "worklet";
   const C = CHEER;
   const low = C.height + C.size * 0.62;
   const high = C.height - 14;
@@ -278,6 +293,7 @@ export interface ByeFrame {
 }
 
 export function byeFrame(ms: number, reduced = false): ByeFrame {
+  "worklet";
   const B = BYE;
   if (reduced) {
     const out = seg(ms, 600, 900);
@@ -333,6 +349,7 @@ export function byeFrame(ms: number, reduced = false): ByeFrame {
 export const SIDE = { width: 60, height: 44, size: 52, rise: 400, surprised: 1000 } as const;
 
 export function sideFrame(ms: number, reduced = false): { doug: DougPose; eyes: SceneEyes } {
+  "worklet";
   const S = SIDE;
   const up = S.height - 10;
   const low = S.height + S.size * 0.62;
@@ -360,6 +377,7 @@ export function themeFrame(
   toDark: boolean,
   reduced = false,
 ): { night: number; eyes: SceneEyes; done: boolean } {
+  "worklet";
   const T = THEME_TURN;
   const k = reduced ? 1 : easeInOut(seg(ms, T.closeFrom, T.closeTo));
   const blink = reduced ? 0 : Math.sin(seg(ms, T.closeFrom, T.closeTo) * Math.PI);
@@ -403,6 +421,7 @@ export function approveFrame(
   celebrate = false,
   reduced = false,
 ): ApproveFrame {
+  "worklet";
   const A = APPROVE;
   const low = A.height + A.size * 0.62;
   const up = A.height - 8;
@@ -449,6 +468,7 @@ export function plugFrame(
   ms: number,
   reduced = false,
 ): { cable: number; plugged: boolean; doug: DougPose; eyes: SceneEyes } {
+  "worklet";
   const P = PLUG;
   const cable = reduced ? 1 : easeInOut(seg(ms, P.drawFrom, P.drawTo));
   const plugged = reduced || ms > P.drawTo + 100;
@@ -486,6 +506,7 @@ export interface CarryFrame {
 }
 
 export function carryFrame(ms: number, reduced = false): CarryFrame {
+  "worklet";
   const C = CARRY;
   const standing = C.floor - C.size * WALK.base;
   const middle = C.width / 2;
@@ -542,6 +563,7 @@ export function searchFrame(
   ms: number,
   reduced = false,
 ): { doug: DougPose; eyes: SceneEyes; lens: { x: number; y: number; side: number } } {
+  "worklet";
   const S = SEEK;
   const x = S.width / 2;
   const y = S.height / 2 + 4;

@@ -2316,7 +2316,9 @@
   },
   "splash": {
     "slow": "正在连接…",
-    "offline": "没有网络连接。正在重试。"
+    "offline": "没有网络连接。正在重试。",
+    "switching": "正在切换工作区",
+    "opening": "正在打开 {{name}}"
   },
   "onb": {
     "logo": "标志",

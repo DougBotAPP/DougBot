@@ -8,10 +8,10 @@
  * him is outside the tile) and black clipped by the tile on top, so whatever of him is over the green tile is black.
  * Each frame only sets attributes on a few elements: transform and opacity, and the eyes' paths.
  */
-import { type DougFaceName, EYES_AT_REST, eyePathD, eyeShape, eyeStroke, SOLTA } from "./doug-face";
-import { DOUG_FACE_ART } from "./doug-face-art.gen";
-import type { DougPose, WalkFrame } from "./doug-walk";
-import { WALK } from "./doug-walk";
+import { type DougFaceName, EYES_AT_REST, eyePathD, eyeShape, eyeStroke, SOLTA } from "../motion/doug-face";
+import { DOUG_FACE_ART } from "../motion/doug-face-art.gen";
+import type { DougPose, WalkFrame } from "../motion/doug-walk";
+import { WALK } from "../motion/doug-walk";
 
 const SVG = "http://www.w3.org/2000/svg";
 const uri = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;

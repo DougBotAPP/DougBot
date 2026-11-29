@@ -2590,6 +2590,9 @@ export const featureKeysEn = {
   splash: {
     slow: "Connecting…",
     offline: "No connection. Trying again.",
+    /** The workspace switch's curtain (docs/adr/doug-0060-animations.md). */
+    switching: "Switching workspace",
+    opening: "Opening {{name}}",
   },
   onb: {
     logo: "Logo",

@@ -1,8 +1,6 @@
 import { useClientLook } from "@dougbot/client";
 import { productName } from "@dougbot/client/lib/client-custom";
-import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
-import { LAUNCH_MOTION, launchFrame, type TileBox } from "@dougbot/ui/motion/launch";
-import { BlurMask, Canvas, RoundedRect } from "@shopify/react-native-skia";
+import { type Landing, openingFrame } from "@dougbot/ui/motion/doug-walk";
 import { useNetworkState } from "expo-network";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +19,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
 import { TOP_ROW } from "@/features/shell/TabScreen";
 import { Text } from "@/ui";
-import { DougFace } from "@/ui/motion/DougFace";
+import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
 import { PAGE_X } from "@/ui/rhythm";
 import { stageCovers } from "@/ui/stage/DougStage";
 import { useReducedMotion, useTheme } from "@/ui/theme";
@@ -82,14 +80,9 @@ export function LaunchSplash({
   const offline = network.isConnected === false || network.isInternetReachable === false;
 
   const [late, setLate] = useState(false);
-  const [introDone, setIntroDone] = useState(reduced);
   useEffect(() => {
     const why = setTimeout(() => setLate(true), LAUNCH.lineAfter * 1000);
-    const intro = setTimeout(() => setIntroDone(true), LAUNCH_MOTION.intro);
-    return () => {
-      clearTimeout(why);
-      clearTimeout(intro);
-    };
+    return () => clearTimeout(why);
   }, []);
   // Once it starts leaving it goes, whatever happens next.
   const [leaving, setLeaving] = useState(false);
@@ -105,15 +98,23 @@ export function LaunchSplash({
   const asking = Boolean(waiting) && !leaving;
   const line = leaving || asking ? null : waitLine(late, offline);
 
-  const from: TileBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
-  const to: TileBox | null = toHeader
+  const from: StageBox = { x: width / 2 - LOGO / 2, y: height / 2 - LOGO / 2, size: LOGO };
+  const to: StageBox | null = toHeader
     ? { x: PAGE_X, y: insets.top + (TOP_ROW - HEADER_LOGO) / 2, size: HEADER_LOGO }
     : handing
       ? from
       : null;
+  // Where the way out lands, in the tile's units (`Landing`): the header's logo, or nowhere (it lifts and fades).
+  const land: Landing | null = to
+    ? {
+        x: (to.x + to.size / 2 - (from.x + from.size / 2)) / from.size,
+        y: (to.y + to.size / 2 - (from.y + from.size / 2)) / from.size,
+        scale: to.size / from.size,
+      }
+    : null;
   const raise = height * (0.5 - LAUNCH.waitingAgent);
 
-  // The clock: runs through the intro and the flight, stopped while he only idles (his own blinks then).
+  // The clock: the walk, the waiting loop and the way out (the splash is up only while the app opens).
   const clock = useSharedValue(0);
   const leave = useSharedValue(false);
   const exitAt = useSharedValue(-1);
@@ -141,26 +142,22 @@ export function LaunchSplash({
   useFrameCallback((f) => {
     clock.value += f.timeSincePreviousFrame ?? 16;
     if (leave.value && exitAt.value < 0) exitAt.value = clock.value;
-  }, !introDone || leaving);
+  });
 
-  const fx = from.x;
-  const fy = from.y;
-  const fs = from.size;
-  const tx = to?.x ?? 0;
-  const ty = to?.y ?? 0;
-  const ts = to?.size ?? 0;
-  const hasTo = to !== null;
-  const frame = useDerivedValue(() => {
-    const start = { x: fx, y: fy - raise * up.value, size: fs };
-    const f = launchFrame(
+  const lx = land?.x ?? 0;
+  const ly = land?.y ?? 0;
+  const ls = land?.scale ?? 1;
+  const hasLand = land !== null;
+  const frame = useDerivedValue(() =>
+    openingFrame(
       clock.value,
       exitAt.value < 0 ? null : exitAt.value,
-      start,
-      hasTo ? { x: tx, y: ty, size: ts } : null,
       reduced,
-    );
-    return f;
-  });
+      false,
+      hasLand ? { x: lx, y: ly, scale: ls } : null,
+    ),
+  );
+  const lifted = useDerivedValue(() => raise * up.value);
   useAnimatedReaction(
     () => frame.value.done,
     (over) => {
@@ -169,30 +166,11 @@ export function LaunchSplash({
       scheduleOnRN(finish);
     },
   );
-  const face = useDerivedValue<DougFaceName>(() => (sleepy.value ? "sleeping" : frame.value.face));
-  const head = useDerivedValue(() => frame.value.head);
-  const headOpacity = useDerivedValue(() => frame.value.headOpacity);
-  const glow = useAnimatedStyle(() => ({
-    opacity: frame.value.glow,
-    transform: [{ scale: frame.value.glowScale }],
-  }));
-  const blink = useDerivedValue(() => frame.value.blink);
-  const open = useDerivedValue(() => frame.value.open);
-  const lookY = useDerivedValue(() => frame.value.lookY);
-
   const stage = useAnimatedStyle(() => ({ opacity: frame.value.stage }));
-  // Scaled about its middle by the transform: moved by half the change so the box lands where the frame says.
-  const tile = useAnimatedStyle(() => {
-    const f = frame.value;
-    const grow = (fs * f.scale - fs) / 2;
-    return {
-      opacity: f.tileOpacity,
-      transform: [{ translateX: f.x - fx + grow }, { translateY: f.y - fy + grow }, { scale: f.scale }],
-    };
-  });
   const words = useAnimatedStyle(() => ({ transform: [{ translateY: -raise * up.value }] }));
-  const nameStyle = useAnimatedStyle(() => ({ opacity: frame.value.name }));
-  const lineStyle = useAnimatedStyle(() => ({ opacity: lineIn.value * frame.value.name }));
+  // The name as he becomes the logo; a line said while it waits goes with the stage (it never waits for the name).
+  const nameStyle = useAnimatedStyle(() => ({ opacity: frame.value.words }));
+  const lineStyle = useAnimatedStyle(() => ({ opacity: lineIn.value * frame.value.stage }));
   const panelStyle = useAnimatedStyle(() => ({ opacity: up.value * frame.value.stage }));
 
   // The native image goes once this first frame is laid out (they look the same).
@@ -233,21 +211,8 @@ export function LaunchSplash({
           </Text>
         </Animated.View>
       </Animated.View>
-      <Animated.View
-        style={[styles.tile, { left: from.x, top: from.y, width: LOGO, height: LOGO }, tile]}
-        pointerEvents="none"
-      >
-        {/* The tile's soft lime glow as it pops: drawn once, moved by opacity and scale only. */}
-        <Animated.View style={[styles.glow, glow]} pointerEvents="none">
-          <TileGlow size={LOGO} />
-        </Animated.View>
-        <DougFace
-          size={LOGO}
-          art="logo"
-          alive={introDone && !leaving}
-          drive={{ face, head, headOpacity, blink, open, lookY }}
-        />
-      </Animated.View>
+      {/* The Doug walking into his tile and becoming the logo (`DougWalkStage`, the web's frames). */}
+      <DougWalkStage frame={frame} tile={from} raise={lifted} sleepy={sleepy} />
       {waiting ? (
         <Animated.View
           style={[styles.panel, { paddingBottom: insets.bottom + 24 }, panelStyle]}
@@ -260,32 +225,7 @@ export function LaunchSplash({
   );
 }
 
-/** How far the glow reaches past the tile, and how soft it is. */
-const GLOW_REACH = 28;
-const GLOW_BLUR = 16;
-
-/** A rounded tile of lime light, blurred: the glow behind the tile (Skia, static). */
-function TileGlow({ size }: { size: number }) {
-  const side = size + GLOW_REACH * 2;
-  return (
-    <Canvas style={{ width: side, height: side }}>
-      <RoundedRect
-        x={GLOW_REACH}
-        y={GLOW_REACH}
-        width={size}
-        height={size}
-        r={Math.round(size * 0.28)}
-        color="rgba(156, 250, 5, 0.55)"
-      >
-        <BlurMask blur={GLOW_BLUR} style="normal" />
-      </RoundedRect>
-    </Canvas>
-  );
-}
-
 const styles = StyleSheet.create({
-  tile: { position: "absolute" },
-  glow: { position: "absolute", left: -GLOW_REACH, top: -GLOW_REACH },
   words: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   word: { fontFamily: DB_FONTES.titulo500, fontWeight: "500", fontSize: 30, lineHeight: 38, letterSpacing: -1.05 },
   doug: { fontFamily: DB_FONTES.titulo800, fontWeight: "800" },

@@ -2434,7 +2434,9 @@
   },
   "splash": {
     "slow": "Wird verbunden…",
-    "offline": "Keine Verbindung. Neuer Versuch läuft."
+    "offline": "Keine Verbindung. Neuer Versuch läuft.",
+    "switching": "Workspace wird gewechselt",
+    "opening": "{{name}} wird geöffnet"
   },
   "onb": {
     "logo": "Logo",
