@@ -87,7 +87,7 @@ import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
 import { rangeStillVisible, threadRunInfo } from "./threads";
 import { HAND_OVER_STEP } from "./tools/directory";
-import type { ApprovalsLevel } from "./tools/run-policy";
+import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { workBrief } from "./works";
@@ -1255,7 +1255,16 @@ export async function buildRunContext(
           CONTINUE_THE_CONVERSATION,
           "- Keep it as short as the news, and about as long as the message you answer (a line gets a line). Lead with the answer; when the person asked for an internal change, confirm it in a line. A change you made on your own doesn't shorten the answer: the findings go in the reply, links only as extras. When something is fine, say it in a few words. No ritual openings or closings; caveats only when they change the answer. When something is the person's to decide, end with that one question.",
           options.toolsAvailable
-            ? approvalsLine(agent.approvalsLevel, personal)
+            ? approvalsLine(
+                isRightHand(agent) && agent.approvalsLevel === "never" && channel.kind === "channel"
+                  ? await effectiveApprovalsLevel(
+                      db,
+                      { orgId: run.orgId, agentId: agent.id, channelId: run.channelId },
+                      await runAuthority(db, run),
+                    )
+                  : agent.approvalsLevel,
+                personal,
+              )
             : "- You can only write chat messages for now; you cannot run tools or take actions outside this conversation. Say so if asked.",
           options.askUser
             ? "- When a request is still ambiguous after you have looked with your tools, or when the decision is really the person's (a product choice, a priority), ask one short clarifying question with `ask_user` (2 to 4 choices when it is one of a few options) and wait. The question goes on its card, not in your text too; never for an approval an action's card asks. Like an approval, it posts only the text of that same turn."
