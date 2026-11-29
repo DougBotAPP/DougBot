@@ -44,6 +44,8 @@ import { RunnerError, toMachineError } from "./errors";
 import { runCommand } from "./exec";
 import { type CacheFill, type CloneSlots, gitSync } from "./git";
 import { isGitInternalPath, touchesGitInternals } from "./git-guard";
+import type { MacAutomationRunner } from "./mac-automation";
+import type { MacDesktopManager } from "./mac-desktop";
 import { type McpTaskInfo, redactDeep } from "./mcp";
 import { missionWorktree } from "./mission-worktree";
 import { agentWorkspace, hiddenIn, isInside, resolveForAgent } from "./paths";
@@ -137,6 +139,11 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "phone.screenshot",
   "phone.logs",
   "egress.dial",
+  "mac.open_app",
+  "mac.run_shortcut",
+  "mac.applescript",
+  "mac.clipboard_read",
+  "mac.clipboard_write",
 ]);
 
 /**
@@ -235,6 +242,12 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "egress.proxy": "machine",
   // Root's: the fixed IP's credentials stay in the computer's own runner, never in an agent's worker.
   "egress.upstream": "machine",
+  // Native macOS automation runs in the user's macOS session (darwin only; refused in Linux system mode).
+  "mac.open_app": "machine",
+  "mac.run_shortcut": "machine",
+  "mac.applescript": "machine",
+  "mac.clipboard_read": "machine",
+  "mac.clipboard_write": "machine",
 };
 
 type AccessRequestOp = Extract<MachineRequest, { op: "access.request" }>;
@@ -350,6 +363,10 @@ export interface HandlerContext {
   browserViews?: BrowserViews;
   /** Protocol 21: the agents' use of their own desktops (ADR 0062); without it the runner refuses `desktop.look`… */
   desktopUse?: DesktopManager;
+  /** Protocol 73 (ADR doug-0091): native macOS automation (darwin only). */
+  macAutomation?: MacAutomationRunner;
+  /** Protocol 73 (ADR doug-0091, ADR 0031 §7): native macOS Computer Use (darwin only, no Xvnc/XFCE). */
+  macDesktop?: MacDesktopManager;
   /** A person takes control of the agent's desktop: what the agent's pointer and keys are doing stops. */
   desktopTaken?: (agentId: string) => void;
   /** The phones this computer reaches (`PHONES_PROTOCOL`); without it every phone op answers `phone_missing`. */
@@ -407,6 +424,7 @@ const TOOL_LABEL: Record<keyof RunnerTools, string> = {
   browser: "Browser",
   desktop: "The desktop",
   terminal: "The terminal",
+  macAutomation: "macOS automation",
 };
 
 /** Whether a tool is on: from the machine's access (protocol 10), or `exec` for a runner without it. */
@@ -737,6 +755,15 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     if (!ctx.egressUpstream) throw new RunnerError("bad_request", "This runner chains to no fixed IP");
     return { on: await ctx.egressUpstream(parseEgressUpstream(req.upstream)) };
   }
+  if (
+    req.op === "mac.open_app" ||
+    req.op === "mac.run_shortcut" ||
+    req.op === "mac.applescript" ||
+    req.op === "mac.clipboard_read" ||
+    req.op === "mac.clipboard_write"
+  ) {
+    return handleMacAutomation(ctx, req, scope);
+  }
   if (req.op === "secret" && ctx.systemMode?.()) {
     if (!ctx.workers?.secret) throw new RunnerError("not_allowed", "The root secret broker is unavailable");
     return ctx.workers.secret(req, scope);
@@ -971,9 +998,29 @@ function handleDesktopUse(
     { op: "desktop.look" | "desktop.act" | "desktop.capture" | "desktop.apps" | "desktop.text" }
   >,
 ) {
+  if (!req.agent) throw new RunnerError("bad_request", "A desktop belongs to an agent");
+  if (ctx.macDesktop) {
+    if (ctx.access && ctx.access().tools.desktop !== true) {
+      throw new RunnerError(
+        "not_allowed",
+        "Screen control is turned off on this computer. Turn it on in Preferences › Tools.",
+      );
+    }
+    switch (req.op) {
+      case "desktop.look":
+        return ctx.macDesktop.look(req.agent);
+      case "desktop.act":
+        return ctx.macDesktop.act(req.agent, req.action, req.settle !== false);
+      case "desktop.capture":
+        return ctx.macDesktop.capture(req.agent, req.region);
+      case "desktop.apps":
+        return ctx.macDesktop.apps(req.agent);
+      case "desktop.text":
+        throw new RunnerError("unsupported", "desktop.text is not used on macOS");
+    }
+  }
   const desktop = ctx.desktopUse;
   if (!desktop) throw new RunnerError("desktop_unavailable", "This runner doesn't serve desktop use");
-  if (!req.agent) throw new RunnerError("bad_request", "A desktop belongs to an agent");
   requireTool(ctx, "desktop");
   requireTool(ctx, "commands");
   switch (req.op) {
@@ -987,6 +1034,38 @@ function handleDesktopUse(
       return desktop.apps(req.agent);
     case "desktop.text":
       return desktop.text(req.agent);
+  }
+}
+
+function handleMacAutomation(
+  ctx: HandlerContext,
+  req: Extract<
+    MachineRequest,
+    { op: "mac.open_app" | "mac.run_shortcut" | "mac.applescript" | "mac.clipboard_read" | "mac.clipboard_write" }
+  >,
+  scope: RequestScope,
+) {
+  const mac = ctx.macAutomation;
+  if (!mac) throw new RunnerError("unsupported", "macOS automation is not available on this computer.");
+  const tools = ctx.access?.().tools;
+  const enabled = tools?.macAutomation === true || (tools?.macAutomation === undefined && tools?.desktop === true);
+  if (!enabled) {
+    throw new RunnerError(
+      "not_allowed",
+      "macOS automation is turned off on this computer. Turn it on in Preferences › Tools.",
+    );
+  }
+  switch (req.op) {
+    case "mac.open_app":
+      return mac.openApp(req, scope.signal);
+    case "mac.run_shortcut":
+      return mac.runShortcut(req, scope.signal);
+    case "mac.applescript":
+      return mac.applescript(req, scope.signal);
+    case "mac.clipboard_read":
+      return mac.clipboardRead(scope.signal);
+    case "mac.clipboard_write":
+      return mac.clipboardWrite(req, scope.signal);
   }
 }
 
@@ -1705,6 +1784,16 @@ function describeOp(req: MachineRequest): string {
       return `access.allow tool ${String(req.tool)}`;
     case "access.reduce":
       return `access.reduce${req.removeFolder ? ` folder ${String(req.removeFolder.path ?? "")}` : ""}${req.disableTool ? ` tool ${String(req.disableTool)}` : ""}`;
+    case "mac.open_app":
+      return `mac.open_app ${String(req.app ?? "").slice(0, 80)}`;
+    case "mac.run_shortcut":
+      return `mac.run_shortcut ${String(req.name ?? "").slice(0, 80)}`;
+    case "mac.applescript":
+      return `mac.applescript ${String(req.app ?? "").slice(0, 80)}`;
+    case "mac.clipboard_read":
+      return "mac.clipboard_read";
+    case "mac.clipboard_write":
+      return `mac.clipboard_write (${typeof req.text === "string" ? req.text.length : 0} characters)`;
     default:
       return String((req as { op: unknown }).op);
   }

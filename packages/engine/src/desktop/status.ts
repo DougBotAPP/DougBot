@@ -1,7 +1,7 @@
-import { DESKTOP_USE_PROTOCOL } from "@dougbot/adapters";
+import { DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import { getAgentCached } from "../agents";
-import type { MachineCaller } from "../machine-hub";
+import type { MachineCaller, MachineStatus } from "../machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { toolMachineId } from "../right-hand-seats";
 
@@ -16,7 +16,15 @@ export type DesktopUseUnavailable =
   | "not_reported";
 
 export type AgentDesktopUseStatus =
-  | { available: true; machineId: string; machineName: string; online: boolean }
+  | {
+      available: true;
+      machineId: string;
+      machineName: string;
+      online: boolean;
+      kind: MachineStatus["kind"];
+      os: MachineStatus["os"];
+      protocol: number;
+    }
   | {
       available: false;
       code: DesktopUseUnavailable;
@@ -27,12 +35,49 @@ export type AgentDesktopUseStatus =
     };
 
 /**
- * Whether the agent may use its desktop on its own computer (ADR 0062 §3): a
- * connected machine on protocol 21 or later, its desktop and commands
- * switches on (driving a desktop runs commands) and its runner able to serve
- * it (`hello.desktopUse`: Linux, the agents' desktops, each agent its own OS
- * user, the packages). Offline machines still count: the call says it's
- * offline, as other tools do.
+ * Whether `machineId` can serve desktop use right now:
+ * - Linux (ADR 0062 §3): protocol >= 21, `desktop` and `commands` switches on, `desktopUse.available`.
+ * - Connected macOS (docs/adr/doug-0091-vps-to-mac-direct-bridge.md, ADR 0031 §7): protocol >= 73,
+ *   `desktop` switch on, `desktopUse.available` (native Accessibility/CGEvent, no Xvnc/XFCE or `commands` switch).
+ */
+export async function machineDesktopUseStatus(
+  hub: Pick<MachineCaller, "status"> | undefined,
+  orgId: string,
+  machineId: string | null,
+): Promise<AgentDesktopUseStatus> {
+  const none = (code: DesktopUseUnavailable, id: string | null = null, name: string | null = null) => ({
+    available: false as const,
+    code,
+    machineId: id,
+    machineName: name,
+    detail: null,
+  });
+  if (!machineId || !hub) return none("no_machine");
+  const status = await hub.status(machineId);
+  if (!status || status.orgId !== orgId) return none("machine_removed", machineId);
+  const isConnectedMac = status.os === "darwin" && status.kind === "connected";
+  const minProtocol = isConnectedMac ? MAC_DESKTOP_PROTOCOL : DESKTOP_USE_PROTOCOL;
+  if (status.protocol < minProtocol) return none("outdated", machineId, status.name);
+  if (!status.access?.tools.desktop) return none("switched_off", machineId, status.name);
+  if (!isConnectedMac && !status.access.tools.commands) return none("commands_off", machineId, status.name);
+  const info = status.executors.desktopUse;
+  if (!info) return none("not_reported", machineId, status.name);
+  if (!info.available) {
+    return { ...none("not_ready", machineId, status.name), detail: info.reason?.slice(0, 500) ?? null };
+  }
+  return {
+    available: true,
+    machineId,
+    machineName: status.name,
+    online: status.online,
+    kind: status.kind,
+    os: status.os,
+    protocol: status.protocol,
+  };
+}
+
+/**
+ * Whether the agent may use its desktop on its own computer (ADR 0062 §3).
  */
 export async function agentDesktopUseStatus(
   db: Database,
@@ -40,27 +85,9 @@ export async function agentDesktopUseStatus(
   orgId: string,
   agentId: string,
 ): Promise<AgentDesktopUseStatus> {
-  const none = (code: DesktopUseUnavailable, machineId: string | null = null, machineName: string | null = null) => ({
-    available: false as const,
-    code,
-    machineId,
-    machineName,
-    detail: null,
-  });
   const agent = await getAgentCached(db, orgId, agentId);
   const machineId = await toolMachineId(db, agent);
-  if (!machineId || !hub) return none("no_machine");
-  const status = await hub.status(machineId);
-  if (!status || status.orgId !== orgId) return none("machine_removed", machineId);
-  if (status.protocol < DESKTOP_USE_PROTOCOL) return none("outdated", machineId, status.name);
-  if (!status.access?.tools.desktop) return none("switched_off", machineId, status.name);
-  if (!status.access.tools.commands) return none("commands_off", machineId, status.name);
-  const info = status.executors.desktopUse;
-  if (!info) return none("not_reported", machineId, status.name);
-  if (!info.available) {
-    return { ...none("not_ready", machineId, status.name), detail: info.reason?.slice(0, 500) ?? null };
-  }
-  return { available: true, machineId, machineName: status.name, online: status.online };
+  return machineDesktopUseStatus(hub, orgId, machineId);
 }
 
 /** One sentence for the agent (tool errors) about a desktop it can't use. */

@@ -24,7 +24,9 @@ export function toolUseOf(name: string): ToolUse | null {
 
 /** By the request one of our own tools sent the runner. */
 export function requestUseOf(op: string): ToolUse | null {
-  if (op === "desktop.act" || op === "desktop.look" || op === "desktop.capture") return "computer";
+  if (op === "desktop.act" || op === "desktop.look" || op === "desktop.capture" || op.startsWith("mac.")) {
+    return "computer";
+  }
   if (op === "browser.act" || op === "browser.batch" || op === "browser.capture") return "browser";
   return null;
 }
