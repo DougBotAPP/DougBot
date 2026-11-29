@@ -346,6 +346,17 @@ export async function checkTeamAction(
     )
     .returning({ id: teamActionChecks.id });
   if (told.length > 0) return { proceed: true, reason: call.why?.trim() || "went on after the notice" };
+  // Normally a run isn't blocked by its own actions; after a turn failover (ADR doug-0094) the backup starts in a
+  // fresh session and must see actions this same run already executed so external sends are never duplicated.
+  const [runRow] = await db
+    .select({ transcript: schema.agentRuns.transcript })
+    .from(schema.agentRuns)
+    .where(eq(schema.agentRuns.id, ctx.runId));
+  const runTranscript = runRow?.transcript as { failedOver?: unknown; failoverTried?: unknown } | null | undefined;
+  const includeOwnRun = Boolean(
+    runTranscript?.failedOver === true ||
+      (Array.isArray(runTranscript?.failoverTried) && runTranscript.failoverTried.length > 0),
+  );
   const rows = await db
     .select()
     .from(teamActions)
@@ -354,7 +365,7 @@ export async function checkTeamAction(
         eq(teamActions.orgId, ctx.orgId),
         arrayOverlaps(teamActions.targets, call.targets),
         gt(teamActions.createdAt, new Date(now.getTime() - TEAM_ACTION_WINDOW_MS)),
-        or(isNull(teamActions.runId), ne(teamActions.runId, ctx.runId)),
+        ...(includeOwnRun ? [] : [or(isNull(teamActions.runId), ne(teamActions.runId, ctx.runId))]),
       ),
     )
     .orderBy(desc(teamActions.createdAt))

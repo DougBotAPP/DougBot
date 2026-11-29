@@ -20,7 +20,7 @@ import {
 } from "@dougbot/adapters";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { CodeSetup } from "../git/machine";
-import type { MachineCaller } from "../machine-hub";
+import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
 import { runnerUpdateWay } from "../runner-update";
 import {
@@ -507,7 +507,11 @@ export class CodexBrain implements Brain {
       yield { type: "error", code: "machine_paused", message: state.failure.message, retryable: true };
     } else if (state.failure !== undefined) {
       const message = state.failure instanceof Error ? state.failure.message : String(state.failure);
-      yield busyRefusal(state.failure) ?? { type: "error", code: "runner_failed", message, retryable: true };
+      if (state.failure instanceof MachineRequestError && state.failure.code === "timeout") {
+        yield { type: "error", code: "timeout", message, retryable: false };
+      } else {
+        yield busyRefusal(state.failure) ?? { type: "error", code: "runner_failed", message, retryable: true };
+      }
     } else {
       // The runner finished without saying how: what it streamed is the answer.
       yield { type: "done", text, session: { id: session.id } };
