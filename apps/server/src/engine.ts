@@ -71,6 +71,7 @@ import {
   createGitToolSource,
   createGoalToolSource,
   createHandOffToolSource,
+  createHistoryToolSource,
   createIssueToolSource,
   createJevJudge,
   createJevKey,
@@ -701,6 +702,7 @@ export function buildEngine(o: EngineOptions) {
       }),
       createWikiToolSource({ pubsub: adapters.pubsub, search: context }),
       createContextToolSource(context),
+      createHistoryToolSource({ blobs: artifacts.blobs }),
       createConnectorToolSource({
         ...connectorDeps,
         artifacts,

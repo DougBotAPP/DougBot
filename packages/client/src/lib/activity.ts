@@ -313,6 +313,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   image_search: "searchingWeb",
   place_search: "searchingWeb",
   read_conversation: "readingConversation",
+  history_search: "searchingMemory",
+  history_read: "readingConversation",
   // A card of ours in the conversation: the card itself says what it holds.
   show_block: "preparingCard",
   offer_approvals: "preparingCard",
