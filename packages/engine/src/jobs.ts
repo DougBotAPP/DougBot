@@ -39,6 +39,12 @@ import { getChannelCached } from "./context";
 import { consolidateOrg } from "./context/consolidate";
 import { applyReactionFeedback } from "./context/feedback";
 import { LEARN_JOB, learnRun } from "./context/learn";
+import {
+  MEMORY_REVIEW_JOB,
+  type MemoryReviewJobPayload,
+  memoryReviewSettingsOf,
+  runMemoryReviewJob,
+} from "./context/memory-review";
 import { REFLECT_DEFAULTS, reflectThread } from "./context/reflect";
 import { judgeOf, summaryModelReady } from "./context/summaries";
 import { reportDroppedMentions, tellWakeSkipped } from "./continuation";
@@ -90,7 +96,7 @@ import { announceTaskConversation } from "./issues";
 import type { JevKey, JevKeySource } from "./jev-key";
 import { DEEP_MENTION_THRESHOLD, DEEP_WAKE_HOP, MENTION_WAKE_THRESHOLD, mentionNeedsNothing } from "./judge";
 import { announceLearned } from "./learned-line";
-import { isLearnedLine, LEARNED_LINE_JOB } from "./learned-words";
+import { isLearnedLine, isMemoryReviewLine, LEARNED_LINE_JOB } from "./learned-words";
 import { platformCapReached } from "./limits";
 import { liveJobHandlers } from "./live/jobs";
 import { wakeForAccessDecision } from "./machine-access";
@@ -169,6 +175,7 @@ import { ORG_RESET_JOB, resetWorkspace } from "./workspace-reset";
 
 /** A thread that grew by another `everyMessages` gets reflected on (capture), within the per-thread cap. */
 async function maybeEnqueueReflection(deps: JobDeps, orgId: string, threadId: string) {
+  if ((await memoryReviewSettingsOf(deps.db, orgId)).interval > 0) return;
   const every = deps.context?.reflect?.everyMessages ?? REFLECT_DEFAULTS.everyMessages;
   const [row] = await deps.db
     .select({ n: count() })
@@ -676,7 +683,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       // An agent's first line before its answer (docs/adr/doug-0037): the answer that follows is what counts.
       if (isQuickAck(message.meta)) return;
       // "Aprendi a fazer isso" under an answer (ADR 0120, addendum 2026-11-20): the answer is what counts.
-      if (isLearnedLine(message.meta)) return;
+      if (isLearnedLine(message.meta) || isMemoryReviewLine(message.meta)) return;
       // A GIF or a sticker alone (ADR 0091), an agent's silent one after its reply too: it starts nobody, routes
       // to nobody and gets no sticker after it. Its insert queues no `message.posted`; one delivered anyway does
       // nothing.
@@ -1006,6 +1013,20 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     // A CLI session's background review (docs/adr/doug-0068-agent-as-cli-session.md §6): its runs' learning queued.
     [CLI_REVIEW_JOB]: async (job) => {
       await reviewCliSession(deps.db, { orgId: orgOf(job), bindingId: String(job.payload.bindingId) });
+    },
+    // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md).
+    [MEMORY_REVIEW_JOB]: async (job) => {
+      if (!deps.context) return;
+      await runMemoryReviewJob(
+        { ...deps.context, pubsub: deps.pubsub },
+        {
+          orgId: orgOf(job),
+          agentId: String(job.payload.agentId),
+          channelId: String(job.payload.channelId),
+          threadId: typeof job.payload.threadId === "string" ? job.payload.threadId : null,
+          reason: typeof job.payload.reason === "string" ? job.payload.reason : undefined,
+        } satisfies MemoryReviewJobPayload,
+      );
     },
     [LEARN_JOB]: async (job) => {
       if (!deps.context) return;

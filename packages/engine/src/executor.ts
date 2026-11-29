@@ -180,6 +180,7 @@ import {
 } from "./context";
 import { recordContextUse } from "./context/feedback";
 import { afterTurnDone, learnTags, reportLearnFailure } from "./context/learn";
+import { flushHeldNotices, recordReviewTurn } from "./context/memory-review";
 import { rulesForRun } from "./context/rules";
 import { memoryArmOf } from "./context/scorecard";
 import {
@@ -1608,6 +1609,28 @@ async function executeRunInner(
       await postStandInLine({ db, pubsub: deps.pubsub }, run, line).catch((error) =>
         addRunStep(db, run, "error", { reason: "stand_in_line", message: String(error) }),
       );
+    }
+    // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md): count completed 1:1 DM turns and
+    // flush any review notices held while this run was active.
+    if (!run.background) {
+      if (status === "done") {
+        const calls = await runCalls(db, run).catch(() => []);
+        const memoryCommitted = calls.some(
+          (c) =>
+            (c.name === "remember" || c.name === "update_memory" || c.name === "forget") &&
+            c.result &&
+            !c.result.isError,
+        );
+        await recordReviewTurn({ db, pubsub: deps.pubsub }, { ...run, status: "done" }, { memoryCommitted }).catch(
+          () => {},
+        );
+      } else if (status === "failed" || status === "canceled") {
+        await flushHeldNotices(
+          { db, pubsub: deps.pubsub },
+          { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
+          run.id,
+        ).catch(() => {});
+      }
     }
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
     await publishChannelEvent(deps.pubsub, {

@@ -36,7 +36,7 @@ import {
 } from "./events";
 import { pictureSize } from "./image-size";
 import { type EveryoneAnswer, everyoneShape, type Judge, personMentionAddressees } from "./judge";
-import { isLearnedLine } from "./learned-words";
+import { isLearnedLine, isMemoryReviewLine } from "./learned-words";
 import { PLATFORM_CAP } from "./limits";
 import { admitFileAgents, type LiveAskSelection, type LiveRef, liveRefFor, liveRefOf } from "./live/conversation";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
@@ -717,7 +717,11 @@ export async function insertMessageWithRuns(
   // The sticker or GIF an agent adds after its own reply is silent (ADR 0091 §4): it notifies nobody, and a thread
   // waits for the reply's own assessment. So is an agent's first line before its answer (docs/adr/doug-0037), and its
   // "Aprendi a fazer isso" under one (ADR 0120, addendum 2026-11-20).
-  const silent = isMediaAfterReply(input.meta) || isQuickAck(input.meta) || isLearnedLine(input.meta);
+  const silent =
+    isMediaAfterReply(input.meta) ||
+    isQuickAck(input.meta) ||
+    isLearnedLine(input.meta) ||
+    isMemoryReviewLine(input.meta);
   if (body.length > MAX_MESSAGE_LENGTH)
     throw new ValidationError(`Message is longer than ${MAX_MESSAGE_LENGTH} characters`, "message.too_long", {
       length: body.length,

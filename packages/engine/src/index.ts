@@ -130,6 +130,34 @@ export * from "./context/items";
 export { type Plan, planConsolidation } from "./context/judgments";
 export * from "./context/learn";
 export * from "./context/learned-skills";
+export {
+  AGENT_SKILLS_CAP,
+  dismissSkillSuggestion,
+  eligibleDmConversation,
+  enqueueIdleMemoryReviews,
+  flushHeldNotices,
+  getMemoryReviewSettings,
+  MEMORY_REVIEW_IDLE_MS,
+  MEMORY_REVIEW_IDLE_TURNS,
+  MEMORY_REVIEW_INTERVALS,
+  MEMORY_REVIEW_JOB,
+  MEMORY_REVIEW_MAX_MESSAGES,
+  MEMORY_REVIEW_STALE_LOCK_MS,
+  type MemoryReviewInterval,
+  type MemoryReviewJobPayload,
+  type MemoryReviewJobResult,
+  type MemoryReviewSettings,
+  type MemoryReviewSettingsView,
+  memoryReviewSettingsOf,
+  onChatCleared,
+  onSideThreadClosed,
+  recordReviewTurn,
+  runMemoryReviewJob,
+  SKILL_LEARNING_MODES,
+  saveSkillSuggestion,
+  type SkillLearningMode,
+  setMemoryReviewSettings,
+} from "./context/memory-review";
 export * from "./context/memory-review-apply";
 export * from "./context/memory-review-prompt";
 export * from "./context/outcomes";
