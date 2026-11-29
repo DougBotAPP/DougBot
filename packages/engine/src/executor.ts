@@ -412,6 +412,7 @@ import {
   spillTarget,
 } from "./spill";
 import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
+import { withoutSteerNote } from "./steer-framing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
@@ -3167,23 +3168,25 @@ async function executeRunInner(
   };
   /** What the person added (the rest of a burst, an update mid-task) is part of what the judges hold the reply to. */
   const widenRequest = (t: Transcript, text: string) => {
-    t.request = [t.request ?? triggerMessage?.body ?? triggerText, text].filter(Boolean).join("\n\n");
+    const clean = withoutSteerNote(text);
+    t.request = [t.request ?? triggerMessage?.body ?? triggerText, clean].filter(Boolean).join("\n\n");
   };
   /**
    * Appends them to the conversation as "New message from …" (a step records it), so the model
    * reads them next, and tells the channel they were read ("Ada leu"). Returns the text.
    */
-  const deliverSteering = async (beforeStart: boolean): Promise<string | null> => {
+  const deliverSteering = async (beforeStart: boolean, brain?: BrainKind): Promise<string | null> => {
     const ids = await takeSteering();
     if (ids.length === 0) return null;
     for (const id of ids) readIds.add(id);
     // Rendered as live steering renders them mid-turn (`live-steer.ts`).
-    const rows = await renderSteered(db, run.orgId, ids, { beforeStart, workId: run.workId });
+    const rows = await renderSteered(db, run.orgId, ids, { beforeStart, workId: run.workId, live: false, brain });
     if (rows.length === 0) return null;
     const text = rows.map((m) => m.text).join("\n\n");
+    const raw = rows.map((m) => m.rawText).join("\n\n");
     const t = transcript as Transcript;
     appendUserText(t, text);
-    widenRequest(t, text);
+    widenRequest(t, raw);
     await oweAnswer(
       t,
       rows.map((m) => m.id),
@@ -4956,6 +4959,7 @@ async function executeRunInner(
   const live = listenLiveSteering({ db, pubsub: deps.pubsub }, run, replyThreadId, {
     take: takeSteering,
     workId: () => run.workId,
+    brain: () => plan.kind,
     onHanded: (ids) => {
       for (const id of ids) readIds.add(id);
     },
@@ -4965,7 +4969,7 @@ async function executeRunInner(
     onRead: async (read) => {
       const t = transcript as Transcript;
       appendUserText(t, read.map((m) => m.text).join("\n\n"));
-      widenRequest(t, read.map((m) => m.text).join("\n\n"));
+      widenRequest(t, read.map((m) => m.rawText).join("\n\n"));
       // Awaited, not queued behind slower writes: the brain's next tool call may come before the queue drains.
       await addRunStep(db, run, "context", { steeredMessageIds: read.map((m) => m.id), live: true }).catch(() => {});
       // Read mid-turn: owed now (a `pass` later in this turn is refused), written without the rest of
@@ -5140,7 +5144,7 @@ async function executeRunInner(
         }
         return;
       }
-      const steered = await deliverSteering(firstTurn && run.turns === 0);
+      const steered = await deliverSteering(firstTurn && run.turns === 0, plan.kind);
       if (steered && plan.kind !== "model") {
         nextPrompt = [nextPrompt ?? (computerTurns === 0 ? triggerText : ""), steered].filter(Boolean).join("\n\n");
         carried = [carried ?? (computerTurns === 0 ? triggerText : ""), steered].filter(Boolean).join("\n\n");
@@ -5537,6 +5541,9 @@ async function executeRunInner(
             onSteerRead: (uuids) => {
               deltas.messageRead();
               live.read(uuids);
+            },
+            onTurnStarted: () => {
+              live.turnStarted();
             },
             onSpeedFallback: (message) => {
               transcript.speedFallback = true;
@@ -6992,6 +6999,8 @@ async function thinkOnce(
     onFile?(path: string): void;
     /** Messages handed to the turn mid-turn that it read (live steering). */
     onSteerRead?(uuids: string[]): void;
+    /** The computer brain's turn started and can accept live steers now. */
+    onTurnStarted?(): void;
     /** The brain's first event that isn't an error: a computer had room for the turn. Done before that event is read. */
     onTaken?(): void | Promise<void>;
     /** Fast failed and the turn answered at standard speed. */
@@ -7085,6 +7094,7 @@ async function thinkOnce(
         },
       );
     } else if (event.type === "steer_read") hooks.onSteerRead?.(event.uuids);
+    else if (event.type === "turn_started") hooks.onTurnStarted?.();
     else if (event.type === "file") hooks.onFile?.(event.path);
     else if (event.type === "speed_fallback") hooks.onSpeedFallback?.(event.message);
     // `event.session`: computer brains keep a stable session per conversation (`brainSessionId`); nothing to store.

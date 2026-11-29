@@ -417,6 +417,7 @@ export * from "./skill-updates";
 export * from "./skills";
 export * from "./speech-settings";
 export * from "./standing";
+export * from "./steer-framing";
 export * from "./step-outcome";
 export * from "./storage";
 export * from "./streams";

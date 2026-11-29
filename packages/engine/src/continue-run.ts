@@ -16,6 +16,7 @@ import { enqueue } from "./outbox";
 import { personCanPost } from "./routine-state";
 import { ACTIVE_RUN_STATUSES, takeInbox } from "./run-inbox";
 import { continuableEnd } from "./runs";
+import { withoutSteerNote } from "./steer-framing";
 import { announceWork, reopenWork, updatesThreadOf } from "./works";
 
 const { agentRuns, agents, messages, channels, users } = schema;
@@ -215,7 +216,7 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
     .limit(1);
   if (busy) throw new ConflictError("This agent is already working here", "run.agent_busy");
 
-  if (c.request) transcript.request = c.request;
+  if (c.request) transcript.request = withoutSteerNote(c.request);
   // What people passed on to the work that it never read before it stopped (`endWork`): the next run reads it first,
   // each from someone who can still post here.
   const unread = stopped.workId ? stopped.transcript?.unreadAsks : undefined;

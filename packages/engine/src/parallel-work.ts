@@ -9,6 +9,7 @@ import { holdsMessages } from "./run-hold";
 import { ACTIVE_RUN_STATUSES, queueOnRun, triggerFor } from "./run-inbox";
 import { inChannelRun } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
+import { withoutSteerNote } from "./steer-framing";
 
 const { agentRuns, messages } = schema;
 
@@ -101,7 +102,10 @@ export async function taskOf(
   run: Pick<AgentRun, "orgId" | "triggerMessageId" | "transcript">,
 ): Promise<string | null> {
   const request = (run.transcript as { request?: unknown } | null)?.request;
-  if (typeof request === "string" && request.trim()) return request;
+  if (typeof request === "string") {
+    const clean = withoutSteerNote(request);
+    if (clean) return clean;
+  }
   const [trigger] = await db
     .select({ body: messages.body })
     .from(messages)
