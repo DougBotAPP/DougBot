@@ -42,6 +42,7 @@ import { systemStartPage } from "./start-page";
 import {
   BROWSER_LEASE_MS,
   type BrainReclaimed,
+  type BrainReclaimMode,
   UPLOAD_CHUNK_BYTES,
   type WorkerDesktop,
   type WorkerDesktopUse,
@@ -49,6 +50,7 @@ import {
   type WorkerState,
 } from "./supervisor";
 import { type HostedExit, TaskManager } from "./tasks";
+import { compareIdleCandidates } from "./work-hold";
 
 /**
  * System mode: one agent's runner (`agentes-runner worker --agent <id>`),
@@ -79,6 +81,8 @@ export interface WorkerOptions {
   desktop?: Pick<DesktopManagerOptions, "system" | "command">;
   /** Tests: how Claude Code starts for brain turns. */
   claudeCommand?: string[];
+  /** Tests: how Codex starts for brain turns. */
+  codex?: { bin?: string; codexVersion?: () => string | undefined };
   /** Tests: how `agent-browser` and Chrome start, and Chrome's debugging endpoint. */
   browser?: Pick<
     BrowserManagerOptions,
@@ -168,7 +172,14 @@ export class WorkerLink {
    * Root needs room for a brain turn: with `peek`, what this agent would close (`BrainManager.idleCandidate`),
    * else whether an idle CLI of this agent's closed.
    */
-  onReclaim: (ask: { spare?: string; peek: boolean; browser: boolean }) => Promise<BrainReclaimed> = async () => ({
+  onReclaim: (ask: {
+    spare?: string;
+    peek: boolean;
+    browser: boolean;
+    mode?: BrainReclaimMode;
+    includeCoding?: boolean;
+    quietMs?: number;
+  }) => Promise<BrainReclaimed> = async () => ({
     closed: false,
   });
   /** A delegated CLI's bridge, or its end. */
@@ -288,10 +299,15 @@ export class WorkerLink {
       case "brain.reclaim":
         if (typeof f.reclaimId === "string") {
           const reclaimId = f.reclaimId.slice(0, 64);
+          const mode: { mode?: BrainReclaimMode } =
+            f.mode === "lru" || f.mode === "all_idle" || f.mode === "quiet_held" ? { mode: f.mode } : {};
           const ask = {
             ...(typeof f.spare === "string" ? { spare: f.spare } : {}),
             peek: f.peek === true,
             browser: f.browser === true,
+            ...mode,
+            ...(typeof f.includeCoding === "boolean" ? { includeCoding: f.includeCoding } : {}),
+            ...(typeof f.quietMs === "number" && Number.isFinite(f.quietMs) ? { quietMs: f.quietMs } : {}),
           };
           void this.onReclaim(ask)
             .catch(() => ({ closed: false }))
@@ -615,6 +631,8 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     idleMs: state.limits.brainIdleCustom ? state.limits.brainIdleMinutes * 60_000 : null,
     maxProcesses: state.limits.brainMaxProcesses,
   });
+  let browserRef: BrowserManager | null = null;
+  const hasHandoff = (agentId: string) => browserRef?.hasHandoff(agentId) ?? false;
   const brains = new BrainManager({
     root: path.join(home, "brains"),
     mcp: mcpCommand,
@@ -622,6 +640,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
     ...brainStartLimits(),
     ...(cli ? { spawn: cli } : {}),
+    hasHandoff,
     log,
   });
   const codexRuns = new Map<string, McpTaskInfo>();
@@ -629,6 +648,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     runs: codexRuns,
     ...brainStartLimits(),
     ...(cli ? { spawn: cli } : {}),
+    hasHandoff,
     onRateLimits: (account, rateLimits) => {
       if (account) link.usage("codex", account, rateLimits);
     },
@@ -740,21 +760,48 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     },
     ...o.browser,
   });
+  browserRef = browser;
   const leases = setInterval(lease, BROWSER_LEASE_MS / 3);
   leases.unref?.();
   // Root sums its agents' browsers' traffic for the computer's own count.
   const counted = setInterval(() => link.traffic(browser.takeTraffic()), LOAD_SAMPLE_MS);
   counted.unref?.();
   void browser.closeAll();
-  link.onReclaim = async ({ spare, peek, browser: ofBrowser }) => {
+  link.onReclaim = async ({ spare, peek, browser: ofBrowser, mode, includeCoding, quietMs }) => {
     if (ofBrowser) {
+      if (mode === "all_idle") {
+        const count = await browser.easeIdle();
+        return { closed: count > 0, count };
+      }
       if (!peek) return { closed: await browser.reclaimIdle() };
       const since = browser.reclaimCandidate();
       return { closed: false, ...(since !== null ? { browserIdle: since } : {}) };
     }
-    if (!peek) return { closed: await brains.reclaimIdle(spare) };
-    const idle = brains.idleCandidate(spare);
-    return { closed: false, ...(idle ? { idle } : {}), ...(spare && brains.warm(spare) ? { warm: true } : {}) };
+    if (mode === "all_idle") {
+      const [c, x] = await Promise.all([
+        brains.releaseAllIdle({ includeCoding }),
+        codexApp.releaseAllIdle({ includeCoding }),
+      ]);
+      const count = c + x;
+      return { closed: count > 0, count };
+    }
+    if (mode === "quiet_held") {
+      const [c, x] = await Promise.all([brains.releaseQuietHeld(quietMs), codexApp.releaseQuietHeld(quietMs)]);
+      const count = c + x;
+      return { closed: count > 0, count };
+    }
+    const cIdle = brains.idleCandidate(spare);
+    const xIdle = codexApp.idleCandidate(spare);
+    if (!peek) {
+      const codexFirst = xIdle !== null && (cIdle === null || compareIdleCandidates(xIdle, cIdle) < 0);
+      const closed = codexFirst
+        ? (await codexApp.reclaimIdle(spare)) || (await brains.reclaimIdle(spare))
+        : (await brains.reclaimIdle(spare)) || (await codexApp.reclaimIdle(spare));
+      return { closed };
+    }
+    const idle = cIdle && xIdle ? (compareIdleCandidates(cIdle, xIdle) <= 0 ? cIdle : xIdle) : (cIdle ?? xIdle);
+    const warm = Boolean(spare && (brains.warm(spare) || codexApp.warm(spare)));
+    return { closed: false, ...(idle ? { idle } : {}), ...(warm ? { warm: true } : {}) };
   };
   link.onBrowserRoom = (agentId, view) => {
     if (view) viewed.add(agentId);
@@ -811,6 +858,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       app: codexApp,
       accounts,
       ...(cli ? { spawn: cli } : {}),
+      ...o.codex,
     },
     paused: () => state.paused.paused,
     access: () => state.access,

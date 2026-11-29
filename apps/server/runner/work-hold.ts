@@ -1,3 +1,5 @@
+import type { BrainIdleTier } from "@dougbot/adapters/machine-protocol";
+
 /**
  * Bounded hold tracker for idle CLI sessions with background work (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §2).
  * A missed task-end event or forgotten background terminal cannot pin a CLI process in memory forever:
@@ -46,4 +48,21 @@ export class WorkHoldTracker {
   clear(): void {
     this.state = null;
   }
+}
+
+export interface IdleCandidate {
+  since: number;
+  spare: boolean;
+  tier?: BrainIdleTier;
+}
+
+/** Negative when `a` should close before `b`: non-`spare` first, `default` before `coding`, oldest `since` first. */
+export function compareIdleCandidates(a: IdleCandidate, b: IdleCandidate): number {
+  const aSpare = a.spare ? 1 : 0;
+  const bSpare = b.spare ? 1 : 0;
+  if (aSpare !== bSpare) return aSpare - bSpare;
+  const aCoding = a.tier === "coding" ? 1 : 0;
+  const bCoding = b.tier === "coding" ? 1 : 0;
+  if (aCoding !== bCoding) return aCoding - bCoding;
+  return a.since - b.since;
 }

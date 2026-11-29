@@ -859,7 +859,13 @@ async function park(): Promise<number> {
   for (const until = Date.now() + PARK_ANSWER_MS; Date.now() < until; await sleep(100)) {
     const done = parkDone(home, ask.id);
     if (!done) continue;
-    console.log(JSON.stringify({ desktops: done.desktops, browsers: done.browsers }));
+    console.log(
+      JSON.stringify({
+        desktops: done.desktops,
+        browsers: done.browsers,
+        ...(done.clis !== undefined ? { clis: done.clis } : {}),
+      }),
+    );
     return 0;
   }
   console.error("The runner didn't answer in time.");

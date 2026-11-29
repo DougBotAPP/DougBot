@@ -24,6 +24,7 @@ import {
   grantedTo,
   HEARTBEAT_MS,
   inRange,
+  isBrainIdleTier,
   isObject,
   MAX_FRAME_BYTES,
   type MachineErrorCode,
@@ -70,6 +71,7 @@ import { agentCategorySlice, agentSlice, scopeOomPolicy } from "./service";
 import { execFile, spawn } from "./spawn";
 import type { RelayCount } from "./streams";
 import type { HostedExit } from "./tasks";
+import { compareIdleCandidates, type IdleCandidate } from "./work-hold";
 
 /**
  * System mode (`install.sh --system`): this root process keeps the server's
@@ -221,9 +223,12 @@ function desktopUseOf(req: MachineRequest): WorkerDesktopUse | null {
 }
 
 /** The link's own frames, besides the machine protocol's. */
+export type BrainReclaimMode = "lru" | "all_idle" | "quiet_held";
+
 /** A worker's answer to `brain.reclaim`. */
 export interface BrainReclaimed {
   closed: boolean;
+  count?: number;
   idle?: { since: number; spare: boolean; tier?: BrainIdleTier };
   /** A peek: `spare` has an open CLI. */
   warm?: boolean;
@@ -264,10 +269,20 @@ export type WorkerLinkFrame =
   /** From the worker: its agent's Chrome is in use on the agent's desktop (`BROWSER_LEASE_MS`). */
   | { type: "browser.desktop" }
   /**
-   * To the worker: close its least recently used idle brain CLI (`BrainManager.reclaimIdle`), `spare` last, or with
-   * `browser` its agent's idle browser (`BrowserManager.reclaimIdle`); with `peek`, only say which it would.
+   * To the worker: close its least recently used idle brain CLI (`BrainManager.reclaimIdle` / `CodexAppServers.reclaimIdle`),
+   * `spare` last, or with `browser` its agent's idle browser; `mode: "all_idle"` / `"quiet_held"` releases across all idle
+   * sessions under critical/low memory or `park`; with `peek`, only say which it would.
    */
-  | { type: "brain.reclaim"; reclaimId: string; spare?: string; peek?: boolean; browser?: boolean }
+  | {
+      type: "brain.reclaim";
+      reclaimId: string;
+      spare?: string;
+      peek?: boolean;
+      browser?: boolean;
+      mode?: BrainReclaimMode;
+      includeCoding?: boolean;
+      quietMs?: number;
+    }
   /** From the worker: whether it closed one, or (`peek`) when the one it would close was last used. */
   | ({ type: "brain.reclaimed"; reclaimId: string } & BrainReclaimed)
   /**
@@ -828,6 +843,11 @@ export class Supervisor {
     if (w && this.online) this.send(w, frame);
   }
 
+  /** Whether a person's browser handoff (`pending` or `active`) holds this agent's session open (`doug-0095` §2). */
+  hasHandoff(agentId: string): boolean {
+    return this.handoffs.has(agentId);
+  }
+
   /**
    * Its agent's live view has room for the next frame, or it has no view (`BrowserViews.onRoom`): the worker's stream
    * sends it (`browser.room`). Said for each frame while the view is open; once when it is gone, and the worker sends
@@ -848,22 +868,62 @@ export class Supervisor {
     if (w) this.send(w, { type: "desktop.taken" });
   }
 
-  /**
-   * A brain turn found no room on the computer: one idle CLI closes, the least recently used across the workers
-   * (never one mid-turn or holding its agent's work; `spare`, the waiting turn's own session, last). Every worker
-   * says which it would close, then they are asked in that order until one did. A worker that doesn't answer in
-   * time counts as none.
-   */
-  async reclaimBrains(spare?: string): Promise<boolean> {
+  /** Ready workers' next idle CLI candidates, ordered first-to-evict (`default` LRU → `coding` LRU → `spare`). */
+  async idleBrainOrder(spare?: string): Promise<Array<{ agentId: string; idle: IdleCandidate }>> {
     const workers = [...this.workers.values()].filter((w) => w.ready);
     const peeks = await Promise.all(
-      workers.map(async (w) => ({ w, idle: (await this.askBrains(w, { spare, peek: true }))?.idle })),
+      workers.map(async (w) => ({
+        agentId: w.user.id,
+        idle: (await this.askBrains(w, { spare, peek: true }))?.idle,
+      })),
     );
-    const order = peeks
-      .flatMap(({ w, idle }) => (idle ? [{ w, idle }] : []))
-      .sort((a, b) => Number(a.idle.spare) - Number(b.idle.spare) || a.idle.since - b.idle.since);
-    for (const { w } of order) if ((await this.askBrains(w, { spare }))?.closed) return true;
+    return peeks
+      .flatMap(({ agentId, idle }) => (idle ? [{ agentId, idle }] : []))
+      .sort((a, b) => compareIdleCandidates(a.idle, b.idle));
+  }
+
+  /** Asks one ready worker to close its next idle CLI (`spare` last). */
+  async reclaimWorkerBrain(agentId: string, spare?: string): Promise<boolean> {
+    const w = this.workers.get(agentId);
+    if (!w?.ready) return false;
+    return (await this.askBrains(w, { spare }))?.closed === true;
+  }
+
+  /**
+   * A brain turn found no room on the computer: one idle CLI closes (`default` LRU first, then `coding` LRU, `spare`
+   * last, never one mid-turn or holding its agent's work). Every worker says which it would close, then they are asked
+   * in that order until one did. A worker that doesn't answer in time counts as none.
+   */
+  async reclaimBrains(spare?: string, before?: IdleCandidate): Promise<boolean> {
+    for (const { agentId, idle } of await this.idleBrainOrder(spare)) {
+      if (before && compareIdleCandidates(idle, before) >= 0) break;
+      if (await this.reclaimWorkerBrain(agentId, spare)) return true;
+    }
     return false;
+  }
+
+  /** Critical memory or `park` (`doug-0095` §4): closes every releasable idle CLI across ready workers. */
+  async releaseAllIdle(opts?: { includeCoding?: boolean }): Promise<number> {
+    const workers = [...this.workers.values()].filter((w) => w.ready);
+    const includeCoding = opts?.includeCoding !== false;
+    const replies = await Promise.all(workers.map((w) => this.askBrains(w, { mode: "all_idle", includeCoding })));
+    return replies.reduce((sum, r) => sum + (r?.count ?? (r?.closed ? 1 : 0)), 0);
+  }
+
+  /** Low memory (`doug-0095` §2, §4): closes idle CLIs holding background work quiet for `quietMs` across ready workers. */
+  async releaseQuietHeld(quietMs?: number): Promise<number> {
+    const workers = [...this.workers.values()].filter((w) => w.ready);
+    const replies = await Promise.all(
+      workers.map((w) => this.askBrains(w, { mode: "quiet_held", ...(quietMs !== undefined ? { quietMs } : {}) })),
+    );
+    return replies.reduce((sum, r) => sum + (r?.count ?? (r?.closed ? 1 : 0)), 0);
+  }
+
+  /** Critical memory or `park`: eases idle browsers across ready workers without losing tabs. */
+  async easeIdleBrowsers(): Promise<number> {
+    const workers = [...this.workers.values()].filter((w) => w.ready);
+    const replies = await Promise.all(workers.map((w) => this.askBrains(w, { browser: true, mode: "all_idle" })));
+    return replies.reduce((sum, r) => sum + (r?.count ?? (r?.closed ? 1 : 0)), 0);
   }
 
   /** No idle CLI was left to close: the least recently used idle agent's browser across the workers closes instead. */
@@ -887,7 +947,14 @@ export class Supervisor {
 
   private askBrains(
     w: Worker,
-    ask: { spare?: string; peek?: boolean; browser?: boolean },
+    ask: {
+      spare?: string;
+      peek?: boolean;
+      browser?: boolean;
+      mode?: BrainReclaimMode;
+      includeCoding?: boolean;
+      quietMs?: number;
+    },
   ): Promise<BrainReclaimed | null> {
     const reclaimId = String(++this.seq);
     return new Promise((resolve) => {
@@ -906,6 +973,9 @@ export class Supervisor {
         ...(ask.spare ? { spare: ask.spare } : {}),
         ...(ask.peek ? { peek: true } : {}),
         ...(ask.browser ? { browser: true } : {}),
+        ...(ask.mode ? { mode: ask.mode } : {}),
+        ...(ask.includeCoding !== undefined ? { includeCoding: ask.includeCoding } : {}),
+        ...(ask.quietMs !== undefined ? { quietMs: ask.quietMs } : {}),
       });
     });
   }
@@ -1550,9 +1620,11 @@ export class Supervisor {
     if (f?.type === "brain.reclaimed") {
       const idle = f.idle as Partial<NonNullable<BrainReclaimed["idle"]>> | undefined;
       const valid = typeof idle?.since === "number" && Number.isFinite(idle.since) && typeof idle.spare === "boolean";
+      const tier = isBrainIdleTier(idle?.tier) ? { tier: idle.tier } : {};
       w.reclaims.get(typeof f.reclaimId === "string" ? f.reclaimId : "")?.({
         closed: f.closed === true,
-        ...(valid ? { idle: { since: idle.since as number, spare: idle.spare as boolean } } : {}),
+        ...(inRange(f.count, [0, 10_000]) ? { count: f.count } : {}),
+        ...(valid ? { idle: { since: idle.since as number, spare: idle.spare as boolean, ...tier } } : {}),
         ...(f.warm === true ? { warm: true } : {}),
         ...(typeof f.browserIdle === "number" && Number.isFinite(f.browserIdle) ? { browserIdle: f.browserIdle } : {}),
       });
