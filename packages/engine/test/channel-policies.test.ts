@@ -92,7 +92,12 @@ describe("isolated channel memory (doug-0097 §4)", () => {
 
     // Save a global memory outside the isolated channel.
     const globalRes = await remember.execute(
-      { kind: "fact", title: "Deploy usa blue-green", content: "O deploy usa estrategia blue-green.", everywhere: true },
+      {
+        kind: "fact",
+        title: "Deploy usa blue-green",
+        content: "O deploy usa estrategia blue-green.",
+        everywhere: true,
+      },
       generalCtx,
     );
     expect(globalRes.isError).toBeFalsy();
@@ -231,7 +236,7 @@ describe("per-channel browser policy (doug-0097 §4)", () => {
     const webTaskSource = createWebTaskToolSource({
       gateway: {
         stream: f.jobDeps.gateway.stream,
-        navigatorReady: () => true,
+        navigatorReady: async () => true,
       },
       judge: createFakeJudge(),
       models: ["mercury"],

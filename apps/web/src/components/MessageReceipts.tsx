@@ -48,6 +48,7 @@ const RULE_ICON: Record<Exclude<Extract<DecidedBy, { step: "rule" }>["rule"], "c
   only_agent: "person",
   follow_up: "thread",
   default: "check",
+  lead: "agent",
 };
 
 /** A dot and the action after it: one piece, which wraps whole. */

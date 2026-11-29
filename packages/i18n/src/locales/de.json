@@ -3272,7 +3272,8 @@
       "follow_up": "Setzt die Unterhaltung mit {{name}} fort",
       "follow_up_female": "Setzt das Gespräch mit {{name}} fort",
       "default": "Niemand wurde gerufen, also hat {{name}} geantwortet",
-      "default_female": "Niemand wurde gerufen, also hat {{name}} geantwortet"
+      "default_female": "Niemand wurde gerufen, also hat {{name}} geantwortet",
+      "lead": "{{name}} hat hier die Leitung übernommen"
     }
   },
   "rightHand": {
@@ -25105,5 +25106,28 @@
     "components": "Gemessene Komponenten",
     "relative": "{{n}}× der Referenz-Mac",
     "findings": "Was deinen Tag verändert"
+  },
+  "channelLead": {
+    "title": "Kanalleitung",
+    "help": "Ein Agent koordiniert Anfragen an mehrere Agenten und offene Nachrichten in gemeinsamen Kanälen. Direkte Erwähnungen gehen immer direkt an den genannten Agenten.",
+    "modeLabel": "Leitungsmodus",
+    "modeOff": "Aus",
+    "modeExplicit": "Nur ausgewählte Kanäle",
+    "modeDougDefault": "Doug standardmäßig in gemeinsamen Kanälen",
+    "adminsOnly": "Nur Personen, die den Workspace einrichten, können das ändern.",
+    "failed": "Speichern fehlgeschlagen. Versuche es erneut.",
+    "channelLeadLabel": "Kanalleitung",
+    "channelLeadHelp": "Koordiniert hier Anfragen an mehrere Agenten und offene Nachrichten, wenn die Kanalleitung für den Workspace aktiv ist.",
+    "channelLeadInherit": "Workspace-Standard folgen",
+    "channelLeadAgent": "Bestimmter Agent",
+    "channelLeadNone": "Keine Leitung",
+    "chooseAgent": "Agent auswählen",
+    "isolatedLabel": "Isolierter Speicher",
+    "isolatedHelp": "Was Agenten hier lernen oder sich merken, bleibt nur in diesem Kanal und erscheint nie in anderen Gesprächen.",
+    "browserLabel": "Browser in diesem Kanal",
+    "browserHelp": "Legt fest, welche Agenten hier Seiten öffnen oder im Web suchen dürfen.",
+    "browserMembers": "Jedes Mitglied mit Browser",
+    "browserAgent": "Nur ein Agent",
+    "browserNone": "Niemand"
   }
 }

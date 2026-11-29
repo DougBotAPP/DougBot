@@ -1687,6 +1687,10 @@ export interface AgentUsage {
   costUsd: number;
 }
 
+export type OrgChannelLeadMode = "off" | "explicit" | "doug_default";
+export type ChannelLeadMode = "inherit" | "agent" | "none";
+export type ChannelBrowserMode = "members" | "agent" | "none";
+
 export interface Channel {
   id: string;
   /** The technical name, lower-case: what `#name` mentions. */
@@ -1699,6 +1703,14 @@ export interface Channel {
   visibility: "public" | "private";
   /** Private and limited to these roles (departments, ADR 0125): their people see it and may join. Empty or absent: public or invite only. */
   audienceRoleIds?: string[];
+  /** Channel lead override (docs/adr/doug-0097-channel-lead-and-context.md). */
+  leadMode?: ChannelLeadMode;
+  leadAgentId?: string | null;
+  /** Isolated memory channel (docs/adr/doug-0097-channel-lead-and-context.md §4). */
+  isolated?: boolean;
+  /** Channel browser rule (docs/adr/doug-0097-channel-lead-and-context.md §5). */
+  browserMode?: ChannelBrowserMode;
+  browserAgentId?: string | null;
   isMember: boolean;
   /** Listed only because I'm an administrator (ADR 0151): off the sidebar until I open or join it. */
   seenAsAdmin?: boolean;
@@ -1749,6 +1761,11 @@ export interface ChannelInput {
   visibility?: "public" | "private";
   /** Private only: limits it to people holding one of these roles (ADR 0125); empty: invite only. */
   audienceRoleIds?: string[];
+  leadMode?: ChannelLeadMode;
+  leadAgentId?: string | null;
+  isolated?: boolean;
+  browserMode?: ChannelBrowserMode;
+  browserAgentId?: string | null;
 }
 
 /** A `#channel` link's card (`chat.card`): what the channel is and who is in it. */
@@ -1948,7 +1965,7 @@ export type DecidedBy =
   | { step: "jev" }
   | { step: "model"; model: string; provider: string }
   | { step: "plan"; brand: "claude" | "chatgpt"; ownerId: string }
-  | { step: "rule"; rule: "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone" };
+  | { step: "rule"; rule: "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone" | "lead" };
 
 /**
  * Who picks the agents for a message nobody mentioned (`ai-status`, ADR 0074): `by` for the workspace, `mine` for
@@ -2839,6 +2856,12 @@ export interface InstinctMode {
   /** The most one purchase an agent makes without a card may cost, in cents; null: every purchase asks. */
   purchaseLimitCents: number | null;
   /** Whether the person may change it (owners and administrators). */
+  canEdit: boolean;
+}
+
+/** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+export interface ChannelLeadSettings {
+  mode: OrgChannelLeadMode;
   canEdit: boolean;
 }
 

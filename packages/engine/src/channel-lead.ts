@@ -4,7 +4,7 @@ import { canTalkTo, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { channelPoliciesOf, type OrgChannelLeadMode } from "./channel-policies";
-import { ValidationError } from "./errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can, getMembership, requirePermission } from "./organizations";
 import { isRightHand, rightHandId } from "./right-hand";
 
@@ -34,6 +34,24 @@ export async function channelLeadModeOf(db: Database, orgId: string): Promise<Or
   return "off";
 }
 
+export interface ChannelLeadModeView {
+  mode: OrgChannelLeadMode;
+  canEdit: boolean;
+}
+
+/** Reads workspace channel lead mode for Settings › Geral (`configure` or `manage_channels`). */
+export async function getChannelLeadMode(db: Database, userId: string, orgId: string): Promise<ChannelLeadModeView> {
+  const membership = await getMembership(db, userId, orgId);
+  if (!membership) throw new NotFoundError("Organization not found");
+  if (!can(membership, "configure") && !can(membership, "manage_channels")) {
+    throw new ForbiddenError("You can't see this workspace's settings");
+  }
+  return {
+    mode: await channelLeadModeOf(db, orgId),
+    canEdit: can(membership, "configure") || can(membership, "manage_channels"),
+  };
+}
+
 /**
  * Updates `organization_settings.channel_lead_mode` (docs/adr/doug-0097-channel-lead-and-context.md §2).
  * Requires `configure`, `manage_channels`, or `administrator`, and writes an audit row.
@@ -43,7 +61,7 @@ export async function setChannelLeadMode(
   actorId: string,
   orgId: string,
   mode: OrgChannelLeadMode,
-): Promise<{ mode: OrgChannelLeadMode }> {
+): Promise<ChannelLeadModeView> {
   if (!ORG_CHANNEL_LEAD_MODES.includes(mode)) {
     throw new ValidationError("Invalid channel lead mode", "channel_lead.invalid_mode");
   }
@@ -69,7 +87,7 @@ export async function setChannelLeadMode(
       details: { before, after: mode },
     });
   }
-  return { mode };
+  return { mode, canEdit: true };
 }
 
 export interface ResolveChannelLeadInput {
@@ -101,7 +119,7 @@ export async function resolveChannelLead(db: Database, input: ResolveChannelLead
   const mode = await channelLeadModeOf(db, input.orgId);
   if (mode === "off") return null;
   const policy = await channelPoliciesOf(db, input.orgId, input.channelId);
-  if (!policy || policy.kind !== "channel" || policy.leadMode === "none") return null;
+  if (policy?.kind !== "channel" || policy.leadMode === "none") return null;
 
   const isEligible = async (agentId: string, requireMemberUnlessRightHand: boolean): Promise<boolean> => {
     if (input.outOfOffice?.has(agentId)) return false;

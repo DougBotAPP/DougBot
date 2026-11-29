@@ -785,7 +785,8 @@ export async function insertMessageWithRuns(
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
   // Single-answer @everyone picked the channel lead (docs/adr/doug-0097-channel-lead-and-context.md §1): allow the
   // right hand when selected as lead even if it is not an explicit channel member.
-  const everyoneLeadBy = everyoneShapeOf(input.meta)?.answer === "one" ? (everyoneShapeOf(input.meta)?.by ?? null) : null;
+  const everyoneLeadBy =
+    everyoneShapeOf(input.meta)?.answer === "one" ? (everyoneShapeOf(input.meta)?.by ?? null) : null;
   const threadOk = sql`(${threadId}::uuid is null or exists (
           select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
             and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))`;

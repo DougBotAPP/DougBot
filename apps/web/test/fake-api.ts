@@ -352,6 +352,7 @@ export interface FakeState {
   /** Whether the workspace is a separate operation (ADR doug-0035); absent: off, the owner may change it. */
   separateOperation?: SeparateOperation;
   instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
+  channelLead?: { mode: "off" | "explicit" | "doug_default"; canEdit: boolean };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -2421,6 +2422,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const now = { on: true, canEdit: true, purchaseLimitCents: null, ...state.instinct };
         state.instinct = { ...now, ...input };
         return structuredClone({ purchaseLimitCents: null, ...state.instinct });
+      },
+      channelLead: async () => structuredClone(state.channelLead ?? { mode: "off", canEdit: true }),
+      setChannelLead: async (orgId, mode) => {
+        log("orgs.setChannelLead", orgId, mode);
+        const now = { mode: "off" as const, canEdit: true, ...state.channelLead };
+        state.channelLead = { ...now, mode };
+        return structuredClone(state.channelLead);
       },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });

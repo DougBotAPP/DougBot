@@ -1,11 +1,13 @@
-import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
 
 const { agents, channelMembers, channels } = schema;
 
 export type OrgChannelLeadMode = "off" | "explicit" | "doug_default";
-export type ChannelLeadMode = "inherit" | "agent" | "none";
-export type ChannelBrowserMode = "members" | "agent" | "none";
+export const CHANNEL_LEAD_MODES = ["inherit", "agent", "none"] as const;
+export type ChannelLeadMode = (typeof CHANNEL_LEAD_MODES)[number];
+export const CHANNEL_BROWSER_MODES = ["members", "agent", "none"] as const;
+export type ChannelBrowserMode = (typeof CHANNEL_BROWSER_MODES)[number];
 
 export interface ChannelPolicies {
   kind: string;
@@ -81,7 +83,7 @@ export async function channelBrowserVerdict(
   agentId: string,
 ): Promise<ChannelBrowserVerdict> {
   const policy = await channelPoliciesOf(db, orgId, channelId);
-  if (!policy || policy.kind !== "channel" || policy.browserMode === "members") {
+  if (policy?.kind !== "channel" || policy.browserMode === "members") {
     return { allowed: true };
   }
   if (policy.browserMode === "none") {
@@ -148,7 +150,7 @@ export async function channelBrowserRuleLine(
   agentId: string,
 ): Promise<string | null> {
   const policy = await channelPoliciesOf(db, orgId, channelId);
-  if (!policy || policy.kind !== "channel" || policy.browserMode === "members") return null;
+  if (policy?.kind !== "channel" || policy.browserMode === "members") return null;
   const verdict = await channelBrowserVerdict(db, orgId, channelId, agentId);
   if (verdict.allowed) {
     return "Browser rule here: only you may use the browser in this channel. Other members hand their browser steps to you.";
@@ -168,9 +170,7 @@ export async function demoteChannelAgentPolicies(
   agentId: string,
   channelId?: string,
 ): Promise<string[]> {
-  const scope = channelId
-    ? and(eq(channels.orgId, orgId), eq(channels.id, channelId))
-    : eq(channels.orgId, orgId);
+  const scope = channelId ? and(eq(channels.orgId, orgId), eq(channels.id, channelId)) : eq(channels.orgId, orgId);
   const browserAffected = await db
     .update(channels)
     .set({ browserMode: "none", browserAgentId: null })

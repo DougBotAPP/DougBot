@@ -29,8 +29,8 @@ import {
   insertMessage,
   type ModelGateway,
   postPersonMessage,
-  rightHandId,
   type RouterStrategy,
+  rightHandId,
   routeMessage,
   setChannelLeadMode,
 } from "../src";

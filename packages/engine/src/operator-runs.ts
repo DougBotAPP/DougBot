@@ -926,6 +926,8 @@ const ROUTING_MARKERS: ReadonlySet<string> = new Set([
   "follow-up",
   "alone",
   "default",
+  "lead",
+  "coordination",
   "coordinator",
   "talking to",
   "best",

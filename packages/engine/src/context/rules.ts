@@ -87,7 +87,7 @@ export async function rulesForPerson(
 /** "# Rules people gave you" for a run, or "" when none holds in it. */
 export async function rulesForRun(
   db: Executor,
-  run: AuthorityRun,
+  run: AuthorityRun & { channelId?: string | null },
   agent: { id: string; ownerUserId: string | null },
 ): Promise<{ text: string; itemIds: string[] }> {
   if (!(await holdsRules(db, run.orgId, agent.id))) return { text: "", itemIds: [] };
@@ -97,7 +97,7 @@ export async function rulesForRun(
     agentId: agent.id,
     ownerUserId: agent.ownerUserId,
     personId: ruleReaderOf(authority),
-    channelId: run.channelId,
+    channelId: run.channelId ?? undefined,
   });
   if (rules.length === 0) return { text: "", itemIds: [] };
   const lines = rules.map(

@@ -21,9 +21,9 @@ import {
   openAgentDm,
   openPersonAgentDm,
   postPersonMessage,
+  type RouterStrategy,
   resolveChannelLead,
   rightHandId,
-  type RouterStrategy,
   routeMessage,
   runAuthority,
   setChannelLeadMode,
@@ -92,9 +92,9 @@ describe("channel lead resolution (doug-0097 §2)", () => {
       .update(schema.channels)
       .set({ leadMode: "agent", leadAgentId: clara.id })
       .where(eq(schema.channels.id, f.general.id));
-    expect(
-      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
-    ).toBe(clara.id);
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id })).toBe(
+      clara.id,
+    );
 
     // outOfOffice -> degrades to null.
     expect(
@@ -118,9 +118,9 @@ describe("channel lead resolution (doug-0097 §2)", () => {
     expect(
       await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
     ).toBeNull();
-    expect(
-      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: f.owner.id }),
-    ).toBe(clara.id);
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: f.owner.id })).toBe(
+      clara.id,
+    );
   });
 
   test("doug_default obeys every privacy, channel-kind, single-agent, audience and plan_not_shared guard", async () => {
@@ -142,9 +142,9 @@ describe("channel lead resolution (doug-0097 §2)", () => {
 
     // 2. Public multi-agent channel (add @clara to #general -> 2 specialists): Doug becomes lead!
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: clara.id });
-    expect(
-      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
-    ).toBe(dougId);
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id })).toBe(
+      dougId,
+    );
 
     // 3. Channel with leadMode='none' opts out even in doug_default.
     await f.db.update(schema.channels).set({ leadMode: "none" }).where(eq(schema.channels.id, f.general.id));
@@ -163,7 +163,9 @@ describe("channel lead resolution (doug-0097 §2)", () => {
     const priv = await createChannel(f.db, f.owner.id, f.org.id, { name: "cliente-privado", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, priv.id, { agentId: f.agent.id });
     await addChannelMember(f.db, f.owner.id, f.org.id, priv.id, { agentId: clara.id });
-    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: priv.id, authorUserId: f.owner.id })).toBeNull();
+    expect(
+      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: priv.id, authorUserId: f.owner.id }),
+    ).toBeNull();
 
     // 6. Private channel where Doug IS an explicit member + specialists: Doug becomes lead.
     await addChannelMember(f.db, f.owner.id, f.org.id, priv.id, { agentId: dougId });
@@ -192,9 +194,9 @@ describe("channel lead resolution (doug-0097 §2)", () => {
     expect(
       await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
     ).toBeNull();
-    expect(
-      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: f.owner.id }),
-    ).toBe(dougId);
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: f.owner.id })).toBe(
+      dougId,
+    );
     await f.db.update(schema.agents).set({ audienceMode: "everyone" }).where(eq(schema.agents.id, dougId));
 
     // 9. Doug with plan_not_shared (personal plan not serving others) degrades to null for member.
@@ -330,11 +332,7 @@ describe("right hand shared-channel approvals guard (doug-0097 §3)", () => {
     const memberRun = await makeRunFor(member.id, f.general.id);
     const memberAuth = await runAuthority(f.db, memberRun);
     expect(
-      await effectiveApprovalsLevel(
-        f.db,
-        { orgId: f.org.id, agentId: dougId, channelId: f.general.id },
-        memberAuth,
-      ),
+      await effectiveApprovalsLevel(f.db, { orgId: f.org.id, agentId: dougId, channelId: f.general.id }, memberAuth),
     ).toBe("risky");
     const memberCall = await gw.invoke(
       {
@@ -406,11 +404,7 @@ describe("right hand shared-channel approvals guard (doug-0097 §3)", () => {
     const approverRun = await makeRunFor(approver.id, f.general.id);
     const approverAuth = await runAuthority(f.db, approverRun);
     expect(
-      await effectiveApprovalsLevel(
-        f.db,
-        { orgId: f.org.id, agentId: dougId, channelId: f.general.id },
-        approverAuth,
-      ),
+      await effectiveApprovalsLevel(f.db, { orgId: f.org.id, agentId: dougId, channelId: f.general.id }, approverAuth),
     ).toBe("never");
 
     // 4. DM with owner -> stays never!
@@ -629,9 +623,9 @@ describe("hybrid router integration with channel lead (doug-0097 §1)", () => {
 
     // 8. @everyone with everyoneShape='one' prefers channel lead (Doug even when not a member of channel_members).
     await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.channelId, ch.id));
-    const everyoneJudge = createFakeJudge({
-      everyoneShape: () => ({ choice: "one", confidence: 0.9 }),
-    });
+    const everyoneJudge = createFakeJudge((_kind, qid) =>
+      qid === "answer" ? { choice: "one", confidence: 0.9 } : undefined,
+    );
     const everyoneMsg = await postPersonMessage(
       { db: f.db, pubsub: f.pubsub, judge: everyoneJudge },
       f.owner.id,

@@ -674,8 +674,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             .where(and(eq(schema.channels.orgId, ctx.orgId), eq(schema.channels.id, ctx.channelId)));
           const isolated = await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId);
           const theirsAlone =
-            !isolated &&
-            (kept.person !== null || (!rule && input.everywhere === true && said && here?.kind === "dm"));
+            !isolated && (kept.person !== null || (!rule && input.everywhere === true && said && here?.kind === "dm"));
           // A rule's authority is the person who wrote this run's message: another agent's or a page's words give none.
           if (rule && !said) return { content: NOT_THEIR_RULE, isError: true };
           // Trust comes from the item's own source (ADR 0167): the person's own message vouches for it, also in a run
@@ -1304,7 +1303,8 @@ async function saveForTeam(
   if (!membership || closedRefusal(membership.standing) || !can(membership, "review_memory")) {
     if (input.isolated) {
       return {
-        content: "This channel is isolated: team-wide context proposals cannot be created from inside an isolated channel.",
+        content:
+          "This channel is isolated: team-wide context proposals cannot be created from inside an isolated channel.",
         isError: true,
       };
     }

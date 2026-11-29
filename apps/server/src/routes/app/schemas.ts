@@ -2,6 +2,8 @@ import { ACCOUNT_KINDS, BRAIN_EFFORTS, BRAIN_SPEEDS } from "@dougbot/adapters";
 import {
   AGENT_ACTION_KINDS,
   AGENT_STYLES,
+  CHANNEL_BROWSER_MODES,
+  CHANNEL_LEAD_MODES,
   CHAT_OPEN_AT,
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
@@ -716,6 +718,21 @@ export const Channel = z
     audienceRoleIds: z.array(z.uuid()).optional().openapi({
       description: "Private and limited to these roles (departments, ADR 0125); empty: public or invite only.",
     }),
+    leadMode: z.enum(CHANNEL_LEAD_MODES).optional().openapi({
+      description: "Channel lead mode (docs/adr/doug-0097-channel-lead-and-context.md): inherit, agent, or none.",
+    }),
+    leadAgentId: z.uuid().nullable().optional().openapi({
+      description: "Explicit lead agent when `leadMode` is `agent`; null otherwise.",
+    }),
+    isolated: z.boolean().optional().openapi({
+      description: "Isolated memory channel (docs/adr/doug-0097-channel-lead-and-context.md §4).",
+    }),
+    browserMode: z.enum(CHANNEL_BROWSER_MODES).optional().openapi({
+      description: "Channel browser rule (docs/adr/doug-0097-channel-lead-and-context.md §5): members, agent, or none.",
+    }),
+    browserAgentId: z.uuid().nullable().optional().openapi({
+      description: "Sole agent allowed to use the browser here when `browserMode` is `agent`; null otherwise.",
+    }),
     isMember: z.boolean(),
     seenAsAdmin: z.boolean().optional().openapi({
       description: "Listed only because you're an administrator (ADR 0151): off the sidebar until opened or joined.",
@@ -941,7 +958,7 @@ const MessageBase = z.object({
           z.object({ step: z.literal("plan"), brand: z.enum(["claude", "chatgpt"]), ownerId: z.string() }),
           z.object({
             step: z.literal("rule"),
-            rule: z.enum(["reply", "only_agent", "follow_up", "coordinator", "default", "alone"]),
+            rule: z.enum(["reply", "only_agent", "follow_up", "coordinator", "default", "alone", "lead"]),
           }),
         ])
         .optional()

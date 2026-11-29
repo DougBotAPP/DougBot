@@ -31,6 +31,7 @@ import { browserProfileRoutes } from "./routes/app/browser-profiles";
 import { bugReportRoutes } from "./routes/app/bug-reports";
 import { calendarRoutes } from "./routes/app/calendar";
 import { carryRoutes } from "./routes/app/carry";
+import { channelLeadRoutes } from "./routes/app/channel-lead";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
 import { companyRequestRoutes, registerCompanyRequests } from "./routes/app/companies";
@@ -297,6 +298,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", channelLeadRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
     api.route("/app", githubAppRoutes(deps));

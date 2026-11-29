@@ -1,7 +1,9 @@
 import {
   archiveChannel,
+  CHANNEL_BROWSER_MODES,
   CHANNEL_DISPLAY_NAME_MAX,
   CHANNEL_KEYS,
+  CHANNEL_LEAD_MODES,
   channelIconFile,
   channelMembersDetail,
   createChannelCategory,
@@ -278,6 +280,22 @@ export function channelRoutes(deps: AppDeps) {
               description:
                 "Private only: people holding one of these roles (departments) also see it and may join (ADR 0125); empty: invite only.",
             }),
+            leadMode: z.enum(CHANNEL_LEAD_MODES).optional().openapi({
+              description: "Channel lead mode (docs/adr/doug-0097-channel-lead-and-context.md).",
+            }),
+            leadAgentId: z.uuid().nullable().optional().openapi({
+              description: "Explicit channel lead agent when `leadMode` is `agent`; null otherwise.",
+            }),
+            isolated: z.boolean().optional().openapi({
+              description:
+                "Keep memory and learning isolated to this channel (docs/adr/doug-0097-channel-lead-and-context.md §4).",
+            }),
+            browserMode: z.enum(CHANNEL_BROWSER_MODES).optional().openapi({
+              description: "Channel browser rule (docs/adr/doug-0097-channel-lead-and-context.md §5).",
+            }),
+            browserAgentId: z.uuid().nullable().optional().openapi({
+              description: "Sole agent allowed to use the browser here when `browserMode` is `agent`; null otherwise.",
+            }),
           }),
         ),
       },
@@ -295,6 +313,11 @@ export function channelRoutes(deps: AppDeps) {
           topic: r.topic,
           visibility: r.visibility,
           audienceRoleIds: r.audienceRoleIds,
+          leadMode: r.leadMode === "agent" || r.leadMode === "none" ? r.leadMode : ("inherit" as const),
+          leadAgentId: r.leadAgentId ?? null,
+          isolated: r.isolated === true,
+          browserMode: r.browserMode === "agent" || r.browserMode === "none" ? r.browserMode : ("members" as const),
+          browserAgentId: r.browserAgentId ?? null,
           isMember: true,
           createdByUserId: r.createdByUserId,
           createdAt: r.createdAt.toISOString(),

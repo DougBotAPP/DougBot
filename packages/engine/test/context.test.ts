@@ -437,16 +437,12 @@ test("turnNotes repeats concise request at the end on long turns, uses a pointer
   expect(concise.notes?.text).toEndWith("## Current request, again\n[Ana]: revise o plano de Q3");
 
   // >= 4 messages also triggers repetition even with short text.
-  const multi = turnNotes(
-    [stable, where],
-    3,
-    [
-      { role: "user", content: "[Ana]: msg 1" },
-      { role: "assistant", content: "ok 1" },
-      { role: "user", content: "[Ana]: msg 2" },
-      { role: "user", content: "[Ana]: msg 3\n\n(current message) [Ana]: manda o resumo" },
-    ],
-  );
+  const multi = turnNotes([stable, where], 3, [
+    { role: "user", content: "[Ana]: msg 1" },
+    { role: "assistant", content: "ok 1" },
+    { role: "user", content: "[Ana]: msg 2" },
+    { role: "user", content: "[Ana]: msg 3\n\n(current message) [Ana]: manda o resumo" },
+  ]);
   expect(multi.notes?.text).toEndWith("## Current request, again\n[Ana]: manda o resumo");
 
   // Long request (> 2000 chars): 1-line pointer instead of duplicating the full text.

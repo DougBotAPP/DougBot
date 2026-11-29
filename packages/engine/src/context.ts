@@ -458,11 +458,7 @@ export const REPEATED_REQUEST_MIN_MESSAGES = 4;
  * Builds the trailing reminder of the current request for "# This turn", or null when the turn is already short
  * enough that duplicating the request would only add noise.
  */
-export function repeatedRequestBlock(
-  requestText: string,
-  contextChars: number,
-  messageCount: number,
-): string | null {
+export function repeatedRequestBlock(requestText: string, contextChars: number, messageCount: number): string | null {
   const trimmed = requestText.trim();
   if (!trimmed) return null;
   if (messageCount < REPEATED_REQUEST_MIN_MESSAGES && contextChars <= REPEATED_REQUEST_MIN_CONTEXT_CHARS) {
@@ -571,9 +567,7 @@ const CURRENT_LINE_MAX = 300;
 
 function messageTexts(m: ModelMessage | undefined): string[] {
   if (!m) return [];
-  return typeof m.content === "string"
-    ? [m.content]
-    : m.content.flatMap((b) => (b.type === "text" ? [b.text] : []));
+  return typeof m.content === "string" ? [m.content] : m.content.flatMap((b) => (b.type === "text" ? [b.text] : []));
 }
 
 function messagesTextChars(messages: readonly ModelMessage[]): number {

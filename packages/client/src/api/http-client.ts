@@ -103,6 +103,7 @@ import type {
   Channel,
   ChannelCard,
   ChannelCategory,
+  ChannelLeadSettings,
   ChannelMember,
   ChannelOverride,
   Choices,
@@ -1058,6 +1059,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
       setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
+      channelLead: (orgId) => request<ChannelLeadSettings>(`${org(orgId)}/channel-lead`),
+      setChannelLead: (orgId, mode) =>
+        request<ChannelLeadSettings>(`${org(orgId)}/channel-lead`, { method: "PUT", json: { mode } }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>

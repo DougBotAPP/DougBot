@@ -3378,7 +3378,8 @@
       "follow_up": "Suit la conversation avec {{name}}",
       "follow_up_female": "Suit la conversation avec {{name}}",
       "default": "Personne n'a été appelé, alors {{name}} a répondu",
-      "default_female": "Personne n'a été appelé, alors {{name}} a répondu"
+      "default_female": "Personne n'a été appelé, alors {{name}} a répondu",
+      "lead": "{{name}} a pris la direction ici"
     }
   },
   "rightHand": {
@@ -25910,5 +25911,28 @@
     "components": "Composants mesurés",
     "relative": "{{n}}× le Mac de référence",
     "findings": "Ce qui change votre journée"
+  },
+  "channelLead": {
+    "title": "Responsable de canal",
+    "help": "Un agent coordonne les demandes impliquant plusieurs agents et les messages ouverts dans les canaux partagés. Les mentions directes vont toujours droit à l'agent nommé.",
+    "modeLabel": "Mode de responsable",
+    "modeOff": "Désactivé",
+    "modeExplicit": "Uniquement les canaux choisis",
+    "modeDougDefault": "Doug par défaut dans les canaux partagés",
+    "adminsOnly": "Seules les personnes qui configurent le workspace peuvent modifier cela.",
+    "failed": "Impossible d'enregistrer. Réessayez.",
+    "channelLeadLabel": "Responsable du canal",
+    "channelLeadHelp": "Coordonne ici les demandes multi-agents et les messages ouverts lorsque le responsable de canal est activé pour le workspace.",
+    "channelLeadInherit": "Suivre le réglage du workspace",
+    "channelLeadAgent": "Agent précis",
+    "channelLeadNone": "Aucun responsable",
+    "chooseAgent": "Choisir un agent",
+    "isolatedLabel": "Mémoire isolée",
+    "isolatedHelp": "Ce que les agents apprennent ou retiennent ici reste dans ce canal et n'apparaît jamais dans d'autres conversations.",
+    "browserLabel": "Navigateur dans ce canal",
+    "browserHelp": "Définit quels agents peuvent ouvrir des pages ou naviguer sur le web ici.",
+    "browserMembers": "Tout membre avec navigateur",
+    "browserAgent": "Un seul agent",
+    "browserNone": "Personne"
   }
 }

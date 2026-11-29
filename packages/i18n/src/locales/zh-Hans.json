@@ -3169,7 +3169,8 @@
       "reply": "回复 {{name}}",
       "only_agent": "在这里只有 {{name}} 不用提及也会回答",
       "follow_up": "延续与 {{name}} 的对话",
-      "default": "没有人被呼叫，所以由 {{name}} 回答"
+      "default": "没有人被呼叫，所以由 {{name}} 回答",
+      "lead": "{{name}} 在这里负责统筹"
     }
   },
   "rightHand": {
@@ -24561,5 +24562,28 @@
     "components": "已测量的部件",
     "relative": "参考 Mac 的 {{n}} 倍",
     "findings": "改变你日常的发现"
+  },
+  "channelLead": {
+    "title": "频道负责人",
+    "help": "在共享频道中，由一位智能体负责协调跨智能体请求和未指明对象的消息。直接提及始终会直接交给被点名的智能体。",
+    "modeLabel": "负责人模式",
+    "modeOff": "关闭",
+    "modeExplicit": "仅限选定频道",
+    "modeDougDefault": "共享频道默认由 Doug 负责",
+    "adminsOnly": "只有可以配置工作区的人才能更改此项。",
+    "failed": "保存失败，请重试。",
+    "channelLeadLabel": "频道负责人",
+    "channelLeadHelp": "当工作区开启频道负责人时，在这里协调跨智能体请求和未指明对象的消息。",
+    "channelLeadInherit": "跟随工作区默认设置",
+    "channelLeadAgent": "指定智能体",
+    "channelLeadNone": "无负责人",
+    "chooseAgent": "选择智能体",
+    "isolatedLabel": "独立记忆",
+    "isolatedHelp": "智能体在这里学到或记住的内容只保留在此频道中，不会出现在其他对话里。",
+    "browserLabel": "此频道的浏览器",
+    "browserHelp": "控制哪些智能体可以在这里打开网页或浏览网络。",
+    "browserMembers": "任何拥有浏览器的成员",
+    "browserAgent": "仅限一位智能体",
+    "browserNone": "不允许任何成员"
   }
 }
