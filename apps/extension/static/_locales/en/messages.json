@@ -122,5 +122,29 @@
   },
   "modeAutoHint": {
     "message": "The agent does it all without asking; Stop stays here. Click to approve before sending."
+  },
+  "annotateBanner": {
+    "message": "Annotation mode"
+  },
+  "annotateDone": {
+    "message": "Done"
+  },
+  "annotateClear": {
+    "message": "Clear"
+  },
+  "annotateExit": {
+    "message": "Exit"
+  },
+  "annotateNotePlaceholder": {
+    "message": "What should change here? (Enter)"
+  },
+  "annotateSave": {
+    "message": "Save"
+  },
+  "annotateRemove": {
+    "message": "Remove"
+  },
+  "annotateLimit": {
+    "message": "Up to 10 annotations"
   }
 }

@@ -462,6 +462,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
+import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotations";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
@@ -1116,9 +1117,12 @@ function ChannelView({
       }}
     />
   ) : null;
-  // The page beside the browser extension's side panel (docs/adr/doug-0078-browser-extension.md): null elsewhere.
+  // The page beside the extension's side panel (docs/adr/doug-0078-browser-extension.md) or visually annotated page
+  // from either the extension or Agent Browser (docs/adr/doug-0087-browser-annotation-mode.md).
   const besidePage = useExtensionPage();
-  const pageBar = inExtension() ? <PageBar onDrop={() => composer.current?.focus()} /> : null;
+  const pendingAnnotated = usePendingAnnotatedPage();
+  const [sendingAnnotated, setSendingAnnotated] = useState(false);
+  const pageBar = inExtension() || pendingAnnotated ? <PageBar onDrop={() => composer.current?.focus()} /> : null;
   const emojiPicker = useEmojiLabels();
   const emojiLabels = useMemo(() => ({ ...emojiPicker, button: t("channel.emoji") }), [emojiPicker, t]);
   const formatLabels: ComposerFormatLabels = useMemo(
@@ -2292,13 +2296,14 @@ function ChannelView({
   // A key pasted in the message: nothing goes out until the person chooses (`KeyGuardDialog`).
   const [keyAsk, setKeyAsk] = useState<{ text: string; key: string; interrupt?: boolean } | null>(null);
   const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
-    if (uploading || (!text && attached.length === 0)) return;
+    const hasAnnotatedShot = Boolean(pendingAnnotated?.screenshot);
+    if (uploading || sendingAnnotated || (!text && attached.length === 0 && !hasAnnotatedShot)) return;
     const key = opts?.keyChecked ? null : looksLikeApiKey(text);
     if (key) {
       setKeyAsk({ text, key, interrupt: opts?.interrupt });
       return;
     }
-    if (attached.length === 0 && parseMissionCommand(text)) {
+    if (attached.length === 0 && !pendingAnnotated && parseMissionCommand(text)) {
       void runCommand(text);
       return;
     }
@@ -2315,30 +2320,62 @@ function ChannelView({
         });
       return;
     }
-    toBottom(true);
-    setDraft("");
-    const meta = localMeta(quote, quote ? dir.authorName(quote.author) : "", attached);
-    setQuote(null);
-    // About what is selected in the file beside it (ADR 0199): the message carries it, then the quote goes.
-    if (fileHere?.about) {
-      meta.liveRef = {
-        artifactId: fileHere.artifactId,
-        kind: fileHere.kind,
-        title: fileHere.title,
-        selection: fileHere.about,
-      };
-      fileHere.dropAbout();
+
+    const finalizeSend = (
+      extraArtifact?: { id: string; version: number; title: string },
+      annotatedPage?: typeof pendingAnnotated,
+    ) => {
+      toBottom(true);
+      setDraft("");
+      const allAttached = extraArtifact ? [...attached, extraArtifact] : attached;
+      const meta = localMeta(quote, quote ? dir.authorName(quote.author) : "", allAttached);
+      setQuote(null);
+      // About what is selected in the file beside it (ADR 0199): the message carries it, then the quote goes.
+      if (fileHere?.about) {
+        meta.liveRef = {
+          artifactId: fileHere.artifactId,
+          kind: fileHere.kind,
+          title: fileHere.title,
+          selection: fileHere.about,
+        };
+        fileHere.dropAbout();
+      }
+      // Annotated page (extension or Agent Browser) takes precedence over plain beside page.
+      if (annotatedPage) {
+        meta.page = annotatedPage.page;
+        dropPendingAnnotatedPage();
+        dropBesidePage();
+      } else if (besidePage.status === "ready" && besidePage.page) {
+        meta.page = besidePage.page;
+        dropBesidePage();
+      }
+      // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
+      if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
+      // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
+      send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
+      dropFiles(() => false);
+    };
+
+    if (pendingAnnotated) {
+      const captured = pendingAnnotated;
+      if (captured.screenshot) {
+        setSendingAnnotated(true);
+        void api.artifacts
+          .upload(org.id, captured.screenshot, { channelId: channel.id })
+          .then((saved) => {
+            finalizeSend({ id: saved.id, version: saved.version, title: saved.title }, captured);
+          })
+          .catch((error) => {
+            uploadFailed(error);
+          })
+          .finally(() => setSendingAnnotated(false));
+        return;
+      }
+      finalizeSend(undefined, captured);
+      return;
     }
-    // The page beside the extension's side panel goes with the message, then the bar is free for the next one.
-    if (besidePage.status === "ready" && besidePage.page) {
-      meta.page = besidePage.page;
-      dropBesidePage();
-    }
-    // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
-    if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
-    // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
-    send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
-    dropFiles(() => false);
+
+    finalizeSend();
   };
   // A GIF or a sticker from the picker (ADR 0091): one click sends it here, as a message of its own (no text), shown
   // at once like any message I send. The tabs read the latest handler, so they stay the same across keystrokes.
@@ -3112,8 +3149,8 @@ function ChannelView({
                                     : undefined
                                 }
                                 onFiles={chrome?.locked ? undefined : addFiles}
-                                canSendEmpty={attached.length > 0}
-                                sendBlocked={uploading || tooLongToSend(draft)}
+                                canSendEmpty={attached.length > 0 || Boolean(pendingAnnotated?.screenshot)}
+                                sendBlocked={uploading || sendingAnnotated || tooLongToSend(draft)}
                                 notice={
                                   tooLongToSend(draft) ? (
                                     <LongDraftNotice

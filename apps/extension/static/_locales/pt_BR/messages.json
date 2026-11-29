@@ -122,5 +122,29 @@
   },
   "modeAutoHint": {
     "message": "O agente faz tudo sem perguntar; o Parar continua aqui. Clique para pedir aprovação antes de enviar."
+  },
+  "annotateBanner": {
+    "message": "Modo de anotação"
+  },
+  "annotateDone": {
+    "message": "Concluir"
+  },
+  "annotateClear": {
+    "message": "Limpar"
+  },
+  "annotateExit": {
+    "message": "Sair"
+  },
+  "annotateNotePlaceholder": {
+    "message": "O que mudar aqui? (Enter)"
+  },
+  "annotateSave": {
+    "message": "Salvar"
+  },
+  "annotateRemove": {
+    "message": "Remover"
+  },
+  "annotateLimit": {
+    "message": "Máximo de 10 anotações"
   }
 }

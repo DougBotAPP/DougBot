@@ -1,6 +1,7 @@
 import type { SocketFactory, SocketLike } from "@dougbot/client";
-import type { PageRef } from "@dougbot/client/lib/page-ref";
+import { type PageAnnotation, type PageRef, type PageViewport, pageRefOf } from "@dougbot/client/lib/page-ref";
 import { useSyncExternalStore } from "react";
+import { setPendingAnnotatedPage } from "./annotations";
 
 /**
  * The site inside the DougBot browser extension's side panel (docs/adr/doug-0078-browser-extension.md). The panel
@@ -57,11 +58,25 @@ function extensionOrigin(): string | null {
   return parent?.startsWith("chrome-extension://") ? parent : null;
 }
 
+export interface ExtensionAnnotating {
+  active: boolean;
+  capturing: boolean;
+  annotations: PageAnnotation[];
+  viewport?: PageViewport;
+  failed: boolean;
+}
+
 let state: ExtensionPage = { tab: null, status: "idle", page: null, failed: false };
+let annotateState: ExtensionAnnotating = { active: false, capturing: false, annotations: [], failed: false };
 const listeners = new Set<() => void>();
+const annotateListeners = new Set<() => void>();
 const set = (next: Partial<ExtensionPage>) => {
   state = { ...state, ...next };
   for (const l of listeners) l();
+};
+const setAnnotate = (next: Partial<ExtensionAnnotating>) => {
+  annotateState = { ...annotateState, ...next };
+  for (const l of annotateListeners) l();
 };
 
 function post(message: Record<string, unknown>): boolean {
@@ -116,6 +131,59 @@ export function startExtensionBridge() {
       );
     } else if (data.type === "tab-reply" && typeof data.id === "string") {
       void answerTabCall(data.id, data.reply);
+    } else if (data.type === "annotate-state") {
+      const active = data.active === true;
+      const parsed =
+        active && Array.isArray(data.annotations)
+          ? (pageRefOf({
+              page: {
+                url: state.tab?.url ?? "https://example.invalid",
+                title: state.tab?.title,
+                annotations: data.annotations,
+              },
+            })?.annotations ?? [])
+          : [];
+      setAnnotate({
+        active,
+        capturing: false,
+        annotations: active ? parsed : [],
+        failed: !active && typeof data.reason === "string",
+      });
+    } else if (data.type === "annotate-update") {
+      const parsed = pageRefOf({
+        page: {
+          url: state.tab?.url ?? "https://example.invalid",
+          title: state.tab?.title,
+          viewport: data.viewport,
+          annotations: data.annotations,
+        },
+      });
+      setAnnotate({
+        active: true,
+        annotations: parsed?.annotations ?? [],
+        viewport: parsed?.viewport ?? annotateState.viewport,
+        failed: false,
+      });
+    } else if (data.type === "annotate-captured") {
+      const page = pageRefOf({ page: data.page });
+      setAnnotate({ active: false, capturing: false, annotations: [], viewport: undefined, failed: !page });
+      if (page) {
+        let screenshot: File | null = null;
+        const mimeType =
+          typeof data.mimeType === "string" && /^image\/(jpeg|png|webp)$/.test(data.mimeType)
+            ? data.mimeType
+            : "image/jpeg";
+        if (data.screenshot instanceof ArrayBuffer && data.screenshot.byteLength > 0) {
+          screenshot = new File([data.screenshot], "anotacao-pagina.jpg", { type: mimeType });
+        } else if (ArrayBuffer.isView(data.screenshot) && data.screenshot.byteLength > 0) {
+          const view = data.screenshot;
+          const bytes = new Uint8Array(view.byteLength);
+          bytes.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+          screenshot = new File([bytes], "anotacao-pagina.jpg", { type: mimeType });
+        }
+        set({ status: "idle", page: null, failed: false });
+        setPendingAnnotatedPage(page, screenshot);
+      }
     }
   });
   post({ type: "ready" });
@@ -129,6 +197,44 @@ export function readBesidePage() {
 /** The page attached to the next message: gone once sent, or by its ×. */
 export function dropBesidePage() {
   set({ status: "idle", page: null, failed: false });
+}
+
+/** Starts visual annotation mode on the active tab beside the side panel (docs/adr/doug-0087-browser-annotation-mode.md). */
+export function startBesideAnnotate() {
+  if (post({ type: "annotate-start" })) setAnnotate({ failed: false });
+}
+
+/** Exits visual annotation mode without attaching. */
+export function stopBesideAnnotate() {
+  if (post({ type: "annotate-stop" })) setAnnotate({ active: false, capturing: false, annotations: [], failed: false });
+}
+
+/** Removes a single pin (`1..10`) while annotating in the beside tab. */
+export function removeBesidePin(index: number) {
+  post({ type: "annotate-remove", index });
+}
+
+/** Updates a pin's user note while annotating in the beside tab. */
+export function updateBesidePinNote(index: number, note: string) {
+  setAnnotate({
+    annotations: annotateState.annotations.map((pin) => (pin.index === index ? { ...pin, note } : pin)),
+  });
+  post({ type: "annotate-note", index, note });
+}
+
+/** Captures the annotated screenshot + DOM/framework pins and attaches them to the composer. */
+export function captureBesideAnnotate() {
+  if (post({ type: "annotate-capture" })) setAnnotate({ capturing: true, failed: false });
+}
+
+const subscribeAnnotate = (listener: () => void) => {
+  annotateListeners.add(listener);
+  return () => annotateListeners.delete(listener);
+};
+const snapshotAnnotate = () => annotateState;
+
+export function useExtensionAnnotate(): ExtensionAnnotating {
+  return useSyncExternalStore(subscribeAnnotate, snapshotAnnotate, snapshotAnnotate);
 }
 
 /**
