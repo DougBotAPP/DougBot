@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
+import { crmContacts } from "./crm";
 import { organizations } from "./tenancy";
 
 /**
@@ -142,11 +143,14 @@ export const whatsappChats = pgTable(
      */
     photoUrl: text(),
     photoAt: timestamp({ withTimezone: true }),
+    /** Linked CRM contact (docs/adr/doug-0088-flexible-crm-boards.md). */
+    crmContactId: uuid().references(() => crmContacts.id, { onDelete: "set null" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("whatsapp_chats_jid").on(t.accountId, t.jid),
     index("whatsapp_chats_recent").on(t.accountId, t.lastAt),
+    index("whatsapp_chats_crm_contact").on(t.orgId, t.crmContactId),
   ],
 );
 
