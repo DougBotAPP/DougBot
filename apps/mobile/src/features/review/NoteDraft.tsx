@@ -8,6 +8,7 @@ import {
   type VideoReview,
   type VideoReviewAttachmentInput,
   type VideoReviewNoteKind,
+  voiceFailure,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Image } from "expo-image";
@@ -208,7 +209,7 @@ export function NoteDraft({
             successHaptic();
             onClose();
           },
-          onError: failed,
+          onError: (e: unknown) => toast({ title: voiceFailure(w, e) ?? errorText(t, e), icon: "x" }),
         },
       );
       return;

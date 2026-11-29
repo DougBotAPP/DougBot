@@ -15,6 +15,7 @@ import {
   type VideoReviewNote,
   type VideoReviewNoteKind,
   type VideoReviewSummary,
+  voiceFailure,
 } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -692,6 +693,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
   const isLatest = version === review.version;
   const open = isLatest && review.status === "in_review";
   const failed = () => toast.show(w.failed, "error");
+  const voiceFailed = (e: unknown) => toast.show(voiceFailure(w, e) ?? w.failed, "error");
 
   // Playing, a fast clock: `timeupdate` comes only four times a second, too coarse for a frame counter.
   useEffect(() => {
@@ -837,7 +839,7 @@ function ReviewBody({ review, w }: { review: VideoReview; w: ReviewWords }) {
       // Said aloud: a note at the box's point, carrying what it holds; the box stays open for "Enviar mudanças".
       addVoice.mutate(
         { ...boxNote(), file: blob, fileName, language: i18n.language?.slice(0, 2) },
-        { onSuccess: () => draftFiles.clear(), onError: failed },
+        { onSuccess: () => draftFiles.clear(), onError: voiceFailed },
       );
     },
     () => toast.show(w.micBlocked, "error"),

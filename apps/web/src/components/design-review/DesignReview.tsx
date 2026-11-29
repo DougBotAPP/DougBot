@@ -9,6 +9,7 @@ import {
   type VideoReview,
   type VideoReviewNote,
   type VideoReviewNoteKind,
+  voiceFailure,
 } from "@dougbot/client";
 import {
   editorPage,
@@ -198,6 +199,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const decide = useDecideVideoReview(org.id, review.id);
   const save = useSaveDesign(org.id, review.id);
   const failed = () => toast.show(w.failed, "error");
+  const voiceFailed = (e: unknown) => toast.show(voiceFailure(w, e) ?? w.failed, "error");
 
   // The editor's state, as the piece reports it.
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -445,7 +447,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
       if (voiceFor.current === "changes") {
         addVoice.mutate(
           { file: blob, fileName, version: review.version, atMs: null, page: null, language },
-          { onSuccess: () => decideAs("changes"), onError: failed },
+          { onSuccess: () => decideAs("changes"), onError: voiceFailed },
         );
         return;
       }
@@ -468,7 +470,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             if (at) closeDraft();
             else wholeFiles.clear();
           },
-          onError: failed,
+          onError: voiceFailed,
         },
       );
     },
