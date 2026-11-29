@@ -5,7 +5,6 @@ import { openDm } from "../dms";
 import { NotFoundError, ValidationError } from "../errors";
 import type { Judge } from "../judge";
 import { MAX_MESSAGE_LENGTH, postPersonMessage } from "../messages";
-import type { Talker } from "../talker";
 import { admitFileAgents, cleanSelection, ensureFileConversation, type LiveAskSelection } from "./conversation";
 
 /**
@@ -16,7 +15,7 @@ import { admitFileAgents, cleanSelection, ensureFileConversation, type LiveAskSe
 
 export { cleanSelection, type LiveAskSelection };
 
-export type LiveAskDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge; talker?: Talker };
+export type LiveAskDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge };
 
 const { agents, channelMembers } = schema;
 

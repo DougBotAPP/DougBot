@@ -53,7 +53,6 @@ import { inChannelRun, inCurrentSession, waitsOnUsage, workKeepsThread, workTake
 import { computerWaitSql, KEPT_ON_HOLD, NO_AI, outageParkedSql, passedSql, runErrorDetail, usageWaitSql } from "./runs";
 import { accountInUse, closedRefusal } from "./standing";
 import { afterSteered } from "./steering";
-import type { Talker } from "./talker";
 import {
   admitTaskAgents,
   conversationReaderSql,
@@ -67,7 +66,8 @@ import { type WorkView, workViews } from "./works";
 
 export { stopChecksSettled } from "./steering";
 
-const { messages, agents, channelMembers, channels, agentRuns, outbox, agentQuestions, threads } = schema;
+const { messages, agents, channelMembers, channels, agentRuns, outbox, agentQuestions, threads, organizationSettings } =
+  schema;
 
 export type Message = typeof messages.$inferSelect;
 
@@ -749,6 +749,7 @@ export async function insertMessageWithRuns(
   const everyone = person && mentionsEveryone(body);
   const startRuns = options.startRuns && person && !mediaOnly;
   const deliver = person && options.deliver !== false && !mediaOnly;
+  const steerNow = input.meta?.steerNow === true;
   // Agents the person only referenced (`classifyAddressees`): mentioned, but no run and no steering.
   const referenced = `{${(person ? referencedOf(input.meta ?? {}) : []).filter((v) => UUID.test(v)).join(",")}}`;
   // A quote reply to an agent's message is for that agent (`replyRefFor` wrote it, never the client).
@@ -959,8 +960,11 @@ export async function insertMessageWithRuns(
         -- Background runs (a routine's) hold no conversation: a person's message never goes to one.
         -- Nor does a run waiting on an approval: the agent answers in a run of its own meanwhile
         -- (one waiting on a secret or a mission's decision hands it on after the insert: steering.ts).
-        select distinct on (r.agent_id) r.id, r.agent_id from ${agentRuns} r
+        select distinct on (r.agent_id) r.id, r.agent_id,
+          coalesce(ra.busy_message_mode, os.busy_message_mode, 'steer') as busy_mode
+        from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
+        left join ${organizationSettings} os on os.org_id = r.org_id
         where ${deliver}::boolean and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
           and r.status in ('queued', 'running', 'waiting_input')
           and not r.background
@@ -1008,8 +1012,20 @@ export async function insertMessageWithRuns(
       ), steered as (
         -- Queued on the run only while it is still active: one that ended since (its unread messages
         -- already handed on) is never appended to; the message starts a run of its own below instead.
+        -- In queue mode (docs/adr/doug-0091-steer-like-lab.md), a running run holds the message in
+        -- after_message_ids so a fresh run answers it once the turn ends (unless steerNow).
         -- Same conditions as m (the message is written).
-        update ${agentRuns} r set pending_message_ids = array_append(r.pending_message_ids, ${id}::uuid),
+        update ${agentRuns} r set
+          pending_message_ids = case
+            when r.status = 'running' and a.busy_mode = 'queue' and not ${steerNow}::boolean
+              then r.pending_message_ids
+            else array_append(r.pending_message_ids, ${id}::uuid)
+          end,
+          after_message_ids = case
+            when r.status = 'running' and a.busy_mode = 'queue' and not ${steerNow}::boolean
+              then array_append(r.after_message_ids, ${id}::uuid)
+            else r.after_message_ids
+          end,
           updated_at = now()
         from active a where r.id = a.id
           and r.status in ('queued', 'running', 'waiting_input')
@@ -1239,12 +1255,11 @@ async function resendView(deps: { db: Database; pubsub: PubSub }, orgId: string,
 
 export async function postPersonMessage(
   /**
-   * `judge`: how an agent at work takes the message (`steerHandling`: a stop, a correction now, a separate request
-   * after the task, a quick reply at once; none = read at the next pause, never a stop).
-   * `talker`: the agents' conversation layer, for fast replies while they work (none = no fast replies).
+   * `judge`: narrow shared-channel check (`isMessageForSomeoneElse`, docs/adr/doug-0091-steer-like-lab.md) and wait
+   * intent (`handoffReplyIntent`). None = never releases unmentioned messages or classifies wait replies.
    * `gifs`: the server's GIF provider (ADR 0091; none = no GIFs).
    */
-  deps: { db: Database; pubsub: PubSub; judge?: Judge; talker?: Talker; gifs?: GifProvider | null },
+  deps: { db: Database; pubsub: PubSub; judge?: Judge; gifs?: GifProvider | null },
   userId: string,
   orgId: string,
   channelId: string,

@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { type Database, type Executor, eq, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, schema } from "@dougbot/db";
 import { type Agent, getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { ValidationError } from "./errors";
@@ -13,7 +13,7 @@ import { requirePermission } from "./organizations";
  * and any agent may override it (`agents.busy_message_mode`, null inherits the workspace).
  */
 
-const { organizationSettings } = schema;
+const { agents, organizationSettings } = schema;
 
 export const BUSY_MESSAGE_MODES = ["steer", "queue"] as const;
 export type BusyMessageMode = (typeof BUSY_MESSAGE_MODES)[number];
@@ -42,6 +42,23 @@ export async function effectiveBusyMessageMode(
   const row = typeof agent === "string" ? await getAgentCached(db, orgId, agent) : agent;
   if (row && isBusyMessageMode(row.busyMessageMode)) return row.busyMessageMode;
   return workspaceBusyMessageMode(db, orgId);
+}
+
+/**
+ * Effective busy-message mode inside a transaction (`Executor`), without touching the outside-tx agent cache.
+ */
+export async function effectiveBusyMessageModeInTx(
+  tx: Executor,
+  orgId: string,
+  agentId: string,
+): Promise<BusyMessageMode> {
+  const [row] = await tx
+    .select({ mode: agents.busyMessageMode })
+    .from(agents)
+    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)))
+    .limit(1);
+  if (row && isBusyMessageMode(row.mode)) return row.mode;
+  return workspaceBusyMessageMode(tx, orgId);
 }
 
 /**

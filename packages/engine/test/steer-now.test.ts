@@ -11,16 +11,17 @@ import {
   drainOutbox,
   ForbiddenError,
   type Judge,
-  type JudgeAnswer,
   listMessages,
   postPersonMessage,
   restartAfterStopAndSend,
+  STEER_NOTE_START,
+  setWorkspaceBusyMessageMode,
   stopChecksSettled,
   type ToolSource,
 } from "../src";
 import type { Transcript } from "../src/executor";
-import { returnToInbox } from "../src/live-steer";
-import { stoppedToSend } from "../src/run-inbox";
+import { listenLiveSteering, returnToInbox } from "../src/live-steer";
+import { stoppedToSend, takeInbox } from "../src/run-inbox";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -35,20 +36,6 @@ const ask = (body: string, extra: { threadId?: string; steer?: "now" } = {}) =>
   postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body, ...extra });
 const runs = () => f.db.select().from(schema.agentRuns);
 const runById = async (id: string) => (await runs()).find((r) => r.id === id);
-
-/** Only a plain "para" is a stop; the triage reads anything else at the next pause. */
-const judge: Judge = {
-  name: "fake",
-  ask: async (request): Promise<Record<string, JudgeAnswer>> =>
-    request.kind === "steer_triage"
-      ? {
-          handling:
-            request.state.message === "para"
-              ? { choice: "stop", probabilities: { stop: 0.95 } }
-              : { choice: "add", probabilities: { add: 0.95 } },
-        }
-      : {},
-};
 
 /** Runs `fn` once, the first time an event of `type` reaches the channel. */
 function onFirst(type: string, fn: (event: Record<string, unknown>) => void) {
@@ -108,9 +95,8 @@ describe('"Leu": a message sent while it works', () => {
   });
 });
 
-describe('"Parar e mandar" (steer: "now")', () => {
-  /** A task at work on a computer brain, in a turn that takes no message; `meanwhile` runs while the judge thinks. */
-  async function judgedSend(body: string, meanwhile: (runId: string) => Promise<unknown>) {
+describe('"Parar e mandar" (steer: "now") and busyMessageMode', () => {
+  test("steer mode (default) delivers live to a computer brain immediately with zero judge calls", async () => {
     f = await setup();
     const question = await ask("@dev analisa os logs");
     const [run] = await runs();
@@ -119,50 +105,202 @@ describe('"Parar e mandar" (steer: "now")', () => {
       .update(schema.agentRuns)
       .set({ status: "running", brain: "claude_code" })
       .where(eq(schema.agentRuns.id, run.id));
-    const slow: Judge = {
-      name: "slow",
-      ask: async (request) => {
-        await meanwhile(run.id);
-        return judge.ask(request);
+    const delivered: string[] = [];
+    const live = listenLiveSteering(deps(), run, null, {
+      take: () => takeInbox(f.db, run.id),
+      brain: () => "claude_code",
+      onRead: () => {},
+    });
+    live.steerable(async (msgs) => {
+      delivered.push(...msgs.map((m) => m.text));
+      return { status: "accepted", accepted: msgs.map((m) => m.uuid) };
+    });
+    let judgeCalls = 0;
+    const silentJudge: Judge = {
+      name: "fake",
+      ask: async () => {
+        judgeCalls++;
+        return {};
       },
     };
-    const said = await postPersonMessage({ ...deps(), judge: slow }, f.owner.id, f.org.id, f.general.id, {
-      body,
-      threadId: question.id,
-      steer: "now",
+    try {
+      await postPersonMessage({ ...deps(), judge: silentJudge }, f.owner.id, f.org.id, f.general.id, {
+        body: "@dev inclui setembro também",
+        threadId: question.id,
+      });
+      await stopChecksSettled();
+      expect(judgeCalls).toBe(0);
+      expect(delivered.some((t) => t.includes("inclui setembro também"))).toBe(true);
+    } finally {
+      live.close();
+    }
+  });
+
+  test("queue mode stores mid-run messages in after_message_ids without live delivery, then starts a new run on completion", async () => {
+    let threadId = "";
+    let queuedMsgId = "";
+    const slow: ToolSource = {
+      name: "slow",
+      tools: async () => [
+        {
+          name: "build",
+          description: "Build the project",
+          scope: "",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          async execute() {
+            queuedMsgId = (await ask("depois revisa o PR 42", { threadId })).id;
+            return { content: "build ok" };
+          },
+        },
+      ],
+    };
+    f = await setup({
+      toolSources: [slow],
+      reply: (req: ModelRequest, call: number) => {
+        if (call === 1) return { chunks: ["Compilando."], toolUses: [{ name: "build", input: {} }] };
+        if (call === 2) return { chunks: ["Build concluído."] };
+        expect(JSON.stringify(req.messages)).toContain("depois revisa o PR 42");
+        return { chunks: ["PR 42 revisado."] };
+      },
     });
-    await stopChecksSettled();
-    const [shown] = (await listMessages(f.db, f.owner.id, f.org.id, f.general.id, { threadId: question.id })).filter(
-      (m) => m.id === said.id,
-    );
-    return { run, said, meta: shown?.meta };
-  }
+    await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, "queue");
+    const question = await ask("@dev compila");
+    threadId = question.id;
+    await drainOutbox(f.db, f.handlers);
 
-  test("a task that parked on its plan while the judge thought keeps its wait", async () => {
-    const { run, meta } = await judgedSend("na verdade só os 3 primeiros", (runId) =>
-      f.db
-        .update(schema.agentRuns)
-        .set({ status: "waiting_input", transcript: { waitingForBrain: { code: "plan_limit" } } })
-        .where(eq(schema.agentRuns.id, runId)),
-    );
-    expect((await runById(run.id))?.status).toBe("waiting_input");
-    expect(meta?.stoppedRunIds).toBeUndefined();
+    const all = await runs();
+    expect(all).toHaveLength(2);
+    const first = all.find((r) => r.triggerMessageId === question.id);
+    const second = all.find((r) => r.triggerMessageId === queuedMsgId);
+    expect(first?.status).toBe("done");
+    expect(first?.afterMessageIds).toEqual([]);
+    expect(second?.status).toBe("done");
+    // The first run's second model call did NOT read the queued message mid-run.
+    expect(JSON.stringify(f.provider.calls[1]?.request.messages)).not.toContain("depois revisa o PR 42");
   });
 
-  test("a task that read the message while the judge thought is not stopped for it", async () => {
-    const { run, meta } = await judgedSend("na verdade só os 3 primeiros", (runId) =>
-      f.db.update(schema.agentRuns).set({ pendingMessageIds: [] }).where(eq(schema.agentRuns.id, runId)),
-    );
-    expect((await runById(run.id))?.status).toBe("running");
-    expect(meta?.stoppedRunIds).toBeUndefined();
-    expect(await runs()).toHaveLength(1);
+  test("queue mode: activeRunsIn reports after_message_ids as unread, and never delivers live to a computer brain", async () => {
+    f = await setup();
+    await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, "queue");
+    const question = await ask("@dev analisa os logs");
+    const [run] = await runs();
+    if (!run) throw new Error("no run");
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "running", brain: "claude_code" })
+      .where(eq(schema.agentRuns.id, run.id));
+    let liveCalled = 0;
+    const live = listenLiveSteering(deps(), run, null, {
+      take: () => takeInbox(f.db, run.id),
+      brain: () => "claude_code",
+      onRead: () => {},
+    });
+    live.steerable(async (msgs) => {
+      liveCalled++;
+      return { status: "accepted", accepted: msgs.map((m) => m.uuid) };
+    });
+    try {
+      const queued = await ask("@dev depois faz outra coisa", { threadId: question.id });
+      await stopChecksSettled();
+      expect(liveCalled).toBe(0);
+      const updated = await runById(run.id);
+      expect(updated?.pendingMessageIds).toEqual([]);
+      expect(updated?.afterMessageIds).toEqual([queued.id]);
+      const listed = (await activeRunsIn(f.db, f.org.id, f.general.id)).find((r) => r.runId === run.id);
+      expect(listed?.pendingMessageIds).toContain(queued.id);
+
+      // steer: "now" pierces queue mode and lands in pendingMessageIds + delivers live urgent!
+      const urgent = await ask("@dev urgente: para e muda pra prod", { threadId: question.id, steer: "now" });
+      await stopChecksSettled();
+      expect(liveCalled).toBe(1);
+      expect((await runById(run.id))?.afterMessageIds).toEqual([queued.id]);
+      expect((await runById(run.id))?.pendingMessageIds).not.toContain(urgent.id);
+    } finally {
+      live.close();
+    }
   });
 
-  test("a plain 'stop' the turn had taken is not handed to a new run when the turn gives it back", async () => {
-    const { run, said } = await judgedSend("para", async () => undefined);
+  test("steer: now while a computer brain turn is starting does not kill the run; turnStarted flushes it", async () => {
+    f = await setup();
+    const question = await ask("@dev analisa os logs");
+    const [run] = await runs();
+    if (!run) throw new Error("no run");
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "running", brain: "claude_code" })
+      .where(eq(schema.agentRuns.id, run.id));
+    let ready = false;
+    const received: { text: string; urgent?: boolean }[] = [];
+    const live = listenLiveSteering({ ...deps(), retryMs: 60_000 }, run, null, {
+      take: () => takeInbox(f.db, run.id),
+      brain: () => "claude_code",
+      onRead: () => {},
+    });
+    live.steerable(async (msgs) => {
+      if (!ready) return { status: "no_turn", reason: "starting" };
+      received.push(...msgs.map((m) => ({ text: m.text, urgent: m.urgent })));
+      return { status: "accepted", accepted: msgs.map((m) => m.uuid) };
+    });
+    try {
+      await ask("na verdade só os 3 primeiros", { threadId: question.id, steer: "now" });
+      await stopChecksSettled();
+      // Not canceled while starting!
+      expect((await runById(run.id))?.status).toBe("running");
+      ready = true;
+      live.turnStarted();
+      const deadline = Date.now() + 1000;
+      while (received.length === 0 && Date.now() < deadline) await Bun.sleep(15);
+      expect(received[0]).toMatchObject({ urgent: true });
+      expect(received[0]?.text).toContain("na verdade só os 3 primeiros");
+    } finally {
+      live.close();
+    }
+  });
+
+  test("a stop message marked by cancelRun(stopMessageId) is not handed to a new run when returned to inbox", async () => {
+    f = await setup();
+    const question = await ask("@dev analisa os logs");
+    const [run] = await runs();
+    if (!run) throw new Error("no run");
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "running", brain: "claude_code" })
+      .where(eq(schema.agentRuns.id, run.id));
+    const stopMsg = await ask("para", { threadId: question.id });
+    await cancelRun(deps(), f.owner.id, f.org.id, run.id, { stopMessageId: stopMsg.id });
     expect((await runById(run.id))?.status).toBe("canceled");
-    await returnToInbox(f.db, f.pubsub, run, [said.id]);
+    await returnToInbox(f.db, f.pubsub, run, [stopMsg.id]);
     expect(await runs()).toHaveLength(1);
+  });
+
+  test("model brain mid-run steer includes <dougbot_steer> framing in the prompt", async () => {
+    let threadId = "";
+    const slow: ToolSource = {
+      name: "slow",
+      tools: async () => [
+        {
+          name: "build",
+          description: "Build the project",
+          scope: "",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          async execute() {
+            await ask("usa a branch dev", { threadId });
+            return { content: "build ok" };
+          },
+        },
+      ],
+    };
+    f = await setup({
+      toolSources: [slow],
+      reply: (_req: ModelRequest, call: number) =>
+        call === 1 ? { chunks: ["Compilando."], toolUses: [{ name: "build", input: {} }] } : { chunks: ["Feito."] },
+    });
+    const question = await ask("@dev compila");
+    threadId = question.id;
+    await drainOutbox(f.db, f.handlers);
+    const lastTurn = JSON.stringify(f.provider.calls[1]?.request.messages.at(-1));
+    expect(lastTurn).toContain(STEER_NOTE_START);
+    expect(lastTurn).toContain("usa a branch dev");
   });
 
   test("cuts the current model call (not the run): the text so far stays, the message is read at once", async () => {
@@ -266,43 +404,6 @@ describe('"Parar e mandar" (steer: "now")', () => {
     expect(f.provider.calls).toHaveLength(1);
     expect(JSON.stringify(f.provider.calls[0]?.request.messages)).toContain("inclui setembro");
     expect((await runById(queued?.id ?? ""))?.status).toBe("done");
-  });
-});
-
-describe("the stop judge never holds the send", () => {
-  test("steered goes out at once; a stop is judged after the response and then cancels", async () => {
-    let judged: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      judged = resolve;
-    });
-    const judge: Judge = {
-      name: "slow",
-      async ask(request): Promise<Record<string, JudgeAnswer>> {
-        await gate;
-        return request.kind === "steer_triage" ? { handling: { choice: "stop", probabilities: { stop: 0.95 } } } : {};
-      },
-    };
-    f = await setup();
-    const events = f.listen(f.general.id);
-    const question = await ask("@dev compila");
-    const stop = await postPersonMessage({ ...deps(), judge }, f.owner.id, f.org.id, f.general.id, {
-      body: "para",
-      threadId: question.id,
-    });
-    // The post returned with the judge still thinking: the app already knows it went into the task.
-    const steered = events.filter((e) => e.type === "agent.run.steered");
-    expect(steered).toEqual([expect.objectContaining({ messageId: stop.id })]);
-    expect(steered[0]?.stop).toBeUndefined();
-    expect((await runs())[0]?.status).toBe("queued");
-
-    judged();
-    await stopChecksSettled();
-    expect((await runs())[0]?.status).toBe("canceled");
-    expect(events.filter((e) => e.type === "agent.run.steered").at(-1)).toMatchObject({
-      messageId: stop.id,
-      stop: true,
-    });
-    expect(events.some((e) => e.type === "run.canceled")).toBe(true);
   });
 });
 
@@ -424,8 +525,8 @@ describe('"Continuar" after a stop', () => {
             .update(schema.agentRuns)
             .set({ brain: "claude_code" })
             .where(eq(schema.agentRuns.id, String(e.runId)));
-          // As the server does it: the judge says first that this is no plain "stop", then the task stops.
-          const said = await postPersonMessage({ ...deps(), judge }, f.owner.id, f.org.id, f.general.id, {
+          // The run thinks with Claude Code, in a turn that takes no message: the send stops the task directly.
+          const said = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, {
             body: "na verdade só os 3 primeiros",
             threadId: question.id,
             steer: "now",
@@ -526,47 +627,6 @@ describe('"Continuar" after a stop', () => {
     expect(await restartAfterStopAndSend(deps(), stopped.id, reply, transcript)).toBeNull();
     const runId = await restartAfterStopAndSend(deps(), stopped.id, { ...reply, read: said.id }, transcript);
     expect((await runById(runId as string))?.triggerMessageId).toBe(said.id);
-  });
-
-  test("a plain 'stop' sent with 'Parar e mandar' to a computer brain is a stop: it says so and starts nothing", async () => {
-    const { hold, release } = holdFirstCall();
-    f = await setup({
-      reply: (_req: ModelRequest, call: number) =>
-        call > 1 ? { chunks: ["Certo."] } : { chunks: ["Analisando o log. ", "nunca chega"], hold },
-    });
-    const question = await ask("@dev analisa os logs");
-    let saidId = "";
-    onFirst("agent.typing", (e) => {
-      const send = async () => {
-        try {
-          await f.db
-            .update(schema.agentRuns)
-            .set({ brain: "claude_code" })
-            .where(eq(schema.agentRuns.id, String(e.runId)));
-          const said = await postPersonMessage({ ...deps(), judge }, f.owner.id, f.org.id, f.general.id, {
-            body: "para",
-            threadId: question.id,
-            steer: "now",
-          });
-          saidId = said.id;
-          await stopChecksSettled();
-        } finally {
-          release();
-        }
-      };
-      void send();
-    });
-    await drainOutbox(f.db, f.handlers);
-
-    const all = await runs();
-    expect(all.find((r) => r.triggerMessageId === question.id)?.status).toBe("canceled");
-    expect(all.some((r) => r.triggerMessageId === saidId)).toBe(false);
-    const shown = [
-      ...(await listMessages(f.db, f.owner.id, f.org.id, f.general.id)),
-      ...(await listMessages(f.db, f.owner.id, f.org.id, f.general.id, { threadId: question.id })),
-    ];
-    expect(shown.find((m) => m.id === saidId)?.meta.stoppedRunIds).toBeUndefined();
-    expect(shown.find((m) => m.meta.canceled)?.meta.canceled).toMatchObject({ byUserId: f.owner.id });
   });
 
   test("the stop button still says who stopped it, with the notice the agent reads", async () => {

@@ -423,7 +423,10 @@ export async function stopRun(
       if (options.stopMessageId) {
         await tx
           .update(agentRuns)
-          .set({ pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${options.stopMessageId}::uuid)` })
+          .set({
+            pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${options.stopMessageId}::uuid)`,
+            afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${options.stopMessageId}::uuid)`,
+          })
           .where(eq(agentRuns.id, run.id));
         // A turn that took it live gives it back when it ends: marked, so it is not handed on then (`returnToInbox`).
         await tx
