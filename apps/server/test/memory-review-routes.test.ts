@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { insertContextItem, insertMessage } from "@dougbot/engine";
+import { insertContextItem, insertMessage, setAgentAudience, setAgentEditors } from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -161,6 +161,180 @@ test("skill-suggestions save is idempotent and dismiss marks pending card dismis
   const [reloaded] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, dismissMsg.id));
   const reloadedMeta = reloaded?.meta as { skillSuggestion?: { status?: string } } | undefined;
   expect(reloadedMeta?.skillSuggestion?.status).toBe("dismissed");
+});
+
+test("skill-suggestions save and dismiss enforce agent edit rights, message author, and org boundaries", async () => {
+  let modelCalls = 0;
+  t = await createTestServer({
+    env: { ALLOW_SIGNUP: "true" },
+    reply: () => {
+      modelCalls++;
+      return {
+        chunks: [
+          JSON.stringify({
+            description: "Publishes the weekly metrics report",
+            instructions:
+              "# Weekly metrics\n\n1. Query weekly numbers.\n2. Format totals cleanly.\n3. Post the summary.",
+          }),
+        ],
+      };
+    },
+  });
+
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId, agentId, credentialId } = await seedOrg(owner);
+  const org = `/api/app/organizations/${orgId}`;
+
+  const [ownerUser] = await t.db.select().from(schema.users).where(eq(schema.users.email, "owner@example.com"));
+  if (!ownerUser) throw new Error("ownerUser missing");
+  const ownerId = ownerUser.id;
+
+  // Make `agentId` private to owner (audience = owner), and create a second agent owned by owner.
+  await setAgentAudience(t.db, ownerId, orgId, agentId, { mode: "owner", userIds: [] });
+  const otherAgent = (await (
+    await owner(`${org}/agents`, {
+      json: { name: "Ops", handle: "ops", model: "claude-sonnet-5-5", credentialId, monthlyBudgetUsd: 50 },
+    })
+  ).json()) as { id: string };
+
+  // Ordinary member (`bia`), named editor (`carla`), and a member with `manage_agents` key alone (`diego`).
+  const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+  const carla = await joinByInvitation(t, owner, orgId, "carla@example.com");
+  const diego = await joinByInvitation(t, owner, orgId, "diego@example.com");
+  const [carlaUser] = await t.db.select().from(schema.users).where(eq(schema.users.email, "carla@example.com"));
+  const [diegoUser] = await t.db.select().from(schema.users).where(eq(schema.users.email, "diego@example.com"));
+  if (!carlaUser || !diegoUser) throw new Error("invited users missing");
+
+  await setAgentEditors(t.db, ownerId, orgId, agentId, { userIds: [carlaUser.id], roleIds: [] });
+  const [manageRole] = await t.db
+    .insert(schema.orgRoles)
+    .values({ orgId, name: "Agent Managers", kind: "custom", permissions: ["manage_agents"] })
+    .returning();
+  if (!manageRole) throw new Error("manageRole insert failed");
+  await t.db.insert(schema.organizationMemberRoles).values({ orgId, userId: diegoUser.id, roleId: manageRole.id });
+
+  // Outsider with their own organization and agent.
+  const outsider = browser(t);
+  await signUp(outsider, "outsider@example.com");
+  const otherOrg = await seedOrg(outsider);
+
+  // Skill suggestion cards authored by `agentId` in shared `#general` (readable by bia, carla, diego, owner).
+  const insertCard = (name: string) =>
+    insertMessage(t.db, {
+      orgId,
+      channelId,
+      author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
+      body: `Salvar skill ${name}?`,
+      meta: {
+        memoryReview: true,
+        skillSuggestion: {
+          action: "create",
+          name,
+          lesson: `Executa ${name} conferindo todos os totais.`,
+          status: "pending",
+        },
+      },
+    });
+  const cardForEditorSave = await insertCard("editor-save-skill");
+  const cardForEditorDismiss = await insertCard("editor-dismiss-skill");
+  const cardForOwnerSave = await insertCard("owner-save-skill");
+  const cardForOwnerDismiss = await insertCard("owner-dismiss-skill");
+  const plainMsg = await insertMessage(t.db, {
+    orgId,
+    channelId,
+    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
+    body: "Mensagem normal no canal.",
+  });
+
+  // Reset counter after setup (seedOrg verifies provider credentials on creation).
+  modelCalls = 0;
+
+  // Ordinary member with channel read but no edit right gets 403 on both save and dismiss (and 0 LLM calls).
+  expect(
+    (await bia(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorSave.id}/save`, { json: {} })).status,
+  ).toBe(403);
+  expect(
+    (await bia(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorDismiss.id}/dismiss`, { json: {} })).status,
+  ).toBe(403);
+  expect(modelCalls).toBe(0);
+
+  // Workspace `manage_agents` key alone does not reach another person's private agent.
+  expect(
+    (await diego(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorSave.id}/save`, { json: {} })).status,
+  ).toBe(403);
+  expect(
+    (await diego(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorDismiss.id}/dismiss`, { json: {} })).status,
+  ).toBe(403);
+  expect(modelCalls).toBe(0);
+
+  // Message from another agent is refused (404), even for owner of the URL's agent.
+  expect(
+    (await owner(`${org}/agents/${otherAgent.id}/skill-suggestions/${cardForEditorSave.id}/save`, { json: {} })).status,
+  ).toBe(404);
+  expect(
+    (await owner(`${org}/agents/${otherAgent.id}/skill-suggestions/${cardForEditorDismiss.id}/dismiss`, { json: {} }))
+      .status,
+  ).toBe(404);
+
+  // Non-suggestion message from the same agent is refused (400).
+  expect((await owner(`${org}/agents/${agentId}/skill-suggestions/${plainMsg.id}/save`, { json: {} })).status).toBe(
+    400,
+  );
+  expect((await owner(`${org}/agents/${agentId}/skill-suggestions/${plainMsg.id}/dismiss`, { json: {} })).status).toBe(
+    400,
+  );
+
+  // Another org is refused (403 on target org, 404 when reusing messageId on own org).
+  expect(
+    (await outsider(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorSave.id}/save`, { json: {} })).status,
+  ).toBe(403);
+  expect(
+    (await outsider(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorDismiss.id}/dismiss`, { json: {} }))
+      .status,
+  ).toBe(403);
+  expect(
+    (
+      await outsider(
+        `/api/app/organizations/${otherOrg.orgId}/agents/${otherOrg.agentId}/skill-suggestions/${cardForEditorSave.id}/save`,
+        { json: {} },
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await outsider(
+        `/api/app/organizations/${otherOrg.orgId}/agents/${otherOrg.agentId}/skill-suggestions/${cardForEditorDismiss.id}/dismiss`,
+        { json: {} },
+      )
+    ).status,
+  ).toBe(404);
+  expect(modelCalls).toBe(0);
+
+  // Named editor can save and dismiss.
+  const editorSave = await carla(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorSave.id}/save`, {
+    json: {},
+  });
+  expect(editorSave.status).toBe(200);
+  expect(((await editorSave.json()) as { action: string }).action).toBe("created");
+  expect(modelCalls).toBe(1);
+
+  const editorDismiss = await carla(`${org}/agents/${agentId}/skill-suggestions/${cardForEditorDismiss.id}/dismiss`, {
+    json: {},
+  });
+  expect(editorDismiss.status).toBe(200);
+  expect(await editorDismiss.json()).toEqual({ dismissed: true });
+
+  // Owner can save and dismiss.
+  const ownerSave = await owner(`${org}/agents/${agentId}/skill-suggestions/${cardForOwnerSave.id}/save`, { json: {} });
+  expect(ownerSave.status).toBe(200);
+  expect(modelCalls).toBe(2);
+
+  const ownerDismiss = await owner(`${org}/agents/${agentId}/skill-suggestions/${cardForOwnerDismiss.id}/dismiss`, {
+    json: {},
+  });
+  expect(ownerDismiss.status).toBe(200);
+  expect(await ownerDismiss.json()).toEqual({ dismissed: true });
 });
 
 test("memory-cleanup admin routes: propose -> latest -> apply -> revert and member 403", async () => {

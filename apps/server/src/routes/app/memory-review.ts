@@ -123,7 +123,8 @@ export function memoryReviewRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Save an Ask-first skill suggestion from the background memory reviewer",
-      description: "Idempotent: runs the tool-less skill writer without starting a full agent turn.",
+      description:
+        "Requires edit rights on the agent. Idempotent: runs the tool-less skill writer without starting a full agent turn.",
       request: {
         params: OrgParams.extend({ agentId: z.uuid(), messageId: z.uuid() }),
         body: body(z.object({})),
@@ -146,6 +147,7 @@ export function memoryReviewRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Dismiss a pending Ask-first skill suggestion",
+      description: "Requires edit rights on the agent.",
       request: {
         params: OrgParams.extend({ agentId: z.uuid(), messageId: z.uuid() }),
         body: body(z.object({})),
@@ -153,8 +155,8 @@ export function memoryReviewRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ dismissed: z.literal(true) })), ...errors },
     }),
     async (c) => {
-      const { orgId, messageId } = c.req.valid("param");
-      return c.json(await dismissSkillSuggestion(deps.db, c.get("user").id, orgId, messageId), 200);
+      const { orgId, agentId, messageId } = c.req.valid("param");
+      return c.json(await dismissSkillSuggestion(deps.db, c.get("user").id, orgId, agentId, messageId), 200);
     },
   );
 

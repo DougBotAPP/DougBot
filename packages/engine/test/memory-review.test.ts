@@ -1,25 +1,33 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  addChannelMember,
   closeThread,
   createAgent,
+  createCredential,
+  createOrganization,
   dismissSkillSuggestion,
   enqueueIdleMemoryReviews,
+  ForbiddenError,
   fenceFor,
   flushHeldNotices,
   getMemoryReviewSettings,
   insertMessage,
   MEMORY_REVIEW_IDLE_MS,
   MEMORY_REVIEW_JOB,
+  NotFoundError,
   openDm,
   recordReviewTurn,
   runMemoryReviewJob,
   saveSkillSuggestion,
+  setAgentAudience,
+  setAgentEditors,
   setMemoryReviewSettings,
   setSeparateOperation,
   startSession,
+  ValidationError,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -419,7 +427,7 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
     const dmMsgs = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
     const card = dmMsgs.find((m) => (m.meta as Record<string, unknown>)?.skillSuggestion != null);
     expect(card).toBeDefined();
-    await dismissSkillSuggestion(f.db, f.owner.id, f.org.id, card!.id);
+    await dismissSkillSuggestion(f.db, f.owner.id, f.org.id, f.agent.id, card!.id);
 
     // Concurrency test: mark running_since = now and verify second call defers & sets pending = true.
     await f.db
@@ -440,5 +448,163 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
       .where(eq(schema.memoryReviewState.channelId, dm.id));
     expect(st?.pending).toBe(true);
     expect(st?.pendingReason).toBe("clear");
+  });
+
+  test("saveSkillSuggestion and dismissSkillSuggestion enforce agent edit rights, authorAgentId match, and org isolation", async () => {
+    let modelCalls = 0;
+    f = await setup({
+      reply: () => {
+        modelCalls++;
+        return {
+          chunks: [
+            JSON.stringify({
+              description: "Generates the weekly audit digest.",
+              instructions: "# Weekly audit digest\n1. Query open tasks.\n2. Format totals and send.",
+            }),
+          ],
+        };
+      },
+    });
+
+    // Private agent owned by `owner` (audience = owner only) + another agent owned by `owner`.
+    await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+    const otherAgent = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops", role: "Ops", instructions: "Ops.", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+
+    // Ordinary member, named editor, and a member with `manage_agents` key alone (not admin, outside private audience).
+    const member = await addMember(f.db, f.org.id, "member", "member");
+    const editor = await addMember(f.db, f.org.id, "member", "editor");
+    const keyOnly = await addMember(f.db, f.org.id, "member", "keyonly");
+    for (const u of [member, editor, keyOnly]) {
+      await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: u.id });
+    }
+    const [manageRole] = await f.db
+      .insert(schema.orgRoles)
+      .values({ orgId: f.org.id, name: "Managers", kind: "custom", permissions: ["manage_agents"] })
+      .returning();
+    if (!manageRole) throw new Error("manageRole insert failed");
+    await f.db
+      .insert(schema.organizationMemberRoles)
+      .values({ orgId: f.org.id, userId: keyOnly.id, roleId: manageRole.id });
+    await setAgentEditors(f.db, f.owner.id, f.org.id, f.agent.id, { userIds: [editor.id], roleIds: [] });
+
+    // Second organization and outsider.
+    const outsider = await addUser(f.db, "outsider");
+    const otherOrg = await createOrganization(f.db, outsider.id, { name: "Other Org" });
+    const otherCred = await createCredential(f.db, f.keyWrapper, outsider.id, otherOrg.organization.id, {
+      provider: "anthropic",
+      label: "other",
+      apiKey: "sk-other-key",
+    });
+    const otherOrgAgent = await createAgent(
+      f.db,
+      outsider.id,
+      otherOrg.organization.id,
+      { name: "Other", handle: "other", role: "Helper", instructions: "Help.", credentialId: otherCred.id },
+      { model: "claude-sonnet-5-5" },
+    );
+
+    // Post skill-suggestion cards for f.agent in the shared #general channel (readable by all org members).
+    const cardToSave = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+      body: "Salvar skill weekly-audit?",
+      meta: {
+        memoryReview: true,
+        skillSuggestion: {
+          action: "create",
+          name: "weekly-audit",
+          lesson: "Sempre conferindo totais antes de publicar.",
+          status: "pending",
+        },
+      },
+    });
+    const cardToDismiss = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+      body: "Salvar skill discard-me?",
+      meta: {
+        memoryReview: true,
+        skillSuggestion: {
+          action: "create",
+          name: "discard-me",
+          lesson: "Passo dispensável.",
+          status: "pending",
+        },
+      },
+    });
+    const plainMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+      body: "Resposta comum do agente.",
+    });
+
+    // Ordinary member with channel read but no edit right is refused on save and dismiss; no LLM call made.
+    await expect(saveSkillSuggestion(f.context, member.id, f.org.id, f.agent.id, cardToSave.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    await expect(dismissSkillSuggestion(f.db, member.id, f.org.id, f.agent.id, cardToDismiss.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(modelCalls).toBe(0);
+
+    // Member with `manage_agents` workspace key alone cannot touch another person's private agent.
+    await expect(saveSkillSuggestion(f.context, keyOnly.id, f.org.id, f.agent.id, cardToSave.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    await expect(dismissSkillSuggestion(f.db, keyOnly.id, f.org.id, f.agent.id, cardToDismiss.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    expect(modelCalls).toBe(0);
+
+    // Passing another agent's messageId is refused even when caller can edit the target agent.
+    await expect(saveSkillSuggestion(f.context, f.owner.id, f.org.id, otherAgent.id, cardToSave.id)).rejects.toThrow(
+      NotFoundError,
+    );
+    await expect(dismissSkillSuggestion(f.db, f.owner.id, f.org.id, otherAgent.id, cardToDismiss.id)).rejects.toThrow(
+      NotFoundError,
+    );
+
+    // Non-suggestion message from the same agent is refused.
+    await expect(saveSkillSuggestion(f.context, f.owner.id, f.org.id, f.agent.id, plainMsg.id)).rejects.toThrow(
+      ValidationError,
+    );
+    await expect(dismissSkillSuggestion(f.db, f.owner.id, f.org.id, f.agent.id, plainMsg.id)).rejects.toThrow(
+      ValidationError,
+    );
+
+    // Another org is refused (both targeting f.org and passing card id under otherOrg).
+    await expect(saveSkillSuggestion(f.context, outsider.id, f.org.id, f.agent.id, cardToSave.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    await expect(dismissSkillSuggestion(f.db, outsider.id, f.org.id, f.agent.id, cardToDismiss.id)).rejects.toThrow(
+      ForbiddenError,
+    );
+    await expect(
+      saveSkillSuggestion(f.context, outsider.id, otherOrg.organization.id, otherOrgAgent.id, cardToSave.id),
+    ).rejects.toThrow(NotFoundError);
+    await expect(
+      dismissSkillSuggestion(f.db, outsider.id, otherOrg.organization.id, otherOrgAgent.id, cardToDismiss.id),
+    ).rejects.toThrow(NotFoundError);
+    expect(modelCalls).toBe(0);
+
+    // Named editor can save and dismiss.
+    const saved = await saveSkillSuggestion(f.context, editor.id, f.org.id, f.agent.id, cardToSave.id);
+    expect(saved.alreadySaved).toBe(false);
+    expect(saved.action).toBe("created");
+    expect(modelCalls).toBe(1);
+
+    const dismissed = await dismissSkillSuggestion(f.db, editor.id, f.org.id, f.agent.id, cardToDismiss.id);
+    expect(dismissed).toEqual({ dismissed: true });
+    const [reloaded] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, cardToDismiss.id));
+    expect((reloaded?.meta as { skillSuggestion?: { status?: string } })?.skillSuggestion?.status).toBe("dismissed");
   });
 });

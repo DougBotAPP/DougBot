@@ -1,6 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, gt, inArray, isNull, lte, schema, sql } from "@dougbot/db";
-import { getAgent } from "../agents";
+import { getAgent, requireAgentEditor } from "../agents";
 import { recordAudit } from "../audit";
 import { requireChannelAccess } from "../channels";
 import { BudgetExceededError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -1123,6 +1123,52 @@ export async function runMemoryReviewJob(
 }
 
 /**
+ * Validates that `actorId` may edit `agentId` (`requireAgentEditor`, ADR 0085 addendum of 2026-11-17),
+ * can read the conversation, and that `messageId` is a skill-suggestion card authored by `agentId`
+ * (docs/adr/doug-0096-memory-reviewer.md).
+ */
+async function loadSkillSuggestionMessage(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+  messageId: string,
+) {
+  const { agent } = await requireAgentEditor(db, actorId, orgId, agentId);
+  if (agent.archivedAt) throw new NotFoundError("Agent not found");
+
+  const [msg] = await db
+    .select()
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.id, messageId),
+        eq(messages.authorType, "agent"),
+        eq(messages.authorAgentId, agentId),
+        isNull(messages.deletedAt),
+      ),
+    );
+  if (!msg) throw new NotFoundError("Suggestion message not found");
+  await requireChannelAccess(db, actorId, orgId, msg.channelId);
+
+  const meta = (msg.meta ?? {}) as Record<string, unknown>;
+  const sug = meta.skillSuggestion as SkillSuggestionMeta | undefined;
+  if (
+    !sug ||
+    typeof sug !== "object" ||
+    (sug.action !== "create" && sug.action !== "update") ||
+    typeof sug.name !== "string" ||
+    !sug.name ||
+    typeof sug.lesson !== "string" ||
+    !sug.lesson
+  ) {
+    throw new ValidationError("Message is not a skill suggestion");
+  }
+  return { msg, meta, sug };
+}
+
+/**
  * Idempotent Save action for an `Ask first` skill suggestion card (docs/adr/doug-0096-memory-reviewer.md).
  * Runs the same tool-less skill writer without starting a full agent turn.
  */
@@ -1141,16 +1187,7 @@ export async function saveSkillSuggestion(
   revision: number;
 }> {
   const { db } = deps;
-  const [msg] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), isNull(messages.deletedAt)));
-  if (!msg) throw new NotFoundError("Suggestion message not found");
-  await requireChannelAccess(db, actorId, orgId, msg.channelId);
-
-  const meta = (msg.meta ?? {}) as Record<string, unknown>;
-  const sug = meta.skillSuggestion as SkillSuggestionMeta | undefined;
-  if (!sug || !sug.name || !sug.lesson) throw new ValidationError("Message is not a skill suggestion");
+  const { msg, meta, sug } = await loadSkillSuggestionMessage(db, actorId, orgId, agentId, messageId);
   if (sug.status === "saved" && sug.savedSkillId) {
     return {
       alreadySaved: true,
@@ -1193,7 +1230,10 @@ export async function saveSkillSuggestion(
       savedRevision: saved.revision,
     },
   };
-  await db.update(messages).set({ meta: updatedMeta }).where(eq(messages.id, msg.id));
+  await db
+    .update(messages)
+    .set({ meta: updatedMeta })
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, msg.id)));
 
   const state = await ensureStateRow(db, { orgId, agentId, channelId: msg.channelId, threadId: msg.threadId });
   await postOrHoldNotice(
@@ -1223,22 +1263,15 @@ export async function dismissSkillSuggestion(
   db: Database,
   actorId: string,
   orgId: string,
+  agentId: string,
   messageId: string,
 ): Promise<{ dismissed: true }> {
-  const [msg] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, messageId), isNull(messages.deletedAt)));
-  if (!msg) throw new NotFoundError("Suggestion message not found");
-  await requireChannelAccess(db, actorId, orgId, msg.channelId);
-  const meta = (msg.meta ?? {}) as Record<string, unknown>;
-  const sug = meta.skillSuggestion as SkillSuggestionMeta | undefined;
-  if (!sug) throw new ValidationError("Message is not a skill suggestion");
+  const { msg, meta, sug } = await loadSkillSuggestionMessage(db, actorId, orgId, agentId, messageId);
   if (sug.status !== "saved") {
     await db
       .update(messages)
       .set({ meta: { ...meta, skillSuggestion: { ...sug, status: "dismissed" } } })
-      .where(eq(messages.id, msg.id));
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, msg.id)));
   }
   return { dismissed: true };
 }
