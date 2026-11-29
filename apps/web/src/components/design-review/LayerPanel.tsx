@@ -284,6 +284,22 @@ export function LayerPanel({
                   unit="px"
                   onChange={(v) => onPatch({ fontSize: v, key: "fontSize" })}
                 />
+                <Slider
+                  label={d.lineHeight}
+                  value={s.lineHeight}
+                  min={60}
+                  max={250}
+                  unit="%"
+                  onChange={(v) => onPatch({ lineHeight: v, key: "lineHeight" })}
+                />
+                <Slider
+                  label={d.letterSpacing}
+                  value={s.letterSpacing}
+                  min={-10}
+                  max={60}
+                  unit="%"
+                  onChange={(v) => onPatch({ letterSpacing: v, key: "letterSpacing" })}
+                />
                 <Colors
                   label={d.color}
                   value={s.color}
