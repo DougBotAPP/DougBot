@@ -213,6 +213,9 @@ const Chat = z
     client: z.string().nullable().openapi({
       description: "The contact is this client of the approval portal: the agent's answers read their own work.",
     }),
+    crmContactId: z.uuid().nullable().openapi({
+      description: "Linked internal CRM contact id (doug-0088).",
+    }),
   })
   .openapi("WhatsAppChat");
 

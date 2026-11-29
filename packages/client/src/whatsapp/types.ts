@@ -89,6 +89,8 @@ export interface WhatsAppChat {
   member?: string | null;
   /** The contact is this client of the approval portal: the agent's answers read their own work. */
   client?: string | null;
+  /** Linked internal CRM contact id (doug-0088), if any. Absent on older servers. */
+  crmContactId?: string | null;
 }
 
 export type WhatsAppChatAgent = "on" | "quiet" | "off" | "person";
