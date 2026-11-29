@@ -365,6 +365,8 @@ export interface TabScreenProps {
   noSearch?: boolean;
   /** The page's own search, in place (`TabSearch`); without it the field opens the workspace's search. */
   find?: TabSearch;
+  /** Above the title, scrolling with it (e.g. Conversas' compact daily summary bar). */
+  above?: ReactNode;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -388,6 +390,7 @@ export function TabScreen({
   actions,
   noSearch,
   find,
+  above,
   below,
   children,
   refreshControl,
@@ -422,6 +425,7 @@ export function TabScreen({
             paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
+          {above}
           <TitleRow title={title} {...(actions ? { actions } : {})} {...(find ? { find } : {})} search={!noSearch} />
           {below}
           {children}

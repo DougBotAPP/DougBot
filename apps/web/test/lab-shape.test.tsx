@@ -21,7 +21,7 @@ import { renderApp, screen, settle } from "./render";
 
 /*
  * The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the conversations on the left, a slim rail
- * of pages on the right, the pages the lab has no place for out of it, and "Esperando por você" as the Home.
+ * of pages on the right, the pages the lab has no place for out of it, and Meu Mural Clean as the Home.
  */
 
 afterEach(() => cleanup());
@@ -313,9 +313,12 @@ describe("an agent's page", () => {
 });
 
 describe("Home", () => {
-  test("is Esperando por você", async () => {
+  test("renders Meu Mural Clean with greeting, personalize menu, and Esperando você", async () => {
     await go("home");
-    expect(screen().getByRole("heading", { level: 1, name: "Esperando por você" })).toBeTruthy();
+    expect(document.querySelector(".lab-home")).toBeTruthy();
+    expect(screen().getByRole("heading", { level: 1, name: /^(Bom dia|Boa tarde|Boa noite), Walter$/ })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Personalizar" })).toBeTruthy();
+    expect(screen().getByRole("region", { name: "Esperando você" })).toBeTruthy();
   });
 });
 

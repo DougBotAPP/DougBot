@@ -42,6 +42,7 @@ import { TabScreen } from "../shell/TabScreen";
 import { ConversationRowView } from "./ConversationRowView";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
+import { HomeDailyBar } from "./HomeDailyBar";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
 import { type LabRow, labHome } from "./lab-list";
@@ -327,6 +328,11 @@ function Home() {
         onQuery: setQuery,
         chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
       }}
+      above={
+        lab && !query.trim() && !org?.deletion && !failed && !empty && !list.loading ? (
+          <HomeDailyBar waitingItems={waiting.items} />
+        ) : undefined
+      }
     >
       {query.trim() ? (
         <SearchResults q={query.trim()} filter={kind} />
