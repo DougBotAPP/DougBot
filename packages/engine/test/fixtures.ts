@@ -249,6 +249,8 @@ export async function setup(
     schedules?: FakeScheduleAnswers;
     /** Tools on demand (ADR 0043): the judge picks the tool groups each run lists. */
     toolsOnDemand?: boolean;
+    /** Turn-end and question conduct judges (`CONDUCT_JUDGES`, docs/adr/doug-0098-agent-communication-policy.md). */
+    conductJudges?: boolean;
     /** The agent's browser started ahead when a run's judge chose it (ADR 0040 §11). */
     warmBrowser?: RunExecutorDeps["warmBrowser"];
     /** What the server can connect: `find_tools` names the connectors an agent lacks. None: it names none. */
@@ -364,7 +366,13 @@ export async function setup(
   const sources = [
     ...(options.missionTools && machineHub ? [createMissionToolSource(missionDeps)] : []),
     ...(options.askUser
-      ? [createAskUserToolSource({ judge: context.judge, tools: (): ToolGateway | undefined => tools })]
+      ? [
+          createAskUserToolSource({
+            judge: context.judge,
+            tools: (): ToolGateway | undefined => tools,
+            ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
+          }),
+        ]
       : []),
     ...(options.permissionTools ? [createPermissionToolSource()] : []),
     ...(options.askAgent
@@ -385,6 +393,7 @@ export async function setup(
             judge: context.judge,
             tools: (): ToolGateway | undefined => tools,
             gif: createAgentGifPoster(options.gifs),
+            ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
           }),
         ]
       : []),
@@ -440,6 +449,7 @@ export async function setup(
     artifacts: artifactDeps,
     sandbox: sandboxDeps,
     toolsOnDemand: options.toolsOnDemand ?? false,
+    ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
     ...(options.warmBrowser ? { warmBrowser: options.warmBrowser } : {}),
     ...(options.gifs ? { gifs: options.gifs } : {}),
     ...(options.quietMs ? { quietMs: options.quietMs } : {}),

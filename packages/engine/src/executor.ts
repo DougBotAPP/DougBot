@@ -583,6 +583,12 @@ export interface EngineDeps {
    * off by default (`STATUS_JUDGE=off`), leaving deterministic `STICKY` status candidates, `followWork` and `set_status`.
    */
   statusJudge?: boolean;
+  /**
+   * End-of-turn conduct judges (`follow_through` conduct verdicts, `leaveByWords`, `held_reply`, and `ask_check` on
+   * `ask`/`ask_card`, docs/adr/doug-0098-agent-communication-policy.md). Default `true` while evaluated; when `false`,
+   * conduct nudges are skipped while `SECRET_WORDS` + `secret` and all code safety bounds stay active.
+   */
+  conductJudges?: boolean;
   /** Memory and summaries (ADR 0017). Without it the context is the recent conversation only. */
   context?: ContextDeps;
   /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_delta_ms`, `run_ms`), for logs. */
@@ -1763,7 +1769,7 @@ async function executeRunInner(
     const context = deps.context;
     const correction = learned === "correction";
     if (!context || (d.verdict !== "done" && d.rule !== "no_judge" && !correction)) return;
-    const judged = d.verdict === "done" || correction;
+    const judged = (d.verdict === "done" && learned !== undefined) || correction;
     const signal = learned;
     later(() => afterTurnDone(context, run, { judged, signal }));
   };
@@ -2520,11 +2526,16 @@ async function executeRunInner(
     const held = transcript?.held;
     if (!held) return words;
     if (!words) return held;
-    const read = judge
-      ? await heldReplyRead(judge, { orgId: run.orgId, agentId: run.agentId, runId: run.id, held, reply: words }).catch(
-          () => "both" as const,
-        )
-      : "both";
+    const read =
+      deps.conductJudges !== false && judge
+        ? await heldReplyRead(judge, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            runId: run.id,
+            held,
+            reply: words,
+          }).catch(() => "both" as const)
+        : "both";
     return read === "reply" ? words : read === "held" ? held : `${held}\n\n${words}`;
   };
 
@@ -6274,24 +6285,25 @@ async function executeRunInner(
           judged: record,
           mission: false,
           wakesLater: () => wakesLater(db, run),
-          verdict: judge
-            ? async () =>
-                continuationVerdict(judge, {
-                  orgId: run.orgId,
-                  agentId: run.agentId,
-                  runId: run.id,
-                  request: transcript.request ?? triggerMessage?.body ?? triggerText,
-                  reply: record,
-                  ...(await judging.gather()),
-                  ...(transcript.goal ? { goal: transcript.goal } : {}),
-                  runKind: "routine",
-                  personal: await isPersonalWorkspace(db, run.orgId),
-                  onLearn: (signal) => {
-                    learned = signal;
-                  },
-                  onLearnFailed: (error) => reportJudgeLearn(judge, error),
-                })
-            : null,
+          verdict:
+            deps.conductJudges !== false && judge
+              ? async () =>
+                  continuationVerdict(judge, {
+                    orgId: run.orgId,
+                    agentId: run.agentId,
+                    runId: run.id,
+                    request: transcript.request ?? triggerMessage?.body ?? triggerText,
+                    reply: record,
+                    ...(await judging.gather()),
+                    ...(transcript.goal ? { goal: transcript.goal } : {}),
+                    runKind: "routine",
+                    personal: await isPersonalWorkspace(db, run.orgId),
+                    onLearn: (signal) => {
+                      learned = signal;
+                    },
+                    onLearnFailed: (error) => reportJudgeLearn(judge, error),
+                  })
+              : null,
           evidence: judging.evidence,
           ...(transcript.goal ? { goal: transcript.goal } : {}),
         });
@@ -6486,15 +6498,16 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
-      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
-      // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
-      // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
+      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md) or with `conductJudges` off
+      // (docs/adr/doug-0098-agent-communication-policy.md): no judge second-guesses conduct; code bounds stay as
+      // safety nets, and the judge only runs where the reply may ask for a secret in the chat (`SECRET_WORDS`).
       const pure = agent.cliSession === true && plan.kind !== "model";
-      const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
+      const noConductJudges = pure || deps.conductJudges === false;
+      const judgeHere = (noConductJudges ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
       // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
-      // nor for an agent that is its CLI's own session (its loop decides when it is done).
+      // nor when conduct judges are off or in a pure CLI session.
       const instinct =
-        !pure &&
+        !noConductJudges &&
         !betweenAgents &&
         agent.approvalsLevel !== "always" &&
         (await instinctModeOf(db, run.orgId).catch(() => false));
@@ -6523,7 +6536,7 @@ async function executeRunInner(
             ? async () => {
                 if (!judgeHere) return leaveByWords(judged);
                 try {
-                  return await continuationVerdict(judgeHere, {
+                  const v = await continuationVerdict(judgeHere, {
                     orgId: run.orgId,
                     agentId: run.agentId,
                     runId: run.id,
@@ -6536,11 +6549,16 @@ async function executeRunInner(
                     personal: await isPersonalWorkspace(db, run.orgId),
                     instinct,
                     backgroundWork: await backgroundWorkHere(),
-                    onLearn: (signal) => {
-                      learned = signal;
-                    },
-                    onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                    ...(noConductJudges
+                      ? {}
+                      : {
+                          onLearn: (signal) => {
+                            learned = signal;
+                          },
+                          onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                        }),
                   });
+                  return noConductJudges ? (v === "secret" ? "secret" : "done") : v;
                 } catch (error) {
                   if (!instinct) throw error;
                   return leaveByWords(judged);
@@ -6561,7 +6579,7 @@ async function executeRunInner(
       // On its way to asking a person, by the verdict `ask` or by repeating a promise (`continue`), yet asking them for
       // nothing it needs (a status note, an optional offer, a question it already asked): it is its answer, never a
       // nudge to ask nor a question card the run would wait on. On a judge error the rule stands.
-      if (judge && !pure && (decision.rule === "ask" || decision.rule === "ask_card")) {
+      if (judge && !noConductJudges && (decision.rule === "ask" || decision.rule === "ask_card")) {
         const asks = (await repeatedAsk(db, run, judged))
           ? "none"
           : await askVerdict(judge, {

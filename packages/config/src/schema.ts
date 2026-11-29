@@ -598,6 +598,15 @@ export const envVars = {
       "Opt-in judge calls (`agent_status` and `status_fits`, ADR 0084, docs/adr/doug-0098-agent-communication-policy.md) that pick an agent's status line at the start of a run and recheck custom `set_status` lines mid-run. `off` (default): status lines come deterministically from tasks, missions, routines, tool activity and `set_status` with zero judge calls; `on` enables the judge.",
     section: "Agents",
   },
+  CONDUCT_JUDGES: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy).",
+    section: "Agents",
+  },
   AGENT_MAX_OUTPUT_TOKENS: {
     schema: z.coerce.number().int().min(256).max(128_000).default(16_000),
     description: "Upper bound on tokens an agent may generate in one reply.",
