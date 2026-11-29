@@ -2638,10 +2638,10 @@ export const ptBR = {
     createdOn: "Criado em {{date}}",
     newWorkspace: "Novo workspace",
     addWorkspace: "Adicionar workspace",
-    addWorkspaceHint: "Entrar em um que já existe, criar um novo ou usar o servidor da equipe",
+    addWorkspaceHint: "Entrar em um ou criar um novo",
     /** Another account on this server, signed in beside the one open (ADR 0183). */
     addAccount: "Adicionar conta",
-    addAccountHint: "Entrar com outra conta sem sair desta",
+    addAccountHint: "Outra conta, sem sair desta",
     yourServer: "Seu servidor",
     /** A server's line in "Your workspaces" in the desktop app: the one on this computer, and its state (ADR 0158). */
     serverHere: "O DougBot neste {{device}}",

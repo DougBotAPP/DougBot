@@ -2739,10 +2739,10 @@ export const en = {
     newWorkspace: "New workspace",
     /** The desktop app's window to add one (ADR 0154): in place of New workspace on DougBot, after it elsewhere. */
     addWorkspace: "Add workspace",
-    addWorkspaceHint: "Join one you already have, create one, or use your team's server",
+    addWorkspaceHint: "Join one or create a new one",
     /** Another account on this server, signed in beside the one open (ADR 0183). */
     addAccount: "Add account",
-    addAccountHint: "Sign in to another account without leaving this one",
+    addAccountHint: "Another account, without leaving this one",
     /** Beside a server's name above its workspaces, when it isn't DougBot. */
     yourServer: "Your server",
     /** A server's line in "Your workspaces" in the desktop app: the one on this computer, and its state (ADR 0158). */

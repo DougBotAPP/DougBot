@@ -6240,13 +6240,13 @@
     "value": "Add workspace"
   },
   "shell.addWorkspaceHint": {
-    "value": "Join one you already have, create one, or use your team's server"
+    "value": "Join one or create a new one"
   },
   "shell.addAccount": {
     "value": "Add account"
   },
   "shell.addAccountHint": {
-    "value": "Sign in to another account without leaving this one"
+    "value": "Another account, without leaving this one"
   },
   "shell.yourServer": {
     "value": "Your server"

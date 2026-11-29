@@ -3669,6 +3669,11 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
   max-height: var(--radix-dropdown-menu-content-available-height);
   overscroll-behavior: contain;
 }
+/* A list of workspaces: an action's 16 glyph ("Adicionar conta") in the middle of the marks' 20 column, so every name
+   starts at one edge. */
+.ac-menu:has(.ac-menu__leading > .org-mark) .ac-menu__item > .ac-icon:first-child {
+  margin-inline: 2px;
+}
 /* Your name and @ start beside your face, the name's capitals at its top, and what the face's height can't hold goes on
    under it at the menu's width: a face never owns a column, and a long name or @ wraps whole, never past the edge. */
 .profile-menu__head {
