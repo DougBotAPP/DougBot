@@ -2359,7 +2359,7 @@ export interface ApiClient {
      * Same-origin URL of an uploaded picture's light copy (a WebP, `tile` about 640 px, `view` 2048 px), kept by the
      * browser: for an `<img>`, never the original's weight. GIFs come back as they are.
      */
-    pictureUrl(orgId: string, id: string, options: { version?: number; size: "tile" | "view" }): string;
+    pictureUrl(orgId: string, id: string, options: { version?: number; size: "thumb" | "tile" | "view" }): string;
     create(
       orgId: string,
       input: { title: string; channelId?: string | null; content: ArtifactContent },

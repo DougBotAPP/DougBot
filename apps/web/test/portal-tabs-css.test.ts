@@ -26,3 +26,17 @@ describe("the portal's tabs on a phone", () => {
     expect(last(declarations(phone, "[data-theme] .page.portal .portal-tabs"), "flex-wrap")).toBeUndefined();
   });
 });
+
+describe("the board's feathered edge strips under the glass redesign", () => {
+  test("portal-canvas overrides --canvas to the page ground token on both stage and schedule boards", async () => {
+    const css = await sheet();
+    for (const selector of ["[data-theme] .page.portal .portal-canvas", ".portal-plan .portal-canvas"]) {
+      const value = last(declarations(css, selector), "--canvas");
+      expect(value).toBeTruthy();
+      expect(value).toContain("--vd-base");
+      expect(value).not.toContain("--ink");
+    }
+    const reduced = atRule(css, "@media (prefers-reduced-transparency: reduce)");
+    expect(reduced).toContain("backdrop-filter: none");
+  });
+});

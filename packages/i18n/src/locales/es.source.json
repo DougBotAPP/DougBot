@@ -55348,6 +55348,21 @@
   "portal.detail.openFile": {
     "value": "Open {{name}}"
   },
+  "portal.detail.viewFile": {
+    "value": "View {{name}}"
+  },
+  "portal.detail.openInNewTab": {
+    "value": "Open in new tab"
+  },
+  "portal.detail.previousAttachment": {
+    "value": "Previous attachment"
+  },
+  "portal.detail.nextAttachment": {
+    "value": "Next attachment"
+  },
+  "portal.detail.attachmentPlace": {
+    "value": "{{index}} of {{count}}"
+  },
   "portal.detail.done": {
     "value": "Done"
   },
