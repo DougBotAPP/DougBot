@@ -5,8 +5,11 @@ import {
   closeThread,
   createAgent,
   createCredential,
+  createJobHandlers,
   createOrganization,
   dismissSkillSuggestion,
+  drainOutbox,
+  enableCaches,
   enqueueIdleMemoryReviews,
   ForbiddenError,
   fenceFor,
@@ -15,10 +18,13 @@ import {
   insertMessage,
   MEMORY_REVIEW_IDLE_MS,
   MEMORY_REVIEW_JOB,
+  MEMORY_REVIEW_TURN_LINE,
   NotFoundError,
   openDm,
+  postPersonMessage,
   recordReviewTurn,
   runMemoryReviewJob,
+  SKILL_REVISION_TURN_LINE,
   saveSkillSuggestion,
   setAgentAudience,
   setAgentEditors,
@@ -30,7 +36,10 @@ import {
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
-afterEach(() => f?.close());
+afterEach(async () => {
+  enableCaches(false);
+  await f?.close();
+});
 
 async function createRunRow(
   fixture: Fixture,
@@ -606,5 +615,50 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
     expect(dismissed).toEqual({ dismissed: true });
     const [reloaded] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, cardToDismiss.id));
     expect((reloaded?.meta as { skillSuggestion?: { status?: string } })?.skillSuggestion?.status).toBe("dismissed");
+  });
+
+  test("changing memory review settings invalidates the org cache for the very next run", async () => {
+    const seenPrompts: string[] = [];
+    f = await setup({
+      askAgent: true,
+      reply: (req) => {
+        if (!req.outputSchema) {
+          seenPrompts.push(typeof req.system === "string" ? req.system : req.system.map((b) => b.text).join("\n"));
+        }
+        return { chunks: [req.outputSchema ? '{"needs_agent":0,"scores":[],"reason":"none"}' : "ok"] };
+      },
+    });
+    enableCaches(true);
+    const handlers = createJobHandlers(f.jobDeps);
+    const postDeps = { db: f.db, pubsub: f.pubsub };
+
+    // Run 1: default interval 0 -> cached as off, turn line absent.
+    await postPersonMessage(postDeps, f.owner.id, f.org.id, f.general.id, { body: "@dev primeiro turno" });
+    await drainOutbox(f.db, handlers);
+    expect(seenPrompts).toHaveLength(1);
+    expect(seenPrompts[0]).not.toContain(MEMORY_REVIEW_TURN_LINE);
+
+    // Enable interval 10 + automatic -> cache invalidated, next run sees both turn lines.
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "automatic" });
+    await postPersonMessage(postDeps, f.owner.id, f.org.id, f.general.id, { body: "@dev segundo turno" });
+    await drainOutbox(f.db, handlers);
+    expect(seenPrompts).toHaveLength(2);
+    expect(seenPrompts[1]).toContain(MEMORY_REVIEW_TURN_LINE);
+    expect(seenPrompts[1]).toContain(SKILL_REVISION_TURN_LINE);
+
+    // Switch skillLearning to ask -> cache invalidated, skill revision line dropped while memory review stays on.
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { skillLearning: "ask" });
+    await postPersonMessage(postDeps, f.owner.id, f.org.id, f.general.id, { body: "@dev terceiro turno" });
+    await drainOutbox(f.db, handlers);
+    expect(seenPrompts).toHaveLength(3);
+    expect(seenPrompts[2]).toContain(MEMORY_REVIEW_TURN_LINE);
+    expect(seenPrompts[2]).not.toContain(SKILL_REVISION_TURN_LINE);
+
+    // Disable again -> cache invalidated, next run drops memory review guidance.
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 0 });
+    await postPersonMessage(postDeps, f.owner.id, f.org.id, f.general.id, { body: "@dev quarto turno" });
+    await drainOutbox(f.db, handlers);
+    expect(seenPrompts).toHaveLength(4);
+    expect(seenPrompts[3]).not.toContain(MEMORY_REVIEW_TURN_LINE);
   });
 });

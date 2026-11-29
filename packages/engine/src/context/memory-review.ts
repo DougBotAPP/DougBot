@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, type Executor, eq, gt, inArray, isNull, lte, schema, sql } from "@dougbot/db";
 import { getAgent, requireAgentEditor } from "../agents";
 import { recordAudit } from "../audit";
+import { caches } from "../cache";
 import { requireChannelAccess } from "../channels";
 import { BudgetExceededError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishListChanged, publishMessageCreated } from "../events";
@@ -86,19 +87,24 @@ function parseSkillLearning(value: string | null | undefined): SkillLearningMode
   return "automatic";
 }
 
-/** Reads the workspace's memory review settings fresh (null interval resolves to 0 = Off for safe rollout). */
+/** The cache key `setMemoryReviewSettings` and `updateOrgSettings` drop when the settings change. */
+export const memoryReviewSettingsCacheKey = (orgId: string) => `${orgId}:memory-review`;
+
+/** Reads the workspace's memory review settings (cached per org and invalidated on change; null interval resolves to 0 = Off for safe rollout). */
 export async function memoryReviewSettingsOf(db: Executor, orgId: string): Promise<MemoryReviewSettings> {
-  const [row] = await db
-    .select({
-      interval: organizationSettings.memoryReviewInterval,
-      skillLearning: organizationSettings.skillLearningMode,
-    })
-    .from(organizationSettings)
-    .where(eq(organizationSettings.orgId, orgId));
-  return {
-    interval: parseInterval(row?.interval),
-    skillLearning: parseSkillLearning(row?.skillLearning),
-  };
+  return caches.orgs.getOrLoad(memoryReviewSettingsCacheKey(orgId), async () => {
+    const [row] = await db
+      .select({
+        interval: organizationSettings.memoryReviewInterval,
+        skillLearning: organizationSettings.skillLearningMode,
+      })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    return {
+      interval: parseInterval(row?.interval),
+      skillLearning: parseSkillLearning(row?.skillLearning),
+    };
+  }) as Promise<MemoryReviewSettings>;
 }
 
 /** Settings view for Configurações › Geral (`configure` to read, `administrator` to edit). */
@@ -145,6 +151,7 @@ export async function setMemoryReviewSettings(
       target: organizationSettings.orgId,
       set: { memoryReviewInterval: interval, skillLearningMode: skillLearning, updatedAt: new Date() },
     });
+  caches.orgs.delete(memoryReviewSettingsCacheKey(orgId));
 
   await recordAudit(db, {
     orgId,
