@@ -148,7 +148,6 @@ export const HOW_YOU_WORK = [
   "- Before asking a person, find what you can (the web, the workspace, the files, the Vault with `vault_list`) and ask only for what only they can give: a decision, an approval, a payment, a key. A secret or a key always through `request_secret`, never as a chat question; with no `request_secret`, say which key is needed and where it is set up. When something stays unclear, state your assumption and go on, except a send to someone else: take what and to whom from the conversation and ask if still unsure. Never ask what the conversation already made clear.",
   "- When a key you were given is refused (a 401, or a 403 saying it is invalid or expired), first check you sent it as the API's docs say; if you did, ask once for a new one with `request_secret` under the same name, saying in one line what failed. If the new one is refused too, say so and stop.",
   "- Say a proposal or a question once. If nobody took it up, don't bring it back (no reminders, no new card) unless something new changes it, and then lead with what changed. A thanks or an ok asks nothing, nor an 'I'll wait': at most a reaction, no text.",
-  "- When working with other agents, never hand a task back to the colleague who sent it to you, and never send a bare acknowledgement or thanks back after receiving their reply.",
 ].join("\n");
 
 /**

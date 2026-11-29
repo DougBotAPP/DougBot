@@ -15,6 +15,7 @@ import {
   type ToolContext,
 } from "../src";
 import { SYSTEM_STOP_REASONS, stopOf } from "../src/runs";
+import { isCore, presentTools, RARE_TOOLS } from "../src/tools/directory";
 import { toolPolicy } from "../src/tools/run-policy";
 import { type Fixture, setup } from "./fixtures";
 
@@ -404,5 +405,81 @@ describe("interrupt_agent (ADR doug-0090)", () => {
       "risky",
     );
     expect(decision).toEqual({ action: "allow" });
+  });
+
+  test("interrupt_agent lives in RARE_TOOLS (on-demand via find_tools + use_tool) and stops delegated work", async () => {
+    expect(RARE_TOOLS.has(INTERRUPT_AGENT_TOOL)).toBe(true);
+    expect(isCore({ name: INTERRUPT_AGENT_TOOL, scope: "" })).toBe(false);
+
+    f = await setup({ askAgent: true, toolsOnDemand: true, reply: () => ({ chunks: ["ok"] }) });
+    const infra = await makeAgent("Infra");
+
+    const callerMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "@dev stop infra",
+    });
+    const callerStarted = await startOrJoinRun(f.db, callerMsg, f.agent.id, "mention");
+    const callerRunId = callerStarted && "created" in callerStarted ? callerStarted.created.id : "";
+
+    const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+    const consultId = Bun.randomUUIDv7();
+    const askMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "agent", agentId: f.agent.id, runId: callerRunId, hop: 2 },
+      body: "Check staging",
+      meta: { consultation: { id: consultId, laneKey: `${f.general.id}:${callerMsg.id}` } },
+    });
+    const infraStart = await startOrJoinRun(f.db, askMsg, infra.id, "dm");
+    const targetRunId = infraStart && "created" in infraStart ? infraStart.created.id : "";
+    await f.db.insert(schema.agentConsultations).values({
+      id: consultId,
+      orgId: f.org.id,
+      kind: "note",
+      askerAgentId: f.agent.id,
+      askerRunId: callerRunId,
+      targetAgentId: infra.id,
+      targetRunId,
+      channelId: dm.id,
+      messageId: askMsg.id,
+      waitId: `async:${Bun.randomUUIDv7()}`,
+      question: "Check staging",
+      chain: [f.agent.id],
+      laneKey: `${f.general.id}:${callerMsg.id}`,
+      expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+    });
+
+    const ctx: ToolContext = {
+      db: f.db,
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      runId: callerRunId,
+      channelId: f.general.id,
+      threadRootId: callerMsg.id,
+      triggerMessageId: callerMsg.id,
+      loadedGroups: [],
+    };
+    if (!f.tools) throw new Error("missing tools");
+    const granted = await f.tools.granted(ctx);
+    const listed = presentTools(granted, undefined, []);
+    expect(listed.some((t) => t.name === INTERRUPT_AGENT_TOOL)).toBe(false);
+
+    const findTool = listed.find((t) => t.name === "find_tools");
+    if (!findTool) throw new Error("missing find_tools");
+    const found = await findTool.execute({ query: "stop delegated work" }, ctx);
+    expect(found.content).toContain(INTERRUPT_AGENT_TOOL);
+
+    const invoke = await f.tools.invoke(ctx, {
+      toolUseId: `tu_${Bun.randomUUIDv7()}`,
+      name: "use_tool",
+      input: { tool: INTERRUPT_AGENT_TOOL, arguments: { agent: "@infra", reason: "Superseded" } },
+    });
+    expect(invoke.type).toBe("result");
+    if (invoke.type === "result") expect(invoke.output.isError).toBeFalsy();
+    const [stopped] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, targetRunId));
+    expect(stopped?.status).toBe("canceled");
+    expect(stopped?.error).toBe("delegator_interrupted");
   });
 });

@@ -409,6 +409,8 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "send_sticker",
   "read_skill_file",
   "find_agent",
+  // Only needed when cancelling delegated work (docs/adr/doug-0090-agent-handoff-contract.md).
+  "interrupt_agent",
   "get_my_usage",
   "set_status",
   "set_reply_style",
@@ -484,7 +486,7 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or a message by its link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, your usage, instruction changes, your own settings, the agents' line on commits, feedback on this app)",
+    "More of the conversation (reading a channel or a message by its link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, the agents' line on commits, feedback on this app)",
   drive: "Files (Drive)",
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
