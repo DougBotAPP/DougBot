@@ -264,6 +264,9 @@ jobs:
             apps/server/test/runner/browser.test.ts
             packages/db/test/migrate-steps.test.ts
             packages/db/test/schema.test.ts
+            packages/engine/test/vps-mac-bridge.test.ts
+            apps/server/test/runner/mac-automation.test.ts
+            apps/server/test/runner/mac-desktop.test.ts
             apps/web/test/browser-card-stack.test.tsx
             apps/web/test/channel-display-name.test.tsx
           )
