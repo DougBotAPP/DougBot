@@ -1346,6 +1346,12 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
+  // Conversation-bound history recall and session handoff (docs/adr/doug-0092-history-recall-and-session-handoff.md):
+  // per-partition anchor lookup and reverse keyset scan on `messages` (no CONCURRENTLY: `messages` is partitioned),
+  // plus `replaced_from` on `agent_cli_sessions` to track the previous session id across replacements.
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_id_idx" ON "messages" USING btree ("org_id", "channel_id", "id") WHERE "messages"."deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_created_id_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC, "id" DESC) WHERE "messages"."deleted_at" IS NULL`,
+  `ALTER TABLE "agent_cli_sessions" ADD COLUMN IF NOT EXISTS "replaced_from" text`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

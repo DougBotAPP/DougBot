@@ -33,6 +33,7 @@ export const agentCliSessions = pgTable(
     conversation: uuid().notNull(),
     brain: text().notNull(),
     sessionId: text().notNull(),
+    replacedFrom: text(),
     machineId: uuid().notNull(),
     accountId: uuid(),
     state: text().$type<"live" | "unloaded" | "closed">().notNull().default("live"),

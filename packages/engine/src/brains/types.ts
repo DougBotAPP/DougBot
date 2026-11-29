@@ -165,6 +165,11 @@ export interface BrainTurn {
   /** The text the person/system sent that starts this turn (also the last user message). */
   trigger: string;
   /**
+   * Computer brains: deterministic replacement-session history handoff packet (<= 32,000 chars,
+   * docs/adr/doug-0092-history-recall-and-session-handoff.md) when starting a new CLI session (`!session?.resume`).
+   */
+  handoff?: string;
+  /**
    * Computer brains: the checkouts' sync already started for this turn (during the quiet window), used instead of
    * starting one (`prepareAgentCode`).
    */

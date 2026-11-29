@@ -11,6 +11,7 @@ import type { Brain, BrainEvent, BrainIO, BrainTurn } from "../brains/types";
 
 export type WorkEventType =
   | "turn_started"
+  | "session_handoff"
   | "tool_started"
   | "tool_called"
   | "steer_read"

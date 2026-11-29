@@ -263,6 +263,8 @@ const READS = new Set([
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
+  "history_search",
+  "history_read",
 ]);
 
 /**

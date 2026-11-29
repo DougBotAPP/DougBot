@@ -24,6 +24,7 @@ import { runAuthorityById, UUID } from "../authority";
 import { caches } from "../cache";
 import { isChannelMember, peopleAllIn, personReach } from "../channels";
 import { consultationOrigin } from "../consultations";
+import { inSessionSql, sessionWindowAt } from "../conversation-sessions";
 import { personAgentDmKey } from "../dms";
 import type { MemoryUpdate } from "../events";
 import { cutText } from "../format";
@@ -572,6 +573,18 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (!root || !allowed.includes(root.channelId)) return notFound;
           place = { channelId: root.channelId, threadId: root.threadId ?? root.id };
         } else if (!allowed.includes(ctx.channelId)) return notFound;
+        const [runRow] = ctx.runId
+          ? await ctx.db
+              .select({ createdAt: agentRuns.createdAt })
+              .from(agentRuns)
+              .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)))
+          : [];
+        const sessionWindow = await sessionWindowAt(
+          ctx.db,
+          ctx.orgId,
+          place.channelId,
+          runRow?.createdAt ?? new Date(),
+        );
         const scope = and(
           eq(messages.orgId, ctx.orgId),
           eq(messages.channelId, place.channelId),
@@ -580,6 +593,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           place.threadId
             ? or(eq(messages.id, place.threadId), eq(messages.threadId, place.threadId))
             : isNull(messages.threadId),
+          sessionWindow
+            ? inSessionSql(sessionWindow, place.channelId === ctx.channelId ? ctx.runId : undefined)
+            : undefined,
         );
         const window = (where: SQL | undefined, order: "asc" | "desc", n: number) =>
           ctx.db
@@ -607,6 +623,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const mine = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
           rows = rows.filter((_, i) => mine[i]);
         }
+        if (focus && !rows.some((r) => r.id === focus)) return notFound;
         // The asker's own DM, read from elsewhere: each line says it is private.
         if (asker && place.channelId === asker.channelId) {
           rows = rows.map((m) => ({ ...m, where: privateFrom(asker.name) }));
@@ -1101,15 +1118,56 @@ async function routineDraft(
 export const READ_CONVERSATION_TOOL = "read_conversation";
 const CONVERSATION_MAX = 40;
 const CONVERSATION_MESSAGE_CHARS = 1500;
+const CONVERSATION_HEAD_SHARE = 0.65;
+const CONVERSATION_PAGE_CHARS = 15_500;
 
-/** `read_conversation`'s lines: who, where, when and the link above each text; `focus` marked. */
+/**
+ * Bounded head+tail cut for a long message in `read_conversation`
+ * (docs/adr/doug-0092-history-recall-and-session-handoff.md): preserves start and end without splitting UTF-16
+ * surrogate pairs, and points to `history_read` with `messageId` and `offset`.
+ */
+function cutConversationBody(body: string, messageId: string, limit = CONVERSATION_MESSAGE_CHARS): string {
+  if (body.length <= limit) return body;
+  let head = Math.floor(limit * CONVERSATION_HEAD_SHARE);
+  if (head > 0 && head < body.length) {
+    const prev = body.charCodeAt(head - 1);
+    const curr = body.charCodeAt(head);
+    if (prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff) head--;
+  }
+  let tail = limit - head;
+  const tailStart = body.length - tail;
+  if (tailStart > 0 && tailStart < body.length) {
+    const prev = body.charCodeAt(tailStart - 1);
+    const curr = body.charCodeAt(tailStart);
+    if (prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff) tail--;
+  }
+  const omitted = Math.max(0, body.length - head - tail);
+  return `${body.slice(0, head)}\n[${omitted} characters left out; use history_read with messageId "${messageId}" and offset ${head} to read them.]\n${body.slice(body.length - tail)}`;
+}
+
+/** `read_conversation`'s lines: who, where, when and the link above each text; `focus` marked, bounded page size. */
 function conversationText(rows: DescribedMessage[], focus: string | null) {
-  const lines = rows.map((m) => {
+  const rendered = rows.map((m) => {
     const reply = m.threadId && m.threadId !== m.id ? ", in a thread" : "";
     const at = `${m.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-    return `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} ${m.link}\n${cutText(m.body, CONVERSATION_MESSAGE_CHARS)}`;
+    return {
+      id: m.id,
+      text: `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} ${m.link}\n${cutConversationBody(m.body, m.id)}`,
+    };
   });
-  return untrustedBlock("workspace messages", lines.join("\n\n"), 16_000);
+  const kept: string[] = [];
+  let used = 0;
+  for (let i = rendered.length - 1; i >= 0; i--) {
+    const entry = rendered[i];
+    if (!entry) continue;
+    const cost = entry.text.length + (kept.length > 0 ? 2 : 0);
+    if (kept.length > 0 && used + cost > CONVERSATION_PAGE_CHARS && entry.id !== focus) {
+      break;
+    }
+    kept.unshift(entry.text);
+    used += cost;
+  }
+  return untrustedBlock("workspace messages", kept.join("\n\n"), 16_000);
 }
 
 /**
