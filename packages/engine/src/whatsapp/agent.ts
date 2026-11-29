@@ -15,6 +15,8 @@ import { type Agent, getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { recordPlanUsage, toolOff } from "../brains/claude-code";
+import { accountFailureKey, providerFailureHeld } from "../brains/select";
+import type { BrainKind } from "../brains/types";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { agentInstructions, HOUSE_SECRECY, skillBodyOf } from "../doug-team/protected";
@@ -629,7 +631,11 @@ export async function whatsappStandIns(
     .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
   const { planRoom } = await import("../machine-accounts");
   return rows
-    .filter((r) => planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0)
+    .filter(
+      (r) =>
+        planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0 &&
+        !providerFailureHeld(accountFailureKey(r.machineId, r.kind as BrainKind, r.id), now),
+    )
     .map((r) => ({ kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id }));
 }
 
