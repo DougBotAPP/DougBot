@@ -86,7 +86,6 @@ export const RIGHT_HAND_GRANTS: readonly string[] = [
  * (its browser shows on the seat's desktop, asked for there), missions, and keeping something running after the run.
  */
 export const RIGHT_HAND_NOT_OFFERED: ReadonlySet<string> = new Set([
-  "request_folder_access",
   "browser_ask_person",
   "propose_mission",
   "keep_running",
