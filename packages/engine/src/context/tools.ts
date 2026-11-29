@@ -72,6 +72,7 @@ import {
 } from "./items";
 import { kindFamily, overlap } from "./judgments";
 import { learnTrust, ownWords } from "./learn";
+import { ESSENTIAL_MEMORY_BUDGET_CHARS } from "./memory-review-prompt";
 import { CARD_MAX_AGENTS, ownerDecides, type Proposal, proposeChange } from "./proposals";
 import { type ContextDeps, ensureThreadSummary, judgeOf, memoryJudging, schedulesOf } from "./summaries";
 
@@ -739,6 +740,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               confidence: said ? 0.95 : trust === "low" ? 0.5 : 0.75,
               createdByKind: said ? "person" : "agent",
               createdById: said ? person : ctx.agentId,
+              userControlled: said,
               reach: input.reach === "this_workspace" ? "here" : input.reach === "all_workspaces" ? "all" : undefined,
             },
             // Only a person's words replace what a person wrote; the agent's own finding stands beside it. A rule
@@ -910,6 +912,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           },
           change: { type: "string", maxLength: 2000 },
           replaces: { type: "string", minLength: 1, maxLength: 2000 },
+          section: {
+            type: "string",
+            minLength: 1,
+            maxLength: 120,
+            description: "Heading/section to place `change` under in place (never 'Learned').",
+          },
           roles: {
             type: "array",
             maxItems: CARD_MAX_AGENTS,
@@ -1013,6 +1021,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             agentIds: target === "agents" ? handles.map(idOf) : undefined,
             change,
             replaces,
+            section: typeof input.section === "string" && input.section.trim() ? input.section.trim() : undefined,
             roles: roles.map((r) => ({ agentId: idOf(r.agent), role: r.role })),
             access: lines.map((l) => ({ agentId: idOf(l.agent), lines: [l.line] })),
             rationale: str(input.reason),
@@ -1592,6 +1601,8 @@ export async function retrieveForRun(
     runId?: string;
     /** The holdout arm (`memoryArmOf`): its own items come in whatever the request, as before ADR 0167. */
     withOwn?: boolean;
+    /** Background memory reviewer active (docs/adr/doug-0096-memory-reviewer.md): essential full-text, no holdout. */
+    reviewActive?: boolean;
   },
 ): Promise<{ text: string; itemIds: string[]; matchedIds: string[] }> {
   const { db } = deps;
@@ -1621,7 +1632,7 @@ export async function retrieveForRun(
   );
   // Fresh beats merely popular: relevance with a 30-day recency, so what was used most doesn't stay on top forever.
   const freshness = sql`0.7 * ${contextItems.relevance} + 0.3 * exp(-extract(epoch from now() - ${contextItems.updatedAt}) / 2592000.0)`;
-  const [pinned, holders, said, personal, often, team, own] = await Promise.all([
+  const [pinned, holders, said, personal, often, team, own, essential] = await Promise.all([
     db
       .select()
       .from(contextItems)
@@ -1681,13 +1692,22 @@ export async function retrieveForRun(
       )
       .orderBy(asc(contextItems.createdAt))
       .limit(10),
-    input.withOwn
+    input.withOwn && !input.reviewActive
       ? db
           .select()
           .from(contextItems)
           .where(and(base, eq(contextItems.agentId, input.agentId), sql`not ${howToSql()}`))
           .orderBy(desc(contextItems.verified), desc(freshness))
           .limit(15)
+      : Promise.resolve([] as ContextItem[]),
+    // Essential memories (docs/adr/doug-0096-memory-reviewer.md): always injected whole (up to 8 KB), no holdout split.
+    input.reviewActive
+      ? db
+          .select()
+          .from(contextItems)
+          .where(and(base, eq(contextItems.agentId, input.agentId), eq(contextItems.inclusion, "essential")))
+          .orderBy(desc(contextItems.pinned), desc(contextItems.updatedAt))
+          .limit(100)
       : Promise.resolve([] as ContextItem[]),
   ]);
   let searched: ContextItem[] = [];
@@ -1714,10 +1734,10 @@ export async function retrieveForRun(
     searched = await withLinked(db, base, searched);
   }
   const budget = input.budgetChars ?? MEMORY_BUDGET_CHARS;
-  // The fixed core first and never cut: what people said and pinned. Then what matched this request, before who
-  // holds which access: the budget goes to what the run is about (ADR 0167).
-  const core = new Set([...team, ...pinned, ...personal, ...said].map((i) => i.id));
-  const candidates = [...team, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
+  // The fixed core first and never cut: what people said and pinned (plus essential memories when review is active).
+  const essentialIds = new Set(essential.map((i) => i.id));
+  const core = new Set([...team, ...essential, ...pinned, ...personal, ...said].map((i) => i.id));
+  const candidates = [...team, ...essential, ...pinned, ...personal, ...said, ...searched, ...own, ...holders];
   const fromDm = dm ? await Promise.all(candidates.map((i) => dm.item(i))) : null;
   const picked = pickDistinct(
     candidates.filter((_, i) => fromDm?.[i] !== false),
@@ -1728,17 +1748,27 @@ export async function retrieveForRun(
   const lines: string[] = [];
   const speakers = await speakersOf(db, picked);
   let used = 0;
+  let essentialUsed = 0;
   for (const item of picked) {
-    // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
-    // A how-to's method is the point: it gets the room a pinned item does.
-    const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
+    // Essential memories under the background reviewer are injected whole (no 240-char truncation) up to 8 KB.
+    const isEssential = Boolean(input.reviewActive && essentialIds.has(item.id));
     const content = item.content.replace(/\s+/g, " ");
-    const shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
+    let shown: string;
+    if (isEssential) {
+      if (essentialUsed + content.length > ESSENTIAL_MEMORY_BUDGET_CHARS) continue;
+      shown = content;
+    } else {
+      // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
+      // A how-to's method is the point: it gets the room a pinned item does.
+      const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
+      shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
+    }
     const line = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
     if (used + line.length > budget && !core.has(item.id)) continue;
     seen.add(item.id);
     lines.push(line);
-    used += line.length;
+    if (isEssential) essentialUsed += content.length;
+    else used += line.length;
   }
   const rest = (dm ? await filterAsync(often, (i) => dm.item(i)) : often)
     .filter((i) => !seen.has(i.id))

@@ -18,6 +18,7 @@ import {
 } from "@dougbot/db";
 import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
+import { onChatCleared } from "./context/memory-review";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { readableBody } from "./message-preview";
@@ -280,6 +281,8 @@ async function openSession(
   });
   // The conversation's sessions as each run reads them (`sessionWindowAt`) are read again after this boundary.
   caches.sessions.delete(`${input.orgId}:${input.channelId}`);
+  // Trigger background memory review on the stretch before the new session (docs/adr/doug-0096-memory-reviewer.md).
+  await onChatCleared({ db, pubsub: input.pubsub }, input.orgId, input.channelId).catch(() => {});
   await publishChannelEvent(input.pubsub, {
     type: "conversation.session",
     channelId: input.channelId,

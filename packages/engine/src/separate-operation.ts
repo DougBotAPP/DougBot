@@ -130,6 +130,28 @@ async function namesOf(db: Database, orgIds: string[]): Promise<Map<string, OrgN
     if (m && OWN_ENTITY.test(m[2] ?? "")) own(e.orgId, name);
     else known(e.orgId, name);
   }
+  // Complementary protection when background memory review replaces `reflectThread` (docs/adr/doug-0096-memory-reviewer.md):
+  // workspace-local facts (`reach = 'here'`) that explicitly name a client, company, project or brand stay fenced.
+  const localFacts = await db
+    .select({ orgId: contextItems.orgId, content: contextItems.content })
+    .from(contextItems)
+    .where(
+      and(
+        inArray(contextItems.orgId, orgIds),
+        eq(contextItems.kind, "fact"),
+        eq(contextItems.reach, "here"),
+        eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
+      ),
+    );
+  const NAMED_LOCAL_ENTITY =
+    /\b(?:[Cc]liente|[Cc]lient|[Ee]mpresa|[Cc]ompany|[Pp]rojeto|[Pp]roject|[Mm]arca|[Bb]rand)\s+([A-ZÀ-Ý][\p{L}\p{N}&._-]*(?:\s+[A-ZÀ-Ý][\p{L}\p{N}&._-]*){0,3})/gu;
+  for (const f of localFacts) {
+    for (const m of f.content.matchAll(NAMED_LOCAL_ENTITY)) {
+      const name = (m[1] ?? "").trim();
+      if (name) own(f.orgId, name);
+    }
+  }
   const people = await db
     .select({ orgId: organizationMembers.orgId, userId: users.id, name: users.name })
     .from(organizationMembers)

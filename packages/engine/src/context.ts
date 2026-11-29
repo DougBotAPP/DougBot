@@ -29,6 +29,7 @@ import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
+import type { SkillLearningMode } from "./context/memory-review";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -198,6 +199,14 @@ export const WORK_IN_BACKGROUND_LINE =
  */
 export const SAY_NOW_LINE =
   '- Before work that takes more than a few seconds, say in a few words that you got it, as a person would ("Entendido, vou com a 1ª."), not your plan or steps (say_now, in the same response as your first work call); your final message brings the result. Never for a quick answer, nor with work_in_background.';
+
+/** Memory guidance when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md). */
+export const MEMORY_REVIEW_TURN_LINE =
+  "- A background review updates your memory after conversations: when a person corrects how you do a task, apply the fix right away without calling memory tools or announcing that you will remember it, unless they explicitly ask you to remember or forget something.";
+
+/** In-turn single-step skill revision guidance, active only in `automatic` skill learning mode (doug-0096). */
+export const SKILL_REVISION_TURN_LINE =
+  "- When you loaded one of your own skills in this turn and the user corrects how to follow it, or a step fails and you find the fix, revise only that step in your skill with `update_skill`.";
 
 export const finishWhatYouStart = (followUp: boolean) =>
   `- Finish what you start. Carry a task to the end in this turn: the request is the go-ahead for every step it needs. Never end your turn on a promise ('vou checar de novo', 'te aviso quando terminar'): do it now. ${
@@ -649,6 +658,12 @@ export async function buildRunContext(
     work?: boolean;
     /** `say_now` is available and people read this conversation as it goes (ADR 0207): one line before slow work. */
     sayNow?: boolean;
+    /** Background memory & skill review settings for this run (docs/adr/doug-0096-memory-reviewer.md). */
+    memoryReview?: {
+      active: boolean;
+      skillLearning: SkillLearningMode;
+      pendingSuggestionNote?: string | null;
+    };
     /** `set_goal` is listed (docs/adr/doug-0042-goal-of-the-work.md): the goal before work of more than two steps. */
     goal?: boolean;
     /** `show_block` and `start_poll` are available: when to use them (a routine's run is refused them). */
@@ -1166,7 +1181,7 @@ export async function buildRunContext(
     {
       text: [
         options.toolsAvailable
-          ? `${howYouWork(agent.approvalsLevel, personal)}\n${finishWhatYouStart(Boolean(options.followUp))}${options.sayNow ? `\n${SAY_NOW_LINE}` : ""}${options.goal ? `\n${SET_GOAL_LINE}` : ""}${options.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}`
+          ? `${howYouWork(agent.approvalsLevel, personal)}\n${finishWhatYouStart(Boolean(options.followUp))}${options.sayNow ? `\n${SAY_NOW_LINE}` : ""}${options.goal ? `\n${SET_GOAL_LINE}` : ""}${options.work ? `\n${WORK_IN_BACKGROUND_LINE}` : ""}${options.memoryReview?.active ? `\n${MEMORY_REVIEW_TURN_LINE}` : ""}${options.memoryReview?.active && options.memoryReview.skillLearning === "automatic" ? `\n${SKILL_REVISION_TURN_LINE}` : ""}`
           : "",
         [
           "# How to reply",
@@ -1359,6 +1374,9 @@ export async function buildRunContext(
       now: nowFor,
     },
     ...(routine ? [{ turn: true, text: routine.timeLine }] : []),
+    ...(options.memoryReview?.pendingSuggestionNote
+      ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
+      : []),
     ...personLines.map((text) => ({ turn: true, text })),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
     // is an answer.

@@ -412,6 +412,11 @@ export const agents = pgTable(
     statusKind: text(),
     statusSubject: text(),
     statusAt: timestamp({ withTimezone: true }),
+    /**
+     * Incremented when an agent's memories are cleared or reverted (docs/adr/doug-0096-memory-reviewer.md): an
+     * in-flight background review whose snapshot came from an older epoch discards its writes. Created by `EXTRA_COLUMNS`.
+     */
+    memoryReviewEpoch: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp({ withTimezone: true }),
@@ -607,6 +612,16 @@ export const organizationSettings = pgTable("organization_settings", {
    * `EXTRA_COLUMNS`.
    */
   busyMessageMode: text().$type<"steer" | "queue">().notNull().default("steer"),
+  /**
+   * Turns between background memory reviews (docs/adr/doug-0096-memory-reviewer.md): 0 or null keeps the reviewer off
+   * (legacy writers stay active); 10, 20 or 40 enables the single reviewer. Created by `EXTRA_COLUMNS`.
+   */
+  memoryReviewInterval: integer(),
+  /**
+   * How the background reviewer handles skill lessons (docs/adr/doug-0096-memory-reviewer.md): `automatic`, `ask` or
+   * `off`. Null resolves to `automatic`. Created by `EXTRA_COLUMNS`.
+   */
+  skillLearningMode: text().$type<"automatic" | "ask" | "off">(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -1,0 +1,444 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { and, eq, schema } from "@dougbot/db";
+import {
+  closeThread,
+  createAgent,
+  dismissSkillSuggestion,
+  enqueueIdleMemoryReviews,
+  fenceFor,
+  flushHeldNotices,
+  getMemoryReviewSettings,
+  insertMessage,
+  MEMORY_REVIEW_IDLE_MS,
+  MEMORY_REVIEW_JOB,
+  openDm,
+  recordReviewTurn,
+  runMemoryReviewJob,
+  saveSkillSuggestion,
+  setMemoryReviewSettings,
+  setSeparateOperation,
+  startSession,
+} from "../src";
+import { type Fixture, setup } from "./fixtures";
+
+let f: Fixture;
+afterEach(() => f?.close());
+
+async function createRunRow(
+  fixture: Fixture,
+  opts: {
+    agentId?: string;
+    channelId: string;
+    threadRootId?: string;
+    triggerMessageId?: string;
+    status?: "queued" | "running" | "done" | "failed";
+    background?: boolean;
+  },
+) {
+  const triggerMessageId = opts.triggerMessageId ?? Bun.randomUUIDv7();
+  const [run] = await fixture.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: fixture.org.id,
+      agentId: opts.agentId ?? fixture.agent.id,
+      channelId: opts.channelId,
+      threadRootId: opts.threadRootId ?? triggerMessageId,
+      triggerMessageId,
+      trigger: "mention",
+      hop: 1,
+      status: opts.status ?? "done",
+      background: opts.background ?? false,
+    })
+    .returning();
+  if (!run) throw new Error("run insert failed");
+  return run;
+}
+
+describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () => {
+  test("settings read/write with audit and exclusions (channel, routine, agentsDm, failed run, interval 0)", async () => {
+    f = await setup();
+    const initial = await getMemoryReviewSettings(f.db, f.owner.id, f.org.id);
+    expect(initial).toEqual({ interval: 0, skillLearning: "automatic", canEdit: true });
+
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const dmMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Oi",
+    });
+
+    // Interval 0 (Off): nothing queued.
+    const offRun = await createRunRow(f, { channelId: dm.id });
+    expect(await recordReviewTurn({ db: f.db }, offRun, { memoryCommitted: false })).toBe(false);
+
+    // Enable 10 turns / automatic.
+    const updated = await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, {
+      interval: 10,
+      skillLearning: "automatic",
+    });
+    expect(updated).toEqual({ interval: 10, skillLearning: "automatic", canEdit: true });
+
+    // Channel (non-DM): excluded.
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "No canal",
+    });
+    const chRun = await createRunRow(f, { channelId: f.general.id });
+    expect(await recordReviewTurn({ db: f.db }, chRun, { memoryCommitted: false })).toBe(false);
+
+    // Routine (background): excluded.
+    const bgRun = await createRunRow(f, { channelId: dm.id, background: true });
+    expect(await recordReviewTurn({ db: f.db }, bgRun, { memoryCommitted: false })).toBe(false);
+
+    // Failed run: excluded.
+    const failedRun = await createRunRow(f, { channelId: dm.id, status: "failed" });
+    expect(await recordReviewTurn({ db: f.db }, failedRun, { memoryCommitted: false })).toBe(false);
+
+    // Agent-only DM: excluded.
+    const otherAgent = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops", role: "Ops", instructions: "Ops.", credentialId: f.credential.id },
+      { model: "claude-sonnet-5-5" },
+    );
+    const [agentsDm] = await f.db
+      .insert(schema.channels)
+      .values({
+        orgId: f.org.id,
+        kind: "dm",
+        name: "agents-dm",
+        dmKey: [f.agent.id, otherAgent.id]
+          .sort()
+          .map((id) => `a:${id}`)
+          .join("|"),
+      })
+      .returning();
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: agentsDm!.id,
+      author: { type: "agent", agentId: otherAgent.id, runId: null, hop: 1, stretchId: null },
+      body: "Hey peer",
+    });
+    const adRun = await createRunRow(f, { channelId: agentsDm!.id });
+    expect(await recordReviewTurn({ db: f.db }, adRun, { memoryCommitted: false })).toBe(false);
+
+    const states = await f.db
+      .select()
+      .from(schema.memoryReviewState)
+      .where(eq(schema.memoryReviewState.orgId, f.org.id));
+    expect(states).toHaveLength(0);
+  });
+
+  test("triggers: turn count, memoryCommitted reset, idle sweep, chat clear, and side thread close", async () => {
+    f = await setup();
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "automatic" });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const dmMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Vamos começar",
+    });
+
+    // 3 turns -> not at interval 10 yet.
+    for (let i = 0; i < 3; i++) {
+      const r = await createRunRow(f, { channelId: dm.id });
+      expect(await recordReviewTurn({ db: f.db }, r, { memoryCommitted: false })).toBe(false);
+    }
+
+    // memoryCommitted resets counter to 0, keeping cursor when skillLearning !== "off".
+    const commitRun = await createRunRow(f, { channelId: dm.id });
+    await recordReviewTurn({ db: f.db }, commitRun, { memoryCommitted: true });
+    const [state] = await f.db
+      .select()
+      .from(schema.memoryReviewState)
+      .where(eq(schema.memoryReviewState.channelId, dm.id));
+    expect(state?.turnsSinceReview).toBe(0);
+    expect(state?.lastReviewedMessageId).toBeNull();
+
+    // 3 turns + 16 min idle -> idle sweep enqueues MEMORY_REVIEW_JOB.
+    for (let i = 0; i < 3; i++) {
+      const r = await createRunRow(f, { channelId: dm.id });
+      await recordReviewTurn({ db: f.db }, r, { memoryCommitted: false });
+    }
+    const future = new Date(Date.now() + MEMORY_REVIEW_IDLE_MS + 60_000);
+    const queuedIdle = await enqueueIdleMemoryReviews({ db: f.db }, future);
+    expect(queuedIdle).toBe(1);
+
+    // Clear outbox to test turn-count trigger reaching 10.
+    await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, MEMORY_REVIEW_JOB));
+    for (let i = 0; i < 6; i++) {
+      const r = await createRunRow(f, { channelId: dm.id });
+      expect(await recordReviewTurn({ db: f.db }, r, { memoryCommitted: false })).toBe(false);
+    }
+    const tenth = await createRunRow(f, { channelId: dm.id });
+    expect(await recordReviewTurn({ db: f.db }, tenth, { memoryCommitted: false })).toBe(true);
+
+    // Clear outbox and test "Nova sessão" (chat clear).
+    await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, MEMORY_REVIEW_JOB));
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    const clearJobs = await f.db
+      .select()
+      .from(schema.outbox)
+      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, MEMORY_REVIEW_JOB)));
+    expect(clearJobs).toHaveLength(1);
+    const clearPayload = clearJobs[0]?.payload as { reason?: string } | undefined;
+    expect(clearPayload?.reason).toBe("clear");
+
+    // Side thread inside DM: 1 turn + closeThread -> triggers review.
+    await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, MEMORY_REVIEW_JOB));
+    const reply = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      threadId: dmMsg.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Thread lateral",
+    });
+    const threadRun = await createRunRow(f, {
+      channelId: dm.id,
+      threadRootId: dmMsg.id,
+      triggerMessageId: reply.id,
+    });
+    await recordReviewTurn({ db: f.db }, threadRun, { memoryCommitted: false });
+    await closeThread({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dmMsg.id);
+    const closeJobs = await f.db
+      .select()
+      .from(schema.outbox)
+      .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, MEMORY_REVIEW_JOB)));
+    expect(closeJobs).toHaveLength(1);
+    const closePayload = closeJobs[0]?.payload as { reason?: string; threadId?: string } | undefined;
+    expect(closePayload?.reason).toBe("thread_closed");
+    expect(closePayload?.threadId).toBe(dmMsg.id);
+  });
+
+  test("automatic mode writes memory + skill in 2 calls, holds notice during active run, and flushes on turn end", async () => {
+    let callCount = 0;
+    f = await setup({
+      reply: () => {
+        callCount++;
+        if (callCount === 1) {
+          return {
+            chunks: [
+              JSON.stringify({
+                skill: {
+                  action: "create",
+                  signal: "correction",
+                  name: "Relatorio semanal",
+                  message: "Sempre ordenar métricas por receita antes de enviar o relatório.",
+                },
+                operations: [
+                  { type: "add", text: "Cliente Aurora usa deploy às sextas", inclusion: "essential", kind: "fact" },
+                ],
+              }),
+            ],
+          };
+        }
+        return {
+          chunks: [
+            JSON.stringify({
+              description: "Gera o relatório semanal ordenado por receita.",
+              instructions: "# Relatório semanal\n1. Coletar métricas.\n2. Ordenar por receita decrescente.",
+            }),
+          ],
+        };
+      },
+    });
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "automatic" });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const m1 = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "O cliente Aurora faz deploy às sextas e no relatório semanal sempre ordene por receita.",
+    });
+
+    // Simulate an active running turn during the review so silent lines are held instead of interrupting.
+    const activeRun = await createRunRow(f, {
+      channelId: dm.id,
+      triggerMessageId: m1.id,
+      status: "running",
+    });
+
+    const result = await runMemoryReviewJob(f.context, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      reason: "turns",
+    });
+
+    expect(result.status).toBe("done");
+    expect(result.changes).toBe(1);
+    expect(result.skillAction).toBe("created");
+    expect(callCount).toBe(2);
+
+    // Notices were held because a run was active.
+    const [state] = await f.db
+      .select()
+      .from(schema.memoryReviewState)
+      .where(eq(schema.memoryReviewState.channelId, dm.id));
+    expect(state?.heldNotices).toHaveLength(2);
+
+    // Completing the run flushes both silent notices to the DM.
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, activeRun.id));
+    const flushed = await flushHeldNotices(
+      { db: f.db, pubsub: f.pubsub },
+      { orgId: f.org.id, agentId: f.agent.id, channelId: dm.id, threadId: null },
+    );
+    expect(flushed).toBe(2);
+
+    const dmMsgs = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    expect(dmMsgs.some((m) => (m.meta as Record<string, unknown>)?.memoryReview === true)).toBe(true);
+    expect(dmMsgs.some((m) => m.body.includes("Skill criada"))).toBe(true);
+
+    // Separate operation fence catches "Aurora" from the saved local fact even without reflectThread.
+    await setSeparateOperation(f.db, f.owner.id, f.org.id, { on: true });
+    const otherOrgId = crypto.randomUUID();
+    const fence = await fenceFor(f.db, [f.org.id, otherOrgId]);
+    expect(fence.on).toBe(true);
+    expect(fence.foreignTo("Prepare o relatório do Aurora amanhã", otherOrgId)).toBe(true);
+  });
+
+  test("ask mode posts suggestion card and saveSkillSuggestion runs writer idempotently without full turn", async () => {
+    let callCount = 0;
+    f = await setup({
+      reply: () => {
+        callCount++;
+        if (callCount === 1) {
+          return {
+            chunks: [
+              JSON.stringify({
+                skill: {
+                  action: "create",
+                  signal: "technique",
+                  name: "Deploy sem downtime",
+                  message: "Quer que eu salve uma skill com o passo de drenar conexões antes do deploy?",
+                },
+                operations: [],
+              }),
+            ],
+          };
+        }
+        return {
+          chunks: [
+            JSON.stringify({
+              description: "Executa deploy drenando conexões antes do restart.",
+              instructions: "# Deploy sem downtime\n1. Drenar conexões ativas.\n2. Reiniciar o serviço.",
+            }),
+          ],
+        };
+      },
+    });
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "ask" });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Sempre drene as conexões antes de reiniciar no deploy.",
+    });
+
+    const review = await runMemoryReviewJob(f.context, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+    });
+    expect(review.status).toBe("done");
+    expect(review.skillAction).toBe("suggested");
+    expect(callCount).toBe(1);
+
+    const dmMsgs = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    const card = dmMsgs.find((m) => (m.meta as Record<string, unknown>)?.skillSuggestion != null);
+    expect(card).toBeDefined();
+
+    // Clicking Save runs the tool-less writer (1 call) and marks saved.
+    const saved1 = await saveSkillSuggestion(f.context, f.owner.id, f.org.id, f.agent.id, card!.id);
+    expect(saved1.alreadySaved).toBe(false);
+    expect(saved1.action).toBe("created");
+    expect(callCount).toBe(2);
+
+    // Second click is idempotent (no extra model call).
+    const saved2 = await saveSkillSuggestion(f.context, f.owner.id, f.org.id, f.agent.id, card!.id);
+    expect(saved2.alreadySaved).toBe(true);
+    expect(saved2.skillId).toBe(saved1.skillId);
+    expect(callCount).toBe(2);
+
+    // No agent_run was created by Save.
+    const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.orgId, f.org.id));
+    expect(runs).toHaveLength(0);
+  });
+
+  test("automatic writer failure falls back to Ask-first card, and concurrent job defers cleanly", async () => {
+    let callCount = 0;
+    f = await setup({
+      reply: () => {
+        callCount++;
+        if (callCount === 1) {
+          return {
+            chunks: [
+              JSON.stringify({
+                skill: {
+                  action: "create",
+                  signal: "correction",
+                  name: "Revisao de codigo",
+                  message: "Sempre rodar lint antes de abrir PR.",
+                },
+                operations: [],
+              }),
+            ],
+          };
+        }
+        // Second call returns invalid JSON -> writer fails -> falls back to Ask card!
+        return { chunks: ["not valid json"] };
+      },
+    });
+    await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "automatic" });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "Sempre rode lint antes de abrir PR.",
+    });
+
+    const res = await runMemoryReviewJob(f.context, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+    });
+    expect(res.status).toBe("done");
+    expect(res.skillAction).toBe("suggested");
+
+    // Dismissing the fallback card marks it dismissed.
+    const dmMsgs = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    const card = dmMsgs.find((m) => (m.meta as Record<string, unknown>)?.skillSuggestion != null);
+    expect(card).toBeDefined();
+    await dismissSkillSuggestion(f.db, f.owner.id, f.org.id, card!.id);
+
+    // Concurrency test: mark running_since = now and verify second call defers & sets pending = true.
+    await f.db
+      .update(schema.memoryReviewState)
+      .set({ runningSince: new Date(), pending: false })
+      .where(eq(schema.memoryReviewState.channelId, dm.id));
+    const deferred = await runMemoryReviewJob(f.context, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: dm.id,
+      threadId: null,
+      reason: "clear",
+    });
+    expect(deferred.status).toBe("deferred");
+    const [st] = await f.db
+      .select()
+      .from(schema.memoryReviewState)
+      .where(eq(schema.memoryReviewState.channelId, dm.id));
+    expect(st?.pending).toBe(true);
+    expect(st?.pendingReason).toBe("clear");
+  });
+});

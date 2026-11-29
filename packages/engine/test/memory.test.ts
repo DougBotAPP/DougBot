@@ -1256,7 +1256,7 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
     // Nothing changes until a person accepts.
     expect((await agentRow(ada.id))?.instructions).toBe("Seja breve.");
     for (const r of made) await decideProposal(f.db, f.owner.id, f.org.id, r.id, "accept");
-    expect((await agentRow(lia.id))?.instructions).toBe("Seja breve.\n\n## Learned\n- Responder sempre em português.");
+    expect((await agentRow(lia.id))?.instructions).toBe("Seja breve.\n- Responder sempre em português.");
     expect(await auditOf(ada.id)).toContainEqual(["proposal.accepted", f.owner.id]);
   });
 
