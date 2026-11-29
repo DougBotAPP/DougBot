@@ -443,6 +443,36 @@ const THIS_TURN_INTRO = "What is true now, for this turn (it replaces what earli
 export const THIS_TURN_MAX_CHARS = 2000;
 
 /**
+ * Maximum length of the current request repeated at the end of "# This turn" so long history, memory or rules do not
+ * bury what the person just asked (docs/adr/doug-0097-channel-lead-and-context.md §4). Longer requests get a one-line
+ * reference back to the full text above instead of being duplicated.
+ */
+export const REPEATED_REQUEST_MAX_CHARS = 2000;
+/** Only repeat the request when the turn has enough surrounding context to warrant a reminder at the end. */
+export const REPEATED_REQUEST_MIN_CONTEXT_CHARS = 4000;
+export const REPEATED_REQUEST_MIN_MESSAGES = 4;
+
+/**
+ * Builds the trailing reminder of the current request for "# This turn", or null when the turn is already short
+ * enough that duplicating the request would only add noise.
+ */
+export function repeatedRequestBlock(
+  requestText: string,
+  contextChars: number,
+  messageCount: number,
+): string | null {
+  const trimmed = requestText.trim();
+  if (!trimmed) return null;
+  if (messageCount < REPEATED_REQUEST_MIN_MESSAGES && contextChars <= REPEATED_REQUEST_MIN_CONTEXT_CHARS) {
+    return null;
+  }
+  if (trimmed.length <= REPEATED_REQUEST_MAX_CHARS) {
+    return `## Current request, again\n${trimmed}`;
+  }
+  return `## Current request\nAnswer the current request shown above in full (omitted here because it exceeds ${REPEATED_REQUEST_MAX_CHARS} characters).`;
+}
+
+/**
  * What a computer brain reads at the top of every turn (ADR 0053 §10): the run's per-turn blocks, with
  * the time rendered now, under one heading. The fixed part is clipped; what was found for the trigger
  * (memory, wiki) follows whole when `found` (the run's first turn, or a session started afresh), so a
@@ -451,7 +481,7 @@ export const THIS_TURN_MAX_CHARS = 2000;
 export function thisTurnText(
   system: readonly ContextBlock[],
   now = new Date(),
-  options: { found?: boolean } = {},
+  options: { found?: boolean; request?: { text: string; messageCount?: number; contextChars?: number } } = {},
 ): string {
   const { head, found } = thisTurnParts(system, now, options);
   return [head, found].filter(Boolean).join("\n\n");
@@ -461,7 +491,7 @@ export function thisTurnText(
 export function thisTurnParts(
   system: readonly ContextBlock[],
   now = new Date(),
-  options: { found?: boolean } = {},
+  options: { found?: boolean; request?: { text: string; messageCount?: number; contextChars?: number } } = {},
 ): { head: string; found: string } {
   const blocks = system.filter(isComputerTurnBlock);
   const fixed = blocks.filter((b) => !b.found);
@@ -483,7 +513,17 @@ export function thisTurnParts(
     head.length > THIS_TURN_MAX_CHARS
       ? `${cutText(head, THIS_TURN_MAX_CHARS).trimEnd()}\n[… cut; look it up with your tools if you need more]`
       : head;
-  return { head: clipped, found: found.map((b) => level(b.text)).join("\n\n") };
+  const foundParts = found.map((b) => level(b.text));
+  if (options.request) {
+    const foundLen = foundParts.reduce((n, p) => n + p.length, 0);
+    const repeated = repeatedRequestBlock(
+      options.request.text,
+      options.request.contextChars ?? clipped.length + foundLen,
+      options.request.messageCount ?? 0,
+    );
+    if (repeated) foundParts.push(repeated);
+  }
+  return { head: clipped, found: foundParts.join("\n\n") };
 }
 
 /**
@@ -505,16 +545,20 @@ export function turnNotes(
   const fixed = notes.filter((b) => !b.found);
   const ordered = [...fixed.filter((b) => b.now), ...fixed.filter((b) => !b.now), ...notes.filter((b) => b.found)];
   const current = unmarkCurrent(messages[at]);
+  const baseSections = [
+    "# This turn",
+    THIS_TURN_INTRO,
+    ...(current ? [current.line] : []),
+    ...ordered.map((b) => level(b.text)),
+  ];
+  const requestText = current?.raw ?? extractLastUserRequest(messages[at]);
+  const contextChars = baseSections.reduce((n, s) => n + s.length, 0) + messagesTextChars(messages);
+  const repeated = requestText ? repeatedRequestBlock(requestText, contextChars, messages.length) : null;
   return {
     system: system.map((b) => (isComputerTurnBlock(b) ? { ...b, after: true } : b)),
     notes: {
       at,
-      text: [
-        "# This turn",
-        THIS_TURN_INTRO,
-        ...(current ? [current.line] : []),
-        ...ordered.map((b) => level(b.text)),
-      ].join("\n\n"),
+      text: [...baseSections, ...(repeated ? [repeated] : [])].join("\n\n"),
     },
     ...(current ? { messages: messages.map((m, i) => (i === at ? current.message : m)) } : {}),
   };
@@ -523,15 +567,37 @@ export function turnNotes(
 const CURRENT_MARK = "(current message) ";
 const CURRENT_LINE_MAX = 300;
 
+function messageTexts(m: ModelMessage | undefined): string[] {
+  if (!m) return [];
+  return typeof m.content === "string"
+    ? [m.content]
+    : m.content.flatMap((b) => (b.type === "text" ? [b.text] : []));
+}
+
+function messagesTextChars(messages: readonly ModelMessage[]): number {
+  let total = 0;
+  for (const m of messages) {
+    for (const t of messageTexts(m)) total += t.length;
+  }
+  return total;
+}
+
+function extractLastUserRequest(m: ModelMessage | undefined): string | null {
+  if (m?.role !== "user") return null;
+  const text = messageTexts(m).join("\n\n").trim();
+  if (!text) return null;
+  const parts = text.split(/\n\n(?=\[)/);
+  return parts.at(-1)?.trim() || null;
+}
+
 /**
  * The trigger's turn without its `(current message)` mark, and the mark as a line of the notes: the next run reads
  * that turn unmarked (it is no longer the last), so the cached text must be unmarked already (token-trim B8). Null
  * when the turn has no mark (it holds only the trigger).
  */
-function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; line: string } | null {
+function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; line: string; raw: string } | null {
   if (m?.role !== "user") return null;
-  const texts =
-    typeof m.content === "string" ? [m.content] : m.content.flatMap((b) => (b.type === "text" ? [b.text] : []));
+  const texts = messageTexts(m);
   const marked = texts.find((t) => t.includes(CURRENT_MARK));
   if (marked === undefined) return null;
   const at = marked.indexOf(CURRENT_MARK);
@@ -548,6 +614,7 @@ function unmarkCurrent(m: ModelMessage | undefined): { message: ModelMessage; li
           : m.content.map((b) => (b.type === "text" && b.text === marked ? { ...b, text: unmarked } : b)),
     },
     line: `## The current message\nOf the last messages above, this is the one to answer; the others are context:\n${CURRENT_MARK}${shown}`,
+    raw: part,
   };
 }
 
@@ -571,9 +638,17 @@ export interface RunContext {
   messages: ModelMessage[];
   /**
    * `firstShownAt`: when the oldest message of the thread the run reads whole was written. A thread summary that ends before it
-   * leaves a gap in the conversation (doug-0052, addendum 2026-11-24).
+   * leaves a gap in the conversation (doug-0052, addendum 2026-11-24). `threadMessages` and `lastShownAt` track how close
+   * the thread is to `maxMessages` so `context.summarize_ahead` can run before truncation (doug-0097 §4).
    */
-  stats: { historyMessages: number; systemChars: number; truncated: boolean; firstShownAt: Date | null };
+  stats: {
+    historyMessages: number;
+    threadMessages: number;
+    systemChars: number;
+    truncated: boolean;
+    firstShownAt: Date | null;
+    lastShownAt: Date | null;
+  };
   /** The issue this run works on: its thread is this agent's work on it, or its trigger starts that work. */
   issueId: string | null;
   /**
@@ -1434,10 +1509,12 @@ export async function buildRunContext(
     }),
     stats: {
       historyMessages: history.length,
+      threadMessages: thread.length,
       systemChars,
       truncated: thread.length >= options.maxMessages,
       // The thread is oldest first here (reversed above), the part a thread summary stands in for.
       firstShownAt: thread[0]?.createdAt ?? null,
+      lastShownAt: thread.at(-1)?.createdAt ?? null,
     },
     issueId:
       workIssueId ??
