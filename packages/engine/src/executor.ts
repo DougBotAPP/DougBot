@@ -2920,7 +2920,7 @@ async function executeRunInner(
                   ? `${words.bodyParams.provider} answered with an error (${words.bodyParams.detail}). I'll try again and answer as soon as it works.`
                   : `${words.bodyParams.brain} can't answer right now. I'll answer when it's back.`
                 : PROVIDER_UNAVAILABLE_TEXT,
-              own ? { ...words, brainUnavailable: { brain, code: own } } : words,
+              own ? { ...words, brainUnavailable: { brain, code: own }, retrying: true } : { ...words, retrying: true },
               undefined,
               true,
             );
