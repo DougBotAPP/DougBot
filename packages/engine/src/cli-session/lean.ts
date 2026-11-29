@@ -1,4 +1,5 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { memoryReviewSettingsOf } from "../context/memory-review";
 import { contextSections } from "./turn-context";
 
 /**
@@ -82,6 +83,7 @@ export async function essentialMemory(
   budget = ESSENTIAL_MEMORY_BUDGET,
 ): Promise<string | null> {
   const { contextItems } = schema;
+  const reviewActive = (await memoryReviewSettingsOf(db, where.orgId)).interval > 0;
   const rows = await db
     .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
     .from(contextItems)
@@ -96,6 +98,9 @@ export async function essentialMemory(
         ),
         sql`${contextItems.scopeType} <> 'person'`,
         sql`${contextItems.kind} in ('fact', 'decision', 'preference', 'rule', 'note')`,
+        reviewActive
+          ? or(eq(contextItems.inclusion, "essential"), eq(contextItems.pinned, true))
+          : undefined,
         or(
           sql`cardinality(${contextItems.channelIds}) = 0`,
           sql`${where.channelId}::uuid = any(${contextItems.channelIds})`,
@@ -103,7 +108,12 @@ export async function essentialMemory(
         isNull(contextItems.supersededBy),
       ),
     )
-    .orderBy(desc(contextItems.pinned), desc(contextItems.useCount), desc(contextItems.updatedAt))
+    .orderBy(
+      sql`(${contextItems.inclusion} = 'essential') desc nulls last`,
+      desc(contextItems.pinned),
+      desc(contextItems.useCount),
+      desc(contextItems.updatedAt),
+    )
     .limit(200);
   const lines: string[] = [];
   let room = budget;

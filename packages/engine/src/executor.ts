@@ -180,7 +180,8 @@ import {
 } from "./context";
 import { recordContextUse } from "./context/feedback";
 import { afterTurnDone, learnTags, reportLearnFailure } from "./context/learn";
-import { flushHeldNotices, recordReviewTurn } from "./context/memory-review";
+import { flushHeldNotices, memoryReviewSettingsOf, recordReviewTurn } from "./context/memory-review";
+import { pendingSkillSuggestionNote, type SkillSuggestionMeta } from "./context/skill-suggestion";
 import { rulesForRun } from "./context/rules";
 import { memoryArmOf } from "./context/scorecard";
 import {
@@ -1999,6 +2000,18 @@ async function executeRunInner(
             .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId))),
     deps.tools ? deps.tools.granted(ctx, heldBack) : Promise.resolve([]),
   ]);
+  const reviewSettings = await memoryReviewSettingsOf(db, run.orgId).catch(() => ({
+    interval: 0 as const,
+    skillLearning: "automatic" as const,
+  }));
+  const reviewActive = reviewSettings.interval > 0;
+  // When the background memory reviewer is active (docs/adr/doug-0096-memory-reviewer.md), omit `save_how_to` so
+  // procedures become skills through the reviewer instead of legacy how-to notes.
+  if (reviewActive) {
+    for (let i = granted.length - 1; i >= 0; i--) {
+      if (granted[i]?.name === "save_how_to") granted.splice(i, 1);
+    }
+  }
   let tools = presentTools(granted, isSensitive, ctx.loadedGroups);
   /**
    * Only Claude Code defers our tools itself: a run that lists every tool and thinks with another brain (the model
@@ -2583,11 +2596,47 @@ async function executeRunInner(
       ? browsersPrompt(await agentBrowserProfiles(db, run.orgId, agent.id), agent.browserProfileId)
       : "";
     // Listed in every run of the agent (`EVERY_TOOL`): the prompt speaks of them only where they apply.
-    const [workApplies, choicesApply, sayNowHere] = await Promise.all([
+    const [workApplies, choicesApply, sayNowHere, pendingSuggestionNote] = await Promise.all([
       every ? workMayStart(ctx) : true,
       every ? someoneAnswers(ctx) : true,
       // Listed in every run with an id: the line before slow work is spoken of only where people read it as it goes.
       tools.some((t) => t.name === SAY_NOW_TOOL) ? sayNowApplies(db, run).catch(() => false) : false,
+      // Ask-first chat fallback note (docs/adr/doug-0096-memory-reviewer.md): injected once if the immediately
+      // preceding message in this conversation is an unsaved `meta.skillSuggestion`.
+      reviewActive && trigger?.authorType === "person"
+        ? (async () => {
+            const replyThread = replyThreadOf(run);
+            const prevRows = await db
+              .select({ id: schema.messages.id, authorType: schema.messages.authorType, body: schema.messages.body, meta: schema.messages.meta })
+              .from(schema.messages)
+              .where(
+                and(
+                  eq(schema.messages.orgId, run.orgId),
+                  eq(schema.messages.channelId, run.channelId),
+                  replyThread ? eq(schema.messages.threadId, replyThread) : isNull(schema.messages.threadId),
+                  isNull(schema.messages.deletedAt),
+                  lt(schema.messages.createdAt, trigger.createdAt),
+                ),
+              )
+              .orderBy(desc(schema.messages.createdAt), desc(schema.messages.id))
+              .limit(5);
+            for (const prev of prevRows) {
+              if (prev.authorType === "person") return null;
+              const meta = (prev.meta ?? null) as Record<string, unknown> | null;
+              if (meta?.memoryReview === true) continue;
+              const sug = meta?.skillSuggestion as SkillSuggestionMeta | undefined;
+              if (sug && sug.status === "pending") {
+                return pendingSkillSuggestionNote({
+                  agentName: agent.name,
+                  suggestion: sug,
+                  questionText: prev.body,
+                });
+              }
+              return null;
+            }
+            return null;
+          })().catch(() => null)
+        : Promise.resolve(null),
     ]);
     const [context, memory, wikiPages, rules] = await Promise.all([
       buildRunContext(db, run, agent, {
@@ -2598,6 +2647,15 @@ async function executeRunInner(
         followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
         work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),
         sayNow: sayNowHere,
+        ...(reviewActive
+          ? {
+              memoryReview: {
+                active: true,
+                skillLearning: reviewSettings.skillLearning,
+                pendingSuggestionNote,
+              },
+            }
+          : {}),
         goal: tools.some((t) => t.name === SET_GOAL_TOOL),
         blocks: tools.some((t) => t.name === SHOW_BLOCK_TOOL),
         // Granted is enough: on demand their group is one `use_tool` away (ADR 0196 §6). `image_search` is every
@@ -2644,7 +2702,8 @@ async function executeRunInner(
                 // A person's own preferences come in for the runs they are behind (ADR 0120).
                 personIds: personId ? [personId] : [],
                 runId: run.id,
-                withOwn: memoryArmOf(run.id) === "with",
+                withOwn: !reviewActive && memoryArmOf(run.id) === "with",
+                reviewActive,
               }),
             )
             .catch(() => ({ text: "", itemIds: [] as string[], matchedIds: [] as string[] }))
