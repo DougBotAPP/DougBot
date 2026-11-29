@@ -23,9 +23,10 @@ import {
   type SteerMessage,
   type SteerReply,
 } from "../src";
-import { deliverLive, listenLiveSteering } from "../src/live-steer";
+import { deliverLive, deliverLiveResult, listenLiveSteering, renderSteered } from "../src/live-steer";
 import { takeInbox } from "../src/run-inbox";
 import { addRunStep } from "../src/runs";
+import { STEER_NOTE_START, steerNoteFor, withoutSteerNote } from "../src/steer-framing";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -705,4 +706,146 @@ test("Claude Code brain: a runner on protocol 15 takes brain.steer for the turn;
     // drain
   }
   expect(handedOff).toEqual([]);
+});
+
+test("steer framing: <dougbot_steer> per brain, teammate framing for claude_code, and never in messages.body or transcript.request", async () => {
+  f = await setup();
+  const fx = f;
+
+  // Unit rules for steerNoteFor + withoutSteerNote
+  expect(steerNoteFor("codex", "user", "also check tests", { live: true })).toContain(STEER_NOTE_START);
+  expect(steerNoteFor("opencode", "user", "also check tests", { live: true })).toContain(STEER_NOTE_START);
+  expect(steerNoteFor("model", "user", "also check tests", { live: false })).toContain(STEER_NOTE_START);
+  expect(steerNoteFor("claude_code", "user", "also check tests", { live: true })).toBeNull();
+  expect(steerNoteFor("grok", "user", "also check tests", { live: true })).toBeNull();
+  expect(steerNoteFor("claude_code", "user", "also check tests", { live: false })).toContain(STEER_NOTE_START);
+  expect(steerNoteFor("codex", "user", "/review", { live: true })).toBeNull();
+  expect(steerNoteFor("codex", "other", "routine finished", { live: true })).toBeNull();
+  const noted = `${steerNoteFor("codex", "user", "hi", { live: true })}\n[New message from ana, while you were working]: hi`;
+  expect(withoutSteerNote(noted)).toBe("[New message from ana, while you were working]: hi");
+
+  // Person message, teammate (agent) message, and notice message in DB
+  const personMsg = await post(fx, "muda o titulo");
+  const slashMsg = await post(fx, "/status");
+  const [teammateMsg] = await fx.db
+    .insert(schema.messages)
+    .values({
+      orgId: fx.org.id,
+      channelId: fx.general.id,
+      authorType: "agent",
+      authorAgentId: fx.agent.id,
+      body: "subi o rascunho no drive",
+      meta: {},
+    })
+    .returning();
+  const [noticeMsg] = await fx.db
+    .insert(schema.messages)
+    .values({
+      orgId: fx.org.id,
+      channelId: fx.general.id,
+      authorType: "agent",
+      authorAgentId: fx.agent.id,
+      body: "rotina concluida",
+      meta: { notice: { kind: "routine" } },
+    })
+    .returning();
+
+  const ids = [personMsg.id, slashMsg.id, teammateMsg?.id ?? "", noticeMsg?.id ?? ""];
+
+  // Live on Codex: person + teammate get <dougbot_steer>, slash + notice do not.
+  const codexLive = await renderSteered(fx.db, fx.org.id, ids, { live: true, brain: "codex" });
+  expect(codexLive[0]?.text).toContain(STEER_NOTE_START);
+  expect(codexLive[0]?.rawText).not.toContain(STEER_NOTE_START);
+  expect(codexLive[0]?.waitsForRunningTools).toBe(false);
+  expect(codexLive[1]?.text).not.toContain(STEER_NOTE_START); // slash command
+  expect(codexLive[1]?.waitsForRunningTools).toBe(false);
+  expect(codexLive[2]?.text).toContain(STEER_NOTE_START);
+  expect(codexLive[2]?.waitsForRunningTools).toBe(true);
+  expect(codexLive[3]?.text).not.toContain(STEER_NOTE_START);
+  expect(codexLive[3]?.waitsForRunningTools).toBe(true);
+
+  // Live on Claude Code: no <dougbot_steer>, teammate gets natural framing (`steerFramedAsUser`), waitsForRunningTools true.
+  const claudeLive = await renderSteered(fx.db, fx.org.id, ids, { live: true, brain: "claude_code" });
+  expect(claudeLive[0]?.text).not.toContain(STEER_NOTE_START);
+  expect(claudeLive[0]?.waitsForRunningTools).toBe(false);
+  expect(claudeLive[2]?.text).toContain(
+    "Your teammate Dev sent you this message while you work:\nsubi o rascunho no drive",
+  );
+  expect(claudeLive[2]?.text).not.toContain(STEER_NOTE_START);
+  expect(claudeLive[2]?.waitsForRunningTools).toBe(true);
+  expect(claudeLive[3]?.waitsForRunningTools).toBe(true);
+
+  // Burst beforeStart: never includes <dougbot_steer>.
+  const before = await renderSteered(fx.db, fx.org.id, [personMsg.id], { beforeStart: true, brain: "codex" });
+  expect(before[0]?.text).not.toContain(STEER_NOTE_START);
+
+  // Stored chat body never contains <dougbot_steer>.
+  const [stored] = await fx.db.select().from(schema.messages).where(eq(schema.messages.id, personMsg.id));
+  expect(stored?.body).toBe("muda o titulo");
+});
+
+test("turnStarted flushes startup-queued steers immediately while preserving urgent, and deliver skips non-running runs", async () => {
+  f = await setup();
+  const fx = f;
+  const trigger = await post(fx, "@dev comeca");
+  const follow = await post(fx, "urgente no inicio");
+  const [existing] = await fx.db
+    .select()
+    .from(schema.agentRuns)
+    .where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+  if (!existing) throw new Error("missing run");
+  const [run] = await fx.db
+    .update(schema.agentRuns)
+    .set({ status: "running", pendingMessageIds: [follow.id] })
+    .where(eq(schema.agentRuns.id, existing.id))
+    .returning();
+  if (!run) throw new Error("missing updated run");
+
+  let ready = false;
+  const received: SteerMessage[][] = [];
+  const live = listenLiveSteering({ db: fx.db, pubsub: fx.pubsub, retryMs: 60_000 }, run, null, {
+    take: () => takeInbox(fx.db, run.id),
+    brain: () => "codex",
+    onRead: () => {},
+  });
+  live.steerable(async (msgs) => {
+    received.push(msgs);
+    if (!ready) return { status: "no_turn", reason: "starting" };
+    return { status: "accepted", accepted: msgs.map((m) => m.uuid) };
+  });
+
+  // While starting, deliverLiveResult returns { delivered: false, starting: true }.
+  const first = await deliverLiveResult({ db: fx.db, pubsub: fx.pubsub }, run, { messageId: follow.id, urgent: true });
+  expect(first).toEqual({ delivered: false, starting: true });
+
+  // As soon as turnStarted() fires (without waiting 60s retryMs), it flushes immediately with urgent preserved!
+  ready = true;
+  live.turnStarted();
+  await waitUntil(
+    () => received.some((batch) => batch.some((m) => m.urgent === true && m.text.includes("urgente no inicio"))),
+    1000,
+  );
+  const last = received.at(-1)?.[0];
+  expect(last?.urgent).toBe(true);
+  expect(last?.text).toContain(STEER_NOTE_START);
+  expect(last?.waitsForRunningTools).toBeUndefined();
+
+  // If the run transitions to waiting_approval before deliver sends to the CLI, deliver returns the message to inbox.
+  const whileWaiting = await post(fx, "enquanto espera cartao");
+  await fx.db
+    .update(schema.agentRuns)
+    .set({ status: "waiting_approval", pendingMessageIds: [whileWaiting.id] })
+    .where(eq(schema.agentRuns.id, run.id));
+  const beforeCount = received.length;
+  const res = await deliverLiveResult(
+    { db: fx.db, pubsub: fx.pubsub },
+    { ...run, status: "running" },
+    { messageId: whileWaiting.id, urgent: false },
+  );
+  expect(res).toEqual({ delivered: false });
+  expect(received.length).toBe(beforeCount);
+  const [after] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, run.id));
+  expect(after?.pendingMessageIds).toContain(whileWaiting.id);
+
+  live.close();
 });

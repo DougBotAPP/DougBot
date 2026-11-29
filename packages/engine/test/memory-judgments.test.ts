@@ -8,10 +8,10 @@ import {
   createJevKey,
   createLlmJudge,
   insertContextItem,
+  isMessageForSomeoneElse,
   itemLabel,
   type NewContextItem,
   smallModelFor,
-  steerHandling,
   withJudgeFallback,
 } from "../src";
 import {
@@ -271,13 +271,19 @@ test("memory never takes the LLM fallback's word: without Jev, words decide", as
 });
 
 test("without Jev the judge asks the workspace's small model with the least thinking it allows; with none it fails", async () => {
-  f = await setup({ reply: () => ({ chunks: ['{"handling":"stop"}'] }) });
+  f = await setup({ reply: () => ({ chunks: ['{"elsewhere":0.95}'] }) });
   const judge = createLlmJudge({ gateway: f.gateway, resolveModel: (orgId) => smallModelFor(f, orgId) });
-  const stop = { orgId: f.org.id, text: "para", agentName: "Dev", task: "Compilar o projeto" };
-  expect(await steerHandling(judge, stop)).toBe("stop");
+  const check = {
+    orgId: f.org.id,
+    text: "Maria, viu o email?",
+    agentName: "Dev",
+    task: "Compilar o projeto",
+    fromAsker: true,
+  };
+  expect(await isMessageForSomeoneElse(judge, check)).toBe(true);
   expect(f.provider.calls[0]?.request).toMatchObject({ model: "claude-haiku-5-5", effort: "none", maxTokens: 512 });
   await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
-  await expect(steerHandling(judge, stop)).rejects.toThrow("no small model");
+  await expect(isMessageForSomeoneElse(judge, check)).rejects.toThrow("no small model");
   expect(f.provider.calls).toHaveLength(1);
 });
 

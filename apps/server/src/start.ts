@@ -777,7 +777,6 @@ async function boot(
         sandbox: engine.sandbox,
         browserLive: engine.browserLive,
         streams: engine.streams,
-        talker: engine.talker,
         router: engine.router,
         jevKey: engine.jevKey,
         gifKey: gifKey ?? undefined,

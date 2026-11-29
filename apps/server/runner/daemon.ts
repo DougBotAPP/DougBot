@@ -1322,6 +1322,7 @@ export class RunnerDaemon implements RequestObserver {
     const initialIdleMs = customIdleMs(config.brainIdleMinutes);
     let sessionBrowser: BrowserManager | null = null;
     const singleUserHandoff = (agentId: string) => sessionBrowser?.hasHandoff(agentId) ?? false;
+    let mcpRef: McpBridge | null = null;
     const brains = new BrainManager({
       root: path.join(home, "brains"),
       mcp: mcpCommand,
@@ -1330,6 +1331,7 @@ export class RunnerDaemon implements RequestObserver {
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
       accounts: this.accounts,
       hasHandoff: singleUserHandoff,
+      onTurnEnd: (id) => mcpRef?.clearPersonWaits(id),
       log,
     });
     const codexRuns = new Map<string, McpTaskInfo>();
@@ -1347,8 +1349,10 @@ export class RunnerDaemon implements RequestObserver {
       socketPath,
       task: (taskId) => tasks.mcpTask(taskId) ?? brains.mcpTask(taskId) ?? codexRuns.get(taskId) ?? null,
       onCall: (taskId, delta) => brains.bridgeCall(taskId, delta),
+      onPersonWait: (taskId, delta) => brains.personWait(taskId, delta),
       log,
     });
+    mcpRef = mcp;
     await mcp
       .listen()
       .catch((err: unknown) => log(`mission tools unavailable: ${err instanceof Error ? err.message : String(err)}`));

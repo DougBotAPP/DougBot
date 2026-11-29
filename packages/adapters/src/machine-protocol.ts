@@ -2206,6 +2206,8 @@ export type WireBrainEvent =
     }
   /** Protocol 15: messages handed with `brain.steer` that the turn read (their `uuid`s). */
   | { type: "steer_read"; uuids: string[] }
+  /** Protocol 74 (`STEER_POLICY_PROTOCOL`): the CLI turn started and is ready for `brain.steer`. */
+  | { type: "turn_started" }
   /** Protocol 46: Fast failed (`message`: the provider's words) and this turn answered at standard speed. */
   | { type: "speed_fallback"; message: string }
   /** A call the brain starts on its own (Claude Code's Read, Bash, Task): its `tool_call` follows once it ended. */
@@ -2291,11 +2293,20 @@ export type BrainStallPhase = (typeof BRAIN_STALL_PHASES)[number];
  * ones); a turn that can't take an urgent one answers `unsupported` (the
  * engine stops and restarts the turn instead).
  */
+/**
+ * From this protocol on (docs/adr/doug-0091-steer-like-lab.md): `brain.steer` carries `waitsForRunningTools` for
+ * non-person messages (never preempts running tools or interrupts turns), runners track open person-facing cards
+ * (`personRequests`), Claude Code preempts running tools for person steers (`priority: "now"` + `aborted_tools`),
+ * and runners emit `turn_started` when a turn is ready for live steers. Older runners ignore `waitsForRunningTools`
+ * and omit `turn_started`; older servers drop `turn_started`.
+ */
+export const STEER_POLICY_PROTOCOL = 74;
+
 export interface BrainSteerRequest {
   runId: string;
   /** The turn's session (as in its `brain.turn`): with the request's agent, it names the process. */
   session: string;
-  messages: Array<{ uuid: string; text: string; urgent?: boolean }>;
+  messages: Array<{ uuid: string; text: string; urgent?: boolean; waitsForRunningTools?: boolean }>;
 }
 
 /**
@@ -3998,6 +4009,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         .map((u) => u.slice(0, 64));
       return uuids.length ? { type: "steer_read", uuids } : null;
     }
+    case "turn_started":
+      return { type: "turn_started" };
     case "speed_fallback":
       return { type: "speed_fallback", message: (isString(v.message) ? v.message : "").slice(0, BRAIN_LIMITS.message) };
     case "tool_started":

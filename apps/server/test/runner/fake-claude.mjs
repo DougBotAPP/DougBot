@@ -281,21 +281,65 @@ async function answer(line) {
   // "STEERBG": the tool runs as task bg1; a "now" message moves it to the background and is read at once;
   // after the result the task ends and the CLI runs a turn of its own ("background finished").
   // "STEERBGHANG": the moved task never ends.
+  // "STEERINFLIGHT": emits a tool_use BEFORE waiting for the steer, so `inFlight().length > 0` when steered.
+  // "STEERABORT": emits a tool_use, waits for a "now" steer, returns `terminal_reason: "aborted_tools"` without
+  // the steer uuid, then runs a follow-up turn that reads the steer.
   if (prompt.includes("STEER")) {
     const bg = prompt.includes("STEERBG");
-    if (bg) {
+    const abortMode = prompt.includes("STEERABORT");
+    const inFlightBeforeWait = bg || abortMode || prompt.includes("STEERINFLIGHT");
+    if (inFlightBeforeWait) {
       out({
         type: "assistant",
         message: { content: [{ type: "tool_use", id: "s1", name: "Bash", input: { command: "make" } }] },
         parent_tool_use_id: null,
       });
-      out({ type: "system", subtype: "task_started", task_id: "bg1", tool_use_id: "s1", is_backgrounded: false });
+      if (bg)
+        out({ type: "system", subtype: "task_started", task_id: "bg1", tool_use_id: "s1", is_backgrounded: false });
     }
     if (queue.length === 0) await waitForLine(3000);
+    if (abortMode && queue.length > 0) {
+      out({
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        terminal_reason: "aborted_tools",
+        result: "",
+        usage: { input_tokens: 5, output_tokens: 2 },
+        ...(version ? { queued_turn_count: 0 } : {}),
+      });
+      await sleep(20);
+      const m = JSON.parse(queue.shift());
+      out({
+        type: "system",
+        subtype: "init",
+        session_id: session,
+        ...(version ? { claude_code_version: version } : {}),
+        ...(caps ? { capabilities: caps } : {}),
+      });
+      if (m.uuid) lifecycleOf(m.uuid, "started");
+      const answer = `aborted-followup +${m.priority ?? "-"}/${m.origin?.kind ?? "-"}: ${m.message?.content ?? ""}`;
+      out({
+        type: "stream_event",
+        event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: answer } },
+        parent_tool_use_id: null,
+      });
+      out({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: answer,
+        usage: { input_tokens: 10, output_tokens: 7 },
+        ...(m.uuid && resultUuids ? { user_message_uuid: m.uuid, user_message_uuids: [m.uuid] } : {}),
+        ...(version ? { queued_turn_count: 0 } : {}),
+      });
+      if (m.uuid) lifecycleOf(m.uuid, "completed");
+      return;
+    }
     if (prompt.includes("STEERDROP")) queue.length = 0;
     else if (!prompt.includes("STEERLATE")) {
       moved = bg && queue.some((l) => JSON.parse(l).priority === "now");
-      if (!bg) {
+      if (!inFlightBeforeWait) {
         out({
           type: "assistant",
           message: { content: [{ type: "tool_use", id: "s1", name: "Bash", input: { command: "make" } }] },

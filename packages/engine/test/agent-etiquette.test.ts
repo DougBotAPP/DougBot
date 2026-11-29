@@ -8,13 +8,13 @@ import {
   createJevJudge,
   drainOutbox,
   insertMessage,
+  isMessageForSomeoneElse,
   isShortFollowUp,
   type JudgeQuestion,
   mentionNeedsNothing,
   postPersonMessage,
   type RouterStrategy,
   routeMessage,
-  steerHandling,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -139,20 +139,21 @@ describe("an agent's @mention of another agent", () => {
       },
       fetch: (async () =>
         Response.json({
-          answers: { handling: { type: "choice", choice: "stop", confidence: 1, probabilities: { stop: 0.9 } } },
+          answers: { elsewhere: { type: "noul", noul: 0.9 } },
           usage: { input_tokens: 20 },
         })) as unknown as typeof fetch,
     });
     expect(
-      await steerHandling(judge, {
+      await isMessageForSomeoneElse(judge, {
         orgId: "o",
-        text: "para",
+        text: "Maria, viu o email?",
         agentName: "Dev",
         task: null,
+        fromAsker: true,
         agentId: "a1",
         runId: "r1",
       }),
-    ).toBe("stop");
+    ).toBe(true);
     expect(usage).toMatchObject([{ orgId: "o", agentId: "a1", runId: "r1", provider: "typesafe" }]);
   });
 });

@@ -140,6 +140,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BusyMessageMode,
   CalendarEvent,
   CalendarEventInput,
   CalendarEventPatch,
@@ -900,6 +901,8 @@ export interface ApiClient {
       orgId: string,
       input: { level: ApprovalsLevel; everyAgent?: boolean },
     ): Promise<{ level: ApprovalsLevel; ownAgents: number }>;
+    /** The workspace default busy-message mode (docs/adr/doug-0091-steer-like-lab.md). */
+    setBusyMessageMode(orgId: string, input: { mode: BusyMessageMode }): Promise<{ mode: BusyMessageMode }>;
     /** Whether the workspace is in instinct mode (docs/adr/doug-0080-instinct-mode.md). */
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */

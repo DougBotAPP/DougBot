@@ -124,7 +124,12 @@ export async function steerOnMachine(
         op: "brain.steer",
         runId: input.runId,
         session: input.session,
-        messages: messages.map((m) => ({ uuid: m.uuid, text: m.text, ...(m.urgent ? { urgent: true } : {}) })),
+        messages: messages.map((m) => ({
+          uuid: m.uuid,
+          text: m.text,
+          ...(m.urgent ? { urgent: true } : {}),
+          ...(m.waitsForRunningTools === true ? { waitsForRunningTools: true } : {}),
+        })),
         agent: input.agent,
       },
       { timeoutMs: input.timeoutMs ?? STEER_CALL_MS },
