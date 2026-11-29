@@ -26,7 +26,6 @@ import {
   createConnectionRequestToolSource,
   drainOutbox,
   forwardRelayEvent,
-  HOW_YOU_WORK,
   listRelayInstallations,
   mcpPreset,
   meterComposio,
@@ -392,10 +391,9 @@ const reply = (req: ModelRequest) => {
 };
 
 describe("the catalog the Doug reads", () => {
-  test("the prompts point every agent and the Doug at apps_catalog before calling an app off", () => {
-    expect(HOW_YOU_WORK).toContain("`apps_catalog`");
-    expect(HOW_YOU_WORK).toContain("checked before calling one unavailable");
+  test("the right hand's prompt points at apps_catalog before calling an app unavailable", () => {
     expect(RIGHT_HAND_RESOLVE).toContain("apps_catalog");
+    expect(RIGHT_HAND_RESOLVE).toContain("before calling an app unavailable");
   });
 
   test("a workspace without Instagram, on a server through the relay: Instagram is ready to connect and its card goes out", async () => {

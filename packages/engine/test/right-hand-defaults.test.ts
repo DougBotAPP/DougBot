@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  AGENT_CONDUCT_POLICY,
   ensureRightHandRondas,
   ensureRightHandSkills,
   FIRST_TASK_JOB,
@@ -9,6 +10,7 @@ import {
   RIGHT_HAND,
   RIGHT_HAND_HOUSE_SKILLS,
   RIGHT_HAND_RESOLVE,
+  RIGHT_HAND_RESOLVE_MAX_CHARS,
   rightHandPrompt,
   rightHandRondaBrief,
   saveOnboarding,
@@ -93,14 +95,15 @@ describe("a new workspace's right hand", () => {
       const prompt = await rightHandPrompt({ db: f.db }, { orgId: f.org.id, agent: lodi, personId: f.owner.id, inDm });
       expect(prompt).toContain(RIGHT_HAND_RESOLVE);
     }
-    expect(RIGHT_HAND_RESOLVE).toContain("at least two different ways");
-    expect(RIGHT_HAND_RESOLVE).toContain("Deliver with proof");
+    expect(RIGHT_HAND_RESOLVE.length).toBeLessThanOrEqual(RIGHT_HAND_RESOLVE_MAX_CHARS);
+    expect(RIGHT_HAND_RESOLVE).toContain("never hand a command to the person to run");
+    expect(RIGHT_HAND_RESOLVE).toContain("run_as_admin");
+    expect(RIGHT_HAND_RESOLVE).toContain("apps_catalog");
+    expect(RIGHT_HAND_RESOLVE).toContain("request_connection");
     expect(RIGHT_HAND_RESOLVE).toContain("follow_up");
-    expect(RIGHT_HAND_RESOLVE).toContain("never hand it to the person to run");
-    // The Doug resolves (the owner, 27 November 2026): a missing app is a card it opens, never "it's off here".
-    expect(RIGHT_HAND_RESOLVE).toContain("You resolve.");
-    expect(RIGHT_HAND_RESOLVE).toContain("open its card right then (request_connection");
-    expect(RIGHT_HAND_RESOLVE).toContain("Stopping is the last resort");
+    expect(RIGHT_HAND_RESOLVE).toContain("remember");
+    expect(RIGHT_HAND_RESOLVE).not.toContain("say the plan in one line");
+    expect(AGENT_CONDUCT_POLICY).toContain("say in one line what you tried and the one action that unblocks it");
     for (const opening of [true, false])
       expect(rightHandRondaBrief({ who: "Ana", opening })).toContain("2. Your own work.");
   });

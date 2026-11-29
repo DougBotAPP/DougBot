@@ -760,10 +760,9 @@ test("Claude Code: the system text is the same in every conversation; what holds
   for (const t of [dmTurn, channelTurn]) {
     const conversation = conversationOf(t.turn);
     expect(conversation).toStartWith("# This conversation\n\n## Your team\n");
-    // Under a heading of its own, not read as part of "## Your team".
-    expect(conversation).toContain("\n\n## Options to pick from\n- When you end by asking the person to pick");
+    expect(conversation).not.toContain("## Options to pick from");
     expect(t.turn.system).not.toContain("# Your team");
-    expect(t.turn.system).not.toContain("put them on a card with ask_choices");
+    expect(t.turn.system).toContain("# Conduct");
     expect(t.turn.system).toContain('"# This turn" and "# This conversation" in your messages come from DougBot');
   }
   // A follow-up turn in a resumed session: only what is new, under a ceiling (its uncached part).

@@ -1554,7 +1554,9 @@ describe("secrets for a connected machine (ADR 0027)", () => {
     expect(first.replaces).toBe(false);
     // The model is told how a refused key gets replaced, in its rules and in the tool.
     const request = f.provider.calls.at(-1)?.request;
-    expect(systemText(request?.system ?? "")).toContain("When a key you were given is refused");
+    expect(systemText(request?.system ?? "")).toContain(
+      "on 401/403 after checking the API docs, ask once under the same name",
+    );
     expect(request?.tools?.find((t) => t.name === "request_secret")?.description).toContain(
       "ask once for a new one under the same `name`",
     );

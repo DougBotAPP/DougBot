@@ -3064,10 +3064,12 @@ test("a computer brain with the react tool is told to end with an empty reply af
   f = await setup({ react: true });
   await computerAgent(f);
   const systems: string[] = [];
+  const tools: BrainTurn["tools"][] = [];
   const brain: Brain = {
     kind: "claude_code",
     async *run(turn) {
       systems.push(turn.system);
+      tools.push(turn.tools);
       yield { type: "done", text: "Oi." };
     },
   };
@@ -3079,7 +3081,7 @@ test("a computer brain with the react tool is told to end with an empty reply af
   await post(f, "@dev oi");
   await drainOutbox(f.db, handlers);
   expect(systems[0]).toContain(COMPUTER_REACT_NOTE);
-  expect(systems[0]).toContain("not even the emoji again");
+  expect(tools[0]?.find((t) => t.name === "react")?.description).toContain("not even the emoji again");
 });
 
 test("a computer brain with the GIF and sticker tools is told an empty reply after one adds nothing", async () => {
