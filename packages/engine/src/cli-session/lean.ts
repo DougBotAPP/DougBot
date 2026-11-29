@@ -31,6 +31,7 @@ const FIRST = [
   /^How you work/i,
   /^How you resolve/i,
   /^About the organization/i,
+  /^Instructions for /i,
   /^Rules people gave you/i,
   /^Where you are/i,
   /^How to reply/i,

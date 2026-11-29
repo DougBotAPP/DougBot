@@ -562,6 +562,10 @@ export const Agent = z
     instructions: z.string().openapi({
       description: "With `houseInstructions`, only the workspace's own additions to the Doug template's.",
     }),
+    skipCommonInstructions: z.boolean().optional().openapi({
+      description:
+        "When true, this agent opts out of the workspace's common instructions (`GET/PUT …/common-instructions`).",
+    }),
     houseInstructions: z.boolean().openapi({
       description:
         "It runs with a Doug team template, whose text the server keeps to itself (docs/adr/doug-0063-protected-house-material.md).",
