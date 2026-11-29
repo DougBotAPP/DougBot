@@ -733,7 +733,6 @@ export class CodexAppMapper {
       if (u) {
         events.push({
           type: "usage",
-          type: "usage",
           input: u.inputTokens,
           output: u.outputTokens,
           source: "plan",

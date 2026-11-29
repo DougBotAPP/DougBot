@@ -2907,7 +2907,6 @@ async function executeRunInner(
           : await ensureThreadSummary(contextDeps, run.orgId, run.threadRootId, { force: true }).catch(() => null)) ??
         known;
       if (current && !computerRun) {
-        void queryTrace.run({ count: 0 }, () => refreshThreadSummary(contextDeps, run.orgId, run.threadRootId));
         later(() =>
           maybeQueueSummaryAhead(db, {
             orgId: run.orgId,
