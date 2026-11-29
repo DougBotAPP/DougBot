@@ -3373,7 +3373,8 @@
       "reply": "Una risposta a {{name}}",
       "only_agent": "Qui solo {{name}} risponde senza menzione",
       "follow_up": "Prosegue la conversazione con {{name}}",
-      "default": "Nessuno è stato chiamato, quindi ha risposto {{name}}"
+      "default": "Nessuno è stato chiamato, quindi ha risposto {{name}}",
+      "lead": "{{name}} ha preso la guida qui"
     }
   },
   "rightHand": {
@@ -25954,5 +25955,28 @@
     "components": "Componenti misurati",
     "relative": "{{n}}× il Mac di riferimento",
     "findings": "Cosa cambia la tua giornata"
+  },
+  "channelLead": {
+    "title": "Guida del canale",
+    "help": "Un agente coordina le richieste per più agenti e i messaggi aperti nei canali condivisi. Le menzioni dirette vanno sempre subito all'agente nominato.",
+    "modeLabel": "Modalità guida",
+    "modeOff": "Disattivata",
+    "modeExplicit": "Solo canali scelti",
+    "modeDougDefault": "Doug per impostazione predefinita nei canali condivisi",
+    "adminsOnly": "Solo chi configura il workspace può cambiare questa opzione.",
+    "failed": "Impossibile salvare. Riprova.",
+    "channelLeadLabel": "Guida del canale",
+    "channelLeadHelp": "Coordina qui le richieste multi-agente e i messaggi aperti quando la guida del canale è attiva per il workspace.",
+    "channelLeadInherit": "Segui l'impostazione del workspace",
+    "channelLeadAgent": "Agente specifico",
+    "channelLeadNone": "Nessuna guida",
+    "chooseAgent": "Scegli un agente",
+    "isolatedLabel": "Memoria isolata",
+    "isolatedHelp": "Ciò che gli agenti imparano o ricordano qui resta solo in questo canale e non compare mai in altre conversazioni.",
+    "browserLabel": "Browser in questo canale",
+    "browserHelp": "Stabilisce quali agenti possono aprire pagine o navigare sul web qui.",
+    "browserMembers": "Qualsiasi membro con browser",
+    "browserAgent": "Solo un agente",
+    "browserNone": "Nessuno"
   }
 }

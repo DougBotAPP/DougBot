@@ -3480,7 +3480,8 @@
       "reply": "Odpowiedź do: {{name}}",
       "only_agent": "Tylko {{name}} odpowiada tutaj bez wzmianki",
       "follow_up": "Kontynuuje rozmowę z: {{name}}",
-      "default": "Nikogo nie wywołano, więc odpowiada {{name}}"
+      "default": "Nikogo nie wywołano, więc odpowiada {{name}}",
+      "lead": "{{name}} przejął tu prowadzenie"
     }
   },
   "rightHand": {
@@ -26612,5 +26613,28 @@
     "components": "Zmierzone podzespoły",
     "relative": "{{n}}× referencyjny Mac",
     "findings": "Co zmienia twój dzień"
+  },
+  "channelLead": {
+    "title": "Lider kanału",
+    "help": "Jeden agent koordynuje prośby do wielu agentów i otwarte wiadomości we wspólnych kanałach. Bezpośrednie wzmianki zawsze trafiają prosto do wskazanego agenta.",
+    "modeLabel": "Tryb lidera",
+    "modeOff": "Wyłączony",
+    "modeExplicit": "Tylko wybrane kanały",
+    "modeDougDefault": "Domyślnie Doug we wspólnych kanałach",
+    "adminsOnly": "Tylko osoby konfigurujące workspace mogą to zmienić.",
+    "failed": "Nie udało się zapisać. Spróbuj ponownie.",
+    "channelLeadLabel": "Lider kanału",
+    "channelLeadHelp": "Koordynuje tu prośby wieloagentowe i otwarte wiadomości, gdy lider kanału jest włączony w workspace.",
+    "channelLeadInherit": "Zgodnie z ustawieniem workspace",
+    "channelLeadAgent": "Wybrany agent",
+    "channelLeadNone": "Bez lidera",
+    "chooseAgent": "Wybierz agenta",
+    "isolatedLabel": "Odizolowana pamięć",
+    "isolatedHelp": "To, czego agenci nauczą się lub zapamiętają tutaj, zostaje tylko w tym kanale i nigdy nie pojawia się w innych rozmowach.",
+    "browserLabel": "Przeglądarka w tym kanale",
+    "browserHelp": "Określa, którzy agenci mogą tu otwierać strony lub przeglądać sieć.",
+    "browserMembers": "Każdy członek z przeglądarką",
+    "browserAgent": "Tylko jeden agent",
+    "browserNone": "Nikt"
   }
 }

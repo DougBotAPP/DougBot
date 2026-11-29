@@ -23,10 +23,12 @@ import {
   ProviderError,
   routerModelOf,
 } from "@dougbot/providers";
+import type { AiStatusDeps } from "./ai-status";
 import { audienceSql } from "./audience";
 import { TYPING_GRACE_MS, typesInApp, typingLogFor } from "./burst";
 import { caches } from "./cache";
 import { summarizeGrants } from "./capabilities";
+import { resolveChannelLead } from "./channel-lead";
 import { quotedLine } from "./context";
 import { addAgentReaction, isValidReaction, normalizeReaction } from "./context/feedback";
 import { createAgentRuns, requesterOf } from "./dispatch";
@@ -102,6 +104,8 @@ export interface RoutingInput {
    * the person talking to their agents, not people talking among themselves.
    */
   personal?: boolean;
+  /** True when the channel has an eligible channel lead (docs/adr/doug-0097-channel-lead-and-context.md). */
+  hasChannelLead?: boolean;
 }
 
 export interface RoutingResult {
@@ -116,6 +120,11 @@ export interface RoutingResult {
    * name"). Below `FOR_EVERYONE_THRESHOLD` (or missing) one agent answers: the best one.
    */
   forEveryone?: number;
+  /**
+   * Probability that the message asks to coordinate several members, combine deliverables from more than one agent,
+   * or organize multi-step team work (docs/adr/doug-0097-channel-lead-and-context.md §1).
+   */
+  needsCoordination?: number;
   /**
    * The agent a person's message speaks to (`withAddressee`), when the step is sure of one: who they talk to
    * now, over who spoke last, and over the agent whose message they replied to once it is picked.
@@ -197,6 +206,9 @@ export const FOR_EVERYONE_THRESHOLD = 0.5;
 
 /** From this probability that a message speaks to one agent, that agent is its `addressee` and the scores follow it. */
 export const SPOKEN_TO_THRESHOLD = 0.6;
+
+/** From this probability that a message requires multi-agent coordination, the channel's lead takes it (doug-0097 §1). */
+export const COORDINATION_THRESHOLD = 0.65;
 
 /**
  * Who a message speaks to decides between the agents it names ("ada pergunta pro theo ai qual meu email mais
@@ -351,6 +363,7 @@ const routerSystem = (personal: boolean) =>
     "Also give `needs_agent`: the probability that any agent at all should reply.",
     `And \`for_everyone\`: the probability that the message speaks to all the agents and each one has its own answer. A question or task with one answer (a number, a report, a fix) is for one agent, even when several could do it: then it is low. Something they share (the workspace computer, a repo, ${personal ? "the month's spending" : "the team numbers"}) has one answer, even when the message says "our" or comes right after a question to each of them.`,
     "And `already_answered`: the probability that an agent in <history> already answered what <message> asks, so another agent's answer would just repeat it.",
+    "And `needs_coordination`: the probability (0 to 1) that <message> asks to coordinate several members, combine deliverables from more than one agent, or organize multi-step team work (low when one clear specialist can answer directly).",
     'And `social`: when <message> is purely social and needs no real answer (a greeting, good morning, good night, goodbye, thanks, an ok, cheers, congratulations), `react` true with the one emoji that fits it (🌙 good night or off to sleep, ☀️ good morning, 👋 hi or bye, 🎉 congratulations, 🙏 thanks, ❤️ affection, 👍 an ok); then needs_agent is low. Else `react` false and `emoji` "". When the person wants an actual reply (they ask, insist, or complain that nobody answered: "alô???", "ninguém vai responder?", a greeting again after nobody answered the first), `react` is false and needs_agent at least 0.5: an agent answers briefly.',
     "Keep `reason` under 15 words.",
   ].join("\n");
@@ -368,6 +381,7 @@ export function routerPrompt(input: RoutingInput) {
       needs_agent: { type: "number" },
       for_everyone: { type: "number" },
       already_answered: { type: "number" },
+      ...(asksAddressee(input) ? { needs_coordination: { type: "number" } } : {}),
       social: {
         type: "object",
         properties: { react: { type: "boolean" }, emoji: { enum: ["", ...Object.keys(SOCIAL_REACTIONS)] } },
@@ -388,7 +402,16 @@ export function routerPrompt(input: RoutingInput) {
       },
       reason: { type: "string" },
     },
-    required: ["addressee", "needs_agent", "for_everyone", "already_answered", "social", "scores", "reason"],
+    required: [
+      "addressee",
+      "needs_agent",
+      "for_everyone",
+      "already_answered",
+      ...(asksAddressee(input) ? ["needs_coordination"] : []),
+      "social",
+      "scores",
+      "reason",
+    ],
     additionalProperties: false,
   };
   const agentsText = input.candidates
@@ -422,7 +445,10 @@ export function routerPrompt(input: RoutingInput) {
 export function scoresOf(
   input: Pick<RoutingInput, "candidates" | "authorUserId">,
   parsed: ReturnType<typeof parseRouterOutput>,
-): Pick<RoutingResult, "agents" | "needsAgent" | "forEveryone" | "alreadyAnswered" | "addressee" | "social"> {
+): Pick<
+  RoutingResult,
+  "agents" | "needsAgent" | "forEveryone" | "alreadyAnswered" | "needsCoordination" | "addressee" | "social"
+> {
   const byHandle = new Map(input.candidates.map((c) => [c.handle, c.agentId]));
   const idOf = (handle: string) => byHandle.get(handle.replace(/^@/, "").toLowerCase());
   const to = parsed.addressee && asksAddressee(input) ? idOf(parsed.addressee) : undefined;
@@ -435,6 +461,7 @@ export function scoresOf(
       needsAgent: clamp01(parsed.needs_agent),
       forEveryone: clamp01(parsed.for_everyone),
       alreadyAnswered: clamp01(parsed.already_answered),
+      ...(parsed.needs_coordination !== undefined ? { needsCoordination: clamp01(parsed.needs_coordination) } : {}),
     },
     new Map(to ? [[to, 1]] : []),
   );
@@ -523,6 +550,7 @@ export function parseRouterJson(raw: unknown): {
   needs_agent: number;
   for_everyone: number;
   already_answered: number;
+  needs_coordination?: number;
   scores: { handle: string; score: number }[];
   social?: { react: boolean; emoji: string };
   reason: string;
@@ -533,6 +561,7 @@ export function parseRouterJson(raw: unknown): {
     needs_agent?: unknown;
     for_everyone?: unknown;
     already_answered?: unknown;
+    needs_coordination?: unknown;
     social?: { react?: unknown; emoji?: unknown } | null;
     scores?: unknown;
     reason?: unknown;
@@ -550,6 +579,7 @@ export function parseRouterJson(raw: unknown): {
     needs_agent: typeof o.needs_agent === "number" ? o.needs_agent : 0,
     for_everyone: typeof o.for_everyone === "number" ? o.for_everyone : 0,
     already_answered: typeof o.already_answered === "number" ? o.already_answered : 0,
+    ...(typeof o.needs_coordination === "number" ? { needs_coordination: o.needs_coordination } : {}),
     scores,
     ...socialOf(o.social),
     reason: typeof o.reason === "string" ? o.reason : "",
@@ -693,6 +723,8 @@ export interface RouterDeps {
   pubsub?: PubSub;
   /** The quiet window ends early when the person isn't typing (`typingLogFor` on `pubsub`, token-trim B11). */
   quietByTyping?: boolean;
+  /** AI status dependencies for resolving whether a channel lead has usable AI (doug-0097 §2). */
+  ai?: Omit<AiStatusDeps, "db">;
 }
 
 /**
@@ -872,16 +904,36 @@ export async function routeMessage(
     }));
   // Out of office (ADR 0084 §12): with nothing to think with until a reset, an agent doesn't answer a message nobody
   // mentioned it in (the others do); a mention still reaches it.
+  let outSet = new Set<string>();
   if (deps.outOfOffice && candidates.length > 0) {
-    const out = await deps
+    outSet = await deps
       .outOfOffice(
         message.orgId,
         candidates.map((c) => c.agentId),
       )
       .catch(() => new Set<string>());
-    candidates = candidates.filter((c) => !out.has(c.agentId));
+    candidates = candidates.filter((c) => !outSet.has(c.agentId));
   }
   if (candidates.length === 0) return waitsForPlan ? paused : { runs: [], skipped: "no_candidates" };
+  // Channel lead resolution (docs/adr/doug-0097-channel-lead-and-context.md §1, §2):
+  // - Suppressed completely on `forSomeoneElse` (released from a run, ADR 0112).
+  // - On an agent's own message (`byAgent`), an active lead suppresses spontaneous agent chime-ins.
+  let leadAgentId: string | null = null;
+  if (!options.forSomeoneElse) {
+    leadAgentId = await resolveChannelLead(db, {
+      orgId: message.orgId,
+      channelId: message.channelId,
+      authorUserId: byAgent ? personId : message.authorUserId,
+      ...(byAgent ? {} : { candidates: candidates.map((c) => ({ id: c.agentId })) }),
+      outOfOffice: outSet,
+      ...(deps.ai ? { ai: deps.ai } : {}),
+    });
+    if (leadAgentId && deps.outOfOffice && !candidates.some((c) => c.agentId === leadAgentId)) {
+      const leadOut = await deps.outOfOffice(message.orgId, [leadAgentId]).catch(() => new Set<string>());
+      if (leadOut.has(leadAgentId)) leadAgentId = null;
+    }
+    if (byAgent && leadAgentId !== null) return { runs: [], skipped: "no_candidates" };
+  }
   // Routed to nobody without asking the strategy, and why (the receipts say it).
   const unrouted = async (
     reason: typeof NO_AI | typeof PLATFORM_CAP,
@@ -992,6 +1044,7 @@ export async function routeMessage(
         // Whom the router sent it to (null: it never decided on it), and whether a run it started is still at work.
         routedTo: routingDecisions.selectedAgentIds,
         routedBy: routingDecisions.strategy,
+        routedReason: routingDecisions.reason,
         working: sql<boolean>`exists (select 1 from ${agentRuns} r where r.org_id = ${messages.orgId}
           and r.trigger_message_id = ${messages.id} and ${inArray(sql`r.status`, [...ACTIVE_RUN_STATUSES])})`,
         threadId: messages.threadId,
@@ -1203,9 +1256,15 @@ export async function routeMessage(
         after.createdAt.getTime() - m.createdAt.getTime() <= quietMs;
       if (m.routable && m.routedTo === null && !continued && !answeredBy) break;
       // A default pick (R5) is no talk, or one bad pick would pull every later message to that agent. Nor is one a
-      // coordinator took (ADR 0093, before ADR 0137).
+      // coordinator or lead fallback took (ADR 0093, doug-0097 §1).
+      const isLeadFallback =
+        m.routedBy === LEAD_STRATEGY &&
+        (m.routedReason?.startsWith("lead; default") || m.routedReason?.startsWith("lead; alone"));
       const routedTo =
-        m.routedBy === "rule:coordinator" || m.routedBy === DEFAULT_STRATEGY || m.routedBy === ALONE_STRATEGY
+        m.routedBy === "rule:coordinator" ||
+        m.routedBy === DEFAULT_STRATEGY ||
+        m.routedBy === ALONE_STRATEGY ||
+        isLeadFallback
           ? []
           : m.routedTo;
       const routed = routedTo?.length === 1 ? routedTo.filter((id) => m.working || spoke.has(id)) : routedTo;
@@ -1283,8 +1342,8 @@ export async function routeMessage(
           eq(routingDecisions.orgId, message.orgId),
           eq(routingDecisions.channelId, message.channelId),
           gt(routingDecisions.createdAt, new Date(Date.now() - 60 * 60_000)),
-          // A coordinator's default (ADR 0093, before ADR 0137) within the hour still counts.
-          sql`(${inArray(routingDecisions.strategy, [DEFAULT_STRATEGY, ALONE_STRATEGY])} or ${routingDecisions.reason} like 'coordinator; default%')`,
+          // A coordinator's default (ADR 0093) and lead R5/alone fallbacks (doug-0097 §1) share the hourly cap.
+          sql`(${inArray(routingDecisions.strategy, [DEFAULT_STRATEGY, ALONE_STRATEGY])} or ${routingDecisions.reason} like 'coordinator; default%' or (${routingDecisions.strategy} = ${LEAD_STRATEGY} and (${routingDecisions.reason} like 'lead; default%' or ${routingDecisions.reason} like 'lead; alone%')))`,
         ),
       );
     return (row?.n ?? 0) >= DEFAULT_PICKS_PER_HOUR;
@@ -1363,6 +1422,8 @@ export async function routeMessage(
   // Which default tier picked (R5): the agent the person talks with, the best placed agent; or the best placed
   // agent for a person alone with the team.
   let fallback: "talk" | "best" | "alone" | null = null;
+  // When the channel lead took this message (docs/adr/doug-0097-channel-lead-and-context.md §1).
+  let leadReason: "coordination" | "default" | "alone" | null = null;
   // A default pick the agent may pass on: one the router could not read, or an ack said alone with the team.
   let mayPass = false;
 
@@ -1391,6 +1452,7 @@ export async function routeMessage(
       authorUserId: byAgent ? null : message.authorUserId,
       ruleDecides: repliedAgentId !== null || onlyAgentId !== null,
       personal,
+      hasChannelLead: leadAgentId !== null,
     });
     failures = result.failures ?? [];
   } catch (error) {
@@ -1424,17 +1486,19 @@ export async function routeMessage(
       !isAck(0) &&
       !(await defaultCapReached())
     ) {
-      // A router failure is never silence (R5): the agent they talk with, else the best placed. Not when no step
-      // could even try (no key, no sign-in): that stays `mention_needed`, or every message would wake one.
-      const agentId = talkingWith ?? bestPlaced(() => 0);
+      // A router failure is never silence (R5): the agent they talk with, else the lead, else the best placed. Not
+      // when no step could even try (no key, no sign-in): that stays `mention_needed`, or every message would wake one.
+      const agentId = talkingWith ?? leadAgentId ?? bestPlaced(() => 0);
       if (agentId) {
+        const pickedLead = !talkingWith && leadAgentId !== null && agentId === leadAgentId;
+        if (pickedLead) leadReason = "default";
         fallback = talkingWith ? "talk" : "best";
         mayPass = true;
         result = {
           agents: [{ agentId, score: 1 }],
           needsAgent: 1,
-          strategy: DEFAULT_STRATEGY,
-          decidedBy: { step: "rule", rule: "default" },
+          strategy: pickedLead ? LEAD_STRATEGY : DEFAULT_STRATEGY,
+          decidedBy: { step: "rule", rule: pickedLead ? "lead" : "default" },
         };
       }
     }
@@ -1558,13 +1622,33 @@ export async function routeMessage(
   // R5 (ADR 0074, "A message for the agents always gets one"): a person's message the policy gave nobody, that
   // is for the agents, gets one: never one for a person, one already answered, or an ack ("valeu"). The agent it
   // speaks to, as the step's own pick. Else, unless people talk among themselves: the agent they talk with, the
-  // best placed agent, at most `DEFAULT_PICKS_PER_HOUR` a channel. Alone with several agents, what is left after
-  // this goes to the best placed one too (`ALONE_STRATEGY`, below).
+  // channel lead (when active), or the best placed agent, at most `DEFAULT_PICKS_PER_HOUR` a channel. Alone with
+  // several agents, what is left after this goes to the lead or best placed one too (`ALONE_STRATEGY`, below).
   const needs = decided.needsAgent ?? 0;
   let chosen = selected;
+  // Multi-agent coordination (docs/adr/doug-0097-channel-lead-and-context.md §1): when the channel has an eligible
+  // lead and the step sees a coordination request without a single explicit addressee or reply target, route solely to
+  // the lead so it can decompose, delegate and consolidate.
+  if (
+    !byAgent &&
+    !options.forSomeoneElse &&
+    !forPeople &&
+    !heldBack &&
+    !duplicate &&
+    leadAgentId !== null &&
+    candidates.length >= 2 &&
+    (decided.needsCoordination ?? 0) >= COORDINATION_THRESHOLD &&
+    !addressee &&
+    (decided.forEveryone ?? 0) < FOR_EVERYONE_THRESHOLD &&
+    !repliedAgentId
+  ) {
+    chosen = [leadAgentId];
+    leadReason = "coordination";
+  }
   // Alone with the channel's one agent (R2), the strategy decided knowing it (`aloneWith`): its nobody stands.
   const ack = isAck(needs);
   if (
+    chosen.length === 0 &&
     !byAgent &&
     !onlyAgentId &&
     !options.forSomeoneElse &&
@@ -1586,18 +1670,19 @@ export async function routeMessage(
         (!peopleTalking && ((talkingWith !== null && hasQuestionMark(saidText)) || needs >= DEFAULT_NEED))) &&
       (await underDefaultCap())
     ) {
-      const agentId = talkingWith ?? bestPlaced(scoreOf, decided.best);
+      const agentId = talkingWith ?? leadAgentId ?? bestPlaced(scoreOf, decided.best);
       if (agentId) {
+        if (!talkingWith && leadAgentId !== null && agentId === leadAgentId) leadReason = "default";
         fallback = talkingWith ? "talk" : "best";
         chosen = [agentId];
       }
     }
   }
   // Alone here with two or more agents (ADR 0137 §5), what nobody took still gets one: a greeting or small talk
-  // goes to the best placed agent, in a run it may pass on. Not what the step heard as a thanks, an ok or affection
-  // (an agent's reaction answers those), nor a few words right after an agent answered this person's own message
-  // ("valeu": it closes that exchange), one already answered, a reply in another person's thread, or past the
-  // hour's default picks.
+  // goes to the channel lead (when active) or the best placed agent, in a run it may pass on. Not what the step heard
+  // as a thanks, an ok or affection (an agent's reaction answers those), nor a few words right after an agent answered
+  // this person's own message ("valeu": it closes that exchange), one already answered, a reply in another person's
+  // thread, or past the hour's default picks.
   if (
     chosen.length === 0 &&
     !byAgent &&
@@ -1611,17 +1696,26 @@ export async function routeMessage(
     (await aloneHere()) &&
     (await underDefaultCap())
   ) {
-    const agentId = bestPlaced(scoreOf, decided.best);
+    const agentId = leadAgentId ?? bestPlaced(scoreOf, decided.best);
     if (agentId) {
+      if (leadAgentId !== null && agentId === leadAgentId) leadReason = "alone";
       fallback = "alone";
       chosen = [agentId];
     }
   }
   const stepName = decided.strategy ?? deps.strategy.name;
-  const strategy = fallback === "alone" ? ALONE_STRATEGY : fallback ? DEFAULT_STRATEGY : stepName;
-  const decidedBy: DecidedBy | undefined = fallback
-    ? { step: "rule", rule: fallback === "alone" ? "alone" : "default" }
-    : decided.decidedBy;
+  const strategy = leadReason
+    ? LEAD_STRATEGY
+    : fallback === "alone"
+      ? ALONE_STRATEGY
+      : fallback
+        ? DEFAULT_STRATEGY
+        : stepName;
+  const decidedBy: DecidedBy | undefined = leadReason
+    ? { step: "rule", rule: "lead" }
+    : fallback
+      ? { step: "rule", rule: fallback === "alone" ? "alone" : "default" }
+      : decided.decidedBy;
   // Code's markers first: `reply-policy.ts` reads a leading "follow-up" as "addressed", and a step's own
   // words come only after its name, so no model can write a marker.
   const words = decided.reason ? `${decided.decidedBy?.step ?? stepName}: ${decided.reason}` : null;
@@ -1641,10 +1735,11 @@ export async function routeMessage(
         selectedAgentIds: chosen,
         reason:
           [
-            (followUp && selected.length > 0) || (fallback === "talk" && !mayPass) ? FOLLOW_UP : null,
-            fallback === "alone" ? "alone" : fallback ? "default" : null,
-            fallback === "talk" ? "talking to" : fallback ? "best" : null,
-            followUp && resumes && selected.length > 0 ? "last talked to" : null,
+            leadReason ? `lead; ${leadReason}` : null,
+            !leadReason && ((followUp && selected.length > 0) || (fallback === "talk" && !mayPass)) ? FOLLOW_UP : null,
+            !leadReason && fallback === "alone" ? "alone" : !leadReason && fallback ? "default" : null,
+            !leadReason && fallback === "talk" ? "talking to" : !leadReason && fallback ? "best" : null,
+            !leadReason && followUp && resumes && selected.length > 0 ? "last talked to" : null,
             duplicate ? "already answered by another agent" : null,
             forPeople ? "for people" : heldBack ? "held back" : null,
             // Why nobody got it when no marker above says: the need score decided, or the hour's cap did.
@@ -1695,6 +1790,9 @@ export const DEFAULT_STRATEGY = "rule:default";
 
 /** The pick for a person alone with two or more agents that nobody took (ADR 0137 §5); it shares the default's cap. */
 export const ALONE_STRATEGY = "rule:alone";
+
+/** A channel lead's pick (coordination, R5 fallback, or alone fallback; docs/adr/doug-0097-channel-lead-and-context.md §1). */
+export const LEAD_STRATEGY = "rule:lead";
 
 /** The social reactions that answer someone (thanks, an ok, affection), never the room. */
 const FOR_SOMEONE: ReadonlySet<string> = new Set(["+1", "🙏", "❤️", "❤"]);

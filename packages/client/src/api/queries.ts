@@ -177,6 +177,7 @@ import type {
   NotificationCount,
   NotificationEvent,
   NotificationFilter,
+  OrgChannelLeadMode,
   OrgRoles,
   OrgSettings,
   PendingReturn,
@@ -2894,6 +2895,21 @@ export function useDismissSkillSuggestion(orgId: string, channelId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     },
+  });
+}
+
+/** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+export function useChannelLeadMode(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.channelLead(orgId), queryFn: () => api.orgs.channelLead(orgId), enabled });
+}
+
+export function useSetChannelLeadMode(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: OrgChannelLeadMode) => api.orgs.setChannelLead(orgId, mode),
+    onSuccess: (view) => qc.setQueryData(keys.channelLead(orgId), view),
   });
 }
 

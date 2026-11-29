@@ -3271,7 +3271,8 @@
       "reply": "Een antwoord aan {{name}}",
       "only_agent": "Alleen {{name}} antwoordt hier zonder vermelding",
       "follow_up": "Volgt het gesprek met {{name}}",
-      "default": "Niemand werd geroepen, dus {{name}} antwoordde"
+      "default": "Niemand werd geroepen, dus {{name}} antwoordde",
+      "lead": "{{name}} nam hier de leiding"
     }
   },
   "rightHand": {
@@ -25324,5 +25325,28 @@
     "components": "Gemeten onderdelen",
     "relative": "{{n}}× de referentie-Mac",
     "findings": "Wat je dag verandert"
+  },
+  "channelLead": {
+    "title": "Kanaalleider",
+    "help": "Eén agent coördineert verzoeken voor meerdere agents en open berichten in gedeelde kanalen. Directe vermeldingen gaan altijd rechtstreeks naar de genoemde agent.",
+    "modeLabel": "Leidermodus",
+    "modeOff": "Uit",
+    "modeExplicit": "Alleen gekozen kanalen",
+    "modeDougDefault": "Doug standaard in gedeelde kanalen",
+    "adminsOnly": "Alleen wie de workspace instelt kan dit wijzigen.",
+    "failed": "Opslaan mislukt. Probeer het opnieuw.",
+    "channelLeadLabel": "Kanaalleider",
+    "channelLeadHelp": "Coördineert hier verzoeken voor meerdere agents en open berichten wanneer kanaalleider aan staat voor de workspace.",
+    "channelLeadInherit": "Standaard van workspace volgen",
+    "channelLeadAgent": "Specifieke agent",
+    "channelLeadNone": "Geen leider",
+    "chooseAgent": "Kies een agent",
+    "isolatedLabel": "Geïsoleerd geheugen",
+    "isolatedHelp": "Wat agents hier leren of onthouden blijft alleen in dit kanaal en komt nooit in andere gesprekken terecht.",
+    "browserLabel": "Browser in dit kanaal",
+    "browserHelp": "Bepaalt welke agents hier pagina's mogen openen of op het web mogen browsen.",
+    "browserMembers": "Elk lid met browser",
+    "browserAgent": "Slechts één agent",
+    "browserNone": "Niemand"
   }
 }
