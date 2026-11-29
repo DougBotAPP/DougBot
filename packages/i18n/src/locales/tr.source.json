@@ -15461,6 +15461,9 @@
   "aiPanel.dialog.goesOn": {
     "value": "{{agent}} carries on with {{model}}"
   },
+  "aiPanel.dialog.continuesOn": {
+    "value": "{{name}} carries on with"
+  },
   "aiPanel.noQuota.title": {
     "value": "Out of quota now"
   },

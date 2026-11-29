@@ -6754,7 +6754,8 @@
       "onAccount": "na koncie {{account}}",
       "connect": "Połącz inne konto",
       "noneLimited": "Żadne inne konto nie ma teraz zapasu. Połącz inne konto albo poczekaj, aż limit się odnowi.",
-      "goesOn": "{{agent}} kontynuuje z {{model}}"
+      "goesOn": "{{agent}} kontynuuje z {{model}}",
+      "continuesOn": "{{name}} kontynuuje z"
     },
     "noQuota": {
       "title": "Teraz bez limitu",

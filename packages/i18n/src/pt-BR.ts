@@ -6777,6 +6777,7 @@ export const ptBR = {
       connect: "Conectar outra conta",
       noneLimited: "Nenhuma outra conta tem espaço agora. Conecte outra conta ou espere o limite renovar.",
       goesOn: "{{agent}} continua com {{model}}",
+      continuesOn: "{{name}} continua em",
     },
     noQuota: {
       title: "Sem cota agora",

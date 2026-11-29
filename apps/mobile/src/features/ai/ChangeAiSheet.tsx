@@ -39,6 +39,7 @@ import { chooseAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
+import { PlanMeter } from "../usage/parts";
 import { openAgentAdvanced } from "./AgentAdvancedScreen";
 import { openAgentAi, openAgentModel } from "./AgentAiScreen";
 import { openConnectAi } from "./NoAiCard";
@@ -161,18 +162,30 @@ function Choices({
   const mine = useAiAccounts(orgId, view.canUsePlans).data?.accounts ?? [];
   const api_ = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const options = intentOptions(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
-  const stuck = limitedHere(view, intentPlaces(t, view, agent.ownerUserId, api_, agent.model, models));
+  const places = intentPlaces(t, view, agent.ownerUserId, api_, agent.model, models);
+  const stuck = limitedHere(view, places);
+  const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
   const picks = intentChoices(view, options, Date.now(), stuck !== null);
   const mayConnect = mayConnectAi(agent, useMeId(), org);
   // Automático stays on the account the agent thinks with: at its limit, it gets nobody going again.
   const auto = stuck ? null : autoOption(t, i18n.language, view, agent.ownerUserId, api_, agent.model, models);
+  // Where the agent comes from, as on the web: the account at its limit, its meter and when it is back.
   const limitNote = stuck ? (
-    <Note icon="clock" danger>
-      {t("aiPanel.dialog.limited", {
-        account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
-        name: agent.name,
-      })}
-    </Note>
+    <View style={[styles.card, styles.from, { backgroundColor: colors.raised, borderColor: colors.line }]}>
+      <View style={styles.modelLine}>
+        {stuckPlace ? <ProviderLogo id={stuck.provider ?? stuckPlace.tile.mark} size="xs" /> : null}
+        <Text variant="subhead" tone="ink" style={[styles.semibold, styles.grow]}>
+          {[stuck.label, stuck.who].filter(Boolean).join(" · ")}
+        </Text>
+      </View>
+      {stuck.usage ? <PlanMeter compact usage={stuck.usage} /> : null}
+      <Note icon="clock" danger>
+        {t("aiPanel.dialog.limited", {
+          account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
+          name: agent.name,
+        })}
+      </Note>
+    </View>
   ) : null;
   const now = agentNow(view, agent.model, models);
   const currentChoice: Choice | undefined = auto?.current ? "auto" : picks.find((p) => p.option.current)?.intent;
@@ -405,7 +418,7 @@ function Choices({
         />
       </View>
       <Text variant="caption" tone="muted" style={styles.section}>
-        {t("mobile.aiPanel.sheet.switchTitle")}
+        {stuck ? t("aiPanel.dialog.continuesOn", { name: agent.name }) : t("mobile.aiPanel.sheet.switchTitle")}
       </Text>
       <View style={styles.choices} accessibilityRole="radiogroup">
         {choices.map((c) => {
@@ -471,6 +484,12 @@ function Choices({
                 <Text variant="footnote" tone="muted" style={styles.desc}>
                   {lineOf(c, o)}
                 </Text>
+                {/* How full the account it would think on is, so the choice says why it is offered. */}
+                {o.account?.usage ? (
+                  <View style={styles.desc}>
+                    <PlanMeter compact usage={o.account.usage} />
+                  </View>
+                ) : null}
               </View>
             </PressScale>
           );
@@ -630,6 +649,7 @@ const styles = StyleSheet.create({
   radio: { width: 22, height: 22, borderRadius: 11 },
   modelLine: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8, marginLeft: 39 },
   desc: { marginTop: 3, marginLeft: 39 },
+  from: { padding: 14, gap: 8 },
   lines: { marginTop: -4 },
   line: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 6, paddingVertical: 4 },
   lineLabel: { flexShrink: 0 },
