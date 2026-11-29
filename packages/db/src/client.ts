@@ -1346,6 +1346,15 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
+  // Agent-to-agent hand-off contract (docs/adr/doug-0090-agent-handoff-contract.md): reply expectation, per-thread lane,
+  // synthetic failure marker, handled tracking, backup model and concurrent task limit.
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "expects_reply" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "lane_key" text`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "synthetic_failure" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_by_run_id" uuid`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_at" timestamp with time zone`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "backup_model" text`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "task_limit" integer`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
