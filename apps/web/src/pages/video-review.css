@@ -710,3 +710,37 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   --voice-on: var(--danger);
   --voice-off: var(--line-strong);
 }
+
+/* Big icons, like Finder's icon view: a grid of tiles, the cover large above the words. */
+.vr-list--icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-3);
+}
+.vr-list--icons > .vr-task {
+  grid-column: 1 / -1;
+}
+.vr-list--icons .vr-task__videos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+.vr-row--icon {
+  flex-direction: column;
+  align-items: stretch;
+  height: 100%;
+  text-align: center;
+}
+.vr-row--icon > :first-child {
+  align-self: center;
+}
+.vr-row--icon .vr-row__cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+.vr-row--icon .vr-row__words {
+  flex: none;
+}
+.vr-row--icon > :last-child {
+  align-self: center;
+}

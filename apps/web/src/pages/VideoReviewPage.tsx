@@ -90,6 +90,8 @@ export function VideoReviewsPage({ view }: { view?: "list" }) {
   return view === "list" ? <ReviewList /> : <ReviewHome />;
 }
 
+const VIEW_KEY = "dougbot.review.view";
+
 function ReviewList() {
   const { org, me } = useOrg();
   const when = useWhen();
@@ -110,6 +112,14 @@ function ReviewList() {
   const [person, setPerson] = useState("all");
   const [medium, setMedium] = useState<"all" | "video" | "design">("all");
   const [filter, setFilter] = useState<"open" | "all">("open");
+  // List or big icons, like Finder; kept for next time.
+  const [view, setViewNow] = useState<"list" | "icons">(() =>
+    localStorage.getItem(VIEW_KEY) === "icons" ? "icons" : "list",
+  );
+  const setView = (next: "list" | "icons") => {
+    setViewNow(next);
+    localStorage.setItem(VIEW_KEY, next);
+  };
   const people = useMemo(() => teamPeople(all, me.user.id), [all, me.user.id]);
   const shownPerson = who === "team" && people.some((p) => p.id === person) ? person : null;
   // Vídeos or Peças, only where this tab holds both.
@@ -123,7 +133,11 @@ function ReviewList() {
   // A task that asked for several videos (doug-0012 §13) shows them together, under the task, in their order.
   const groups = useMemo(() => tasksTogether(list), [list]);
   const row = (r: VideoReviewSummary, inTask: boolean) => (
-    <Link to="/org/$orgId/review/$reviewId" params={{ orgId: org.id, reviewId: r.id }} className="vr-row">
+    <Link
+      to="/org/$orgId/review/$reviewId"
+      params={{ orgId: org.id, reviewId: r.id }}
+      className={view === "icons" ? "vr-row vr-row--icon" : "vr-row"}
+    >
       {r.medium === "design" && r.cover ? (
         <img className="vr-row__cover" src={api.artifacts.fileUrl(org.id, r.cover)} alt="" loading="lazy" />
       ) : r.agent ? (
@@ -214,6 +228,16 @@ function ReviewList() {
           />
         )}
         <Segmented
+          label={w.team.view.label}
+          size="sm"
+          value={view}
+          onValueChange={setView}
+          options={[
+            { value: "icons", label: <Icon name="grid" label={w.team.view.icons} />, title: w.team.view.icons },
+            { value: "list", label: <Icon name="list" label={w.team.view.list} />, title: w.team.view.list },
+          ]}
+        />
+        <Segmented
           label={w.title}
           size="sm"
           value={filter}
@@ -248,7 +272,7 @@ function ReviewList() {
         </EmptyState>
       )}
       {list.length > 0 && (
-        <ul className="vr-list">
+        <ul className={view === "icons" ? "vr-list vr-list--icons" : "vr-list"}>
           {groups.map((g) =>
             g.rows.length === 1 && g.rows[0] ? (
               <li key={g.rows[0].id}>{row(g.rows[0], false)}</li>
