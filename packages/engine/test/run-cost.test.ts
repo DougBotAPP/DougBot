@@ -1,4 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { eq, schema } from "@dougbot/db";
 import {
   addChannelMember,
   createAgentRuns,
@@ -34,6 +35,8 @@ test("a run waiting on its model holds less than RUN_MEMORY_BYTES and leaves the
     },
   });
   const runs = 100;
+  // Intentionally starts 100 concurrent runs on one agent to measure memory/loop cost (ADR doug-0090 default limit is 4).
+  await f.db.update(schema.agents).set({ taskLimit: runs }).where(eq(schema.agents.id, f.agent.id));
   for (let i = 0; i < runs; i++) {
     const room = await createChannel(f.db, f.owner.id, f.org.id, { name: `load-${i}` });
     await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { agentId: f.agent.id });

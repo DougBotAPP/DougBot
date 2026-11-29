@@ -26,6 +26,7 @@ import {
   expireConsultations,
   grantScopes,
   handOffsFrom,
+  INBOX_JOB,
   insertMessage,
   type JobHandlers,
   LATER_JOB,
@@ -48,6 +49,9 @@ import {
   type ToolContext,
   wakesLater,
 } from "../src";
+import { chainOfRun } from "../src/consultations";
+import { continueRun } from "../src/continue-run";
+import { runErrorDetail } from "../src/runs";
 import { type Fixture, setup } from "./fixtures";
 import { fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -2292,5 +2296,776 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     await drainOutbox(f.db, handlers);
     expect((await notesBack()).map((m) => refsOf(m).status)).toEqual(["failed", "failed"]);
     expect(await runsOf(f.agent.id)).toHaveLength(2);
+  });
+
+  test("agents DM prompt enforces Status/Result/Evidence/Unblock and consult_reply repeats reporting rules for both question and note", async () => {
+    const blockedReply = [
+      "Status: blocked",
+      "Result: Cannot deploy staging without AWS role approval.",
+      "Evidence: none",
+      "Unblock: Approve the AWS IAM role request in Slack.",
+    ].join("\n");
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: consultReply(() => answer(blockedReply)),
+    });
+    await addInfra();
+    await post("@dev how do we deploy to staging?");
+    await drainOutbox(f.db, f.handlers);
+
+    const dmReq = f.provider.calls.map((c) => c.request).find((r) => inAgentDm(r));
+    expect(dmReq).toBeDefined();
+    const dmSystem = systemText(dmReq?.system ?? []);
+    expect(dmSystem).toContain("Status: done | partial | blocked");
+    expect(dmSystem).toContain("Result:");
+    expect(dmSystem).toContain("Evidence:");
+    expect(dmSystem).toContain("Unblock:");
+
+    const relayReq = f.provider.calls
+      .map((c) => c.request)
+      .find((r) => !inAgentDm(r) && lastText(r).includes("Reply to your question to @infra"));
+    expect(relayReq).toBeDefined();
+    const relayPrompt = lastText(relayReq as ModelRequest);
+    expect(relayPrompt).toContain("Lead with the colleague's name");
+    expect(relayPrompt).toContain("Status: blocked");
+    expect(relayPrompt).toContain("Unblock:");
+    expect(relayPrompt).toContain("Do not send an acknowledgement or thanks back");
+  });
+
+  test("heads_up: true outside an agents DM records expectsReply=false and never wakes the sender back", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: (req) => {
+        if (youAre(req, "Infra")) return answer("Status: done\nResult: Noted.\nEvidence: none");
+        if (lastText(req).includes("tool_result")) return answer("Avisei o @infra.");
+        return {
+          chunks: [],
+          toolUses: [{ name: "tell_agent", input: { agent: "@infra", message: "Deploy finished.", heads_up: true } }],
+        };
+      },
+    });
+    const infra = await addInfra();
+    await post("@dev avisa o infra como heads up");
+    await drainOutbox(f.db, f.handlers);
+
+    const [row] = await consultations();
+    expect(row).toMatchObject({ targetAgentId: infra.id, expectsReply: false, status: "answered" });
+    expect(row?.reportedAt).toBeInstanceOf(Date);
+    expect(await notesBack()).toEqual([]);
+    expect(await runsOf(f.agent.id)).toHaveLength(1);
+  });
+
+  test("a pure acknowledgement on ask_agent closes without waking the requester into a loop", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: (kind) => (kind === "note_reply" ? 0.1 : undefined),
+      reply: consultReply(() => answer("ok, recebido")),
+    });
+    await addInfra();
+    await post("@dev how do we deploy to staging?");
+    await drainOutbox(f.db, f.handlers);
+
+    const [row] = await consultations();
+    expect(row).toMatchObject({ kind: "question", status: "answered", answer: "ok, recebido" });
+    expect(row?.reportedAt).toBeInstanceOf(Date);
+    expect(await notesBack()).toEqual([]);
+    expect(await runsOf(f.agent.id)).toHaveLength(1);
+  });
+
+  test("fan-out of 2 ask_agent calls waits for the 2nd to finish, keeps pendingMessageIds clean, and wakes requester once with both", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: (req) => {
+        if (youAre(req, "Infra")) return answer("Status: done\nResult: Error rate 0.1%.\nEvidence: metrics");
+        if (youAre(req, "Ops")) return answer("Status: done\nResult: Queue depth 0.\nEvidence: jobs");
+        if (lastText(req).includes("Reply to your question to @ops")) return answer("Both @infra and @ops are green.");
+        if (lastText(req).includes("tool_result")) return answer("Asked @infra and @ops.");
+        return {
+          chunks: [],
+          toolUses: [
+            { name: "ask_agent", input: { agent: "@infra", question: "What is the error rate?" } },
+            { name: "ask_agent", input: { agent: "@ops", question: "What is the job queue depth?" } },
+          ],
+        };
+      },
+    });
+    const infra = await addInfra();
+    const ops = await addAgent("Ops");
+    const { handlers, release } = holding(infra.id, ops.id);
+    await post("@dev check error rate and job queue");
+    await drainOutbox(f.db, handlers);
+    expect((await consultations()).map((c) => [c.kind, c.status])).toEqual([
+      ["question", "open"],
+      ["question", "open"],
+    ]);
+
+    await release(infra.id);
+    // @infra finished, @ops still running: nothing posted and requester's inbox remains untouched.
+    expect((await consultations()).find((c) => c.targetAgentId === infra.id)?.reportedAt).toBeNull();
+    expect(await notesBack()).toEqual([]);
+    const [firstDevRun] = await runsOf(f.agent.id);
+    expect(firstDevRun?.pendingMessageIds).toEqual([]);
+    expect(await runsOf(f.agent.id)).toHaveLength(1);
+
+    await release(ops.id);
+    expect(await runsOf(f.agent.id)).toHaveLength(2);
+    const read = f.provider.calls
+      .map((c) => JSON.stringify(c.request.messages))
+      .find((m) => m.includes("Reply to your question to @ops"));
+    expect(read).toContain("Error rate 0.1%");
+    expect(read).toContain("Queue depth 0");
+    expect(read).toContain("Everything you handed off in that turn is back");
+  });
+
+  test("mixed ask_agent + tell_agent fan-out with one failure names No answer comes from @... in one wake turn", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: (req) => {
+        if (youAre(req, "Infra")) return answer("Status: done\nResult: Deploy green.\nEvidence: ci");
+        if (lastText(req).includes("No answer comes from")) return answer("Infra is green; Ops failed.");
+        if (lastText(req).includes("tool_result")) return answer("Delegated to @infra and @ops.");
+        return {
+          chunks: [],
+          toolUses: [
+            { name: "ask_agent", input: { agent: "@infra", question: "Is deploy green?" } },
+            { name: "tell_agent", input: { agent: "@ops", message: "Drain dead letter queue." } },
+          ],
+        };
+      },
+    });
+    const infra = await addInfra();
+    const ops = await addAgent("Ops");
+    const { handlers, release } = holding(infra.id, ops.id);
+    await post("@dev check deploy and drain dlq");
+    await drainOutbox(f.db, handlers);
+
+    await release(infra.id);
+    expect(await notesBack()).toEqual([]);
+
+    const [opsRun] = await runsOf(ops.id);
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "failed" })
+      .where(eq(schema.agentRuns.id, opsRun?.id ?? ""));
+    await onConsultedRunFinished({ db: f.db, pubsub: f.pubsub }, opsRun as AgentRun, "failed", "provider_error");
+    await drainOutbox(f.db, handlers);
+
+    expect(await runsOf(f.agent.id)).toHaveLength(2);
+    const read = f.provider.calls
+      .map((c) => JSON.stringify(c.request.messages))
+      .find((m) => m.includes("No answer comes from @ops"));
+    expect(read).toContain(
+      "No answer comes from @ops: the request to them ended before they answered. Do not wait for them.",
+    );
+    expect(read).toContain("Deploy green.");
+  });
+
+  test("fan-out of 2 ask_agent calls where one finishes and the other pauses on approval wakes requester with Still working", async () => {
+    const github = fakeGithub();
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      toolSources: [github.source],
+      reply: (req) => {
+        if (youAre(req, "Ops")) return answer("Status: done\nResult: Queue is empty.\nEvidence: jobs");
+        if (youAre(req, "Infra")) {
+          return {
+            chunks: [],
+            toolUses: [
+              {
+                name: "github_merge_pr",
+                input: {
+                  repo: "acme/app",
+                  pr: 7,
+                  why: "The checks passed and the change was reviewed: this action finishes what was asked.",
+                },
+              },
+            ],
+          };
+        }
+        if (lastText(req).includes("Still working: @infra")) return answer("Ops done; Infra waits for approval.");
+        if (lastText(req).includes("tool_result")) return answer("Asked @infra and @ops.");
+        return {
+          chunks: [],
+          toolUses: [
+            { name: "ask_agent", input: { agent: "@infra", question: "Merge PR #7?" } },
+            { name: "ask_agent", input: { agent: "@ops", question: "Check queue?" } },
+          ],
+        };
+      },
+    });
+    const infra = await addInfra();
+    const ops = await addAgent("Ops");
+    await grantScopes(f.db, f.org.id, infra.id, ALL_GITHUB_SCOPES);
+    const { handlers, release } = holding(infra.id, ops.id);
+    await post("@dev merge PR 7 and check queue");
+    await drainOutbox(f.db, handlers);
+
+    await release(ops.id);
+    expect(await notesBack()).toEqual([]);
+
+    await release(infra.id);
+    expect((await runsOf(infra.id))[0]?.status).toBe("waiting_approval");
+    expect(await runsOf(f.agent.id)).toHaveLength(2);
+    const read = f.provider.calls
+      .map((c) => JSON.stringify(c.request.messages))
+      .find((m) => m.includes("Queue is empty."));
+    expect(read).toContain("Still working: @infra.");
+  });
+
+  test("person message during fan-out starts immediately with ready answers and Still working, and later sibling does not duplicate", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: (req) => {
+        if (youAre(req, "Infra")) return answer("Status: done\nResult: Infra ready 42.\nEvidence: check");
+        if (youAre(req, "Ops")) return answer("Status: done\nResult: Ops ready 99.\nEvidence: check");
+        if (lastText(req).includes("any update?")) return answer("Infra already answered 42; Ops still working.");
+        if (lastText(req).includes("Ops ready 99")) return answer("Ops finished with 99.");
+        if (lastText(req).includes("tool_result")) return answer("Asked @infra and @ops.");
+        return {
+          chunks: [],
+          toolUses: [
+            { name: "ask_agent", input: { agent: "@infra", question: "Check infra?" } },
+            { name: "ask_agent", input: { agent: "@ops", question: "Check ops?" } },
+          ],
+        };
+      },
+    });
+    const infra = await addInfra();
+    const ops = await addAgent("Ops");
+    const { handlers, release } = holding(infra.id, ops.id);
+    await post("@dev check infra and ops");
+    await drainOutbox(f.db, handlers);
+
+    // @infra finishes while @ops is still running: held with reportedAt = null.
+    await release(infra.id);
+    expect((await consultations()).find((c) => c.targetAgentId === infra.id)?.reportedAt).toBeNull();
+    expect(await notesBack()).toEqual([]);
+
+    // Person writes while @ops is still running: starts immediately and drains @infra's answer!
+    await post("@dev any update?");
+    await drainOutbox(f.db, handlers);
+    expect(await runsOf(f.agent.id)).toHaveLength(2);
+    const personTurnReq = f.provider.calls
+      .map((c) => c.request)
+      .find((r) => !inAgentDm(r) && lastText(r).includes("any update?"));
+    expect(personTurnReq).toBeDefined();
+    const personSystem = systemText(personTurnReq?.system ?? []);
+    expect(personSystem).toContain("Infra ready 42.");
+    expect(personSystem).toContain("Still working: @ops.");
+    expect((await consultations()).find((c) => c.targetAgentId === infra.id)?.reportedAt).toBeInstanceOf(Date);
+
+    // When @ops finishes later, ONLY @ops is delivered (no duplicate @infra).
+    await release(ops.id);
+    const back = (
+      await f.db.select().from(schema.messages).orderBy(asc(schema.messages.createdAt), asc(schema.messages.id))
+    ).filter((m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "consult_reply");
+    expect(back).toHaveLength(1);
+    expect(refsOf(back[0] as (typeof back)[number]).agentId).toBe(ops.id);
+    expect(await runsOf(f.agent.id)).toHaveLength(3);
+  });
+
+  describe("empty_reply recovery, quiet turns, duplicate wakes, and hardened chainOf (ADR doug-0090)", () => {
+    test("0-step empty response retries once on backupModels when configured and succeeds", async () => {
+      const modelsSeen: string[] = [];
+      let attempt = 0;
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          modelsSeen.push(req.model);
+          attempt++;
+          if (attempt === 1) return { chunks: [] };
+          return answer("Recovered on backup model.");
+        },
+      });
+      await f.db
+        .update(schema.agents)
+        .set({ backupModels: [{ model: "claude-haiku-5-5" }] })
+        .where(eq(schema.agents.id, f.agent.id));
+
+      await post("@dev give me a summary");
+      await drainOutbox(f.db, f.handlers);
+
+      const runs = await runsOf(f.agent.id);
+      expect(runs).toHaveLength(1);
+      expect(runs[0]?.status).toBe("done");
+      expect(modelsSeen).toEqual([f.agent.model, "claude-haiku-5-5"]);
+      const steps = await f.db
+        .select()
+        .from(schema.agentRunSteps)
+        .where(eq(schema.agentRunSteps.runId, runs[0]?.id ?? ""));
+      expect(
+        steps.some(
+          (s) =>
+            s.kind === "context" &&
+            (s.data as { emptyRetry?: { switched?: boolean; to?: string } }).emptyRetry?.switched === true &&
+            (s.data as { emptyRetry?: { to?: string } }).emptyRetry?.to === "claude-haiku-5-5",
+        ),
+      ).toBe(true);
+    });
+
+    test("0-step empty response without backupModels retries once on same model and fails with empty_reply", async () => {
+      let calls = 0;
+      f = await setup({
+        askAgent: true,
+        reply: () => {
+          calls++;
+          return { chunks: [] };
+        },
+      });
+      await post("@dev respond please");
+      await drainOutbox(f.db, f.handlers);
+
+      const runs = await runsOf(f.agent.id);
+      expect(runs).toHaveLength(1);
+      expect(calls).toBe(2);
+      expect(runs[0]?.status).toBe("failed");
+      expect(runs[0]?.error).toBe("empty_reply");
+      expect(runErrorDetail("empty_reply")).toEqual({ errorCode: "run.empty_reply" });
+    });
+
+    test("quiet turns (heads_up note and agent_interrupted notice) end done silently on empty response with 0 retries", async () => {
+      let infraCalls = 0;
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          if (youAre(req, "Infra")) {
+            infraCalls++;
+            return { chunks: [] };
+          }
+          if (lastText(req).includes("tool_result")) return answer("Sent heads up.");
+          return {
+            chunks: [],
+            toolUses: [{ name: "tell_agent", input: { agent: "@infra", message: "FYI deploy done", heads_up: true } }],
+          };
+        },
+      });
+      const infra = await addInfra();
+      await post("@dev notify infra");
+      await drainOutbox(f.db, f.handlers);
+
+      // 1. heads_up note: Infra got 1 call, returned empty, ended done silently (no retry, no empty_reply failure).
+      expect(infraCalls).toBe(1);
+      const infraRuns = await runsOf(infra.id);
+      expect(infraRuns).toHaveLength(1);
+      expect(infraRuns[0]?.status).toBe("done");
+      expect(infraRuns[0]?.error).toBeNull();
+
+      // 2. agent_interrupted notice: even if a run starts on it and returns empty, it ends done silently with 0 retries.
+      const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+      const noticeMsg = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body: "Interrupted by requester",
+        meta: { notice: { kind: "agent_interrupted", text: "No longer needed", from: "@dev" } },
+      });
+      await startOrJoinRun(f.db, noticeMsg, infra.id, "dm");
+      await drainOutbox(f.db, f.handlers);
+
+      expect(infraCalls).toBe(2);
+      const afterRuns = await runsOf(infra.id);
+      expect(afterRuns).toHaveLength(2);
+      expect(afterRuns[1]?.status).toBe("done");
+      expect(afterRuns[1]?.error).toBeNull();
+    });
+
+    test("late duplicate consult_reply after handled real reply ends done silently, but after synthetic failure is NOT silenced", async () => {
+      let devWakeCalls = 0;
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          if (youAre(req, "Infra")) return answer("Status: done\nResult: Real answer.\nEvidence: check");
+          if (lastText(req).includes("tool_result")) return answer("Asked @infra.");
+          if (lastText(req).includes("Real answer.")) {
+            devWakeCalls++;
+            // First real wake answers; second duplicate wake returns empty.
+            return devWakeCalls === 1 ? answer("Relayed real answer.") : { chunks: [] };
+          }
+          if (lastText(req).includes("Later real answer.") || lastText(req).includes("Your last response was empty")) {
+            return { chunks: [] };
+          }
+          return { chunks: [], toolUses: [{ name: "ask_agent", input: { agent: "@infra", question: "Check X?" } }] };
+        },
+      });
+      const infra = await addInfra();
+      await post("@dev ask infra about X");
+      await drainOutbox(f.db, f.handlers);
+
+      const [cReal] = await consultations();
+      expect(cReal?.status).toBe("answered");
+      expect(cReal?.handledAt).toBeInstanceOf(Date);
+      expect(cReal?.handledByRunId).toBeTruthy();
+
+      // Simulate a late duplicate consult_reply for the same (askerRunId, targetAgentId) -> silent done with 1 call (no retry).
+      const dupMsg = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body: "Real answer.",
+        meta: {
+          notice: {
+            kind: "consult_reply",
+            text: "Real answer.",
+            from: "@infra",
+            refs: { consultationId: cReal?.id, agentId: infra.id, kind: "question" },
+          },
+          consultation: { id: cReal?.id },
+        },
+      });
+      await startOrJoinRun(f.db, dupMsg, f.agent.id, "mention");
+      await drainOutbox(f.db, f.handlers);
+
+      const devRuns = await runsOf(f.agent.id);
+      const dupRun = devRuns.find((r) => r.triggerMessageId === dupMsg.id);
+      expect(dupRun?.status).toBe("done");
+      expect(dupRun?.error).toBeNull();
+      expect(devWakeCalls).toBe(2); // no retry!
+
+      // Now test a consultation whose previous record was a syntheticFailure (handledAt stays null):
+      // a subsequent consult_reply returning empty is NOT silenced and fails with empty_reply after 1 retry.
+      const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+      const qMsg = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: devRuns[0]?.id ?? null, hop: 1, stretchId: null },
+        body: "Check Y?",
+      });
+      const fakeAskerRun = devRuns[1] as AgentRun;
+      const synthId = Bun.randomUUIDv7();
+      await f.db.insert(schema.agentConsultations).values({
+        id: synthId,
+        orgId: f.org.id,
+        askerRunId: fakeAskerRun.id,
+        askerAgentId: f.agent.id,
+        targetAgentId: infra.id,
+        channelId: dm.id,
+        messageId: qMsg.id,
+        waitId: `async:${Bun.randomUUIDv7()}`,
+        question: "Check Y?",
+        status: "failed",
+        syntheticFailure: true,
+        chain: [f.agent.id],
+        expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+      });
+      const qMsg2 = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: devRuns[0]?.id ?? null, hop: 1, stretchId: null },
+        body: "Check Y again?",
+      });
+      const realLateId = Bun.randomUUIDv7();
+      await f.db.insert(schema.agentConsultations).values({
+        id: realLateId,
+        orgId: f.org.id,
+        askerRunId: fakeAskerRun.id,
+        askerAgentId: f.agent.id,
+        targetAgentId: infra.id,
+        channelId: dm.id,
+        messageId: qMsg2.id,
+        waitId: `async:${Bun.randomUUIDv7()}`,
+        question: "Check Y?",
+        status: "answered",
+        syntheticFailure: false,
+        chain: [f.agent.id],
+        expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+      });
+      const lateWake = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body: "Later real answer.",
+        meta: {
+          notice: {
+            kind: "consult_reply",
+            text: "Later real answer.",
+            from: "@infra",
+            refs: { consultationId: realLateId, agentId: infra.id, kind: "question" },
+          },
+          consultation: { id: realLateId },
+        },
+      });
+      await startOrJoinRun(f.db, lateWake, f.agent.id, "mention");
+      await drainOutbox(f.db, f.handlers);
+
+      const lateRun = (await runsOf(f.agent.id)).find((r) => r.triggerMessageId === lateWake.id);
+      expect(lateRun?.status).toBe("failed");
+      expect(lateRun?.error).toBe("empty_reply");
+    });
+
+    test("hardened chainOf blocks hand-back across continueRun, @mention from another agent, and multiple joined consultations", async () => {
+      f = await setup({ askAgent: true, reply: () => answer("ok") });
+      const infra = await addInfra();
+      const ops = await addAgent("Ops");
+
+      // 1. Multiple consultations joined onto one target run: BOTH askers are in chainOfRun (no limit(1) drop).
+      const dm1 = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+      const dm2 = await openAgentDm(f.db, f.org.id, ops.id, infra.id);
+      const m1 = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm1.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body: "Ask 1",
+      });
+      const m2 = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm2.id,
+        author: { type: "agent", agentId: ops.id, runId: null, hop: 1, stretchId: null },
+        body: "Ask 2",
+      });
+      const started = await startOrJoinRun(f.db, m1, infra.id, "dm");
+      const infraRunId = started && "created" in started ? started.created.id : "";
+      expect(infraRunId).toBeTruthy();
+
+      const askerRun = await startOrJoinRun(f.db, m2, f.agent.id, "dm");
+      const askerRunId = askerRun && "created" in askerRun ? askerRun.created.id : "";
+      await f.db.insert(schema.agentConsultations).values([
+        {
+          id: Bun.randomUUIDv7(),
+          orgId: f.org.id,
+          askerRunId,
+          askerAgentId: f.agent.id,
+          targetAgentId: infra.id,
+          channelId: dm1.id,
+          messageId: m1.id,
+          targetRunId: infraRunId,
+          waitId: `async:${Bun.randomUUIDv7()}`,
+          question: "Ask 1",
+          chain: [f.agent.id],
+          expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+        },
+        {
+          id: Bun.randomUUIDv7(),
+          orgId: f.org.id,
+          askerRunId,
+          askerAgentId: ops.id,
+          targetAgentId: infra.id,
+          channelId: dm2.id,
+          messageId: m2.id,
+          targetRunId: infraRunId,
+          waitId: `async:${Bun.randomUUIDv7()}`,
+          question: "Ask 2",
+          chain: [ops.id],
+          expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+        },
+      ]);
+      const joinedChain = await chainOfRun(f.db, f.org.id, infraRunId);
+      expect(joinedChain).toContain(f.agent.id);
+      expect(joinedChain).toContain(ops.id);
+
+      // 2. continueRun preserves chainOf across the continuation boundary (triggerMessage.agentRunId -> stopped run).
+      const stoppedReply = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm1.id,
+        author: { type: "agent", agentId: infra.id, runId: infraRunId, hop: 1 },
+        body: "Partial work before stop",
+        meta: { canceled: { by: f.owner.id } },
+      });
+      await f.db
+        .update(schema.agentRuns)
+        .set({
+          status: "canceled",
+          error: `canceled_by:${f.owner.id}`,
+          replyMessageId: stoppedReply.id,
+          transcript: { system: [], messages: [], postedUpTo: 0, postedCount: 0 },
+        })
+        .where(eq(schema.agentRuns.id, infraRunId));
+      const { runId: continuedId } = await continueRun(
+        { db: f.db, pubsub: f.pubsub },
+        f.owner.id,
+        f.org.id,
+        infraRunId,
+      );
+      const continuedChain = await chainOfRun(f.db, f.org.id, continuedId);
+      expect(continuedChain).toContain(f.agent.id);
+      expect(continuedChain).toContain(ops.id);
+
+      // 3. @mention from another agent in a channel: chainOfRun includes the mentioning agent.
+      const mentionMsg = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: ops.id, runId: null, hop: 1, stretchId: null },
+        body: "@infra check this channel thread",
+      });
+      const mentionStarted = await startOrJoinRun(f.db, mentionMsg, infra.id, "mention");
+      const mentionRunId = mentionStarted && "created" in mentionStarted ? mentionStarted.created.id : "";
+      expect(await chainOfRun(f.db, f.org.id, mentionRunId)).toContain(ops.id);
+    });
+  });
+
+  describe("fail-safe interruption notes and handOn cleanup (ADR doug-0090)", () => {
+    test("dead consulted run recovered by recoverStaleRuns wakes requester with Status: blocked + Unblock and kicks parked task_limit wakes", async () => {
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          if (youAre(req, "Infra")) return answer("never reached");
+          if (lastText(req).includes("tool_result")) return answer("Asked @infra.");
+          if (lastText(req).includes("Status: blocked")) return answer("Relayed infra crash blocker.");
+          return {
+            chunks: [],
+            toolUses: [{ name: "ask_agent", input: { agent: "@infra", question: "Run health check?" } }],
+          };
+        },
+      });
+      const infra = await addInfra();
+      const { handlers } = holding(infra.id);
+      await post("@dev ask infra for health check");
+      await drainOutbox(f.db, handlers);
+
+      const [c] = await consultations();
+      expect(c?.status).toBe("open");
+      const infraRunId = c?.targetRunId ?? "";
+      // Simulate worker crash mid-tool-call (stale heartbeat + tool_call step so recoverStaleRuns calls failInterrupted).
+      const stale = new Date(Date.now() - 10 * 60_000);
+      await f.db
+        .update(schema.agentRuns)
+        .set({ status: "running", startedAt: stale, heartbeatAt: stale, updatedAt: stale })
+        .where(eq(schema.agentRuns.id, infraRunId));
+      await f.db.insert(schema.agentRunSteps).values({
+        orgId: f.org.id,
+        runId: infraRunId,
+        seq: 1,
+        kind: "tool_call",
+        data: { name: "shell", input: {} },
+      });
+
+      // Park a task_limit wake for Infra in the future to verify failInterrupted kicks it immediately.
+      const future = new Date(Date.now() + 60_000);
+      await enqueue(f.db, {
+        orgId: f.org.id,
+        kind: INBOX_JOB,
+        payload: { messageId: Bun.randomUUIDv7(), agentId: infra.id, trigger: "dm", look: 1, parkReason: "task_limit" },
+        dedupeKey: `inbox:crash-kick:${infra.id}`,
+        runAt: future,
+      });
+
+      await recoverStaleRuns({ db: f.db, pubsub: f.pubsub });
+
+      const [after] = await consultations();
+      expect(after?.status).toBe("failed");
+      expect(after?.syntheticFailure).toBe(true);
+      const notices = (
+        await f.db.select().from(schema.messages).orderBy(asc(schema.messages.createdAt), asc(schema.messages.id))
+      ).filter((m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "consult_reply");
+      expect(notices).toHaveLength(1);
+      const notice = notices[0]?.meta.notice as { text?: string; refs?: Record<string, string> };
+      expect(notice.text).toContain("Status: blocked");
+      expect(notice.text).toContain("Result: @infra could not finish this request");
+      expect(notice.text).toContain("Evidence: none");
+      expect(notice.text).toContain("Unblock:");
+      expect(notice.refs?.syntheticFailure).toBe("1");
+
+      // Parked task_limit wake was kicked immediately.
+      const [kicked] = await f.db
+        .select()
+        .from(schema.outbox)
+        .where(eq(schema.outbox.dedupeKey, `inbox:crash-kick:${infra.id}`));
+      expect(kicked?.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    });
+
+    test("consulted run failing with empty_reply notifies requester immediately with Status: blocked + Unblock + syntheticFailure", async () => {
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          if (youAre(req, "Infra")) return { chunks: [] };
+          if (lastText(req).includes("tool_result")) return answer("Asked @infra.");
+          if (lastText(req).includes("Status: blocked")) return answer("Infra returned empty; informing user.");
+          return { chunks: [], toolUses: [{ name: "ask_agent", input: { agent: "@infra", question: "Check disk?" } }] };
+        },
+      });
+      const infra = await addInfra();
+      await post("@dev ask infra about disk");
+      await drainOutbox(f.db, f.handlers);
+
+      const [infraRun] = await runsOf(infra.id);
+      expect(infraRun?.status).toBe("failed");
+      expect(infraRun?.error).toBe("empty_reply");
+
+      const [c] = await consultations();
+      expect(c?.status).toBe("failed");
+      expect(c?.syntheticFailure).toBe(true);
+      const notices = (
+        await f.db.select().from(schema.messages).orderBy(asc(schema.messages.createdAt), asc(schema.messages.id))
+      ).filter((m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "consult_reply");
+      expect(notices).toHaveLength(1);
+      const notice = notices[0]?.meta.notice as { text?: string; refs?: Record<string, string> };
+      expect(notice.text).toContain("Status: blocked");
+      expect(notice.text).toContain("empty_reply");
+      expect(notice.text).toContain("Unblock:");
+      expect(notice.refs?.syntheticFailure).toBe("1");
+    });
+
+    test("consultation in pendingMessageIds whose target is archived before releaseInbox closes immediately with Status: blocked", async () => {
+      f = await setup({ askAgent: true, reply: () => answer("ok") });
+      const infra = await addInfra();
+      const dev = await devRun("@dev hand off to infra");
+      const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
+
+      // Infra has an ended run whose pendingMessageIds still holds an unread consultation ask.
+      const triggerMsg = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: dev.id, hop: 1 },
+        body: "Earlier work",
+      });
+      const queuedAsk = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: dm.id,
+        author: { type: "agent", agentId: f.agent.id, runId: dev.id, hop: 1 },
+        body: "Second ask queued in inbox",
+      });
+      const s = await startOrJoinRun(f.db, triggerMsg, infra.id, "dm");
+      const oldRun = s && "created" in s ? s.created : null;
+      if (!oldRun) throw new Error("expected oldRun");
+
+      await f.db
+        .update(schema.agentRuns)
+        .set({ status: "done", pendingMessageIds: [queuedAsk.id] })
+        .where(eq(schema.agentRuns.id, oldRun.id));
+
+      const consultId = Bun.randomUUIDv7();
+      await f.db.insert(schema.agentConsultations).values({
+        id: consultId,
+        orgId: f.org.id,
+        askerRunId: dev.id,
+        askerAgentId: f.agent.id,
+        targetAgentId: infra.id,
+        channelId: dm.id,
+        messageId: queuedAsk.id,
+        targetRunId: oldRun.id,
+        waitId: `async:${Bun.randomUUIDv7()}`,
+        question: "Second ask queued in inbox",
+        chain: [f.agent.id],
+        expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+      });
+
+      // Archive Infra before releaseInbox runs.
+      await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, infra.id));
+      await releaseInbox(f.db, f.pubsub, oldRun, { reason: "done" });
+
+      const [closed] = await f.db
+        .select()
+        .from(schema.agentConsultations)
+        .where(eq(schema.agentConsultations.id, consultId));
+      expect(closed?.status).toBe("failed");
+      expect(closed?.answer).toBe("agent_archived");
+      expect(closed?.syntheticFailure).toBe(true);
+      expect(closed?.reportedAt).toBeInstanceOf(Date);
+
+      const notices = (
+        await f.db.select().from(schema.messages).orderBy(asc(schema.messages.createdAt), asc(schema.messages.id))
+      ).filter((m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "consult_reply");
+      expect(notices).toHaveLength(1);
+      const notice = notices[0]?.meta.notice as { text?: string; refs?: Record<string, string> };
+      expect(notice.text).toContain("Status: blocked");
+      expect(notice.text).toContain("agent_archived");
+      expect(notice.text).toContain("Unblock:");
+      expect(notice.refs?.syntheticFailure).toBe("1");
+    });
   });
 });

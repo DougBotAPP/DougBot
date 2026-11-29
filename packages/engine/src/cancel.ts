@@ -6,7 +6,7 @@ import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { personOfMessage } from "./authority";
 import { lineMachineOf, publishQueueChanged } from "./computer-queue";
-import { INBOX_JOB } from "./dispatch";
+import { INBOX_JOB, kickParkedWakes } from "./dispatch";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { MachineHub } from "./machine-hub";
@@ -607,6 +607,7 @@ export async function stopRun(
       );
     }
   }
+  await kickParkedWakes(db, orgId, run.agentId).catch(() => {});
   return { id: run.id, status: run.status, previousStatus: previous, ...(joined.length ? { joined } : {}) };
 }
 

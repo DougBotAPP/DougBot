@@ -163,14 +163,17 @@ export const agents = pgTable(
     houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
+    /** Optional cap on concurrent non-main-DM tasks for this agent (default 4, ADR doug-0090). Created by `EXTRA_COLUMNS`. */
+    taskLimit: integer(),
     /**
      * Provider credential this agent bills to. Null = the platform key, which
      * only exists when a module (Cloud) provides one; otherwise calls fail.
      */
     credentialId: uuid().references(() => providerCredentials.id, { onDelete: "set null" }),
     /**
-     * Ordered backup API models (up to 8 `{ model, credentialId? }`) used for turn-level failover when the primary
-     * model fails (docs/adr/doug-0094-turn-failover-and-recovery.md). Created by `EXTRA_COLUMNS`.
+     * Ordered backup API models (up to 8 `{ model, credentialId? }`) used for turn-level failover and zero-step
+     * `empty_reply` recovery (docs/adr/doug-0090-agent-handoff-contract.md, docs/adr/doug-0094-turn-failover-and-recovery.md).
+     * Created by `EXTRA_COLUMNS`.
      */
     backupModels: jsonb().$type<Array<{ model: string; credentialId?: string | null }> | null>(),
     /** Person accountable for this agent (receives approvals, budget alerts). */

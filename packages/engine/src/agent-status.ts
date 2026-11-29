@@ -1,6 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type AgentWork, agentWorkFor, bareWork } from "./agent-work";
+import { LATER_JOB } from "./brakes";
+import { INBOX_JOB } from "./dispatch";
 import { publishOrgEvent } from "./events";
 import { type PendingReturn, pendingReturns } from "./follow-through";
 import { cutText } from "./format";
@@ -9,13 +11,13 @@ import { requirePermission } from "./organizations";
 import { type OutOfOffice, outOfOffice } from "./out-of-office";
 import { rightHandId } from "./right-hand";
 import { routineSeer } from "./routines";
-import { outageParkedSql } from "./runs";
+import { computerWaitOf, outageParkedOf, outageParkedSql, usageWaitOf } from "./runs";
 import { toolGroupKey } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
 import { liveWorksByAgent, type WorkView } from "./works";
 import { inWorkspaceWords } from "./workspace-mode";
 
-const { agents, agentRuns, channels, issues, messages, missions } = schema;
+const { agentQuestions, agents, agentRuns, channels, issues, messages, missions, outbox, secretRequests } = schema;
 type AgentRunRow = typeof agentRuns.$inferSelect;
 
 /**
@@ -955,4 +957,195 @@ export function createSetStatusToolSource(deps: { pubsub?: PubSub } = {}): ToolS
         ),
       }),
   };
+}
+
+export type AgentWaitReason =
+  | "approval"
+  | "input"
+  | "secret"
+  | "computer"
+  | "plan"
+  | "budget"
+  | "outage"
+  | "task_limit";
+
+export interface DelegatorAgentStats {
+  agentId: string;
+  status: "working" | "queued" | "ready";
+  queuedMessages: number;
+  turnStartedAt: string | null;
+  waitingFor: AgentWaitReason[];
+  lastActivityAt: string | null;
+}
+
+/**
+ * Operational telemetry per teammate for delegators (`find_agent`, docs/adr/doug-0090-agent-handoff-contract.md):
+ * live working/queued/ready state, queued message count, earliest running turn start, active wait reasons, and last
+ * activity timestamp.
+ */
+export async function loadDelegatorAgentStats(
+  db: Executor,
+  orgId: string,
+  agentIds: readonly string[],
+): Promise<Map<string, DelegatorAgentStats>> {
+  const result = new Map<string, DelegatorAgentStats>();
+  const uniqueIds = [...new Set(agentIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return result;
+
+  const [activeRuns, lastRunRows, pendingWakes] = await Promise.all([
+    db
+      .select({
+        id: agentRuns.id,
+        agentId: agentRuns.agentId,
+        status: agentRuns.status,
+        pendingMessageIds: agentRuns.pendingMessageIds,
+        afterMessageIds: agentRuns.afterMessageIds,
+        startedAt: agentRuns.startedAt,
+        workingSince: agentRuns.workingSince,
+        heartbeatAt: agentRuns.heartbeatAt,
+        updatedAt: agentRuns.updatedAt,
+        createdAt: agentRuns.createdAt,
+        waitingMachineId: agentRuns.waitingMachineId,
+        transcript: agentRuns.transcript,
+      })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, orgId),
+          inArray(agentRuns.agentId, uniqueIds),
+          inArray(agentRuns.status, ["queued", "running", "waiting_approval", "waiting_input"]),
+        ),
+      ),
+    db
+      .select({
+        agentId: agentRuns.agentId,
+        lastAt: sql<
+          string | Date | null
+        >`max(coalesce(${agentRuns.finishedAt}, ${agentRuns.heartbeatAt}, ${agentRuns.updatedAt}))`,
+      })
+      .from(agentRuns)
+      .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.agentId, uniqueIds)))
+      .groupBy(agentRuns.agentId),
+    db
+      .select({
+        payload: outbox.payload,
+        createdAt: outbox.createdAt,
+      })
+      .from(outbox)
+      .where(
+        and(
+          eq(outbox.orgId, orgId),
+          inArray(outbox.kind, [INBOX_JOB, LATER_JOB]),
+          inArray(outbox.status, ["pending", "processing"]),
+          inArray(sql<string>`${outbox.payload}->>'agentId'`, uniqueIds),
+        ),
+      ),
+  ]);
+
+  const activeRunIds = activeRuns.map((r) => r.id);
+  const [openSecrets, openQuestions] =
+    activeRunIds.length > 0
+      ? await Promise.all([
+          db
+            .select({ runId: secretRequests.runId })
+            .from(secretRequests)
+            .where(
+              and(
+                eq(secretRequests.orgId, orgId),
+                eq(secretRequests.status, "pending"),
+                inArray(secretRequests.runId, activeRunIds),
+              ),
+            ),
+          db
+            .select({ runId: agentQuestions.runId })
+            .from(agentQuestions)
+            .where(
+              and(
+                eq(agentQuestions.orgId, orgId),
+                eq(agentQuestions.status, "open"),
+                inArray(agentQuestions.runId, activeRunIds),
+              ),
+            ),
+        ])
+      : [[], []];
+
+  const secretRunIds = new Set(openSecrets.map((s) => s.runId));
+  const questionRunIds = new Set(openQuestions.map((q) => q.runId));
+  const lastAtByAgent = new Map<string, number>();
+  for (const row of lastRunRows) {
+    if (!row.lastAt) continue;
+    const ms = row.lastAt instanceof Date ? row.lastAt.getTime() : Date.parse(String(row.lastAt));
+    if (!Number.isNaN(ms)) lastAtByAgent.set(row.agentId, ms);
+  }
+
+  for (const agentId of uniqueIds) {
+    const runs = activeRuns.filter((r) => r.agentId === agentId);
+    const wakes = pendingWakes.filter((w) => (w.payload as { agentId?: unknown })?.agentId === agentId);
+    const running = runs.filter((r) => r.status === "running");
+    const queued = runs.filter((r) => r.status === "queued");
+
+    const status: DelegatorAgentStats["status"] =
+      running.length > 0 ? "working" : queued.length > 0 || wakes.length > 0 ? "queued" : "ready";
+
+    let queuedMessages = queued.length + wakes.length;
+    for (const r of runs) {
+      queuedMessages += (r.pendingMessageIds?.length ?? 0) + (r.afterMessageIds?.length ?? 0);
+    }
+
+    let minTurnStartMs: number | null = null;
+    for (const r of running) {
+      const start = r.workingSince ?? r.startedAt ?? r.createdAt;
+      const ms = start.getTime();
+      if (minTurnStartMs === null || ms < minTurnStartMs) minTurnStartMs = ms;
+    }
+
+    const waits = new Set<AgentWaitReason>();
+    for (const r of runs) {
+      if (r.status === "waiting_approval") waits.add("approval");
+      if (secretRunIds.has(r.id)) waits.add("secret");
+      const compWait = computerWaitOf(r);
+      if (compWait !== null) waits.add("computer");
+      const usageWait = usageWaitOf(r);
+      if (usageWait === "plan") waits.add("plan");
+      else if (usageWait === "budget") waits.add("budget");
+      const outageWait = outageParkedOf(r);
+      if (outageWait) waits.add("outage");
+      if (
+        questionRunIds.has(r.id) ||
+        (r.status === "waiting_input" &&
+          compWait === null &&
+          usageWait === null &&
+          !outageWait &&
+          !secretRunIds.has(r.id))
+      ) {
+        waits.add("input");
+      }
+    }
+    for (const w of wakes) {
+      if ((w.payload as { parkReason?: unknown })?.parkReason === "task_limit") waits.add("task_limit");
+    }
+
+    let maxActivityMs = lastAtByAgent.get(agentId) ?? null;
+    const bump = (d: Date | null | undefined) => {
+      if (!d) return;
+      const ms = d.getTime();
+      if (maxActivityMs === null || ms > maxActivityMs) maxActivityMs = ms;
+    };
+    for (const r of runs) {
+      bump(r.heartbeatAt);
+      bump(r.updatedAt);
+    }
+    for (const w of wakes) bump(w.createdAt);
+
+    result.set(agentId, {
+      agentId,
+      status,
+      queuedMessages,
+      turnStartedAt: minTurnStartMs !== null ? new Date(minTurnStartMs).toISOString() : null,
+      waitingFor: [...waits],
+      lastActivityAt: maxActivityMs !== null ? new Date(maxActivityMs).toISOString() : null,
+    });
+  }
+
+  return result;
 }
