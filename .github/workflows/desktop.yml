@@ -441,8 +441,11 @@ jobs:
   windows:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "windows"]'), inputs.platforms || 'all') }}
-    # GitHub's own Windows runners, one per architecture: each build runs what it makes (the runner, agent-browser,
-    # the server once). agent-browser has no Windows ARM build: Windows on ARM runs the x64 one, emulated.
+    # Built on Linux for both architectures (cargo-xwin with Microsoft's SDK and CRT, NSIS's makensis): it runs
+    # on this repository's own runners (CI_RUNNER) like the other Linux jobs, never on GitHub's Windows machines,
+    # which bill twice a Linux minute. Nothing built here runs here, so the runner, agent-browser and the
+    # server aren't started; the Linux job runs the same runner and server code. agent-browser has no Windows
+    # ARM build: Windows on ARM runs the x64 one, emulated.
     strategy:
       fail-fast: false
       matrix:
@@ -452,15 +455,20 @@ jobs:
             # The baseline build: some x64 CPUs lack AVX2.
             bun: bun-windows-x64-baseline
             browser: win32-x64
+            xwin: clang-cl
           - arch: arm64
             triple: aarch64-pc-windows-msvc
             bun: bun-windows-arm64
             browser: win32-x64
-    runs-on: ${{ matrix.arch == 'arm64' && (vars.CI_RUNNER_WINDOWS_ARM || 'windows-11-arm') || 'windows-latest' }}
+            # ring's build for ARM64 Windows calls clang itself, which takes no clang-cl flags (/imsvc).
+            xwin: clang
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 60
     env:
       BIN_DIR: apps/desktop/src-tauri/binaries
       VERSION: ${{ needs.version.outputs.version }}
+      RELEASE_DIR: apps/desktop/src-tauri/target/${{ matrix.triple }}/release
+      XWIN_CROSS_COMPILER: ${{ matrix.xwin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -471,24 +479,33 @@ jobs:
           bun-version-file: package.json
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: ${{ matrix.triple }}
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri -> target
+          key: windows-${{ matrix.arch }}
+
+      # makensis builds the installer; clang, lld and llvm are cargo-xwin's compiler and linker. The tauri CLI
+      # looks for an appindicator library on a Linux host even when the target is Windows (it panics without one).
+      - name: Cross-compiling tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis clang lld llvm libayatana-appindicator3-dev
+          command -v cargo-xwin || cargo install --locked cargo-xwin
 
       - run: bun install --frozen-lockfile
 
       # Tauri's sidecar name: `<name>-<target triple>.exe`.
       - name: Compile the runner
-        shell: bash
         run: |
           mkdir -p "$BIN_DIR"
           bun build --compile --target=${{ matrix.bun }} apps/server/runner/main.ts \
             --outfile "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe"
-          "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe" --version
+          test -s "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe"
 
       - name: Fetch agent-browser
-        shell: bash
         run: |
           read -r AB_VERSION ASSET SHA < <(bun -e '
             import { AGENT_BROWSER_SHA256, AGENT_BROWSER_VERSION, agentBrowserAsset } from "./packages/adapters/src/machine-protocol.ts";
@@ -498,7 +515,6 @@ jobs:
           curl -fsSL --retry 3 -o "$OUT" \
             "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
           echo "$SHA  $OUT" | sha256sum -c -
-          "$OUT" --version
 
       # The server's files (the `server` job), among the app's resources (tauri.native.conf.json).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -507,16 +523,10 @@ jobs:
           path: apps/desktop/src-tauri/native
 
       - name: Check the server's files
-        shell: bash
         run: |
           test -s apps/desktop/src-tauri/native/server/native.js
           test -s apps/desktop/src-tauri/native/web/index.html
           test -d apps/desktop/src-tauri/native/licenses/npm
-
-      # The server here as the app runs it on Windows: it answers, and it stops when its stdin closes.
-      - name: Run the server here once
-        shell: bash
-        run: bun apps/desktop/scripts/server-smoke.ts "$BIN_DIR/agentes-runner-${{ matrix.triple }}.exe" apps/desktop/src-tauri/native
 
       - name: Icons and the installer's pictures
         working-directory: apps/desktop
@@ -525,38 +535,34 @@ jobs:
           bun run tauri icon app-icon-tile.png
           bun scripts/installer-art.ts
 
-      # The cached target may keep an older build's installer (another version): only this build's may be there.
+      # The runner's disk keeps an older build's installer (another version): only this build's may be there.
       - name: Clear older bundles
-        shell: bash
-        run: rm -rf apps/desktop/src-tauri/target/release/bundle
+        run: rm -rf "$RELEASE_DIR/bundle"
 
-      # Unsigned for now: SmartScreen asks once ("More info › Run anyway") until a code-signing certificate.
+      # Unsigned for now: SmartScreen asks once ("More info › Run anyway") until a code-signing certificate. The
+      # updater's own signature (.sig) is made here with the updater key.
       - name: Build the app (NSIS)
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: bun run tauri
-          args: --config src-tauri/tauri.native.conf.json
+        run: >-
+          bun run tauri build --runner cargo-xwin --target ${{ matrix.triple }} --bundles nsis
+          --config src-tauri/tauri.native.conf.json
 
       # What the installer puts next to the app: the two sidecars and the server's files.
       - name: Check the app's files
-        shell: bash
         run: |
-          RELEASE=apps/desktop/src-tauri/target/release
-          test -s "$RELEASE/agentes-runner.exe"
-          test -s "$RELEASE/agent-browser.exe"
-          test -s "$RELEASE/server/native.js"
-          test -s "$RELEASE/web/index.html"
-          test -s "$RELEASE/licenses/bun/LICENSE.md"
-          test -s "$RELEASE/licenses/agent-browser/LICENSE"
+          test -s "$RELEASE_DIR/agentes-runner.exe"
+          test -s "$RELEASE_DIR/agent-browser.exe"
+          test -s "$RELEASE_DIR/server/native.js"
+          test -s "$RELEASE_DIR/web/index.html"
+          test -s "$RELEASE_DIR/licenses/bun/LICENSE.md"
+          test -s "$RELEASE_DIR/licenses/agent-browser/LICENSE"
 
       - name: Name the build files and the checksum
-        shell: bash
         run: |
-          BUNDLE=apps/desktop/src-tauri/target/release/bundle/nsis
+          BUNDLE="$RELEASE_DIR/bundle/nsis"
           SRC=$(ls "$BUNDLE"/*-setup.exe | head -1)
           if [ -z "$SRC" ] || [ ! -s "$SRC.sig" ]; then
             echo "::error::No signed installer in $BUNDLE"
