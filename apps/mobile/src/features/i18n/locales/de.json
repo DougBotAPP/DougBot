@@ -594,6 +594,10 @@
           "routine": "Sag mir jeden Montag, was du diese Woche gemacht hast"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Agenten-Info",
+      "channel": "Gruppen-Info"
     }
   },
   "plus": {
@@ -1233,7 +1237,9 @@
       "suggested": "Vorgeschlagen",
       "all": "Alle",
       "none": "Keine Zeitzone mit diesem Namen"
-    }
+    },
+    "pullInfo": "Ziehen für Infos",
+    "pullInfoHint": "Zieh in einer Unterhaltung nach der neuesten Nachricht nach oben, um die Infos des Agenten oder der Gruppe zu öffnen."
   },
   "delete": {
     "intro": "Das lässt sich nicht rückgängig machen.",
@@ -2257,6 +2263,7 @@
       "tool_request": "{{names}} bittet dich, {{tool}} auf deinem {{device}} einzuschalten",
       "cli_request": "{{names}} bittet dich, {{tool}} auf deinem {{device}} zu installieren",
       "folder_request": "{{names}} bittet dich um den Ordner {{path}} auf deinem {{device}}",
+      "internet_shared": "Agenten öffnen Websites jetzt über die Internetverbindung von {{device}}",
       "allowOnce": "Einmal erlauben",
       "always": "{{name}} immer erlauben",
       "no": "Nein",
@@ -3702,6 +3709,7 @@
       "team": "Agenten und Personen",
       "proposals": "Ideen der Agenten",
       "kanban": "Boards und Karten",
+      "memory": "die Notizen des Teams und was die Agenten gelernt haben",
       "wiki": "was das Team weiß",
       "vault": "Logins und Schlüssel",
       "computer": "wo die Agenten arbeiten",
@@ -4002,5 +4010,23 @@
       "inControl": "Du hast die Kontrolle",
       "asked": "{{name}} hat dich um Hilfe gebeten"
     }
+  },
+  "agentInfo": {
+    "title": "Informationen",
+    "missing": "Dieser Agent ist nicht mehr hier.",
+    "look": "Aussehen auf der Website ändern",
+    "name": "Name",
+    "role": "Titel",
+    "rolePlaceholder": "Beschreib, was dein Agent macht",
+    "doesEmpty": "Noch keine Anweisungen",
+    "brain": "Gehirn",
+    "aiMore": "KI-Einstellungen",
+    "knows": "Weiß",
+    "memories": "Erinnerungen",
+    "acts": "Macht",
+    "routines": "Routinen",
+    "usage": "Nutzung",
+    "rules": "Regeln",
+    "profile": "Profil ansehen"
   }
 }

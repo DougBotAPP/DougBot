@@ -3,14 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import {
-  type Agent,
-  type ApiClient,
-  type Artifact,
-  closeAllLiveRooms,
-  type LiveRoom,
-  useLiveRoom,
-} from "@dougbot/client";
+import type { Agent, ApiClient, Artifact } from "@dougbot/client";
+import { closeAllLiveRooms, type LiveRoom, useLiveRoom } from "@dougbot/client/live";
 import { addShape, readShapes, type ShapeView } from "@dougbot/live";
 import type { PeerUser } from "@dougbot/live/awareness";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";

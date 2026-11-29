@@ -12,7 +12,7 @@ import { liveProjectFilter, NO_PROJECT, projectFilterRows } from "@dougbot/clien
 import { assigneeNames } from "@dougbot/client/lib/issues";
 import { can } from "@dougbot/client/lib/permissions";
 import { localDay } from "@dougbot/client/lib/team-agenda";
-import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   RefreshControl,
@@ -309,7 +309,8 @@ function TaskList({
  * moving while it works) and its one state in the board card's words ("Pergunta algo" in the attention color), else
  * its due date in words. A long name wraps beside its face, and a state that doesn't fit goes under it, whole.
  */
-function TaskRow({
+/** Drawn again only when its own data changes: a long list stays light. */
+const TaskRow = memo(function TaskRow({
   issue: i,
   divider,
   live,
@@ -370,7 +371,7 @@ function TaskRow({
       onPress={() => router.push(`/issues/${i.number}`)}
     />
   );
-}
+});
 
 /** Quadro: the stages side by side, as before, under the title and the views. */
 function Board({

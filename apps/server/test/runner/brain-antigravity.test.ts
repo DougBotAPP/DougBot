@@ -21,13 +21,17 @@ import {
 } from "../../runner/accounts";
 import {
   AGY_CHAT_AGENT,
+  AGY_FILE_TOKEN_LOG,
   AGY_NETWORK_COMMANDS,
   AGY_PLANTED,
   AGY_SIGN_IN_FILE,
   agyAuthOf,
+  agyKeepsFileToken,
   agyMcpConfig,
   agyRuntimeDir,
   agySignInOf,
+  agySignInPathIn,
+  agyTookFileToken,
   dropAgySignIns,
   prepareAgyHome,
   writeAgySettings,
@@ -65,6 +69,9 @@ afterEach(async () => {
   delete process.env.FAKE_AGY_REFRESH_MS;
   delete process.env.FAKE_AGY_CHECK;
   delete process.env.FAKE_AGY_ACP;
+  delete process.env.FAKE_AGY_KEYCHAIN;
+  delete process.env.FAKE_AGY_NO_FORCE;
+  delete process.env.FAKE_AGY_VERSION;
   removeDirs(dirs);
 });
 
@@ -472,7 +479,52 @@ test.skipIf(!posix)(
       retryable: false,
       message: expect.stringContaining("refused Bash"),
     });
-    expect(await final({}, { ...ctx, platform: "darwin" })).toMatchObject({ code: "unsupported" });
+    // Off Linux (ADR 0143, addendum 2026-11-27) a turn thinks only with the account's own sign-in file, never the
+    // user's keychain one the CLI would find without it.
+    rmSync(path.join(accountDir, AGY_SIGN_IN_FILE));
+    for (const platform of ["darwin", "win32"] as const) {
+      expect(await final({}, { ...ctx, platform })).toMatchObject({ code: "not_logged_in" });
+    }
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "on macOS and Windows a turn runs with the sign-in kept in a file of the account's folder, its whole home there",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    for (const [n, platform] of [
+      [2, "darwin"],
+      [3, "win32"],
+    ] as const) {
+      const events = await run({ ...ctx, platform }, turn({ runId: RUN.replace(/1$/, String(n)) }));
+      expect(events.at(-1)).toMatchObject({ type: "done" });
+    }
+    const lines = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map(
+        (l) =>
+          JSON.parse(l) as {
+            home: string;
+            fileToken: string | null;
+            userProfile: string | null;
+            appData: string | null;
+          },
+      );
+    const mac = lines.filter((l) => l.userProfile === null);
+    const windows = lines.filter((l) => l.userProfile !== null);
+    expect(mac.length).toBeGreaterThan(0);
+    expect(windows.length).toBeGreaterThan(0);
+    for (const l of lines) expect(l).toMatchObject({ home: accountDir, fileToken: "true" });
+    for (const l of windows) {
+      expect(l).toMatchObject({ userProfile: accountDir, appData: path.win32.join(accountDir, "AppData", "Roaming") });
+    }
   },
   20_000,
 );
@@ -536,14 +588,94 @@ test.skipIf(!posix)(
       state: "done",
       account: { kind: "antigravity", loggedIn: true, provider: "enterprise" },
     });
-    // Elsewhere than Linux the CLI keeps every sign-in in one keychain: refused.
-    const mac = new AccountManager({ root: path.join(home, "mac"), orgId: () => ORG, platform: "darwin" });
-    managers.push(mac);
-    await expect(mac.begin("antigravity", "0193eeee-0000-7000-8000-0000000000d3")).rejects.toMatchObject({
-      code: "bad_request",
-    });
   },
   20_000,
+);
+
+test("off Linux the checks a sign-in passes: the CLI's version, its file in the home, its log line for the switch", () => {
+  expect(["agy 1.5.16", "1.5.18", "agy 2.0.0", "1.10.0"].map(agyKeepsFileToken)).toEqual([true, true, true, true]);
+  expect(["agy 1.5.15", "1.4.12", "agy", ""].map(agyKeepsFileToken)).toEqual([false, false, false, false]);
+  const home = tempDir("agy-checks-");
+  dirs.push(home);
+  expect([agySignInPathIn(home), agyTookFileToken(home)]).toEqual([null, false]);
+  mkdirSync(path.join(home, ".gemini/antigravity-cli/log"), { recursive: true });
+  writeFileSync(path.join(home, AGY_SIGN_IN_FILE), JSON.stringify({ token: TOKEN, auth_method: "consumer" }));
+  // The other reason it could give (no D-Bus) isn't the switch: not enough off Linux.
+  const log = path.join(home, ".gemini/antigravity-cli/log/cli-20261127_130521.log");
+  writeFileSync(
+    log,
+    "composite_token_storage.go:135] Using file-based token storage because no D-Bus session bus detected\n",
+  );
+  expect([agySignInPathIn(home), agyTookFileToken(home)]).toEqual([AGY_SIGN_IN_FILE, false]);
+  writeFileSync(log, `I1127 composite_token_storage.go:207] ${AGY_FILE_TOKEN_LOG}\n`, { flag: "a" });
+  expect(agyTookFileToken(home)).toBe(true);
+});
+
+test.skipIf(!posix)(
+  "off Linux a sign-in lands in a file of the account's folder; a CLI that kept it in the keychain is signed out and refused",
+  async () => {
+    const home = tempDir("agy-accounts-");
+    dirs.push(home);
+    const keychain = path.join(home, "keychain.json");
+    process.env.FAKE_AGY_KEYCHAIN = keychain;
+    const signInOn = async (platform: NodeJS.Platform, n: number) => {
+      const m = new AccountManager({
+        root: path.join(home, platform),
+        orgId: () => ORG,
+        platform,
+        commands: { antigravity: [process.execPath, FAKE] },
+      });
+      managers.push(m);
+      const id = `0193eeee-0000-7000-8000-0000000000e${n}`;
+      const begun = await m.begin("antigravity", id);
+      const aad = accountCodeAad(id, ORG);
+      await m.code(id, aad, await sealSecret(begun.publicKey as string, "4/0AbCdEf-code", aad));
+      await waitFor(() => m.status(id).state !== "waiting", 5000);
+      return { m, id, dir: path.join(home, platform, "antigravity", id) };
+    };
+    // A CLI from before the switch is refused before anything runs.
+    const old = new AccountManager({
+      root: path.join(home, "old"),
+      orgId: () => ORG,
+      platform: "darwin",
+      commands: { antigravity: [process.execPath, FAKE] },
+    });
+    managers.push(old);
+    await expect(old.begin("antigravity", "0193eeee-0000-7000-8000-0000000000d3")).rejects.toMatchObject({
+      code: "unsupported",
+      message: expect.stringContaining("1.5.16"),
+    });
+    process.env.FAKE_AGY_VERSION = "1.5.16";
+    // Told to, the CLI keeps it in the account's folder, never the keychain: each account its own.
+    for (const [n, platform] of [
+      [1, "darwin"],
+      [2, "win32"],
+    ] as const) {
+      const { m, id, dir } = await signInOn(platform, n);
+      expect(m.status(id)).toMatchObject({ state: "done", account: { kind: "antigravity", loggedIn: true } });
+      expect(existsSync(path.join(dir, AGY_SIGN_IN_FILE))).toBe(true);
+      expect(existsSync(keychain)).toBe(false);
+    }
+    // A CLI that ignores the switch put it in the keychain: signed out there again, refused, its folder gone.
+    process.env.FAKE_AGY_NO_FORCE = "1";
+    const { m, id, dir } = await signInOn("darwin", 3);
+    expect(m.status(id)).toMatchObject({
+      state: "failed",
+      code: "not_kept",
+      error: expect.stringContaining("keychain"),
+    });
+    expect(existsSync(keychain)).toBe(false);
+    await waitFor(() => !existsSync(dir));
+    // Never in the list the server gets, so its row goes too: no "Gemini 2" left signed out (ADR 0059, 2026-11-27).
+    expect((await m.refresh()).some((a) => a.id === id)).toBe(false);
+    // Nor does a keychain sign-in make a folder without its own file look signed in.
+    writeFileSync(keychain, JSON.stringify(TOKEN));
+    const bare = path.join(home, "darwin", "antigravity", "0193eeee-0000-7000-8000-0000000000e4");
+    mkdirSync(bare, { recursive: true });
+    const listed = await m.refresh();
+    expect(listed.find((a) => a.id === "0193eeee-0000-7000-8000-0000000000e4")).toMatchObject({ loggedIn: false });
+  },
+  30_000,
 );
 
 test.skipIf(!posix)(
@@ -748,6 +880,7 @@ test.skipIf(!posix)(
     });
     expect(bound.status.error).toContain("a copy of that sign-in doesn't sign in, so it can't think for every agent");
     await waitFor(() => !existsSync(path.join(home, "accounts", "antigravity", bound.id)), 3000);
+    expect((await m.refresh()).some((a) => a.id === bound.id)).toBe(false);
     expect((await signInAs(2, false)).status).toMatchObject({ state: "done", account: { loggedIn: true } });
     // A CLI that keeps its sign-in somewhere else than its file, as in a keyring.
     delete process.env.FAKE_AGY_BOUND;

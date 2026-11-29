@@ -17,7 +17,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
 import { agentFaceWord, agentStatusText } from "@dougbot/client/lib/presence";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
-import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { supervisorOf } from "@dougbot/client/lib/team-views";
 import { excerpt } from "@dougbot/client/lib/text";
 import {
@@ -56,7 +56,7 @@ import { useToast } from "@/lib/toast";
 import { HandsetIcon } from "@/live-voice/icons";
 import { NeedsKeyDialog, useLiveVoiceActions } from "@/live-voice/LiveVoice";
 import { OLD_LINKS } from "./ComputerNow";
-import { AgentProfileSimple } from "./Profile";
+import { LabProfile } from "./LabProfile";
 import { RunIcon } from "./pieces";
 import "./front.css";
 
@@ -84,9 +84,7 @@ export function AgentFront({
   /** Beside its conversation: no "Conversar", the conversation is next to it. */
   panel?: boolean;
 }) {
-  const { org } = useOrg();
-  // Simple mode (docs/adr/doug-0045-simple-mode.md, Modo Dev off): the mock's profile (docs/adr/doug-0055-redesign-vidro.md).
-  if (!showsAdvanced(org)) return <AgentProfileSimple agent={agent} onOpen={onOpen} {...(panel ? { panel } : {})} />;
+  // Simple mode (docs/adr/doug-0045-simple-mode.md, Modo Dev off) is the lab's compact profile, drawn inside.
   return <AgentFrontFull agent={agent} onOpen={onOpen} {...(panel ? { panel } : {})} />;
 }
 
@@ -119,6 +117,47 @@ function AgentFrontFull({
     openComputer(agent.id);
     clearAsked(null);
   }, [asked, clearAsked, openComputer, agent.id]);
+  const moreMenu = (
+    <Menu
+      align="end"
+      label={t("agent.moreActions")}
+      trigger={<Button size="sm" iconOnly icon="more" aria-label={t("agent.moreActions")} />}
+    >
+      {home && (
+        <MenuItem
+          icon="channel"
+          onSelect={() =>
+            void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: home.id } })
+          }
+        >
+          {t("agent.openIn", { channel: home.name })}
+        </MenuItem>
+      )}
+      <MenuItem icon="book" onSelect={() => onOpen("memory")}>
+        {t("agent.viewMemory")}
+      </MenuItem>
+      {viewer !== "member" && (
+        <MenuItem icon="routines" onSelect={() => onOpen("activity")}>
+          {t("agent.viewRuns")}
+        </MenuItem>
+      )}
+      <MenuItem
+        icon="copy"
+        onSelect={() => {
+          void navigator.clipboard?.writeText(`@${agent.handle}`).catch(() => {});
+          toast.show(t("agentPage.copied", { handle: agent.handle }));
+        }}
+      >
+        {t("agentPage.copyHandle", { handle: agent.handle })}
+      </MenuItem>
+      <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
+        {t("agentFront.settings")}
+      </MenuItem>
+    </Menu>
+  );
+  // The lab's compact profile (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26); Modo Dev keeps this page.
+  if (labShape(org))
+    return <LabProfile agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} menu={moreMenu} panel={panel} />;
   return (
     <div className={cx("page page--full agf", panel && "agf--panel")}>
       <div className="agf-top">
@@ -131,42 +170,7 @@ function AgentFrontFull({
             </Link>
           </Button>
         )}
-        <Menu
-          align="end"
-          label={t("agent.moreActions")}
-          trigger={<Button size="sm" iconOnly icon="more" aria-label={t("agent.moreActions")} />}
-        >
-          {home && (
-            <MenuItem
-              icon="channel"
-              onSelect={() =>
-                void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: home.id } })
-              }
-            >
-              {t("agent.openIn", { channel: home.name })}
-            </MenuItem>
-          )}
-          <MenuItem icon="book" onSelect={() => onOpen("memory")}>
-            {t("agent.viewMemory")}
-          </MenuItem>
-          {viewer !== "member" && (
-            <MenuItem icon="routines" onSelect={() => onOpen("activity")}>
-              {t("agent.viewRuns")}
-            </MenuItem>
-          )}
-          <MenuItem
-            icon="copy"
-            onSelect={() => {
-              void navigator.clipboard?.writeText(`@${agent.handle}`).catch(() => {});
-              toast.show(t("agentPage.copied", { handle: agent.handle }));
-            }}
-          >
-            {t("agentPage.copyHandle", { handle: agent.handle })}
-          </MenuItem>
-          <MenuItem icon="settings" onSelect={() => onOpen("settings")}>
-            {t("agentFront.settings")}
-          </MenuItem>
-        </Menu>
+        {moreMenu}
       </div>
 
       <header className="agf-who">
@@ -180,6 +184,7 @@ function AgentFrontFull({
         </div>
       </header>
 
+      {/* Simple mode (docs/adr/doug-0045-simple-mode.md): four blocks, and Advanced (the full page) at the end. */}
       <AllFront agent={agent} viewer={viewer} onOpen={onOpen} dir={dir} />
     </div>
   );
@@ -353,7 +358,9 @@ function WaitsOnYou({
   const proposals = useProposals(org.id);
   const approvals = detail.data?.pendingApprovals ?? 0;
   const pending = pendingOnAgent(proposals.data ?? [], agent.id).length;
-  if (approvals === 0 && pending === 0) return null;
+  // The lab's shape (doug-0045, addendum 2026-11-26): what waits is decided on its card in the conversation and said
+  // by a notification, never listed on the agent's page.
+  if (labShape(org) || (approvals === 0 && pending === 0)) return null;
   return (
     <Card className="agf-waits">
       {approvals > 0 && (

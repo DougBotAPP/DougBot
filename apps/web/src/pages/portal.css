@@ -636,6 +636,71 @@
   --column: color-mix(in srgb, var(--ink) 10%, var(--pane));
   --on-canvas: var(--ink);
 }
+/* Where the board slides out of sight its edge is feathered, not cut: a wide strip that blurs what passes under it,
+   most at the edge and fading out inward, and tints it toward the canvas, drawn only on a side that hides part of the
+   board (BoardFrame sets the flags). No solid band: the cards run right out to the edge. Left and right are the board's
+   own scroller's edges; the foot is the page's, so that strip sticks to it. The top has none: the board starts on the
+   page, under its head. */
+.portal-canvas {
+  position: relative;
+  --feather: 72px;
+}
+.portal-canvas::before,
+.portal-canvas::after,
+.portal-edge {
+  pointer-events: none;
+  opacity: 0;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: opacity 0.18s;
+}
+.portal-canvas::before,
+.portal-canvas::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: var(--feather);
+}
+.portal-canvas::before {
+  left: 0;
+  border-radius: var(--radius-section) 0 0 var(--radius-section);
+  background: linear-gradient(to right, var(--canvas), transparent 70%);
+  -webkit-mask-image: linear-gradient(to right, #000, transparent);
+  mask-image: linear-gradient(to right, #000, transparent);
+}
+.portal-canvas::after {
+  right: 0;
+  border-radius: 0 var(--radius-section) var(--radius-section) 0;
+  background: linear-gradient(to left, var(--canvas), transparent 70%);
+  -webkit-mask-image: linear-gradient(to left, #000, transparent);
+  mask-image: linear-gradient(to left, #000, transparent);
+}
+.portal-edge {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  height: var(--feather);
+  margin-top: calc(-1 * var(--feather));
+  background: linear-gradient(to top, var(--canvas), transparent 70%);
+  -webkit-mask-image: linear-gradient(to top, #000, transparent);
+  mask-image: linear-gradient(to top, #000, transparent);
+}
+.portal-canvas[data-more-start]::before,
+.portal-canvas[data-more-end]::after,
+.portal-canvas[data-more-bottom] > .portal-edge {
+  opacity: 1;
+}
+/* With reduced transparency a strip keeps its fade, without the blur. */
+@media (prefers-reduced-transparency: reduce) {
+  .portal-canvas::before,
+  .portal-canvas::after,
+  .portal-edge {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 .portal-canvas > .issues-boardwrap {
   margin: 0;
   padding: var(--space-3);
@@ -2628,6 +2693,19 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
     min-width: 0;
     padding: 0 6px;
     font-size: 13px;
+  }
+  /* With the board by stage beside Cronograma and Materiais, three tabs and Quadro | Calendário don't fit one row of
+     a phone (their words ran over each other): the tabs take the row, the schedule's views the one under it. */
+  [data-theme]
+    .page.portal
+    .portal-tabs:has(> .portal-views):has(> .ac-seg:first-child .ac-seg__item ~ .ac-seg__item ~ .ac-seg__item) {
+    flex-wrap: wrap;
+  }
+  [data-theme]
+    .page.portal
+    .portal-tabs:has(> .portal-views)
+    > .ac-seg:first-child:has(.ac-seg__item ~ .ac-seg__item ~ .ac-seg__item) {
+    flex: 1 1 100%;
   }
   [data-theme] .page.portal .portal-tabs > .ac-seg {
     -webkit-mask-image: none;

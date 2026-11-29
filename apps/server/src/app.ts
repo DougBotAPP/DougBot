@@ -43,9 +43,11 @@ import { desktopRoutes } from "./routes/app/desktop";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
+import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
 import { houseAiRoutes } from "./routes/app/house-ai";
+import { instinctRoutes } from "./routes/app/instinct";
 import { inviteRoutes } from "./routes/app/invites";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
@@ -66,6 +68,7 @@ import { planUsageRoutes } from "./routes/app/plan-usage";
 import { portalRoutes } from "./routes/app/portal";
 import { pushRoutes } from "./routes/app/push";
 import { questionRoutes } from "./routes/app/questions";
+import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
 import { roleRoutes } from "./routes/app/roles";
 import { routineRoutes } from "./routes/app/routines";
 import { sandboxRoutes } from "./routes/app/sandboxes";
@@ -75,6 +78,7 @@ import { serverUpdateRoutes } from "./routes/app/server-update";
 import { sessionsAndCallsRoutes } from "./routes/app/sessions-calls";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
+import { tabLinkRoutes } from "./routes/app/tab-link";
 import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
@@ -84,6 +88,7 @@ import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
 import { waitingRoutes } from "./routes/app/waiting";
 import { whatsappRoutes } from "./routes/app/whatsapp";
 import { wikiRoutes } from "./routes/app/wiki";
+import { composioRelayRoutes } from "./routes/composio-relay";
 import {
   createDesktopReleases,
   createNativeReleases,
@@ -95,7 +100,7 @@ import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
-import { registerInstance } from "./routes/instance";
+import { registerInstance, registerServerLatest } from "./routes/instance";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPortalPublicRoutes } from "./routes/portal-public";
@@ -138,6 +143,7 @@ export interface AppOptions {
  * Layout:
  * - `/api/health`         health probe
  * - `/api/instance`       public: what this server is, for the phone and desktop apps choosing a server
+ * - `/api/server/latest`  public: the newest DougBot server (DougBot's own site only, docs/adr/doug-0071-outdated-server-notice.md)
  * - `/api/auth/*`         Better Auth (sign-up, sign-in, sessions, OAuth callbacks)
  * - `/api/app/*`          private API of the web and phone apps (cookie session + CSRF, ADR 0035)
  * - `/api/webhooks/*`     incoming webhooks (GitHub, Sentry), signature-checked
@@ -150,6 +156,8 @@ export interface AppOptions {
  * - `/api/waitlist`       public: join the waiting list and confirm the email (the landing page: LANDING_URL's, or this server's own)
  * - `/api/partners/waitlist` public: join the partner program's waiting list (the landing page, only with LANDING_URL)
  * - `/api/oauth/*`        public: the OAuth 2.1 authorization server for AI apps (ADR 0119)
+ * - `/api/composio-relay/v1/*` other installations' apps through Composio, server to server (only with
+ *   COMPOSIO_RELAY_SERVE, docs/adr/doug-0072-connectors-via-dougbot.md)
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/api/google-relay/*` other servers' Google sign-in (only with GOOGLE_RELAY_SERVE, docs/adr/doug-0061-google-relay.md)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
@@ -162,8 +170,18 @@ export interface AppOptions {
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
-const APP_CSP =
-  "frame-ancestors 'none'; base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+const APP_CSP_REST = "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+const APP_CSP = `frame-ancestors 'none'; ${APP_CSP_REST}`;
+
+/**
+ * The app's pages as the browser extension's side panel shows them (docs/adr/doug-0078-browser-extension.md): framed
+ * only by the extensions named in `BROWSER_EXTENSION_IDS` (any extension in development), never by a site. Null when
+ * no extension may, and for the API, which is never a page.
+ */
+export function extensionFrameCsp(ids: readonly string[] | undefined, development: boolean): string | null {
+  const ancestors = development ? ["chrome-extension:"] : (ids ?? []).map((id) => `chrome-extension://${id}`);
+  return ancestors.length > 0 ? `frame-ancestors ${ancestors.join(" ")}; ${APP_CSP_REST}` : null;
+}
 
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
@@ -200,6 +218,7 @@ export function createApp(options: AppOptions) {
     });
     const deps: AppDeps = { log, client: options.client ?? null, ...options.services };
     registerInstance(api, deps, version);
+    registerServerLatest(api, deps, { fetch: deps.extras?.updateFetch });
     registerFeedbackFiles(api, deps);
     registerFeedbackInbox(api, deps);
     api.use("/app/organizations/:orgId/agents/:agentId/:part", agentDetailsGate(deps));
@@ -263,6 +282,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
+    api.route("/app", realtimeTicketRoutes(deps));
+    api.route("/app", tabLinkRoutes(deps));
     api.route("/app", jevRoutes(deps));
     api.route("/app", feedbackRoutes(deps));
     api.route("/app", bugReportRoutes(deps));
@@ -274,6 +295,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", liveVoiceRoutes(deps));
     api.route("/app", sessionsAndCallsRoutes(deps));
     api.route("/app", houseAiRoutes(deps));
+    api.route("/app", fixedIpRoutes(deps));
+    api.route("/app", instinctRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
     api.route("/app", githubAppRoutes(deps));
@@ -339,6 +362,23 @@ export function createApp(options: AppOptions) {
         }),
       );
     }
+    // DougBot's connector relay for other installations (docs/adr/doug-0072-connectors-via-dougbot.md), with this
+    // server's own Composio key.
+    const composioClient = deps.adapters.mail?.composio?.client;
+    if (deps.config.COMPOSIO_RELAY_SERVE === "on" && deps.config.COMPOSIO_API_KEY && composioClient) {
+      api.route(
+        "/composio-relay/v1",
+        composioRelayRoutes({
+          db: deps.db,
+          client: composioClient,
+          rateLimiter: deps.adapters.rateLimiter,
+          keyWrappers: () => [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
+          monthlyCap: deps.config.COMPOSIO_RELAY_CALLS_PER_MONTH,
+          trustedProxies: deps.config.TRUSTED_PROXIES,
+          log,
+        }),
+      );
+    }
     if (deps.extras?.gitProxy) registerGitProxy(api, deps.extras.gitProxy);
   }
 
@@ -390,10 +430,19 @@ export function createApp(options: AppOptions) {
   // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs)
   // and the bot check.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
+  const extensionCsp = extensionFrameCsp(
+    options.services?.config.BROWSER_EXTENSION_IDS,
+    options.services?.config.NODE_ENV === "development",
+  );
   app.use("*", async (c, next) => {
     await next();
     const h = c.res.headers;
-    if (!h.has("x-frame-options")) h.set("x-frame-options", "DENY");
+    // The side panel of our own browser extension frames the app's pages (never the API, never another site's page):
+    // `frame-ancestors` names it, and `X-Frame-Options` can't, so it is left off there.
+    const framed =
+      extensionCsp && !c.req.path.startsWith("/api/") && (h.get("content-type") ?? "").startsWith("text/html");
+    if (framed && !h.has("content-security-policy")) h.set("content-security-policy", extensionCsp);
+    if (!framed && !h.has("x-frame-options")) h.set("x-frame-options", "DENY");
     if (!h.has("content-security-policy")) h.set("content-security-policy", APP_CSP);
     if (httpsPublicUrl && !h.has("strict-transport-security")) h.set("strict-transport-security", "max-age=63072000");
   });
@@ -485,6 +534,7 @@ export function createApp(options: AppOptions) {
     // Hashed build files never change: the browser (and the Mac app's window) opens them from disk.
     // index.html is always revalidated, so a new deploy shows on the next open. So is the tab's icon: it keeps its
     // name, and with no header the browser keeps an old one for days, then swaps it mid-session on a later navigation.
+    // So is release.json, what a new version brings (apps/web/vite-release-notes.ts).
     // No page of the app belongs in a search engine's index, whatever its status: sign-in pages and made-up
     // addresses all answer with the same page. A header, never a robots.txt: a crawler kept out can't read it.
     app.use("/*", async (c, next) => {
@@ -493,7 +543,7 @@ export function createApp(options: AppOptions) {
       const html = c.res.headers.get("content-type")?.startsWith("text/html");
       if (html) c.res.headers.set("x-robots-tag", "noindex");
       if (!c.res.ok || c.res.headers.has("cache-control")) return;
-      if (html || c.req.path === "/favicon.svg" || c.req.path === "/favicon.ico")
+      if (html || c.req.path === "/favicon.svg" || c.req.path === "/favicon.ico" || c.req.path === "/release.json")
         c.res.headers.set("cache-control", "no-cache");
       else if (c.req.path.startsWith("/assets/"))
         c.res.headers.set("cache-control", "public, max-age=31536000, immutable");

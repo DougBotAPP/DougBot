@@ -3,7 +3,7 @@
   "info": {
     "title": "DougBot operator API",
     "version": "test",
-    "description": "Workspace and account lookups, what a run did and why a message started one or none, what a workspace connected, recorded, asked and scheduled, what a person was notified of and reaches, the messages no run answered, the job queue, the emails queued to an address and what model calls spent, workspace standing, billing holds and limits (ADR 0079), the events feed and review blocks, the workspaces' computers from an external provisioner, who may sign up (the waiting list and early-access invitations, ADR 0078), how new Claude sign-ins for all agents are made (ADR 0150), and how connectors are used (ADR 0103), for the people who run this instance (ADR 0056)."
+    "description": "Workspace and account lookups, what a run did and why a message started one or none, what a workspace connected, recorded, asked and scheduled, what a person was notified of and reaches, the messages no run answered, the job queue, the emails queued to an address and what model calls spent, workspace standing, billing holds and limits (ADR 0079), the events feed and review blocks, the workspaces' computers from an external provisioner, who may sign up (the waiting list and early-access invitations, ADR 0078), how new Claude sign-ins for all agents are made (ADR 0150), how connectors are used (ADR 0103) and which installations use DougBot's connector relay and cut one off (docs/adr/doug-0072-connectors-via-dougbot.md), for the people who run this instance (ADR 0056)."
   },
   "servers": [
     {
@@ -357,6 +357,13 @@
             "minimum": 0,
             "maximum": 100000,
             "description": "What the platform's own AI (Jev) may cost for it in a UTC calendar month, in US$. Past it, Jev's judgments go to the workspace's own model and only @mentions start agents."
+          },
+          "connectorUsdPerMonth": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100000,
+            "default": null,
+            "description": "What vendors that bill this server per call (X) may charge for it in a UTC calendar month, in US$, as estimated from their price lists. A call that could take it past is refused (`connector.capped`), with nothing done. Null (or left out): no limit."
           }
         },
         "required": ["members", "storageBytes", "uploadBytesPerDay", "platformUsdPerMonth"],
@@ -380,9 +387,13 @@
           "platformUsdThisMonth": {
             "type": "number",
             "description": "Usage billed to the platform (Jev) this UTC calendar month, in US$."
+          },
+          "connectorUsdThisMonth": {
+            "type": "number",
+            "description": "What vendors that bill per call (X) charged for its connector calls this UTC calendar month, in US$."
           }
         },
-        "required": ["storageBytes", "uploadBytes24h", "ownStorage", "platformUsdThisMonth"]
+        "required": ["storageBytes", "uploadBytes24h", "ownStorage", "platformUsdThisMonth", "connectorUsdThisMonth"]
       },
       "OperatorUser": {
         "type": "object",
@@ -6882,6 +6893,118 @@
           }
         },
         "required": ["userId", "targetKind", "targetId", "allowed", "rule"]
+      },
+      "OperatorComposioRelayInstallations": {
+        "type": "object",
+        "properties": {
+          "installations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperatorComposioRelayInstallation"
+            }
+          }
+        },
+        "required": ["installations"]
+      },
+      "OperatorComposioRelayInstallation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "host": {
+            "type": ["string", "null"],
+            "description": "The host of the address it gave (its `PUBLIC_URL`)."
+          },
+          "version": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": "string"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "month": {
+            "type": ["string", "null"],
+            "description": "The UTC month `monthCalls` counts (`2026-11`)."
+          },
+          "monthCalls": {
+            "type": "integer"
+          },
+          "calls": {
+            "type": "integer",
+            "description": "Billed calls since it registered."
+          },
+          "connections": {
+            "type": "integer",
+            "description": "Composio accounts it made since it registered."
+          },
+          "accounts": {
+            "type": "integer",
+            "description": "Composio accounts it holds now."
+          },
+          "toolkits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "toolkit": {
+                  "type": "string",
+                  "description": "Composio's toolkit (`instagram`, `gmail`)."
+                },
+                "executions": {
+                  "type": "integer"
+                },
+                "failures": {
+                  "type": "integer"
+                },
+                "connections": {
+                  "type": "integer"
+                },
+                "events": {
+                  "type": "integer"
+                }
+              },
+              "required": ["toolkit", "executions", "failures", "connections", "events"]
+            },
+            "description": "Its use over the range, per toolkit."
+          }
+        },
+        "required": [
+          "id",
+          "host",
+          "version",
+          "createdAt",
+          "lastSeenAt",
+          "blocked",
+          "month",
+          "monthCalls",
+          "calls",
+          "connections",
+          "accounts",
+          "toolkits"
+        ]
+      },
+      "OperatorComposioRelayStanding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "forgotten": {
+            "type": "integer"
+          }
+        },
+        "required": ["id", "blocked", "forgotten"]
       }
     },
     "parameters": {}
@@ -7552,7 +7675,7 @@
       "put": {
         "tags": ["Operator"],
         "summary": "Set a workspace's limits",
-        "description": "All at once. Enforced where each is used: joining and inviting (`org.members_full`), every file written to this server's storage (`storage.full`, `storage.daily_full`), the platform's AI (within a minute). Lowering one takes nothing away: people stay, files stay, only what is new is refused. Allowed whatever the workspace's standing. Setting what is already set changes nothing, `updatedAt` included.",
+        "description": "All at once. Enforced where each is used: joining and inviting (`org.members_full`), every file written to this server's storage (`storage.full`, `storage.daily_full`), the platform's AI (within a minute), each paid connector call (`connector.capped`). Lowering one takes nothing away: people stay, files stay, only what is new is refused. Allowed whatever the workspace's standing. Setting what is already set changes nothing, `updatedAt` included.",
         "parameters": [
           {
             "schema": {
@@ -11973,6 +12096,158 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/composio-relay/installations": {
+      "get": {
+        "tags": ["Operator"],
+        "summary": "Installations using DougBot's connector relay, with their Composio use",
+        "description": "Most recently seen first. Their use per toolkit over `[from, to]` (UTC days): tool runs, failed ones, accounts made and events forwarded, which DougBot's Composio project pays. Empty on a server that doesn't run the relay.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The first UTC day, YYYY-MM-DD.",
+              "example": "2026-11-01"
+            },
+            "required": true,
+            "description": "The first UTC day, YYYY-MM-DD.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The last UTC day, YYYY-MM-DD: at most 400 days, both counted.",
+              "example": "2026-11-30"
+            },
+            "required": true,
+            "description": "The last UTC day, YYYY-MM-DD: at most 400 days, both counted.",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorComposioRelayInstallations"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/composio-relay/installations/{installationId}/standing": {
+      "put": {
+        "tags": ["Operator"],
+        "summary": "Cut an installation off DougBot's connector relay, or let it back",
+        "description": "Cut off, its requests are refused (`blocked`) and Composio's events for it are dropped; its agents read that the relay no longer serves it. `forget` also deletes its Composio accounts at DougBot's project (never revoked at the provider), so no token of it stays there: letting it back then needs its people to connect again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "installationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "blocked": {
+                    "type": "boolean"
+                  },
+                  "forget": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["blocked"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorComposioRelayStanding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No installation with this id",
             "content": {
               "application/json": {
                 "schema": {

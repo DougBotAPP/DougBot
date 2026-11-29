@@ -125,6 +125,10 @@ const KEPT: Record<string, string[]> = {
   claude_auth_settings: ["method", "rollout"],
   connector_usage_days: ["connector", "via", "tool"],
   composio_usage_days: ["toolkit", "action"],
+  // DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): the host an installation gave, its
+  // version, the month its calls count, and the toolkits it used.
+  composio_relay_installations: ["public_url", "version", "month"],
+  composio_relay_usage_days: ["toolkit"],
   // A connection is the service it is of, what its workspace named it, its state and its last error's start.
   connector_connections: ["connector", "label", "auth_type", "status", "last_error"],
   mail_accounts: ["provider", "via", "preset", "label", "status", "last_error"],
@@ -316,6 +320,29 @@ beforeAll(async () => {
     },
     { id: Bun.randomUUIDv7(), orgId, tokenHash: "canary-token-hash-waiting", label: null },
   ]);
+  // An installation on DougBot's connector relay, with an account and a day of use.
+  const relayId = Bun.randomUUIDv7();
+  await db.insert(schema.composioRelayInstallations).values({
+    id: relayId,
+    secretHash: "canary-relay-secret-hash",
+    webhookSecret: "canary-relay-webhook-sealed",
+    publicUrl: "https://self.example",
+    version: "1.0.0",
+    month: new Date().toISOString().slice(0, 7),
+    monthCalls: 3,
+  });
+  await db.insert(schema.composioRelayAccounts).values({
+    connectedAccountId: "canary-relay-account",
+    installationId: relayId,
+    toolkit: "instagram",
+    userId: "canary-relay-user",
+  });
+  await db.insert(schema.composioRelayUsageDays).values({
+    day: new Date().toISOString().slice(0, 10),
+    installationId: relayId,
+    toolkit: "instagram",
+    executions: 3,
+  });
   await grantScopes(db, orgId, agentId, [
     { connectionId: null, scope: "test:read" },
     { connectionId: null, scope: "test:write" },
@@ -909,6 +936,7 @@ beforeAll(async () => {
     "/early-access/invitations?limit=200",
     "/bug-invites",
     "/bug-pulls",
+    `/composio-relay/installations?${days}`,
     `/analytics?${days}`,
     `/analytics/connectors/github?${days}`,
     `/analytics/connectors/gmail?${days}`,

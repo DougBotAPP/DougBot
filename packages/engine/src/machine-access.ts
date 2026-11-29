@@ -11,6 +11,7 @@ import {
   type RunnerTools,
 } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
@@ -355,7 +356,7 @@ export async function requestFolderAccess(
   }
   if (machine.protocol < ACCESS_PROTOCOL) {
     throw new ValidationError(
-      `The computer ${machine.name} can't grant folders yet: its owner should install the agentes app (or update the runner).`,
+      `The computer ${machine.name} can't grant folders yet: its owner should install the ${BRAND_NAME} app (or update the runner).`,
     );
   }
   const status = await deps.hub.status(machine.id);

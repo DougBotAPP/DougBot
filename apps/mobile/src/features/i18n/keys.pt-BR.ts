@@ -429,6 +429,8 @@ export const featureKeysPtBR = {
     sending: "Enviando…",
     toLatest: "Ir para as mensagens mais recentes",
     toLatestNew: "Ir para as mensagens mais recentes: {{text}}",
+    /** Pulling a conversation past its end (`EndPull.tsx`): what letting go opens. */
+    pullInfo: { agent: "Info do agente", channel: "Info do grupo" },
     stopAgent: "Parar {{name}}",
     offlineWait: "Sai quando a conexão voltar",
     steer: {
@@ -1183,6 +1185,9 @@ export const featureKeysPtBR = {
     soundsOn: "Sons no app",
     soundsOff: "Desligados",
     soundsHint: "Baixinhos, com o app aberto. No modo silencioso, nada toca.",
+    pullInfo: "Puxar para ver as informações",
+    pullInfoHint:
+      "Numa conversa, puxe para cima depois da última mensagem para abrir as informações do agente ou do grupo.",
     soundStyle: "Estilo",
     soundTactile: "Tato",
     soundSky: "Céu",
@@ -1754,6 +1759,25 @@ export const featureKeysPtBR = {
     inChannel: "trabalhar no grupo #{{channel}}: ",
     onPlan: "pensar com o plano {{plan}}: ",
   },
+  /** An agent's "Informações" sheet, pulled from past the end of its conversation (`AgentInfoSheet.tsx`). */
+  agentInfo: {
+    title: "Informações",
+    missing: "Este agente não está mais aqui.",
+    look: "Mudar a aparência no site",
+    name: "Nome",
+    role: "Título",
+    rolePlaceholder: "Descreva o que seu agente faz",
+    doesEmpty: "Sem instruções ainda",
+    brain: "Cérebro",
+    aiMore: "Ajustes da IA",
+    knows: "Sabe",
+    memories: "Memórias",
+    acts: "Faz",
+    routines: "Rotinas",
+    usage: "Uso",
+    rules: "Regras",
+    profile: "Ver perfil",
+  },
   /** "Seu time agora": cada agente e o que está fazendo, o braço direito no topo. */
   teamNow: {
     title: "Seu time agora",
@@ -2304,6 +2328,7 @@ export const featureKeysPtBR = {
       tool_request: "{{names}} pede para ligar {{tool}} no seu {{device}}",
       cli_request: "{{names}} pede para instalar {{tool}} no seu {{device}}",
       folder_request: "{{names}} pede a pasta {{path}} no seu {{device}}",
+      internet_shared: "Agora os agentes abrem sites pela internet de {{device}}",
       allowOnce: "Permitir uma vez",
       always: "Sempre permitir {{name}}",
       no: "Não",

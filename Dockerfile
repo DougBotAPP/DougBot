@@ -53,12 +53,15 @@ COPY --from=build /app /app
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
 # The commit this image was built from (`--build-arg DOUG_COMMIT=$(git rev-parse HEAD)`): the owner's update button
 # compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Last, so it never costs the
-# layers above their cache.
+# layers above their cache. DOUG_BUILT_AT (`$(git log -1 --format=%cI)`) is that commit's date: DougBot's own site names it
+# as the newest server's (docs/adr/doug-0071-outdated-server-notice.md).
 ARG DOUG_COMMIT=""
+ARG DOUG_BUILT_AT=""
 ENV NODE_ENV=production \
     WEB_DIR=/app/apps/web/dist \
     PORT=3000 \
-    DOUG_COMMIT=$DOUG_COMMIT
+    DOUG_COMMIT=$DOUG_COMMIT \
+    DOUG_BUILT_AT=$DOUG_BUILT_AT
 USER bun
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s \

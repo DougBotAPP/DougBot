@@ -8,6 +8,7 @@ import { type Href, ThemeProvider as NavigationThemeProvider, Stack, usePathname
 import * as ScreenOrientation from "expo-screen-orientation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Entering } from "@/features/auth/Entering";
@@ -73,6 +74,13 @@ function Gate() {
   const session = useSession();
   const org = useOrgGate();
   const { colors, scheme } = useTheme();
+  // The native window under every screen in the theme's background, never iOS's white: it shows for a frame between
+  // the launch image and the first drawing, behind a sheet as it rises, around the keyboard and under a screen being
+  // pushed. Set before the native launch image goes (`hideNative` waits for the first frame), and again on a change
+  // of theme.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {});
+  }, [colors.bg]);
   const navigationTheme = useNavigationTheme();
   const signedIn = session.signedIn;
   const inApp = signedIn || session.pending;

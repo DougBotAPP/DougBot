@@ -49,6 +49,20 @@ const BRAIN_AGENT: IconShape[] = [
 ];
 
 export const extraIcons = {
+  /**
+   * The Doug (the right hand) as a line: his head with its curl, from the identity's own path (`CABECA` in
+   * dougbot-avatar.js) on this grid, and his two eyes. Where a glyph stands for the Doug himself; `agent` stays every
+   * other agent's.
+   */
+  doug: [
+    [
+      "path",
+      {
+        d: "M3.52 12.14C3.52 15.38 5.32 17.18 8.56 17.18H11.44C14.68 17.18 16.48 15.38 16.48 12.14V8.18C16.48 4.94 14.68 2.69 11.8 2.6C9.82 2.53 8.29 3.18 7.41 4.26C6.98 4.8 7.23 5.59 7.95 5.62C8.42 5.64 8.72 5.43 9.01 5.35C9.3 5.28 9.44 5.46 9.35 5.73C9.1 6.38 8.27 6.76 7.05 6.9C4.92 7.21 3.52 8.63 3.52 10.7Z",
+      },
+    ],
+    ["path", { d: "M7.6 10.4v2M12.4 10.4v2" }],
+  ],
   /** Sidebar: Issues (closed shape keeps the cut corner). */
   issues: [
     ["path", { d: "M7 3h6a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H3V7a4 4 0 0 1 4-4z" }],
@@ -667,6 +681,8 @@ export const extraIcons = {
   ],
   /** Move up in a list. */
   chevronUp: [["path", { d: "m6 12 4-4 4 4" }]],
+  /** A switcher's trigger (the lab's workspace name): one chevron up, one down. */
+  chevronsUpDown: [["path", { d: "m7 8 3-3 3 3M7 12l3 3 3-3" }]],
   /** Repositories: a GitHub repository. */
   repo: [
     ["path", { d: "M5 4.3A1.3 1.3 0 0 1 6.3 3H15v11.5H6.3A1.3 1.3 0 0 0 5 15.8Z" }],

@@ -312,7 +312,7 @@ export function useExistingAi({
   agent: PlanAgent;
   credentials: readonly Credential[];
   toEveryone?: boolean;
-  /** The account the agent is set to think with is listed too: it has no AI, so that sign-in ended or never began. */
+  /** The account the agent is set to think with is listed too while signed out: that sign-in ended or never began. */
   withOwn?: boolean;
   onUsed: (agentId: string, used: ExistingUsed) => void;
 }) {
@@ -326,7 +326,12 @@ export function useExistingAi({
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<ReturnType<typeof keyRefusal>>(null);
   const view = gates.view?.agentId === agent.id ? gates.view : undefined;
-  const rows = view ? existingAi(withOwn ? { ...view, account: null } : view, credentials) : null;
+  // Its own account only while signed out (signing in again is the way out): one still signed in is already what it
+  // thinks with, so picking it again changes nothing.
+  const own = view?.accounts.find((a) => a.id === view.account);
+  const rows = view
+    ? existingAi(withOwn && own?.status !== "active" ? { ...view, account: null } : view, credentials)
+    : null;
   const save = async (run: () => Promise<ExistingUsed>) => {
     setBusy(true);
     setRefused(null);
@@ -628,7 +633,7 @@ export function ExistingThinks({ agent, used }: { agent: PlanAgent; used: Existi
       {untested && !keyThinks(untested) ? (
         <KeyUntested cred={untested} onTested={setUntested} />
       ) : (
-        <SettingNote icon="check" live>
+        <SettingNote icon="check" live success>
           {thinksWithLine(t, used.scope, agent.name, used.label)}
         </SettingNote>
       )}
@@ -835,7 +840,7 @@ export function PlanWithoutAgent({
       />
       {has ? (
         <>
-          <SettingNote icon="check" live>
+          <SettingNote icon="check" live success>
             {t("connectAi.forNewAgents", { label: has.label })}
           </SettingNote>
           {choice === "gemini" && geminiPersonal(has) && (
@@ -1291,7 +1296,7 @@ function PlanSteps({
   if (allDone || (everyone && todo.length === 0)) {
     return (
       <>
-        <SettingNote icon="check" live>
+        <SettingNote icon="check" live success>
           {everyone
             ? t("connectAi.doneAll", {
                 names: namesText(
@@ -1320,7 +1325,7 @@ function PlanSteps({
     const label = ownSignInLower(t, kind);
     return (
       <>
-        <SettingNote icon="check" live>
+        <SettingNote icon="check" live success>
           {everyone
             ? t("connectAi.doneAll", {
                 names: namesText(
@@ -1885,7 +1890,7 @@ export function KeyPanel({
         <SettingNote icon="lock">{t("connectAi.keyLocked")}</SettingNote>
       ) : saved ? (
         (savedNote ?? (
-          <SettingNote icon="check" live>
+          <SettingNote icon="check" live success>
             {t("connectAi.key.saved")}
           </SettingNote>
         ))

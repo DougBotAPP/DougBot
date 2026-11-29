@@ -3,9 +3,11 @@ import {
   useBrand,
   useConnections,
   useCredentials,
+  useInstinctMode,
   useMachines,
   useNoticePrefs,
   useSetChatPrefs,
+  useSetInstinctMode,
   useSettings,
   useSkills,
 } from "@dougbot/client";
@@ -23,7 +25,7 @@ import { useOrg } from "../org-context";
 
 /*
  * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the mock's six rows (the company, its text,
- * the brand; my approvals, the theme, my notices) with Modo Dev at the end, and with Modo Dev on the technical rows
+ * the brand; Modo Instinto; my approvals, the theme, my notices) with Modo Dev at the end, and with Modo Dev on the technical rows
  * under its switch, each with its count. Modo Dev is doug-0045's choice ("Mostrar opções avançadas",
  * `chatPrefs.advanced`), renamed and moved here: each person's own, per workspace. What Geral held before moved where
  * it belongs (`SIMPLE_SETTINGS_PARTS`): GIFs with the team, the voice with the AI, the portal with the connected apps,
@@ -135,6 +137,39 @@ export function DevModeSwitch() {
         prefs.mutate({ advanced: on }, { onError: () => toast.show(t("simpleMode.toggle.failed")) })
       }
       aria-label={t("places.settings.devMode")}
+    />
+  );
+}
+
+/**
+ * Modo Instinto (docs/adr/doug-0080-instinct-mode.md) on Geral's own list, so whether it is on shows at a glance:
+ * read by who configures the workspace, switched by owners and administrators. Its purchase limit stays on the
+ * company's page (`InstinctModeCard`, under Empresa).
+ */
+function InstinctRow() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const view = useInstinctMode(org.id, can(org, "configure")).data;
+  const set = useSetInstinctMode(org.id);
+  const toast = useToast();
+  if (!view) return null;
+  return (
+    <MenuCard
+      rows={[
+        {
+          id: "instinct",
+          title: t("instinct.title"),
+          sub: view.canEdit ? t("instinct.switch") : t("instinct.adminsOnly"),
+          control: (
+            <Switch
+              checked={view.on}
+              onCheckedChange={(on) => set.mutate({ on }, { onError: () => toast.show(t("instinct.failed"), "error") })}
+              disabled={!view.canEdit || set.isPending}
+              aria-label={t("instinct.title")}
+            />
+          ),
+        },
+      ]}
     />
   );
 }
@@ -261,6 +296,7 @@ function GeneralRows() {
           ]}
         />
       )}
+      <InstinctRow />
       <MenuCard
         rows={[
           {

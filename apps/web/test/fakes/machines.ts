@@ -24,6 +24,8 @@
  * - `GET    …/ai-accounts` → what `setAiAccounts()` set (none by default); `PATCH`/`DELETE …/accounts/{id}`
  *   rename or drop one of them
  * - `POST   …/account-logins` `{ kind, provider }` → a coding plan's key: no sign-in page but the plan's own
+ * - `GET    …/ai-limits` → what `setAiLimits()` set (none by default); `POST …/ai-limits/{id}/backup` `{ backupId }`
+ *   puts it in the order and takes that alert away (ADR doug-0003, addendum 2026-11-27)
  * Sign-ins wait until a test calls `endLogin()`.
  * Tests add machines with `pair()`, codes with `addDevice()`, a release with `setRelease()`, outages with
  * `setOutages()` and the move's answer with `setMoveResult()`. No machines, codes, release or outages by default.
@@ -31,6 +33,7 @@
 import type {
   AccountLoginStatus,
   AiAccounts,
+  AiLimit,
   ApiClient,
   CliInstall,
   ComputerQueue,
@@ -84,6 +87,8 @@ export interface FakeMachines {
   endLogin(loginId: string, status: AccountLoginStatus): void;
   /** What "Contas de IA" lists. */
   setAiAccounts(view: AiAccounts): void;
+  /** The AI accounts at their limit (the alert at the top of the work area). */
+  setAiLimits(alerts: AiLimit[]): void;
 }
 
 let seq = 0;
@@ -116,6 +121,7 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
   let setup: ComputerSetup = PAIR;
   type Login = { loginId: string; kind: MachineAccountKind; box: SecretBox | null; cancelled: boolean };
   let ai: AiAccounts = { accounts: [], computers: [] };
+  let limits: AiLimit[] = [];
   const logins: Login[] = [];
   const installs = new Map<string, CliInstall | null>();
   const loginStatus = new Map<string, AccountLoginStatus>();
@@ -335,6 +341,12 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
         log("machines.setAccountServes", orgId, accountId, serves);
         return { serves, agentIds: [] };
       },
+      aiLimits: async () => ({ alerts: clone(limits) }),
+      chooseBackup: async (orgId, accountId, backupId) => {
+        log("machines.chooseBackup", orgId, accountId, backupId);
+        limits = limits.filter((a) => a.accountId !== accountId);
+        return { accountIds: [backupId] };
+      },
       setStandInOrder: async (orgId, accountIds) => {
         log("machines.setStandInOrder", orgId, accountIds);
         return { accountIds };
@@ -393,6 +405,9 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
     },
     setAiAccounts: (view) => {
       ai = clone(view);
+    },
+    setAiLimits: (next) => {
+      limits = clone(next);
     },
     addDevice: (userCode, input = {}) => {
       const now = ctx.now();

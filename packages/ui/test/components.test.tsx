@@ -400,7 +400,9 @@ test("an avatar's initials are a box of their own trimmed to their capitals, so 
   );
   const [initials, photo] = [...container.querySelectorAll(".ac-avatar")];
   expect(initials?.querySelector(":scope > .ac-avatar__initials")?.textContent).toBe("JS");
-  expect(photo?.querySelector(".ac-avatar__initials")).toBeNull();
+  // A photo's initials hold its place until it loads, hidden from readers, and leave once it is there (doug-0084).
+  expect(photo?.querySelector(":scope > .ac-avatar__initials")?.getAttribute("aria-hidden")).toBe("true");
+  expect(photo?.querySelector(":scope > .ac-avatar__initials + img")).not.toBeNull();
   const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
   expect(rule(".ac-avatar__initials")).toContain("text-box: trim-both cap alphabetic;");
@@ -594,6 +596,34 @@ describe("boxes as tall as their text", () => {
       expect(box.style.height).toBe("44px");
       expect((body().getByRole("textbox", { name: "Fixa" }) as HTMLTextAreaElement).style.height).toBe("");
     }));
+
+  test("typing never rewrites a box's own text node: the page around it isn't restyled per key", async () => {
+    function Chat() {
+      const [value, setValue] = useState("");
+      return (
+        <>
+          <Composer
+            value={value}
+            onChange={setValue}
+            onSend={() => {}}
+            label="Mensagem"
+            sendLabel="Enviar"
+            attachLabel="Anexar"
+          />
+          <Textarea aria-label="Nota" value={value} onChange={(e) => setValue(e.target.value)} />
+        </>
+      );
+    }
+    render(<Chat />);
+    const boxes = [body().getByRole("textbox", { name: "Mensagem" }), body().getByRole("textbox", { name: "Nota" })];
+    const changes: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => changes.push(...records));
+    for (const box of boxes) watch.observe(box, { childList: true, characterData: true, subtree: true });
+    for (const text of ["o", "oi", "oi tudo", ""]) await type(boxes[0] as HTMLElement, text);
+    watch.disconnect();
+    expect(changes).toHaveLength(0);
+    expect((boxes[1] as HTMLTextAreaElement).value).toBe("");
+  });
 
   test("the composer grows the same way", () =>
     measured(async () => {

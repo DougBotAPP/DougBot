@@ -240,7 +240,12 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
   }
 
   const width = Math.max(120, Math.floor(Math.min(screen - 32, room > 0 ? (room - 32) / shape : screen)));
-  const step = (key: "scale" | "rotate" | "opacity" | "fontSize", by: number, min: number, max: number) => {
+  const step = (
+    key: "scale" | "rotate" | "opacity" | "fontSize" | "lineHeight" | "letterSpacing",
+    by: number,
+    min: number,
+    max: number,
+  ) => {
     if (!sel) return;
     tapHaptic();
     patch({ [key]: clampStep(sel[key], by, min, max), key } as LayerPatch);
@@ -374,6 +379,22 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
                       value={sel.fontSize}
                       unit="px"
                       onStep={(s) => step("fontSize", s * 2, 6, 400)}
+                    />
+                  ) : null}
+                  {sel.kind === "text" ? (
+                    <Stepper
+                      label={d.lineHeight}
+                      value={sel.lineHeight}
+                      unit="%"
+                      onStep={(s) => step("lineHeight", s * 5, 60, 250)}
+                    />
+                  ) : null}
+                  {sel.kind === "text" ? (
+                    <Stepper
+                      label={d.letterSpacing}
+                      value={sel.letterSpacing}
+                      unit="%"
+                      onStep={(s) => step("letterSpacing", s * 2, -10, 60)}
                     />
                   ) : null}
                   <Stepper

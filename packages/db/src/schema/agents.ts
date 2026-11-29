@@ -282,6 +282,18 @@ export const agents = pgTable(
      * with the next account in the workspace's order (`nextAccountPlan`).
      */
     brainAccountPinned: boolean().notNull().default(false),
+    /**
+     * Its computer brain runs as one long-lived CLI session per conversation that owns the loop (docs/adr/doug-0068-agent-as-cli-session.md):
+     * a bound session, a stable system prompt with changes sent in the turn, few direct tools and `tool_call`, cancel as
+     * an interrupt. Off: as before. Created by `EXTRA_COLUMNS`.
+     */
+    cliSession: boolean().notNull().default(false),
+    /**
+     * A CLI session's access (docs/adr/doug-0068-agent-as-cli-session.md §10): `workspace` (its own folder and tools,
+     * a sensitive action always asks, even set to "Nunca perguntar"), `ask` (every change asks) or `full` (its own
+     * approvals level). Read only while `cliSession` is on (`approvalsLevelOf`). Created by `EXTRA_COLUMNS`.
+     */
+    cliAccess: text().$type<"workspace" | "ask" | "full">().notNull().default("full"),
     /** How hard its computer brain thinks (`low`…`max`, ADR 0041); null = the CLI's default. */
     brainEffort: text(),
     /**
@@ -447,6 +459,18 @@ export const organizationSettings = pgTable("organization_settings", {
   /** The most credits the house AI may spend in a month here; null: no limit but the wallet. */
   houseAiMonthlyCredits: integer(),
   /**
+   * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the agents' web traffic leaves through a residential proxy
+   * rented from Zim Mídia and paid monthly from its credits, when no person's computer lends its internet. Off until an
+   * owner or admin turns it on.
+   */
+  fixedIp: boolean().notNull().default(false),
+  /** What the wallet said last: `on`, `no_credit`, `none_available` or `off`. */
+  fixedIpStatus: text().$type<"off" | "on" | "no_credit" | "none_available">(),
+  /** The proxy's address and credentials, sealed (`sealSecret`): read only by this server, never sent to a client. */
+  fixedIpProxy: jsonb().$type<{ ciphertext: string; wrappedDataKey: string; kekId: string }>(),
+  /** When the wallet charges the next month. */
+  fixedIpRenewsAt: timestamp({ withTimezone: true }),
+  /**
    * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `gpt-live` (GPT-Live 1, the
    * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
    */
@@ -538,6 +562,11 @@ export const organizationSettings = pgTable("organization_settings", {
    * only their craft, both ways. A column of this instance's own (`EXTRA_COLUMNS`).
    */
   separateOperation: boolean().notNull().default(false),
+  /**
+   * New agents here run as CLI sessions when the server's `CLI_SESSION_DEFAULT` is on (docs/adr/doug-0068-agent-as-cli-session.md,
+   * addendum 2026-11-27): null follows the server, false keeps them off. Created by `EXTRA_COLUMNS`.
+   */
+  cliSessionDefault: boolean(),
   /** Names that belong to this workspace (clients, projects, people): they never reach a separate copy elsewhere. */
   keptNames: text().array().notNull().default(sql`'{}'::text[]`),
   /**
@@ -545,6 +574,18 @@ export const organizationSettings = pgTable("organization_settings", {
    * own choice (`agents.approvals_level_own`) uses. A workspace with no row here is at `risky`.
    */
   approvalsLevel: text().$type<"always" | "risky" | "never">().notNull().default("risky"),
+  /**
+   * Instinct mode (docs/adr/doug-0080-instinct-mode.md): the workspace's agents settle what can be undone themselves,
+   * a reply that only asks leave goes back to work, and a question left unanswered gets one check-in in the day. On by
+   * default; read on every run, so turning it off or on needs no restart. A column of this instance's own
+   * (`EXTRA_COLUMNS`).
+   */
+  instinctMode: boolean().notNull().default(true),
+  /**
+   * The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the most one purchase an agent makes without a card
+   * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
+   */
+  purchaseLimitCents: integer(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

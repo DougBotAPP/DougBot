@@ -102,13 +102,32 @@ export const APPROVALS_LEVELS = ["always", "risky", "never"] as const;
 export type ApprovalsLevel = (typeof APPROVALS_LEVELS)[number];
 export const DEFAULT_APPROVALS_LEVEL: ApprovalsLevel = "risky";
 
+/** A CLI session's access level (docs/adr/doug-0068-agent-as-cli-session.md §10). */
+export const CLI_ACCESS_LEVELS = ["workspace", "ask", "full"] as const;
+export type CliAccess = (typeof CLI_ACCESS_LEVELS)[number];
+
+/**
+ * The approvals level a CLI session's access makes of the agent's own: `ask` asks every change, `workspace` never
+ * goes without asking a sensitive action, `full` keeps the agent's level. With the session off, the level as it is.
+ */
+export function cliApprovalsLevel(level: ApprovalsLevel, cliSession: boolean, access: CliAccess): ApprovalsLevel {
+  if (!cliSession || access === "full") return level;
+  if (access === "ask") return "always";
+  return level === "never" ? "risky" : level;
+}
+
 /** An agent's level, read fresh on every call: narrowing it asks at once. */
 export async function approvalsLevelOf(db: Executor, orgId: string, agentId: string): Promise<ApprovalsLevel> {
   const [row] = await db
-    .select({ level: schema.agents.approvalsLevel })
+    .select({
+      level: schema.agents.approvalsLevel,
+      cliSession: schema.agents.cliSession,
+      cliAccess: schema.agents.cliAccess,
+    })
     .from(schema.agents)
     .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
-  return row?.level ?? DEFAULT_APPROVALS_LEVEL;
+  if (!row) return DEFAULT_APPROVALS_LEVEL;
+  return cliApprovalsLevel(row.level, row.cliSession, row.cliAccess);
 }
 
 /** A computer turn's `permissions.asks`: the level, when it isn't the default. */

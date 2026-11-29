@@ -1,9 +1,10 @@
-import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { LiveEditorProps } from "@/components/live/editor";
+import { mockForFile } from "./mock-for-file";
 
 /**
  * The live file's page (ADR 0196 §9, ADR 0199): a page of the app, the sidebar beside it, and its header (where it
@@ -32,22 +33,22 @@ function EditorStub(props: LiveEditorProps) {
     </div>
   );
 }
-mock.module("../src/components/live/spreadsheet", () => ({
+await mockForFile("../src/components/live/spreadsheet", () => ({
   Spreadsheet: EditorStub,
   WorkbookView: () => <div data-testid="workbook" />,
 }));
-mock.module("../src/components/live/slides", () => ({
+await mockForFile("../src/components/live/slides", () => ({
   Slides: EditorStub,
   SlideThumb: () => <span data-testid="slide-thumb" />,
   DeckView: () => <div data-testid="deck" />,
 }));
-mock.module("../src/components/live/canvas", () => ({
+await mockForFile("../src/components/live/canvas", () => ({
   Canvas: EditorStub,
   CanvasMini: () => <span data-testid="canvas-mini" />,
 }));
 
 const { agentClientId, colIds, rowIds, sheetIds } = await import("@dougbot/live");
-const { closeAllLiveRooms } = await import("@dougbot/client");
+const { closeAllLiveRooms } = await import("@dougbot/client/live");
 const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
 const { fileSaver } = await import("@/components/artifacts/ArtifactViewer");
 const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } = await import("./fake-api");

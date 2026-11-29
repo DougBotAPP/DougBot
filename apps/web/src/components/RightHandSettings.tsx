@@ -529,7 +529,7 @@ function RightHandForm({ agent }: { agent: Agent }) {
         <div className="settings-rows">
           <PrefRow
             id="rh-name"
-            icon="agent"
+            icon="doug"
             label={t("rightHand.settings.name")}
             hint={t("rightHand.settings.nameHelp", { ...g, label })}
             control={

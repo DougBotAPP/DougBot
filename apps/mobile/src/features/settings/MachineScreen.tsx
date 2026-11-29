@@ -29,6 +29,7 @@ import {
   commandInReason,
   computerKind,
   computerState,
+  egressViaText,
   folderName,
   hostDescKey,
   isPaused,
@@ -231,6 +232,8 @@ export function MachineScreen({ machineId }: { machineId: string }) {
     isPaused(m) ? (pausedByText(t, i18n.language, m.paused, meId ?? "") ?? t("machines.pausedHint")) : null,
     // System mode: each agent works in its own home, never in the folder the computer was connected from.
     m.mode === "system" && !managed && m.kind !== "host" ? t("machines.agentUsers") : null,
+    // A person's computer lends its internet (ADR 0237): which one.
+    egressViaText(t, m),
   ].filter((x): x is string => Boolean(x));
   // Offline with a known cause: the sentence with its way out, in place of the row's short words.
   const s = device?.status;

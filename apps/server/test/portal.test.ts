@@ -106,6 +106,7 @@ test("the overview counts each client's columns and the board puts every post in
       color: string | null;
       logo: string | null;
       name: string | null;
+      mode: string;
     }[];
   };
   // The client with open work first; what is posted isn't open.

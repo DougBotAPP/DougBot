@@ -10,6 +10,7 @@ import {
   LIVE_BARS,
   meterLevel,
   micNext,
+  micReplay,
   pushLevel,
 } from "../../src/features/voice/player-rules";
 
@@ -100,6 +101,17 @@ describe("recording", () => {
     expect(micNext("locked", "cancel")).toEqual({ phase: "locked", outcome: null });
     expect(micNext("locked", "drop")).toEqual({ phase: "idle", outcome: "drop" });
     expect(micNext("locked", "send")).toEqual({ phase: "idle", outcome: "send" });
+  });
+
+  test("what the finger did while the recorder started is played back in order, so a lock is never lost", () => {
+    // Slid up to the lock and let go before it recorded: it stays locked, the trash or send end it.
+    expect(micReplay("hold", ["lock", "release"])).toEqual({ phase: "locked", outcome: null });
+    // Let go at once: nothing worth keeping (the take is too short, the hint is owed).
+    expect(micReplay("hold", ["release"])).toEqual({ phase: "idle", outcome: "send" });
+    // Slid away, then let go: dropped, and the release after it changes nothing.
+    expect(micReplay("hold", ["cancel", "release"])).toEqual({ phase: "idle", outcome: "drop" });
+    expect(micReplay("hold", [])).toEqual({ phase: "hold", outcome: null });
+    expect(micReplay("locked", ["release"])).toEqual({ phase: "locked", outcome: null });
   });
 
   test("at the longest a note may be it goes whatever the phase; a recorder that failed rests", () => {

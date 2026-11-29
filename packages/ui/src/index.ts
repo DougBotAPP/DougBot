@@ -125,6 +125,7 @@ export {
   botEstado,
 } from "./components/Avatar";
 export { BotFace } from "./components/BotFace";
+export { BotVivo, type BotVivoProps, FIGURA_DA_FORMA, opcoesDoBot } from "./components/BotVivo";
 export {
   BRAIN_ICONS,
   BrainIcon,
@@ -362,7 +363,6 @@ export {
   PageSilhouette,
   PlanStrip,
   type PlanStripCell,
-  planCellPixel,
   RunKey,
   RunLane,
   RunMark,
@@ -395,6 +395,7 @@ export {
   Spinner,
   skeletonOnScreen,
   TopProgress,
+  useAfterSkeleton,
   useDelayed,
 } from "./components/Skeleton";
 export { StepTrack, type StepTrackState, type StepTrackStep } from "./components/StepTrack";
@@ -453,7 +454,9 @@ export {
   type VoicePlayerProps,
 } from "./components/VoicePlayer";
 export {
+  useVoiceRecorder,
   type VoiceNotice,
+  type VoicePhase,
   type VoiceTake,
   voiceRecordingSupported,
 } from "./components/voice-recorder";
@@ -546,7 +549,7 @@ export {
   zonedInstant,
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
-export { pixelBurst, pixelConfetti } from "./sky/burst";
+export { pixelBurst, pixelConfetti, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
   drawSprite,

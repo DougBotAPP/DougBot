@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "Она запустится, когда лимит обновится.",
   planResetUnknownTitle: (p) => `${p} не сообщает, когда обновится лимит`,
   planResetUnknownBody: (a) => `${a}: работа всё ещё ждёт.`,
+  aiLimitTitle: (a) => `Ваш аккаунт ${a} достиг лимита`,
+  aiLimitBody: "Агенты на нём остановились. Смените им ИИ или добавьте резервный аккаунт.",
   machineConnectedTitle: "В рабочем пространстве новый компьютер",
   computerReadyTitle: "Компьютер вашего рабочего пространства готов",
   computerReadyBody: "Откройте страницу агента, чтобы смотреть вживую.",

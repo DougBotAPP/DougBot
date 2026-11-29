@@ -38,6 +38,12 @@ export interface DatabaseHandle {
   /** The postgres.js client, for LISTEN/NOTIFY (see `@dougbot/adapters`); null on PGlite (one process). */
   client: postgres.Sql | null;
   /**
+   * A new postgres.js client for the pub/sub's LISTEN alone; null on PGlite. postgres.js keeps one LISTEN connection per
+   * client for good, and one that died without closing (a dropped network path) hangs every LISTEN and UNLISTEN sent on
+   * it until the OS gives up, minutes later. A client of its own can be ended and made again (`postgresJsNotifier`).
+   */
+  listenClient: (() => postgres.Sql) | null;
+  /**
    * Applies pending migrations, after checking that the applied ones are
    * exactly this build's (`assertMigrationsMatch`). Processes booting
    * together (the app and its workers) take turns on an advisory lock
@@ -91,6 +97,37 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
 export const DRIVE_FILES_SHARED = `UPDATE "artifacts" SET "share" = 'everyone', "share_user_ids" = '{}'::text[],
         "share_role_ids" = '{}'::uuid[] WHERE "channel_id" IS NULL AND "share" <> 'everyone'`;
 
+/**
+ * The original project's migration 0351_egress_share_notice (ADR 0237, docs/adr/doug-0073-internet-emprestada.md):
+ * computers paired before agents could use a person's internet lend theirs too. Where the workspace has its own
+ * computer to lend to, each one's owner hears it once, with "Turn off" (`device.internet_shared`); a computer marked
+ * the workspace's, or whose owner left, goes to who configures the workspace. Run once, with the columns that add it.
+ */
+export const EGRESS_SHARE_NOTICE = `INSERT INTO "notifications" ("id", "org_id", "user_id", "kind", "group_key", "source", "latest")
+SELECT gen_random_uuid(), d."org_id", m."user_id", 'device.internet_shared', 'device-internet:' || d."id",
+  jsonb_build_object('machineId', d."id", 'label', d."name"),
+  jsonb_build_object('title', d."name")
+FROM "machines" d
+JOIN "organization_members" m ON m."org_id" = d."org_id"
+WHERE d."kind" = 'connected' AND d."deleted_at" IS NULL AND d."egress_share"
+  AND EXISTS (
+    SELECT 1 FROM "machines" w WHERE w."org_id" = d."org_id" AND w."kind" = 'managed' AND w."deleted_at" IS NULL
+  )
+  AND CASE
+    WHEN NOT d."belongs_to_workspace" AND EXISTS (
+      SELECT 1 FROM "organization_members" o WHERE o."org_id" = d."org_id" AND o."user_id" = d."paired_by_user_id"
+    ) THEN m."user_id" = d."paired_by_user_id"
+    ELSE m."role" = 'owner' OR EXISTS (
+      SELECT 1 FROM "org_roles" r
+      WHERE r."org_id" = m."org_id"
+        AND (r."kind" = 'everyone' OR r."id" IN (
+          SELECT mr."role_id" FROM "organization_member_roles" mr
+          WHERE mr."org_id" = m."org_id" AND mr."user_id" = m."user_id"))
+        AND r."permissions" && array['configure', 'administrator']::text[]
+    )
+  END
+ON CONFLICT DO NOTHING`;
+
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
   `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "display_name" text`,
@@ -108,6 +145,10 @@ export const EXTRA_COLUMNS = [
   `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
   // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): off for every agent until turned on.
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_session" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_access" text NOT NULL DEFAULT 'full'`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "cli_session_default" boolean`,
   // The sidebar's tools an admin took out of a workspace (`organization_settings.hidden_tools`).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "hidden_tools" text[] NOT NULL DEFAULT '{}'::text[]`,
   // The Doug team made here (`organization_settings.doug_team`, docs/adr/doug-0030-time-doug.md).
@@ -424,6 +465,27 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "media_generations_org" ON "media_generations" ("org_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "media_generations_agent" ON "media_generations" ("agent_id", "created_at")`,
+  // Each connected computer's measurements and the level applied there (docs/adr/doug-0076-computer-calibration.md).
+  `CREATE TABLE IF NOT EXISTS "machine_calibrations" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "machine_id" uuid NOT NULL REFERENCES "machines"("id") ON DELETE CASCADE,
+    "status" text NOT NULL DEFAULT 'running',
+    "area" text NOT NULL,
+    "mode" text NOT NULL,
+    "cause" text,
+    "error" text,
+    "recommendation" jsonb,
+    "recommended_level" text,
+    "applied_level" text,
+    "applied_limits" jsonb,
+    "previous_limits" jsonb,
+    "applied_at" timestamp with time zone,
+    "requested_by" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "finished_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "machine_calibrations_machine" ON "machine_calibrations" ("machine_id", "created_at")`,
   // The companies that asked for DougBot on the page ("Quero o DougBot na minha empresa"), and the team's list of them.
   `CREATE TABLE IF NOT EXISTS "company_requests" (
     "id" uuid PRIMARY KEY,
@@ -746,6 +808,39 @@ export const EXTRA_COLUMNS = [
     "number" text NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+  // One conversation's long-lived CLI session per agent (docs/adr/doug-0068-agent-as-cli-session.md §2).
+  `CREATE TABLE IF NOT EXISTS "agent_cli_sessions" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "conversation" uuid NOT NULL,
+    "brain" text NOT NULL,
+    "session_id" text NOT NULL,
+    "machine_id" uuid NOT NULL,
+    "account_id" uuid,
+    "state" text NOT NULL DEFAULT 'live',
+    "delivered" jsonb,
+    "turns" integer NOT NULL DEFAULT 0,
+    "reviewed_turns" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "last_turn_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "unloaded_at" timestamp with time zone
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "agent_cli_sessions_org_id_agent_id_conversation_brain_index" ON "agent_cli_sessions" ("org_id", "agent_id", "conversation", "brain")`,
+  `CREATE INDEX IF NOT EXISTS "agent_cli_sessions_state_last_turn_at_index" ON "agent_cli_sessions" ("state", "last_turn_at")`,
+  // A CLI session's work as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9).
+  `CREATE TABLE IF NOT EXISTS "agent_work_events" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "run_id" uuid NOT NULL,
+    "seq" integer NOT NULL,
+    "type" text NOT NULL,
+    "payload" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "agent_work_events_run_id_seq_index" ON "agent_work_events" ("run_id", "seq")`,
+  `CREATE INDEX IF NOT EXISTS "agent_work_events_org_id_agent_id_created_at_index" ON "agent_work_events" ("org_id", "agent_id", "created_at")`,
   // A conversation's sessions, "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md).
   `CREATE TABLE IF NOT EXISTS "conversation_sessions" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -1070,6 +1165,12 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "house_ai_uses_org_id_created_at_index" ON "house_ai_uses" USING btree ("org_id", "created_at")`,
+  // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): the workspace's switch, the wallet's last answer, the
+  // proxy's sealed credentials and the next charge.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_status" text`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_proxy" jsonb`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "fixed_ip_renews_at" timestamp with time zone`,
   // A key its provider said it doesn't know (`provider_credentials.refused_at`): its agents read as having no AI, so
   // the "Conectar uma IA" card keeps its button instead of reading as connected (ADR 0007, addendum 2026-11-23).
   `ALTER TABLE "provider_credentials" ADD COLUMN IF NOT EXISTS "refused_at" timestamp with time zone`,
@@ -1091,6 +1192,152 @@ export const EXTRA_COLUMNS = [
     "last_seen_at" timestamp with time zone
   )`,
   `CREATE INDEX IF NOT EXISTS "bug_report_invites_org_id_index" ON "bug_report_invites" ("org_id")`,
+  // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
+  // row for the whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_server_update" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "checked_at" timestamp with time zone,
+    "checked_for" text,
+    "latest_commit" text,
+    "latest_version" text,
+    "latest_date" timestamp with time zone,
+    "notes" jsonb,
+    "guide_url" text,
+    "command" text,
+    CONSTRAINT "instance_server_update_one_row" CHECK ("instance_server_update"."id" = 1)
+  )`,
+  // DougBot's connector relay (docs/adr/doug-0072-connectors-via-dougbot.md): the relay's installations, their
+  // Composio accounts, triggers and daily use on dougbot.app; on every other server, its own identity there.
+  `CREATE TABLE IF NOT EXISTS "composio_relay_installations" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "secret_hash" text NOT NULL UNIQUE,
+    "webhook_secret" text NOT NULL,
+    "public_url" text,
+    "version" text,
+    "month" text,
+    "month_calls" integer NOT NULL DEFAULT 0,
+    "calls" integer NOT NULL DEFAULT 0,
+    "connections" integer NOT NULL DEFAULT 0,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "last_seen_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "blocked_at" timestamp with time zone
+  )`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_accounts" (
+    "connected_account_id" text PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "toolkit" text NOT NULL,
+    "user_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_accounts_installation_id_index" ON "composio_relay_accounts" ("installation_id")`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_triggers" (
+    "trigger_id" text PRIMARY KEY NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "connected_account_id" text NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "composio_relay_triggers_installation_id_index" ON "composio_relay_triggers" ("installation_id")`,
+  `CREATE TABLE IF NOT EXISTS "composio_relay_usage_days" (
+    "day" date NOT NULL,
+    "installation_id" uuid NOT NULL REFERENCES "composio_relay_installations"("id") ON DELETE cascade,
+    "toolkit" text NOT NULL,
+    "executions" integer NOT NULL DEFAULT 0,
+    "failures" integer NOT NULL DEFAULT 0,
+    "connections" integer NOT NULL DEFAULT 0,
+    "events" integer NOT NULL DEFAULT 0,
+    PRIMARY KEY ("day", "installation_id", "toolkit")
+  )`,
+  `CREATE TABLE IF NOT EXISTS "instance_composio_relay" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "relay_url" text NOT NULL,
+    "instance_id" text NOT NULL,
+    "secret" text NOT NULL,
+    "webhook_secret" text NOT NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_composio_relay_one_row" CHECK ("id" = 1)
+  )`,
+  // An AI account at its plan's limit with agents stopped on it, one row per episode (ADR doug-0003, addendum
+  // 2026-11-27): the alert on its owner's screen and its one notice.
+  `CREATE TABLE IF NOT EXISTS "ai_limit_alerts" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "account_id" uuid NOT NULL,
+    "machine_id" uuid NOT NULL,
+    "kind" text NOT NULL,
+    "agent_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    "started_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "seen_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "until" timestamp with time zone,
+    "notified_at" timestamp with time zone,
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ai_limit_alerts_org_id_account_id_index" ON "ai_limit_alerts" ("org_id", "account_id")`,
+  // Agents use a person's internet (ADR 0237, docs/adr/doug-0073-internet-emprestada.md): the original project's
+  // migrations 0350_egress_share and 0351_egress_share_notice, the notice run once with the columns that add it, and
+  // 0365_egress_lent_at. `egress_notice_due` stands for the original's once-only start task: the computers paired
+  // before, whose owners a server that lends tells once (`noticeLendingComputers`).
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'machines' AND column_name = 'egress_share'
+    ) THEN
+      ALTER TABLE "machines" ADD COLUMN "egress_share" boolean DEFAULT true NOT NULL;
+      ALTER TABLE "machines" ADD COLUMN "egress_share_at" timestamp with time zone;
+      ALTER TABLE "machines" ADD COLUMN "egress_via" jsonb;
+      ALTER TABLE "machines" ADD COLUMN "egress_notice_due" boolean DEFAULT false NOT NULL;
+      UPDATE "machines" SET "egress_notice_due" = true WHERE "kind" = 'connected' AND "deleted_at" IS NULL;
+      ${EGRESS_SHARE_NOTICE};
+    END IF;
+  END $$`,
+  `ALTER TABLE "machines" ADD COLUMN IF NOT EXISTS "egress_lent_at" timestamp with time zone`,
+  // What a workspace's Telegram bot heard, 30 days (ADR 0170 §5; the original project's migration 0311).
+  `CREATE TABLE IF NOT EXISTS "telegram_updates" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL REFERENCES "connector_connections"("id") ON DELETE cascade,
+    "update_id" bigint,
+    "chat_id" text NOT NULL,
+    "chat_type" text NOT NULL,
+    "chat_title" text,
+    "sender_name" text,
+    "sender_id" text,
+    "message_id" bigint,
+    "text" text,
+    "kind" text NOT NULL,
+    "status" text,
+    "received_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "telegram_updates_connectionId_updateId_unique" UNIQUE("connection_id","update_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_connection_id_chat_id_received_at_index" ON "telegram_updates" ("connection_id", "chat_id", "received_at")`,
+  `CREATE INDEX IF NOT EXISTS "telegram_updates_received_at_index" ON "telegram_updates" ("received_at")`,
+  // What vendors bill for a connector's calls (X), and a workspace's monthly US$ limit on them (ADR 0170, ADR 0079;
+  // the original project's migration 0316).
+  `ALTER TABLE "connector_usage_days" ADD COLUMN IF NOT EXISTS "cost_nano_usd" bigint DEFAULT 0 NOT NULL`,
+  `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
+  // Instinct mode (docs/adr/doug-0080-instinct-mode.md): on by default, a workspace's owners may turn it off.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
+  // The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the limit of one purchase an agent makes alone, in
+  // cents (null: every purchase asks), and every purchase declared before paying.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "purchase_limit_cents" integer`,
+  `CREATE TABLE IF NOT EXISTS "instinct_purchases" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "item_key" text NOT NULL,
+    "item" text NOT NULL,
+    "store" text NOT NULL DEFAULT '',
+    "url" text,
+    "unit_cents" integer NOT NULL,
+    "quantity" integer NOT NULL DEFAULT 1,
+    "currency" text NOT NULL DEFAULT 'BRL',
+    "decided" text NOT NULL,
+    "decided_by_user_id" text,
+    "used_at" timestamp with time zone,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
+  `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
@@ -1104,12 +1351,19 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
     max: options.poolMax,
     // Silence "relation already exists, skipping" notices from migrations.
     onnotice: () => {},
+    // Drizzle's `db.execute` sends unnamed statements, so each call is planned anew. The channel list's plan of a big
+    // workspace costs past `jit_above_cost` (and `jit_optimize_above_cost`): LLVM compiled ~550 functions on every
+    // call, CPU spent before an indexed read even starts. `?jit=on` in the URL still overrides it.
+    connection: { jit: "off" },
   });
   const db = drizzle(client, { schema, casing: "snake_case", logger: tracingLogger });
   serializeDates(client);
   return {
     db: db as unknown as Database,
     client,
+    // Its LISTEN connection is never closed for its age or idleness (postgres.js spares it): only the pub/sub ends it,
+    // when its own heartbeat stops coming back.
+    listenClient: () => postgres(options.url, { max: 1, max_lifetime: null, onnotice: () => {} }),
     migrate: async () => {
       // On a connection of its own: with a pool of one, the migrations need that one. Never closed for its age, as
       // postgres.js closes an idle connection after 30 to 60 minutes: the lock is its session's, and a migration that
@@ -1156,6 +1410,7 @@ function createPgliteDatabase(folder: string): DatabaseHandle {
   return {
     db: db as unknown as Database,
     client: null,
+    listenClient: null,
     migrate: async () => {
       await ready;
       await assertMigrationsMatch(db as unknown as Database, migrationsFolder);

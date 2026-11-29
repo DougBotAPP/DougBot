@@ -2,7 +2,7 @@ import { createECDH } from "node:crypto";
 import { type Config, configSchema, envVars } from "./schema";
 
 export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
-export { type Config, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
+export { type Config, DOUGBOT_EXTENSION_ID, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
 
 /**
  * DougBot's own servers: their legal pages are their own, and their mail goes out from them. `dougbot.app` is this
@@ -95,6 +95,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   // Equal, the token that should only read would hold every operator power.
   if (config.OPERATOR_API_READ_TOKEN && config.OPERATOR_API_READ_TOKEN === config.OPERATOR_API_TOKEN) {
     throw new ConfigError(["OPERATOR_API_READ_TOKEN must differ from OPERATOR_API_TOKEN"]);
+  }
+  if (config.MACHINE_PROVISIONING === "server" && config.HOST_COMPUTER_TOKEN) {
+    throw new ConfigError([
+      "HOST_COMPUTER_TOKEN can't be set with MACHINE_PROVISIONING=server: this server already starts each workspace's own computer",
+    ]);
   }
   if (config.MACHINE_PROVISIONING === "external" && config.HOST_COMPUTER_TOKEN) {
     throw new ConfigError([

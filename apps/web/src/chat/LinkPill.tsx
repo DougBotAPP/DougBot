@@ -2,6 +2,7 @@ import { linkPillLabel, linkPillText, type LinkPill as Pill } from "@dougbot/cli
 import { Icon, type IconName } from "@dougbot/ui";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { besideClick } from "@/lib/extension";
 
 const KIND_ICON: Record<NonNullable<Pill["kind"]>, IconName> = {
   pull: "gitPull",
@@ -11,7 +12,7 @@ const KIND_ICON: Record<NonNullable<Pill["kind"]>, IconName> = {
 
 /**
  * A bare address of a known service (`linkPill`), as a pill like a #channel's: the service's logo and a few words. It
- * stays an ordinary link: the same new tab, the full address on hover, in its context menu and when copied
+ * stays an ordinary link: the same new tab (beside the extension's side panel, `besideClick`), the full address on hover, in its context menu and when copied
  * (`copyPillAddresses`).
  */
 export function LinkPill({ href, pill }: { href: string; pill: Pill }) {
@@ -28,6 +29,7 @@ export function LinkPill({ href, pill }: { href: string; pill: Pill }) {
       className="channel-ref link-pill"
       title={href}
       aria-label={linkPillLabel(t, pill)}
+      onClick={(e) => besideClick(e, href)}
     >
       <span className="link-pill__mark" style={mark} />
       <span className="link-pill__text">

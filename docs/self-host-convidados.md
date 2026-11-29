@@ -53,15 +53,22 @@ conectar outro, vá em **Configurações › Computadores › Conectar computado
 ## 4. Atualizar
 
 O dougbot.app roda sempre a versão mais nova, e a imagem que você baixa é a mesma depois de ela já estar funcionando lá.
-Para atualizar o seu servidor, na pasta da instalação (`/opt/dougbot`, ou `~/dougbot`):
+O seu servidor se atualiza sozinho: o serviço `updater` olha a cada 5 minutos, e quando sai uma versão nova ele a
+instala, espera os agentes pararem no próximo passo e volta para a anterior se a nova não subir bem
+([doug-0077](adr/doug-0077-self-host-updates.md)). `docker compose logs updater` mostra o que ele fez, e
+`AUTO_UPDATE=off` no `.env` desliga. Vale para Linux, Mac (Docker Desktop, OrbStack, Colima) e Windows (Docker
+Desktop, pelo WSL 2 ou pelo PowerShell). O servidor que roda dentro do app DougBot, no Mac ou no Windows, se atualiza
+junto com o app, de madrugada.
+
+Um servidor instalado antes do atualizador precisa de uma última atualização à mão, que já o traz. Na pasta da
+instalação (`/opt/dougbot`, ou `~/dougbot`):
 
 ```sh
 curl -fsSLO https://dougbot.app/install/docker-compose.yml
 docker compose pull && docker compose up -d
 ```
 
-As suas configurações ficam no `.env` e não se perdem. Quer que atualize sozinho? Ponha essas duas linhas num cron
-diário.
+As suas configurações ficam no `.env` e não se perdem.
 
 ## 5. Mandar uma correção
 

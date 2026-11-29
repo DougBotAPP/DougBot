@@ -1,5 +1,6 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type { CalibrationApi } from "../calibration/api";
 import type {
   ConversationSession,
   PhoneCall,
@@ -102,6 +103,7 @@ import type {
   AgentTwins,
   AgentUsage,
   AiAccounts,
+  AiLimit,
   AiStatus,
   ApiRule,
   AppConsent,
@@ -201,6 +203,7 @@ import type {
   FeedbackInput,
   FeedbackOffer,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -222,6 +225,7 @@ import type {
   ImportPlan,
   InstallableCli,
   Instance,
+  InstinctMode,
   Invitation,
   InvitationPreview,
   InvitationState,
@@ -593,6 +597,11 @@ export interface ApiClient {
     get(orgId: string): Promise<HouseAi>;
     set(orgId: string, change: { on?: boolean; monthlyCredits?: number | null }): Promise<HouseAi>;
   };
+  /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): its switch and what the credit wallet said. */
+  fixedIp: {
+    get(orgId: string): Promise<FixedIp>;
+    set(orgId: string, on: boolean): Promise<FixedIp>;
+  };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {
     get(orgId: string): Promise<LiveVoice>;
@@ -891,6 +900,10 @@ export interface ApiClient {
       orgId: string,
       input: { level: ApprovalsLevel; everyAgent?: boolean },
     ): Promise<{ level: ApprovalsLevel; ownAgents: number }>;
+    /** Whether the workspace is in instinct mode (docs/adr/doug-0080-instinct-mode.md). */
+    instinct(orgId: string): Promise<InstinctMode>;
+    /** Owners and administrators: turns instinct mode on or off. */
+    setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;
@@ -1293,6 +1306,12 @@ export interface ApiClient {
          * another file or another conversation.
          */
         liveRef?: LiveRefInput;
+        /**
+         * The web page open beside the conversation, read by the browser extension
+         * (docs/adr/doug-0078-browser-extension.md). The server stores `meta.page`; 400 `message.page` for an address
+         * that isn't http or https.
+         */
+        page?: { url: string; title?: string; selection?: string; text?: string };
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1580,6 +1599,10 @@ export interface ApiClient {
     ): Promise<{ serves: PlanServes; agentIds: string[] }>;
     /** The viewer's accounts that think, in this order, when an agent's account reaches 90% (ADR doug-0003). */
     setStandInOrder(orgId: string, accountIds: string[]): Promise<{ accountIds: string[] }>;
+    /** The viewer's AI accounts at their plan's limit with agents stopped on them (ADR doug-0003, addendum 2026-11-27). */
+    aiLimits(orgId: string): Promise<{ alerts: AiLimit[] }>;
+    /** "Usar … como backup": `backupId` joins the end of the viewer's stand-in order, for `accountId` at its limit. */
+    chooseBackup(orgId: string, accountId: string, backupId: string): Promise<{ accountIds: string[] }>;
     /** Its owner names it (1 to 40 characters). */
     renameAccount(orgId: string, machineId: string, accountId: string, label: string): Promise<MachineAccount>;
     /** Its owner (or whoever connected the computer) disconnects it; the computer signs it out and deletes it. */
@@ -1835,6 +1858,8 @@ export interface ApiClient {
   dashboards: DashboardsApi;
   /** Boards (Quadros, docs/adr/doug-0050-boards.md). */
   kanban: KanbanApi;
+  /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
+  calibration: CalibrationApi;
   /**
    * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Optional: a
    * client built before it has none. Every call answers 404 `portal.off` on a server without a portal
@@ -1857,6 +1882,11 @@ export interface ApiClient {
     /** Sends Drive files to a client's approval: answers at once with the job, read `job` until it ends. */
     send(orgId: string, input: PortalSendInput): Promise<PortalJob>;
     job(orgId: string, jobId: string): Promise<PortalJob>;
+    /**
+     * Deletes a post sent to the portal, before it is released for scheduling: the client no longer sees it, and the
+     * card it was sent from leaves the board with it.
+     */
+    deleteItem(orgId: string, client: string, itemId: string): Promise<void>;
     /** Completes or changes a post at the portal. */
     editItem(orgId: string, client: string, itemId: string, edit: PortalItemEdit): Promise<void>;
     /**

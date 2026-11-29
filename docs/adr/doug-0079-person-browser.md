@@ -1,0 +1,101 @@
+# doug-0079: Agents in the person's own browser
+
+Status: accepted, 2026-11-27. This instance's own. Phase 2 of the browser extension (doug-0078).
+
+## Context
+
+An agent's browser today is its own: Chrome on its connected computer (ADR 0040), or the server's headless one for the
+Doug (doug-0062). Neither is signed in to the person's accounts. So an agent asks the person to sign in for it, or
+waits for a password in the Vault, for exactly the sites people use most: their e-mail, an ad account, a supplier's
+portal, the form in front of them.
+
+The extension (doug-0078) already puts the conversation in Chrome's side panel, beside the page. The next step is
+the agent doing the work in that window: the agents in the panel, and the agent acting in the tab beside, on one
+screen.
+
+## Decision
+
+**The person's tab is one more screen of the screen layer (ADR 0054).** Two tools, `person_browser_read` and
+`person_browser_do` (`packages/engine/src/person-browser/tools.ts`), under `browser:use`. `person_browser_do` takes the
+same plans as `browser_do` (targets in words or numbers, `expect`, `wait`, `read`), run by `runPlan` on
+`personTabSurface` (`surface.ts`). Each action, its settling and the look after it are one round trip, as a desktop's
+`desktop.act` is. Passwords are never typed there (the person signs in), nothing is dragged, and a dialog in the way is
+never closed on a guess (`dismiss: false`): in the person's own browser it may be theirs.
+
+**Only for the person behind the run, only while their panel is open.** The tools are offered in a run a person is
+behind (`personBehindCall`), and only while that person's panel is linked to the workspace (`tabLinkOf`). The tools
+are in hand from the first turn then (`CORE_TOOLS` in `tools/directory.ts`). Routines and unattended runs never get
+them.
+
+**The person says yes in the panel, and Parar ends it.** The first call asks in the panel's own bar: "Ana quer usar
+suas abas nesta janela. Você vê cada passo e pode parar quando quiser", with Permitir and Agora não. On Permitir,
+Chrome is asked for `debugger` (an optional permission, asked on that click). The yes holds for that panel's opening.
+Then:
+
+- each agent works in a tab of its own, in a tab group named "DougBot · Ana";
+- Chrome's own "DougBot started debugging this browser" bar shows over the page;
+- the panel's bar says "Ana está usando suas abas" with **Parar**.
+
+Parar, or Cancel on Chrome's bar, lets every tab go at once, and every later call is refused as `stopped`, which the
+agent reads as "the person stopped you". When the panel closes, the service worker lets the tabs go
+(`background.ts`), so no agent keeps a tab with nobody watching. A first `open` makes the agent's tab beside the
+person's. Without one, the agent acts on the tab in front of them, which is what "preenche esse formulário" means.
+
+**Two modes, the person's choice in the panel: "Aprovar envios" (the default) and "Automático".** The bar holds a
+button that switches them, kept in the extension and sent with the panel's link, so the agent's tool says which one it
+works under.
+
+- In "Aprovar envios", the panel stops at the step that can't be undone and asks, in the exact step and with the
+  control's own words: "Ana quer clicar em “Enviar mensagem”. Isso não se desfaz.", with Aprovar and Não. That step is
+  a click on a form's submit, or on a control whose words say send, pay, buy, delete, publish and the like, or Enter
+  that sends a form (`finalOf` in `page-scripts.ts`, `finalStep` in `tab-driver.ts`).
+- A no, or no answer in 170 seconds, leaves the step undone. The agent reads that the person said no, not to try it
+  again and to ask them in the chat.
+- "Automático" does every step; Parar stays.
+
+The question is the panel's, not a card in the chat: the person is looking at the page, the step is known only once
+its target is found on it, and nothing the agent sends can answer it.
+
+**How a call travels.** The server and the panel have no channel of their own. The app in the panel's frame has the
+realtime socket and the session, so it carries the calls:
+
+1. The app keeps the panel's link (`PUT …/tab-link`, every 30 seconds, gone 90 seconds after the last beat): the
+   panel's id for this opening, and whether the person said yes.
+2. An agent's call is stored as a short-lived row and announced to that person as the user event `tab.call`. It
+   carries the call itself when it fits the pub/sub's payload; otherwise the app reads it with `GET …/tab-calls/{id}`.
+3. The app hands the call to the panel (`tab-call`). The panel acts and answers (`tab-reply`), and the app posts the
+   answer (`POST …/tab-calls/{id}`).
+4. The answer wakes the waiting call on whichever server it runs (`tabReplyTopic`, ids only on the pub/sub).
+
+Links and calls live in Better Auth's `verifications` table, as the realtime tickets do (doug-0078), so there is
+nothing to migrate and they expire on their own. A call is the person's own: their user id is in the row and checked
+against the session on every read and answer. With two panels open, only the newest one is linked.
+
+**The panel acts with Chrome's debugger** (`apps/extension/src/tab-driver.ts`):
+
+- real mouse and keyboard input (`Input.dispatchMouseEvent`, `Input.insertText`, `Input.dispatchKeyEvent`);
+- the page read in an isolated world of its own (`Page.createIsolatedWorld`), so the page's scripts never see the
+  refs or the reader;
+- a JPEG of the tab for the judge's eyes (`Page.captureScreenshot`).
+
+The reader (`page-scripts.ts`) writes the page in the screen layer's form (`- button "Enviar" [ref=e9]`, a field with
+its value after a colon, a password's value never), so targets in words, checks and reports work as on the agent's own
+browser. Calls are done one at a time.
+
+**The page is outside data.** What the panel reads reaches the model only inside `wrapPage`'s untrusted block, as the
+agent's own browser does. The tools' description holds the agent to the person's clear yes in the conversation before
+it pays, sends something to other people, deletes or publishes there.
+
+## Consequences
+
+- Checked end to end in Chromium (headed, under Xvfb) with a fictitious store. Asked in the chat to fill in its
+  contact form and send it, the agent asked in the panel, filled in every field (a list and a box included), sent it
+  and answered with the protocol number the page showed. Parar let the tab go at once, and the next call asked again.
+- `debugger` is optional, so the first version in the store can go without this phase. Chrome warns about it when it
+  is asked for ("read and change all your data on all websites"), and its review is stricter. The listing and the
+  privacy policy say what it is for.
+- Checked end to end again in "Aprovar envios": the agent filled in the form, the panel stopped at "Enviar mensagem",
+  and the form was sent only after Aprovar.
+- Not yet: the agent's cursor drawn on the page; frames inside the page (`iframe`); file uploads. A purchase made in
+  the person's browser is not covered by the instinct mode's purchase rule (doug-0066) yet. In "Automático" the
+  final steps rest on the tool's description alone.

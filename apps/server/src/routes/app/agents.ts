@@ -18,6 +18,7 @@ import {
   BRAND_TONES,
   BUSINESSES,
   budgetPercent,
+  CLI_ACCESS_LEVELS,
   cancelUsageQueue,
   canTalkTo,
   canViewCost,
@@ -49,6 +50,8 @@ import {
   getAgentBrain,
   getAgentProposal,
   getBrand,
+  getCliSession,
+  getCliSessionDefault,
   getMembership,
   getNewAgentSetup,
   getRonda,
@@ -68,6 +71,7 @@ import {
   oldHandlesByAgent,
   orgAiStatus,
   orgRouting,
+  pauseDuplicateRoutines,
   pickerEndpoint,
   pickerModels,
   proposeChannelMove,
@@ -76,7 +80,9 @@ import {
   RONDA_SCHEDULES,
   removeAgentPhoto,
   removeCredentialCopies,
+  requireAgentManager,
   requirePermission,
+  reviewAgentMemory,
   revokeCredential,
   rightHandWidgetsReady,
   routineTimezone,
@@ -87,12 +93,15 @@ import {
   setAgentCallNotes,
   setAgentPhoto,
   setAgentVoice,
+  setCliSession,
+  setCliSessionDefaultFor,
   setReportsTo,
   setRonda,
   speakerOf,
   summaryModelReady,
   TEAM_TEMPLATES,
   unarchiveAgent,
+  undoInstructionsEdit,
   undoTeam,
   updateAgentGroup,
   updateEndpointModels,
@@ -168,6 +177,26 @@ const Ronda = z
     recent: z.array(z.object({ at: z.string(), status: z.string(), code: z.string().nullable(), summary: z.string() })),
   })
   .openapi("Ronda");
+
+/** Whether an agent runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md). */
+const MemoryReview = z
+  .object({
+    reviewed: z.number(),
+    applied: z.boolean(),
+    archive: z.array(z.object({ id: z.string(), why: z.string() })),
+    merge: z.array(z.object({ keep: z.string(), drop: z.array(z.string()), content: z.string().optional() })),
+    toInstructions: z.array(z.object({ id: z.string(), rule: z.string() })),
+    toSkills: z.array(z.object({ id: z.string(), skill: z.string() })),
+  })
+  .openapi("MemoryReview");
+const RoutineRef = z.object({ id: z.string(), name: z.string() });
+const DuplicateRoutines = z
+  .object({ applied: z.boolean(), groups: z.array(z.object({ keep: RoutineRef, pause: z.array(RoutineRef) })) })
+  .openapi("DuplicateRoutines");
+const CliSessionDefault = z
+  .object({ server: z.boolean(), workspace: z.boolean().nullable(), newAgents: z.boolean() })
+  .openapi("CliSessionDefault");
+const CliSession = z.object({ on: z.boolean(), access: z.enum(CLI_ACCESS_LEVELS) }).openapi("CliSession");
 
 /** How this server reaches endpoints people type (ADR 0146). */
 export const endpointNet = (deps: AppDeps): EndpointNet => ({
@@ -1823,6 +1852,149 @@ export function agentRoutes(deps: AppDeps) {
       const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model);
       deps.wakeWorkers?.();
       return c.json(out, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/memory-review",
+      tags,
+      security,
+      summary: "Review the agent's memory in one batch: the plan, or the plan applied",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27. Who manages the agent. A dry run unless `apply`: applied, it archives (never deletes) and merges duplicates, audited as `agent.memory_reviewed`; rules and how-tos it finds come back as suggestions for the instructions and the skills.",
+      request: { params: AgentParams, body: body(z.object({ apply: z.boolean().optional() })) },
+      responses: { 200: json(MemoryReview), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const actor = c.get("user").id;
+      await requireAgentManager(db, actor, orgId, agentId);
+      const gateway = deps.extras?.context?.gateway;
+      const plan = await reviewAgentMemory(
+        { db, ...(gateway ? { gateway } : {}) },
+        { orgId, agentId, apply: c.req.valid("json").apply === true, actorId: actor },
+      );
+      return c.json(plan, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/routines/duplicates",
+      tags,
+      security,
+      summary: "Find identical routines, and pause all but the oldest of each",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27. Who manages agents. A dry run unless `apply`: identical means the same agent, prompt, target and trigger; applied, the others are paused (`duplicate`), audited as `routine.duplicates_paused`.",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ apply: z.boolean().optional(), agentId: z.uuid().optional() })),
+      },
+      responses: { 200: json(DuplicateRoutines), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const actor = c.get("user").id;
+      await requirePermission(db, actor, orgId, "manage_agents");
+      const { apply, agentId } = c.req.valid("json");
+      return c.json(
+        await pauseDuplicateRoutines(db, {
+          orgId,
+          apply: apply === true,
+          actorId: actor,
+          ...(agentId ? { agentId } : {}),
+        }),
+        200,
+      );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/cli-session-default",
+      tags,
+      security,
+      summary: "Whether new agents here start as CLI sessions",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27. `server`: the server's `CLI_SESSION_DEFAULT`; `workspace`: null follows it, false keeps new agents off; `newAgents`: what a new agent gets now.",
+      request: { params: OrgParams },
+      responses: { 200: json(CliSessionDefault), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await getCliSessionDefault(db, c.get("user").id, orgId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/cli-session-default",
+      tags,
+      security,
+      summary: "Keep new agents here off CLI sessions, or follow the server",
+      description: "Who manages agents. Existing agents never change. Audited.",
+      request: { params: OrgParams, body: body(z.object({ workspace: z.boolean().nullable() })) },
+      responses: { 200: json(CliSessionDefault), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await setCliSessionDefaultFor(db, c.get("user").id, orgId, c.req.valid("json").workspace), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agents/{agentId}/instructions/undo",
+      tags,
+      security,
+      summary: "Undo an edit a CLI session made to its own instructions",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md §12. Who may edit the agent; `auditId` is the `agent.instructions_changed` row. Refused when the instructions changed since.",
+      request: { params: AgentParams, body: body(z.object({ auditId: z.uuid() })) },
+      responses: { 204: { description: "Undone" }, ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      await undoInstructionsEdit(db, c.get("user").id, orgId, c.req.valid("json").auditId);
+      return c.body(null, 204);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agents/{agentId}/cli-session",
+      tags,
+      security,
+      summary: "Whether the agent runs as a CLI session",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent. On, its computer brain keeps one session per conversation that owns the loop.",
+      request: { params: AgentParams },
+      responses: { 200: json(CliSession), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      return c.json(await getCliSession(db, c.get("user").id, orgId, agentId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/{agentId}/cli-session",
+      tags,
+      security,
+      summary: "Turn the agent's CLI session on or off",
+      description:
+        "docs/adr/doug-0068-agent-as-cli-session.md. Who manages the agent; audited as `agent.cli_session_changed`. Only its computer brain's turns change. `access`: `workspace` (a sensitive action always asks), `ask` (every change asks), `full` (its own approvals level).",
+      request: {
+        params: AgentParams,
+        body: body(z.object({ on: z.boolean().optional(), access: z.enum(CLI_ACCESS_LEVELS).optional() })),
+      },
+      responses: { 200: json(CliSession), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      return c.json(await setCliSession(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);
     },
   );
   app.openapi(

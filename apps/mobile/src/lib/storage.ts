@@ -76,8 +76,12 @@ export const STORED = {
   joinAsked: "join-asked",
   /** The app's sounds on this phone: "tactile" (default), "sky", "pixel" or "off" (lib/sounds.ts). */
   sounds: "sounds",
+  /** Pulling a conversation past its end opens its agent's or group's information: "off" turns it off (features/chat). */
+  pullInfo: "pull-info",
   /** Offline-computer notices the person closed, by outage (JSON list; features/outages). */
   outagesDismissed: "outages-dismissed",
+  /** AI-limit alerts the person closed, by episode id (JSON list; features/ai/AiLimitNotices). */
+  aiLimitsDismissed: "ai-limits-dismissed",
   /** The last conversation opened in each workspace (JSON by workspace id): "Onde você parou" (ADR 0108). */
   lastPlace: "last-place",
   /** Recent searches, newest first, per workspace (JSON by workspace id; ADR 0123). */

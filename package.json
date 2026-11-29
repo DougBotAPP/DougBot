@@ -20,6 +20,7 @@
     "check:migrations": "bun scripts/check-migrations.ts",
     "check:geometry": "bun scripts/geometry/check.ts",
     "sync:unavailable": "bun scripts/unavailable-page.ts",
+    "sync:updater": "bun scripts/updater-script.ts",
     "ci:local": "bash scripts/ci-local.sh",
     "mobile:check": "bash apps/mobile/scripts/build-gate.sh",
     "mobile:harness": "bash apps/mobile/harness/up.sh",

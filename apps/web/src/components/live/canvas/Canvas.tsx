@@ -1,6 +1,7 @@
-import { useApi, useLivePeers, useLiveSelector } from "@dougbot/client";
+import { useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { useLivePeers, useLiveSelector } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import type { Peer, PeerUser } from "@dougbot/live/awareness";
 import {

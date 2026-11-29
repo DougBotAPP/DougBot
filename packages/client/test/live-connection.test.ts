@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as Y from "yjs";
+import { ApiError } from "../src";
 import {
-  ApiError,
   LIVE_BACKOFF_JITTER,
   LIVE_BACKOFF_MS,
   LIVE_MAX_FRAME_BYTES,
   LIVE_RESTORED,
   LIVE_TIMING,
   liveSocketUrl,
-} from "../src/index";
+} from "../src/live";
 import type { FakeLiveServer, FakeLiveSocket } from "../src/live/testing";
 import { cells, connect, FILE, fakeClock, ORG, type Peer, serverWithFile } from "./live-helpers";
 

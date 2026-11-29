@@ -65,6 +65,18 @@ export const SMALL_TALK_CHOICE: AutoChoice = {
   source: "small_talk",
 };
 
+/**
+ * What a CLI session thinks with when its model is "Automático" (docs/adr/doug-0068-agent-as-cli-session.md §12): one
+ * model for every turn of the agent, the large tier and high effort, so a session never changes its reasoning midway
+ * nor splits its cache. Stand-ins still take over for a limit or a provider's error.
+ */
+export const CLI_SESSION_CHOICE: AutoChoice = {
+  tier: "large",
+  effort: "high",
+  reason: "A CLI session thinks with one model: large tier, high effort.",
+  source: "kept",
+};
+
 /** What a run that couldn't ask thinks with: the everyday model, ordinary effort. */
 export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "small_talk">): AutoChoice {
   const why: Record<typeof source, string> = {

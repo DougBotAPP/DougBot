@@ -41,31 +41,39 @@ pub fn remove(page: &Webview, gone: impl Fn(&Cookie<'static>) -> bool + Send + '
 #[cfg(target_os = "macos")]
 mod mac {
     use block2::RcBlock;
-    use objc2::msg_send;
+    use objc2::{class, msg_send};
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use std::ffi::{c_char, CStr};
     use std::sync::mpsc;
     use std::time::Duration;
     use tauri::webview::Cookie;
-    use tauri::Webview;
+    use tauri::{Manager, Webview};
 
     /// How long the asking thread waits for WebKit (it answers in milliseconds; this is for a web view going away).
     const WAIT: Duration = Duration::from_secs(3);
 
     /// Every cookie of the window's store, read once; those `gone` picks are removed from it on the way.
+    ///
+    /// The store is WebKit's default one, the window's own (it is built with no data store identifier and not
+    /// incognito, so wry gives it `defaultDataStore`). It is reached without the web view: Tauri's `with_webview`
+    /// asks wry for the web view's NSWindow first and wry unwraps it, so a question that reaches the main thread
+    /// while the web view is out of its window (the window being closed, rebuilt or the app quitting) aborted
+    /// the whole app (a crash report of 0.8.15: `Option::unwrap()` on `None` in wry's `ns_window`).
     pub fn visit(page: &Webview, gone: impl Fn(&Cookie<'static>) -> bool + Send + 'static) -> Vec<Cookie<'static>> {
         let (tx, rx) = mpsc::channel();
-        let asked = page.with_webview(move |view| {
-            // SAFETY: on the main thread (`with_webview`), `view.inner()` is the live WKWebView; its configuration,
-            // data store and cookie store are its own objects, the store retained for the answer. WebKit copies
+        let asked = page.app_handle().run_on_main_thread(move || {
+            // SAFETY: on the main thread (`run_on_main_thread`), where WebKit's data stores live; the default store
+            // and its cookie store are WebKit's own objects, the cookie store retained for the answer. WebKit copies
             // the block and calls it on the main thread with an NSArray of NSHTTPCookie that lives for the call.
             unsafe {
-                let web_view = view.inner() as *mut AnyObject;
-                let configuration: *mut AnyObject = msg_send![web_view, configuration];
-                let data: *mut AnyObject = msg_send![configuration, websiteDataStore];
+                let data: *mut AnyObject = msg_send![class!(WKWebsiteDataStore), defaultDataStore];
+                if data.is_null() {
+                    let _ = tx.send(Vec::new());
+                    return;
+                }
                 let store: *mut AnyObject = msg_send![data, httpCookieStore];
-                // Kept for the answer, which comes after this call returns (the window may be gone by then).
+                // Kept for the answer, which comes after this call returns.
                 let Some(store) = Retained::retain(store) else {
                     let _ = tx.send(Vec::new());
                     return;

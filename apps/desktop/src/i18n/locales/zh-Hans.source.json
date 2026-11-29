@@ -1250,6 +1250,18 @@
   "pair.done": {
     "value": "Connected to {{org}}"
   },
+  "pair.internet": {
+    "value": "Agents use this computer's internet"
+  },
+  "pair.internetOn": {
+    "value": "Websites the agents open see your location"
+  },
+  "pair.internetOff": {
+    "value": "Off: agents use their usual connection"
+  },
+  "pair.internetHint": {
+    "value": "The workspace's agents open websites through this computer's connection. Only websites and never anything on your own network. While this computer is offline, they use their usual connection."
+  },
   "pair.addFolders": {
     "value": "Add folders"
   },
@@ -1466,6 +1478,66 @@
   "notch.inBrowser": {
     "value": "{{agent}} in the browser"
   },
+  "notch.usingComputer": {
+    "value": "{{agent}} is using this {{device}}"
+  },
+  "notch.usingBrowser": {
+    "value": "{{agent}} is using the browser"
+  },
+  "notch.computerHint": {
+    "value": "The agent has the mouse and keyboard"
+  },
+  "notch.replied": {
+    "value": "{{agent}} replied"
+  },
+  "notch.asked": {
+    "value": "{{agent}} asked"
+  },
+  "notch.approval": {
+    "value": "{{agent}} needs an approval"
+  },
+  "notch.failed": {
+    "value": "{{agent}} couldn't finish"
+  },
+  "notch.replyTo": {
+    "value": "Reply to {{agent}}"
+  },
+  "notch.send": {
+    "value": "Send"
+  },
+  "notch.sent": {
+    "value": "Sent"
+  },
+  "notch.sendFailed": {
+    "value": "Couldn't send. Reply in the chat."
+  },
+  "notch.openChat": {
+    "value": "Open chat"
+  },
+  "notch.approve": {
+    "value": "Approve"
+  },
+  "notch.refuse": {
+    "value": "Decline"
+  },
+  "notch.approved": {
+    "value": "Approved"
+  },
+  "notch.refused": {
+    "value": "Declined"
+  },
+  "notch.seeInChat": {
+    "value": "This one needs a look in the chat."
+  },
+  "notch.decideFailed": {
+    "value": "Couldn't decide. See it in the chat."
+  },
+  "notch.unread_one": {
+    "value": "{{count}} unread"
+  },
+  "notch.unread_other": {
+    "value": "{{count}} unread"
+  },
   "notch.done": {
     "value": "{{agent}} is done"
   },
@@ -1596,7 +1668,7 @@
     "value": "Show the agents in the notch"
   },
   "prefs.general.notchDesc": {
-    "value": "On MacBooks with a notch: who is working shows around the camera."
+    "value": "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser."
   },
   "prefs.general.compatTitle": {
     "value": "Compatibility mode"

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { createFakeEmailSender, createMemoryRateLimiter, type EmailSender } from "@dougbot/adapters";
 import { eq, inArray, schema } from "@dougbot/db";
 import {
@@ -27,10 +27,14 @@ let f: Fixture | undefined;
 afterEach(async () => {
   await f?.close();
   f = undefined;
+  setSystemTime();
 });
 
 const PUBLIC = "https://agentes.test";
 const NOW = new Date("2026-10-27T10:00:00.000Z");
+// The clock at NOW too: the outbox job that files an unproven ask reads the wall clock, and on the day the link made
+// at NOW ran out (30 days later) it found it expired and the test failed.
+beforeEach(() => setSystemTime(NOW));
 const MIN = 60_000;
 const DAY = 86_400_000;
 const at = (ms: number) => new Date(NOW.getTime() + ms);
@@ -404,6 +408,8 @@ describe("approving a proven request", () => {
     // A server without email: typed and filed by its job, unproven.
     await person("u_eva", "eva@example.com", true);
     await askToJoin(deps(), PUBLIC, { token, user: null, name: "Eva", email: "eva@example.com" }, NOW);
+    // Its job runs a moment later, on the wall clock: after Rui's ask.
+    setSystemTime(at(2 * MIN));
     await drainOutbox(fx().db, fx().handlers);
 
     const list = await listWaitingJoinRequests(fx().db, fx().owner.id, fx().org.id, NOW);

@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { closeSync, createReadStream, existsSync, openSync, rmSync, statSync } from "node:fs";
@@ -43,6 +42,7 @@ import {
 import { isInside, realOrNearest } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { holdsSecretFile } from "./secrets";
+import { type ChildProcess, spawn as nodeSpawn } from "./spawn";
 
 /**
  * Claude Code's own tools, served by the agent's worker, for a sign-in shared by several agents. The CLI holding the
@@ -471,15 +471,22 @@ function notebookContent(raw: string): McpContent[] {
 
 /** `"3"` or `"1-5"`, or null. */
 function pageRange(pages: string) {
-  const m = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(pages);
+  // The spaces before `-` go with it: two runs of spaces in a row would split a long run every way before failing.
+  const m = /^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(pages);
   if (!m) return null;
   const first = Number(m[1]);
   const last = m[2] === undefined ? first : Number(m[2]);
   return first >= 1 && last >= first ? { first, last } : null;
 }
 
-/** `glob` split as rg takes it: by spaces and commas outside braces. */
-const grepGlobs = (glob: string) => glob.match(/(?:[^\s,{]|\{[^}]*\})+/g) ?? [];
+/**
+ * `glob` split as rg takes it: by spaces and commas outside braces. A `{` with no `}` after it opens nothing and splits
+ * as a comma does; read as one, so the pattern doesn't read on to the end from each.
+ */
+const grepGlobs = (glob: string) => {
+  const closed = glob.lastIndexOf("}") + 1;
+  return `${glob.slice(0, closed)}${glob.slice(closed).replaceAll("{", ",")}`.match(/(?:[^\s,{]|\{[^}]*\})+/g) ?? [];
+};
 
 const relativeTo = (cwd: string, file: string) => {
   const rel = path.relative(cwd, file);

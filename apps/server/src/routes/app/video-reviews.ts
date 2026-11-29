@@ -309,7 +309,8 @@ export function videoReviewRoutes(deps: AppDeps) {
   );
 
   // A version's video for the player: its light copy for phones (about 1 Mb/s, long side 960) while there is one, the
-  // original with `?quality=original` (HD) or until the copy is made. In parts, so it starts at once over 4G.
+  // original with `?quality=original` (HD) or until the copy is made, read from the store a part at a time so even an
+  // editor's master starts at once (doug-0012, addendum 2026-11-27).
   app.get("/organizations/:orgId/video-reviews/:reviewId/versions/:version/video", async (c) => {
     const version = Number(c.req.param("version"));
     if (!Number.isInteger(version) || version < 1) throw new ValidationError("Bad version", "video_review.bad_version");
@@ -319,11 +320,47 @@ export function videoReviewRoutes(deps: AppDeps) {
       c.req.param("orgId"),
       c.req.param("reviewId"),
       version,
-      {
-        original: c.req.query("quality") === "original",
-      },
+      { original: c.req.query("quality") === "original", range: c.req.header("range") },
     );
     if ("redirect" in video) return c.redirect(video.redirect, 302);
+    if ("bad" in video) {
+      return new Response(null, {
+        status: 416,
+        headers: { "accept-ranges": "bytes", "content-range": `bytes */${video.size}` },
+      });
+    }
+    if ("stream" in video) {
+      const { start, end } = video.part;
+      return new Response(video.stream, {
+        status: 206,
+        headers: {
+          "content-type": video.contentType,
+          "content-length": String(end - start + 1),
+          "content-range": `bytes ${start}-${end}/${video.size}`,
+          "accept-ranges": "bytes",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "sandbox",
+          "x-video-quality": "original",
+          "cache-control": "private, no-store, no-transform",
+        },
+      });
+    }
+    if ("part" in video) {
+      const { start } = video.part;
+      return new Response(video.body as Uint8Array<ArrayBuffer>, {
+        status: 206,
+        headers: {
+          "content-type": video.contentType,
+          "content-length": String(video.body.length),
+          "content-range": `bytes ${start}-${start + video.body.length - 1}/${video.size}`,
+          "accept-ranges": "bytes",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "sandbox",
+          "x-video-quality": "original",
+          "cache-control": "private, no-store, no-transform",
+        },
+      });
+    }
     return rangedResponse(video.body, c.req.header("range"), {
       "content-type": video.contentType,
       "x-content-type-options": "nosniff",

@@ -624,6 +624,10 @@
           "routine": "W każdy poniedziałek mów mi, co udało ci się zrobić w tym tygodniu"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Informacje o agencie",
+      "channel": "Informacje o grupie"
     }
   },
   "plus": {
@@ -1395,7 +1399,9 @@
       "suggested": "Sugerowane",
       "all": "Wszystkie",
       "none": "Brak strefy czasowej o tej nazwie"
-    }
+    },
+    "pullInfo": "Pociągnij, aby zobaczyć informacje",
+    "pullInfoHint": "W rozmowie pociągnij w górę za najnowszą wiadomość, aby otworzyć informacje o agencie lub grupie."
   },
   "delete": {
     "intro": "Tego nie da się cofnąć.",
@@ -2485,6 +2491,7 @@
       "tool_request": "{{names}} prosi Cię o włączenie: {{tool}} na {{device}}",
       "cli_request": "{{names}} prosi o zainstalowanie {{tool}} na Twoim {{device}}",
       "folder_request": "{{names}} prosi Cię o folder {{path}} na {{device}}",
+      "internet_shared": "Agenci otwierają teraz strony przez internet komputera {{device}}",
       "allowOnce": "Zezwól raz",
       "always": "Zawsze zezwalaj: {{name}}",
       "no": "Nie",
@@ -4010,6 +4017,7 @@
       "team": "agenci i ludzie",
       "proposals": "pomysły agentów",
       "kanban": "tablice i karty",
+      "memory": "notatki zespołu i to, czego nauczyli się agenci",
       "wiki": "co wie zespół",
       "vault": "loginy i klucze",
       "computer": "gdzie pracują agenci",
@@ -4326,5 +4334,23 @@
       "inControl": "Masz kontrolę",
       "asked": "{{name}} prosi o pomoc"
     }
+  },
+  "agentInfo": {
+    "title": "Informacje",
+    "missing": "Tego agenta już tu nie ma.",
+    "look": "Zmień wygląd na stronie",
+    "name": "Nazwa",
+    "role": "Tytuł",
+    "rolePlaceholder": "Opisz, co robi twój agent",
+    "doesEmpty": "Jeszcze bez instrukcji",
+    "brain": "Mózg",
+    "aiMore": "Ustawienia AI",
+    "knows": "Wie",
+    "memories": "Wspomnienia",
+    "acts": "Robi",
+    "routines": "Rutyny",
+    "usage": "Użycie",
+    "rules": "Zasady",
+    "profile": "Zobacz profil"
   }
 }

@@ -149,14 +149,14 @@ test("which brain a run thinks with, and why OpenCode can't now", () => {
   expect(computerBrainUnavailable("opencode", "m1", status())).toBeNull();
   expect(computerBrainUnavailable("opencode", null, null)?.message).toBe("The agent has no computer for OpenCode.");
   expect(computerBrainUnavailable("opencode", "m1", status({ protocol: OPENCODE_PROTOCOL - 1 }))?.message).toBe(
-    "The runner on MacBook is too old for OpenCode agents. Its owner updates the DougBot desktop app there, or runs `dougbot-runner update`.",
+    "The runner on MacBook is too old for OpenCode agents. Its owner updates the DougBot app there, or runs `dougbot-runner update`.",
   );
   expect(computerBrainUnavailable("opencode", "m1", status({ executors: { detectedAt: "x" } }))?.code).toBe(
     "opencode_missing",
   );
   const off = { folders: [], tools: { claude: true, codex: true, opencode: false, commands: true } };
   expect(computerBrainUnavailable("opencode", "m1", status({ access: off }))?.message).toBe(
-    "OpenCode is turned off on MacBook (its owner can turn it on in the agentes app).",
+    "OpenCode is turned off on MacBook (its owner can turn it on in the DougBot app).",
   );
 });
 

@@ -5,7 +5,7 @@
  * or compiled to one executable for the desktop app (ADR 0036), no runtime needed:
  *   bun build --compile --target=bun-darwin-arm64 apps/server/runner/main.ts --outfile agentes-runner
  */
-import { spawnSync } from "node:child_process";
+
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -98,6 +98,7 @@ import { askPark, parkDone } from "./park";
 import { agentWorkspace } from "./paths";
 import { connectVnc, type VncConnection, vncInit } from "./rfb";
 import { installService, installSystemService, removeOwnService, serviceStatus, uninstallService } from "./service";
+import { spawnSync } from "./spawn";
 import { askStandby, STANDBY_DEFAULT_MINUTES, STANDBY_MAX_MINUTES, standbyAcked } from "./standby";
 import type { DataListener, DataSocket } from "./streams";
 import { runTaskWrapper } from "./tasks";
@@ -259,7 +260,7 @@ const flagString = (p: Parsed, key: string) => {
 };
 
 const DESKTOP_MANAGED =
-  "This computer's connection is managed by the agentes app. Use the app (it ships the runner and keeps it running).";
+  "This computer's connection is managed by the DougBot app. Use the app (it ships the runner and keeps it running).";
 const HOST_MANAGED = `This connection is one organization's on this server's own computer: ${RUNNER_COMMAND} host keeps it (and its service). Turn it off for the organization on the site, in Settings > Computers.`;
 
 /**
@@ -681,6 +682,7 @@ async function host(p: Parsed): Promise<number> {
           ...runnerEndpoints(),
           ...loopbackEndpoints([flags.server]),
         ],
+        ownServices: () => computer.egressProxies(),
         log,
       })
     : null;
@@ -1147,7 +1149,7 @@ function folders(p: Parsed): number {
 
 function safeReal(p: string) {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return p;
   }

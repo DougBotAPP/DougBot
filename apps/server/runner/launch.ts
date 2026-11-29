@@ -35,7 +35,7 @@ export function isBunfsPath(p: string | undefined): boolean {
 
 const real = (p: string) => {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return path.resolve(p);
   }

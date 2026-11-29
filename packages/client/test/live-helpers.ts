@@ -1,6 +1,7 @@
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
-import { LiveConnection, type LiveConnectionOptions, type LiveTiming, liveSocketUrl, type Timers } from "../src/index";
+import type { Timers } from "../src";
+import { LiveConnection, type LiveConnectionOptions, type LiveTiming, liveSocketUrl } from "../src/live";
 import { FakeLiveServer, type FakeLiveServerOptions } from "../src/live/testing";
 
 /**

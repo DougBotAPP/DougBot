@@ -1,4 +1,4 @@
-import { useAddVoiceReviewNote, useDecideVideoReview, type VideoReview } from "@dougbot/client";
+import { useAddVoiceReviewNote, useDecideVideoReview, type VideoReview, voiceFailure } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -86,7 +86,7 @@ export function Decision({ review }: { review: VideoReview }) {
       },
       {
         onSuccess: () => send("changes"),
-        onError: (e: unknown) => toast({ title: errorText(t, e), icon: "x" }),
+        onError: (e: unknown) => toast({ title: voiceFailure(w, e) ?? errorText(t, e), icon: "x" }),
       },
     );
   };

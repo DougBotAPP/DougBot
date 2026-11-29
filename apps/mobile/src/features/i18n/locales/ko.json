@@ -579,6 +579,10 @@
           "routine": "매주 월요일에 이번 주에 한 일을 알려 줘"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "에이전트 정보",
+      "channel": "그룹 정보"
     }
   },
   "plus": {
@@ -1152,7 +1156,9 @@
       "suggested": "추천",
       "all": "전체",
       "none": "그런 이름의 시간대가 없어요"
-    }
+    },
+    "pullInfo": "당겨서 정보 보기",
+    "pullInfoHint": "대화에서 최신 메시지 아래로 더 당기면 에이전트나 그룹의 정보가 열려요."
   },
   "delete": {
     "intro": "되돌릴 수 없어요.",
@@ -2143,6 +2149,7 @@
       "tool_request": "{{names}}님이 회원님의 {{device}}에서 {{tool}}을(를) 켜 달라고 요청합니다",
       "cli_request": "{{names}} 님이 {{device}}에 {{tool}}을(를) 설치해 달라고 요청합니다",
       "folder_request": "{{names}}님이 회원님의 {{device}}에서 {{path}} 폴더를 요청합니다",
+      "internet_shared": "이제 에이전트가 {{device}}의 인터넷으로 웹사이트를 열어요",
       "allowOnce": "한 번 허용",
       "always": "{{name}} 항상 허용",
       "no": "아니요",
@@ -3548,6 +3555,7 @@
       "team": "에이전트와 사람",
       "proposals": "에이전트의 아이디어",
       "kanban": "보드와 카드",
+      "memory": "팀의 메모와 에이전트가 배운 것",
       "wiki": "팀이 아는 것",
       "vault": "로그인과 키",
       "computer": "에이전트가 일하는 곳",
@@ -3840,5 +3848,23 @@
       "inControl": "내가 조작 중",
       "asked": "{{name}}이(가) 도움을 요청했어요"
     }
+  },
+  "agentInfo": {
+    "title": "정보",
+    "missing": "이 에이전트는 더 이상 없어요.",
+    "look": "웹사이트에서 모습 바꾸기",
+    "name": "이름",
+    "role": "직함",
+    "rolePlaceholder": "에이전트가 하는 일을 설명하세요",
+    "doesEmpty": "아직 지침이 없어요",
+    "brain": "두뇌",
+    "aiMore": "AI 설정",
+    "knows": "아는 것",
+    "memories": "기억",
+    "acts": "하는 일",
+    "routines": "루틴",
+    "usage": "사용량",
+    "rules": "규칙",
+    "profile": "프로필 보기"
   }
 }

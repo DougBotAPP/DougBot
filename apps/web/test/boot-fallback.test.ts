@@ -55,7 +55,7 @@ function boot(
   for (const script of doc.querySelectorAll("script:not([src])")) {
     new Function(...Object.keys(globals), script.textContent ?? "")(...Object.values(globals));
   }
-  const alert = () => doc.querySelector("#root > .boot [role=alert]");
+  const alert = () => doc.querySelector("body > .boot [role=alert]");
   return {
     doc,
     win,
@@ -132,19 +132,19 @@ describe("a boot whose files didn't load (index.html)", () => {
     expect(page.alert()).not.toBeNull();
   });
 
-  test("nothing happens once React replaced the boot sky, nor for files that aren't the app's", () => {
+  test("nothing happens once the app holds the boot screen, nor for files that aren't the app's", () => {
     const page = boot({ retried: NOW - 1000 });
     page.fail("img", "src", "/favicon.svg");
     page.fail("script", "src", "/sw.js");
     expect(page.reloads()).toBe(0);
     expect(page.alert()).toBeNull();
-    page.doc.getElementById("root")?.replaceChildren(page.doc.createElement("main"));
+    page.doc.querySelector(".boot")?.setAttribute("data-held", "");
     page.fail("script", "src", "/assets/route-77e1.js");
     page.win.__agentesBootFailed?.();
     expect(page.reloads()).toBe(0);
     expect(page.doc.querySelector("[role=alert]")).toBeNull();
     const fresh = boot();
-    fresh.doc.getElementById("root")?.replaceChildren();
+    fresh.doc.querySelector(".boot")?.setAttribute("data-held", "");
     fresh.fail("link", "href", "/assets/route-77e1.css");
     expect(fresh.reloads()).toBe(0);
   });

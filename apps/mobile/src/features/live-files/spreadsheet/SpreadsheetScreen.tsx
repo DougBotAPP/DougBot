@@ -1,13 +1,5 @@
-import {
-  type ArtifactDetail,
-  isLiveFileKind,
-  type LiveRoom,
-  nextFrame,
-  useArtifact,
-  useLiveDocVersion,
-  useLivePeers,
-  useLiveSelector,
-} from "@dougbot/client";
+import { type ArtifactDetail, isLiveFileKind, nextFrame, useArtifact } from "@dougbot/client";
+import { type LiveRoom, useLiveDocVersion, useLivePeers, useLiveSelector } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import {
   addSheet,

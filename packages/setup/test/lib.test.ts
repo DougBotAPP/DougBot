@@ -72,6 +72,7 @@ import {
   simpleUserOn,
   sshTarget,
   sshTunnel,
+  startsPrivately,
   stopCommand,
   type ThisMachine,
   tailnetHostname,
@@ -1853,4 +1854,16 @@ describe("what the agents need", () => {
       problem: { check: "computer" },
     });
   });
+});
+
+test("a domain starts privately only while no owner link guards the first account", () => {
+  // A plain install: the first account through a tunnel, then the domain.
+  expect(startsPrivately("HOST_PORT=3000\n", "chat.example.com")).toBe(true);
+  expect(startsPrivately(null, "chat.example.com")).toBe(true);
+  // An invitation's install (--owner-claim): the owner link is on the domain, so the domain goes live at once.
+  expect(startsPrivately(`OWNER_CLAIM_SHA256=${"a".repeat(64)}\n`, "chat.example.com")).toBe(false);
+  // Already live: nothing to start privately.
+  expect(startsPrivately("PUBLIC_URL=https://chat.example.com\n", "chat.example.com")).toBe(false);
+  // Another name than the one live: privately again, unless an owner link guards it.
+  expect(startsPrivately("PUBLIC_URL=https://old.example.com\n", "chat.example.com")).toBe(true);
 });

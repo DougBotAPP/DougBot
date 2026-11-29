@@ -6,6 +6,8 @@ import { defineConfig } from "vite";
 import { bootStyles } from "./vite-boot-styles";
 import { preloadLocale } from "./vite-locale-preload";
 import { precompress } from "./vite-precompress";
+import { releaseNotes } from "./vite-release-notes";
+import { preloadRoutes } from "./vite-route-preload";
 
 // In development the web app runs on Vite (port 5173) and proxies /api,
 // including the WebSocket at /api/ws, to the server (port 3000). In
@@ -19,8 +21,12 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     preloadLocale(),
+    // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
+    preloadRoutes(),
     // Doug: the first paint keeps its stylesheets and their order (vite-boot-styles.ts).
     bootStyles(),
+    // What a new version brings, for the card an open tab shows after an update (vite-release-notes.ts).
+    releaseNotes(),
     precompress(),
   ],
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).

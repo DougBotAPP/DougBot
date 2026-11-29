@@ -1,4 +1,5 @@
-import { nextFrame, useLiveDocVersion, useLivePeers } from "@dougbot/client";
+import { nextFrame } from "@dougbot/client";
+import { useLiveDocVersion, useLivePeers } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import {
   addSheet,

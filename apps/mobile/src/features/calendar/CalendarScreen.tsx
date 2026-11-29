@@ -1,6 +1,7 @@
 import type { CalItem, DayEntry } from "@dougbot/client/lib/calendar";
 import { shortDay } from "@dougbot/client/lib/calendar";
 import { formatTime } from "@dougbot/client/lib/format";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, View } from "react-native";
 import { type IconName, LIST_AVATAR, ListRow, SectionHeader, SkeletonList } from "@/ui";
@@ -64,7 +65,8 @@ export function CalendarScreen() {
   );
 }
 
-function AgendaRow({ entry, divider }: { entry: DayEntry; divider: boolean }) {
+/** Drawn again only when its own data changes: a long list stays light. */
+const AgendaRow = memo(function AgendaRow({ entry, divider }: { entry: DayEntry; divider: boolean }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const it = entry.item;
@@ -98,4 +100,4 @@ function AgendaRow({ entry, divider }: { entry: DayEntry; divider: boolean }) {
       {...(open ? { onPress: open, accessibilityRole: "button" as const } : {})}
     />
   );
-}
+});

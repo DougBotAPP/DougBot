@@ -1056,6 +1056,50 @@ textarea.ac-input:not(:hover, :focus-visible) {
   object-fit: cover;
   border-radius: inherit;
 }
+/* ── Avatar motion (docs/adr/doug-0084-avatar-motion.md): transform and opacity only, the motion tokens, nothing
+   with less motion asked for. ── */
+/* A photo and the initials under it share the one cell: the initials hold the place, the photo fades in over them
+   once decoded (`data-loaded`), and they go once it is there (a photo with a see-through ground shows no letters). */
+.ac-avatar > img,
+.ac-avatar > .ac-avatar__initials {
+  grid-area: 1 / 1;
+}
+.ac-avatar__initials:has(+ img[data-loaded]) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A face arrives (a list's row, a message, a menu): it fades in from a hair smaller, never pops in. `backwards`
+     only, so once in, its own transform (a press, a hover) is free again. */
+  .ac-avatar {
+    animation: ac-avatar-in var(--dur-base) var(--out) backwards;
+  }
+  /* Photos only (a person's, an agent's cut to its bot): a bot's drawing is the kit's own picture, there at once. */
+  :is(.ac-avatar, .ac-bot--photo) > img:not(.ac-bot, [data-loaded]) {
+    opacity: 0;
+  }
+  :is(.ac-avatar, .ac-bot--photo) > img:not(.ac-bot) {
+    transition: opacity var(--dur-base) var(--out);
+  }
+  /* A face that is the whole button (it opens a profile, a card): lifts a hair on hover, gives on a press and comes
+     back on the spring. */
+  :is(button, a, [role="button"]):has(> .ac-avatar:only-child) > .ac-avatar {
+    transition: transform var(--dur-base) var(--spring);
+  }
+  :is(button, a, [role="button"]):not(:disabled):hover > .ac-avatar:only-child {
+    transform: translateY(-1px) scale(1.04);
+  }
+  :is(button, a, [role="button"]):not(:disabled):active > .ac-avatar:only-child {
+    transform: scale(0.95);
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--out);
+  }
+}
+@keyframes ac-avatar-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
 /* A person's pixel portrait: drawn a little larger than its box (whole pixels per cell) and scaled down to it. */
 .ac-portrait {
   display: block;
@@ -1537,7 +1581,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-tip {
-    animation: ac-tip-in 120ms ease both;
+    animation: ac-tip-in var(--dur-fast) var(--out) both;
   }
 }
 @keyframes ac-tip-in {
@@ -1601,19 +1645,34 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   line-height: 16px;
   color: var(--ink-muted);
 }
-/* New rows slide in a little (opacity/transform only) */
+/* A message that arrives (never the history a page loads: `entering` is only set on rows new since the list was
+   drawn) lands from 8 px below at 98%, from its own corner, with a hair of overshoot. One I send rises 12 px and is
+   there at once, no fade: what I just did never waits on its animation. Opacity and transform only. */
 @media (prefers-reduced-motion: no-preference) {
   .ac-msg--enter {
-    animation: ac-msg-enter 180ms ease-out both;
+    transform-origin: left bottom;
+    animation: ac-msg-enter var(--dur-msg) var(--arrive) both;
+  }
+  .ac-msg--own.ac-msg--enter {
+    transform-origin: right bottom;
+    animation: ac-msg-sent var(--dur-msg) var(--out) both;
   }
 }
 @keyframes ac-msg-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ac-msg-sent {
+  from {
+    transform: translateY(12px);
+  }
+  to {
     transform: none;
   }
 }
@@ -1876,6 +1935,16 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   pointer-events: none;
+}
+/* Without the pixel art (`data-glow`): a soft lime light falling from the card's top, stronger toward its end. */
+.ac-approval__sky[data-glow] {
+  background:
+    radial-gradient(
+      70% 120% at 85% 0%,
+      color-mix(in srgb, var(--db-verde-acento, var(--ok)) 14%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(180deg, color-mix(in srgb, var(--db-verde-acento, var(--ok)) 6%, transparent), transparent);
 }
 .ac-approval--wide {
   max-width: none;
@@ -3547,6 +3616,13 @@ html:not([data-pointer]) a.ac-list__row:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
+/* A long list lays out only the rows near the screen: past the first two dozen (more than the tallest first screen
+   holds), a row is skipped until it comes close, at its last height or about one line's. Safe here: the list clips at
+   its edge and a row's ring is inside it. */
+.ac-list > .ac-list__row:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
 
 /* A neutral clickable row for side lists (ListRow): lead, title, meta. The lead sits on the title's first line
    (`.ac-iconline`, the row's line its own), and a long title wraps whole under it. */
@@ -4545,7 +4621,7 @@ html:not([data-pointer]) .ac-color__hue:focus-visible {
     animation: ac-turn-in var(--dur-panel) var(--out) both;
   }
   .ac-turn__in[data-first] {
-    animation: ac-fade-in 160ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 @keyframes ac-turn-out {
@@ -5062,19 +5138,37 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 .ac-skeleton-group[data-visible] .ac-skeleton {
   visibility: visible;
 }
+/* The sheen crosses each block as a moved layer (transform), never a moved background: a list of skeletons repaints
+   nothing while it waits, the compositor slides it. */
 @media (prefers-reduced-motion: no-preference) {
   .ac-skeleton-group[data-visible] .ac-skeleton {
-    background:
-      linear-gradient(90deg, var(--skeleton) 0%, var(--skeleton-shine) 50%, var(--skeleton) 100%) 0 0 / 300% 100%;
-    animation: ac-skeleton-sweep 1.2s ease-in-out infinite;
+    position: relative;
+    overflow: hidden;
+  }
+  .ac-skeleton-group[data-visible] .ac-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
+    transform: translateX(-100%);
+    /* Three passes, then still: a slow network gets one calm state, and nothing keeps moving offscreen or while the
+       window waits (docs/adr/doug-0055-redesign-vidro.md, "Abrir leve"). */
+    animation: ac-skeleton-sweep 1.2s ease-in-out 3;
+  }
+  /* What takes a skeleton's place (useAfterSkeleton) fades up from the ground over it: the shapes and the content
+     share their places, so it reads as one crossfade. Opacity only, on the kit's numbers. */
+  .ac-after-skeleton {
+    animation: ac-after-skeleton var(--dur-base) var(--out) both;
+  }
+}
+@keyframes ac-after-skeleton {
+  from {
+    opacity: 0;
   }
 }
 @keyframes ac-skeleton-sweep {
-  from {
-    background-position: 100% 0;
-  }
   to {
-    background-position: 0 0;
+    transform: translateX(100%);
   }
 }
 .ac-skeleton-conversation {
@@ -5208,7 +5302,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-pixdone::before {
-    animation: ac-pixdone-pop 160ms ease-out both;
+    animation: ac-pixdone-pop var(--dur-base) var(--out) both;
   }
 }
 @keyframes ac-pixdone-pop {
@@ -5303,17 +5397,18 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 
 /*
- * Motion (2026-10): enters and exits, 120–200 ms (`--dur-fast`, `--dur-base`; a side panel's slide `--dur-panel`), ease-out,
- * exits faster than entrances, opacity and transform only (no layout shift). Nothing moves with
+ * Motion (docs/adr/doug-0081-motion-tokens.md): enters and exits on the tokens (`--dur-fast` 120, `--dur-pop` 150,
+ * `--dur-base` 200, `--dur-msg` 260, a panel's slide `--dur-panel` 240) and one curve, `--out`; exits faster than
+ * entrances, opacity and transform only (no layout shift, no blur, no will-change). Nothing moves with
  * prefers-reduced-motion. What people do by keyboard many times a day (⌘K) has none.
  */
 @media (prefers-reduced-motion: no-preference) {
   .ac-dialog__scrim[data-state="open"] {
-    animation: ac-fade-in 160ms ease-out;
+    animation: ac-fade-in var(--dur-base) var(--out);
   }
   /* Exits: Radix keeps the element until its exit ends. */
   .ac-dialog__scrim[data-state="closed"] {
-    animation: ac-fade-out var(--dur-fast) ease-out forwards;
+    animation: ac-fade-out var(--dur-fast) var(--out) forwards;
   }
   .ac-dialog[data-state="closed"],
   .ac-details[data-state="closed"] {
@@ -5321,7 +5416,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   .ac-menu[data-state="closed"],
   .ac-hint__bubble[data-state="closed"] {
-    animation: ac-fade-out var(--dur-fast) ease-out forwards;
+    animation: ac-fade-out var(--dur-fast) var(--out) forwards;
   }
   /* A toast rises in, and a new one coming fast picks up from where the last one was (a transition, not keyframes). */
   .ac-toast {
@@ -5354,7 +5449,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   /* A tab's content fades in (no slide: arrow keys switch tabs too). */
   .ac-tabpanel[data-state="active"] {
-    animation: ac-fade-in var(--dur-fast) ease-out;
+    animation: ac-fade-in var(--dur-fast) var(--out);
   }
   /* Chips, cards and pills changing state change color, never jump. */
   .ac-chip {
@@ -5375,13 +5470,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   .ac-new-messages {
     animation: ac-pill-in var(--dur-fast) var(--out);
   }
-  .ac-dialog[data-state="open"] {
-    animation: ac-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
+  .ac-dialog[data-state="open"],
   .ac-details[data-state="open"] {
-    animation: ac-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: ac-dialog-in var(--dur-base) var(--out);
   }
-  /* Menus, selects and popovers grow from their trigger with a 4 px slide. */
+  /* Menus, selects and popovers grow from their trigger (scale 0.96) with a 4 px slide. */
   .ac-menu[data-state="open"],
   .ac-menu[data-state="delayed-open"],
   .ac-hint__bubble[data-state="open"] {
@@ -5389,7 +5482,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
       --radix-dropdown-menu-content-transform-origin,
       var(--radix-popover-content-transform-origin, var(--radix-select-content-transform-origin, top center))
     );
-    animation: ac-pop-down 140ms ease-out;
+    animation: ac-pop-down var(--dur-pop) var(--out);
   }
   .ac-menu[data-state="open"][data-side="top"],
   .ac-hint__bubble[data-state="open"][data-side="top"] {
@@ -5405,7 +5498,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   }
   /* Lists: rows rise in, staggered, the first time the list appears. */
   .ac-list--stagger > * {
-    animation: ac-rise 180ms ease-out both;
+    animation: ac-rise var(--dur-base) var(--out) both;
   }
   .ac-list--stagger > :nth-child(2) {
     animation-delay: 20ms;
@@ -5449,7 +5542,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.97);
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.97);
   }
   to {
     opacity: 1;
@@ -5459,7 +5552,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-down {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5469,7 +5562,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-up {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    transform: translateY(4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5479,7 +5572,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-left {
   from {
     opacity: 0;
-    transform: translateX(4px) scale(0.98);
+    transform: translateX(4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5489,7 +5582,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-pop-right {
   from {
     opacity: 0;
-    transform: translateX(-4px) scale(0.98);
+    transform: translateX(-4px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -5561,11 +5654,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   color: var(--ink);
   box-shadow: var(--e1), var(--top);
   transition:
-    transform 0.18s var(--spring),
-    box-shadow 0.18s var(--out),
-    background-color 0.15s,
-    color 0.15s,
-    filter 0.15s;
+    transform var(--dur-base) var(--spring),
+    box-shadow var(--dur-base) var(--out),
+    background-color var(--dur-fast),
+    color var(--dur-fast),
+    filter var(--dur-fast);
 }
 .ac-btn:hover {
   background: var(--raised);
@@ -5573,6 +5666,9 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 }
 .ac-btn:active:not(:disabled) {
   transform: scale(0.97) translateY(0.5px);
+  /* Down at once on the plain curve, the spring only on the way back. */
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--out);
 }
 /*
  * A toggle that is on (`aria-pressed`) stays pushed in, hovered or not; a ghost one keeps its hover plate. Keyboard
@@ -6065,47 +6161,69 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
     var(--top);
 }
 
-/* Tool review pixels: swatch, subject strip, proportion bar, marks. */
+/* Tool review marks: swatch, subject strip, proportion bar, spark. Each level a shade of the identity's silver, the
+   one asking for approval the ink, off an empty ring (ToolPixels.tsx). */
+.ac-toolpx-swatch,
+.ac-toolpx-strip > i,
+.ac-toolpx-bar > i {
+  background: var(--run-glass), color-mix(in srgb, var(--run-silver) 45%, transparent);
+}
+:is(.ac-toolpx-swatch, .ac-toolpx-strip > i, .ac-toolpx-bar > i)[data-level="write"] {
+  background: var(--run-glass), var(--run-silver);
+}
+:is(.ac-toolpx-swatch, .ac-toolpx-strip > i, .ac-toolpx-bar > i)[data-level="approval"] {
+  background: var(--run-glass), var(--ink);
+}
+:is(.ac-toolpx-swatch, .ac-toolpx-strip > i)[data-level="off"] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--run-silver);
+  opacity: 0.7;
+}
 .ac-toolpx-swatch {
+  display: block;
   flex: none;
   width: 12px;
   height: 12px;
-  border-radius: 2px;
-  image-rendering: pixelated;
+  border-radius: 3.5px;
 }
 .ac-seg__item .ac-toolpx-swatch {
   width: 8px;
   height: 8px;
-  border-radius: 1.5px;
+  border-radius: 2.5px;
 }
 .ac-seg__item[aria-checked="false"] .ac-toolpx-swatch {
   opacity: 0.55;
 }
 .ac-toolpx-strip {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
   min-width: 0;
-  line-height: 0;
 }
-.ac-toolpx-strip canvas,
-.ac-toolpx-bar canvas {
+.ac-toolpx-strip > i {
   display: block;
-  image-rendering: pixelated;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
 }
 .ac-toolpx-bar {
-  display: block;
-  width: 100%;
-  line-height: 0;
-}
-.ac-toolpx-bar canvas {
+  display: flex;
+  gap: 2px;
   width: 100%;
   height: 18px;
-  border-radius: 4px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.ac-toolpx-bar > i {
+  display: block;
+  flex: 1 1 0;
+  min-width: 4px;
 }
 .ac-toolpx-spark {
   flex: none;
   width: 10px;
   height: 10px;
-  image-rendering: pixelated;
+  fill: var(--run-now);
 }
 .ac-toolpx-ask {
   flex: none;
@@ -6588,6 +6706,22 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 .ac-tab[data-state="active"] {
   border-bottom-color: transparent;
 }
+.ac-tab:hover:not([data-state="active"], :disabled) {
+  color: var(--ink);
+}
+.ac-tab:hover:not([data-state="active"], :disabled)::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line-strong, var(--line));
+}
+.ac-tabs > .ac-tab:first-child:hover:not([data-state="active"])::after {
+  left: 0;
+}
 .ac-tab[data-state="active"]::after {
   content: "";
   position: absolute;
@@ -6939,11 +7073,12 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
 .ac-msg--own:is([data-run="solo"], [data-run="end"]) .ac-msg__text {
   border-bottom-right-radius: var(--own-cut);
 }
-/* Hovered, or its menu open: the bubble itself lights a step, in place of the row's plate. */
-.ac-msg--own:is(:hover, [data-menu-open="true"]) .ac-msg__text {
+/* Its menu open (a tap on touch): the bubble lights a step, in place of the row's plate. A hover changes nothing on the
+   message itself, only its bar shows beside it. */
+.ac-msg--own[data-menu-open="true"] .ac-msg__text {
   filter: brightness(0.97);
 }
-[data-theme="dark"] .ac-msg--own:is(:hover, [data-menu-open="true"]) .ac-msg__text {
+[data-theme="dark"] .ac-msg--own[data-menu-open="true"] .ac-msg__text {
   filter: brightness(1.14);
 }
 /* A mention on the bubble: a translucent chip, so it reads on the bubble's gray in both themes. */
@@ -7040,6 +7175,23 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
   .ac-msg--own > .ac-msg__body > .ac-msg__actions .ac-btn--sm:is(:hover, [aria-expanded="true"]) {
     color: var(--ink);
     background: var(--plate);
+  }
+  /*
+   * The bar stands left of the body, so the body is as wide as the bubble: the lines under it or over it (a receipt's
+   * words, "Ninguém vai responder · Conectar", the time, reactions, the group's "Você") end on its edge but don't
+   * widen it, or the bar would float far left of a short bubble. Each is as wide as its words, up to the row (its
+   * content box, `cqi`), and hangs left past the bubble: a negative margin as wide as the row takes it out of the
+   * body's width.
+   */
+  .ac-msg--own {
+    container-type: inline-size;
+  }
+  .ac-msg--own
+    > .ac-msg__body
+    > :is(.ac-msg__foot, .ac-msg__own-foot, .ac-msg__own-head, .ac-msg__unsent, .ac-msg__error, .ac-reacts) {
+    width: max-content;
+    max-width: 100cqi;
+    margin-left: -100cqi;
   }
 }
 /*
@@ -10600,7 +10752,6 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 .ac-sky-burst {
   position: fixed;
   z-index: var(--z-toast);
-  image-rendering: pixelated;
   pointer-events: none;
 }
 .ac-sky-glow {
@@ -10953,97 +11104,303 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     padding-top: 12px;
   }
 }
-/* Their entrance on phones: up from the bottom edge (the centered one would jump sideways). */
+/* Their entrance on phones: a sheet slides up from the bottom edge on the sheet curve, opaque the whole way, and back
+   down faster (the centered one would jump sideways). */
 @media (prefers-reduced-motion: no-preference) {
   @media (max-width: 640px) {
     .ac-dialog[data-state="open"],
     .ac-details[data-state="open"] {
-      animation-name: ac-sheet-up;
+      animation: ac-sheet-up var(--dur-panel) var(--drawer);
     }
     .ac-dialog[data-state="closed"],
     .ac-details[data-state="closed"] {
-      animation-name: ac-sheet-down;
+      animation: ac-sheet-down var(--dur-base) var(--out) forwards;
     }
   }
 }
 @keyframes ac-sheet-down {
   to {
-    opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(100%);
   }
 }
 @keyframes ac-sheet-up {
   from {
-    opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(100%);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
 
-/* A mission's plan in pixels (PlanStrip): one cell per item, scaled down whole when long. */
+/*
+ * An agent's work at a glance (RunPixels.tsx): round-ended bars and dots of silver glass, the lime only for what
+ * happens now, `--danger` a failure, `--warn` a skip. No pixels, no agent color (ui-polish rule 44; the owner, 27
+ * November 2026). `--run-glass` is the light on a bar's top and the depth at its foot, as the widgets' glass.
+ */
+:root,
+[data-theme] {
+  --run-silver: var(--db-texto-3, var(--line-strong));
+  --run-now: var(--db-verde-acento, var(--ok));
+  --run-well: color-mix(in srgb, var(--db-texto-3, var(--line-strong)) 26%, transparent);
+  --run-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.18));
+}
+
+/* A mission's plan (PlanStrip): one rounded square per item, 14 px and 4 apart, shrinking together when long. */
 .ac-plan-strip {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
   flex: none;
 }
-/* One hover area per cell (its tooltip), laid over the canvas. */
-.ac-plan-strip__hits {
+.ac-plan-strip > span {
+  position: relative;
+  flex: 0 1 auto;
+  width: 14px;
+  min-width: 3px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--run-well);
+}
+.ac-plan-strip > [data-cell="done"] {
+  background: var(--run-glass), var(--run-now);
+}
+.ac-plan-strip > [data-cell="doing"] {
+  background: color-mix(in srgb, var(--run-now) 30%, transparent);
+}
+/* Doing: a soft light gliding through the square, each a beat after the one before. */
+.ac-plan-strip > [data-cell="doing"]::after {
+  content: "";
   position: absolute;
   inset: 0;
+  background: linear-gradient(90deg, transparent, var(--run-now), transparent);
+  transform: translateX(-100%);
+  animation: ac-plan-glide 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
-.ac-plan-strip__hits > span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
+.ac-plan-strip > [data-cell="waiting"] {
+  box-shadow: inset 0 0 0 1.5px var(--run-now);
+  animation: ac-plan-breathe 2.4s ease-in-out infinite;
 }
-.ac-plan-strip canvas {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  image-rendering: pixelated;
+.ac-plan-strip > [data-cell="stopped"] {
+  box-shadow: inset 0 0 0 1.5px var(--run-silver);
+  opacity: 0.6;
+}
+.ac-plan-strip > [data-cell="dropped"] {
+  background:
+    linear-gradient(
+      135deg,
+      transparent calc(50% - 0.75px),
+      var(--run-silver) calc(50% - 0.75px),
+      var(--run-silver) calc(50% + 0.75px),
+      transparent calc(50% + 0.75px)
+    ),
+    var(--run-well);
+  opacity: 0.55;
+}
+@keyframes ac-plan-glide {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes ac-plan-breathe {
+  50% {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--run-now) 45%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-plan-strip > [data-cell="doing"]::after {
+    animation: none;
+    transform: none;
+    opacity: 0.5;
+  }
+  .ac-plan-strip > [data-cell="waiting"] {
+    animation: none;
+  }
 }
 
-/* Routine runs in pixels (RunPixels.tsx): 2px cells, never smoothed. */
-.ac-run-strip,
-.ac-run-mark,
-.ac-run-key {
-  display: block;
-  image-rendering: pixelated;
+/* A routine's runs (RunStrip) and an agent's browser steps (BrowserStrip): 6 px bars 2 apart, 20 px tall. */
+.ac-run-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 20px;
+  flex: none;
 }
-/* An agent's month (MonthRuns): the row's whole width, 2px cells. */
-.ac-month-runs {
+.ac-run-bar {
   display: block;
-  width: 100%;
-  height: 80px;
-  image-rendering: pixelated;
+  flex: 1 1 0;
+  min-width: 0;
+  height: max(6px, calc(var(--h, 1) * 100%));
+  border-radius: 999px;
+  background: var(--run-glass), var(--run-silver);
 }
+.ac-run-bar[data-status="silent"] {
+  height: 4px;
+  opacity: 0.45;
+}
+.ac-run-bar[data-status="failed"],
+.ac-run-bar[data-kind="failed"] {
+  background: var(--run-glass), var(--danger);
+}
+.ac-run-bar[data-status="skipped"] {
+  background: var(--run-glass), var(--warn);
+}
+/* An empty slot: a dot on the line. */
+.ac-run-bar[data-status="empty"] {
+  flex: 1 1 0;
+  height: 3px;
+  max-width: 3px;
+  margin-inline: auto;
+  background: var(--run-silver);
+  opacity: 0.6;
+}
+/* At work: a full lime bar whose light breathes. */
+.ac-run-bar[data-status="running"] {
+  height: 100%;
+  background: var(--run-glass), var(--run-now);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--run-now) 45%, transparent);
+  animation: ac-run-breathe 1.6s ease-in-out infinite;
+}
+@keyframes ac-run-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-run-bar[data-status="running"] {
+    animation: none;
+  }
+}
+/* A browser step: its height says what it was, a print the smallest dot. */
+.ac-run-strip--browser .ac-run-bar {
+  height: max(4px, calc(var(--h, 1) * 100%));
+}
+.ac-browser-mark {
+  width: 6px;
+  height: 14px;
+}
+
+/* One run (RunMark): an 8 px bead. */
+.ac-run-mark {
+  display: block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--run-glass), var(--run-silver);
+}
+.ac-run-mark[data-status="failed"] {
+  background: var(--run-glass), var(--danger);
+}
+.ac-run-mark[data-status="skipped"] {
+  background: var(--run-glass), var(--warn);
+}
+.ac-run-mark[data-status="silent"] {
+  opacity: 0.45;
+}
+.ac-run-mark[data-status="next"] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--run-silver);
+  opacity: 0.7;
+}
+/* The horizon's legend key: a bar, or a run to come's dot. */
 .ac-run-key {
-  display: inline-block;
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
   width: 6px;
   height: 10px;
   vertical-align: -1px;
 }
+.ac-run-key > .ac-run-bar {
+  flex: none;
+  width: 4px;
+}
+.ac-run-key > .ac-run-lane__dot {
+  position: static;
+  transform: none;
+}
+
+/* An agent's month (MonthRuns): a slot per day across the row, bars at most 12 wide, 80 tall. */
+.ac-month-runs {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 80px;
+}
+.ac-month-runs__day {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+.ac-month-runs__day > i {
+  display: block;
+  width: clamp(4px, 62%, 12px);
+  height: max(6px, calc(var(--h, 0) * (100% - 16px)));
+  border-radius: 999px;
+  background: var(--run-glass), var(--run-silver);
+}
+.ac-month-runs__day[data-today] > i {
+  background: var(--run-glass), var(--run-now);
+}
+/* A failure's cap: a small danger pill a breath above its day's bar. */
+.ac-month-runs__day[data-failed]::before {
+  content: "";
+  width: clamp(4px, 62%, 12px);
+  height: 6px;
+  margin-bottom: 2px;
+  border-radius: 999px;
+  background: var(--danger);
+}
+.ac-month-runs__day[data-empty] > i {
+  width: 3px;
+  height: 3px;
+  background: var(--run-silver);
+  opacity: 0.6;
+}
+
+/* One routine's lane on the horizon (RunLane): the hairline 8 px under the middle, runs standing on it. */
 .ac-run-lane {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
 }
-/* DougBot's run marks: glass drawn at the screen's resolution, and on a lane the agent's bot where its next run is. */
-.ac-run-glass {
-  image-rendering: auto;
-}
-.ac-run-lane--glass > canvas {
+.ac-run-lane__line {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 0;
+  right: 0;
+  top: calc(50% + 9px);
+  height: 1px;
+  background: var(--line);
+}
+.ac-run-lane__line > .ac-run-bar {
+  position: absolute;
+  bottom: 1px;
+  width: 4px;
+  height: max(4px, calc(var(--h, 1) * 16px));
+  transform: translateX(-50%);
+}
+.ac-run-lane__line > .ac-run-bar[data-status="silent"] {
+  height: 4px;
+}
+.ac-run-lane__dot {
+  position: absolute;
+  bottom: 0;
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--run-silver);
+  opacity: 0.7;
+  transform: translateX(-50%);
 }
 .ac-run-lane__bot {
   position: absolute;
@@ -11053,36 +11410,135 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+
+/* Acceptance criteria (CriteriaPixels): a pill per criterion, lime when done, a quiet well when open. */
 .ac-crit-pixels {
-  display: block;
-  image-rendering: pixelated;
+  display: flex;
+  gap: 2px;
+  height: 8px;
 }
-/* An agent at work: a 4px dithered line along the bottom of its holder. */
+.ac-crit-pixels > i {
+  display: block;
+  flex: 0 1 auto;
+  width: 10px;
+  min-width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--run-well);
+}
+.ac-crit-pixels > i[data-done] {
+  background: var(--run-glass), var(--run-now);
+}
+/* An agent at work (WorkSweep): a 2 px lime line along the bottom of its holder, a soft light gliding across. */
 .ac-work-sweep {
+  --sweep: var(--db-verde-acento, var(--agent));
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   width: 100%;
-  height: 4px;
-  image-rendering: pixelated;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sweep) 22%, transparent);
   pointer-events: none;
 }
-/* The agent's pixel-sky edge along the top of a card (SkyStrip). */
+/* The light: a short bright stretch with soft ends, crossing the line and leaving it, then again. */
+.ac-work-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--sweep) 45%, var(--sweep) 55%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sweep) 60%, transparent);
+  transform: translateX(-100%);
+  animation: ac-work-sweep 1.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.ac-work-sweep[data-waiting]::after {
+  display: none;
+}
+.ac-work-sweep[data-waiting] {
+  background: color-mix(in srgb, var(--sweep) 14%, transparent);
+}
+@keyframes ac-work-sweep {
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-work-sweep::after {
+    animation: none;
+    inset: 0;
+    width: auto;
+    transform: none;
+    background: color-mix(in srgb, var(--sweep) 55%, transparent);
+    box-shadow: none;
+  }
+}
+/* The top edge of an agent's card (SkyStrip): doug.css gives it its lime glass. */
 .ac-sky-strip {
   display: block;
   width: 100%;
   height: 6px;
-  image-rendering: pixelated;
 }
 .ac-sky-strip.is-muted {
   filter: saturate(0.35) brightness(1.05);
 }
+/* A closed browser's page (PageSilhouette): quiet blocks of glass on a pane fading toward the bottom. */
 .ac-page-silhouette {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--run-silver) 10%, transparent),
+    color-mix(in srgb, var(--run-silver) 24%, transparent)
+  );
+}
+.ac-page-silhouette > i {
+  position: absolute;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--run-silver) 22%, transparent);
+}
+/* A request's time left (ExpiryFuse): a 2 px line along its holder's foot, the rest lime, its end a soft glow. */
+.ac-expiry-fuse {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--run-well);
+  pointer-events: none;
+}
+.ac-expiry-fuse::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--left, 1) * 100%);
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--run-now) 55%, transparent), var(--run-now));
+}
+.ac-expiry-fuse::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: calc(var(--left, 1) * 100%);
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--run-now);
+  box-shadow: 0 0 8px var(--run-now);
+  transform: translateX(-50%);
+  animation: ac-run-breathe 1.6s ease-in-out infinite;
+}
+.ac-expiry-fuse[data-spent]::after {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-expiry-fuse::after {
+    animation: none;
+  }
 }
 /* ---------- Menu item hint: the current value of what it opens ---------- */
 .ac-menu__hint {
@@ -11502,6 +11958,28 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 .ac-setnote--quiet {
   color: var(--faint);
 }
+/* Something stopped (an AI account at its limit): the meters' own red, words and mark. */
+.ac-setnote--danger,
+.ac-setnote--danger .ac-icon {
+  color: var(--danger);
+}
+/* What just went right (`success`: an AI connected, a key saved): the body's 14/20 in the ink, so it reads as the
+   outcome and not as a hint, and its icon in the kit's round tick (`.ac-tick`), as tall as the line and filled: the
+   one mark on the screen that says it worked. */
+.ac-setnote--success {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+.ac-setnote__tick {
+  width: 20px;
+  height: 20px;
+  background: var(--ok);
+  color: var(--surface, #fff);
+}
+.ac-setnote .ac-setnote__tick > .ac-icon {
+  color: inherit;
+}
 @keyframes ac-fade-up {
   from {
     opacity: 0;
@@ -11693,6 +12171,65 @@ html:not([data-pointer]) .ac-setmore__toggle:focus-visible {
   display: block;
   font-size: 12.5px;
   color: var(--muted);
+}
+
+/* A new version of the app is out (apps/web UpdateCard): the toast's glass and info glow, its title and version, what
+   the version brings (three notes, then all of them in a list that scrolls), Recarregar and Depois. */
+.ac-update {
+  --toast-tone: var(--info);
+  width: min(400px, calc(100vw - 32px));
+}
+.ac-toast.ac-update > .ac-icon {
+  margin-block: var(--toast-line-pad);
+}
+.ac-update__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block: var(--toast-line-pad);
+}
+.ac-update__meta {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ac-update__news {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ac-update__notes {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: break-word;
+}
+.ac-update__notes[data-all] {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* More notes wait under "Mostrar todas": the last one shown fades out. */
+.ac-update__notes[data-fade] {
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.ac-update__more {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* ── Agents asking agents ── */

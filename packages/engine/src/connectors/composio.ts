@@ -4,6 +4,7 @@ import {
   type ComposioClient,
   ComposioKeyError,
   ComposioLimitError,
+  ComposioRelayRefusedError,
   type ComposioTool,
   MailAuthError,
   MailError,
@@ -124,7 +125,10 @@ export function composioSession(
   };
 }
 
-/** This server isn't set up for Composio (no `COMPOSIO_API_KEY`), or the connection has no account there. */
+/**
+ * This server isn't set up for Composio (no `COMPOSIO_API_KEY` and DougBot's connector relay off), or the connection has
+ * no account there.
+ */
 export class ComposioOffError extends MailError {
   constructor(message = "Composio is not set up on this server") {
     super(message, false);
@@ -344,6 +348,13 @@ export async function composioFailure(
     return fail(
       "connector.needs_reconnect",
       `The ${connection.label} account stopped working (its sign-in expired or was removed). Someone who manages connectors must reconnect it in Settings › Connected apps.`,
+    );
+  }
+  if (error instanceof ComposioRelayRefusedError) {
+    deps.log?.warn("DougBot's connector relay refused this installation", { error: error.message });
+    return fail(
+      error.code,
+      `DougBot's connector relay no longer serves this installation, so ${connection.label} can't be used now: whoever runs this server must set COMPOSIO_API_KEY (a Composio project of their own) or write to DougBot.`,
     );
   }
   if (error instanceof ComposioKeyError) {

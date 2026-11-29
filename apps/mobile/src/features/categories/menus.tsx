@@ -2,6 +2,8 @@ import { useChannels } from "@dougbot/client";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
+import type { IconName } from "@/ui";
+import type { SFSymbolName } from "@/ui/headerActions";
 import { router } from "@/ui/navigation";
 import type { ConversationRow } from "../chats/logic";
 import { usePins } from "../chats/pins";
@@ -15,9 +17,9 @@ const NO_CHANNELS: never[] = [];
 
 /** One of a row's long press actions: the app's sheet shows `icon`, iOS's own menu the SF Symbol `symbol`. */
 export interface RowAction {
-  key: "pin" | "move";
-  icon: "pin" | "list";
-  symbol: "pin" | "pin.slash" | "folder";
+  key: string;
+  icon: IconName;
+  symbol: SFSymbolName;
   label: string;
   run: () => void;
 }

@@ -39,6 +39,7 @@ import {
 } from "../chat/logic";
 import { lookRows, RowLookContext, useRowLook } from "../chat/look";
 import { MessageText } from "../chat/MessageText";
+import { setPullInfo, usePullInfo } from "../chat/pull-info";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { Page } from "./parts";
@@ -477,6 +478,7 @@ export function ChatLookPage() {
   const toast = useToast();
   const { orgId, org } = useOrg();
   const set = useSetChatPrefs(orgId);
+  const pullInfo = usePullInfo();
   const [kind, setKind] = useState<"channels" | "dms">("channels");
   const dm = kind === "dms";
   const prefs = org?.chatPrefs;
@@ -522,6 +524,16 @@ export function ChatLookPage() {
           hint={{
             name: t("common.about", { label: t("settings.account.chat.fullMessages") }),
             text: t("settings.account.chat.fullMessagesHelp"),
+          }}
+        />
+        {/* This phone's own: pulling a conversation past its end opens its information (`EndPull.tsx`). */}
+        <GroupedRow
+          label={t("mobile.me.pullInfo")}
+          toggle={pullInfo}
+          onPress={() => setPullInfo(!pullInfo)}
+          hint={{
+            name: t("common.about", { label: t("mobile.me.pullInfo") }),
+            text: t("mobile.me.pullInfoHint"),
           }}
         />
       </GroupedList>

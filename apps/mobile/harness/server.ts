@@ -6,6 +6,7 @@
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AI_FIXTURES } from "./areas/ai";
 import { BOARD_FIXTURES } from "./areas/board";
 import { CONVERSATION_FIXTURES } from "./areas/conversation";
 import { PEOPLE_FIXTURES } from "./areas/people";
@@ -18,6 +19,7 @@ import { FIXTURES as CORE, IMAGES, imageOfArtifact, ME, SESSION } from "./fixtur
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
+  ...AI_FIXTURES,
   ...VOICE_FIXTURES,
   ...TABS_FIXTURES,
   ...BOARD_FIXTURES,

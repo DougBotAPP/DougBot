@@ -172,3 +172,65 @@ Personalizar and "Ao abrir o app", the team's agenda, my tasks, what waits on me
 comes next, the mural of my home board), drawn in the glass, with the row of widgets under the greeting and, at a phone's
 width, the roster the sidebar holds on a wide window. Meu Início as a page of its own is gone: the home board opens on
 Início again (`DashboardPage` sends it there, as before), unless Início shows another board (ADR 0135 §18).
+
+## Addendum, 27 November 2026: the microphone records a voice message
+
+The owner wants the composer's microphone to work as WhatsApp's: tap it, a wave shows while it records, and what was
+said goes as audio. Where the workspace has voice messages (ADR 0100: `voiceAvailable` and `voiceMessages`), the
+conversation hands the composer no dictation (`ChannelPage.tsx`), so its microphone opens the recorder (its wave,
+pause, listen, discard, send) and the take is sent as a voice message; the agent reads its words as with any voice
+message. Dictation stays where there are no voice messages (the browser's own recognition), so a workspace without them
+still has a microphone.
+
+## Addendum, 27 November 2026: the last pixels go
+
+The owner: "troca tudo que é pixel pela nossa ID visual". §14 said no pixel look anywhere, but some marks still drew
+on a canvas in dither or in square cells whatever `PIXEL_ART` said. They are plain elements in the identity's language
+now, the same information in the same places and sizes: round-ended bars, dots and pills of silver glass, the lime
+(`--db-verde-acento`) only for what happens now (a run at work, today, a done criterion or plan item, the time a
+request has left), `--danger` for a failure and `--warn` for a skip, never an agent's color (it stays on its face,
+ui-polish rule 44). Motion is a soft light that glides or breathes, and stands still under reduced motion.
+
+- `packages/ui/src/components/RunPixels.tsx` (the names stay, so callers keep working; `color`, `eyes` and `who` no
+  longer tint anything): a routine's runs (`RunStrip`), its lane on the horizon (`RunLane`, the bot still on the next
+  run), one run (`RunMark`), the legend (`RunKey`), an agent's month (`MonthRuns`), the browser's steps
+  (`BrowserStrip`, `BrowserMark`), a task's acceptance criteria (`CriteriaPixels`: a pill each, lime when done), a
+  mission's plan (`PlanStrip`: done lime, doing a lime light gliding through, waiting a breathing lime ring, stopped a
+  still silver ring), a request's fuse (`ExpiryFuse`), the closed browser's page (`PageSilhouette`). The canvas helpers
+  the pixel art still uses moved to `canvas-kit.ts`; `planCellPixel` and the Bayer matrix there are gone.
+- The tool review's levels (`ToolPixels.tsx`): shades of silver, the one asking for approval the ink, off an empty
+  ring; the suggestion's spark a smooth four-pointed shape in lime.
+- The card where an agent waits on a person (`CardSky`, `.ac-approval__sky[data-glow]`): a soft lime light from the
+  card's top where the pixel sky drew nothing.
+- The bursts (`pixelBurst`, `pixelConfetti` in `packages/ui/src/sky/burst.ts`, the setup checklist's): soft round
+  sparks and petals in lime, silver and white at the screen's resolution. The feedback form's envelope is a smooth one.
+- The phone: a widget's fill (`DitherShape`) is glass, and the plan's done segments and a run at work are the lime, as
+  on the web.
+
+What stays as it was: the agents' faces and stickers, people's portraits (ADR 0166), the app icons, the agent's cursor,
+the providers' logos, a WhatsApp QR code (its pixels are the code), and the computers' and brains' portraits
+(`ComputerPortrait`, `brain/portrait.js`), which are characters the way the agents' faces are.
+
+## Addendum, 28 November 2026: opening light ("Abrir leve")
+
+The owner asked for the desktop app's opening and loading to feel like a native Mac app: smooth, light, polished.
+Frames of the opening showed what broke it: the cover left as soon as the site's root mounted, onto a window whose
+conversations said "No conversation with that name." while they loaded, whose page was blank, and whose rail gained a
+button a moment later; on a slow network the workspace's loading screen played a second Doug, hopping in a loop.
+
+1. **The cover leaves once the first screen has its first data** (`pageReadyWhenSettled` in `apps/web/src/lib/desktop.ts`:
+   nothing fetching for 80 ms), or 1.2 s after it painted on a slow network. It holds at least the intro (`OPENING`,
+   600 ms in `cover.rs`, was 1 s) and its way out is 240 ms (was 260) on the kit's `--out` curve
+   (docs/adr/doug-0078-motion-tokens.md, solved in script by `bezier` in `launch.ts`): the tile steps back 40 px to 90%
+   and is gone by three quarters of it, the stage thins from 40 ms. No ease-in-out, no half-faded tile over the page.
+2. **Under the cover the page is laid out as the workspace** (`ShellGhost`): in the app the workspace's pending screen is
+   the shell's own panels (the conversations, the page, the rail, the title bar's pill) with shapes in them, shown at
+   once (`pendingMs: 0`), never a second Doug. index.html's boot screen in the app keeps only its shapes, still: no
+   hopping Doug and no frost drawn under the cover. On the web, with no cover, the opening stays as it was.
+3. **Lists load as skeletons shaped like their rows**, never as their empty state: the conversations (`ConversationsLoading`,
+   the Doug's 56 tile and 60 rows) and Início (`LabHome`: a card of three rows). What takes a skeleton's place fades up
+   over it (`useAfterSkeleton`, `.ac-after-skeleton`: opacity, `--dur-base`, `--out`); the workspace replacing
+   `ShellGhost` fills its panels the same way, the conversations first, the page 40 ms after, the rail 80 ms after
+   (`.shell[data-arrives]`).
+4. **One calm state on a slow network**: the skeletons' sheen crosses three times and stops, so nothing moves while the
+   window waits or offscreen. Everything here is opacity and transform, once, and none of it runs with reduced motion.

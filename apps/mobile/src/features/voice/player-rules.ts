@@ -107,3 +107,17 @@ export function micNext(phase: MicPhase, event: MicEvent): { phase: MicPhase; ou
       return { phase: "idle", outcome: null };
   }
 }
+
+/**
+ * What the person did while the recorder was starting, played back in order once it records: the first outcome ends
+ * it, else the phase it reached (a lock stays a lock, and the release after it keeps the take going).
+ */
+export function micReplay(phase: MicPhase, events: readonly MicEvent[]): { phase: MicPhase; outcome: MicOutcome } {
+  let now = phase;
+  for (const event of events) {
+    const next = micNext(now, event);
+    if (next.outcome) return next;
+    now = next.phase;
+  }
+  return { phase: now, outcome: null };
+}

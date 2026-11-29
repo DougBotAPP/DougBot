@@ -24,6 +24,8 @@ import {
 } from "@dougbot/providers/plans";
 import { PLAN_CRITICAL, planFull, planState } from "@dougbot/ui/plan-state";
 import type { Agent } from "../agents";
+import { bindSession, boundSession } from "../cli-session/bindings";
+import { pieceOf } from "../cli-session/pieces";
 import type { ModelGateway } from "../gateway";
 import type { MachineStatus } from "../machine-hub";
 import { pausedMessage } from "../machines";
@@ -40,7 +42,14 @@ import { withRondaModel } from "../ronda";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
-import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainAccount, type BrainKind, type BrainSession } from "./types";
+import {
+  BRAIN_NAMES,
+  BRAIN_PLAN_NAMES,
+  type BrainAccount,
+  type BrainKind,
+  type BrainSession,
+  geminiRunnerOld,
+} from "./types";
 
 const KINDS: readonly BrainKind[] = ["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"];
 const kindOf = (v: unknown): BrainKind => (KINDS.includes(v as BrainKind) ? (v as BrainKind) : "model");
@@ -431,6 +440,13 @@ export function computerBrainUnavailable(
         message: `The runner on ${status.name} is too old for ${name} agents on Windows. ${runnerUpdateWay(status)}`,
       };
     }
+    // Off Linux a runner before `GEMINI_ANY_OS_PROTOCOL` refuses every Gemini turn.
+    if (kind === "antigravity" && geminiRunnerOld(status.os, status.protocol)) {
+      return {
+        code: "runner_outdated",
+        message: `The runner on ${status.name} is too old for ${name} agents on this system. ${runnerUpdateWay(status)}`,
+      };
+    }
     if (status.executors?.detectedAt && !status.executors[kind]) {
       return { code: `${kind}_missing`, message: cliMissingMessage(`${name}'s CLI`, status, kind) };
     }
@@ -583,7 +599,7 @@ export async function brainAccountFor(
  * Whether the computer said its own sign-in of this CLI thinks: Claude Code's `claude auth status` (a usage read
  * where it said nothing), another CLI's own plan usage. Only those are ever reported, so anything else is unproven.
  */
-function ownSignInProven(executors: schema.MachineExecutors | null | undefined, kind: BrainKind): boolean {
+export function ownSignInProven(executors: schema.MachineExecutors | null | undefined, kind: BrainKind): boolean {
   const usage = executors?.ownUsage as Partial<Record<string, unknown>> | undefined;
   if (kind === "claude_code") {
     const loggedIn = executors?.claude?.loggedIn;
@@ -637,13 +653,25 @@ async function ownSignInStandIn(
       ),
     )
     .orderBy(machineAccounts.createdAt, machineAccounts.id);
-  const pick = [...rows].sort(
+  const pick = pickOwnSignInStandIn(rows, owner);
+  if (!pick) return undefined;
+  return { id: pick.id, label: pick.label, status: "active", ...(pick.provider ? { provider: pick.provider } : {}) };
+}
+
+/**
+ * Of the accounts that may stand in for the computer's own sign-in (`ownSignInStandIn`'s rows, oldest first), the one
+ * that does: the agent owner's first, then by stand-in order. The usage views read the same (`currentKey` in
+ * `plan-usage.ts`), so an agent is counted on the account that thinks for it.
+ */
+export function pickOwnSignInStandIn<T extends { createdBy: string | null; rank: number | null }>(
+  rows: readonly T[],
+  owner: string | null,
+): T | undefined {
+  return [...rows].sort(
     (a, b) =>
       Number(b.createdBy === owner) - Number(a.createdBy === owner) ||
       (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER),
   )[0];
-  if (!pick) return undefined;
-  return { id: pick.id, label: pick.label, status: "active", ...(pick.provider ? { provider: pick.provider } : {}) };
 }
 
 let accountStandIns = false;
@@ -937,6 +965,15 @@ export const SESSION_IDLE_MS = 60 * 60_000;
 export const SESSION_MAX_INPUT_TOKENS = 150_000;
 
 /** Whether a session already ran on the machine (plan usage recorded for one of its runs): resume it. A hint: the runner checks its own disk. */
+/** The run's trigger message's meta (what names the piece it works on). */
+async function triggerMetaOf(db: Executor, run: AgentRun) {
+  const [m] = await db
+    .select({ meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)));
+  return m?.meta ?? null;
+}
+
 async function sessionUsed(db: Executor, run: AgentRun, kind: BrainKind, sessionId: string) {
   const { agentRuns, usageRecords } = schema;
   const [row] = await db
@@ -975,6 +1012,32 @@ async function sessionFor(
 ): Promise<{ id: string; resume: boolean }> {
   if (run.brainSessionId) {
     return { id: run.brainSessionId, resume: await sessionUsed(db, run, kind, run.brainSessionId) };
+  }
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §2): the conversation's bound session,
+  // whatever its age, size or prompt; a new one is bound when it can't be resumed. Routines and background runs never.
+  // One session per piece of work (doug-0068 addendum 2026-11-26): a task, a file, a routine (its background runs
+  // too: one session for all its firings), else the conversation.
+  const piece =
+    agent.cliSession === true && kind !== "model"
+      ? await pieceOf(db, run, conversation, await triggerMetaOf(db, run))
+      : null;
+  const bound = piece !== null && (piece.kind === "routine" || (!options.fresh && !run.background));
+  const key = { orgId: run.orgId, agentId: agent.id, conversation: piece?.id ?? conversation, brain: kind };
+  if (bound) {
+    const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
+    const binding =
+      (await boundSession(db, key, where)) ??
+      (conversation === run.channelId || piece?.kind !== "conversation"
+        ? null
+        : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation }));
+    const sessionId = binding?.sessionId ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
+    await bindSession(db, key, { sessionId, machineId, accountId }, now);
+    await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
+    // A session it already sent a turn to was told its context (`delivered`): resume it (the runner checks its disk).
+    return {
+      id: sessionId,
+      resume: binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false,
+    };
   }
   let id: string | null = null;
   if (!options.fresh && !run.background) {

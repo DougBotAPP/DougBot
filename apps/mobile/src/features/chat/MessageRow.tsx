@@ -51,9 +51,16 @@ import { missionSetupOf } from "@dougbot/client/lib/missions";
 import { isStandInLine, noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
+import { proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { replyOf } from "@dougbot/client/lib/reply";
-import { replyWork } from "@dougbot/client/lib/reply-details";
+import {
+  replyCardDone,
+  replyDurationMs,
+  replyLineText,
+  replyLook,
+  replySteps,
+} from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
@@ -124,7 +131,6 @@ import { VoiceMessage } from "../voice/VoiceMessage";
 import { FilesTextOnlyFix, ReceiptMark } from "./AgentReceipts";
 import { AnswerSources, type ReplyAnswers } from "./Answers";
 import { secretRequestOf } from "./ask-store";
-import { BubbleSheen } from "./BubbleSheen";
 import { bubbleGlass } from "./bubble-glass";
 import { ChatMedia } from "./ChatMedia";
 import { ClippedMessage } from "./ClippedMessage";
@@ -168,13 +174,13 @@ import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
 import { Receipts } from "./Receipts";
+import { WorkFold } from "./ReplyCard";
 import { SecretCard } from "./SecretCard";
 import { ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { TeamChecks } from "./TeamChecks";
 import { SavedTools, TurnTools } from "./ToolCalls";
 import { keptTurn, stepLimitOf, stoppedOf, turnOpener } from "./turn";
-import { WorkDetails } from "./WorkDetails";
 import { MessageWorkLine } from "./WorkLine";
 
 /** A run's message asks whether a take over still holds its browser only this recently (older: events only). */
@@ -476,14 +482,25 @@ function RowBody({
     ...(trails?.desktop.length ? (["desktop"] as const) : []),
   ];
   const savedShown = !kept && Boolean(steps && m.agentRunId);
-  const workFolded =
-    isAgent &&
-    replyWork(org, {
-      trails: (trails?.browser.length ?? 0) + (trails?.desktop.length ?? 0),
-      items: kept ? (opened?.lines ?? kept.items) : null,
-      meta: savedShown ? meta : undefined,
-      skipScreens: onCards,
-    }) === "folded";
+  // Card or line (ADR doug-0046 addendum 2026-11-27): long work in a card, a quick reply's one quiet line, as on the web.
+  const workInput = {
+    trails: (trails?.browser.length ?? 0) + (trails?.desktop.length ?? 0),
+    items: kept ? (opened?.lines ?? kept.items) : null,
+    meta: savedShown ? meta : undefined,
+    skipScreens: onCards,
+  };
+  const workLook = isAgent
+    ? replyLook(org, {
+        ...workInput,
+        longWork: m.longWork ?? null,
+        durationMs: replyDurationMs(meta),
+        delivered: m.local ? 0 : proofOf(meta).length,
+        stopped: Boolean(stopped || atLimit || providerCut),
+      })
+    : "none";
+  // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
+  const workFolded = workLook === "line" || (workLook === "card" && !m.longWork);
+  const stepCount = replySteps(workInput) || workInput.trails;
   const trailCards =
     trails && m.author.id ? (
       <>
@@ -645,7 +662,6 @@ function RowBody({
               },
         ]}
       >
-        {strongMine ? null : <BubbleSheen look={myGlass.look} />}
         {quote ? <QuotePlate reply={quote} onJump={onQuote} {...(solidInk ? { ink: solidInk } : {})} /> : null}
         <View style={bubbled ? styles.bubbleLine : undefined}>
           <View style={bubbled ? styles.bubbleWords : undefined}>
@@ -983,7 +999,6 @@ function RowBody({
                             ]
                       }
                     >
-                      {theirsGlass ? <BubbleSheen look={theirsGlass.look} /> : null}
                       {!grouped && (look.names || tagged) ? who(!(bare && look.names)) : null}
                       {quote ? <QuotePlate reply={quote} onJump={onQuote} /> : null}
                       {opener}
@@ -1069,7 +1084,7 @@ function RowBody({
             ) : null}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md); with the work folded it ends the fold's line
                 instead, under the tools (ADR doug-0046): one quiet line under a reply, never two. */}
-            {isAgent && !workFolded ? <ProofLine message={m} /> : null}
+            {isAgent && workLook !== "card" ? <ProofLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}
@@ -1095,9 +1110,22 @@ function RowBody({
                 keep={`tools:${m.id}`}
               />
             ) : null}
-            {/* The work folded behind "Ver detalhes", on the proof's line (ADR doug-0046, doug-0040). */}
+            {/* Long work: one card with what it delivered and its steps folded; a quick reply: one quiet line opening
+                its steps (ADR doug-0046 addendum 2026-11-27, doug-0040). A background work's card is its own. */}
             {workFolded ? (
-              <WorkDetails keep={`details:${m.id}`} lead={<ProofLine message={m} style={styles.proofInLine} />}>
+              <WorkFold
+                card={
+                  workLook === "card"
+                    ? {
+                        title: replyCardDone(t, replyDurationMs(meta)),
+                        chips: <ProofLine message={m} />,
+                        stepsLabel: stepCount > 0 ? t("work.card.stepsAll", { count: stepCount }) : null,
+                      }
+                    : null
+                }
+                line={replyLineText(t, { done: true, steps: stepCount })}
+                keep={`details:${m.id}`}
+              >
                 {trailCards}
                 {kept ? (
                   <TurnTools
@@ -1121,7 +1149,7 @@ function RowBody({
                     inDetails
                   />
                 ) : null}
-              </WorkDetails>
+              </WorkFold>
             ) : null}
             {/* What waits for a person's click comes last, after the words and the tools. Each card with work of its
                 own before it knows it has nothing to show (queries, the directory, a clock) is drawn only on a
@@ -1556,8 +1584,6 @@ const OTHER_RUN: Record<RunPosition, { borderTopLeftRadius?: number; borderBotto
 };
 
 const styles = StyleSheet.create({
-  // The proof inside the folded work's line (`WorkDetails`): that line keeps the top space; long names give way.
-  proofInLine: { marginTop: 0, flexShrink: 1 },
   // Readable turns: more room between turns, a quieter name and time.
   msg: {
     flexDirection: "row",

@@ -5,6 +5,10 @@ import {
   type BrowserHandoffInfo,
   brainTopic,
   CLAUDE_SHARED_PROTOCOL,
+  EGRESS_PROXY_PROTOCOL,
+  EGRESS_SHARE_PROTOCOL,
+  EGRESS_UPSTREAM_PROTOCOL,
+  type EgressUpstream,
   type ErrorReporter,
   HEARTBEAT_MS,
   HELLO_TIMEOUT_MS,
@@ -40,6 +44,7 @@ import { getAgentCached } from "./agents";
 import { UUID } from "./authority";
 import { isCoderRole } from "./coder-role";
 import { type MachinePhoneRow, publishDevicesChanged, syncMachinePhones } from "./devices";
+import { usesFixedIp } from "./fixed-ip";
 import { cutText } from "./format";
 import { agentCoAuthorLine } from "./git/signature";
 import {
@@ -73,6 +78,7 @@ import { type WakeWhy, wantMachine } from "./machine-wake";
 import {
   assertNotPaused,
   authenticateMachine,
+  borrowsInternet,
   deletedAgentIds,
   getMachineById,
   inStandby,
@@ -211,6 +217,12 @@ export const COMPUTER_BLIP_WAIT_MS = 30_000;
 export const COMPUTER_WAKE_WAIT_MS = 60_000;
 
 /**
+ * How often a run looks again at a computer it woke: a once-a-second look added half a second on average between its
+ * runner's hello and the run going on.
+ */
+export const WAKING_LOOK_MS = 200;
+
+/**
  * Waits for a computer to come back: one gone less than the outage grace (`TASK_OFFLINE_GRACE_MS`: its runner dialing
  * again, our own restart) up to `waitMs`, unless `justGone` is false; one in standby, asked to wake, up to `wakeWaitMs`
  * however long it has slept. The run stays `running` meanwhile (its heartbeat and its job's lease go on) and nothing is
@@ -240,7 +252,8 @@ export async function computerBackSoon(
     const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
     if (!waking && (options.justGone === false || gone >= TASK_OFFLINE_GRACE_MS)) return false;
     if (Date.now() >= until) return false;
-    await sleep(Math.min(1_000, until - Date.now()), undefined, { signal: options.signal }).catch(() => {});
+    const every = waking ? WAKING_LOOK_MS : 1_000;
+    await sleep(Math.min(every, until - Date.now()), undefined, { signal: options.signal }).catch(() => {});
     if (await options.canceled?.()) return null;
   }
 }
@@ -320,6 +333,13 @@ export interface MachineHubDeps {
   /** Error reports (ADR 0104): a Cloud computer without Google Chrome goes there. */
   errors?: ErrorReporter;
   log?: { warn(message: string, data?: Record<string, unknown>): void };
+  /**
+   * The fixed IP's proxy for a workspace now (docs/adr/doug-0075-ip-fixo.md): sent in `welcome` and in each
+   * `egress.upstream`, only on the socket (never in a `machine_rpc` row).
+   */
+  egressUpstream?: (orgId: string) => Promise<EgressUpstream | null>;
+  /** A computer said the fixed IP failed several connections in a row (`egress.upstream_failed`). */
+  egressUpstreamFailed?: (orgId: string) => void;
 }
 
 /**
@@ -410,6 +430,8 @@ export function isNewWork(request: MachineRequest) {
     // Its owner looking for, or installing, a coding CLI there.
     case "clis.check":
     case "cli.install":
+    // Its owner measuring it, or setting the limits a level asks for (docs/adr/doug-0076-computer-calibration.md).
+    case "machine.calibrate":
       return false;
     case "secret":
       return request.action !== "discard" && request.action !== "remove" && request.action !== "activate";
@@ -807,6 +829,11 @@ export function createMachineHub(deps: MachineHubDeps) {
             return [];
           })
         : [];
+    // The fixed IP (docs/adr/doug-0075-ip-fixo.md), for the workspace's own computers: read before `welcome`.
+    const upstream =
+      frame.protocol >= EGRESS_UPSTREAM_PROTOCOL && usesFixedIp(machine) && deps.egressUpstream
+        ? await deps.egressUpstream(machine.orgId).catch(() => null)
+        : null;
     conn.lastSeenWrite = Date.now();
     conn.lastPong = Date.now();
     send(conn, {
@@ -816,6 +843,12 @@ export function createMachineHub(deps: MachineHubDeps) {
       heartbeatMs,
       mcpOnce: true,
       observeEgress: machine.kind === "managed",
+      ...(machine.kind === "managed" && frame.protocol >= EGRESS_SHARE_PROTOCOL ? { egressRelay: true } : {}),
+      // Without the Cloud's guard (ADR 0237, self-hosted servers): its agents' programs use its loopback proxy.
+      ...(machine.kind !== "managed" && frame.protocol >= EGRESS_PROXY_PROTOCOL && borrowsInternet(machine)
+        ? { egressProxy: true }
+        : {}),
+      ...(upstream ? { egressUpstream: upstream } : {}),
     });
     // Pings start with `welcome` (the runner's watchdog starts there), not after the slower work below.
     startPings(conn);
@@ -1243,7 +1276,17 @@ export function createMachineHub(deps: MachineHubDeps) {
           reject(error);
         },
       });
-      send(conn, { type: "request", id, ...request } as ServerFrame);
+      if (request.op !== "egress.upstream") return send(conn, { type: "request", id, ...request } as ServerFrame);
+      // The credentials are read here, on the socket's side, so a call through another replica never stores them.
+      const orgId = conn.orgId;
+      void (async () => {
+        const machine = conn.machineId ? await getMachineById(db, conn.machineId).catch(() => null) : null;
+        const upstream =
+          orgId && machine && usesFixedIp(machine) && deps.egressUpstream
+            ? await deps.egressUpstream(orgId).catch(() => null)
+            : null;
+        if (conn.pending.has(id)) send(conn, { type: "request", id, ...request, upstream } as ServerFrame);
+      })();
     });
   }
 
@@ -1609,6 +1652,8 @@ export function createMachineHub(deps: MachineHubDeps) {
               ),
           );
         }
+      } else if (frame.type === "egress.upstream_failed") {
+        if (conn.orgId) deps.egressUpstreamFailed?.(conn.orgId);
       } else if (frame.type === "toolchains.changed") {
         await storeMachineToolchains({ db, pubsub }, conn.machineId, frame.toolchains).catch((error) =>
           deps.log?.warn("toolchains.changed failed", { machineId: conn.machineId, error: String(error) }),

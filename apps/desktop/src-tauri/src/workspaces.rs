@@ -202,6 +202,7 @@ fn refresh(app: &AppHandle) {
     if changed {
         let _ = app.emit(CHANGED_EVENT, ());
     }
+    crate::island::tell(app, &before, &list(app));
 }
 
 fn now_ms() -> u64 {
@@ -578,6 +579,11 @@ pub fn site_path_allowed(method: &str, path: &str) -> bool {
     good_id(org)
         && match (method, rest) {
             ("GET", ["devices" | "members" | "roles"]) => true,
+            // The notch's island (`island.rs`): the newest notifications, the agents' names and looks, and a reply.
+            ("GET", ["notifications" | "agents"]) => true,
+            ("POST", ["channels", channel, "messages"]) => good_id(channel),
+            ("GET", ["approvals", approval]) => good_id(approval),
+            ("POST", ["approvals", "decide"]) => true,
             ("PATCH", ["devices", "computers" | "phones", id]) => good_id(id),
             ("POST", ["devices", "phones", id, "stop"]) => good_id(id),
             ("POST", ["machines", "device", code, "confirm"]) => {

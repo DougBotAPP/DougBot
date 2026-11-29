@@ -31,6 +31,11 @@
     "signedOut": "La sessione è scaduta. Accedi di nuovo per continuare.",
     "newVersion": "È disponibile una nuova versione di DougBot.",
     "reload": "Ricarica",
+    "updateTitle": "Aggiornamento pronto",
+    "updateNews": "Novità",
+    "updateShowAll": "Mostra tutte le {{count}}",
+    "updateShowLess": "Mostra meno",
+    "updateLater": "Più tardi",
     "copy": "Copia",
     "copied": "Copiato",
     "code": "Codice",
@@ -1285,6 +1290,29 @@
     }
   },
   "onboarding": {
+    "first": {
+      "title": "Crea il tuo team di IA.",
+      "lead": "Per chi è questo spazio?",
+      "personal": "Personale",
+      "personalText": "Solo tu e Doug.",
+      "pro": "Professionale",
+      "proText": "La tua azienda, le tue persone e gli agenti.",
+      "companyTitle": "La tua azienda.",
+      "companyLead": "Doug legge questo prima di creare il team.",
+      "name": "Nome dell'azienda",
+      "templateTitle": "Scegli un team pronto.",
+      "templateLead": "Agenti che conoscono già il mestiere. Puoi cambiare tutto dopo.",
+      "templateLeadPersonal": "Agenti per la tua giornata. Puoi cambiare tutto dopo.",
+      "agents_one": "{{count}} agente",
+      "agents_many": "{{count}} di agenti",
+      "agents_other": "{{count}} agenti",
+      "skip": "Salta",
+      "aiTitle": "Collega il tuo piano.",
+      "aiLead": "Accedi una volta. I tuoi agenti usano il tuo piano.",
+      "next": "Avanti",
+      "opening": "Apertura di DougBot…",
+      "allTeams": "Vedi tutti i team"
+    },
     "stepsLabel": "Passaggi per iniziare",
     "deleteLink": "Elimina questo spazio di lavoro",
     "optionalTag": "facoltativo",
@@ -2462,6 +2490,36 @@
       "why": "Anche con la scheda chiusa. Puoi cambiarlo quando vuoi in <link>Notifiche</link>."
     }
   },
+  "serverOutdated": {
+    "label": "Nuova versione del server",
+    "title": "C'è una nuova versione di DougBot per questo server: {{version}}.",
+    "sub": "Aggiornalo per avere le novità.",
+    "howTo": "Come aggiornare",
+    "hide": "Nascondi per ora",
+    "dialogTitle": "Aggiorna questo server",
+    "fromTo": "Da {{from}} a {{to}}",
+    "run": "Sul server, nella cartella di DougBot (quella con docker-compose.yml e .env), esegui:",
+    "kept": "Le tue impostazioni restano in .env, non si perde nulla.",
+    "news": "Novità",
+    "guide": "Guida completa"
+  },
+  "aiLimit": {
+    "region": "Account di IA al limite",
+    "title": "Il tuo account {{account}} ha raggiunto il limite",
+    "titleUntil": "Il tuo account {{account}} ha raggiunto il limite fino a {{when}}",
+    "titleShared": "L’account {{account}} ha raggiunto il limite",
+    "titleSharedUntil": "L’account {{account}} ha raggiunto il limite fino a {{when}}",
+    "stopped_one": "{{names}} si è fermato.",
+    "stopped_many": "{{names}} si sono fermati.",
+    "stopped_other": "{{names}} si sono fermati.",
+    "ask": "Cambia l’IA o aggiungi un account di riserva.",
+    "askShared": "Cambia l’IA di questi agenti.",
+    "change": "Cambia l’IA",
+    "addBackup": "Aggiungi un account di riserva",
+    "useBackup": "Usa {{account}} come riserva",
+    "backupSet": "{{account}} ora è la riserva. Gli agenti continuano con questo account.",
+    "dismiss": "Nascondi questo avviso"
+  },
   "serverUpdate": {
     "label": "Aggiorna",
     "title": "Aggiorna DougBot",
@@ -2617,6 +2675,7 @@
     "closeNav": "Chiudi menu",
     "collapseNav": "Comprimi la barra laterale",
     "expandNav": "Espandi la barra laterale",
+    "resizeNav": "Ridimensiona la barra laterale",
     "searchWorkspace": "Cerca nello spazio di lavoro",
     "summary_one": "{{people}} membro · {{agents}} agenti",
     "summary_many": "{{people}} membri · {{agents}} agenti",
@@ -2778,7 +2837,11 @@
     "stepTestflight": "Installa <0>TestFlight</0> dall'App Store.",
     "stepInvite": "Apri l'invito sull'iPhone, o scrivi il codice <0>{{code}}</0> in TestFlight, e installa DougBot.",
     "stepServer": "In DougBot, tocca Cambia, scegli Sul tuo server e scrivi <0>{{host}}</0>.",
-    "openInvite": "Apri l'invito"
+    "openInvite": "Apri l'invito",
+    "android": "Android",
+    "androidText": "Si installa direttamente dal file APK.",
+    "downloadApk": "Scarica l'APK",
+    "apkLink": "Scarica per Android (APK)"
   },
   "openOnPhone": {
     "qr": "Codice QR per accedere all'app DougBot",
@@ -3052,6 +3115,14 @@
     "quoteNoWords": "Messaggio senza testo",
     "replyingTo": "Risposta a {{name}}",
     "cancelReply": "Annulla risposta",
+    "page": {
+      "use": "Usa questa pagina",
+      "attached": "Pagina: {{title}}",
+      "drop": "Togli la pagina",
+      "reading": "Lettura della pagina…",
+      "failed": "Impossibile leggerla. Consentilo nella barra sopra.",
+      "line": "Inviato con la pagina {{title}} ({{host}})"
+    },
     "jumpMissing": "Non è stato possibile raggiungere quel messaggio qui. Potrebbe essere stato eliminato o essere troppo indietro.",
     "emoji": "Emoji",
     "uploading": "caricamento…",
@@ -3570,6 +3641,9 @@
       "update_workspace": "Modifica lo spazio di lavoro <b>{{name}}</b>",
       "set_action_check_on": "Attiva il controllo di cosa ha già fatto il team",
       "set_action_check_off": "Disattiva il controllo di cosa ha già fatto il team",
+      "set_whatsapp_agent": "Affidare il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, che risponde ai contatti",
+      "set_whatsapp_agent_quiet": "Affidare il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, senza rispondere per ora",
+      "set_whatsapp_agent_none": "Lasciare il WhatsApp <b>{{number}}</b> solo alle persone",
       "invite_people": "Invita <b>{{emails}}</b> nello spazio di lavoro.",
       "invite_roles_one": "Con il ruolo {{roles}}.",
       "invite_roles_many": "Con i ruoli {{roles}}.",
@@ -4143,6 +4217,18 @@
     "failed": "Non è stato possibile cambiarlo. Riprova.",
     "craftOnly": "Attività separata: solo il mestiere va e viene."
   },
+  "instinct": {
+    "title": "Modalità Istinto",
+    "help": "Gli agenti risolvono invece di chiedere il permesso: decidono da soli ciò che si può annullare, fanno con ciò che hanno e tornano una volta al giorno su una domanda rimasta aperta. Spendere denaro, inviare a tuo nome, eliminare e pubblicare chiedono ancora.",
+    "switch": "Risolvere senza chiedere il permesso",
+    "switchHelp": "Vale dal prossimo messaggio di ogni agente. Un agente che chiede sempre continua a chiedere.",
+    "adminsOnly": "Solo proprietari e amministratori lo cambiano.",
+    "failed": "Impossibile salvare. Riprova.",
+    "purchaseLimit": "Compra da solo fino a",
+    "purchaseLimitHelp": "Un agente compra senza scheda solo lo stesso articolo che qualcuno qui ha già approvato, allo stesso prezzo o inferiore, e solo se l'intero acquisto rientra in questo importo. Il resto chiede. Vuoto: ogni acquisto chiede.",
+    "purchaseLimitExample": "Es. 200",
+    "purchaseLimitOff": "Ogni acquisto chiede"
+  },
   "separateOperation": {
     "title": "Attività separata",
     "help": "Gli agenti di qui lavorano anche negli altri tuoi workspace, come dipendenti di due aziende. Solo il mestiere va e viene: istruzioni, skill, lezioni, regole e preferenze che non nominano nulla dell'altra azienda. Fatti, decisioni, note, clienti e connessioni restano in ciascuna.",
@@ -4498,6 +4584,9 @@
       "changed_update_workspace": "Ho modificato lo spazio di lavoro <b>{{name}}</b>",
       "changed_set_action_check_on": "Ho attivato il controllo di cosa ha già fatto il team",
       "changed_set_action_check_off": "Ho disattivato il controllo di cosa ha già fatto il team",
+      "changed_set_whatsapp_agent": "Ho affidato il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, che risponde ai contatti",
+      "changed_set_whatsapp_agent_quiet": "Ho affidato il WhatsApp <b>{{number}}</b> a <b>{{agent}}</b>, senza rispondere per ora",
+      "changed_set_whatsapp_agent_none": "Ho lasciato il WhatsApp <b>{{number}}</b> solo alle persone",
       "changed_invite_people": "Ho invitato <b>{{invited}}</b> nello spazio di lavoro",
       "changed_remove_ai_key": "Ho eliminato la chiave API <b>{{name}}</b>"
     },
@@ -5924,6 +6013,7 @@
       "planModelDropped": "{{model}} è uscito da {{plan}}. <b>{{name}}</b> usa {{runs}} finché non scegli un altro modello.",
       "routineWaitingPlan": "<b>{{name}}</b> aspetta che il suo piano si azzeri per eseguire una routine",
       "planResetUnknown": "{{plan}} non ha detto quando si azzera il limite. Il lavoro di <b>{{name}}</b> è ancora in attesa.",
+      "aiLimit": "Il tuo account <b>{{name}}</b> ha raggiunto il limite. Gli agenti su questo account si sono fermati.",
       "catchUpClosed_one": "<b>{{name}}</b> è tornato e ha saltato {{count}} conversazione che non aveva bisogno di risposta",
       "catchUpClosed_many": "<b>{{name}}</b> è tornato e ha saltato {{count}} conversazioni che non avevano bisogno di risposta",
       "catchUpClosed_other": "<b>{{name}}</b> è tornato e ha saltato {{count}} conversazioni che non avevano bisogno di risposta",
@@ -6433,7 +6523,32 @@
       "keep": "Mantieni",
       "now": "Ora: {{model}}",
       "more": "Altre opzioni",
-      "none": "Al momento non c'è un'altra IA a cui passare. Collega un account o una chiave per avere delle opzioni."
+      "none": "Al momento non c'è un'altra IA a cui passare. Collega un account o una chiave per avere delle opzioni.",
+      "limited": "L'account {{account}} ha raggiunto il limite. Scegline un altro perché {{name}} continui.",
+      "onAccount": "sull'account {{account}}",
+      "connect": "Collega un altro account",
+      "noneLimited": "Nessun altro account ha margine ora. Collega un altro account o aspetta che il limite si rinnovi.",
+      "goesOn": "{{agent}} continua con {{model}}"
+    },
+    "noQuota": {
+      "title": "Senza quota ora",
+      "sub": "Questi agenti si sono fermati a un limite. Spostali su un'IA con spazio.",
+      "agents": "Agenti senza quota",
+      "plan": "{{account}} ha raggiunto il limite",
+      "planUnknown": "Il piano ha raggiunto il limite",
+      "budget": "Il budget del mese è finito",
+      "to": "Passa a",
+      "key": "Chiave del workspace",
+      "keyLine": "Automatico, si paga a consumo",
+      "used": "{{percent}}% usato",
+      "of": "di {{name}}",
+      "moves": "Passa a {{place}}",
+      "keyBudget": "Una chiave non risolve. Il budget è dell'agente stesso.",
+      "checking": "Verifico chi può cambiare…",
+      "go_one": "Cambia {{count}} agente",
+      "go_many": "Cambia {{count}} agenti",
+      "go_other": "Cambia {{count}} agenti",
+      "pick": "Scegli gli agenti"
     }
   },
   "agentPage": {
@@ -8815,6 +8930,46 @@
     "custom_write": {
       "label": "Strumenti di scrittura",
       "description": "Usare gli strumenti di scrittura. Quelli segnati come sensibili chiedono sempre l'approvazione."
+    },
+    "telegram_messages_read": {
+      "label": "Leggere i messaggi",
+      "description": "Elencare le chat del bot e leggere cosa gli hanno scritto o dove si trova."
+    },
+    "telegram_messages_write": {
+      "label": "Inviare messaggi",
+      "description": "Inviare, modificare e fissare messaggi e file come bot. Eliminare messaggi, bannare persone e i link di invito chiedono l'approvazione."
+    },
+    "x_posts_read": {
+      "label": "Leggere i post",
+      "description": "Leggere i post e le menzioni dell'account, i post per id e quelli recenti tramite ricerca."
+    },
+    "x_posts_write": {
+      "label": "Pubblicare",
+      "description": "Pubblicare sull'account, con immagini o un video dal Drive. Eliminare un post chiede l'approvazione."
+    },
+    "threads_posts_read": {
+      "label": "Leggere i post",
+      "description": "Leggere i post dell'account, le risposte, le menzioni e i risultati."
+    },
+    "threads_posts_write": {
+      "label": "Pubblicare e rispondere",
+      "description": "Pubblicare con immagini o video dal Drive, rispondere e nascondere risposte. Eliminare un post chiede l'approvazione."
+    },
+    "meta_ads_ads_read": {
+      "label": "Leggere gli annunci",
+      "description": "Elencare account pubblicitari, campagne, gruppi di inserzioni e inserzioni, e leggerne i risultati."
+    },
+    "meta_ads_ads_write": {
+      "label": "Gestire gli annunci",
+      "description": "Creare campagne, gruppi di inserzioni e inserzioni (sempre in pausa), modificarli e metterli in pausa. Attivare e cambiare un budget chiedono sempre. Archiviare ed eliminare chiedono."
+    },
+    "tiktok_videos_read": {
+      "label": "Leggere i video",
+      "description": "Leggere il profilo, i video pubblici e cosa può pubblicare il creator."
+    },
+    "tiktok_videos_write": {
+      "label": "Inviare video alle bozze",
+      "description": "Inviare un video del Drive alle bozze TikTok del creator, che completa il post lì. Ogni caricamento chiede l'approvazione."
     }
   },
   "issues": {
@@ -9920,6 +10075,9 @@
       "frameio": {
         "comment_created": "Nuovo commento su Frame.io",
         "file_uploaded": "Nuovo file su Frame.io"
+      },
+      "telegram": {
+        "message": "Messaggio al bot di Telegram"
       }
     },
     "when": {
@@ -12183,6 +12341,22 @@
     "unavailable": "L'IA di riserva non è disponibile qui.",
     "via": "l'IA di riserva di DougBot"
   },
+  "fixedIp": {
+    "title": "IP fisso brasiliano",
+    "lead": "Gli agenti aprono i siti da un indirizzo residenziale in Brasile quando nessun computer presta la sua connessione.",
+    "on": "Usa un IP fisso brasiliano",
+    "price": "R$ 5/mese, pagato con i crediti.",
+    "buy": "Compra crediti",
+    "retry": "Riprova",
+    "state": {
+      "on": "Attivo · si rinnova il {{date}}.",
+      "onNoDate": "Attivo.",
+      "noCredit": "Crediti insufficienti per questo mese.",
+      "noneAvailable": "Nessun IP disponibile ora. Riprova più tardi.",
+      "off": "Spento nel servizio crediti."
+    },
+    "unavailable": "L'IP fisso non è disponibile qui."
+  },
   "liveVoice": {
     "you": "Tu",
     "invite": {
@@ -13379,7 +13553,8 @@
       "more": "Altre opzioni",
       "undo": "Annulla",
       "saved": "{{agent}} ora pensa con {{model}}.",
-      "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello."
+      "readOnly": "Solo gli admin e il proprietario dell'agente ne cambiano il modello.",
+      "workspaceSaved": "La tua conversazione con {{name}} torna a ragionare con l'IA del workspace."
     },
     "title": "Chi pensa",
     "auto": {
@@ -14742,7 +14917,8 @@
       },
       "meta_ads": {
         "1": "Vedere campagne e risultati",
-        "2": "Creare e regolare campagne"
+        "2": "Creare e regolare campagne",
+        "ask": "Attivare inserzioni e cambiare budget chiede sempre la tua approvazione"
       },
       "google_docs": {
         "1": "Cercare e leggere documenti",
@@ -14884,6 +15060,30 @@
         "1": "Vedere le tabelle",
         "2": "Interrogare i dati per rispondere",
         "3": "Non modifica mai nulla"
+      },
+      "telegram": {
+        "1": "Leggere cosa scrivono al bot",
+        "2": "Inviare messaggi e file come bot",
+        "ask": "Eliminare, bannare e i link di invito chiedono sempre la tua approvazione"
+      },
+      "x": {
+        "1": "Leggere i post e le menzioni dell'account",
+        "2": "Pubblicare con immagini o un video",
+        "ask": "Eliminare i post chiede sempre la tua approvazione"
+      },
+      "threads": {
+        "1": "Vedere post, risposte e risultati",
+        "2": "Pubblicare con immagini o video e rispondere",
+        "ask": "Eliminare i post chiede sempre la tua approvazione"
+      },
+      "tiktok": {
+        "1": "Vedere il profilo e i video",
+        "2": "Inviare video alle bozze da completare in TikTok",
+        "ask": "Ogni caricamento chiede sempre la tua approvazione"
+      },
+      "tiktok_ads": {
+        "1": "Vedere campagne, gruppi di annunci e risultati",
+        "2": "Creare e modificare campagne e annunci"
       }
     },
     "connectedList": "Collegati",
@@ -15038,8 +15238,14 @@
       "youtube": "Video, commenti, playlist e statistiche del canale YouTube.",
       "pinterest": "Pin, bacheche e statistiche di Pinterest.",
       "reddit": "Post, commenti e community di Reddit.",
-      "whatsapp": "Messaggi e modelli di WhatsApp Business."
-    }
+      "whatsapp": "Messaggi e modelli di WhatsApp Business.",
+      "telegram": "Un tuo bot di Telegram: le sue chat, i gruppi e i canali.",
+      "x": "I post del tuo account X: scrivere, leggere le menzioni e cercare.",
+      "threads": "Post e risposte sul tuo account Threads.",
+      "tiktok": "Il tuo profilo e i tuoi video TikTok, e video inviati alle bozze.",
+      "tiktok_ads": "Campagne, gruppi di annunci e annunci TikTok e i loro risultati."
+    },
+    "needsApp": "Questo server non ha ancora un'app {{name}}: chi lo gestisce ne registra una su {{name}} e imposta le sue variabili (docs/social-apps-checklist.md)."
   },
   "toolNames": {
     "order": "head-first",
@@ -15881,7 +16087,39 @@
       "ignore_usage_limit": "Ignora il limite di utilizzo",
       "send_feedback": "Invia feedback",
       "offer_feedback": "Offri di segnalare un problema",
-      "contact_support": "Chiedere aiuto al supporto"
+      "contact_support": "Chiedere aiuto al supporto",
+      "list_chats": "Elencare le chat",
+      "read_messages": "Leggere i messaggi",
+      "get_chat": "Vedere la chat",
+      "send_file": "Inviare un file",
+      "edit_message": "Modificare il messaggio",
+      "pin_message": "Fissare il messaggio",
+      "ban_member": "Bannare un membro",
+      "create_invite_link": "Creare un link di invito",
+      "get_my_posts": "Vedere i miei post",
+      "get_mentions": "Vedere le menzioni",
+      "search_recent": "Cercare post recenti",
+      "get_replies": "Vedere le risposte",
+      "get_insights": "Vedere i risultati",
+      "reply": "Rispondere",
+      "hide_reply": "Nascondere la risposta",
+      "list_ad_accounts": "Elencare gli account pubblicitari",
+      "list_campaigns": "Elencare le campagne",
+      "list_ad_sets": "Elencare i gruppi di inserzioni",
+      "list_ads": "Elencare le inserzioni",
+      "create_campaign": "Creare una campagna",
+      "create_ad_set": "Creare un gruppo di inserzioni",
+      "create_ad": "Creare un'inserzione",
+      "update": "Aggiornare",
+      "pause": "Mettere in pausa",
+      "activate": "Attivare",
+      "set_budget": "Impostare il budget",
+      "archive": "Archiviare",
+      "delete": "Eliminare",
+      "list_videos": "Elencare i video",
+      "get_creator_info": "Vedere le opzioni di pubblicazione",
+      "get_post_status": "Vedere lo stato del caricamento",
+      "upload_draft": "Inviare alle bozze"
     }
   },
   "toolReview": {
@@ -16111,6 +16349,13 @@
       "asks_other": "{{count}} azioni chiedono l'approvazione in chat.",
       "adjust": "Regola",
       "ok": "Fatto"
+    },
+    "telegram": {
+      "token": "Token del bot",
+      "steps": "In Telegram apri @BotFather, invia /newbot, scegli un nome e un username che finisca con “bot”, poi incolla qui il token che ti dà. Per leggere un gruppo aggiungi il bot. Per pubblicare in un canale rendilo admin."
+    },
+    "x": {
+      "consent": "Gli agenti con accesso a X pubblicano da soli su questo account. Eliminare un post chiede prima, e la pagina di ogni agente limita cosa può fare. Un account X funziona in un solo workspace alla volta."
     }
   },
   "database": {
@@ -17058,6 +17303,8 @@
       "notLinkMaker": "Solo chi ha creato il link può far entrare questo computer.",
       "widenForbidden": "Gli admin possono solo restringere chi usa il dispositivo personale di qualcuno.",
       "spillOwnerOnly": "Solo chi ha collegato questo computer può lasciare che le risposte pensino qui. Tu puoi disattivarlo.",
+      "shareOwnerOnly": "Solo chi ha collegato questo computer può far usare la sua connessione internet agli agenti. Tu puoi disattivarla.",
+      "shareConnectedOnly": "Solo un computer collegato da qualcuno può condividere la sua connessione internet con gli agenti.",
       "notHome": "Gli agenti vivono sul computer del workspace e usano questo quando lo nominano."
     },
     "machine": {
@@ -17207,7 +17454,9 @@
       "restart": "Le sessioni del computer si stanno riavviando per applicare la rete. Il nuovo lavoro aspetta che finisca.",
       "line": "IP di uscita {{ip}}",
       "hint": "L’indirizzo che i siti vedono quando gli agenti navigano. Si aggiorna quando cambia la rete del computer.",
-      "waiting": "Gli agenti si stanno ricollegando a internet. Le loro connessioni aspettano che torni."
+      "waiting": "Gli agenti si stanno ricollegando a internet. Le loro connessioni aspettano che torni.",
+      "via": "Gli agenti usano la connessione internet di {{name}}",
+      "viaHint": "I siti vedono la posizione di quel computer. Chi l’ha collegato può disattivarlo nella sua pagina."
     },
     "online": "Online",
     "offline": "Offline",
@@ -17480,6 +17729,12 @@
     "belongsHint": "Resta quando la persona che l'ha collegato se ne va, e tutti possono usarlo finché non ha un proprietario.",
     "spillOwn": "Le tue risposte possono pensare qui",
     "spillOwnHint": "Quando il computer di un agente è pieno, le sue risposte per te iniziano qui.",
+    "shareInternet": "Gli agenti usano la connessione internet di questo computer",
+    "shareInternetHint": "I siti che gli agenti aprono passano dalla connessione di questo computer, quindi vedono la tua posizione. Solo siti web e mai nulla della tua rete. Finché questo computer è offline, gli agenti usano la loro connessione abituale.",
+    "shareInternetInUse": "In uso ora",
+    "shareInternetOther": "Gli agenti ora usano {{name}}",
+    "shareInternetPick": "Usa questo",
+    "shareInternetJoin": "Gli agenti apriranno siti anche tramite la connessione internet di questo computer, quindi i siti vedranno la tua posizione. Puoi disattivarlo nella sua pagina.",
     "spillOthers": "Gli agenti di altre persone possono pensare qui",
     "spillOthersHint": "Quando il computer di un agente è pieno, anche le sue risposte per altre persone possono iniziare qui.",
     "connectedBy": "Collegato da {{name}}",
@@ -18000,6 +18255,10 @@
       "toolRequest": "<b>{{who}}</b> ti chiede di attivare {{tool}} sul tuo <b>{{deviceName}}</b>",
       "cliRequest": "<b>{{who}}</b> ti chiede di installare {{tool}} sul tuo <b>{{deviceName}}</b>",
       "folderRequest": "<b>{{who}}</b> ti chiede la cartella {{path}} sul tuo <b>{{deviceName}}</b>",
+      "internetShared": "Ora gli agenti aprono i siti web tramite la connessione internet di <b>{{deviceName}}</b>",
+      "internetSharedLine": "Solo gli agenti di questo workspace, solo siti web, mai nulla sulla sua rete. Mentre è offline, usano la loro connessione di sempre.",
+      "internetOff": "Disattiva",
+      "internetOffDone": "Gli agenti non usano più la connessione internet di {{deviceName}}.",
       "once": "Consenti una volta",
       "always": "Sempre",
       "no": "No",
@@ -19294,6 +19553,7 @@
       "hoursMinutes": "{{h}} h {{m}} min"
     },
     "line": {
+      "estimate": "In background · circa {{duration}}",
       "working": "In background · {{duration}}",
       "next": "prossimo aggiornamento tra circa {{minutes}} min",
       "nextSoon": "prossimo aggiornamento a momenti",
@@ -19361,7 +19621,18 @@
       "failed": "Bloccato · non terminato",
       "failedWhy": "Bloccato · non terminato: {{why}}"
     },
-    "working": "In background"
+    "working": "In background",
+    "card": {
+      "background": "In background",
+      "left": "mancano ~{{duration}}",
+      "for": "da {{duration}}",
+      "done": "Pronto in {{duration}}",
+      "ready": "Pronto",
+      "taskClosed": "Attività #{{number}} chiusa",
+      "steps": "Passaggi · {{done}} di {{total}}",
+      "stepsAll": "Passaggi · {{count}}",
+      "working": "Al lavoro"
+    }
   },
   "chat": {
     "speedFallback": {
@@ -19694,6 +19965,12 @@
         "typing": "Ha scritto",
         "recordingVoice": "Ha registrato un audio",
         "writing": "Ha scritto"
+      },
+      "line": {
+        "done_one": "Fatto · {{count}} passaggio",
+        "done_other": "Fatto · {{count}} passaggi",
+        "step": "passaggio {{n}}",
+        "stepOf": "passaggio {{n}} di {{total}}"
       }
     },
     "activity": {
@@ -20817,6 +21094,7 @@
     }
   },
   "standing": {
+    "updating": "DougBot si sta aggiornando. Le nuove richieste partono tra un minuto o due e non si perde nulla.",
     "paused": "Gli agenti di questo spazio di lavoro sono in pausa per una verifica.",
     "suspended": "Questo spazio di lavoro per ora non è disponibile.",
     "createRefused": "Al momento non puoi creare uno spazio di lavoro.",
@@ -21018,7 +21296,9 @@
     "seatsPaid_many": "{{count}} posti pagati",
     "seatsPaid_other": "{{count}} posti pagati",
     "noLimit": "Nessun limite",
-    "ownBucket": "Sul tuo bucket, senza limiti da parte nostra"
+    "ownBucket": "Sul tuo bucket, senza limiti da parte nostra",
+    "connectors": "X questo mese",
+    "shareUsed": "{{share}} usato"
   },
   "limits": {
     "members": {
@@ -23005,7 +23285,12 @@
       "approved": "Approvato dal team",
       "in_review": "In revisione del team",
       "changes": "Modifiche richieste dal team",
-      "open": "Apri in Revisione"
+      "open": "Apri in Revisione",
+      "file": {
+        "in_review": "In approvazione",
+        "changes": "Modifiche richieste",
+        "approved": "Approvato"
+      }
     },
     "title": "Portale",
     "subtitle": "Ciò che i tuoi clienti approvano, per cliente",
@@ -23147,7 +23432,11 @@
     },
     "post": {
       "editTitle": "Modifica post",
-      "saved": "Post aggiornato."
+      "saved": "Post aggiornato.",
+      "deleted": "Post eliminato.",
+      "deleteTitle": "Eliminare questo post?",
+      "deleteOf": "Elimina il post {{title}}",
+      "deleteText": "“{{title}}” esce dal portale e il cliente non lo vede più. I file restano nel Drive."
     },
     "schedule": {
       "action": "Programma post",
@@ -24975,6 +25264,17 @@
     }
   },
   "reviewHome": {
+    "tapHint": "Tocca il video dove vuoi una modifica",
+    "askTitle": "Cosa deve cambiare?",
+    "askPlaceholder": "Scrivilo, o tocca il microfono e dillo",
+    "askWhole": "In tutto il video",
+    "askAt": "A {{time}}",
+    "askChangesButton": "Chiedi modifiche",
+    "sendChanges": "Invia le modifiche",
+    "keepNote": "Salva e continua a guardare",
+    "tools": "Strumenti",
+    "previousVersion": "Vedi la versione precedente",
+    "currentVersion": "Torna alla versione attuale",
     "moreActions": "Altre azioni",
     "chipsLabel": "Cosa mostrare",
     "todo": "Da vedere",
@@ -25437,5 +25737,175 @@
       "noScreen": "Nessun computer proprio qui."
     },
     "portalRing": "{{pct}}% approvato"
+  },
+  "lab": {
+    "newGroup": "Nuovo gruppo",
+    "search": "Cerca",
+    "filter": "Filtra",
+    "kinds": {
+      "all": "Tutto",
+      "agents": "Agenti",
+      "people": "Persone",
+      "groups": "Gruppi"
+    },
+    "new": "Nuovo",
+    "show": "Mostra",
+    "all": "Tutte",
+    "unread": "Non lette",
+    "noUnread": "Niente da leggere.",
+    "pinned": "Fissate",
+    "noMatch": "Nessuna conversazione con quel nome.",
+    "pages": "Pagine",
+    "memory": "Memoria",
+    "usage": "Utilizzo",
+    "aiUsage": "Uso delle IA",
+    "aiUsageOf": "Uso delle IA: {{plans}}",
+    "aiUsageRefresh": "Ricontrolla l’uso",
+    "aiUsageLeft": "{{percent}}% rimanente",
+    "aiUsageNoReading": "Nessun dato di utilizzo",
+    "aiUsageNoLimit": "Nessun limite indicato",
+    "aiUsageNotReported": "Non indicato",
+    "aiUsageUnavailable": "Non disponibile",
+    "aiUsageResetDays": "{{days}} g {{hours}} h",
+    "aiUsageResetHours": "{{hours}} h {{minutes}} min",
+    "aiUsageResetMinutes": "{{minutes}} min",
+    "aiUsageCredits": "Crediti",
+    "aiUsageCreditsOf": "{{name}}: {{credits}} crediti",
+    "apps": "App",
+    "help": "Aiuto",
+    "edit": "Modifica",
+    "clear": "Cancella",
+    "memoryNew": "Nuova nota",
+    "memorySearch": "Cerca nelle note",
+    "memoryNotes": "Note",
+    "memoryNoNotes": "Ancora nessuna nota.",
+    "memoryLearned": "Cosa hanno imparato gli agenti",
+    "memoryPick": "Scegli una nota a sinistra.",
+    "memoryOf": "Cosa ha imparato {{name}}",
+    "memoryLinksHere": "Note che portano qui",
+    "memoryNoteTitle": "Titolo",
+    "memoryNoteBody": "Scrivi la nota. [[Altra nota]] porta lì.",
+    "memoryCreate": "Crea nota",
+    "sessionNew": "Nuova sessione",
+    "sessionNewWith": "Nuova sessione con {{name}}",
+    "sessionAlreadyNew": "Questa sessione è già nuova",
+    "sessionClose": "Chiudi questa sessione e torna alla precedente",
+    "sessions": "Altre sessioni",
+    "sessionUntitled": "Sessione senza titolo",
+    "sessionFirst": "Conversazione",
+    "home": {
+      "title": "In attesa di te",
+      "subtitle": "Cosa merita la tua attenzione adesso",
+      "waiting": "Aspetta la tua risposta",
+      "unread": "Non lette",
+      "review": "In revisione",
+      "inReview": "In revisione",
+      "working": "Agenti al lavoro",
+      "workingNow": "Al lavoro",
+      "routines": "Routine di oggi",
+      "scheduled": "Programmata",
+      "empty": "Niente ti aspetta. Tutto in ordine.",
+      "agentChat": "Conversazione con un agente",
+      "channel": "Gruppo",
+      "reason": {
+        "approval": "Chiede la tua approvazione",
+        "question": "Ha fatto una domanda"
+      }
+    },
+    "listOptions": "Opzioni dell'elenco",
+    "rowOptions": "Opzioni per {{name}}",
+    "conversations": "Conversazioni",
+    "folders": {
+      "moveTo": "Sposta nella categoria",
+      "new": "Nuova categoria",
+      "takeOut": "Togli da {{name}}",
+      "options": "Opzioni per {{name}}",
+      "rename": "Rinomina categoria",
+      "delete": "Elimina categoria",
+      "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
+      "name": "Nome",
+      "placeholder": "Clienti, Team, Personale…"
+    },
+    "review": {
+      "video": "Video",
+      "design": "Grafica",
+      "needsYou": "Aspetta te",
+      "materials": "Materiali",
+      "decisions": "Decisioni",
+      "parts": "Cosa ti aspetta",
+      "subtitle": "Materiali da rivedere e decisioni che ti aspettano",
+      "waitingMaterials": "Materiali in revisione: {{count}}",
+      "waitingDecisions": "Decisioni che ti aspettano: {{count}}"
+    },
+    "portal": {
+      "clients": "Clienti",
+      "waiting": "In attesa del cliente: {{count}}",
+      "copyLink": "Copia il link del portale di {{name}}",
+      "copied": "Link copiato."
+    },
+    "agent": {
+      "brain": "Cervello",
+      "knows": "Sa",
+      "does": "Fa",
+      "rules": "Regole",
+      "instructions": "Istruzioni",
+      "none": "Ancora niente",
+      "audience": "Chi può parlargli",
+      "owner": "Responsabile",
+      "all": "Tutte le impostazioni"
+    }
+  },
+  "calibration": {
+    "title": "Prestazioni",
+    "about": "Misura questo Mac per sapere quanto dura ogni lavoro e quanti ne girano insieme. Gli agenti che ci lavorano usano il risultato.",
+    "offer": "Non ancora misurato. Scegli il tipo di lavoro fatto qui.",
+    "areaLabel": "Tipo di lavoro",
+    "lengthLabel": "Durata",
+    "areas": {
+      "video": "Video e motion",
+      "design": "Design e immagini",
+      "audio": "Audio e trascrizione",
+      "texto": "Testo e social",
+      "codigo": "Programmazione e automazione",
+      "ia_local": "IA locale",
+      "pesquisa": "Ricerca e strategia"
+    },
+    "modes": {
+      "rapido": "Rapida, circa 30 s",
+      "padrao": "Standard, da 1 a 3 min",
+      "completo": "Completa, circa 5 min"
+    },
+    "measure": "Misura",
+    "measureAgain": "Misura di nuovo",
+    "measuring": "Misurazione in corso. Il Mac va al massimo per pochi secondi alla volta.",
+    "stop": "Ferma",
+    "ownerOnly": "Solo {{name}}, che ha collegato questo Mac, può misurarlo.",
+    "failed": "La misurazione non è terminata.",
+    "toolsMissing": "Questo Mac ha bisogno degli strumenti da riga di comando di Apple. Esegui `xcode-select --install` lì, poi misura di nuovo.",
+    "tooLong": "Ci ha messo troppo ed è stata fermata.",
+    "canceled": "Misurazione fermata.",
+    "unsupported": "Questo computer non si può misurare da qui.",
+    "measuredOn": "Misurato il {{date}}",
+    "staleOld": "Misurato più di una settimana fa. Misura di nuovo prima di applicare un livello.",
+    "staleBattery": "Misurato a batteria. Con l'alimentatore i tempi sono più brevi.",
+    "recommended": "Consigliato",
+    "inUse": "In uso: {{level}}",
+    "levelLabel": "Livello",
+    "apply": "Applica {{level}}",
+    "undo": "Annulla",
+    "heavyJobs": "Lavori pesanti insieme",
+    "agents": "Agenti insieme",
+    "model": "Modello locale",
+    "tasksLabel": "Tempi stimati",
+    "origin": {
+      "medido": "misurato",
+      "estimado": "stimato",
+      "publicado": "pubblicato"
+    },
+    "details": "Vedi dettagli",
+    "hideDetails": "Nascondi dettagli",
+    "components": "Componenti misurati",
+    "relative": "{{n}}× il Mac di riferimento",
+    "findings": "Cosa cambia la tua giornata"
   }
 }

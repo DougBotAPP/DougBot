@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "한도가 초기화되면 실행돼요.",
   planResetUnknownTitle: (p) => `${p}: 한도 초기화 시점을 알 수 없어요`,
   planResetUnknownBody: (a) => `${a} 님의 작업이 아직 기다리고 있어요.`,
+  aiLimitTitle: (a) => `${a} 계정이 한도에 도달했습니다`,
+  aiLimitBody: "이 계정을 쓰는 에이전트가 멈췄습니다. AI를 바꾸거나 백업 계정을 추가하세요.",
   machineConnectedTitle: "새 컴퓨터가 워크스페이스에 연결됐어요",
   computerReadyTitle: "워크스페이스 컴퓨터가 준비됐어요",
   computerReadyBody: "에이전트 페이지를 열어 실시간으로 보세요.",

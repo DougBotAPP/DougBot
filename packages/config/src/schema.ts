@@ -63,6 +63,9 @@ function isOrigin(value: string): boolean {
 /** Claude model ids accepted as defaults. Prices live in `@dougbot/providers` (`MODEL_CATALOG`). */
 const modelId = z.string().regex(/^[a-z0-9][a-z0-9.-]*$/, "must be a model id such as claude-sonnet-5-5");
 
+/** DougBot's own browser extension (apps/extension): the id the  in its manifest gives it, unpacked or installed. */
+export const DOUGBOT_EXTENSION_ID = "hildbhfekmjjhjfbhcjoofmmgnckbjnj";
+
 export const envVars = {
   NODE_ENV: {
     schema: z.enum(["development", "test", "production"]).default("development"),
@@ -111,6 +114,23 @@ export const envVars = {
     section: "Server",
     example: "http://192.168.0.10:3000,https://agentes.tail1234.ts.net",
   },
+  BROWSER_EXTENSION_IDS: {
+    schema: z
+      .string()
+      // DougBot's own extension, built from apps/extension (its manifest's key fixes this id).
+      .default(DOUGBOT_EXTENSION_ID)
+      .transform((value) =>
+        value
+          .split(",")
+          .map((entry) => entry.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.string().regex(/^[a-p]{32}$/, "must be a Chrome extension id: 32 letters from a to p"))),
+    description:
+      "The DougBot browser extensions that may show this server's app in Chrome's side panel, comma-separated (their ids, from chrome://extensions or the Chrome Web Store), docs/adr/doug-0078-browser-extension.md. Only these may frame the app's pages (`frame-ancestors`); every other site still may not. In development any extension may. Default: DougBot's own extension (hildbhfekmjjhjfbhcjoofmmgnckbjnj, the id the key in its manifest gives). A list replaces it: name it there too to keep it.",
+    section: "Server",
+    example: "abcdefghijklmnopabcdefghijklmnop",
+  },
   LANDING_URL: {
     schema: z.url().optional(),
     description:
@@ -137,6 +157,33 @@ export const envVars = {
       "The commit of the official repository this image was built from. The Dockerfile sets it from its `DOUG_COMMIT` build argument; set it by hand only on an image built without it. The owner's update button compares it with the newest published image (docs/adr/doug-0063-update-from-the-app.md). Unset: this server doesn't know its version, and any published image with a commit is offered as newer.",
     section: "Server",
     example: "fd3e405a272758ed9d67a0b533b9da906cf3edfe",
+  },
+  DOUG_BUILT_AT: {
+    schema: z.iso.datetime({ offset: true }).optional(),
+    description:
+      "When the commit this image was built from was made (ISO 8601). The Dockerfile sets it from its `DOUG_BUILT_AT` build argument, beside `DOUG_COMMIT`. DougBot's own site names it as the newest server's date in `GET /api/server/latest` (docs/adr/doug-0071-outdated-server-notice.md). Unset: no date.",
+    section: "Server",
+    example: "2026-11-27T12:00:00Z",
+  },
+  SERVER_UPDATE_CHECK: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "Once a day, ask DougBot's site (`SERVER_UPDATE_URL`) which server version is the newest, and show this server's workspace owners and administrators a notice while this one is older, with the command that updates it (docs/adr/doug-0071-outdated-server-notice.md). The request carries only this server's commit, so the answer lists what changed since. `off`: no check and no notice. DougBot's own servers never check.",
+    section: "Server",
+  },
+  SERVER_UPDATE_URL: {
+    schema: z
+      .url()
+      .refine((u) => u.startsWith("https://"), "must be an https URL")
+      .transform((u) => new URL(u).origin)
+      .default("https://dougbot.app"),
+    description:
+      "The site `SERVER_UPDATE_CHECK` asks, at `/api/server/latest`. Default: DougBot's own. A fork that publishes its own server points it at a server of its own that answers the same.",
+    section: "Server",
+    example: "https://dougbot.app",
   },
   UPDATES: {
     schema: z
@@ -169,6 +216,14 @@ export const envVars = {
     schema: z.union([z.literal("off"), z.url()]).default("https://testflight.apple.com/join/AEMk4kub"),
     description:
       "The public TestFlight link of DougBot's iPhone app (docs/adr/doug-0055-plug-and-play-install.md): Settings › DougBot apps shows it with its code (the link's last part) and the steps to link the phone to this server, and the setup's last screen names it. Default: DougBot's own beta. `off` hides it, for a build of your own or once the App Store lists the app.",
+    section: "Server",
+  },
+  ANDROID_APK_URL: {
+    schema: z
+      .union([z.literal("off"), z.url()])
+      .default("https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk"),
+    description:
+      "Where to download DougBot's Android app as an APK before Google Play lists it: Settings › DougBot apps and the public `/download` page offer it. Default: DougBot's own build. `off` hides it, for a build of your own or once Google Play lists the app.",
     section: "Server",
   },
   WEB_DIR: {
@@ -683,6 +738,19 @@ export const envVars = {
       "Base URL of a SearXNG instance with the JSON format turned on (`search.formats: [html, json]`), optional. Agents' `web_search` uses it when `BRAVE_SEARCH_API_KEY` isn't set. It may be on your own network: only this server calls it.",
     section: "Search",
   },
+  FIRECRAWL_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Firecrawl API key (https://firecrawl.dev), optional (docs/adr/doug-0068-firecrawl.md). Agents' `web_fetch` reads a page with this server's own GET first, and asks Firecrawl only when that read is blocked, fails or finds a page with no text (one that needs JavaScript); each of those reads is one Firecrawl credit. Never for a private or internal address. Without it (and without `FIRECRAWL_URL`), `web_fetch` is the plain GET.",
+    section: "Search",
+    secret: true,
+  },
+  FIRECRAWL_URL: {
+    schema: z.url().optional(),
+    description:
+      "Base URL of your own Firecrawl (self-hosted), optional; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
+    section: "Search",
+  },
   GOOGLE_PLACES_API_KEY: {
     schema: z.string().optional(),
     description:
@@ -1030,6 +1098,66 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  CONNECTOR_X_CLIENT_ID: {
+    schema: z.string().optional(),
+    description:
+      "OAuth 2.0 client id of this server's X app (console.x.com, type Web App, Automated App or Bot; Read and write), for the X connector (ADR 0170). Set together with `CONNECTOR_X_CLIENT_SECRET`. Callback URL: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, X isn't offered. Steps: docs/social-apps-checklist.md.",
+    section: "Connectors",
+  },
+  CONNECTOR_X_CLIENT_SECRET: {
+    schema: z.string().optional(),
+    description: "OAuth 2.0 client secret of this server's X app (not its API key).",
+    section: "Connectors",
+    secret: true,
+  },
+  CONNECTOR_X_CALLS_PER_MONTH: {
+    schema: z.coerce.number().int().min(0).default(0),
+    description:
+      "X calls a workspace may make per calendar month (UTC): X bills this server's app per post written and read. At the cap its X tools stop until the next month. 0: no cap.",
+    section: "Connectors",
+  },
+  CONNECTOR_THREADS_APP_ID: {
+    schema: z.string().optional(),
+    description:
+      "Threads app id of this server's Meta app with the Threads use case (its own id, not the main app's), for the Threads connector (ADR 0170). Set together with `CONNECTOR_THREADS_APP_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`; uninstall and delete callbacks: `{PUBLIC_URL}/api/webhooks/meta/deauthorize` and `/api/webhooks/meta/data-deletion`. Without it, Threads isn't offered. Steps: docs/social-apps-checklist.md.",
+    section: "Connectors",
+  },
+  CONNECTOR_THREADS_APP_SECRET: {
+    schema: z.string().optional(),
+    description: "Threads app secret of this server's Meta app for Threads.",
+    section: "Connectors",
+    secret: true,
+  },
+  CONNECTOR_META_ADS_APP_ID: {
+    schema: z.string().optional(),
+    description:
+      "App id of this server's Meta business app (Marketing API), for the Meta Ads connector (ADR 0170). Set together with `CONNECTOR_META_ADS_APP_SECRET` and `CONNECTOR_META_ADS_CONFIG_ID`. Valid OAuth redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`; deauthorize and data deletion callbacks as for Threads. Without them, Meta Ads isn't offered.",
+    section: "Connectors",
+  },
+  CONNECTOR_META_ADS_APP_SECRET: {
+    schema: z.string().optional(),
+    description: "App secret of this server's Meta business app for Meta Ads.",
+    section: "Connectors",
+    secret: true,
+  },
+  CONNECTOR_META_ADS_CONFIG_ID: {
+    schema: z.string().optional(),
+    description:
+      "Configuration ID of the app's Facebook Login for Business configuration (a system-user token that doesn't expire; ad accounts and Pages).",
+    section: "Connectors",
+  },
+  CONNECTOR_TIKTOK_CLIENT_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Client key of this server's TikTok for Developers app (Login Kit for Web and the Content Posting API), for the TikTok connector (ADR 0170). Set together with `CONNECTOR_TIKTOK_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Without it, TikTok isn't offered.",
+    section: "Connectors",
+  },
+  CONNECTOR_TIKTOK_CLIENT_SECRET: {
+    schema: z.string().optional(),
+    description: "Client secret of this server's TikTok app.",
+    section: "Connectors",
+    secret: true,
+  },
   MCP_CALLER_IDENTITY: {
     schema: z
       .string()
@@ -1129,6 +1257,35 @@ export const envVars = {
     schema: z.coerce.number().int().min(0).default(0),
     description:
       "Composio tool calls a workspace may make per calendar month (UTC), connectors and mailboxes together; at the cap its Composio tools stop until the next month and its admins are told. 0: no cap (a self-hosted server pays its own Composio project).",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => u.replace(/\/+$/, "")),
+      ])
+      .default("https://dougbot.app/api/composio-relay/v1"),
+    description:
+      "Apps through Composio (Instagram, Gmail, Outlook, Google Drive, Slack and the rest) with no Composio key of your own (docs/adr/doug-0072-connectors-via-dougbot.md): a server without `COMPOSIO_API_KEY` reaches them through DougBot's connector relay, which holds DougBot's Composio project. The server registers there on first use, no account needed; the apps' sign-ins (OAuth tokens) are then held in DougBot's Composio project, and each tool call's arguments and answer pass through the relay, which keeps only counts. Default: `https://dougbot.app/api/composio-relay/v1`. `off` turns it off (those apps are then unavailable); a `COMPOSIO_API_KEY` of your own always takes its place.",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_SERVE: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Runs DougBot's connector relay at `/api/composio-relay/v1` for other installations, with this server's `COMPOSIO_API_KEY` (docs/adr/doug-0072-connectors-via-dougbot.md): DougBot's own servers. `on` without the key serves nothing.",
+    section: "Composio",
+  },
+  COMPOSIO_RELAY_CALLS_PER_MONTH: {
+    schema: z.coerce.number().int().min(0).default(20000),
+    description:
+      "With `COMPOSIO_RELAY_SERVE`: Composio calls (tool runs and mailbox address reads) one installation may make through the relay per calendar month (UTC); past it its calls are refused until the next month. 0: no cap. Each installation is also held to 2000 calls an hour and 60 new connections an hour.",
     section: "Composio",
   },
   MAIL_IMAP_ENABLED: {
@@ -1468,6 +1625,13 @@ export const envVars = {
       "Unset by default. The agent of `BUG_REPORTS_ORG_ID` that takes the reports from `/reportabug` (docs/adr/doug-0064-report-a-bug.md): its audience must take every member, and it fixes on its own computer and opens a pull request; merging stays an approval for a person.",
     section: "Operator",
   },
+  BUG_REPORTS_GITHUB_TOKEN: {
+    schema: z.string().min(1).optional(),
+    secret: true,
+    description:
+      "Unset by default. A GitHub token that reads the pull requests of the repository `/reportabug`'s agent fixes, for when that repository is private (docs/adr/doug-0064-report-a-bug.md): without it GitHub answers nothing there, and no pull request reads as merged or in production, on the page or in the operator's `/bug-pulls`. Read access to pull requests and contents is enough.",
+    section: "Operator",
+  },
   FEEDBACK_INBOX: {
     schema: z.stringbool().default(true),
     description:
@@ -1562,9 +1726,30 @@ export const envVars = {
     section: "Operator",
   },
   MACHINE_PROVISIONING: {
-    schema: z.enum(["off", "external"]).default("off"),
+    schema: z.enum(["off", "external", "server"]).default("off"),
     description:
-      "Where workspaces get their computer. `off` (default): people connect their own computers. `external`: from a provisioner you run (ADR 0056 §10): every workspace without a ready computer is a request it reads on the operator API, its people see the computer being prepared, and it hands the computer a single-use code to connect with. People may still connect computers of their own under Settings › Devices: agents use them when they name them, but always live on the workspace's computer. Needs `OPERATOR_API_TOKEN`; can't be set with `HOST_COMPUTER_TOKEN`.",
+      "Where workspaces get their computer. `off` (default): people connect their own computers. `server`: this server starts one sandboxed runner per workspace on its own host (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27), each agent in its own folder and, when the server runs as root on Linux, as its own OS user; set `SERVER_SANDBOX_DIR`. `external`: from a provisioner you run (ADR 0056 §10): every workspace without a ready computer is a request it reads on the operator API, its people see the computer being prepared, and it hands the computer a single-use code to connect with. People may still connect computers of their own under Settings › Devices: agents use them when they name them, but always live on the workspace's computer. Needs `OPERATOR_API_TOKEN`; can't be set with `HOST_COMPUTER_TOKEN`.",
+    section: "Operator",
+  },
+  SERVER_SANDBOX_DIR: {
+    schema: z.string().min(1).default("/var/lib/dougbot/sandboxes"),
+    description:
+      "With `MACHINE_PROVISIONING=server`: where each workspace's sandboxed runner keeps its home and its agents' folders, one folder per workspace (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).",
+    section: "Operator",
+  },
+  SERVER_SANDBOX_RUNNER: {
+    schema: z.string().min(1).default("agentes-runner"),
+    description:
+      "With `MACHINE_PROVISIONING=server`: the runner command this server starts for each workspace (the same runner people install, the same protocol).",
+    section: "Operator",
+  },
+  CLI_SESSION_DEFAULT: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "`on`: an agent made from now on runs as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md), unless its workspace turned that off in its settings. `off` (default): new agents don't, whatever the workspace says; existing agents never change.",
     section: "Operator",
   },
   TELEMETRY: {

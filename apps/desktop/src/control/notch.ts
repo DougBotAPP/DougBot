@@ -2,8 +2,11 @@ import type { ActivitySaid, ControlBrowser, ControlJob } from "@dougbot/adapters
 import { browserRowState, browsersOf } from "./browser";
 import type { Home } from "./store";
 
-/** Preference: show the agents in the MacBook's notch (Preferências → Geral; off by default). */
+/** Preference: show the agents in the MacBook's notch (Preferências → Geral). */
 export const NOTCH_PREF = "notch";
+
+/** On by default on a Mac, where the notch is (the window only exists while it's on); off elsewhere. */
+export const notchDefault = (platform: string) => platform === "mac";
 
 /** What the notch reads of a home. */
 export type NotchHome = Pick<Home, "homeId" | "status" | "jobs">;
@@ -20,7 +23,11 @@ export interface NotchWork {
   command?: string;
   startedAt?: string;
   browser?: boolean;
+  /** The agent is using this Mac itself (its screen, mouse and keys) or a browser now. */
+  use?: NotchUse;
 }
+
+export type NotchUse = "computer" | "browser";
 
 /** An agent waiting for a person in its browser (a sign-in, a code…). */
 export interface NotchHelp {
@@ -44,7 +51,16 @@ export interface NotchState {
   help: NotchHelp[];
 }
 
-const jobWork = (h: NotchHome, j: ControlJob): NotchWork => ({
+/** A brain job's `using` counts this long after its last tool that used the computer or a browser. */
+export const USING_MS = 60_000;
+
+const usingNow = (j: ControlJob, now: number): NotchUse | null => {
+  if (!j.using || !j.usingAt) return null;
+  const at = Date.parse(j.usingAt);
+  return Number.isFinite(at) && now - at < USING_MS ? j.using : null;
+};
+
+const jobWork = (h: NotchHome, j: ControlJob, now: number): NotchWork => ({
   key: `${h.homeId}:${j.id}`,
   homeId: h.homeId,
   ...(j.agent ? { agent: j.agent } : {}),
@@ -53,6 +69,7 @@ const jobWork = (h: NotchHome, j: ControlJob): NotchWork => ({
   ...(j.where ? { where: j.where } : {}),
   ...(j.command ? { command: j.command } : {}),
   startedAt: j.startedAt,
+  ...(usingNow(j, now) ? { use: usingNow(j, now) as NotchUse } : {}),
 });
 
 /**
@@ -94,13 +111,14 @@ export function notchStateOf(homes: readonly NotchHome[], now = Date.now()): Not
           summary: "",
           ...(b.host ? { where: b.host } : {}),
           browser: true,
+          use: "browser",
         });
       }
     }
     // An agent in its browser shows once, as its browser (its thinking is what drives it), as in the popover.
     for (const j of h.jobs) {
       if (j.kind === "brain" && j.agent && inBrowser.has(j.agent.id)) continue;
-      work.push(jobWork(h, j));
+      work.push(jobWork(h, j, now));
     }
   }
   const paused = homes.some((h) => h.status?.paused.paused);
@@ -138,4 +156,20 @@ export function oldestStart(work: readonly NotchWork[]): number | null {
     if (Number.isFinite(at) && (oldest === null || at < oldest)) oldest = at;
   }
   return oldest;
+}
+
+/** Who is using what: one key per agent and use (`<home>:<agent>:computer`). */
+const useKey = (w: NotchWork) => (w.use && w.agent ? `${w.homeId}:${w.agent.id}:${w.use}` : null);
+
+/**
+ * "Dev está usando o computador": the work that just started using this Mac or a browser, the computer first (it
+ * moves the person's own mouse), each agent and use once until it stops. Null when nothing new did.
+ */
+export function startedUseOf(before: readonly NotchWork[], after: readonly NotchWork[]): NotchWork | null {
+  const had = new Set(before.map(useKey).filter(Boolean));
+  const fresh = after.filter((w) => {
+    const k = useKey(w);
+    return k !== null && !had.has(k);
+  });
+  return fresh.find((w) => w.use === "computer") ?? fresh[0] ?? null;
 }

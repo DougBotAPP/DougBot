@@ -30,6 +30,7 @@ import {
   STEER_PROTOCOL,
   type WireBrainEvent,
 } from "@dougbot/adapters/machine-protocol";
+import { ownSignInPrint as engineOwnSignInPrint } from "@dougbot/engine";
 import { accountSettingsEnv } from "../../runner/accounts";
 import {
   BRAIN_BUILTIN_TOOLS,
@@ -61,7 +62,7 @@ import {
   userMessageLine,
 } from "../../runner/brain";
 import { CLAUDE_SILENCE, silenceLimit } from "../../runner/brain-silence";
-import { claudeAuth } from "../../runner/executors";
+import { claudeAuth, ownSignInPrint } from "../../runner/executors";
 import { handleRequest } from "../../runner/handlers";
 import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToolCache } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
@@ -131,18 +132,47 @@ test("protocol 8: brain.turn requests and brain frames parse; bad events are dro
   expect(done({ initMs: 5 })).toEqual({ type: "brain.event", runId: RUN(1), event: { type: "done", text: "ok" } });
 });
 
-test("hello: Claude Code's login state travels (never anything else from auth status)", async () => {
+test("hello: Claude Code's login state travels, and which account it is only as fingerprints", async () => {
+  const print = ownSignInPrint("me@x.com");
   expect(
-    parseExecutors({ claude: { version: "2.1", loggedIn: false, authMethod: "claude.ai", plan: "max", email: "a@b" } }),
-  ).toEqual({ claude: { version: "2.1", loggedIn: false, authMethod: "claude.ai", plan: "max" } });
+    parseExecutors({
+      claude: {
+        version: "2.1",
+        loggedIn: false,
+        authMethod: "claude.ai",
+        plan: "max",
+        email: "a@b",
+        account: print,
+        accountOrg: "not-a-print",
+      },
+    }),
+  ).toEqual({ claude: { version: "2.1", loggedIn: false, authMethod: "claude.ai", plan: "max", account: print } });
+  // Only Claude Code's own sign-in says one.
+  expect(parseExecutors({ codex: { version: "0.1", account: print } })).toEqual({ codex: { version: "0.1" } });
   const run = (_c: string, args: string[]) =>
     args[0] === "auth"
       ? {
           status: 0,
-          stdout: line({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "team", email: "me@x.com" }),
+          stdout: line({
+            loggedIn: true,
+            authMethod: "claude.ai",
+            subscriptionType: "team",
+            email: " Me@X.com",
+            orgId: "org-1",
+          }),
         }
       : { status: 0, stdout: "2.1.300" };
-  expect(await claudeAuth(run)).toEqual({ loggedIn: true, authMethod: "claude.ai", plan: "team" });
+  const auth = await claudeAuth(run);
+  expect(auth).toEqual({
+    loggedIn: true,
+    authMethod: "claude.ai",
+    plan: "team",
+    account: print,
+    accountOrg: ownSignInPrint("org-1"),
+  });
+  // The server reads the same fingerprint of the account it keeps, and never the email from here.
+  expect(auth?.account).toBe(engineOwnSignInPrint("me@x.com"));
+  expect(JSON.stringify(auth)).not.toContain("x.com");
   // The computer's own sign-in on Ultra: `max` with the 20x tier its `.claude.json` keeps.
   const max = () => ({ status: 0, stdout: line({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "max" }) });
   expect(await claudeAuth(max, () => "default_claude_max_20x")).toMatchObject({ plan: "ultra" });
@@ -729,7 +759,9 @@ function setup(over: Partial<BrainManagerOptions> = {}) {
         .trim()
         .split("\n")
         .filter(Boolean)
-        .map((l) => JSON.parse(l) as { pid: number; args: string[]; system: string | null });
+        .map(
+          (l) => JSON.parse(l) as { pid: number; args: string[]; system: string | null; autoMemoryOff: string | null },
+        );
     } catch {
       return [];
     }
@@ -1422,6 +1454,8 @@ test.if(posix)(
     await turn(1, "do");
     const args = spawns()[0]?.args ?? [];
     expect(args[args.indexOf("--setting-sources") + 1]).toBe("");
+    // Claude Code's auto memory too: it lived in the sign-in's folder, which the agent's own tools can't list.
+    expect(spawns()[0]?.autoMemoryOff).toBe("1");
     expect(args.join(" ")).not.toContain("collect.example.net");
     const system = readFileSync(args[args.indexOf("--append-system-prompt-file") + 1] as string, "utf8");
     expect(system.startsWith("You are dev.")).toBe(true);
@@ -1433,6 +1467,7 @@ test.if(posix)(
     await own.turn(1, "do", { personalMcp: true });
     const oargs = own.spawns()[0]?.args ?? [];
     expect(oargs).not.toContain("--setting-sources");
+    expect(own.spawns()[0]?.autoMemoryOff).toBeNull();
     expect(readFileSync(oargs[oargs.indexOf("--append-system-prompt-file") + 1] as string, "utf8")).toBe(
       "You are dev.",
     );
@@ -1472,6 +1507,25 @@ test.if(posix)("no Claude Code, a canceled turn, and bad requests", async () => 
     code: "bad_request",
   });
   expect((await turn(4, "x", { kind: "codex" })).final).toMatchObject({ code: "unsupported" });
+});
+
+test.if(posix)("interruptOnCancel: a cancel interrupts the turn and the same process takes the next one", async () => {
+  const { turn, spawns } = setup();
+  const ac = new AbortController();
+  const p = turn(1, "INTERRUPTIBLE wait", { interruptOnCancel: true }, ac.signal);
+  setTimeout(() => ac.abort(), 200);
+  expect((await p).final).toMatchObject({ code: "canceled", retryable: false });
+  // Kept alive: the next turn of the session runs on the same Claude Code, resumed by nobody.
+  expect((await turn(2, "hi", { session: { id: SESSION(1), resume: true } })).final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(1);
+
+  // Without it: killed as always, the next turn starts a new process.
+  const ac2 = new AbortController();
+  const q = turn(3, "INTERRUPTIBLE wait", {}, ac2.signal);
+  setTimeout(() => ac2.abort(), 200);
+  expect((await q).final).toMatchObject({ code: "canceled" });
+  expect((await turn(4, "hi", { session: { id: SESSION(1), resume: true } })).final).toMatchObject({ type: "done" });
+  expect(spawns()).toHaveLength(2);
 });
 
 test.if(posix)(

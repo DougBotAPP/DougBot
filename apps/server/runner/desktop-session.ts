@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { createCipheriv, createHash, randomBytes, randomInt } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -46,6 +45,7 @@ import { hasBunTerminal, runtimeName, thisRunner } from "./launch";
 import { seconds, tailLines } from "./logfile";
 import { agentFolderName } from "./paths";
 import { KeyedQueue } from "./queue";
+import { spawn } from "./spawn";
 
 /**
  * The agents' desktops (ADR 0058 §1): per agent, one Xtigervnc (the X server
@@ -226,6 +226,7 @@ const PREPARE = [
   // xfwm4 writes every one of its settings to its file on its first start, so a desktop that ran before has it.
   // A failure here only leaves the vblank on: the desktop still starts.
   String.raw`{ if [ -e "$w" ]; then sed 's/\(name="vblank_mode" type="string" value="\)[^"]*/\1off/' "$w" > "$w.new" && mv "$w.new" "$w"; else printf %s "$4" > "$w"; fi || true; }`,
+  'printf %s "$5" > "$1/bus.conf"',
   'rm -f "$1/Xauthority" && exec xauth -q -f "$1/Xauthority" source -',
 ].join(" && ");
 
@@ -263,6 +264,41 @@ const XFWM4_SETTINGS = `<?xml version="1.0" encoding="UTF-8"?>
   </property>
 </channel>
 `;
+
+/**
+ * The session's own D-Bus (`dbus-launch --config-file`, written by `PREPARE` into the desktop's folder): the stock
+ * session bus, listening on a socket beside the desktop's VNC socket instead of a random one in /tmp. Anything that
+ * cleans /tmp as the agent's user (an agent's own clean-up, in single-user mode every agent's) took the session's
+ * socket away while its bus ran on: from then on no program could reach it, so xfconf lost the settings, and a panel
+ * that started over (a new look, `LOOK_SCRIPT`) never came back, leaving the desktop with its wallpaper alone.
+ */
+export const busConfig = (
+  socket: string,
+) => `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <keep_umask/>
+  <listen>unix:path=${xmlText(socket)}</listen>
+  <auth>EXTERNAL</auth>
+  <standard_session_servicedirs/>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+  <includedir>/usr/share/dbus-1/session.d</includedir>
+  <includedir>/etc/dbus-1/session.d</includedir>
+  <limit name="service_start_timeout">120000</limit>
+  <limit name="auth_timeout">240000</limit>
+</busconfig>
+`;
+
+const xmlText = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** The session bus's socket: beside the VNC socket, as short (`vnc.sock` → `bus.sock`), so it fits where that fits. */
+export const busSocketPath = (vncSocket: string) => vncSocket.replace(/vnc\.sock$/, "bus.sock");
 
 /**
  * A desktop or a terminal is a shell for whoever drives it: as root that is the whole computer, every agent's
@@ -638,7 +674,21 @@ interface Desktop extends Saved {
   reopen?: OpenOnDesktop;
   /** What `recordOpen` last kept of it, as written. */
   recorded?: string;
+  /** What the sweep found broken on it (`brokenOf`), how many sweeps in a row, and what it did about it (`mend`). */
+  mend?: { why: Broken; seen: number; panelAt?: number; held?: boolean; queued?: boolean };
 }
+
+/**
+ * What a running desktop can lose while its processes go on: its session bus's socket (deleted from its folder, or
+ * from /tmp where desktops started before `busConfig` keep it), which no program reaches again, or its panel, which
+ * nothing starts again by itself (`LOOK_SCRIPT`'s restart, before it waited for the old one to leave).
+ */
+type Broken = "bus" | "panel";
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+/** Sweeps in a row a desktop is found broken before the runner mends it: a panel starting over is gone a moment. */
+const BROKEN_SWEEPS = 2;
+/** A panel started again that is gone again waits this long before the next one. */
+const PANEL_AGAIN_MS = 5 * 60_000;
 
 /**
  * What is open on a desktop, in `<id8>.open`: its Terminals as the folders their shells were in, oldest first; its other
@@ -897,7 +947,11 @@ export class DesktopSessions {
     const list = this.keeperList(d);
     if (!list || list.unkept === true || this.keeperListAt(d) < d.startedAt) return true;
     if (appsOf(list.apps).some((a) => path.basename(a.argv[0] ?? "") !== "thunar")) return true;
-    const procs = this.sys.processes();
+    return this.terminalWork(d, this.sys.processes());
+  }
+
+  /** A command runs in one of the desktop's Terminals (or one was started with a program): a new shell loses it. */
+  private terminalWork(d: Desktop, procs: readonly ProcessStat[]) {
     const shells = this.terminalShells(d, procs);
     if (shells.some((p) => !SHELLS.has(p.name))) return true;
     const pids = new Set(shells.map((p) => p.pid));
@@ -1048,6 +1102,7 @@ export class DesktopSessions {
           }),
         );
       } else if (!open) this.recordOpen(d, processes());
+      if (settled && !open && !d.mend?.queued) this.mend(d, processes());
       if (d.refresh.current && !d.refresh.queued && !(d.refresh.params && d.refresh.look)) {
         d.refresh.queued = true;
         // One that throws (its agent's user isn't known while the runner isn't connected) is tried again at the next
@@ -1056,6 +1111,89 @@ export class DesktopSessions {
       }
     }
     return this.refreshes;
+  }
+
+  /**
+   * What is broken on a running desktop (`Broken`), read from `/proc`: the address its xfce4-session was given names
+   * a socket that is gone, or no xfce4-panel runs on its display (one the runner started again is no child of its
+   * session, so every panel's DISPLAY is read). Null where processes' environments can't be read.
+   */
+  private brokenOf(d: Desktop, procs: readonly ProcessStat[]): Broken | null {
+    const environ = this.sys.environ?.bind(this.sys);
+    if (!environ) return null;
+    const session = this.sessionTree(d, procs).find((p) => p.name === "xfce4-session");
+    const env = session ? environ(session.pid) : null;
+    if (!env) return null;
+    const socket = /^unix:path=([^,]+)/.exec(env.DBUS_SESSION_BUS_ADDRESS ?? "")?.[1];
+    if (socket && !this.sys.exists(socket)) return "bus";
+    const display = `:${d.display}`;
+    const panel = procs.some((p) => p.name === "xfce4-panel" && environ(p.pid)?.DISPLAY === display);
+    return panel ? null : "panel";
+  }
+
+  /**
+   * A desktop found broken `BROKEN_SWEEPS` sweeps in a row is mended: a panel that is gone starts again in its session
+   * (at most every `PANEL_AGAIN_MS`), with nothing else touched; one whose bus is gone starts again as a park would
+   * (what was open on it opens again, the agent's Chrome among it), once nobody watches it, its agent hasn't used it
+   * for a minute and no Terminal runs a command there (`terminalWork`). Its apps can't reach their settings or each
+   * other any more, and no panel can start there: the screen stays its wallpaper alone until it does.
+   */
+  private mend(d: Desktop, procs: readonly ProcessStat[]) {
+    const why = this.brokenOf(d, procs);
+    if (!why) {
+      d.mend = undefined;
+      return;
+    }
+    const mend = d.mend?.why === why ? d.mend : { why, seen: 0 };
+    mend.seen++;
+    d.mend = mend;
+    if (mend.seen < BROKEN_SWEEPS) return;
+    const who = `the desktop of ${d.agent.handle}`;
+    if (why === "panel") {
+      if (mend.panelAt !== undefined && this.now() - mend.panelAt < PANEL_AGAIN_MS) return;
+      mend.panelAt = this.now();
+      mend.queued = true;
+      this.refreshes = this.refreshes.then(() =>
+        this.serial(d.agent.id, () => this.startPanel(d, procs))
+          .catch((err: unknown) => this.opts.log(`${who} has no panel, and starting one failed: ${errorText(err)}`))
+          .finally(() => {
+            mend.queued = false;
+          }),
+      );
+      return;
+    }
+    const idle = d.streams === 0 && !this.opts.inUse?.(d.agent.id) && this.now() - d.lastUsed >= REFRESH_IDLE_MS;
+    if (!idle || this.terminalWork(d, procs)) {
+      if (!mend.held) this.opts.log(`${who} lost its session's bus; it starts again once nobody uses it`);
+      mend.held = true;
+      return;
+    }
+    mend.queued = true;
+    this.refreshes = this.refreshes.then(() =>
+      this.serial(d.agent.id, async () => {
+        if (this.desktops.get(d.agent.id) !== d || !this.alive(d)) return;
+        this.opts.log(`${who} starts again: its session's bus was gone, so it had no panel and its apps no settings`);
+        await this.end(d, true);
+        await this.start(d.agent);
+      }).catch((err: unknown) => this.opts.log(`${who} didn't start again: ${errorText(err)}`)),
+    );
+  }
+
+  /** Starts a panel in the desktop's session, as the agent, on the session's bus (`mend`). */
+  private async startPanel(d: Desktop, procs: readonly ProcessStat[]) {
+    if (this.desktops.get(d.agent.id) !== d || !this.alive(d)) return;
+    const user = await this.opts.user(d.agent);
+    if (this.asRoot(user)) return;
+    const panel = this.sys.which("xfce4-panel", user.env.PATH);
+    const session = this.sessionTree(d, procs).find((p) => p.name === "xfce4-session");
+    const bus = session ? this.sys.environ?.(session.pid)?.DBUS_SESSION_BUS_ADDRESS : undefined;
+    if (!panel || !bus || !/^unix:[\w=/.,%-]+$/.test(bus)) return;
+    this.sys.spawn([...user.prefix, panel], {
+      cwd: "/",
+      env: { ...sessionEnv({ ...user.env, HOME: d.home }, d.display, d.xauthority), DBUS_SESSION_BUS_ADDRESS: bus },
+      detached: true,
+    });
+    this.opts.log(`the desktop of ${d.agent.handle} had no panel: one started again`);
   }
 
   /**
@@ -1290,6 +1428,7 @@ export class DesktopSessions {
           user.home,
           XFCE_SESSION_SETTINGS,
           XFWM4_SETTINGS,
+          busConfig(busSocketPath(files.socket)),
         ];
         const prepare = this.sys.spawn(script, {
           cwd: "/",
@@ -1336,7 +1475,8 @@ export class DesktopSessions {
           );
         }
         const sessionAt = this.now();
-        const session = this.sys.spawn([...user.prefix, dbus, "--exit-with-session", "xfce4-session"], {
+        const busConf = `--config-file=${path.join(user.dir, "bus.conf")}`;
+        const session = this.sys.spawn([...user.prefix, dbus, busConf, "--exit-with-session", "xfce4-session"], {
           cwd: user.home,
           env: sessionEnv(env, display, files.xauthority),
           detached: true,

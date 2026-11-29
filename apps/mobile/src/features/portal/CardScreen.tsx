@@ -173,7 +173,7 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
           </View>
           <Checklist w={w} card={card} />
           <Comments w={w} card={card} />
-          <FileStrip files={card.files} />
+          <FileStrip files={card.files} inReview={card.review?.files} />
           {post ? (
             <PostPanel client={client} item={post.item} column={post.column} caption={!card.caption} />
           ) : (

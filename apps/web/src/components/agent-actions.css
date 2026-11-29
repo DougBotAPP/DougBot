@@ -25,11 +25,11 @@
   display: flex;
   align-items: flex-start;
   gap: var(--icon-gap);
-  padding: 7px 12px;
-  border-radius: var(--radius-item) var(--radius-item) var(--radius-item) 4px;
+  padding: 2px 10px;
+  border-radius: 10px 10px 10px 4px;
   background: var(--surface-raised);
   box-shadow: var(--card-shadow);
-  font-size: 14px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 /* The icon sits flat on the card, no tile of its own inside it: its box is its 16px glyph, 12px in from the card's
@@ -38,10 +38,10 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 24px;
-  /* On the first line's middle, which is the 32px button's. */
-  margin-block: 4px;
+  width: 14px;
+  height: 18px;
+  /* On the first line's middle. */
+  margin-block: 2px;
   color: var(--ink2);
 }
 /* The sentence and its action in an `.ac-actline` after the icon: an action that doesn't fit beside the sentence goes
@@ -54,8 +54,8 @@
 .ag-rc__tx {
   display: flex;
   flex-direction: column;
-  padding-block: 6px;
-  line-height: 20px;
+  padding-block: 2px;
+  line-height: 18px;
 }
 .ag-rc__sentence {
   overflow-wrap: anywhere;
@@ -142,7 +142,7 @@ a.ag-rcpop__words:hover {
   color: var(--agent);
   font: inherit;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 12.5px;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -178,7 +178,7 @@ html:not([data-pointer]) .ag-rc__btn:focus-visible {
 /* B: several changes */
 .ag-rcg {
   margin-top: 8px;
-  border-radius: var(--radius-item) var(--radius-item) var(--radius-item) 4px;
+  border-radius: 10px 10px 10px 4px;
   background: var(--surface-raised);
   box-shadow: var(--card-shadow);
   overflow: hidden;
@@ -187,9 +187,9 @@ html:not([data-pointer]) .ag-rc__btn:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 4px 12px;
-  font-size: 14px;
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .ag-rcg__hd b {
@@ -200,19 +200,19 @@ html:not([data-pointer]) .ag-rc__btn:focus-visible {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  min-height: 38px;
-  padding: 3px 12px;
+  min-height: 24px;
+  padding: 1px 10px;
   border-top: 0.5px solid var(--line2);
-  font-size: 13.5px;
+  font-size: 12px;
   color: var(--ink2);
 }
 .ag-rcg__ic {
   flex: none;
-  margin-block: 9px;
+  margin-block: 4px;
   color: var(--muted);
 }
 .ag-rcg__it .ag-rc__btn {
-  font-size: 13px;
+  font-size: 12px;
 }
 .ag-rcg__it .ag-rc__btn:enabled {
   color: var(--muted);
@@ -329,4 +329,17 @@ html:not([data-pointer]) .ag-fb__more:focus-visible {
 .rq__details > .ag-fb__more {
   align-self: flex-start;
   font-size: 12.5px;
+}
+
+/* Receipts stay small (the owner's call): 12px glyphs and an action no taller than the line it sits on. */
+.ag-rcg__ic,
+.ag-rc__ic svg {
+  width: 12px;
+  height: 12px;
+}
+.ag-rcg__it {
+  gap: 6px;
+}
+:is(.ag-rc, .ag-rcg__it) .ag-rc__btn {
+  min-height: 22px;
 }

@@ -46,6 +46,7 @@ import { announceAgentStatus, askRunStatus, startRunStatus, statusCandidates } f
 import { TECHNICAL_STYLE_LINE } from "./agent-style";
 import { type Agent, getAgentCached } from "./agents";
 import { agentsDmReads, readerOfRun } from "./agents-dm-reads";
+import { clearAiLimit, noteAiLimit } from "./ai-limits";
 import { type AgentAi, agentAiState, noAiReasonOf, ownNotSignedIn } from "./ai-status";
 import { answerMeta, runAnswerCards } from "./answer-cards";
 import { heldBehind, markNotRun, notRunAfter, notRunText, wakeLine } from "./approval-order";
@@ -60,6 +61,7 @@ import {
   autoApplied,
   autoLine,
   autoWanted,
+  CLI_SESSION_CHOICE,
   chooseAutoModel,
   fallbackChoice,
   inMission,
@@ -151,6 +153,10 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
+import { recordedBrain } from "./cli-session/events";
+import { holdForLane } from "./cli-session/lanes";
+import { catalogBrain } from "./cli-session/tool-catalog";
+import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
   announceConsultationChange,
@@ -240,6 +246,7 @@ import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { houseThinker } from "./house-ai";
+import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
 import { type Judge, judgeCallOf } from "./judge";
@@ -523,6 +530,8 @@ const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${SET_GOAL_TOOL}|${ON_D
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
 export interface EngineDeps {
+  /** A CLI-session agent's lane limits (docs/adr/doug-0068-agent-as-cli-session.md §7); absent: the defaults. */
+  cliLanes?: { maxTaskTurns?: number; slots?: number };
   db: Database;
   /** Reads a live block's parts (`blockSpecAt`): the agent reads what its blocks show (ADR 0113). */
   blockSpec?: BlockSpecReader;
@@ -1428,6 +1437,9 @@ async function executeRunInner(
   let waitedModel: string | null | undefined;
   /** When its wait's own timer was due: a claim before it was a wake (a turn through, a reading with room). */
   let waitedUntil: string | undefined;
+  // A CLI-session agent's lanes (docs/adr/doug-0068-agent-as-cli-session.md §7): past them it stays queued, says why,
+  // and looks again shortly.
+  if (await holdForLane(db, runId, deps.cliLanes)) return;
   const started = await transitionRun(db, runId, "queued", "running");
   if (started) {
     run = started;
@@ -1740,12 +1752,14 @@ async function executeRunInner(
   let learned: LearnSignal | undefined;
   /**
    * A turn ended done: its reused how-tos count, and learning is queued when the turn taught something (the judge's
-   * `learn` answer, or code signals with no judge). Never on a turn that wasn't judged done.
+   * `learn` answer, or code signals with no judge). Not on a turn that wasn't judged done, but for a person's
+   * correction ("don't… again"): a turn that ends asking them something, or waiting, still keeps it.
    */
   const learnLater = (d: TurnEndDecision) => {
     const context = deps.context;
-    if (!context || (d.verdict !== "done" && d.rule !== "no_judge")) return;
-    const judged = d.verdict === "done";
+    const correction = learned === "correction";
+    if (!context || (d.verdict !== "done" && d.rule !== "no_judge" && !correction)) return;
+    const judged = d.verdict === "done" || correction;
     const signal = learned;
     later(() => afterTurnDone(context, run, { judged, signal }));
   };
@@ -2034,13 +2048,18 @@ async function executeRunInner(
       )
       .catch(() => fallbackChoice("error"));
   };
+  // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12): one model, the same every turn; no
+  // judge picks it, and its stand-ins stay only for limits and errors.
+  const cliPure = agent.cliSession === true && brainOf(agent.brain) !== "model";
   const autoAsked =
     needsContext && autoWanted(agent)
-      ? smallTalkKnown.then((smallTalk) => (smallTalk ? SMALL_TALK_CHOICE : askAuto()))
+      ? cliPure
+        ? Promise.resolve(CLI_SESSION_CHOICE)
+        : smallTalkKnown.then((smallTalk) => (smallTalk ? SMALL_TALK_CHOICE : askAuto()))
       : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && judge && granted.length > 0 && !every
+    needsContext && deps.toolsOnDemand && judge && !cliPure && granted.length > 0 && !every
       ? (async () => {
           const smallTalk = await smallTalkKnown;
           const [recent, kept, live] = await Promise.all([
@@ -2086,6 +2105,7 @@ async function executeRunInner(
     needsContext &&
     deps.quickAck &&
     judge &&
+    !cliPure &&
     trigger &&
     asker &&
     !smallTalkWords &&
@@ -2131,17 +2151,19 @@ async function executeRunInner(
     void queryTrace
       .run({ count: 0 }, async () => {
         const lines = await statusCandidates(db, run, granted);
-        const pick = judge
-          ? await askRunStatus(judge, {
-              orgId: run.orgId,
-              agentId: agent.id,
-              runId: run.id,
-              agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
-              message: trigger?.body ?? topTrigger?.body ?? "",
-              recent: await recentMessages(),
-              candidates: lines,
-            }).catch(() => null)
-          : null;
+        // A CLI session's status line comes from its work (`followWork`), never a judge (§12).
+        const pick =
+          judge && !cliPure
+            ? await askRunStatus(judge, {
+                orgId: run.orgId,
+                agentId: agent.id,
+                runId: run.id,
+                agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
+                message: trigger?.body ?? topTrigger?.body ?? "",
+                recent: await recentMessages(),
+                candidates: lines,
+              }).catch(() => null)
+            : null;
         await startRunStatus({ db, pubsub: deps.pubsub }, run, lines, pick);
       })
       .catch(() => {});
@@ -2611,6 +2633,7 @@ async function executeRunInner(
             {
               orgId: run.orgId,
               text: trigger?.body ?? "",
+              channelText: channelRow?.topic ?? "",
               reader: async () => ({
                 type: "agent",
                 agentId: agent.id,
@@ -4757,6 +4780,19 @@ async function executeRunInner(
     // refresh says on its widget what it waits for.
     if (firstPark && !budget) await routineRunWaitingForPlan({ db, pubsub: deps.pubsub }, run).catch(() => {});
     await widgetRunWaitChanged({ db, pubsub: deps.pubsub }, run).catch(() => {});
+    // The account's own limit with nothing to stand in: its owner sees the alert to change the AI or add a backup
+    // (ADR doug-0003, addendum 2026-11-27). Never a model's own limit (another model goes on) nor a pause.
+    if (u.code === "plan_limit" && !scope && !handOver && plan.account && machineId) {
+      await noteAiLimit(
+        { db, pubsub: deps.pubsub },
+        {
+          orgId: run.orgId,
+          accountId: plan.account.standsInFor?.id ?? plan.account.id,
+          agentId: agent.id,
+          resetsAt: resetsAt ?? null,
+        },
+      ).catch(() => {});
+    }
     if (tellOwner) {
       await notifyPlanResetUnknown(
         { db, pubsub: deps.pubsub },
@@ -5366,6 +5402,8 @@ async function executeRunInner(
         }
       }
       let result: BrainStep;
+      /** A CLI session's turn (docs/adr/doug-0068-agent-as-cli-session.md): counted when it ran, its changes kept on a failure. */
+      let sessionTurn: CliSessionTurn<ComputerTurn> | null = null;
       /** The successful turn counted its own calls; a later failure must add only bridged calls the result didn't see. */
       let callsCounted = false;
       brainFailure = undefined;
@@ -5382,8 +5420,11 @@ async function executeRunInner(
       try {
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
-        result = await thinkOnce(
-          brain,
+        // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
+        // what changed since at the top of the turn.
+        sessionTurn = await cliSessionTurn(
+          db,
+          agent.cliSession === true && turnPlan.kind !== "model",
           // Memory and wiki once per run: its first turn, or a session started afresh.
           brainTurnOf(run, thinker, transcript, turnTools, prompt, turnPlan, {
             unattended,
@@ -5401,6 +5442,11 @@ async function executeRunInner(
                 }
               : {}),
           }),
+        );
+        result = await thinkOnce(
+          // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
+          sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
+          sessionTurn.turn,
           io,
           (text: string) => {
             if (text.trim()) progress?.wrote();
@@ -5519,6 +5565,8 @@ async function executeRunInner(
         }
         if (turnPlan.kind !== "model") {
           computerTurns++;
+          const ranTurn = sessionTurn;
+          later(() => ranTurn?.ended());
           nextPrompt = null;
           carried = null;
           // The fresh session answered a turn: from now on it is one to resume, its note read.
@@ -5538,6 +5586,8 @@ async function executeRunInner(
           const planMachine = turnPlan.session?.machineId;
           if (planMachine && !turnLimited) {
             forgetPlanLimit(planMachine, turnPlan.kind, account?.id);
+            // Its alert on its owner's screen goes too (ADR doug-0003, addendum 2026-11-27).
+            if (account) later(() => clearAiLimit({ db, pubsub: deps.pubsub }, run.orgId, account.id));
             const ownModel = ownLimitsModel(account?.provider, turnPlan.model);
             if (account && ownModel)
               later(async () => {
@@ -5560,6 +5610,8 @@ async function executeRunInner(
       } catch (error) {
         await deltas.flush();
         await deferred;
+        const failedTurn = sessionTurn;
+        if (failedTurn) await failedTurn.failed().catch(() => {});
         // Canceled mid-stream: the gateway recorded the usage so far; keep the text so far.
         if (await isCanceled()) return stopCanceled(deltas.text(), deltas.answer());
         // Keep the sequence moving: a retried turn must not reuse numbers the app already saw (it drops them).
@@ -6423,12 +6475,24 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
+      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
+      // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
+      // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
+      const pure = agent.cliSession === true && plan.kind !== "model";
+      const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
+      // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
+      // nor for an agent that is its CLI's own session (its loop decides when it is done).
+      const instinct =
+        !pure &&
+        !betweenAgents &&
+        agent.approvalsLevel !== "always" &&
+        (await instinctModeOf(db, run.orgId).catch(() => false));
       let decision = await decideTurnEnd({
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
         openRequest,
-        namedTools,
-        localPaths,
+        namedTools: pure ? [] : namedTools,
+        localPaths: pure ? [] : localPaths,
         executed: work,
         bound: t.stuck?.endAt !== undefined ? "stuck" : t.wrapUpNoted ? "step_limit" : null,
         quiet: silent && !judged,
@@ -6442,28 +6506,39 @@ async function executeRunInner(
           (plan.missionId ? await missionAsksPerson(db, plan.missionId) : false) ||
           wakesLater(db, run, (t as { detachedWaits?: { waitId: string }[] }).detachedWaits),
         comesBack: () => comesBackHere(db, run),
-        verdict: judge
-          ? async () =>
-              continuationVerdict(judge, {
-                orgId: run.orgId,
-                agentId: run.agentId,
-                runId: run.id,
-                request,
-                reply: judged,
-                ...(await judging.gather()),
-                ...(t.goal ? { goal: t.goal } : {}),
-                runKind: betweenAgents ? "agents_dm" : "conversation",
-                unreached,
-                personal: await isPersonalWorkspace(db, run.orgId),
-                backgroundWork: await backgroundWorkHere(),
-                onLearn: (signal) => {
-                  learned = signal;
-                },
-                onLearnFailed: (error) => reportJudgeLearn(judge, error),
-              })
-          : null,
+        // With no judge, or a judgment that fails, instinct mode still reads the turn's end by code (`leaveByWords`).
+        verdict:
+          judgeHere || instinct
+            ? async () => {
+                if (!judgeHere) return leaveByWords(judged);
+                try {
+                  return await continuationVerdict(judgeHere, {
+                    orgId: run.orgId,
+                    agentId: run.agentId,
+                    runId: run.id,
+                    request,
+                    reply: judged,
+                    ...(await judging.gather()),
+                    ...(t.goal ? { goal: t.goal } : {}),
+                    runKind: betweenAgents ? "agents_dm" : "conversation",
+                    unreached,
+                    personal: await isPersonalWorkspace(db, run.orgId),
+                    instinct,
+                    backgroundWork: await backgroundWorkHere(),
+                    onLearn: (signal) => {
+                      learned = signal;
+                    },
+                    onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                  });
+                } catch (error) {
+                  if (!instinct) throw error;
+                  return leaveByWords(judged);
+                }
+              }
+            : null,
         evidence: judging.evidence,
         ...(t.goal ? { goal: t.goal } : {}),
+        instinct,
       });
       // A card holds a question: a reply with no question mark asks nothing (the card has no choices), so it is its
       // answer and nobody waits on it. One that only repeats its last message word for word, with nothing else to
@@ -6475,7 +6550,7 @@ async function executeRunInner(
       // On its way to asking a person, by the verdict `ask` or by repeating a promise (`continue`), yet asking them for
       // nothing it needs (a status note, an optional offer, a question it already asked): it is its answer, never a
       // nudge to ask nor a question card the run would wait on. On a judge error the rule stands.
-      if (judge && (decision.rule === "ask" || decision.rule === "ask_card")) {
+      if (judge && !pure && (decision.rule === "ask" || decision.rule === "ask_card")) {
         const asks = (await repeatedAsk(db, run, judged))
           ? "none"
           : await askVerdict(judge, {
@@ -6504,6 +6579,7 @@ async function executeRunInner(
         promise: "promise",
         unreached: "unreached",
         untried: "untried",
+        leave: "leave",
         secret: "secret",
         unbacked: "unbacked",
         open_request: "open_request",
@@ -6517,14 +6593,16 @@ async function executeRunInner(
           ...(decision.outcome === "continue" ? { nudged: nudgedAs ?? (plan.missionId ? "mission_ask" : "ask") } : {}),
         }),
       );
-      if (decision.outcome === "done") learnLater(decision);
+      if (decision.outcome !== "continue") learnLater(decision);
       if (decision.outcome === "ask_card") return askWithCard(text || judged);
       let keep: string | null = null;
       if (decision.outcome === "continue" && decision.nudge) {
         // A give-up judged untried is held back, not dropped (`held`): it reads as unseen, and goes out if nothing
         // better comes.
-        if (decision.rule === "untried") t.held = text;
-        const nudge = decision.rule === "untried" ? heldNudge(decision.nudge) : decision.nudge;
+        // So is a reply instinct mode sends back to do what it asked leave for (`leave`).
+        const held = decision.rule === "untried" || decision.rule === "leave";
+        if (held) t.held = text;
+        const nudge = held ? heldNudge(decision.nudge) : decision.nudge;
         appendUserText(t, nudge);
         if (plan.kind !== "model") nextPrompt = nudge;
         // Nothing to post first: it simply goes on. A give-up judged untried isn't posted either: it would send people
@@ -6536,6 +6614,7 @@ async function executeRunInner(
           decision.rule === "decision" ||
           decision.rule === "answer" ||
           decision.rule === "untried" ||
+          decision.rule === "leave" ||
           decision.rule === "secret" ||
           decision.rule === "unbacked" ||
           decision.rule === "tool_names" ||
@@ -6724,6 +6803,9 @@ function createBrain(
     session: brainSessionId(agent.id, replyThreadOf(run) ?? run.channelId, "model"),
   });
 }
+
+/** Words of a reply that may ask for a secret in the chat: the one place a CLI session's reply is still judged. */
+const SECRET_WORDS = /\b(senha|password|passwd|token|api[ _-]?key|chave|secret|segredo|credencia)/i;
 
 /** For computer brains: a reaction through the bridge is the whole answer. */
 export const COMPUTER_REACT_NOTE =

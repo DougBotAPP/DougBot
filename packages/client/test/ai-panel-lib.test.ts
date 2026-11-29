@@ -11,6 +11,8 @@ import {
   hourWords,
   intentChoices,
   intentOptions,
+  limitedHere,
+  movesAccount,
   placesFor,
   pricesInReais,
   renewsWhen,
@@ -169,7 +171,7 @@ describe("the three intents", () => {
     ]);
   });
 
-  test("an account at its limit is never offered, unless the agent thinks with it", () => {
+  test("an account at its limit is never offered, not even the one the agent thinks with", () => {
     const full = { ...MAX, usage: usage(100) };
     const v = view({
       brain: "antigravity",
@@ -179,8 +181,38 @@ describe("the three intents", () => {
       accounts: [full, PRO, GEM],
     });
     expect(choose(v).picks.at(-1)).toEqual(["fast", "chatgpt", "chatgpt-pro", "gpt-6-luna", false]);
+    // Its own account at the limit: every intent moves it elsewhere, the most room first.
     const onIt = view({ accounts: [full, PRO, GEM] });
-    expect(choose(onIt).picks[0]).toEqual(["smart", "claude", "claude-max", "opus", true]);
+    expect(choose(onIt).picks).toEqual([
+      ["smart", "gemini", "gemini", "gemini-4-argon-high", false],
+      ["balanced", "gemini", "gemini", "gemini-4-hydrogen", false],
+      ["fast", "chatgpt", "chatgpt-pro", "gpt-6-luna", false],
+    ]);
+  });
+
+  test("out of quota with a second Claude account: the same models move to it, and the sheet knows why", () => {
+    const full = { ...MAX, usage: usage(100) };
+    const second = account("claude-max-2", "claude_code", {
+      label: "Claude 2",
+      plan: "max",
+      email: "ana@estudio.com",
+      usage: usage(30),
+    });
+    const v = view({ accounts: [full, second, PRO] });
+    const { options, picks } = choose(v);
+    expect(picks).toEqual([
+      ["smart", "claude", "claude-max-2", "opus", false],
+      ["balanced", "claude", "claude-max-2", "sonnet", false],
+      ["fast", "claude", "claude-max-2", "haiku", false],
+    ]);
+    expect(limitedHere(v, options, NOW)?.id).toBe("claude-max");
+    const smart = intentChoices(v, options, NOW)[0]?.option;
+    if (!smart) throw new Error("no smart choice");
+    expect(movesAccount(v, smart)).toBe(true);
+    // Each place says who it is: the second account by its email.
+    expect(smart.account?.who).toBe("ana\u200B@estudio.com");
+    // With room again, nothing is at its limit and the agent stays where it is.
+    expect(limitedHere(view(), choose(view()).options, NOW)).toBeNull();
   });
 
   test("on a key: the catalog's sizes, Opus before the dearer Fable, and the prices come with it", () => {
@@ -254,7 +286,13 @@ describe("Automático and the facts of now", () => {
       MODELS,
     );
     expect(now).toEqual({
-      account: { mark: "claude_code", title: "Claude Max", login: "info@farol.example", owner: "Ana", mine: true },
+      account: {
+        mark: "claude_code",
+        title: "Claude Max",
+        login: "info\u200B@farol.example",
+        owner: "Ana",
+        mine: true,
+      },
       ownSignIn: false,
       keyProvider: null,
       auto: false,
@@ -347,6 +385,34 @@ describe("the accounts' cards", () => {
       ["claude-max", "claude_code", "Claude Max", "Ana", "ok"],
       ["m1:codex", "codex", "codex:plus", null, "ok"],
     ]);
+    // Its computer, and no login where the server sent no email.
+    expect(cards.map((c) => [c.login, c.computer])).toEqual([
+      [null, "Mac"],
+      [null, null],
+    ]);
+  });
+
+  test("two Claude Max cards are told apart by their own sign-in", () => {
+    const one = { ...MAX, email: "ana@estudio.com", machineId: "m1", computer: "Mac" };
+    const two = {
+      ...MAX,
+      id: "claude-max-2",
+      label: "Claude 2",
+      email: "ana.pessoal@gmail.com",
+      machineId: "m1",
+      computer: "Mac",
+    };
+    const theirs = {
+      ...MAX,
+      id: "x",
+      mine: false,
+      email: null,
+      ownerName: "Bruno Lima",
+      machineId: "m1",
+      computer: "Mac",
+    };
+    const cards = accountCards({ accounts: [one, two, theirs], computers: [] }, () => "", NOW);
+    expect(cards.map((c) => c.login)).toEqual(["ana\u200B@estudio.com", "ana.\u200Bpessoal\u200B@gmail.com", null]);
   });
 
   test("the hour a limit renews, as each language says it", () => {

@@ -18,16 +18,20 @@ const { agentRuns, agents, bugReportInvites, channels, messages, organizationMem
 export interface BugReportDesk {
   orgId: string;
   agentId: string;
+  /** `BUG_REPORTS_GITHUB_TOKEN`: reads the repository's pull requests when it is private. */
+  githubToken?: string;
 }
 
 /** The desk this server keeps, or null when the operator set none (both ids are needed). */
 export function bugReportDesk(config: {
   BUG_REPORTS_ORG_ID?: string | undefined;
   BUG_REPORTS_AGENT_ID?: string | undefined;
+  BUG_REPORTS_GITHUB_TOKEN?: string | undefined;
 }): BugReportDesk | null {
   const orgId = config.BUG_REPORTS_ORG_ID;
   const agentId = config.BUG_REPORTS_AGENT_ID;
-  return orgId && agentId ? { orgId, agentId } : null;
+  const githubToken = config.BUG_REPORTS_GITHUB_TOKEN;
+  return orgId && agentId ? { orgId, agentId, ...(githubToken ? { githubToken } : {}) } : null;
 }
 
 /**
@@ -123,7 +127,10 @@ export async function openBugReport(
   return { orgId: desk.orgId, agentId: desk.agentId, channelId: channel.id };
 }
 
-/** The repository the desk's agent fixes, and whose pull requests the page lists (public: GitHub reads it without a key). */
+/**
+ * The repository the desk's agent fixes, and whose pull requests the page lists. Read without a key while it is
+ * public; a private one answers only with `BUG_REPORTS_GITHUB_TOKEN`, else every pull request reads `unknown`.
+ */
 export const BUG_REPORTS_REPO = "DougBotAPP/dougbot";
 
 /**
@@ -144,17 +151,26 @@ export interface ReportPull {
 
 const PULL_LINK = new RegExp(`https://github\\.com/${BUG_REPORTS_REPO.replace("/", "\\/")}/pull/(\\d+)`, "gi");
 
-/** What GitHub said about a pull request, kept a while: GitHub's public API takes 60 calls an hour from one address. */
+/** What GitHub said about a pull request, kept a while: without a token GitHub takes 60 calls an hour from one address. */
 const pullCache = new Map<string, { at: number; value: unknown }>();
 const PULL_TTL_MS = 2 * 60_000;
 
-async function gitHubJson<T>(fetcher: typeof fetch, path: string, keepFor = PULL_TTL_MS): Promise<T | null> {
+async function gitHubJson<T>(
+  fetcher: typeof fetch,
+  path: string,
+  token: string | undefined,
+  keepFor = PULL_TTL_MS,
+): Promise<T | null> {
   const hit = pullCache.get(path);
   if (hit && Date.now() - hit.at < keepFor) return hit.value as T | null;
   let value: T | null = null;
   try {
     const res = await fetcher(`https://api.github.com/repos/${BUG_REPORTS_REPO}${path}`, {
-      headers: { accept: "application/vnd.github+json", "user-agent": "dougbot-bug-reports" },
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "dougbot-bug-reports",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return hit ? (hit.value as T | null) : null;
@@ -217,7 +233,7 @@ export async function bugReportPulls(
         state?: string;
         merged_at?: string | null;
         merge_commit_sha?: string | null;
-      }>(fetcher, `/pulls/${n}`);
+      }>(fetcher, `/pulls/${n}`, desk.githubToken);
       if (!pr) return { number: n, url, title: null, state: "unknown", mergedAt: null, deployed: null, linkedAt };
       const merged = Boolean(pr.merged_at);
       const state = merged ? "merged" : pr.state === "open" ? "open" : "closed";
@@ -227,6 +243,7 @@ export async function bugReportPulls(
         const compare = await gitHubJson<{ status?: string }>(
           fetcher,
           `/compare/${pr.merge_commit_sha}...${runningCommit}`,
+          desk.githubToken,
           Number.POSITIVE_INFINITY,
         );
         deployed = compare?.status ? compare.status === "ahead" || compare.status === "identical" : null;

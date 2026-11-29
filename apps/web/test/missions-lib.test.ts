@@ -38,7 +38,7 @@ import {
   waitingParts,
   waitingText,
 } from "@dougbot/client/lib/missions";
-import { bodyTones, type PlanStripCell, planCellPixel, STRIP_CELL } from "@dougbot/ui";
+
 import type { TFunction } from "i18next";
 import { executorOptions } from "@/components/missions/MissionBits";
 import { createI18n } from "@/i18n";
@@ -135,32 +135,6 @@ describe("the plan strip", () => {
         { status: "waiting_you", title: "Push" },
       ]),
     ).toEqual(["Ler o app", "Push"]);
-  });
-
-  test("cell kinds: all the same square, in the agent's tones; only dropped is broken up", () => {
-    const tones = bodyTones("sky");
-    const pixels = (kind: PlanStripCell) =>
-      Array.from({ length: STRIP_CELL * STRIP_CELL }, (_, k) =>
-        planCellPixel(kind, "sky", k % STRIP_CELL, Math.floor(k / STRIP_CELL)),
-      );
-    // Every kind but dropped fills the whole square (no size change for waiting).
-    for (const kind of ["todo", "doing", "done", "waiting", "stopped"] as const) {
-      expect(pixels(kind).every(Boolean)).toBe(true);
-    }
-    expect(pixels("dropped").some((p) => p === null)).toBe(true);
-    // To do: a faint solid cell, one tone, low opacity (never dotted).
-    const todo = pixels("todo");
-    expect(new Set(todo.map((p) => p?.color)).size).toBe(1);
-    expect(todo.every((p) => (p?.alpha ?? 1) < 0.5)).toBe(true);
-    // Done: full opacity, dithered across the agent's tones.
-    const done = pixels("done");
-    expect(done.every((p) => p?.alpha === 1 && tones.includes(p.color))).toBe(true);
-    expect(new Set(done.map((p) => p?.color)).size).toBeGreaterThan(1);
-    // Waiting for you: the outline in the agent's mid tone (never black), the inside faint.
-    const corner = planCellPixel("waiting", "sky", 0, 0);
-    expect(corner?.color).toBe(tones[2]);
-    expect(corner?.color).not.toBe("#000000");
-    expect(planCellPixel("waiting", "sky", 3, 3)?.alpha).toBeLessThan(0.5);
   });
 
   test("from counts: done, waiting, running, then the rest; never more cells than items", () => {

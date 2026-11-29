@@ -8,6 +8,7 @@ import {
   CODEX_FOLDER_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  GEMINI_ANY_OS_PROTOCOL,
   GROK_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   OPENCODE_ACP_PROTOCOL,
@@ -16,6 +17,7 @@ import {
   parseBrainEvent,
   STEER_PROTOCOL,
 } from "@dougbot/adapters";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { CodeSetup } from "../git/machine";
 import type { MachineCaller } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
@@ -178,6 +180,8 @@ interface CliBrainSpec {
   protocol: number;
   /** The runner protocol it needs on Windows, where an older runner refuses its turns. */
   windowsProtocol?: number;
+  /** The runner protocol it needs on any system but Linux (macOS, Windows), where an older runner refuses its turns. */
+  offLinuxProtocol?: number;
   /** The CLI is installed (`hello.executors`) and new enough; else why not. */
   check(executors: {
     codex?: { version: string };
@@ -256,6 +260,7 @@ const ANTIGRAVITY_CLI: CliBrainSpec = {
   kind: "antigravity",
   name: "Antigravity CLI",
   protocol: ANTIGRAVITY_PROTOCOL,
+  offLinuxProtocol: GEMINI_ANY_OS_PROTOCOL,
   check: ({ antigravity }) =>
     antigravity
       ? null
@@ -327,7 +332,7 @@ export class CodexBrain implements Brain {
         ? {
             type: "error",
             code: "tool_off",
-            message: `${name} is turned off on the computer (its owner can turn it on in the agentes app).`,
+            message: `${name} is turned off on the computer (its owner can turn it on in the ${BRAND_NAME} app).`,
             retryable: true,
           }
         : {
@@ -354,6 +359,17 @@ export class CodexBrain implements Brain {
         type: "error",
         code: "runner_outdated",
         message: `The runner on the computer is too old for agents that think with ${name} on Windows. ${runnerUpdateWay(status)}`,
+        retryable: true,
+      };
+      return;
+    }
+    // Gemini (ADR 0143, addendum 2026-11-27): an older runner refuses every turn off Linux.
+    const offLinux = this.cli.offLinuxProtocol;
+    if (status.os && status.os !== "linux" && offLinux !== undefined && (status.protocol ?? 0) < offLinux) {
+      yield {
+        type: "error",
+        code: "runner_outdated",
+        message: `The runner on the computer is too old for agents that think with ${name} on this system. ${runnerUpdateWay(status)}`,
         retryable: true,
       };
       return;

@@ -1,3 +1,4 @@
+import { createCalibrationApi } from "../calibration/api";
 import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
@@ -67,6 +68,7 @@ import type {
   AgentTwins,
   AgentUsage,
   AiAccounts,
+  AiLimit,
   AiStatus,
   AppConsent,
   AppNotification,
@@ -145,6 +147,7 @@ import type {
   FeedbackFile,
   FeedbackOffer,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   FormerAgent,
   GifKey,
@@ -162,6 +165,7 @@ import type {
   ImportedSource,
   ImportPlan,
   Instance,
+  InstinctMode,
   Invitation,
   InvitationPreview,
   InvitationState,
@@ -1052,6 +1056,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: input,
         }),
+      instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
+      setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>
@@ -1368,6 +1374,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         return files.upload<ImportedFile>(`${org(orgId)}/imports/files`, form);
       },
       exportUrl: (orgId) => `${base}${org(orgId)}/export`,
+    },
+    fixedIp: {
+      get: (orgId) => request<FixedIp>(`${org(orgId)}/fixed-ip`),
+      set: (orgId, on) =>
+        request<FixedIp>(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: {} } : { method: "DELETE" }),
     },
     houseAi: {
       get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
@@ -1829,6 +1840,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: { accountIds },
         }),
+      aiLimits: (orgId) => request<{ alerts: AiLimit[] }>(`${org(orgId)}/ai-limits`),
+      chooseBackup: (orgId, accountId, backupId) =>
+        request<{ accountIds: string[] }>(`${org(orgId)}/ai-limits/${enc(accountId)}/backup`, {
+          json: { backupId },
+        }),
       renameAccount: (orgId, machineId, accountId, label) =>
         request<MachineAccount>(`${org(orgId)}/machines/${enc(machineId)}/accounts/${enc(accountId)}`, {
           method: "PATCH",
@@ -2116,6 +2132,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     },
     dashboards: createDashboardsApi(request),
     kanban: createKanbanApi(request),
+    calibration: createCalibrationApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),
       generations: async (orgId, mine) =>
@@ -2160,6 +2177,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       send: async (orgId, input) =>
         (await request<{ job: PortalJob }>(`${org(orgId)}/portal/send`, { json: input })).job,
       job: async (orgId, jobId) => (await request<{ job: PortalJob }>(`${org(orgId)}/portal/jobs/${enc(jobId)}`)).job,
+      deleteItem: (orgId, client, itemId) =>
+        request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, { method: "DELETE" }),
       editItem: (orgId, client, itemId, edit) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}`, {
           method: "PATCH",

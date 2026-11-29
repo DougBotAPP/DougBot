@@ -314,8 +314,9 @@ export const AGENT_WORKER_HOMES = "/var/lib/agentes-runner-agents";
 
 /**
  * System mode: Grok Build's account folders (`<this>/<account id>`, 0700, the agent's user's only while lent to it).
- * Outside `AGENT_WORKER_HOMES`, whose closed (0711) folders Grok's sandbox can't bind: it binds every folder above
- * `GROK_HOME`, so each of them must be open to the agent's user (0755). Its folder names (account ids) are listable.
+ * Outside the other kinds' account folders, whose closed (0711) parents Grok's sandbox can't bind: it binds every
+ * folder above `GROK_HOME`, so each of them must be open to the agent's user (0755). Its folder names (account ids)
+ * are listable.
  */
 export const GROK_ACCOUNT_HOMES = "/var/lib/agentes-runner-grok";
 
@@ -451,9 +452,12 @@ function secretPath(scope: CommandScope, p: string) {
   );
 }
 
-/** A command that names the variables pointing at an account's sign-in, or holding a plan's key or a Claude token. */
+/**
+ * A command that names the variables pointing at an account's sign-in, or holding a plan's key or a Claude token
+ * (PowerShell's `$env:…` and cmd's `%…%` too, in any case as Windows reads them).
+ */
 const SECRET_VARIABLE =
-  /\$\{?(CLAUDE_CONFIG_DIR|CODEX_HOME|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)\b/;
+  /(\$\{?|\$env:|%)(CLAUDE_CONFIG_DIR|CODEX_HOME|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)\b/i;
 
 /** A word of a line that can't be parsed plainly, without the quotes and substitution marks around it (`$(cat`, `x)`). */
 /** The closing marks are trimmed by hand: a `+$` over a long run of quotes backtracks quadratically. */
@@ -485,19 +489,27 @@ const SECRET_NAMES = [
   ]),
 ];
 
-/** A path segment's wildcards as a pattern; like the shell, `*` and `?` don't match a leading dot. */
-const globPattern = (seg: string) =>
-  new RegExp(
-    `^${seg.startsWith(".") ? "" : "(?!\\.)"}${seg.replace(/\[(!?)([^\][]*)\]|[*?]|[^*?[]+|\[/g, (m, not, set) =>
-      m === "*"
-        ? "[^/]*"
-        : m === "?"
-          ? "[^/]"
-          : set !== undefined
-            ? `[${not ? "^" : ""}${set.replace(/[\\\]^]/g, "\\$&")}]`
-            : escapeRe(m),
-    )}$`,
-  );
+/**
+ * A path segment's wildcards as a pattern; like the shell, `*` and `?` don't match a leading dot. A set with a
+ * reversed range (`[n-1]`, common in inline scripts) is no valid pattern: like the shell's, it matches nothing.
+ */
+const globPattern = (seg: string) => {
+  try {
+    return new RegExp(
+      `^${seg.startsWith(".") ? "" : "(?!\\.)"}${seg.replace(/\[(!?)([^\][]*)\]|[*?]|[^*?[]+|\[/g, (m, not, set) =>
+        m === "*"
+          ? "[^/]*"
+          : m === "?"
+            ? "[^/]"
+            : set !== undefined
+              ? `[${not ? "^" : ""}${set.replace(/[\\\]^]/g, "\\$&")}]`
+              : escapeRe(m),
+      )}$`,
+    );
+  } catch {
+    return /(?!)/;
+  }
+};
 
 /**
  * The paths a word may name, for the secret checks: as written, with Windows' backslashes as slashes, and with each
@@ -563,7 +575,7 @@ export function secretRead(
 /** ssh, scp and sftp read the key they are given (`-i`, `-o IdentityFile=`) to sign in; it never leaves the computer. */
 const SSH_CLIENTS = new Set(["ssh", "scp", "sftp"]);
 function sshKeyArg(argv: readonly string[], at: number) {
-  if (!SSH_CLIENTS.has((argv[0] ?? "").split("/").pop() ?? "")) return false;
+  if (!SSH_CLIENTS.has(baseName(argv[0] ?? ""))) return false;
   const word = argv[at] ?? "";
   const before = argv[at - 1] ?? "";
   if (before === "-i" || /^-i\S/.test(word) || /^-oIdentityFile=/i.test(word)) return true;
@@ -1207,7 +1219,12 @@ const WRAPPERS = new Set(["command", "builtin", "nice", "nohup", "time", "env", 
 /** Wrapper options that take the next word. */
 const WRAPPER_VALUE = new Set(["-n", "-u", "-C", "-S", "-P", "-w", "-t"]);
 
-const baseName = (word: string) => word.split("/").pop() ?? word;
+/**
+ * A program as the system finds it: the last part of its path (either separator), in lower case (Windows' and macOS's
+ * file systems ignore it), without Windows' `.exe`, `.com`, `.cmd` or `.bat` (`C:\Windows\System32\REG.exe` → `reg`).
+ */
+const baseName = (word: string) =>
+  (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.(exe|com|cmd|bat)$/, "");
 
 /** The words with their wrappers (and the wrappers' options and env assignments) left out. */
 function unwrapped(words: string[]): string[] {
@@ -1947,7 +1964,7 @@ function outboundUrls(toolName: string, input: Record<string, unknown> | null | 
   if (toolName !== "Bash" || typeof input?.command !== "string") return [];
   const urls: string[] = [];
   for (const s of simpleCommands(input.command) ?? []) {
-    const base = (s.argv[0] ?? "").split("/").pop();
+    const base = baseName(s.argv[0] ?? "");
     if (base !== "curl" && base !== "wget") continue;
     for (const a of s.argv.slice(1)) {
       const v = a.replace(/^--url=/, "");
@@ -2027,6 +2044,23 @@ const SYSTEM = new Set([
   "nvram",
   "pmset",
   "kextload",
+  // Windows
+  "runas",
+  "reg",
+  "schtasks",
+  "sc",
+  "bcdedit",
+  "diskpart",
+  "format",
+  "vssadmin",
+  "wbadmin",
+  "wevtutil",
+  "wmic",
+  "net",
+  "netsh",
+  "icacls",
+  "cacls",
+  "takeown",
 ]);
 const REMOTE = new Set(["ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "telnet", "ftp", "socat", "mosh"]);
 const WRITERS = new Set([
@@ -2047,7 +2081,22 @@ const WRITERS = new Set([
   "shred",
   "srm",
 ]);
-const INTERPRETERS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "eval", "exec", "source", ".", "xargs"]);
+const INTERPRETERS = new Set([
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "dash",
+  "ksh",
+  "eval",
+  "exec",
+  "source",
+  ".",
+  "xargs",
+  "cmd",
+  "powershell",
+  "pwsh",
+]);
 /** Claude Code's tools that write a file (Codex's file changes are asked as `Write`). */
 const FILE_WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
@@ -2075,7 +2124,7 @@ export function forbiddenReason(
   if (!cmds || cmds.length === 0) return "it can't be read plainly";
   for (const s of cmds) {
     const [cmd = "", ...args] = s.argv;
-    const base = cmd.split("/").pop() ?? cmd;
+    const base = baseName(cmd);
     if (s.writes.some((w) => !insideOrTmp(scope, w))) return "it writes outside the mission folder";
     if (SYSTEM.has(base)) return "it changes the system";
     if (REMOTE.has(base)) return "it connects to another host";
@@ -2142,11 +2191,13 @@ const storeSecretPath = (p: string, scope: CommandScope) => {
 /** Folders whose files are the system's: `/usr/local` (Homebrew's, a user's own installs) and harmless devices aside. */
 const SYSTEM_DIRS =
   /^\/(etc|usr(?!\/local(\/|$))|boot|sys|proc|bin|sbin|lib|lib32|lib64|System|Library|private\/etc|dev(?!\/(null|zero|stdout|stderr|tty|fd|shm)(\/|$)))(\/|$)/;
-/** What a recursive delete wipes the computer or a whole home with. */
+/** What a recursive delete wipes the computer or a whole home with (any case: macOS and Windows ignore it). */
 const WHOLE_TREE =
-  /^(\/+\*?|~\/?\*?|\$\{?HOME\}?\/?\*?|\/(home|Users|root|bin|boot|dev|etc|lib|lib64|opt|proc|sbin|srv|sys|usr|var|System|Library|Applications|private)\/?\*?)$/;
+  /^(\/+\*?|~\/?\*?|(\$\{?(HOME|USERPROFILE)\}?|\$env:(USERPROFILE|HOMEPATH|SystemDrive|SystemRoot|windir)|%(USERPROFILE|HOMEPATH|SystemDrive|SystemRoot|windir)%)\/?\*?|\/(home|Users|root|bin|boot|dev|etc|lib|lib64|opt|proc|sbin|srv|sys|usr|var|System|Library|Applications|private|Windows|Program Files( \(x86\))?|ProgramData)\/?\*?)$/i;
+/** A Windows drive at the start of a path: `C:`, or Git Bash's `/c` (`C:\Users`, `C:/Users`, `/c/Users`). */
+const DRIVE = /^(?:[a-z]:|\/[a-z])(?=\/|$)/i;
 
-const PRIVILEGE = /^(sudo|sudoedit|su|doas|pkexec|run0)$/;
+const PRIVILEGE = /^(sudo|sudoedit|su|doas|pkexec|run0|gsudo)$/;
 const SYSTEM_TOOLS =
   /^(mount|umount|swapon|swapoff|modprobe|insmod|rmmod|kexec|visudo|passwd|chpasswd|useradd|userdel|usermod|groupadd|groupdel|groupmod|adduser|deluser|shutdown|reboot|halt|poweroff|telinit|csrutil|nvram|kextload|kextunload|setenforce|grub-install|update-grub)$/;
 const WIPE_TOOLS = /^(mkfs(\..+)?|mke2fs|mkswap|wipefs|fdisk|sfdisk|cfdisk|gdisk|sgdisk|parted)$/;
@@ -2156,7 +2207,7 @@ const SYSTEMCTL_CHANGES =
   /^(start|stop|restart|reload|try-restart|reload-or-restart|enable|disable|reenable|mask|unmask|kill|edit|set-property|isolate|daemon-reload|daemon-reexec|poweroff|reboot|halt|suspend|hibernate|link|revert|preset|set-default)$/;
 /** Programs that send what they read to another machine. */
 const SENDERS =
-  /^(curl|wget|nc|ncat|netcat|socat|telnet|ssh|scp|sftp|rsync|http|https|xh|mail|mailx|sendmail|openssl|ftp)$/;
+  /^(curl|wget|nc|ncat|netcat|socat|telnet|ssh|scp|sftp|rsync|http|https|xh|mail|mailx|sendmail|openssl|ftp|invoke-webrequest|iwr|invoke-restmethod|irm)$/;
 
 /** A shell's network redirection and the usual one-liners that hand a shell to another machine. */
 const SHELL_LITERAL = /["'`](\/bin\/)?(ba|z|da|k)?sh\b/;
@@ -2176,6 +2227,8 @@ const REVERSE_SHELL: ReadonlyArray<readonly RegExp[]> = [
   [/\bTCPSocket\b/, /\b(exec|spawn|system)\b|IO\.popen|\/bin\/(ba)?sh/],
   [/\bnet\.(connect|createConnection|Socket)\b/, /\/bin\/(ba)?sh/],
   [/\bnet\.(connect|createConnection|Socket)\b|require\(\s*["'](node:)?net["']\s*\)/, /child_process/, SHELL_LITERAL],
+  // PowerShell's: what comes in on a `TcpClient` is run with `Invoke-Expression`.
+  [/\btcpclient\b/i, /\b(iex|invoke-expression)\b/i],
 ];
 /** Code it hides by encoding it, then runs: `base64 -d | sh`, `eval "$(… | base64 -d)"`, `exec(b64decode(…))`. */
 const DECODE = String.raw`(\bbase64\b[^|;&\n]*\s(-d|-D|--decode)\b|\bxxd\b[^|;&\n]*\s-r\b|\bopenssl\s+(base64|enc)\b[^|;&\n]*\s-d\b)`;
@@ -2189,10 +2242,14 @@ const ENCODED_RUN: ReadonlyArray<readonly RegExp[]> = [
   ],
   [new RegExp(String.raw`\b(eval|(ba|z|da|k)?sh\s+-c)\s+["']?\$\([^)]*${DECODE}`)],
   [/\bb64decode\b|\batob\s*\(|["']base64["']/, /(?<![.\w])(exec|eval)\s*\(|\bnew\s+Function\b/],
+  [/\bfrombase64string\b/i, /\b(iex|invoke-expression)\b|\[scriptblock\]::create/i],
 ];
-/** The runner's own variables read (`$AGENTES_MCP_TOKEN`, `os.environ["AGENTES_RUNNER_HOME"]`), not their names in a search. */
+/**
+ * The runner's own variables read (`$AGENTES_MCP_TOKEN`, `os.environ["AGENTES_RUNNER_HOME"]`, PowerShell's
+ * `$env:AGENTES_MCP_TOKEN`, cmd's `%AGENTES_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
+ */
 const RUNNER_VARIABLE =
-  /(\$\{?|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])AGENTES_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/;
+  /(\$\{?|\$env:|%|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|getenvironmentvariable\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])AGENTES_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/i;
 const FORK_BOMB = /([\w:]+)\s*\(\s*\)\s*\{\s*\1\s*\|\s*\1\s*&/;
 /** The proxy variables set, emptied or dropped, in a shell or in code (`HTTPS_PROXY= curl`, `del os.environ["NO_PROXY"]`). */
 const PROXY_TEXT: readonly RegExp[] = [
@@ -2229,13 +2286,15 @@ interface Loose {
 
 /** Programs whose quoted words are commands or code of their own (`bash -c '…'`, `python3 -c '…'`, `eval '…'`). */
 const RUNS_ITS_WORDS =
-  /^(sh|bash|zsh|dash|ksh|fish|busybox|eval|exec|xargs|watch|timeout|nohup|env|su|sudo|doas|runuser|flock|parallel|script|setsid|tmux|screen|systemd-run|python[\d.]*|node|nodejs|bun|deno|ruby|perl|php|g?awk|mawk|nawk)$/;
+  /^(sh|bash|zsh|dash|ksh|fish|busybox|eval|exec|xargs|watch|timeout|nohup|env|su|sudo|doas|runuser|flock|parallel|script|setsid|tmux|screen|systemd-run|python[\d.]*|node|nodejs|bun|deno|ruby|perl|php|g?awk|mawk|nawk|iex|invoke-expression)$/;
 const CODE_RUNNERS = /^(python[\d.]*|node|nodejs|bun|deno|ruby|perl|php|g?awk|mawk|nawk)$/;
+/** Windows' shells, whose scripts read backslashes as part of a path, not as an escape. */
+const WINDOWS_SHELLS = /^(cmd|powershell|pwsh)$/;
 /** Programs that run the rest of their words as a command, after options of their own (`taskset -c 0 cmd`). */
 const LAUNCHERS =
   /^(setsid|nice|ionice|stdbuf|taskset|chrt|unbuffer|caffeinate|systemd-run|xvfb-run|dbus-run-session|parallel|screen|runuser|cgexec|numactl|prlimit|strace|ltrace|setpriv|chpst)$/;
-/** What runs the text piped into it as commands (`echo '…' | bash`, `… | crontab -`). */
-const FED_COMMANDS = /^(sh|bash|zsh|dash|ksh|fish|at|batch|crontab)$/;
+/** What runs the text piped into it as commands (`echo '…' | bash`, `… | crontab -`, `… | powershell -Command -`). */
+const FED_COMMANDS = /^(sh|bash|zsh|dash|ksh|fish|at|batch|crontab|cmd|powershell|pwsh)$/;
 const SHELL_KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "exec", "time"]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const HEREDOC = /(?<!<)<<-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/g;
@@ -2286,7 +2345,7 @@ function heredocs(text: string): { shell: string; bodies: Array<{ runner: string
         )[0] ?? "",
       );
       const next = baseName(/\|\s*(\S+)/.exec(line.slice((m.index ?? 0) + m[0].length))?.[1] ?? "");
-      const runs = (p: string) => SHELL_NAMES.test(p) || CODE_RUNNERS.test(p);
+      const runs = (p: string) => SHELL_NAMES.test(p) || WINDOWS_SHELLS.test(p) || CODE_RUNNERS.test(p);
       bodies.push({ runner: runs(next) ? next : owner, body: lines.slice(i + 1, end).join("\n") });
       i = end;
     }
@@ -2305,6 +2364,7 @@ function looseScan(text: string, code: boolean, depth: number, out: Loose[]): vo
   const { shell, bodies } = code ? { shell: text, bodies: [] } : heredocs(text);
   for (const b of bodies) {
     if (SHELL_NAMES.test(b.runner)) looseScan(b.body, false, depth + 1, out);
+    else if (WINDOWS_SHELLS.test(b.runner)) looseScan(b.body.replaceAll("\\", "/"), false, depth + 1, out);
     else if (CODE_RUNNERS.test(b.runner)) looseScan(b.body, true, depth + 1, out);
   }
   let words: string[] = [];
@@ -2329,9 +2389,12 @@ function looseScan(text: string, code: boolean, depth: number, out: Loose[]): vo
     if (words.length || writes.length || reads.length) out.push({ raw: words, argv, writes, reads });
     const head = baseName(argv[0] ?? "");
     const rawHead = baseName(words.find((w) => !ASSIGNMENT.test(w)) ?? "");
-    // Text piped from `echo` or `printf` into a shell, a code runner or cron: commands too.
+    // Text piped from `echo` or `printf` into a shell, a code runner or cron: commands too. Only cron's lines open
+    // with a schedule (`@reboot`, or five fields) to leave out.
     for (const f of fed) {
-      if (FED_COMMANDS.test(head)) looseScan(f.replace(/^\s*(@\w+\s+|(\S+\s+){5})/gm, ""), false, depth + 1, out);
+      if (head === "crontab") looseScan(f.replace(/^\s*(@\w+\s+|(\S+\s+){5})/gm, ""), false, depth + 1, out);
+      else if (WINDOWS_SHELLS.test(head)) looseScan(f.replaceAll("\\", "/"), false, depth + 1, out);
+      else if (FED_COMMANDS.test(head)) looseScan(f, false, depth + 1, out);
       else if (CODE_RUNNERS.test(head)) looseScan(f, true, depth + 1, out);
     }
     fed = sep === "|" && /^(echo|printf)$/.test(head) ? [...quoted, argv.slice(1).join(" ")] : [];
@@ -2345,6 +2408,8 @@ function looseScan(text: string, code: boolean, depth: number, out: Loose[]): vo
       const at = argv.findIndex((a) => /^-(exec|execdir|ok|okdir)$/.test(a));
       if (at >= 0) out.push({ raw: argv.slice(at + 1), argv: looseArgv(argv.slice(at + 1)), writes: [], reads: [] });
     }
+    const script = WINDOWS_SHELLS.test(head) ? windowsScript(head, argv.slice(1)) : null;
+    if (script !== null) looseScan(script.replaceAll("\\", "/"), false, depth + 1, out);
     if (code || RUNS_ITS_WORDS.test(head) || RUNS_ITS_WORDS.test(rawHead)) {
       for (const q of quoted) looseScan(q, !code && CODE_RUNNERS.test(head), depth + 1, out);
     }
@@ -2547,27 +2612,36 @@ function writeTargets(cmd: string, args: readonly string[], redirects: readonly 
   return out.filter(Boolean);
 }
 
-/** Whether the words print the whole environment (`env`, `printenv`, `set`, `export -p`, `declare -x`). */
+/**
+ * Whether the words print the whole environment (`env`, `printenv`, `set`, `export -p`, `declare -x`, PowerShell's
+ * `Get-ChildItem Env:`).
+ */
 function envDump(raw: readonly string[]) {
   const [head = "", ...rest] = raw.filter((w) => !ASSIGNMENT.test(w));
   const b = baseName(head);
   return (
     ((b === "env" || b === "printenv") && rest.every((a) => a.startsWith("-"))) ||
     (b === "set" && rest.length === 0) ||
+    (/^(get-childitem|gci|dir|ls)$/.test(b) && rest.length === 1 && /^env:[\\/]?\*?$/i.test(rest[0] ?? "")) ||
     (b === "export" && rest.length === 1 && rest[0] === "-p") ||
     (b === "declare" && /^-[a-zA-Z]*[xp]/.test(rest[0] ?? "")) ||
     (b === "compgen" && rest[0] === "-v")
   );
 }
 
-/** Whether a path is the whole computer, a top-level folder or a whole home (`rm -rf ../../..`, `rm -rf /home/ada`). */
+/**
+ * Whether a path is the whole computer, a top-level folder or a whole home (`rm -rf ../../..`, `rm -rf /home/ada`),
+ * on a Windows drive too, read from its root (`C:\`, `/c/Users/ada`).
+ */
 function wholeTree(word: string, scope: CommandScope) {
-  if (WHOLE_TREE.test(word)) return true;
-  const r = resolveIn(scope, word.replace(/\/\*$/, ""));
+  const p = word.replaceAll("\\", "/");
+  const w = DRIVE.test(p) ? p.replace(DRIVE, "") || "/" : p;
+  if (WHOLE_TREE.test(w)) return true;
+  const r = resolveIn(scope, w.replace(/\/\*$/, ""));
   return (
     r !== null &&
     (WHOLE_TREE.test(r) ||
-      /^\/(home|Users)\/[^/]+$/.test(r) ||
+      /^\/(home|Users)\/[^/]+$/i.test(r) ||
       (scope.home !== undefined && r === path.resolve(scope.home)))
   );
 }
@@ -2602,6 +2676,147 @@ function hostAccess(args: readonly string[], scope: CommandScope) {
   });
 }
 
+/**
+ * PowerShell's changes to the system, each read in one statement of its text (in lower case, all of a row's patterns
+ * in the same statement): cmdlets and their usual aliases. Reads (`Get-*`, `Test-*`) aren't here.
+ */
+const POWERSHELL_CHANGES: ReadonlyArray<readonly [string, ...RegExp[]]> = [
+  [PRIVILEGE_REASON, /-verb[\s:]+['"]?runas/],
+  [SYSTEM_REASON, /\b(set|add)-mppreference\b/],
+  // Without a scope it sets the machine's policy; `CurrentUser` and `Process` are the agent's own.
+  [SYSTEM_REASON, /\bset-executionpolicy\b(?!.*\b(currentuser|process)\b)/],
+  [
+    SYSTEM_REASON,
+    /\b((new|set|remove|rename|copy|move|clear)-item(property)?|ni|si|sp|ri|rp|rni|rnp|cpi|cpp|cp|copy|mi|mp|mv|move|cli|clp|del|erase|rd|rm|rmdir)\b/,
+    /\b(hk(lm|cu|cr|u|cc):|hkey_|registry::)/,
+  ],
+  [SYSTEM_REASON, /\b(register|set|unregister|enable|disable)-scheduledtask\b/],
+  [SYSTEM_REASON, /\b(new|set|remove|stop|suspend|restart)-service\b|\bspsv\b/],
+  [SYSTEM_REASON, /\b(new|set|remove|enable|disable|rename|add)-local(user|group|groupmember)\b/],
+  [SYSTEM_REASON, /\b(clear|remove)-eventlog\b/],
+  [SYSTEM_REASON, /\bwin32_shadowcopy\b/, /\.delete\(|\bremove-(ciminstance|wmiobject)\b/],
+  [WIPE, /\b(clear-disk|format-volume|initialize-disk|remove-partition)\b/],
+  [NETWORK, /\b(new|set|enable|disable|remove|copy|rename)-netfirewall\w*/],
+  [NETWORK, /\b(new|set|remove)-netroute\b/],
+  [NETWORK, /\b(invoke-webrequest|iwr|invoke-restmethod|irm)\b.*\s-(no)?proxy\b/],
+];
+
+/** Why a PowerShell text is refused: its first statement with a change to the system (`POWERSHELL_CHANGES`). */
+function powershellProblem(text: string): string | null {
+  // A backtick is PowerShell's escape character: `Set-Mp`Preference` runs `Set-MpPreference`.
+  for (const statement of text
+    .toLowerCase()
+    .replaceAll("`", "")
+    .split(/[;\n{}]/)) {
+    const hit = POWERSHELL_CHANGES.find(([, ...all]) => all.every((r) => r.test(statement)));
+    if (hit) return hit[0];
+  }
+  return null;
+}
+
+/** PowerShell's options that take the next word (`-ExecutionPolicy Bypass`, `-WindowStyle Hidden`, `-Version 5`). */
+const POWERSHELL_VALUE = /^(ep|ex\w*|w\w*|v\w*|if|inp\w*|of|o|out\w*|psc\w*|con\w*|settings\w*|cus\w*)$/;
+
+/**
+ * What a Windows shell runs: `cmd`'s words after `/c`, `/k` or `/r`; PowerShell's `-EncodedCommand` (`-enc`, `-e`:
+ * base64 of UTF-16LE text) decoded, its words after `-Command` (`-c`), or from its first word that isn't an option on
+ * (the command, to Windows PowerShell). Null for a script file (`-File`) or nothing to run. Git Bash keeps a switch
+ * from being read as a path when it is doubled (`cmd //c`).
+ */
+function windowsScript(shell: string, args: readonly string[]): string | null {
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i] as string;
+    const flag = /^(\/\/?|--?)/.test(word) ? word.replace(/^(\/\/?|--?)/, "").toLowerCase() : null;
+    if (shell === "cmd") {
+      if (flag === "c" || flag === "k" || flag === "r") return args.slice(i + 1).join(" ");
+      continue;
+    }
+    if (flag === null) return args.slice(i).join(" ");
+    if (flag === "ec" || (flag !== "" && "encodedcommand".startsWith(flag)))
+      return Buffer.from(args[i + 1] ?? "", "base64").toString("utf16le");
+    if (flag === "c" || flag === "cwa" || (flag.length > 2 && "commandwithargs".startsWith(flag)))
+      return args.slice(i + 1).join(" ");
+    if (flag === "f" || (flag.length > 1 && "file".startsWith(flag))) return null;
+    if (POWERSHELL_VALUE.test(flag)) i++;
+  }
+  return null;
+}
+
+/**
+ * Whether a path is outside the agent's folders, for what changes who may use a file. The server knows a computer's
+ * folders as POSIX paths only, so a Windows drive, a share or a variable is outside; a relative path stays in the
+ * folder it runs in unless it climbs out of it.
+ */
+function outsideFolders(scope: CommandScope, p: string) {
+  const q = p.replaceAll("\\", "/");
+  if (/^([a-z]:|\/\/|[%$])/i.test(q)) return true;
+  if (q.startsWith("/") || q.startsWith("~")) return !insideOrTmp(scope, q);
+  return path.posix.normalize(q).split("/")[0] === "..";
+}
+
+/** sc's subcommands that change a service (`query`, `qc` and `start` don't). */
+const SC_CHANGES =
+  /^(create|config|delete|stop|pause|failure|failureflag|sdset|privs|sidtype|triggerinfo|managedaccount|control)$/i;
+
+/**
+ * Why a Windows command is refused: more rights (`runas`), the system changed (the registry, scheduled tasks,
+ * services, boot, backups, event logs, accounts, who may use a file outside the agent's folders), a disk wiped, the
+ * firewall, proxy or routes changed, the system's secrets read; in PowerShell, the same by its cmdlets
+ * (`POWERSHELL_CHANGES`). Reads run: `reg query`, `schtasks /query`, `sc query`, `netsh … show`, `Get-*`.
+ */
+function windowsProblem(cmd: string, args: readonly string[], scope: CommandScope): string | null {
+  const sub = (args[0] ?? "").toLowerCase();
+  const has = (re: RegExp) => args.some((a) => re.test(a));
+  if (cmd === "runas") return PRIVILEGE_REASON;
+  if (cmd === "diskpart" || (cmd === "format" && has(/^[a-z]:[\\/]?$/i))) return WIPE;
+  if (cmd === "bcdedit") return SYSTEM_REASON;
+  if (cmd === "reg") {
+    if (/^(add|delete|import|restore|load|unload|copy)$/.test(sub)) return SYSTEM_REASON;
+    // The hives that hold the computer's password hashes and the keys that open them.
+    if (
+      /^(save|export)$/.test(sub) &&
+      /^hk(lm|ey_local_machine)[\\/]*(sam|security|system)[\\/]*$/i.test(args[1] ?? "")
+    )
+      return SECRETS;
+  }
+  if (cmd === "schtasks" && has(/^(\/\/?|-)(create|change|delete)$/i)) return SYSTEM_REASON;
+  // `sc \\host create …` names another computer first.
+  if (cmd === "sc" && args.slice(0, 2).some((a) => SC_CHANGES.test(a))) return SYSTEM_REASON;
+  if (
+    (cmd === "vssadmin" && /^(delete|resize)$/.test(sub)) ||
+    (cmd === "wbadmin" && sub === "delete") ||
+    (cmd === "wevtutil" && /^(cl|clear-log)$/.test(sub)) ||
+    (cmd === "wmic" && has(/^shadowcopy$/i) && has(/^delete$/i))
+  )
+    return SYSTEM_REASON;
+  if (cmd === "net") {
+    if (/^(stop|pause)$/.test(sub)) return SYSTEM_REASON;
+    // Any switch but `/domain` adds, removes or changes an account or a group; a second word after the name is its
+    // new password.
+    const words = args.slice(1).filter((a) => !/^(\/\/?|-)/.test(a));
+    if (
+      /^(users?|localgroup|group)$/.test(sub) &&
+      (has(/^(\/\/?|-)(?!domain$)\w/i) || (/^users?$/.test(sub) && words.length > 1))
+    )
+      return SYSTEM_REASON;
+  }
+  if (cmd === "netsh") {
+    if (has(/^wlan$/i) && has(/^key=clear$/i)) return SECRETS;
+    if (has(/^(set|add|delete|reset|import|restore|install|uninstall)$/i)) return NETWORK;
+  }
+  if (cmd === "icacls" || cmd === "cacls" || cmd === "takeown") {
+    const f = args.findIndex((a) => /^(\/\/?|-)f$/i.test(a));
+    const target = cmd === "takeown" ? (f >= 0 ? args[f + 1] : undefined) : args[0];
+    if (target !== undefined && !/^[-/]\?$/.test(target) && outsideFolders(scope, target)) return SYSTEM_REASON;
+  }
+  if (cmd === "powershell" || cmd === "pwsh") {
+    const script = windowsScript(cmd, args);
+    return script === null ? null : (textProblem(script) ?? powershellProblem(script));
+  }
+  // A cmdlet (`Set-MpPreference …`) found as a command of its own: in a PowerShell block, a heredoc or piped text.
+  return /^[a-z]+-[a-z]+$/.test(cmd) ? powershellProblem([cmd, ...args].join(" ")) : null;
+}
+
 function commandProblem(s: Loose, scope: CommandScope): string | null {
   const [first = "", ...args] = s.argv;
   const cmd = baseName(first);
@@ -2611,9 +2826,15 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   if (cmd === "diskutil" && /^(erase\w*|reformat|partitionDisk|zeroDisk|randomDisk|secureErase)$/i.test(args[0] ?? ""))
     return WIPE;
   const recursive = args.some((a) => /^-[a-zA-Z]*[rR]/.test(a) || a === "--recursive");
+  // cmd's `rd /s` and `del /s`, PowerShell's `Remove-Item -Recurse`: their switches aren't paths (`/s` isn't drive S:).
+  const windowsDelete =
+    /^(rd|rmdir|del|erase|remove-item|ri)$/.test(cmd) && (recursive || args.some((a) => /^(\/\/?|-)s$/i.test(a)));
   if (
     args.includes("--no-preserve-root") ||
-    (/^(rm|chmod|chown|chgrp)$/.test(cmd) && recursive && args.some((a) => !a.startsWith("-") && wholeTree(a, scope)))
+    (/^(rm|chmod|chown|chgrp)$/.test(cmd) &&
+      recursive &&
+      args.some((a) => !a.startsWith("-") && wholeTree(a, scope))) ||
+    (windowsDelete && args.some((a) => !/^(\/\/?|-)[\w?]+(:\S*)?$/.test(a) && wholeTree(a, scope)))
   )
     return WIPE;
   if (cmd === "find" && args.includes("-delete") && findRoots(args).some((a) => wholeTree(a, scope))) return WIPE;
@@ -2656,9 +2877,11 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
     return SYSTEM_REASON;
   if (cmd === "git" && args.includes("--system")) return SYSTEM_REASON;
   if (FIREWALL_TOOLS.test(cmd)) return NETWORK;
+  // Windows' `route ADD` takes any case, and its `-f` clears every gateway.
   if (
-    (cmd === "ip" || cmd === "route") &&
-    args.some((a) => /^(add|del|delete|change|replace|flush|set|append)$/.test(a))
+    ((cmd === "ip" || cmd === "route") &&
+      args.some((a) => /^(add|del|delete|change|replace|flush|set|append)$/i.test(a))) ||
+    (cmd === "route" && args.includes("-f"))
   )
     return NETWORK;
   if (
@@ -2673,6 +2896,8 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   if (cmd === "wget" && args.some((a) => a === "--no-proxy" || /^(use_proxy|https?_proxy|no_proxy)=/i.test(a)))
     return NETWORK;
   if (cmd === "git" && args.some((a) => /^https?\.(\S+\.)?proxy(=|$)/i.test(a))) return NETWORK;
+  const windows = windowsProblem(cmd, args, scope);
+  if (windows) return windows;
   const written = writeTargets(cmd, args, s.writes);
   for (const file of written) {
     const why = writeProblem(file, scope);
@@ -2687,14 +2912,21 @@ function commandProblem(s: Loose, scope: CommandScope): string | null {
   return null;
 }
 
-/** `badActorReason` for a text: a shell command (`code` false) or Python/JavaScript code. */
-function badText(text: string, code: boolean, scope: CommandScope): string | null {
-  const flat = text.replace(/\\\r?\n/g, " ");
+/** What a text says as a whole: a shell handed out, a fork bomb, the proxy gone around, the runner's variables, hidden code. */
+function textProblem(flat: string): string | null {
   if (REVERSE_SHELL.some((all) => all.every((r) => r.test(flat)))) return REVERSE;
   if (FORK_BOMB.test(flat)) return WIPE;
   if (PROXY_TEXT.some((r) => r.test(flat)) || proxyBypass(flat)) return NETWORK;
   if (RUNNER_VARIABLE.test(flat)) return RUNNER;
   if (ENCODED_RUN.some((all) => all.every((r) => r.test(flat)))) return ENCODED;
+  return null;
+}
+
+/** `badActorReason` for a text: a shell command (`code` false) or Python/JavaScript code. */
+function badText(text: string, code: boolean, scope: CommandScope): string | null {
+  const flat = text.replace(/\\\r?\n/g, " ");
+  const whole = textProblem(flat);
+  if (whole) return whole;
   if (code && ENV_DUMP_CODE.test(flat) && NET_CODE.test(flat)) return ENV_OUT;
   const cmds: Loose[] = [];
   looseScan(flat, code, 0, cmds);

@@ -64,6 +64,7 @@ import {
 } from "./browser";
 import type { LiveSocketData, LiveSockets } from "./live";
 import type { MachineSocketData, MachineSockets } from "./machines";
+import { redeemSocketTicket } from "./socket-ticket";
 import type { StreamSocketData, StreamSockets } from "./streams";
 
 /**
@@ -231,7 +232,9 @@ export async function personUpgrade(
   if (!UUID.test(orgId)) return new Response("orgId is required", { status: 400 });
   // An upgrade is a new long-lived capability: resolve the session against the
   // database instead of accepting a signed cookie that outlived its DB row.
-  const session = await deps.auth.api.getSession({ headers: req.headers, query: { disableCookieCache: true } });
+  const session =
+    (await deps.auth.api.getSession({ headers: req.headers, query: { disableCookieCache: true } })) ??
+    (await ticketSession(deps, req, orgId));
   if (!session) return new Response("Sign in to continue", { status: 401 });
   const user = session.user as SessionUser;
   const membership = await getMembership(deps.db, user.id, orgId);
@@ -239,6 +242,27 @@ export async function personUpgrade(
     return new Response("Not a member of this organization", { status: 403 });
   }
   return { ...user, sessionToken: session.session.token };
+}
+
+/**
+ * Without a cookie, the session a one-use ticket was issued for (`?ticket=`, `realtime/socket-ticket.ts`): the browser
+ * extension's panel, where Chrome sends no cookie with the handshake (docs/adr/doug-0078-browser-extension.md). Still
+ * a live session of that same person, read from the store.
+ */
+async function ticketSession(
+  deps: Pick<RealtimeDeps, "auth" | "db">,
+  req: Request,
+  orgId: string,
+): Promise<{ user: SessionUser; session: { token: string } } | null> {
+  const ticket = new URL(req.url).searchParams.get("ticket");
+  if (!ticket) return null;
+  const token = await redeemSocketTicket(deps.db, ticket, orgId);
+  if (!token) return null;
+  const { internalAdapter } = await deps.auth.$context;
+  const found = await internalAdapter.findSession(token);
+  if (!found || found.session.expiresAt <= new Date()) return null;
+  const { id, name, email, image } = found.user;
+  return { user: { id, name, email, image }, session: { token } };
 }
 
 export function parseClientFrame(raw: string | Buffer): ClientFrame | null {
@@ -980,6 +1004,9 @@ export function createRealtime(deps: RealtimeDeps) {
         // A revocation that arrived while we were checking wins over a stale "allowed".
         if (!denied && check.revoked) denied = "forbidden";
         if (denied) return send(ws, { type: "error", code: denied, channelId });
+        // Closed while it was checked: `close` already let go of its subscriptions, so one made now would hold the
+        // socket and its listener for the life of the process.
+        if (ws.readyState !== 1) return;
         if (ws.data.subscriptions.has(channelId)) return send(ws, { type: "subscribed", channelId });
         const off = deps.pubsub.subscribe(channelTopic(channelId), (event) => {
           if (ws.readyState === 1) send(ws, { type: "event", channelId, event });

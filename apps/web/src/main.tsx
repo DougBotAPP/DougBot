@@ -5,6 +5,8 @@ import { I18nextProvider } from "react-i18next";
 // Doug: ahead of styles.css, the stylesheets in their old order (vite-boot-styles.ts).
 import "./boot-styles";
 import "./styles.css";
+// The side panel's chat-first look, unlayered after the rest (docs/adr/doug-0078-browser-extension.md).
+import "./extension.css";
 import { authConfigQuery, createApiClient, createSnapshot, keys, type Me, meQuery, outbox } from "@dougbot/client";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -13,6 +15,7 @@ import {
   installHoverPill,
   installLiquidGlass,
   installTitleTips,
+  SKELETON_DELAY_MS,
   setClientProductName,
   trackInput,
 } from "@dougbot/ui";
@@ -22,6 +25,7 @@ import { backToSignIn } from "./app/unauthorized";
 import { createBetterAuthClient } from "./auth/better-auth";
 import { copyPillAddresses } from "./chat/link-pill-copy";
 import { ErrorScreen } from "./components/ErrorScreen";
+import { PagePending } from "./components/PagePending";
 import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
 import { loadI18n, rebrandLoaded, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
@@ -35,6 +39,7 @@ import {
   startVersionWatch,
   VERSION_CHECK_MS,
 } from "./lib/app-version";
+import { holdBootCover } from "./lib/boot-cover";
 import {
   applyDesktopDevice,
   askForPhone,
@@ -43,11 +48,14 @@ import {
   desktopRenderer,
   inDesktopApp,
 } from "./lib/desktop";
-import { tolerateForeignDomEdits } from "./lib/dom-guard";
+import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { startExtensionBridge } from "./lib/extension";
 import { pageScrollReset } from "./lib/page-scroll";
+import { fetchUpdate, loadedCommit, updateCard } from "./lib/release-notes";
 import { showReturnNotices } from "./lib/return-notices";
+import { installScrollingMark } from "./lib/scrolling-mark";
 import { snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
@@ -59,6 +67,7 @@ import { routeTree } from "./routeTree.gen";
 // fail to load (the locale's chunk): a boot that breaks is reported too.
 catchEarlyErrors();
 tolerateForeignDomEdits();
+dropKeylessKeyEvents();
 const api = createApiClient();
 const authConfig = api.account.authConfig();
 void authConfig.then(
@@ -98,6 +107,8 @@ installTitleTips();
 // Doug: the glass pieces' rims bend what is behind them where the browser can (Chromium); elsewhere, blur only.
 installLiquidGlass();
 installHoverPill();
+// The agent's side shows its scrollbar only while it scrolls (lab.css).
+installScrollingMark();
 const toasts = createToastStore();
 // The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
 installSounds();
@@ -137,6 +148,8 @@ snapshot.start();
 const accountMoved = takeAccountMove();
 const asAccount = accountInLink(window.location.search);
 if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
+// In the browser extension's side panel: the bridge to the tab beside it (docs/adr/doug-0078-browser-extension.md).
+startExtensionBridge();
 followAccountChanges();
 watchAccount(api, () => queryClient.getQueryData<Me | null>(keys.me)?.user.id ?? null);
 // What waits for the connection survives a reload of this tab: a new version loaded after a deploy, for one.
@@ -156,6 +169,11 @@ const router = createRouter({
   context: { queryClient, api },
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
+  // A page change keeps the screen before until the next one is ready; past 150 ms (the kit's skeleton delay) the next
+  // page's skeleton stands in, for at least 300 ms so it never flashes (components/PagePending.tsx).
+  defaultPendingMs: SKELETON_DELAY_MS,
+  defaultPendingMinMs: 300,
+  defaultPendingComponent: PagePending,
   scrollRestoration: true,
   scrollToTopSelectors: pageScroll.selectors,
   // No View Transitions: they freeze the whole page while the next one renders (the sidebar's pill
@@ -185,10 +203,15 @@ const versionWatch = startVersionWatch(
   createVersionWatch({
     loaded: loadedEntry(),
     fetchHtml: fetchIndexHtml,
+    // What the new version brings when the server says (release.json), else the plain toast.
     onStale: () =>
-      toasts.show(i18n.t("common.newVersion"), "info", {
-        label: i18n.t("common.reload"),
-        run: () => window.location.reload(),
+      void fetchUpdate(loadedCommit()).then((update) => {
+        if (update) updateCard.show(update);
+        else
+          toasts.show(i18n.t("common.newVersion"), "info", {
+            label: i18n.t("common.reload"),
+            run: () => window.location.reload(),
+          });
       }),
   }),
 );
@@ -235,6 +258,8 @@ if (confirmation) {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
+// index.html's boot screen stays over the app until the app draws something of its own, then fades into it.
+holdBootCover(root);
 
 // The address names an account. In the desktop app, whose window the app itself steers, the browser moves to it
 // before anything is read; refused (not signed in on this window any more), the page opens as whoever is. In a

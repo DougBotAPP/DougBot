@@ -16,10 +16,10 @@ import { AvatarStack, cx } from "@dougbot/ui";
 import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { CanvasMini } from "./canvas";
+import { CanvasMini } from "./canvas/CanvasMini";
 import { DocCover } from "./document/DocCover";
 import { PeerFace, usePeerLooks } from "./peers";
-import { SlideThumb } from "./slides";
+import { SlideThumb } from "./slides/SlideThumb";
 import "./covers.css";
 
 /**

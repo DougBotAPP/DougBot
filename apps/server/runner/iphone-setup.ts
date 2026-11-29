@@ -1,10 +1,10 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import os from "node:os";
 import path from "node:path";
 import type { ControlIphoneSetup } from "@dougbot/adapters/runner-control";
 import { killTree } from "./exec";
 import { extraToolDirs, runTool, which } from "./phones";
+import { type ChildProcess, spawn } from "./spawn";
 import { xcodeBlocked } from "./toolchains";
 import { type AppleLook, appleLook } from "./wda";
 import type { XcodeFixer } from "./xcode-fix";

@@ -24,7 +24,7 @@ import { ComputerPortrait } from "@/computer/ComputerPortrait";
 import { useOrg } from "@/providers/org";
 import { IconButton, type IconName, LineIcon, Text, ToastHost, useToast } from "@/ui";
 import { BrowserCard } from "../browser/BrowserCard";
-import { HeaderPill } from "../chat/HeaderPill";
+import { ChatTitle } from "../chat/ChatTitle";
 import { openSwitchComputer } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { AgentFace } from "../shared/Face";
@@ -157,17 +157,16 @@ function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: B
       help={t("machines.pausedHint")}
     />
   ) : null;
-  // The conversation's own header: close, then the glass pill with the agent's face and sky, "Computador da Ada"
+  // The conversation's own header: close, then the agent's face and title (`ChatTitle`), "Computador da Ada"
   // and the line of what goes on; what taking control means (ⓘ) beside it.
   const title = t("agentComputer.title", g);
   const top = (line: string, action?: ReactNode, info?: ReactNode) => (
     <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
       <IconButton icon="x" plate label={t("mobile.common.close")} onPress={goBack} />
-      <HeaderPill
+      <ChatTitle
         lead={<AgentFace agentId={agentId} size={32} framed={false} mode={f?.working ? "run" : "idle"} />}
         title={title}
         subtitle={line || undefined}
-        color={agentLook(agent).color}
         working={Boolean(f?.working)}
         label={[title, line].filter(Boolean).join(", ")}
       />

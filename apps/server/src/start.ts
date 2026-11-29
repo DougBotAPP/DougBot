@@ -7,6 +7,7 @@ import {
   createBridgeApprovalPortal,
   createComposioClient,
   createComposioMailConnector,
+  createComposioRelayClient,
   createDiskBlobStore,
   createErrorReporter,
   createEvolutionGoGateway,
@@ -26,6 +27,7 @@ import {
   createPostgresDatabaseDriver,
   createPostgresPubSub,
   createPostgresSearchResolver,
+  createProcessSandboxLauncher,
   createRelayPushSender,
   createS3BlobStore,
   createSmtpEmailSender,
@@ -57,6 +59,7 @@ import {
   allowsPrivateEndpoints,
   backfillMemoryTrust,
   cappedPlatformCredentials,
+  composioRelayCredentials,
   composioUsageHook,
   // The approval portal kept in this server's own database (docs/adr/doug-0031-embedded-approval-portal.md).
   createEmbeddedApprovalPortal,
@@ -81,6 +84,7 @@ import {
   memoryBudget,
   meterComposio,
   moveIssueComments,
+  noticeLendingComputers,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -88,10 +92,13 @@ import {
   resolveHostDns,
   retireHostTokens,
   retireMillionSendMailboxes,
+  serverLending,
+  setCliSessionDefault,
   setDougTeamTexts,
   setMessageLinkBase,
   setPlatformCapDefault,
   setRestrictionNotices,
+  setServerLending,
   setWorkspaceComputers,
   shareCacheInvalidations,
   surfaceRoomFiles,
@@ -128,6 +135,7 @@ import { createRestartHold } from "./restart-hold";
 import { carryDepsOf } from "./routes/app/carry";
 import { workerHealth } from "./routes/health";
 import { startServerBrowser } from "./server-browser";
+import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
@@ -166,7 +174,9 @@ export function applyBootSwitches(config: Config) {
   // The operator API's events feed records only while that API is on (ADR 0056).
   enableOperatorEvents(Boolean(config.OPERATOR_API_TOKEN));
   // Where each workspace gets its own computer, the computers people bring are targets, never agents' homes.
-  setWorkspaceComputers(config.MACHINE_PROVISIONING === "external");
+  setWorkspaceComputers(config.MACHINE_PROVISIONING !== "off");
+  // New agents as CLI sessions, where the server's flag says so and their workspace doesn't refuse it (doug-0068).
+  setCliSessionDefault(config.CLI_SESSION_DEFAULT === "on");
 }
 
 /**
@@ -363,8 +373,21 @@ async function boot(
   const platformBlobs = platformBlobStore(config, database.db);
   const defaults: Adapters = {
     search: createPostgresSearchResolver(database.db),
-    // PGlite (native mode) is one process: nothing to tell other replicas.
-    pubsub: database.client ? await createPostgresPubSub(postgresJsNotifier(database.client)) : createMemoryPubSub(),
+    // PGlite (native mode) is one process: nothing to tell other replicas. A break in delivery stops every app's live
+    // updates, so it is reported as an error (ADR 0104), and its end says how long it lasted (ADR 0010).
+    pubsub: database.client
+      ? await createPostgresPubSub(postgresJsNotifier(database.client, database.listenClient), {
+          onTrouble: (kind, detail) => {
+            if (kind === "resumed") log.warn("realtime events reach their subscribers again", { kind, ...detail });
+            else
+              log.error("realtime events stopped reaching their subscribers", {
+                kind,
+                ...detail,
+                error: detail.error ?? kind,
+              });
+          },
+        })
+      : createMemoryPubSub(),
     presence: createMemoryPresence(),
     rateLimiter: createMemoryRateLimiter(),
     keyWrapper: localKeyWrapper,
@@ -390,6 +413,8 @@ async function boot(
       config,
       database.db,
       meterComposio({ db: database.db, cap: config.COMPOSIO_CALLS_PER_MONTH, pubsub: () => resolved?.pubsub }),
+      keyWrappers,
+      release,
     ),
     // People's Postgres databases for agents (ADR 0039): always on; every connection is checked and read-only.
     databases: createPostgresDatabaseDriver(),
@@ -424,9 +449,16 @@ async function boot(
   log.info("platform file storage", { kind: defaults.platformBlobs.kind });
   log.info("transactional email", { sender: defaults.email.id });
   log.info("mail for agents", {
-    composio: Boolean(defaults.mail?.composio),
+    composio: config.COMPOSIO_API_KEY ? "own key" : defaults.mail?.composio ? "DougBot's connector relay" : "off",
     imap: Boolean(defaults.mail?.imap),
   });
+  if (composioRelayOn(config)) {
+    // Said at every boot, so whoever runs the server knows what leaves it and how to stop it.
+    log.info(
+      "Apps through Composio (Instagram, Gmail, Drive, Slack…) go through DougBot's connector relay: their sign-ins are held in DougBot's Composio project and each call's arguments and answer pass through it, which keeps only counts. COMPOSIO_RELAY_URL=off turns it off; COMPOSIO_API_KEY uses a Composio project of your own.",
+      { relay: new URL(config.COMPOSIO_RELAY_URL).host },
+    );
+  }
   log.info("browser push", defaults.webPush ? { webPush: "on", contact: vapidSubject(config) } : { webPush: "off" });
   log.info("phone push", pushModes);
   if (relayed) {
@@ -505,6 +537,9 @@ async function boot(
   // Addresses a workspace names (custom MCP servers, its own bucket, pages agents read) are pinned to public ones at
   // every request, except where the operator lets workspaces reach this server's network.
   allowPrivateOutbound(allowsPrivateEndpoints(config));
+  // ADR 0237: people's computers lend their internet to this server's own computer and its reads of web pages, except
+  // where a provisioner makes the workspaces' computers (the Cloud), which borrow alone.
+  setServerLending(config.MACHINE_PROVISIONING !== "external");
   // Per-process caches for agent/org/channel config, scopes, connections, credential rows (30 s TTL).
   enableCaches();
   enableAccountStandIns(config.AI_ACCOUNT_STAND_IN);
@@ -539,7 +574,12 @@ async function boot(
     log.warn("emails' pictures not found: they won't show", { dir: join(webDir, "email"), missing });
   }
   // The Doug's browser on this server (docs/adr/doug-0062-doug-server-browser.md): off without agent-browser or Chrome.
-  const serverBrowser = await startServerBrowser(config, log).catch((error: unknown) => {
+  // Its pages may leave through the workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md), read once the engine exists.
+  let fixedIpOf: ReturnType<typeof buildEngine>["fixedIp"] | null = null;
+  const serverBrowser = await startServerBrowser(config, log, {
+    upstream: async (orgId) => (fixedIpOf ? fixedIpOf.upstream(orgId) : null),
+    failing: (orgId) => void fixedIpOf?.failing(orgId).catch(() => undefined),
+  }).catch((error: unknown) => {
     log.warn("server browser didn't start", { error: String(error) });
     return null;
   });
@@ -555,6 +595,7 @@ async function boot(
     log,
     errors,
   });
+  fixedIpOf = engine.fixedIp;
   // The saved Jev key, before anything calls Jev (vision reads it synchronously); the saved GitHub App likewise.
   await engine.jevKey.ready();
   await engine.githubApp.ready();
@@ -609,6 +650,14 @@ async function boot(
       if (moved > 0) log.info("files moved out of agent rooms", { moved });
     })
     .catch((error: unknown) => log.warn("files move out of agent rooms failed", { error: String(error) }));
+  // Off the boot path: where this server lends (ADR 0237), each owner of a computer paired before hears it once.
+  if (serverLending()) {
+    void noticeLendingComputers(database.db)
+      .then((told) => {
+        if (told > 0) log.info("lending computers' owners told", { told });
+      })
+      .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
+  }
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
@@ -638,8 +687,19 @@ async function boot(
   // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,
   // before the hold below exists: declared first, nothing is held until it is made (ADR doug-0005).
   let restartHold: ReturnType<typeof createRestartHold> | undefined;
+  // Each workspace's own computer on this host (docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).
+  const sandboxes =
+    config.MACHINE_PROVISIONING === "server"
+      ? createProcessSandboxLauncher({
+          root: config.SERVER_SANDBOX_DIR,
+          serverUrl: config.PUBLIC_URL,
+          command: config.SERVER_SANDBOX_RUNNER.split(/\s+/).filter(Boolean),
+          log: (line) => log.info(line),
+        })
+      : undefined;
   const workers = startWorkers({
     db: database.db,
+    ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
@@ -651,6 +711,7 @@ async function boot(
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
     approvalPortal: adapters.approvalPortal ?? undefined,
     ...(adapters.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
+    connectors: engine.connectorDeps,
     browserLive: engine.browserLive,
     desktops: engine.desktops,
     machines: engine.machineHub,
@@ -681,6 +742,8 @@ async function boot(
   });
   restartHold = hold;
   const telemetry = worker ? null : startTelemetry({ db: database.db, config, log });
+  // Whether a newer DougBot server is out, once a day (docs/adr/doug-0071-outdated-server-notice.md).
+  const serverCheck = worker ? null : startServerUpdateCheck({ db: database.db, config, log });
 
   const auth = createAuth({
     db: database.db,
@@ -723,6 +786,7 @@ async function boot(
         voice: engine.voice,
         liveVoice: engine.liveVoice,
         house: engine.house,
+        fixedIp: engine.fixedIp,
         phone: engine.phone,
         videoReviews: engine.videoReviews,
         whatsappAgent: engine.whatsappAgent,
@@ -827,6 +891,7 @@ async function boot(
         emails: adapters.email.delivers,
         humanCheck: adapters.humanCheck,
         sessions: engine.sessions,
+        composio: config.COMPOSIO_API_KEY ? (adapters.mail?.composio?.client ?? null) : null,
       });
   if (operator) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
@@ -841,14 +906,17 @@ async function boot(
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
+    sandboxes?.stopAll();
     // The switch is the process's: a server started after this one sets its own.
     allowPrivateOutbound(false);
+    setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops
     // listening, and holds new requests for the next one instead of failing them.
     if (config.SHUTDOWN_DELAY_MS > 0) await Bun.sleep(config.SHUTDOWN_DELAY_MS);
     // HTTP stops taking requests (the new deploy serves them). Not awaited: the
     // promise resolves only once every socket is closed, and browser tabs never close theirs.
     telemetry?.stop();
+    serverCheck?.stop();
     void server?.stop();
     void operator?.stop();
     // Runners reconnect to the next instance, and people's desktops and terminals open again there.
@@ -1018,6 +1086,21 @@ function gifProvider(config: Config, key: () => string | null): GifProvider | nu
 }
 
 /**
+ * Whether this server reaches Composio's apps through DougBot's connector relay: no key of its own, the relay not
+ * turned off, and the relay not this server itself (docs/adr/doug-0072-connectors-via-dougbot.md).
+ */
+export function composioRelayOn(
+  config: Pick<Config, "COMPOSIO_API_KEY" | "COMPOSIO_RELAY_URL" | "PUBLIC_URL">,
+): config is typeof config & { COMPOSIO_RELAY_URL: string } {
+  if (config.COMPOSIO_API_KEY || config.COMPOSIO_RELAY_URL === "off") return false;
+  try {
+    return new URL(config.COMPOSIO_RELAY_URL).host !== new URL(config.PUBLIC_URL).host;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * People's mailboxes for agents (ADR 0038): Gmail/Outlook through Composio when keyed, IMAP unless turned off. The same
  * Composio client serves the connectors that go through it (ADR 0107).
  */
@@ -1025,6 +1108,8 @@ function mailAdapters(
   config: Config,
   db: Database,
   beforeToolCall: (call: { slug: string; userId: string }) => Promise<void>,
+  keyWrappers: () => KeyWrapper[],
+  version: string,
 ): MailAdapters {
   const composio = config.COMPOSIO_API_KEY
     ? createComposioClient({
@@ -1037,7 +1122,18 @@ function mailAdapters(
         authConfigs: composioAuthConfigs(config),
         beforeToolCall,
       })
-    : null;
+    : composioRelayOn(config)
+      ? // No key of its own: the same apps through DougBot's connector relay
+        // (docs/adr/doug-0072-connectors-via-dougbot.md), behind the same client.
+        createComposioRelayClient({
+          url: config.COMPOSIO_RELAY_URL,
+          credentials: composioRelayCredentials(db, keyWrappers, config.COMPOSIO_RELAY_URL),
+          publicUrl: config.PUBLIC_URL,
+          version,
+          onExecute: composioUsageHook(db),
+          beforeToolCall,
+        })
+      : null;
   // A mail server named by a person never resolves to our network (private, loopback, metadata).
   const checkHost = async (host: string) => {
     const addresses = await resolveHostDns(host);

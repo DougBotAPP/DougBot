@@ -5,7 +5,9 @@ import {
   envValue,
   findOnWindowsPath,
   npmNativeLauncher,
+  npmNodeLauncher,
   windowsShell,
+  windowsShellLine,
   winQuote,
 } from "../../runner/executors";
 
@@ -221,4 +223,82 @@ test("npm's launcher for a native binary starts that binary directly; a Node scr
     cliSpawn(["codex"], ["exec"], path, "win32", { exists: (f) => f === `${dir}\\codex.cmd`, read: () => nodeScript })
       .file,
   ).toBe(windowsShell());
+});
+
+/** npm's launcher for a Node script (Claude Code's `claude.cmd`), as npm writes it. */
+const NODE_SHIM = [
+  "@ECHO off",
+  "GOTO start",
+  ":find_dp0",
+  "SET dp0=%~dp0",
+  "EXIT /b",
+  ":start",
+  "SETLOCAL",
+  "CALL :find_dp0",
+  "",
+  'IF EXIST "%dp0%\\node.exe" (',
+  '  SET "_prog=%dp0%\\node.exe"',
+  ") ELSE (",
+  '  SET "_prog=node"',
+  "  SET PATHEXT=%PATHEXT:;.JS;=;%",
+  ")",
+  "",
+  'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*',
+  "",
+].join("\r\n");
+
+test("npm's launcher for a Node script starts node with the script, no cmd.exe between (as the lab does)", () => {
+  const dir = "C:\\Users\\Jane Doe\\AppData\\Roaming\\npm";
+  const shim = `${dir}\\claude.cmd`;
+  const script = `${dir}\\node_modules\\@anthropic-ai\\claude-code\\cli.js`;
+  const node = "C:\\Program Files\\nodejs\\node.exe";
+  const path = `${dir};C:\\Program Files\\nodejs`;
+  const read = (file: string) => (file === shim ? NODE_SHIM : null);
+  const on =
+    (...files: string[]) =>
+    (f: string) =>
+      files.includes(f);
+  // The node on the PATH.
+  expect(npmNodeLauncher(shim, path, read, on(script, node))).toEqual({ node, script });
+  // A node beside the launcher comes first, as the launcher's own IF EXIST says.
+  expect(npmNodeLauncher(shim, path, read, on(script, node, `${dir}\\node.exe`))).toEqual({
+    node: `${dir}\\node.exe`,
+    script,
+  });
+  // A path the launcher names (the lab's test launcher's `SET _prog=<node>`).
+  const named = NODE_SHIM.replace(/IF EXIST[\s\S]*?\r\n\)\r\n/, "SET _prog=D:\\node\\node.exe\r\n");
+  expect(npmNodeLauncher(shim, path, () => named, on(script, "D:\\node\\node.exe"))).toEqual({
+    node: "D:\\node\\node.exe",
+    script,
+  });
+  // No node, no script, out of its folder, not npm's: cmd.exe.
+  expect(npmNodeLauncher(shim, path, read, on(script))).toBeNull();
+  expect(npmNodeLauncher(shim, path, read, on(node))).toBeNull();
+  expect(
+    npmNodeLauncher(
+      shim,
+      path,
+      () => NODE_SHIM.replace("node_modules", "..\\..\\x"),
+      () => true,
+    ),
+  ).toBeNull();
+  expect(
+    npmNodeLauncher(
+      shim,
+      path,
+      () => NODE_SHIM.replace("SET dp0=%~dp0", "REM"),
+      () => true,
+    ),
+  ).toBeNull();
+
+  expect(cliSpawn(["claude"], ["-p", "", "a,b"], path, "win32", { exists: on(shim, script, node), read })).toEqual({
+    file: node,
+    args: [script, "-p", "", "a,b"],
+    env: { NoDefaultCurrentDirectoryInExePath: "1" },
+  });
+});
+
+test("a % on cmd.exe's line stays text (the lab's %%cd:~,%)", () => {
+  const run = windowsShellLine("C:\\t\\tool.bat", ["%PATH%"]);
+  expect(run.args.at(-1)).toBe('""C:\\t\\tool.bat" "%%cd:~,%PATH%%cd:~,%""');
 });

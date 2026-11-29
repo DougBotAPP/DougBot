@@ -1,20 +1,25 @@
 import { instanceQuery, meQuery, useApi, useClientLook, useMe } from "@dougbot/client";
 import { Button, EmptyState, setClientProductName } from "@dougbot/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { RouterContext } from "@/app/router-context";
 import { ContextMenuHost } from "@/components/DesktopMenus";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { ErrorScreen } from "@/components/ErrorScreen";
-import { AccountDeletingScreen } from "@/components/Standing";
 import { useBackCloses } from "@/hooks/useBackCloses";
 import { rebrandLoaded } from "@/i18n";
 import { switchAccount } from "@/lib/accounts";
-import { askForPhone, asksForPhone, inDesktopApp, pageReadyAfterPaint, routeNewWindowLinks } from "@/lib/desktop";
+import { askForPhone, asksForPhone, inDesktopApp, pageReadyWhenSettled, routeNewWindowLinks } from "@/lib/desktop";
 import { dispatchPushOpen } from "@/lib/push-open";
 import { listenForPushOpens } from "@/lib/web-push";
+
+// An account on its way out sees only this screen: it brings the deletion and sign-in forms, which no other page of the
+// first load needs, so it loads when an account has a deletion date (ADR 0088).
+const AccountDeletingScreen = lazy(() =>
+  import("@/components/Standing").then((m) => ({ default: m.AccountDeletingScreen })),
+);
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: Root,
@@ -42,8 +47,17 @@ function SignedIn() {
   const api = useApi();
   const myId = me?.user.id ?? null;
   useBackCloses();
-  // In the app: once this first screen is on the glass, the app's cover over the window goes.
-  useEffect(pageReadyAfterPaint, []);
+  // In the app: once this first screen is on the glass with its first data (or its skeletons, on a slow network), the
+  // app's cover over the window goes.
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      pageReadyWhenSettled({
+        fetching: () => queryClient.isFetching(),
+        subscribe: (listener) => queryClient.getQueryCache().subscribe(listener),
+      }),
+    [queryClient],
+  );
   // In the app: a link to another site opens in the browser, one to this server in the window (main_window.rs).
   useEffect(() => (inDesktopApp() ? routeNewWindowLinks() : undefined), []);
   // The app opens a page of the site that is already open (the tray, a notification, ⌘-click) without
@@ -79,7 +93,13 @@ function SignedIn() {
       <ClientBrand />
       {inDesktopApp() && !inWorkspace && <DesktopDragStrip />}
       <ContextMenuHost />
-      {deletion ? <AccountDeletingScreen dueAt={deletion.dueAt} /> : <Outlet />}
+      {deletion ? (
+        <Suspense fallback={null}>
+          <AccountDeletingScreen dueAt={deletion.dueAt} />
+        </Suspense>
+      ) : (
+        <Outlet />
+      )}
     </>
   );
 }

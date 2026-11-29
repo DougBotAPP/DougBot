@@ -1,4 +1,4 @@
-import { type LiveRoom, useLivePeers } from "@dougbot/client";
+import { type LiveRoom, useLivePeers } from "@dougbot/client/live";
 import type { SlideView as SlideData } from "@dougbot/live/slides";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

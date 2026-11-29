@@ -2611,7 +2611,8 @@ function UnreadCount({
 
 /**
  * The account button: your face with your presence badge; under the name, your line (or how you appear). It opens a
- * menu right above it: you on top (face, name, @ and how you appear, your line in a well, a plan near its limit), then
+ * menu right above it: you on top (face, name, @ and how you appear, your line in a well, a plan near its limit but
+ * at the lab rail's foot, where the plans are rings over the face), then
  * your status (how you appear, or what you're up to), your profile, your settings (Configurações › Sua conta) and
  * signing out. The face on top changes your photo, as Editar perfil's Trocar foto does. Deleting the account starts at
  * the bottom of Sua conta, not here beside Sair, where a slip would open it. It and adding a password keep their
@@ -2636,9 +2637,10 @@ interface AccountActions {
  * The person's menu. On top (`personal`, or `head` in a team's workspace, DougBot's sidebar): their face, name and a
  * line under it (`sub`: the workspace and its counts), opening the workspaces to switch and the account's actions.
  */
-function AccountMenu({
+export function AccountMenu({
   personal = false,
   head = false,
+  face = false,
   sub,
   onWorkspace,
   actions,
@@ -2648,6 +2650,9 @@ function AccountMenu({
   head?: boolean;
   /** At the rail's foot: what left the rail for this menu (the owner, 24 November 2026), Go to… and Uso by its name. */
   rail?: { jump: () => void; usage: string };
+  /** The face alone, at the foot of the page rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the
+   * menu opens beside it, to the left. */
+  face?: boolean;
   /** Opens the workspace's full-screen menu, which holds the account's actions too ("Você"): from the head, and as an
    * item of the menu at the rail's foot. */
   onWorkspace?: () => void;
@@ -2785,14 +2790,24 @@ function AccountMenu({
   return (
     <>
       <Menu
-        side={onTop ? "bottom" : "top"}
+        side={face ? "left" : onTop ? "bottom" : "top"}
+        align={face ? "end" : undefined}
         className="profile-menu"
         onClosed={() => {
           afterMenu.current?.();
           afterMenu.current = null;
         }}
         trigger={
-          onTop ? (
+          face ? (
+            <button
+              type="button"
+              className="lab-rail__button lab-rail__me"
+              aria-label={`${t("shell.account")}: ${who}`}
+              title={who}
+            >
+              <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
+            </button>
+          ) : onTop ? (
             // On top, as the workspace's header is in a team's: the face (how you appear on it) and the name.
             <button
               type="button"
@@ -2860,7 +2875,8 @@ function AccountMenu({
             </span>
           </div>
         )}
-        <PlanNearLimitItem />
+        {/* At the rail's foot the plans are rings over the face (`RailUsage`): the menu carries none. */}
+        {!face && <PlanNearLimitItem />}
         <MenuSeparator />
         {rail && (
           <>
@@ -2960,7 +2976,7 @@ function AccountMenu({
  * workspace makes one (`offersNewWorkspace`). Mounted only while the menu is open: the counts load then. No role beside
  * each: one person's own workspaces.
  */
-function MenuWorkspaces() {
+export function MenuWorkspaces() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const look = useWorkspaceLook();

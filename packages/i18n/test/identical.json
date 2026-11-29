@@ -303,6 +303,7 @@
       "invites.links",
       "invites.linkLabel",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -401,7 +402,8 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "portal.typesLower.story",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "lab.apps"
     ],
     "es": [
       "liveVoice.phoneLine.gptLive",
@@ -663,6 +665,7 @@
       "machines.oneClick.tools.antigravity",
       "settings.section.roles",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -753,7 +756,9 @@
       "places.settings.devTag",
       "portal.typesLower.reel",
       "bugReport.pullRequest",
-      "bugReport.plan"
+      "bugReport.plan",
+      "lab.apps",
+      "onboarding.first.personal"
     ],
     "fr": [
       "members.agentsCount",
@@ -1194,6 +1199,7 @@
       "invites.type",
       "invites.typesCount",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -1354,7 +1360,14 @@
       "approvals.fields.type",
       "approvals.fields.client",
       "approvals.fields.date",
-      "portal.production.tab"
+      "portal.production.tab",
+      "lab.kinds.agents",
+      "lab.conversations",
+      "lab.pages",
+      "lab.memoryNotes",
+      "lab.sessionFirst",
+      "lab.portal.clients",
+      "onboarding.first.agents"
     ],
     "de": [
       "liveVoice.phoneLine.gptLive",
@@ -1813,6 +1826,7 @@
       "invites.links",
       "invites.linkLabel",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -1922,7 +1936,10 @@
       "places.tiles.team",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "bugReport.plan"
+      "bugReport.plan",
+      "lab.apps",
+      "lab.folders.name",
+      "lab.review.video"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2305,6 +2322,7 @@
       "invites.link",
       "invites.linkLabel",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "appsDownload.computer",
@@ -2391,7 +2409,8 @@
       "portal.typesLower.reel",
       "portal.typesLower.story",
       "bugReport.pullRequest",
-      "bugReport.output"
+      "bugReport.output",
+      "lab.review.video"
     ],
     "nl": [
       "members.agentsCount",
@@ -3006,6 +3025,7 @@
       "invites.links",
       "invites.linkLabel",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "appsDownload.computer",
@@ -3138,7 +3158,12 @@
       "portal.typesLower.story",
       "bugReport.pullRequest",
       "bugReport.plan",
-      "approvals.fields.type"
+      "approvals.fields.type",
+      "lab.apps",
+      "lab.home.review",
+      "lab.home.inReview",
+      "lab.review.video",
+      "onboarding.first.agents"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
@@ -3313,6 +3338,7 @@
       "machines.oneClick.tools.grok",
       "machines.oneClick.tools.antigravity",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -3544,6 +3570,7 @@
       "machines.oneClick.tools.grok",
       "machines.oneClick.tools.antigravity",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -3766,6 +3793,7 @@
       "machines.oneClick.tools.grok",
       "machines.oneClick.tools.antigravity",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -4148,6 +4176,7 @@
       "invites.byEmail",
       "invites.edit",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -4226,7 +4255,8 @@
       "portal.typesLower.reel",
       "portal.typesLower.carousel",
       "portal.typesLower.story",
-      "bugReport.pullRequest"
+      "bugReport.pullRequest",
+      "lab.review.video"
     ],
     "tr": [
       "liveVoice.phoneLine.gptLive",
@@ -4424,6 +4454,7 @@
       "machines.oneClick.tools.grok",
       "machines.oneClick.tools.antigravity",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -4500,7 +4531,8 @@
       "portal.typesLower.reel",
       "portal.typesLower.carousel",
       "bugReport.pullRequest",
-      "bugReport.plan"
+      "bugReport.plan",
+      "lab.review.video"
     ],
     "pl": [
       "members.agentsCount",
@@ -4809,6 +4841,7 @@
       "invites.link",
       "invites.linkLabel",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -4892,7 +4925,8 @@
       "places.tiles.agents",
       "places.settings.devTag",
       "bugReport.pullRequest",
-      "bugReport.plan"
+      "bugReport.plan",
+      "onboarding.first.agents"
     ],
     "ru": [
       "liveVoice.phoneLine.gptLive",
@@ -5052,6 +5086,7 @@
       "machines.oneClick.tools.grok",
       "machines.oneClick.tools.antigravity",
       "appsDownload.appStore",
+      "appsDownload.android",
       "appsDownload.googlePlay",
       "appsDownload.iphone",
       "storage.connect.provider.r2",
@@ -5249,6 +5284,7 @@
       "vidro.phone.agent"
     ],
     "fr": [
+      "agentInfo.routines",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
       "devices.os.android",
@@ -5363,6 +5399,7 @@
       "vidro.agenda.kind.routine"
     ],
     "de": [
+      "agentInfo.name",
       "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
@@ -5542,6 +5579,7 @@
       "vidro.agenda.kind.routine"
     ],
     "nl": [
+      "agentInfo.routines",
       "vidro.toolName.team",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",

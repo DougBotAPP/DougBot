@@ -17,6 +17,7 @@ import {
   LODI_ID,
   ORG_ID,
   seedState,
+  withChatPrefs,
   withRightHand,
 } from "./fake-api";
 import { notification } from "./fakes/notifications";
@@ -375,7 +376,9 @@ describe("the widgets row on Início (docs/adr/doug-0055-redesign-vidro.md, adde
   });
 
   test("Editar: '−' takes one out, '+ Widget' puts one in; each change kept for me on the server", async () => {
-    const state = seedState({ authConfig: { approvalPortal: true } });
+    // Modo Dev on, as a server that keeps choices says: without it the first saved choice would turn the shell into the
+    // lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), whose Início has no widgets row.
+    const state = withChatPrefs(seedState({ authConfig: { approvalPortal: true } }), { advanced: true });
     await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
     await settle(4);
     await click(screen().getByRole("button", { name: "Editar" }));

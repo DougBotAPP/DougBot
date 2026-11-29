@@ -212,6 +212,38 @@ describe('the reporter\'s pull requests, and which reached production (addendum 
       "run1",
     );
     expect(down.map((p) => p.state)).toEqual(["unknown", "unknown", "unknown"]);
+
+    // A private repository answers only with the desk's token, which goes on every call.
+    clearReportPullCache();
+    const sent: (string | null)[] = [];
+    const privateRepo = async (input: string | URL | Request, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get("authorization");
+      sent.push(auth);
+      return auth === "Bearer ghs_read" ? github(input) : new Response("not found", { status: 404 });
+    };
+    const withToken = await bugReportPulls(
+      { db: f.db, fetch: privateRepo as typeof fetch },
+      { ...desk, githubToken: "ghs_read" },
+      zeca.id,
+      "run1",
+    );
+    expect(withToken.map((p) => [p.number, p.deployed])).toEqual([
+      [12, null],
+      [9, false],
+      [7, true],
+    ]);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((a) => a === "Bearer ghs_read")).toBe(true);
+  });
+
+  test("the desk carries the read token only when it is set", () => {
+    const ids = { BUG_REPORTS_ORG_ID: "o", BUG_REPORTS_AGENT_ID: "a" };
+    expect(bugReportDesk(ids)).toEqual({ orgId: "o", agentId: "a" });
+    expect(bugReportDesk({ ...ids, BUG_REPORTS_GITHUB_TOKEN: "t" })).toEqual({
+      orgId: "o",
+      agentId: "a",
+      githubToken: "t",
+    });
   });
 });
 

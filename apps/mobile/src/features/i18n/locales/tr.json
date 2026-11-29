@@ -594,6 +594,10 @@
           "routine": "Her pazartesi bana bu hafta ne yaptığını anlat"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Ajan bilgisi",
+      "channel": "Grup bilgisi"
     }
   },
   "plus": {
@@ -1233,7 +1237,9 @@
       "suggested": "Önerilenler",
       "all": "Tümü",
       "none": "Bu adla bir saat dilimi yok"
-    }
+    },
+    "pullInfo": "Bilgi için çek",
+    "pullInfoHint": "Bir konuşmada en yeni mesajın ötesine yukarı çekerek ajanın ya da grubun bilgilerini aç."
   },
   "delete": {
     "intro": "Bunun geri dönüşü yok.",
@@ -2257,6 +2263,7 @@
       "tool_request": "{{names}}, {{device}} cihazınızda {{tool}} açmanızı istiyor",
       "cli_request": "{{names}}, {{device}} cihazınıza {{tool}} kurmanızı istiyor",
       "folder_request": "{{names}}, {{device}} cihazınızda {{path}} klasörünü istiyor",
+      "internet_shared": "Ajanlar artık web sitelerini {{device}} bilgisayarının internetiyle açıyor",
       "allowOnce": "Bir kez izin ver",
       "always": "{{name}} için her zaman izin ver",
       "no": "Hayır",
@@ -3702,6 +3709,7 @@
       "team": "ajanlar ve kişiler",
       "proposals": "ajanların fikirleri",
       "kanban": "panolar ve kartlar",
+      "memory": "ekibin notları ve ajanların öğrendikleri",
       "wiki": "ekibin bildikleri",
       "vault": "girişler ve anahtarlar",
       "computer": "ajanların çalıştığı yer",
@@ -4002,5 +4010,23 @@
       "inControl": "Kontrol sende",
       "asked": "{{name}} yardımını istedi"
     }
+  },
+  "agentInfo": {
+    "title": "Bilgiler",
+    "missing": "Bu ajan artık burada değil.",
+    "look": "Görünümü web sitesinde değiştir",
+    "name": "Ad",
+    "role": "Unvan",
+    "rolePlaceholder": "Ajanının ne yaptığını anlat",
+    "doesEmpty": "Henüz talimat yok",
+    "brain": "Beyin",
+    "aiMore": "Yapay zekâ ayarları",
+    "knows": "Bilir",
+    "memories": "Anılar",
+    "acts": "Yapar",
+    "routines": "Rutinler",
+    "usage": "Kullanım",
+    "rules": "Kurallar",
+    "profile": "Profili gör"
   }
 }

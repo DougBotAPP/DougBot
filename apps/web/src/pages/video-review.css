@@ -365,9 +365,68 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/*
+ * "Pedir mudanças" (doug-0012, addendum 2026-11-27): the one box for what changes, where the two actions were. Its
+ * title and where the note goes on one line, the field, the microphone with its wave, attachments, then its actions.
+ */
+.vr-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  scroll-margin-block: var(--space-4);
+}
+.vr-ask:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.vr-ask__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vr-ask__where {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.vr-ask__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vr-ask__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Over the picture until the first note: where a change is asked. Quiet, and never in the way of the tap. */
+.vr-tap-hint {
+  position: absolute;
+  top: var(--space-2);
+  inset-inline: var(--space-2);
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: rgb(0 0 0 / 0.62);
+  color: #fff;
+  font-size: var(--text-sm);
+  text-align: center;
+  pointer-events: none;
+}
+
 @media (max-width: 639px) {
-  /* On a phone the decision's two buttons share the card's width. */
-  .vr-decide__acts > * {
+  /* On a phone the decision's two buttons share the card's width, and so do the box's. */
+  .vr-decide__acts > *,
+  .vr-ask__acts > * {
     flex: 1;
   }
 }
@@ -598,7 +657,7 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   margin-top: var(--space-1);
 }
 
-/* An editor's master whose light copy is still being made (docs/adr/doug-0012-editor-delivery.md). */
+/* An original this browser can't decode (ProRes), while its light copy is made (doug-0012, addendum 2026-11-27). */
 .vr-preparing {
   position: absolute;
   inset: 0;
@@ -609,4 +668,79 @@ html:not([data-pointer]) .vr-parts__one:focus-visible {
   background: rgb(0 0 0 / 0.6);
   color: #fff;
   text-align: center;
+}
+
+/* A note being recorded, beside its Stop: the dot, the clock and the microphone's live wave (the composer's). */
+.vr-rec {
+  /* Beside the button in a row it takes the room left, never under 160 (it wraps first); in a column it's one line. */
+  flex: 1 1 0;
+  min-width: min(160px, 100%);
+  height: var(--control-h-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vr-rec__dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vr-rec__dot {
+    animation: vr-rec-blink 1.1s ease-in-out infinite;
+  }
+}
+@keyframes vr-rec-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+.vr-rec__time {
+  flex: none;
+  min-width: 38px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vr-rec__wave {
+  flex: 1;
+  min-width: 0;
+  height: var(--space-6);
+  --voice-on: var(--danger);
+  --voice-off: var(--line-strong);
+}
+
+/* Big icons, like Finder's icon view: a grid of tiles, the cover large above the words. */
+.vr-list--icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-3);
+}
+.vr-list--icons > .vr-task {
+  grid-column: 1 / -1;
+}
+.vr-list--icons .vr-task__videos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+.vr-row--icon {
+  flex-direction: column;
+  align-items: stretch;
+  height: 100%;
+  text-align: center;
+}
+.vr-row--icon > :first-child {
+  align-self: center;
+}
+.vr-row--icon .vr-row__cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+.vr-row--icon .vr-row__words {
+  flex: none;
+}
+.vr-row--icon > :last-child {
+  align-self: center;
 }

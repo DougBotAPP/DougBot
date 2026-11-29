@@ -10,6 +10,7 @@ import type {
   MachineTask,
   MemoryUpdate,
   Message,
+  NotificationCount,
   SecretRequest,
   ThreadInfo,
   VoiceDroppedEvent,
@@ -112,6 +113,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, inDesktopApp, thisMac } from "@/lib/desktop";
+import { inExtension, ticketedSocket } from "@/lib/extension";
 import { feedIsland, island } from "@/lib/island";
 import { notificationAudience } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
@@ -448,7 +450,11 @@ export function RealtimeProvider({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one socket per org; toast and language are read live
   useEffect(() => {
-    const conn = new RealtimeConnection({ url: realtimeUrl(window.location, orgId), createSocket });
+    // In the browser extension's side panel the socket opens with a ticket (docs/adr/doug-0078-browser-extension.md).
+    const conn = new RealtimeConnection({
+      url: realtimeUrl(window.location, orgId),
+      createSocket: inExtension() ? ticketedSocket(createSocket) : createSocket,
+    });
     // Catch up over HTTP after a reconnect: events sent while offline are gone.
     const offReconnect = conn.onReconnect(() => {
       // A reconnect is often a deploy: is this tab still on the app the server serves?
@@ -508,8 +514,24 @@ export function RealtimeProvider({
         event.alert !== false &&
         inDesktopApp()
       ) {
-        const agentName = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id)?.name;
+        const agentOf = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id);
+        const agentName = (id: string) => agentOf(id)?.name;
         const notice = desktopNotice(tRef.current, orgId, event.notification, agentName);
+        // The notch's island on a Mac (the app picks what it shows): a new one from an agent, unread.
+        const n = event.notification;
+        const actor = n.actors.find((a) => a.type === "agent");
+        if (actor && !n.readAt && !n.doneAt) {
+          const agent = agentOf(actor.id);
+          const unread = qc.getQueryData<NotificationCount>(keys.notificationCount(orgId))?.unread ?? 0;
+          void thisMac
+            .island(
+              orgId,
+              n,
+              agent ? { name: agent.name, appearance: agent.appearance ?? undefined } : undefined,
+              unread,
+            )
+            .catch(() => {});
+        }
         if (notice)
           void thisMac
             .notify(
@@ -869,6 +891,11 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       if (event.type === "message.pinned" || event.type === "message.unpinned") {
         cachePinned(qc, orgId, channelId, event.messageId, event.type === "message.pinned");
         void qc.invalidateQueries({ queryKey: keys.pins(orgId, channelId) });
+      }
+      // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the conversation's sessions read again, so the
+      // screen empties to the new one and the header's session tabs follow.
+      if (event.type === "conversation.session") {
+        void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
       }
       // Act with undo: an agent message's receipts changed (made, undone, redone): replace the list.
       // A long work moved, updated or ended (ADR 0121): its anchor's line redraws; its card on the board too.

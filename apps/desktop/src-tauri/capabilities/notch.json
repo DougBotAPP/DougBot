@@ -1,6 +1,6 @@
 {
   "identifier": "notch",
-  "description": "The notch (off by default): live state of the agents on this Mac, its own size and place.",
+  "description": "The notch (on by default on a Mac): live state of the agents on this Mac, its own size and place.",
   "windows": ["notch"],
   "permissions": [
     "core:default",
@@ -9,6 +9,10 @@
     "allow-open-external",
     "allow-show-window",
     "allow-notch-info",
-    "allow-notch-place"
+    "allow-notch-place",
+    "allow-notch-haptic",
+    "allow-notch-reply",
+    "allow-notch-open",
+    "allow-notch-decide"
   ]
 }

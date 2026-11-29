@@ -236,9 +236,9 @@ pre,
 }
 @media (min-width: 761px) {
   [data-theme] .sidebar {
-    flex-basis: 272px;
-    width: 272px;
-    min-width: 272px;
+    flex-basis: var(--side-w, 272px);
+    width: var(--side-w, 272px);
+    min-width: var(--side-w, 272px);
     height: auto;
     margin: 12px 0 12px 12px;
     border-radius: 24px;
@@ -2013,6 +2013,58 @@ img.ac-logo__mark {
   color: var(--db-texto-leve);
 }
 
+/* ── A bot alive and calm (docs/adr/doug-0084-avatar-motion.md). At rest it breathes: a slow rise of 2% from its
+   floor, once every 6.4 s, out of step with its neighbours (`--bot-fase`, from its name), never on the 18 px faces
+   of receipts and lines of text. A reply that just ended gives one small hop with its happy eyes. The Doug's logo,
+   which has no drawn state, bobs while he works like the other bots. The live kit (`.ac-bot--vivo`) moves itself. ── */
+@media (prefers-reduced-motion: no-preference) {
+  .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo) {
+    transform-origin: 50% 90%;
+    animation: db-respira 6.4s ease-in-out var(--bot-fase, 0s) infinite;
+  }
+  .ac-avatar--bot[data-estado="terminou"] > .ac-bot:not(.ac-bot--vivo) {
+    transform-origin: 50% 90%;
+    animation: db-pronto 560ms var(--spring) 1;
+  }
+  .ac-avatar--bot[data-estado="trabalhando"] > .ac-bot--logo {
+    transform-origin: 50% 85%;
+    animation: db-corpo 1.6s var(--dg-ease, ease-in-out) infinite;
+  }
+  .ac-bot--photo[data-estado="trabalhando"] > img {
+    transform-origin: 50% 85%;
+    animation: db-corpo 1.6s var(--dg-ease, ease-in-out) infinite;
+  }
+}
+@keyframes db-respira {
+  0%,
+  100% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-0.5px) scale(1.02, 1.025);
+  }
+}
+@keyframes db-pronto {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(-3px) scale(1.05);
+  }
+  70% {
+    transform: translateY(0) scale(0.98, 1.01);
+  }
+}
+/* Off screen (one shared observer marks it, avatar-motion.ts) every loop of a face stands still. */
+.ac-avatar[data-offscreen],
+.ac-avatar[data-offscreen]::before,
+.ac-avatar[data-offscreen] * {
+  /* biome-ignore lint/complexity/noImportantStyles: a pause over every loop a face has, however specific its rule
+     (the animation shorthand resets the play state) */
+  animation-play-state: paused !important;
+}
+
 /* ── Reduced motion: nothing moves (a bot's eyes say its state by their shape, not by moving). ── */
 @media (prefers-reduced-motion: reduce) {
   .ac-bot,
@@ -2111,6 +2163,13 @@ img.ac-logo__mark {
 }
 /* The agent's identity card: its bot (or photo) on the stage, no colored tile behind it. */
 [data-theme] .agp-id__look {
+  background: none;
+  box-shadow: none;
+}
+/* The hero's face over the cover: only the bot, no square behind it (the owner, 28 November 2026: "não precisava ter
+   esse quadrado aqui, só o avatar"). The page's ring cut a face out of a painted cover; the cover here is the stage
+   itself, so the ring was a dark tile around the bot, its presence dot on the tile's corner instead of the bot's. */
+[data-theme] .agp-face {
   background: none;
   box-shadow: none;
 }
@@ -2745,8 +2804,11 @@ img.ac-logo__mark {
   position: relative;
 }
 /* …and a small "working" bubble on its top corner (the identity's green, three dots that light in turn), from the
-   36 faces up: the list and the hero row say who is at work without reading a line. */
-.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(> .ac-bot[data-estado="trabalhando"])::before {
+   36 faces up: the list and the hero row say who is at work without reading a line. Only on a face drawn still (the
+   SVG, a photo, the logo): the kit's live face says it by moving (docs/adr/doug-0083-bot-alive.md), one motion a face. */
+.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
+  > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
+)::before {
   content: "";
   position: absolute;
   top: -4px;
@@ -2765,7 +2827,9 @@ img.ac-logo__mark {
     0 2px 8px color-mix(in srgb, var(--db-verde-acento) 45%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(> .ac-bot[data-estado="trabalhando"])::before {
+  .ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
+    > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
+  )::before {
     animation: db-bolha 1.2s steps(1, end) infinite;
   }
 }
@@ -2793,7 +2857,7 @@ img.ac-logo__mark {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ac-avatar--bot:has(> .ac-bot[data-estado="trabalhando"])::before {
+  .ac-avatar--bot:has(> .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"])::before {
     animation: none;
   }
 }
@@ -2866,7 +2930,9 @@ img.ac-logo__mark {
     0 0 0 1.5px var(--presence-ring, var(--db-palco-2));
 }
 /* The working bubble, quieter: 14 by 8, its dots 1.2. */
-.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(> .ac-bot[data-estado="trabalhando"])::before {
+.ac-avatar--bot:not(.ac-avatar--xs, .ac-avatar--sm):has(
+  > .ac-bot:not(.ac-bot--vivo)[data-estado="trabalhando"]
+)::before {
   top: -2px;
   right: -3px;
   width: 14px;

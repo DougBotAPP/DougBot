@@ -18,6 +18,7 @@ import {
   type MessageView,
   messageCard,
   openConsultationsIn,
+  PAGE_LIMITS,
   pendingReturns,
   postPersonMessage,
   requireChannelAccess,
@@ -711,6 +712,28 @@ export function chatRoutes(deps: AppDeps) {
               .openapi({
                 description:
                   "In a live file's conversation (ADR 0199): what you had selected in the file. Stored as `meta.liveRef` ({ artifactId, kind, title, selection? }) and shown as the message's `liveRef`. Only that conversation's own file (400 `message.live_ref`).",
+              }),
+            page: z
+              .object({
+                url: z.string().max(PAGE_LIMITS.url),
+                title: z
+                  .string()
+                  .max(PAGE_LIMITS.title * 4)
+                  .optional(),
+                selection: z
+                  .string()
+                  .max(PAGE_LIMITS.selection * 4)
+                  .optional(),
+                text: z
+                  .string()
+                  .max(PAGE_LIMITS.text * 4)
+                  .optional(),
+              })
+              .nullable()
+              .optional()
+              .openapi({
+                description:
+                  "The web page open beside the conversation, read by the browser extension (docs/adr/doug-0078-browser-extension.md). Stored as `meta.page` ({ url, title, selection?, text? }), each text trimmed and cut (title 300, selection 4000, text 30000 characters); the agent reads it as outside data. 400 `message.page` when `url` isn't http or https.",
               }),
             clientId: z
               .string()

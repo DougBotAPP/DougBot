@@ -10,9 +10,9 @@ test("what the workspace does: the company's step, the business types saved as i
   // The type, the sentence, the site and the files' names go together and come back together, as on the web
   // (`companyContext`, `companyOf`), on the company's one screen.
   const flow = src("onboarding/OnboardingFlow.tsx");
-  expect(flow).toContain("context: companyContext(t, answers)");
+  expect(flow).toContain("context: companyContext(t, company)");
   expect(flow).toContain("companyTyped ?? companyOf(t, context)");
-  expect(flow).toContain('t("onboarding.company.title")');
+  expect(flow).toContain('t("onboarding.first.companyTitle")');
   // The setup card's own screen for it is gone: the onboarding asks it once.
   expect(src("agents/setup/SetupStepScreen.tsx")).not.toContain("BUSINESS_TYPES");
   expect(BUSINESS_TYPES.at(-1)).toBe("other");

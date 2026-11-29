@@ -40,12 +40,38 @@ export function LateReplyRow({ channelId, late }: { channelId: string; late: Lat
 
 /** The session the run started in, read only, scrolled to its reply (`sessionOfRun`, `…/sessions/{id}/messages`). */
 function LateReplySheet({ channelId, late }: { channelId: string; late: LateReply }) {
+  const orgId = useOrgId();
+  const sessions = useSessions(orgId, channelId);
+  const home = sessions.data ? sessionOfRun(sessions.data, late.runId) : null;
+  return (
+    <SessionAtMessageSheet
+      channelId={channelId}
+      sessionId={home ? (home.id ?? "first") : null}
+      messageId={late.messageId}
+    />
+  );
+}
+
+/**
+ * One session of a conversation, read only, scrolled to a message: the late reply's "Ver", and a push about a message
+ * of an earlier session (`session` on the push, docs/adr/doug-0068-agent-as-cli-session.md, addendum 2026-11-27).
+ * `sessionId`: the session's id, `first` for the conversation's first one; null while it is still being found.
+ */
+export function SessionAtMessageSheet({
+  channelId,
+  sessionId,
+  messageId,
+}: {
+  channelId: string;
+  sessionId: string | null;
+  messageId: string | null;
+}) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const c = useColors();
   const dir = useDirectory();
   const sessions = useSessions(orgId, channelId);
-  const home = sessions.data ? sessionOfRun(sessions.data, late.runId) : null;
+  const home = sessionId ? (sessions.data?.find((s) => (s.id ?? "first") === sessionId) ?? null) : null;
   // The session's own name (its summary's title, else the first thing said in it), else the day it began.
   const session = home ? sessions.data?.find((s) => s.id === home.id) : undefined;
   const title =
@@ -58,7 +84,7 @@ function LateReplySheet({ channelId, late }: { channelId: string; late: LateRepl
           minute: "2-digit",
         }).format(new Date(home.startedAt))
       : t("places.session.earlier"));
-  const messages = useSessionMessages(orgId, channelId, home ? (home.id ?? "first") : "first", Boolean(home));
+  const messages = useSessionMessages(orgId, channelId, sessionId ?? "first", Boolean(sessionId));
   const scroll = useRef<ScrollViewInstance>(null);
   return (
     <>
@@ -70,9 +96,9 @@ function LateReplySheet({ channelId, late }: { channelId: string; late: LateRepl
           {messages.data.map((m) => (
             <View
               key={m.id}
-              style={[styles.msg, m.id === late.messageId && { backgroundColor: c.sunken }]}
+              style={[styles.msg, m.id === messageId && { backgroundColor: c.sunken }]}
               onLayout={
-                m.id === late.messageId
+                m.id === messageId
                   ? (e) => scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 80), animated: false })
                   : undefined
               }

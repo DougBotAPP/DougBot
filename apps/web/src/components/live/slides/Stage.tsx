@@ -1,4 +1,4 @@
-import type { LiveRoom } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import type { Box, Guide, Point } from "@dougbot/live";
 import type { Peer, PeerUser } from "@dougbot/live/awareness";
 import {

@@ -4,6 +4,7 @@ import {
   BRAIN_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CONTEXT_LIMIT_PROTOCOL,
+  GEMINI_ANY_OS_PROTOCOL,
   MISSION_PROTOCOL,
   OPENCODE_ACP_PROTOCOL,
   SPEED_PROTOCOL,
@@ -70,6 +71,7 @@ describe("brain settings", () => {
     expect(normalizeBrainModel("claude_code", "fable")).toBe("fable");
     expect(normalizeBrainModel("claude_code", "claude-fable-5-2")).toBe("fable");
     expect(brainModelId("claude_code", "fable")).toBe("claude-fable-5-2");
+    expect(brainModelLabel("claude_code", "fable")).toBe("Fable 5.2");
     expect(brainModelOptions("codex").every((o) => o.modelId?.startsWith("gpt"))).toBe(true);
     // Codex offers the catalog's OpenAI rows, GPT-6.1 Terra and GPT-6 Astra among them; GPT-6.1 Sol stays its default.
     expect(brainModelOptions("codex").map((o) => o.label)).toEqual([
@@ -171,20 +173,25 @@ describe("brain settings", () => {
           .map((o) => [o.kind, o.reason ?? null]),
       );
     // An older Windows runner refuses every OpenCode turn; Cursor and Grok Build don't run on Windows; the Antigravity
-    // CLI only on Linux.
+    // CLI off Linux only from `GEMINI_ANY_OS_PROTOCOL` (ADR 0143, addendum 2026-11-27): before, the runner is too old.
     expect(reasons(mac({ os: "windows", protocol: OPENCODE_ACP_PROTOCOL - 1, executors }))).toEqual({
       cursor: "system",
       opencode: "runner_old",
       grok: "system",
-      antigravity: "system",
+      antigravity: "runner_old",
     });
     expect(reasons(mac({ os: "windows", protocol: OPENCODE_ACP_PROTOCOL, executors })).opencode).toBeNull();
     expect(reasons(mac({ os: "darwin", protocol: OPENCODE_ACP_PROTOCOL - 1, executors }))).toEqual({
       cursor: null,
       opencode: null,
       grok: null,
-      antigravity: "system",
+      antigravity: "runner_old",
     });
+    for (const os of ["windows", "darwin"]) {
+      expect(reasons(mac({ os, protocol: GEMINI_ANY_OS_PROTOCOL, executors })).antigravity).toBeNull();
+    }
+    expect(reasons(mac({ os: "other", protocol: GEMINI_ANY_OS_PROTOCOL, executors })).antigravity).toBe("system");
+    expect(reasons(mac({ os: "linux", protocol: GEMINI_ANY_OS_PROTOCOL - 1, executors })).antigravity).toBeNull();
     expect(reasons(mac({ os: "linux", protocol: OPENCODE_ACP_PROTOCOL, executors }))).toEqual({
       cursor: null,
       opencode: null,

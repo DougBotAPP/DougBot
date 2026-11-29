@@ -24,6 +24,7 @@ import { type BrakeReport, brakeWakes, callableAgents, LATER_JOB, notCallableWhy
 import { HANDOFF_REMIND_JOB, remindBrowserHandoff } from "./browser/handoff";
 import { typingLogFor } from "./burst";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
+import { CLI_REVIEW_JOB, reviewCliSession } from "./cli-session/review";
 import { crowdedAgents, publishQueueChanged } from "./computer-queue";
 import { CONNECTION_CHECK_JOB } from "./connection-check";
 import {
@@ -1002,9 +1003,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if ("skipped" in res && res.skipped === "running")
         throw Object.assign(new Error("its run is still going"), { retryable: true });
     },
+    // A CLI session's background review (docs/adr/doug-0068-agent-as-cli-session.md §6): its runs' learning queued.
+    [CLI_REVIEW_JOB]: async (job) => {
+      await reviewCliSession(deps.db, { orgId: orgOf(job), bindingId: String(job.payload.bindingId) });
+    },
     [LEARN_JOB]: async (job) => {
       if (!deps.context) return;
-      const res = await learnRun(deps.context, { orgId: orgOf(job), runId: String(job.payload.runId) });
+      const res = await learnRun(deps.context, {
+        orgId: orgOf(job),
+        runId: String(job.payload.runId),
+        signal: String(job.payload.signal ?? ""),
+      });
       // Its run went on after the turn that queued it: the outbox's backoff brings it back once the run ends.
       if (res.skipped === "running") throw Object.assign(new Error("its run is still going"), { retryable: true });
       if (res.saved.length > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");

@@ -356,6 +356,11 @@ export interface ApprovalPortal {
   newVersion(client: string, item: string, input: PortalVersion): Promise<PortalJob>;
   editItem(client: string, item: string, edit: PortalItemEdit, by?: string): Promise<void>;
   /**
+   * Takes a sent post off the portal: the client no longer sees it, nor its files and notes. Only before it is
+   * released to the publishing service: a released, scheduled or published post is refused (409).
+   */
+  deleteItem(client: string, item: string, by?: string): Promise<void>;
+  /**
    * Releases an approved post for publication at `when` (ISO with an offset): from there the portal's own scheduler
    * takes it to the publishing service, and the post turns `scheduled` once that service has it.
    */
@@ -808,6 +813,9 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
           })
         ).trabalho as Wire,
       ),
+    deleteItem: async (client, item, by) => {
+      await request(`/itens/${encodeURIComponent(client)}/${encodeURIComponent(item)}/apagar`, { json: { por: by } });
+    },
     editItem: async (client, item, edit, by) => {
       const json: Wire = { por: by };
       if (edit.title !== undefined) json.titulo = edit.title;
@@ -1121,6 +1129,16 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
       jobs.set(id, job);
       if (input.key) keys.set(id, input.key);
       return job;
+    },
+    deleteItem: async (client, item) => {
+      check();
+      const at = items.findIndex((i) => i.client === client && i.id === item);
+      const found = items[at];
+      if (!found) throw new ApprovalPortalError(404, "item not found");
+      if (found.released || found.status === "scheduled" || found.status === "published") {
+        throw new ApprovalPortalError(409, "a post already released to the publishing service can't be deleted");
+      }
+      items.splice(at, 1);
     },
     editItem: async (client, item, edit, by) => {
       check();

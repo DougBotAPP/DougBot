@@ -1,19 +1,17 @@
 import type { ReactionCount } from "@dougbot/client";
 import { useCorrectMessage } from "@dougbot/client";
-import { formatInt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Locked, Textarea } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "./org-context";
-import { DOWN, ReactButton, reactionOf, reactionState, UP, useMessageReactions } from "./Reactions";
+import { ReactButton, reactionOf, useMessageReactions } from "./Reactions";
 
 /**
- * 👍/👎 and "Corrigir resposta" on an agent reply. Both feed the agent's
- * learning (phase 5); 👍/👎 are reactions like any other (same pills under
- * the message). Also "Reagir" (any emoji) and `quick` actions ("Responder").
- * Shown on hover or keyboard focus, always reachable with Tab.
+ * The bar on an agent reply: Reagir (any emoji), `quick` ("Responder") and "…", the same three a person's message has.
+ * 👍/👎 and "Corrigir resposta", which feed the agent's learning, are in "…" (`useMessageMenu` with `feedback`): one
+ * way to react on the bar is enough. Shown on hover or keyboard focus, always reachable with Tab.
  */
 export function MessageFeedback({
   messageId,
@@ -29,62 +27,19 @@ export function MessageFeedback({
   active: boolean;
   /** Reactions from the message list. */
   initial?: ReactionCount[];
-  /** Before the feedback buttons (e.g. "Responder"). */
+  /** After Reagir (e.g. "Responder"). */
   quick?: ReactNode;
-  /** The "…" menu (Salvar na wiki, Copiar link, Responder em thread). */
+  /** The "…" menu (Ajudou, Não ajudou, Corrigir resposta, Salvar na wiki, Copiar link…). */
   more?: ReactNode;
 }) {
-  const { t, i18n } = useTranslation();
-  const { me } = useOrg();
+  const { t } = useTranslation();
   const reactions = useMessageReactions(messageId, initial, { feedback: true, load: active });
-  const [correcting, setCorrecting] = useState(false);
-  const up = reactionState(reactions.list, UP, me.user.id);
-  const down = reactionState(reactions.list, DOWN, me.user.id);
-
   return (
-    <>
-      <div
-        className="ac-msg__actions"
-        role="toolbar"
-        aria-label={t("channel.actions", { name: agentName })}
-        data-open={correcting}
-      >
-        <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
-        {quick}
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={t("channel.helpful")}
-          aria-pressed={up.mine}
-          disabled={reactions.pending}
-          icon="thumbUp"
-          onClick={() => reactions.toggle(UP)}
-        >
-          {up.count > 0 && <span className="ac-msg__reaction-count">{formatInt(i18n.language, up.count)}</span>}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label={t("channel.notHelpful")}
-          aria-pressed={down.mine}
-          disabled={reactions.pending}
-          icon="thumbDown"
-          onClick={() => reactions.toggle(DOWN)}
-        >
-          {down.count > 0 && <span className="ac-msg__reaction-count">{formatInt(i18n.language, down.count)}</span>}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon="edit"
-          aria-label={t("channel.correct")}
-          onClick={() => setCorrecting(true)}
-        />
-        {more}
-      </div>
-      <CorrectionDialog open={correcting} onOpenChange={setCorrecting} messageId={messageId} agentName={agentName} />
-    </>
+    <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: agentName })}>
+      <ReactButton onPick={(emoji) => reactions.toggle(reactionOf(emoji))} />
+      {quick}
+      {more}
+    </div>
   );
 }
 

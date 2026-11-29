@@ -152,6 +152,22 @@ one's container (Caddy or Tailscale), which `docker compose up` alone would leav
 
 </details>
 
+### Updating
+
+The product lives in the server: the desktop app loads your server's own site and the phone app reads its API, so new
+features reach your people only once the server is updated. In the folder with `docker-compose.yml` and `.env`:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+Your settings stay in `.env` and the database in its volume, so nothing is lost. Once a day the server asks
+`https://dougbot.app/api/server/latest` which version is the newest (the request carries only this server's commit,
+so the answer lists what changed since). While yours is older, every workspace owner and administrator sees a line at
+the top of the app, with **How to update**, and a row in **You** on the phone. Closing the line hides it until the page
+loads again: it comes back until the server is updated. `SERVER_UPDATE_CHECK=off` in `.env` turns the check and the
+notice off (docs/adr/doug-0071-outdated-server-notice.md).
+
 <details>
 <summary><b>Updates from the app</b></summary>
 
@@ -243,6 +259,73 @@ your browser or the app's window: the request names the system and, like any req
 another site, carries this instance's address (its `Origin` header) and the browser's IP. The app asks
 DougBot for its own updates when it starts and every 6 hours, naming its system and processor (its
 version too, when it installs one). On Linux the AppImage updates itself; a deb downloads the new deb.
+
+</details>
+
+<details>
+<summary><b>Agents use a person's internet</b></summary>
+
+Some sites answer only visitors from their own country, or treat a datacenter address as a robot. When your
+instance runs on a VPS and you use it from the desktop app on your own computer, the agents can open websites
+through that computer's internet instead: your home address and location, as if you opened them yourself.
+
+**Who lends.** Each person's connected computer (the desktop app's **Use this Mac/PC**, or a runner they paired)
+shows **Agents use this computer's internet** on its page in Settings › Devices, in the desktop app's Preferences
+and on the phone. It is on by default; only the person who connected it turns it on, and an admin may turn it off.
+The owners of computers paired before this existed hear it once in the inbox, with **Turn off**. Among the
+computers that lend and are online, the one turned on last carries the traffic ("In use now" on its page).
+
+**Who borrows.**
+
+- This server's own computer (This server as the agents' computer, below): its agents' browsers and programs, and
+  the server's own reads of web pages for agents (`web_fetch` and the DuckDuckGo search page).
+- A computer marked the workspace's whose own switch is off: a runner on the VPS itself, or another box. A VPS
+  paired as a connected computer lends by default (and, being the newest, would be picked), so on its page mark it
+  the workspace's and turn **Agents use this computer's internet** off.
+- A person's own computer that doesn't lend doesn't borrow, and a computer that lends never goes out through
+  another, nor through itself.
+
+The borrowing computer's page then says "Agents use the internet of Ana's laptop (Ana)".
+
+**What goes through it.** Only connections to ports 80 and 443, of agents' programs (the commands they run, their
+coding CLIs and tasks) and browsers started after it began: the runner hands them `HTTPS_PROXY`, `ALL_PROXY`
+and `NODE_USE_ENV_PROXY=1` toward a proxy of its own on `127.0.0.1`, and Chrome its `--proxy-server` flag. Never
+this server's own calls (the database, email, model providers, MCP servers and connectors, updates), never the AI
+CLIs' model and sign-in services (`NO_PROXY`), never private, local or this computer's addresses, and never the
+search service you set (Brave, SearXNG). The lending computer resolves each name itself and refuses non-public
+addresses and its own networks, at most 256 connections at once, with no daily cap. With nothing lending online, a
+refusal or a lending computer that doesn't answer, connections go out the usual way (and stay that way for a
+minute before asking again). A runner that runs with a proxy of its own (`HTTPS_PROXY` in its environment), or
+whose agents run in a network of their own (a `networkLauncher` or `networkMark`), keeps it, and its agents get
+nothing from this.
+
+**Good to know.**
+
+- The lent bytes pass through your server, between the two computers' connections to it; nothing goes to
+  DougBot. Both computers must reach the same server process (one replica, or sticky connections).
+- The proxy settings are cooperative: a program that ignores them goes out its usual way. They are not a security
+  boundary. On a computer where agents run as the computer's own user, any local program can use the runner's
+  proxy (only for public web addresses, through this workspace's lending computer); where each agent is its own
+  user, only that workspace's agents reach it.
+- A computer needs an app new enough: a lending one the DougBot desktop app or runner from the version that
+  lends, a borrowing one from the version that borrows; older ones keep their usual way.
+- To stop it, turn the switch off on every computer that lends.
+- A server with `MACHINE_PROVISIONING=external` (a provisioner makes the workspaces' computers) lends only to each
+  workspace's own managed computer, never to its own computer nor to its reads of web pages.
+
+</details>
+
+<details>
+<summary><b>A fixed Brazilian IP</b></summary>
+
+With the Zim Mídia service configured (`ZIM_MEDIA_URL`, `ZIM_MEDIA_SECRET`), owners and admins find **IP fixo
+brasileiro** in Settings › Usage (and on the phone's Usage screen): a residential address in Brazil, R$ 5 a month
+paid from the same credits as media generation. When nobody's computer lends its internet, the workspace's own
+computers (this server's, the managed one, one marked the workspace's) and the server's own reads and browser
+open websites through it, on ports 80 and 443 and public addresses only, with the same exceptions as a lent
+connection. If it fails, connections go out the usual way, and after a few failures in a row the server asks for
+another address at no charge. Its credentials never reach a browser or an agent: only the runner holds them, in
+memory (docs/adr/doug-0075-ip-fixo.md). Off, nothing changes.
 
 </details>
 
@@ -800,6 +883,11 @@ internet instead, and need it public:
   panel in **Settings → Connectors** checks the installations with GitHub when it opens.
 - Composio's events (`/api/webhooks/composio`, with `COMPOSIO_API_KEY`): new mail for routines, and connector
   accounts that expired.
+- A Telegram bot's messages arrive at `/api/webhooks/telegram/…` when the internet reaches the instance; otherwise the
+  server asks Telegram for them every 30 seconds, which works on a private network too.
+- Threads' pictures and videos: Meta fetches them from a link of this server (`/api/connector-media/…`, good for an
+  hour). On a private network Threads posts text only. Meta's deauthorize and data deletion callbacks
+  (`/api/webhooks/meta/…`) need it too.
 - AI apps that call from their own servers (Apps de IA, below): claude.ai, the Claude apps and ChatGPT reach
   `/mcp` from the internet. Claude Code, Cursor and VS Code on a computer that reaches the server don't need it.
 
@@ -837,6 +925,7 @@ ones a self-hosted instance usually touches:
 | `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
+| `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `whatsapp` (WhatsApp numbers). |
@@ -865,7 +954,8 @@ ones a self-hosted instance usually touches:
 | `TELEMETRY` | `on` | `off` stops the anonymous usage report (Optional services and what they receive). |
 | `FEEDBACK_RELAY` | `true` | The apps' feedback form sends what a person writes to the DougBot team. `false`: no form (Optional services and what they receive). |
 | `TYPESAFE_API_KEY` | | Your TypeSafe key for Jev, or an OpenRouter key (`sk-or-…`) to call the same Jev through OpenRouter (AI: plans and keys). Wins over the key added in Settings → AI and usage. |
-| `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). |
+| `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). Without it they go through DougBot's connector relay. |
+| `COMPOSIO_RELAY_URL` | `https://dougbot.app/api/composio-relay/v1` | DougBot's connector relay, used when `COMPOSIO_API_KEY` is unset; `off` turns it off. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
@@ -945,14 +1035,32 @@ volume. With all four `S3_*` variables set they go to that bucket instead, and w
 Postgres. Choose before the first upload: a file stays in the store it was written to. An
 organization can also keep its files in a bucket of its own (**Settings → Storage**).
 
-**Services through Composio (optional).** Google Drive, Google Calendar, Sheets and Docs, Slack,
-Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Instagram, Facebook Pages, LinkedIn, YouTube,
-Pinterest, Reddit and WhatsApp Business have no server that connects to us directly;
-Asana, Figma, Intercom, Dropbox and Square have one that doesn't let us in yet. With `COMPOSIO_API_KEY`
-set to the key of a project of yours at https://composio.dev, they connect through it: people sign in on
-Composio's page with Composio's own app (in English, and the service's consent screen says "Composio"),
-with no key to paste. Without it they don't show in **Add connector**, and the ones waiting on their
-vendor show as coming soon. Composio bills your project per tool call; `COMPOSIO_CALLS_PER_MONTH` caps
+**Social and ads connectors of our own (optional).** Telegram needs nothing from you: each workspace makes a bot with
+@BotFather and pastes its token in **Add connector → Telegram**. X, Threads, Meta Ads and TikTok each need a developer
+app you register with the vendor, their variables set as `docs/social-apps-checklist.md` says, step by step; without
+them the service doesn't show as connectable.
+
+**Apps through Composio: on out of the box, through DougBot.** Google Drive, Google Calendar, Sheets
+and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Instagram, Facebook Pages,
+LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business have no server that connects to us directly;
+Asana, Figma, Intercom, Dropbox and Square have one that doesn't let us in yet; Gmail and Outlook
+mailboxes for agents go the same way. They all connect through Composio, and with nothing set up your
+server reaches them through DougBot's connector relay on dougbot.app
+(docs/adr/doug-0072-connectors-via-dougbot.md): it registers there on first use, no account needed,
+and DougBot's Composio project pays for the calls. People sign in on Composio's page with Composio's own
+app (in English, and the service's consent screen says "Composio"), with no key to paste, and come back
+to your server. **Privacy:** through the relay, those apps' sign-ins (their OAuth tokens) are held in
+DougBot's Composio project, and each tool call's arguments and answer pass through dougbot.app and
+Composio; the relay keeps only counts. Each installation may make up to 20,000 calls a month through
+it (2,000 an hour, 60 new connections an hour). Composio's events for your accounts (new mail for
+routines, an expired account) are forwarded to `{PUBLIC_URL}/api/webhooks/composio`, signed, when your
+server is reachable from the internet. `COMPOSIO_RELAY_URL=off` turns the relay off (these apps are then
+unavailable, and the agents say so and why).
+
+**Your own Composio project (optional).** With `COMPOSIO_API_KEY` set to the key of a project of yours
+at https://composio.dev, the same apps connect through your project instead of DougBot's, with no
+monthly limit of ours and nothing passing through dougbot.app. Accounts connected through the relay
+don't move to your project: reconnect them once. Composio bills your project per tool call; `COMPOSIO_CALLS_PER_MONTH` caps
 each workspace (0, the default, for none), and **Settings → Usage** shows each workspace its calls this
 month. To use an OAuth app of your own instead of Composio's, add it to your Composio project as an auth
 config for its toolkit and set `COMPOSIO_AUTH_CONFIGS=googledrive=ac_…` (several pairs separated by
@@ -1135,7 +1243,9 @@ the desktop app's own updates: a check at start and every 6 hours
 one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
 for its newest version from the browser (Connect a computer, above, says what that request carries).
-The instance itself downloads nothing from DougBot. With `UPDATES` on (the default) it reads, at most every 3 hours while the owner has the app
+With `SERVER_UPDATE_CHECK` on (the default) the instance asks DougBot once a day which server version is the newest
+(`https://dougbot.app/api/server/latest?from=<its commit>`), carrying nothing else about it.
+Beyond that, the instance itself downloads nothing from DougBot. With `UPDATES` on (the default) it reads, at most every 3 hours while the owner has the app
 open, the newest image's description from its registry (`https://ghcr.io/v2/dougbotapp/dougbot/…`, without an account) and,
 when the owner opens the update, the list of changes from GitHub's public API
 (`https://api.github.com/repos/DougBotAPP/dougbot/compare/…`). Neither request carries anything about the instance
@@ -1164,7 +1274,9 @@ party only when you turn that service on:
 | TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools it loads: its name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
 | Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
 | Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
-| Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
+| Reading blocked or JavaScript-only pages | `FIRECRAWL_API_KEY` (hosted Firecrawl) or `FIRECRAWL_URL` (your own); off by default (docs/adr/doug-0068-firecrawl.md) | The address of a page `web_fetch` couldn't read itself (blocked, failed or empty). Pages it read are never sent. |
+| Composio | `COMPOSIO_API_KEY`, or through DougBot's connector relay (below) | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
+| DougBot connector relay | No `COMPOSIO_API_KEY`, unless `COMPOSIO_RELAY_URL=off` | Once, to register the instance: its `PUBLIC_URL` and version. Then everything the server would send Composio (above): which app a person connects and the address their sign-in comes back to, and each tool call's arguments and answer (a post's caption and media links, an email's text), which the relay passes to DougBot's Composio project without keeping them. The apps' sign-ins are held in that project. The relay counts calls, connections and events per installation. |
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | DougBot push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
 | Firebase Cloud Messaging (Google) | An Android phone signed in to the instance (through the relay above, or directly with `FIREBASE_SERVICE_ACCOUNT`) | For each push to that phone: its FCM token, the title, the line of text and what the notification opens. Directly, also a request signed with the service account's key, for an access token. |
@@ -1704,7 +1816,17 @@ computer's backups: they hold sign-ins. The server's database never has them.
 <details>
 <summary><b>Upgrades</b></summary>
 
-Download the compose file again with each release, since a release can change it, then pull and
+The compose file's `updater` service does this on its own: a few minutes after a new image is
+published it downloads the compose file again, migrates, lets agents stop at their next step, swaps the
+app and goes back to the version before if the new one isn't healthy
+([doug-0077](docs/adr/doug-0077-self-host-updates.md)). `docker compose logs updater` shows what it did;
+`AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
+and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
+DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
+PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
+The server the desktop app runs on a Mac or a PC updates with the app, at night.
+
+By hand: download the compose file again with each release, since a release can change it, then pull and
 restart. Take it from the release's tag (here `v1.2.3`, the newest on the
 [releases page](https://github.com/DougBotAPP/dougbot/releases)), so it matches the image:
 

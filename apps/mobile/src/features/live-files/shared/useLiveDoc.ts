@@ -1,4 +1,5 @@
-import { type LiveKind, type LiveRoom, type LiveRoomView, useLiveRoom } from "@dougbot/client";
+import type { LiveKind } from "@dougbot/client";
+import { type LiveRoom, type LiveRoomView, useLiveRoom } from "@dougbot/client/live";
 import type { PeerUser } from "@dougbot/live/awareness";
 import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";

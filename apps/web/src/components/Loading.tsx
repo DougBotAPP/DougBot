@@ -69,10 +69,10 @@ export function LoadingCards({ count = 3, className }: { count?: number; classNa
 }
 
 /** A page loading: a title bar and a few rows (keeps the page layout). */
-export function LoadingPage({ rows = 4 }: { rows?: number }) {
+export function LoadingPage({ rows = 4, delayMs }: { rows?: number; delayMs?: number }) {
   const { t } = useTranslation();
   return (
-    <SkeletonGroup label={t("common.loadingPage")} className="loading-page">
+    <SkeletonGroup label={t("common.loadingPage")} className="loading-page" delayMs={delayMs}>
       <Skeleton width={220} height={24} />
       <Skeleton width="50%" />
       <div className="loading-page__rows">

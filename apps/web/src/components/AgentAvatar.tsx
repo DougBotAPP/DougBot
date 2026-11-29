@@ -1,5 +1,5 @@
 import type { Actor } from "@dougbot/client";
-import { agentStateIn } from "@dougbot/client";
+import { agentStateIn, botStateIn } from "@dougbot/client";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import {
@@ -10,7 +10,7 @@ import {
   PixelSpinner,
   type PixelSpinnerSize,
 } from "@dougbot/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
@@ -185,6 +185,8 @@ function LiveAgentAvatar({
   ...rest
 }: Omit<AgentAvatarProps, "presence"> & { agentId: string; presence: AgentFace | null }) {
   const live = useStreams((s) => agentStateIn(s, agentId, channelId));
+  // What its run does now, in the kit's words: thinking, at work, or asking a person (docs/adr/doug-0083-bot-alive.md).
+  const doing = useStreams((s) => botStateIn(s, agentId, channelId));
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);
@@ -192,12 +194,12 @@ function LiveAgentAvatar({
   const shown = useAgentPresence(agentId);
   const asks = shown?.waiting === true;
   const idle = running ? "thinking" : asks ? "waiting" : asleep || isOutOfOffice(shown?.line) ? "sleeping" : "idle";
-  const finished = useJustFinished(live);
+  const finished = useJustFinished(agentId, doing ?? "idle");
   return (
     <Avatar
       kind="agent"
       state={state ?? (live === "idle" ? idle : live)}
-      estado={!state && live === "idle" && finished && !asks ? "terminou" : undefined}
+      estado={state ? undefined : (doing ?? (finished && !asks ? "terminou" : undefined))}
       appearance={appearance ?? lookOf(known ?? agent)}
       who={
         known
@@ -212,21 +214,41 @@ function LiveAgentAvatar({
   );
 }
 
-/** A reply that just ended: the bot shows "terminou" for a few seconds (IDENTIDADE.md §7), then rests. */
+/**
+ * A reply that just ended: the bot shows "terminou" (IDENTIDADE.md §7), then rests. The kit's celebration turn takes
+ * 3.87 s (`DONE_TURN_S`): the face holds it a hair longer so the turn is never cut, then goes back to `ok`.
+ */
 const FINISHED_MS = 4000;
-function useJustFinished(live: string): boolean {
-  const [until, setUntil] = useState(0);
+/**
+ * When each agent's reply ended, shared by every face of it: the face that saw the run end (the list's, the rail's)
+ * marks it, and a face drawn after it (the reply's own message, which takes the live row's place) still celebrates.
+ */
+const finishedAt = new Map<string, number>();
+const finishedListeners = new Set<() => void>();
+function markFinished(agentId: string) {
+  finishedAt.set(agentId, Date.now() + FINISHED_MS);
+  for (const l of finishedListeners) l();
+  setTimeout(() => {
+    if ((finishedAt.get(agentId) ?? 0) <= Date.now()) finishedAt.delete(agentId);
+    for (const l of finishedListeners) l();
+  }, FINISHED_MS + 20);
+}
+const subscribeFinished = (l: () => void) => {
+  finishedListeners.add(l);
+  return () => finishedListeners.delete(l);
+};
+function useJustFinished(agentId: string, live: string): boolean {
   const was = useRef(live);
   useEffect(() => {
-    if (was.current !== "idle" && live === "idle") setUntil(Date.now() + FINISHED_MS);
+    // Out of work it did (thinking or at work); a wait that ends was no reply.
+    if (was.current !== "idle" && was.current !== "pedindo" && live === "idle") markFinished(agentId);
     was.current = live;
-  }, [live]);
-  useEffect(() => {
-    if (!until) return;
-    const timer = setTimeout(() => setUntil(0), Math.max(0, until - Date.now()));
-    return () => clearTimeout(timer);
-  }, [until]);
-  return until > 0;
+  }, [agentId, live]);
+  return useSyncExternalStore(
+    subscribeFinished,
+    () => (finishedAt.get(agentId) ?? 0) > Date.now(),
+    () => false,
+  );
 }
 
 /**

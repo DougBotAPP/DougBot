@@ -30,6 +30,7 @@ import {
   agentAccountHome,
   CODEX_REFRESH_AFTER_MS,
   codexAuthOf,
+  codexIdentity,
   codexProbeSafe,
   grantOf,
   grokAuthOf,
@@ -348,6 +349,44 @@ test("a CLI in a sandbox of its own isn't named the agent's containers service, 
   const agy = accountEnv("antigravity", "/acct", withoutContainers({ PATH: "/bin", ...client }));
   expect(agy.XDG_RUNTIME_DIR).not.toBe("/run/user/21003");
   expect(agy.CONTAINER_HOST ?? agy.DOCKER_HOST).toBeUndefined();
+});
+
+test("Gemini: the sign-in in its file everywhere; on Windows the account's folder is also the profile and app data", () => {
+  const dir = "C:\\Users\\ana\\.agentes\\accounts\\antigravity\\0193eeee-0000-7000-8000-0000000000e1";
+  const user = {
+    PATH: "C:\\Windows\\System32",
+    USERPROFILE: "C:\\Users\\ana",
+    AppData: "C:\\Users\\ana\\AppData\\Roaming",
+    LOCALAPPDATA: "C:\\Users\\ana\\AppData\\Local",
+    HOMEDRIVE: "C:",
+    HOMEPATH: "\\Users\\ana",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "false",
+  };
+  const win = accountEnv("antigravity", dir, user, "win32");
+  expect(win).toMatchObject({
+    HOME: dir,
+    USERPROFILE: dir,
+    APPDATA: `${dir}\\AppData\\Roaming`,
+    LOCALAPPDATA: `${dir}\\AppData\\Local`,
+    HOMEDRIVE: "C:",
+    HOMEPATH: dir.slice(2),
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
+    PATH: user.PATH,
+  });
+  // Names are case-blind on Windows: the user's other spelling never wins over the account's.
+  expect(win.AppData).toBeUndefined();
+  // macOS: `HOME` is the whole home (Application Support under it); Linux as before, the switch too.
+  for (const platform of ["darwin", "linux"] as const) {
+    const env = accountEnv("antigravity", "/acct", { PATH: "/bin", HOME: "/Users/ana", DISPLAY: ":0" }, platform);
+    expect(env).toMatchObject({
+      HOME: "/acct",
+      XDG_CONFIG_HOME: "/acct/.config",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
+    });
+    expect(env.USERPROFILE ?? env.APPDATA ?? env.DISPLAY).toBeUndefined();
+  }
+  // Another CLI never gets it.
+  expect(accountEnv("codex", "/acct", { PATH: "/bin" }, "win32").AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
 });
 
 test.if(posix)(
@@ -1985,4 +2024,26 @@ test("system mode: root keeps a Grok copy back only from the account it lent, ne
   expect(statSync(path.join(root, "grok", id, "auth.json")).mode & 0o777).toBe(0o600);
   // A copy for an account made for one agent is never taken.
   expect(m.keepGrokAuth(LOGIN(93), grokAuth("y", at))).toBe(false);
+});
+
+test("a Codex sign-in says which ChatGPT account it is only in its id_token's claims: the email and plan, nothing else", () => {
+  const jwt = (claims: unknown) =>
+    `${Buffer.from('{"alg":"none"}').toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+  const auth = (claims: unknown) => ({ tokens: { id_token: jwt(claims), access_token: "a", refresh_token: "r" } });
+  expect(
+    codexIdentity(auth({ email: "ana@estudio.com", "https://api.openai.com/auth": { chatgpt_plan_type: "Pro" } })),
+  ).toEqual({ email: "ana@estudio.com", plan: "pro" });
+  // A free account names no plan; a claim that isn't a plain word or an email is dropped.
+  expect(
+    codexIdentity(auth({ email: "ana@estudio.com", "https://api.openai.com/auth": { chatgpt_plan_type: "free" } })),
+  ).toEqual({
+    email: "ana@estudio.com",
+  });
+  expect(
+    codexIdentity(auth({ email: "not an email", "https://api.openai.com/auth": { chatgpt_plan_type: "pro plus!" } })),
+  ).toEqual({});
+  // No token, a key's sign-in, or a token that isn't a JWT: nothing.
+  expect(codexIdentity({ OPENAI_API_KEY: "sk-x" })).toEqual({});
+  expect(codexIdentity({ tokens: { id_token: "garbage" } })).toEqual({});
+  expect(codexIdentity(null)).toEqual({});
 });

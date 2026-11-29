@@ -12,6 +12,7 @@ import {
   useUpdateSettings,
 } from "@dougbot/client";
 import {
+  accountLogin,
   agentsToGive,
   endsOnClaude,
   keyRemovalText,
@@ -51,6 +52,7 @@ import { AccountCardView, PanelHeading, UsesList } from "./AiPanel";
 import { openChangeAi } from "./ChangeAiSheet";
 import { openKeyForAll } from "./KeyForAllScreen";
 import { openConnectAi } from "./NoAiCard";
+import { NoQuotaSection } from "./NoQuota";
 import { alertKeyRefused, Note, PlanHoldNote, usePlanHold } from "./parts";
 
 /*
@@ -204,8 +206,11 @@ export function AiAccountsScreen() {
   // Under a hold its note says what comes first: an invitation to connect a plan would contradict it.
   const none = !hold && ai.isSuccess && rows.length === 0 && own.length === 0;
   // A computer's own sign-in by its CLI's plan ("Claude Max"), as its account would be named.
-  const cards = accountCards(ai.data, (kind, plan) =>
-    accountCardTitle({ label: t(`aiAccounts.connect.${kind}`), plan }),
+  const cards = accountCards(
+    ai.data,
+    (kind, plan) => accountCardTitle({ label: t(`aiAccounts.connect.${kind}`), plan }),
+    Date.now(),
+    (a) => accountLogin(t, a),
   );
   const team = dir.agents.filter((a) => !a.former && a.seesDetails !== false);
   const admin = can(org, "manage_agents");
@@ -228,6 +233,8 @@ export function AiAccountsScreen() {
         {hold && !again ? <PlanHoldNote org={org} /> : null}
         {ai.isLoading ? <ActivityIndicator color={c.muted} /> : null}
         {ai.isError ? <Note icon="x">{t("common.loadFailed")}</Note> : null}
+        {/* "Sem cota agora": the agents stopped at a limit, moved to an AI with room in one go. */}
+        {hold ? null : <NoQuotaSection />}
         {none ? (
           <FirstUse place="ai" size="panel" acts label={t("aiAccounts.page.connect")} onPress={() => openConnectAi()} />
         ) : null}

@@ -609,6 +609,10 @@
           "routine": "Chaque lundi, dis-moi ce que tu as fait cette semaine"
         }
       }
+    },
+    "pullInfo": {
+      "agent": "Infos de l'agent",
+      "channel": "Infos du groupe"
     }
   },
   "plus": {
@@ -1310,7 +1314,9 @@
       "suggested": "Suggérés",
       "all": "Tous",
       "none": "Aucun fuseau horaire à ce nom"
-    }
+    },
+    "pullInfo": "Tirer pour voir les infos",
+    "pullInfoHint": "Dans une conversation, tirez vers le haut après le dernier message pour ouvrir les infos de l'agent ou du groupe."
   },
   "delete": {
     "intro": "C'est irréversible.",
@@ -2365,6 +2371,7 @@
       "tool_request": "{{names}} vous demande d'activer {{tool}} sur votre {{device}}",
       "cli_request": "{{names}} vous demande d'installer {{tool}} sur votre {{device}}",
       "folder_request": "{{names}} vous demande le dossier {{path}} sur votre {{device}}",
+      "internet_shared": "Les agents ouvrent désormais les sites web via la connexion internet de {{device}}",
       "allowOnce": "Autoriser une fois",
       "always": "Toujours autoriser {{name}}",
       "no": "Non",
@@ -3841,6 +3848,7 @@
       "team": "agents et personnes",
       "proposals": "idées des agents",
       "kanban": "tableaux et cartes",
+      "memory": "les notes de l'équipe et ce que les agents ont appris",
       "wiki": "ce que sait l'équipe",
       "vault": "identifiants et clés",
       "computer": "là où les agents travaillent",
@@ -4149,5 +4157,23 @@
       "inControl": "Tu as le contrôle",
       "asked": "{{name}} a demandé ton aide"
     }
+  },
+  "agentInfo": {
+    "title": "Informations",
+    "missing": "Cet agent n'est plus là.",
+    "look": "Changer l'apparence sur le site",
+    "name": "Nom",
+    "role": "Titre",
+    "rolePlaceholder": "Décrivez ce que fait votre agent",
+    "doesEmpty": "Pas encore d'instructions",
+    "brain": "Cerveau",
+    "aiMore": "Réglages de l'IA",
+    "knows": "Sait",
+    "memories": "Souvenirs",
+    "acts": "Fait",
+    "routines": "Routines",
+    "usage": "Utilisation",
+    "rules": "Règles",
+    "profile": "Voir le profil"
   }
 }

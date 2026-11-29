@@ -10,16 +10,18 @@ import { canTalk } from "@dougbot/client/lib/audience";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Filters, GroupedRow, PULL_TINT, PullOrbit, SkeletonList, SwipeRow } from "@/ui";
+import { Filters, GroupedRow, Icon, PULL_TINT, PullOrbit, SkeletonList, SwipeRow, Text } from "@/ui";
 import { router } from "@/ui/navigation";
+import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
 import { HomeWidgets } from "../home/HomeWidgets";
@@ -42,6 +44,8 @@ import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
 import { CollapsibleSection, SeeAllRow, useHomeCollapsed } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
+import { type LabRow, labHome } from "./lab-list";
+import { useLabMenus } from "./lab-menus";
 import {
   agentStarters,
   type ConversationRow,
@@ -170,6 +174,25 @@ function Home() {
     [dir.agents, hidden, pinnedId],
   );
   const pins = usePins();
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), the web's rule: one list as a chat
+  // app's, the Doug first, the pins, then everything by its last message; sections only for the person's categories.
+  // Modo Dev and a personal workspace keep the sections below.
+  const lab = labShape(org);
+  const labMenus = useLabMenus(pinnedId);
+  const labList = lab
+    ? labHome(
+        [
+          ...withoutQuietGeneral(allRows, hideGeneral).filter(
+            (r) => !(r.kind === "dm" && r.with.type === "agent" && hidden.has(r.with.id)),
+          ),
+          ...agentStarters(dir.agents, hidden),
+        ],
+        pins.pins,
+        labMenus.folders,
+        pinnedId,
+        labMenus.nameOf,
+      )
+    : null;
   // Agents and people by their latest message alone, as WhatsApp's chats (docs/adr/doug-0014-latest-first.md): a pin
   // keeps only channels on top.
   const laid = homeLayout(withoutQuietGeneral(rows, hideGeneral), categories.data ?? [], undefined, starters, {
@@ -202,8 +225,95 @@ function Home() {
   const failed = list.failed && list.rows.length === 0;
   // Agents already in the team fill the home (Agentes) instead of the invitation to create the first one.
   const empty = !list.loading && !failed && allRows.length === 0 && starters.length === 0 && !pinnedId;
-
+  // One conversation's row: its long press (the lab's menu or the sections'), and swiped left Fixar no topo (or
+  // Desafixar) and on a channel Silenciar (or Reativar), on panes.
+  const rowMenus = lab ? labMenus : menus;
+  // Rows whose agent moves, counted as they are drawn (a long list stays light).
   let live = 0;
+  const rowOf = (r: ConversationRow, i: number, shown: boolean, pinned: boolean) => {
+    const view = (
+      <ConversationRowView
+        key={r.key}
+        row={r}
+        divider={i > 0}
+        compact
+        live={shown && live++ < LIVE_ROWS}
+        agent={agentStates.get(r.key)}
+        pinned={pinned}
+        onHold={rowMenus.openRowMenu}
+        holdLabel={t("sidebarPins.pin")}
+        holdActions={rowMenus.rowActionsOf}
+        {...(r.kind === "dm" && !r.channelId ? { onStart: startDm } : {})}
+      />
+    );
+    // Swiped left: Fixar no topo (or Desafixar), the menu's first action, and on a channel Silenciar (or
+    // Reativar) beside it, on panes; the row stays opaque over them (the hairline and the sky never show).
+    const pin = rowMenus.rowActionsOf(r).find((a) => a.key === "pin");
+    if (!pin) return view;
+    const pinPane = {
+      label: pin.label,
+      icon: "pin" as const,
+      color: c.agent,
+      ink: c.onAgent,
+      onAction: pin.run,
+    };
+    const mutePane =
+      r.kind === "channel"
+        ? {
+            label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
+            icon: "mute" as const,
+            color: c.muted,
+            ink: c.bg,
+            onAction: () => mute.mutate({ channelId: r.channelId, muted: !r.muted }),
+          }
+        : null;
+    return (
+      <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
+        {/* On the stage itself (its lights show through), the swipe's panes hidden until it moves. */}
+        <View>{view}</View>
+      </SwipeRow>
+    );
+  };
+  // The lab's list: the pinned rows, each of the person's categories under its name (its "⋯" renames or deletes it),
+  // then the rest, under "Conversas" only once a category exists.
+  const labRowsOf = (rows: readonly LabRow[], pinned: boolean) =>
+    rows.map((r, i) => rowOf(r.row, i, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId)));
+  const labView = labList ? (
+    <>
+      {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen)}</View> : null}
+      {labList.folders.map(({ folder, rows }) => (
+        <View key={folder.id}>
+          <View style={styles.folderHead}>
+            <SectionLabel text={folder.name} />
+            <Pressable
+              onPress={() => labMenus.folderMenu(folder)}
+              accessibilityRole="button"
+              accessibilityLabel={t("lab.folders.options", { name: folder.name })}
+              hitSlop={10}
+              style={styles.folderMore}
+            >
+              <Icon name="more" size={18} color={c.muted} />
+            </Pressable>
+          </View>
+          {rows.length > 0 ? (
+            labRowsOf(rows, false)
+          ) : (
+            <Text variant="small" tone="faint" style={styles.folderEmpty}>
+              {t("lab.folders.empty")}
+            </Text>
+          )}
+        </View>
+      ))}
+      {labList.rest.length > 0 ? (
+        <View>
+          {labList.folders.length > 0 ? <SectionLabel text={t("lab.conversations")} /> : null}
+          {labRowsOf(labList.rest, false)}
+        </View>
+      ) : null}
+      <SeeAllRow label={t("lab.folders.new")} onPress={labMenus.newFolder} />
+    </>
+  ) : null;
+
   return (
     <TabScreen
       title={t("mobile.vidro.place.chats")}
@@ -229,15 +339,17 @@ function Home() {
             <>
               <SetupNotice />
               <OutageNotices />
+              <AiLimitNotices />
             </>
           )}
           {list.stale && !failed ? <HomeServerNotice retry={list.refetch} /> : null}
           {failed || empty || list.loading ? null : (
             <>
-              {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. */}
-              <HomeWidgets />
-              {/* Fixado: Doug's conversation, his logo for a face (rule 6). */}
-              {pinnedRow ? (
+              {/* The redesign's widgets (rule 11): Decisões and Alterações first, two to a page, hold to edit. The
+                  lab's list is the conversations alone, as a chat app's. */}
+              {lab ? null : <HomeWidgets />}
+              {/* Fixado: Doug's conversation, his logo for a face (rule 6). The lab's list puts him first itself. */}
+              {pinnedRow && !lab ? (
                 <View>
                   <SectionLabel text={t("mobile.vidro.home.pinned")} />
                   <ConversationRowView
@@ -280,54 +392,14 @@ function Home() {
                 </CollapsibleSection>
               )}
             </>
+          ) : labView ? (
+            labView
           ) : (
             sections.map((s) => {
               const off = collapsed.includes(s.key);
-              const row = (r: ConversationRow, i: number, shown: boolean) => {
-                const view = (
-                  <ConversationRowView
-                    key={r.key}
-                    row={r}
-                    divider={i > 0}
-                    compact
-                    live={shown && live++ < LIVE_ROWS}
-                    agent={agentStates.get(r.key)}
-                    // The pin mark only for what the person pinned, not day one's default (every agent they made).
-                    pinned={pins.chosen && i < (s.pinned ?? 0)}
-                    onHold={menus.openRowMenu}
-                    holdLabel={t("sidebarPins.pin")}
-                    holdActions={menus.rowActionsOf}
-                    {...(r.kind === "dm" && !r.channelId ? { onStart: startDm } : {})}
-                  />
-                );
-                // Swiped left: Fixar no topo (or Desafixar), the menu's first action, and on a channel Silenciar (or
-                // Reativar) beside it, on panes; the row stays opaque over them (the hairline and the sky never show).
-                const pin = menus.rowActionsOf(r).find((a) => a.key === "pin");
-                if (!pin) return view;
-                const pinPane = {
-                  label: pin.label,
-                  icon: "pin" as const,
-                  color: c.agent,
-                  ink: c.onAgent,
-                  onAction: pin.run,
-                };
-                const mutePane =
-                  r.kind === "channel"
-                    ? {
-                        label: t(r.muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
-                        icon: "mute" as const,
-                        color: c.muted,
-                        ink: c.bg,
-                        onAction: () => mute.mutate({ channelId: r.channelId, muted: !r.muted }),
-                      }
-                    : null;
-                return (
-                  <SwipeRow key={r.key} right={mutePane ? [pinPane, mutePane] : pinPane}>
-                    {/* On the stage itself (its lights show through), the swipe's panes hidden until it moves. */}
-                    <View>{view}</View>
-                  </SwipeRow>
-                );
-              };
+              const row = (r: ConversationRow, i: number, shown: boolean) =>
+                // The pin mark only for what the person pinned, not day one's default (every agent they made).
+                rowOf(r, i, shown, pins.chosen && i < (s.pinned ?? 0));
               const hold = s.categoryId ? menus.categoryMenu(s.categoryId, s.name ?? "") : undefined;
               return (
                 <CollapsibleSection
@@ -377,3 +449,9 @@ function Home() {
     </TabScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  folderHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingRight: 16 },
+  folderMore: { paddingBottom: 2 },
+  folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
+});

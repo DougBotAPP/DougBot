@@ -13,6 +13,7 @@ import {
   CURSOR_KEY_PROVIDER,
   CURSOR_PROTOCOL,
   claudeLoginMethodsOf,
+  GEMINI_ANY_OS_PROTOCOL,
   GROK_PROTOCOL,
   isAccountId,
   isAccountKind,
@@ -66,9 +67,10 @@ import {
   sharedSignIn,
 } from "@dougbot/providers/plans";
 import { PLAN_PAUSE, planCheckedAt, planFull, planState, resetSinceRead } from "@dougbot/ui/plan-state";
+import { reviewAiLimitReadings } from "./ai-limits";
 import { recordAudit } from "./audit";
 import { liveModelLimits } from "./brains/select";
-import { BRAIN_PLAN_NAMES } from "./brains/types";
+import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
 import { caches } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -524,6 +526,76 @@ const duplicateOf = async (
       ? sameAccount(db, row, same, true)
       : null;
 
+/** How long after a change a login is never swept (`sweepDeadLogins`): a sign-in again to it may be under way. */
+const DEAD_LOGIN_QUIET_MS = ACCOUNT_LOGIN_TTL_MS + 60_000;
+
+/**
+ * A login's identity says nothing against another's: the same email (a key account: the same last 4), or either one
+ * unknown. Gemini's CLI never says which Google account signed in, so its logins are always unknown.
+ */
+const mayBeSame = (a: AccountIdentity, b: AccountIdentity, key: boolean) => {
+  const [x, y] = key ? [a.keyHint, b.keyHint] : [a.email?.toLowerCase(), b.email?.toLowerCase()];
+  return !x || !y || x === y;
+};
+
+/**
+ * Dead logins beside `live` (ADR 0059, addendum 2026-11-27): its owner's other logins of the same CLI and plan on
+ * the same computer that are signed out, that no agent and no person's own AI for the right hand thinks with, and
+ * whose identity says nothing against `live`'s (`mayBeSame`). `neverAnswered`: only those that never answered a turn
+ * either, a sign-in that never worked. A sign-in made again after one went out is what they were; kept, each took the
+ * next number ("Gemini 2", "Gemini 3") and stayed listed as signed out.
+ */
+async function deadLogins(
+  db: Executor,
+  live: AccountKey & Pick<MachineAccountRow, "id"> & AccountIdentity,
+  neverAnswered: boolean,
+  quietSince?: Date,
+): Promise<MachineAccountRow[]> {
+  const rows = await db
+    .select()
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, live.orgId),
+        eq(machineAccounts.machineId, live.machineId),
+        eq(machineAccounts.kind, live.kind),
+        live.createdBy ? eq(machineAccounts.createdBy, live.createdBy) : isNull(machineAccounts.createdBy),
+        live.provider ? eq(machineAccounts.provider, live.provider) : isNull(machineAccounts.provider),
+        eq(machineAccounts.status, "signed_out"),
+        ne(machineAccounts.id, live.id),
+        neverAnswered ? isNull(machineAccounts.lastSuccessAt) : undefined,
+        quietSince ? sql`${machineAccounts.updatedAt} < ${quietSince.toISOString()}` : undefined,
+        sql`not exists (select 1 from ${agents} where ${agents.orgId} = ${machineAccounts.orgId}
+          and ${agents.brainAccountId} = ${machineAccounts.id})`,
+        sql`not exists (select 1 from ${rightHandBrains} where ${rightHandBrains.orgId} = ${machineAccounts.orgId}
+          and ${rightHandBrains.brainAccountId} = ${machineAccounts.id})`,
+      ),
+    );
+  return rows.filter((r) => mayBeSame(r, live, Boolean(live.provider)));
+}
+
+/**
+ * Every computer's dead logins that never worked, beside a signed-in login of their owner's (`deadLogins`), become
+ * tombstones for the runner to remove: what was left before a new sign-in cleared them by itself. The refs to remove.
+ */
+async function sweepDeadLogins(db: Executor, orgId: string, machineId: string, now: Date) {
+  const live = await db
+    .select()
+    .from(machineAccounts)
+    .where(
+      and(
+        eq(machineAccounts.orgId, orgId),
+        eq(machineAccounts.machineId, machineId),
+        eq(machineAccounts.status, "active"),
+      ),
+    );
+  const dead = new Map<string, MachineAccountRow>();
+  const quiet = new Date(now.getTime() - DEAD_LOGIN_QUIET_MS);
+  for (const row of live) for (const d of await deadLogins(db, row, true, quiet)) dead.set(d.id, d);
+  await tombstone(db, orgId, [...dead.keys()], now);
+  return [...dead.values()].map((r) => ({ kind: kindOf(r), id: r.id }));
+}
+
 interface Settled {
   /** The account as stored now; null: it isn't this computer's. */
   row: MachineAccountRow | null;
@@ -536,6 +608,8 @@ interface Settled {
   other?: { email: string | null; duplicate?: MachineAccountRow };
   /** Agents released (a duplicate that some agent already used). */
   released: string[];
+  /** Dead logins a new sign-in made tombstones of (`deadLogins`): for the runner to remove. */
+  cleared?: MachineAccountRef[];
   /** Something people see changed. */
   changed: boolean;
 }
@@ -604,7 +678,10 @@ async function settleAccount(
   // runner reports a new login at once.
   // ponytail: that login stays in the account's folder on the computer until it signs in again or is removed (nothing
   // thinks with a signed-out account); a runner sign-out that keeps the folder, if a stray login there ever matters.
-  if (!signingIn && info.loggedIn && (email !== row.email || keyHint !== row.keyHint)) {
+  // An account that never said who it was and now does (Codex's, from runners that read its sign-in's claims, ADR
+  // doug-0003, addendum 2026-11-28) learned its identity: not another account, nor a reason to sign one of its logins out.
+  const learned = row.email === null && info.email !== undefined && keyHint === row.keyHint;
+  if (!signingIn && !learned && info.loggedIn && (email !== row.email || keyHint !== row.keyHint)) {
     const otherEmail = Boolean(row.email && info.email && row.email.toLowerCase() !== info.email.toLowerCase());
     const duplicate = await sameAccount(db, row, { email, keyHint, providerOrgId: state.providerOrgId });
     if (otherEmail || (duplicate && !loginPerAgent(row.kind, row.provider))) {
@@ -640,6 +717,15 @@ async function settleAccount(
   // The runner says it when it knows it; one that just started doesn't yet (the last stays).
   const usage = info.usage ? { usage: accountReading(row.provider, row.usage, info.usage) } : {};
   if (signingIn) {
+    // Signed in: the owner's dead logins of this CLI here go first, so the name isn't numbered past them.
+    const dead = status === "active" ? await deadLogins(db, { ...row, ...identity }, false) : [];
+    await tombstone(
+      db,
+      orgId,
+      dead.map((d) => d.id),
+      now,
+    );
+    const cleared = dead.map((d) => ({ kind: kindOf(d), id: d.id }));
     // A login of an account its owner already has here (one per agent) takes that account's name.
     const label =
       (await sameAccount(db, row, identity))?.label ??
@@ -652,7 +738,10 @@ async function settleAccount(
       )
       .returning();
     // Finished meanwhile by the other path (the runner's report, the person's poll): as it is now.
-    if (!done) return settleAccount(db, orgId, machine, info, false, now);
+    if (!done) {
+      const settled = await settleAccount(db, orgId, machine, info, false, now);
+      return { ...settled, cleared: [...cleared, ...(settled.cleared ?? [])] };
+    }
     await recordAudit(db, {
       orgId,
       actor: { type: "person", id: row.createdBy },
@@ -660,7 +749,7 @@ async function settleAccount(
       target: { type: "machine_account", id: row.id },
       details: { machineId: machine.id, kind: row.kind, plan, ...(row.provider ? { provider: row.provider } : {}) },
     });
-    return { row: done, released: [], changed: true };
+    return { row: done, released: [], changed: true, ...(cleared.length ? { cleared } : {}) };
   }
   const same =
     email === row.email &&
@@ -767,6 +856,7 @@ export async function syncMachineAccounts(
         const settled = await settleAccount(tx, orgId, machine, a, false, now);
         if (settled.changed) changed = true;
         released.push(...settled.released);
+        remove.push(...(settled.cleared ?? []));
         continue;
       }
       const [elsewhere] = await tx
@@ -840,11 +930,18 @@ export async function syncMachineAccounts(
       if (moved?.status === "removing") remove.push({ kind: a.kind, id: a.id });
       else if (moved) changed = true;
     }
+    // What a report can't say by itself: logins left dead beside one that works (ADR 0059, addendum 2026-11-27).
+    const swept = await sweepDeadLogins(tx, orgId, machineId, now);
+    remove.push(...swept.filter((d) => !remove.some((r) => r.id === d.id)));
+    changed ||= swept.length > 0;
     return { changed, released, remove };
   });
   if (!out) return [];
   forgetAgents(orgId, out.released);
   await wakeAgentsBrainWaits(deps, orgId, out.released);
+  // A reading at its plan's limit opens its alert, one with room ends it (ADR doug-0003, addendum 2026-11-27).
+  const read = [...reported.values()].filter((a) => a.usage).map((a) => a.id);
+  if (read.length) await reviewAiLimitReadings(deps, orgId, read).catch(() => {});
   if (out.changed) await publishAccountsChanged(deps.pubsub, orgId, machineId);
   return out.remove;
 }
@@ -1285,6 +1382,13 @@ export async function beginAccountLogin(
   }
   const plan = planOf(provider);
   const { machine } = await memberMachine(deps.db, userId, orgId, machineId);
+  // A CLI its runner won't run on this system (Grok Build or Cursor on Windows) would sign in and fail every turn.
+  if (!brainRunsOn(kind, machine.os)) {
+    throw new ConflictError(`${BRAIN_NAMES[kind]} doesn't run on ${machine.name}'s system yet.`, "account.system", {
+      program: BRAIN_NAMES[kind],
+      computer: machine.name,
+    });
+  }
   let existing: MachineAccountRow | null = null;
   if (accountId !== undefined) {
     existing = await getListedAccount(deps.db, orgId, machine.id, accountId);
@@ -1303,7 +1407,10 @@ export async function beginAccountLogin(
     kind === "cursor"
       ? CURSOR_PROTOCOL
       : kind === "antigravity"
-        ? ANTIGRAVITY_PROTOCOL
+        ? // Off Linux, Gemini sign-ins from `GEMINI_ANY_OS_PROTOCOL` on (ADR 0143, addendum 2026-11-27).
+          machine.os !== "linux"
+          ? GEMINI_ANY_OS_PROTOCOL
+          : ANTIGRAVITY_PROTOCOL
         : kind === "grok"
           ? GROK_PROTOCOL
           : kind === "opencode"
@@ -1345,7 +1452,13 @@ export async function beginAccountLogin(
   const authMethod: AuthMethod = plan || cliKey ? "api_key" : (method ?? "cli_login");
   const loginId = again ? accountId : crypto.randomUUID();
   const expiresAt = new Date(Date.now() + ACCOUNT_LOGIN_TTL_MS).toISOString();
-  if (!again) {
+  if (again) {
+    // Signing in again: not a dead login for a while (`sweepDeadLogins`), though it is still signed out.
+    await deps.db
+      .update(machineAccounts)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, loginId)));
+  } else {
     await deps.db.insert(machineAccounts).values({
       id: loginId,
       orgId,
@@ -1514,6 +1627,7 @@ export async function accountLoginStatus(
   }
   if (info.id !== row.id) return { state: "failed", error: "The computer reported another account." };
   const settled = await deps.db.transaction((tx) => settleAccount(tx, orgId, machine, info, true));
+  if (settled.cleared?.length) await removeOnComputer(deps, orgId, machine.id, settled.cleared);
   forgetAgents(orgId, settled.released);
   await wakeAgentsBrainWaits(deps, orgId, settled.released);
   if (settled.other) {

@@ -108,13 +108,23 @@
      ring and never moved, so a row of options keeps its words on one line. */
   --chosen-shadow: var(--chosen-press), inset 0 0 0 1px var(--line);
   --chosen-lift: none;
+  /* Motion (docs/adr/doug-0081-motion-tokens.md): one set of curves and durations for every enter and exit, transform
+     and opacity only. A press's give. */
   --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
-  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* A side panel's slide (the phone's sheet curve). */
+  /* Every enter and exit: a strong ease-out that covers most of the way in the first third and settles for the rest, so
+     a short animation already reads as there while it lands softly. */
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* A message landing in the chat: the same start, a hair past its place and back. */
+  --arrive: cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  /* A side panel's or a sheet's slide (the phone's sheet curve). */
   --drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Durations: fast for presses, menus and exits, base for dialogs, toasts and arrivals, panel for a panel's slide. */
-  --dur-fast: 140ms;
-  --dur-base: 180ms;
+  /* Durations: fast for presses, tips and exits, pop for menus, selects and popovers, base for dialogs, toasts, pages
+     and rows that arrive, message for a new message, panel for a panel's or a sheet's slide. Exits are faster than
+     entrances, and nothing waits on one: the action already happened. */
+  --dur-fast: 120ms;
+  --dur-pop: 150ms;
+  --dur-base: 200ms;
+  --dur-msg: 260ms;
   --dur-panel: 240ms;
   --space-1: 4px;
   --space-2: 8px;

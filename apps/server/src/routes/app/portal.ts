@@ -201,6 +201,20 @@ const CardReview = z
       .openapi({ description: "The review to open: the one still waiting, else the newest approved." }),
     approved: z.number().int(),
     total: z.number().int(),
+    files: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          status: z.enum(["in_review", "changes", "approved"]),
+          reviewId: z.string(),
+        }),
+      )
+      .optional()
+      .openapi({
+        description:
+          "The current version's files of each of the card's pieces in Review, shown on the card while they are in approval.",
+      }),
   })
   .nullable()
   .openapi("PortalCardReview", {
@@ -759,6 +773,44 @@ export function portalRoutes(deps: AppDeps) {
           await portal.editItem(client, itemId, c.req.valid("json"), user.id);
           return c.body(null, 204);
         })();
+      } catch (error) {
+        return refused(c, error);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/portal/clients/{client}/items/{itemId}",
+      tags,
+      security,
+      summary: "Delete a post sent to the portal, before it is scheduled (assign_work)",
+      description:
+        "Waiting on the client, in adjustment or approved: the client no longer sees it. A post already released to the publishing service is refused (409). The card it was sent from goes with it, and that card's task is canceled.",
+      request: { params: OrgParams.extend({ client: ClientId, itemId: ItemId }) },
+      responses: { ...noContent, 502: unavailable, ...errors, 404: off },
+    }),
+    async (c) => {
+      const { orgId, client, itemId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      const portal = await portalFor(c);
+      if (!portal) return portalOff(c);
+      try {
+        const sentFrom = (await portal.cards(client).catch(() => [])).filter((card) => card.item === itemId);
+        await portal.deleteItem(client, itemId, user.id);
+        // The card that became this post would come back to the board as work to do: it leaves with it.
+        for (const card of sentFrom) {
+          await portal.deleteCard(card.id, user.id).catch(() => {});
+          await cancelPortalTask(
+            { db, pubsub: adapters.pubsub, log: deps.log },
+            { type: "person", userId: user.id },
+            orgId,
+            card.id,
+          ).catch(() => {});
+        }
+        return c.body(null, 204);
       } catch (error) {
         return refused(c, error);
       }

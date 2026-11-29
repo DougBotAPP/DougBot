@@ -11,13 +11,17 @@ import {
   previewType,
 } from "@dougbot/client/lib/files";
 import { Icon, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@dougbot/ui";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
-import { OfficePreview } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { ImageZoom } from "./ImageZoom";
+
+// The Office viewers draw on the spreadsheet and slides engines: they load when an Office file opens, not with the app.
+const OfficePreview = lazy(() =>
+  import("@/components/live/office/OfficePreview").then((m) => ({ default: m.OfficePreview })),
+);
 
 /** Object URLs for blobs (swappable: test DOMs may lack `URL.createObjectURL`). */
 export const objectUrls = {
@@ -168,7 +172,11 @@ export function FileView({
 
   // A spreadsheet, a presentation or a Word document the server reads for the apps to draw (ADR 0198).
   if (isOfficePreview(read) && content.size <= MAX_PREVIEW_BYTES) {
-    return <OfficePreview artifactId={artifactId} version={version} content={content} title={title} kind={read} />;
+    return (
+      <Suspense fallback={null}>
+        <OfficePreview artifactId={artifactId} version={version} content={content} title={title} kind={read} />
+      </Suspense>
+    );
   }
 
   // A video fills the viewer, with its controls.

@@ -258,10 +258,10 @@ test("offer_connect_app: a mailbox or a database says where it's connected; a se
   expect((await run({ app: "Postgres", why: "x" })).content).toContain("Connect an app › Database");
   const listing = connectorListing(server);
   const soon = listing.find((e) => e.soon);
-  const off = listing.find((e) => !e.available && !e.soon);
+  const off = listing.find((e) => !e.available && !e.soon && e.via === "composio");
   if (!soon || !off) throw new Error("no soon or unavailable entry");
   expect((await run({ app: soon.label, why: "x" })).content).toContain("doesn't let DougBot connect in one click");
-  expect((await run({ app: off.label, why: "x" })).content).toContain("isn't available on this installation");
+  expect((await run({ app: off.label, why: "x" })).content).toContain("COMPOSIO_RELAY_URL=off");
   expect(await cards(f)).toEqual([]);
 });
 

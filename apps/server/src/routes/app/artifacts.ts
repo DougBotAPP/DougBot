@@ -845,6 +845,21 @@ export function artifactRoutes(deps: AppDeps) {
         headers: { "accept-ranges": "bytes", "content-range": `bytes */${part.size}` },
       });
     }
+    if (part && "stream" in part) {
+      const shown = headers(part.contentType, part.filename);
+      if (!part.part) {
+        return new Response(part.stream, { headers: { ...shown, "content-length": String(part.size) } });
+      }
+      const { start, end } = part.part;
+      return new Response(part.stream, {
+        status: 206,
+        headers: {
+          ...shown,
+          "content-length": String(end - start + 1),
+          "content-range": `bytes ${start}-${end}/${part.size}`,
+        },
+      });
+    }
     if (part) {
       return new Response(part.body as Uint8Array<ArrayBuffer>, {
         status: 206,

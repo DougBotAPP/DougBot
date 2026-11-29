@@ -482,6 +482,8 @@ async function requireOrgMember(db: Database, actor: IssueActor, orgId: string) 
 const LIVE_RUN = new Set(["queued", "running", "waiting_approval", "waiting_input"]);
 const OPEN_FOR_WORK = new Set<IssueStatus>(["todo", "in_progress", "in_review"]);
 const STEPS_SHOWN = 8;
+/** How many of a run's last calls and permission answers the list reads to show its last `STEPS_SHOWN`. */
+const STEPS_READ = 64;
 
 /**
  * The assigned agents' work on these issues: the linked run among them that is alive, else their latest, and its last
@@ -531,25 +533,37 @@ async function workOf(
     );
   const runOf = new Map(latest.map((r) => [r.issueId ?? "", r]));
   const runIds = latest.map((r) => r.id);
+  // Only each run's tail: the card shows its last `STEPS_SHOWN` calls, and a long run has thousands of steps whose
+  // inputs and outputs are large. The tail leaves room for permission polls, which are not shown, and their answers;
+  // of each step only what the card reads (`unique (run_id, seq)` walks each run backwards).
   const steps = runIds.length
-    ? await db
-        .select({
-          runId: agentRunSteps.runId,
-          kind: agentRunSteps.kind,
-          data: agentRunSteps.data,
-          createdAt: agentRunSteps.createdAt,
-        })
-        .from(agentRunSteps)
-        .where(
-          and(
-            inArray(agentRunSteps.runId, runIds),
-            or(
-              eq(agentRunSteps.kind, "tool_call"),
-              and(eq(agentRunSteps.kind, "tool_result"), sql`${agentRunSteps.data}->>'name' = ${PERMISSION_TOOL}`),
-            ),
-          ),
-        )
-        .orderBy(asc(agentRunSteps.seq))
+    ? rowsOf<{
+        run_id: string;
+        kind: string;
+        data: Record<string, unknown> | string;
+        created_at: Date | string;
+        seq: number;
+      }>(
+        await db.execute(sql`select r.id as run_id, s.kind, s.data, s.created_at, s.seq
+          from unnest(${`{${runIds.join(",")}}`}::uuid[]) as r(id)
+          cross join lateral (
+            select st.kind, st.created_at, st.seq,
+              jsonb_build_object('name', st.data->'name', 'input', st.data->'input', 'personal', st.data->'personal',
+                'toolUseId', st.data->'toolUseId',
+                'content', case when st.kind = 'tool_result' then st.data->'content' end) as data
+            from ${agentRunSteps} st
+            where st.run_id = r.id
+              and (st.kind = 'tool_call' or (st.kind = 'tool_result' and st.data->>'name' = ${PERMISSION_TOOL}))
+            order by st.seq desc
+            limit ${STEPS_READ}
+          ) s
+          order by r.id, s.seq`),
+      ).map((st) => {
+        const raw = (typeof st.data === "string" ? JSON.parse(st.data) : st.data) as Record<string, unknown>;
+        // Absent keys come back as JSON null: drop them, so the step reads as the stored one did.
+        const data = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null));
+        return { runId: st.run_id, kind: st.kind, data, createdAt: new Date(st.created_at) };
+      })
     : [];
   // A permission check's answer, by its call: refused, or waiting on a person until the runner's asking again brings
   // the person's answer (by its request: Claude Code may ask twice while the card is open).
@@ -625,25 +639,30 @@ async function workOf(
 
 /** `reader`: who reads them, for what only they may get (`backgroundWorksOf`). */
 async function views(db: Database, rows: IssueRow[], reader?: string): Promise<IssueView[]> {
-  const assignees = await assigneesOf(
+  if (rows.length === 0) return [];
+  const ids = [...new Set(rows.flatMap((r) => r.artifactIds))];
+  const orgId = rows[0]?.orgId;
+  // Every read at once: only the agents' work waits, for the assignees.
+  const assigneesRead = assigneesOf(
     db,
     rows.map((r) => r.id),
   );
-  const [work, works, conversations] = await Promise.all([
-    workOf(db, rows, assignees),
+  const [assignees, work, works, conversations, files, columns, tied, projects] = await Promise.all([
+    assigneesRead,
+    assigneesRead.then((a) => workOf(db, rows, a)),
     backgroundWorksOf(db, rows, reader),
     taskConversationSummaries(db, rows),
-  ]);
-  const ids = [...new Set(rows.flatMap((r) => r.artifactIds))];
-  const files = ids.length
-    ? await db
-        .select({ id: artifacts.id, title: artifacts.title, type: artifacts.createdByType, by: artifacts.createdById })
-        .from(artifacts)
-        .where(and(inArray(artifacts.id, ids), isNull(artifacts.deletedAt)))
-    : [];
-  const byId = new Map(files.map((f) => [f.id, f]));
-  const orgId = rows[0]?.orgId;
-  const [columns, tied, projects] = await Promise.all([
+    ids.length
+      ? db
+          .select({
+            id: artifacts.id,
+            title: artifacts.title,
+            type: artifacts.createdByType,
+            by: artifacts.createdById,
+          })
+          .from(artifacts)
+          .where(and(inArray(artifacts.id, ids), isNull(artifacts.deletedAt)))
+      : [],
     orgId ? boardColumns(db, orgId) : [],
     tiedPeople(db, rows),
     projectsById(
@@ -651,6 +670,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
       rows.map((r) => r.projectId),
     ),
   ]);
+  const byId = new Map(files.map((f) => [f.id, f]));
   return rows.map((r) => ({
     id: r.id,
     number: r.number,
@@ -1131,15 +1151,21 @@ export async function listIssues(
     limit?: number;
   } = {},
 ): Promise<IssueView[]> {
-  await requireOrgMember(db, actor, orgId);
+  const membership = await requireOrgMember(db, actor, orgId);
   const q = filters.q?.trim();
+  // An administrator sees every task of the workspace: no per-row check for them, and none of the permission
+  // subquery for anyone else (this list is one workspace's, whose membership is already read).
+  const seen =
+    actor.type !== "person" || can(membership, "administrator")
+      ? undefined
+      : taskSeenSql("issues", sql`${actor.userId}::text`, { notAdmin: true });
   const rows = await db
     .select()
     .from(issues)
     .where(
       and(
         eq(issues.orgId, orgId),
-        actor.type === "person" ? taskSeenSql("issues", sql`${actor.userId}::text`) : undefined,
+        seen,
         filters.status ? eq(issues.status, filters.status) : undefined,
         filters.parentIssueId ? eq(issues.parentIssueId, filters.parentIssueId) : undefined,
         filters.projectId === "none"

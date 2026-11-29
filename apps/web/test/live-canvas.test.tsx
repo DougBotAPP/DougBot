@@ -3,14 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import {
-  type ApiClient,
-  type Artifact,
-  closeAllLiveRooms,
-  LiveRoom,
-  liveSocketUrl,
-  useLiveRoom,
-} from "@dougbot/client";
+import type { ApiClient, Artifact } from "@dougbot/client";
+import { closeAllLiveRooms, LiveRoom, liveSocketUrl, useLiveRoom } from "@dougbot/client/live";
 import type { FakeLiveServer } from "@dougbot/client/live/testing";
 import { addShape, canvasPreview, initLiveDoc, readShapes, type ShapeView } from "@dougbot/live";
 import type { Peer, PeerUser } from "@dougbot/live/awareness";
@@ -129,12 +123,20 @@ async function open(
   };
   /** The shapes as the server keeps them, once everything sent has arrived. */
   const onServer = async () => {
-    await act(async () => {
-      await live.server.settle();
+    // The room sends its changes on a short timer (`sendDelayMs`), which settling alone never waits for: on a busy
+    // machine the last drag had not left yet. Wait until the server holds all the room has.
+    const serverDoc = () => {
+      const doc = live.server.files.get(file.id)?.doc;
+      if (!doc) throw new Error("the server lost the file");
+      return doc;
+    };
+    await waitFor(async () => {
+      await act(async () => {
+        await live.server.settle();
+      });
+      expect(Y.encodeStateVector(serverDoc())).toEqual(Y.encodeStateVector(roomNow().doc));
     });
-    const doc = live.server.files.get(file.id)?.doc;
-    if (!doc) throw new Error("the server lost the file");
-    return readShapes(doc);
+    return readShapes(serverDoc());
   };
   return { api, state, live, file, view, plane, room: roomNow, selections, onServer };
 }

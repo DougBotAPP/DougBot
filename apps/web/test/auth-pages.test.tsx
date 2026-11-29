@@ -3,8 +3,6 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { ApiError, type InvitationPreview, NetworkError, type SignInOptions } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createBetterAuthClient } from "@/auth/better-auth";
@@ -377,8 +375,8 @@ describe("Entrar (e-mail primeiro)", () => {
     }
   });
 
-  test("on agentes.chat Cloud a blocked account reads why by the block's kind, and how to contest it", async () => {
-    const contest = "Para contestar, escreva para legal@agentes.chat.";
+  test("on DougBot Cloud a blocked account reads why by the block's kind, and how to contest it", async () => {
+    const contest = "Para contestar, escreva para legal@dougbot.app.";
     for (const [block, says] of [
       [
         { kind: "abuse", cloud: true },
@@ -386,7 +384,7 @@ describe("Entrar (e-mail primeiro)", () => {
       ],
       [
         { kind: "legal", cloud: true },
-        "Esta conta está bloqueada enquanto guardamos os dados dela por uma questão legal. Para perguntar sobre isso, escreva para legal@agentes.chat.",
+        "Esta conta está bloqueada enquanto guardamos os dados dela por uma questão legal. Para perguntar sobre isso, escreva para legal@dougbot.app.",
       ],
       [{ kind: "other", cloud: true }, `Esta conta não pode entrar. ${contest}`],
       // A self-hosted server: the line it always had.
@@ -708,7 +706,7 @@ describe("Acesso antecipado (o link do convite)", () => {
 
   test("an expired link: says so, and where to ask for a new one", async () => {
     for (const [supportEmail, says] of [
-      ["suporte@agentes.chat", "Peça um novo em suporte@agentes.chat."],
+      ["suporte@dougbot.app", "Peça um novo em suporte@dougbot.app."],
       [null, "Peça um novo a quem convidou você."],
     ] as const) {
       const { api } = authApi({ ...NEW, canSignUp: false, accessExpired: true });
@@ -1222,7 +1220,7 @@ describe("Aceitar convite", () => {
   });
 });
 
-describe("A verificação contra robôs (agentes.chat Cloud)", () => {
+describe("A verificação contra robôs (DougBot Cloud)", () => {
   const SITE_KEY = "1x00000000000000000000BB";
   afterEach(removeTurnstile);
 
@@ -1414,319 +1412,5 @@ describe("A verificação contra robôs (agentes.chat Cloud)", () => {
     await settle(6);
     expect(calls.filter((c) => c.method === "signUp").map((c) => c.args[1])).toEqual(["w1-1"]);
     expect(state.calls.filter((c) => c.method === "orgs.acceptInvitation").length).toBe(1);
-  });
-});
-
-describe("Onboarding: the workspace's name", () => {
-  /** `billingUrl`: the Cloud's billing service, as `/api/auth/config` says it. */
-  const start = async (
-    patch: Partial<ReturnType<typeof seedState>> = {},
-    { billingUrl = null }: { billingUrl?: string | null } = {},
-  ) => {
-    // A new account: no workspace, and no agent until one is made.
-    const state = seedState({ agents: [], ...patch });
-    if (state.me) state.me.organizations = [];
-    state.authConfig = { workspaceComputer: false, billingUrl, ...patch.authConfig };
-    const api = createFakeApi(state);
-    const r = await renderApp("/onboarding", { api });
-    // First what it is for (ADR 0159): a company or team names it next. Where no workspace may be made, no question.
-    const team = screen().queryByRole("radio", { name: /Para meu time/ });
-    if (team) {
-      await click(team, 8);
-      await click(button("Continuar"), 8);
-    }
-    return { ...r, api, state };
-  };
-  const button = (name: string | RegExp) => screen().getByRole("button", { name });
-  /** What it is for: a company or team, then its name (ADR 0159). */
-  const toName = async () => {
-    await click(screen().getByRole("radio", { name: /Para meu time/ }), 8);
-    await click(button("Continuar"), 8);
-  };
-  async function click(el: HTMLElement, rounds = 4) {
-    await act(async () => fireEvent.click(el));
-    await settle(rounds);
-  }
-  const next = () => click(button("Continuar"), 8);
-  const calls = (state: ReturnType<typeof seedState>, method: string) => state.calls.filter((c) => c.method === method);
-
-  test("the company (doug-0042: its name and what it does), step 1 on the rail, Doug's line on its horizon, never a guide among the presets", async () => {
-    await start();
-    expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
-    expect(screen().getByRole("navigation", { name: "Passos para começar" })).toBeTruthy();
-    // Doug says what the company's answers are for (doug-0042): the team it makes comes from them.
-    expect(document.querySelector(".onb__say")?.textContent).toContain("Com isso eu já sei quem chamar para o time.");
-    expect(document.body.textContent).not.toContain("Oi, eu sou a Ada");
-    // A name is no misspelling.
-    expect(screen().getByLabelText("Nome").getAttribute("spellcheck")).toBe("false");
-    expect(button("Continuar").hasAttribute("disabled")).toBe(true);
-  });
-
-  test("the step's actions: a bar always in view, its notes above it", async () => {
-    sessionStorage.setItem("agentes.confirmation.sent", "walter@acme.com.br");
-    await start();
-    const bar = document.querySelector(".onb__actions") as HTMLElement;
-    // Where the link went is the step's last line, above the bar.
-    const note = screen()
-      .getByText(/Mandamos um link de confirmação/)
-      .closest(".onb__note") as HTMLElement;
-    expect(bar.contains(note)).toBe(false);
-    expect(note.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...bar.children].map((b) => b.textContent)).toEqual([expect.stringMatching(/^Continuar/)]);
-    // Right under the step, it holds the screen's bottom only while the step is taller than the screen, clear of a
-    // phone's home bar, and a field being typed in scrolls clear of it.
-    const css = readFileSync(join(import.meta.dir, "../src/pages/onboarding.css"), "utf8");
-    const rule = (selector: string, from = 0) => css.slice(css.indexOf(`${selector} {`, from)).split("}")[0] ?? "";
-    expect(rule("\n.onb__actions")).toContain("position: sticky");
-    expect(rule("\n.onb__actions")).toContain("bottom: 0");
-    expect(rule("\n.onb__body")).not.toMatch(/(^|\n)\s*margin:/);
-    expect(rule("\n.onb__actions")).toContain("margin: 0 calc(-1 * var(--onb-gutter))");
-    expect(rule("\n.onb__cols")).toContain("--onb-gutter: clamp(16px, 4vw, 32px)");
-    expect(rule("\n.onb__actions")).toContain(
-      "padding: var(--space-1) var(--onb-gutter) calc(env(safe-area-inset-bottom, 0px) + var(--space-6))",
-    );
-    expect(rule("\n.onb__actions")).toContain("background: var(--pane)");
-    // The onboarding scrolls itself, never the document (the Linux app doesn't wheel-scroll the document there).
-    const layout = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
-    const onb = layout.slice(layout.indexOf("\n.onb {")).split("}")[0] ?? "";
-    expect(onb).toContain("height: var(--onb-h, 100dvh)");
-    expect(onb).toContain("overflow-y: auto");
-    expect(onb).toContain("scroll-padding-bottom: 104px");
-    expect(css).not.toContain("100vw - 100%");
-  });
-
-  test("Sair: the account signs out, to sign-in", async () => {
-    const { auth, calls: authCalls } = createFakeAuth();
-    const state = seedState({ agents: [] });
-    if (state.me) state.me.organizations = [];
-    const signOut = auth.signOut;
-    auth.signOut = async () => {
-      await signOut();
-      state.me = null;
-    };
-    const { router } = await renderApp("/onboarding", { api: createFakeApi(state), auth });
-    await settle(4);
-    // In the account menu on the rail (Radix: keyboard).
-    const me = button("Sua conta");
-    me.focus();
-    await act(async () => {
-      fireEvent.keyDown(me, { key: "Enter" });
-      fireEvent.keyUp(me, { key: "Enter" });
-    });
-    await settle(2);
-    await click(screen().getByRole("menuitem", { name: "Sair" }), 6);
-    expect(authCalls.map((c) => c.method)).toEqual(["signOut"]);
-    expect(router.state.location.pathname).toBe("/login");
-    // By hand: the desktop app's own server waits for its owner's click instead of signing them in again.
-    expect(storage.get(STORAGE_KEYS.signedOut)).toBe("1");
-    storage.remove(STORAGE_KEYS.signedOut);
-  });
-
-  test("where new workspaces take an invitation: says so, with whom to ask, and doesn't continue", async () => {
-    const seeded = seedState();
-    const user = { ...(seeded.me?.user ?? { id: "u", name: "Ana", email: "ana@acme.com", image: null }) };
-    const { state } = await start({
-      me: { user: { ...user, canCreateWorkspace: false, emailVerified: true }, organizations: [] },
-      authConfig: { supportEmail: "suporte@agentes.chat" },
-    });
-    expect([...document.querySelectorAll(".onb__note")].map((n) => n.textContent)).toEqual([
-      "Novos workspaces precisam de convite por enquanto. Peça um em suporte@agentes.chat.",
-    ]);
-    // It stops at what the workspace is for (ADR 0159): the answer is picked, and Continuar stays off.
-    expect(
-      screen()
-        .getByRole("radio", { name: /Para meu time/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(button("Continuar").hasAttribute("disabled")).toBe(true);
-    expect(screen().queryByLabelText("Nome")).toBeNull();
-    expect(calls(state, "orgs.create")).toEqual([]);
-  });
-
-  test("held there with the address unconfirmed: early access counts once it is, so a new link is at hand", async () => {
-    const state = seedState();
-    if (!state.me) throw new Error("no me");
-    state.me.organizations = [];
-    state.me.user = { ...state.me.user, canCreateWorkspace: false, emailVerified: false };
-    state.authConfig = { ...state.authConfig, supportEmail: "suporte@agentes.chat" };
-    const { auth, calls: authCalls } = createFakeAuth();
-    await renderApp("/onboarding", { api: createFakeApi(state), auth });
-    await settle(4);
-    expect([...document.querySelectorAll(".onb__note")].map((n) => n.textContent)).toEqual([
-      "Novos workspaces precisam de convite por enquanto. Peça um em suporte@agentes.chat.",
-      "Já tem convite? Confirme seu e-mail primeiro.Mandar outro link",
-    ]);
-    await click(button("Mandar outro link"), 4);
-    expect(authCalls).toEqual([{ method: "sendVerificationEmail", args: ["walter@acme.com.br"] }]);
-    expect(button("Continuar").hasAttribute("disabled")).toBe(true);
-  });
-
-  test("a workspace refused: why, with how to contest it on agentes.chat Cloud; elsewhere the plain line", async () => {
-    for (const [cloud, says] of [
-      [
-        true,
-        "Você não pode criar um workspace enquanto a sua conta ou um dos seus workspaces estiver com restrição. Para contestar, escreva para legal@agentes.chat.",
-      ],
-      [false, "Você não pode criar um workspace agora."],
-    ] as const) {
-      const { api } = await start();
-      api.orgs.create = async () => {
-        throw new ApiError(403, "org.create_refused", "You can't create a workspace right now", {
-          ...(cloud ? { cloud } : {}),
-        });
-      };
-      await type("Nome", "Acme Saúde");
-      await type("Em uma frase", "Clínicas com hora marcada");
-      await next();
-      expect(document.querySelector(".ac-toast")?.textContent).toContain(says);
-      expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
-      cleanup();
-    }
-  });
-
-  test("every step starts at one top: Back on the rail wordmark's line, clear of the desktop app's drag strip", () => {
-    const sheet = (path: string) => readFileSync(join(import.meta.dir, "../src", path), "utf8");
-    const css = sheet("pages/onboarding.css");
-    const desktop = sheet("desktop.css");
-    const rule = (from: string, selector: string) => from.slice(from.indexOf(`${selector} {`)).split("}")[0] ?? "";
-    const tokens = readFileSync(join(import.meta.dir, "../../../packages/ui/src/styles/tokens.css"), "utf8");
-    // A length in px, through the kit's token where the rule names one (`var(--control-h-sm)`).
-    const px = (decls: string, prop: string) => {
-      const value = decls.match(new RegExp(`\\n\\s*${prop}: ([^;\\s]+)`))?.[1] ?? "";
-      const token = value.match(/^var\((--[\w-]+)\)$/)?.[1];
-      const raw = token ? tokens.match(new RegExp(`${token}: (-?[\\d.]+)px`))?.[1] : value.match(/^(-?[\d.]+)px/)?.[1];
-      return Number(raw);
-    };
-    // No room above the step that follows what's in it, centring it or pinned as it opens.
-    const rows = css.match(/\.onb__body[^{]*::before \{[^}]*\}/g) ?? [];
-    expect(rows.filter((r) => /auto|--onb-lead/.test(r))).toEqual([]);
-    // Back's middle (the column's top padding, its top margin and half its height) on the middle of the 22px logo's
-    // lowercase letters, 16px under its top (the rail's padding), where the label reads on the wordmark's line.
-    const railTop = px(rule(sheet("layout.css"), "\n.onb__rail"), "padding");
-    const top = px(rule(css, "\n.onb__body"), "padding");
-    const back = rule(css, "\n.onb__back");
-    expect(top + px(back, "margin") + px(back, "height") / 2).toBe(railTop + 16);
-    // The first step has no Back: a row of its height and margins keeps its room. A phone keeps its first step under
-    // the step bar.
-    const row = rule(css, "@media (min-width: 761px) {\n  .onb__body:not(:has(> .onb__back))::before");
-    expect(row).toContain('content: ""');
-    expect(px(row, "height")).toBe(px(back, "height"));
-    expect(back).toContain(`margin: ${row.match(/\n\s*margin: ([^;]+);/)?.[1]}`);
-    // Under the drag strip with the Mac's or Windows' buttons the column moves down with the rail; a window narrow
-    // enough for the step bar doesn't.
-    const mac = 'html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen])';
-    expect(rule(desktop, `\n${mac} .onb__rail`)).toContain("padding-top: calc(var(--titlebar-h) + 8px)");
-    expect(rule(desktop, `@media (min-width: 761px) {\n  ${mac} .onb__body`)).toContain(
-      `padding-top: calc(var(--titlebar-h) + 8px + ${top - railTop}px)`,
-    );
-    // Where the window isn't dragged from the page (full screen, Linux's own title bar), no drag strip lies over Back.
-    expect(rule(desktop, '\nhtml:is([data-fullscreen], [data-desktop="linux"]) .titlebar-strip')).toContain(
-      "display: none",
-    );
-  });
-
-  test("owning a workspace that waits for its plan: another is refused, with the way to that one's plan", async () => {
-    const left: string[] = [];
-    setNavigateAway((url) => left.push(url));
-    const { api, state } = await start({}, { billingUrl: "https://billing.example.com" });
-    api.orgs.create = async () => {
-      throw new ApiError(403, "org.create_unpaid", "You already have a workspace waiting for a plan", {
-        orgId: "org-unpaid",
-      });
-    };
-    await type("Nome", "Beta");
-    await type("Em uma frase", "Clínicas com hora marcada");
-    await next();
-    expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
-    const said = "Você já tem um workspace esperando um plano do DougBot. Escolha o plano dele antes de criar outro.";
-    expect(screen().getByRole("alert").textContent).toBe(said);
-    // Said once, in place: no toast says it again.
-    expect(document.body.textContent?.split(said)).toHaveLength(2);
-    await click(button("Ver planos do DougBot"), 6);
-    expect(calls(state, "orgs.billingLink")[0]?.args).toEqual(["org-unpaid", "new_workspace"]);
-    expect(left).toEqual(["https://billing.example.com/link?t=new_workspace"]);
-  });
-
-  test("back on the question with a workspace that waits for its plan: the refusal opens that workspace", async () => {
-    const state = seedState();
-    const mine = state.me?.organizations[0];
-    if (!mine) throw new Error("no workspace");
-    const api = createFakeApi(state);
-    api.orgs.create = async () => {
-      throw new ApiError(403, "org.create_unpaid", "You already have a workspace waiting for a plan", {
-        orgId: mine.id,
-      });
-    };
-    const { router } = await renderApp("/onboarding", { api });
-    await settle(4);
-    await click(screen().getByRole("radio", { name: /Para mim/ }), 8);
-    await next();
-    expect(screen().getByRole("alert")).toBeTruthy();
-    await click(button(`Abrir ${mine.name}`), 8);
-    expect(router.state.location.pathname.startsWith(`/org/${mine.id}`)).toBe(true);
-  });
-
-  test("the confirmation email: where it went, a new link, and once it's confirmed no line", async () => {
-    const state = seedState();
-    if (!state.me) throw new Error("no me");
-    state.me.organizations = [];
-    state.me.user.emailVerified = false;
-    // This tab signed up with this address.
-    sessionStorage.setItem("agentes.confirmation.sent", "walter@acme.com.br");
-    try {
-      const { auth, calls } = createFakeAuth();
-      await renderApp("/onboarding", { api: createFakeApi(state), auth });
-      await settle(4);
-      const note = () => document.querySelector(".onb__note")?.textContent;
-      expect(note()).toBe("Mandamos um link de confirmação para walter@acme.com.br.Mandar outro link");
-      // Nothing waits for it.
-      expect(button("Continuar").hasAttribute("disabled")).toBe(true);
-      await toName();
-      await type("Nome", "Acme");
-      await type("Em uma frase", "Clínicas com hora marcada");
-      expect(button("Continuar").hasAttribute("disabled")).toBe(false);
-
-      // Didn't get it, or it ran out: a new one, once.
-      await click(button("Mandar outro link"), 4);
-      expect(calls).toEqual([{ method: "sendVerificationEmail", args: ["walter@acme.com.br"] }]);
-      expect(document.body.textContent).toContain("Mandamos outro link para walter@acme.com.br.");
-      expect(note()).toBe("Mandamos um link de confirmação para walter@acme.com.br.");
-
-      // The link opened in another tab, which said so: back here the line is gone, and this tab forgets it was sent.
-      state.me = { ...state.me, user: { ...state.me.user, emailVerified: true } };
-      await act(async () => window.dispatchEvent(new Event("visibilitychange")));
-      await settle(6);
-      expect(document.querySelector(".onb__note")).toBeNull();
-      expect(sessionStorage.getItem("agentes.confirmation.sent")).toBeNull();
-    } finally {
-      sessionStorage.clear();
-    }
-  });
-
-  test("no confirmation line where this tab sent none (a Google sign-up, another tab)", async () => {
-    const state = seedState();
-    if (!state.me) throw new Error("no me");
-    state.me.organizations = [];
-    state.me.user.emailVerified = false;
-    await renderApp("/onboarding", { api: createFakeApi(state) });
-    await settle(4);
-    expect(document.querySelector(".onb__note")).toBeNull();
-    await toName();
-    expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
-    expect(document.querySelector(".onb__note")).toBeNull();
-  });
-
-  test("workspace: the time zone in words, its reason behind its ⓘ, with no line under the field", async () => {
-    await start();
-    // Its name as people say it (the IANA id goes to the API only).
-    const zone = [...document.querySelectorAll(".onb__help")].find((p) => p.textContent?.startsWith("Fuso horário"));
-    expect(zone?.textContent).toMatch(/^Fuso horário: .+ · trocar$/);
-    expect(zone?.textContent).not.toMatch(/\w\/\w/);
-    await click(button("trocar"), 2);
-    const about = button("Sobre Fuso horário");
-    const why = document.getElementById(about.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toBe("Para tarefas que se repetem e lembretes. Detectado pelo seu navegador.");
-    expect(why?.hidden).toBe(true);
-    expect(document.querySelector(".ac-field__example")).toBeNull();
   });
 });

@@ -145,7 +145,7 @@ import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/clie
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
-import { workAnchorBody, workContinuable, workIsOver } from "@dougbot/client/lib/long-work";
+import { workAnchorBody, workContinuable, workDuration, workIsOver } from "@dougbot/client/lib/long-work";
 import { supersededBrainNotices } from "@dougbot/client/lib/machine-outages";
 import { hasWideBlock, plainLine } from "@dougbot/client/lib/markdown";
 import { isMediaAfterReply, isMediaAlone, messageMediaOf, quoteText, textOrMedia } from "@dougbot/client/lib/media";
@@ -166,11 +166,21 @@ import {
 import { noAiCardOf } from "@dougbot/client/lib/no-ai";
 import { isTalkerReply, noticeOf, routineReportText, talkerWaited } from "@dougbot/client/lib/notices";
 import { brainUnavailableOf, isOfflineNotice } from "@dougbot/client/lib/outages";
+import { pageRefOf } from "@dougbot/client/lib/page-ref";
 import { can, leavesChannel, makesAgents, managesChannel, setsAutoReply } from "@dougbot/client/lib/permissions";
 import { modelStandInText } from "@dougbot/client/lib/plan-usage";
+import { proofOf } from "@dougbot/client/lib/proof";
 import { reachHandoffs } from "@dougbot/client/lib/reach";
 import { localMeta, replyOf } from "@dougbot/client/lib/reply";
-import { replyHasWork, replyWork } from "@dougbot/client/lib/reply-details";
+import {
+  liveLook,
+  replyCardDone,
+  replyDurationMs,
+  replyHasWork,
+  replyLineText,
+  replyLook,
+  replySteps,
+} from "@dougbot/client/lib/reply-details";
 import { reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
@@ -187,9 +197,19 @@ import { usageWaitOf } from "@dougbot/client/lib/usage-pause";
 import { appVia } from "@dougbot/client/lib/via";
 import { listedText, voiceOf } from "@dougbot/client/lib/voice";
 import { waitingAway, waitingNotification } from "@dougbot/client/lib/waiting";
-import { barStep, makingImage, showsActivity, splitCanceled, toolItemsLive } from "@dougbot/client/lib/work";
+import {
+  barStep,
+  makingImage,
+  STEP_WORDS_AFTER_MS,
+  showsActivity,
+  splitCanceled,
+  toolCalls,
+  toolItemsLive,
+  waitStep,
+} from "@dougbot/client/lib/work";
 import {
   AffixInput,
+  type AgentColor,
   AnswerSources,
   Avatar,
   Button,
@@ -227,9 +247,6 @@ import {
   OPEN_LAYER,
   PixelSpinner,
   SavedNote,
-  Skeleton,
-  SkeletonConversationRows,
-  SkeletonGroup,
   Spinner,
   skeletonOnScreen,
   type VoiceNotice,
@@ -260,6 +277,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { anchorShift, anchorsScroll, type RowResize } from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
+import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
@@ -356,7 +374,7 @@ import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
-import { MissionPanelProvider } from "@/components/missions/MissionBits";
+import { MissionPanelProvider, useNow } from "@/components/missions/MissionBits";
 import {
   AutoApprovedLine,
   groupAutoApproved,
@@ -375,19 +393,21 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
+import { COMPACT_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { CHANNEL_NAME, ChannelAccessChoice, toChannelName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
+import { PageBar, PageRefLine } from "@/components/PageBits";
 import { AuthorStatus } from "@/components/Presence";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { ChannelIconDialog, ChannelPhoto } from "@/components/ProfilePhoto";
 import { ProofLine } from "@/components/ProofLine";
 import { ReachLines } from "@/components/ReachLines";
 import { MessageReactions, useEmojiLabels } from "@/components/Reactions";
+import { ReplyCard, ReplyCardAction, ReplyLine } from "@/components/ReplyCard";
 import {
   type AskRegistry,
   AskRegistryProvider,
@@ -426,7 +446,6 @@ import { ReviewCards } from "@/components/video-review/ReviewCards";
 import { ReviewDecisionHead } from "@/components/video-review/ReviewDecision";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
-import { WorkDetails } from "@/components/WorkDetails";
 import { BarAlsoTyping, BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
@@ -444,6 +463,7 @@ import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
+import { dropBesidePage, inExtension, useExtensionPage } from "@/lib/extension";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
 import { lookOf } from "@/lib/look";
@@ -749,105 +769,6 @@ export function ChannelPage({
         />
       </InPlaceProvider>
     </MissionPanelProvider>
-  );
-}
-
-/**
- * The whole conversation loading (header, messages, composer) with the real layout, so nothing jumps when it
- * arrives: the header's one row (a thread's in the panel), the same message rows the conversation shows while its
- * messages load, and the composer's box at its resting height (its text line and its toolbar, no bar in it).
- */
-export function ChannelSkeleton({
-  thread,
-  panel,
-  dm,
-}: {
-  thread?: boolean;
-  panel?: boolean;
-  /** A DM's header: the face (an agent's square, a person's circle), the name and its line, the computer. */
-  dm?: "agent" | "person";
-} = {}) {
-  const { t } = useTranslation();
-  const Tag = panel ? "section" : "main";
-  return (
-    <Tag className={cx("shell__main shell__main--chat", panel && "thread-panel__chat")}>
-      <SkeletonGroup label={t("common.loadingMessages")} className="channel__skeleton">
-        {dm ? (
-          <header className="channel__header">
-            <NavToggle />
-            <Skeleton shape={dm === "agent" ? "square" : "circle"} width={36} height={36} />
-            <div className="thread-head__text">
-              <span className="channel__skeleton-title">
-                <Skeleton width={140} height={14} />
-              </span>
-              <span className="channel__skeleton-meta">
-                <Skeleton width={220} height={10} />
-              </span>
-            </div>
-            {dm === "agent" && <Skeleton shape="block" width={88} height={28} />}
-          </header>
-        ) : thread ? (
-          // `ThreadHeader`: back to the channel (as a page), who, the title and its line, ⋯ (and, in the panel,
-          // full screen and close).
-          <header className={cx("channel__header thread-head", panel && "thread-head--panel")}>
-            {!panel && (
-              <>
-                <NavToggle />
-                <Skeleton shape="block" width={28} height={28} />
-              </>
-            )}
-            <span className="thread-head__who">
-              <Skeleton shape="circle" width={24} height={24} />
-            </span>
-            <div className="thread-head__text">
-              <span className="channel__skeleton-title">
-                <Skeleton width={180} height={14} />
-              </span>
-              <span className="channel__skeleton-meta">
-                <Skeleton width={140} height={10} />
-              </span>
-            </div>
-            {(panel ? [0, 1, 2] : [0]).map((i) => (
-              <Skeleton key={i} shape="block" width={28} height={28} />
-            ))}
-          </header>
-        ) : (
-          // `ChannelHeader`'s rows: the # and the name on its line, the glyphs after them.
-          <header className="channel__header">
-            <NavToggle />
-            <div className="ac-actline channel__line">
-              <div className="channel__head-text">
-                <span className="channel__title">
-                  <span className="channel__skeleton-title">
-                    <Skeleton shape="block" width={20} height={20} />
-                  </span>
-                  <span className="channel__skeleton-title">
-                    <Skeleton width={140} height={14} />
-                  </span>
-                </span>
-              </div>
-              <div className="channel__acts">
-                {[0, 1, 2].map((i) => (
-                  <Skeleton key={i} shape="block" width={20} height={20} />
-                ))}
-              </div>
-            </div>
-          </header>
-        )}
-        <div className="channel__messages">
-          <div className="channel__spacer" aria-hidden="true" />
-          <SkeletonConversationRows />
-        </div>
-        <div className="channel__composer">
-          <div className="ac-composer channel__composer-skeleton" aria-hidden="true">
-            <span className="channel__composer-skeleton-line" />
-            <div className="ac-composer__tools">
-              <Skeleton shape="block" className="channel__composer-skeleton-send" />
-            </div>
-          </div>
-        </div>
-      </SkeletonGroup>
-    </Tag>
   );
 }
 
@@ -1193,6 +1114,9 @@ function ChannelView({
       }}
     />
   ) : null;
+  // The page beside the browser extension's side panel (docs/adr/doug-0078-browser-extension.md): null elsewhere.
+  const besidePage = useExtensionPage();
+  const pageBar = inExtension() ? <PageBar onDrop={() => composer.current?.focus()} /> : null;
   const emojiPicker = useEmojiLabels();
   const emojiLabels = useMemo(() => ({ ...emojiPicker, button: t("channel.emoji") }), [emojiPicker, t]);
   const formatLabels: ComposerFormatLabels = useMemo(
@@ -2403,6 +2327,11 @@ function ChannelView({
       };
       fileHere.dropAbout();
     }
+    // The page beside the extension's side panel goes with the message, then the bar is free for the next one.
+    if (besidePage.status === "ready" && besidePage.page) {
+      meta.page = besidePage.page;
+      dropBesidePage();
+    }
     // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
     if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
     // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
@@ -2426,8 +2355,9 @@ function ChannelView({
   // message. A key pasted in the text stays in the box for the person to choose (`KeyGuardDialog`).
   const voiceSettings = useSettings(org.id);
   const voiceOn = Boolean(voiceSettings.data?.voiceAvailable && voiceSettings.data.voiceMessages);
-  // The microphone dictates (docs/adr/doug-0055-redesign-vidro.md): the words go after what is typed, for the person to
-  // read and send; a voice message starts from the "+" menu.
+  // Where the workspace has voice messages, the microphone records one, as WhatsApp's does: a wave while it records,
+  // and it goes as audio (doug-0055's addendum of 2026-11-27). Elsewhere it dictates: the words go after what is typed,
+  // for the person to read and send.
   const dictation = useDictation({
     orgId: org.id,
     channelId: channel.id,
@@ -3140,15 +3070,21 @@ function ChannelView({
                                         }}
                                       />
                                       {aboutBar}
+                                      {pageBar}
                                     </>
                                   ) : aboutBar ? (
-                                    aboutBar
+                                    <>
+                                      {aboutBar}
+                                      {pageBar}
+                                    </>
                                   ) : finishing ? (
                                     <div className="composer-quote" role="note">
                                       <Icon name="edit" size={16} />
                                       <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
                                     </div>
-                                  ) : undefined
+                                  ) : (
+                                    (pageBar ?? undefined)
+                                  )
                                 }
                                 attachments={
                                   files.length > 0
@@ -3202,7 +3138,7 @@ function ChannelView({
                                 working={chrome?.locked ? null : working}
                                 agentBusy={Boolean(busyTarget)}
                                 voice={voice}
-                                dictation={chrome?.locked || missionReply ? undefined : dictation}
+                                dictation={chrome?.locked || missionReply || voice ? undefined : dictation}
                                 disabled={Boolean(chrome?.locked)}
                                 label={
                                   // For a screen reader the field still says whom it writes to; on screen the header says it.
@@ -4011,6 +3947,48 @@ function RowsProvider({
   );
 }
 
+/**
+ * A run at work, under its row (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27): once it made
+ * a call, one quiet line, "◌ Buscando… · passo 2 ›", opening its steps; past a minute, the card: working for how long,
+ * the step it is on, "Passos" and Parar. `liveLook` decides.
+ */
+function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; color?: AgentColor }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const { canStop, stop } = useStopRun();
+  const now = useNow(true, 15_000);
+  const work = run.work ?? [];
+  const calls = toolCalls(toolItemsLive(work));
+  const elapsed = Math.max(0, now - (run.workingSince ?? run.startedAt ?? now));
+  const look = liveLook(elapsed, calls);
+  if (look === "none") return null;
+  const said = waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
+  const steps = <LiveTools work={work} agentName={name} color={color} inDetails />;
+  if (look === "line")
+    return (
+      <ReplyLine working label={replyLineText(t, { done: false, now: said, step: calls })}>
+        {steps}
+      </ReplyLine>
+    );
+  return (
+    <ReplyCard
+      tone="working"
+      title={t("work.card.working")}
+      side={t("work.card.for", { duration: workDuration(t, elapsed) })}
+      step={said}
+      stepsLabel={calls > 0 ? t("work.card.stepsAll", { count: calls }) : null}
+      steps={steps}
+      actions={
+        isStoppable(run) && canStop(run) ? (
+          <ReplyCardAction icon="stop" danger onClick={() => stop(run)}>
+            {t("work.stop")}
+          </ReplyCardAction>
+        ) : null
+      }
+    />
+  );
+}
+
 /** Under a live block: "sem notícias há 4 min · Atualizar" (what it does now is the bar's to say). */
 function LiveRunStatus({ run }: { run: LiveRun }) {
   const { t } = useTranslation();
@@ -4462,7 +4440,11 @@ function ActivityBar({
   // asked another and an agent in its browser.
   // A question one agent asked another keeps the bar for everyone at work (its clock and "Ver" are the bar's).
   const quietWork = Boolean(inlineSlot) && !agents.some((a) => a.consult) && !browsing;
-  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent") : entries;
+  // Agents at work said under the last message take the people typing into the same line (the owner, 27 November 2026:
+  // side by side, "JUNIN, CHESS e NAPOLEÃO · … · Messi está digitando"), so the bar keeps them only with no agent there.
+  const typingInline = Boolean(inlineSlot) && quietWork && working.length > 0;
+  const typers = typingInline ? entries.filter((e) => e.type === "person").map((e) => e.name) : [];
+  const pillEntries = quietWork ? entries.filter((e) => e.type !== "agent" && !typingInline) : entries;
   // A request waiting for you, or what waits here, out of view: said under the last message (the card itself is what
   // waits, docs/adr/doug-0055-redesign-vidro.md), not in the bar; the bar keeps them only where there is no such line.
   const askHere = Boolean(inlineSlot) && Boolean(ask || away);
@@ -4679,15 +4661,24 @@ function ActivityBar({
         working.length > 0 &&
         createPortal(
           <div className="vd-inl-list">
-            {working.map((r) => (
+            {working.length === 1 && typers.length === 0 ? (
               <InlineWorkLine
-                key={r.runId}
-                run={r}
-                name={named ? (dir.agentById.get(r.agentId)?.name ?? t("channel.unknownAgent")) : null}
+                run={working[0] as LiveRun}
+                name={
+                  named ? (dir.agentById.get((working[0] as LiveRun).agentId)?.name ?? t("channel.unknownAgent")) : null
+                }
                 now={now}
                 onSee={onSeePane}
               />
-            ))}
+            ) : (
+              <InlineWorkTogether
+                runs={working}
+                nameOf={(id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")}
+                typers={typers}
+                now={now}
+                onSee={onSeePane}
+              />
+            )}
           </div>,
           inlineSlot,
         )}
@@ -4696,9 +4687,10 @@ function ActivityBar({
 }
 
 /**
- * What an agent is doing, as the mock says it under the last message (docs/adr/doug-0055-redesign-vidro.md): a small
- * turning ring, the step in lay words ("Montando a planilha"), the agent's name first in a group, and "ver" opening
- * its pane (the steps, and the stop). No clock.
+ * What an agent is doing, as the mock says it under the last message (docs/adr/doug-0055-redesign-vidro.md): the
+ * agent's own face, alive in its run's state (thinking, at work, asking: docs/adr/doug-0083-bot-alive.md), the step in
+ * lay words ("Montando a planilha"), the agent's name first in a group, and "ver" opening its pane (the steps, and the
+ * stop). No clock.
  */
 function InlineWorkLine({
   run,
@@ -4720,10 +4712,8 @@ function InlineWorkLine({
   const position = planPosition(run.plan);
   return (
     <div className="vd-inl" role="status">
-      <span className="vd-inl__dots" aria-hidden="true">
-        <i />
-        <i />
-        <i />
+      <span className="vd-inl__faces" aria-hidden="true">
+        <AgentAvatar agentId={run.agentId} channelId={run.channelId} size="sm" name={name ?? ""} />
       </span>
       <span className="vd-inl__text">
         {name && <b>{name}</b>}
@@ -4739,6 +4729,79 @@ function InlineWorkLine({
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Several agents at work, and the people typing, on one line under the last message (the owner, 27 November 2026:
+ * "lado a lado ao invés de um em cima do outro"): their names in a list ("JUNIN, CHESS e NAPOLEÃO"), each opening its
+ * own pane, then what they do (their step when it is the same for all, else "trabalhando"), then who is typing.
+ */
+function InlineWorkTogether({
+  runs,
+  nameOf,
+  typers,
+  now,
+  onSee,
+}: {
+  runs: LiveRun[];
+  nameOf: (agentId: string) => string;
+  typers: string[];
+  now: number;
+  onSee?: (agentId: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  // One name per agent, even when one runs two things at once (docs/adr/doug-0038-parallel-work.md).
+  const ids = [...new Set(runs.map((r) => r.agentId))];
+  const steps = new Set(runs.map((r) => runStepWords(t, r, i18n.language, now, simpleScreens(org))));
+  const said = steps.size === 1 ? ([...steps][0] as string) : t("sky.busy.thinking");
+  const step = said.charAt(0).toLocaleUpperCase(i18n.language) + said.slice(1);
+  // "A, B e C" in the reader's language, each name in its place.
+  const parts = new Intl.ListFormat(i18n.language, { type: "conjunction" }).formatToParts(ids);
+  const list = typers.length > 0 ? new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(typers) : "";
+  return (
+    <div className="vd-inl" role="status">
+      {ids.length > 0 && (
+        // Each agent's face, alive in its own run's state, a few at most (the names say the rest).
+        <span className="vd-inl__faces" aria-hidden="true">
+          {ids.slice(0, 3).map((id) => (
+            <AgentAvatar
+              key={id}
+              agentId={id}
+              channelId={runs.find((r) => r.agentId === id)?.channelId}
+              size="sm"
+              name={nameOf(id)}
+            />
+          ))}
+        </span>
+      )}
+      <span className="vd-inl__text">
+        {parts.map((part, i) =>
+          part.type === "element" ? (
+            onSee ? (
+              <button
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+                key={i}
+                type="button"
+                className="vd-inl__name"
+                onClick={() => onSee(part.value)}
+              >
+                {nameOf(part.value)}
+              </button>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+              <b key={i}>{nameOf(part.value)}</b>
+            )
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the list's parts never move
+            <span key={i}>{part.value}</span>
+          ),
+        )}
+        {ids.length > 0 && ` · ${step}`}
+        {list && `${ids.length > 0 ? " · " : ""}${t("channel.typing", { names: list, count: typers.length })}`}
+      </span>
     </div>
   );
 }
@@ -4973,6 +5036,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   const quoted = useMemo(() => replyOf(m.meta) ?? replyContext ?? null, [m.meta, replyContext]);
   // About part of a live file (ADR 0199): its line in the same place, opening that part in the file.
   const liveRef = useMemo(() => messageLiveRef(m), [m]);
+  const page = useMemo(() => pageRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
   const missionDecision = m.author.type === "agent" && meta.missionDecision ? m : null;
@@ -5062,14 +5126,26 @@ export const TimelineMessage = memo(function TimelineMessage({
     m.author.type === "agent" && replyRun && !card && !m.local && !keptAll && !m.meta?.consultation,
   );
   const trailsHere = Boolean(m.author.id && !m.local);
-  const workFolded =
-    m.author.type === "agent" &&
-    replyWork(org, {
-      trails: trailsHere ? browserTrail.length + desktopTrail.length : 0,
-      items: keptShown && keptSteps ? toolItemsLive(keptSteps, true) : null,
-      meta: savedShown ? m.meta : undefined,
-      skipScreens: onCards,
-    }) === "folded";
+  // Card or line (ADR doug-0046 addendum 2026-11-27): long work in a card, a quick reply's one quiet line.
+  const workInput = {
+    trails: trailsHere ? browserTrail.length + desktopTrail.length : 0,
+    items: keptShown && keptSteps ? toolItemsLive(keptSteps, true) : null,
+    meta: savedShown ? m.meta : undefined,
+    skipScreens: onCards,
+  };
+  const look =
+    m.author.type === "agent"
+      ? replyLook(org, {
+          ...workInput,
+          longWork: m.longWork && !m.local ? m.longWork : null,
+          durationMs: replyDurationMs(m.meta),
+          delivered: m.local ? 0 : proofOf(m.meta).length,
+          stopped: Boolean(stopped.canceled || atLimit || providerCut),
+        })
+      : "none";
+  // The run's own steps under a card's "Passos" or the line: a background work's card shows its plan instead.
+  const workFolded = look === "line" || (look === "card" && !m.longWork);
+  const stepCount = replySteps(workInput) || workInput.trails;
   const trailCards = (
     <>
       {browserTrail.length > 0 && m.author.id && trailsHere && (
@@ -5094,6 +5170,25 @@ export const TimelineMessage = memo(function TimelineMessage({
       )}
     </>
   );
+  // What a card's "Passos" or a quick reply's line opens: the screens' trails and the run's own steps.
+  const foldedSteps = workFolded ? (
+    <>
+      {trailCards}
+      {keptShown && keptSteps ? (
+        <LiveTools work={keptSteps} agentName={name} color={colorOf(agent)} done stopped={stopped.canceled} inDetails />
+      ) : null}
+      {savedShown && replyRun && (
+        <SavedTools
+          runId={replyRun}
+          meta={m.meta}
+          agentName={agent?.name ?? name}
+          color={colorOf(agent)}
+          skipScreens={onCards}
+          inDetails
+        />
+      )}
+    </>
+  ) : null;
   // What's in a `MessageText`, for the bubbles: the name opens the first, the time ends the last (a row with none keeps
   // them above its cards). At work, nothing: its words show whole once posted.
   const bodyShown = live
@@ -5157,10 +5252,11 @@ export const TimelineMessage = memo(function TimelineMessage({
         }
         bare={waiting || !bodyShown}
         quote={
-          quoted || liveRef ? (
+          quoted || liveRef || page ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
               {liveRef && <LiveRefLine liveRef={liveRef} />}
+              {page && <PageRefLine page={page} />}
             </>
           ) : undefined
         }
@@ -5321,6 +5417,8 @@ export const TimelineMessage = memo(function TimelineMessage({
           </Parts>
         ) : live && waiting ? (
           <Parts resetKey={m}>
+            {/* While it works: a quiet line, then a card with Parar past a minute (ADR doug-0046 addendum 2026-11-27). */}
+            <LiveWorkSummary run={live} name={name} color={colorOf(agent)} />
             <LiveRunStatus run={live} />
             {makingImage(live) && <ImageMaking color={colorOf(agent)} />}
             <RunBrowserCard run={live} name={name} />
@@ -5390,9 +5488,12 @@ export const TimelineMessage = memo(function TimelineMessage({
             ) : replyHasWork({ items: toolItemsLive(live.work ?? [], true) }) ? (
               <>
                 <LiveTools work={live.work ?? []} agentName={name} steerNote={steerNote} stopped readsOnly />
-                <WorkDetails>
+                <ReplyLine
+                  ended
+                  label={t("chat.work.steps", { count: toolCalls(toolItemsLive(live.work ?? [], true)) })}
+                >
                   <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} stopped inDetails />
-                </WorkDetails>
+                </ReplyLine>
               </>
             ) : (
               <LiveTools work={live.work ?? []} agentName={name} color={colorOf(agent)} steerNote={steerNote} stopped />
@@ -5510,7 +5611,7 @@ export const TimelineMessage = memo(function TimelineMessage({
             )}
             {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the
                 work folded it ends the fold's line instead, after the tools (ADR doug-0046): one quiet line, never two. */}
-            {m.author.type === "agent" && !m.local && !workFolded && <ProofLine message={m} />}
+            {m.author.type === "agent" && !m.local && look !== "card" && <ProofLine message={m} />}
             {/* Its tools after its words and what it changed: the same place live, kept and saved. The messages it read
                 stay in sight when the rest folds. */}
             {keptShown && keptSteps && seenLive ? (
@@ -5533,32 +5634,25 @@ export const TimelineMessage = memo(function TimelineMessage({
                 skipScreens={onCards}
               />
             )}
-            {/* The work folded behind "Ver detalhes", on the proof's line (ADR doug-0046, doug-0040). */}
-            {workFolded && (
-              <WorkDetails lead={!m.local && <ProofLine message={m} />}>
-                {trailCards}
-                {keptShown && keptSteps ? (
-                  <LiveTools
-                    work={keptSteps}
-                    agentName={name}
-                    color={colorOf(agent)}
-                    done
-                    stopped={stopped.canceled}
-                    inDetails
-                  />
-                ) : null}
-                {savedShown && replyRun && (
-                  <SavedTools
-                    runId={replyRun}
-                    meta={m.meta}
-                    agentName={agent?.name ?? name}
-                    color={colorOf(agent)}
-                    skipScreens={onCards}
-                    inDetails
-                  />
-                )}
-              </WorkDetails>
-            )}
+            {/* Long work: one card with what it delivered and its steps folded; a quick reply: one quiet line opening
+                its steps (ADR doug-0046 addendum 2026-11-27, doug-0040). A background work's card is its own. */}
+            {look === "card" && m.longWork && !m.local ? (
+              <MessageWorkLine
+                message={m}
+                threaded={Boolean(threadLine)}
+                inThread={!threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)}
+              />
+            ) : look === "card" ? (
+              <ReplyCard
+                tone="done"
+                title={replyCardDone(t, replyDurationMs(m.meta))}
+                chips={<ProofLine message={m} />}
+                stepsLabel={stepCount > 0 ? t("work.card.stepsAll", { count: stepCount }) : null}
+                steps={foldedSteps}
+              />
+            ) : look === "line" ? (
+              <ReplyLine label={replyLineText(t, { done: true, steps: stepCount })}>{foldedSteps}</ReplyLine>
+            ) : null}
             {/* What waits for a person's click comes last, after the words and the tools. */}
             {approvalId && (
               <MessageApproval messageId={m.id} approvalId={approvalId} agent={agent} members={dir.memberById} />
@@ -5590,14 +5684,6 @@ export const TimelineMessage = memo(function TimelineMessage({
             {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
             {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
             {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
-            {/* Long work (ADR 0121): how it stands, under the agent's "Vou cuidar disso". */}
-            {m.longWork && !m.local && (
-              <MessageWorkLine
-                message={m}
-                threaded={Boolean(threadLine)}
-                inThread={!threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)}
-              />
-            )}
             {/* A "Responder" thread went on from here: its line (opens the panel). */}
             {threadLine && (
               <ThreadReplyLine

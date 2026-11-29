@@ -132,6 +132,11 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+/* The account with its email: a long address breaks rather than widen the popover. */
+.mp__plan {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
 .mp__account {
   max-width: 100%;
   padding: 0 var(--space-4) 0 0;

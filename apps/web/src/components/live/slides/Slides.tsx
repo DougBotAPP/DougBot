@@ -1,5 +1,6 @@
-import { type Artifact, type LiveAsset, useApi, useLivePeers } from "@dougbot/client";
+import { type Artifact, type LiveAsset, useApi } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { useLivePeers } from "@dougbot/client/live";
 import { LOCAL, type Point } from "@dougbot/live";
 import type { Peer } from "@dougbot/live/awareness";
 import type { RichAlign, RichList } from "@dougbot/live/rich";

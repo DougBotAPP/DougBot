@@ -218,17 +218,88 @@ export const accountTitle = (a: Pick<MachineAccount, "label" | "plan">) =>
     ? `${a.label} · ${planName(a.plan)}`
     : a.label;
 
+/** The longest piece of an email's name shown whole; a longer one keeps its ends around "…". */
+const EMAIL_PIECE = 24;
+/** Where a line may break in an email, and nowhere else: an invisible space the screen never draws. */
+export const EMAIL_BREAK = "\u200B";
+
+/**
+ * An email ready to be shown on a narrow line: it may break only before the "@" and after a dot, dash, plus or
+ * underscore of its name, never inside its domain (kept whole) nor in the middle of a word. A piece of the name too
+ * long for any line keeps its start and end around "…". Text otherwise (no "@") stays as it is.
+ */
+export function breakableEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) return email;
+  const name = email.slice(0, at);
+  const pieces = name.match(/[^._+-]+[._+-]*|[._+-]+/g) ?? [name];
+  const shown = pieces.map((p) => (p.length > EMAIL_PIECE ? `${p.slice(0, EMAIL_PIECE - 8)}…${p.slice(-6)}` : p));
+  return `${shown.join(EMAIL_BREAK)}${EMAIL_BREAK}${email.slice(at)}`;
+}
+
+/**
+ * The account's own sign-in, as its owner tells two of them apart (ADR doug-0003, addendum 2026-11-28): its email
+ * ("ana@estudio.com", ready for a narrow line: `breakableEmail`), else a key's end ("chave …a1b2"). Null for someone else's account (the server never sends
+ * those) and for one that can't say.
+ */
+export function accountLogin(
+  t: TFunction,
+  a: Pick<MachineAccount, "email" | "keyHint"> & Partial<Pick<MachineAccount, "mine">>,
+): string | null {
+  if (a.mine === false) return null;
+  if (a.email) return breakableEmail(a.email);
+  return a.keyHint ? t("aiAccounts.page.keyEnds", { hint: a.keyHint }) : null;
+}
+
+/**
+ * Who an account is, in one short line beside its name, the same everywhere it shows (Contas de IA, Trocar a IA, the
+ * picker, the backup order, the phone's cards): the viewer's own by its sign-in (`accountLogin`), anyone else's by
+ * whose it is ("de Bruno"). Null when neither is known.
+ */
+export function accountWho(
+  t: TFunction,
+  a: Pick<MachineAccount, "email" | "keyHint" | "ownerName"> & Partial<Pick<MachineAccount, "mine">>,
+): string | null {
+  const login = accountLogin(t, a);
+  if (login) return login;
+  if (a.mine !== false || !a.ownerName) return null;
+  return t("usageViews.whose", { name: a.ownerName.split(" ")[0] ?? a.ownerName });
+}
+
 /** Whether the accounts sit on more than one computer: only then does a row say on which ("no MacBook"). */
 export const onSeveralComputers = (accounts: readonly { machineId: string }[]) =>
   new Set(accounts.map((a) => a.machineId)).size > 1;
 
 /**
+ * An account's line with its own sign-in first ("ana@estudio.com · Também usada por Rosa"), so two of one maker read
+ * apart wherever an agent's account is chosen (ADR doug-0003, addendum 2026-11-28). The line alone where the viewer
+ * can't see the sign-in, or where it already is the sign-in.
+ */
+export function withLogin(
+  t: TFunction,
+  a: Pick<MachineAccount, "email" | "keyHint"> & Partial<Pick<MachineAccount, "mine">>,
+  line: string | undefined,
+): string | undefined {
+  const login = accountLogin(t, a);
+  if (!login || line === login) return line ?? login ?? undefined;
+  return line ? `${login} · ${line}` : login;
+}
+
+/**
  * The line under an account in an agent's account choice (Quem pensa and Connect an AI, web and phone): whose it is
  * when it isn't the viewer's, the agents on it where choosing it signs this agent in to it too, signed out, the
- * agents it would be taken from (or those it thinks for too, made for all of its owner's agents), else its key's end
- * or its email. One the computer couldn't check says so, never signed out.
+ * agents it would be taken from (or those it thinks for too, made for all of its owner's agents), each after its own
+ * sign-in (`withLogin`), else its key's end or its email. One the computer couldn't check says so, never signed out.
  */
 export function accountAbout(
+  t: TFunction,
+  choice: AccountChoice<MachineAccount>,
+  agentName: string,
+): string | undefined {
+  return withLogin(t, choice.login, aboutLine(t, choice, agentName));
+}
+
+function aboutLine(
   t: TFunction,
   { login: a, usedBy, also }: AccountChoice<MachineAccount>,
   agentName: string,
@@ -246,7 +317,7 @@ export function accountAbout(
     return t("agentPage.work.brain.accountAlso", { agents: joinNames(others, t) });
   }
   if (others.length) return t("agentPage.work.brain.accountMove", { agents: others.join(", ") });
-  return a.keyHint ? t("aiAccounts.page.keyEnds", { hint: a.keyHint }) : (a.email ?? undefined);
+  return a.keyHint ? t("aiAccounts.page.keyEnds", { hint: a.keyHint }) : a.email ? breakableEmail(a.email) : undefined;
 }
 
 /**
@@ -325,13 +396,19 @@ export interface OwnSignInRow {
   usage: PlanUsage | null;
 }
 
-/** The viewer's computers' own sign-ins, Claude Code first on each computer (the computers' order kept). */
-export function ownSignIns(view: Pick<AiAccounts, "computers"> | null | undefined): OwnSignInRow[] {
+/**
+ * The viewer's computers' own sign-ins, Claude Code first on each computer (the computers' order kept). One that is an
+ * account the viewer has there (`own.account`, the same Claude account) is listed as that account, never twice.
+ */
+export function ownSignIns(
+  view: (Pick<AiAccounts, "computers"> & Partial<Pick<AiAccounts, "accounts">>) | null | undefined,
+): OwnSignInRow[] {
   const out: OwnSignInRow[] = [];
   for (const c of view?.computers ?? []) {
     for (const kind of ["claude_code", "codex", "cursor"] as const) {
       const own = c.own?.[kind];
       if (!own) continue;
+      if (own.account && view?.accounts?.some((a) => a.id === own.account && a.machineId === c.machineId)) continue;
       out.push({
         key: `${c.machineId}:${kind}`,
         machineId: c.machineId,

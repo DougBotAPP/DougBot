@@ -1,7 +1,7 @@
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Glass, Icon, IconButton, type IconName, PressScale, Text, useTheme } from "@/ui";
+import { GlassFill } from "@/ui/GlassFill";
 import { glassLook } from "@/ui/glass-look";
 
 /** How far the capsule hangs under the screen's edge: half its height, the rest over the picture. */
@@ -97,14 +97,7 @@ export function DockDone({
       style={[styles.pill, look.rim, { borderWidth: look.rimWidth }]}
       contentStyle={styles.pillIn}
     >
-      <LinearGradient
-        pointerEvents="none"
-        colors={look.fill}
-        locations={look.locations}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       {loading ? <ActivityIndicator size="small" color={look.ink} /> : <Icon name="check" size={17} color={look.ink} />}
       <Text variant="small" style={[styles.label, { color: look.ink }]} numberOfLines={1}>
         {label}

@@ -64,6 +64,7 @@ import {
   scheduleAccountDeletion,
   scheduleDeletion,
   sendDeletionCode,
+  serverUpdateNotice,
   setAvatar,
   setMyLocale,
   setMyWorkArea,
@@ -222,6 +223,21 @@ const Me = z
         description:
           "This server's client customizations (ADR doug-0032), from `clients/<DOUG_CLIENT_CODE>/config.json`. Absent: a server with no client, which answers exactly as the build does, and the apps show the product's own name, color and tools.",
       }),
+    updateAvailable: z
+      .object({
+        current: z.object({ version: z.string().nullable(), commit: z.string().nullable() }),
+        latest: z.object({ version: z.string().nullable(), commit: z.string(), date: z.string().nullable() }),
+        notes: z.array(z.string()).openapi({ description: "What the newer server brings, newest first." }),
+        howTo: z.object({
+          guideUrl: z.string(),
+          command: z.string().openapi({ example: "docker compose pull && docker compose up -d" }),
+        }),
+      })
+      .optional()
+      .openapi({
+        description:
+          "A newer DougBot server is out than this one runs (docs/adr/doug-0071-outdated-server-notice.md): the apps show it to whoever owns or configures a workspace here until the server is updated. Absent for everyone else, on DougBot's own servers, with `SERVER_UPDATE_CHECK=off`, and while this server is the newest.",
+      }),
   })
   .openapi("Me");
 
@@ -353,7 +369,28 @@ export function accountRoutes(deps: AppDeps) {
         }),
       // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
       ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),
+      ...(await updateNoticeFor(user.id, memberships)),
     };
+  };
+  /**
+   * A newer server is out (docs/adr/doug-0071-outdated-server-notice.md): told to whoever can act on this server, the
+   * installation's owner and anyone who owns or configures a workspace here. Nobody else hears of it.
+   */
+  const updateNoticeFor = async (
+    userId: string,
+    memberships: { role: string; permissions: ReadonlySet<string> }[],
+  ): Promise<{ updateAvailable?: NonNullable<z.infer<typeof Me>["updateAvailable"]> }> => {
+    if (config.SERVER_UPDATE_CHECK !== "on" || isAgentesCloud(config.PUBLIC_URL)) return {};
+    const acts =
+      memberships.some((m) => m.role === "owner" || m.permissions.has("configure")) ||
+      (await pinnedOwner(db)) === userId;
+    if (!acts) return {};
+    const notice = await serverUpdateNotice(db, {
+      commit: config.DOUG_COMMIT,
+      version: config.APP_VERSION ?? null,
+      sourceUrl: config.SOURCE_URL,
+    });
+    return notice ? { updateAvailable: notice } : {};
   };
   /** What finishing a workspace's onboarding answers: where it opens (its right hand's DM) and `/me` as it is now. */
   const opened = async (user: { id: string; name: string; email: string }, orgId: string) => {

@@ -18,6 +18,7 @@ export const SIDEBAR_VIEW_DEFAULT: SidebarView = {
   showAllAgents: false,
   pins: null,
   hiddenAgents: [],
+  folders: [],
 };
 const NO_PINS: SidebarPins = { agents: [], channels: [], people: [] };
 

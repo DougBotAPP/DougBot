@@ -351,6 +351,7 @@ export interface FakeState {
   agentTwins?: Record<string, AgentTwins>;
   /** Whether the workspace is a separate operation (ADR doug-0035); absent: off, the owner may change it. */
   separateOperation?: SeparateOperation;
+  instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -1572,6 +1573,15 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     return budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0;
   };
   return {
+    // A computer's measurement (docs/adr/doug-0076-computer-calibration.md): never measured, until a test says so.
+    calibration: {
+      get: async () => ({ calibration: null }),
+      start: async () => ({ calibration: null }),
+      cancel: async () => ({ calibration: null }),
+      setArea: async () => ({ calibration: null }),
+      apply: async () => ({ calibration: null }),
+      undo: async () => ({ calibration: null }),
+    },
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
       instance: async () => ({
@@ -1760,6 +1770,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         throw new ApiError(404, "not_found", "Not found");
       },
       inviteCompany: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+    },
+    fixedIp: {
+      get: async () => ({
+        available: false,
+        on: false,
+        status: "off" as const,
+        monthlyCredits: null,
+        renewsAt: null,
+        country: null,
+        editable: false,
+      }),
+      set: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },
     },
@@ -2390,6 +2414,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         // Money: admins only, like the backend.
         ...(seesCost() ? { defaultAgentBudgetUsd: state.defaultAgentBudgetUsd ?? 50 } : {}),
       }),
+      instinct: async () =>
+        structuredClone({ purchaseLimitCents: null, ...(state.instinct ?? { on: true, canEdit: true }) }),
+      setInstinct: async (orgId, input) => {
+        log("orgs.setInstinct", orgId, input);
+        const now = { on: true, canEdit: true, purchaseLimitCents: null, ...state.instinct };
+        state.instinct = { ...now, ...input };
+        return structuredClone({ purchaseLimitCents: null, ...state.instinct });
+      },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });
         // As the backend: agents that follow the workspace take it, or every agent, their own choices cleared.

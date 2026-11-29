@@ -34,6 +34,10 @@ export const voiceRecordingSupported = () =>
   typeof navigator.mediaDevices?.getUserMedia === "function" &&
   typeof window.AudioContext === "function";
 
+/** Prefers-reduced-motion: the live wave keeps its bars in place instead of sliding. */
+const reducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
 const bestType = () => TYPES.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
 
 /** About `PEAKS` bars from every level heard: each the loudest of its stretch, scaled to the loudest of all. */
@@ -357,7 +361,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     const rec = current.current;
     if (!rec) return;
     if (rec.paused) drawVoiceWave(wave.current, rec.levels, { progress: rec.position(), handle: true });
-    else drawVoiceWave(wave.current, rec.levels, { live: true });
+    else drawVoiceWave(wave.current, rec.levels, { live: true, still: reducedMotion() });
   }, [wave]);
   useWaveRepaint(wave, paint);
 

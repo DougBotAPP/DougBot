@@ -406,6 +406,7 @@ export type OpenTarget =
   | { to: "/org/$orgId/drive/$fileId"; params: { fileId: string }; search?: { m: string } }
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/proposals" }
+  | { to: "/org/$orgId/ai" }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
   | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
@@ -450,10 +451,28 @@ export const WIDGET_NOTICES: ReadonlySet<NotificationKind> = new Set<Notificatio
  * the notification's `handoffId`). One sent to someone who can't open that conversation names
  * none (`opensOnComputer`).
  */
-export function openTarget(n: AppNotification): OpenTarget | null {
+export function openTarget(
+  n: AppNotification,
+  {
+    inConversation = false,
+  }: {
+    /**
+     * The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): an approval or an agent's proposal is
+     * decided on its card in the conversation, so its notice opens that conversation at the card, never a page of its own.
+     */
+    inConversation?: boolean;
+  } = {},
+): OpenTarget | null {
   const s = n.source;
   // At the message itself: paged in, scrolled to and lit (`?m=`).
   const at = s.messageId ? { search: { m: s.messageId } } : {};
+  if (inConversation && (n.kind === "approval" || n.kind === "proposal_waiting")) {
+    const agent = n.actors[0]?.type === "agent" ? n.actors[0].id : null;
+    if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId }, ...at };
+    if (s.dmId && agent) return { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: agent }, ...at };
+    if (s.channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId: s.channelId }, ...at };
+    if (agent) return { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: agent } };
+  }
   if (n.kind === "approval")
     return { to: "/org/$orgId/approvals", ...(s.approvalId ? { search: { open: s.approvalId } } : {}) };
   // A change someone sent to whoever decides (ADR 0137) is decided on its card in the row: the DM it came from is theirs.
@@ -532,6 +551,9 @@ export function openTarget(n: AppNotification): OpenTarget | null {
       params: { agentId: s.agentId },
       search: { sec: "brain", brain: "model" },
     };
+  // An account of theirs at its limit with agents stopped (ADR doug-0003, addendum 2026-11-27): Painel de IA, where
+  // the agents' AI changes and the backup order is.
+  if (n.kind === "ai_limit") return { to: "/org/$orgId/ai" };
   // Someone gave an agent the person's plan: IA e uso, where their plans and the agents on them are.
   if (n.kind === "plan_lent" || n.kind === "plan_serves")
     return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };

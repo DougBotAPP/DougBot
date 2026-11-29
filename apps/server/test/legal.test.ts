@@ -44,7 +44,8 @@ describe("GET /api/app/legal", () => {
       storage: "database",
       telemetryForced: false,
       companyRequestsRetentionDays: 365,
-      services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true },
+      // Composio too: with no key of its own, apps go through DougBot's connector relay (doug-0072).
+      services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true, composio: true },
     });
     await t.close();
   });
@@ -78,7 +79,7 @@ describe("GET /api/app/legal", () => {
       storage: "database",
       telemetryForced: false,
       companyRequestsRetentionDays: 365,
-      services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true },
+      services: { ...NO_SERVICES, push: true, pushRelay: true, telemetry: true, composio: true },
     });
     await t.close();
   });
@@ -122,6 +123,7 @@ describe("GET /api/app/legal", () => {
         S3_SECRET_ACCESS_KEY: "s3-secret",
         PUSH_SENDER: "off",
         TELEMETRY: "off",
+        COMPOSIO_RELAY_URL: "off",
       },
     });
     const res = await browser(t)("/api/app/legal");

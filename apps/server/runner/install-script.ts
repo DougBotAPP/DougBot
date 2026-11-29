@@ -934,7 +934,7 @@ install_user() {
   BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"
   LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
-    die "this computer is connected by the DougBot desktop app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
+    die "this computer is connected by the DougBot app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
   fi
   not_connected_for_host
   start_frame
@@ -1208,7 +1208,7 @@ function Install-AgentesRunner {
   $RunnerHome = if ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
   $Config = Join-Path $RunnerHome 'config.json'
   if ((Test-Path $Config) -and ((Get-Content -Raw $Config) -match '"managedBy":\\s*"desktop"')) {
-    throw 'This computer is connected by the DougBot desktop app, so manage it there.'
+    throw 'This computer is connected by the DougBot app, so manage it there.'
   }
   Write-Host ''
   Write-Host "$([char]0x250C)  DougBot: connect this computer" -ForegroundColor White
@@ -1267,12 +1267,16 @@ function Install-AgentesRunner {
   Set-Content -Path $Start -Encoding ASCII -Value @("\`$env:AGENTES_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start")
   $Run = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Start + '"'
   try {
-    $Me = "$env:USERDOMAIN\\$env:USERNAME"
+    # The signed-in account as Windows itself names it: on a workgroup computer USERDOMAIN can hold the workgroup's
+    # name, an account no SID maps to.
+    $Me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $Action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $Run
     $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $Me
     $Principal = New-ScheduledTaskPrincipal -UserId $Me -LogonType Interactive -RunLevel Limited
     $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
-    Register-ScheduledTask -TaskName $Task -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
+    # -ErrorAction Stop: the ScheduledTasks module doesn't see this function's $ErrorActionPreference, so a refusal
+    # would otherwise go on past the catch below.
+    Register-ScheduledTask -TaskName $Task -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force -ErrorAction Stop | Out-Null
     Start-ScheduledTask -TaskName $Task
     Step "Runs in the background from sign-in (Task Scheduler: $Task)"
   } catch {

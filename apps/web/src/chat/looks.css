@@ -66,14 +66,15 @@
 .ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside) {
   --stamp-room: 38px;
 }
-/* The bubble is the plate: it lights on hover, the row doesn't. */
+/* The bubble is the plate: the row never lights. A hover changes nothing on the message itself (its bar shows beside
+   it); a menu open on it (a tap on touch) lights the bubble a step. */
 .ac-msg[data-look="bubbles"]:is(:hover, [data-menu-open="true"]) {
   background: none;
 }
-.ac-msg[data-look="bubbles"]:is(:hover, [data-menu-open="true"]) .ac-msg__text {
+.ac-msg[data-look="bubbles"][data-menu-open="true"] .ac-msg__text {
   filter: brightness(0.97);
 }
-[data-theme="dark"] .ac-msg[data-look="bubbles"]:is(:hover, [data-menu-open="true"]) .ac-msg__text {
+[data-theme="dark"] .ac-msg[data-look="bubbles"][data-menu-open="true"] .ac-msg__text {
   filter: brightness(1.14);
 }
 .ac-msg[data-look="bubbles"] .ac-msg__gutter-time {

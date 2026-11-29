@@ -91,7 +91,9 @@ describe("the groups' part: Grupos, or the person's own word for it, with the cl
 
   test("named by the person (Clientes, from its header's Renomear): the other groups follow under a Grupos line", async () => {
     const state = seedState({ authConfig: { approvalPortal: true } });
-    withChatPrefs(state, { groupsName: "Clientes" });
+    // Modo Dev on: a saved choice without it is the lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26),
+    // whose list has no Grupos part.
+    withChatPrefs(state, { groupsName: "Clientes", advanced: true });
     const api = createFakeApi(state);
     (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
     await renderApp(`/org/${ORG_ID}/home`, { api });

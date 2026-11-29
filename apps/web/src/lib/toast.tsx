@@ -112,10 +112,13 @@ export type ToastStore = ReturnType<typeof createToastStore>;
 export function ToastProvider({
   store,
   closeLabel,
+  lead,
   children,
 }: {
   store: ToastStore;
   closeLabel: string;
+  /** What stays at the top of the stack until it is put away (the update card). */
+  lead?: ReactNode;
   children: ReactNode;
 }) {
   const toasts = useSyncExternalStore(store.subscribe, store.get, store.get);
@@ -132,6 +135,7 @@ export function ToastProvider({
       {/* In <body>, beside any side panel (also there): everything else goes inert under one, and a Desfazer must not. */}
       {createPortal(
         <div className="ac-toasts" aria-live="polite">
+          {lead}
           {toasts.map((toast) => (
             <div
               key={toast.id}

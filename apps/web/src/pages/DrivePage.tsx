@@ -27,6 +27,7 @@ import { folderChain, folderPathOf, foldersIn } from "@dougbot/client/lib/drive-
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import {
   Button,
   Checkbox,
@@ -125,6 +126,9 @@ export function DrivePage({
 
   const [q, setQ] = useState("");
   const [trashOpen, setTrashOpen] = useState(false);
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the lab's Drive, the files as a list
+  // under the search, no arranging, layout or filters to choose.
+  const lab = labShape(org);
   const [view, setViewState] = useState<DriveView>(() => {
     const saved = storage.get(STORAGE_KEYS.driveView);
     return isDriveView(saved) ? saved : "grid";
@@ -507,157 +511,163 @@ export function DrivePage({
                 />
               }
               actions={
+                !lab && (
+                  <>
+                    <Menu
+                      align="end"
+                      label={t("drive.arrange")}
+                      trigger={
+                        // On a phone its icon alone, so the search keeps its words whole beside it.
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon="layers"
+                          iconOnly={phone}
+                          aria-label={t("drive.arrangeValue", { group: t(`drive.group.${group}`) })}
+                        >
+                          {t(`drive.group.${group}`)}
+                        </Button>
+                      }
+                    >
+                      <MenuRadioGroup
+                        label={t("drive.groupBy")}
+                        value={group}
+                        onValueChange={(v) => setGroup(v as DriveGroup)}
+                        options={DRIVE_GROUPS.map((g) => ({ value: g, label: t(`drive.group.${g}`) }))}
+                      />
+                      <MenuSeparator />
+                      <MenuRadioGroup
+                        label={t("drive.sortBy")}
+                        value={sort}
+                        onValueChange={(v) => setSort(v as DriveSort)}
+                        options={DRIVE_SORTS.map((s) => ({ value: s, label: t(`drive.sort.${s}`) }))}
+                      />
+                    </Menu>
+                    <Segmented<DriveView>
+                      size="sm"
+                      label={t("drive.view")}
+                      value={view}
+                      onValueChange={setView}
+                      className="drive-view"
+                      options={[
+                        {
+                          value: "grid",
+                          label: (
+                            <>
+                              <Icon name="grid" size={16} />
+                              <span className="ac-visually-hidden">{t("drive.viewGrid")}</span>
+                            </>
+                          ),
+                        },
+                        {
+                          value: "list",
+                          label: (
+                            <>
+                              <Icon name="list" size={16} />
+                              <span className="ac-visually-hidden">{t("drive.viewList")}</span>
+                            </>
+                          ),
+                        },
+                      ]}
+                    />
+                  </>
+                )
+              }
+            >
+              {!lab && (
                 <>
-                  <Menu
-                    align="end"
-                    label={t("drive.arrange")}
-                    trigger={
-                      // On a phone its icon alone, so the search keeps its words whole beside it.
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon="layers"
-                        iconOnly={phone}
-                        aria-label={t("drive.arrangeValue", { group: t(`drive.group.${group}`) })}
-                      >
-                        {t(`drive.group.${group}`)}
-                      </Button>
-                    }
-                  >
-                    <MenuRadioGroup
-                      label={t("drive.groupBy")}
-                      value={group}
-                      onValueChange={(v) => setGroup(v as DriveGroup)}
-                      options={DRIVE_GROUPS.map((g) => ({ value: g, label: t(`drive.group.${g}`) }))}
-                    />
-                    <MenuSeparator />
-                    <MenuRadioGroup
-                      label={t("drive.sortBy")}
-                      value={sort}
-                      onValueChange={(v) => setSort(v as DriveSort)}
-                      options={DRIVE_SORTS.map((s) => ({ value: s, label: t(`drive.sort.${s}`) }))}
-                    />
-                  </Menu>
-                  <Segmented<DriveView>
-                    size="sm"
-                    label={t("drive.view")}
-                    value={view}
-                    onValueChange={setView}
-                    className="drive-view"
+                  <Segmented<DriveWho>
+                    label={t("drive.who")}
+                    value={who}
+                    onValueChange={setWho}
                     options={[
+                      { value: "all", label: t("drive.everyone") },
                       {
-                        value: "grid",
+                        value: "agents",
                         label: (
                           <>
-                            <Icon name="grid" size={16} />
-                            <span className="ac-visually-hidden">{t("drive.viewGrid")}</span>
+                            <Icon name="agent" size={16} />
+                            {t("drive.agents")}
                           </>
                         ),
                       },
                       {
-                        value: "list",
+                        value: "people",
                         label: (
                           <>
-                            <Icon name="list" size={16} />
-                            <span className="ac-visually-hidden">{t("drive.viewList")}</span>
+                            <Icon name="person" size={16} />
+                            {t("drive.people")}
                           </>
                         ),
                       },
                     ]}
                   />
+                  <FilterBar
+                    label={t("drive.filters")}
+                    clearText={t("drive.clear")}
+                    onClear={clearFilters}
+                    filters={[
+                      {
+                        key: "channel",
+                        active: channelIds.length > 0,
+                        node: (
+                          <FilterChip
+                            label={t("drive.channel")}
+                            icon="channel"
+                            multiple
+                            options={channelOptions}
+                            value={channelIds}
+                            onChange={setChannelIds}
+                            valueText={(o) => o.label}
+                            countText={(count) => t("filters.channels", { count })}
+                            clearLabel={clearOf(t("drive.channel"))}
+                            {...chipText}
+                          />
+                        ),
+                      },
+                      {
+                        key: "author",
+                        active: authors.length > 0,
+                        node: (
+                          <FilterChip
+                            label={t("drive.author")}
+                            icon="person"
+                            multiple
+                            options={authorOptions}
+                            value={authors}
+                            onChange={setAuthors}
+                            valueText={(o) => o.label}
+                            countText={(count) => t("filters.people", { count })}
+                            clearLabel={clearOf(t("drive.author"))}
+                            {...chipText}
+                          />
+                        ),
+                      },
+                      ...(kindOptions.length > 0
+                        ? [
+                            {
+                              key: "kind",
+                              active: kinds.length > 0,
+                              node: (
+                                <FilterChip
+                                  label={t("drive.kind")}
+                                  icon="file"
+                                  multiple
+                                  options={kindOptions}
+                                  value={kinds}
+                                  onChange={(v) => setKinds(v as ArtifactKind[])}
+                                  countText={(count) => t("filters.kinds", { count })}
+                                  clearLabel={clearOf(t("drive.kind"))}
+                                  {...chipText}
+                                />
+                              ),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </>
-              }
-            >
-              <Segmented<DriveWho>
-                label={t("drive.who")}
-                value={who}
-                onValueChange={setWho}
-                options={[
-                  { value: "all", label: t("drive.everyone") },
-                  {
-                    value: "agents",
-                    label: (
-                      <>
-                        <Icon name="agent" size={16} />
-                        {t("drive.agents")}
-                      </>
-                    ),
-                  },
-                  {
-                    value: "people",
-                    label: (
-                      <>
-                        <Icon name="person" size={16} />
-                        {t("drive.people")}
-                      </>
-                    ),
-                  },
-                ]}
-              />
-              <FilterBar
-                label={t("drive.filters")}
-                clearText={t("drive.clear")}
-                onClear={clearFilters}
-                filters={[
-                  {
-                    key: "channel",
-                    active: channelIds.length > 0,
-                    node: (
-                      <FilterChip
-                        label={t("drive.channel")}
-                        icon="channel"
-                        multiple
-                        options={channelOptions}
-                        value={channelIds}
-                        onChange={setChannelIds}
-                        valueText={(o) => o.label}
-                        countText={(count) => t("filters.channels", { count })}
-                        clearLabel={clearOf(t("drive.channel"))}
-                        {...chipText}
-                      />
-                    ),
-                  },
-                  {
-                    key: "author",
-                    active: authors.length > 0,
-                    node: (
-                      <FilterChip
-                        label={t("drive.author")}
-                        icon="person"
-                        multiple
-                        options={authorOptions}
-                        value={authors}
-                        onChange={setAuthors}
-                        valueText={(o) => o.label}
-                        countText={(count) => t("filters.people", { count })}
-                        clearLabel={clearOf(t("drive.author"))}
-                        {...chipText}
-                      />
-                    ),
-                  },
-                  ...(kindOptions.length > 0
-                    ? [
-                        {
-                          key: "kind",
-                          active: kinds.length > 0,
-                          node: (
-                            <FilterChip
-                              label={t("drive.kind")}
-                              icon="file"
-                              multiple
-                              options={kindOptions}
-                              value={kinds}
-                              onChange={(v) => setKinds(v as ArtifactKind[])}
-                              countText={(count) => t("filters.kinds", { count })}
-                              clearLabel={clearOf(t("drive.kind"))}
-                              {...chipText}
-                            />
-                          ),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+              )}
             </Toolbar>
 
             {here !== null && (
@@ -754,7 +764,7 @@ export function DrivePage({
             )}
 
             <LivePresenceScope ids={liveIds}>
-              {rows.length > 0 && view === "grid" && (
+              {rows.length > 0 && view === "grid" && !lab && (
                 <div className={cx("ac-groups", selected.size > 0 && "drive--selecting")}>
                   {sections.map((s) => (
                     <section key={s.key || "all"} className="drive-group">
@@ -768,7 +778,7 @@ export function DrivePage({
                   ))}
                 </div>
               )}
-              {rows.length > 0 && view === "list" && (
+              {rows.length > 0 && (view === "list" || lab) && (
                 <div className={cx("drive-table", selected.size > 0 && "drive--selecting")}>
                   <div className="drive-table__head">
                     <Checkbox

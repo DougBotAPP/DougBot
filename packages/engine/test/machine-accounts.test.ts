@@ -2,9 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import {
   ACCOUNT_LOGIN_TTL_MS,
   ACCOUNTS_PROTOCOL,
+  ANTIGRAVITY_PROTOCOL,
   accountCodeAad,
   BRAIN_PROTOCOL,
   CLAUDE_AUTH_PROTOCOL,
+  GEMINI_ANY_OS_PROTOCOL,
   generateSecretKeyPair,
   type MachineRequest,
   OPENCODE_KEY_PROVIDER,
@@ -45,6 +47,7 @@ import {
   type MachineStatus,
   NotFoundError,
   noteModelLimit,
+  ownSignInPrint,
   refreshAiAccounts,
   removeMachineAccount,
   removeMember,
@@ -740,6 +743,36 @@ test("a sign-in needs the computer online, a runner that knows accounts and a pr
   expect(old.code).toBe("account.runner_old");
 });
 
+test("Gemini off Linux: a Windows or Mac runner before protocol 69 is too old; from it the sign-in begins", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine(GEMINI_ANY_OS_PROTOCOL - 1);
+  const google = { url: "https://accounts.google.com/o/oauth2/auth?state=s1" };
+  for (const os of ["windows", "darwin"] as const) {
+    await f.db
+      .update(schema.machines)
+      .set({ os, protocol: GEMINI_ANY_OS_PROTOCOL - 1 })
+      .where(eq(schema.machines.id, machineId));
+    const old = fakeHub(machineId, () => google, { os, protocol: GEMINI_ANY_OS_PROTOCOL - 1 });
+    const refused = await beginAccountLogin(old.deps, f.owner.id, f.org.id, machineId, "antigravity").catch((e) => e);
+    expect(refused.code).toBe("account.runner_old");
+    expect(old.calls).toEqual([]);
+  }
+  await f.db.update(schema.machines).set({ protocol: GEMINI_ANY_OS_PROTOCOL }).where(eq(schema.machines.id, machineId));
+  const now = fakeHub(machineId, () => google, { os: "darwin", protocol: GEMINI_ANY_OS_PROTOCOL });
+  expect(await beginAccountLogin(now.deps, f.owner.id, f.org.id, machineId, "antigravity")).toMatchObject({
+    kind: "antigravity",
+  });
+  // Linux from protocol 44, as before.
+  await f.db
+    .update(schema.machines)
+    .set({ os: "linux", protocol: ANTIGRAVITY_PROTOCOL })
+    .where(eq(schema.machines.id, machineId));
+  const linux = fakeHub(machineId, () => google, { os: "linux", protocol: ANTIGRAVITY_PROTOCOL });
+  expect(
+    await beginAccountLogin(linux.deps, f.owner.id, f.org.id, machineId, "antigravity").catch((e) => e),
+  ).toMatchObject({ kind: "antigravity" });
+});
+
 test("the email that names the account: a plain address only, never one a shell would read", async () => {
   f = await setup();
   const { machineId } = await ownedMachine();
@@ -881,11 +914,13 @@ test("ChatGPT's sign-in is made for all of its owner's agents from runner protoc
 test("Gemini's sign-in is made for all of its owner's agents from runner protocol 58 on, never before", async () => {
   f = await setup();
   const { machineId } = await ownedMachine(SHARED_GEMINI_PROTOCOL);
+  // A system-mode computer is a Linux one (Gemini off Linux needs protocol 69 anyway).
+  await f.db.update(schema.machines).set({ os: "linux" }).where(eq(schema.machines.id, machineId));
   const begun = async (protocol: number, provider?: string) => {
     const runner = fakeHub(
       machineId,
       (req) => (req.action === "begin" ? { url: "https://accounts.google.com/o/oauth2/auth?state=s1" } : {}),
-      { protocol },
+      { protocol, os: "linux" },
     );
     await beginAccountLogin(
       runner.deps,
@@ -1018,6 +1053,27 @@ test("signing in again as another account: it stays signed out with its agents, 
   await reported("bob@other.com");
   expect(await accountRow(CLAUDE_ID)).toMatchObject(asItWas);
   expect((await agentRow()).brainAccountId).toBe(CLAUDE_ID);
+});
+
+test("ChatGPT logins that never said who they were learn their email and plan: neither is signed out as another account", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  const SECOND = "0193dddd-0000-4000-8000-000000000009";
+  // Two logins of one ChatGPT account, from before runners read Codex's claims: no email on either.
+  await addAccount(machineId, CODEX_ID, "codex", { plan: "plus" });
+  await addAccount(machineId, SECOND, "codex", { label: "Codex", plan: "plus" });
+  await syncMachineAccounts({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, [
+    { id: CODEX_ID, kind: "codex", loggedIn: true, email: "ana@estudio.com", plan: "pro" },
+    { id: SECOND, kind: "codex", loggedIn: true, email: "ana@estudio.com", plan: "pro" },
+  ]);
+  for (const id of [CODEX_ID, SECOND]) {
+    expect(await accountRow(id)).toMatchObject({ status: "active", email: "ana@estudio.com", plan: "pro" });
+  }
+  // Once known, another email there is another account, as for Claude.
+  await syncMachineAccounts({ db: f.db, pubsub: f.pubsub }, f.org.id, machineId, [
+    { id: CODEX_ID, kind: "codex", loggedIn: true, email: "bob@other.com", plan: "pro" },
+  ]);
+  expect(await accountRow(CODEX_ID)).toMatchObject({ status: "signed_out", email: "ana@estudio.com" });
 });
 
 /** A runner where ChatGPT signs in with a device code at once, as `email`. */
@@ -1629,6 +1685,23 @@ test("a Grok sign-in is asked for all agents only from protocol 67 (issue #319)"
   });
   // From 67: root keeps it and each agent's turn gets a copy.
   expect(await ask(SHARED_GROK_PROTOCOL)).toMatchObject({ kind: "grok", shared: true });
+});
+
+test("Grok Build and Cursor don't sign in on a Windows computer: refused before the runner is asked (issue #156)", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine(SHARED_GROK_PROTOCOL);
+  await f.db.update(schema.machines).set({ os: "windows" }).where(eq(schema.machines.id, machineId));
+  const runner = fakeHub(machineId, () => ({ url: "https://grok.com/device?user_code=KJ4D-9QRS" }), {
+    protocol: SHARED_GROK_PROTOCOL,
+  });
+  for (const [kind, program] of [
+    ["grok", "Grok Build"],
+    ["cursor", "Cursor"],
+  ] as const) {
+    const refused = await beginAccountLogin(runner.deps, f.owner.id, f.org.id, machineId, kind).catch((e) => e);
+    expect(refused).toMatchObject({ code: "account.system", params: { program } });
+  }
+  expect(runner.calls).toEqual([]);
 });
 
 test("one sign-in for all agents (protocol 29): asked for, it thinks for two agents, once; out and gone for both", async () => {
@@ -2279,4 +2352,161 @@ test("hello keeps what a new Claude sign-in for all agents can use on the comput
   // An older runner says nothing: nothing of a newer one's stays.
   await runner.hello([], CLAUDE_AUTH_PROTOCOL - 1, { executors: { claude: { version: "2.1.304" } } });
   expect((await executors())?.claudeLoginMethods).toBeUndefined();
+});
+
+// ADR 0059, addendum 2026-11-27: Gemini's CLI never says which Google account signed in, so each sign-in made again
+// after one went out was a new account, numbered past the dead ones ("Gemini 2", "Gemini 3"), all listed signed out.
+const G1 = "0193dddd-0000-4000-8000-0000000000a1";
+const G2 = "0193dddd-0000-4000-8000-0000000000a2";
+const G3 = "0193dddd-0000-4000-8000-0000000000a3";
+const G4 = "0193dddd-0000-4000-8000-0000000000a4";
+
+async function geminiMachine() {
+  const paired = await ownedMachine(ANTIGRAVITY_PROTOCOL);
+  await f.db
+    .update(schema.machines)
+    .set({ os: "linux", executors: { antigravity: { version: "1.5.0" }, detectedAt: new Date().toISOString() } })
+    .where(eq(schema.machines.id, paired.machineId));
+  return paired;
+}
+
+const addGemini = (machineId: string, id: string, over: Partial<typeof schema.machineAccounts.$inferInsert> = {}) =>
+  f.db.insert(schema.machineAccounts).values({
+    id,
+    orgId: f.org.id,
+    machineId,
+    kind: "antigravity",
+    label: "Gemini",
+    status: "signed_out",
+    createdBy: f.owner.id,
+    ...over,
+  });
+
+test("a new Gemini sign-in clears its owner's dead Gemini logins there and takes the first free name", async () => {
+  f = await setup();
+  const { machineId } = await geminiMachine();
+  await addGemini(machineId, G1, { label: "Gemini", status: "active" });
+  await addGemini(machineId, G2, { label: "Gemini 2" });
+  await addGemini(machineId, G3, { label: "Gemini 3", lastSuccessAt: new Date() });
+  // Signed out too, but an agent thinks with it: its owner picks again, never us.
+  await addGemini(machineId, G4, { label: "Gemini 4" });
+  await f.db
+    .update(schema.agents)
+    .set({ machineId, brain: "antigravity", brainAccountId: G4 })
+    .where(eq(schema.agents.id, f.agent.id));
+  // Someone else's dead login on the same computer is theirs.
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  const BIA = "0193dddd-0000-4000-8000-0000000000b1";
+  await addGemini(machineId, BIA, { label: "Gemini", createdBy: bia.id });
+
+  const { deps, calls } = fakeHub(
+    machineId,
+    (req) => {
+      if (req.action === "begin") return { url: "https://accounts.google.com/o/oauth2/auth?state=s1" };
+      if (req.action === "status")
+        return { state: "done", account: { id: req.loginId, kind: "antigravity", loggedIn: true } };
+      return {};
+    },
+    { protocol: ANTIGRAVITY_PROTOCOL, os: "linux" },
+  );
+  const login = await beginAccountLogin(deps, f.owner.id, f.org.id, machineId, "antigravity");
+  const status = await accountLoginStatus(deps, f.owner.id, f.org.id, machineId, login.loginId);
+  expect(status.state).toBe("done");
+  // "Gemini 2" and "Gemini 3" were dead: gone on the computer and here; the new one is "Gemini 2", not "Gemini 5".
+  expect(status.account?.label).toBe("Gemini 2");
+  expect(
+    calls
+      .filter((c) => c.action === "remove")
+      .map((c) => (c as { accountId: string }).accountId)
+      .sort(),
+  ).toEqual([G2, G3].sort());
+  const rows = await accountRows(machineId);
+  expect(rows.map((r) => [r.label, r.status, r.createdBy === f.owner.id]).sort()).toEqual(
+    [
+      ["Gemini", "active", true],
+      ["Gemini 4", "signed_out", true],
+      ["Gemini", "signed_out", false],
+      ["Gemini 2", "active", true],
+    ].sort(),
+  );
+  expect((await agentRow()).brainAccountId).toBe(G4);
+});
+
+test("a new Claude sign-in clears a dead login of the same account, never one of another account", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  const OTHER = "0193dddd-0000-4000-8000-0000000000c1";
+  await addAccount(machineId, CLAUDE_ID, "claude_code", { label: "Claude", status: "signed_out" });
+  await addAccount(machineId, OTHER, "claude_code", {
+    label: "Claude 2",
+    status: "signed_out",
+    email: "outra@example.com",
+  });
+  const runner = signingRunner(machineId, () => ({ loggedIn: true, email: "ana@example.com" }));
+  const { status } = await signIn(runner, f.owner.id, machineId);
+  expect(status.state).toBe("done");
+  expect(status.account?.label).toBe("Claude");
+  expect(await accountRow(CLAUDE_ID)).toBeNull();
+  expect((await accountRow(OTHER))?.status).toBe("signed_out");
+});
+
+test("hello sweeps the dead logins that never worked beside one that works; one being signed in again stays", async () => {
+  f = await setup();
+  const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-a" });
+  hubs.push(hub);
+  const { machineId, token } = await geminiMachine();
+  const old = new Date(Date.now() - 2 * ACCOUNT_LOGIN_TTL_MS);
+  await addGemini(machineId, G1, { label: "Gemini", status: "active", updatedAt: old });
+  await addGemini(machineId, G2, { label: "Gemini 2", updatedAt: old });
+  // It answered turns once: a real account that went out, kept for its owner to sign in again.
+  await addGemini(machineId, G3, { label: "Gemini 3", updatedAt: old, lastSuccessAt: old });
+  // Its owner is signing in to it again right now.
+  await addGemini(machineId, G4, { label: "Gemini 4", updatedAt: new Date() });
+  // A signed-out ChatGPT with nothing working beside it stays: nothing replaced it.
+  await addAccount(machineId, CODEX_ID, "codex", { status: "signed_out", updatedAt: old });
+  const runner = connectedRunner(hub, token);
+  await runner.hello(
+    [
+      { id: G1, kind: "antigravity", loggedIn: true },
+      { id: G2, kind: "antigravity", loggedIn: false },
+      { id: G3, kind: "antigravity", loggedIn: false },
+      { id: G4, kind: "antigravity", loggedIn: false },
+      { id: CODEX_ID, kind: "codex", loggedIn: false },
+    ],
+    ANTIGRAVITY_PROTOCOL,
+  );
+  await settle();
+  expect(runner.removals().map((r) => r.accountId)).toEqual([G2]);
+  const rows = await accountRows(machineId);
+  expect(rows.map((r) => [r.id, r.status]).sort()).toEqual(
+    [
+      // The runner removed it: the tombstone went with it.
+      [G1, "active"],
+      [G3, "signed_out"],
+      [G4, "signed_out"],
+      [CODEX_ID, "signed_out"],
+    ].sort(),
+  );
+  // The page lists what is left as accounts.
+  const listed = await listMachineAccounts({ db: f.db }, f.org.id, machineId, f.owner.id);
+  expect(listed.map((a) => a.label).sort()).toEqual(["Codex", "Gemini", "Gemini 3", "Gemini 4"].sort());
+});
+
+test("the AI accounts page says which of the person's accounts their computer's own Claude sign-in is", async () => {
+  f = await setup();
+  const { machineId } = await ownedMachine();
+  await addAccount(machineId, CLAUDE_ID, "claude_code", { label: "Claude", email: "Ana@Example.com" });
+  const ownOf = async () =>
+    (await listAiAccounts({ db: f.db }, f.owner.id, f.org.id)).computers.find((c) => c.machineId === machineId)?.own
+      ?.claude_code;
+  const reported = (email: string) =>
+    f.db
+      .update(schema.machines)
+      .set({ executors: { claude: { version: "2.1.304", loggedIn: true, account: ownSignInPrint(email) } } })
+      .where(eq(schema.machines.id, machineId));
+  expect(await ownOf()).toEqual({});
+  await reported("ana@example.com");
+  expect(await ownOf()).toEqual({ account: CLAUDE_ID });
+  await reported("outra@example.com");
+  expect(await ownOf()).toEqual({});
 });

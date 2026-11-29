@@ -749,7 +749,7 @@ html:not([data-pointer]) .brw-ac__page.is-control:focus-visible {
 .brw-ac__stage > .brw-dim.is-clear {
   background: color-mix(in srgb, var(--bg) 30%, transparent);
   backdrop-filter: none;
-  animation: brw-dim-in 150ms ease-out;
+  animation: brw-dim-in var(--dur-pop) var(--out);
 }
 @keyframes brw-dim-in {
   from {

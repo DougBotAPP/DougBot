@@ -53,7 +53,7 @@ import {
   planOpened,
 } from "./audience";
 import { recordAudit } from "./audit";
-import { BRAIN_NAMES, type BrainKind, brainRunsOn, isComputerBrain } from "./brains/types";
+import { BRAIN_NAMES, type BrainKind, brainRunsOn, geminiRunnerOld, isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
 import { defaultCredentials, providerKeyOf } from "./credentials";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -89,6 +89,7 @@ import {
 import { planLentGroup, planModelDroppedGroup } from "./notification-producers";
 import { resolveNotifications } from "./notifications";
 import { can, getMembership, requirePermission } from "./organizations";
+import { ownSignInAccount } from "./own-sign-in";
 import { isRightHand, personalBrain, personalModel } from "./right-hand";
 import { orgModelProvider } from "./router";
 import { readRefusal } from "./standing";
@@ -405,6 +406,8 @@ function cliOption(machine: MachineLike | null, kind: "cursor" | "opencode" | "g
   // On Windows a runner before `OPENCODE_ACP_PROTOCOL` refuses every OpenCode turn.
   else if (kind === "opencode" && machine.os === "windows" && machine.protocol < OPENCODE_ACP_PROTOCOL)
     reason = "runner_old";
+  // Off Linux a runner before `GEMINI_ANY_OS_PROTOCOL` refuses every Gemini sign-in and turn.
+  else if (kind === "antigravity" && geminiRunnerOld(machine.os, machine.protocol)) reason = "runner_old";
   else if (!brainRunsOn(kind, machine.os)) reason = "system";
   else if (!machine.executors?.[kind]) reason = missingCli(machine, kind);
   else if (tools && (tools[kind] ?? tools.codex) !== true) reason = "tool_off";
@@ -1973,6 +1976,11 @@ export interface OwnSignIn {
   /** The plan the CLI reported (`max`, `pro`…); absent when it didn't say. */
   plan?: string;
   usage?: PlanUsage;
+  /**
+   * Claude Code: the caller's account on that computer this sign-in is (the same Claude account, `ownSignInAccount`):
+   * the apps list that account, not this sign-in beside it. Absent: a sign-in of its own, or unknown.
+   */
+  account?: string;
 }
 
 export interface AiAccountsView {
@@ -1989,13 +1997,26 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
     .from(schema.machines)
     .where(and(eq(schema.machines.orgId, orgId), isNull(schema.machines.deletedAt)))
     .orderBy(schema.machines.createdAt);
-  const accounts = await Promise.all(
-    rows.map(async (m) =>
-      (await listMachineAccounts(deps, orgId, m.id, userId))
-        .filter((a) => a.mine)
-        .map((a) => ({ ...a, machineId: m.id, computer: m.name })),
+  const [accounts, ownRows] = await Promise.all([
+    Promise.all(
+      rows.map(async (m) =>
+        (await listMachineAccounts(deps, orgId, m.id, userId))
+          .filter((a) => a.mine)
+          .map((a) => ({ ...a, machineId: m.id, computer: m.name })),
+      ),
     ),
-  );
+    // The caller's Claude accounts, to tell whether their computer's own sign-in is one of them.
+    deps.db
+      .select()
+      .from(schema.machineAccounts)
+      .where(
+        and(
+          eq(schema.machineAccounts.orgId, orgId),
+          eq(schema.machineAccounts.createdBy, userId),
+          eq(schema.machineAccounts.kind, "claude_code"),
+        ),
+      ),
+  ]);
   return {
     accounts: accounts.flat(),
     computers: rows.map((m) => {
@@ -2026,7 +2047,14 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
           grok: can("grok"),
           antigravity: can("antigravity"),
         },
-        own: m.pairedByUserId === userId ? ownSignIns(m.executors, can) : {},
+        own:
+          m.pairedByUserId === userId
+            ? ownSignIns(
+                m.executors,
+                can,
+                ownSignInAccount({ id: m.id, pairer: m.pairedByUserId, executors: m.executors }, ownRows)?.id,
+              )
+            : {},
       };
     }),
   };
@@ -2036,6 +2064,8 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
 function ownSignIns(
   executors: schema.MachineExecutors | null | undefined,
   can: (kind: BrainKind) => boolean,
+  /** The account Claude Code's own sign-in is (`ownSignInAccount`). */
+  claudeAccount?: string,
 ): Partial<Record<AccountKind, OwnSignIn>> {
   const usage: OwnPlanUsage = executors?.ownUsage ?? {};
   const out: Partial<Record<AccountKind, OwnSignIn>> = {};
@@ -2046,6 +2076,7 @@ function ownSignIns(
     out.claude_code = {
       ...(claude?.plan ? { plan: claude.plan } : {}),
       ...(usage.claude_code ? { usage: usage.claude_code } : {}),
+      ...(claudeAccount ? { account: claudeAccount } : {}),
     };
   if (can("codex") && usage.codex) out.codex = { usage: usage.codex };
   return out;

@@ -335,7 +335,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     min-height: 44px;
   }
   /* The first row 28 px under the chips' pill (drawn 7 px inside its 44 px box), as phone.html's. */
-  .page.dc .dc-head {
+  .dc:is(.page, .dc--part) .dc-head {
     margin-bottom: 5px;
   }
   .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
@@ -345,21 +345,21 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 
 /* The mock's rhythm at a desk's width: the first rows close under the head, each label close over its rows. */
 @media (min-width: 761px) {
-  .page.dc .dc-head {
+  .dc:is(.page, .dc--part) .dc-head {
     margin-bottom: 0;
   }
-  .page.dc .dc-section__label {
+  .dc:is(.page, .dc--part) .dc-section__label {
     margin-top: 12px;
   }
   /* The mock's row: 78 px over a 52 px lead (12 above and under it), its words a size smaller, its button the word
      alone (no check before "Aprovar"). */
-  .page.dc .dc-row {
+  .dc:is(.page, .dc--part) .dc-row {
     padding-block: 12px;
   }
-  .page.dc .dc-row__meta {
+  .dc:is(.page, .dc--part) .dc-row__meta {
     font-size: 12px;
   }
-  .page.dc .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
+  .dc:is(.page, .dc--part) .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
     display: none;
   }
 }

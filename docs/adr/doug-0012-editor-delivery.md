@@ -94,3 +94,72 @@ to a backup, with nobody having to know the flow to follow it.
 For a `direct` client the post is still sent and marked approved at the portal, but it is no longer released for its
 card's day: nothing schedules a post but a person, by hand, at the Portal (ADR 9001, addendum 2026-11-17). The
 conversation is told the post is ready and that the team schedules it.
+
+## Addendum 2026-11-27: the original plays at once, the light copy when it's ready
+
+Until now an editor's master (over 600 MB) didn't play until its light copy was made: the player's address answered
+`409 video_review.preparing` and the page said "the light copy is being made". On a master that was minutes of waiting
+for a team that only wanted to press play.
+
+14. **The original plays at once.** While the light copy is made, the player's address (`…/versions/{n}/video`,
+    `reviewVideo`) answers the original in parts: each `Range` the browser sends is read from the store as that part
+    alone (`getRange`: S3, the disk; an open `bytes=0-` capped at 8 MB as everywhere else), a `206` with the file's whole
+    size, after the same check as the review itself. A 2 GB master starts in about a second and never passes whole
+    through the server. A request with no range, or a store that reads only whole objects, still goes to the file's own
+    download for a master too large to hold. No `409` is answered any more.
+15. **No jump when the copy lands.** While the copy is made the web player asks for the original by name
+    (`?quality=original`), so no part read later is the copy's bytes. Once it played, it keeps playing the original for
+    that visit, shown as HD on; turning HD off goes to the light copy at the same second. A page opened after the copy
+    is ready plays the copy, as before.
+16. **Only an original the browser can't decode waits.** When the `<video>` fails with `MEDIA_ERR_DECODE` or
+    `MEDIA_ERR_SRC_NOT_SUPPORTED` (ProRes in Chrome, say) the page shows the waiting line again, and the review, read
+    every 8 seconds, loads the light copy by itself as soon as it's ready. A dropped connection doesn't count.
+17. **The copy is asked for as soon as the version exists**, as it was: right after the version's row is written, by
+    every path that writes one (an agent's `send_for_review`, a person's or an editor's upload). Its ffmpeg already
+    encodes at `-preset veryfast` with `+faststart` on two threads; the speed-up is not waiting for it.
+
+The microphone on the review page (a note, a whole-video note, "Say what changes") now uses the composer's own
+recorder (`useVoiceRecorder` in `packages/ui`): while it records, its Stop button has the red dot, the clock and the
+live wave of what it hears beside it, still bars under prefers-reduced-motion.
+
+## Addendum 2026-11-27: a large video plays on the iPhone, and its light copy is made
+
+A 296 MB video (72 s of HEVC at 32 Mb/s) never played on the phone. Two causes, both fixed here:
+
+- Its light copy failed three times with `aborted`: under 600 MB the job read the original whole in one request to the
+  workspace's bucket, and a bucket's single read has 15 s, which a few hundred MB from a storage server outlast. A light
+  copy is now made from disk (the file streamed to it, `onDisk`, as a master's already was) from 32 MB up.
+- Apple's player asks for the whole file as one part (`bytes=0-<last>`) and gives up when a shorter part comes back,
+  which the 8 MB cap of §14 answered. A store that streams parts (`BlobStore.streamRange`: S3 with the transfer's own
+  ten-minute limit, the disk) now answers exactly the part asked for, as it reads it; one that doesn't keeps the cap.
+  The Drive's file address does the same, and streams a large file asked for whole instead of reading it at once.
+
+A light copy that failed is asked for again when its review is opened, at most every six hours (`retryLight`), so one
+bad night of the storage server doesn't leave a version on its original for good. The phone's player tries a failed
+load twice more on its own before it shows the error, and the error has "Tentar de novo".
+
+## Addendum 2026-11-27: the client's view, simple by default
+
+The review page had grown into an editor's bench: frame stepping, ±1 s, speed, HD, the version picker, the keys' line,
+a note box over the picture, a card for the whole video, "Say what changes", a word to the maker and two decision
+buttons. The people who approve a video (often a client, not an editor) didn't know where to start. The owner approved
+three simplifications.
+
+18. **Two actions.** At rest the page offers "Aprovar" (primary) and "Pedir mudanças". "Pedir mudanças" opens one box
+    (`ChangesBox` in `apps/web/src/components/video-review/`) where the person types, or taps the microphone once and
+    speaks (the recorder's live wave beside it), and adds a photo, a clip or a link if they want. The point note, the
+    whole-video note and "Say what changes" are all this box now. "Enviar mudanças" keeps what the box holds as a note
+    (`addNote`, or `addVoice` for what was said) and asks for the changes (`decide` with `changes`) with every note of
+    the version; "Salvar e continuar" keeps the note and goes back to the video, for one more point. The separate
+    "word to the maker" field is gone: the box's words are that word. Notes already made stay listed under Notas.
+19. **The editor's tools wait.** HD, speed, frame stepping, ±1 s, the stretch's end mark, what a note is about, the
+    version picker and the keys' line show only with Modo Dev (`showsAdvanced`, doug-0045) or the page's own
+    "Ferramentas" toggle, kept per browser. Without them the page shows the current version alone, with a quiet "Ver
+    versão anterior" when there is one (and "Voltar à versão atual" from there), and the clock in seconds. The keys
+    keep working either way. The review's data says nothing about who is a client and who is the team: everyone on this
+    page is a workspace member (outside clients answer at the portal, ADR doug-0031), so the simple view is everyone's
+    and the switch is the person's own.
+20. **A tap on the picture asks there.** The first tap on the video pauses it and opens the same box at that second
+    (and spot, ringed on the frame), the microphone one tap away and off until tapped: the browser never records
+    without the person's gesture. With the box open, another tap moves its point. Until the version has a note a line
+    over the picture says "Toque no vídeo onde quer uma mudança". Esc closes the box.

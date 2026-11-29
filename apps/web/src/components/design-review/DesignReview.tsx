@@ -9,6 +9,7 @@ import {
   type VideoReview,
   type VideoReviewNote,
   type VideoReviewNoteKind,
+  voiceFailure,
 } from "@dougbot/client";
 import {
   editorPage,
@@ -46,6 +47,7 @@ import {
   NoteAttachments,
   useAttachments,
 } from "@/components/video-review/Attachments";
+import { RecordingLevel } from "@/components/video-review/RecordingLevel";
 import { useNoteRecorder } from "@/components/video-review/recorder";
 import { SendNextVersion } from "@/components/video-review/SendWork";
 import type { ReviewWords } from "@/components/video-review/words";
@@ -197,6 +199,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const decide = useDecideVideoReview(org.id, review.id);
   const save = useSaveDesign(org.id, review.id);
   const failed = () => toast.show(w.failed, "error");
+  const voiceFailed = (e: unknown) => toast.show(voiceFailure(w, e) ?? w.failed, "error");
 
   // The editor's state, as the piece reports it.
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -444,7 +447,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
       if (voiceFor.current === "changes") {
         addVoice.mutate(
           { file: blob, fileName, version: review.version, atMs: null, page: null, language },
-          { onSuccess: () => decideAs("changes"), onError: failed },
+          { onSuccess: () => decideAs("changes"), onError: voiceFailed },
         );
         return;
       }
@@ -467,17 +470,18 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             if (at) closeDraft();
             else wholeFiles.clear();
           },
-          onError: failed,
+          onError: voiceFailed,
         },
       );
     },
     () => toast.show(w.micBlocked, "error"),
+    (words) => toast.show(words, "error"),
   );
   const talk = (target: "draft" | "whole" | "changes") => {
     if (recorder.recording) recorder.stop();
     else {
       voiceFor.current = target;
-      void recorder.start();
+      recorder.start();
     }
   };
 
@@ -794,6 +798,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 >
                   {addVoice.isPending ? w.transcribing : recorder.recording ? w.stop : w.talk}
                 </Button>
+                {voiceFor.current === "draft" && <RecordingLevel recorder={recorder} />}
                 <Button size="sm" variant="ghost" onClick={closeDraft}>
                   {w.cancel}
                 </Button>
@@ -993,6 +998,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
               >
                 {recorder.recording && voiceFor.current === "whole" ? w.stop : w.talk}
               </Button>
+              {voiceFor.current === "whole" && <RecordingLevel recorder={recorder} />}
               <Button
                 size="sm"
                 icon="send"
@@ -1023,6 +1029,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                   ? w.sayingChanges
                   : w.sayChanges}
             </Button>
+            {voiceFor.current === "changes" && <RecordingLevel recorder={recorder} />}
             <Textarea
               value={message}
               rows={1}

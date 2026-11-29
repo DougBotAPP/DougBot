@@ -5,12 +5,12 @@ import {
   useArtifact,
   useArtifactVersions,
   useFileConversation,
-  useLivePeers,
   useRestoreLiveVersion,
   useSaveLiveVersion,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockHour, dayLabel, formatTime } from "@dougbot/client/lib/format";
+import { useLivePeers } from "@dougbot/client/live";
 import type { Peer } from "@dougbot/live/awareness";
 import {
   Button,
@@ -76,13 +76,21 @@ export interface LiveFileSearch extends LiveEditorSearch {
  */
 export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
 
-/** The editor of each kind; a kind this build has none for says so instead of opening. */
-const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
-  spreadsheet: Spreadsheet,
-  slides: Slides,
-  canvas: Canvas,
-  document: DocumentEditor,
-};
+/**
+ * The editor of each kind; a kind this build has none for says so instead of opening. Read from the imports when the
+ * page draws, not copied into a table when the module loads: the page's tests stand an editor in for these modules,
+ * and a copy made before the stand-in (another test file loaded the page first) kept the real one.
+ */
+const editorOf = (kind: LiveKind): ComponentType<LiveEditorProps> | null =>
+  kind === "spreadsheet"
+    ? Spreadsheet
+    : kind === "slides"
+      ? Slides
+      : kind === "canvas"
+        ? Canvas
+        : kind === "document"
+          ? DocumentEditor
+          : null;
 
 /**
  * A spreadsheet, a presentation, a canvas or a document (ADR 0200) on a page of the app (ADR 0196 §9, ADR 0199): the
@@ -361,7 +369,7 @@ export function LiveFilePage({
 
   const room = previewing ? version.room : live.room;
   const ready = Boolean(artifact && kind && room && (previewing ? version.room : live.loaded));
-  const Editor = kind ? (EDITORS[kind] ?? null) : null;
+  const Editor = kind ? editorOf(kind) : null;
   return (
     <FileTalkContext.Provider value={talk}>
       <FileAgentContext.Provider value={fileAgent}>

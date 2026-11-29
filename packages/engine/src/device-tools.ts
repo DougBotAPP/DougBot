@@ -8,6 +8,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNotNull, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "./agents";
 import { type ArtifactDeps, cleanFileName, getArtifact, storedFileOfArtifact } from "./artifacts";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
@@ -131,7 +132,7 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
       return refusal(pausedMessage(host.name, status.paused.until, status.paused.timezone), "device.paused");
     if (status.protocol < PHONES_PROTOCOL)
       return refusal(
-        `The agentes app on ${host.name} is too old to reach phones. ${runnerUpdateWay(status)}`,
+        `The ${BRAND_NAME} app on ${host.name} is too old to reach phones. ${runnerUpdateWay(status)}`,
         "device.runner_outdated",
       );
     const stopped = await phoneStoppedBy(ctx.db, ctx.orgId, phone.id, ctx.runId);

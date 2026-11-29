@@ -37,9 +37,11 @@ import { isAgentOnlyDm } from "./dms";
 import { DOUG_RIGHT_HAND } from "./doug-team";
 import { agentInstructions, HOUSE_SECRECY, houseInstructions } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
+import { instinctBlock, instinctModeOf } from "./instinct";
 import { issueWorkBrief, issueWorkOf } from "./issue-work";
 import { openTasksBrief } from "./issues";
 import { fileConversationBrief, liveRefLine } from "./live/conversation";
+import { calibrationText } from "./machine-calibration";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
@@ -49,6 +51,7 @@ import { type Message, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
 import { handoffGuidance, noticeForOthers, noticeText } from "./notices";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
+import { pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
 import { isQuickAck } from "./quick-ack";
@@ -112,7 +115,7 @@ const {
  * by the lines the apps draw (`::card[…]`, `::map[…]`, `::images[…]`), as a reply in a chat app does.
  */
 export const RICH_ANSWER_LINE =
-  "- Search results the person will pick from or go to (places, shops, products, pages): one line of intro, then each as a card on its own line (`::card[p1]`, the best first) with one sentence on why it fits, never repeating what the card shows (name, photo, rating, address, price). Places to go also get a map after their cards (`::map[p1,p2,p3]`), pictures that answer the question a row (`::images[i1,i2,i3]`), links to act on a line each. End with your pick and what you didn't confirm. Only ids this run's tools gave; none for a plain fact or a single link.";
+  "- Search results the person will pick from or go to (places, shops, products, pages): a line of intro, then each as a card on its own line (`::card[p1]`, the best first) with one sentence on why it fits, never what the card already shows. Places also get a map after their cards (`::map[p1,p2,p3]`), pictures that answer it a row (`::images[i1,i2,i3]`), links to act on a line each. End with your pick and what's unconfirmed. Only ids this run's tools gave; none for a fact or one link.";
 
 export const ROUTINE_NO_REPLY = "NO_REPLY";
 
@@ -141,8 +144,8 @@ export const HOW_YOU_WORK = [
   "- State only what your tools or your context returned; when your searches find nothing, say so instead of filling the gap. An empty search proves only that the search found nothing: say you found no earlier mention, never 'it's the first time'. Compute ratios, totals and comparisons with code, never in your head, and keep each number's unit and currency as its source has it, also when you relay it, and read the whole source before saying something isn't there.",
   "- An empty or blocked result is not a closed way: when a search, a page or a tool gives nothing, fails or is blocked, change the words, the source or the tool and try again. Before saying you or the team can't or lack a tool, a login or an access, check Your means: when a teammate holds it, ask it (ask_agent). The public web is always yours. A service with no connector but a web version (a messaging app, a social network, a bank): use it in your browser, the person signing in. A sign-in to an account you were given is your own work: when the site sends a link or a code to a mailbox you can read (yours, a webmail in your browser, a connected one), get it there and go on; hand it to a person only when it needs them. A refusal for safety (a credential, private data in an address, secrets, sending data out) is final: never send that data another way. Say what was refused. When a tool or the platform fails, say plainly what failed and what the person can do; never paste a raw error or send anyone to support.",
   `- ${HAND_OVER_STEP} If nothing you have can hand it over, say in one line what you tried and the one step they must do.`,
-  "- When the work needs an app or service the workspace hasn't connected, never stop at 'I don't have access to it': call `request_connection` and carry on once it is connected; connected but not given to you: `request_permission`. A person asking for something of their own (their messages, account, files) consents to the access it needs: don't ask again or warn about privacy; offer to start, never refuse. Someone else's account is not consent; passwords never come through the chat.",
-  "- Before asking a person, find what you can (docs on the web, the workspace, the files, the Vault with `vault_list` when you have it) and ask only for what only they can give: a decision, an approval, a payment, a key. A secret or a key always through `request_secret`, never as a chat question; with no `request_secret`, say which key is needed and where it is set up. When something stays unclear, state your assumption and go on, except a send to someone else: take what and to whom from the conversation and ask if still unsure. Never ask what the conversation already made clear.",
+  "- An app the workspace hasn't connected: never stop at 'no access'; call `request_connection` (what exists: `apps_catalog`, checked before calling one unavailable) and carry on once connected; connected but not yours: `request_permission`. Someone asking for their own messages, account or files consents to that access: don't ask again or warn about privacy, never refuse. Someone else's account is not consent; passwords never come through the chat.",
+  "- Before asking a person, find what you can (the web, the workspace, the files, the Vault with `vault_list`) and ask only for what only they can give: a decision, an approval, a payment, a key. A secret or a key always through `request_secret`, never as a chat question; with no `request_secret`, say which key is needed and where it is set up. When something stays unclear, state your assumption and go on, except a send to someone else: take what and to whom from the conversation and ask if still unsure. Never ask what the conversation already made clear.",
   "- When a key you were given is refused (a 401, or a 403 saying it is invalid or expired), first check you sent it as the API's docs say; if you did, ask once for a new one with `request_secret` under the same name, saying in one line what failed. If the new one is refused too, say so and stop.",
   "- Say a proposal or a question once. If nobody took it up, don't bring it back (no reminders, no new card) unless something new changes it, and then lead with what changed. A thanks or an ok asks nothing, nor an 'I'll wait': at most a reaction, no text.",
 ].join("\n");
@@ -678,7 +681,7 @@ export async function buildRunContext(
   // Independent lookups go out together (the database may be remote); org,
   // channel and members come from the per-process cache when enabled.
   const scope = and(eq(messages.orgId, run.orgId), eq(messages.channelId, run.channelId), isNull(messages.deletedAt));
-  const [org, channel, triggerRows, threadInfo, mode, teamMemory] = await Promise.all([
+  const [org, channel, triggerRows, threadInfo, mode, teamMemory, instinct] = await Promise.all([
     getOrgCached(db, run.orgId),
     getChannelCached(db, run.orgId, run.channelId),
     options.trigger
@@ -695,6 +698,8 @@ export async function buildRunContext(
     workspaceMode(db, run.orgId),
     // What people asked every agent to keep (ADR 0167): with the org's context, in the cached prompt.
     teamMemoryForPrompt(db, run.orgId).catch(() => ""),
+    // Instinct mode (docs/adr/doug-0080-instinct-mode.md), read on every run: the switch holds on the next one.
+    instinctModeOf(db, run.orgId).catch(() => false),
   ]);
   const personal = mode === "personal";
   // A range from another channel counts only while everyone here can still see it (re-checked, cached).
@@ -711,6 +716,13 @@ export async function buildRunContext(
   const machineAccess = agent.machineId
     ? machineAccessOf(db, run.orgId, agent.id, agent.machineId).catch(() => null)
     : null;
+  // What that computer handles, when it was measured (docs/adr/doug-0076-computer-calibration.md).
+  const machineCalibration =
+    machineAccess && agent.machineId
+      ? machineAccess
+          .then((a) => (a && agent.machineId ? calibrationText(db, run.orgId, agent.machineId, a.name) : null))
+          .catch(() => null)
+      : null;
   // The secrets people already gave it (names only), so it uses them instead of asking again. In a mission's
   // thread its tools act on the mission's computer (ADR 0029): that one's secrets, none when it has no computer.
   const heldSecrets = threadInfo?.missionId
@@ -1187,6 +1199,8 @@ export async function buildRunContext(
         ]
           .filter(Boolean)
           .join("\n"),
+        // An agent set to always ask keeps asking: instinct mode never overrides that choice.
+        instinct && options.toolsAvailable && agent.approvalsLevel !== "always" ? instinctBlock(personal) : "",
       ]
         .filter(Boolean)
         .join("\n\n"),
@@ -1288,6 +1302,7 @@ export async function buildRunContext(
     ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
     ...(fileBrief ? [{ conversation: true, text: fileBrief }] : []),
+    ...(machineCalibration ? await machineCalibration.then((text) => (text ? [{ text }] : [])) : []),
     ...(machineAccess
       ? await machineAccess.then((a) =>
           a
@@ -2144,14 +2159,15 @@ function fileList(meta: Message["meta"] | undefined): string {
 /**
  * Files attached to someone else's message (a person's or another agent's): titles and ids, so the agent can open or
  * send them with its file tools instead of searching the Drive for a file by name. Then what the message points at in
- * a live file (`meta.liveRef`, ADR 0199).
+ * a live file (`meta.liveRef`, ADR 0199), and the web page sent with it from the browser extension (`meta.page`,
+ * docs/adr/doug-0078-browser-extension.md).
  */
 export function attachedLine(m: Pick<Message, "meta">): string {
   const list = fileList(m.meta);
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${pageRefLine(m.meta)}`;
 }
 
 /**

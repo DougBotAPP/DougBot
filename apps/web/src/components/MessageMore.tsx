@@ -23,7 +23,7 @@ import {
 import { useToast } from "@/lib/toast";
 import { useLiveVoiceActions } from "@/live-voice/LiveVoice";
 import { CorrectionDialog } from "./MessageFeedback";
-import { DOWN, ReactButton, reactionOf, useEmojiLabels, useMessageReactions } from "./Reactions";
+import { DOWN, ReactButton, reactionOf, UP, useEmojiLabels, useMessageReactions } from "./Reactions";
 import { SaveToWikiDialog } from "./SaveToWiki";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
@@ -91,8 +91,8 @@ export function PersonMessageActions({
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
  * emoji, Responder, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
  * selection's own menu (Copiar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a tap on
- * touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir
- * resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
+ * touch, where it stands in for the bar. An agent's reply (`feedback`) has Ajudou, Não ajudou and Corrigir resposta in
+ * it, on every screen: the bar keeps one way to react. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
  * read only.
  */
 export function useMessageMenu(
@@ -124,7 +124,7 @@ export function useMessageMenu(
     [message.author.type, message.author.id, message.local, message.body, options.readOnly],
   );
   const [pinningChart, setPinningChart] = useState(false);
-  const entries = (selected: string, touch = false): MenuEntry[] => {
+  const entries = (selected: string): MenuEntry[] => {
     if (message.local) return [];
     const copy = (text: string, id: string, label: string): MenuEntry => ({
       kind: "item",
@@ -220,8 +220,16 @@ export function useMessageMenu(
         more: { label: t("reactions.add"), run: () => setPicking(true) },
       },
       ...reply,
-      ...(touch && options.feedback
+      // An agent's reply: what feeds its learning, in every menu (the bar keeps only Reagir, Responder and "…").
+      ...(options.feedback
         ? ([
+            {
+              kind: "item",
+              id: "helpful",
+              label: t("channel.helpful"),
+              icon: "thumbUp",
+              run: () => reactions.toggle(UP),
+            },
             {
               kind: "item",
               id: "not-helpful",
@@ -265,8 +273,9 @@ export function useMessageMenu(
     ];
   };
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
-  const touch = tidy(entries("", true));
   const more = tidy(entries(""));
+  // A tap on touch opens the same menu the bar's "…" does.
+  const touch = more;
   const dialog = (
     <>
       {saving !== null && (

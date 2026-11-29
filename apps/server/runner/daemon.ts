@@ -15,6 +15,7 @@ import {
   type AccountKind,
   type AgentScope,
   ALL_AGENTS,
+  type EgressUpstream,
   isAccountId,
   isAccountKind,
   LOAD_SAMPLE_MS,
@@ -86,6 +87,7 @@ import { CodexAppServers } from "./brain-codex-app";
 import { BrowserManager } from "./browser";
 import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
 import { BrowserViews } from "./browser-views";
+import { Calibrator, type CalibratorOptions } from "./calibrate";
 import { CliInstaller, type CliInstallerOptions, gitBashPath } from "./cli-install";
 import {
   accessToStore,
@@ -109,6 +111,15 @@ import { type ConnectionOutcome, type Dial, RunnerConnection } from "./connectio
 import { DesktopManager } from "./desktop";
 import { DesktopSessions, type DesktopUser, runnerUser, systemDesktopUser } from "./desktop-session";
 import { EgressObservation, probeEgress } from "./egress";
+import {
+  EGRESS_RELAY_SOCKET,
+  egressProxyState,
+  hasOwnProxy,
+  setEgressProxy,
+  startEgressProxy,
+  startEgressRelay,
+} from "./egress-relay";
+import { EgressShare } from "./egress-share";
 import { NetworkChangingError, RUNNER_VERSION, RunnerError } from "./errors";
 import { cachedExecutors, EXECUTORS_TTL_MS, type ExecutorRun, withAccountModels } from "./executors";
 import { systemGitCache } from "./git";
@@ -145,13 +156,15 @@ import { AGENTS_CGROUP, systemdBooted } from "./service";
 import {
   ensureSingleShared,
   ensureSystemShared,
+  SHARED_FIX_MS,
   SHARED_SIZE_MS,
   type SharedSpec,
+  shareAgentFiles,
   sharedSizeGb,
   systemShared,
   withShared,
 } from "./shared-folder";
-import { ackStandby, readStandby, STANDBY_POLL_MS, standbyOn } from "./standby";
+import { ackStandby, readStandby, STANDBY_POLL_MS, standbyOn, watchStandby } from "./standby";
 import { prepareSystemStartPage } from "./start-page";
 import { DataSockets, RELAYED_FILE, RelayCount } from "./streams";
 import {
@@ -164,6 +177,7 @@ import {
 } from "./supervisor";
 import { type SettledTask, TaskManager } from "./tasks";
 import { runnerTerminalUser, systemTerminalUser, Terminals, type TerminalUser } from "./terminal";
+import { requestUseOf, type ToolUse, toolUseOf } from "./tool-use";
 import { appleToolchains, cachedToolchains, TOOLCHAINS_FILE, xcodeBlocked } from "./toolchains";
 import { XcodeFixer, type XcodeFixOptions } from "./xcode-fix";
 
@@ -232,7 +246,7 @@ export function machineOs(): MachineOs {
 /** The workspace folder, created, as a real path. */
 export function prepareWorkspace(dir: string): string {
   mkdirSync(dir, { recursive: true });
-  return realpathSync(dir);
+  return realpathSync.native(dir);
 }
 
 /**
@@ -412,12 +426,16 @@ export interface DaemonOptions {
   xcodeFix?: Partial<XcodeFixOptions>;
   /** Tests: how `cli.install` installs. */
   cliInstall?: Partial<CliInstallerOptions>;
+  /** Tests: how `machine.calibrate` measures. */
+  calibrate?: Partial<CalibratorOptions>;
 }
 
 /** What a task is in its activity words: a shell task's command, or the CLI that works it (the app names it). */
 const taskWhat = (job: Pick<ControlJob, "summary" | "said">): Record<string, string> =>
   job.said?.executor ? { executor: job.said.executor } : { what: job.summary };
 
+/** A brain job's `using` is told to the app again only after this long (it is current for a while on the app). */
+const USING_TOLD_MS = 5_000;
 export class RunnerDaemon implements RequestObserver {
   private stored: StoredConfig | null = null;
   private config: RunnerConfig | null = null;
@@ -433,6 +451,23 @@ export class RunnerDaemon implements RequestObserver {
   private egress = new EgressObservation();
   private probingEgress = false;
   private observeEgress = false;
+  /** ADR 0237: what this computer lends (a person's), and the socket the workspace's own computer offers its guard. */
+  private egressShare: EgressShare | undefined;
+  private egressRelay: { close(): void } | null = null;
+  /**
+   * ADR 0237 on a self-hosted server: the loopback proxy of a computer that borrows a person's internet. Once up it
+   * stays up (processes started while it lent keep its address); `egressLent` says whether it asks the server.
+   */
+  private egressProxy: Promise<{ port: number; close(): void }> | null = null;
+  private egressPort: number | null = null;
+  private egressLent = false;
+  /** ADR 0237: the server says this computer borrows a person's internet. */
+  private egressBorrows = false;
+  /**
+   * The workspace's fixed IP's proxy (docs/adr/doug-0075-ip-fixo.md), from `welcome` or `egress.upstream`: in memory
+   * only, never written, logged or handed to an agent (its processes reach it only through the loopback proxy).
+   */
+  private egressUpstream: EgressUpstream | null = null;
   private refusedNetworkKey: string | null = null;
   private networkWriteFailed = false;
   private egressGeneration = 0;
@@ -449,6 +484,7 @@ export class RunnerDaemon implements RequestObserver {
   private readonly requests: AccessRequests;
   private pairing: AbortController | null = null;
   private stopWatch: (() => void) | null = null;
+  private stopStandbyWatch: (() => void) | null = null;
   private readonly timers: ReturnType<typeof setInterval>[] = [];
   /** Protocol 22: how busy this computer got over the last day (rides on `pong`). */
   private readonly load = new LoadWindow();
@@ -457,6 +493,10 @@ export class RunnerDaemon implements RequestObserver {
   /** The computer's shared folder (ADR 0115) once the session made it, and its last measured size. */
   private shared: string | null = null;
   private sharedGb: number | undefined;
+  /** System mode's folder (real path) and group, for `shareFiles`; null elsewhere. */
+  private sharedGroup: Required<SharedSpec> | null = null;
+  private sharing = false;
+  private sharingProblem = "";
   /** System mode: what this process relayed to the server, per stream (`relayed.json`). */
   private readonly relayed = new RelayCount();
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -521,6 +561,8 @@ export class RunnerDaemon implements RequestObserver {
   private fixer: XcodeFixer | null = null;
   /** An install of a coding CLI (`cli.install`), made on its first request. */
   private installer: CliInstaller | null = null;
+  /** A measurement of this computer (`machine.calibrate`), made on its first request. */
+  private calibration: Calibrator | null = null;
   /**
    * The PATH read again (app mode's `refreshPath`). On Windows before every look too: an app keeps the PATH it started
    * with, so a CLI installed since is found only through the registry.
@@ -831,8 +873,12 @@ export class RunnerDaemon implements RequestObserver {
     const sizes = setInterval(() => this.measureShared(), SHARED_SIZE_MS);
     sizes.unref?.();
     this.timers.push(sizes);
+    const sharing = setInterval(() => this.shareFiles(), SHARED_FIX_MS);
+    sharing.unref?.();
+    this.timers.push(sharing);
     // System mode: for an operator's network guard, at most once a minute.
     this.checkStandby();
+    if (this.opts.watch !== false) this.stopStandbyWatch = watchStandby(this.opts.home, () => this.checkStandby());
     const standby = setInterval(() => {
       this.checkStandby();
       this.checkPark();
@@ -871,6 +917,7 @@ export class RunnerDaemon implements RequestObserver {
     if (this.stopped) return;
     this.stopped = true;
     this.stopWatch?.();
+    this.stopStandbyWatch?.();
     for (const t of this.timers) clearInterval(t);
     if (this.sharedLoginRetry) clearTimeout(this.sharedLoginRetry);
     this.desktops.close();
@@ -885,6 +932,7 @@ export class RunnerDaemon implements RequestObserver {
     this.iphone?.stop();
     this.fixer?.stop();
     this.installer?.stop();
+    this.calibration?.stop();
     this.toolchains?.stop();
     await this.accounts.close().catch(() => undefined);
     await this.chain.catch(() => undefined);
@@ -1071,6 +1119,7 @@ export class RunnerDaemon implements RequestObserver {
       privateNetwork: Boolean(
         (this.session?.network ?? c)?.networkLauncher || (this.session?.network ?? c)?.networkMark,
       ),
+      egressProxy: egressProxyState(),
       ...(c ? { commitHost: new URL(c.server).hostname } : {}),
       limits: {
         maxConcurrentTasks: c?.maxConcurrentTasks ?? DEFAULT_LIMITS.maxConcurrentTasks,
@@ -1230,7 +1279,9 @@ export class RunnerDaemon implements RequestObserver {
           : systemShared(config.managedBy === "host" ? agentId8(config.machineId) : undefined)
         : null;
     this.shared = this.prepareShared(workspaceReal, sharedSpec);
+    this.sharedGroup = sharedSpec && this.shared ? { path: this.shared, group: sharedSpec.group } : null;
     this.measureShared();
+    this.shareFiles();
     const secretsDir = path.join(home, "secrets");
     // Site passwords live in memory now (ADR 0144): one an older runner kept on disk goes.
     void dropStoredSiteSecrets(secretsDir);
@@ -1321,6 +1372,7 @@ export class RunnerDaemon implements RequestObserver {
       numbered: this.desktopRefsGiven,
       log,
     });
+    this.egressShare ??= new EgressShare();
     const streams = new DataSockets({
       url: connectUrl(config.server, "stream"),
       token: config.token,
@@ -1417,6 +1469,7 @@ export class RunnerDaemon implements RequestObserver {
                 ...(readStoredConfig(home)?.services ?? []),
                 ...runnerEndpoints(),
                 ...loopbackEndpoints([config.server]),
+                ...(this.egressPort ? [`tcp/${this.egressPort}`] : []),
               ],
               log,
             });
@@ -1587,7 +1640,11 @@ export class RunnerDaemon implements RequestObserver {
         return { executors: this.executors() };
       },
       cliInstall: (req) => this.cliInstaller().handle(req),
+      calibrate: (req) => this.calibrator().handle(req),
       xcodeOpen: () => this.iphoneSetup().open("xcode"),
+      egressShare: this.egressShare,
+      egressProxy: (on) => this.borrowEgress(on),
+      egressUpstream: (upstream) => this.useFixedIp(upstream),
     };
     // `hello` lists the accounts it already knows; a fresh look (each runs its CLI) never delays connecting:
     // it lands in `hello` if it finishes first, else comes after as `accounts.changed`. Nothing reaches the
@@ -1645,6 +1702,16 @@ export class RunnerDaemon implements RequestObserver {
       },
       onWelcome: (welcome) => {
         this.observeEgress = welcome.observeEgress;
+        this.egressUpstream = welcome.egressUpstream;
+        this.egressRelay?.close();
+        this.egressRelay = welcome.egressRelay
+          ? startEgressRelay({
+              path: path.join(home, EGRESS_RELAY_SOCKET),
+              dial: (streamId, target) => streams.dial(streamId, "egress", undefined, target),
+              ...this.fixedIpOptions(),
+            })
+          : null;
+        void this.borrowEgress(welcome.egressProxy);
         this.sentNetworkTransition = "";
         this.observeNetwork();
         this.egressGeneration++;
@@ -1936,7 +2003,66 @@ export class RunnerDaemon implements RequestObserver {
     }
   }
 
+  /**
+   * ADR 0237 on a self-hosted server: this computer borrows a person's internet (`on`) or no longer does. Never where
+   * the runner itself goes out through its operator's proxy: theirs wins.
+   */
+  private async borrowEgress(on: boolean): Promise<boolean> {
+    this.egressBorrows = on;
+    await this.applyEgress();
+    return this.egressLent;
+  }
+
+  /** The workspace's fixed IP now, or none (docs/adr/doug-0075-ip-fixo.md); answers whether its agents use it. */
+  private async useFixedIp(upstream: EgressUpstream | null): Promise<boolean> {
+    this.egressUpstream = upstream;
+    await this.applyEgress();
+    return upstream !== null && (this.egressPort !== null || this.egressRelay !== null);
+  }
+
+  /** What the loopback proxy and the relay socket read the fixed IP from, and where its failures go. */
+  private fixedIpOptions() {
+    return {
+      upstream: () => this.egressUpstream,
+      upstreamFailed: () => void this.send({ type: "egress.upstream_failed" }),
+    };
+  }
+
+  /**
+   * The loopback proxy runs while this computer borrows a person's internet (ADR 0237) or the workspace has a fixed IP
+   * (docs/adr/doug-0075-ip-fixo.md); it asks the server for a lent connection only while it borrows.
+   */
+  private async applyEgress() {
+    const server = this.config?.server;
+    const wanted = this.egressBorrows || this.egressUpstream !== null;
+    if (wanted && server && !hasOwnProxy(process.env, this.session?.network ?? this.config)) {
+      this.egressProxy ??= startEgressProxy({
+        home: this.opts.home,
+        dial: (streamId, target) =>
+          this.session
+            ? this.session.streams.dial(streamId, "egress", undefined, target)
+            : Promise.reject(new Error("offline")),
+        lent: () => this.egressLent,
+        ...this.fixedIpOptions(),
+      });
+      const proxy = await this.egressProxy.catch((error: unknown) => {
+        this.opts.log(`The web proxy for agents didn't start: ${String(error)}`);
+        this.egressProxy = null;
+        return null;
+      });
+      this.egressPort = proxy?.port ?? null;
+      this.egressLent = proxy !== null && this.egressBorrows;
+      setEgressProxy(proxy ? { port: proxy.port, direct: [new URL(server).hostname] } : null);
+    } else {
+      this.egressLent = false;
+      setEgressProxy(null);
+    }
+    this.session?.supervisor?.stateChanged();
+  }
+
   private async closeSession(s: Session) {
+    this.egressRelay?.close();
+    this.egressRelay = null;
     this.egressGeneration++;
     this.egress.reset();
     s.connection.stop();
@@ -1981,6 +2107,23 @@ export class RunnerDaemon implements RequestObserver {
     });
   }
 
+  /** System mode: what agents moved or copied into the shared folder becomes the others' to change too. */
+  private shareFiles() {
+    const spec = this.sharedGroup;
+    if (!spec || this.sharing) return;
+    this.sharing = true;
+    void shareAgentFiles(spec, readAgentUsers(this.opts.home))
+      .then((problems) => {
+        const said = problems.join("; ");
+        // Once per new problem, not every minute.
+        if (said && said !== this.sharingProblem) this.opts.log(`shared folder: ${said}`);
+        this.sharingProblem = said;
+      })
+      .finally(() => {
+        this.sharing = false;
+      });
+  }
+
   /**
    * The shared folder (ADR 0115), made where missing: system mode's (`spec`) or single-user mode's in the
    * workspace (`null`); `undefined`: none. Null when it couldn't be made: the agents work on in their own folders.
@@ -1990,7 +2133,7 @@ export class RunnerDaemon implements RequestObserver {
     try {
       if (spec === null) return ensureSingleShared(workspaceReal);
       for (const p of ensureSystemShared(spec)) this.opts.log(`shared folder: ${p}`);
-      return realpathSync(spec.path);
+      return realpathSync.native(spec.path);
     } catch (err) {
       this.opts.log(`no shared folder: ${err instanceof Error ? err.message : String(err)}`);
       return null;
@@ -2248,6 +2391,24 @@ export class RunnerDaemon implements RequestObserver {
       ...this.opts.cliInstall,
     });
     return this.installer;
+  }
+
+  /**
+   * Measuring this computer from the apps (docs/adr/doug-0076-computer-calibration.md); a level's limits are the same
+   * two the app's Preferences set, written the same way (`configSet`).
+   */
+  calibrator(): Calibrator {
+    this.calibration ??= new Calibrator({
+      home: this.opts.home,
+      log: this.opts.log,
+      applyLimits: (limits) => {
+        const before = this.configGet();
+        this.configSet(limits);
+        return { maxConcurrentTasks: before.maxConcurrentTasks, brainMaxProcesses: before.brainMaxProcesses };
+      },
+      ...this.opts.calibrate,
+    });
+    return this.calibration;
   }
 
   status(): ControlStatus {
@@ -2592,7 +2753,7 @@ export class RunnerDaemon implements RequestObserver {
     const abs = expandHome(String(given ?? ""));
     let real = abs;
     try {
-      real = realpathSync(abs);
+      real = realpathSync.native(abs);
     } catch {}
     const f = access.folders.find((x) => x.path === abs || x.path === real || x.path === given);
     if (!f) throw new ControlError("not_found", `${given} is not an allowed folder`);
@@ -2850,6 +3011,8 @@ export class RunnerDaemon implements RequestObserver {
   }
 
   started(id: string, req: MachineRequest) {
+    const use = requestUseOf(req.op);
+    if (use && req.agent) this.queue(() => this.markUsing(String(req.agent?.id), use));
     const d = this.describe(req);
     if (!d) return;
     const agent = this.agentRef(req.agent);
@@ -2870,6 +3033,29 @@ export class RunnerDaemon implements RequestObserver {
       this.jobs.set(id, job);
       this.emit({ kind: "job.started", job });
     });
+  }
+
+  /** A brain turn's tool that uses the computer or a browser marks its job (the notch says so). */
+  sent(id: string, req: MachineRequest, frame: RunnerFrame) {
+    if (req.op !== "brain.turn" || frame.type !== "brain.event") return;
+    const event = (frame as { event?: { type?: unknown; name?: unknown } }).event;
+    if (event?.type !== "tool_started" && event?.type !== "tool_call") return;
+    const use = typeof event.name === "string" ? toolUseOf(event.name) : null;
+    if (use) this.queue(() => this.markUsing(null, use, id));
+  }
+
+  /** Marks the brain job (`jobId`, else the agent's) as using `use` now; told to the app at most every few seconds. */
+  private markUsing(agentId: string | null, use: ToolUse, jobId?: string) {
+    const job = jobId
+      ? this.jobs.get(jobId)
+      : [...this.jobs.values()].find((j) => j.kind === "brain" && j.agent?.id === agentId);
+    if (!job) return;
+    const now = this.now();
+    const last = job.usingAt ? Date.parse(job.usingAt) : Number.NaN;
+    if (job.using === use && Number.isFinite(last) && now - last < USING_TOLD_MS) return;
+    const next: ControlJob = { ...job, using: use, usingAt: new Date(now).toISOString() };
+    this.jobs.set(job.id, next);
+    this.emit({ kind: "job.started", job: next });
   }
 
   finished(id: string, req: MachineRequest, outcome: RequestOutcome) {

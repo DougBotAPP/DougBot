@@ -61,6 +61,7 @@ import {
   domainAllowed,
   dragDelay,
   findChrome,
+  forgetTabs,
   type InputState,
   isWebPage,
   jpegSize,
@@ -72,6 +73,7 @@ import {
   type OwnChrome,
   readableDisplay,
   relayCommands,
+  SAVED_TABS,
   type StreamSocket,
   selectFieldScript,
 } from "../../runner/browser";
@@ -357,7 +359,7 @@ test("only the computer's Google Chrome is driven, at its standard path on each 
     "--disable-updater-scheduler",
     "--disable-search-engine-choice-screen",
     "--force-prefers-reduced-motion",
-    "--disable-features=SigninPromoOnAvatarPill",
+    "--disable-features=SigninPromoOnAvatarPill,MacAppCodeSignClone",
     "--restore-last-session",
   ]);
 });
@@ -711,7 +713,7 @@ test("a tab in the background comes to the front before a command; one that show
   // Switching tabs and waiting need no page in front.
   const before = calls().filter((c) => c === LOOK).length;
   now += 31_000;
-  expect(await t.act("tab", ["2"])).toMatchObject({ success: true });
+  expect(await t.act("tab", ["t2"])).toMatchObject({ success: true });
   expect(await t.act("wait", ["10"])).toMatchObject({ success: true });
   expect(calls().filter((c) => c === LOOK)).toHaveLength(before);
 });
@@ -1193,6 +1195,73 @@ describe("a person takes control while the agent's pointer and keys are going", 
       relay.server.stop(true);
     }
   });
+
+  test.if(posix)(
+    "a tab the page opens or closes while a person drives: their input and the view follow it there",
+    async () => {
+      // `agent-browser` moves its stream to a new tab, and says so, only after a command; the person's input is none.
+      let tabs = [{ targetId: "AB12CD34", url: "https://dash.example.com/login", active: true }];
+      const relay = fakeRelay((body) => (body.action === "tab_list" ? { success: true, data: { tabs } } : {}));
+      const devtools: FakeSocket[] = [];
+      const pages: FakePage[] = [];
+      const chromes = fakeChromes();
+      const t = setup({
+        startChrome: async (exe, args, profile) => ({
+          ...(await chromes.start(exe, args, profile)),
+          wsPath: "/devtools/browser/tabs",
+        }),
+        connectDevtools: (url) => {
+          const s = new FakeSocket(url);
+          devtools.push(s);
+          queueMicrotask(() => {
+            s.onopen?.();
+            s.push({ id: 1, result: {} });
+          });
+          return s;
+        },
+        connectPage: (url) => {
+          const p = new FakePage(url);
+          pages.push(p);
+          queueMicrotask(() => p.onopen?.());
+          return p;
+        },
+      });
+      try {
+        await t.act("open", ["https://dash.example.com/login"]);
+        t.page({ port: relay.port });
+        await t.manager.streamStart(dev, "control");
+        (t.sockets.at(-1) as FakeSocket).push({ type: "tabs", tabs });
+        const click = [
+          { kind: "mouse", type: "mousePressed", x: 5, y: 6, button: "left", clickCount: 1 },
+          { kind: "mouse", type: "mouseReleased", x: 5, y: 6, button: "left", clickCount: 1 },
+        ];
+        const targetsOfInput = () =>
+          pages.flatMap((p) => p.calls.filter((c) => c.method.startsWith("Input.")).map(() => p.url.split("/").at(-1)));
+        expect(await t.manager.input(dev, click)).toEqual({ accepted: 2 });
+        // The click opened a sign-in popup.
+        tabs = [
+          { targetId: "AB12CD34", url: "https://dash.example.com/login", active: false },
+          { targetId: "EF56", url: "https://id.example.com/", active: true },
+        ];
+        const cdp = devtools[0] as FakeSocket;
+        cdp.push({
+          method: "Target.attachedToTarget",
+          params: { sessionId: "s-pop", targetInfo: { type: "page", targetId: "EF56", openerId: "AB12CD34" } },
+        });
+        expect(await t.manager.input(dev, click)).toEqual({ accepted: 2 });
+        expect(targetsOfInput()).toEqual(["AB12CD34", "AB12CD34", "EF56", "EF56"]);
+        // Signed in, the popup closes itself: back to the tab that opened it.
+        tabs = [{ targetId: "AB12CD34", url: "https://dash.example.com/home", active: true }];
+        cdp.push({ method: "Target.detachedFromTarget", params: { sessionId: "s-pop" } });
+        expect(await t.manager.input(dev, click)).toEqual({ accepted: 2 });
+        expect(targetsOfInput().slice(4)).toEqual(["AB12CD34", "AB12CD34"]);
+        // Only the tab lists went on the relay, each asked once.
+        expect(relay.received.map((r) => r.body.action)).toEqual(["tab_list", "tab_list"]);
+      } finally {
+        relay.server.stop(true);
+      }
+    },
+  );
 });
 
 /** The start of a JPEG of that size, in base64: all a frame's size is read from. */
@@ -2095,7 +2164,7 @@ test.if(posix)("with an allowlist, an off-list page is never read and never left
   expect(JSON.parse(readFileSync(process.env.FAKE_AB_STATE as string, "utf8")).url).toBe("about:blank");
   // Switching to a new tab a link opened on another site: checked too, and blanked.
   t.page({ url: "https://shop.example.com/", tabTo: "https://evil.com/phish", noHistory: true });
-  expect(await t.act("tab", ["1"], { allowedDomains })).toMatchObject({
+  expect(await t.act("tab", ["t2"], { allowedDomains })).toMatchObject({
     success: false,
     error: expect.stringContaining("evil.com"),
   });
@@ -5037,4 +5106,25 @@ describe("one deadline for a whole command", () => {
       }
     },
   );
+});
+
+test("before a start every copy of the tabs Chrome saved goes, Chrome 156's encrypted one too; its cookies stay", async () => {
+  const profile = tempDir("chrome-tabs-");
+  dirs.push(profile);
+  const def = path.join(profile, "Default");
+  // Chrome 156 writes Sessions and Sessions_Encrypted, and restores from the second when the first is gone: with
+  // it left, each start restored the whole pile and added one more start page.
+  for (const dir of ["Sessions", "Sessions_Encrypted"]) {
+    mkdirSync(path.join(def, dir), { recursive: true });
+    writeFileSync(path.join(def, dir, "Tabs_1"), "tabs");
+  }
+  writeFileSync(path.join(def, "Current Session"), "older Chrome");
+  writeFileSync(path.join(def, "Cookies"), "signed in");
+  mkdirSync(path.join(def, "Session Storage"), { recursive: true });
+  await forgetTabs(profile);
+  for (const name of SAVED_TABS) expect(existsSync(path.join(def, name))).toBe(false);
+  expect(readFileSync(path.join(def, "Cookies"), "utf8")).toBe("signed in");
+  expect(existsSync(path.join(def, "Session Storage"))).toBe(true);
+  // A profile Chrome never ran on: nothing to remove, nothing fails.
+  await forgetTabs(path.join(profile, "none"));
 });

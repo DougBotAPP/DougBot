@@ -31,6 +31,9 @@ import { Stage } from "@/ui/Stage";
  * stage. Sheets keep their own surface, and the places that draw the stage themselves (the tabs, a conversation, an
  * agent's profile) are left as they are.
  */
+/** A picture opening full screen: a short fade, so it reads as a cut softened, not a wait. */
+const FADE_MS = 200;
+
 const OWN_STAGE = new Set(["(tabs)", "chat/[channelId]", "agent/[id]"]);
 function stagedLayout({
   children,
@@ -161,6 +164,7 @@ function AppStack() {
       <Stack.Screen name="drive/index" options={{ ...pushed, headerShown: false }} />
       <Stack.Screen name="memory/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="memory/[id]" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="notes" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wiki/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wiki/[slug]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="wiki-history" options={{ ...pushed, ...scrollUnder }} />
@@ -204,6 +208,7 @@ function AppStack() {
         options={{
           presentation: "transparentModal",
           animation: "fade",
+          animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />
@@ -213,6 +218,7 @@ function AppStack() {
         options={{
           presentation: "transparentModal",
           animation: "fade",
+          animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />
@@ -256,6 +262,8 @@ function AppStack() {
       <Stack.Screen name="join-requests" options={requestsSheet} />
       <Stack.Screen name="switch-computer/[machineId]" options={switchSheet} />
       <Stack.Screen name="agent-switch/[id]" options={switchSheet} />
+      {/* An agent's information, pulled from past the end of its conversation (`EndPull.tsx`). */}
+      <Stack.Screen name="agent-info/[id]" options={switchSheet} />
       <Stack.Screen name="computer-setup" options={setupSheet} />
       {/* Connect an AI: pushed screens, one question each, on the grouped gray (its bar counts the steps). */}
       <Stack.Screen
@@ -365,6 +373,7 @@ function AppStack() {
         options={{
           presentation: "transparentModal",
           animation: "fade",
+          animationDuration: FADE_MS,
           contentStyle: { backgroundColor: "transparent" },
         }}
       />

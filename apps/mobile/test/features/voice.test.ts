@@ -120,7 +120,10 @@ describe("dictation", () => {
     const d = src("features/voice/useDictation.tsx");
     // The microphone never dictates: what goes is the audio, and the server gives the agent its words (ADR 0100).
     expect(d).not.toContain("/voice/dictate`");
-    expect(d).toContain('if (phaseRef.current === "message" && micRef.current === "locked") onMic("send");');
+    // A tap on a take whose finger is gone ends it: locked it sends, held (a lost release) it goes as a let go.
+    expect(d).toContain('onMic(micRef.current === "locked" ? "send" : "release")');
+    // What the finger did while the recorder started is played back, a lock included (`micReplay`).
+    expect(d).toContain("micReplay(as, early.current.splice(0))");
     expect(d).toContain('else if (phaseRef.current === "idle") void startMessage("locked");');
     expect(d).toContain('const holdStart = () => void startMessage("hold");');
     // The hold is WhatsApp's: let go sends, left drops, up locks (`micNext`, `holdAt`).

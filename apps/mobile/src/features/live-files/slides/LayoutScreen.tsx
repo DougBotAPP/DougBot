@@ -1,4 +1,4 @@
-import type { LiveRoom } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import { LOCAL } from "@dougbot/live";
 import {
   addSlide,

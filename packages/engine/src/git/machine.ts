@@ -12,6 +12,7 @@ import {
   isGitRepoName,
 } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
 import { recordAudit } from "../audit";
 import { activeConnections } from "../connectors/connections";
@@ -69,7 +70,7 @@ export function machineGitUnavailable(status: MachineStatus | null, orgId: strin
   if (status.paused) return new MachinePausedError(status.name, status.paused.until, status.paused.timezone);
   if (status.protocol < GIT_PROTOCOL) {
     return new Error(
-      `The agentes app (runner) on the computer ${status.name} is too old to clone repositories. ${runnerUpdateWay(status)}`,
+      `The ${BRAND_NAME} app (runner) on the computer ${status.name} is too old to clone repositories. ${runnerUpdateWay(status)}`,
     );
   }
   return null;
@@ -118,7 +119,7 @@ export async function machineGitSetup(
     proxy: { base: gitProxyBase(deps.git.publicUrl, orgId, connection.id), token },
     author: bot
       ? { name: `${agent.name} (DougBot)`, email: bot.email }
-      : { name: `${agent.name} (agentes)`, email: agentCommitEmail(deps.git.publicUrl, agent.handle) },
+      : { name: `${agent.name} (${BRAND_NAME})`, email: agentCommitEmail(deps.git.publicUrl, agent.handle) },
     agent: scope ?? { id: agent.id, handle: agent.handle, name: agent.name },
   };
 }

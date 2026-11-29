@@ -1090,9 +1090,16 @@ html:not([data-pointer]) .thread-line:focus-visible {
 .thread-panel--wide .agp-cover__acts {
   right: calc(14px + var(--control-h-sm) + 6px);
 }
-.thread-panel--wide .page__header,
-.thread-panel--wide .agp-tabs .ac-tabs {
+.thread-panel--wide .page__header {
   padding-right: 48px;
+}
+/* The agent page's tabs end 8px before the ×: stuck at the top they never run under it, the bar's ground going on
+   under it. */
+.thread-panel--wide .agp-tabs__bar {
+  padding-right: calc(14px + var(--control-h-sm) + var(--space-2));
+}
+.thread-panel--wide .agp-tabs__bar > .ac-tabs {
+  padding-right: 0;
 }
 /* A page header's title (PageHeader) starts at the ×'s height: a long one wraps 8px before it, not under it. */
 .thread-panel--wide .ac-pagehead__title {

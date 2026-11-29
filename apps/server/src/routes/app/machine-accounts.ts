@@ -1,8 +1,10 @@
 import { ACCOUNT_LOGIN_FAILURES } from "@dougbot/adapters";
 import {
   accountLoginStatus,
+  aiLimitAlertsFor,
   beginAccountLogin,
   cancelAccountLogin,
+  chooseBackup,
   getMachineAccounts,
   listAiAccounts,
   publishMachineAgentsChanged,
@@ -76,6 +78,42 @@ const AccountLoginStatus = z
     }),
   })
   .openapi("AccountLoginStatus");
+
+const AiLimit = z
+  .object({
+    id: z.uuid().openapi({ description: "The episode: dismissing the alert hides this one only." }),
+    accountId: z.uuid(),
+    machineId: z.uuid(),
+    kind: AccountKind,
+    provider: z.string().nullable(),
+    label: z.string(),
+    plan: z.string().nullable(),
+    email: z
+      .string()
+      .nullable()
+      .optional()
+      .openapi({ description: "The account's email, to its owner only (`mine`); null for anyone else or unknown." }),
+    until: z.string().nullable().openapi({ description: "When it resets; null when the plan didn't say." }),
+    since: z.string(),
+    mine: z
+      .boolean()
+      .openapi({ description: "The caller's own account: only then `backup` and the order are theirs." }),
+    agents: z.array(z.object({ id: z.uuid(), name: z.string() })),
+    backup: z
+      .object({
+        accountId: z.uuid(),
+        label: z.string(),
+        plan: z.string().nullable(),
+        kind: AccountKind,
+        provider: z.string().nullable(),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "Another account of the caller's on that computer with room, not in their stand-in order yet: one click makes it the backup.",
+      }),
+  })
+  .openapi("AiLimit");
 
 const offline = {
   409: errorResponse("The computer is offline (`machine.offline`) or its runner is too old (`account.runner_old`)"),
@@ -295,7 +333,16 @@ export function machineAccountRoutes(deps: AppDeps) {
                     }),
                   own: z
                     .object({
-                      claude_code: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
+                      claude_code: z
+                        .object({
+                          plan: z.string().optional(),
+                          usage: PlanUsage.optional(),
+                          account: z.string().uuid().optional().openapi({
+                            description:
+                              "The caller's account on that computer this sign-in is (the same Claude account): listed as that account, not twice.",
+                          }),
+                        })
+                        .optional(),
                       codex: z.object({ plan: z.string().optional(), usage: PlanUsage.optional() }).optional(),
                       opencode: z.object({}).optional(),
                     })
@@ -458,6 +505,49 @@ export function machineAccountRoutes(deps: AppDeps) {
         c.get("user").id,
         c.req.valid("param").orgId,
         c.req.valid("json").accountIds,
+      );
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/ai-limits",
+      tags,
+      security,
+      summary: "AI accounts at their plan's limit with agents stopped on them (the alert at the top of the apps)",
+      description:
+        "ADR doug-0003, addendum 2026-11-27: the caller's own accounts, and for an administrator the accounts that serve everyone, while their limit holds (until its reset, a turn going through or a reading with room), the agents stopped on each and, for the caller's own, an account that could be the backup. None while a stand-in covers. The user event `ai.limit` says when to read it again.",
+      request: { params: OrgParams },
+      responses: { 200: json(z.object({ alerts: z.array(AiLimit) })), ...errors },
+    }),
+    async (c) => {
+      const alerts = await aiLimitAlertsFor({ db, pubsub }, c.get("user").id, c.req.valid("param").orgId);
+      return c.json({ alerts: alerts as z.infer<typeof AiLimit>[] }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/ai-limits/{accountId}/backup",
+      tags,
+      security,
+      summary: "Use another of your accounts as the backup of one at its limit",
+      description:
+        "ADR doug-0003, addendum 2026-11-27: `backupId` goes at the end of the caller's stand-in order and the runs waiting on `accountId`'s limit go on at once. Both accounts must be the caller's, on the same computer. Audited as `account.stand_in_order`.",
+      request: { params: PlanParams, body: body(z.object({ backupId: z.uuid() })) },
+      responses: { 200: json(z.object({ accountIds: z.array(z.uuid()) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const result = await chooseBackup(
+        { db, pubsub },
+        c.get("user").id,
+        orgId,
+        accountId,
+        c.req.valid("json").backupId,
       );
       return c.json(result, 200);
     },

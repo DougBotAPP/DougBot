@@ -1,4 +1,3 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -74,6 +73,7 @@ import {
   stallNote,
   stallWords,
 } from "./brain-silence";
+import { cliSkillsOf, writeSkillsPlugin } from "./cli-skills";
 import { coAuthorLines } from "./co-authors";
 import { ownBranches } from "./command-gate";
 import { DELEGATED_RESULT_CHARS, type DelegatedBridge } from "./delegated-tools";
@@ -97,6 +97,7 @@ import {
 import { isInside, resolveForAgent } from "./paths";
 import { resetIso } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
+import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
 
 /**
@@ -417,6 +418,8 @@ export class ClaudeStreamParser {
   compacted = false;
   /** Told at the compaction itself: a runner that dies before the turn ends still knows on its next start. */
   onCompacted?: () => void;
+  /** Optional transform applied to raw `tool_result` text before the `toolText` length cut (e.g. Grok byte arrays). */
+  formatToolResult?: (text: string, toolName?: string) => string;
   /**
    * Thinks with a coding plan's key: a 403 is the plan refusing this model (switched off there, or the account), for
    * the engine to read (`claude_failed`), never the key refused, which would sign out every agent on that key.
@@ -599,13 +602,15 @@ export class ClaudeStreamParser {
           if (!call) continue;
           this.tools.delete(id);
           const name = call.name.startsWith(OUR_TOOL_PREFIX) ? call.name.slice(OUR_TOOL_PREFIX.length) : call.name;
+          const rawResult = toolResultText(block.content);
+          const resultText = this.formatToolResult ? this.formatToolResult(rawResult, call.name) : rawResult;
           events.push({
             type: "tool_call",
             id,
             name: name.slice(0, BRAIN_LIMITS.toolName),
             input: cutInput(call.input),
             executed: {
-              content: toolResultText(block.content).slice(0, BRAIN_LIMITS.toolText),
+              content: resultText.slice(0, BRAIN_LIMITS.toolText),
               ...(block.is_error === true ? { isError: true } : {}),
             },
           });
@@ -891,6 +896,8 @@ export interface ClaudeLaunch {
   disallowedTools?: readonly string[];
   /** No `--fallback-model` (a plan's aliases may all be one model). */
   noFallback?: boolean;
+  /** Plugins it loads (`--plugin-dir`): the agent's skills (`writeSkillsPlugin`, docs/adr/doug-0068-agent-as-cli-session.md §6). */
+  pluginDirs?: string[];
   /**
    * `--disable-slash-commands` and `--no-chrome`: no skills or commands, the computer owner's or the CLI's own, and
    * no Claude in Chrome (its setup adds its tools to the allowed ones).
@@ -1048,6 +1055,7 @@ export function claudeBrainArgs(l: ClaudeLaunch): string[] {
     ...(l.builtinTools ? ["--tools", l.builtinTools.join(",")] : []),
     ...(l.disallowedTools?.length ? ["--disallowedTools", l.disallowedTools.join(",")] : []),
     ...(l.noSlashCommands ? ["--disable-slash-commands", "--no-chrome"] : []),
+    ...(l.pluginDirs ?? []).flatMap((d) => ["--plugin-dir", d]),
     l.resume ? "--resume" : "--session-id",
     l.session,
   ];
@@ -1423,7 +1431,16 @@ interface TurnOutcome {
   draining?: boolean;
   /** The CLI said nothing for longer than the phase it was in allows, and was stopped (`died` too). */
   stalled?: StallInfo;
+  /** Canceled by the CLI's own interrupt (docs/adr/doug-0068-agent-as-cli-session.md §5): the process stays. */
+  interrupted?: boolean;
 }
+
+/** How long Claude Code may take to end a turn it was told to interrupt before it is killed as before. */
+export const INTERRUPT_WAIT_MS = 5000;
+
+/** Claude Code's interrupt on its stream-json stdin: the turn ends with a result, the process and session stay. */
+export const interruptLine = (requestId: string) =>
+  `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "interrupt" } })}\n`;
 
 /**
  * Runs one turn on a process: writes the prompt, emits events (text deltas
@@ -1458,6 +1475,12 @@ export function runTurnOnProcess(
     input?: (text: string) => string;
     /** The turn is canceled: what the CLI's tools run elsewhere stops too. */
     onCancel?: () => void;
+    /**
+     * A cancel interrupts the turn instead of killing the process (`interruptOnCancel`, docs/adr/doug-0068-agent-as-cli-session.md
+     * §5), within `interruptWaitMs` (default `INTERRUPT_WAIT_MS`); past it, killed as before.
+     */
+    interrupt?: boolean;
+    interruptWaitMs?: number;
     /** An urgent message came: a delegated tool's call answers now, so the CLI reaches its boundary. */
     onUrgent?: () => void;
     /** One-shot: stdin closes after the prompt. */
@@ -1491,6 +1514,8 @@ export function runTurnOnProcess(
     let tail = "";
     let timer: ReturnType<typeof setTimeout> | null = null;
     let settled = false;
+    /** A cancel asked the CLI to interrupt the turn (`opts.interrupt`): its result ends the turn as canceled. */
+    let interrupting = false;
     /** The silence check (`watch` below): set once it found the CLI stalled and stopped it. */
     let stalled: StallInfo | undefined;
     let watch: ReturnType<typeof setInterval> | null = null;
@@ -1671,6 +1696,11 @@ export function runTurnOnProcess(
       }
       const final = parsed.final;
       if (!final) return;
+      // The interrupted turn's result: the turn ends canceled, its process kept for the next one.
+      if (interrupting) {
+        finish({ final: canceled, interrupted: true });
+        return;
+      }
       // The CLI runs another turn for this request: steered messages still queued (the turn ended before
       // a tool boundary), work moved to the background still running, or a background task's notice the
       // model never saw. This request goes on until that turn's result and the answers join. A plan
@@ -1698,10 +1728,28 @@ export function runTurnOnProcess(
     });
     // Gone after a result it went on from: that result ends the turn (running it again would redo its tools).
     const offExit = proc.onExit(() => finish(heldFinal ? { final: heldEnd(heldFinal) } : { died: true }));
+    const canceled: WireBrainEvent = {
+      type: "error",
+      code: "canceled",
+      message: "The turn was canceled.",
+      retryable: false,
+    };
     function onAbort() {
+      if (opts.interrupt && !proc.exited && !opts.endInput) {
+        interrupting = true;
+        opts.onCancel?.();
+        proc.write(interruptLine(crypto.randomUUID()));
+        const late = setTimeout(() => {
+          if (settled) return;
+          proc.kill();
+          finish({ final: canceled });
+        }, opts.interruptWaitMs ?? INTERRUPT_WAIT_MS);
+        late.unref?.();
+        return;
+      }
       proc.kill();
       opts.onCancel?.();
-      finish({ final: { type: "error", code: "canceled", message: "The turn was canceled.", retryable: false } });
+      finish({ final: canceled });
     }
     // Silence (see above): never between a result and the turn the CLI runs next (their own timers bound that).
     const limits = opts.silence ?? CLAUDE_SILENCE;
@@ -2384,6 +2432,7 @@ export class BrainManager {
             }
           : {}),
         endInput: !live.persistent,
+        ...(req.interruptOnCancel ? { interrupt: true } : {}),
         onRateLimit: (info) => this.opts.accounts?.noteRateLimit?.(usageKey, info),
         ...(ctx.planKey
           ? { refused: "The plan refused its key. Paste a new key in AI accounts." }
@@ -2408,7 +2457,8 @@ export class BrainManager {
         );
         live.proc.kill();
         this.drop(live);
-      } else if (out.died || (out.final?.type === "error" && out.final.code === "canceled")) this.drop(live);
+      } else if (out.died || (out.final?.type === "error" && out.final.code === "canceled" && !out.interrupted))
+        this.drop(live);
       else if (out.draining) {
         // Work moved aside still runs: the CLI answers it on its own later (unheard); the next request waits for that.
         this.log(`brain process ${short} ended a turn with background work still running; draining`);
@@ -2568,13 +2618,15 @@ export class BrainManager {
     );
     writeFileSync(systemFile, started.text, { mode: fileMode });
     let mcpConfigFile: string | undefined;
-    // A `chat` turn never holds the agent's secrets, nor reads the auto memory Claude Code keeps in the account's
-    // folder (whoever else that folder is lent to can write there), nor loads the plan's claude.ai connectors.
+    // A `chat` turn never holds the agent's secrets, nor loads the plan's claude.ai connectors.
+    // Claude Code's auto memory is off unless the owner's own settings load (`personalMcp`), where theirs decide. The
+    // workspace's memory is the agent's; Claude Code's sat in the sign-in's folder, which the agent's own tools can't
+    // list (ADR 0057) and whoever else that folder is lent to can write, and its prompt section (about 2.3k
+    // characters) names the folder, so sessions in two folders shared less of their cache (ADR 0043).
     const base: NodeJS.ProcessEnv = {
       ...process.env,
-      ...(mode === "chat"
-        ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false" }
-        : (ctx.secrets?.env ?? {})),
+      ...(mode === "chat" ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : (ctx.secrets?.env ?? {})),
+      ...(launch.settingSources === undefined ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
     };
     const launched = delegated ? await delegated.launch(cwd) : null;
     // ADR 0041: the account's folder is this process's Claude Code home, and nothing else signs it in. Delegated: all
@@ -2702,6 +2754,10 @@ export class BrainManager {
       mode === "chat" || delegated
         ? []
         : [...(cwd !== ctx.folder ? [ctx.folder] : []), ...(ctx.grants ?? []).filter((g) => !isInside(g, cwd))];
+    // The agent's skills as the CLI's own (docs/adr/doug-0068-agent-as-cli-session.md §6): a work turn of its own
+    // folder only, never a chat or delegated one; its Skill tool comes with them.
+    const skills = mode === "work" && !delegated ? cliSkillsOf(req.skills) : [];
+    const skillsDir = skills.length > 0 ? writeSkillsPlugin(this.opts.root, ctx.agent.id, skills) : null;
     const args = claudeBrainArgs({
       session,
       resume,
@@ -2711,6 +2767,12 @@ export class BrainManager {
       ...(mcpConfigFile ? { mcpConfigFile } : {}),
       settingsFile,
       ...launch,
+      ...(skillsDir
+        ? {
+            pluginDirs: [skillsDir],
+            ...(launch.builtinTools ? { builtinTools: [...launch.builtinTools, "Skill"] } : {}),
+          }
+        : {}),
       ...(addDirs.length ? { addDirs } : {}),
       ...(isBrainEffort(req.effort) ? { effort: req.effort } : {}),
     });

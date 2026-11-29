@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { accountEnv } from "./accounts";
@@ -11,6 +10,7 @@ import {
   resolveCommand,
   windowsShellLine,
 } from "./executors";
+import { execFile } from "./spawn";
 
 /**
  * Codex on Windows (ADR 0032 "Codex", ADR 0053's addendum of 2026-11-12): how it starts there, and the sandbox a

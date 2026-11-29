@@ -28,7 +28,7 @@ export function DelegateNote({ d }: { d: CardDelegate | null | undefined }) {
   if (!line || !d) return null;
   return (
     <p className="rq__delegate ac-iconline">
-      <Icon name={d.state === "deciding" ? "clock" : "agent"} size={14} />
+      <Icon name={d.state === "deciding" ? "clock" : "doug"} size={14} />
       <span>{line}</span>
     </p>
   );

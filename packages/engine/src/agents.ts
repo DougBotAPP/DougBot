@@ -45,6 +45,7 @@ import { recordAudit } from "./audit";
 import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./autonomy-settings";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
+import { newAgentCliSession } from "./cli-session/default";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged } from "./events";
@@ -374,6 +375,8 @@ export async function createAgent(
           ...values,
           ...brainAuto,
           ...(await approvalsLevelFields(tx, orgId, approvalsLevel)),
+          // A CLI session from the start, where the server and the workspace say so (docs/adr/doug-0068 addendum).
+          ...((await newAgentCliSession(tx, orgId)) ? { cliSession: true } : {}),
           machineId: home,
           orgId,
           ownerUserId,

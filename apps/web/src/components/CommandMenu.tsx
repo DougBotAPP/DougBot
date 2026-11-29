@@ -8,6 +8,7 @@ import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, CommandPalette, Icon, type PaletteItem } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -130,7 +131,20 @@ export function CommandMenu() {
       { key: "members", to: "/org/$orgId/members", icon: "members", label: t("shell.members") },
       { key: "search", to: "/org/$orgId/search", icon: "search", label: t("shell.searchWorkspace") },
     ] as const;
+    // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the pages it has no place for stay
+    // out of the palette too (their addresses still open them), and a note opens in Memória.
+    const lab = labShape(org);
+    const LAB_OUT: readonly string[] = [
+      "waiting",
+      "approvals",
+      "proposals",
+      "task-manager",
+      "dashboards",
+      "ai",
+      "members",
+    ];
     for (const p of pages) {
+      if (lab && LAB_OUT.includes(p.key)) continue;
       list.push({
         key: `g:${p.key}`,
         group: goTo,
@@ -149,7 +163,10 @@ export function CommandMenu() {
         sub: p.folder ? `${t("palette.wikiPage")} · ${p.folder}` : t("palette.wikiPage"),
         keywords: p.tags.join(" "),
         mark: <Icon name="book" size={16} />,
-        onSelect: () => void navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId, slug: p.slug } }),
+        onSelect: () =>
+          void (lab
+            ? navigate({ to: "/org/$orgId/memory", params: { orgId }, search: { note: p.slug } })
+            : navigate({ to: "/org/$orgId/wiki/$slug", params: { orgId, slug: p.slug } })),
       });
     }
     if (can(org, "edit_wiki"))
@@ -160,7 +177,10 @@ export function CommandMenu() {
         sub: t("shell.wiki"),
         keywords: t("palette.newWikiKeywords"),
         mark: <Icon name="plus" size={16} />,
-        onSelect: () => void navigate({ to: "/org/$orgId/wiki", params: { orgId }, search: { new: "" } }),
+        onSelect: () =>
+          void (lab
+            ? navigate({ to: "/org/$orgId/memory", params: { orgId }, search: { new: true } })
+            : navigate({ to: "/org/$orgId/wiki", params: { orgId }, search: { new: "" } })),
       });
     // Each agent's own options, only for a typed query ("ada model", "instructions").
     const agentsGroup = t("palette.agents");

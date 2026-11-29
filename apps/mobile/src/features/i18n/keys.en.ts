@@ -440,6 +440,8 @@ export const featureKeysEn = {
     sending: "Sending…",
     toLatest: "Go to the latest messages",
     toLatestNew: "Go to the latest messages: {{text}}",
+    /** Pulling a conversation past its end (`EndPull.tsx`): what letting go opens. */
+    pullInfo: { agent: "Agent info", channel: "Group info" },
     stopAgent: "Stop {{name}}",
     offlineWait: "Goes out when the connection is back",
     steer: {
@@ -1211,6 +1213,8 @@ export const featureKeysEn = {
     soundsOn: "Sounds in the app",
     soundsOff: "Off",
     soundsHint: "Quiet, while the app is open. In silent mode, nothing plays.",
+    pullInfo: "Pull for information",
+    pullInfoHint: "In a conversation, pull up past the latest message to open the agent's or the group's information.",
     soundStyle: "Style",
     soundTactile: "Tactile",
     soundSky: "Sky",
@@ -1808,6 +1812,25 @@ export const featureKeysEn = {
     inChannel: "work in the #{{channel}} group: ",
     onPlan: "think with the {{plan}} plan: ",
   },
+  /** An agent's "Informações" sheet, pulled from past the end of its conversation (`AgentInfoSheet.tsx`). */
+  agentInfo: {
+    title: "Information",
+    missing: "This agent isn't here anymore.",
+    look: "Change the look on the website",
+    name: "Name",
+    role: "Title",
+    rolePlaceholder: "Describe what your agent does",
+    doesEmpty: "No instructions yet",
+    brain: "Brain",
+    aiMore: "AI settings",
+    knows: "Knows",
+    memories: "Memories",
+    acts: "Does",
+    routines: "Routines",
+    usage: "Usage",
+    rules: "Rules",
+    profile: "See profile",
+  },
   /** "Your team now": every agent and what it is on, the right hand on top. */
   teamNow: {
     title: "Your team now",
@@ -2380,6 +2403,8 @@ export const featureKeysEn = {
       tool_request: "{{names}} asks you to turn on {{tool}} on your {{device}}",
       cli_request: "{{names}} asks you to install {{tool}} on your {{device}}",
       folder_request: "{{names}} asks for the folder {{path}} on your {{device}}",
+      /** Once, for a computer paired before agents could use a person's internet (ADR 0237). */
+      internet_shared: "Agents now open websites through the internet of {{device}}",
       allowOnce: "Allow once",
       always: "Always allow {{name}}",
       no: "No",

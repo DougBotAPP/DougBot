@@ -62,11 +62,20 @@ export type AppHref =
 export const fileHref = (fileId: string, messageId?: string | null): AppHref =>
   isSafeId(messageId) ? `/file/${fileId}?m=${messageId}` : `/file/${fileId}`;
 
-/** `messageId`: open at that message (`m=`: paged in, scrolled to and lit for a moment). */
-export const chatHref = (channelId: string, threadId?: string | null, messageId?: string | null): AppHref => {
+/**
+ * `messageId`: open at that message (`m=`: paged in, scrolled to and lit for a moment). `sessionId`: the earlier session
+ * it belongs to (`session=`, a push's), opened over the conversation.
+ */
+export const chatHref = (
+  channelId: string,
+  threadId?: string | null,
+  messageId?: string | null,
+  sessionId?: string | null,
+): AppHref => {
   const params = [
     threadId && threadId !== channelId ? `thread=${threadId}` : null,
     messageId ? `m=${messageId}` : null,
+    sessionId && (sessionId === "first" || isSafeId(sessionId)) ? `session=${sessionId}` : null,
   ].filter(Boolean);
   return params.length ? `/chat/${channelId}?${params.join("&")}` : `/chat/${channelId}`;
 };
@@ -106,6 +115,8 @@ export function handoffHref(handoffId: string, channelId?: unknown, threadId?: u
 
 /** What a push carries for the deep link (the server's `PUSH_PLACE_KEYS`, packages/engine/src/push.ts). */
 export interface PushPayload {
+  /** The earlier session its message belongs to (docs/adr/doug-0068, addendum 2026-11-27). */
+  sessionId?: unknown;
   orgId?: unknown;
   kind?: unknown;
   notificationId?: unknown;
@@ -164,6 +175,9 @@ export function pushAsNotification(p: PushPayload): Pick<AppNotification, "kind"
   }
   const issue = Number(p.issueNumber);
   if (Number.isSafeInteger(issue) && issue > 0) source.issueNumber = issue;
+  // The earlier session of the conversation its message belongs to (docs/adr/doug-0068, addendum 2026-11-27).
+  if (typeof p.sessionId === "string" && (p.sessionId === "first" || isSafeId(p.sessionId)))
+    source.sessionId = p.sessionId;
   const reason = pushReason(p.reason);
   return {
     kind: (typeof p.kind === "string" ? p.kind : "") as NotificationKind,
@@ -276,8 +290,22 @@ function queryParam(query: string, name: string): string | undefined {
 export function notificationHref(
   n: Pick<AppNotification, "kind" | "source"> & Partial<Pick<AppNotification, "latest">>,
   ai?: Pick<AiStatus, "any" | "agents">,
+  {
+    inConversation = false,
+  }: {
+    /**
+     * The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): an approval or an agent's proposal is
+     * decided on its card in the conversation, so its notice opens that conversation at the card.
+     */
+    inConversation?: boolean;
+  } = {},
 ): AppHref | null {
   const s = n.source;
+  if (inConversation && (n.kind === "approval" || n.kind === "proposal_waiting")) {
+    const channelId = s.channelId ?? s.dmId;
+    if (isSafeId(channelId))
+      return chatHref(channelId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
+  }
   if (n.kind === "computer_ready") return computerReadyHref(ai);
   if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return routineHref(s.routineId);
@@ -289,6 +317,8 @@ export function notificationHref(
   if (n.kind === "plan_model_dropped") return isSafeId(s.agentId) ? `/agent-model/${s.agentId}` : null;
   // Someone gave an agent the person's plan: their AI accounts, where the agents on each plan are.
   if (n.kind === "plan_lent") return "/ai-accounts";
+  // An account of theirs at its limit (ADR doug-0003, addendum 2026-11-27): their AI accounts and the backup order.
+  if (n.kind === "ai_limit") return "/ai-accounts";
   if (n.kind === "plan_serves") return "/usage";
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the AI accounts, the agent whose budget it is,
   // the computer, the connections. A database is reconnected on the web alone, and a cause this build doesn't know
@@ -350,7 +380,12 @@ export function notificationHref(
   if (s.issueId) return "/issues";
   const channelId = s.channelId ?? s.dmId;
   if (isSafeId(channelId))
-    return chatHref(channelId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
+    return chatHref(
+      channelId,
+      isSafeId(s.threadId) ? s.threadId : null,
+      isSafeId(s.messageId) ? s.messageId : null,
+      typeof s.sessionId === "string" ? s.sessionId : null,
+    );
   if (isSafeId(s.missionId)) return `/mission/${s.missionId}`;
   return null;
 }

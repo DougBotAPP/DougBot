@@ -75,8 +75,8 @@
   color: var(--sky-ink);
   box-shadow: 0 0 0 1px var(--sky-line);
 }
-.welcome-card__acts > .ac-btn:hover,
-.welcome-card__close.ac-btn:hover {
+.welcome-card__acts > .ac-btn:hover:not(:disabled),
+.welcome-card__close.ac-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.86);
 }
 html:not([data-pointer]) .welcome-card__acts > .ac-btn:focus-visible,

@@ -66,6 +66,7 @@ import { OpenPrefsButton, ToolsOffHereNote, useIsThisMac } from "@/components/Th
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
+import { CalibrationCard } from "./computer/CalibrationCard";
 import { Egress } from "./computer/Egress";
 import { MachineDesktopUseCard } from "./desktop/MachineDesktopUseCard";
 import { CommandBlock, MachineChip, osOf } from "./machine-bits";
@@ -826,6 +827,7 @@ export function MachineAccessCards({ machine: m }: { machine: Machine }) {
       <MachineBrowserCard machine={m} onTurnOff={() => setReduce({ kind: "tool", tool: "browser" })} />
       {profilesApply(m) && <BrowserProfilesCard machine={m} />}
       <MachineDesktopUseCard machine={m} />
+      <CalibrationCard machine={m} />
       <GrantCard machine={m} />
       <ReduceDialog machine={m} reduce={reduce} onClose={() => setReduce(null)} />
     </>

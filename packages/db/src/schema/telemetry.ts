@@ -30,3 +30,30 @@ export const instanceTelemetry = pgTable(
   },
   (t) => [check("instance_telemetry_one_row", sql`${t.id} = 1`)],
 );
+
+/**
+ * The newest DougBot server, as this installation last heard it from DougBot's site (docs/adr/doug-0071-outdated-server-notice.md):
+ * one row, written by the daily check and read by `GET /me` for owners and administrators. Not a tenant's, so no
+ * `org_id`.
+ */
+export const instanceServerUpdate = pgTable(
+  "instance_server_update",
+  {
+    id: integer().primaryKey().default(1),
+    /** When the check last ran, whether it answered or not. */
+    checkedAt: timestamp({ withTimezone: true }),
+    /** The commit this server ran at that check: a server updated since checks again at once. */
+    checkedFor: text(),
+    /** The newest server's commit; null until a check answered. */
+    latestCommit: text(),
+    latestVersion: text(),
+    /** When the newest server was built. */
+    latestDate: timestamp({ withTimezone: true }),
+    /** What it brings, newest first (its changes' first lines). */
+    notes: jsonb().$type<string[]>(),
+    /** Where the update is explained, and the one command that updates a docker-compose install. */
+    guideUrl: text(),
+    command: text(),
+  },
+  (t) => [check("instance_server_update_one_row", sql`${t.id} = 1`)],
+);

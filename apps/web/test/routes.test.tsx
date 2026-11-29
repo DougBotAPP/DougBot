@@ -5,7 +5,6 @@ setupDom();
 
 import { afterEach } from "bun:test";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { LANGUAGE_ASKED_KEY } from "@/pages/onboarding/LanguageQuestion";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -54,11 +53,10 @@ describe("route guards", () => {
   test("signed in without organizations: / goes to onboarding", async () => {
     const state = seedState();
     if (state.me) state.me.organizations = [];
-    // The language question comes first once per browser (LanguageQuestion); this browser has answered it.
-    localStorage.setItem(LANGUAGE_ASKED_KEY, "1");
     const { router } = await renderApp("/", { api: createFakeApi(state) });
     expect(router.state.location.pathname).toBe("/onboarding");
-    expect(screen().getByRole("heading", { name: "Para que você vai usar o DougBot?" })).toBeTruthy();
+    await settle(6);
+    expect(screen().getByRole("heading", { name: "Monte sua equipe de IA." })).toBeTruthy();
   });
 
   test("a workspace still being set up resumes in the onboarding for its owner, at its next step; never for someone invited", async () => {
@@ -73,11 +71,9 @@ describe("route guards", () => {
       const { router } = await renderApp(path, { api: as("owner") });
       await settle(10);
       expect(router.state.location.pathname).toBe("/onboarding");
-      // At its company's step, its next (docs/adr/doug-0042-onboarding-curto.md): never the questions that would make
-      // another workspace.
-      expect(screen().getByRole("heading", { name: "Conte sobre a sua empresa" })).toBeTruthy();
-      expect(screen().queryByRole("heading", { name: "Como se chama o seu workspace?" })).toBeNull();
-      expect(screen().queryByRole("heading", { name: "Para que você vai usar o DougBot?" })).toBeNull();
+      // At its company, its next step: never the question that would make another workspace.
+      expect(screen().getByRole("heading", { name: "Sua empresa." })).toBeTruthy();
+      expect(screen().queryByRole("heading", { name: "Monte sua equipe de IA." })).toBeNull();
       cleanup();
     }
     const { router } = await renderApp(`/org/${ORG_ID}/drive`, { api: as("member") });

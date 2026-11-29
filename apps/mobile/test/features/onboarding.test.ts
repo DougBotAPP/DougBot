@@ -63,7 +63,7 @@ test("a step that failed says why the server refused it, else that it didn't sav
   const refused = (params?: Record<string, unknown>) =>
     new ApiError(403, "org.create_refused", "You can't create a workspace right now", params);
   expect(stepFailedText(pt, refused({ cloud: true }))).toBe(
-    "Você não pode criar um workspace enquanto a sua conta ou um dos seus workspaces estiver com restrição. Para contestar, escreva para legal@agentes.chat.",
+    "Você não pode criar um workspace enquanto a sua conta ou um dos seus workspaces estiver com restrição. Para contestar, escreva para legal@dougbot.app.",
   );
   expect(stepFailedText(pt, refused())).toBe("Você não pode criar um workspace agora.");
   const inviteOnly = new ApiError(403, "org.create_invite_only", "New workspaces need an invitation for now");
@@ -103,30 +103,30 @@ test("the phone's steps are the web's, read from the workspace's data (ADR 0162,
   // A team made with no AI still opens: the phone's card connects it.
   expect(railState({ ...base, context: "Loja online", team: 3 }).steps).not.toContain("ai");
   expect(railState({ ...base, personal: true }).at).toBe("open");
+  // The first run (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26) reads the rail with its funnel, as the
+  // web's: the AI and, for a company, the people are steps on the phone too.
   const flow = src("onboarding/OnboardingFlow.tsx");
   expect(flow).toContain("railState({");
-  expect(flow).toContain("funnel: null,");
-  // Nothing is finished behind the person's back: only an answered workspace with no plan to wait for opens by itself.
-  expect(flow).toContain('if (!known || at !== "open" || opening.current) return;');
-  // No brand step: the onboarding finishes without asking to be held by it, and the Doug asks in its conversation.
+  expect(flow).toContain("funnel: { thinks, passed },");
+  // Nothing is finished behind the person's back: only a workspace answered to its end opens by itself.
+  expect(flow).toContain('if (!known || screen !== "open" || opening.current) return;');
   expect(flow).toContain("finishOnboarding(api, id)");
   expect(flow).not.toContain("BrandStep");
-  expect(flow).toContain('void open("done");');
-  expect(flow).toContain('onEnter={() => void open("skipped")}');
+  expect(flow).toContain("onEnter={() => void open()}");
   // A step answered on the web meanwhile moves this one on as the app comes back, so it never makes a second team.
   expect(flow.match(/refetchOnWindowFocus: "always"/g)).toHaveLength(3);
-  // The company's step saves what it does, its site and its files as the workspace's context.
-  expect(flow).toContain("context: companyContext(t, answers)");
-  // Back on step 1, the workspace's own zone, sent again only when picked here.
-  expect(flow).toContain("const zone = pickedZone ?? settings.data?.timezone ?? phoneTimezone();");
-  expect(flow).toContain("...(pickedZone ? { timezone: pickedZone } : {})");
+  // The company's screen saves what it does and its site as the workspace's context; no files here.
+  expect(flow).toContain("context: companyContext(t, company)");
+  expect(flow).toContain("<CompanyFields value={company} onChange={setCompany} />");
+  // It lands in the conversation with the Doug, for everyone; "Conectar" opens connecting an AI over it.
+  expect(flow).toContain("router.push(chatHref(dm?.channelId ?? generalChannelId));");
+  expect(flow).toContain('if (connect) router.push("/connect-ai");');
 });
 
 test("the phone's plan step: the team asleep and where to turn it on, with no price, no plan's name and no link", async () => {
   const step = src("onboarding/steps.tsx");
   expect(step).toContain('planHoldPhoneLine(t, mayPay, "team")');
   expect(step).toContain('t("mobile.onb.enter")');
-  expect(src("onboarding/OnboardingFlow.tsx")).toContain('mode: "sleep" as const');
   for (const lng of ["pt-BR", "en"] as const) {
     const t = await translator(lng);
     const said = [
@@ -170,7 +170,9 @@ test("the first question makes a personal workspace at once, named in the person
   const flow = readFileSync(new URL("../../src/features/onboarding/OnboardingFlow.tsx", import.meta.url), "utf8");
   expect(flow).toContain('t("mobile.onb.anotherPurpose")');
   expect(flow).toContain("PURPOSES.map((mode) => {");
-  expect(flow).toContain('workspaceAnswer(t, purpose ?? "team", orgName)');
+  // One tap: Pessoal makes it now, Profissional asks for the company first.
+  expect(flow).toContain('onPress={() => (mode === "personal" ? void create("personal") : setPro(true))}');
+  expect(flow).toContain("...workspaceAnswer(t, mode, orgName),");
 });
 
 test("step 1 is one call, the workspace with its zones; the finish and the DM it opens say the rest themselves (#1)", () => {

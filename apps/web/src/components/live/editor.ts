@@ -1,4 +1,5 @@
-import type { Artifact, LiveRoom, LiveSelection } from "@dougbot/client";
+import type { Artifact, LiveSelection } from "@dougbot/client";
+import type { LiveRoom } from "@dougbot/client/live";
 import type { Peer } from "@dougbot/live/awareness";
 
 /**

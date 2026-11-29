@@ -1,7 +1,7 @@
 import type { PortalCard } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 
-const { issues, videoReviews } = schema;
+const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
 
 /**
  * The team's own review of a card's post (ADR 9001, addendum 2026-11-18): until the post goes up to the client, what
@@ -11,6 +11,19 @@ const { issues, videoReviews } = schema;
  */
 export type CardReviewStatus = "in_review" | "changes" | "approved";
 
+/**
+ * A file of a piece in Review, as the card shows it before the team decides (ADR 9001, addendum 2026-11-23): the
+ * current version of each of the card's pieces, so the video or art is on the card while it is still in approval, not
+ * only once `approvedOnCard` adds the approved one to its attachments.
+ */
+export interface CardReviewFile {
+  id: string;
+  name: string;
+  /** Its piece's review: `in_review` while the team looks at it, `changes` sent back, `approved`. */
+  status: CardReviewStatus;
+  reviewId: string;
+}
+
 export interface CardReview {
   /** `in_review`: the team still has to look; `changes`: the team asked for some; `approved`: ready to go up. */
   status: CardReviewStatus;
@@ -19,6 +32,8 @@ export interface CardReview {
   /** Of the card's pieces in Review that are not with the client yet, how many the team approved. */
   approved: number;
   total: number;
+  /** The current version's files of each of the card's pieces in Review, newest piece first. */
+  files: CardReviewFile[];
 }
 
 /** A delivery that has the post at the portal or on its way there: the review is the client's from then on. */
@@ -42,6 +57,7 @@ export async function cardReviews(
     .select({
       id: videoReviews.id,
       status: videoReviews.status,
+      version: videoReviews.version,
       updatedAt: videoReviews.updatedAt,
       card: videoReviews.portalCard,
       taskCard: sql<string | null>`${issues.source}->>'cardId'`,
@@ -76,6 +92,7 @@ export async function cardReviews(
     byCard.set(card, [...(byCard.get(card) ?? []), row]);
   }
   const newest = (a: { updatedAt: Date }, b: { updatedAt: Date }) => b.updatedAt.getTime() - a.updatedAt.getTime();
+  const files = await reviewFiles(db, orgId, [...byCard.values()].flat());
   for (const [card, list] of byCard) {
     list.sort(newest);
     const waiting = list.find((r) => r.status === "in_review");
@@ -85,9 +102,65 @@ export async function cardReviews(
     const status: CardReviewStatus = waiting ? "in_review" : sentBack ? "changes" : "approved";
     const open = waiting ?? sentBack ?? approved[0];
     if (!open) continue;
-    found.set(card, { status, reviewId: open.id, approved: approved.length, total: list.length });
+    found.set(card, {
+      status,
+      reviewId: open.id,
+      approved: approved.length,
+      total: list.length,
+      files: list.flatMap((r) =>
+        (files.get(r.id) ?? []).map((f) => ({ ...f, status: r.status as CardReviewStatus, reviewId: r.id })),
+      ),
+    });
   }
   return found;
+}
+
+/** The current version's files of each review, by review id: a design's slides in order, else the version's file. */
+async function reviewFiles(
+  db: Database,
+  orgId: string,
+  reviews: { id: string; version: number }[],
+): Promise<Map<string, { id: string; name: string }[]>> {
+  const out = new Map<string, { id: string; name: string }[]>();
+  if (reviews.length === 0) return out;
+  const versions = await db
+    .select({
+      reviewId: videoReviewVersions.reviewId,
+      version: videoReviewVersions.version,
+      artifactId: videoReviewVersions.artifactId,
+      pages: videoReviewVersions.pages,
+    })
+    .from(videoReviewVersions)
+    .where(
+      inArray(
+        videoReviewVersions.reviewId,
+        reviews.map((r) => r.id),
+      ),
+    );
+  const current = new Map(reviews.map((r) => [r.id, r.version]));
+  const ids = new Map<string, string[]>();
+  for (const v of versions) {
+    if (current.get(v.reviewId) !== v.version) continue;
+    ids.set(v.reviewId, v.pages?.length ? v.pages.map((p) => p.artifactId) : [v.artifactId]);
+  }
+  const all = [...new Set([...ids.values()].flat())];
+  if (all.length === 0) return out;
+  const names = new Map(
+    (
+      await db
+        .select({ id: artifacts.id, title: artifacts.title })
+        .from(artifacts)
+        .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, all), sql`${artifacts.deletedAt} is null`))
+    ).map((a) => [a.id, a.title]),
+  );
+  for (const [review, list] of ids) {
+    const kept = list.flatMap((id) => {
+      const name = names.get(id);
+      return name === undefined ? [] : [{ id, name }];
+    });
+    if (kept.length > 0) out.set(review, kept);
+  }
+  return out;
 }
 
 /**

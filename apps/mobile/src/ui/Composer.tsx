@@ -1,7 +1,6 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { applyFormat, FORMAT_KINDS, type FormatKind } from "@dougbot/ui/format";
 import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -35,13 +34,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Path as SvgPath } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { showCaught } from "@/lib/caught";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { Glass } from "./Glass";
-import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
+import { GlassFill } from "./GlassFill";
+import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 import { SendPop, useSendPop } from "./motion/send-pop";
@@ -152,16 +151,18 @@ export interface ComposerProps {
   /** The button in the empty field that opens the GIFs and stickers (null where neither can be sent). */
   media?: { label: string; onPress: () => void } | null;
   /**
-   * Dictation (null where voice is off): `mic` sits in the field before the send, words or not; while it records or
+   * Dictation (null where voice is off): `mic` is the green button at the field's end while nothing is typed (words put
+   * the send in its place); while it records or
    * makes out the words, `overlay` takes the field's place over its own glass (drawing no surface of its own): the
    * field's words and "+" go invisible under it and its other buttons step aside.
    */
   dictation?: { mic: ReactNode; overlay: ReactNode | null; active: boolean } | null;
   /**
-   * Live voice (rule 12 of the redesign): the green waveform button at the field's end while it is empty, where send
-   * comes once there are words.
+   * The green button at the field's end while it is empty, where voice messages are off here: a microphone that says
+   * why it can't record yet and how to turn it on. Where they are on, the green button is the recording microphone
+   * itself (`dictation.mic`); live voice is the waveform in the bar, not the field.
    */
-  voice?: { label: string; onPress: () => void } | null;
+  voiceOff?: { label: string; onPress: () => void } | null;
   /** Words to put in at the caret, as dictated: each request with a new `at`. */
   insert?: { text: string; at: number } | null;
 }
@@ -323,7 +324,7 @@ export function Composer({
   media,
   dictation,
   insert,
-  voice = null,
+  voiceOff = null,
 }: ComposerProps) {
   const theme = useTheme();
   const { colors, shadows, reducedMotion, scheme } = theme;
@@ -664,10 +665,11 @@ export function Composer({
               </PressScale>
             </Animated.View>
           ) : null}
-          {mic ? <View style={styles.micBox}>{mic}</View> : null}
-          {!button && !mediaButton && !dictating && !holding && voice ? (
-            <VoiceButton label={voice.label} onPress={voice.onPress} />
-          ) : !button && !mediaButton && !dictating && !holding ? (
+          {/* The microphone while nothing is typed (or while it records); words in the field put the send in its place. */}
+          {mic && !button ? <View style={styles.micBox}>{mic}</View> : null}
+          {!button && !mediaButton && !dictating && !holding && !mic && voiceOff ? (
+            <VoiceButton label={voiceOff.label} onPress={voiceOff.onPress} />
+          ) : !button && !mediaButton && !dictating && !holding && !mic ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
               style={[styles.send, styles.idle, { backgroundColor: colors.plate }]}
@@ -719,7 +721,7 @@ export function Composer({
  * flashes them. Let go early and it empties fast. The ring closed, a firm haptic lands with it and the message goes
  * "now". Both run on the UI thread; React hears of the tap and the hold only.
  */
-/** The live-voice button (`.vbtn`): 44 round (the field's buttons), solid lime in dark, green glass in light, a waveform. */
+/** The voice-message button where they are off (`.vbtn`): 44 round, solid lime in dark, green glass in light, a microphone. */
 function VoiceButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { scheme } = useTheme();
   const look = glassLook(scheme, "green");
@@ -732,23 +734,9 @@ function VoiceButton({ label, onPress }: { label: string; onPress: () => void })
       hitSlop={6}
       style={[styles.send, styles.voice, { ...look.rim, borderWidth: look.rimWidth }]}
     >
-      <LinearGradient
-        colors={look.fill}
-        locations={look.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      <GlassFill look={look} />
       <View style={styles.center}>
-        <Svg width={20} height={20} viewBox="0 0 24 24">
-          <SvgPath
-            d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"
-            stroke={look.ink}
-            strokeWidth={2.2}
-            strokeLinecap="round"
-            fill="none"
-          />
-        </Svg>
+        <Icon name="mic" size={20} color={look.ink} />
       </View>
     </PressScale>
   );

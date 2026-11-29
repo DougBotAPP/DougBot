@@ -8,8 +8,9 @@ import { ADA_ID, createFakeApi, ORG_ID, seedState, withChatPrefs } from "./fake-
 import { renderApp, screen, settle } from "./render";
 
 /*
- * Simple mode (docs/adr/doug-0045-simple-mode.md): an agent's page shows four blocks and the settings four entries,
- * Avançado holds the rest, and "Mostrar opções avançadas" in Sua conta shows everything again.
+ * Simple mode (docs/adr/doug-0045-simple-mode.md): the settings' short list, Avançado holding the rest, and "Mostrar
+ * opções avançadas" in Sua conta showing everything again. An agent's page without the choice is now the lab's compact
+ * profile (lab-shape.test.tsx, the addendum of 2026-11-26), so only the full page's ways back are held here.
  */
 
 afterEach(() => cleanup());
@@ -32,47 +33,6 @@ const STRIP = '.settings__body [role="tablist"]:not([aria-label="IA e uso"])';
 const tabs = () => [...document.querySelectorAll(`${STRIP} [role="tab"]`)].map((t) => t.textContent);
 
 describe("an agent's page", () => {
-  // The profile (docs/adr/doug-0055-redesign-vidro.md, the mock's "agente"): Conversar, Pode usar, Como trabalha.
-  test("the profile: Conversar, Pode usar, Como trabalha, and Avançado opens Ajustes", async () => {
-    const { router } = await go(`agents/${ADA_ID}`);
-    expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
-    expect(screen().getByRole("link", { name: "Conversar" })).toBeTruthy();
-    expect(screen().getByRole("region", { name: "Pode usar" })).toBeTruthy();
-    const works = screen().getByRole("region", { name: "Como trabalha" });
-    expect(within(works).getByRole("button", { name: /^Pede seu ok/ })).toBeTruthy();
-    expect(within(works).getByRole("button", { name: /^IA/ })).toBeTruthy();
-    expect(within(works).getByRole("button", { name: /já sabe/ })).toBeTruthy();
-    // No setup checklist and no full front: those are one click deeper.
-    expect(screen().queryByRole("button", { name: "Tarefas" })).toBeNull();
-    expect(screen().queryByRole("heading", { name: "Hoje" })).toBeNull();
-    await click(screen().getByRole("button", { name: /Avançado/ }));
-    expect(router.state.location.search).toMatchObject({ tab: "settings" });
-    expect(screen().getByRole("tablist", { name: "Seções da Ada" })).toBeTruthy();
-  });
-
-  test("Pede seu ok opens the choice right there, not a settings page", async () => {
-    const { router } = await go(`agents/${ADA_ID}`);
-    await click(screen().getByRole("button", { name: /^Pede seu ok/ }));
-    expect(screen().getByRole("dialog", { name: "Pedidos de autorização" })).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
-  });
-
-  test("an app's switch gives it at once and takes it away after asking", async () => {
-    await go(`agents/${ADA_ID}`);
-    const github = () => screen().getByRole("switch", { name: "Ada pode usar GitHub" });
-    expect(github().getAttribute("aria-checked")).toBe("false");
-    await click(github());
-    expect(screen().queryByRole("dialog")).toBeNull();
-    expect(github().getAttribute("aria-checked")).toBe("true");
-    await click(github());
-    const ask = screen().getByRole("dialog", { name: "Tirar GitHub de Ada?" });
-    // Nothing is taken until the person says so (the page sits behind the dialog, hidden to the reader).
-    const behind = screen().getByRole("switch", { name: "Ada pode usar GitHub", hidden: true });
-    expect(behind.getAttribute("aria-checked")).toBe("true");
-    await click(within(ask).getByRole("button", { name: "Tirar" }));
-    expect(github().getAttribute("aria-checked")).toBe("false");
-  });
-
   test("an address with a tab still opens Ajustes there", async () => {
     await go(`agents/${ADA_ID}?tab=memory`);
     const strip = screen().getByRole("tablist", { name: "Seções da Ada" });
@@ -116,6 +76,25 @@ describe("the settings", () => {
     await click(toggle);
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true });
     expect(rows()).toContain("Desenvolvedor");
+  });
+
+  test("Modo Instinto shows on Geral's own list, on by default, and its switch saves it (docs/adr/doug-0080-instinct-mode.md)", async () => {
+    const { state } = await go("settings/start");
+    const toggle = screen().getByRole("switch", { name: "Modo Instinto" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await click(toggle);
+    expect(state.instinct?.on).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  test("who can't change Modo Instinto sees whether it is on, the switch locked", async () => {
+    const state = simple();
+    state.instinct = { on: true, canEdit: false };
+    await go("settings/start", state);
+    const toggle = screen().getByRole("switch", { name: "Modo Instinto" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.hasAttribute("disabled") || toggle.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(screen().getByText("Só donos e administradores mudam.")).toBeTruthy();
   });
 
   test("with Modo Dev, Geral shows the technical groups first and its own rows folded under one Geral row after them", async () => {

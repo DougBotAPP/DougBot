@@ -1,11 +1,16 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { coAuthorEnv, coAuthorHooks, coAuthorLines, HOOK_SCRIPT } from "../../runner/co-authors";
 import { handleRequest, type RequestScope } from "../../runner/handlers";
 import { agentSecrets } from "../../runner/secrets";
 import { hasGit, removeDirs, tempDir } from "./helpers";
+
+// Every git command here runs the hooks, each through Git for Windows' sh there: a test of many commits takes
+// more than the default 5 s on a Windows computer.
+setDefaultTimeout(30_000);
 
 const NICK = "Co-authored-by: Nick <noreply@dougbot.app>";
 const ANA = "Co-authored-by: Ana <583231+ana-gh@users.noreply.github.com>";
@@ -177,7 +182,7 @@ describe.skipIf(!hasGit)("git in the agent's processes", () => {
       const remote = path.join(base, "remote.git");
       git(person, base, "init", "-q", "--bare", remote);
       const work = path.join(base, "work");
-      git(agent, base, "clone", "-q", `file://${remote}`, work);
+      git(agent, base, "clone", "-q", pathToFileURL(remote).href, work);
       writeFileSync(path.join(work, ".gitattributes"), "*.bin filter=lfs diff=lfs merge=lfs -text\n");
       writeFileSync(path.join(work, "a.bin"), "the agent's file\n");
       git(agent, work, "add", ".");
@@ -186,7 +191,7 @@ describe.skipIf(!hasGit)("git in the agent's processes", () => {
       expect(git(person, work, "log", "-1", "--format=%B")).toBe(`Add a.bin\n\n${NICK}`);
       // Without LFS's pre-push the remote has the pointer alone, and this clone fails to check the file out.
       const again = path.join(base, "again");
-      git(person, base, "clone", "-q", `file://${remote}`, again);
+      git(person, base, "clone", "-q", pathToFileURL(remote).href, again);
       expect(readFileSync(path.join(again, "a.bin"), "utf8")).toBe("the agent's file\n");
     },
   );

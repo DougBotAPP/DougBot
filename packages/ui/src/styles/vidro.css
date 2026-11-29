@@ -167,9 +167,9 @@
     backdrop-filter: none;
     border-radius: 24px;
     margin: 12px 0 12px 12px;
-    flex-basis: 272px;
-    width: 272px;
-    min-width: 272px;
+    flex-basis: var(--side-w, 272px);
+    width: var(--side-w, 272px);
+    min-width: var(--side-w, 272px);
     padding: 16px 12px 12px;
     gap: 0;
   }
@@ -638,7 +638,16 @@
   justify-content: flex-end;
   align-items: baseline;
   gap: 8px;
+  /* One fixed line, so the bar beside the bubble (below) knows how far down the bubble starts. */
+  height: 22px;
   margin-bottom: 4px;
+}
+/* With a mouse the bar stands left of my bubble, on its first line (components.css): under this line, as far down as
+   the line, its 4px and the gap before the bubble. */
+@media not ((hover: none) or (pointer: coarse)) {
+  .ac-msg--own > .ac-msg__body:has(> .ac-msg__own-head) > .ac-msg__actions {
+    top: calc(22px + 4px + var(--msg-part-gap) + 7px + var(--msg-line) / 2 - var(--cap-mid) - 14px);
+  }
 }
 .ac-msg__own-head > b {
   font-family: var(--db-f-titulo);
@@ -1794,6 +1803,24 @@ button.vd-fold {
 }
 [data-theme] .tabs-bar [role="tab"]::after {
   content: none;
+}
+/* Pill tabs say hover in their own pill, not with the strip tabs' underline (components.css) nor the sliding pill the
+   strip left (hover-pill.ts): the pill lights up in place, its radius and border its own, so nothing jumps or passes
+   over the next pill on the way. The strip clips sideways (it scrolls), so it keeps room for what a pill draws past its
+   edge: its glow when chosen, the keyboard's ring, the press's spring. Its first pill stays on the content's edge. */
+[data-theme] .tabs-bar :is(.ac-tabs__list, [role="tablist"]) {
+  margin: -4px -4px 0;
+  padding: 4px 4px 8px;
+}
+[data-theme] .tabs-bar [role="tab"]:hover:not([aria-selected="true"], :disabled) {
+  background: var(--vd-chosen);
+  color: var(--vd-ink);
+}
+html:not([data-pointer]) [data-theme] .tabs-bar [role="tab"]:focus-visible,
+html:not([data-pointer])[data-theme] .tabs-bar [role="tab"]:focus-visible {
+  outline: none;
+  border-radius: 999px;
+  box-shadow: var(--focus-ring);
 }
 .vd-label {
   margin: 22px 6px 10px;
@@ -3055,6 +3082,22 @@ html[data-theme] .ac-composer .ac-btn {
     var(--vd-rim) border-box;
   box-shadow: var(--vd-shadow);
 }
+/* An ⓘ's note and a button's longer tip (`.ac-hint__bubble`) are the same ink plate as every other tip
+   (`.ac-tip--title`): the page's colours swapped, no glass rim, in both themes. */
+.ac-hint__bubble.ac-glass,
+[data-theme] .ac-hint__bubble.ac-glass {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--on-ink, var(--bg));
+  box-shadow: var(--e2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
 [data-theme] .ac-menu__item:is(:hover, [data-highlighted]) {
   background: var(--vd-pill);
 }
@@ -3288,37 +3331,20 @@ html[data-theme] .ac-composer .ac-btn {
   line-height: 16px;
   color: var(--vd-ink-3);
 }
-/* Thinking's three dots, one after the other (the line of what an agent does). */
-.vd-inl__dots {
+/* The faces of who is at work, in place of the dots (docs/adr/doug-0083-bot-alive.md): each the avatar kit's, alive in
+   its run's state, its eyes saying thinking, working or asking. Several overlap a little. */
+.vd-inl__faces {
   flex: none;
   display: inline-flex;
-  gap: 3px;
-  padding-inline: 2px;
+  align-items: center;
 }
-.vd-inl__dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--vd-accent, #9cfa05);
-  animation: vd-inl-dot 1.2s ease-in-out infinite;
+.vd-inl__faces > .ac-avatar + .ac-avatar {
+  margin-inline-start: -6px;
 }
-.vd-inl__dots i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.vd-inl__dots i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes vd-inl-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.3;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
+/* The face is the sign here, at the messages' own face size (24, `--name-face` in a DM): its presence dot is the
+   conversation's to say, never a line's. */
+.vd-inl__faces .ac-avatar__badge {
+  display: none;
 }
 /* The working line's ring: the size of the line's capitals and a hair over (12 with a 2 stroke), never a disc that
    outweighs the words beside it (the owner, 24 November 2026: "diminui o loading"). */
@@ -3339,6 +3365,25 @@ html[data-theme] .ac-composer .ac-btn {
 .vd-inl__text b {
   font-weight: 600;
   color: var(--vd-ink);
+}
+/* Several agents on one line (InlineWorkTogether): each name in ink, bold, opening its pane. */
+.vd-inl__name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.vd-inl__name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vd-inl__name:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 4px;
 }
 .vd-inl__see {
   all: unset;
@@ -3364,14 +3409,13 @@ html[data-theme] .ac-composer .ac-btn {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vd-inl__ring,
-  .vd-inl__dots i {
+  .vd-inl__ring {
     animation: none;
   }
 }
 
-/* An agent's header line while it works (DmPage.tsx `DmWorkLine`): the mock's three lime dots, then what it does in
-   lay words ("montando o relatório"), never for how long. */
+/* An agent's header line while it works (`AgentDoingLine`): what it does in lay words ("montando o relatório"),
+   beside its face alive at work, never for how long. */
 .vd-doing {
   display: inline-flex;
   align-items: center;
@@ -3386,24 +3430,6 @@ html[data-theme] .ac-composer .ac-btn {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vd-dots {
-  flex: none;
-  display: inline-flex;
-  gap: 3px;
-}
-.vd-dots > i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.vd-dots > i:nth-child(1) {
-  opacity: 0.4;
-}
-.vd-dots > i:nth-child(2) {
-  opacity: 0.7;
-}
-
 /* A DM with an agent (the mock's s=chat): its rows show its small face (24) beside the first message of a run and no
    name or time over the words; the head stays for screen readers, and shows when it says something more (a status, a
    note). Groups keep names. */
@@ -4417,6 +4443,12 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     )::before {
     content: none;
   }
+}
+
+/* A success note's tick (`SettingNote`'s `success`): the main button's lime and ink, the brand's one "done" color. */
+[data-theme] .ac-setnote__tick {
+  background: var(--vd-green);
+  color: var(--vd-on-green);
 }
 
 /* Cards inside a panel: a lighter glass, the same lit edge, no blur of their own. */

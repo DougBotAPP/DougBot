@@ -174,3 +174,77 @@ own fallbacks always come first". Item 6's "not the key" and item 5's WhatsApp l
    DeepSeek on the server's key, paid in credits by the token, is the last step of both orders: after the workspace's
    key, before the Doug's no-AI card and before WhatsApp hands the conversation over.
 
+
+## Addendum 2026-11-27: an alert when an account at its limit stops agents
+
+The owner's ask: when an agent's account goes quiet because its AI hit the limit, the person must see it on screen and
+be led to one of two fixes: another AI, or a backup account. Until now a run waited on the limit with one note in its
+conversation, and nothing outside that conversation said the account had stopped the agents on it.
+
+1. **An episode per limit.** `ai_limit_alerts` (made by `EXTRA_COLUMNS`) keeps one row per account and limit: opened
+   when a run parks on the account's own limit with nothing to stand in (`waitForUsage` in the executor: `plan_limit`,
+   not a model's own limit, not a pause, no `chainStandIn` hand-over), or when a reading of the account says it is
+   limited (`reviewAiLimitReadings` after `syncMachineAccounts`) and agents are set on it. It holds until its reset
+   (`until`), or `UNKNOWN_LIMIT_MS` after it was last seen when the plan didn't say; it ends earlier when a turn on the
+   account goes through (`clearAiLimit`) or a reading newer than its last sighting has room. All in
+   `packages/engine/src/ai-limits.ts`.
+2. **Who sees it.** The account's owner, and the administrators for an account that serves everyone; only the owner is
+   offered the backup, since the stand-in order is theirs. `GET …/ai-limits` lists the live episodes with the agents
+   they stop (the ones set on the account, plus any whose run waited on it). An episode a stand-in already covers
+   (`standInAccount` or `chainStandIn` with room, the episode fed to their cache so another replica reads the same) and
+   one that stops nobody list nothing. The user event `ai.limit` and every accounts change refetch it.
+3. **The two ways out.** "Trocar a IA" opens the agent's change (one agent) or the Painel de IA (several). The backup is
+   one click when the owner already has another active account on that computer with room and out of their order
+   ("Usar … como backup", `POST …/ai-limits/{accountId}/backup`, `chooseBackup`: appended to the order, the runs
+   parked on the limit woken at once to go on there); otherwise "Adicionar conta de backup" opens Connect an AI, and
+   once the new account is in, the alert offers it in one click. None in system mode, where stand-ins don't apply.
+4. **One notice per episode.** `ai_limit` in the inbox and on the devices (push words in every language), at most once
+   per episode and not again within an hour of the account's last one; done when the episode ends. Closing the alert
+   hides that episode only, on that device.
+5. **Where it shows.** The web's work area, beside the offline-computer notices, in both shapes; the phone's Conversas,
+   under the greeting with the other notices.
+
+Not done: an agent pinned to its own account ("Só esta conta") counts as stopped even when the owner's order would
+cover the others; the alert says the account, and the agent's own page says it waits for that account.
+
+## Addendum 2026-11-28: one way out from where the person notices it, and which account it is
+
+The owner's ask: when an agent's AI runs out it must be obvious how to switch, from where the person sees it, and with
+several accounts of one maker each must say which account it is. Until now the agent's note in its conversation had no
+way out for a plan's limit ("which only time ends"), "Trocar a IA" kept offering the account at its limit (the rule
+never moved the agent by itself), and two "Claude Max" read alike on the Painel de IA, the usage rows and the pickers.
+
+1. **"Trocar a IA" moves a stuck agent.** `intentChoices` (`packages/client/src/lib/ai-panel.ts`) leaves out where the
+   agent thinks now once that account is at its limit (`limitedHere`), like any other account at its limit: each intent
+   goes to another account or key with room, plans first, the most room first, the second Claude account of the same
+   person included. The sheet says the account ran out, names each option's account by who it is (`movesAccount`), hides
+   Automático there (it stays on that account) and offers "Conectar outra conta". Changing the AI already wakes what
+   waited on the old one (`wakeAgentsBrainWaits` in `setAgentBrain`), so the agent goes on at once; the toast says so.
+2. **From where it is noticed.** The agent's wait note in the conversation offers "Trocar a IA" (`usageWaitFix` →
+   `changeAi` on every plan-limit note, for the agent's owner and administrators), opened over the conversation on the
+   web and as the phone's sheet. The alert at the top opens one agent's change in place; several go to the Painel de IA.
+3. **Which account.** One rule in `packages/client/src/lib/ai-accounts.ts`: `accountLogin` (the viewer's own by its
+   email, else a key's end; the server sends neither for someone else's) and `accountWho` (else whose it is). It leads
+   every account line: Contas de IA's rows (the email and, with several computers, the computer, on the closed row),
+   the Painel de IA's cards on the phone, the account choice under an agent (`withLogin` in `accountAbout`), the model
+   picker's accounts (`PickerAccount.who`), the backup order and the sheet's options.
+4. **Codex says its account.** `codex login status` names none, so the runner reads the email and ChatGPT plan from the
+   claims of the `id_token` in the account's `auth.json` (`codexIdentity` in `apps/server/runner/accounts.ts`), only
+   those two words, never the token; they travel in the account report's existing `email` and `plan` (no protocol
+   change). An account that never said who it was and now does learned its identity: `settleAccount` doesn't take that
+   for a sign-in as another account, so logins made before keep their agents.
+
+5. **All of them at once: "Sem cota agora".** At the top of the Painel de IA (web and phone), while an agent the viewer
+   may change (`mayPickModel`, never the right hand) is stopped at a limit: out of office or waiting on its plan or
+   budget (`…/agent-status`), or stopped on an account at its limit (`…/ai-limits`). They are listed with the account
+   that ran out and when it comes back, all picked, with one place with room to move them to: an account or a
+   computer's own sign-in not at its limit, plans first, those on the computer the agents think on first, then the
+   emptiest, and the workspace's key on Automático last (never as the way out of a spent budget, which is the agent's
+   own on any key). The rule is `packages/client/src/lib/no-quota.ts` (`stuckAgents`, `quotaTargets`, `targetHelps`,
+   `movers`). "Trocar N agentes" goes through "Usar em outros agentes" (`applySetup`, its preview first), so each agent
+   is decided by its own rules and says under its name what it would do or why it can't; one that would keep its own
+   account at its limit is left out. No new endpoint, column or setting. There is no undo: putting them back would put
+   them on the account at its limit, and going back when it renews is the backup order's job (above).
+
+Not done: the alert's title still names the account by its label and plan, not its email; the DM header's picker shows
+the account's email in its account choice but doesn't open on another account by itself when this one is at its limit.

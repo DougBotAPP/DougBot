@@ -33,7 +33,7 @@ import {
 import { MENU_BAR_PREF, menuBarShown } from "../control/dock";
 import { hereBanner, hereLine, isHereServer, type LocalServerStatus } from "../control/local-server";
 import { menuLabels } from "../control/menu-labels";
-import { NOTCH_PREF } from "../control/notch";
+import { NOTCH_PREF, notchDefault } from "../control/notch";
 import { SITE_NOTIFY_PREF } from "../control/notify";
 import { nextOffer, PAIR_OFFER_PREF, PAIR_OFFERED_PREF, targetKey } from "../control/pair";
 import { combinedPause, extendPause, type PauseChoice, pauseUntil } from "../control/pause";
@@ -160,9 +160,10 @@ export function Popover() {
     void host.setTrayVisible(iconShown).catch(() => {});
   }, [host, iconShown]);
 
-  // The notch window lives only while it's on (Preferências → Geral): this window starts with the app.
+  // The notch window lives only while it's on (Preferências → Geral; on by default on a Mac): this window
+  // starts with the app.
   useEffect(() => {
-    if (readPref(NOTCH_PREF, false)) void host.setNotch(true).catch(() => {});
+    if (readPref(NOTCH_PREF, notchDefault(host.platform))) void host.setNotch(true).catch(() => {});
   }, [host]);
 
   // An agent asking for help in its browser: a macOS notification, if the person turned it on
@@ -200,10 +201,10 @@ export function Popover() {
   useEffect(() => {
     const night = installNight(new Date(now));
     if (!night || triedNight.current === night || !update.state.available || jobs.length > 0) return;
-    if (!autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null), local.run)) return;
+    if (!autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null))) return;
     triedNight.current = night;
     void host.installUpdate().catch(() => {});
-  }, [now, update.state.available, jobs.length, local.run, host]);
+  }, [now, update.state.available, jobs.length, host]);
 
   useOnShown("popover", () => {
     setPauseMenu(false);

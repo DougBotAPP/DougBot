@@ -86,6 +86,21 @@
   "common.reload": {
     "value": "Reload"
   },
+  "common.updateTitle": {
+    "value": "Update ready"
+  },
+  "common.updateNews": {
+    "value": "New"
+  },
+  "common.updateShowAll": {
+    "value": "Show all {{count}}"
+  },
+  "common.updateShowLess": {
+    "value": "Show less"
+  },
+  "common.updateLater": {
+    "value": "Later"
+  },
   "common.copy": {
     "value": "Copy"
   },
@@ -3014,6 +3029,66 @@
   "invite.ask.deniedTextPersonal": {
     "value": "If you think it's a mistake, ask whoever sent you the link to invite you."
   },
+  "onboarding.first.title": {
+    "value": "Build your AI team."
+  },
+  "onboarding.first.lead": {
+    "value": "Who is this space for?"
+  },
+  "onboarding.first.personal": {
+    "value": "Personal"
+  },
+  "onboarding.first.personalText": {
+    "value": "Just you and Doug."
+  },
+  "onboarding.first.pro": {
+    "value": "Professional"
+  },
+  "onboarding.first.proText": {
+    "value": "Your company, your people and the agents."
+  },
+  "onboarding.first.companyTitle": {
+    "value": "Your company."
+  },
+  "onboarding.first.companyLead": {
+    "value": "Doug reads this before building the team."
+  },
+  "onboarding.first.name": {
+    "value": "Company name"
+  },
+  "onboarding.first.templateTitle": {
+    "value": "Pick a ready-made team."
+  },
+  "onboarding.first.templateLead": {
+    "value": "Agents that already know the job. You can change everything later."
+  },
+  "onboarding.first.templateLeadPersonal": {
+    "value": "Agents for your day. You can change everything later."
+  },
+  "onboarding.first.agents": {
+    "value": {
+      "one": "{{count}} agent",
+      "other": "{{count}} agents"
+    }
+  },
+  "onboarding.first.skip": {
+    "value": "Skip"
+  },
+  "onboarding.first.aiTitle": {
+    "value": "Connect your plan."
+  },
+  "onboarding.first.aiLead": {
+    "value": "Sign in once. Your agents use your plan."
+  },
+  "onboarding.first.next": {
+    "value": "Next"
+  },
+  "onboarding.first.opening": {
+    "value": "Opening DougBot…"
+  },
+  "onboarding.first.allTeams": {
+    "value": "See every team"
+  },
   "onboarding.stepsLabel": {
     "value": "Steps to get started"
   },
@@ -5792,6 +5867,48 @@
   "webPushAsk.inline.why": {
     "value": "Even with the tab closed. Change it anytime in <link>Notifications</link>."
   },
+  "aiLimit.region": {
+    "value": "AI accounts at their limit"
+  },
+  "aiLimit.title": {
+    "value": "Your account {{account}} reached its limit"
+  },
+  "aiLimit.titleUntil": {
+    "value": "Your account {{account}} reached its limit until {{when}}"
+  },
+  "aiLimit.titleShared": {
+    "value": "The account {{account}} reached its limit"
+  },
+  "aiLimit.titleSharedUntil": {
+    "value": "The account {{account}} reached its limit until {{when}}"
+  },
+  "aiLimit.stopped": {
+    "value": {
+      "one": "{{names}} stopped.",
+      "other": "{{names}} stopped."
+    }
+  },
+  "aiLimit.ask": {
+    "value": "Change the AI or add a backup account."
+  },
+  "aiLimit.askShared": {
+    "value": "Change these agents' AI."
+  },
+  "aiLimit.change": {
+    "value": "Change the AI"
+  },
+  "aiLimit.addBackup": {
+    "value": "Add a backup account"
+  },
+  "aiLimit.useBackup": {
+    "value": "Use {{account}} as backup"
+  },
+  "aiLimit.backupSet": {
+    "value": "{{account}} is the backup now. The agents go on with it."
+  },
+  "aiLimit.dismiss": {
+    "value": "Hide this notice"
+  },
   "serverUpdate.label": {
     "value": "Update"
   },
@@ -6212,6 +6329,9 @@
   "shell.expandNav": {
     "value": "Expand sidebar"
   },
+  "shell.resizeNav": {
+    "value": "Resize sidebar"
+  },
   "shell.searchWorkspace": {
     "value": "Search the workspace"
   },
@@ -6619,6 +6739,18 @@
   },
   "appsDownload.openInvite": {
     "value": "Open the invitation"
+  },
+  "appsDownload.android": {
+    "value": "Android"
+  },
+  "appsDownload.androidText": {
+    "value": "Installed straight from the APK file."
+  },
+  "appsDownload.downloadApk": {
+    "value": "Download the APK"
+  },
+  "appsDownload.apkLink": {
+    "value": "Download for Android (APK)"
   },
   "openOnPhone.qr": {
     "value": "QR code to sign in to the DougBot app"
@@ -7228,6 +7360,24 @@
   },
   "channel.cancelReply": {
     "value": "Cancel reply"
+  },
+  "channel.page.use": {
+    "value": "Use this page"
+  },
+  "channel.page.attached": {
+    "value": "Page: {{title}}"
+  },
+  "channel.page.drop": {
+    "value": "Remove the page"
+  },
+  "channel.page.reading": {
+    "value": "Reading the page…"
+  },
+  "channel.page.failed": {
+    "value": "Couldn't read it. Allow it in the bar above."
+  },
+  "channel.page.line": {
+    "value": "Sent with the page {{title}} ({{host}})"
   },
   "channel.jumpMissing": {
     "value": "Couldn't reach that message here. It may be deleted or too far back."
@@ -8549,6 +8699,15 @@
   "teamWeek.stat.waiting": {
     "value": "wait for you"
   },
+  "rightHand.action.set_whatsapp_agent": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "rightHand.action.set_whatsapp_agent_quiet": {
+    "value": "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "rightHand.action.set_whatsapp_agent_none": {
+    "value": "Leave the WhatsApp number <b>{{number}}</b> to people only"
+  },
   "teamWeek.stat.budget": {
     "value": "of {{budget}} this month"
   },
@@ -9721,6 +9880,36 @@
   "agentTwins.craftOnly": {
     "value": "Separate operation: only the craft goes back and forth."
   },
+  "instinct.title": {
+    "value": "Instinct mode"
+  },
+  "instinct.help": {
+    "value": "The agents solve instead of asking leave: they settle what can be undone themselves, do it with what they have, and come back once in the day to a question you left open. Spending money, sending in your name, deleting and publishing still ask."
+  },
+  "instinct.switch": {
+    "value": "Solve without asking leave"
+  },
+  "instinct.switchHelp": {
+    "value": "Takes effect on each agent's next message. An agent set to always ask keeps asking."
+  },
+  "instinct.adminsOnly": {
+    "value": "Only owners and administrators change it."
+  },
+  "instinct.failed": {
+    "value": "Couldn't save. Try again."
+  },
+  "instinct.purchaseLimit": {
+    "value": "Buys alone up to"
+  },
+  "instinct.purchaseLimitHelp": {
+    "value": "An agent buys without a card only the same item someone here already approved, at the same price or lower, and only when the whole purchase fits this amount. Anything else asks. Empty: every purchase asks."
+  },
+  "instinct.purchaseLimitExample": {
+    "value": "E.g. 200"
+  },
+  "instinct.purchaseLimitOff": {
+    "value": "Every purchase asks"
+  },
   "separateOperation.title": {
     "value": "Separate operation"
   },
@@ -10602,6 +10791,15 @@
   },
   "agentActions.issueFields.githubUrl": {
     "value": "the GitHub link"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_quiet": {
+    "value": "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet"
+  },
+  "agentActions.workspace.changed_set_whatsapp_agent_none": {
+    "value": "Left the WhatsApp number <b>{{number}}</b> to people only"
   },
   "agentActions.issueFields.criteria": {
     "value": "the criteria"
@@ -13953,6 +14151,9 @@
   "notifications.what.planResetUnknown": {
     "value": "{{plan}} didn't say when its limit resets. <b>{{name}}</b>'s work is still waiting."
   },
+  "notifications.what.aiLimit": {
+    "value": "Your account <b>{{name}}</b> reached its limit. The agents on it stopped."
+  },
   "notifications.what.catchUpClosed": {
     "value": {
       "one": "<b>{{name}}</b> is back and skipped {{count}} conversation that didn't need an answer",
@@ -15214,6 +15415,72 @@
   },
   "aiPanel.dialog.none": {
     "value": "No other AI to switch to now. Connect an account or a key to have options."
+  },
+  "aiPanel.dialog.limited": {
+    "value": "The {{account}} account hit its limit. Pick another one for {{name}} to carry on."
+  },
+  "aiPanel.dialog.onAccount": {
+    "value": "on the {{account}} account"
+  },
+  "aiPanel.dialog.connect": {
+    "value": "Connect another account"
+  },
+  "aiPanel.dialog.noneLimited": {
+    "value": "No other account has room now. Connect another account or wait for the limit to reset."
+  },
+  "aiPanel.dialog.goesOn": {
+    "value": "{{agent}} carries on with {{model}}"
+  },
+  "aiPanel.noQuota.title": {
+    "value": "Out of quota now"
+  },
+  "aiPanel.noQuota.sub": {
+    "value": "These agents stopped at a limit. Move them to an AI with room."
+  },
+  "aiPanel.noQuota.agents": {
+    "value": "Agents out of quota"
+  },
+  "aiPanel.noQuota.plan": {
+    "value": "{{account}} hit its limit"
+  },
+  "aiPanel.noQuota.planUnknown": {
+    "value": "Its plan hit its limit"
+  },
+  "aiPanel.noQuota.budget": {
+    "value": "This month's budget is spent"
+  },
+  "aiPanel.noQuota.to": {
+    "value": "Move to"
+  },
+  "aiPanel.noQuota.key": {
+    "value": "Workspace key"
+  },
+  "aiPanel.noQuota.keyLine": {
+    "value": "Automatic, pays per use"
+  },
+  "aiPanel.noQuota.used": {
+    "value": "{{percent}}% used"
+  },
+  "aiPanel.noQuota.of": {
+    "value": "{{name}}'s"
+  },
+  "aiPanel.noQuota.moves": {
+    "value": "Goes to {{place}}"
+  },
+  "aiPanel.noQuota.keyBudget": {
+    "value": "A key doesn't help. The budget is the agent's own."
+  },
+  "aiPanel.noQuota.checking": {
+    "value": "Checking who can switch…"
+  },
+  "aiPanel.noQuota.go": {
+    "value": {
+      "one": "Switch {{count}} agent",
+      "other": "Switch {{count}} agents"
+    }
+  },
+  "aiPanel.noQuota.pick": {
+    "value": "Pick the agents"
   },
   "agentPage.work.sentenceMember": {
     "value": "Thinks with <brain/><end>.</end>"
@@ -28365,6 +28632,42 @@
   "houseAi.via": {
     "value": "DougBot's reserve AI"
   },
+  "fixedIp.title": {
+    "value": "Fixed Brazilian IP"
+  },
+  "fixedIp.lead": {
+    "value": "Agents open websites from a residential address in Brazil when nobody's computer lends its internet."
+  },
+  "fixedIp.on": {
+    "value": "Use a fixed Brazilian IP"
+  },
+  "fixedIp.price": {
+    "value": "R$ 5/month, paid with credits."
+  },
+  "fixedIp.buy": {
+    "value": "Buy credits"
+  },
+  "fixedIp.retry": {
+    "value": "Try again"
+  },
+  "fixedIp.state.on": {
+    "value": "Active · renews on {{date}}."
+  },
+  "fixedIp.state.onNoDate": {
+    "value": "Active."
+  },
+  "fixedIp.state.noCredit": {
+    "value": "Not enough credits for this month."
+  },
+  "fixedIp.state.noneAvailable": {
+    "value": "No IPs available right now. Try again later."
+  },
+  "fixedIp.state.off": {
+    "value": "Off at the credits service."
+  },
+  "fixedIp.unavailable": {
+    "value": "The fixed IP isn't available here."
+  },
   "liveVoice.you": {
     "value": "You"
   },
@@ -31358,6 +31661,9 @@
   },
   "brain.picker.readOnly": {
     "value": "Only admins and the agent's owner change its model."
+  },
+  "brain.picker.workspaceSaved": {
+    "value": "Your conversation with {{name}} is back on the workspace's AI."
   },
   "brain.title": {
     "value": "Who thinks"
@@ -40383,6 +40689,12 @@
   "errors.device.spillOwnerOnly": {
     "value": "Only the person who connected this computer can let replies think on it. You can turn it off."
   },
+  "errors.device.shareOwnerOnly": {
+    "value": "Only the person who connected this computer can let agents use its internet. You can turn it off."
+  },
+  "errors.device.shareConnectedOnly": {
+    "value": "Only a computer someone connected can share its internet with the agents."
+  },
   "errors.device.notHome": {
     "value": "Agents live on the workspace computer and use this one when they name it."
   },
@@ -40739,6 +41051,12 @@
   },
   "machines.egress.waiting": {
     "value": "Reconnecting the agents’ internet. Their connections wait until it’s back."
+  },
+  "machines.egress.via": {
+    "value": "Agents use the internet of {{name}}"
+  },
+  "machines.egress.viaHint": {
+    "value": "Websites see that computer’s location. Its owner can turn it off on its page."
   },
   "machines.online": {
     "value": "Online"
@@ -41437,6 +41755,24 @@
   },
   "devices.spillOwnHint": {
     "value": "When an agent's computer is full, its replies to you start here."
+  },
+  "devices.shareInternet": {
+    "value": "Agents use this computer's internet"
+  },
+  "devices.shareInternetHint": {
+    "value": "Websites the agents open go out through this computer's connection, so they see your location. Only websites and never anything on your own network. While this computer is offline, the agents use their usual connection."
+  },
+  "devices.shareInternetInUse": {
+    "value": "In use now"
+  },
+  "devices.shareInternetOther": {
+    "value": "Agents use {{name}} now"
+  },
+  "devices.shareInternetPick": {
+    "value": "Use this one"
+  },
+  "devices.shareInternetJoin": {
+    "value": "The agents will also open websites through this computer's internet, so sites see your location. You can turn it off on its page."
   },
   "devices.spillOthers": {
     "value": "Other people's agents can think here"
@@ -42781,6 +43117,18 @@
   },
   "devices.notice.folderRequest": {
     "value": "<b>{{who}}</b> asks for the folder {{path}} on your <b>{{deviceName}}</b>"
+  },
+  "devices.notice.internetShared": {
+    "value": "Agents now open websites through the internet of <b>{{deviceName}}</b>"
+  },
+  "devices.notice.internetSharedLine": {
+    "value": "Only this workspace's agents, only websites, never anything on its own network. While it's offline, they use their usual connection."
+  },
+  "devices.notice.internetOff": {
+    "value": "Turn off"
+  },
+  "devices.notice.internetOffDone": {
+    "value": "Agents no longer use the internet of {{deviceName}}."
   },
   "devices.notice.once": {
     "value": "Allow once"
@@ -54180,6 +54528,15 @@
   "portal.teamReview.open": {
     "value": "Open in Review"
   },
+  "portal.teamReview.file.in_review": {
+    "value": "In approval"
+  },
+  "portal.teamReview.file.changes": {
+    "value": "Changes asked"
+  },
+  "portal.teamReview.file.approved": {
+    "value": "Approved"
+  },
   "portal.title": {
     "value": "Portal"
   },
@@ -54507,6 +54864,10 @@
   "portal.post.saved": {
     "value": "Post updated."
   },
+  "portal.post.deleted": "Post deleted.",
+  "portal.post.deleteTitle": "Delete this post?",
+  "portal.post.deleteOf": "Delete the post {{title}}",
+  "portal.post.deleteText": "“{{title}}” leaves the portal and the client no longer sees it. Its files stay in the Drive.",
   "portal.schedule.action": {
     "value": "Schedule post"
   },
@@ -59010,6 +59371,39 @@
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
   },
+  "reviewHome.tapHint": {
+    "value": "Tap the video where you want a change"
+  },
+  "reviewHome.askTitle": {
+    "value": "What should change?"
+  },
+  "reviewHome.askPlaceholder": {
+    "value": "Type it, or tap the microphone and say it"
+  },
+  "reviewHome.askWhole": {
+    "value": "In the whole video"
+  },
+  "reviewHome.askAt": {
+    "value": "At {{time}}"
+  },
+  "reviewHome.askChangesButton": {
+    "value": "Ask for changes"
+  },
+  "reviewHome.sendChanges": {
+    "value": "Send changes"
+  },
+  "reviewHome.keepNote": {
+    "value": "Save and keep watching"
+  },
+  "reviewHome.tools": {
+    "value": "Tools"
+  },
+  "reviewHome.previousVersion": {
+    "value": "See the previous version"
+  },
+  "reviewHome.currentVersion": {
+    "value": "Back to the current version"
+  },
   "reviewHome.moreActions": {
     "value": "More actions"
   },
@@ -59465,6 +59859,309 @@
   },
   "places.tiles.approvalsHint": {
     "value": "what was decided"
+  },
+  "lab.newGroup": {
+    "value": "New group"
+  },
+  "lab.search": {
+    "value": "Search"
+  },
+  "lab.filter": {
+    "value": "Filter"
+  },
+  "lab.kinds.all": {
+    "value": "Everything"
+  },
+  "lab.kinds.agents": {
+    "value": "Agents"
+  },
+  "lab.kinds.people": {
+    "value": "People"
+  },
+  "lab.kinds.groups": {
+    "value": "Groups"
+  },
+  "lab.new": {
+    "value": "New"
+  },
+  "lab.show": {
+    "value": "Show"
+  },
+  "lab.all": {
+    "value": "All"
+  },
+  "lab.unread": {
+    "value": "Unread"
+  },
+  "lab.noUnread": {
+    "value": "Nothing unread."
+  },
+  "lab.pinned": {
+    "value": "Pinned"
+  },
+  "lab.noMatch": {
+    "value": "No conversation with that name."
+  },
+  "lab.pages": {
+    "value": "Pages"
+  },
+  "lab.memory": {
+    "value": "Memory"
+  },
+  "lab.usage": {
+    "value": "Usage"
+  },
+  "lab.aiUsage": {
+    "value": "AI usage"
+  },
+  "lab.aiUsageOf": {
+    "value": "AI usage: {{plans}}"
+  },
+  "lab.aiUsageRefresh": {
+    "value": "Check usage again"
+  },
+  "lab.aiUsageLeft": {
+    "value": "{{percent}}% left"
+  },
+  "lab.aiUsageNoReading": {
+    "value": "No usage reading"
+  },
+  "lab.aiUsageNoLimit": {
+    "value": "No limit reported"
+  },
+  "lab.aiUsageNotReported": {
+    "value": "Not reported"
+  },
+  "lab.aiUsageUnavailable": {
+    "value": "Unavailable"
+  },
+  "lab.aiUsageResetDays": {
+    "value": "{{days}}d {{hours}}h"
+  },
+  "lab.aiUsageResetHours": {
+    "value": "{{hours}}h {{minutes}}m"
+  },
+  "lab.aiUsageResetMinutes": {
+    "value": "{{minutes}}m"
+  },
+  "lab.aiUsageCredits": {
+    "value": "Credits"
+  },
+  "lab.aiUsageCreditsOf": {
+    "value": "{{name}}: {{credits}} credits"
+  },
+  "lab.apps": {
+    "value": "Apps"
+  },
+  "lab.help": {
+    "value": "Help"
+  },
+  "lab.edit": {
+    "value": "Edit"
+  },
+  "lab.clear": {
+    "value": "Clear"
+  },
+  "lab.memoryNew": {
+    "value": "New note"
+  },
+  "lab.memorySearch": {
+    "value": "Search notes"
+  },
+  "lab.memoryNotes": {
+    "value": "Notes"
+  },
+  "lab.memoryNoNotes": {
+    "value": "No notes yet."
+  },
+  "lab.memoryLearned": {
+    "value": "What the agents learned"
+  },
+  "lab.memoryPick": {
+    "value": "Pick a note on the left."
+  },
+  "lab.memoryOf": {
+    "value": "What {{name}} learned"
+  },
+  "lab.memoryLinksHere": {
+    "value": "Notes that link here"
+  },
+  "lab.memoryNoteTitle": {
+    "value": "Title"
+  },
+  "lab.memoryNoteBody": {
+    "value": "Write the note. [[Another note]] links to it."
+  },
+  "lab.memoryCreate": {
+    "value": "Create note"
+  },
+  "lab.sessionNew": {
+    "value": "New session"
+  },
+  "lab.sessionNewWith": {
+    "value": "New session with {{name}}"
+  },
+  "lab.sessionAlreadyNew": {
+    "value": "This session is new already"
+  },
+  "lab.sessionClose": {
+    "value": "Close this session and go back to the previous one"
+  },
+  "lab.sessions": {
+    "value": "Other sessions"
+  },
+  "lab.sessionUntitled": {
+    "value": "Untitled session"
+  },
+  "lab.sessionFirst": {
+    "value": "Conversation"
+  },
+  "lab.home.title": {
+    "value": "Waiting for you"
+  },
+  "lab.home.subtitle": {
+    "value": "What deserves your attention now"
+  },
+  "lab.home.waiting": {
+    "value": "Needs your answer"
+  },
+  "lab.home.unread": {
+    "value": "Unread"
+  },
+  "lab.home.review": {
+    "value": "In review"
+  },
+  "lab.home.inReview": {
+    "value": "In review"
+  },
+  "lab.home.working": {
+    "value": "Agents working"
+  },
+  "lab.home.workingNow": {
+    "value": "Working"
+  },
+  "lab.home.routines": {
+    "value": "Today's routines"
+  },
+  "lab.home.scheduled": {
+    "value": "Scheduled"
+  },
+  "lab.home.empty": {
+    "value": "Nothing waiting for you. All caught up."
+  },
+  "lab.home.agentChat": {
+    "value": "Conversation with an agent"
+  },
+  "lab.home.channel": {
+    "value": "Group"
+  },
+  "lab.home.reason.approval": {
+    "value": "Asks for your approval"
+  },
+  "lab.home.reason.question": {
+    "value": "Asked a question"
+  },
+  "lab.listOptions": {
+    "value": "List options"
+  },
+  "lab.rowOptions": {
+    "value": "Options for {{name}}"
+  },
+  "lab.conversations": {
+    "value": "Conversations"
+  },
+  "lab.folders.moveTo": {
+    "value": "Move to category"
+  },
+  "lab.folders.new": {
+    "value": "New category"
+  },
+  "lab.folders.takeOut": {
+    "value": "Take out of {{name}}"
+  },
+  "lab.folders.options": {
+    "value": "Options for {{name}}"
+  },
+  "lab.folders.rename": {
+    "value": "Rename category"
+  },
+  "lab.folders.delete": {
+    "value": "Delete category"
+  },
+  "lab.folders.empty": {
+    "value": "Nothing here yet. Use a conversation's menu to put it here."
+  },
+  "lab.folders.name": {
+    "value": "Name"
+  },
+  "lab.folders.placeholder": {
+    "value": "Clients, Team, Personal…"
+  },
+  "lab.review.video": {
+    "value": "Video"
+  },
+  "lab.review.design": {
+    "value": "Piece"
+  },
+  "lab.review.needsYou": {
+    "value": "Waiting for you"
+  },
+  "lab.review.materials": {
+    "value": "Materials"
+  },
+  "lab.review.decisions": {
+    "value": "Decisions"
+  },
+  "lab.review.parts": {
+    "value": "What waits on you"
+  },
+  "lab.review.subtitle": {
+    "value": "Materials to review and decisions waiting on you"
+  },
+  "lab.review.waitingMaterials": {
+    "value": "Materials in review: {{count}}"
+  },
+  "lab.review.waitingDecisions": {
+    "value": "Decisions waiting on you: {{count}}"
+  },
+  "lab.portal.clients": {
+    "value": "Clients"
+  },
+  "lab.portal.waiting": {
+    "value": "Waiting on the client: {{count}}"
+  },
+  "lab.portal.copyLink": {
+    "value": "Copy {{name}}'s portal link"
+  },
+  "lab.portal.copied": {
+    "value": "Link copied."
+  },
+  "lab.agent.brain": {
+    "value": "Brain"
+  },
+  "lab.agent.knows": {
+    "value": "Knows"
+  },
+  "lab.agent.does": {
+    "value": "Does"
+  },
+  "lab.agent.rules": {
+    "value": "Rules"
+  },
+  "lab.agent.instructions": {
+    "value": "Instructions"
+  },
+  "lab.agent.none": {
+    "value": "None yet"
+  },
+  "lab.agent.audience": {
+    "value": "Who can talk to it"
+  },
+  "lab.agent.owner": {
+    "value": "Owner"
+  },
+  "lab.agent.all": {
+    "value": "All settings"
   },
   "places.tiles.notificationsHint": {
     "value": "everything that happened"
@@ -60140,5 +60837,455 @@
   },
   "places.portalRing": {
     "value": "{{pct}}% approved"
+  },
+  "serverOutdated.label": {
+    "value": "New server version"
+  },
+  "serverOutdated.title": {
+    "value": "There's a new version of DougBot for this server: {{version}}."
+  },
+  "serverOutdated.sub": {
+    "value": "Update it to get what's new."
+  },
+  "serverOutdated.howTo": {
+    "value": "How to update"
+  },
+  "serverOutdated.hide": {
+    "value": "Hide for now"
+  },
+  "serverOutdated.dialogTitle": {
+    "value": "Update this server"
+  },
+  "serverOutdated.fromTo": {
+    "value": "From {{from}} to {{to}}"
+  },
+  "serverOutdated.run": {
+    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run:"
+  },
+  "serverOutdated.kept": {
+    "value": "Your settings stay in .env, and nothing is lost."
+  },
+  "serverOutdated.news": {
+    "value": "What's new"
+  },
+  "serverOutdated.guide": {
+    "value": "Full guide"
+  },
+  "work.line.estimate": {
+    "value": "In the background · est. {{duration}}"
+  },
+  "standing.updating": {
+    "value": "DougBot is updating. New requests start in a minute or two, and nothing is lost."
+  },
+  "calibration.title": {
+    "value": "Performance"
+  },
+  "calibration.about": {
+    "value": "Measure this Mac to see how long each job takes there and how many run at once. The agents working on it use what it finds."
+  },
+  "calibration.offer": {
+    "value": "Not measured yet. Choose the kind of work done here."
+  },
+  "calibration.areaLabel": {
+    "value": "Kind of work"
+  },
+  "calibration.lengthLabel": {
+    "value": "Length"
+  },
+  "calibration.areas.video": {
+    "value": "Video and motion"
+  },
+  "calibration.areas.design": {
+    "value": "Design and images"
+  },
+  "calibration.areas.audio": {
+    "value": "Audio and transcription"
+  },
+  "calibration.areas.texto": {
+    "value": "Text and social media"
+  },
+  "calibration.areas.codigo": {
+    "value": "Programming and automation"
+  },
+  "calibration.areas.ia_local": {
+    "value": "Local AI"
+  },
+  "calibration.areas.pesquisa": {
+    "value": "Research and strategy"
+  },
+  "calibration.modes.rapido": {
+    "value": "Quick, about 30 s"
+  },
+  "calibration.modes.padrao": {
+    "value": "Standard, 1 to 3 min"
+  },
+  "calibration.modes.completo": {
+    "value": "Full, about 5 min"
+  },
+  "calibration.measure": {
+    "value": "Measure"
+  },
+  "calibration.measureAgain": {
+    "value": "Measure again"
+  },
+  "calibration.measuring": {
+    "value": "Measuring. The Mac runs at full speed for a few seconds at a time."
+  },
+  "calibration.stop": {
+    "value": "Stop"
+  },
+  "calibration.ownerOnly": {
+    "value": "Only {{name}}, who connected this Mac, can measure it."
+  },
+  "calibration.failed": {
+    "value": "The measurement didn't finish."
+  },
+  "calibration.toolsMissing": {
+    "value": "This Mac needs Apple's command line tools. Run `xcode-select --install` there, then measure again."
+  },
+  "calibration.tooLong": {
+    "value": "It took too long and was stopped."
+  },
+  "calibration.canceled": {
+    "value": "Measurement stopped."
+  },
+  "calibration.unsupported": {
+    "value": "This computer can't be measured from here."
+  },
+  "calibration.measuredOn": {
+    "value": "Measured {{date}}"
+  },
+  "calibration.staleOld": {
+    "value": "Measured more than a week ago. Measure again before applying a level."
+  },
+  "calibration.staleBattery": {
+    "value": "Measured on battery. On power the times are shorter."
+  },
+  "calibration.recommended": {
+    "value": "Recommended"
+  },
+  "calibration.inUse": {
+    "value": "In use: {{level}}"
+  },
+  "calibration.levelLabel": {
+    "value": "Level"
+  },
+  "calibration.apply": {
+    "value": "Apply {{level}}"
+  },
+  "calibration.undo": {
+    "value": "Undo"
+  },
+  "calibration.heavyJobs": {
+    "value": "Heavy jobs at once"
+  },
+  "calibration.agents": {
+    "value": "Agents at once"
+  },
+  "calibration.model": {
+    "value": "Local model"
+  },
+  "calibration.tasksLabel": {
+    "value": "Estimated times"
+  },
+  "calibration.origin.medido": {
+    "value": "measured"
+  },
+  "calibration.origin.estimado": {
+    "value": "estimated"
+  },
+  "calibration.origin.publicado": {
+    "value": "published"
+  },
+  "calibration.details": {
+    "value": "See details"
+  },
+  "calibration.hideDetails": {
+    "value": "Hide details"
+  },
+  "calibration.components": {
+    "value": "Measured parts"
+  },
+  "calibration.relative": {
+    "value": "{{n}}× the reference Mac"
+  },
+  "calibration.findings": {
+    "value": "What changes your day"
+  },
+  "scopes.telegram_messages_read.label": {
+    "value": "Read messages"
+  },
+  "scopes.telegram_messages_read.description": {
+    "value": "List the bot's chats and read what people wrote to it or where it is."
+  },
+  "scopes.telegram_messages_write.label": {
+    "value": "Send messages"
+  },
+  "scopes.telegram_messages_write.description": {
+    "value": "Send, edit and pin messages and files as the bot. Deleting messages, banning people and invite links ask for approval."
+  },
+  "connectors.descriptions.telegram": {
+    "value": "A Telegram bot of yours: its chats, groups and channels."
+  },
+  "connectors.can.telegram.1": {
+    "value": "Read what people write to the bot"
+  },
+  "connectors.can.telegram.2": {
+    "value": "Send messages and files as the bot"
+  },
+  "connectors.can.telegram.ask": {
+    "value": "Deleting, banning and invite links always ask for your approval"
+  },
+  "toolNames.label.list_chats": {
+    "value": "List chats"
+  },
+  "toolNames.label.read_messages": {
+    "value": "Read messages"
+  },
+  "toolNames.label.get_chat": {
+    "value": "See chat"
+  },
+  "toolNames.label.send_file": {
+    "value": "Send file"
+  },
+  "toolNames.label.edit_message": {
+    "value": "Edit message"
+  },
+  "toolNames.label.pin_message": {
+    "value": "Pin message"
+  },
+  "toolNames.label.ban_member": {
+    "value": "Ban member"
+  },
+  "toolNames.label.create_invite_link": {
+    "value": "Create invite link"
+  },
+  "routines.event.telegram.message": {
+    "value": "Message to the Telegram bot"
+  },
+  "connectFlow.telegram.token": {
+    "value": "Bot token"
+  },
+  "connectFlow.telegram.steps": {
+    "value": "In Telegram, open @BotFather, send /newbot, pick a name and a username that ends in “bot”, then paste the token it gives you here. To read a group, add the bot to it. To post in a channel, make it an admin there."
+  },
+  "scopes.x_posts_read.label": {
+    "value": "Read posts"
+  },
+  "scopes.x_posts_read.description": {
+    "value": "Read the account's posts and mentions, posts by id and recent posts by search."
+  },
+  "scopes.x_posts_write.label": {
+    "value": "Post"
+  },
+  "scopes.x_posts_write.description": {
+    "value": "Post on the account, with pictures or a video from the Drive. Deleting a post asks for approval."
+  },
+  "connectors.descriptions.x": {
+    "value": "Posts on your X account: write, read mentions and search."
+  },
+  "connectors.can.x.1": {
+    "value": "Read the account's posts and mentions"
+  },
+  "connectors.can.x.2": {
+    "value": "Post with pictures or a video"
+  },
+  "connectors.can.x.ask": {
+    "value": "Deleting posts always asks for your approval"
+  },
+  "toolNames.label.get_my_posts": {
+    "value": "See my posts"
+  },
+  "toolNames.label.get_mentions": {
+    "value": "See mentions"
+  },
+  "toolNames.label.search_recent": {
+    "value": "Search recent posts"
+  },
+  "connectFlow.x.consent": {
+    "value": "Agents you give X post on this account by themselves. Deleting a post asks first, and each agent's page narrows what it may do. An X account works in one workspace at a time."
+  },
+  "connectors.needsApp": {
+    "value": "This server has no {{name}} app yet: whoever runs it registers one with {{name}} and sets its variables (docs/social-apps-checklist.md)."
+  },
+  "scopes.threads_posts_read.label": {
+    "value": "Read posts"
+  },
+  "scopes.threads_posts_read.description": {
+    "value": "Read the account's posts, their replies, mentions and results."
+  },
+  "scopes.threads_posts_write.label": {
+    "value": "Post and reply"
+  },
+  "scopes.threads_posts_write.description": {
+    "value": "Post with pictures or videos from the Drive, reply and hide replies. Deleting a post asks for approval."
+  },
+  "scopes.meta_ads_ads_read.label": {
+    "value": "Read ads"
+  },
+  "scopes.meta_ads_ads_read.description": {
+    "value": "List ad accounts, campaigns, ad sets and ads, and read their results."
+  },
+  "scopes.meta_ads_ads_write.label": {
+    "value": "Manage ads"
+  },
+  "scopes.meta_ads_ads_write.description": {
+    "value": "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask. Archiving and deleting ask."
+  },
+  "scopes.tiktok_videos_read.label": {
+    "value": "Read videos"
+  },
+  "scopes.tiktok_videos_read.description": {
+    "value": "Read the creator's profile, public videos and what they may post."
+  },
+  "scopes.tiktok_videos_write.label": {
+    "value": "Send videos to drafts"
+  },
+  "scopes.tiktok_videos_write.description": {
+    "value": "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval."
+  },
+  "connectors.descriptions.threads": {
+    "value": "Posts and replies on your Threads account."
+  },
+  "connectors.descriptions.tiktok": {
+    "value": "Your TikTok profile and videos, and videos sent to your drafts."
+  },
+  "connectors.can.threads.1": {
+    "value": "See posts, replies and results"
+  },
+  "connectors.can.threads.2": {
+    "value": "Post with pictures or videos and reply"
+  },
+  "connectors.can.threads.ask": {
+    "value": "Deleting posts always asks for your approval"
+  },
+  "connectors.can.tiktok.1": {
+    "value": "See the profile and videos"
+  },
+  "connectors.can.tiktok.2": {
+    "value": "Send videos to your drafts to finish in TikTok"
+  },
+  "connectors.can.tiktok.ask": {
+    "value": "Each upload always asks for your approval"
+  },
+  "toolNames.label.get_replies": {
+    "value": "See replies"
+  },
+  "toolNames.label.get_insights": {
+    "value": "See results"
+  },
+  "toolNames.label.reply": {
+    "value": "Reply"
+  },
+  "toolNames.label.hide_reply": {
+    "value": "Hide reply"
+  },
+  "toolNames.label.list_ad_accounts": {
+    "value": "List ad accounts"
+  },
+  "toolNames.label.list_campaigns": {
+    "value": "List campaigns"
+  },
+  "toolNames.label.list_ad_sets": {
+    "value": "List ad sets"
+  },
+  "toolNames.label.list_ads": {
+    "value": "List ads"
+  },
+  "toolNames.label.create_campaign": {
+    "value": "Create campaign"
+  },
+  "toolNames.label.create_ad_set": {
+    "value": "Create ad set"
+  },
+  "toolNames.label.create_ad": {
+    "value": "Create ad"
+  },
+  "toolNames.label.update": {
+    "value": "Update"
+  },
+  "toolNames.label.pause": {
+    "value": "Pause"
+  },
+  "toolNames.label.activate": {
+    "value": "Turn on"
+  },
+  "toolNames.label.set_budget": {
+    "value": "Set budget"
+  },
+  "toolNames.label.archive": {
+    "value": "Archive"
+  },
+  "toolNames.label.delete": {
+    "value": "Delete"
+  },
+  "toolNames.label.list_videos": {
+    "value": "List videos"
+  },
+  "toolNames.label.get_creator_info": {
+    "value": "See posting options"
+  },
+  "toolNames.label.get_post_status": {
+    "value": "See upload status"
+  },
+  "toolNames.label.upload_draft": {
+    "value": "Send to drafts"
+  },
+  "connectors.can.meta_ads.ask": {
+    "value": "Turning ads on and changing budgets always ask for your approval"
+  },
+  "billing.connectors": {
+    "value": "X this month"
+  },
+  "billing.shareUsed": {
+    "value": "{{share}} used"
+  },
+  "connectors.can.tiktok_ads.1": {
+    "value": "See campaigns, ad groups and results"
+  },
+  "connectors.can.tiktok_ads.2": {
+    "value": "Create and adjust campaigns and ads"
+  },
+  "connectors.descriptions.tiktok_ads": {
+    "value": "TikTok ad campaigns, ad groups, ads and their results."
+  },
+  "work.card.background": {
+    "value": "In the background"
+  },
+  "work.card.left": {
+    "value": "~{{duration}} left"
+  },
+  "work.card.for": {
+    "value": "{{duration}} so far"
+  },
+  "work.card.done": {
+    "value": "Done in {{duration}}"
+  },
+  "work.card.ready": {
+    "value": "Done"
+  },
+  "work.card.taskClosed": {
+    "value": "Task #{{number}} closed"
+  },
+  "work.card.steps": {
+    "value": "Steps · {{done}} of {{total}}"
+  },
+  "work.card.stepsAll": {
+    "value": "Steps · {{count}}"
+  },
+  "work.card.working": {
+    "value": "Working"
+  },
+  "chat.work.line.done": {
+    "value": {
+      "one": "Done · {{count}} step",
+      "other": "Done · {{count}} steps"
+    }
+  },
+  "chat.work.line.step": {
+    "value": "step {{n}}"
+  },
+  "chat.work.line.stepOf": {
+    "value": "step {{n}} of {{total}}"
   }
 }

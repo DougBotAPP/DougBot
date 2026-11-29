@@ -1,4 +1,4 @@
-import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub } from "@dougbot/adapters";
+import type { ApprovalPortal, ErrorReporter, LiveActivitySender, PubSub, SandboxLauncher } from "@dougbot/adapters";
 import { type Database, ensureMessagePartitions, schema } from "@dougbot/db";
 import {
   type ArtifactDeps,
@@ -6,6 +6,7 @@ import {
   type BrowserLive,
   backfillListWeeks,
   type CarryDeps,
+  type ConnectorDeps,
   type ContextDeps,
   claimStuckPhoneSetups,
   clearOldOutboxPayloads,
@@ -46,8 +47,10 @@ import {
   type MailDeps,
   type OutboxJob,
   pollMailWatches,
+  pollTelegramBots,
   portalTasksTick,
   postAutonomyDigests,
+  provisionServerSandboxes,
   pruneDeletionCodes,
   pruneEmailChanges,
   pruneJoinRequests,
@@ -58,6 +61,7 @@ import {
   purgeDeletedArtifacts,
   purgeDeletedWikiPages,
   purgeLiveActivities,
+  purgeTelegramUpdates,
   queueApprovalDigests,
   reapRoutineRuns,
   recheckStuckPlans,
@@ -65,6 +69,7 @@ import {
   reconcileComposioConnectors,
   reconcileWorks,
   recoverStaleRuns,
+  refreshNativeTokens,
   refreshPlanModels,
   releaseJobs,
   settleHouseAiCharges,
@@ -72,10 +77,12 @@ import {
   sweepEndedInboxes,
   sweepExpiredVoice,
   sweepFeedbackFiles,
+  sweepInstinctCheckIns,
   sweepWidgetDrafts,
   syncAllTwins,
   syncLiveActivities,
   trashExpiredDrafts,
+  unloadIdleSessions,
   type VoiceDeps,
   wakeSnoozedNotifications,
 } from "@dougbot/engine";
@@ -128,6 +135,11 @@ export function logJobFailure(log: Logger, job: OutboxJob, error: unknown, outco
 
 export interface WorkerDeps {
   db: Database;
+  /**
+   * `MACHINE_PROVISIONING=server`: starts each waiting workspace's runner on this host (docs/adr/doug-0068, addendum
+   * 2026-11-27); absent otherwise.
+   */
+  sandboxes?: SandboxLauncher;
   handlers: JobHandlers;
   pubsub: PubSub;
   /** Memory jobs (idle reflection, nightly consolidation). */
@@ -148,6 +160,8 @@ export interface WorkerDeps {
   approvalPortal?: ApprovalPortal;
   /** The portal is this server's own (docs/adr/doug-0031): a workspace with no client has nothing put in step. */
   approvalPortalEmbedded?: boolean;
+  /** Connectors of our own (ADR 0170): Telegram bots without a webhook are polled. */
+  connectors?: ConnectorDeps;
   /** The agent browser's live view (ADR 0040): expired handoffs are told to its viewers. */
   browserLive?: BrowserLive;
   /** Connected computers: plans stuck at their limit are read again there (`recheckStuckPlans`). */
@@ -217,6 +231,10 @@ export const WORKER_INTERVALS_MS = {
   listWeeks: 6 * 3600_000,
   /** House AI calls the wallet didn't take when made (docs/adr/doug-0047-house-ai.md). */
   houseAiCharges: 10 * 60_000,
+  /** CLI sessions idle past their time read `unloaded` (docs/adr/doug-0068-agent-as-cli-session.md §2). */
+  cliSessions: 60_000,
+  /** Workspaces waiting for the computer this server starts for them (`MACHINE_PROVISIONING=server`). */
+  serverSandboxes: 30_000,
   /** Feedback files their purge job missed (it failed for good, or its row went first). */
   feedbackFiles: 6 * 3600_000,
   /** Wiki pages in the trash past 30 days are removed with their history. */
@@ -226,12 +244,20 @@ export const WORKER_INTERVALS_MS = {
   mailPoll: 30_000,
   /** The approval portal's cards and their tasks (ADR 9001 §11): a change on either side is on the other by then. */
   portalTasks: 20_000,
+  /** Telegram bots on a server the internet doesn't reach: `getUpdates` (ADR 0170 §5). */
+  telegramPoll: 30_000,
+  /** Long-lived tokens of our own connectors renewed before they end (Threads). */
+  connectorTokens: 12 * 3600_000,
+  /** What Telegram bots heard past 30 days. */
+  telegramPurge: 6 * 3600_000,
   /** Composio accounts' state: mailboxes (expired → "Reconnect") and connectors marked to reconnect (working again → active). */
   mailReconcile: 15 * 60_000,
   /** Workspaces past their deletion's date that nothing keeps any more (a hold lifted, a job lost): also at boot. */
   deletions: 3600_000,
   /** The right hand's ronda for people who have none yet (ADR 9005 §6): who joined or came back. Also at boot. */
   rightHandRondas: 3600_000,
+  /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
+  instinctCheckIns: 3600_000,
   /** Yesterday's stall-and-noise report, queued for an hour after the UTC day ended (once per day: its dedupe key). */
   opsReport: 3600_000,
   /** AI apps' expired requests, tokens and unused registrations (ADR 0119). */
@@ -436,6 +462,11 @@ export function startWorkers(deps: WorkerDeps) {
     if (given > 0) log.info("right hand house skills given", { given });
   });
 
+  every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
+    const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
+    if (sent > 0) log.info("instinct check-ins sent", { sent });
+  });
+
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {
     const expired = await expireApprovals({ db, pubsub: deps.pubsub });
     if (expired > 0) log.info("approvals expired", { expired });
@@ -493,6 +524,19 @@ export function startWorkers(deps: WorkerDeps) {
     });
   }
 
+  const sandboxes = deps.sandboxes;
+  if (sandboxes) {
+    every("serverSandboxes", WORKER_INTERVALS_MS.serverSandboxes, async () => {
+      const { started } = await provisionServerSandboxes({ db, launcher: sandboxes });
+      if (started.length > 0) log.info("workspace computers started on this server", { workspaces: started.length });
+    });
+  }
+
+  every("cliSessions", WORKER_INTERVALS_MS.cliSessions, async () => {
+    const unloaded = await unloadIdleSessions(db);
+    if (unloaded.length > 0) log.info("idle CLI sessions unloaded", { sessions: unloaded.length });
+  });
+
   const files = deps.artifacts;
   if (files) {
     every("artifactPurge", WORKER_INTERVALS_MS.artifactPurge, async () => {
@@ -520,6 +564,21 @@ export function startWorkers(deps: WorkerDeps) {
     });
     every("liveActivityPurge", WORKER_INTERVALS_MS.liveActivityPurge, () => purgeLiveActivities(db));
   }
+  const connectors = deps.connectors;
+  if (connectors) {
+    every("telegramPoll", WORKER_INTERVALS_MS.telegramPoll, async () => {
+      const fired = await pollTelegramBots(connectors);
+      if (fired > 0) void ticks.get("outbox")?.();
+    });
+  }
+  if (connectors) {
+    // Threads' 60-day tokens no call renewed in time (ADR 0170 §3).
+    every("connectorTokens", WORKER_INTERVALS_MS.connectorTokens, async () => {
+      const renewed = await refreshNativeTokens(connectors);
+      if (renewed > 0) log.info("connector tokens renewed", { renewed });
+    });
+  }
+  every("telegramPurge", WORKER_INTERVALS_MS.telegramPurge, () => purgeTelegramUpdates(db));
 
   every("wikiPurge", WORKER_INTERVALS_MS.wikiPurge, async () => {
     const purged = await purgeDeletedWikiPages(db);

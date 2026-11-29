@@ -46,6 +46,7 @@ import {
   upsertInPages,
   withServerCounts,
 } from "../lib/notifications";
+import { pageRefOf } from "../lib/page-ref";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
 import {
@@ -142,6 +143,7 @@ import type {
   EndpointModel,
   FileConversation,
   FileConversationRef,
+  FixedIp,
   ForeignMailbox,
   GifCategory,
   GifKey,
@@ -612,6 +614,30 @@ export const useSetHouseAi = (orgId: string) => {
       qc.setQueryData(keys.houseAi(orgId), view);
       // The Doug may think again with it: its no-AI cards read the AI status.
       void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+    },
+  });
+};
+
+/** The workspace's fixed Brazilian IP: its switch and what the wallet said (docs/adr/doug-0075-ip-fixo.md). */
+export const useFixedIp = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.fixedIp(orgId),
+    queryFn: () => api.fixedIp.get(orgId),
+    staleTime: 60_000,
+    enabled,
+  });
+};
+/** Turns the fixed IP on (the wallet charges the first month) or off (`configure`). */
+export const useSetFixedIp = (orgId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean): Promise<FixedIp> => api.fixedIp.set(orgId, on),
+    onSuccess: (view) => {
+      qc.setQueryData(keys.fixedIp(orgId), view);
+      // The first month came out of the credits.
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "media"] });
     },
   });
 };
@@ -2121,6 +2147,8 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
   const media = messageMediaOf(meta);
   // The quote bar of a live file's conversation (ADR 0199): the server adds the file's kind and title.
   const about = liveRefOf(meta);
+  // The page beside the conversation, from the browser extension (docs/adr/doug-0078-browser-extension.md).
+  const page = pageRefOf(meta);
   return {
     body,
     clientId,
@@ -2133,6 +2161,7 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(about
       ? { liveRef: { artifactId: about.artifactId, ...(about.selection ? { selection: about.selection } : {}) } }
       : {}),
+    ...(page ? { page } : {}),
   };
 }
 
@@ -2808,6 +2837,21 @@ export function useCarry(orgId: string) {
 export function useAgentTwins(orgId: string, agentId: string) {
   const api = useApi();
   return useQuery({ queryKey: keys.agentTwins(orgId, agentId), queryFn: () => api.carry.twins(orgId, agentId) });
+}
+
+/** Whether this workspace is in instinct mode (docs/adr/doug-0080-instinct-mode.md). */
+export function useInstinctMode(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.instinct(orgId), queryFn: () => api.orgs.instinct(orgId), enabled });
+}
+
+export function useSetInstinctMode(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
+    onSuccess: (view) => qc.setQueryData(keys.instinct(orgId), view),
+  });
 }
 
 /** Whether this workspace is a separate operation (ADR doug-0035): what its agents carry to the owner's others. */
@@ -5816,6 +5860,35 @@ export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | fa
 };
 
 /**
+ * The viewer's AI accounts at their plan's limit with agents stopped on them (ADR doug-0003, addendum 2026-11-27).
+ * The user event `ai.limit` and every change to the accounts refetch it; while one shows it reads again each minute,
+ * so it goes by itself at its reset.
+ */
+export const useAiLimits = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.aiLimits(orgId),
+    queryFn: () => api.machines.aiLimits(orgId),
+    enabled,
+    retry: false,
+    refetchInterval: (q) => ((q.state.data?.alerts.length ?? 0) > 0 ? 60_000 : false),
+    refetchOnWindowFocus: true,
+    meta: { quiet: true },
+  });
+};
+
+/** "Usar … como backup": in one click, then the alerts and the accounts read again. */
+export function useChooseBackup(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { accountId: string; backupId: string }) =>
+      api.machines.chooseBackup(orgId, v.accountId, v.backupId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) }),
+  });
+}
+
+/**
  * ADR 0041 §2: a sign-in on the computer, asked every 2 s until it ends (done, failed or expired), through failed
  * reads too (`loginRead` says how long they may last).
  */
@@ -8160,6 +8233,18 @@ export function usePortalJob(orgId: string, jobId: string | null) {
     if (was.jobId === jobId && was.state === "sending" && state && state !== "sending") void refreshPortal(qc, orgId);
   }, [qc, orgId, jobId, state]);
   return query;
+}
+
+/** Deletes a post sent to the portal, before it is scheduled; the card it was sent from leaves with it. */
+export function useDeletePortalItem(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { client: string; itemId: string }) =>
+      portalOf(api).deleteItem(orgId, input.client, input.itemId),
+    meta: { silent: true },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
 }
 
 /** Completes or changes a post at the portal (title, caption, date, status, editor). */

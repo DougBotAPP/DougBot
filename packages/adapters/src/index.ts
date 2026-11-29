@@ -24,6 +24,7 @@ export * from "./blob-postgres";
 export * from "./command-policy";
 export * from "./composio";
 export { parseAddressList } from "./composio-mail";
+export * from "./composio-relay";
 export * from "./database";
 export * from "./email";
 export * from "./error-reports";
@@ -51,12 +52,14 @@ export * from "./redact";
 export * from "./s3";
 export * from "./s3-fake";
 export * from "./sandbox";
+export * from "./sandbox-launcher";
 export * from "./search";
 export * from "./secret-box";
 export * from "./speech";
 export * from "./standard-webhooks";
 export * from "./stopwords";
 export * from "./storage-host";
+export * from "./upstream-proxy";
 export { createBitwardenSource } from "./vault/bitwarden";
 export { createOnePasswordSource } from "./vault/onepassword";
 export * from "./vault/site";
@@ -68,6 +71,7 @@ export * from "./web-push";
 export * from "./whatsapp";
 export * from "./whatsapp-media";
 export * from "./zim-media";
+export * from "./zim-media-fake";
 
 /**
  * Infrastructure the core talks to through interfaces, so each edition can

@@ -1,5 +1,6 @@
 import { useAuthConfig, useIssues, useMe, useOverview } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
+import { latestLabel } from "@dougbot/client/lib/server-outdated";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { isAppLocale, localeInfo, readyLocales } from "@dougbot/i18n/locale";
@@ -8,10 +9,11 @@ import { usePathname } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/account";
+import { openLink } from "@/lib/open-link";
 import { type SoundChoice, setSoundChoice, useSoundChoice } from "@/lib/sounds";
 import { useOrg } from "@/providers/org";
 import { WorkspaceSky } from "@/sky/Sky";
@@ -39,6 +41,7 @@ import { pickOne } from "../shared/PickerSheet";
 import { goBack, MentionCount, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { useTasksUnreadMarks } from "../shared/queries";
+import { tabRootEnd } from "../shell/TabScreen";
 import { useMyPerson, usePresenceOf } from "../status/hooks";
 import { personLine } from "../status/logic";
 import { openStatus } from "../status/StatusScreen";
@@ -48,9 +51,6 @@ import { openIssuesWithMe, workspacesBeyond } from "./logic";
 import { useLanguageChoice, usePushSwitch, useSoundLabel, useStartLabel } from "./PreferencePages";
 import { useChangePhoto } from "./parts";
 import { useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
-
-/** Under the list at a tab's root: the system's floating tab bar and its margin. */
-const TAB_BAR_ROOM = 100;
 
 /** The rows of Você's Work group. */
 type WorkRow = "issues" | "proposals" | "routines" | "wiki" | "drive" | "dashboards" | "memory" | "team";
@@ -91,6 +91,7 @@ const PHOTO_BADGE_AT = ((PHOTO + 6) / 2) * (1 - Math.SQRT1_2) - PHOTO_BADGE / 2;
 export function MeScreen({ tab = false }: { tab?: boolean }) {
   const { t, i18n } = useTranslation();
   const me = useMe();
+  const outdated = me.data?.updateAvailable;
   const meId = useMeId();
   const org = useOrg();
   const personal = isPersonal(org.org);
@@ -289,7 +290,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + (tab ? TAB_BAR_ROOM : 24) }}
+        contentContainerStyle={{ paddingBottom: tab ? tabRootEnd(Platform.OS, insets.bottom) : insets.bottom + 24 }}
       >
         <View style={[styles.groups, { paddingTop: headerHeight + 8 }]}>
           {/* You: your photo (a tap changes it), your name, your @ and workspace (a tap edits your account), then how
@@ -359,6 +360,36 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
               chevron
               onPress={() => open("/settings")}
             />
+            {/* A newer DougBot server is out (docs/adr/doug-0071-outdated-server-notice.md): the server tells only who
+                owns or configures a workspace, and the row stays until it is updated. */}
+            {outdated ? (
+              <GroupedRow
+                key="server-outdated"
+                icon="sparkle"
+                tint="azul"
+                label={t("serverOutdated.label")}
+                sub={t("serverOutdated.title", { version: latestLabel(outdated, i18n.language) })}
+                subLines={3}
+                chevron
+                onPress={() =>
+                  Alert.alert(
+                    t("serverOutdated.dialogTitle"),
+                    `${t("serverOutdated.run")}\n\n${outdated.howTo.command}`,
+                    [
+                      ...(outdated.howTo.guideUrl
+                        ? [
+                            {
+                              text: t("serverOutdated.guide"),
+                              onPress: () => openLink(outdated.howTo.guideUrl),
+                            },
+                          ]
+                        : []),
+                      { text: t("common.close"), style: "cancel" as const },
+                    ],
+                  )
+                }
+              />
+            ) : null}
           </GroupedList>
 
           {myAgents.length > 0 ? (

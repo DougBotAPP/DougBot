@@ -47,19 +47,37 @@ export function BoardFrame({ className, children }: { className?: string; childr
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
+    // Which edges hide part of the board: the canvas feathers and blurs only those (portal.css,
+    // `.portal-canvas[data-more-*]`). Sideways it is the board's own scroller; the foot, the page's.
+    const canvas = el.parentElement;
+    const page = el.closest<HTMLElement>(".shell__main");
+    const edges = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      canvas?.toggleAttribute("data-more-start", el.scrollLeft > 1);
+      canvas?.toggleAttribute("data-more-end", el.scrollLeft < max - 1);
+      if (!canvas || !page) return;
+      const foot = canvas.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom;
+      canvas.toggleAttribute("data-more-bottom", foot > 1);
+    };
+    el.addEventListener("scroll", edges, { passive: true });
+    page?.addEventListener("scroll", edges, { passive: true });
     const measure = () => {
+      edges();
       setWide(el.scrollWidth > el.clientWidth + 1);
       const next = columnsOf(el).map((c) => c.getAttribute("aria-label") ?? "");
       setNames((was) => (was.join("\n") === next.join("\n") ? was : next));
     };
     measure();
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    if (page) watch?.observe(page);
     watch?.observe(el);
     for (const child of el.children) watch?.observe(child);
     const board = el.querySelector(".portal-board");
     const added = typeof MutationObserver === "function" ? new MutationObserver(measure) : null;
     if (board) added?.observe(board, { childList: true });
     return () => {
+      el.removeEventListener("scroll", edges);
+      page?.removeEventListener("scroll", edges);
       watch?.disconnect();
       added?.disconnect();
     };
@@ -73,6 +91,8 @@ export function BoardFrame({ className, children }: { className?: string; childr
         </div>
         <div className={cx("issues-board portal-board", className)}>{children}</div>
       </div>
+      {/* The foot's feather, stuck to the page's foot while the board runs past it. */}
+      <div className="portal-edge" aria-hidden="true" />
       {wide && names.length > 1 && <ColumnDots wrap={wrap} names={names} />}
     </div>
   );

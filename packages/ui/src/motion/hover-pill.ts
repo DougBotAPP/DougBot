@@ -1,8 +1,10 @@
 /**
  * The hover pill (the owner, 24 November 2026: "tudo ser pílula, com fluidez num rollover, num dropdown, num click").
- * In a list of choices (the sidebar's places and rows, the rail, tabs, segmented controls, menus) one glass pill
+ * In a list of choices (the sidebar's places and rows, the rail, segmented controls, menus) one glass pill
  * follows the pointer from item to item on a spring instead of each item lighting up on its own, and follows the
- * keyboard's focus in menus. One listener on the document, one pill per list made on first use, transform and size
+ * keyboard's focus in menus. Not a tab strip: it clips at its hairline and its first label sits on the content's edge
+ * with no padding before it, so a pill there was a square box with the words against its side; a tab says hover with
+ * its underline instead (components.css). One listener on the document, one pill per list made on first use, transform and size
  * only: nothing re-renders. `prefers-reduced-motion` makes it jump instead of slide (the CSS's transition).
  */
 
@@ -12,7 +14,6 @@ const HOSTS: ReadonlyArray<readonly [host: string, item: string]> = [
   [".sidebar__dock", ".sidebar__item"],
   [".sidebar__me--rail", ":scope > button, :scope > a"],
   [".ac-seg", ".ac-seg__item"],
-  [".ac-tabs", ".ac-tab"],
   [".ac-menu", ".ac-menu__item"],
 ];
 

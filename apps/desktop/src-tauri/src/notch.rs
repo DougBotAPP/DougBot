@@ -1,5 +1,5 @@
 //! The notch: a borderless window over the MacBook's camera
-//! housing that shows what the agents are doing on this Mac. Off by default (Preferências → Geral):
+//! housing that shows what the agents are doing on this Mac. On by default on a Mac (Preferências → Geral):
 //! the window only exists while it's on. Rust finds the notch and places the window; the web view
 //! draws the island and asks for its size.
 
@@ -100,6 +100,15 @@ pub fn place(app: &AppHandle, width: f64, height: f64) -> Result<Option<NotchInf
             let _ = (window, width, height);
             None
         }
+    })
+}
+
+/// A light tap of the trackpad (NSHapticFeedbackManager's generic pattern), as the island opens or a button acts;
+/// nothing where there's no Force Touch trackpad.
+pub fn haptic(app: &AppHandle) -> Result<(), String> {
+    on_main(app, |_| {
+        #[cfg(target_os = "macos")]
+        native::haptic();
     })
 }
 
@@ -206,6 +215,15 @@ pub(crate) mod native {
         }
         // Out of the Dock's list of windows and the Window menu, as the popover.
         crate::keep_out_of_window_list(ns_window);
+    }
+
+    /// NSHapticFeedbackPatternGeneric (0) now (NSHapticFeedbackPerformanceTimeNow, 1).
+    pub fn haptic() {
+        unsafe {
+            let performer: *mut AnyObject = msg_send![class!(NSHapticFeedbackManager), defaultPerformer];
+            let Some(performer) = performer.as_ref() else { return };
+            let _: () = msg_send![performer, performFeedbackPattern: 0isize, performanceTime: 1usize];
+        }
     }
 
     /// Top-centered on the notch, shown without taking focus from the app in front.

@@ -36,6 +36,7 @@ export const keys = {
   /** Live voice with GPT-Live (ADR doug-0006): whether it works here. */
   liveVoice: (orgId: string) => ["org", orgId, "live-voice"] as const,
   houseAi: (orgId: string) => ["org", orgId, "house-ai"] as const,
+  fixedIp: (orgId: string) => ["org", orgId, "fixed-ip"] as const,
   phoneLine: (orgId: string) => ["org", orgId, "phone-line"] as const,
   /** A conversation's live voice room (its Join banner). */
   liveRoom: (orgId: string, channelId: string) => ["org", orgId, "live-room", channelId] as const,
@@ -78,6 +79,7 @@ export const keys = {
   carrySources: (orgId: string) => ["org", orgId, "carry-sources"] as const,
   agentTwins: (orgId: string, agentId: string) => ["org", orgId, "agent-twins", agentId] as const,
   separateOperation: (orgId: string) => ["org", orgId, "separate-operation"] as const,
+  instinct: (orgId: string) => ["org", orgId, "instinct"] as const,
   githubApp: (orgId: string) => ["org", orgId, "github-app"] as const,
   githubRepos: (orgId: string) => ["org", orgId, "github-repositories"] as const,
   githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,
@@ -103,6 +105,8 @@ export const keys = {
   /** Every single agent's reads (its page, its brain). */
   agentPages: (orgId: string) => ["org", orgId, "agent"] as const,
   aiAccounts: (orgId: string) => ["org", orgId, "ai-accounts"] as const,
+  /** Under `aiAccounts`: whatever refreshes the accounts refreshes their limits' alerts too. */
+  aiLimits: (orgId: string) => ["org", orgId, "ai-accounts", "limits"] as const,
   accountLogin: (orgId: string, machineId: string, loginId: string) =>
     ["org", orgId, "machine", machineId, "account-login", loginId] as const,
   agentChannels: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "channels"] as const,

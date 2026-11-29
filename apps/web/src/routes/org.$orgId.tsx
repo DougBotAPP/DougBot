@@ -1,10 +1,12 @@
 import { useMe } from "@dougbot/client";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
 import { usePageTextSize } from "@/chat/look";
+import { AiLimitNotices } from "@/components/AiLimitNotices";
 import { useFollowPickedAgent } from "@/components/AppIconPicker";
 import { Arrival } from "@/components/arrival/Arrival";
 import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
@@ -19,6 +21,7 @@ import { DetailsHost } from "@/components/DetailsHost";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import { LeaveChannelDialog } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/Loading";
+import { LabSidebar, PageRail } from "@/components/lab/LabShell";
 import { OutageNotices } from "@/components/MachineOutages";
 import { NavDrawerProvider, NavScrim, ShellBar } from "@/components/NavDrawer";
 import { NoticeIsland } from "@/components/NoticeIsland";
@@ -26,9 +29,13 @@ import { PushOpens } from "@/components/NotificationOpen";
 import { NotMember } from "@/components/NotMember";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
+import { TabLinkBridge } from "@/components/PageBits";
 import { PlacesTabBar } from "@/components/Places";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
+import { ServerOutdatedBanner } from "@/components/ServerOutdated";
+import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { Sidebar } from "@/components/Sidebar";
+import { SidebarResizer } from "@/components/SidebarResizer";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen, UpdatingBanner } from "@/components/Standing";
 import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
@@ -58,9 +65,16 @@ export const Route = createFileRoute("/org/$orgId")({
     return { me, membership };
   },
   component: OrgLayout,
-  // Opening the workspace takes a moment (the session check): the sky rises meanwhile.
-  pendingComponent: BootSplash,
+  // Opening the workspace takes a moment (the session check): the sky rises meanwhile. In the desktop app, whose cover
+  // already played the opening, the workspace's skeleton stands there at once instead (docs/adr/doug-0055-redesign-
+  // vidro.md, "Abrir leve"): never an empty window between the cover and the workspace, and never a second Doug.
+  pendingComponent: WorkspacePending,
+  ...(inDesktopApp() ? { pendingMs: 0, pendingMinMs: 0 } : {}),
 });
+
+function WorkspacePending() {
+  return inDesktopApp() ? <ShellGhost /> : <BootSplash />;
+}
 
 function OrgLayout() {
   const loaded = Route.useRouteContext();
@@ -109,6 +123,20 @@ function OrgLayout() {
   useEffect(() => {
     if (restart) void navigate({ to: "/onboarding", replace: true });
   }, [restart, navigate]);
+  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the conversations on the left, the pages
+  // in a slim rail on the right, flat panes. Everyone's by default; Modo Dev keeps the full sidebar, and so does a
+  // personal workspace (its own simpler sidebar, ADR 0159) and a server from before the choice (`showsAdvanced`).
+  const lab = labShape(membership);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (lab) root.dataset.shape = "lab";
+    else delete root.dataset.shape;
+    return () => {
+      delete root.dataset.shape;
+    };
+  }, [lab]);
+  // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
+  const [arrives] = useState(ghostOnScreen);
   // Outside the shell the app's window has no title bar: the page's top drags it.
   const strip = inDesktopApp() && <DesktopDragStrip />;
 
@@ -130,6 +158,7 @@ function OrgLayout() {
   return (
     <OrgProvider org={membership} me={me}>
       <RealtimeProvider orgId={membership.id}>
+        <TabLinkBridge orgId={membership.id} />
         <HeaderSearchProvider>
           <ArtifactViewerProvider>
             <NavDrawerProvider>
@@ -142,14 +171,16 @@ function OrgLayout() {
                   <ConnectAiProvider>
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
-                      <div className="shell">
+                      <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
                         <RefetchBar />
                         <CommandMenu />
                         <LeaveChannelDialog />
                         {!focused && (
                           <>
                             <NavScrim />
-                            <Sidebar />
+                            {lab ? <LabSidebar /> : <Sidebar />}
+                            {/* Its edge: dragged, the sidebar's width (the owner, 28 November 2026). */}
+                            <SidebarResizer shape={lab ? "lab" : "classic"} />
                             <ShellBar />
                             <PlacesTabBar />
                           </>
@@ -162,9 +193,11 @@ function OrgLayout() {
                           {!focused && !membership.deletion && (
                             <>
                               <UpdatingBanner />
+                              <ServerOutdatedBanner />
                               <HoldBanner />
                               <ComputerSetupNotice />
                               <OutageNotices />
+                              <AiLimitNotices />
                             </>
                           )}
                           <div className="shell__pages">
@@ -183,6 +216,7 @@ function OrgLayout() {
                             </LiveVoiceProvider>
                           </div>
                         </div>
+                        {lab && !focused && <PageRail />}
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>

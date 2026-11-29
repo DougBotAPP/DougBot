@@ -1,0 +1,139 @@
+/*
+ * Portal in the lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the clients as one list, each
+ * with what waits on it (for approval, in adjustment), its next post and its portal link at hand, and "Subir para
+ * aprovação" on top. A client opens on its own page (production's, `?client=`), which holds what the lab's client view
+ * holds: its board, its schedule (Cronograma), its materials and what was posted. Production's data and routes
+ * (ADR 9001, docs/adr/doug-0031-embedded-approval-portal.md).
+ */
+import { useApi, useAuthConfig, usePortalOverview } from "@dougbot/client";
+import { formatShortDate } from "@dougbot/client/lib/format";
+import { can } from "@dougbot/client/lib/permissions";
+import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
+import { Button, EmptyState, Icon } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ErrorState, LoadingLine } from "@/components/Loading";
+import { useOrg } from "@/components/org-context";
+import { ClientMark } from "@/components/portal/client-color";
+import { SendDialog } from "@/components/portal/SendDialog";
+import { useToast } from "@/lib/toast";
+import "./lab-pages.css";
+
+export function LabPortal() {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const api = useApi();
+  const toast = useToast();
+  const overview = usePortalOverview(org.id);
+  const changes = can(org, "assign_work");
+  // The clients' own links, where the server keeps the portal itself and the person may manage it.
+  const embedded = useAuthConfig().data?.approvalPortalEmbedded === true;
+  const links = useQuery({
+    queryKey: ["portal-clients", org.id],
+    queryFn: () => (api.portal as NonNullable<typeof api.portal>).clients(org.id),
+    enabled: embedded && changes && Boolean(api.portal),
+  });
+  const [sending, setSending] = useState(false);
+  const clients = overview.data?.clients ?? [];
+  const totals = portalTotals(clients);
+  const linkOf = (client: string) => links.data?.links?.[client] ?? null;
+  const copy = (link: string) =>
+    void navigator.clipboard?.writeText(link).then(
+      () => toast.show(t("lab.portal.copied")),
+      () => undefined,
+    );
+
+  return (
+    <div className="lab-page">
+      <header className="lab-page__head">
+        <div>
+          <h1 className="lab-page__title">{t("portal.title")}</h1>
+          <p className="lab-page__subtitle">
+            {clients.length > 0
+              ? `${t("portal.clients", { count: clients.length })} · ${t("portal.open", { count: totals.open })}`
+              : t("portal.subtitle")}
+          </p>
+        </div>
+        {changes && clients.length > 0 && (
+          <Button variant="primary" icon="send" onClick={() => setSending(true)}>
+            {t("portal.send")}
+          </Button>
+        )}
+      </header>
+      {sending && (
+        <SendDialog
+          open
+          client={null}
+          clients={clients.map((c) => c.client)}
+          card={null}
+          onClose={() => setSending(false)}
+        />
+      )}
+      {overview.isPending ? (
+        <LoadingLine />
+      ) : overview.isError ? (
+        <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
+      ) : clients.length === 0 ? (
+        <EmptyState icon="approve" title={t("portal.title")}>
+          {t("portal.subtitle")}
+        </EmptyState>
+      ) : (
+        <section className="lab-page__section" aria-label={t("lab.portal.clients")}>
+          <h2 className="lab-page__section-title">
+            {t("lab.portal.clients")}
+            <span className="lab-page__count">{clients.length}</span>
+          </h2>
+          <ul className="lab-rows lab-page__card">
+            {clients.map((c) => {
+              const name = c.name || portalClientName(c.client);
+              const waiting = c.counts.approval;
+              const link = linkOf(c.client);
+              return (
+                <li key={c.client} className="lab-rows__item">
+                  <Link
+                    to="/org/$orgId/portal"
+                    params={{ orgId: org.id }}
+                    search={{ client: c.client }}
+                    className="lab-rows__row"
+                  >
+                    <ClientMark client={c.client} logo={c.logo ?? undefined} color={c.color ?? undefined} size={32} />
+                    <span className="lab-rows__text">
+                      <span className="lab-rows__title">{name}</span>
+                      <span className="lab-rows__detail">
+                        {[
+                          `${t("portal.columns.approval")} ${c.counts.approval}`,
+                          `${t("portal.columns.adjusting")} ${c.counts.adjusting}`,
+                          c.next ? t("portal.next", { when: formatShortDate(i18n.language, c.next) }) : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    {waiting > 0 && (
+                      <span className="lab-rows__badge" data-tone="waiting">
+                        {t("lab.portal.waiting", { count: waiting })}
+                      </span>
+                    )}
+                  </Link>
+                  {link && (
+                    <button
+                      type="button"
+                      className="lab-rows__action"
+                      aria-label={t("lab.portal.copyLink", { name })}
+                      title={t("lab.portal.copyLink", { name })}
+                      onClick={() => copy(link)}
+                    >
+                      <Icon name="link" size={16} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

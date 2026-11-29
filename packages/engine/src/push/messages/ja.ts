@@ -29,6 +29,8 @@ export const strings: Partial<PushStrings> = {
   routineWaitingPlanBody: "プランがリセットされると実行されます。",
   planResetUnknownTitle: (p) => `${p} から上限のリセット時刻が届いていません`,
   planResetUnknownBody: (a) => `${a} の作業はまだ待機中です。`,
+  aiLimitTitle: (a) => `アカウント ${a} が上限に達しました`,
+  aiLimitBody: "このアカウントのエージェントが止まっています。AI を変えるか、予備のアカウントを追加してください。",
   machineConnectedTitle: "新しいコンピューターがワークスペースに追加されました",
   computerReadyTitle: "ワークスペースのコンピューターの準備ができました",
   computerReadyBody: "エージェントのページを開くと、ライブで見られます。",

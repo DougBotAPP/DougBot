@@ -91,18 +91,20 @@ describe("message action bars", () => {
     ]);
   });
 
-  test("agents keep 👍 👎 ✏️, get Reagir and Responder, and the same '…'", async () => {
+  test("an agent's bar is a person's: Reagir, Responder and '…', with 👍 👎 ✏️ in the '…'", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de Ada" });
-    expect(within(bar).getByRole("button", { name: "Útil" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Não ajudou" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Corrigir resposta" })).toBeTruthy();
+    // One way to react on the bar (the owner, 27 November 2026): the feedback that teaches the agent is in "…".
+    expect(within(bar).queryByRole("button", { name: "Útil" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Não ajudou" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Corrigir resposta" })).toBeNull();
     expect(within(bar).getByRole("button", { name: "Reagir" })).toBeTruthy();
     expect(within(bar).getByRole("button", { name: "Responder" })).toBeTruthy();
     const menu = await openMenu(within(bar).getByRole("button", { name: "Mais ações da mensagem" }));
-    // Não ajudou and Corrigir stay on the bar: the "…" is the right click's list.
-    expect(within(menu).queryByRole("menuitem", { name: "Não ajudou" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Útil" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Não ajudou" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Corrigir resposta" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Fixar mensagem" })).toBeTruthy();
   });
 
@@ -216,8 +218,14 @@ describe("message action bars", () => {
         body: m[2] ?? "",
       })),
     );
+    // One exception: the lab shape puts an agent's bar beside its words (lab.css; an agent's reply has no bubble there).
+    const LAB_AGENT_BAR =
+      /^html\[data-shape="lab"\] \.ac-msg\[data-look="bubbles"\]:not\(\.ac-msg--own\) > \.ac-msg__body > \.ac-msg__actions$/;
     const moved = rules.filter(
-      (r) => r.selector.includes("ac-msg__actions") && /(^|;)\s*(top|bottom|inset)\s*:/.test(r.body),
+      (r) =>
+        r.selector.includes("ac-msg__actions") &&
+        /(^|;)\s*(top|bottom|inset)\s*:/.test(r.body) &&
+        !LAB_AGENT_BAR.test(r.selector.trim()),
     );
     expect(moved.map((r) => r.at)).toEqual([]);
     const rows = rules.filter((r) => /\.channel__messages[^,]*\.ac-msg\s*$/.test(r.selector));
@@ -315,6 +323,7 @@ describe("message action bars", () => {
       const agent = screen().getByRole("menu", { name: "Ações da mensagem de Ada" });
       expect(items(agent)).toEqual([
         "Responder",
+        "Útil",
         "Não ajudou",
         "Corrigir resposta",
         "Copiar texto",
@@ -407,5 +416,41 @@ describe("message action bars", () => {
     expect(line.getAttribute("aria-pressed")).toBe("true");
     await click(within(panel).getByRole("button", { name: "Fechar a thread" }));
     expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
+  });
+
+  test("a hover changes nothing on the message itself, and my bubble's bar stands right beside it", () => {
+    const roots = [join(import.meta.dir, "../src"), join(import.meta.dir, "../../../packages/ui/src/styles")];
+    const sheets = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? sheets(join(dir, e.name)) : e.name.endsWith(".css") ? [join(dir, e.name)] : [],
+      );
+    const rules = roots.flatMap(sheets).flatMap((file) =>
+      [
+        ...readFileSync(file, "utf8")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+      ].map((m) => ({ at: `${file} ${(m[1] ?? "").trim()}`, selector: m[1] ?? "", body: m[2] ?? "" })),
+    );
+    // A row's hover (or the lack of it) never reshapes or relights its words, their time or the room kept for it: a
+    // bubble that grew to show its time on hover moved everything around it. Fading the time in place is fine.
+    const reshaping = rules.filter(
+      (r) =>
+        /\.ac-msg[^,{]*:(is|not)\([^)]*:hover|\.ac-msg[^\s,{]*:hover/.test(r.selector) &&
+        /\.ac-msg__(text|stamp|time)|::after/.test(r.selector) &&
+        /(^|;)\s*(display|width|min-width|max-width|height|padding[\w-]*|margin[\w-]*|content|filter)\s*:/.test(r.body),
+    );
+    expect(reshaping.map((r) => r.at)).toEqual([]);
+    // What hangs under or over my bubble (the receipt's words, the time, reactions, "Você") doesn't widen its column, or
+    // the bar left of the column would float away from a short bubble.
+    const hang = rules.find(
+      (r) =>
+        r.selector.includes(".ac-msg--own") &&
+        r.selector.includes(".ac-msg__foot") &&
+        /margin-left:\s*-100cqi/.test(r.body),
+    );
+    expect(hang).toBeTruthy();
+    expect(
+      rules.some((r) => /^\s*\.ac-msg--own\s*$/.test(r.selector) && /container-type:\s*inline-size/.test(r.body)),
+    ).toBe(true);
   });
 });

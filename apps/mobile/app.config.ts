@@ -344,8 +344,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // The lock screen (docs/adr/doug-0021-lock-screen.md): the Live Activity's widget extension (targets/live-activity)
     // and the notification service extension that registers a live block's buttons (targets/notification-service),
-    // signed with the app's team and listed for EAS's credentials like the share extension.
-    "@bacons/apple-targets",
+    // signed with the app's team and listed for EAS's credentials like the share extension. Their plugin,
+    // "@bacons/apple-targets", stays off until app.dougbot.notice and app.dougbot.live exist on the Apple team:
+    // the App Store Connect key can't register an identifier, and EAS stops the whole build on it.
     [
       // Salvar em Fotos: add-only access (the read text matches expo-image-picker's). No granular reads on Android:
       // saveToPhotos asks write-only, which needs none from Android 13 on.

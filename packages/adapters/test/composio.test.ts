@@ -513,7 +513,7 @@ describe("Composio webhooks", () => {
     expect(client.verifyWebhook(headers, body)).toEqual({ type: "other" });
   });
 
-  test("new Gmail message → mail.received with a normalised summary", () => {
+  test("new Gmail message → mail.received with a normalised summary", async () => {
     const body = JSON.stringify({
       id: "msg_2",
       type: "composio.trigger.message",
@@ -539,7 +539,7 @@ describe("Composio webhooks", () => {
         attachment_list: [{ attachmentId: "att1", filename: "a.pdf", mimeType: "application/pdf" }],
       },
     });
-    const event = client.verifyWebhook(sign(body, { id: "msg_2" }), body);
+    const event = await client.verifyWebhook(sign(body, { id: "msg_2" }), body);
     expect(event.type).toBe("mail.received");
     if (event.type !== "mail.received") return;
     expect(event.triggerId).toBe("ti_g");

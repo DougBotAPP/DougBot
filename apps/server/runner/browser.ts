@@ -1,4 +1,3 @@
-import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import {
@@ -59,6 +58,7 @@ import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
 import { BROWSER_WM_CLASS } from "./desktop-look";
 import type { DesktopSessions } from "./desktop-session";
+import { egressProxyChromeArgs } from "./egress-relay";
 import { RunnerError } from "./errors";
 import { processStartedAt } from "./exec";
 import {
@@ -79,6 +79,7 @@ import { bootId } from "./lock";
 import { CRASH_WORDS, pageLocale } from "./page-words";
 import { agentFolderName, isInside, ownedSafely } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { spawn, spawnSync } from "./spawn";
 import { prepareStartPage, type StartPageData } from "./start-page";
 import {
   FIELD_REFUSAL_MARK,
@@ -122,7 +123,8 @@ import {
  *   none, the distribution's Chromium (ADR 0153). Each agent has its own profile, so the
  *   person's own Chrome profile is never touched, and our Chrome never starts
  *   Google's updater itself (`--disable-updater-scheduler`: macOS blamed our
- *   app for it, "agentes was prevented from modifying apps"). A new version on
+ *   app for it, "agentes was prevented from modifying apps"), nor clones its
+ *   own app at start (`MacAppCodeSignClone`, see `CHROME_ARGS`). A new version on
  *   disk restarts an agent's Chrome on the same page once it is idle (`sweep`).
  *   A Chrome that is missing or won't start is told to the agent in plain words
  *   (`CHROME_FAILURES`), and the server reports it. A runner outside system mode
@@ -265,6 +267,9 @@ const DAEMON_HOLD_MS = 30_000;
 const PAGE_OPEN_MS = 1000;
 /** A tab whose socket didn't open is tried again after this; the relay carries the input meanwhile. */
 const PAGE_RETRY_MS = 10_000;
+/** How often a person's input waits for `agent-browser` to see a tab that opened or closed (`followTab`), and how long between. */
+const FOLLOW_TAB_TRIES = 3;
+const FOLLOW_TAB_RETRY_MS = 200;
 /** After a failed download or install, wait this long before trying again. */
 const RETRY_FAILURE_MS = 10 * 60_000;
 const STREAM_OPEN_MS = 5000;
@@ -615,7 +620,14 @@ export function chromeVersion(exe: string, platform: string = process.platform):
  * kept two of a 4-core computer's cores busy whether anyone watched or not,
  * and sent its desktop's viewers a stream of changes. The chip asking to sign
  * in to the browser, a feature of Chrome 147 (at least) to 155, stays off;
- * later versions read the profile's own switch (`prepareProfile`). The sites'
+ * later versions read the profile's own switch (`prepareProfile`). On macOS
+ * Google Chrome (158 measured) hard-links its own executable into a temporary clone of its app at
+ * every start (`MacAppCodeSignClone`, so an update under a running Chrome keeps
+ * its signature valid): macOS's App Management refuses that link to a process
+ * our app started (kernel log, 2026-11-26: "deny(1) file-link /Applications/
+ * Google Chrome.app/Contents/MacOS/Google Chrome") and shows "agentes.chat was
+ * prevented from modifying apps" at each new agent's or profile's Chrome. It
+ * is off: the runner restarts a Chrome on a new version itself (`sweep`). The sites'
  * sessions outlive Chrome stopping (idle, or moving to or from the agent's
  * desktop), as with Chrome's "Continue where you left off": a site that keeps
  * you signed in only until the browser closes (no "remember me") still has
@@ -632,7 +644,7 @@ export const CHROME_ARGS = [
   "--disable-updater-scheduler",
   "--disable-search-engine-choice-screen",
   "--force-prefers-reduced-motion",
-  "--disable-features=SigninPromoOnAvatarPill",
+  "--disable-features=SigninPromoOnAvatarPill,MacAppCodeSignClone",
   "--restore-last-session",
 ];
 /** `--screen-info`: without it a headless page's `screen` is 800x600, smaller than its own window. */
@@ -705,6 +717,8 @@ export function chromeLaunchArgs(
   debuggingPort = 0,
   startPage?: string,
   privateNetwork = false,
+  /** ADR 0237: a borrowing computer's proxy flags (`egressProxyChromeArgs`). */
+  proxy: readonly string[] = [],
 ): string[] {
   const ua = headed ? null : chromeUserAgent(version, platform);
   return [
@@ -715,7 +729,8 @@ export function chromeLaunchArgs(
     `--user-data-dir=${profile}`,
     ...(ua ? [`--user-agent=${ua}`] : []),
     ...(lang ? [`--lang=${lang}`] : []),
-    ...(privateNetwork ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : []),
+    ...(privateNetwork && proxy.length === 0 ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : []),
+    ...proxy,
     ...(typeof page === "string" ? [startPage && page === "about:blank" ? pathToFileURL(startPage).href : page] : page),
   ];
 }
@@ -820,12 +835,32 @@ export function prepareProfile(profile: string) {
 }
 
 /**
+ * Where Chrome keeps the tabs it saved, under the profile's `Default`: `Sessions` (Chrome 100 and later), a copy
+ * in `Sessions_Encrypted` (Chrome 156 writes both and restores from it when `Sessions` is gone), and the files of
+ * older versions.
+ */
+export const SAVED_TABS = [
+  "Sessions",
+  "Sessions_Encrypted",
+  "Current Session",
+  "Current Tabs",
+  "Last Session",
+  "Last Tabs",
+];
+
+/**
  * Before every start: the tabs Chrome saved go (`--restore-last-session` would open them again beside the page it
  * starts on, more of them at each restart), so the agent's browser starts on one page, or on the tabs the runner kept
- * for a computer that restarted or moved (`reopenedTabs`), never on Chrome's own pile. Its cookies stay.
+ * for a computer that restarted or moved (`reopenedTabs`), never on Chrome's own pile. Every copy goes
+ * (`SAVED_TABS`): with `Sessions_Encrypted` left, Chrome 156 restored the whole pile and added one more start page at
+ * each start. Its cookies stay.
  */
 export function forgetTabs(profile: string) {
-  return rm(path.join(profile, "Default", "Sessions"), { recursive: true, force: true }).catch(() => undefined);
+  return Promise.all(
+    SAVED_TABS.map((name) =>
+      rm(path.join(profile, "Default", name), { recursive: true, force: true }).catch(() => undefined),
+    ),
+  ).then(() => undefined);
 }
 
 /** A process asked to stop, then killed when it is still there half a second later. */
@@ -3501,6 +3536,7 @@ export class BrowserManager {
           this.opts.fixedPorts?.cdp ?? 0,
           startPage,
           this.opts.privateNetwork?.(),
+          egressProxyChromeArgs(),
         );
         try {
           const display = on && confinedChrome(exe) ? readableDisplay(on, session.folder) : on;
@@ -3613,10 +3649,12 @@ export class BrowserManager {
       this.opts.connectDevtools,
       (page) => this.pageCrashed(session, chrome, page),
       (targetId, popup) => {
+        this.followTab(session, targetId, true);
         if (!popup && !this.personsTurn(session.agentId)) return;
         session.keptTabs ??= new Set();
         session.keptTabs.add(targetId);
       },
+      (targetId) => this.followTab(session, targetId, false),
     );
     this.counters.set(chrome, counter);
     if (session.viewport) counter.emulate(emulationCommands(session.viewport, session.version ?? null));
@@ -5350,6 +5388,37 @@ export class BrowserManager {
     });
     stream.inputQueue = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * While a person drives, a tab opened or closed (a sign-in popup, a link's new tab, a popup that closed once signed
+   * in). `agent-browser` makes it its active tab when it next reads Chrome's events, but moves its stream there and
+   * says so (`tabs`) only after a command, and the person's input goes on the tab's own socket, never as a command.
+   * Their clicks and keys would go on to a tab in the background or one that is gone: Chrome holds a pointer move for
+   * a hidden tab until it draws again (it doesn't), so each one fails after `INPUT_TIMEOUT_MS`, and the view stays on
+   * the old picture. A tab list on the relay moves both, and the input after it waits for it. Asked again while the
+   * list doesn't show the change yet (`agent-browser` hears of it on its own socket, maybe later than this one).
+   */
+  private followTab(session: Session, targetId: string, opened: boolean) {
+    const stream = session.stream;
+    if (stream?.mode !== "control" || stream.closing) return;
+    stream.inputQueue = stream.inputQueue
+      .then(async () => {
+        for (let i = 0; i < FOLLOW_TAB_TRIES && session.stream === stream && !stream.closing; i++) {
+          if (i > 0) await new Promise((r) => setTimeout(r, FOLLOW_TAB_RETRY_MS));
+          // Not behind the agent's command the daemon may still finish: the stream's `tabs` says it when it gets there.
+          const answer = await this.relayAnswer(stream.port, { action: "tab_list" });
+          const tabs = isRecord(answer?.data) && Array.isArray(answer.data.tabs) ? answer.data.tabs : null;
+          if (!tabs) return;
+          if (tabs.some((t) => isRecord(t) && t.targetId === targetId) !== opened) continue;
+          const active = tabs.find((t) => isRecord(t) && t.active === true);
+          if (isRecord(active) && typeof active.targetId === "string" && TARGET_ID.test(active.targetId)) {
+            stream.targetId = active.targetId;
+          }
+          return;
+        }
+      })
+      .catch(() => undefined);
   }
 
   /**

@@ -300,3 +300,10 @@ This supersedes "the task's own git worktree and branch" in section 4, the item 
 - Approvals only bind actions that pass through us; on a machine with the owner's credentials that is a policy until runner isolation lands.
 - Only explicit participants can make work run on someone's computer.
 - The machine's disk keeps the executor's session; mission files and `notes.md` make that loss survivable.
+
+## Addendum, 27 November 2026: the plan strip without pixels
+
+In DougBot the checklist's strip (`PlanStrip`) is a row of rounded squares in the identity's glass, no longer a pixel
+strip in the agent's tones: done lime, doing a lime light gliding through, waiting for you a lime ring that breathes,
+stopped a still silver ring, to do a faint well (docs/adr/doug-0055-redesign-vidro.md, addendum of 27 November 2026).
+The words it carries are the same.

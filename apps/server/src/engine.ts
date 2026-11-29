@@ -26,11 +26,14 @@ import {
   blockSpecAt,
   bunHouseSocket,
   bunSideband,
+  COMPOSIO_RELAY_FORWARD_JOB,
   CodexBrain,
   type ContextDeps,
   CursorBrain,
   composioConnectorsOf,
+  composioRelayForwardHandler,
   connectOverHttp,
+  connectorMediaLinks,
   createAgentGifPoster,
   createAgentStyleToolSource,
   createApprovalRequestToolSource,
@@ -57,9 +60,12 @@ import {
   createDesktopPointers,
   createDesktopToolSource,
   createDeviceToolSource,
+  createEgressFetch,
+  createEgressRelay,
   createFeedbackToolSource,
   createFilePickToolSource,
   createFindAgentToolSource,
+  createFixedIp,
   createFollowUpToolSource,
   createGitHubAppSettings,
   createGitToolSource,
@@ -81,11 +87,14 @@ import {
   createMissionRunToolSource,
   createMissionToolSource,
   createModelGateway,
+  createNativeConnectorToolSource,
   createPassToolSource,
   createPermissionToolSource,
+  createPersonBrowserToolSource,
   createPhoneToolSource,
   createPlaceToolSource,
   createPortalToolSource,
+  createPurchaseToolSource,
   createReactToolSource,
   createReleaseAsksToolSource,
   createSandboxToolSource,
@@ -129,10 +138,12 @@ import {
   type Judge,
   type LiveDeps,
   type LiveVoiceDeps,
+  MACHINE_CALIBRATION_JOB,
   type MailDeps,
   type McpConnect,
   MEDIA_POLL_JOB,
   type MediaDeps,
+  machineCalibrationHandler,
   mediaPollHandler,
   messageRouter,
   missionTurnPermissions,
@@ -143,6 +154,7 @@ import {
   platformCapJudge,
   postPersonMessage,
   prepareAgentCode,
+  publicHttpsFetch,
   publishUserEvent,
   queueBudgetEmail,
   type ResolveHost,
@@ -200,6 +212,8 @@ export interface EngineOptions {
   onTiming?(name: string, ms: number, attrs: Record<string, unknown>): void;
   /** Tests: fake TypeSafe transport. */
   jevFetch?: typeof fetch;
+  /** Where DougBot's connector relay hands Composio's events on (tests); default: public addresses only. */
+  composioRelayFetch?: typeof fetch;
   /**
    * Tests: how long a person's message waits for their next one before the router decides, or before the run it
    * started makes its first model call (`ROUTER_QUIET_MS`).
@@ -407,6 +421,14 @@ export function buildEngine(o: EngineOptions) {
           })
         : null,
   };
+  // The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): rented from the credit wallet, where this server has one.
+  const fixedIp = createFixedIp({
+    db,
+    media: adapters.zimMedia?.proxy ?? null,
+    keyWrappers,
+    hub: () => machineHub,
+    log: o.log,
+  });
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
   const machineHub = createMachineHub({
     db,
@@ -414,6 +436,8 @@ export function buildEngine(o: EngineOptions) {
     replicaId: o.replicaId,
     readyEmail: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, gateway } : null,
     errors: o.errors,
+    egressUpstream: (orgId) => fixedIp.upstream(orgId),
+    egressUpstreamFailed: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
   });
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
@@ -553,6 +577,8 @@ export function buildEngine(o: EngineOptions) {
       createAgentStyleToolSource(),
       // The agents' own line on their commits, off or on again when a person asks any agent (ADR 0156).
       createCoAuthorToolSource(),
+      // Declaring a purchase before paying (docs/adr/doug-0080-instinct-mode.md).
+      createPurchaseToolSource(),
       // A person's feedback, sent by the agent they asked or offered by it when the app fails, where the server takes
       // feedback (ADR 0160 §11, §12).
       createFeedbackToolSource({
@@ -683,6 +709,17 @@ export function buildEngine(o: EngineOptions) {
         githubApp: githubAppAccess,
         callerIdentity: mcpCallerIdentity(config),
       }),
+      // Connectors of our own (ADR 0170): no MCP server, every tool served here.
+      createNativeConnectorToolSource({
+        ...connectorDeps,
+        artifacts,
+        monthlyCaps: { x: config.CONNECTOR_X_CALLS_PER_MONTH },
+        media: connectorMediaLinks({
+          secret: config.AGENTES_SECRET,
+          publicUrl: config.PUBLIC_URL,
+          resolveHost: o.resolveHost,
+        }),
+      }),
       // People's mailboxes (ADR 0038): only when the server has a mail path (Composio, IMAP).
       createMailToolSource({
         keyWrappers,
@@ -725,8 +762,16 @@ export function buildEngine(o: EngineOptions) {
       createWebToolSource({
         braveKey: config.BRAVE_SEARCH_API_KEY,
         searxngUrl: config.SEARXNG_URL,
+        // Pages a plain GET can't read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
+        firecrawl:
+          config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
+            ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }
+            : null,
         browser: browserTools.readPage,
         resolveHost: o.resolveHost,
+        // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
+        // then the workspace's fixed IP, then this server's own address.
+        lent: (orgId) => egressFetch.wayOut(orgId),
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
@@ -740,6 +785,9 @@ export function buildEngine(o: EngineOptions) {
         vision,
         publicUrl: config.PUBLIC_URL,
       }),
+      // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
+      // open, and only in a run that person is behind.
+      createPersonBrowserToolSource({ pubsub: adapters.pubsub, judge: context.judge, vision }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({
@@ -802,6 +850,12 @@ export function buildEngine(o: EngineOptions) {
   // Agents' desktops and terminals (ADR 0058): each person's stream paired with the runner's data socket for it,
   // its access checked again while open; control changing hands closes the views it hides. Where sessions are
   // screened no terminal opens: a shell nobody screens would be the way around it.
+  const egressRelay = createEgressRelay({ db, hub: machineHub, log: o.log });
+  const egressFetch = createEgressFetch(egressRelay, {
+    upstream: (orgId) => fixedIp.upstream(orgId),
+    failing: (orgId) => void fixedIp.failing(orgId).catch(() => undefined),
+    resolveHost: o.resolveHost,
+  });
   const streams = createStreamBroker({
     db,
     hub: machineHub,
@@ -821,7 +875,9 @@ export function buildEngine(o: EngineOptions) {
     recheck: (stream) => recheckStream(db, stream),
     reauthorize: (stream, mode) => reauthorizeStream(db, stream, mode),
     // An agent browser's live view has a data socket of its own too (ADR 0040 §7.1).
-    claim: (streamId, machineId, socket) => browserLive.claimView(streamId, machineId, socket),
+    // So does a lent connection's either side (ADR 0237).
+    claim: (streamId, machineId, socket, hello) =>
+      egressRelay.claim(hello, machineId, socket) ?? browserLive.claimView(streamId, machineId, socket),
     onReady: (stream) => {
       desktopPointers.opened(stream);
       return sessions?.ready(stream);
@@ -1138,6 +1194,15 @@ export function buildEngine(o: EngineOptions) {
   };
   const handlers = createJobHandlers(jobDeps);
   handlers[MEDIA_POLL_JOB] = mediaPollHandler(media);
+  // DougBot's connector relay hands Composio's events on to the installation they are for, only at public addresses
+  // (docs/adr/doug-0072-connectors-via-dougbot.md).
+  handlers[COMPOSIO_RELAY_FORWARD_JOB] = composioRelayForwardHandler({
+    db,
+    keyWrappers: () => keyWrappers,
+    fetch: o.composioRelayFetch ?? publicHttpsFetch(),
+  });
+  // A computer's measurement, followed until it ends (docs/adr/doug-0076-computer-calibration.md).
+  handlers[MACHINE_CALIBRATION_JOB] = machineCalibrationHandler({ db, hub: machineHub });
   // A failing block of one of the right hand's lanes is left out of its prompt: it shows here.
   reportLodiLaneErrors((lane, error) => {
     o.log?.warn("right hand lane failed", { lane, error: String(error) });
@@ -1191,6 +1256,8 @@ export function buildEngine(o: EngineOptions) {
     liveVoice,
     /** The house AI, for its settings' routes; null without its key or the wallet. */
     house,
+    /** The fixed Brazilian IP, for its settings' routes (docs/adr/doug-0075-ip-fixo.md). */
+    fixedIp,
     phone,
     videoReviews,
     /** The number's agent thinking (drafts of a number's instructions); undefined without a gateway. */

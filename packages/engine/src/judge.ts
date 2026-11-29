@@ -610,8 +610,8 @@ export async function everyoneShape(
         instructions:
           "A person wrote `message` to everyone in the conversation (@everyone), people and AI agents. How should the agents answer it?",
         criteria: {
-          one: "One answer serves everyone, so one agent answers for all: a rule or preference for all the agents, a question with one answer, a task or request one agent can do.",
-          each: "Each agent has its own answer about itself, so every agent answers: its name, its own usage or limit, its own status or opinion.",
+          one: "One answer serves everyone, so one agent answers for all: a rule or preference for all the agents, a question with one answer, a task or request one agent can do. Never this when the person asks about each agent separately (what each can do, each one's skills).",
+          each: "Each agent has its own answer about itself, so every agent answers: its name, what it is or does, its skills or abilities, its role, its own usage or limit, its own status or opinion. Asking what each agent can do, or for each one to speak, is always this.",
           none: "It asks nothing of the agents: an announcement, news, a greeting or something for the people here.",
         },
       },

@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { connect, createServer, type Socket } from "node:net";
+import { dialUpstream, type EgressUpstream, upstreamFailures } from "@dougbot/adapters";
 import { publicHostAddress, type ResolveHost, resolveHostDns } from "@dougbot/engine";
 
 /**
@@ -21,6 +22,8 @@ const IDLE_MS = 60_000;
 export interface BrowserProxy {
   /** `http://user:password@127.0.0.1:port`, for `agent-browser --proxy`. */
   url: string;
+  /** The same proxy for one workspace's sessions: its pages may leave through its fixed IP (doug-0075). */
+  urlFor(orgId: string): string;
   close(): Promise<void>;
 }
 
@@ -29,6 +32,13 @@ export interface BrowserProxyOptions {
   /** Tests: where a checked address is connected to (default the address and port asked). */
   connectTo?: (address: string, port: number) => Socket;
   log?: { warn(message: string, data?: Record<string, unknown>): void };
+  /**
+   * The workspace's fixed IP (docs/adr/doug-0075-ip-fixo.md): a page on port 80 or 443 of a workspace's session
+   * leaves through it when it has one, and this server's own way when it fails.
+   */
+  upstream?: (orgId: string) => Promise<EgressUpstream | null>;
+  /** It failed several connections in a row: the server asks for another address. */
+  failing?: (orgId: string) => void;
 }
 
 /** `host:port` of a CONNECT, or of an absolute `http://` request; null when it isn't one. */
@@ -77,11 +87,41 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
   const resolve = options.resolve ?? resolveHostDns;
   const user = "dougbot";
   const password = randomBytes(24).toString("hex");
-  const expected = Buffer.from(`Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`);
-  const authorized = (value: string | null) => {
-    if (!value) return false;
-    const got = Buffer.from(value);
-    return got.length === expected.length && timingSafeEqual(got, expected);
+  const expected = Buffer.from(password);
+  /** The workspace a session's credentials name (`o.<orgId>`), "" for the shared user, null when they are wrong. */
+  const authorized = (value: string | null): string | null => {
+    const basic = value ? /^basic\s+(\S+)$/i.exec(value)?.[1] : undefined;
+    if (!basic) return null;
+    const decoded = Buffer.from(basic, "base64").toString("utf8");
+    const colon = decoded.indexOf(":");
+    const name = decoded.slice(0, colon);
+    const got = Buffer.from(decoded.slice(colon + 1));
+    if (colon < 0 || got.length !== expected.length || !timingSafeEqual(got, expected)) return null;
+    if (name === user) return "";
+    return /^o\.[0-9a-f-]{36}$/i.test(name) ? name.slice(2) : null;
+  };
+  const failures = new Map<string, ReturnType<typeof upstreamFailures>>();
+  const failuresOf = (orgId: string) => {
+    let f = failures.get(orgId);
+    if (!f) {
+      f = upstreamFailures({ onFailing: () => options.failing?.(orgId) });
+      failures.set(orgId, f);
+    }
+    return f;
+  };
+  /** A tunnel through the workspace's fixed IP, or null: none, not the web's ports, or it failed. */
+  const throughFixedIp = async (orgId: string, to: { host: string; port: number }): Promise<Socket | null> => {
+    if (!orgId || !options.upstream || (to.port !== 80 && to.port !== 443)) return null;
+    const upstream = await options.upstream(orgId).catch(() => null);
+    if (!upstream) return null;
+    try {
+      const tunnel = await dialUpstream(upstream, to, options.connectTo ? { connect: options.connectTo } : {});
+      failuresOf(orgId).ok();
+      return tunnel;
+    } catch {
+      failuresOf(orgId).failed();
+      return null;
+    }
   };
   const answer = (socket: Socket, status: string, extra: string[] = []) => {
     socket.end([`HTTP/1.1 ${status}`, ...extra, "Content-Length: 0", "Connection: close", "", ""].join("\r\n"));
@@ -110,7 +150,8 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
   async function handle(client: Socket, lines: string[], rest: Buffer) {
     const [method = "", target = ""] = (lines[0] ?? "").split(" ");
     // Chrome asks without credentials first and sends them once challenged.
-    if (!authorized(header(lines, "proxy-authorization"))) {
+    const orgId = authorized(header(lines, "proxy-authorization"));
+    if (orgId === null) {
       answer(client, "407 Proxy Authentication Required", ['Proxy-Authenticate: Basic realm="dougbot"']);
       return;
     }
@@ -126,9 +167,13 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
         options.log?.warn("server browser: refused a private address", { port: to.port });
       return answer(client, checked.reason === "blocked" ? "403 Forbidden" : "502 Bad Gateway");
     }
-    const upstream = options.connectTo
-      ? options.connectTo(checked.address, to.port)
-      : connect({ host: checked.address, port: to.port });
+    // The workspace's fixed IP first (the name, so the proxy resolves it in Brazil), else the address checked here.
+    const tunnel = await throughFixedIp(orgId, { host: to.host, port: to.port });
+    const upstream =
+      tunnel ??
+      (options.connectTo
+        ? options.connectTo(checked.address, to.port)
+        : connect({ host: checked.address, port: to.port }));
     upstream.setTimeout(IDLE_MS, () => upstream.destroy());
     const closeBoth = () => {
       client.destroy();
@@ -139,7 +184,7 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
       else closeBoth();
     });
     client.on("error", closeBoth);
-    upstream.once("connect", () => {
+    const begin = () => {
       if (method === "CONNECT") {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         if (rest.length > 0) upstream.write(rest);
@@ -149,8 +194,11 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
       }
       client.pipe(upstream);
       upstream.pipe(client);
+      upstream.resume();
       client.resume();
-    });
+    };
+    if (tunnel) begin();
+    else upstream.once("connect", begin);
   }
 
   await new Promise<void>((ok, fail) => {
@@ -162,6 +210,7 @@ export async function startBrowserProxy(options: BrowserProxyOptions = {}): Prom
   if (!address || typeof address === "string") throw new Error("the browser proxy has no port");
   return {
     url: `http://${user}:${password}@127.0.0.1:${address.port}`,
+    urlFor: (orgId) => `http://o.${orgId}:${password}@127.0.0.1:${address.port}`,
     close: () => new Promise<void>((ok) => server.close(() => ok())),
   };
 }

@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import {
   appendFileSync,
@@ -16,6 +15,7 @@ import {
   symlinkSync,
   utimesSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,6 +75,7 @@ import {
 import { commitPathspecs, excludeLocally, git, gitWhy } from "./mission-worktree";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { type ChildProcess, spawn, spawnOutliving, spawnSync } from "./spawn";
 
 export { excludeLocally };
 
@@ -322,6 +323,7 @@ const WRAPPER_NAMES = [
   "renameSync",
   "utimesSync",
   "writeFileSync",
+  "writeSync",
   "path",
   "dir",
 ] as const;
@@ -350,12 +352,18 @@ const input = existsSync(file("stdin.txt")) ? openSync(file("stdin.txt"), "r") :
 // A token root keeps for the agent's account (spec.tokenFd): read whole off this wrapper's descriptor 3, then handed
 // on the command's own descriptor 3, which Claude Code reads and closes. Never in a file, nor in an environment.
 let token = spec.tokenFd ? readFileSync(3, "utf8") : "";
+// On Windows the command's input and output go through pipes this wrapper copies to the files, as the lab's
+// launcher always does: a descriptor handed down would cost the command its windowless console (libuv adds
+// CREATE_NO_WINDOW only when no stdio is inherited), and this wrapper, detached, has no console to lend it, so a
+// console window would open on the person's screen.
+const piped = process.platform === "win32";
+const io = piped ? [input === "ignore" ? "ignore" : "pipe", "pipe", "pipe"] : [input, out, err];
 let child;
 try {
   child = spawn(spec.file, spec.args, {
     cwd: spec.cwd,
     env: process.env,
-    stdio: token ? [input, out, err, "pipe"] : [input, out, err],
+    stdio: token ? [...io, "pipe"] : io,
     detached: process.platform !== "win32",
     windowsHide: true,
     windowsVerbatimArguments: spec.verbatim,
@@ -367,6 +375,16 @@ if (token) {
   child.stdio[3].on("error", () => {});
   child.stdio[3].end(token);
   token = "";
+}
+let drained = Promise.resolve();
+if (piped && child) {
+  if (input !== "ignore") { child.stdin.on("error", () => {}); child.stdin.end(readFileSync(input)); }
+  const copy = (from, to) => new Promise((done) => {
+    from.on("data", (b) => { try { writeSync(to, b); } catch {} });
+    from.on("end", done);
+    from.on("error", done);
+  });
+  drained = Promise.all([copy(child.stdout, out), copy(child.stderr, err)]);
 }
 writeFileSync(file("child.pid"), String(child.pid ?? ""));
 const kill = (signal) => {
@@ -396,13 +414,14 @@ if (spec.maxSeconds > 0) setTimeout(() => stop("timeout"), spec.maxSeconds * 100
 const poll = setInterval(() => { if (existsSync(file("cancel"))) stop("canceled"); }, 1000);
 child.on("error", (e) => { clearInterval(beat); clearInterval(poll); finish({ exitCode: 127, signal: null, error: String(e && e.message || e) }); });
 // Killed by a SIGTERM we didn't send: interrupted only if one reaches this wrapper too (its whole scope stopped).
-child.on("exit", (code, signal) => { clearInterval(beat); clearInterval(poll); exited = { code, signal }; if (!reason && signal === "SIGTERM") setTimeout(settle, ${OUTSIDE_SIGTERM_WAIT_MS}); else settle(); });
+// Its last output first (a program it left running may hold the pipes: two seconds at most).
+child.on("exit", (code, signal) => Promise.race([drained, new Promise((r) => setTimeout(r, 2000))]).then(() => { clearInterval(beat); clearInterval(poll); exited = { code, signal }; if (!reason && signal === "SIGTERM") setTimeout(settle, ${OUTSIDE_SIGTERM_WAIT_MS}); else settle(); }));
 `;
 
 /** The wrapper every task runs under (written next to the journal; plain JS for Node and Bun). */
 export const WRAPPER_SOURCE = `// agentes-runner task wrapper: runs one task and records how it ended.
 import { spawn } from "node:child_process";
-import { existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 const dir = process.argv[2];
 ${WRAPPER_BODY}`;
@@ -414,7 +433,7 @@ ${WRAPPER_BODY}`;
  */
 export function runTaskWrapper(dir: string) {
   const run = new Function(...WRAPPER_NAMES, WRAPPER_BODY) as (...args: unknown[]) => void;
-  run(spawn, existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync, path, dir);
+  run(spawn, existsSync, openSync, readFileSync, renameSync, utimesSync, writeFileSync, writeSync, path, dir);
 }
 
 const clampInt = (n: unknown, min: number, max: number, fallback: number) => {
@@ -457,8 +476,13 @@ export function claudeSessionExists(claudeHome: string, cwd: string, session: st
   return false;
 }
 
-/** Claude Code's answer when the session flag was the wrong one (exits at once). */
-export const WRONG_SESSION_FLAG = /already in use|no conversation found|session .* not found/i;
+/**
+ * Claude Code's answer when the session flag was the wrong one (exits at once). A line is read on from its first
+ * `session ` alone: a later one finds no ` not found` the first doesn't, and a line of many is read once, not once from
+ * each. The first is told by looking back to the one before: a loop over the line up to it runs out of stack (Node) or
+ * gives up (Bun) on a line of millions of characters.
+ */
+export const WRONG_SESSION_FLAG = /already in use|no conversation found|session (?<!session .*?session ).* not found/i;
 /** A start that ends within this long with that answer is retried once with the other flag. */
 export const FAST_FAIL_SECONDS = 30;
 
@@ -1020,7 +1044,7 @@ export class TaskManager {
       command = [this.opts.runtime ?? process.execPath, wrapper];
     }
     const [file, ...args] = command;
-    const start = (executor !== "shell" && this.opts.spawnCli) || spawn;
+    const start = (executor !== "shell" && this.opts.spawnCli) || spawnOutliving;
     // On Windows nothing a CLI task starts is looked for in its folder: cmd.exe's lookups, npm's launcher's bare `node`.
     const taskEnv = process.platform === "win32" && executor !== "shell" ? { ...env, ...NO_CWD_LOOKUP } : env;
     const child = start(file as string, [...args, dir], {
@@ -1332,7 +1356,12 @@ export class TaskManager {
       if (executor !== "shell") writeFileSync(path.join(dir, "stdin.txt"), input, { mode: 0o600 });
       // A Codex task's sandbox is what holds it: no way out through the agent's containers service (ADR 0169).
       const own = executor === "codex" ? withoutContainers(process.env) : process.env;
-      const base: NodeJS.ProcessEnv = { ...own, ...(secrets?.env ?? {}) };
+      // No Claude Code auto memory, as on a turn: the workspace's memory is the agent's.
+      const base: NodeJS.ProcessEnv = {
+        ...own,
+        ...(secrets?.env ?? {}),
+        ...(executor === "claude" ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } : {}),
+      };
       // As a turn's (ADR 0041 §5): the account's folder is the CLI's home and nothing else signs it in; a plan's key
       // goes in the env under the plan's name, a token only on descriptor 3 (`spawnWrapper`).
       const env = signIn ? accountEnv(signIn.kind, signIn.home, base) : base;
@@ -1950,7 +1979,7 @@ export async function commitChanges(
   const author =
     email.code === 0 && email.stdout.trim()
       ? []
-      : ["-c", `user.name=${handle} (agentes)`, "-c", `user.email=${handle}@agents.${opts.host ?? "invalid"}`];
+      : ["-c", `user.name=${handle} (DougBot)`, "-c", `user.email=${handle}@agents.${opts.host ?? "invalid"}`];
   const commit = await git(cwd, [...author, "commit", "-q", "-m", message], { env, timeoutMs: COMMIT_TIMEOUT_MS });
   return {
     startSha: opts.startSha,
@@ -1972,10 +2001,11 @@ export function isGitRepo(cwd: string): boolean {
  */
 export function itemFolder(repo: string, branch: string, taskId: string): string {
   const last = branch.trim().split("/").filter(Boolean).pop() ?? "";
+  // Trailing dashes from a run's first `-` only: without the lookbehind each `-` of a long run reads it to its end.
   const slug =
     last
       .replace(/[^A-Za-z0-9._-]+/g, "-")
-      .replace(/^[-.]+|-+$/g, "")
+      .replace(/^[-.]+|(?<!-)-+$/g, "")
       .slice(0, 60) || "item";
   let target = path.join(repo, "work", slug);
   if (existsSync(target)) target = path.join(repo, "work", `${slug}-${taskId.replace(/[^a-zA-Z0-9]/g, "").slice(-8)}`);

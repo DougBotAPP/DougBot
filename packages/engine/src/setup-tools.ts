@@ -20,9 +20,11 @@ import { AGENT_LOOK } from "./appearance";
 import { listApprovals } from "./approvals";
 import { addChannelMember, createChannel, listChannels } from "./channels";
 import { findMember } from "./chat-tools";
+import { connectsViaComposio, unavailableWhy } from "./connectors/apps-catalog";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { connectorListing, type ServerCatalog } from "./connectors/listing";
 import { MCP_PRESETS, presetForServer } from "./connectors/presets";
+import { CONNECTOR_NAMES } from "./connectors/sites";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { ownWords } from "./context/learn";
 import { decideProposal, proposeSettings, type SettingsProposalCard } from "./context/proposals";
@@ -263,7 +265,8 @@ export function catalogConnector(
   const hit =
     all.find((c) => slug(c.id) === key) ??
     all.find((c) => slug(c.label) === key) ??
-    (byAlias ? all.find((c) => c.id === byAlias) : undefined);
+    (byAlias ? all.find((c) => c.id === byAlias) : undefined) ??
+    all.find((c) => CONNECTOR_NAMES[c.id]?.some((n) => slug(n) === key));
   return hit ? { id: hit.id, label: hit.label, available: hit.available, soon: hit.soon } : null;
 }
 
@@ -880,7 +883,7 @@ export function createSetupToolSource(deps: {
             return {
               content: listed.soon
                 ? `${listed.label} doesn't let DougBot connect in one click yet. If it gives an API key, ask the person for its MCP server's https address and pass it as \`url\` (the dialog asks for the key).`
-                : `${listed.label} isn't available on this installation: whoever runs it has to turn it on first. Tell the person.`,
+                : `${unavailableWhy(listed.label, connectsViaComposio(listed.id, deps.catalog))} Tell the person exactly this.`,
               isError: true,
             };
           }

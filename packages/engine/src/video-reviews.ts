@@ -9,10 +9,12 @@ import {
   type LightCopy,
   type PubSub,
   type SpeechEngine,
+  StorageError,
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
+import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
 import { afterApproveOf, cardCaptionOf, queueDesignDelivery } from "./design-delivery";
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
@@ -91,8 +93,16 @@ export interface VideoReviewDeps {
 
 /** The job that makes a version's light copy, in the background after it arrives. */
 export const REVIEW_LIGHT_JOB = "video_review.light";
-/** The largest original a light copy is made from (read whole into memory). */
+/** The largest original read whole for the player when no `Range` comes (an editor's master past it redirects). */
 const LIGHT_SOURCE_BYTES = 600 * 1024 * 1024;
+/**
+ * The largest original read whole, in one request to the store, for its light copy: a bucket's single read has 15 s,
+ * which a file of a few hundred MB from a storage server outlasts ("aborted"). Past this the copy is made from disk,
+ * the file streamed to it.
+ */
+const WHOLE_READ_BYTES = 32 * 1024 * 1024;
+/** A light copy that failed is tried again when its review is opened, at most this often. */
+const LIGHT_RETRY_MS = 6 * 60 * 60_000;
 
 export interface VideoReviewVersionView {
   version: number;
@@ -782,6 +792,8 @@ export async function getVideoReview(
   // A version sent before light copies existed gets one the first time it's opened.
   if (review.medium !== "design") {
     for (const v of versions) if (v.lightState === "") await queueLight(deps, orgId, v.id);
+    // One that failed (the storage or the server was down) is tried again, so a phone isn't left on the original.
+    for (const v of versions) if (v.lightState === "failed") await retryLight(deps, orgId, v.id);
   }
   const editorIds = [...new Set(versions.flatMap((v) => (v.editedBy ? [v.editedBy] : [])))];
   const editors = editorIds.length
@@ -1400,6 +1412,29 @@ async function queueLight(
   if (asked) await enqueue(deps.db, { orgId, kind: REVIEW_LIGHT_JOB, payload: { versionId }, maxAttempts: 3 });
 }
 
+/** A failed light copy asked for again, when its last try is older than `LIGHT_RETRY_MS`. */
+async function retryLight(deps: Pick<VideoReviewDeps, "db" | "lightCopy" | "videoCopies">, orgId: string, id: string) {
+  if (!deps.lightCopy && !deps.videoCopies) return;
+  const since = new Date(Date.now() - LIGHT_RETRY_MS);
+  const [recent] = await deps.db
+    .select({ id: schema.outbox.id })
+    .from(schema.outbox)
+    .where(
+      and(
+        eq(schema.outbox.kind, REVIEW_LIGHT_JOB),
+        sql`${schema.outbox.payload}->>'versionId' = ${id}`,
+        sql`${schema.outbox.createdAt} > ${since}`,
+      ),
+    )
+    .limit(1);
+  if (recent) return;
+  await deps.db
+    .update(videoReviewVersions)
+    .set({ lightState: "" })
+    .where(and(eq(videoReviewVersions.id, id), eq(videoReviewVersions.lightState, "failed")));
+  await queueLight(deps, orgId, id);
+}
+
 /** The stored bytes of a version's video file (its newest file version). */
 async function versionFile(deps: Pick<VideoReviewDeps, "db" | "artifacts">, orgId: string, artifactId: string) {
   const [row] = await deps.db
@@ -1435,7 +1470,7 @@ export async function makeLightCopy(
   const file = await versionFile(deps, v.orgId, v.artifactId);
   // An editor's master (up to 2 GB) is copied from disk, never whole in memory (doug-0012).
   const copies = deps.videoCopies;
-  if (file && copies && (file.size > LIGHT_SOURCE_BYTES || !deps.lightCopy)) {
+  if (file && copies && (file.size > WHOLE_READ_BYTES || !deps.lightCopy)) {
     try {
       await onDisk(file.store, file.blobKey, async (input, dir) => {
         const output = join(dir, "light.mp4");
@@ -1449,7 +1484,7 @@ export async function makeLightCopy(
     }
     return;
   }
-  if (!file || !deps.lightCopy || file.size > LIGHT_SOURCE_BYTES) {
+  if (!file || !deps.lightCopy || file.size > WHOLE_READ_BYTES) {
     await settle("none");
     return;
   }
@@ -1476,6 +1511,11 @@ export async function makeLightCopy(
 /**
  * A version's video for the player, after the same check as the review itself: its light copy when there is one
  * (unless `original`), else the file. A light copy that went missing (the files moved) is made again.
+ *
+ * The original plays at once, the light copy being made or not (doug-0012, addendum 2026-11-27): a `range` the player
+ * sends is read from the store as that part alone (`part`, a `206`), so an editor's master of 2 GB starts in a second
+ * and never passes whole through this server. Without a part to read here (no range, a store that reads only whole
+ * objects) a master too large to hold is the file's own download, which streams (`redirect`).
  */
 export async function reviewVideo(
   deps: Pick<VideoReviewDeps, "db" | "artifacts" | "lightCopy" | "videoCopies">,
@@ -1483,8 +1523,20 @@ export async function reviewVideo(
   orgId: string,
   reviewId: string,
   version: number,
-  options: { original?: boolean } = {},
-): Promise<{ body: Uint8Array; contentType: string; light: boolean } | { redirect: string }> {
+  options: { original?: boolean; range?: string } = {},
+): Promise<
+  | { body: Uint8Array; contentType: string; light: boolean }
+  | { part: { start: number; end: number }; size: number; body: Uint8Array; contentType: string; light: false }
+  | {
+      part: { start: number; end: number };
+      size: number;
+      stream: ReadableStream<Uint8Array>;
+      contentType: string;
+      light: false;
+    }
+  | { bad: true; size: number }
+  | { redirect: string }
+> {
   const review = await requireReview(deps.db, userId, orgId, reviewId);
   const [v] = await deps.db
     .select()
@@ -1499,13 +1551,38 @@ export async function reviewVideo(
     await deps.db.update(videoReviewVersions).set({ lightState: "" }).where(eq(videoReviewVersions.id, v.id));
     await queueLight(deps, orgId, v.id);
   }
-  // An editor's master is too large to hold here: the light copy plays once it is ready, and the original is the
-  // file's own download, which streams.
-  if (file.size > LIGHT_SOURCE_BYTES) {
-    if (options.original || v.lightState === "none" || v.lightState === "failed") {
-      return { redirect: `/api/app/organizations/${orgId}/artifacts/${v.artifactId}/file` };
+  // The original, exactly the part the player asks for, as the store reads it: Apple's player gives up on a part
+  // shorter than it asked for, and a long one is never held whole here.
+  if (file.store.streamRange) {
+    const asked = rangePart(options.range, file.size, Number.POSITIVE_INFINITY);
+    if (asked === "bad") return { bad: true, size: file.size };
+    if (asked) {
+      const read = await file.store.streamRange(file.blobKey, asked.start, asked.end);
+      if (read) {
+        return {
+          stream: read.stream,
+          part: asked,
+          size: read.total,
+          contentType: read.contentType || "video/mp4",
+          light: false,
+        };
+      }
     }
-    throw new ConflictError("Its light copy is still being made", "video_review.preparing");
+  }
+  // Else only the part the player asks for (up to a cap), where the store reads parts (S3, the disk).
+  const part = file.store.getRange ? rangePart(options.range, file.size) : null;
+  if (part === "bad") return { bad: true, size: file.size };
+  if (part && file.store.getRange) {
+    const read = await file.store.getRange(file.blobKey, part.start, part.end).catch((error: unknown) => {
+      if (error instanceof StorageError && error.code === "range_not_satisfiable") return "bad" as const;
+      throw error;
+    });
+    if (read === "bad") return { bad: true, size: file.size };
+    if (!read) throw new NotFoundError("The stored file is missing");
+    return { part, size: read.total, body: read.body, contentType: read.contentType || "video/mp4", light: false };
+  }
+  if (file.size > LIGHT_SOURCE_BYTES) {
+    return { redirect: `/api/app/organizations/${orgId}/artifacts/${v.artifactId}/file` };
   }
   const object = await file.store.get(file.blobKey);
   if (!object) throw new NotFoundError("The stored file is missing");

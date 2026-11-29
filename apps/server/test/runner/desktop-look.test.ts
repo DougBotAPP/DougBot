@@ -906,9 +906,12 @@ function liveComputer() {
       path.join(bin, name),
       [
         "#!/bin/sh",
+        // The panel on the bus: there until its Terminate, back once a new one starts (unless `PANEL_STAYS_OFF`).
+        'case "$*" in *NameHasOwner*) [ -e "$PANEL_UP" ] && echo "   boolean true" || echo "   boolean false"; exit 0 ;; esac',
         `{ printf '%s %s' ${name} "$DBUS_SESSION_BUS_ADDRESS"; for a; do printf ' [%s]' "$a"; done; echo; } >> "$CALLS"`,
         'n=$(wc -l < "$CALLS")',
-        '[ $n -lt "$FAILS_AT" ]',
+        '[ $n -lt "$FAILS_AT" ] || exit 1',
+        'case "$*" in *Panel.Terminate*) rm -f "$PANEL_UP" ;; *"-f xfce4-panel"*) [ -n "$PANEL_STAYS_OFF" ] || : > "$PANEL_UP" ;; esac',
         "",
       ].join("\n"),
       { mode: 0o755 },
@@ -928,10 +931,19 @@ function liveComputer() {
     }
   };
   /** The look's script, live, as the runner runs it on `display`'s desktop. */
-  const run = (home: string, o: LookOptions, display: string, failsAt = 1_000_000) => {
+  const panelUp = path.join(root, "panel-up");
+  const run = (home: string, o: LookOptions, display: string, failsAt = 1_000_000, panelStaysOff = false) => {
     const { argv, input } = lookCommand(home, o, true);
+    writeFileSync(panelUp, "");
     const done = spawnSync(argv[0] as string, [...argv.slice(1, -1), proc], {
-      env: { PATH: `${bin}:/usr/bin:/bin`, DISPLAY: display, CALLS: calls, FAILS_AT: String(failsAt) },
+      env: {
+        PATH: `${bin}:/usr/bin:/bin`,
+        DISPLAY: display,
+        CALLS: calls,
+        FAILS_AT: String(failsAt),
+        PANEL_UP: panelUp,
+        ...(panelStaysOff ? { PANEL_STAYS_OFF: "1" } : {}),
+      },
       input,
       timeout: 10_000,
     });
@@ -949,9 +961,14 @@ const keeperStarted = (bus: string, home: string) =>
 const noted = (bus: string, settings: string[][]) =>
   settings.map((args) => `xfconf-query ${bus}${args.map((a) => ` [${a}]`).join("")}`);
 
-/** What the fake `dbus-send` notes for the panel's restart on `bus`: its D-Bus Terminate, as `xfce4-panel -r` asks. */
-const restarted = (bus: string) =>
-  `dbus-send ${bus} [--session] [--print-reply] [--dest=org.xfce.Panel] [/org/xfce/Panel] [org.xfce.Panel.Terminate] [boolean:true]`;
+/**
+ * What the fakes note for the panel's restart on `bus`: its D-Bus Terminate (quit, not its own restart, which raced
+ * its old name and left no panel), then a new panel in the session once the old one left the bus.
+ */
+const restarted = (bus: string) => [
+  `dbus-send ${bus} [--session] [--print-reply] [--dest=org.xfce.Panel] [/org/xfce/Panel] [org.xfce.Panel.Terminate] [boolean:false]`,
+  `setsid ${bus} [-f] [xfce4-panel]`,
+];
 
 test.if(posix)(
   "live, on a desktop that runs: the files, its settings through its own session's bus, its panel's restart, the marker; another display's left alone",
@@ -972,13 +989,13 @@ test.if(posix)(
     expect(readFileSync(path.join(home, LOOK_MARKER), "utf8")).toBe(`${lookId(home, o)}\n`);
     // Then the panel's restart, from its own main loop: it reads its settings, gtk.css and docklike's file again. Then
     // the keeper starts in that session (ADR 0168).
-    expect(c.called()).toEqual([...noted(bus, lookSettings(home, o)), restarted(bus), keeperStarted(bus, home)]);
+    expect(c.called()).toEqual([...noted(bus, lookSettings(home, o)), ...restarted(bus), keeperStarted(bus, home)]);
 
     // A session whose panel isn't running: its settings go, no panel is started, and its keeper starts.
     const other = path.join(c.root, "other");
     c.process(51, "xfce4-session", { DISPLAY: ":78", DBUS_SESSION_BUS_ADDRESS: "unix:path=/tmp/dbus-eve" });
     expect(c.run(other, o, ":78")).toBe(0);
-    expect(c.called().slice(lookSettings(home, o).length + 2)).toEqual([
+    expect(c.called().slice(lookSettings(home, o).length + 3)).toEqual([
       ...noted("unix:path=/tmp/dbus-eve", lookSettings(other, o)),
       keeperStarted("unix:path=/tmp/dbus-eve", other),
     ]);
@@ -1021,7 +1038,12 @@ test.if(posix)(
     expect(existsSync(marker)).toBe(false);
     // Every setting taken, the panel's restart refused.
     expect(c.run(home, look(), ":77", 3 + settings.length + 1)).toBe(4);
-    expect(c.called().at(-1)).toBe(restarted(bus));
+    expect(c.called().at(-1)).toBe(restarted(bus)[0]);
+    expect(existsSync(marker)).toBe(false);
+    // The panel quit, but no new one came on the bus within 5 s: 4, and the marker stays.
+    const before = c.called().length;
+    expect(c.run(home, look(), ":77", 1_000_000, true)).toBe(4);
+    expect(c.called().slice(before).slice(-2)).toEqual(restarted(bus));
     expect(existsSync(marker)).toBe(false);
 
     // xfconfd wrote what it held over the files it read: the desktop's next start writes the look again.

@@ -1,8 +1,8 @@
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Text as RNText, StyleSheet, View } from "react-native";
 import { VERDE_BOTAO } from "../brand/tokens";
-import { GLASS_END, GLASS_START, glassLook } from "./glass-look";
+import { GlassFill } from "./GlassFill";
+import { glassLook } from "./glass-look";
 import type { IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
@@ -132,15 +132,7 @@ export function Button({
           glass ? { ...glass.rim, borderWidth: glass.rimWidth } : null,
         ]}
       >
-        {glass ? (
-          <LinearGradient
-            colors={glass.fill}
-            locations={glass.locations}
-            start={primary ? { x: 0, y: 0 } : GLASS_START}
-            end={primary ? { x: 1, y: 1 } : GLASS_END}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : null}
+        {glass ? <GlassFill look={glass} /> : null}
         {loading ? <ActivityIndicator size="small" color={textColor} /> : leading ? leading(textColor) : null}
         <RNText
           numberOfLines={1}

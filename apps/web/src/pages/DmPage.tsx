@@ -4,21 +4,25 @@ import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audien
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
+import { labShape } from "@dougbot/client/lib/simple-mode";
 import { Avatar, Button, EmptyState, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { AudienceChip } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
+import { LabModelPickerButton } from "@/components/ai/LabModelPicker";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
-import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
+import { SessionTabs } from "@/components/lab/SessionTabs";
+import { COMPACT_QUERY, NavBack, NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
 import { LetMeTalkButton } from "@/components/ReachLines";
@@ -28,7 +32,7 @@ import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
-import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
+import { ChannelPage, type DmSideControl } from "./ChannelPage";
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
@@ -106,6 +110,41 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
     // The agent's panel open beside the conversation already shows its owner and how it thinks: the header keeps its role.
     // On a phone the line keeps the role alone too: the rest is one tap away, on the agent's page.
     const sideSays = Boolean(side?.open && side.docked) || compact;
+    // The lab's header (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): who it is with as a pill, the
+    // conversation's sessions as tabs with "+" for a new one, then how the agent thinks and the side panel's toggle.
+    if (labShape(org))
+      return (
+        <header className="channel__header lab-head">
+          <NavToggle />
+          <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
+            <div className="dm-who__text lab-head__pill">
+              {agent ? (
+                <AgentAvatar agentId={agent.id} name={agent.name} size="xs" />
+              ) : (
+                <Avatar name={name} imageUrl={person?.image} size="xs" />
+              )}
+              <h1 className="channel__title lab-head__name">{name}</h1>
+            </div>
+          </DmWho>
+          {agent && <SessionTabs channelId={dm.data.channelId} name={agent.name} />}
+          <div className="lab-head__end">
+            {agent && <LabModelPickerButton agent={agent} className="lab-head__brain" />}
+            {side && (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="sidebar"
+                className="channel__icon dm-side-toggle"
+                aria-label={t("agentSide.label")}
+                aria-pressed={side.open}
+                title={t(side.open ? "agentSide.hide" : "agentSide.show")}
+                onClick={side.toggle}
+              />
+            )}
+          </div>
+        </header>
+      );
     return (
       <header className="channel__header">
         <NavBack />

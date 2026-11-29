@@ -68,8 +68,9 @@ export function CompanyFields({
 }: {
   value: CompanyAnswers;
   onChange: (next: CompanyAnswers) => void;
-  files: readonly PickedFile[];
-  onFiles: (next: PickedFile[]) => void;
+  /** Files for the Drive; without `onFiles` the step asks for none (the first run, docs/adr/doug-0042-onboarding-curto.md). */
+  files?: readonly PickedFile[];
+  onFiles?: (next: PickedFile[]) => void;
 }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
@@ -82,7 +83,7 @@ export function CompanyFields({
       name: a.name,
       type: a.mimeType ?? "application/octet-stream",
     }));
-    onFiles([...files, ...picked].slice(0, COMPANY_FILES_MAX));
+    onFiles?.([...(files ?? []), ...picked].slice(0, COMPANY_FILES_MAX));
   };
   return (
     <>
@@ -132,60 +133,64 @@ export function CompanyFields({
         returnKeyType="done"
         maxLength={200}
       />
-      <GroupedHeader>{t("onboarding.company.files")}</GroupedHeader>
-      <View style={styles.rows}>
-        {value.files.map((name) => (
-          <View key={`kept:${name}`} style={[styles.file, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-            <Icon name="file" size={16} color={c.muted} />
-            <Text variant="small" numberOfLines={1} style={styles.fill}>
-              {name}
-            </Text>
-            <Text variant="caption" tone="faint">
-              {t("onboarding.company.inDrive")}
-            </Text>
+      {onFiles && files ? (
+        <>
+          <GroupedHeader>{t("onboarding.company.files")}</GroupedHeader>
+          <View style={styles.rows}>
+            {value.files.map((name) => (
+              <View key={`kept:${name}`} style={[styles.file, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+                <Icon name="file" size={16} color={c.muted} />
+                <Text variant="small" numberOfLines={1} style={styles.fill}>
+                  {name}
+                </Text>
+                <Text variant="caption" tone="faint">
+                  {t("onboarding.company.inDrive")}
+                </Text>
+                <Pressable
+                  onPress={() => onChange({ ...value, files: value.files.filter((f) => f !== name) })}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common.removeName", { name })}
+                  hitSlop={12}
+                >
+                  <Icon name="x" size={16} color={c.faint} />
+                </Pressable>
+              </View>
+            ))}
+            {files.map((file) => (
+              <View key={`new:${file.uri}`} style={[styles.file, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+                <Icon name="file" size={16} color={c.muted} />
+                <Text variant="small" numberOfLines={1} style={styles.fill}>
+                  {file.name}
+                </Text>
+                <Pressable
+                  onPress={() => onFiles(files.filter((f) => f !== file))}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common.removeName", { name: file.name })}
+                  hitSlop={12}
+                >
+                  <Icon name="x" size={16} color={c.faint} />
+                </Pressable>
+              </View>
+            ))}
             <Pressable
-              onPress={() => onChange({ ...value, files: value.files.filter((f) => f !== name) })}
+              onPress={() => void pick()}
               accessibilityRole="button"
-              accessibilityLabel={t("common.removeName", { name })}
-              hitSlop={12}
+              accessibilityLabel={`${t("onboarding.company.filesPick")}. ${t("onboarding.company.filesText")}`}
+              style={({ pressed }) => [styles.drop, { borderColor: c.lineStrong }, pressed ? styles.pressed : null]}
             >
-              <Icon name="x" size={16} color={c.faint} />
+              <Icon name="up" size={20} color={c.muted} />
+              <View style={styles.fill}>
+                <Text variant="subhead" style={styles.bold}>
+                  {t("onboarding.company.filesPick")}
+                </Text>
+                <Text variant="footnote" tone="muted">
+                  {t("onboarding.company.filesText")}
+                </Text>
+              </View>
             </Pressable>
           </View>
-        ))}
-        {files.map((file) => (
-          <View key={`new:${file.uri}`} style={[styles.file, { backgroundColor: c.raised, borderColor: c.line2 }]}>
-            <Icon name="file" size={16} color={c.muted} />
-            <Text variant="small" numberOfLines={1} style={styles.fill}>
-              {file.name}
-            </Text>
-            <Pressable
-              onPress={() => onFiles(files.filter((f) => f !== file))}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.removeName", { name: file.name })}
-              hitSlop={12}
-            >
-              <Icon name="x" size={16} color={c.faint} />
-            </Pressable>
-          </View>
-        ))}
-        <Pressable
-          onPress={() => void pick()}
-          accessibilityRole="button"
-          accessibilityLabel={`${t("onboarding.company.filesPick")}. ${t("onboarding.company.filesText")}`}
-          style={({ pressed }) => [styles.drop, { borderColor: c.lineStrong }, pressed ? styles.pressed : null]}
-        >
-          <Icon name="up" size={20} color={c.muted} />
-          <View style={styles.fill}>
-            <Text variant="subhead" style={styles.bold}>
-              {t("onboarding.company.filesPick")}
-            </Text>
-            <Text variant="footnote" tone="muted">
-              {t("onboarding.company.filesText")}
-            </Text>
-          </View>
-        </Pressable>
-      </View>
+        </>
+      ) : null}
     </>
   );
 }

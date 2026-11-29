@@ -622,8 +622,8 @@ html:not([data-pointer]) .consult-pair__row:focus-visible {
 }
 
 .sidebar {
-  flex: 0 0 272px;
-  width: 272px;
+  flex: 0 0 var(--side-w, 272px);
+  width: var(--side-w, 272px);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -632,6 +632,59 @@ html:not([data-pointer]) .consult-pair__row:focus-visible {
   background: var(--surface-sunken);
   color: var(--ink);
   overflow: hidden;
+}
+/*
+ * The sidebar's edge (SidebarResizer.tsx): over the gap between the sidebar and the page, as tall as the sidebar,
+ * placed by measure. A thin line shows on hover (after a beat, so crossing the gap doesn't flash it), while dragging
+ * and on the keyboard's focus. While dragging nothing selects and the whole window keeps the resize cursor.
+ */
+.side-resize {
+  position: absolute;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+}
+.side-resize[hidden] {
+  display: none;
+}
+.side-resize::before {
+  content: "";
+  position: absolute;
+  inset-block: 24px;
+  left: calc(50% - 1px);
+  width: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--out);
+}
+.side-resize:hover::before {
+  opacity: 1;
+  transition-delay: 120ms;
+}
+.side-resize[data-dragging]::before {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ink) 44%, transparent);
+  transition-delay: 0s;
+}
+html:not([data-pointer]) .side-resize:focus-visible {
+  outline: none;
+}
+html:not([data-pointer]) .side-resize:focus-visible::before {
+  opacity: 1;
+  width: 4px;
+  left: calc(50% - 2px);
+  background: var(--focus-color);
+}
+html[data-sidebar-resizing],
+html[data-sidebar-resizing] * {
+  /* biome-ignore lint/complexity/noImportantStyles: while dragging the edge, every element under the pointer keeps its cursor */
+  cursor: col-resize !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html[data-sidebar-resizing] .shell > .sidebar {
+  transition: none;
 }
 /* Only the middle scrolls: the workspace card (and ⌘K) on top and the foot stay put. */
 .sidebar__top {
@@ -1252,10 +1305,10 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .channel__composer > .ac-typing {
     transition:
-      max-height 180ms ease-out,
-      margin 180ms ease-out,
-      background-color 180ms ease-out,
-      box-shadow 180ms ease-out;
+      max-height var(--dur-base) var(--out),
+      margin var(--dur-base) var(--out),
+      background-color var(--dur-base) var(--out),
+      box-shadow var(--dur-base) var(--out);
   }
 }
 /* Messages fade out at the list's bottom edge, above the composer: a mask on the list itself, so a hovered
@@ -3610,8 +3663,11 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
    from the foot of the sidebar and takes all the room above it, past a dropdown's 520px: a phone's longer menu (the
    status choices in it, touch-sized items) shows whole. */
 .profile-menu {
-  width: 280px;
+  /* Never wider than the room beside its trigger (the rail's face opens it to the left), never taller than the room
+     left in the window: a short window scrolls it, a narrow one narrows it, and its rows wrap whole. */
+  width: min(280px, var(--radix-dropdown-menu-content-available-width, 280px));
   max-height: var(--radix-dropdown-menu-content-available-height);
+  overscroll-behavior: contain;
 }
 /* Your name and @ start beside your face, the name's capitals at its top, and what the face's height can't hold goes on
    under it at the menu's width: a face never owns a column, and a long name or @ wraps whole, never past the edge. */
@@ -6345,7 +6401,7 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .channel__messages[data-fresh] .ac-msg,
   .channel__messages[data-fresh] .ac-divider {
-    animation: content-in 240ms ease-out both;
+    animation: content-in var(--dur-panel) var(--out) both;
   }
 }
 @keyframes content-in {
@@ -6376,14 +6432,14 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 }
 
 /*
- * Route transitions: only the main column moves (opacity + 4 px), 160 ms, as each page's main mounts.
+ * Route transitions: only the main column moves (opacity + 4 px), `--dur-base` on `--out`, as each page's main mounts.
  * No View Transitions: the browser freezes the whole page while the new one renders, so the
  * sidebar's sliding pill stopped halfway and jumped. Nothing moves with prefers-reduced-motion.
  */
 @media (prefers-reduced-motion: no-preference) {
   /* A thread opening in the side panel has its own entrance; a view taking over from its own skeleton is already in. */
   .shell__main:not(.thread-panel__chat, [data-continues]) {
-    animation: page-in 160ms ease-out both;
+    animation: page-in var(--dur-base) var(--out) both;
   }
 }
 @keyframes page-in {
@@ -7721,7 +7777,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ac-typing__said {
-    animation: ac-fade-in 160ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 .ac-typing__about {
@@ -7766,7 +7822,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .ac-typing__people,
   .ac-typing__group {
-    animation: ac-fade-in 160ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 /* Who records a voice message comes last, as a group: their mark and their faces, then their words, keeping their
@@ -8967,13 +9023,14 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
     margin-bottom: calc(var(--cap-top) - 2 * var(--cap-mid) - 0.5lh);
   }
 }
-/* A hold says why and where to ask, whole: it wraps instead of cutting the line. */
-.hold-banner .outage__text {
+/* A hold says why and where to ask, whole: it wraps instead of cutting the line. So does an AI account at its limit
+   (ADR doug-0003, addendum 2026-11-27): what stopped and the two ways out. */
+:is(.hold-banner, .ai-limit) .outage__text {
   flex-wrap: wrap;
   row-gap: 2px;
   white-space: normal;
 }
-.hold-banner .outage__text b {
+:is(.hold-banner, .ai-limit) .outage__text b {
   flex-shrink: 1;
   max-width: none;
   /* A long workspace name never leaves the end of the date alone on a line ("…em 17" / "nov"). */
@@ -8984,32 +9041,37 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
  * lead (the pause, the spinner back from paying) stays on the first line's capitals' middle, as an `.ac-iconline`
  * lead does. Two classes, so the phones' notice padding (responsive.css) doesn't undo the 11px.
  */
-.outage.hold-banner {
+.outage:is(.hold-banner, .ai-limit) {
   align-items: flex-start;
   padding-block: 11px;
 }
-.hold-banner > :first-child {
+:is(.hold-banner, .ai-limit) > :first-child {
   /* Browsers without the lh unit: the page's 22px line. */
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
-  .hold-banner > :first-child {
+  :is(.hold-banner, .ai-limit) > :first-child {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
 /* Words with nothing before them start on the padding, with no lift onto a lead's line. */
-.hold-banner > .outage__text:first-child {
+:is(.hold-banner, .ai-limit) > .outage__text:first-child {
   translate: none;
 }
 /* The button on the first line, with the lead, however many lines the words take under it (a button in the middle of
    the lines read as belonging to none). To the row it is one line tall, the rest of it overhanging evenly; the strip
    grows so it keeps the notice's room (`--action-clear`) above and below it. */
-.hold-banner > .outage__acts {
+:is(.hold-banner, .ai-limit) > .outage__acts {
   align-self: flex-start;
   margin-block: calc(11px - var(--control-h-sm) / 2);
 }
 @media (min-width: 641px) {
-  .outage.hold-banner:has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
+  /* Its × on the first line beside the buttons, as tall as one line to the row (phones place it themselves). */
+  .ai-limit > .outage__close {
+    align-self: flex-start;
+    margin-block: calc(11px - var(--control-h-sm) / 2);
+  }
+  .outage:is(.hold-banner, .ai-limit):has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
     padding-block: calc(var(--action-clear) + var(--control-h-sm) / 2 - 11px);
   }
 }
@@ -10522,13 +10584,8 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   display: flex;
   gap: var(--space-2);
 }
-.agp-glass.ac-btn {
-  background: var(--sky-glass);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 1px var(--sky-line);
-  color: var(--sky-ink);
-}
+/* The cover's glass buttons (`.agp-glass`) are in over-pages.css: the redesign's clear pill for a button with no
+   variant (vidro.css, unlayered) outranked them here. */
 
 /* Cells in one card, no shadow, a hairline (the memory's counts; the overview's rows restyle them below). */
 .agp-work {
@@ -10968,16 +11025,27 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   }
 }
 
-/* Tabs: they stick to the top while the page scrolls. */
-.agp-tabs .ac-tabs {
+/* Tabs: their bar sticks to the top while the page scrolls, on a ground nothing shows through (inside the glass
+   panels `--bg` is see-through, so the bar takes the glass's own base; the lab sets its pane). The ground and hairline
+   are the bar's, not the strip's: the strip fades at a side with more tabs, and a fade on the ground let what scrolled
+   under it show. What the tab shows (a face's presence dot, a card's raised parts) stays under the bar: the panel is
+   its own stacking context. */
+.agp-tabs__bar {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  margin: 18px 0 0;
-  padding: 0 var(--agp-gutter);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  margin: var(--space-4) 0 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--agp-bar, color-mix(in srgb, var(--vd-base, var(--bg)) 88%, transparent));
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+}
+.agp-tabs__bar > .ac-tabs {
+  padding: 0 var(--agp-gutter);
+  border-bottom: 0;
+}
+.agp-tabs > .ac-tabpanel {
+  isolation: isolate;
 }
 .agp-tabs .ac-tab {
   display: inline-flex;
@@ -14037,7 +14105,7 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .channel__conn {
-    animation: ac-msg-enter 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: ac-msg-enter var(--dur-msg) var(--out) both;
   }
 }
 
@@ -14267,6 +14335,12 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .ai-panel--plan > :is(.ac-setnote, .setup-line, .ac-card__foot).ac-iconline > :first-child,
 .ai-panel--plan .ai-panel__row > .ac-setnote > :first-child {
   margin-inline: calc((var(--lead) - 14px) / 2);
+}
+/* A success note's tick (`SettingNote`'s `success`) is as wide as the lead: it fills it, the words where they were. */
+.ai-panel--plan > .ac-setnote--success.ac-iconline > :first-child,
+.ai-panel--plan .ai-panel__row > .ac-setnote--success > :first-child,
+.ai-panel > .agp-addacct__step ~ .ac-setnote--success > :first-child {
+  margin-inline: calc((var(--lead, 20px) - 20px) / 2);
 }
 .ai-panel--plan .agp-addacct__step > i {
   margin-inline: calc((var(--lead) - 20px) / 2);
@@ -14696,7 +14770,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   .ac-receipt__check[data-steer] > :first-child,
   .ac-receipt__seen > .ac-receipt__check {
-    animation: ac-fade-in 200ms ease-out both;
+    animation: ac-fade-in var(--dur-base) var(--out) both;
   }
 }
 /* The receipt's lines under the agents: who picked them, or how they are picked, and last when the message went out
@@ -14814,6 +14888,10 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
    them while they fit on one line there, else under them at the row's width. */
 .settings-row--acts {
   row-gap: var(--space-2);
+}
+/* Several controls in that group (a button beside its switch) keep a gap between them. */
+.settings-row--acts > .settings-row__end {
+  gap: var(--space-2);
 }
 .settings-row__lead {
   display: flex;
@@ -15329,52 +15407,72 @@ html:not([data-pointer]) .rh-set__face-edit:focus-visible {
   color: var(--ink);
 }
 
-/* "Ver detalhes" under an agent's reply (ADR doug-0046): the work behind it, folded. One line with what the reply
-   delivered (`.proof-line`, ADR doug-0040), the toggle after the proof in the proof's own type and tone, so neither
-   outranks the other; opened, its blocks stand under that line at the cards' gap. */
-.work-details {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  max-width: 100%;
-  margin-top: 8px;
+/* WhatsApp's logo (`WhatsAppMark`) is a filled shape, shown outside its page too (the lab's rail): the kit's icons are
+   strokes (`.ac-icon`: no fill, a stroke), which drew it as a doubled outline. */
+.ac-icon.wa-mark {
+  fill: currentColor;
+  stroke: none;
 }
-.work-details__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  max-width: min(100%, var(--msg-card-w));
-}
-.work-details__head > .proof-line {
-  flex: 0 1 auto;
-  margin-top: 0;
-}
-.work-details__toggle {
-  flex: none;
-  min-height: 24px;
-  padding: 0;
+
+/*
+ * The web page beside the browser extension's side panel (docs/adr/doug-0078-browser-extension.md): "Usar esta página"
+ * over the composer, the page once read, and the line over a message sent with one.
+ */
+.composer-page--use {
+  width: 100%;
   border: 0;
-  background: none;
-  color: var(--faint);
   font: inherit;
   font-size: 12.5px;
-  line-height: 16px;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
 }
-.work-details__toggle:hover {
-  color: var(--ink2);
+.composer-page--use:hover .composer-quote__who {
+  color: var(--ink);
 }
-html:not([data-pointer]) .work-details__toggle:focus-visible {
+html:not([data-pointer]) .composer-page--use:focus-visible {
   outline: none;
-  border-radius: 4px;
   box-shadow: var(--focus-ring);
 }
-.work-details__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  align-self: stretch;
+.composer-page--use .composer-quote__who {
+  flex: none;
+}
+/* The page's title and the site wrap whole, never cut (a long title takes a second line). */
+.composer-page__title,
+.composer-page__host {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.composer-page__host {
+  flex: 1;
+  font-weight: 400;
+}
+/* A long title takes more lines: the 🌐 and × stay on the first line's middle (`--cap` of its 18 px line). */
+.composer-page {
+  align-items: flex-start;
+}
+.composer-page > .ac-icon {
+  margin-top: 1px;
+}
+/* The line over a message sent with a page: the site, then its title, both whole (wrapping under, never cut). */
+.msg-page {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  text-decoration: none;
+}
+.msg-page > .ac-icon {
+  margin-top: 2px;
+}
+.msg-page > .msg-quote__who {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.msg-page > .msg-quote__excerpt {
+  flex: 1 1 12em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.composer-quote + .composer-page {
+  margin-top: var(--space-1);
 }

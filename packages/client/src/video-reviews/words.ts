@@ -39,6 +39,11 @@ const en = {
   versionsLabel: "Version",
   whereLabel: "Where the note goes",
   micBlocked: "The microphone is blocked in this browser.",
+  /** A recording the server turned down (`voiceFailure`): each says what to do, not "check what you filled in". */
+  voiceNoWords: "Couldn't make out any words in the recording. Speak closer to the microphone and try again.",
+  voiceEmpty: "The recording came out empty. Try again.",
+  voiceTooLong: "The recording is too long for one note. Say it in parts.",
+  voiceOff: "This server can't transcribe voice yet. Type the note instead.",
   failed: "That didn't work. Try again.",
   agentGone: "The agent that made this video was removed.",
   noNotesClosed: "No notes on this version.",
@@ -148,6 +153,8 @@ const en = {
     noSelection: "Select something on the slide to change it.",
     text: "Text",
     size: "Size",
+    lineHeight: "Line spacing",
+    letterSpacing: "Letter spacing",
     color: "Color",
     pieceColors: "The piece's colors",
     opacity: "Opacity",
@@ -213,6 +220,7 @@ const en = {
     sendNext: (n: number) => `Send V${n}`,
     sendNextHint: "The next version of this work, after the changes asked.",
     kindLabel: "What it is",
+    view: { label: "View", list: "As list", icons: "As icons" },
     kinds: { video: "Video", design: "Design piece" },
     pickVideo: "Choose the video",
     pickSlides: "Choose the slides",
@@ -373,6 +381,10 @@ const ptBR: ReviewWords = {
   versionsLabel: "Versão",
   whereLabel: "Onde vai a nota",
   micBlocked: "O microfone está bloqueado neste navegador.",
+  voiceNoWords: "Não deu para entender nenhuma palavra na gravação. Fale mais perto do microfone e tente de novo.",
+  voiceEmpty: "A gravação saiu vazia. Tente de novo.",
+  voiceTooLong: "A gravação ficou longa demais para uma nota. Fale em partes.",
+  voiceOff: "Este servidor ainda não transcreve voz. Escreva a nota.",
   failed: "Não deu certo. Tente de novo.",
   agentGone: "O agente que fez este vídeo foi removido.",
   noNotesClosed: "Nenhuma nota nesta versão.",
@@ -482,6 +494,8 @@ const ptBR: ReviewWords = {
     noSelection: "Selecione algo na lâmina para mudar.",
     text: "Texto",
     size: "Tamanho",
+    lineHeight: "Espaço entre linhas",
+    letterSpacing: "Espaço entre letras",
     color: "Cor",
     pieceColors: "Cores da peça",
     opacity: "Opacidade",
@@ -546,6 +560,7 @@ const ptBR: ReviewWords = {
     sendNext: (n) => `Mandar a V${n}`,
     sendNextHint: "A próxima versão deste trabalho, com os ajustes pedidos.",
     kindLabel: "O que é",
+    view: { label: "Visualização", list: "Em lista", icons: "Em ícones" },
     kinds: { video: "Vídeo", design: "Peça de design" },
     pickVideo: "Escolher o vídeo",
     pickSlides: "Escolher as lâminas",
@@ -671,6 +686,23 @@ const ptBR: ReviewWords = {
 /** The words for a language tag (`pt-BR`, `en`…): Portuguese for any `pt`, English otherwise. */
 export const reviewWords = (language: string | undefined): ReviewWords =>
   language?.toLowerCase().startsWith("pt") ? ptBR : en;
+
+const VOICE_FAILURES = {
+  "video_review.no_words": "voiceNoWords",
+  "video_review.empty_note": "voiceEmpty",
+  "video_review.too_large": "voiceTooLong",
+  "video_review.no_speech": "voiceOff",
+} as const;
+
+/**
+ * What to say when a voice note was refused: the server answers 422 for four different reasons and the generic
+ * "check what you filled in" fits none of them. `null` for any other failure (the caller keeps its own line).
+ */
+export function voiceFailure(w: ReviewWords, error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code !== "string" || !Object.hasOwn(VOICE_FAILURES, code)) return null;
+  return w[VOICE_FAILURES[code as keyof typeof VOICE_FAILURES]];
+}
 
 /**
  * The reviews a piece of text links to (`…/org/{org}/review/{review}`, what `send_for_review` answers and the agent

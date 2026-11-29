@@ -12,7 +12,7 @@ import {
   liveSocketUrl,
   peekLiveRoom,
   releaseLiveRoom,
-} from "../src/index";
+} from "../src/live";
 import { FakeLiveServer } from "../src/live/testing";
 import { type Clock, FILE, fakeClock, ORG, QUICK } from "./live-helpers";
 

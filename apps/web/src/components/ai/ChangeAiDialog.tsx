@@ -1,16 +1,26 @@
 import type { Agent, AgentBrain } from "@dougbot/client";
 import { keys, useAgentBrain, useApi, useCredentials, useModels, usePlatformKey } from "@dougbot/client";
-import { agentModelChip, type Intent, intentChoices, intentOptions, pricesInReais } from "@dougbot/client/lib/ai-panel";
+import {
+  agentModelChip,
+  type Intent,
+  type IntentPlace,
+  intentChoices,
+  intentOptions,
+  limitedHere,
+  movesAccount,
+  pricesInReais,
+} from "@dougbot/client/lib/ai-panel";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { mayPickModel, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { modelChoices } from "@dougbot/client/lib/providers";
-import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName, OptionList } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName, OptionList, SettingNote } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
@@ -21,7 +31,10 @@ const INTENT_ICON: Record<Intent, IconName> = { smart: "bulb", balanced: "swap",
  * "Trocar a IA" (docs/adr/doug-0017-agents-lean.md): an agent's AI changed by intent, Mais inteligente, Equilíbrio or
  * Mais rápida e econômica, each with the model the shared rule picks (`intentChoices`, the phone's too), what it means
  * and what it costs. Nothing changes before "Trocar para …", and its toast undoes it. Every model, account and key is
- * one click away in "Mais opções" (Quem pensa in the agent's Ajustes).
+ * one click away in "Mais opções" (Quem pensa in the agent's Ajustes). With the agent's account at its limit it says so,
+ * offers only places with room, each naming its account by who it is, and "Conectar outra conta"; what waited on the
+ * old account goes on at once with the new one (ADR doug-0003, addendum 2026-11-28). Opened from the Painel de IA, the
+ * alert at the top and the agent's note in its conversation.
  */
 export function ChangeAiDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const { t } = useTranslation();
@@ -79,6 +92,12 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   const choices = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const options = intentOptions(t, i18n.language, view, agent.ownerUserId, choices, agent.model, models);
   const picks = intentChoices(view, options);
+  const stuck = limitedHere(view, options);
+  const connect = useConnectAi();
+  const mayConnect = useMayConnectAi();
+  // "Claude 2 · ana@estudio.com", a key by its maker's tile: where an option would move the agent to.
+  const placeName = (o: IntentPlace) =>
+    o.account ? [o.account.label, o.account.who].filter(Boolean).join(" · ") : o.tile.name;
   const currentIntent = picks.find((p) => p.option.current)?.intent;
   const [intent, setIntent] = useState<Intent | undefined>(
     currentIntent ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent,
@@ -97,11 +116,34 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
     </Button>
   );
 
+  const limitNote = stuck && (
+    <SettingNote icon="alert" danger>
+      {t("aiPanel.dialog.limited", {
+        account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
+        name: agent.name,
+      })}
+    </SettingNote>
+  );
+  const connectLink = stuck && connect && mayConnect && (
+    <Button
+      variant="link"
+      icon="plus"
+      onClick={() => {
+        onClose();
+        connect.open({ agentId: agent.id });
+      }}
+    >
+      {t("aiPanel.dialog.connect")}
+    </Button>
+  );
+
   if (picks.length === 0)
     return (
       <>
         <DialogBody>
-          <p className="muted">{t("aiPanel.dialog.none")}</p>
+          {limitNote}
+          <p className="muted">{t(stuck ? "aiPanel.dialog.noneLimited" : "aiPanel.dialog.none")}</p>
+          {connectLink}
         </DialogBody>
         <DialogFooter>
           {more}
@@ -112,6 +154,11 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
 
   const chosen = picks.find((p) => p.intent === intent)?.option;
   const changes = chosen !== undefined && !chosen.current;
+  // The button names the account it moves the agent to, by its name: the email is on the option above it.
+  const target =
+    chosen && movesAccount(view, chosen)
+      ? `${chosen.label} · ${chosen.account?.label ?? chosen.tile.name}`
+      : chosen?.label;
   const refresh = () => {
     for (const key of [
       keys.agentBrain(org.id, agent.id),
@@ -139,7 +186,10 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
     try {
       await apply(saving);
       onClose();
-      toast.show(t("brain.picker.saved", { agent: agent.name, model: chosen.label }), "success", {
+      const done = stuck
+        ? t("aiPanel.dialog.goesOn", { agent: agent.name, model: target ?? chosen.label })
+        : t("brain.picker.saved", { agent: agent.name, model: chosen.label });
+      toast.show(done, "success", {
         label: t("brain.picker.undo"),
         run: () =>
           void apply(modelPickerUndo(before, saving))
@@ -159,7 +209,8 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   return (
     <>
       <DialogBody>
-        {!currentIntent && (
+        {limitNote}
+        {!currentIntent && !stuck && (
           <p className="small muted">
             {t("aiPanel.dialog.now", { model: agentModelChip(agent, models, t("brain.auto.label")) })}
           </p>
@@ -173,18 +224,21 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
             leading: <Icon name={INTENT_ICON[i]} size={20} />,
             title: t(`aiPanel.dialog.${i}`),
             ...(o.current ? { tag: t("aiPanel.dialog.current") } : {}),
-            description: `${o.label} · ${lineOf(i, Boolean(o.prices))}`,
+            description: movesAccount(view, o)
+              ? `${o.label} · ${t("aiPanel.dialog.onAccount", { account: placeName(o) })}`
+              : `${o.label} · ${lineOf(i, Boolean(o.prices))}`,
             side: o.prices
               ? t("aiPanel.dialog.price", pricesInReais(o.prices, i18n.language))
               : t("aiPanel.dialog.inPlan"),
           }))}
         />
+        {connectLink}
       </DialogBody>
       <DialogFooter>
         {more}
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={!changes} loading={busy} onClick={() => void save()}>
-          {chosen && changes ? t("aiPanel.dialog.switchTo", { model: chosen.label }) : t("aiPanel.dialog.keep")}
+          {chosen && changes ? t("aiPanel.dialog.switchTo", { model: target }) : t("aiPanel.dialog.keep")}
         </Button>
       </DialogFooter>
     </>
