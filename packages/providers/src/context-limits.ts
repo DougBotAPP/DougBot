@@ -8,11 +8,10 @@ export type ContextLimit = (typeof CONTEXT_LIMITS)[number];
 export const isContextLimit = (v: unknown): v is ContextLimit => (CONTEXT_LIMITS as readonly unknown[]).includes(v);
 
 /**
- * "Automático" on Claude Code and Codex: they summarise here, not at the model's window, since every step of a long
- * run re-reads the whole context. Other programs take no limit, and the model brain has its own cap.
+ * "Automático" on computer brains (docs/adr/doug-0093-stable-cli-session.md, amending ADR 0086): never assume a fixed
+ * context ceiling — compaction uses the provider's real reported window unless the user set `agents.context_tokens`.
  */
-export const autoContextFor = (kind: string | null | undefined): ContextLimit | null =>
-  kind === "claude_code" || kind === "codex" ? 200_000 : null;
+export const autoContextFor = (_kind: string | null | undefined): ContextLimit | null => null;
 
 /** The limits worth offering under a window: one at or past it reads the same as none. */
 export const contextLimitsFor = (windowTokens: number): ContextLimit[] =>

@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import { type CommandProfile, shellWords } from "@dougbot/adapters/command-policy";
 import {
   type AgentScope,
+  type BrainCompactionStatus,
+  type BrainCompactionTrigger,
   type BrainEffort,
   type BrainPlanItem,
   type BrainSpeed,
@@ -115,6 +117,9 @@ export type CodexBrainEvent =
       /** App-server only: the model requests of the turn, and the most input one read (its context then). */
       calls?: number;
       maxContext?: number;
+      /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): last API call context occupancy and provider window. */
+      lastContextTokens?: number;
+      contextWindow?: number;
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string } }
@@ -125,7 +130,18 @@ export type CodexBrainEvent =
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
   | { type: "file"; path: string }
   /** Its plan (`codex exec`'s to-do list, the app-server's plan), whole each time it changes. */
-  | { type: "plan"; items: BrainPlanItem[] };
+  | { type: "plan"; items: BrainPlanItem[] }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): the provider retried an API call during the turn. */
+  | { type: "provider_retry"; attempt: number; delayMs?: number; error?: string }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): requested or spontaneous context compaction outcome. */
+  | {
+      type: "compaction";
+      status: BrainCompactionStatus;
+      trigger?: BrainCompactionTrigger;
+      usedTokens?: number;
+      contextWindow?: number;
+      reason?: string;
+    };
 
 /**
  * `codex exec`'s to-do list (`todo_list` item: `items: [{text, completed}]`) as the run's plan: the first one not
@@ -180,6 +196,10 @@ export interface CodexBrainTurnRequest {
   permissions?: { mode?: "plan" | "work" | "chat"; asks?: "always" | "never" };
   /** Protocol 16: false for a background turn (no app-server is kept for it). */
   keepAlive?: boolean;
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact context before starting the prompt turn. */
+  compactFirst?: boolean;
+  /** Protocol 73: max wait in milliseconds for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
 }
 
 /**
@@ -875,6 +895,10 @@ export interface CodexTurnInput {
   keepAlive?: boolean;
   /** Protocol 41: the team's right hand (`codexTurnArgs`' `chat`), always on `codex exec`, killed at a tool of Codex's own. */
   chat?: boolean;
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact context before running the prompt. */
+  compactFirst?: boolean;
+  /** Protocol 73: max milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
 }
 
 /** The app-server mode as `runCodexTurn` sees it (`CodexAppServers`). */
@@ -956,6 +980,9 @@ export function codexRefusal(stderr: string): string | null {
 
 /** One turn as `codex exec --json` (`version`: what that Codex said it is). */
 async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, version: string): Promise<void> {
+  if (input.compactFirst) {
+    opts.emit({ type: "compaction", status: "unsupported", trigger: "requested" });
+  }
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
@@ -1225,6 +1252,12 @@ export async function handleCodexBrainTurn(
         ...(req.permissions?.asks === "never" ? { asks: "never" as const } : {}),
         ...(req.keepAlive === false ? { keepAlive: false } : {}),
         ...(chat ? { chat } : {}),
+        ...(req.compactFirst === true ? { compactFirst: true } : {}),
+        ...(typeof req.compactionTimeoutMs === "number" &&
+        Number.isFinite(req.compactionTimeoutMs) &&
+        req.compactionTimeoutMs > 0
+          ? { compactionTimeoutMs: Math.round(req.compactionTimeoutMs) }
+          : {}),
       },
       {
         threads,

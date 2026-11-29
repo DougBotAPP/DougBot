@@ -18563,6 +18563,10 @@
       "wakeSkippedAnon": "{{name}} のメンションはほかのエージェントに届きませんでした",
       "wakeSkippedAudience": "{{agents}} を呼べるのは一部の人だけで、{{name}} のこの作業はその誰からの依頼でもありません。{{agents}} を呼べる人が依頼を引き継げます。",
       "wakeSkippedCallable": "{{name}} の設定では {{agents}} を呼べません（別のプロジェクト、または呼べるエージェントの一覧にない）。{{name}} の担当者がエージェントのページで変更できます。",
+      "compactionIneffective": "{{name}}の会話は要約後もほぼいっぱいです。新しいセッションを開始すると改善する場合があります。",
+      "compactionStopped": "{{name}}は連続した失敗のため、自動コンテキスト要約を一時停止しました。",
+      "providerRetrying": "{{name}}のモデルプロバイダーがこのターンを再試行しています。",
+      "providerRetryingCompact": "{{name}}のモデルプロバイダーがこのターンを再試行しています。次のターンでは先にコンテキストを要約します。",
       "github": {
         "comment": "{{who}}がGitHubでPR #{{number}}（{{repo}}）にコメントしました",
         "commentIssue": "{{who}}がGitHubでIssue #{{number}}（{{repo}}）にコメントしました",

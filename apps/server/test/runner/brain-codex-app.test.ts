@@ -35,7 +35,14 @@ import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const servers: CodexAppServers[] = [];
-const ENV = ["FAKE_CODEX_LOG", "FAKE_CODEX_NO_APP", "FAKE_CODEX_EXEC_MS"];
+const ENV = [
+  "FAKE_CODEX_LOG",
+  "FAKE_CODEX_NO_APP",
+  "FAKE_CODEX_EXEC_MS",
+  "FAKE_CODEX_WINDOW",
+  "FAKE_CODEX_COMPACT",
+  "FAKE_CODEX_COMPACT_MS",
+];
 const CODEX_HOME = process.env.CODEX_HOME;
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
@@ -61,6 +68,7 @@ async function setup(
     ask?: CodexAppServersOptions["ask"];
     onRateLimits?: CodexAppServersOptions["onRateLimits"];
     maxProcesses?: number;
+    log?: (line: string) => void;
   } = {},
 ) {
   const root = tempDir("brain-codex-app-");
@@ -84,6 +92,7 @@ async function setup(
     ...(opts.maxProcesses ? { maxProcesses: opts.maxProcesses } : {}),
     ...(opts.ask ? { ask: opts.ask } : {}),
     ...(opts.onRateLimits ? { onRateLimits: opts.onRateLimits } : {}),
+    ...(opts.log ? { log: opts.log } : {}),
   });
   servers.push(app);
   const ctx = {
@@ -169,7 +178,16 @@ test.skipIf(!posix)(
     // The same usage and answer exec gives for this turn (TURN1 of brain-codex.test.ts).
     expect(notDeltas(first.events)).toEqual([
       // One model request: said twice by Codex, counted once.
-      { type: "usage", input: 17806, output: 5, source: "plan", cacheRead: 6912, calls: 1, maxContext: 17806 },
+      {
+        type: "usage",
+        input: 17806,
+        output: 5,
+        source: "plan",
+        cacheRead: 6912,
+        calls: 1,
+        maxContext: 17806,
+        lastContextTokens: 17811,
+      },
       { type: "done", text: "pong", session: { id: SESSION } },
     ]);
     const [threadStart] = t.rpcs("thread/start");
@@ -206,8 +224,9 @@ test.skipIf(!posix)(
       '{"type":"turn.completed","usage":{"input_tokens":200,"cached_input_tokens":50,"output_tokens":30}}',
     ].flatMap((l) => exec.line(l));
     const execAll = [...execEvents, ...exec.finish({ exitCode: 0, sessionId: SESSION })];
-    // Only the app-server says the turn's model requests and the biggest one.
-    const steps = (e: (typeof execAll)[number]) => (e.type === "usage" ? { ...e, calls: 1, maxContext: 200 } : e);
+    // Only the app-server says the turn's model requests, the biggest one and the last call's total tokens.
+    const steps = (e: (typeof execAll)[number]) =>
+      e.type === "usage" ? { ...e, calls: 1, maxContext: 200, lastContextTokens: 230 } : e;
     expect(notDeltas(second.events)).toEqual(notDeltas(execAll.map(steps)));
     // Live text: the message that came whole, then the streamed one.
     expect(deltas(second.events)).toBe("I’ll check the folder now.\n\nDone: tests pass.");
@@ -533,6 +552,7 @@ test.skipIf(!posix)("a usage limit is limit + plan_limit, as exec's", async () =
   const turn = start(t.ctx, request(13, "LIMIT"));
   await turn.done;
   expect(notDeltas(turn.events)).toEqual([
+    { type: "provider_retry", attempt: 1, error: "Reconnecting... 1/5" },
     { type: "limit" },
     { type: "error", code: "plan_limit", message: "You've hit your usage limit. Try again later.", worked: false },
   ]);
@@ -914,3 +934,122 @@ test("two different messages that read alike are both sent", () => {
   }
   expect(sent.join("")).toBe("Feito.\n\nFeito.");
 });
+
+test.skipIf(!posix)(
+  "compactFirst (doug-0093): runs thread/compact/start before turn/start, rejects steer while compacting, and keeps thread warm",
+  async () => {
+    process.env.FAKE_CODEX_WINDOW = "200000";
+    process.env.FAKE_CODEX_COMPACT = "ok";
+    process.env.FAKE_CODEX_COMPACT_MS = "120";
+    const t = await setup();
+    const first = start(t.ctx, request(1, "Say pong"));
+    await first.done;
+    expect(first.events).toContainEqual(
+      expect.objectContaining({ type: "usage", lastContextTokens: 17811, contextWindow: 200_000 }),
+    );
+
+    const second = start(t.ctx, request(2, "After compact", { compactFirst: true }));
+    await waitFor(() => second.events.some((e) => e.type === "compaction" && e.status === "started"));
+    // Steering while compacting returns no_turn so messages stay in the inbox.
+    const steerReply = await t.app.steer(AGENT.id, {
+      runId: run(2),
+      session: SESSION,
+      messages: [{ uuid: U1, text: "wait" }],
+    });
+    expect(steerReply).toEqual({ status: "no_turn", reason: "Compacting context" });
+    await second.done;
+
+    expect(t.starts()).toHaveLength(1);
+    expect(t.rpcs("thread/compact/start")).toEqual([{ threadId: THREAD }]);
+    expect(second.events.filter((e) => e.type === "compaction")).toEqual([
+      { type: "compaction", status: "started", trigger: "requested" },
+      { type: "compaction", status: "completed", trigger: "requested", usedTokens: 40_100, contextWindow: 200_000 },
+    ]);
+    // Per-turn usage after resetBase reflects only the user turn, not the compaction turn.
+    expect(second.events).toContainEqual(
+      expect.objectContaining({
+        type: "usage",
+        input: 17806,
+        output: 5,
+        lastContextTokens: 17811,
+        contextWindow: 200_000,
+      }),
+    );
+    expect(second.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
+  },
+);
+
+test.skipIf(!posix)(
+  "compactFirst failure and timeout (doug-0093): emit failed/timed_out and still proceed to turn/start",
+  async () => {
+    // 1. Failed compaction turn still runs the user turn.
+    process.env.FAKE_CODEX_COMPACT = "fail";
+    process.env.FAKE_CODEX_COMPACT_MS = "20";
+    const t1 = await setup();
+    const r1 = start(t1.ctx, request(1, "Go on", { compactFirst: true }));
+    await r1.done;
+    expect(r1.events.filter((e) => e.type === "compaction")).toEqual([
+      { type: "compaction", status: "started", trigger: "requested" },
+      { type: "compaction", status: "failed", trigger: "requested", reason: "compaction failed" },
+    ]);
+    expect(r1.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
+
+    // 2. Timed-out compaction sends turn/interrupt, emits timed_out, and still completes the user turn.
+    process.env.FAKE_CODEX_COMPACT = "hang";
+    const t2 = await setup();
+    const r2 = start(t2.ctx, request(2, "Still answer", { compactFirst: true, compactionTimeoutMs: 80 }));
+    await r2.done;
+    expect(t2.rpcs("turn/interrupt").length).toBeGreaterThanOrEqual(1);
+    expect(r2.events.filter((e) => e.type === "compaction")).toEqual([
+      { type: "compaction", status: "started", trigger: "requested" },
+      { type: "compaction", status: "timed_out", trigger: "requested", reason: "compaction timed out" },
+    ]);
+    expect(r2.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
+  },
+);
+
+test.skipIf(!posix)(
+  "missing usage never emits zero usage; provider_retry, native compaction, codex exec unsupported and cli_config_restart (doug-0093)",
+  async () => {
+    process.env.FAKE_CODEX_WINDOW = "200000";
+    const logs: string[] = [];
+    const t = await setup({ log: (l) => logs.push(l) });
+
+    // No tokenUsage notification -> no usage event with zeros.
+    const noUsage = start(t.ctx, request(1, "NO_USAGE"));
+    await noUsage.done;
+    expect(noUsage.events.some((e) => e.type === "usage")).toBe(false);
+    expect(noUsage.events.at(-1)).toEqual({ type: "done", text: "done-no-usage", session: { id: SESSION } });
+
+    // Provider retries with willRetry: true + spontaneous native compaction.
+    const retried = start(t.ctx, request(2, "RETRIES3 NATIVE_COMPACT"));
+    await retried.done;
+    expect(retried.events.filter((e) => e.type === "provider_retry")).toEqual([
+      { type: "provider_retry", attempt: 1, error: "Reconnecting... 1/5" },
+      { type: "provider_retry", attempt: 2, error: "Reconnecting... 2/5" },
+      { type: "provider_retry", attempt: 3, error: "Reconnecting... 3/5" },
+    ]);
+    expect(retried.events).toContainEqual({
+      type: "compaction",
+      status: "completed",
+      trigger: "native",
+      usedTokens: 55_200,
+      contextWindow: 200_000,
+    });
+
+    // Structural change (contextTokens) logs cli_config_restart with diff fields and increments counter.
+    const restarted = start(t.ctx, request(3, "Say pong", { contextTokens: 400_000 }));
+    await restarted.done;
+    expect(t.starts()).toHaveLength(2);
+    expect(t.app.configRestartCount).toBe(1);
+    expect(logs).toContain("codex cli_config_restart reason=configuration-change fields=context count=1");
+
+    // codex exec fallback emits compaction: unsupported when compactFirst is requested.
+    process.env.FAKE_CODEX_NO_APP = "1";
+    const tExec = await setup();
+    const execTurn = start(tExec.ctx, request(4, "Fallback", { compactFirst: true }));
+    await execTurn.done;
+    expect(execTurn.events).toContainEqual({ type: "compaction", status: "unsupported", trigger: "requested" });
+    expect(execTurn.events.at(-1)).toEqual({ type: "done", text: "exec: Fallback", session: { id: SESSION } });
+  },
+);
