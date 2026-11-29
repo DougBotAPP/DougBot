@@ -3136,6 +3136,18 @@
     "routineTagTip": "Abrir la rutina",
     "routineReport": "Ver el informe",
     "routineReportHide": "Ocultar el informe",
+    "routineCard": {
+      "checked": "Revisado",
+      "missing": "Falta",
+      "next": "Siguiente",
+      "whyYou": "Lo creaste el {{date}}",
+      "whyOther": "{{name}} lo creó el {{date}}",
+      "full": "Ver el informe completo",
+      "hideFull": "Ocultar el informe completo",
+      "details": "Ver detalles",
+      "open": "Ver rutina",
+      "pause": "Pausar"
+    },
     "messages": "Mensajes",
     "members": "Miembros: {{names}}",
     "details": "Detalles del grupo",

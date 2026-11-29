@@ -314,11 +314,11 @@ export function sameItems<T>(prev: readonly T[], next: readonly T[]): readonly T
  */
 export interface EventLineView extends NoticeView {
   kind: "notice";
-  icon: "clock" | "agent" | "chat" | "check" | "bell" | "info";
+  icon: "clock" | "agent" | "chat" | "check" | "bell" | "info" | "routines";
 }
 
 const NOTICE_ICON: Record<string, EventLineView["icon"]> = {
-  routine_handoff: "clock",
+  routine_handoff: "routines",
   consult_reply: "agent",
   agent_note: "chat",
   wait_result: "check",

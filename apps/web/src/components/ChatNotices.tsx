@@ -15,7 +15,7 @@ import {
   stoppedNoticeOf,
   stopperOf,
 } from "@dougbot/client/lib/notices";
-import type { RoutineReply } from "@dougbot/client/lib/routines";
+import { type RoutineReply, routineReportOf } from "@dougbot/client/lib/routines";
 import type { AppVia } from "@dougbot/client/lib/via";
 import { stopsMovedOn } from "@dougbot/client/lib/work";
 import {
@@ -37,6 +37,7 @@ import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ConsultPairRow } from "@/components/ConsultGroup";
 import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
+import { RoutineReportCard } from "@/components/RoutineReportCard";
 import { SayWhy } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -158,6 +159,20 @@ export function NoticeLine({ message }: { message: Message }) {
     agentByHandle: (handle) => dir.agentByHandle.get(handle.toLowerCase())?.name ?? null,
   });
   if (!view) return null;
+  // A routine's report in parts: its card, in place of the line and its folded text.
+  const parts = notice.kind === "routine_handoff" ? routineReportOf(message.meta) : null;
+  const routineId = notice.refs.routineId;
+  if (parts && typeof routineId === "string")
+    return (
+      <div data-message-id={message.id}>
+        <RoutineReportCard
+          routineId={routineId}
+          name={typeof notice.refs.routineName === "string" ? notice.refs.routineName : ""}
+          parts={parts}
+          text={message.body.trim() || notice.text}
+        />
+      </div>
+    );
   return (
     <EventLine
       message={message}

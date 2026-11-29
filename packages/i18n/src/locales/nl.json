@@ -3051,6 +3051,18 @@
     "routineTagTip": "Routine openen",
     "routineReport": "Rapport bekijken",
     "routineReportHide": "Rapport verbergen",
+    "routineCard": {
+      "checked": "Gecontroleerd",
+      "missing": "Ontbreekt",
+      "next": "Volgende",
+      "whyYou": "Door jou ingesteld op {{date}}",
+      "whyOther": "Door {{name}} ingesteld op {{date}}",
+      "full": "Volledig rapport bekijken",
+      "hideFull": "Volledig rapport verbergen",
+      "details": "Details bekijken",
+      "open": "Routine openen",
+      "pause": "Pauzeren"
+    },
     "messages": "Berichten",
     "members": "Leden: {{names}}",
     "details": "Kanaaldetails",

@@ -25,6 +25,83 @@ export const HAND_OFF_TOOL = "hand_off";
 /** A report, not a transcript: long enough for findings, why and what next. */
 export const MAX_HAND_OFF = 8000;
 
+/**
+ * A routine's report in parts (`hand_off`'s `report`), what the apps show first: what it checked, what is still
+ * missing, what comes next, what is out of its reach, or a single line when nothing changed. `message` stays the
+ * full text behind them. Kept on the message as `meta.routineReport`.
+ */
+export interface RoutineReportParts {
+  checked: string[];
+  missing: string[];
+  next: string[];
+  blocked?: string;
+  /** Nothing changed since the last report: the apps show `headline` alone. */
+  nothingNew?: boolean;
+  headline?: string;
+}
+
+const REPORT_ITEMS = 6;
+const REPORT_ITEM = 240;
+const REPORT_LINE = 300;
+
+const REPORT_LIST = {
+  type: "array",
+  maxItems: REPORT_ITEMS,
+  items: { type: "string", minLength: 1, maxLength: REPORT_ITEM },
+} as const;
+
+const REPORT_PROPERTY = {
+  type: "object",
+  description:
+    "The report in parts, shown to the people before `message` (which stays the full text): short items in their language, each a few words to one sentence.",
+  properties: {
+    checked: { ...REPORT_LIST, description: "What you looked at and what you found." },
+    missing: { ...REPORT_LIST, description: "What is still missing or pending." },
+    next: { ...REPORT_LIST, description: "What happens next, by you or by them." },
+    blocked: {
+      type: "string",
+      maxLength: REPORT_LINE,
+      description: "Something you need that is out of your reach (an access, a file), in one sentence.",
+    },
+    nothing_new: { type: "boolean", description: "Nothing changed since the last report." },
+    headline: {
+      type: "string",
+      maxLength: REPORT_LINE,
+      description: "One line that says it all; required with `nothing_new`.",
+    },
+  },
+  additionalProperties: false,
+} as const;
+
+const REPORT_HELP =
+  " When the message reports work, also give `report`: `checked`, `missing` and `next` as a few short items each, `blocked` when something you need is out of your reach, and `nothing_new` with a one-line `headline` when nothing changed since the last report. Rules the routine follows (what not to send, what not to treat as done) stay out of it.";
+
+/** `hand_off`'s `report`, cleaned: trimmed, credentials masked, empty parts left out. Null: none worth showing. */
+export function routineReportParts(input: unknown): RoutineReportParts | null {
+  if (!input || typeof input !== "object") return null;
+  const raw = input as Record<string, unknown>;
+  const line = (v: unknown, max: number) => (typeof v === "string" ? maskCredentials(v.trim()).slice(0, max) : "");
+  const list = (v: unknown) =>
+    Array.isArray(v)
+      ? v
+          .map((x) => line(x, REPORT_ITEM))
+          .filter(Boolean)
+          .slice(0, REPORT_ITEMS)
+      : [];
+  const blocked = line(raw.blocked, REPORT_LINE);
+  const headline = line(raw.headline, REPORT_LINE);
+  const parts: RoutineReportParts = {
+    checked: list(raw.checked),
+    missing: list(raw.missing),
+    next: list(raw.next),
+    ...(blocked ? { blocked } : {}),
+    ...(raw.nothing_new === true && headline ? { nothingNew: true } : {}),
+    ...(headline ? { headline } : {}),
+  };
+  const empty = !parts.checked.length && !parts.missing.length && !parts.next.length && !blocked && !headline;
+  return empty ? null : parts;
+}
+
 const { agentRuns, routines, routineRuns } = schema;
 
 /** Why a routine's report can't be delivered now (the routine run ends `skipped` with it). */
@@ -76,6 +153,8 @@ export async function deliverRoutineReport(
     wake?: boolean;
     /** Found before the transaction (`hand_off`'s `gif`); only with the message itself, never with `wake`. */
     gif?: GifMedia | null;
+    /** The report in parts (`hand_off`'s `report`), on the message or the notice as `meta.routineReport`. */
+    report?: RoutineReportParts | null;
   },
 ): Promise<{ message: Message; runs: AgentRun[] } | null> {
   const { run, brief } = input;
@@ -116,6 +195,7 @@ export async function deliverRoutineReport(
       body: text,
       meta: {
         routine: { id: brief.routineId, name: brief.name, runId: brief.routineRunId },
+        ...(input.report ? { routineReport: input.report } : {}),
         // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
         ...(input.gif ? { media: input.gif } : {}),
         ...(files.length > 0 ? { artifacts: files } : {}),
@@ -136,6 +216,7 @@ export async function deliverRoutineReport(
     hop: 0,
     stretchId: null,
     readOutside: relays,
+    ...(input.report ? { meta: { routineReport: input.report } } : {}),
     notice: {
       kind: "routine_handoff",
       text,
@@ -512,13 +593,15 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
   const tool: ToolDefinition = {
     name: HAND_OFF_TOOL,
     description:
-      "Post this routine's message where it reports, once. `message` is posted as-is as your own message to the people there: write the message itself (the greeting, the digest, the reminder, what you found and what you recommend), in their language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside it hears nothing (tell_agent reaches it). Set `wake_me` only when what you found needs you to act or decide in that conversation: then `message` is a note to you there (you'll be woken with it and tell the people yourself), not posted as-is. Without it nothing is posted.",
+      "Post this routine's message where it reports, once. `message` is posted as-is as your own message to the people there: write the message itself (the greeting, the digest, the reminder, what you found and what you recommend), in their language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside it hears nothing (tell_agent reaches it). Set `wake_me` only when what you found needs you to act or decide in that conversation: then `message` is a note to you there (you'll be woken with it and tell the people yourself), not posted as-is. Without it nothing is posted." +
+      REPORT_HELP,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         message: { type: "string", minLength: 1, maxLength: MAX_HAND_OFF },
         wake_me: { type: "boolean" },
+        report: REPORT_PROPERTY,
       },
       required: ["message"],
       additionalProperties: false,
@@ -572,7 +655,15 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           await blockRoutineRun(tx, brief, run.orgId, block);
           return { refused: `Nothing was delivered: ${BLOCKED[block]}. Finish now: nothing else is posted.` };
         }
-        const delivered = await deliverRoutineReport(tx, { run, brief, text, wake: input.wake_me === true, gif });
+        const report = routineReportParts(input.report);
+        const delivered = await deliverRoutineReport(tx, {
+          run,
+          brief,
+          text,
+          wake: input.wake_me === true,
+          gif,
+          report,
+        });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         return { delivered };
       });

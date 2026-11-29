@@ -2967,6 +2967,18 @@
     "routineTagTip": "ルーティンを開く",
     "routineReport": "レポートを見る",
     "routineReportHide": "レポートを隠す",
+    "routineCard": {
+      "checked": "確認済み",
+      "missing": "不足",
+      "next": "次に",
+      "whyYou": "{{date}}にあなたが作成",
+      "whyOther": "{{date}}に{{name}}さんが作成",
+      "full": "レポート全体を見る",
+      "hideFull": "レポート全体を隠す",
+      "details": "詳細を見る",
+      "open": "ルーティンを開く",
+      "pause": "一時停止"
+    },
     "messages": "メッセージ",
     "members": "メンバー: {{names}}",
     "details": "チャンネルの詳細",

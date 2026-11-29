@@ -7421,6 +7421,36 @@
   "channel.routineReportHide": {
     "value": "Hide the report"
   },
+  "channel.routineCard.checked": {
+    "value": "Checked"
+  },
+  "channel.routineCard.missing": {
+    "value": "Missing"
+  },
+  "channel.routineCard.next": {
+    "value": "Next"
+  },
+  "channel.routineCard.whyYou": {
+    "value": "You set it up on {{date}}"
+  },
+  "channel.routineCard.whyOther": {
+    "value": "{{name}} set it up on {{date}}"
+  },
+  "channel.routineCard.full": {
+    "value": "See the full report"
+  },
+  "channel.routineCard.hideFull": {
+    "value": "Hide the full report"
+  },
+  "channel.routineCard.details": {
+    "value": "See details"
+  },
+  "channel.routineCard.open": {
+    "value": "Open the routine"
+  },
+  "channel.routineCard.pause": {
+    "value": "Pause"
+  },
   "channel.messages": {
     "value": "Messages"
   },

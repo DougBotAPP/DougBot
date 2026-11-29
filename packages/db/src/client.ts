@@ -143,6 +143,14 @@ export const EXTRA_COLUMNS = [
   // stand-in one (ADR doug-0003, addendum 2026-11-20): a stand-in place moves over once and leaves the old column.
   `ALTER TABLE "machine_accounts" ADD COLUMN IF NOT EXISTS "use_order" integer`,
   `UPDATE "machine_accounts" SET "use_order" = COALESCE("use_order", "stand_in_rank"), "stand_in_rank" = NULL WHERE "stand_in_rank" IS NOT NULL`,
+  // A routine named from its instructions was cut at 60 characters mid-word ("…nesta DM privada com"): the same name cut
+  // at its last whole word with "…" (`routineNameOf` in packages/engine/src/routines.ts). Once: the new name no longer
+  // matches its instructions' first 60 characters. Reminders (`once`) keep theirs: the app shows their text.
+  String.raw`UPDATE "routines" SET "name" = regexp_replace(
+      regexp_replace(left(split_part("prompt", E'\n', 1), 59), '\s+\S*$', ''), '[\s,;:.\u2013\u2014-]+$', ''
+    ) || chr(8230)
+    WHERE "trigger_type" <> 'once' AND length(split_part("prompt", E'\n', 1)) > 60
+      AND "name" = left(split_part("prompt", E'\n', 1), 60)`,
   // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): off for every agent until turned on.

@@ -3138,6 +3138,18 @@
     "routineTagTip": "Ouvrir la routine",
     "routineReport": "Voir le rapport",
     "routineReportHide": "Masquer le rapport",
+    "routineCard": {
+      "checked": "Vérifié",
+      "missing": "Manque",
+      "next": "Ensuite",
+      "whyYou": "Créée par toi le {{date}}",
+      "whyOther": "Créée par {{name}} le {{date}}",
+      "full": "Voir le rapport complet",
+      "hideFull": "Masquer le rapport complet",
+      "details": "Voir les détails",
+      "open": "Voir la routine",
+      "pause": "Mettre en pause"
+    },
     "messages": "Messages",
     "members": "Membres : {{names}}",
     "details": "Détails du canal",

@@ -1442,6 +1442,22 @@ const emailWatch = (t: Extract<RoutineTriggerInput, { type: "email" }>) => ({
   filter: t.filter ?? {},
 });
 
+/** Longest name made from a routine's instructions when it has no title of its own. */
+export const ROUTINE_NAME_FROM_PROMPT = 60;
+
+/**
+ * A name from a routine's instructions, for one made without a title: their first line, cut at the last whole word
+ * with "…" when it is longer. Cut mid-word, a name read "…nesta DM privada com" with the person's name gone.
+ */
+export function routineNameOf(prompt: string): string {
+  const line = (prompt.split("\n")[0] ?? "").trim();
+  if (line.length <= ROUTINE_NAME_FROM_PROMPT) return line;
+  const cut = line.slice(0, ROUTINE_NAME_FROM_PROMPT - 1);
+  const space = cut.lastIndexOf(" ");
+  const words = (space > ROUTINE_NAME_FROM_PROMPT / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/u, "");
+  return `${words}…`;
+}
+
 export async function createRoutine(
   deps: RoutineDeps,
   actorId: string,
@@ -1465,7 +1481,7 @@ export async function createRoutine(
   const hooks = input.trigger.type === "webhook" || input.trigger.type === "connector" ? hooksOf(deps) : null;
   const ownActions = ownActionsOf(input.ownActions ?? []);
   if (ownActions.length > 0) await requireActionApprover(db, actorId, orgId, agent.ownerUserId);
-  const name = input.name?.trim().slice(0, 120) || prompt.split("\n")[0]?.slice(0, 60) || "Routine";
+  const name = input.name?.trim().slice(0, 120) || routineNameOf(prompt) || "Routine";
   const [row] = await db
     .insert(routines)
     .values({

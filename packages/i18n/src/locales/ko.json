@@ -2967,6 +2967,18 @@
     "routineTagTip": "루틴 열기",
     "routineReport": "보고서 보기",
     "routineReportHide": "보고서 숨기기",
+    "routineCard": {
+      "checked": "확인함",
+      "missing": "부족",
+      "next": "다음",
+      "whyYou": "{{date}}에 내가 만듦",
+      "whyOther": "{{date}}에 {{name}} 님이 만듦",
+      "full": "전체 보고서 보기",
+      "hideFull": "전체 보고서 숨기기",
+      "details": "자세히 보기",
+      "open": "루틴 열기",
+      "pause": "일시정지"
+    },
     "messages": "메시지",
     "members": "멤버: {{names}}",
     "details": "채널 세부 정보",

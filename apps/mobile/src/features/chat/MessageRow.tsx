@@ -62,7 +62,7 @@ import {
   replySteps,
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
-import { isReminderMessage, reminderBody, routineReplyOf } from "@dougbot/client/lib/routines";
+import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
@@ -175,6 +175,7 @@ import { QuoteAbove, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
 import { Receipts } from "./Receipts";
 import { WorkFold } from "./ReplyCard";
+import { RoutineReportCard } from "./RoutineReportCard";
 import { SecretCard } from "./SecretCard";
 import { ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
@@ -275,6 +276,8 @@ function RowBody({
   // What a routine found, told by its agent (as on the web): a small tag, and the report it answers on demand
   // (that report's own line folds into this message). Unfolded, it comes back unfolded with its row (`keptOpen`).
   const routine = routineReplyOf(m);
+  // Its report in parts (`meta.routineReport`): a card in place of the tag and the words, the words inside it.
+  const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(() => keptOpen(`report:${m.id}`));
   const qc = useQueryClient();
   const orgId = useOrgId();
@@ -298,9 +301,13 @@ function RowBody({
   // What the server wrote itself is said in the person's language; a stopped reply drops the server's note. Where a
   // task ran is said only where the workspace has more than one computer.
   const names = useNamesComputers();
-  const said = hidesBody(m)
-    ? ""
-    : reminderBody(splitCanceled(serverBody(t, listedText(m.body, meta), meta, i18n.language, names), meta).body, meta);
+  const said =
+    hidesBody(m) || routineParts
+      ? ""
+      : reminderBody(
+          splitCanceled(serverBody(t, listedText(m.body, meta), meta, i18n.language, names), meta).body,
+          meta,
+        );
   // A review's decision: its body is the agent's instructions, shown whole only in the technical style; people read
   // "@Rosa Aprovado: **Title** V1" and their own words (the review's id opens from its card).
   const decided = org && simpleScreens(org) ? reviewDecisionOf(m.body, meta) : null;
@@ -792,10 +799,10 @@ function RowBody({
           hint={t("apps.viaTip", { person: name, name: via.name })}
         />
       ) : null}
-      {routine ? (
+      {routine && !routineParts ? (
         // The tag opens the routine (Rotinas, as on the web); "Ver relatório" beside it unfolds the report.
         <Tag
-          icon="clock"
+          icon="routines"
           label={t("channel.routineTag", { name: routine.name })}
           onPress={() => router.push(routineHref(routine.id))}
           hint={t("channel.routineTagTip")}
@@ -1038,6 +1045,9 @@ function RowBody({
                   </>
                 )}
               </View>
+            ) : null}
+            {routine && routineParts ? (
+              <RoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={m.body} />
             ) : null}
             {sources.length > 0 ? <AnswerSources sources={sources} /> : null}
             {media ? <ChatMedia media={media} liveId={m.id} /> : null}
@@ -1383,7 +1393,7 @@ function Tag({
   onPress,
   hint,
 }: {
-  icon: "bell" | "clock" | "sparkle";
+  icon: "bell" | "clock" | "sparkle" | "routines";
   /** In place of the icon (an app's mark). */
   lead?: ReactNode;
   label: string;

@@ -24,6 +24,8 @@ export interface DeliverNoticeInput {
   trigger?: RunTrigger;
   /** It relays what a run read outside (`meta.readOutside`, ADR 0117). */
   readOutside?: boolean;
+  /** More of the message's `meta` for the apps (a routine's report in parts, `routineReport`). */
+  meta?: Record<string, unknown>;
 }
 
 /**
@@ -45,7 +47,7 @@ export async function deliverNotice(
     threadId: input.threadId ?? undefined,
     author: { type: "agent", agentId: input.agentId, runId: null, hop: input.hop, stretchId: input.stretchId },
     body: input.body ?? input.notice.text,
-    meta: { notice: input.notice, ...(input.readOutside ? { readOutside: true } : {}) },
+    meta: { ...input.meta, notice: input.notice, ...(input.readOutside ? { readOutside: true } : {}) },
   });
   const wake = input.wake !== false && !SELF_REPORT_NOTICES.includes(input.notice.kind);
   const runs = wake ? await createAgentRuns(tx, message, [input.agentId], input.trigger ?? "mention") : [];

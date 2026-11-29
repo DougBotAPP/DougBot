@@ -197,6 +197,8 @@ export const ICONS = {
   replay: [p("M5.5 12a6.5 6.5 0 1 0 2-4.7M6.5 3.5v4.5H11")],
   // The redesign's tools grid (its `ferr` mockup): routines going round, a conversation's round bubble, four tiles.
   repeat: [p("M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5")],
+  // Rotinas, the web's mark (packages/ui `routines`) on this grid: a clock with a refresh arrow.
+  routines: [p("M19.2 12a7.2 7.2 0 1 1-2.16-5.16"), p("M19.2 4.8v3.6h-3.6"), p("M12 8.4V12l2.4 1.8")],
   bubble: [p("M4 20l1.5-4A8 8 0 1 1 12 20a8 8 0 0 1-4-1Z")],
   grid: [r(4, 4, 7, 7, 2), r(13, 4, 7, 7, 2), r(4, 13, 7, 7, 2), r(13, 13, 7, 7, 2)],
   // Money going out (Decisões' Gastos, an approval that spends): a coin with its sign.
