@@ -32,7 +32,7 @@ import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
-import type { Notice } from "./notices";
+import { CONSULT_REPORT_RULES, type Notice } from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
@@ -773,7 +773,16 @@ export function consultationNotice(
     "id" | "kind" | "status" | "answer" | "question" | "askerRunId" | "askerAgentId" | "targetAgentId"
   >,
   handle: string,
-  options: { wake?: boolean; pending?: string; hidden?: boolean; readOutside?: boolean } = {},
+  options: {
+    wake?: boolean;
+    pending?: string;
+    unanswered?: string;
+    batch?: number;
+    consultationIds?: string[];
+    syntheticFailure?: boolean;
+    hidden?: boolean;
+    readOutside?: boolean;
+  } = {},
 ): Notice {
   const quoted = `"${c.question.slice(0, 300)}${c.question.length > 300 ? "…" : ""}"`;
   const note = c.kind === "note";
@@ -809,6 +818,10 @@ export function consultationNotice(
       ...(note ? { kind: "note" } : {}),
       ...(options.wake ? { wake: "1" } : {}),
       ...(options.pending ? { pending: options.pending } : {}),
+      ...(options.unanswered ? { unanswered: options.unanswered } : {}),
+      ...(options.batch && options.batch > 1 ? { batch: String(options.batch) } : {}),
+      ...(options.consultationIds?.length ? { consultationIds: options.consultationIds.join(",") } : {}),
+      ...(options.syntheticFailure ? { syntheticFailure: "1" } : {}),
     },
   };
 }
@@ -916,6 +929,8 @@ export interface HandOff {
   answeredAt: Date | null;
   /** The sender heard what came of it. */
   reportedAt: Date | null;
+  /** False for silent heads-up notes (`heads_up: true`). */
+  expectsReply?: boolean;
   /** Null: nobody started it (the stretch held it, or its wake waits for room or for its agent's line: `parked`). */
   target: { status: RunStatus; waitingMachineId: string | null; handedOn: boolean; outage?: boolean } | null;
   /** No run yet: its wake waits outside any run, for its agent to leave the line or for room (`INBOX_JOB`, `LATER_JOB`). */
@@ -927,8 +942,8 @@ const HAND_OFFS_LISTED = 8;
 
 /**
  * What this agent asked or handed off from the conversation `run` works in (in a channel: its thread, or its main
- * timeline) in the last day: still out, or, unless `openOnly`, closed within the hour. Newest first. "# Work you
- * handed off here" and `wakesLater` read it.
+ * timeline) in the last day: still out, or, unless `openOnly`, closed within the hour (or still unreported). Newest
+ * first. "# Work you handed off here" and `wakesLater` read it.
  */
 export async function handOffsFrom(
   db: Executor,
@@ -949,6 +964,7 @@ export async function handOffsFrom(
     created_at: string | Date;
     answered_at: string | Date | null;
     reported_at: string | Date | null;
+    expects_reply: boolean | string | null;
     target_status: RunStatus | null;
     waiting_machine_id: string | null;
     handed_on: boolean | string | null;
@@ -956,7 +972,7 @@ export async function handOffsFrom(
     parked: boolean | string | null;
   }>(
     await db.execute(sql`select c.id, c.kind, c.status, c.question, c.answer, a.handle, c.created_at, c.answered_at,
-        c.reported_at, t.status as target_status, t.waiting_machine_id,
+        c.reported_at, c.expects_reply, t.status as target_status, t.waiting_machine_id,
         exists (select 1 from agent_consultations s where s.asker_run_id = t.id and s.status = 'open') as handed_on,
         (t.status = 'waiting_input' and t.transcript -> 'outage' is not null) as outage,
         (c.target_run_id is null and ${wakeWaitsSql(sql`c`)}) as parked
@@ -969,7 +985,7 @@ export async function handOffsFrom(
         and c.created_at > now() - interval '1 day'
         and r.channel_id = ${run.channelId}::uuid
         and (ch.kind <> 'channel' or ${conversation})
-        and (c.status = 'open'${options.openOnly ? sql`` : sql` or c.answered_at > now() - interval '1 hour'`})
+        and (c.status = 'open'${options.openOnly ? sql`` : sql` or c.answered_at > now() - interval '1 hour' or c.reported_at is null`})
       order by c.created_at desc
       limit ${HAND_OFFS_LISTED}`),
   );
@@ -984,6 +1000,7 @@ export async function handOffsFrom(
     createdAt: new Date(r.created_at),
     answeredAt: date(r.answered_at),
     reportedAt: date(r.reported_at),
+    expectsReply: r.expects_reply !== false && r.expects_reply !== "f",
     target: r.target_status
       ? {
           status: r.target_status,
@@ -1065,17 +1082,10 @@ async function closeConsultation(
     if (asker.status === "done") await settleOwed(deps, asker, "done");
   } else if (!closed.expectsReply) {
     // Silent heads-up (`heads_up: true`): recorded on the consultation row, never wakes the sender back (ADR doug-0090).
-  } else if (closed.kind === "note") {
-    // Its own close committed: this claim sees it, and every sibling that closed before.
+  } else {
+    // Unified fan-out (ADR doug-0090): both `question` (`ask_agent`) and `note` (`tell_agent`) synchronize under
+    // `reportHandOffs`. Even when this close was `told: true`, running `reportHandOffs` releases any waiting siblings.
     await reportHandOffs(deps, asker);
-  } else if (!options.told) {
-    const delivered = await deps.db.transaction(async (tx) => {
-      const readOutside = await answerReadOutside(tx, closed);
-      const sent = await deliverNoticeToRun(tx, asker, consultationNotice(closed, handle, { hidden, readOutside }));
-      await tx.update(agentConsultations).set({ reportedAt: now }).where(eq(agentConsultations.id, closed.id));
-      return sent;
-    });
-    await publishDelivery(deps.pubsub, delivered).catch(() => {});
   }
   await publishChannelEvent(deps.pubsub, {
     type: "agent.consulted",
@@ -1239,16 +1249,18 @@ async function settleOwed(
 }
 
 /**
- * Report once (ADR 0095): the results of the notes run `asker` sent come back together, once none of them is still
- * being worked on (queued or running, not started yet, its run ended but the row not closed yet, or waiting on what
- * its colleague handed on). One waiting on a person or its computer, or whose wake waits for room, holds up no one: the
- * wake names it (`refs.pending`). One claim after each close commits, so the last closer sees every row closed, and row locks with
- * `reported_at` keep a second claim from taking them again: exactly one wake. Oldest first, every notice but the last
- * is only written; the last wakes the agent, and a run of its already at work there that takes it reads the earlier
- * ones with it. Only for a run in a person's conversation (an agents' DM hands back instead).
+ * Report once (ADR 0095, ADR doug-0090): the results of all hand-offs (`ask_agent` and `tell_agent` with
+ * `expects_reply = true`) that `asker` sent come back together under `pg_advisory_xact_lock`, once none of them is
+ * still being worked on (queued or running, not started yet, its run ended but the row not closed yet, or waiting on
+ * what its colleague handed on). One waiting on a person or its computer, or whose wake waits for room, holds up no
+ * one: the wake names it (`refs.pending` / `Still working:`). Failed/expired siblings are named explicitly in
+ * `refs.unanswered` (`No answer comes from @...: the request to them ended before they answered. Do not wait for
+ * them.`). For a single colleague, `stillRunning === 0` delivers immediately. Only for a run in a person's
+ * conversation (an agents' DM hands back instead).
  */
 export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: AgentRun) {
   const delivered = await deps.db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`handoffs:${asker.id}`}))`);
     const claimed = await tx
       .update(agentConsultations)
       .set({ reportedAt: new Date() })
@@ -1256,15 +1268,16 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
         and(
           eq(agentConsultations.orgId, asker.orgId),
           eq(agentConsultations.askerRunId, asker.id),
-          eq(agentConsultations.kind, "note"),
+          eq(agentConsultations.expectsReply, true),
+          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
           ne(agentConsultations.status, "open"),
           isNull(agentConsultations.reportedAt),
           sql`not exists (select 1 from ${agentConsultations} o left join ${agentRuns} t on t.id = o.target_run_id
             where o.org_id = ${asker.orgId}::uuid and o.asker_run_id = ${asker.id}::uuid
-              and o.kind = 'note' and o.status = 'open'
+              and o.expects_reply = true and not ${headsUpSql(sql`o`)} and o.status = 'open'
               and ((t.id is null and not ${wakeWaitsSql(sql`o`)}) or t.status not in ('waiting_approval', 'waiting_input')
                 or exists (select 1 from ${agentConsultations} s where s.asker_run_id = t.id and s.status = 'open'
-                  and not ${headsUpSql(sql`s`)})))`,
+                  and s.expects_reply = true and not ${headsUpSql(sql`s`)})))`,
         ),
       )
       .returning();
@@ -1277,20 +1290,40 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
         and(
           eq(agentConsultations.orgId, asker.orgId),
           eq(agentConsultations.askerRunId, asker.id),
-          eq(agentConsultations.kind, "note"),
+          eq(agentConsultations.expectsReply, true),
+          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
           eq(agentConsultations.status, "open"),
         ),
       );
     const pending = waiting.map((w) => `@${w.handle}`).join(", ");
     claimed.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
+    const handles = new Map<string, string>();
+    for (const row of claimed) {
+      if (!handles.has(row.targetAgentId)) {
+        handles.set(row.targetAgentId, await handleOf(tx, row.orgId, row.targetAgentId));
+      }
+    }
+    const unansweredHandles = [
+      ...new Set(
+        claimed
+          .filter((r) => r.status === "failed" || r.status === "expired" || !r.answer)
+          .map((r) => `@${handles.get(r.targetAgentId) ?? "agent"}`),
+      ),
+    ];
+    const unanswered = unansweredHandles.join(", ");
+    const consultationIds = claimed.map((c) => c.id);
     const out: Awaited<ReturnType<typeof deliverNoticeToRun>>[] = [];
     for (const [i, row] of claimed.entries()) {
       const wake = i === claimed.length - 1;
-      const handle = await handleOf(tx, row.orgId, row.targetAgentId);
+      const handle = handles.get(row.targetAgentId) ?? "agent";
       const notice = consultationNotice(row, handle, {
         wake,
         hidden: await keptFromPeople(tx, row),
         ...(wake && pending ? { pending } : {}),
+        ...(wake && unanswered ? { unanswered } : {}),
+        batch: claimed.length,
+        ...(wake ? { consultationIds } : {}),
+        syntheticFailure: row.syntheticFailure,
         readOutside: await answerReadOutside(tx, row),
       });
       // A routine's run never reads them itself: all of them land where it reports, so none is lost when it ends unread.
@@ -1318,6 +1351,121 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
   });
   for (const d of delivered) await publishDelivery(deps.pubsub, d).catch(() => {});
   return delivered;
+}
+
+/** Result of draining ready fan-out replies directly into a person-triggered turn (ADR doug-0090). */
+export interface DrainedPersonHandOffs {
+  text: string;
+  consultationIds: string[];
+  /** Non-synthetic answered consultation ids eligible to be marked handled on turn completion. */
+  realConsultationIds: string[];
+}
+
+/**
+ * Drains all already-closed, unreported hand-offs (`expects_reply = true`, `reported_at IS NULL`) for an agent in a
+ * person's conversation/thread without waiting for still-running siblings (ADR doug-0090). Acquires the same
+ * per-`askerRunId` advisory lock as `reportHandOffs` so each answer is delivered at most once: when remaining siblings
+ * finish later, `reportHandOffs` delivers only them without duplicating what this person turn already consumed.
+ */
+export async function flushReadyHandOffsForPersonTurn(
+  db: Database,
+  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId">,
+): Promise<DrainedPersonHandOffs | null> {
+  const conversation =
+    run.threadRootId === run.triggerMessageId
+      ? sql`r.thread_root_id = r.trigger_message_id`
+      : sql`r.thread_root_id = ${run.threadRootId}::uuid`;
+  const candidates = rowsOf<{ asker_run_id: string }>(
+    await db.execute(sql`select distinct c.asker_run_id
+      from ${agentConsultations} c
+      join ${agentRuns} r on r.id = c.asker_run_id
+      join ${channels} ch on ch.id = r.channel_id
+      where c.org_id = ${run.orgId}::uuid
+        and c.asker_agent_id = ${run.agentId}::uuid
+        and c.expects_reply = true
+        and not ${headsUpSql(sql`c`)}
+        and c.status <> 'open'
+        and c.reported_at is null
+        and r.channel_id = ${run.channelId}::uuid
+        and (ch.kind <> 'channel' or ${conversation})
+        and c.created_at > now() - interval '1 day'`),
+  );
+  const askerRunIds = [...new Set(candidates.map((c) => c.asker_run_id))].sort();
+  if (askerRunIds.length === 0) return null;
+  return db.transaction(async (tx) => {
+    for (const askerRunId of askerRunIds) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`handoffs:${askerRunId}`}))`);
+    }
+    const now = new Date();
+    const claimed = await tx
+      .update(agentConsultations)
+      .set({ reportedAt: now })
+      .where(
+        and(
+          eq(agentConsultations.orgId, run.orgId),
+          inArray(agentConsultations.askerRunId, askerRunIds),
+          eq(agentConsultations.expectsReply, true),
+          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+          ne(agentConsultations.status, "open"),
+          isNull(agentConsultations.reportedAt),
+        ),
+      )
+      .returning();
+    if (claimed.length === 0) return null;
+    claimed.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
+    const openSiblings = await tx
+      .selectDistinct({ handle: agents.handle })
+      .from(agentConsultations)
+      .innerJoin(agents, eq(agents.id, agentConsultations.targetAgentId))
+      .where(
+        and(
+          eq(agentConsultations.orgId, run.orgId),
+          inArray(agentConsultations.askerRunId, askerRunIds),
+          eq(agentConsultations.expectsReply, true),
+          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+          eq(agentConsultations.status, "open"),
+        ),
+      );
+    const handles = new Map<string, string>();
+    for (const row of claimed) {
+      if (!handles.has(row.targetAgentId)) {
+        handles.set(row.targetAgentId, await handleOf(tx, row.orgId, row.targetAgentId));
+      }
+    }
+    const lines: string[] = [];
+    const unansweredHandles: string[] = [];
+    for (const row of claimed) {
+      const handle = handles.get(row.targetAgentId) ?? "agent";
+      const quoted = `"${row.question.slice(0, 200)}${row.question.length > 200 ? "…" : ""}"`;
+      if (row.status === "answered" && row.answer) {
+        const readOutside = await answerReadOutside(tx, row);
+        lines.push(`- @${handle} (${row.kind === "note" ? "handed" : "asked"} ${quoted}):\n${answerText(row.answer, handle, readOutside)}`);
+      } else {
+        unansweredHandles.push(`@${handle}`);
+        const why = row.status === "expired" ? "expired before answering" : (row.answer ?? "its run failed");
+        lines.push(`- @${handle} (${row.kind === "note" ? "handed" : "asked"} ${quoted}): no answer (${why})`);
+      }
+    }
+    const uniqueUnanswered = [...new Set(unansweredHandles)];
+    const stillWorking = openSiblings.map((w) => `@${w.handle}`);
+    const blocks = [
+      "# Completed hand-offs ready for this turn",
+      "These colleague replies finished before the person's message and are delivered directly into this turn (they will not wake a separate turn):",
+      ...lines,
+      ...(uniqueUnanswered.length > 0
+        ? [
+            `No answer comes from ${uniqueUnanswered.join(", ")}: the request to them ended before they answered. Do not wait for them.`,
+          ]
+        : []),
+      ...(stillWorking.length > 0 ? [`Still working: ${stillWorking.join(", ")}.`] : []),
+      CONSULT_REPORT_RULES,
+    ];
+    return {
+      text: blocks.join("\n"),
+      consultationIds: claimed.map((c) => c.id),
+      realConsultationIds: claimed.filter((c) => c.status === "answered" && !c.syntheticFailure).map((c) => c.id),
+    };
+  });
 }
 
 /**
@@ -1348,7 +1496,7 @@ export async function onConsultedRunFinished(
           eq(agentConsultations.orgId, run.orgId),
           eq(agentConsultations.targetRunId, run.id),
           eq(agentConsultations.status, "open"),
-          eq(agentConsultations.kind, "note"),
+          eq(agentConsultations.expectsReply, true),
         ),
       );
     for (const { id } of askers) {

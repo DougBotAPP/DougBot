@@ -200,11 +200,18 @@ export function noticeText(
       )}${current ? `\n${handoffGuidance(n.refs?.report, personal)}` : ""}`;
     case "consult_reply": {
       // Neutral: the text says whether it answered, didn't in time, or couldn't. The guidance only on the notice
-      // that woke the run (`refs.wake`) or on a direct question reply when current (ADR doug-0090).
+      // that woke the run (`refs.wake`) or on a legacy standalone question reply when current (ADR doug-0090).
+      const unansweredLine =
+        current && n.refs?.wake && n.refs.unanswered
+          ? `\nNo answer comes from ${n.refs.unanswered}: the request to them ended before they answered. Do not wait for them.`
+          : "";
+      const isBatchOrNote = n.refs?.kind === "note" || Number(n.refs?.batch ?? 1) > 1 || Boolean(n.refs?.pending);
       const wakeGuidance =
         current && n.refs?.wake
-          ? `\n${n.refs.pending ? handedBackPartly(n.refs.pending) : HANDED_BACK_GUIDANCE}`
-          : current && n.refs?.kind !== "note"
+          ? `${unansweredLine}\n${
+              isBatchOrNote ? (n.refs.pending ? handedBackPartly(n.refs.pending) : HANDED_BACK_GUIDANCE) : CONSULT_REPORT_RULES
+            }`
+          : current && n.refs?.kind !== "note" && !n.refs?.batch
             ? `\n${CONSULT_REPORT_RULES}`
             : "";
       if (n.refs?.kind === "note")

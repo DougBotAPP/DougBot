@@ -28,7 +28,7 @@ import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
-import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
+import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -577,6 +577,8 @@ export interface RunContext {
   stats: { historyMessages: number; systemChars: number; truncated: boolean; firstShownAt: Date | null };
   /** The issue this run works on: its thread is this agent's work on it, or its trigger starts that work. */
   issueId: string | null;
+  /** Non-synthetic answered consultations drained directly into this person-triggered turn (ADR doug-0090). */
+  drainedConsultationIds?: string[];
   /**
    * What a computer brain's system prompt holds that only a setting changes (the org's context, the agent's
    * name, role and instructions, the team's roster and its skills): a session started with other text isn't
@@ -1152,6 +1154,7 @@ export async function buildRunContext(
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
+  let drainedConsultationIds: string[] = [];
   const system: ContextBlock[] = [
     {
       text: [
@@ -1414,9 +1417,26 @@ export async function buildRunContext(
     ...(waitingOnThem ? await waitingOnThem.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(parkedHere ? await parkedHere.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
     ...(handOffs
-      ? await handOffs.then((rows) => {
-          const text = rows && handOffsBlock(rows, zone, new Date(), personal);
-          return text ? [{ turn: true, found: true, text }] : [];
+      ? await handOffs.then(async (rows) => {
+          if (!rows || rows.length === 0) return [];
+          const blocks: ContextBlock[] = [];
+          let adjusted = rows;
+          if (
+            trigger.authorType === "person" &&
+            rows.some((r) => r.status !== "open" && r.reportedAt === null && r.expectsReply !== false)
+          ) {
+            const drained = await flushReadyHandOffsForPersonTurn(db, run).catch(() => null);
+            if (drained) {
+              blocks.push({ turn: true, found: true, text: drained.text });
+              const ids = new Set(drained.consultationIds);
+              const now = new Date();
+              adjusted = rows.map((r) => (ids.has(r.id) ? { ...r, reportedAt: now } : r));
+              drainedConsultationIds = drained.realConsultationIds;
+            }
+          }
+          const text = handOffsBlock(adjusted, zone, new Date(), personal);
+          if (text) blocks.push({ turn: true, found: true, text });
+          return blocks;
         })
       : []),
   ];
@@ -1465,6 +1485,7 @@ export async function buildRunContext(
       JSON.stringify(options.skills ?? []),
     ],
     personal,
+    ...(drainedConsultationIds.length > 0 ? { drainedConsultationIds } : {}),
   };
 }
 
