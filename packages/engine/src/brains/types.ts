@@ -13,6 +13,7 @@ import {
 import type { ToolImage } from "@dougbot/providers";
 import { planOf } from "@dougbot/providers/plans";
 import type { CodeSetup } from "../git/machine";
+import type { SessionReplacement, SessionStartReason } from "./session-metrics";
 
 export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
 
@@ -125,6 +126,10 @@ export interface BrainSession {
   cwd: string;
   /** Start in the agent's own folder, never one of its checkouts: the folder of its session before was gone. */
   ownFolder?: boolean;
+  /** Why a new session started (`resume: false`, docs/adr/doug-0093-stable-cli-session.md). */
+  startReason?: SessionStartReason;
+  /** The previous session replaced by this one, if any (handoff-packet hook contract, doug-0093). */
+  replacedFrom?: SessionReplacement;
 }
 
 export interface BrainTurn {

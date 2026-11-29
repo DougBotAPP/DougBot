@@ -77,6 +77,26 @@ export const CLI_SESSION_CHOICE: AutoChoice = {
   source: "kept",
 };
 
+/**
+ * Fixed default model for a computer/plan brain when `brainModel === "auto"` (docs/adr/doug-0093-stable-cli-session.md,
+ * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn.
+ */
+export function pinnedPlanModel(kind: BrainKind): string | undefined {
+  if (kind === "claude_code") return "sonnet";
+  return undefined;
+}
+
+/** Fixed default effort for a computer/plan brain when `brainEffort === "auto"` (docs/adr/doug-0093-stable-cli-session.md). */
+export const PINNED_PLAN_EFFORT: AutoEffort = "medium";
+
+/** Fixed choice applied to computer/plan brains on `auto` without calling the per-turn judge (doug-0093). */
+export const PINNED_PLAN_CHOICE: AutoChoice = {
+  tier: "medium",
+  effort: PINNED_PLAN_EFFORT,
+  reason: "Plan brain keeps a fixed model per agent to preserve prompt cache.",
+  source: "kept",
+};
+
 /** What a run that couldn't ask thinks with: the everyday model, ordinary effort. */
 export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "small_talk">): AutoChoice {
   const why: Record<typeof source, string> = {
@@ -224,10 +244,12 @@ type AutoAgent = Pick<Agent, "model" | "brain" | "brainModel" | "brainEffort">;
 const autoEffortFor = (agent: AutoAgent, kind: BrainKind) =>
   kind !== "model" && brainOf(agent.brain) === kind && isAutoModel(agent.brainEffort);
 
-/** Some setting of the agent is `auto`: the judge is asked early, while the run's context is built. */
-export const autoWanted = (agent: AutoAgent) =>
-  isAutoModel(agent.model) ||
-  (brainOf(agent.brain) !== "model" && (isAutoModel(agent.brainModel) || isAutoModel(agent.brainEffort)));
+/**
+ * Some API-brain setting of the agent is `auto`: the judge is asked early, while the run's context is built.
+ * Computer/plan brains (`brainOf(agent.brain) !== "model"`) keep a fixed model per agent and never call the per-turn
+ * auto-model judge (docs/adr/doug-0093-stable-cli-session.md).
+ */
+export const autoWanted = (agent: AutoAgent) => brainOf(agent.brain) === "model" && isAutoModel(agent.model);
 
 /** This run needs a choice: its API model, its brain's model or effort. */
 export const needsAutoChoice = (agent: AutoAgent, plan: Pick<BrainPlan, "kind" | "model">) =>
@@ -312,7 +334,7 @@ export function autoModelFor(
 export function autoApplied(
   agent: AutoAgent,
   plan: Pick<BrainPlan, "kind" | "model">,
-  choice: Pick<AutoModelRecord, "tier" | "effort" | "apiModel">,
+  choice: Pick<AutoModelRecord, "tier" | "effort" | "apiModel"> & Partial<Pick<AutoChoice, "source">>,
   provider: string,
   tiers?: Partial<Record<ModelTier, string>>,
   endpoint?: AutoEndpoint | null,
@@ -327,7 +349,8 @@ export function autoApplied(
     return out;
   }
   if (isAutoModel(plan.model)) {
-    const model = brainModelForTier(plan.kind, choice.tier);
+    const pinned = choice === PINNED_PLAN_CHOICE || ("source" in choice && choice.source === "kept" && choice.tier === "medium");
+    const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }
   if (autoEffortFor(agent, plan.kind)) out.effort = choice.effort;

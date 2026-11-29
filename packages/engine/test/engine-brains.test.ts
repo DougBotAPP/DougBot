@@ -312,11 +312,12 @@ test("a computer-brain turn ends after the tools it ran through the bridge (neve
   const [run] = await f.db.select().from(schema.agentRuns);
   // A new session for this run, kept on it (a pause resumes the same one). Asked in the channel, its
   // conversation is the channel's main timeline.
-  expect(seen[0]?.session).toEqual({
+  expect(seen[0]?.session).toMatchObject({
     id: brainSessionId(f.agent.id, `${f.general.id}:${run?.id}`, "claude_code"),
     resume: false,
     machineId,
     cwd: "",
+    startReason: "new-session",
   });
   expect(run?.brainSessionId).toBe(seen[0]?.session?.id ?? "");
   expect(run?.status).toBe("done");
@@ -384,7 +385,7 @@ test("a computer brain that keeps doing real work between promises gets both con
   expect((await timeline(f)).at(-1)?.body).toBe("Tudo verde.");
 });
 
-test("computer sessions: the conversation's session goes on while recent and small; a big, idle or routine one starts fresh", async () => {
+test("computer sessions: the conversation's session stays alive across big input and idle gaps; a routine run starts fresh", async () => {
   f = await setup();
   const machineId = await computerAgent(f);
   let input = 40;
@@ -418,36 +419,33 @@ test("computer sessions: the conversation's session goes on while recent and sma
   await drainOutbox(f.db, handlers);
   expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
 
-  // That turn read too much: a fresh session.
+  // High summed input across calls does NOT drop the session (doug-0093 removes the fixed 150k cut).
   input = SESSION_MAX_INPUT_TOKENS;
   await reply("@dev mais uma");
   await drainOutbox(f.db, handlers);
   input = 40;
   await reply("@dev e essa?");
   await drainOutbox(f.db, handlers);
-  expect(seen[3]?.session?.resume).toBe(false);
-  expect(seen[3]?.session?.id).not.toBe(seen[2]?.session?.id);
+  expect(seen[3]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
 
-  // A turn that read past the limit mostly from the cache is just as big: a fresh session.
+  // High cached reads also keep the session alive.
   input = SESSION_MAX_INPUT_TOKENS;
   cacheRead = SESSION_MAX_INPUT_TOKENS - 40;
   await reply("@dev do cache");
   await drainOutbox(f.db, handlers);
-  expect(seen[4]?.session).toMatchObject({ id: seen[3]?.session?.id, resume: true });
+  expect(seen[4]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
   input = 40;
   cacheRead = 0;
   await reply("@dev e depois?");
   await drainOutbox(f.db, handlers);
-  expect(seen[5]?.session?.resume).toBe(false);
-  expect(seen[5]?.session?.id).not.toBe(seen[4]?.session?.id);
+  expect(seen[5]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
 
-  // Idle past the cache: a fresh one too.
+  // Idle past 1h also resumes the same session (doug-0093 removes the fixed 1h idle cut).
   const stale = new Date(Date.now() - SESSION_IDLE_MS - 1000);
   await f.db.update(schema.agentRuns).set({ finishedAt: stale, updatedAt: stale });
   await reply("@dev voltei");
   await drainOutbox(f.db, handlers);
-  expect(seen[6]?.session?.resume).toBe(false);
-  expect(seen[6]?.session?.id).not.toBe(seen[5]?.session?.id);
+  expect(seen[6]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
 
   // A routine run never picks up the conversation's session.
   const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
@@ -457,7 +455,7 @@ test("computer sessions: the conversation's session goes on while recent and sma
   const routineRun = { ...last, id: Bun.randomUUIDv7(), brainSessionId: null };
   await f.db.insert(schema.agentRuns).values({ ...routineRun, triggerMessageId: Bun.randomUUIDv7() });
   const plan = await resolveBrain({ db: f.db }, agent, routineRun, question.id, { fresh: true });
-  expect(plan.session).toMatchObject({ resume: false, machineId });
+  expect(plan.session).toMatchObject({ resume: false, machineId, startReason: "background-run" });
   expect(plan.session?.id).not.toBe(seen[6]?.session?.id);
 });
 

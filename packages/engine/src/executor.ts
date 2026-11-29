@@ -67,6 +67,7 @@ import {
   inMission,
   needsAutoChoice,
   orgAutoModels,
+  PINNED_PLAN_CHOICE,
   SMALL_TALK_CHOICE,
   withAuto,
 } from "./auto-model";
@@ -81,8 +82,23 @@ import {
   recordPlanUsage,
 } from "./brains/claude-code";
 import { codexModelRefused } from "./brains/codex";
+import {
+  type CompactionMode,
+  type CompactionState,
+  compactionModeOf,
+  compactionStateOf,
+  DEFAULT_COMPACTION_TIMEOUT_MS,
+  EMPTY_COMPACTION_STATE,
+  ensureBrainSession,
+  onCompactionResult,
+  onProviderRetry,
+  onUsageObserved,
+  planPreTurnCompaction,
+  saveBrainSessionBudget,
+} from "./brains/compaction";
 import { ModelBrain } from "./brains/model";
 import type { ComputerTurn } from "./brains/prompt";
+import { recordSessionStart, type SessionStartReason } from "./brains/session-metrics";
 import {
   type BrainPlan,
   type BrainUnavailability,
@@ -156,6 +172,8 @@ import { REACT_TOOL } from "./chat-tools";
 import { recordedBrain } from "./cli-session/events";
 import { holdForLane } from "./cli-session/lanes";
 import { catalogBrain } from "./cli-session/tool-catalog";
+import { bindSession } from "./cli-session/bindings";
+import { pieceOf } from "./cli-session/pieces";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
@@ -600,6 +618,20 @@ export interface EngineDeps {
   /** Computers' status (machine hub): a computer brain's availability is checked before its turn. */
   machines?: Pick<MachineCaller, "status" | "wake">;
   /**
+   * Optional hook invoked whenever a computer session is replaced by a fresh session id (configuration change,
+   * account/provider switch, manual reset, or handoff rotation, docs/adr/doug-0093-stable-cli-session.md).
+   */
+  onSessionReplaced?(info: {
+    orgId: string;
+    agentId: string;
+    runId: string;
+    channelId: string;
+    threadRootId: string | null;
+    previousSessionId: string;
+    newSessionId: string;
+    reason: SessionStartReason;
+  }): void | Promise<void>;
+  /**
    * A file a computer brain's own tool left in the agent's folder (a `file` event: Codex's image generation), sent to
    * the Drive for this conversation (`shareSavedFile`): its `data.artifact` is the card on the reply. Absent: such
    * files stay on the computer.
@@ -657,6 +689,8 @@ export interface Transcript {
   notesAt?: number;
   /** Hash of what its computer session's system prompt depends on (`RunContext.sessionPrompt`, granted scopes). */
   promptKey?: string;
+  /** Hash of permanent instructions and real accesses only (docs/adr/doug-0093-stable-cli-session.md). */
+  standingKey?: string;
   /** "Automático": the model tier and effort chosen for this run; a resume thinks with the same. */
   autoModel?: AutoModelRecord;
   /** Assistant text before this index was already posted to the chat (or was history, or a reply held unposted). */
@@ -3244,6 +3278,7 @@ async function executeRunInner(
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
     fresh: Boolean(viaRoutine) || run.background,
     promptKey: transcript.promptKey,
+    standingKey: transcript.standingKey ?? transcript.promptKey,
   });
   if (brainPlan.standIn) {
     standInUsed = brainPlan.standIn;
@@ -3363,8 +3398,15 @@ async function executeRunInner(
   if (needsAutoChoice(agent, brainPlan)) {
     const t = transcript;
     const kept = t.autoModel;
+    // docs/adr/doug-0093-stable-cli-session.md: computer/plan brains keep a fixed model per agent instead of calling
+    // the per-turn auto-model judge, avoiding prompt-cache splits across tiers.
     const choice: AutoModelRecord =
-      kept ?? (await (autoAsked ?? (needsContext ? askAuto() : Promise.resolve(fallbackChoice("kept")))));
+      kept ??
+      (brainPlan.kind !== "model"
+        ? agent.cliSession === true
+          ? CLI_SESSION_CHOICE
+          : PINNED_PLAN_CHOICE
+        : await (autoAsked ?? (needsContext ? askAuto() : Promise.resolve(fallbackChoice("kept")))));
     const line: AutoLine =
       isAutoModel(agent.model) && !choice.apiModel
         ? await autoLine(db, agent).catch((): AutoLine => ({ provider: "anthropic" }))
@@ -4500,6 +4542,7 @@ async function executeRunInner(
     const next = await resolveBrain(deps, agent, run, replyThreadId ?? run.channelId, {
       fresh: Boolean(viaRoutine) || run.background,
       promptKey: t.promptKey,
+      standingKey: t.standingKey ?? t.promptKey,
     }).catch(() => null);
     if (!next || next.kind === "model" || next.kind === from || next.unavailable || next.missionId) return false;
     plan = next;
@@ -5348,7 +5391,7 @@ async function executeRunInner(
         await saveTranscript(db, transcript);
         if (admitted && !admitted.fromLine) await publishQueueChanged(deps.pubsub, run.orgId, admitted.machineId);
       }
-      const turnPlan = plan;
+      let turnPlan = plan;
       // Where this computer turn's steps start (the bridge records a step per tool it runs).
       const turnStepSeq = plan.kind !== "model" ? await lastStepSeq(db, run.id) : 0;
       /** Calls the computer brain said it ran in this turn (through the bridge or on its own). */
@@ -5420,6 +5463,103 @@ async function executeRunInner(
       try {
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
+        // Pre-turn compaction and `brain_sessions` tracking (docs/adr/doug-0093-stable-cli-session.md).
+        let compactionMode: CompactionMode = "unsupported";
+        let sessionCompaction: CompactionState = { ...EMPTY_COMPACTION_STATE };
+        let compactFirst = false;
+        let compactionTimeoutMs: number | undefined;
+        let awaitingPostCompactionUsage = false;
+        let retryNoticed = false;
+        if (turnPlan.kind !== "model" && turnPlan.session) {
+          const machineStatus = deps.machines
+            ? await deps.machines.status(turnPlan.session.machineId).catch(() => null)
+            : null;
+          compactionMode = compactionModeOf(turnPlan.kind, machineStatus?.protocol);
+          const standing = transcript.standingKey ?? transcript.promptKey ?? null;
+          if (turnPlan.session.replacedFrom && computerTurns === 0 && deps.onSessionReplaced) {
+            await Promise.resolve(
+              deps.onSessionReplaced({
+                orgId: run.orgId,
+                agentId: agent.id,
+                runId: run.id,
+                channelId: run.channelId,
+                threadRootId: run.threadRootId,
+                previousSessionId: turnPlan.session.replacedFrom.sessionId,
+                newSessionId: turnPlan.session.id,
+                reason: turnPlan.session.replacedFrom.reason,
+              }),
+            ).catch(() => {});
+          }
+          const sessionRow = await ensureBrainSession(db, {
+            id: turnPlan.session.id,
+            orgId: run.orgId,
+            agentId: agent.id,
+            channelId: run.channelId,
+            threadRootId: run.threadRootId,
+            provider: turnPlan.kind,
+            machineId: turnPlan.session.machineId,
+            accountId: turnPlan.account?.id ?? null,
+            pinnedModel: turnPlan.model ?? null,
+            standingKey: standing,
+          });
+          sessionCompaction = compactionStateOf(sessionRow);
+          const compactionPlan = planPreTurnCompaction(sessionCompaction, compactionMode, prompt, agent.contextTokens);
+          if (compactionPlan.action === "rotate_handoff") {
+            const oldSessionId = turnPlan.session.id;
+            const conversation = replyThreadId ?? run.channelId;
+            const freshId = brainSessionId(agent.id, `${conversation}:${run.id}:handoff:${computerTurns}`, turnPlan.kind);
+            await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
+            if (agent.cliSession === true) {
+              const piece = await pieceOf(db, run, conversation, triggerMessage?.meta ?? null);
+              await bindSession(
+                db,
+                { orgId: run.orgId, agentId: agent.id, conversation: piece.id, brain: turnPlan.kind },
+                { sessionId: freshId, machineId: turnPlan.session.machineId, accountId: turnPlan.account?.id ?? null },
+              );
+            }
+            const rotatedSession = {
+              ...turnPlan.session,
+              id: freshId,
+              resume: false,
+              startReason: "retired-session" as const,
+              replacedFrom: { sessionId: oldSessionId, reason: "retired-session" as const },
+            };
+            turnPlan = { ...turnPlan, session: rotatedSession };
+            plan = turnPlan;
+            recordSessionStart(turnPlan.kind, "retired-session", { agentId: agent.id, sessionId: freshId });
+            if (deps.onSessionReplaced) {
+              await Promise.resolve(
+                deps.onSessionReplaced({
+                  orgId: run.orgId,
+                  agentId: agent.id,
+                  runId: run.id,
+                  channelId: run.channelId,
+                  threadRootId: run.threadRootId,
+                  previousSessionId: oldSessionId,
+                  newSessionId: freshId,
+                  reason: "retired-session",
+                }),
+              ).catch(() => {});
+            }
+            const freshRow = await ensureBrainSession(db, {
+              id: freshId,
+              orgId: run.orgId,
+              agentId: agent.id,
+              channelId: run.channelId,
+              threadRootId: run.threadRootId,
+              provider: turnPlan.kind,
+              machineId: rotatedSession.machineId,
+              accountId: turnPlan.account?.id ?? null,
+              pinnedModel: turnPlan.model ?? null,
+              standingKey: standing,
+            });
+            sessionCompaction = compactionStateOf(freshRow);
+          } else if (compactionPlan.action === "compact_first") {
+            compactFirst = true;
+            compactionTimeoutMs = DEFAULT_COMPACTION_TIMEOUT_MS;
+          }
+        }
+        const activeSessionId = turnPlan.kind !== "model" ? turnPlan.session?.id ?? null : null;
         // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
         // what changed since at the top of the turn.
         sessionTurn = await cliSessionTurn(
@@ -5431,6 +5571,7 @@ async function executeRunInner(
             found: computerTurns === 0 || !turnPlan.session?.resume,
             personId,
             personWaiting,
+            ...(compactFirst ? { compactFirst: true, compactionTimeoutMs } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
             // (what came in meanwhile may name another repository).
             ...(earlyCode?.plan === turnPlan && computerTurns === 0
@@ -5454,8 +5595,8 @@ async function executeRunInner(
           },
           {
             // Plan usage of a computer brain: tokens on the run, cost zero (the person's plan).
-            onUsage: (u) =>
-              turnPlan.kind !== "model" &&
+            onUsage: (u) => {
+              if (turnPlan.kind === "model") return;
               later(() =>
                 recordPlanUsage(db, {
                   orgId: run.orgId,
@@ -5472,7 +5613,65 @@ async function executeRunInner(
                   cacheReadTokens: u.cacheRead ?? 0,
                   cacheWriteTokens: u.cacheWrite ?? 0,
                 }),
-              ),
+              );
+              if (activeSessionId) {
+                const observed = onUsageObserved(
+                  sessionCompaction,
+                  { lastContextTokens: u.lastContextTokens, contextWindow: u.contextWindow },
+                  agent.contextTokens,
+                  awaitingPostCompactionUsage,
+                );
+                awaitingPostCompactionUsage = false;
+                sessionCompaction = observed.next;
+                later(() => saveBrainSessionBudget(db, run.orgId, activeSessionId, observed.next));
+                if (observed.notice) {
+                  const brake = observed.notice;
+                  later(() =>
+                    addRunStep(db, run, "context", {
+                      compactionBrake: brake.kind,
+                      ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
+                    }),
+                  );
+                }
+              }
+            },
+            onCompaction: (ev) => {
+              if (!activeSessionId) return;
+              const outcome = onCompactionResult(sessionCompaction, ev, agent.contextTokens);
+              sessionCompaction = outcome.next;
+              if (outcome.awaitingPostCompactionUsage) awaitingPostCompactionUsage = true;
+              later(() => saveBrainSessionBudget(db, run.orgId, activeSessionId, outcome.next));
+              if (outcome.notice) {
+                const brake = outcome.notice;
+                later(() =>
+                  addRunStep(db, run, "context", {
+                    compactionBrake: brake.kind,
+                    ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
+                  }),
+                );
+              }
+            },
+            onRetry: (ev) => {
+              if (!activeSessionId) return;
+              const retried = onProviderRetry(
+                sessionCompaction,
+                ev.attempt,
+                compactionMode,
+                agent.contextTokens,
+                retryNoticed,
+              );
+              if (!retried.notify) return;
+              retryNoticed = true;
+              if (retried.next !== sessionCompaction) {
+                sessionCompaction = retried.next;
+                later(() => saveBrainSessionBudget(db, run.orgId, activeSessionId, retried.next));
+              }
+              later(() =>
+                addRunStep(db, run, "context", {
+                  providerRetrying: { attempt: ev.attempt, largeContext: retried.largeContext },
+                }),
+              );
+            },
             refusedByPlan: (message) =>
               regionRefusal(turnPlan.account?.provider, turnPlan.model, message) ||
               offRefusal(turnPlan.account?.provider, turnPlan.model, message),
@@ -6843,6 +7042,8 @@ function brainTurnOf(
     personId?: string | null;
     personWaiting?: boolean;
     unattended?: boolean;
+    compactFirst?: boolean;
+    compactionTimeoutMs?: number;
   } = {},
 ): ComputerTurn {
   const model = plan.kind === "model" ? agent.model : plan.model;
@@ -6906,6 +7107,8 @@ function brainTurnOf(
     ...(options.code ? { code: options.code } : {}),
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),
+    ...(options.compactFirst ? { compactFirst: true } : {}),
+    ...(options.compactionTimeoutMs ? { compactionTimeoutMs: options.compactionTimeoutMs } : {}),
   };
 }
 
@@ -6980,7 +7183,19 @@ async function thinkOnce(
   onDelta: (text: string) => void,
   hooks: {
     /** Usage on a person's plan (computer brains): recorded with cost zero (`recordPlanUsage`). */
-    onUsage?(usage: { input: number; output: number; model?: string; cacheRead?: number; cacheWrite?: number }): void;
+    onUsage?(usage: {
+      input: number;
+      output: number;
+      model?: string;
+      cacheRead?: number;
+      cacheWrite?: number;
+      lastContextTokens?: number;
+      contextWindow?: number;
+    }): void;
+    /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): pre-turn or native compaction outcome. */
+    onCompaction?(event: Extract<BrainEvent, { type: "compaction" }>): void;
+    /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): provider retry during this turn. */
+    onRetry?(event: Extract<BrainEvent, { type: "provider_retry" }>): void;
     onLimit?(resetsAt?: string): void;
     /** How long the turn is still read after a `limit` event (`PLAN_LIMIT_GRACE_MS`). */
     limitGraceMs?: number;
@@ -7087,6 +7302,8 @@ async function thinkOnce(
     } else if (event.type === "steer_read") hooks.onSteerRead?.(event.uuids);
     else if (event.type === "file") hooks.onFile?.(event.path);
     else if (event.type === "speed_fallback") hooks.onSpeedFallback?.(event.message);
+    else if (event.type === "compaction") hooks.onCompaction?.(event);
+    else if (event.type === "provider_retry") hooks.onRetry?.(event);
     // `event.session`: computer brains keep a stable session per conversation (`brainSessionId`); nothing to store.
     else if (event.type === "done") {
       text = event.text;

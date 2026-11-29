@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { organizations } from "./tenancy";
 
@@ -69,4 +69,41 @@ export const agentWorkEvents = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex().on(t.runId, t.seq), index().on(t.orgId, t.agentId, t.createdAt)],
+);
+
+/**
+ * Per-session context budget, compaction brake state, pinned model and standing key for computer brains
+ * (docs/adr/doug-0093-stable-cli-session.md). Keyed by `brainSessionId` so it works across all computer-brain
+ * sessions (both `cli_session`-bound and default), parallel runs (doug-0038) and stand-in accounts without colliding
+ * with `agent_cli_sessions`'s per-conversation unique binding. Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`).
+ */
+export const brainSessions = pgTable(
+  "brain_sessions",
+  {
+    id: text().primaryKey(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    agentId: uuid()
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    channelId: uuid().notNull(),
+    threadRootId: uuid(),
+    provider: text().notNull(),
+    machineId: uuid(),
+    accountId: uuid(),
+    pinnedModel: text(),
+    standingKey: text(),
+    /** Last single-call context occupancy in tokens; NULL means unknown (never coerced to 0). */
+    lastUsedTokens: integer(),
+    /** Provider-reported context window in tokens; NULL means unknown (no fixed window assumed). */
+    contextWindow: integer(),
+    compactionPending: boolean().notNull().default(false),
+    compactionStoppedReason: text().$type<"ineffective" | "failed" | null>(),
+    ineffectiveCompactions: integer().notNull().default(0),
+    failedCompactions: integer().notNull().default(0),
+    lastCompactedTokens: integer(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.orgId, t.agentId, t.channelId, t.threadRootId)],
 );

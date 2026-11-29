@@ -158,6 +158,8 @@ export const RESET_ERASES = [
   // An AI account's limit episodes (ADR doug-0003, addendum 2026-11-27): about agents and runs it erases.
   "ai_limit_alerts",
   "app_sends",
+  // Per-session context budget and compaction brakes (docs/adr/doug-0093-stable-cli-session.md).
+  "brain_sessions",
   "approval_rules",
   "approvals",
   "artifact_uploads",

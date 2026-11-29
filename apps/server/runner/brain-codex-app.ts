@@ -148,6 +148,7 @@ interface TokenUsageBreakdown {
 interface ThreadTokenUsage {
   total: TokenUsageBreakdown;
   last: TokenUsageBreakdown;
+  modelContextWindow?: number | null;
 }
 /** `ThreadStartResponse` / `ThreadResumeResponse` / `TurnStartResponse` (the fields read). */
 type ThreadResponse = { thread: { id: string } };
