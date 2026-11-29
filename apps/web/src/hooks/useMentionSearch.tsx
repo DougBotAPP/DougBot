@@ -11,7 +11,8 @@ import { useDirectory } from "./useDirectory";
 
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-const LIMIT = 8;
+// The list scrolls (`.ac-suggest` has a max height), so every member is reachable, not only the first few.
+const LIMIT = 100;
 
 type Row = ComposerSuggestion & { inChannel: boolean; rank: number; hay: string };
 
