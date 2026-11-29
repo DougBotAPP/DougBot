@@ -6427,6 +6427,11 @@
           "high": "yüksek",
           "max": "en yüksek"
         },
+        "effortEnds": {
+          "faster": "Daha hızlı",
+          "smarter": "Daha akıllı",
+          "recommended": "Önerilen"
+        },
         "effortText": {
           "auto": "Otomatik model her görevin çabasını seçer. Çabayı sabitlemek için bir model seçin.",
           "low": "Hızlı yanıt verir. Basit sorular için iyidir.",

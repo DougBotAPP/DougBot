@@ -264,15 +264,9 @@ html[data-theme="light"] .ac-menu.ac-popover.mpl {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.mpl__effort {
-  width: auto;
-  min-width: 132px;
-}
-.mpl__effort .ac-select__trigger {
-  border: 0;
-  border-radius: 14px;
-  background: var(--mpl-field);
-  box-shadow: none;
+.mpl__foot--effort {
+  display: block;
+  padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
 /* The team's right hand (ADR 0137 §11): with no plan of the person's, the panel says what goes here and offers to

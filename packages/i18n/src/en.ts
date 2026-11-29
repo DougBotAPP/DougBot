@@ -7032,6 +7032,8 @@ export const en = {
           max: "Maximum",
         },
         effortsLower: { auto: "automatic", low: "low", medium: "medium", high: "high", max: "maximum" },
+        /** The effort bar's two ends and the word under the level we suggest. */
+        effortEnds: { faster: "Faster", smarter: "Smarter", recommended: "Recommended" },
         effortText: {
           auto: "The Automatic model picks each task's effort. Pick a model to set the effort yourself.",
           low: "Answers fast. Good for simple questions.",

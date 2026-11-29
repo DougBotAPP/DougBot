@@ -6249,6 +6249,11 @@
           "high": "高",
           "max": "最高"
         },
+        "effortEnds": {
+          "faster": "更快",
+          "smarter": "更聪明",
+          "recommended": "推荐"
+        },
         "effortText": {
           "auto": "自动模型会为每项任务选择投入程度。选择一个模型即可固定投入程度。",
           "low": "回复快，适合简单问题。",

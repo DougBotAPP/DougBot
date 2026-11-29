@@ -6887,6 +6887,8 @@ export const ptBR = {
           max: "Máximo",
         },
         effortsLower: { auto: "automático", low: "baixo", medium: "médio", high: "alto", max: "máximo" },
+        /** The effort bar's two ends and the word under the level we suggest. */
+        effortEnds: { faster: "Mais rápido", smarter: "Mais inteligente", recommended: "Recomendado" },
         effortText: {
           auto: "O modelo Automático escolhe o esforço de cada tarefa. Escolha um modelo para fixar o esforço.",
           low: "Responde rápido. Bom para perguntas simples.",
