@@ -59,7 +59,7 @@ export type DecidedBy =
    */
   | { step: "rule"; rule: RouterRule };
 
-type RouterRule = "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone";
+type RouterRule = "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone" | "lead";
 
 /** Why a routed message reached no agent: no step could read it, and no rule fit (`strategy` `none`). */
 export const MENTION_NEEDED = "mention_needed";
@@ -93,7 +93,7 @@ export function takeStepWords(runId: string): string | undefined {
   return oneLine(sentence.replace(/[.:]$/, ""), STEP_WORDS_MAX) || undefined;
 }
 
-const RULES = new Set(["reply", "only_agent", "follow_up", "coordinator", "default", "alone"]);
+const RULES = new Set(["reply", "only_agent", "follow_up", "coordinator", "default", "alone", "lead"]);
 
 /**
  * `DecidedBy` from a stored decision's `strategy` (`jev`, `llm:<model>`, `plan:<kind>`, `rule:<name>`). Undefined

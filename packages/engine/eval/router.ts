@@ -29,8 +29,10 @@ import {
   insertMessage,
   type ModelGateway,
   postPersonMessage,
+  rightHandId,
   type RouterStrategy,
   routeMessage,
+  setChannelLeadMode,
 } from "../src";
 import { addMember, setup } from "../test/fixtures";
 
@@ -45,7 +47,24 @@ export interface RouterCase {
    * after a talk), or clearly isn't (people talking, a thanks). The rest already worked (`person` also when it
    * talks about an agent).
    */
-  kind: "asks" | "direct" | "anyone" | "about" | "reply" | "resumed" | "everyone" | "person" | "follow-up" | "default";
+  kind:
+    | "asks"
+    | "direct"
+    | "anyone"
+    | "about"
+    | "reply"
+    | "resumed"
+    | "everyone"
+    | "person"
+    | "follow-up"
+    | "default"
+    | "lead";
+  /** Workspace channel lead mode for this case (default: 'off'). */
+  leadMode?: "off" | "explicit" | "doug_default";
+  /** Private channel (no automatic Doug lead unless explicitly added). */
+  private?: boolean;
+  /** Message released from an agent's run (`ROUTE_RELEASED_JOB`, ADR 0112). */
+  forSomeoneElse?: boolean;
   /** The conversation before it, oldest first, a minute apart: "Ana", "Walter" or an agent's "@handle". */
   before?: { from: string; text: string }[];
   /** Minutes between the last line of `before` and the message (default 1). */
@@ -571,6 +590,41 @@ export const ROUTER_CASES: RouterCase[] = [
     message: "valeu",
     answers: [],
   },
+  // Multi-agent coordination and channel-lead guards (docs/adr/doug-0097-channel-lead-and-context.md).
+  {
+    id: "pt-lead-coordination",
+    lang: "pt",
+    kind: "lead",
+    leadMode: "doug_default",
+    message: "organiza com o time a release de hoje: PRs, erros do Sentry e aviso por email",
+    answers: ["doug"],
+  },
+  {
+    id: "en-lead-coordination",
+    lang: "en",
+    kind: "lead",
+    leadMode: "doug_default",
+    message: "coordinate with the team to ship the hotfix, check Sentry and email the customer",
+    answers: ["doug"],
+  },
+  {
+    id: "pt-lead-private-channel",
+    lang: "pt",
+    kind: "lead",
+    leadMode: "doug_default",
+    private: true,
+    message: "alguém vê o bug no PR do checkout?",
+    answers: ["ada"],
+  },
+  {
+    id: "pt-lead-released",
+    lang: "pt",
+    kind: "lead",
+    leadMode: "doug_default",
+    forSomeoneElse: true,
+    message: "depois a gente vê isso no almoço",
+    answers: [],
+  },
 ];
 
 export interface RouterCaseResult {
@@ -585,10 +639,11 @@ export interface RouterCaseResult {
 
 /** One in-memory workspace with Ana, Walter and `TEAM`; `run` routes a case with the step given. */
 export async function routerEval() {
-  const f = await setup();
+  const f = await setup({ rightHand: true });
   await f.db.update(schema.users).set({ name: "Ana" }).where(eq(schema.users.id, f.owner.id));
   const walter = await addMember(f.db, f.org.id, "member", "Walter");
   const ids = new Map<string, string>();
+  const dougId = await rightHandId(f.db, f.org.id);
   for (const a of TEAM) {
     const agent = await createAgent(
       f.db,
@@ -616,11 +671,16 @@ export async function routerEval() {
     }
   }
   const handleOf = new Map([...ids].map(([handle, id]) => [id, handle]));
+  if (dougId) handleOf.set(dougId, "doug");
   let n = 0;
 
   async function run(c: RouterCase, strategy: RouterStrategy): Promise<RouterCaseResult> {
     n += 1;
-    const channel = await createChannel(f.db, f.owner.id, f.org.id, { name: `team-${n}` });
+    await setChannelLeadMode(f.db, f.owner.id, f.org.id, c.leadMode ?? "off");
+    const channel = await createChannel(f.db, f.owner.id, f.org.id, {
+      name: `team-${n}`,
+      visibility: c.private ? "private" : "public",
+    });
     await addChannelMember(f.db, f.owner.id, f.org.id, channel.id, { userId: walter.id });
     for (const id of ids.values()) await addChannelMember(f.db, f.owner.id, f.org.id, channel.id, { agentId: id });
     const now = Date.now();
@@ -649,6 +709,7 @@ export async function routerEval() {
     const routed = await routeMessage(
       { db: f.db, strategy, policy: { ...DEFAULT_ROUTER_POLICY, maxHops: 3 } },
       { orgId: f.org.id, messageId: message.id },
+      c.forSomeoneElse ? { forSomeoneElse: true } : {},
     );
     const [decision] = await f.db
       .select()

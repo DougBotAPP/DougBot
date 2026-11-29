@@ -5,16 +5,26 @@ import {
   addChannelMember,
   approvalsLine,
   buildRunContext,
+  CHANNEL_LEAD_PROMPT,
   channelLeadModeOf,
   createAgent,
   createChannel,
+  createFakeJudge,
+  createJevRouterStrategy,
   createToolGateway,
+  DEFAULT_PICKS_PER_HOUR,
+  DEFAULT_ROUTER_POLICY,
+  decidedByOf,
   effectiveApprovalsLevel,
+  insertMessage,
+  LEAD_STRATEGY,
   openAgentDm,
   openPersonAgentDm,
   postPersonMessage,
   resolveChannelLead,
   rightHandId,
+  type RouterStrategy,
+  routeMessage,
   runAuthority,
   setChannelLeadMode,
   type ToolSource,
@@ -410,5 +420,285 @@ describe("right hand shared-channel approvals guard (doug-0097 §3)", () => {
     expect(await effectiveApprovalsLevel(f.db, { orgId: f.org.id, agentId: dougId, channelId: dm.id }, dmAuth)).toBe(
       "never",
     );
+  });
+});
+
+describe("hybrid router integration with channel lead (doug-0097 §1)", () => {
+  test("routes multi-agent coordination, R5 fallback, rule:alone and @everyone(one) to lead; keeps direct @mention, single specialist and releaseFromRun untouched; suppresses chime-in", async () => {
+    await setChannelLeadMode(f.db, f.owner.id, f.org.id, "doug_default");
+    const dougId = await getDougId();
+    const clara = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Clara", handle: "clara", role: "Copy", instructions: "Escreva textos." },
+      { model: "claude-sonnet-5-5" },
+    );
+    const diego = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Diego", handle: "diego", role: "Design", instructions: "Crie artes." },
+      { model: "claude-sonnet-5-5" },
+    );
+    const ch = await createChannel(f.db, f.owner.id, f.org.id, { name: "marketing", visibility: "public" });
+    await addChannelMember(f.db, f.owner.id, f.org.id, ch.id, { agentId: clara.id });
+    await addChannelMember(f.db, f.owner.id, f.org.id, ch.id, { agentId: diego.id });
+    const walter = await addMember(f.db, f.org.id, "member", "Walter");
+    await addChannelMember(f.db, f.owner.id, f.org.id, ch.id, { userId: walter.id });
+
+    const policy = { ...DEFAULT_ROUTER_POLICY, maxHops: 3 };
+    const strat = (res: Partial<Awaited<ReturnType<RouterStrategy["decide"]>>>): RouterStrategy => ({
+      name: "fake",
+      async decide() {
+        return { agents: [], needsAgent: 0.8, ...res };
+      },
+    });
+
+    // 1. Multi-agent coordination (needsCoordination >= 0.65, no addressee) -> routes solely to Doug (lead).
+    const coordMsg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, ch.id, {
+      body: "organiza a campanha da semana com texto e arte pro lancamento",
+    });
+    const coordRes = await routeMessage(
+      {
+        db: f.db,
+        strategy: strat({
+          agents: [
+            { agentId: clara.id, score: 0.7 },
+            { agentId: diego.id, score: 0.7 },
+          ],
+          needsAgent: 0.9,
+          needsCoordination: 0.85,
+        }),
+        policy,
+      },
+      { orgId: f.org.id, messageId: coordMsg.id },
+    );
+    expect(coordRes.selected).toEqual([dougId]);
+    expect(coordRes.decidedBy).toEqual({ step: "rule", rule: "lead" });
+    expect(decidedByOf(LEAD_STRATEGY, f.owner.id)).toEqual({ step: "rule", rule: "lead" });
+    const [coordDecision] = await f.db
+      .select()
+      .from(schema.routingDecisions)
+      .where(eq(schema.routingDecisions.messageId, coordMsg.id));
+    expect(coordDecision?.strategy).toBe(LEAD_STRATEGY);
+    expect(coordDecision?.reason).toStartWith("lead; coordination");
+
+    // 2. Clear single specialist (low needsCoordination) -> goes straight to @clara (1 hop, no lead interception).
+    const specMsg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, ch.id, {
+      body: "revisa a ortografia desse paragrafo",
+    });
+    const specRes = await routeMessage(
+      {
+        db: f.db,
+        strategy: strat({
+          agents: [
+            { agentId: clara.id, score: 0.92 },
+            { agentId: diego.id, score: 0.1 },
+          ],
+          needsAgent: 0.9,
+          needsCoordination: 0.1,
+        }),
+        policy,
+      },
+      { orgId: f.org.id, messageId: specMsg.id },
+    );
+    expect(specRes.selected).toEqual([clara.id]);
+    // Finish the earlier queued runs so the next direct @mention creates a fresh run instead of steering into it.
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.channelId, ch.id));
+
+    // 3. Direct @mention -> goes immediately to @clara, never intercepted by lead.
+    const mentionMsg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, ch.id, {
+      body: "@clara revisa esse texto",
+    });
+    const mentionRuns = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(eq(schema.agentRuns.triggerMessageId, mentionMsg.id));
+    expect(mentionRuns.map((r) => r.agentId)).toEqual([clara.id]);
+
+    // 4. releaseFromRun (forSomeoneElse: true) -> NEVER falls back to lead!
+    const releasedMsg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, ch.id, {
+      body: "beleza depois a gente ve isso com o fornecedor",
+    });
+    const releasedRes = await routeMessage(
+      {
+        db: f.db,
+        strategy: strat({
+          agents: [{ agentId: diego.id, score: 0.2 }],
+          needsAgent: 0.6,
+          needsCoordination: 0.8,
+        }),
+        policy,
+      },
+      { orgId: f.org.id, messageId: releasedMsg.id },
+      { except: [clara.id], forSomeoneElse: true },
+    );
+    expect(releasedRes.selected).toEqual([]);
+
+    // 5. Spontaneous agent chime-in (byAgent) is suppressed when channel has an active lead.
+    const agentMsg = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: ch.id,
+      author: { type: "agent", agentId: clara.id, runId: null, hop: 1, stretchId: null },
+      body: "Texto pronto, falta a arte.",
+    });
+    const chimeRes = await routeMessage(
+      {
+        db: f.db,
+        strategy: strat({ agents: [{ agentId: diego.id, score: 0.95 }], needsAgent: 0.9 }),
+        policy,
+      },
+      { orgId: f.org.id, messageId: agentMsg.id },
+    );
+    expect(chimeRes.skipped).toBe("no_candidates");
+
+    // 6. R5 fallback picks lead and is ignored by lastTalkedTo walk on the next message, and respects DEFAULT_PICKS_PER_HOUR.
+    const soloCh = await createChannel(f.db, f.owner.id, f.org.id, { name: "operacao", visibility: "public" });
+    await addChannelMember(f.db, f.owner.id, f.org.id, soloCh.id, { agentId: clara.id });
+    await addChannelMember(f.db, f.owner.id, f.org.id, soloCh.id, { agentId: diego.id });
+    const r5Msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, soloCh.id, {
+      body: "como estamos para amanha?",
+    });
+    const r5Res = await routeMessage(
+      {
+        db: f.db,
+        strategy: strat({
+          agents: [
+            { agentId: clara.id, score: 0.2 },
+            { agentId: diego.id, score: 0.2 },
+          ],
+          needsAgent: 0.6,
+        }),
+        policy,
+      },
+      { orgId: f.org.id, messageId: r5Msg.id },
+    );
+    expect(r5Res.selected).toEqual([dougId]);
+    const [r5Decision] = await f.db
+      .select()
+      .from(schema.routingDecisions)
+      .where(eq(schema.routingDecisions.messageId, r5Msg.id));
+    expect(r5Decision?.strategy).toBe(LEAD_STRATEGY);
+    expect(r5Decision?.reason).toStartWith("lead; default");
+
+    // 7. rule:alone (person alone with 2+ agents) picks lead with reason "lead; alone".
+    const aloneMsg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, soloCh.id, {
+      body: "bom dia pessoal",
+    });
+    const aloneRes = await routeMessage(
+      {
+        db: f.db,
+        strategy: strat({
+          agents: [
+            { agentId: clara.id, score: 0.1 },
+            { agentId: diego.id, score: 0.1 },
+          ],
+          needsAgent: 0.1,
+        }),
+        policy,
+      },
+      { orgId: f.org.id, messageId: aloneMsg.id },
+    );
+    expect(aloneRes.selected).toEqual([dougId]);
+    const [aloneDecision] = await f.db
+      .select()
+      .from(schema.routingDecisions)
+      .where(eq(schema.routingDecisions.messageId, aloneMsg.id));
+    expect(aloneDecision?.strategy).toBe(LEAD_STRATEGY);
+    expect(aloneDecision?.reason).toStartWith("lead; alone");
+
+    // Hit DEFAULT_PICKS_PER_HOUR cap: subsequent lead fallbacks stop waking the lead!
+    for (let i = 2; i < DEFAULT_PICKS_PER_HOUR; i++) {
+      const m = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, soloCh.id, {
+        body: `pergunta generica ${i}?`,
+      });
+      await routeMessage(
+        { db: f.db, strategy: strat({ agents: [{ agentId: clara.id, score: 0.1 }], needsAgent: 0.6 }), policy },
+        { orgId: f.org.id, messageId: m.id },
+      );
+    }
+    const cappedMsg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, soloCh.id, {
+      body: "mais uma pergunta generica?",
+    });
+    const cappedRes = await routeMessage(
+      { db: f.db, strategy: strat({ agents: [{ agentId: clara.id, score: 0.1 }], needsAgent: 0.6 }), policy },
+      { orgId: f.org.id, messageId: cappedMsg.id },
+    );
+    expect(cappedRes.selected).toEqual([]);
+
+    // 8. @everyone with everyoneShape='one' prefers channel lead (Doug even when not a member of channel_members).
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.channelId, ch.id));
+    const everyoneJudge = createFakeJudge({
+      everyoneShape: () => ({ choice: "one", confidence: 0.9 }),
+    });
+    const everyoneMsg = await postPersonMessage(
+      { db: f.db, pubsub: f.pubsub, judge: everyoneJudge },
+      f.owner.id,
+      f.org.id,
+      ch.id,
+      { body: "@todos qual o status do lancamento?" },
+    );
+    const everyoneRuns = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(eq(schema.agentRuns.triggerMessageId, everyoneMsg.id));
+    expect(everyoneRuns.map((r) => r.agentId)).toEqual([dougId]);
+
+    // 9. CHANNEL_LEAD_PROMPT appears in per-turn "# Where you are" for the lead, never mutating sessionPrompt.
+    const [dougRow] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, dougId));
+    const [leadRun] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.triggerMessageId, coordMsg.id), eq(schema.agentRuns.agentId, dougId)));
+    if (!dougRow || !leadRun) throw new Error("missing doug/leadRun");
+    const ctxAsLead = await buildRunContext(f.db, leadRun, dougRow, { maxMessages: 20 });
+    const whereAsLead = ctxAsLead.system.find((b) => b.text.startsWith("# Where you are"));
+    expect((whereAsLead as { turn?: boolean } | undefined)?.turn).toBe(true);
+    expect(whereAsLead?.text).toContain(CHANNEL_LEAD_PROMPT);
+
+    await setChannelLeadMode(f.db, f.owner.id, f.org.id, "off");
+    const ctxOff = await buildRunContext(f.db, leadRun, dougRow, { maxMessages: 20 });
+    expect(ctxOff.sessionPrompt).toEqual(ctxAsLead.sessionPrompt);
+    expect(systemText(ctxOff.system)).not.toContain(CHANNEL_LEAD_PROMPT);
+  });
+
+  test("Jev strategy asks needs_coordination only when channel has a lead and parses it", async () => {
+    let seenQuestions: Record<string, unknown> = {};
+    const strategy = createJevRouterStrategy({
+      key: "test-key",
+      recordUsage: async () => {},
+      fetch: (async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { questions: Record<string, unknown> };
+        seenQuestions = body.questions;
+        return Response.json({
+          model: "jev-latest",
+          answers: {
+            needs_agent: { noul: 0.9 },
+            needs_coordination: { noul: 0.88 },
+            for_everyone: { noul: 0.1 },
+            agent_0: { noul: 0.6 },
+            agent_1: { noul: 0.6 },
+          },
+        });
+      }) as unknown as typeof fetch,
+    });
+    const baseInput = {
+      orgId: f.org.id,
+      channel: { id: f.general.id, name: "general", topic: "" },
+      message: { id: "m1", author: "Ana", body: "organiza isso com o time" },
+      thread: [],
+      candidates: [
+        { agentId: "a1", handle: "clara", name: "Clara", role: "Copy", about: "Textos" },
+        { agentId: "a2", handle: "diego", name: "Diego", role: "Design", about: "Artes" },
+      ],
+      authorUserId: f.owner.id,
+    };
+    await strategy.decide({ ...baseInput, hasChannelLead: false });
+    expect(seenQuestions.needs_coordination).toBeUndefined();
+
+    const out = await strategy.decide({ ...baseInput, hasChannelLead: true });
+    expect(seenQuestions.needs_coordination).toBeDefined();
+    expect(out.needsCoordination).toBe(0.88);
   });
 });

@@ -27,6 +27,7 @@ import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
+import { CHANNEL_LEAD_PROMPT, resolveChannelLead } from "./channel-lead";
 import { channelBrowserRuleLine, ISOLATED_MEMORY_RULE } from "./channel-policies";
 import { peopleAllIn } from "./channels";
 import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
@@ -1486,6 +1487,15 @@ export async function buildRunContext(
                   ? await channelBrowserRuleLine(db, run.orgId, run.channelId, agent.id).then((line) =>
                       line ? `\n${line}` : "",
                     )
+                  : ""
+              }${
+                channel.kind === "channel"
+                  ? await resolveChannelLead(db, {
+                      orgId: run.orgId,
+                      channelId: run.channelId,
+                      authorUserId: trigger.authorUserId,
+                      ...(options.ai ? { ai: options.ai } : {}),
+                    }).then((leadId) => (leadId === agent.id ? `\n${CHANNEL_LEAD_PROMPT}` : ""))
                   : ""
               }`,
     },
