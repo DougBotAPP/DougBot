@@ -213,6 +213,7 @@ export * from "./git/repos";
 export * from "./git/signature";
 export * from "./git/tools";
 export * from "./hand-off";
+export * from "./history/handoff";
 export * from "./history/queries";
 export * from "./history/tools";
 export * from "./history/visual-page-text";

@@ -102,6 +102,7 @@ import {
   refusalScope,
   regionRefusal,
   resolveBrain,
+  runBrainOf,
   standInAccount,
   storedPlanUsage,
   UNAVAILABLE_CODES,
@@ -153,7 +154,7 @@ import {
   triageSnapshot,
 } from "./catch-up-triage";
 import { REACT_TOOL } from "./chat-tools";
-import { recordedBrain } from "./cli-session/events";
+import { appendWorkEvent, recordedBrain } from "./cli-session/events";
 import { holdForLane } from "./cli-session/lanes";
 import { catalogBrain } from "./cli-session/tool-catalog";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
@@ -245,6 +246,7 @@ import type { ModelGateway } from "./gateway";
 import { type CodeSetup, codeStart } from "./git/machine";
 import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
+import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
@@ -935,6 +937,10 @@ export interface Transcript {
    * on in a fresh session in the agent's own folder, whose first turn is told so (`sessionLostNote`).
    */
   sessionLost?: string;
+  /** The expected CLI session was not found on disk (`session_not_found`): replaced with a fresh session and handoff. */
+  sessionReplaced?: boolean;
+  /** Codex refused the agent's model before anything ran (`codexModelRefused`): switched to default model in a fresh session. */
+  codexModelRefused?: boolean;
   /**
    * This run continues one a person stopped ("Continuar"): the line a computer brain reads first
    * (the model brain reads it at the end of `messages`). Taken by the first turn.
@@ -2659,11 +2665,17 @@ async function executeRunInner(
       const shownFrom = context.stats.firstShownAt;
       const gap = Boolean(known?.coversUntil && shownFrom && known.coversUntil < shownFrom);
       const current = gap ? null : known;
+      // A computer brain starting or replacing a CLI session receives the deterministic <= 32,000-character handoff
+      // (docs/adr/doug-0092-history-recall-and-session-handoff.md): skip the blocking LLM summary call while still
+      // preserving any summary already saved in PostgreSQL.
+      const computerRun = isComputerBrain(runBrainOf(run, agent));
       const found =
         current ??
-        (await ensureThreadSummary(contextDeps, run.orgId, run.threadRootId, { force: true }).catch(() => null)) ??
+        (computerRun
+          ? null
+          : await ensureThreadSummary(contextDeps, run.orgId, run.threadRootId, { force: true }).catch(() => null)) ??
         known;
-      if (current)
+      if (current && !computerRun)
         void queryTrace.run({ count: 0 }, () => refreshThreadSummary(contextDeps, run.orgId, run.threadRootId));
       const dm = found
         ? await agentsDmReads(db, run.orgId, run.channelId, () => readerOfRun(db, run.orgId, run.id))
@@ -5420,6 +5432,23 @@ async function executeRunInner(
       try {
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
+        // Deterministic replacement-session history handoff (<= 32,000 chars, docs/adr/doug-0092-history-recall-and-session-handoff.md).
+        const needsHandoff = turnPlan.kind !== "model" && !turnPlan.session?.resume;
+        const builtHandoff = needsHandoff
+          ? await buildReplacementHandoff(db, run, {
+              excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+              routine: Boolean(viaRoutine) || run.background,
+            }).catch(() => null)
+          : null;
+        const handoffReason = builtHandoff
+          ? await classifyHandoffReason(db, run, turnPlan, {
+              sessionLost: Boolean(transcript.sessionLost) || Boolean(transcript.sessionReplaced),
+              modelRefused: Boolean(transcript.codexModelRefused),
+              lockedStandIn: Boolean(transcript.lockedStandIn),
+              spill: Boolean(transcript.spill),
+              accountMove: Boolean(transcript.accountMove),
+            }).catch((): HandoffReason => "first")
+          : null;
         // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
         // what changed since at the top of the turn.
         sessionTurn = await cliSessionTurn(
@@ -5431,6 +5460,7 @@ async function executeRunInner(
             found: computerTurns === 0 || !turnPlan.session?.resume,
             personId,
             personWaiting,
+            ...(builtHandoff ? { handoff: builtHandoff.text } : {}),
             // Synced during the quiet window for this very turn; where it starts is picked again from its words now
             // (what came in meanwhile may name another repository).
             ...(earlyCode?.plan === turnPlan && computerTurns === 0
@@ -5443,6 +5473,13 @@ async function executeRunInner(
               : {}),
           }),
         );
+        if (builtHandoff && handoffReason) {
+          const payload = { reason: handoffReason, ...builtHandoff.stats };
+          later(() => addRunStep(db, run, "context", { sessionHandoff: payload }));
+          if (sessionTurn.bound) {
+            later(() => appendWorkEvent(db, run, "session_handoff", payload));
+          }
+        }
         result = await thinkOnce(
           // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
           sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
@@ -5698,6 +5735,8 @@ async function executeRunInner(
             const fresh = Bun.randomUUIDv7();
             await db.update(agentRuns).set({ brainSessionId: fresh }).where(eq(agentRuns.id, run.id));
             plan = { ...plan, model: undefined, session: { ...plan.session, id: fresh, resume: false } };
+            transcript.codexModelRefused = true;
+            await saveTranscript(db, transcript);
             continue;
           }
           // The folder its session works in isn't on the computer anymore: every later turn would be refused the
@@ -6843,6 +6882,7 @@ function brainTurnOf(
     personId?: string | null;
     personWaiting?: boolean;
     unattended?: boolean;
+    handoff?: string;
   } = {},
 ): ComputerTurn {
   const model = plan.kind === "model" ? agent.model : plan.model;
@@ -6903,6 +6943,7 @@ function brainTurnOf(
     ...(speed ? { speed } : {}),
     ...(agent.contextTokens ? { contextTokens: agent.contextTokens } : {}),
     trigger,
+    ...(options.handoff ? { handoff: options.handoff } : {}),
     ...(options.code ? { code: options.code } : {}),
     ...(options.personId ? { personId: options.personId } : {}),
     ...(options.personWaiting ? { personWaiting: true } : {}),

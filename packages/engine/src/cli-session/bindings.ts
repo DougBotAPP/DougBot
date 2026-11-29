@@ -1,4 +1,4 @@
-import { and, type Executor, eq, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, lt, ne, rowsOf, schema, sql } from "@dougbot/db";
 import { queueReviewIfDue } from "./review";
 
 export type AgentCliSession = typeof schema.agentCliSessions.$inferSelect;
@@ -91,12 +91,30 @@ export async function bindSession(
   at: { sessionId: string; machineId: string; accountId: string | null },
   now = new Date(),
 ): Promise<AgentCliSession> {
+  // Track the previous sessionId replaced on this (orgId, agentId, conversation), including across brain switches
+  // (docs/adr/doug-0092-history-recall-and-session-handoff.md).
+  const [prev] = await db
+    .select({ sessionId: agentCliSessions.sessionId })
+    .from(agentCliSessions)
+    .where(
+      and(
+        eq(agentCliSessions.orgId, key.orgId),
+        eq(agentCliSessions.agentId, key.agentId),
+        eq(agentCliSessions.conversation, key.conversation),
+        ne(agentCliSessions.sessionId, at.sessionId),
+      ),
+    )
+    .orderBy(desc(agentCliSessions.lastTurnAt))
+    .limit(1);
+  const previousSessionId = prev?.sessionId ?? null;
+
   const [row] = await db
     .insert(agentCliSessions)
     .values({
       id: Bun.randomUUIDv7(),
       ...key,
       sessionId: at.sessionId,
+      replacedFrom: previousSessionId,
       machineId: at.machineId,
       accountId: at.accountId,
       state: "live",
@@ -111,7 +129,8 @@ export async function bindSession(
         state: "live",
         unloadedAt: null,
         lastTurnAt: now,
-        // A new session forgets what the old one was told and counted.
+        // A new session forgets what the old one was told and counted, and records which session it replaced.
+        replacedFrom: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.replacedFrom} else ${agentCliSessions.sessionId} end`,
         delivered: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.delivered} end`,
         turns: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.turns} else 0 end`,
         reviewedTurns: sql`case when ${agentCliSessions.sessionId} = ${at.sessionId} then ${agentCliSessions.reviewedTurns} else 0 end`,
