@@ -375,8 +375,8 @@ describe("Entrar (e-mail primeiro)", () => {
     }
   });
 
-  test("on agentes.chat Cloud a blocked account reads why by the block's kind, and how to contest it", async () => {
-    const contest = "Para contestar, escreva para legal@agentes.chat.";
+  test("on DougBot Cloud a blocked account reads why by the block's kind, and how to contest it", async () => {
+    const contest = "Para contestar, escreva para legal@dougbot.app.";
     for (const [block, says] of [
       [
         { kind: "abuse", cloud: true },
@@ -384,7 +384,7 @@ describe("Entrar (e-mail primeiro)", () => {
       ],
       [
         { kind: "legal", cloud: true },
-        "Esta conta está bloqueada enquanto guardamos os dados dela por uma questão legal. Para perguntar sobre isso, escreva para legal@agentes.chat.",
+        "Esta conta está bloqueada enquanto guardamos os dados dela por uma questão legal. Para perguntar sobre isso, escreva para legal@dougbot.app.",
       ],
       [{ kind: "other", cloud: true }, `Esta conta não pode entrar. ${contest}`],
       // A self-hosted server: the line it always had.
@@ -706,7 +706,7 @@ describe("Acesso antecipado (o link do convite)", () => {
 
   test("an expired link: says so, and where to ask for a new one", async () => {
     for (const [supportEmail, says] of [
-      ["suporte@agentes.chat", "Peça um novo em suporte@agentes.chat."],
+      ["suporte@dougbot.app", "Peça um novo em suporte@dougbot.app."],
       [null, "Peça um novo a quem convidou você."],
     ] as const) {
       const { api } = authApi({ ...NEW, canSignUp: false, accessExpired: true });
@@ -1220,7 +1220,7 @@ describe("Aceitar convite", () => {
   });
 });
 
-describe("A verificação contra robôs (agentes.chat Cloud)", () => {
+describe("A verificação contra robôs (DougBot Cloud)", () => {
   const SITE_KEY = "1x00000000000000000000BB";
   afterEach(removeTurnstile);
 
