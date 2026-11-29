@@ -3024,6 +3024,13 @@
       "dismiss": "Cerrar resumen"
     },
     "boot": "Abriendo tu espacio de trabajo",
+    "switching": "Cambiando de workspace",
+    "opening": "Abriendo {{name}}",
+    "ready": "{{name}} está lista",
+    "readyLine": "Tu equipo y tus agentes ya pueden entrar.",
+    "bye": "Hasta pronto",
+    "byeLine": "Cerraste sesión en tu cuenta.",
+    "agentMade": "{{name}} se unió al equipo",
     "busy": {
       "thinking": "trabajando",
       "writing": "escribiendo"

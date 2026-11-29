@@ -37,13 +37,14 @@ import { useAuth } from "@/auth/context";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountDialog } from "@/components/DeleteAccount";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
+import { BootSplash } from "@/components/DougScreens";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { ErrorState } from "@/components/Loading";
 import { OrgProvider } from "@/components/org-context";
-import { BootSplash } from "@/components/Sky";
 import { useSignOut } from "@/hooks/useSignOut";
 import { localePatch, rememberLocale } from "@/i18n";
 import { ARRIVAL_BETA_ONLY, ARRIVAL_PARAM } from "@/lib/arrival";
+import { showWorkspaceReady } from "@/lib/doug-moments";
 import { sendNewLink } from "@/lib/email-confirmation";
 import { useOpenParam } from "@/lib/open-param";
 import { usePaidReturn } from "@/lib/paid-return";
@@ -287,6 +288,9 @@ export function OnboardingPage() {
       sessionStore.remove(STORAGE_KEYS.confirmationSent);
       if (done.me) qc.setQueryData(keys.me, done.me);
       else await qc.invalidateQueries({ queryKey: keys.me });
+      // Over the workspace it opens: the Doug rises into his tile, which turns into this workspace's icon.
+      const made = done.me?.organizations.find((o) => o.id === target.orgId);
+      showWorkspaceReady(made?.name ?? org.trim(), made?.logo ?? null);
       const params = { orgId: target.orgId };
       // The AI was offered here (or the plan left, which the Doug's card leads with): the beta notice alone.
       const search = { [ARRIVAL_PARAM]: ARRIVAL_BETA_ONLY } as never;

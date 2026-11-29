@@ -323,21 +323,12 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   border-radius: 28px;
   text-align: center;
 }
-.drive-dropzone__icon {
-  width: 76px;
-  height: 76px;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 24px;
-  background: var(--raised);
-  box-shadow: var(--e3), var(--top);
-  color: var(--ink);
-}
-.drive-dropzone__icon .ac-icon {
-  width: 32px;
-  height: 32px;
+/* The Doug over a ledge, his eyes on the file being dragged (DougPeek alert). */
+.drive-dropzone__doug {
+  display: block;
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line2);
+  line-height: 0;
 }
 .drive-dropzone__in b {
   font-family: var(--font-display);
@@ -497,16 +488,8 @@ html:not([data-pointer]) .drive-row:has(.drive-hit:focus-visible) {
   .drive-dropzone {
     animation: drive-in 0.18s var(--out) both;
   }
-  .drive-dropzone__icon {
-    animation: drive-bob 1.6s var(--out) infinite alternate;
-  }
   .drive-uploads__row[data-status="sending"] .drive-uploads__track i {
     animation: drive-track 1.2s ease-in-out infinite;
-  }
-}
-@keyframes drive-bob {
-  to {
-    transform: translateY(-8px);
   }
 }
 @keyframes drive-track {

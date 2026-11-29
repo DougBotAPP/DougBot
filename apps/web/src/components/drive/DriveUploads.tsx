@@ -1,5 +1,5 @@
 import { fileIcon } from "@dougbot/client/lib/files";
-import { Button, Icon, Spinner } from "@dougbot/ui";
+import { Button, DougPeek, Icon, Spinner } from "@dougbot/ui";
 import { type DragEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { UploadItem } from "@/components/artifacts/Upload";
@@ -45,8 +45,9 @@ export function DropOverlay() {
   return (
     <div className="drive-dropzone" aria-hidden="true">
       <div className="drive-dropzone__in">
-        <span className="drive-dropzone__icon">
-          <Icon name="upload" />
+        {/* The Doug peeks over the edge, his eyes on the file (docs/adr/doug-0060-animations.md, addendum 2026-11-30). */}
+        <span className="drive-dropzone__doug">
+          <DougPeek alert />
         </span>
         <b>{t("files.dropHint")}</b>
         <span>{t("drive.dropText")}</span>

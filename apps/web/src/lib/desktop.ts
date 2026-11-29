@@ -371,6 +371,11 @@ export const thisMac = {
    */
   openWorkspace: (server: string, orgId: string, account?: string) =>
     invoke<unknown>({ kind: "openWorkspace", server, orgId, ...(account ? { account } : {}) }),
+  /**
+   * The words the app's cover shows over the next page load, a workspace switch's (docs/adr/doug-0060-animations.md,
+   * addendum 2026-11-29): "Switching workspace" and where to. An older app refuses it: its cover opens as usual.
+   */
+  coverNote: (title: string, line: string) => invoke<unknown>({ kind: "coverNote", title, name: line }),
   /** The app's own window to add a workspace: a new one on DougBot, or the team's server. */
   addWorkspace: () => invoke<unknown>({ kind: "addWorkspace" }),
   /**

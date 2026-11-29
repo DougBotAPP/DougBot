@@ -13,6 +13,8 @@ import { invoke } from "@tauri-apps/api/core";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/manrope/index.css";
 import "./cover.css";
+import { mountDougStage } from "@dougbot/ui/motion/doug-stage";
+import { openingFrame, switchFrame, type WalkFrame, waitingFrame } from "@dougbot/ui/motion/doug-walk";
 import {
   coverHere,
   coverTailnet,
@@ -27,8 +29,6 @@ import { platformOf } from "../control/platform";
 import { SITE_URL } from "../control/version";
 import { desktopStrings, systemLocale } from "../i18n";
 import { elapsedClock, fillIn } from "../ui/time";
-import { type LaunchFrame, launchFrame } from "./launch";
-import { logoFigure, logoGround } from "./logo";
 import { stuckAction } from "./stuck";
 
 /** How long the cover waits before it asks whether the site can be reached, and how often after. */
@@ -41,8 +41,8 @@ const device = strings.device[platform];
 const root = document.querySelector<HTMLElement>(".cover");
 const line = document.querySelector<HTMLElement>(".cover__line");
 const time = document.querySelector<HTMLElement>(".cover__time");
-const ground = document.querySelector<HTMLElement>(".cover__ground");
-const figure = document.querySelector<HTMLElement>(".cover__head");
+const to = document.querySelector<HTMLElement>(".cover__to");
+const dougSvg = document.querySelector<SVGSVGElement>(".cover__doug");
 const acts = document.querySelector<HTMLElement>(".cover__acts");
 document.documentElement.lang = systemLocale();
 
@@ -65,60 +65,55 @@ function sayAside(text: string) {
   tick();
 }
 
-/** The face drawn last, so a word said again doesn't draw it again. */
-let drawn = "";
-
 /**
- * The official logo over the cover (logo.ts): at ease while the page loads, asleep while the server can't be
- * reached.
+ * The Doug walking into his tile (`@dougbot/ui/motion/doug-walk`, docs/adr/doug-0060-animations.md, addendum
+ * 2026-11-29), drawn by the same stage the site's boot screen uses: the opening when the app opens, the workspace
+ * switch when the site said one is loading (`__coverShown` with its words), the logo waiting at once over a page that
+ * loads again. Asleep while the server can't be reached.
  */
-function drawDoug() {
-  const look = unreachable ? "dormindo" : "normal";
-  if (drawn === look) return;
-  drawn = look;
-  if (figure) figure.innerHTML = logoFigure(look);
-}
-if (ground) ground.innerHTML = logoGround();
-drawDoug();
+const stage = dougSvg ? mountDougStage(dougSvg) : null;
 
 /** Motion the person asked the system to keep down: nothing moves, the logo fades in and out. */
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** The opening's clock: when this showing started, when the page painted, and whether the intro plays. */
+/** The showing's clock: when it started, when the page painted, and what it plays. */
 let playFrom = performance.now();
 let exitAt: number | null = null;
-let skipIntro = false;
+let mode: "opening" | "again" | "switch" = "opening";
 let frameAsked = 0;
 
-/** One frame of launch.ts written as the cover's custom properties (only transform and opacity read them). */
-function paint(f: LaunchFrame) {
-  const set = (name: string, value: number | string) => root?.style.setProperty(name, String(value));
-  set("--l-stage", f.stage.toFixed(3));
-  set("--l-scale", f.scale.toFixed(4));
-  set("--l-lift", `${f.lift.toFixed(2)}px`);
-  set("--l-tile", f.tile.toFixed(3));
-  set("--l-glow", f.glow.toFixed(3));
-  set("--l-glow-scale", f.glowScale.toFixed(3));
-  set("--l-head", f.head.toFixed(4));
-  set("--l-head-op", f.headOpacity.toFixed(3));
-  set("--l-name", f.name.toFixed(3));
+/** One frame on the stage, and the words' and the ground's opacity as the cover's custom properties. */
+function paint(f: WalkFrame) {
+  stage?.draw(f);
+  root?.style.setProperty("--l-stage", f.stage.toFixed(3));
+  root?.style.setProperty("--l-name", f.words.toFixed(3));
 }
 
-/** Plays the timeline until it holds still (the intro over, or the way out), then stops asking for frames. */
+/** The frame `ms` into this showing. */
+function frameAt(ms: number): WalkFrame {
+  const out = exitAt === null ? null : exitAt - playFrom;
+  // Asleep: his place, his eyes shut, nothing moving (until the server answers again or the page paints).
+  if (unreachable && out === null) return { ...waitingFrame(0), face: "sleeping", lookX: 0, lookY: 0, done: true };
+  if (mode === "switch") return switchFrame(ms, out, reduced());
+  return openingFrame(ms, out, reduced(), mode === "again");
+}
+
+/** Plays until it holds still (reduced motion, asleep, or the way out over), then stops asking for frames. */
 function play() {
   cancelAnimationFrame(frameAsked);
   const step = () => {
-    const ms = performance.now() - playFrom;
-    const f = launchFrame(ms, exitAt === null ? null : exitAt - playFrom, reduced(), skipIntro);
+    const f = frameAt(performance.now() - playFrom);
     paint(f);
-    if (!f.still) frameAsked = requestAnimationFrame(step);
+    if (!f.done) frameAsked = requestAnimationFrame(step);
   };
   step();
 }
 play();
 
 function say(text: string) {
-  drawDoug();
   if (line) line.textContent = text;
+  // Asleep while the server can't be reached: "z"s rise over his tile (cover.css).
+  root?.toggleAttribute("data-asleep", unreachable);
+  play();
 }
 
 /** The cover's buttons: label and what it does; the first is the main one. */
@@ -159,18 +154,27 @@ function tick() {
   buttons(clock.slow ? [[words.copy, copyDiagnostics]] : []);
 }
 
-/** Shown again (cover.rs `show`): the Doug at ease again, nothing is said yet. */
-function shown() {
+/** A workspace switch's words, as the site sent them through the app (cover.rs `note`). */
+interface CoverNote {
+  title: string;
+  line: string;
+}
+
+/**
+ * Shown again (cover.rs `show`): over a page already open (a reload) the logo is there at once, waiting; with a
+ * workspace switch's words, the switch plays and says them. Nothing else is said yet.
+ */
+function shown(note?: CoverNote | null) {
   shownAt = performance.now();
-  // Shown again over a page already open (a reload): the logo is there at once, no second opening.
   playFrom = shownAt;
   exitAt = null;
-  skipIntro = true;
-  play();
+  mode = note ? "switch" : "again";
   unreachable = false;
   waitSince = null;
   stuckSteps = 0;
-  say("");
+  root?.toggleAttribute("data-switch", !!note);
+  if (to) to.textContent = note?.line ?? "";
+  say(note ? `${note.title}…` : "");
   tick();
   buttons([]);
   root?.removeAttribute("data-fading");
@@ -184,7 +188,7 @@ function fade() {
   play();
 }
 
-const w = window as { __coverShown?: () => void; __coverFade?: () => void };
+const w = window as { __coverShown?: (note?: CoverNote | null) => void; __coverFade?: () => void };
 w.__coverShown = shown;
 w.__coverFade = fade;
 

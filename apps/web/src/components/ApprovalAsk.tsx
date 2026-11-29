@@ -26,7 +26,8 @@ import {
 } from "@dougbot/client/lib/approval-words";
 import { changesWhenAsks } from "@dougbot/client/lib/approvals-level";
 import { formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
-import { Button, Dialog, DialogBody, Icon } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DougApprove, Icon } from "@dougbot/ui";
+import { importantApproval } from "@dougbot/ui/motion/micro";
 import type { TFunction } from "i18next";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,6 +93,10 @@ export function ApprovalAsk({
   const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
   const pending = approval.status === "pending";
+  // The Doug stands on a card that was waiting when it showed: he watches its buttons, smiles when it's approved
+  // (docs/adr/doug-0060-animations.md, addendum 2026-11-30). A card already decided shows nobody.
+  const [doug] = useState(pending);
+  const dougDecided = pending ? "waiting" : approval.status === "approved" ? "approved" : "other";
   const [refusing, setRefusing] = useState(false);
   const why = approvalWords(approval);
   const origin = approvalOriginShort(approval);
@@ -109,6 +114,7 @@ export function ApprovalAsk({
   const detail = previewed ? undefined : approvalDetail(approval, i18n.language) || undefined;
   return (
     <RequestCard
+      peek={doug ? <DougApprove decided={dougDecided} celebrate={importantApproval(approval.tool)} /> : undefined}
       id={approval.id}
       kind="approval"
       agent={agent}

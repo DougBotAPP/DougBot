@@ -66,6 +66,7 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  DougPlug,
   Field,
   HintLine,
   Icon,
@@ -211,6 +212,7 @@ export function ConnectFlow({
         <DoneStep
           key={flow.item.id}
           item={flow.item}
+          logo={name ? <ConnectorIcon def={icon} image={flow.item.image ?? null} label={name} size="lg" /> : undefined}
           onAdjust={() => onChange({ step: 1, item: flow.item, naming: flow.naming })}
           onClose={onClose}
         />
@@ -952,13 +954,24 @@ function GithubOrgs() {
  * no one gave a level yet says so instead, and "Continuar" saves the levels we suggest: agents get none before that.
  * Tools that couldn't be read are said too, as their step under "Ajustar" says them.
  */
-function DoneStep({ item, onAdjust, onClose }: { item: ConnectedItem; onAdjust: () => void; onClose: () => void }) {
+function DoneStep({
+  item,
+  logo,
+  onAdjust,
+  onClose,
+}: {
+  item: ConnectedItem;
+  logo?: ReactNode;
+  onAdjust: () => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { save } = useCustomServerAction(org.id);
   const waiting = item.pending > 0 ? item.server : null;
   return (
     <ConnectedDone
+      logo={logo}
       text={item.ownerUserId ? t("connectors.personal.done") : connectedSummary(t, item)}
       busy={save.isPending}
       onAdjust={onAdjust}
@@ -999,10 +1012,13 @@ export function ConnectedDone({
   children,
   busy,
   primary,
+  logo,
   onAdjust,
   onClose,
 }: {
   text: string;
+  /** The connected app's tile: the Doug pulls a cable into it (docs/adr/doug-0060-animations.md, addendum 2026-11-30). */
+  logo?: ReactNode;
   children?: ReactNode;
   busy?: boolean;
   primary?: ReactNode;
@@ -1013,6 +1029,12 @@ export function ConnectedDone({
   return (
     <>
       <DialogBody className="cflow__body">
+        {logo && (
+          <div className="cflow__plug" aria-hidden="true">
+            <DougPlug />
+            <span className="cflow__plug-logo">{logo}</span>
+          </div>
+        )}
         <p className="cflow__text">{text}</p>
         {children}
       </DialogBody>

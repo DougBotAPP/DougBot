@@ -2861,6 +2861,13 @@
       "dismiss": "요약 닫기"
     },
     "boot": "워크스페이스를 여는 중",
+    "switching": "워크스페이스를 바꾸는 중",
+    "opening": "{{name}} 여는 중",
+    "ready": "{{name}} 준비 완료",
+    "readyLine": "이제 팀과 에이전트가 들어올 수 있어요.",
+    "bye": "또 만나요",
+    "byeLine": "계정에서 로그아웃했어요.",
+    "agentMade": "{{name}} 님이 팀에 합류했어요",
     "busy": {
       "thinking": "작업 중",
       "writing": "작성 중"

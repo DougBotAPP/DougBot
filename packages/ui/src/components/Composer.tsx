@@ -759,6 +759,9 @@ export function Composer({
   // Esc in an empty box stops it whichever button the box shows.
   const escStops = Boolean(working) && !disabled && !value.trim() && !canSendEmpty && !recording;
   const [pressed, setPressed] = useState(false);
+  // Each send pops the button where it is with a soft lime glow (docs/adr/doug-0060-animations.md): the count's parity
+  // names the animation, so a send right after another plays it again.
+  const [sent, setSent] = useState(0);
   // The press flash; cleared if the composer goes away first (a stop that ends the run unmounts it).
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => clearTimeout(pressTimer.current ?? undefined), []);
@@ -780,6 +783,7 @@ export function Composer({
     if (!ready) return;
     if (working || agentBusy) onSend(value.trim(), { interrupt: Boolean(agentBusy) && alt });
     else onSend(value.trim());
+    setSent((n) => n + 1);
     // Keep typing: focus stays in the box (also after clicking the send button).
     ref.current?.focus();
   };
@@ -1269,6 +1273,7 @@ export function Composer({
                     data-ready={ready || stopMode || takeReady ? "" : undefined}
                     data-mode={stopMode ? "stop" : "send"}
                     data-press={pressed || undefined}
+                    data-sent={sent ? (sent % 2 ? "a" : "b") : undefined}
                     aria-label={recording && voice ? voice.labels.send : stopMode ? working?.stopLabel : sendLabel}
                     title={sendTitle}
                     onClick={() => {
@@ -1295,6 +1300,7 @@ export function Composer({
                     icon="send"
                     className="ac-composer__send"
                     data-ready={ready || takeReady ? "" : undefined}
+                    data-sent={sent ? (sent % 2 ? "a" : "b") : undefined}
                     aria-label={recording && voice ? voice.labels.send : sendLabel}
                     title={sendTitle}
                     onClick={() => send()}

@@ -14,6 +14,7 @@ import { Icon, type IconName } from "../icons/Icon";
 import type { MeterSegment } from "../plan-state";
 import type { AgentAppearance } from "./AgentLook";
 import { AgentSticker } from "./AgentSticker";
+import { DougPeek } from "./DougScenes";
 import { InfoHint } from "./InfoHint";
 import { SkyGlow } from "./PixelSky";
 import { ProviderLogo } from "./ProviderLogo";
@@ -175,6 +176,9 @@ export function EmptyState({
 }: EmptyStateProps) {
   const stands = agent && size !== "inline";
   const look = agent === true ? undefined : agent;
+  // The Doug himself (no other agent's look or name): his head peeking over the edge, asleep until the pointer moves
+  // (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
+  const doug = stands && agent === true && !who;
   return (
     <div
       className={cx(
@@ -186,7 +190,12 @@ export function EmptyState({
       )}
     >
       {sky && <SkyGlow className="ac-empty__sky" surface="--empty-surface" />}
-      {stands && (
+      {doug && (
+        <div className="ac-empty__agent ac-empty__doug" aria-hidden="true">
+          <DougPeek />
+        </div>
+      )}
+      {stands && !doug && (
         <div className="ac-empty__agent" aria-hidden="true">
           <SkyGlow bare color={look?.color ?? "sky"} surface="--empty-surface" />
           <AgentSticker

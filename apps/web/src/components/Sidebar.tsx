@@ -89,6 +89,8 @@ import {
   CountBadge,
   CountChip,
   cx,
+  DougLogoImage,
+  DougNap,
   Icon,
   type IconName,
   Kbd,
@@ -147,7 +149,7 @@ import { switchAccount } from "@/lib/accounts";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
-import { onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
+import { inDesktopApp, onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
@@ -155,6 +157,7 @@ import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
 import { useKeepWithNext, useScrollEdges } from "@/lib/scroll-edges";
 import { rightHandSeen, STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
 import { useStreams } from "@/realtime/context";
@@ -215,7 +218,7 @@ import {
   toggleSidebar,
   useSidebarCollapsed,
 } from "./shell-events";
-import { openElsewhere, useWorkspaceLook, WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { announceSwitch, openElsewhere, SidebarMark, useWorkspaceLook, WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 /** An agent's sky for its busy chip (`.sidebar__busy`): both themes, the CSS picks one. */
 const selectionSky = (color: AgentColor) =>
@@ -1134,7 +1137,7 @@ export function Sidebar() {
         {/* The signature on top (IDENTIDADE.md §3): the Doug close up and the name, no box. */}
         {!rail &&
           (personal ? (
-            <Logo className="sidebar__assina" size={18} />
+            <Logo className="sidebar__assina" size={18} mark={<SidebarMark />} />
           ) : (
             // The redesign (docs/adr/doug-0055-redesign-vidro.md): the official logo, the product's name over the
             // workspace's, and the collapse; Agora and the bell sit at the foot with the person.
@@ -3009,7 +3012,10 @@ export function MenuWorkspaces() {
             {accountAlone(g) && (
               <MenuItem
                 leading={<Avatar kind="person" name={g.account.name} size="sm" />}
-                onSelect={() => void switchAccount(api, g.account.userId).catch(() => {})}
+                onSelect={() => {
+                  void announceSwitch(g.account.name, null, t);
+                  void switchAccount(api, g.account.userId).catch(() => {});
+                }}
               >
                 {g.account.name}
               </MenuItem>
@@ -3026,7 +3032,7 @@ export function MenuWorkspaces() {
                   onSelect={() => {
                     if (g.here) {
                       if (!o.current) go(o.id);
-                    } else openElsewhere(api, g, o.id);
+                    } else openElsewhere(api, g, o.id, o.name, t);
                   }}
                 >
                   {shown.name}
@@ -3393,6 +3399,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                     leading={<Avatar kind="person" name={g.account.name} size="md" />}
                     onSelect={() => {
                       onDone();
+                      void announceSwitch(g.account.name, null, t);
                       void switchAccount(api, g.account.userId).catch(() => {});
                     }}
                   >
@@ -3422,7 +3429,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                       }
                       onSelect={() => {
                         onDone();
-                        if (!g.here) openElsewhere(api, g, o.id);
+                        if (!g.here) openElsewhere(api, g, o.id, o.name, t);
                         else if (!o.current) void navigate({ to: "/org/$orgId", params: { orgId: o.id } });
                       }}
                     >

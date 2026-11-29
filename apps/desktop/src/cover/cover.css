@@ -56,49 +56,71 @@
   /* The tile's middle at the window's: the room the words take under it (gap, name, gap, the line's 20) above it. */
   margin-top: 94px;
 }
-.cover__box {
-  position: relative;
+/* The Doug walking into his tile (@dougbot/ui motion/doug-stage.ts): the SVG is the tile's size with its overflow
+   visible, so he walks and jumps around it; the lime glow and the light on the floor under him are drawn here. */
+.cover__doug {
+  display: block;
   width: var(--tile);
   height: var(--tile);
-  transform: translateY(var(--l-lift, 0px)) scale(var(--l-scale, 1));
-  opacity: var(--l-tile, 1);
+  overflow: visible;
 }
-.cover__glow {
+.cover .db-stage__glow,
+.cover .db-stage__floor {
+  fill: #9cfa05;
+}
+:root[data-theme="light"] .cover .db-stage__floor {
+  fill: #5e9603;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .cover .db-stage__floor {
+    fill: #5e9603;
+  }
+}
+/* Asleep while the server can't be reached (docs/adr/doug-0060-animations.md, addendum 2026-11-30): three lime "z"s rise
+   from his tile's top corner in turn and fade. Transform and opacity only; none with less motion asked for. */
+.cover__nap {
+  position: relative;
+}
+.cover__z {
   position: absolute;
-  inset: 0;
-  border-radius: 28%;
-  background: rgba(156, 250, 5, 0.55);
-  /* Blurred once (a still layer whose opacity and scale move): no blur is redrawn per frame. */
-  filter: blur(18px);
-  opacity: var(--l-glow, 0);
-  transform: scale(var(--l-glow-scale, 1));
+  left: 86%;
+  top: 4%;
+  font-family: "Manrope Variable", "Inter Variable", sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1;
+  color: #9cfa05;
+  opacity: 0;
 }
-.cover__tile {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 28%;
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
-    0 18px 36px -18px rgba(60, 120, 0, 0.6);
-  /* The tile's own layer: its corners clip the head on every engine. */
-  isolation: isolate;
+.cover[data-asleep] .cover__z {
+  animation: cover-z 1.4s linear infinite;
 }
-.cover__ground,
-.cover__head {
-  position: absolute;
-  inset: 0;
-  line-height: 0;
+.cover[data-asleep] .cover__z:nth-child(3) {
+  animation-delay: 0.47s;
 }
-.cover__head {
-  transform: translateY(calc(var(--l-head, 0) * var(--tile)));
-  opacity: var(--l-head-op, 1);
+.cover[data-asleep] .cover__z:nth-child(4) {
+  animation-delay: 0.93s;
 }
-.cover__ground > svg,
-.cover__head > svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+@keyframes cover-z {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.8);
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(30px, -46px) scale(1.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover[data-asleep] .cover__z {
+    animation: none;
+  }
+}
+:root[data-theme="light"] .cover__z {
+  color: #5e9603;
 }
 /* The name: Manrope, "Doug" 800 and "Bot" 500, as the signature. */
 .cover__word {
@@ -119,7 +141,26 @@
   min-height: 20px;
   max-width: 46ch;
   color: var(--ink-2);
-  opacity: var(--l-name, 1);
+  /* Said at any moment (a server starting, out of reach): it does not wait for the name, it goes with the stage. */
+  opacity: var(--l-stage, 1);
+}
+/* A workspace switch (the site's words, cover.rs `note`): "Switching workspace…" in the ink, where to under it, and no
+   name. */
+.cover[data-switch] .cover__word {
+  display: none;
+}
+.cover[data-switch] .cover__line {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+}
+.cover__to {
+  margin: -10px 0 0;
+  color: var(--ink-2);
+  opacity: var(--l-stage, 1);
+}
+.cover__to:empty {
+  display: none;
 }
 /* How long the server here has been starting or updating, ticking (from 10 s). */
 .cover__time {

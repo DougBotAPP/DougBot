@@ -114,6 +114,11 @@ export const STORAGE_KEYS = {
   outbox: "agentes.outbox",
   /** In `sessionStore`: this tab is loading again as another of the browser's accounts (lib/accounts.ts, ADR 0183). */
   accountMoved: "agentes.accountMoved",
+  /**
+   * In `sessionStore`: a workspace switch that loads the page again (another account, lib/workspace-switch.ts), so the
+   * page that loads keeps saying it: `{ title, name, orgId, at }` as JSON (index.html reads it too).
+   */
+  workspaceSwitch: "agentes.workspaceSwitch",
   /** When this browser's session last became another account's: the other tabs follow (lib/accounts.ts). */
   accountChanged: "agentes.accountChanged",
   /** The app icon this browser's tabs show (lib/app-icon.ts, ADR 0179); the desktop app keeps its own. */
