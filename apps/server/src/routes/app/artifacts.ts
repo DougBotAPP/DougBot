@@ -893,12 +893,15 @@ export function artifactRoutes(deps: AppDeps) {
     const version = Number(c.req.query("version")) || undefined;
     // A list's thumbnail (`thumb`, a decision row's 52-point square at 3x): a picture's copy or a video's first frame,
     // the latest version, kept a while; 404 when the file has neither, and the app keeps its icon.
-    if (c.req.query("size") === "thumb") {
+    // `poster`: the same at a tile's size, a video's first frame shown before it plays (the phone's tasks and chats).
+    const asked = c.req.query("size");
+    if (asked === "thumb" || asked === "poster") {
       const thumb = await artifactThumbnail(
         artifacts(),
         c.get("user").id,
         c.req.param("orgId"),
         c.req.param("artifactId"),
+        asked === "poster" ? "tile" : "thumb",
       );
       if (!thumb) return apiError(c, 404, "artifact.no_thumbnail", "This file has no picture to show");
       return new Response(thumb.body, {

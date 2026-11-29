@@ -19,7 +19,7 @@ import { useColors, useOrgId } from "../shared/hooks";
 import { DECK_DRAG, DECK_RISE, deckCard, deckIndex, deckTarget, wrapPlace } from "./deck";
 import { encodeFileList } from "./logic";
 import type { MessageFile } from "./MessageFiles";
-import { useRemoteFile } from "./source";
+import { useLightPicture } from "./source";
 import { listenViewerPlace } from "./viewer-place";
 
 export interface StackImage {
@@ -188,7 +188,7 @@ function StackCard({
   const c = useColors();
   const { shadows } = useTheme();
   const version = detail?.shownVersion ?? file.version;
-  const link = useRemoteFile(orgId, near ? file.id : null, version);
+  const picture = useLightPicture(orgId, near ? file.id : null, version, "tile");
   const [failed, setFailed] = useState(false);
   const placed = useAnimatedStyle(() => {
     const s = deckCard(index, place.value, count, size);
@@ -207,18 +207,20 @@ function StackCard({
       ]}
     >
       <View style={styles.clip}>
-        {link.data && !failed ? (
+        {picture.source && !failed ? (
           <Image
-            source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${file.id}@${version ?? "latest"}` }}
-            recyclingKey={`${file.id}@${version ?? "latest"}`}
+            source={picture.source}
+            recyclingKey={picture.source.cacheKey}
             contentFit="cover"
             transition={160}
             style={StyleSheet.absoluteFill}
-            onError={() => setFailed(true)}
+            onError={() => {
+              if (picture.fail()) setFailed(true);
+            }}
             accessible={false}
           />
         ) : null}
-        {failed || link.isError ? (
+        {failed || picture.isError ? (
           <View style={styles.center}>
             <Icon name="image" size={22} color={c.faint} />
           </View>

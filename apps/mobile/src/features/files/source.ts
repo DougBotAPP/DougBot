@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import { useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
@@ -36,6 +37,46 @@ export const thumbSource = (orgId: string, id: string): RemoteFile => ({
   uri: `${serverUrl()}/api/app/organizations/${encodeURIComponent(orgId)}/artifacts/${encodeURIComponent(id)}/picture?size=thumb`,
   headers: appHeaders(lastCookie()),
 });
+
+/**
+ * A picture's light copy (the server's `…/picture?size=tile`, a WebP at most 640 px, or `view`, 2048 px, for the viewer);
+ * a video's `poster` is its first frame at the tile's size. Never the original: that only goes out to save or share.
+ * Kept for good by version (the server says it never changes), so a list scrolled back draws from disk.
+ */
+export const pictureCopy = (
+  orgId: string,
+  id: string,
+  size: "tile" | "view" | "poster",
+  version?: number,
+): RemoteFile & { cacheKey: string } => ({
+  uri: `${serverUrl()}/api/app/organizations/${encodeURIComponent(orgId)}/artifacts/${encodeURIComponent(id)}/picture?size=${size}${version ? `&version=${version}` : ""}`,
+  headers: appHeaders(lastCookie()),
+  cacheKey: `${id}@${version ?? "latest"}:${size}`,
+});
+
+/**
+ * What draws a picture: its light copy (`pictureCopy` at `size`), else, when the server has none for it (a format it
+ * doesn't redraw), the full file's link. `fail` is the image's error: it moves to the full file once and says true when
+ * nothing is left to try. `id` null: nothing loads (a picture away from the one on screen).
+ */
+export function useLightPicture(orgId: string, id: string | null, version: number | undefined, size: "tile" | "view") {
+  const [copyFailed, setCopyFailed] = useState(false);
+  const link = useRemoteFile(orgId, id && copyFailed ? id : null, version);
+  const copy = useMemo(() => (id ? pictureCopy(orgId, id, size, version) : null), [orgId, id, size, version]);
+  const full = link.data
+    ? { uri: link.data.uri, headers: link.data.headers, cacheKey: `${id}@${version ?? "latest"}` }
+    : null;
+  return {
+    source: copyFailed ? full : copy,
+    /** The copy failed and so did the full file's link. */
+    isError: copyFailed && link.isError,
+    fail: (): boolean => {
+      if (copyFailed) return true;
+      setCopyFailed(true);
+      return false;
+    },
+  };
+}
 
 /** The link to show a picture or a PDF (refreshed before it expires). */
 export function useRemoteFile(orgId: string, id: string | null, version?: number) {

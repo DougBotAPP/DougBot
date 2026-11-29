@@ -42,6 +42,7 @@ export function ZoomableImage({
   onZoomChange,
   onTap,
   onDismiss,
+  onError,
 }: {
   uri: string;
   headers: Record<string, string>;
@@ -53,6 +54,8 @@ export function ZoomableImage({
   onZoomChange: (zoomed: boolean) => void;
   onTap: () => void;
   onDismiss: () => void;
+  /** The picture couldn't load (the viewer then tries the full file). */
+  onError?: () => void;
 }) {
   const [zoomed, setZoomed] = useState(false);
   const scale = useSharedValue(1);
@@ -200,6 +203,7 @@ export function ZoomableImage({
           onLoad={(e) => {
             natural.value = { w: e.source.width, h: e.source.height };
           }}
+          onError={onError}
           style={StyleSheet.absoluteFill}
           accessible={false}
         />

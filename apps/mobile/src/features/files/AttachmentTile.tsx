@@ -14,7 +14,7 @@ import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
 import { glassSurface, MONO } from "../shared/parts";
 import { encodeFileList, extensionOf, fileInfo } from "./logic";
-import { useRemoteFile } from "./source";
+import { useLightPicture } from "./source";
 
 /**
  * An attachment as a tile (as on the web): what it holds drawn small on top (its cover: a document's start, a table's
@@ -355,22 +355,24 @@ function FilesCover({ files }: { files: { path: string; patch: string }[] }) {
 function PictureCover({ fileId, version }: { fileId: string; version: number }) {
   const orgId = useOrgId();
   const c = useColors();
-  const link = useRemoteFile(orgId, fileId, version);
+  const picture = useLightPicture(orgId, fileId, version, "tile");
   const [failed, setFailed] = useState(false);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sunken }]}>
-      {link.data && !failed ? (
+      {picture.source && !failed ? (
         <Image
-          source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${fileId}@${version}` }}
-          recyclingKey={`${fileId}@${version}`}
+          source={picture.source}
+          recyclingKey={picture.source.cacheKey}
           contentFit="cover"
           transition={160}
           style={StyleSheet.absoluteFill}
-          onError={() => setFailed(true)}
+          onError={() => {
+            if (picture.fail()) setFailed(true);
+          }}
           accessible={false}
         />
       ) : null}
-      {failed || link.isError ? <TypeCover icon="image" label="" /> : null}
+      {failed || picture.isError ? <TypeCover icon="image" label="" /> : null}
     </View>
   );
 }

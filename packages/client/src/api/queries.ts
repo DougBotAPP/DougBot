@@ -5250,11 +5250,41 @@ export function useIssueAction(orgId: string) {
           return api.issues.setAudience(orgId, action.id, action.audience);
       }
     },
+    // A change to the task's own fields (status, priority, title, a date) shows on the open task at once, put back if
+    // the server refuses: the chip waited for the answer and the refetch of every task query before it moved.
+    onMutate: async (action) => {
+      if (action.type !== "update") return undefined;
+      const one = ["org", orgId, "issues", "one"] as const;
+      await qc.cancelQueries({ queryKey: one });
+      const before = qc.getQueriesData<Issue>({ queryKey: one });
+      for (const [key, issue] of before) {
+        if (issue?.id === action.id) qc.setQueryData<Issue>(key, patchedIssue(issue, action.patch));
+      }
+      return { before };
+    },
+    onError: (_e, _action, ctx) => {
+      for (const [key, issue] of ctx?.before ?? []) qc.setQueryData(key, issue);
+    },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     },
   });
+}
+
+/**
+ * A task with a patch's plain fields written in (a string, a number, a flag, or cleared), only those the task already
+ * has in that shape: what changes the shape (assignees as ids, labels) waits for the server's answer.
+ */
+export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
+  const next: Record<string, unknown> = { ...issue };
+  for (const [k, v] of Object.entries(patch)) {
+    if (!(k in issue)) continue;
+    const now = (issue as unknown as Record<string, unknown>)[k];
+    const plain = (x: unknown) => x === null || ["string", "number", "boolean"].includes(typeof x);
+    if (plain(v) && plain(now)) next[k] = v;
+  }
+  return next as unknown as Issue;
 }
 
 /**

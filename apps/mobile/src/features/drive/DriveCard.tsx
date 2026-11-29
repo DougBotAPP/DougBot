@@ -6,7 +6,7 @@ import { Text as RNText, StyleSheet, View } from "react-native";
 import { CHROME_MAX_SCALE, Icon, type IconName, PressScale, systemText, Text, useTheme, weights } from "@/ui";
 import { router } from "@/ui/navigation";
 import { encodeFileList } from "../files/logic";
-import { useRemoteFile } from "../files/source";
+import { useLightPicture } from "../files/source";
 import { liveRoute } from "../live-files/routes";
 import { LiveCover } from "../live-files/shared/LiveCover";
 import { Face } from "../shared/Face";
@@ -125,15 +125,16 @@ function LivePreview({ content }: { content: ArtifactLiveContent }) {
 
 function ImagePreview({ artifact: a }: { artifact: Artifact }) {
   const { colors: c } = useTheme();
-  const link = useRemoteFile(useOrgId(), a.id, a.version);
-  if (!link.data) return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sunken }]} />;
+  const picture = useLightPicture(useOrgId(), a.id, a.version, "tile");
+  if (!picture.source) return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sunken }]} />;
   return (
     <Image
-      source={{ uri: link.data.uri, headers: link.data.headers, cacheKey: `${a.id}@${a.version}` }}
-      recyclingKey={`${a.id}@${a.version}`}
+      source={picture.source}
+      recyclingKey={picture.source.cacheKey}
       contentFit="cover"
       transition={160}
       style={StyleSheet.absoluteFill}
+      onError={() => void picture.fail()}
       accessible={false}
     />
   );

@@ -20,7 +20,7 @@ import { useDirectory, useOrgId } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { savedAt, useFileActions, useSavedWhen } from "./actions";
 import { decodeFileList, fileInfo, pageStep } from "./logic";
-import { useRemoteFile } from "./source";
+import { useLightPicture } from "./source";
 import { tellViewerPlace } from "./viewer-place";
 import { ZoomableImage } from "./ZoomableImage";
 
@@ -220,14 +220,16 @@ function Page({
   onDismiss: () => void;
 }) {
   const orgId = useOrgId();
-  const link = useRemoteFile(orgId, near ? id : null, version);
+  // The viewer's copy (2048 px): enough for a phone's screen at 3x, a fraction of a camera's original.
+  const picture = useLightPicture(orgId, near ? id : null, version, "view");
   return (
     <View style={{ width, height, alignItems: "center", justifyContent: "center" }}>
-      {link.data ? (
+      {picture.source ? (
         <ZoomableImage
-          uri={link.data.uri}
-          headers={link.data.headers}
-          cacheKey={`${id}@${version ?? "latest"}`}
+          uri={picture.source.uri}
+          headers={picture.source.headers}
+          cacheKey={picture.source.cacheKey}
+          onError={() => void picture.fail()}
           width={width}
           height={height}
           drag={drag}
@@ -235,7 +237,7 @@ function Page({
           onTap={onTap}
           onDismiss={onDismiss}
         />
-      ) : link.isError ? (
+      ) : picture.isError ? (
         <Icon name="image" size={30} color={DIM} />
       ) : (
         <ActivityIndicator color={WHITE} />
