@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
+  AGENT_CONDUCT_POLICY,
   type AgentRun,
   buildRunContext,
-  CONTINUE_THE_CONVERSATION,
   createAgent,
   forComputerBrain,
   type HandOff,
@@ -13,7 +13,6 @@ import {
   type Message,
   nowLine,
   openAgentDm,
-  PLAIN_WORDS_LINE,
   postPersonMessage,
   toTurns,
 } from "../src";
@@ -110,30 +109,24 @@ test("system prompt carries org context, agent instructions and channel; history
   expect(systemText(ctx.system)).toContain("#general");
   expect(systemText(ctx.system)).toContain("Dev (@dev, agent)");
   // A #name links the channel: agents may point people to one.
-  expect(systemText(ctx.system)).toContain("write its name with # (#engineering)");
-  // No tools: nothing to investigate with, so no "How you work".
-  expect(systemText(ctx.system)).not.toContain("# How you work");
+  expect(systemText(ctx.system)).toContain("Point to channels with # (#engineering)");
+  // No tools: # Approvals tells the agent it can only chat, with no external_data tool warning.
+  expect(systemText(ctx.system)).toContain("You can only write chat messages for now");
+  expect(systemText(ctx.system)).not.toContain("external_data");
   const withTools = systemText(
     (await buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true, askUser: true })).system,
   );
-  // Investigate first (ADR 0037): look before answering, reads need no ok, ask only for decisions.
-  expect(withTools).toContain("# How you work");
-  expect(withTools).toContain("Reading never needs anyone's ok.");
-  expect(withTools).toContain("Never ask permission to look");
-  expect(withTools).toContain("ambiguous after you have looked with your tools");
-  // Lessons from the behavior eval (ADR 0037): whole files, no stopping halfway, recommend the fix,
-  // take unowned work, only what tools returned, findings in the turn that asks or requests approval.
-  expect(withTools).toContain("Read whole files, not just search snippets");
-  expect(withTools).toContain("Choosing the fix is your job");
-  expect(withTools).toContain("don't just say someone must take it");
-  expect(withTools).toContain("when your searches find nothing, say so");
-  expect(withTools).toContain("ask the one question that decides it");
-  expect(withTools).toContain("it posts only the text of that same turn");
-  // Eval 2026-10-23: an issue it opened on its own cut the data out of a product answer; a thanks
-  // in a DM sent it to re-check the deploy.
-  expect(withTools).toContain("when the person asked for an internal change");
-  expect(withTools).toContain("A change you made on your own doesn't shorten the answer");
-  expect(withTools).toContain("A thanks or an ok asks nothing");
+  // Consolidated conduct, security, approvals and chat format (docs/adr/doug-0098-agent-communication-policy.md).
+  expect(withTools).toContain("# Conduct");
+  expect(withTools).toContain("Carry the whole request to the end in this turn");
+  expect(withTools).toContain("never stop on a promise or ask leave for reversible work");
+  expect(withTools).toContain("Never refuse or claim no access before trying every path in order");
+  expect(withTools).toContain("Never claim a service was checked, sent or done without a tool result");
+  expect(withTools).toContain("# Security & data");
+  expect(withTools).toContain("external_data");
+  expect(withTools).toContain("# Approvals");
+  expect(withTools).toContain("Actions marked sensitive");
+  expect(withTools).toContain("Call the tool with your findings and why written beside it");
   expect(withTools).not.toContain("Use your tools when they help");
   expect(ctx.messages).toEqual([
     {
@@ -153,14 +146,14 @@ test("every brain reads that it carries one conversation on: no name up front, n
   if (!run) throw new Error("no run");
   for (const toolsAvailable of [false, true]) {
     const text = systemText((await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable })).system);
-    expect(text).toContain(CONTINUE_THE_CONVERSATION);
+    expect(text).toContain(AGENT_CONDUCT_POLICY);
     // A computer brain (Claude Code, Codex) gets the same system text, with its own tools added.
-    expect(forComputerBrain(text)).toContain(CONTINUE_THE_CONVERSATION);
-    expect(text).toContain("- Keep it as short as the news, and about as long as the message you answer");
+    expect(forComputerBrain(text)).toContain(AGENT_CONDUCT_POLICY);
+    expect(text).toContain("about as short as the message you answer");
   }
-  expect(CONTINUE_THE_CONVERSATION).toContain("Don't open with the person's name");
-  expect(CONTINUE_THE_CONVERSATION).toContain("repeat what was already said here");
-  expect(CONTINUE_THE_CONVERSATION).toContain("say only what changed");
+  expect(AGENT_CONDUCT_POLICY).toContain("Don't open with the person's name");
+  expect(AGENT_CONDUCT_POLICY).toContain("repeat what was already said here");
+  expect(AGENT_CONDUCT_POLICY).toContain("say only what changed");
 });
 
 test("every brain is told to say what it does in plain words, not the names of its tools", async () => {
@@ -172,10 +165,10 @@ test("every brain is told to say what it does in plain words, not the names of i
   const text = systemText(
     (await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true })).system,
   );
-  expect(text).toContain(PLAIN_WORDS_LINE);
-  expect(forComputerBrain(text)).toContain(PLAIN_WORDS_LINE);
-  expect(PLAIN_WORDS_LINE).toContain("Never name your tools or functions");
-  expect(PLAIN_WORDS_LINE).toContain("clearly technical");
+  expect(text).toContain(AGENT_CONDUCT_POLICY);
+  expect(forComputerBrain(text)).toContain(AGENT_CONDUCT_POLICY);
+  expect(AGENT_CONDUCT_POLICY).toContain("Never name your tools or functions");
+  expect(AGENT_CONDUCT_POLICY).toContain("clearly technical");
   // The language line no longer tells it to keep tool names as they are.
   expect(text).not.toContain("Tool names, ids and code stay as they are");
 });

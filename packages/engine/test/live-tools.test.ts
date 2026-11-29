@@ -17,8 +17,8 @@ import {
   LIVE_FILE_TOOLS,
   LIVE_FILES_GROUP,
   type LiveDocs,
-  liveFilesLine,
   openFileConversation,
+  PICTURE_CHOICE,
   postPersonMessage,
   type ToolContext,
   type ToolOutput,
@@ -155,14 +155,14 @@ describe("the tools and their group", () => {
     }
   });
 
-  test("the prompt says when a spreadsheet, a presentation or a canvas fits, and generate_image only where it is", async () => {
+  test("live file guidance lives on the live tools' own descriptions without swelling the system prompt", async () => {
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
     await drainOutbox(f.db, f.handlers);
     const system = systemText(f.provider.calls[0]?.request.system ?? "");
-    expect(system).toContain(liveFilesLine(false));
     expect(system).not.toContain("generate_image");
-    // Pictures are Zim Mídia's here (ADR doug-0011): saved to the Drive, then placed by their file id.
-    expect(liveFilesLine(true)).toContain("generate_image for new artwork, then add_image");
+    const tools = await createLiveFileToolSource({ artifacts: f.artifactDeps, live: f.live }).tools({} as never);
+    expect(tools.find((t) => t.name === "create_spreadsheet")?.description).toContain("a budget, a list, a tracker");
+    expect(PICTURE_CHOICE).toContain("generate_image for new artwork");
   });
 
   test("a message carries a live file when it was asked from one, or one is attached", async () => {
