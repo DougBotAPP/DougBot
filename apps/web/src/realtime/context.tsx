@@ -993,6 +993,16 @@ export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T
   selectRef.current = select;
   const [value, setValue] = useState(() => select(store.get()));
   const valueRef = useRef(value);
+  valueRef.current = value;
+  const derived = select(store.get());
+  const changed = !isEqual(value, derived) && !shallowEqual(value, derived);
+  const derivedRef = useRef(derived);
+  const changedRevRef = useRef(0);
+  if (changed) {
+    derivedRef.current = derived;
+    changedRevRef.current += 1;
+  }
+  const changedRev = changedRevRef.current;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the selector and isEqual are read through refs
   useEffect(() => {
     const check = () => {
@@ -1005,17 +1015,17 @@ export function useLive<T>(select: (state: LiveState) => T, isEqual: (a: T, b: T
     check();
     return store.subscribe(check);
   }, [store]);
-  // The selector may read the component's own state (which runs a channel shows): a render checks again.
-  // A selector that builds a new list or object each call (`runsInChannel`) would set it on every render
-  // and never stop: one with the same items counts as unchanged here.
+  // Re-sync stored value only on the rare renders where an inline selector captures changed props/state.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: derived value is held in derivedRef
   useEffect(() => {
-    const next = selectRef.current(store.get());
+    if (!changed) return;
+    const next = derivedRef.current;
     if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
       valueRef.current = next;
       setValue(() => next);
     }
-  });
-  return value;
+  }, [changed, changedRev]);
+  return changed ? derived : value;
 }
 
 export function useStreams<T>(select: (state: StreamsState) => T, isEqual?: (a: T, b: T) => boolean): T {

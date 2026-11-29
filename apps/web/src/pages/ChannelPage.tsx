@@ -256,13 +256,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
+  type ComponentProps,
   createContext,
+  type Dispatch,
   type DragEvent,
   Fragment,
   memo,
   type ReactElement,
   type ReactNode,
-  startTransition,
+  type RefObject,
+  type SetStateAction,
   useCallback,
   useContext,
   useEffect,
@@ -836,17 +839,16 @@ function ChannelView({
   const sendTyping = useTypingSender(channel.id, thread?.id);
   // ⌘K "Pedir a um agente" leaves the text for this DM's composer.
   const draftKey = chrome?.dmAgentId ? `agent:${chrome.dmAgentId}` : null;
-  // What I typed and didn't send stays in this browser: switching conversations or reloading keeps it.
-  // Text another screen handed over (`join`) goes after what was typed here, so neither is lost.
-  const [draft, setDraft] = useComposerDraft(
-    me.user.id,
-    draftKeyOf(channel.id, thread?.id),
-    draftKey ? peekDraft(draftKey) : undefined,
-    { join: draftKey ? draftJoins(draftKey) : false },
-  );
-  // A first task handed with a blank at its end ("…para este cliente:"): a hint to finish it, gone at the first key.
-  const [handed] = useState(() => (draftKey ? peekDraft(draftKey) : undefined));
-  const finishing = handed !== undefined && /:\s*$/.test(handed) && draft === handed;
+  // Draft lives inside `ChannelComposerDock` so keystrokes do not re-render `ChannelView` or the message timeline.
+  const draftBridgeRef = useRef<{
+    get: () => string;
+    set: Dispatch<SetStateAction<string>>;
+  }>({
+    get: () => "",
+    set: () => {},
+  });
+  const getDraft = () => draftBridgeRef.current.get();
+  const setDraft: Dispatch<SetStateAction<string>> = (value) => draftBridgeRef.current.set(value);
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
   // button when the box is empty, or Esc anywhere on the page (composer empty, nothing open).
   const { canStop: mayStop, stop: stopRun } = useStopRun();
@@ -868,22 +870,24 @@ function ChannelView({
         .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
         .at(-1)
     : undefined;
-  const draftRef = useRef("");
+  const stopEscRef = useRef({ stopTarget, stopRun });
+  stopEscRef.current = { stopTarget, stopRun };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || draftRef.current.trim()) return;
+      if (e.key !== "Escape" || e.defaultPrevented || draftBridgeRef.current.get().trim()) return;
       if (document.querySelector(OPEN_LAYER)) return;
       // An Esc in another field (the search, a card's answer) is that field's: the composer stops agents on its own.
       if (typingInField(e.target)) return;
       // An Esc from a panel is that panel's, and one from the conversation beside a thread isn't the thread's.
       const inPanel = e.target instanceof Element && Boolean(e.target.closest(".thread-panel"));
-      if (!stopTarget || inPanel !== Boolean(chrome?.panel)) return;
+      const { stopTarget: target, stopRun: stop } = stopEscRef.current;
+      if (!target || inPanel !== Boolean(chrome?.panel)) return;
       e.preventDefault();
-      stopRun(stopTarget);
+      stop(target);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [chrome?.panel]);
   // "Ir para" from another conversation's results: they stay open here.
   const headerSearch = useHeaderSearch();
   const [carried] = useState(() => {
@@ -1021,7 +1025,6 @@ function ChannelView({
   const [ephemeral, setEphemeral] = useState<{ kind: "summary" | "plan"; missionId: string } | null>(null);
   // `/mission` with several agents and none named: "Nova missão" with the goal filled in.
   const [missionDraft, setMissionDraft] = useState<string | null>(null);
-  draftRef.current = draft;
   // Once per conversation (each one mounts its own view): the cursor waits in the box, at the end of a draft.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on opening; a thread opened with it takes the focus
   useEffect(() => {
@@ -1706,10 +1709,14 @@ function ChannelView({
     // opening lands it. Pinned to the end, `pin` keeps the newest message in place.
     // In the page's own terms: the window moving (Safari pushing the page up for the keyboard) folds nothing.
     const edge = () => el.getBoundingClientRect().top + window.scrollY;
-    let top = edge();
+    let top: number | null = stick.current ? null : edge();
     const keep = () => {
+      if (stick.current || Date.now() < autoScrollUntil.current) {
+        top = null;
+        return;
+      }
       const now = edge();
-      if (now < top && !stick.current && Date.now() >= autoScrollUntil.current) el.scrollTop -= top - now;
+      if (top !== null && now < top) el.scrollTop -= top - now;
       top = now;
     };
     // Still deciding where the conversation opens: every resize lands it again from the end (`follow`), and the
@@ -1920,48 +1927,6 @@ function ChannelView({
   const namedLook = useMemo(() => ({ ...look, names: true, faces: true }), [look]);
   // Only a conversation that names its authors (a group) opens on the person's own message: a DM decides at once.
   groupOpening.current = look.names !== false;
-  const draftAgents = useMemo(
-    () =>
-      [
-        ...new Set(
-          tokenizeBody(draft).flatMap((tok) =>
-            tok.type === "mention" ? [dir.agentByHandle.get(tok.handle.toLowerCase())?.id] : [],
-          ),
-        ),
-      ]
-        .map((id) => (id ? dir.agentById.get(id) : undefined))
-        .filter((a): a is Agent => Boolean(a)),
-    [draft, dir.agentByHandle, dir.agentById],
-  );
-  // Doug: a DM's header already says who answers, so its composer carries no chip of the agent; a channel keeps the
-  // chips of the agents its draft calls (who will answer). The kit's composer draws no agent chip of its own: these
-  // take their look from the DougBot theme (`doug.css`).
-  const pillAgents = dmAgent ? [] : draftAgents;
-  const composerPills =
-    pillAgents.length > 0 || missionReply ? (
-      <>
-        {missionReply && (
-          <span className="ac-composer__pill composer-reply">
-            <Icon name="message" size={14} />
-            <span className="ac-composer__pill-text">{t("missions.reply.pill", { label: missionReply.label })}</span>
-            <button
-              type="button"
-              className="composer-reply__close"
-              aria-label={t("missions.reply.cancel")}
-              onClick={() => setMissionReply(null)}
-            >
-              <Icon name="close" size={14} />
-            </button>
-          </span>
-        )}
-        {pillAgents.map((a) => (
-          <span key={a.id} className="ac-composer__agent">
-            <AgentAvatar agentId={a.id} channelId={channel.id} name={a.name} size="xs" />
-            <span className="ac-composer__pill-text">{a.name}</span>
-          </span>
-        ))}
-      </>
-    ) : undefined;
   // "/" commands, for the DM agent or the channel's suggested agent.
   const commandAgent = dmAgent ?? suggestedAgent;
   const navigateTo = useNavigate();
@@ -2222,7 +2187,7 @@ function ChannelView({
   };
   // A draft past the length limit goes as a text file instead, which agents open like any other.
   const draftAsFile = () => {
-    addFiles([new File([draft], t("channel.tooLong.fileName"), { type: "text/plain" })]);
+    addFiles([new File([getDraft()], t("channel.tooLong.fileName"), { type: "text/plain" })]);
     setDraft("");
   };
   // The whole conversation takes a drop, not only the composer's card: files attach as from the clip, any type, and a
@@ -2382,7 +2347,7 @@ function ChannelView({
           // message comes); the throttle makes it one frame every 3 s, and holds the upload's while they write.
           onRecording: () => sendTyping(undefined, "voice"),
           onTake: ({ blob, durationMs, peaks }) => {
-            const typed = draft.trim();
+            const typed = getDraft().trim();
             const key = looksLikeApiKey(typed);
             const text = key ? "" : typed;
             toBottom(true);
@@ -2566,16 +2531,19 @@ function ChannelView({
     loadOlder();
   }, [adjustFirst, adjustFound, serverRead, olderState, older.length]);
   // Esc leaves the selection (back to the thread).
+  const adjustCancelRef = useRef(adjust.cancel);
+  adjustCancelRef.current = adjust.cancel;
+  const isAdjusting = Boolean(adjusting);
   useEffect(() => {
-    if (!adjusting) return;
+    if (!isAdjusting) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (document.querySelector(OPEN_LAYER)) return;
-      adjust.cancel();
+      adjustCancelRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [isAdjusting]);
 
   // The rows read these through context: the value stays the same object across renders (a keystroke
   // in the composer must not redraw every message); each call reaches this render's handlers.
@@ -2593,7 +2561,7 @@ function ChannelView({
       qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
         list?.filter((m) => m.id !== local.id),
       );
-      setDraft(joinDrafts(local.body, draft));
+      setDraft(joinDrafts(local.body, getDraft()));
       composer.current?.focus();
     },
     resend: (body) => send(body),
@@ -2915,6 +2883,7 @@ function ChannelView({
                                   <ErrorBoundary resetKey={m} fallback={unshownLine}>
                                     <TimelineMessage
                                       message={m}
+                                      channelName={m.channelId === channel.id ? channel.name : undefined}
                                       grouped={false}
                                       entering={false}
                                       modelLabels={NO_LABELS}
@@ -2931,6 +2900,9 @@ function ChannelView({
                                   runKeys={runKeys.current}
                                   divider={divider}
                                   channelId={channel.id}
+                                  channelName={channel.name}
+                                  scroller={scroller}
+                                  focusMessageId={focusMessageId}
                                   runVisible={runVisible}
                                   dmPersonId={thread ? undefined : chrome?.dmPersonId}
                                   consultGroups={consultGroups}
@@ -3046,153 +3018,134 @@ function ChannelView({
                             </p>
                           ) : (
                             <>
-                              <Composer
-                                // Live voice at the bar's end (docs/adr/doug-0055-redesign-vidro.md): this DM's agent,
-                                // or a voice room here; a thread talks in its channel's.
-                                trailing={
-                                  isMember && !thread ? (
-                                    <CallButton
-                                      variant="composer"
-                                      channelId={channel.id}
-                                      title={dmAgent ? dmAgent.name : `#${channelTitle(channel)}`}
-                                      agents={channelAgents}
-                                      dmAgent={dmAgent}
-                                    />
-                                  ) : undefined
-                                }
-                                header={
+                              <ChannelComposerDock
+                                bridgeRef={draftBridgeRef}
+                                userId={me.user.id}
+                                channelId={channel.id}
+                                threadId={thread?.id}
+                                draftKey={draftKey}
+                                dmAgent={dmAgent}
+                                agentByHandle={dir.agentByHandle}
+                                agentById={dir.agentById}
+                                missionReply={missionReply}
+                                onCancelMissionReply={() => setMissionReply(null)}
+                                uploading={uploading}
+                                locked={Boolean(chrome?.locked)}
+                                filesCount={files.length}
+                                onDraftAsFile={draftAsFile}
+                                sendTyping={(v) => sendTyping(v)}
+                                quoteBar={
                                   quote ? (
-                                    <>
-                                      <QuoteBar
-                                        name={dir.authorName(quote.author)}
-                                        onCancel={() => {
-                                          setQuote(null);
-                                          composer.current?.focus();
-                                        }}
-                                      />
-                                      {aboutBar}
-                                      {pageBar}
-                                    </>
-                                  ) : aboutBar ? (
-                                    <>
-                                      {aboutBar}
-                                      {pageBar}
-                                    </>
-                                  ) : finishing ? (
-                                    <div className="composer-quote" role="note">
-                                      <Icon name="edit" size={16} />
-                                      <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
-                                    </div>
-                                  ) : (
-                                    (pageBar ?? undefined)
-                                  )
-                                }
-                                attachments={
-                                  files.length > 0
-                                    ? files.map((f) => (
-                                        <ComposerFile
-                                          key={f.key}
-                                          name={f.name}
-                                          icon={f.icon}
-                                          preview={f.preview}
-                                          detail={formatBytes(i18n.language, f.size)}
-                                          status={f.status}
-                                          statusLabel={
-                                            f.status === "uploading"
-                                              ? t("channel.uploading")
-                                              : f.status === "failed"
-                                                ? t("channel.uploadFailed")
-                                                : undefined
-                                          }
-                                          removeLabel={t("channel.removeFile", { name: f.name })}
-                                          onRemove={() => dropFiles((x) => x.key !== f.key)}
-                                        />
-                                      ))
-                                    : undefined
-                                }
-                                onFiles={chrome?.locked ? undefined : addFiles}
-                                canSendEmpty={attached.length > 0}
-                                sendBlocked={uploading || tooLongToSend(draft)}
-                                notice={
-                                  tooLongToSend(draft) ? (
-                                    <LongDraftNotice
-                                      length={draft.trim().length}
-                                      onAsFile={
-                                        chrome?.locked || files.length >= MAX_ATTACHMENTS ? undefined : draftAsFile
-                                      }
+                                    <QuoteBar
+                                      name={dir.authorName(quote.author)}
+                                      onCancel={() => {
+                                        setQuote(null);
+                                        composer.current?.focus();
+                                      }}
                                     />
-                                  ) : undefined
+                                  ) : null
                                 }
-                                format={formatLabels}
-                                emoji={mediaTabs ? { ...emojiLabels, button: mediaTabs.button } : emojiLabels}
-                                pickerTabs={mediaTabs?.tabs}
-                                pickerLabels={mediaTabs?.labels}
-                                id={`composer-${thread?.id ?? channel.id}`}
-                                textareaRef={composer}
-                                keepsEsc={Boolean(stopTarget) && !chrome?.panel}
-                                value={draft}
-                                onChange={(v) => {
-                                  setDraft(v);
-                                  if (v.trim()) sendTyping(v);
-                                }}
-                                onSend={onSend}
-                                working={chrome?.locked ? null : working}
-                                agentBusy={Boolean(busyTarget)}
-                                voice={voice}
-                                dictation={chrome?.locked || missionReply || voice ? undefined : dictation}
-                                disabled={Boolean(chrome?.locked)}
-                                label={
-                                  // For a screen reader the field still says whom it writes to; on screen the header says it.
-                                  chrome?.composerLabel ??
-                                  t("channel.composerLabel", {
-                                    channel: chrome?.composerTarget ?? composerName(channel),
-                                  })
-                                }
-                                placeholder={
-                                  // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
-                                  // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
-                                  // Café Aurora".
-                                  chrome?.composerTarget
-                                    ? chrome.dmAgentId
-                                      ? t("places.composer.agent", {
-                                          ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
-                                        })
-                                      : t("places.composer.person", { name: chrome.composerTarget })
-                                    : narrow
-                                      ? t("places.composer.group")
-                                      : t("places.composer.channel", { name: channelTitle(channel) })
-                                }
-                                sendLabel={t("channel.send")}
-                                sendText={t("channel.send")}
-                                attachLabel={t("channel.attach")}
-                                plusLabel={t("composer.plus")}
-                                pills={composerPills}
-                                links={{
-                                  listLabel: t("wiki.editor.suggest"),
-                                  search: (q) =>
-                                    (wikiPages.data ?? [])
-                                      .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
-                                      .slice(0, 8)
-                                      .map((p) => ({
-                                        key: `wiki:${p.slug}`,
-                                        insert: p.title,
-                                        label: p.title,
-                                        description: p.folder || undefined,
-                                        leading: <Icon name="book" size={16} />,
-                                      })),
-                                }}
-                                commands={
-                                  commands.length > 0
-                                    ? { listLabel: t("composer.commands"), list: commands }
-                                    : undefined
-                                }
-                                channels={{ search: channelSearch, listLabel: t("channelRefs.list") }}
-                                mentions={{
-                                  search: mentionSearch,
-                                  listLabel: t("mentions.list"),
-                                  onPick: (item) => {
-                                    // Only a channel's list carries the note (a DM takes no new member).
-                                    if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
+                                aboutBar={aboutBar}
+                                pageBar={pageBar}
+                                composerProps={{
+                                  // Live voice at the bar's end (docs/adr/doug-0055-redesign-vidro.md): this DM's agent,
+                                  // or a voice room here; a thread talks in its channel's.
+                                  trailing:
+                                    isMember && !thread ? (
+                                      <CallButton
+                                        variant="composer"
+                                        channelId={channel.id}
+                                        title={dmAgent ? dmAgent.name : `#${channelTitle(channel)}`}
+                                        agents={channelAgents}
+                                        dmAgent={dmAgent}
+                                      />
+                                    ) : undefined,
+                                  attachments:
+                                    files.length > 0
+                                      ? files.map((f) => (
+                                          <ComposerFile
+                                            key={f.key}
+                                            name={f.name}
+                                            icon={f.icon}
+                                            preview={f.preview}
+                                            detail={formatBytes(i18n.language, f.size)}
+                                            status={f.status}
+                                            statusLabel={
+                                              f.status === "uploading"
+                                                ? t("channel.uploading")
+                                                : f.status === "failed"
+                                                  ? t("channel.uploadFailed")
+                                                  : undefined
+                                            }
+                                            removeLabel={t("channel.removeFile", { name: f.name })}
+                                            onRemove={() => dropFiles((x) => x.key !== f.key)}
+                                          />
+                                        ))
+                                      : undefined,
+                                  onFiles: chrome?.locked ? undefined : addFiles,
+                                  canSendEmpty: attached.length > 0,
+                                  format: formatLabels,
+                                  emoji: mediaTabs ? { ...emojiLabels, button: mediaTabs.button } : emojiLabels,
+                                  pickerTabs: mediaTabs?.tabs,
+                                  pickerLabels: mediaTabs?.labels,
+                                  id: `composer-${thread?.id ?? channel.id}`,
+                                  textareaRef: composer,
+                                  keepsEsc: Boolean(stopTarget) && !chrome?.panel,
+                                  onSend,
+                                  working: chrome?.locked ? null : working,
+                                  agentBusy: Boolean(busyTarget),
+                                  voice,
+                                  dictation: chrome?.locked || missionReply || voice ? undefined : dictation,
+                                  disabled: Boolean(chrome?.locked),
+                                  label:
+                                    // For a screen reader the field still says whom it writes to; on screen the header says it.
+                                    chrome?.composerLabel ??
+                                    t("channel.composerLabel", {
+                                      channel: chrome?.composerTarget ?? composerName(channel),
+                                    }),
+                                  placeholder:
+                                    // Who the message goes to, as the mock (docs/adr/doug-0055-redesign-vidro.md; the
+                                    // owner chose it over the older "never the header's name"): "Fale com o Doug", "Fale com
+                                    // Café Aurora".
+                                    chrome?.composerTarget
+                                      ? chrome.dmAgentId
+                                        ? t("places.composer.agent", {
+                                            ...agentGrammar(chrome.composerTarget, shownName(chrome.composerTarget)),
+                                          })
+                                        : t("places.composer.person", { name: chrome.composerTarget })
+                                      : narrow
+                                        ? t("places.composer.group")
+                                        : t("places.composer.channel", { name: channelTitle(channel) }),
+                                  sendLabel: t("channel.send"),
+                                  sendText: t("channel.send"),
+                                  attachLabel: t("channel.attach"),
+                                  plusLabel: t("composer.plus"),
+                                  links: {
+                                    listLabel: t("wiki.editor.suggest"),
+                                    search: (q) =>
+                                      (wikiPages.data ?? [])
+                                        .filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
+                                        .slice(0, 8)
+                                        .map((p) => ({
+                                          key: `wiki:${p.slug}`,
+                                          insert: p.title,
+                                          label: p.title,
+                                          description: p.folder || undefined,
+                                          leading: <Icon name="book" size={16} />,
+                                        })),
+                                  },
+                                  commands:
+                                    commands.length > 0
+                                      ? { listLabel: t("composer.commands"), list: commands }
+                                      : undefined,
+                                  channels: { search: channelSearch, listLabel: t("channelRefs.list") },
+                                  mentions: {
+                                    search: mentionSearch,
+                                    listLabel: t("mentions.list"),
+                                    onPick: (item) => {
+                                      // Only a channel's list carries the note (a DM takes no new member).
+                                      if (item.note && item.key.startsWith("agent:")) setOffer(item.key.slice(6));
+                                    },
                                   },
                                 }}
                               />
@@ -3369,6 +3322,7 @@ function ChannelView({
                       <ErrorBoundary resetKey={m} fallback={unshownLine}>
                         <TimelineMessage
                           message={m}
+                          channelName={m.channelId === channel.id ? channel.name : undefined}
                           grouped={grouped}
                           entering={false}
                           modelLabels={NO_LABELS}
@@ -3445,8 +3399,151 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  * meanwhile). One flat keyed list: an answer seen live is drawn under its block's key, so the final message takes a
  * drawn block's place without a remount. Memoized: a run's events don't re-render it.
  */
-/** The rows a conversation opening at its end draws first: more than a tall screen shows. */
-const FIRST_ROWS = 30;
+const EMPTY_AGENTS: Agent[] = [];
+
+/** Isolates draft state from `ChannelView` so keystrokes only re-render the composer dock. */
+const ChannelComposerDock = memo(function ChannelComposerDock({
+  bridgeRef,
+  userId,
+  channelId,
+  threadId,
+  draftKey,
+  dmAgent,
+  agentByHandle,
+  agentById,
+  missionReply,
+  onCancelMissionReply,
+  uploading,
+  locked,
+  filesCount,
+  onDraftAsFile,
+  sendTyping,
+  quoteBar,
+  aboutBar,
+  pageBar,
+  composerProps,
+}: {
+  bridgeRef: RefObject<{ get: () => string; set: Dispatch<SetStateAction<string>> }>;
+  userId: string;
+  channelId: string;
+  threadId?: string;
+  draftKey: string | null;
+  dmAgent?: Agent;
+  agentByHandle: Map<string, Agent>;
+  agentById: Map<string, Agent>;
+  missionReply: { missionId: string; label: string } | null;
+  onCancelMissionReply: () => void;
+  uploading: boolean;
+  locked: boolean;
+  filesCount: number;
+  onDraftAsFile: () => void;
+  sendTyping: (value: string) => void;
+  quoteBar: ReactNode;
+  aboutBar: ReactNode;
+  pageBar: ReactNode;
+  composerProps: Omit<
+    ComponentProps<typeof Composer>,
+    "value" | "onChange" | "sendBlocked" | "notice" | "header" | "pills"
+  >;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useComposerDraft(
+    userId,
+    draftKeyOf(channelId, threadId),
+    draftKey ? peekDraft(draftKey) : undefined,
+    { join: draftKey ? draftJoins(draftKey) : false },
+  );
+  const latestDraftRef = useRef(draft);
+  latestDraftRef.current = draft;
+  bridgeRef.current = {
+    get: () => latestDraftRef.current,
+    set: setDraft,
+  };
+  const [handed] = useState(() => (draftKey ? peekDraft(draftKey) : undefined));
+  const finishing = handed !== undefined && /:\s*$/.test(handed) && draft === handed;
+  const draftAgents = useMemo(() => {
+    if (!draft.includes("@")) return EMPTY_AGENTS;
+    return [
+      ...new Set(
+        tokenizeBody(draft).flatMap((tok) =>
+          tok.type === "mention" ? [agentByHandle.get(tok.handle.toLowerCase())?.id] : [],
+        ),
+      ),
+    ]
+      .map((id) => (id ? agentById.get(id) : undefined))
+      .filter((a): a is Agent => Boolean(a));
+  }, [draft, agentByHandle, agentById]);
+  const pillAgents = dmAgent ? [] : draftAgents;
+  const pills =
+    pillAgents.length > 0 || missionReply ? (
+      <>
+        {missionReply && (
+          <span className="ac-composer__pill composer-reply">
+            <Icon name="message" size={14} />
+            <span className="ac-composer__pill-text">{t("missions.reply.pill", { label: missionReply.label })}</span>
+            <button
+              type="button"
+              className="composer-reply__close"
+              aria-label={t("missions.reply.cancel")}
+              onClick={onCancelMissionReply}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </span>
+        )}
+        {pillAgents.map((a) => (
+          <span key={a.id} className="ac-composer__agent">
+            <AgentAvatar agentId={a.id} channelId={channelId} name={a.name} size="xs" />
+            <span className="ac-composer__pill-text">{a.name}</span>
+          </span>
+        ))}
+      </>
+    ) : undefined;
+  const header = quoteBar ? (
+    <>
+      {quoteBar}
+      {aboutBar}
+      {pageBar}
+    </>
+  ) : aboutBar ? (
+    <>
+      {aboutBar}
+      {pageBar}
+    </>
+  ) : finishing ? (
+    <div className="composer-quote" role="note">
+      <Icon name="edit" size={16} />
+      <span className="composer-quote__who">{t("teamPlan.firstTask.finish")}</span>
+    </div>
+  ) : (
+    (pageBar ?? undefined)
+  );
+  const tooLong = tooLongToSend(draft);
+  return (
+    <Composer
+      {...composerProps}
+      header={header}
+      pills={pills}
+      sendBlocked={uploading || tooLong}
+      notice={
+        tooLong ? (
+          <LongDraftNotice
+            length={draft.trim().length}
+            onAsFile={locked || filesCount >= MAX_ATTACHMENTS ? undefined : onDraftAsFile}
+          />
+        ) : undefined
+      }
+      value={draft}
+      onChange={(v) => {
+        setDraft(v);
+        if (v.trim()) sendTyping(v);
+      }}
+    />
+  );
+});
+
+/** Window slice kept mounted at rest and added upward on scroll-up. */
+const WINDOW_STEP = 20;
 
 const Timeline = memo(function Timeline({
   items,
@@ -3455,6 +3552,9 @@ const Timeline = memo(function Timeline({
   runKeys,
   divider,
   channelId,
+  channelName,
+  scroller,
+  focusMessageId,
   runVisible,
   dmPersonId,
   consultGroups,
@@ -3475,6 +3575,12 @@ const Timeline = memo(function Timeline({
   divider: { key: string; fading: boolean } | null;
   /** This conversation's channel, and which runs' threads it shows (a held browser card's place). */
   channelId: string;
+  /** Current channel display name, passed down so timeline rows avoid `useChannels` subscriptions. */
+  channelName?: string;
+  /** Scroll container used by the top sentinel observer to expand older message windows cleanly. */
+  scroller?: RefObject<HTMLElement | null>;
+  /** Initial message deep link target so the visible window always includes it. */
+  focusMessageId?: string;
   runVisible: { current: (r: { threadId: string | null; provisional?: boolean }) => boolean };
   /** A DM with this person: my turns' time lines keep the slot of their face (`SeenMark`). */
   dmPersonId?: string;
@@ -3494,17 +3600,101 @@ const Timeline = memo(function Timeline({
    * message after it (or at the end), once per run (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-22).
    */
   lateLines?: readonly { at: string; key: string; line: ReactNode }[];
-  /** It opens at its end: the last rows are drawn first, the ones above them right after (`FIRST_ROWS`). */
+  /** It opens at its end: only the trailing window mounts immediately, expanding upward via top sentinel. */
   progressive?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
-  // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
-  const [whole, setWhole] = useState(!progressive);
+  const [limit, setLimit] = useState(progressive ? WINDOW_STEP : Number.POSITIVE_INFINITY);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const scrollAnchorRef = useRef<number | null>(null);
+  const lastExpandRef = useRef(0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset visible window whenever channel or progressive mode changes
   useEffect(() => {
-    if (!whole && ready) startTransition(() => setWhole(true));
-  }, [whole, ready]);
-  const from = whole ? 0 : Math.max(0, items.length - FIRST_ROWS);
+    setLimit(progressive ? WINDOW_STEP : Number.POSITIVE_INFINITY);
+    scrollAnchorRef.current = null;
+    lastExpandRef.current = 0;
+  }, [channelId, progressive]);
+
+  const from = useMemo(() => {
+    if (!progressive || items.length <= WINDOW_STEP) return 0;
+    let start = Math.max(0, items.length - limit);
+    if (focusMessageId) {
+      const idx = items.findIndex((i) => i.kind === "message" && i.message.id === focusMessageId);
+      if (idx >= 0 && idx < start) start = Math.max(0, idx - 8);
+    }
+    if (divider?.key) {
+      const idx = items.findIndex((i) => i.key === divider.key);
+      if (idx >= 0 && idx < start) start = Math.max(0, idx - 4);
+    }
+    return start;
+  }, [progressive, items, limit, focusMessageId, divider?.key]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || from === 0 || typeof IntersectionObserver === "undefined") return;
+    let pendingRaf = 0;
+    const io = new IntersectionObserver(
+      (list) => {
+        if (!list.some((e) => e.isIntersecting) || pendingRaf) return;
+        const box = scroller?.current;
+        if (box && (box.scrollHeight <= box.clientHeight || box.scrollTop > 360)) return;
+        const now = performance.now();
+        if (now - lastExpandRef.current < 300) return;
+        pendingRaf = requestAnimationFrame(() => {
+          pendingRaf = 0;
+          const cur = scroller?.current;
+          if (cur && (cur.scrollHeight <= cur.clientHeight || cur.scrollTop > 240)) return;
+          lastExpandRef.current = performance.now();
+          if (cur) scrollAnchorRef.current = cur.scrollHeight;
+          setLimit((n) => n + WINDOW_STEP);
+        });
+      },
+      { root: scroller?.current ?? null, rootMargin: "320px 0px" },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (pendingRaf) cancelAnimationFrame(pendingRaf);
+    };
+  }, [from, scroller]);
+
+  useEffect(() => {
+    const box = scroller?.current;
+    if (!box || !progressive || limit <= WINDOW_STEP || focusMessageId || divider?.key) return;
+    let trimTimer: ReturnType<typeof setTimeout> | null = null;
+    const onScroll = () => {
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
+        if (trimTimer === null) {
+          trimTimer = setTimeout(() => {
+            trimTimer = null;
+            if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
+              setLimit(WINDOW_STEP);
+            }
+          }, 350);
+        }
+      } else if (trimTimer !== null) {
+        clearTimeout(trimTimer);
+        trimTimer = null;
+      }
+    };
+    box.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      box.removeEventListener("scroll", onScroll);
+      if (trimTimer !== null) clearTimeout(trimTimer);
+    };
+  }, [scroller, progressive, limit, focusMessageId, divider?.key]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restore scrollTop once older rows prepend when `from` decreases
+  useLayoutEffect(() => {
+    const prevH = scrollAnchorRef.current;
+    if (prevH === null) return;
+    scrollAnchorRef.current = null;
+    const box = scroller?.current;
+    if (box && box.scrollHeight > prevH) {
+      box.scrollTop += box.scrollHeight - prevH;
+    }
+  }, [from, scroller]);
   const models = useModels();
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
@@ -3681,6 +3871,7 @@ const Timeline = memo(function Timeline({
           key={blockKey}
           runId={m.agentRunId}
           message={m}
+          channelName={m.channelId === channelId ? channelName : undefined}
           grouped={grouped}
           entering={false}
           modelLabels={modelLabels}
@@ -3693,6 +3884,7 @@ const Timeline = memo(function Timeline({
         <TimelineMessage
           key={item.key}
           message={m}
+          channelName={m.channelId === channelId ? channelName : undefined}
           grouped={grouped}
           entering={entering}
           modelLabels={modelLabels}
@@ -3719,6 +3911,14 @@ const Timeline = memo(function Timeline({
     <OpenPickContext.Provider value={openPick}>
       <ConsultGroupsProvider value={consultGroups}>
         <StopsProvider value={stops}>
+          {from > 0 && (
+            <div
+              ref={sentinelRef}
+              className="channel__window-sentinel"
+              style={{ height: 1, flexShrink: 0 }}
+              aria-hidden="true"
+            />
+          )}
           {rows.map((row) => (
             <ErrorBoundary
               key={row.key}
@@ -3797,6 +3997,7 @@ function RunBlock({
 }: {
   runId: string;
   message?: MessageType;
+  channelName?: string;
   grouped: boolean;
   entering: boolean;
   modelLabels: Map<string, string>;
@@ -4814,6 +5015,7 @@ function InlineWorkTogether({
  */
 export const TimelineMessage = memo(function TimelineMessage({
   message: m,
+  channelName,
   grouped,
   entering,
   modelLabels,
@@ -4829,6 +5031,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   run = "solo",
 }: {
   message: MessageType;
+  channelName?: string;
   grouped: boolean;
   entering: boolean;
   modelLabels: Map<string, string>;
@@ -4961,7 +5164,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   // A long work's end after its AI provider failed: Continuar under it as well.
   const providerCut = m.author.type === "agent" && Boolean(workContinuable(m.meta));
 
-  const channelName = useChannels(org.id).data?.find((c) => c.id === m.channelId)?.name;
+  const qc = useQueryClient();
+  const resolvedChannelName =
+    channelName ?? qc.getQueryData<Channel[]>(keys.channels(org.id))?.find((c) => c.id === m.channelId)?.name;
   // A plain reminder: the agent's own message, with a small "Reminder" label.
   const reminder = isReminderMessage(m.meta);
   const via = m.author.type === "person" ? appVia(m.meta) : null;
@@ -5107,7 +5312,7 @@ export const TimelineMessage = memo(function TimelineMessage({
     missionCard ||
     issueWork;
   const feedback = !readOnly && m.author.type === "agent" && !card && !m.local && !live && !mediaAfter;
-  const menu = useMessageMenu(m, channelName ?? "", {
+  const menu = useMessageMenu(m, resolvedChannelName ?? "", {
     feedback,
     readOnly,
     agentName: agent?.name ?? t("channel.unknownAgent"),

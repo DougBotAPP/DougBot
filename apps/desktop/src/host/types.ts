@@ -118,6 +118,7 @@ export interface Host {
   onRunnerState(cb: (change: RunnerStateChange) => void): () => void;
   /** A window was brought up (`show_window`). */
   onShown(cb: (name: WindowName) => void): () => void;
+  onNotchScreen?: (cb: () => void) => () => void;
   /**
    * A page of a server this app opens goes to the main window (switching to that server); a provider's
    * sign-in page opens in the person's browser. Nothing else opens.

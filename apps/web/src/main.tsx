@@ -168,11 +168,11 @@ const router = createRouter({
   routeTree,
   context: { queryClient, api },
   defaultPreload: "intent",
-  defaultPreloadStaleTime: 0,
+  defaultPreloadStaleTime: 30_000,
   // A page change keeps the screen before until the next one is ready; past 150 ms (the kit's skeleton delay) the next
-  // page's skeleton stands in, for at least 300 ms so it never flashes (components/PagePending.tsx).
+  // page's skeleton stands in, for at least 300 ms on web so it never flashes, or 0 ms in the desktop shell.
   defaultPendingMs: SKELETON_DELAY_MS,
-  defaultPendingMinMs: 300,
+  defaultPendingMinMs: inDesktopApp() ? 0 : 300,
   defaultPendingComponent: PagePending,
   scrollRestoration: true,
   scrollToTopSelectors: pageScroll.selectors,
@@ -293,6 +293,15 @@ const renderError = (error: unknown) => {
 
 // A page's code from before a deploy is gone: the new version, with the boot sky in between (ErrorScreen).
 window.addEventListener("vite:preloadError", () => void reloadForNewVersion());
+
+// In the desktop shell, warm an immutable hashed `/assets/*` cache lazily after load without delaying boot.
+if (inDesktopApp() && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+  const registerAssetSw = () => {
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+  };
+  if (document.readyState === "complete") registerAssetSw();
+  else window.addEventListener("load", registerAssetSw, { once: true });
+}
 
 // The account the address names comes first, however long its answer takes: the page never opens as another one.
 void arrived

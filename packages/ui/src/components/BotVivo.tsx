@@ -18,6 +18,7 @@ import {
   type OpcoesDoAvatar,
 } from "../brand/dougbot-avatares.js";
 import { cx } from "../cx";
+import { BotFace } from "./BotFace";
 import { type BotTier, joinBotBudget } from "./bot-budget";
 
 /**
@@ -76,6 +77,8 @@ export interface BotVivoProps {
   parado?: boolean;
   /** Its claim on glass when the page is full of faces: a face at work above one at rest, a large one above a small. */
   prioridade?: number;
+  /** Size hint (in px) for still `<BotFace>` fallback rendering. */
+  guess?: number;
   className?: string;
 }
 
@@ -88,9 +91,11 @@ export function BotVivo({
   fundo,
   parado,
   prioridade = 0,
+  guess = 36,
   className,
 }: BotVivoProps) {
   const box = useRef<HTMLSpanElement>(null);
+  const stage = useRef<HTMLSpanElement>(null);
   const vivo = useRef<AvatarVivo | null>(null);
   // The budget's word for this face; a face told what to be (`parado` given) stays out of it.
   const [tier, setTier] = useState<BotTier>(parado === undefined ? "parado" : parado ? "parado" : "vidro");
@@ -126,7 +131,8 @@ export function BotVivo({
   const atuais = useRef(opcoes);
   atuais.current = opcoes;
   useLayoutEffect(() => {
-    const el = box.current;
+    if (still) return;
+    const el = stage.current;
     if (!el) return;
     const avatar = montarAvatar(el, atuais.current);
     vivo.current = avatar;
@@ -134,18 +140,24 @@ export function BotVivo({
       vivo.current = null;
       avatar.destruir();
     };
-  }, []);
+  }, [still]);
   const chave = JSON.stringify(opcoes);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is everything that is drawn
   useEffect(() => {
-    vivo.current?.atualizar(atuais.current);
-  }, [chave]);
+    if (!still) vivo.current?.atualizar(atuais.current);
+  }, [chave, still]);
   return (
     <span
       ref={box}
       className={cx("ac-bot", "ac-bot--vivo", className)}
       data-estado={estado}
       data-vivo={still ? undefined : now}
-    />
+    >
+      {still ? (
+        <BotFace bot={bot} estado={estado === "pensando" ? "trabalhando" : estado} guess={guess} />
+      ) : (
+        <span ref={stage} style={{ display: "block", position: "relative", width: "100%", height: "100%" }} />
+      )}
+    </span>
   );
 }

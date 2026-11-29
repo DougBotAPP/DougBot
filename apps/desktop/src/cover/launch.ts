@@ -25,7 +25,7 @@ export const LAUNCH = {
   /** The intro is over: nothing moves until the page painted (no loop while the cover waits). */
   intro: 560,
   /** The way out: as long as cover.rs's fade (FADE) before it hides the cover, inside the kit's 150 to 250 ms. */
-  exit: 240,
+  exit: 160,
   /** The stage starts thinning this far into the way out: the tile has begun to go, the page shows right after. */
   fadeFrom: 40,
   /** Reduced motion: nothing moves; the Doug fades into the tile, and the cover fades out once the page painted. */

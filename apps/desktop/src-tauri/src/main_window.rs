@@ -275,7 +275,7 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
             PageLoadEvent::Started => crate::cover::show(&on_load, Duration::ZERO),
             // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
             PageLoadEvent::Finished => {
-                fit_page(&on_load);
+                fit_page_with(&on_load, true);
                 crate::cover::site_loaded(&on_load, &page);
             }
         })
@@ -310,12 +310,31 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         // The buttons are placed by `place_lights` (on every fit), not with `traffic_light_position`.
-        .hidden_title(true);
+        .hidden_title(true)
+        .effects(
+            tauri::window::EffectsBuilder::new()
+                .effect(tauri::window::Effect::Sidebar)
+                .state(tauri::window::EffectState::FollowsWindowActiveState)
+                .build(),
+        );
     // Windows: no frame, the page's glass title bar draws the minimize, maximize and close buttons
     // (docs/adr/doug-0055-redesign-vidro.md; apps/web DesktopWindow.tsx); the system's shadow and resizing edges stay.
     #[cfg(target_os = "windows")]
     let builder = builder.decorations(false).shadow(true);
     let built = builder.build().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        let _ = built.with_webview(|view| {
+            use objc2::{msg_send, runtime::AnyObject};
+            // SAFETY: `view.inner()` returns the live WKWebView instance for this main webview on macOS.
+            unsafe {
+                let wk = view.inner().cast::<AnyObject>();
+                if !wk.is_null() {
+                    let _: () = msg_send![wk, setAllowsBackForwardNavigationGestures: true];
+                }
+            }
+        });
+    }
     // Linux's side of lib.rs `on_web_content_process_terminate` (macOS only in Tauri): a web process that died
     // leaves the window blank, so the page loads again.
     #[cfg(target_os = "linux")]
@@ -361,6 +380,12 @@ fn window_title(title: &str) -> &str {
 /// whether the window is full screen (no room kept for the buttons then), and puts the buttons back in the
 /// bar's middle (a resize or full screen lays them out anew). AppKit is touched on the main thread.
 pub fn fit_page(app: &AppHandle) {
+    fit_page_with(app, false);
+}
+
+fn fit_page_with(app: &AppHandle, force: bool) {
+    use std::sync::{Mutex, OnceLock};
+    static LAST_FIT: OnceLock<Mutex<Option<(u64, bool)>>> = OnceLock::new();
     keep_lights(app);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -368,6 +393,15 @@ pub fn fit_page(app: &AppHandle) {
         let full = window.as_ref().is_some_and(in_full_screen);
         let Some(page) = handle.get_webview(LABEL) else { return };
         let zoom = crate::menus::current_zoom(&handle);
+        let next = (zoom.to_bits(), full);
+        {
+            let lock = LAST_FIT.get_or_init(|| Mutex::new(None));
+            let mut last = lock.lock().unwrap_or_else(|e| e.into_inner());
+            if !force && *last == Some(next) {
+                return;
+            }
+            *last = Some(next);
+        }
         let _ = page.eval(format!(
             "document.documentElement.style.setProperty('--app-zoom','{zoom}');\
              document.documentElement.toggleAttribute('data-fullscreen',{full});"
@@ -398,23 +432,47 @@ pub fn in_full_screen(window: &tauri::Window) -> bool {
 }
 
 /// The window's buttons back in the middle of the site's title bar after AppKit lays it out anew (a resize,
-/// a new title, focus, the cover going): now, on the next turn of the main loop, and once more a moment later
-/// (a new title's layout pass can come after both). Nothing in full screen (no buttons).
+/// a new title, focus, the cover going): coalesced so bursts of resize/focus events only place once immediately
+/// and once after the trailing title-bar layout pass. Nothing in full screen (no buttons).
 pub fn keep_lights(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     {
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            place_now(&handle);
-            let again = handle.clone();
-            let _ = handle.run_on_main_thread(move || place_now(&again));
-        });
-        let later = app.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(LIGHTS_AGAIN);
-            let handle = later.clone();
-            let _ = later.run_on_main_thread(move || place_now(&handle));
-        });
+        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+        static LIGHTS_PENDING: AtomicBool = AtomicBool::new(false);
+        static LIGHTS_DELAY_PENDING: AtomicBool = AtomicBool::new(false);
+        static LIGHTS_GEN: AtomicU64 = AtomicU64::new(0);
+
+        LIGHTS_GEN.fetch_add(1, Ordering::Relaxed);
+        if LIGHTS_PENDING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                LIGHTS_PENDING.store(false, Ordering::Release);
+                place_now(&handle);
+                let again = handle.clone();
+                let _ = handle.run_on_main_thread(move || place_now(&again));
+            });
+        }
+        if LIGHTS_DELAY_PENDING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            let later = app.clone();
+            std::thread::spawn(move || {
+                loop {
+                    let seen = LIGHTS_GEN.load(Ordering::Relaxed);
+                    std::thread::sleep(LIGHTS_AGAIN);
+                    if seen == LIGHTS_GEN.load(Ordering::Relaxed) {
+                        break;
+                    }
+                }
+                LIGHTS_DELAY_PENDING.store(false, Ordering::Release);
+                let handle = later.clone();
+                let _ = later.run_on_main_thread(move || place_now(&handle));
+            });
+        }
     }
     #[cfg(not(target_os = "macos"))]
     let _ = app;

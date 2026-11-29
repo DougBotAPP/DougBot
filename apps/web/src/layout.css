@@ -6375,6 +6375,9 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   align-items: center;
   padding: var(--space-2);
 }
+.ac-skeleton-group:not([data-visible]) .ac-composer.channel__composer-skeleton {
+  visibility: hidden;
+}
 .channel__composer-skeleton-line {
   display: block;
   flex: 1;
