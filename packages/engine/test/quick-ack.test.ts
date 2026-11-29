@@ -152,3 +152,21 @@ test("a yes after the agent asked is sized like the work it starts: its judges a
   await say("@dev sim");
   expect(judgeKinds().filter((k) => k === "tool_groups").length).toBeGreaterThan(before);
 });
+
+test("default off (doug-0098): no quick_ack judge call and no stock confirmation before the answer", async () => {
+  f = await setup({
+    contextTools: true,
+    quietMs: 300,
+    judge: (kind) => (kind === "quick_ack" ? 0.99 : undefined),
+    reply: () => ({ chunks: ["Pronto: o relatório de ontem está no Drive."] }),
+  });
+  const handlers = createJobHandlers({ ...f.jobDeps });
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev monta o relatório de vendas de ontem e salva no Drive",
+  });
+  await drainOutbox(f.db, handlers);
+  const messages = await agentMessages();
+  expect(messages).toHaveLength(1);
+  expect(messages[0]?.body).toContain("relatório de ontem");
+  expect(judgeKinds()).not.toContain("quick_ack");
+});

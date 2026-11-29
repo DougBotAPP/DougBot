@@ -49,6 +49,23 @@ test("the system text: under its budget, the agent's own parts first, the CLI's 
   expect(lean.dropped).toContain("Live files");
   // Same input, same text: the session's cache holds.
   expect(leanSystem(system).text).toBe(lean.text);
+
+  // doug-0098: # Conduct, # Security & data, # Approvals and # The house's material stay ahead of secondary blocks.
+  const conductFirst = leanSystem(
+    [
+      "You are Doug.",
+      block("Conduct", 2_700),
+      block("Security & data", 1_100),
+      block("Approvals", 900),
+      block("Chat format", 1_500),
+      block("The house's material", 520),
+      block("Your instructions", 3_000),
+      block("Extra catalog", 25_000),
+    ].join("\n\n"),
+  );
+  for (const kept of ["# Conduct", "# Security & data", "# Approvals", "# The house's material", "# Chat format"])
+    expect(conductFirst.text).toContain(kept);
+  expect(conductFirst.dropped).toContain("Extra catalog");
 });
 
 test("essential memory: the agent's own items whole, pinned first, only what this conversation may read", async () => {

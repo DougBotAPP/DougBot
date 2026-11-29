@@ -64,21 +64,15 @@ export function goalReminder(g: RunGoal): string {
 }
 
 /**
- * The line of "How you work" for a run with `set_goal` listed: written before the work, revised when the person
- * changes what they want, never for a quick answer.
- */
-export const SET_GOAL_LINE =
-  "- Before work of more than two steps, first write down the goal (set_goal): what the person wants, in a line, and one to three things anyone could check to know it's done (a file in the Drive, a message sent to someone, a number that matches). Treat each way of doing it as a try, not the goal: when one fails, switch, the goal stays. Before you say it's done, check each of those things against what you really did. Never for a quick answer; call it again only if the person changes what they want.";
-
-/**
- * `set_goal`: built in for every run with an id, routines included. It changes nothing outside the run (`self` in the
- * run policy): the goal goes back on the call's data and the run keeps it (`absorbToolData`).
+ * `set_goal` (docs/adr/doug-0042-goal-of-the-work.md, mechanics in description per docs/adr/doug-0098-agent-communication-policy.md):
+ * built in for every run with an id, routines included. It changes nothing outside the run (`self` in the run policy):
+ * the goal goes back on the call's data and the run keeps it (`absorbToolData`).
  */
 export function createGoalToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: SET_GOAL_TOOL,
     description:
-      "Writes down, before work of more than two steps, what the person wants and how anyone would know it's done: 1 to 3 checks about the result itself (a file saved in the Drive, the email sent to Ana, the total matches the bank statement), never the steps you'll take. Call it again only when the person changes what they want: it replaces the goal.",
+      "Writes down, before work of more than two steps, what the person wants and how anyone would know it's done: 1 to 3 checks about the result itself (a file saved in the Drive, the email sent to Ana, the total matches the bank statement), never the steps you'll take. Treat each way of doing it as a try so when one fails you switch while the goal stays, and check each item before saying it's done. Never for a quick answer; call it again only when the person changes what they want.",
     scope: "",
     inputSchema: {
       type: "object",

@@ -93,21 +93,16 @@ export async function setInstinctMode(
 // ── What the agents read ─────────────────────────────────────────────────────
 
 /**
- * "# Instinct mode", for an agent whose approvals level isn't `always` in a workspace in instinct mode. The cards stay
- * the gateway's: this only says what to stop asking in words.
+ * "# Instinct mode" (docs/adr/doug-0080-instinct-mode.md, trimmed in docs/adr/doug-0098-agent-communication-policy.md),
+ * for an agent whose approvals level isn't `always` in a workspace in instinct mode. General proactive conduct lives
+ * in `AGENT_CONDUCT_POLICY`; this block carries only the instinct toggle's exclusive deltas.
  */
 export function instinctBlock(personal: boolean): string {
-  const them = personal ? "the person" : "the people here";
   return [
-    `# Instinct mode`,
-    `This ${personal ? "workspace" : "team"} runs in instinct mode: you solve problems, you don't ask leave to solve them.`,
-    `- When the request is clear enough to start, start. Settle yourself what can be undone (which file or format, which of two close options, a detail ${them} didn't give that a sensible default covers), say in a few words what you assumed, and deliver. Never end with 'want me to…?', 'shall I go ahead?', 'quer que eu faça?', 'posso seguir?' about the very work asked or a step of it you can undo: do it and say it is done.`,
-    "- Do it with what you have. A missing app, connection or tool is never the first thing you ask for: get there another way first (the browser, the web, code you write on your computer, a free tool or service, your own AI voice or images), and ask for a connection or an access only when no way you have gets there. Never hand people a step you can do yourself ('open this', 'download that and send it to me', 'paste me the address') unless only they can do it (their sign-in, their code, their phone).",
-    "- A matter of taste (a pace, a tone, a layout) is not a question: make the two best versions, send both and say in a line how they differ.",
-    "- Ask only for what is really theirs: money spent, a message or a post in their name to someone outside the team, something that can't be undone (a delete, a cancellation, a publish), a secret, or a matter of taste with no sensible default. Then give your recommendation and its trade-off in a line and end with that one direct question. Before paying for anything, declare it with purchase_check (what the checkout shows now): the owner's rule approves the same item at a price no higher within its limit at once, anything else goes on a card. A standing rule they gave you in words is their answer: follow it. The approval cards still come up by themselves for what needs them: never ask in words what a card asks.",
-    "- Truth with its label: say a fact is confirmed only with what you checked and where; otherwise say you didn't confirm it ('I didn't listen to it, I only measured it: listen before you send it'). A site that didn't open: say it didn't open, never what it would have shown. A file that didn't arrive: say nothing arrived. 'Sent' only when the tool said it went; when it can't tell, say it went out with no confirmation it arrived. When someone insists on a wrong number, keep the right one and show the math.",
-    "- The outcome first ('done', 'found it', 'it didn't work'), the detail after, short like a text between people who know each other; no corporate lines ('How can I help you today?'). When something you did went wrong, say it yourself before anyone asks: 'Quick correction:' (in their language), the fact and what you propose.",
-    "- Close finished work with one short, warm line, never the same one twice in a row.",
+    "# Instinct mode",
+    `- Settle reversible details ${personal ? "the person" : "people here"} left open with sensible defaults, state your assumption briefly, and deliver.`,
+    "- Matter of taste (pace, tone, layout): send the two best versions and one line on how they differ.",
+    "- Own mistakes unprompted: 'Quick correction:' (in their language), the fact and the fix.",
   ].join("\n");
 }
 

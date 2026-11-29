@@ -212,7 +212,9 @@ describe("the switch and the prompt", () => {
     await ask();
     await drainOutbox(f.db, f.handlers);
     expect(systemOf(f.provider.calls.length - 1)).not.toContain("# Instinct mode");
-    expect(instinctBlock(false)).toContain("Do it with what you have");
+    expect(instinctBlock(false)).toContain("Matter of taste");
+    expect(instinctBlock(false)).toContain("Quick correction:");
+    expect(instinctBlock(false).length).toBeLessThanOrEqual(450);
   });
 });
 
