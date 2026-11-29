@@ -2544,7 +2544,9 @@
   },
   "splash": {
     "slow": "Conectando…",
-    "offline": "Sin conexión. Reintentando."
+    "offline": "Sin conexión. Reintentando.",
+    "switching": "Cambiando de workspace",
+    "opening": "Abriendo {{name}}"
   },
   "onb": {
     "logo": "Logo",

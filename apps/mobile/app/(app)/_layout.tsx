@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { CallProvider } from "@/features/call/CallProvider";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
+import { WorkspaceSwitch } from "@/features/launch/WorkspaceSwitch";
 import { ShareInbox } from "@/features/share/ShareInbox";
 import { useConnection, useRememberAgentLooks } from "@/features/shared/hooks";
 import { useAppIconBadge } from "@/features/shared/queries";
@@ -80,6 +81,7 @@ export default function AppLayout() {
       <AppStack />
       {/* What reaches me while the app is open, out of the camera's island (ADR 0071 §9). */}
       <NoticeIsland />
+      <WorkspaceSwitch />
       {/* What other apps share through the system's share sheet opens "Compartilhar com…". */}
       <ShareInbox />
     </CallProvider>

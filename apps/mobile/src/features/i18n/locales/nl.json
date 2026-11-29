@@ -2434,7 +2434,9 @@
   },
   "splash": {
     "slow": "Verbinden…",
-    "offline": "Geen verbinding. We proberen het opnieuw."
+    "offline": "Geen verbinding. We proberen het opnieuw.",
+    "switching": "Wisselen van workspace",
+    "opening": "{{name}} wordt geopend"
   },
   "onb": {
     "logo": "Logo",

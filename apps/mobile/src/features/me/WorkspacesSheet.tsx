@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { CORES_BOTS } from "@/brand/tokens";
@@ -24,6 +25,7 @@ export function WorkspacesSheet() {
   const { orgId } = useOrg();
   const { height } = useWindowDimensions();
   const rows = switcherRows(groups, orgId);
+  const cap = Math.round(height * 0.62);
   // The mock's lines: "dougbot.app · gabriel@" on the open one, "· outra conta" on another account's.
   const where = (r: (typeof rows)[number]) =>
     [r.place, r.whose ?? (r.otherAccount ? t("mobile.vidro.workspaces.otherAccount") : null)]
@@ -38,7 +40,7 @@ export function WorkspacesSheet() {
         </Text>
         <Text variant="eyebrow">{String(rows.length)}</Text>
       </View>
-      <ScrollView style={{ maxHeight: Math.round(height * 0.62) }} showsVerticalScrollIndicator={false} bounces={false}>
+      <List long={rows.length * ROW > cap} cap={cap}>
         <GlassMenu>
           {rows.map((r) => (
             <GlassMenuRow
@@ -60,7 +62,7 @@ export function WorkspacesSheet() {
             />
           ))}
         </GlassMenu>
-      </ScrollView>
+      </List>
       <GlassMenu>
         <GlassMenuRow
           key="add"
@@ -74,6 +76,25 @@ export function WorkspacesSheet() {
         />
       </GlassMenu>
     </SheetScreen>
+  );
+}
+
+/** A workspace row's height (38 mark, 12 above and below, the hairline). */
+const ROW = 64;
+
+/**
+ * The rows: a plain column while they fit, a scroll view only past the cap. On iOS the form sheet takes the first scroll
+ * view inside it as its own and lays it over the whole sheet: a short list in one was drawn over the title, off its
+ * margins, with an empty band under it.
+ */
+function List({ long, cap, children }: { long: boolean; cap: number; children: ReactNode }) {
+  if (!long) return <View>{children}</View>;
+  return (
+    <View style={{ height: cap }}>
+      <ScrollView style={styles.grow} showsVerticalScrollIndicator={false} bounces={false}>
+        {children}
+      </ScrollView>
+    </View>
   );
 }
 

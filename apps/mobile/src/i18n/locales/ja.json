@@ -93,7 +93,12 @@
       "cloud": "Doug のサーバー",
       "cloudText": "いちばん簡単です。すべてお任せください。",
       "own": "自分のサーバーがある",
-      "ownText": "会社のサーバー、または自分でインストールしたもの。"
+      "ownText": "会社のサーバー、または自分でインストールしたもの。",
+      "recommended": "おすすめ",
+      "perkReady": "すぐに使える",
+      "perkUpdated": "常に最新",
+      "perkNoInstall": "インストール不要",
+      "tagline": "人とAIエージェントが一緒に働く場所。"
     }
   },
   "org": {

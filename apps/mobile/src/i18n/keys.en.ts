@@ -113,6 +113,11 @@ export const mobileEn = {
       cloudText: "The easiest way. We take care of everything.",
       own: "I have my own server",
       ownText: "Your company's, or one you installed.",
+      recommended: "Recommended",
+      perkReady: "Ready now",
+      perkUpdated: "Always up to date",
+      perkNoInstall: "Nothing to install",
+      tagline: "Where people and AI agents work together.",
     },
   },
   org: {

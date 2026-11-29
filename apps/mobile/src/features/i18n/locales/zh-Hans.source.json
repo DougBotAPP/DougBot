@@ -6021,6 +6021,12 @@
   "splash.offline": {
     "value": "No connection. Trying again."
   },
+  "splash.switching": {
+    "value": "Switching workspace"
+  },
+  "splash.opening": {
+    "value": "Opening {{name}}"
+  },
   "onb.logo": {
     "value": "Logo"
   },

@@ -1677,6 +1677,15 @@ img.ac-logo__mark {
 [data-theme] .ac-empty__agent {
   display: none;
 }
+/* The Doug himself is the product's mark (docs/adr/doug-0060-animations.md, addendum 2026-11-30): his head peeking
+   over a ledge, asleep until the pointer moves. */
+[data-theme] .ac-empty__agent.ac-empty__doug {
+  display: grid;
+  width: auto;
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--db-linha-2);
+  padding-inline: var(--space-6);
+}
 /* Pages start 24 from the sheet's edges, as the conversation's pieces do. */
 @media (min-width: 761px) {
   [data-theme] .shell__pages {
@@ -1925,6 +1934,164 @@ img.ac-logo__mark {
 .sky-boot__in .ac-logo {
   color: var(--db-texto);
   text-transform: none;
+}
+
+/* ── The Doug walking into his tile (DougStage; docs/adr/doug-0060-animations.md, addendum 2026-11-29): the boot screen
+   and the workspace switch's curtain. The tile in the middle, the words under it; he walks and jumps around the tile,
+   so nothing here clips. The name comes in as he becomes the logo (`OPENING.wordsFrom`). ── */
+.db-boot__in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: 0 var(--page-x, var(--space-4));
+  text-align: center;
+}
+.db-boot__words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 46ch;
+}
+.db-boot__name {
+  margin: 0;
+  font: 500 26px / 1.2 var(--db-f-titulo);
+  letter-spacing: -0.035em;
+  color: var(--db-texto);
+}
+.db-boot__name b {
+  font-weight: 800;
+}
+.db-boot__name[data-late] {
+  opacity: 0;
+  animation: db-boot-words 0.3s ease-out 2.3s forwards;
+}
+.db-boot__title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--db-texto);
+  text-wrap: balance;
+}
+.db-boot__line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--db-texto-2);
+  overflow-wrap: anywhere;
+}
+.db-boot__line b {
+  font-weight: 650;
+  color: var(--db-texto);
+}
+/* "…" that fills while it waits: three dots, each fading in turn. */
+.db-dots > span {
+  display: inline-block;
+  opacity: 0.25;
+  animation: db-dot 1.2s ease-in-out infinite;
+}
+.db-dots > span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.db-dots > span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+/* The switch's curtain over the app: it fades after the Doug's flight into his place (`WALK.fly`). */
+.sky-boot.db-switch {
+  z-index: 1000;
+  transition: opacity 0.26s ease 0.32s;
+}
+/* The opening's curtain at the root (BootCurtain): its ground is a layer of its own, so it thins into the app while the
+   Doug lands on the sidebar's logo whole; the words go with the ground. */
+.sky-boot.db-curtain {
+  background: none;
+}
+.db-curtain__ground {
+  position: absolute;
+  inset: 0;
+  background: var(--db-palco);
+  transition: opacity 0.42s ease-out;
+}
+.db-curtain[data-leaving] {
+  pointer-events: none;
+}
+.db-curtain[data-leaving] :is(.db-curtain__ground, .db-boot__words) {
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+/* The moments that float over the page and leave it usable (`MomentFloat`): the theme turning, in the middle, over a
+   soft glass; an agent made, carried in near the bottom with its words under it. */
+.db-float {
+  position: fixed;
+  left: 50%;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.26s ease;
+}
+.db-float[data-kind="theme"] {
+  top: 50%;
+  padding: var(--space-4);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--db-palco) 72%, transparent);
+  box-shadow: 0 18px 48px -18px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%);
+}
+.db-float[data-kind="agent"] {
+  bottom: 12%;
+}
+.db-float[data-leaving] {
+  opacity: 0;
+}
+.db-float__words {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--db-palco) 82%, transparent);
+  color: var(--db-texto);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 650;
+}
+/* A moment (a workspace made, signing out) fades as soon as its scene played. */
+.sky-boot.db-moment {
+  transition-delay: 0s;
+}
+.db-switch[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes db-boot-words {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes db-dot {
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .db-boot__name[data-late] {
+    opacity: 1;
+    animation: none;
+  }
+  .db-dots > span {
+    opacity: 1;
+    animation: none;
+  }
+  .sky-boot.db-switch {
+    transition-delay: 0s;
+  }
 }
 
 /* ── Sign in: a glass panel of 22, the Doug beside the question ── */

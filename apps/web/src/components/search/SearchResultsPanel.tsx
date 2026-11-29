@@ -9,7 +9,18 @@ import {
   searchChipLabel,
   searchTerms,
 } from "@dougbot/client/lib/search-filters";
-import { Button, CountChip, EmptyState, Icon, Menu, MenuRadioGroup, Message, MessageText, Select } from "@dougbot/ui";
+import {
+  Button,
+  CountChip,
+  DougSearch,
+  EmptyState,
+  Icon,
+  Menu,
+  MenuRadioGroup,
+  Message,
+  MessageText,
+  Select,
+} from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -222,7 +233,11 @@ export function SearchResultsPanel({
           <ErrorState error={search.error} onRetry={() => void search.refetch()} />
         )}
         {ws.active && search.isSuccess && hits.length === 0 && (
-          <EmptyState size="panel" actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}>
+          <EmptyState
+            size="panel"
+            art={<DougSearch />}
+            actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}
+          >
             {t("searchPage.empty", { q: what })}
           </EmptyState>
         )}

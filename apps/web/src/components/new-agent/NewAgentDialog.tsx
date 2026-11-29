@@ -75,6 +75,7 @@ import { ImageCropDialog } from "@/components/ProfilePhoto";
 import { agentCoverOptions, facePool } from "@/components/Sky";
 import { useStillBusy } from "@/hooks/useStillBusy";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { showAgentMade } from "@/lib/doug-moments";
 import {
   BLANK_LOOK,
   type CardLevel,
@@ -719,6 +720,8 @@ function NewAgentDialog({
         audience: { mode: personal ? "owner" : "everyone", userIds: [], roleIds: [], consultable: true },
         appearance: draft.look,
       });
+      // Made: the Doug carries it into the team (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
+      showAgentMade(agent.name, agent.appearance?.color);
       // The rest one part at a time: what fails is said, and it still ends on the new agent.
       const failures: unknown[] = [];
       await savePart(failures, () => brain.apply(agent.id));

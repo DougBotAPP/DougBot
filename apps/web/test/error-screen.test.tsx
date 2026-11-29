@@ -12,6 +12,7 @@ import { useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { ErrorState } from "@/components/Loading";
+import { BACK_SHOWN_MS } from "@/hooks/useServerBack";
 import { createI18n } from "@/i18n";
 import { createVersionWatch, reloadForNewVersion, resetVersionReload, startVersionWatch } from "@/lib/app-version";
 import { catchEarlyErrors, type ErrorSdk, reportError, startErrorReports } from "@/lib/error-reports";
@@ -245,7 +246,7 @@ describe("a request that got no answer, or only the proxy's", () => {
     }
   });
 
-  test("it opens again by itself once the server's health answers", async () => {
+  test("it opens again by itself once the server's health answers, the Doug waking first", async () => {
     const answers = [503, 200];
     const fetch = spyOn(globalThis, "fetch").mockImplementation(
       (async () => new Response(null, { status: answers.shift() ?? 200 })) as unknown as typeof globalThis.fetch,
@@ -253,17 +254,20 @@ describe("a request that got no answer, or only the proxy's", () => {
     const reload = spyOn(window.location, "reload").mockImplementation(() => {});
     try {
       await renderPage(broken(new ApiError(504, "http_504", "Gateway Timeout")), { api: createFakeApi() });
+      // Tentar de novo loads the page again at once.
+      fireEvent.click(screen().getByRole("button", { name: "Tentar de novo" }));
+      expect(reload).toHaveBeenCalledTimes(1);
       await act(async () => window.dispatchEvent(new Event("online")));
       await settle();
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(fetch.mock.calls[0]?.[0]).toBe("/api/health");
-      expect(reload).not.toHaveBeenCalled();
+      expect(reload).toHaveBeenCalledTimes(1);
       await act(async () => window.dispatchEvent(new Event("online")));
       await settle();
-      expect(reload).toHaveBeenCalledTimes(1);
-      // Tentar de novo loads the page again at once.
-      fireEvent.click(screen().getByRole("button", { name: "Tentar de novo" }));
-      expect(reload).toHaveBeenCalledTimes(2);
+      // Back: "Conectado de novo" while the Doug wakes (docs/adr/doug-0060-animations.md), then the page loads again.
+      expect(screen().getByRole("heading", { name: "Conectado de novo" })).toBeTruthy();
+      expect(screen().queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(2), { timeout: BACK_SHOWN_MS + 1000 });
     } finally {
       fetch.mockRestore();
       reload.mockRestore();

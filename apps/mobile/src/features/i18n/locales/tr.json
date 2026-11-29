@@ -2434,7 +2434,9 @@
   },
   "splash": {
     "slow": "Bağlanıyor…",
-    "offline": "Bağlantı yok. Yeniden deneniyor."
+    "offline": "Bağlantı yok. Yeniden deneniyor.",
+    "switching": "Workspace değiştiriliyor",
+    "opening": "{{name}} açılıyor"
   },
   "onb": {
     "logo": "Logo",

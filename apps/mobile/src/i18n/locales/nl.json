@@ -94,7 +94,12 @@
       "cloud": "Op de server van Doug",
       "cloudText": "De makkelijkste manier. Wij regelen alles.",
       "own": "Ik heb mijn eigen server",
-      "ownText": "Die van je bedrijf, of een die je hebt geïnstalleerd."
+      "ownText": "Die van je bedrijf, of een die je hebt geïnstalleerd.",
+      "recommended": "Aanbevolen",
+      "perkReady": "Direct klaar",
+      "perkUpdated": "Altijd up-to-date",
+      "perkNoInstall": "Niets te installeren",
+      "tagline": "Waar mensen en AI-agents samenwerken."
     }
   },
   "org": {

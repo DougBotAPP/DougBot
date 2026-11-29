@@ -9119,9 +9119,10 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   padding: 16px 18px;
   border-bottom: 1px solid var(--line);
 }
-.ac-palette__icon {
-  color: var(--faint);
+/* The Doug where the magnifier was (DougSeek): his eyes on what is typed and on the row chosen. */
+.ac-palette__doug {
   flex: none;
+  margin-block: -4px;
 }
 .ac-palette__q input {
   flex: 1;

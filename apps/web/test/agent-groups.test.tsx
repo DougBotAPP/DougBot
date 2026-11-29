@@ -203,7 +203,8 @@ describe("Organograma › Por setor with no setor", () => {
     await bySector(state);
     const empty = document.querySelector(".team-chart .ac-empty--page") as HTMLElement;
     expect(empty.textContent).toContain("Organize o time por área");
-    expect(empty.querySelector(".ac-sticker")).not.toBeNull();
+    // The Doug himself peeks over an empty page (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
+    expect(empty.querySelector(".ac-empty__doug .db-peek")).not.toBeNull();
     await click(within(empty).getByRole("button", { name: "Criar setor" }));
     const dialog = screen().getByRole("dialog", { name: "Novo setor" });
     await type(within(dialog).getByLabelText("Nome"), "Vendas");

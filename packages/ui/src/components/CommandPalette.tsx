@@ -1,6 +1,7 @@
 import { Dialog as RDialog } from "radix-ui";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { DougSeek } from "./DougScenes";
 import { Kbd } from "./Kbd";
 
 export interface PaletteItem {
@@ -62,12 +63,15 @@ export function CommandPalette({
 }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
+  // The Doug in the field looks at what is typed, or at the row chosen with the arrows (docs/adr/doug-0060-animations.md).
+  const [arrows, setArrows] = useState(false);
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open) {
       setQ("");
       setActive(0);
+      setArrows(false);
     }
   }, [open]);
   const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
@@ -92,10 +96,10 @@ export function CommandPalette({
         >
           <RDialog.Title className="ac-visually-hidden">{label}</RDialog.Title>
           <div className="ac-palette__q">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true" className="ac-palette__icon">
-              <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.7" />
-              <path d="m12.5 12.5 3 3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
+            <DougSeek
+              typing={q ? Math.min(1, q.length / 28) : null}
+              choosing={arrows && shown.length > 1 ? current / (shown.length - 1) : arrows ? 0 : null}
+            />
             <input
               ref={input}
               role="combobox"
@@ -109,6 +113,7 @@ export function CommandPalette({
               onChange={(e) => {
                 setQ(e.target.value);
                 setActive(0);
+                setArrows(false);
               }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -116,6 +121,7 @@ export function CommandPalette({
                   if (shown.length === 0) return;
                   const step = e.key === "ArrowDown" ? 1 : -1;
                   setActive((current + step + shown.length) % shown.length);
+                  setArrows(true);
                 } else if (e.key === "Enter") {
                   e.preventDefault();
                   choose(shown[current]);

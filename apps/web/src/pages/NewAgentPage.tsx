@@ -119,6 +119,7 @@ import { StepRail } from "@/components/StepRail";
 import { useFlowExit } from "@/hooks/useFlowExit";
 import { useKeeperName, usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { showAgentMade } from "@/lib/doug-moments";
 import { flowReturn } from "@/lib/flow-return";
 import { CARD_MARK, IMPORT_CARDS } from "@/lib/import-flow";
 import {
@@ -739,6 +740,8 @@ function NewAgentFlow({
       ...(from ? { proposal: from.messageId } : {}),
       ...(autonomy ? { autonomy } : {}),
     });
+    // Made: the Doug carries it into the team (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
+    showAgentMade(agent.name, agent.appearance?.color);
     // A plan thinks on its computer: the agent goes there, then thinks with it (an automatic model stays automatic).
     // The agent exists either way: if the plan can't be saved now it stays on the API, and its page says so.
     let signIn = false;

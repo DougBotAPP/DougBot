@@ -2942,6 +2942,13 @@
       "dismiss": "Özeti kapat"
     },
     "boot": "Çalışma alanınız açılıyor",
+    "switching": "Workspace değiştiriliyor",
+    "opening": "{{name}} açılıyor",
+    "ready": "{{name}} hazır",
+    "readyLine": "Ekibin ve ajanların artık girebilir.",
+    "bye": "Görüşürüz",
+    "byeLine": "Hesabından çıkış yaptın.",
+    "agentMade": "{{name}} ekibe katıldı",
     "busy": {
       "thinking": "çalışıyor",
       "writing": "yazıyor"

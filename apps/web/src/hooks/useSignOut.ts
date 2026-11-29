@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type { AuthClient } from "@/auth/client";
 import { useAuth } from "@/auth/context";
+import { endDougMoment, showBye } from "@/lib/doug-moments";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 
 /**
@@ -16,7 +17,10 @@ export async function signOutByHand(auth: AuthClient, qc: QueryClient) {
   qc.clear();
 }
 
-/** Sair, wherever it is offered: `signOutByHand`, then the sign-in. */
+/**
+ * Sair, wherever it is offered: `signOutByHand`, then the sign-in. The Doug says goodbye over the app as it starts
+ * (docs/adr/doug-0060-animations.md) and plays on over the sign-in: nothing waits for him.
+ */
 export function useSignOut() {
   const auth = useAuth();
   const qc = useQueryClient();
@@ -24,9 +28,13 @@ export function useSignOut() {
   const [pending, setPending] = useState(false);
   const signOut = async () => {
     setPending(true);
+    showBye();
     try {
       await signOutByHand(auth, qc);
       await navigate({ to: "/login" });
+    } catch (e) {
+      endDougMoment();
+      throw e;
     } finally {
       setPending(false);
     }

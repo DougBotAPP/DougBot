@@ -6,11 +6,9 @@ import {
   agentGradient,
   agentTones,
   botDoAgente,
-  brandName,
   cloudAt,
   corDoBot,
   cx,
-  DougFace,
   drawSprite,
   EYE,
   formingField,
@@ -30,11 +28,10 @@ import {
   softTones,
   spriteTone,
   starAt,
-  subscribeBrand,
   workspaceInk,
   workspaceTones,
 } from "@dougbot/ui";
-import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -512,74 +509,6 @@ export function ConnectorSky({ brand }: { brand: string | null }) {
         }}
       />
     </span>
-  );
-}
-
-/**
- * The workspace itself behind the opening, out of focus (the owner, 24 November 2026: "o próprio workspace em total
- * blur"): the sidebar's panel with its places and rows and the page's panel with its header and cards, as shapes only,
- * so loading reads as the app coming into focus. The same shapes as index.html's boot screen.
- */
-/** The page's theme as the boot screen opens: the Doug's head is green glass on the dark ground, ink on the light. */
-const lightTheme = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "light";
-
-function BootGhost() {
-  const rows = (n: number, cls: string) =>
-    // biome-ignore lint/suspicious/noArrayIndexKey: fixed shapes that never reorder
-    Array.from({ length: n }, (_, i) => <i key={`${cls}${i}`} className={cls} />);
-  return (
-    <div className="vd-boot__ghost" aria-hidden="true">
-      <div className="vd-boot__side">
-        <i className="vd-boot__ws" />
-        <i className="vd-boot__field" />
-        <i className="vd-boot__place vd-boot__place--on" />
-        {rows(4, "vd-boot__place")}
-        {rows(5, "vd-boot__row")}
-      </div>
-      <div className="vd-boot__main">
-        <i className="vd-boot__title" />
-        <div className="vd-boot__cards">{rows(2, "vd-boot__card")}</div>
-        {rows(4, "vd-boot__line")}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The whole app loading (the workspace's first load), as the app's opening (docs/adr/doug-0055-redesign-vidro.md, the
- * web's lighter take on the phone's): on the redesign's ground the green tile pops up from small with a soft lime glow,
- * the official logo (the Doug peeking from its corner) in it, the product's name under it; then he breathes while it
- * waits. The same as index.html's boot screen, so the hand-over from one to the other doesn't jump. No pixels.
- */
-/** While it loads the Doug looks around between his hops: ahead, left, right, then a smile. */
-const BOOT_FACES = ["idle", "lookLeft", "lookRight", "happy"] as const;
-
-export function BootSplash() {
-  const { t } = useTranslation();
-  const still = usePrefersReducedMotion();
-  const [turn, setTurn] = useState(0);
-  useEffect(() => {
-    if (still) return;
-    const id = setInterval(() => setTurn((n) => n + 1), 1600);
-    return () => clearInterval(id);
-  }, [still]);
-  const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
-  return (
-    <div className="sky-boot vd-boot" role="status" aria-live="polite">
-      <BootGhost />
-      <div className="vd-boot__frost" aria-hidden="true" />
-      <div className="vd-boot__in">
-        <span className="vd-boot__glow" aria-hidden="true" />
-        <span className="vd-boot__logo">
-          <DougFace size={84} art="head" dark={!lightTheme()} face={BOOT_FACES[turn % BOOT_FACES.length]} />
-        </span>
-        <span className="vd-boot__shadow" aria-hidden="true" />
-        <b className="vd-boot__name" aria-hidden="true">
-          {brand}
-        </b>
-        <span className="vd-boot__said">{t("sky.boot")}</span>
-      </div>
-    </div>
   );
 }
 

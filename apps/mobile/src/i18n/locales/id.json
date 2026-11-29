@@ -93,7 +93,12 @@
       "cloud": "Di server Doug",
       "cloudText": "Cara paling mudah. Kami urus semuanya.",
       "own": "Saya punya server sendiri",
-      "ownText": "Server perusahaanmu, atau yang kamu pasang sendiri."
+      "ownText": "Server perusahaanmu, atau yang kamu pasang sendiri.",
+      "recommended": "Disarankan",
+      "perkReady": "Langsung siap",
+      "perkUpdated": "Selalu terbaru",
+      "perkNoInstall": "Tanpa instalasi",
+      "tagline": "Tempat orang dan agen AI bekerja bersama."
     }
   },
   "org": {

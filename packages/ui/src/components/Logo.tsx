@@ -1,4 +1,4 @@
-import { type CSSProperties, type HTMLAttributes, useSyncExternalStore } from "react";
+import { type CSSProperties, type HTMLAttributes, type ReactNode, useSyncExternalStore } from "react";
 import { BRAND_NAME, brandName, subscribeBrand } from "../brand/doug";
 import { DOUG_LOGO_SVG } from "../brand/doug-logo.gen";
 import type { DougBotEstado } from "../brand/dougbot-avatar.js";
@@ -116,12 +116,25 @@ const SignatureName = ({ name }: { name: string }) => {
 };
 
 /**
+ * The signature's name alone, without the Doug beside it (the boot screens, where the Doug walks into his tile above
+ * it): the same two weights, following a client's name (ADR doug-0032).
+ */
+export function LogoWord({ className, ...rest }: Omit<HTMLAttributes<HTMLSpanElement>, "children">) {
+  const name = useSyncExternalStore(subscribeBrand, brandName, brandName);
+  return (
+    <span {...rest} className={className}>
+      <SignatureName name={name} />
+    </span>
+  );
+}
+
+/**
  * The signature (IDENTIDADE.md §3): the Doug close up and the name, side by side, live text in Manrope ("Doug" 800,
  * "Bot" 500, one color). No box, no seal, no shadow. Its accessible name is the brand's: the client's, on a server
  * deployed for one (ADR doug-0032), which it follows on its own (`subscribeBrand`) wherever it is drawn, since the
  * name arrives after the first paint.
  */
-export function Logo({ mono, size = 22, className, style }: LogoProps) {
+export function Logo({ mono, size = 22, className, style, mark }: LogoProps & { mark?: ReactNode }) {
   const name = useSyncExternalStore(subscribeBrand, brandName, brandName);
   return (
     <span
@@ -130,7 +143,13 @@ export function Logo({ mono, size = 22, className, style }: LogoProps) {
       role="img"
       aria-label={name}
     >
-      <DougMark />
+      {mark ? (
+        <span className="ac-logo__mark" aria-hidden="true">
+          {mark}
+        </span>
+      ) : (
+        <DougMark />
+      )}
       <span className="ac-logo__word" aria-hidden="true">
         <SignatureName name={name} />
       </span>

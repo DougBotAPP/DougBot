@@ -2316,7 +2316,9 @@
   },
   "splash": {
     "slow": "Menghubungkan…",
-    "offline": "Tidak ada koneksi. Mencoba lagi."
+    "offline": "Tidak ada koneksi. Mencoba lagi.",
+    "switching": "Berpindah workspace",
+    "opening": "Membuka {{name}}"
   },
   "onb": {
     "logo": "Logo",

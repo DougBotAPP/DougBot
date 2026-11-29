@@ -974,3 +974,12 @@ html:not([data-pointer]) .rh-intro__preset:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Standing on the card's top edge (the Doug over an approval, DougApprove): his box's bottom is the edge. */
+.rq > .rq__peek.rq__peek {
+  position: absolute;
+  left: 20px;
+  bottom: 100%;
+  line-height: 0;
+  pointer-events: none;
+}

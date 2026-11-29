@@ -1,15 +1,18 @@
 import type { ApiClient } from "@dougbot/client";
 import { badgeCount } from "@dougbot/client/lib/unread";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { Avatar, DougLogoImage, Icon, Popover } from "@dougbot/ui";
+import { Avatar, DougLogoImage, DougNap, Icon, Popover } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import type { TFunction } from "i18next";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
+import { usePersonPresence } from "@/hooks/usePresence";
 import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
 import { switchAccount } from "@/lib/accounts";
-import { thisMac } from "@/lib/desktop";
+import { inDesktopApp, thisMac } from "@/lib/desktop";
+import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import type { WorkspaceGroup } from "@/lib/workspaces";
 import { OrgMark } from "./ProfilePhoto";
 
@@ -41,9 +44,58 @@ export function useWorkspaceLook() {
  * Opens a workspace that isn't the open account's: another account of this browser on this server (the browser moves
  * to it, ADR 0183), or another server of the desktop app (the window goes there, as the account it belongs to).
  */
-export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) {
-  if (g.sameServer && g.account) void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
-  else void thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {});
+export function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string, name: string, t: TFunction) {
+  if (g.sameServer && g.account) {
+    void announceSwitch(name, orgId, t);
+    void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
+    return;
+  }
+  // Another server of the desktop app: its cover says it over the load (the note first, then the move).
+  void announceSwitch(name, orgId, t, false).finally(() =>
+    thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {}),
+  );
+}
+
+/**
+ * A switch that loads the page again says so through the load (docs/adr/doug-0060-animations.md, addendum
+ * 2026-11-29): the curtain now, a note the next page of this server picks up (`sameServer`), and in the desktop app the
+ * words its cover shows over the load (an older app refuses them: its cover opens as usual).
+ */
+export function announceSwitch(name: string, orgId: string | null, t: TFunction, sameServer = true): Promise<unknown> {
+  const title = t("sky.switching");
+  startWorkspaceSwitch(name, orgId, { reload: sameServer, title });
+  return inDesktopApp() ? thisMac.coverNote(title, t("sky.opening", { name })).catch(() => {}) : Promise.resolve();
+}
+
+/** How long the sidebar's Doug stays awake on screen after the person is back, smiling, before the still logo. */
+const SIDEBAR_WAKE_MS = 2000;
+
+/**
+ * The brand's Doug (docs/adr/doug-0060-animations.md, addendum 2026-11-30): asleep in his tile with "z"s while the
+ * person is away, waking surprised when they're back, then the still logo again (no clock runs while nothing happens).
+ */
+export function SidebarMark({ size, className }: { size?: number; className?: string }) {
+  const { me } = useOrg();
+  const away = usePersonPresence(me.user.id)?.presence === "away";
+  const [waking, setWaking] = useState(false);
+  const wasAway = useRef(away);
+  useEffect(() => {
+    if (wasAway.current && !away) {
+      setWaking(true);
+      const timer = setTimeout(() => setWaking(false), SIDEBAR_WAKE_MS);
+      wasAway.current = away;
+      return () => clearTimeout(timer);
+    }
+    wasAway.current = away;
+  }, [away]);
+  if (!away && !waking) {
+    return size ? <DougLogoImage size={size} className={className} label="" /> : <DougLogoImage fill />;
+  }
+  return (
+    <span className={className} style={size ? { width: size, height: size, display: "inline-block" } : undefined}>
+      <DougNap size={size ?? 26} awake={!away} />
+    </span>
+  );
 }
 
 /**
@@ -91,7 +143,7 @@ export function WorkspaceSwitcher({
           aria-haspopup="dialog"
           title={bar || phone ? undefined : line}
         >
-          <DougLogoImage size={bar ? 22 : phone ? 34 : 30} className="sidebar__brand-logo" label="" />
+          <SidebarMark size={bar ? 22 : phone ? 34 : 30} className="sidebar__brand-logo" />
           {bar || phone ? (
             <span className="vd-wspill__text">
               <b>
@@ -161,7 +213,7 @@ function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
                 aria-current={r.current || undefined}
                 onClick={() => {
                   onDone();
-                  if (r.group && !r.group.here) openElsewhere(api, r.group, r.id);
+                  if (r.group && !r.group.here) openElsewhere(api, r.group, r.id, shown.name, t);
                   else if (!r.current) void navigate({ to: "/org/$orgId", params: { orgId: r.id } });
                 }}
               >

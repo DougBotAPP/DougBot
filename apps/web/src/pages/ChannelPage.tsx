@@ -224,6 +224,7 @@ import {
   DialogBody,
   DialogFooter,
   DialogSearchList,
+  DougWalker,
   EmptyState,
   EventPillAction,
   Field,
@@ -5422,6 +5423,12 @@ export const TimelineMessage = memo(function TimelineMessage({
           </Parts>
         ) : live && waiting ? (
           <Parts resetKey={m}>
+            {/* The Doug at work with nothing written yet: a little Doug walking (docs/adr/doug-0060-animations.md). */}
+            {isRightHand(agent) && !isQuiet(live) && (
+              <span className="run-walker">
+                <DougWalker />
+              </span>
+            )}
             {/* While it works: a quiet line, then a card with Parar past a minute (ADR doug-0046 addendum 2026-11-27). */}
             <LiveWorkSummary run={live} name={name} color={colorOf(agent)} />
             <LiveRunStatus run={live} />

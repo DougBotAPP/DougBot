@@ -3109,6 +3109,13 @@
       "dismiss": "Zamknij podsumowanie"
     },
     "boot": "Otwieram twoją przestrzeń roboczą",
+    "switching": "Zmiana workspace’u",
+    "opening": "Otwieranie: {{name}}",
+    "ready": "{{name}} jest gotowy",
+    "readyLine": "Twój zespół i agenci mogą już wejść.",
+    "bye": "Do zobaczenia",
+    "byeLine": "Wylogowano z konta.",
+    "agentMade": "{{name}} dołącza do zespołu",
     "busy": {
       "thinking": "pracuje",
       "writing": "pisze"

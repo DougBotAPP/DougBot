@@ -2506,6 +2506,9 @@ export const featureKeysPtBR = {
   splash: {
     slow: "Conectando…",
     offline: "Sem conexão. Tentando de novo.",
+    /** The workspace switch's curtain (docs/adr/doug-0060-animations.md). */
+    switching: "Trocando de workspace",
+    opening: "Abrindo {{name}}",
   },
   onb: {
     logo: "Logo",
