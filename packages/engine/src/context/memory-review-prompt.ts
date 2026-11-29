@@ -170,12 +170,7 @@ export function formatReviewTranscript(
     if (!m) continue;
     const text = redactForReview(m.text).trim();
     if (!text) continue;
-    const author =
-      m.author === "user"
-        ? m.authorName?.trim() || "User"
-        : m.author === "agent"
-          ? agentName
-          : "System";
+    const author = m.author === "user" ? m.authorName?.trim() || "User" : m.author === "agent" ? agentName : "System";
     const clipped = text.length > 4_000 ? `${text.slice(0, 3_999)}…` : text;
     if (total + clipped.length > maxChars && lines.length > 0) break;
     total += clipped.length;

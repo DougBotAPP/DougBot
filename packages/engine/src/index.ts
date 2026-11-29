@@ -130,6 +130,7 @@ export * from "./context/items";
 export { type Plan, planConsolidation } from "./context/judgments";
 export * from "./context/learn";
 export * from "./context/learned-skills";
+export * from "./context/memory-cleanup";
 export {
   AGENT_SKILLS_CAP,
   dismissSkillSuggestion,
@@ -154,13 +155,39 @@ export {
   recordReviewTurn,
   runMemoryReviewJob,
   SKILL_LEARNING_MODES,
-  saveSkillSuggestion,
   type SkillLearningMode,
+  saveSkillSuggestion,
   setMemoryReviewSettings,
 } from "./context/memory-review";
-export * from "./context/memory-cleanup";
 export * from "./context/memory-review-apply";
-export * from "./context/memory-review-prompt";
+export {
+  acceptedSkillSuggestion,
+  EARLIER_SUGGESTION_LIMIT,
+  ESSENTIAL_MEMORY_BUDGET_CHARS,
+  extractJsonObject,
+  formatReviewTranscript,
+  MEMORY_ITEM_LIMIT,
+  MEMORY_REVIEW_SEARCHABLE_CHARS,
+  MEMORY_TEXT_MAX_CHARS,
+  type MemoryReviewOperation,
+  type MemoryReviewPromptBase,
+  memoryReviewPrompt,
+  normalizeWords as normalizeReviewWords,
+  parseMemoryReviewOutput,
+  promptJson,
+  REVIEW_OPERATION_LIMIT,
+  type ReviewAgentProfile,
+  type ReviewChatMessage,
+  type ReviewMemoryEntry,
+  type ReviewSkillEntry,
+  redactForReview,
+  SKILL_DESCRIPTION_PROMPT_MAX,
+  SKILL_SUGGESTION_MESSAGE_MAX,
+  SKILL_SUGGESTION_NAME_MAX,
+  type SkillReviewInput,
+  type SkillReviewSuggestion,
+  selectReviewedMemories,
+} from "./context/memory-review-prompt";
 export * from "./context/outcomes";
 export * from "./context/proposals";
 export * from "./context/reflect";

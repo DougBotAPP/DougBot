@@ -62,7 +62,7 @@ test("PATCH memory inclusion sets inclusion and userControlled and exposes them 
     content: "Deploy runs on Fridays at 14:00 BRT.",
     inclusion: "searchable",
     userControlled: false,
-    createdByKind: "system",
+    createdByKind: "job",
   });
 
   const patched = await owner(`${org}/memories/${item.id}`, {
@@ -104,7 +104,7 @@ test("skill-suggestions save is idempotent and dismiss marks pending card dismis
   const suggestionMsg = await insertMessage(t.db, {
     orgId,
     channelId: dm.channelId,
-    author: { type: "agent", agentId, runId: null, hop: 0 },
+    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
     body: "Salvar skill export-pdf-report?",
     meta: {
       memoryReview: true,
@@ -142,7 +142,7 @@ test("skill-suggestions save is idempotent and dismiss marks pending card dismis
   const dismissMsg = await insertMessage(t.db, {
     orgId,
     channelId: dm.channelId,
-    author: { type: "agent", agentId, runId: null, hop: 0 },
+    author: { type: "agent", agentId, runId: null, hop: 0, stretchId: null },
     body: "Salvar skill other-skill?",
     meta: {
       memoryReview: true,
@@ -159,7 +159,8 @@ test("skill-suggestions save is idempotent and dismiss marks pending card dismis
   expect(await dismissed.json()).toEqual({ dismissed: true });
 
   const [reloaded] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, dismissMsg.id));
-  expect((reloaded?.meta as { skillSuggestion?: { status?: string } }).skillSuggestion?.status).toBe("dismissed");
+  const reloadedMeta = reloaded?.meta as { skillSuggestion?: { status?: string } } | undefined;
+  expect(reloadedMeta?.skillSuggestion?.status).toBe("dismissed");
 });
 
 test("memory-cleanup admin routes: propose -> latest -> apply -> revert and member 403", async () => {
@@ -193,7 +194,7 @@ test("memory-cleanup admin routes: propose -> latest -> apply -> revert and memb
     content: "Old legacy note to archive.",
     inclusion: "searchable",
     userControlled: false,
-    createdByKind: "system",
+    createdByKind: "job",
   });
   archiveId = item.id;
 

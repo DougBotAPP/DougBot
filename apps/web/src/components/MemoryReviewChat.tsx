@@ -105,11 +105,7 @@ export function MemoryReviewNotice({
   const label = message.body.trim() || t("memoryReview.noticeLabel");
 
   const opLabel = (op: MemoryReviewChangeMeta["op"]) =>
-    op === "add"
-      ? t("memoryReview.added")
-      : op === "update"
-        ? t("memoryReview.updated")
-        : t("memoryReview.forgot");
+    op === "add" ? t("memoryReview.added") : op === "update" ? t("memoryReview.updated") : t("memoryReview.forgot");
 
   if (!hasChanges) {
     return (

@@ -324,12 +324,6 @@ import { ChannelPermissions } from "@/components/ChannelPermissions";
 import { ChannelPinnedBar } from "@/components/ChannelPins";
 import { InlineProposal, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
 import {
-  MemoryReviewNotice,
-  memoryReviewNoticeOf,
-  SkillSuggestionCard,
-  skillSuggestionOf,
-} from "@/components/MemoryReviewChat";
-import {
   AppViaTag,
   NoticeLine,
   RoutineReport,
@@ -376,6 +370,12 @@ import { useFileTalk } from "@/components/live/talk";
 import { AwayPill, WaitingCard } from "@/components/MachineOutages";
 import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
+import {
+  MemoryReviewNotice,
+  memoryReviewNoticeOf,
+  SkillSuggestionCard,
+  skillSuggestionOf,
+} from "@/components/MemoryReviewChat";
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";

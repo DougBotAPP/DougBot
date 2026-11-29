@@ -98,7 +98,7 @@ describe("one-time reversible memory cleanup", () => {
         content: "Test deploy token sk-ant-secret-999999999999999999999999",
         inclusion: "searchable",
         userControlled: false,
-        createdByKind: "system",
+        createdByKind: "job",
       })
       .returning();
     const obsolete = obsoleteRow!;
@@ -112,7 +112,7 @@ describe("one-time reversible memory cleanup", () => {
       content: "Relatórios semanais saem toda segunda às 9h.",
       inclusion: "searchable",
       userControlled: false,
-      createdByKind: "system",
+      createdByKind: "job",
     });
     const dupB = await insertContextItem(f.db, {
       orgId: f.org.id,
@@ -124,7 +124,7 @@ describe("one-time reversible memory cleanup", () => {
       content: "Relatórios semanais usam valores em BRL.",
       inclusion: "searchable",
       userControlled: false,
-      createdByKind: "system",
+      createdByKind: "job",
     });
     const howto = await insertContextItem(f.db, {
       orgId: f.org.id,
@@ -161,7 +161,7 @@ describe("one-time reversible memory cleanup", () => {
       content: "Agent note later marked essential by user.",
       inclusion: "essential",
       userControlled: true,
-      createdByKind: "system",
+      createdByKind: "job",
     });
     const ruleNote = await insertContextItem(f.db, {
       orgId: f.org.id,
@@ -173,7 +173,7 @@ describe("one-time reversible memory cleanup", () => {
       content: "Never email external clients without review.",
       inclusion: "essential",
       userControlled: false,
-      createdByKind: "system",
+      createdByKind: "job",
     });
 
     itemIds = {

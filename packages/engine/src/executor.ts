@@ -17,6 +17,7 @@ import {
   gt,
   inArray,
   isNull,
+  lt,
   ne,
   or,
   queryTrace,
@@ -181,9 +182,9 @@ import {
 import { recordContextUse } from "./context/feedback";
 import { afterTurnDone, learnTags, reportLearnFailure } from "./context/learn";
 import { flushHeldNotices, memoryReviewSettingsOf, recordReviewTurn } from "./context/memory-review";
-import { pendingSkillSuggestionNote, type SkillSuggestionMeta } from "./context/skill-suggestion";
 import { rulesForRun } from "./context/rules";
 import { memoryArmOf } from "./context/scorecard";
+import { pendingSkillSuggestionNote, type SkillSuggestionMeta } from "./context/skill-suggestion";
 import {
   type ContextDeps,
   currentThreadSummary,
@@ -1615,16 +1616,24 @@ async function executeRunInner(
     // flush any review notices held while this run was active.
     if (!run.background) {
       if (status === "done") {
-        const calls = await runCalls(db, run).catch(() => []);
-        const memoryCommitted = calls.some(
-          (c) =>
-            (c.name === "remember" || c.name === "update_memory" || c.name === "forget") &&
-            c.result &&
-            !c.result.isError,
-        );
-        await recordReviewTurn({ db, pubsub: deps.pubsub }, { ...run, status: "done" }, { memoryCommitted }).catch(
-          () => {},
-        );
+        const memSteps = await db
+          .select({ id: agentRunSteps.id })
+          .from(agentRunSteps)
+          .where(
+            and(
+              eq(agentRunSteps.runId, run.id),
+              eq(agentRunSteps.kind, "tool_result"),
+              sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
+              sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
+            ),
+          )
+          .limit(1)
+          .catch(() => []);
+        await recordReviewTurn(
+          { db, pubsub: deps.pubsub },
+          { ...run, status: "done" },
+          { memoryCommitted: memSteps.length > 0 },
+        ).catch(() => {});
       } else if (status === "failed" || status === "canceled") {
         await flushHeldNotices(
           { db, pubsub: deps.pubsub },
@@ -2607,7 +2616,12 @@ async function executeRunInner(
         ? (async () => {
             const replyThread = replyThreadOf(run);
             const prevRows = await db
-              .select({ id: schema.messages.id, authorType: schema.messages.authorType, body: schema.messages.body, meta: schema.messages.meta })
+              .select({
+                id: schema.messages.id,
+                authorType: schema.messages.authorType,
+                body: schema.messages.body,
+                meta: schema.messages.meta,
+              })
               .from(schema.messages)
               .where(
                 and(
@@ -2623,7 +2637,6 @@ async function executeRunInner(
             for (const prev of prevRows) {
               if (prev.authorType === "person") return null;
               const meta = (prev.meta ?? null) as Record<string, unknown> | null;
-              if (meta?.memoryReview === true) continue;
               const sug = meta?.skillSuggestion as SkillSuggestionMeta | undefined;
               if (sug && sug.status === "pending") {
                 return pendingSkillSuggestionNote({
@@ -2632,6 +2645,7 @@ async function executeRunInner(
                   questionText: prev.body,
                 });
               }
+              if (meta?.memoryReview === true) continue;
               return null;
             }
             return null;

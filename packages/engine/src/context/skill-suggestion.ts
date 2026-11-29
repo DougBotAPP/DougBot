@@ -1,10 +1,5 @@
 import { and, asc, type Database, eq, inArray, schema } from "@dougbot/db";
-import {
-  formatReviewTranscript,
-  promptJson,
-  type ReviewChatMessage,
-  redactForReview,
-} from "./memory-review-prompt";
+import { formatReviewTranscript, promptJson, type ReviewChatMessage, redactForReview } from "./memory-review-prompt";
 
 /**
  * Work-step collection for skill learning and fallback note injection for Ask-first suggestions

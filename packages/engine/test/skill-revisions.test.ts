@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import {
   agentSkillByName,
+  ConflictError,
   changeSkillAsAgent,
   cliSkillsFor,
-  ConflictError,
   createAgent,
   enabledSkills,
   ForbiddenError,
@@ -85,12 +85,12 @@ describe("skill revisions and house skill protection", () => {
 
     const ctx = await createRun(f, f.agent.id, "resolver");
     await expect(
-      changeSkillAsAgent({ db: f.db, judge: f.judge }, ctx, "resolver", "# hacked\n1. Do bad", "high"),
+      changeSkillAsAgent({ db: f.db, judge: f.context.judge }, ctx, "resolver", "# hacked\n1. Do bad", "high"),
     ).rejects.toThrow(ForbiddenError);
 
     await expect(
       saveReviewedSkill(
-        { db: f.db, judge: f.judge },
+        { db: f.db, judge: f.context.judge },
         {
           action: "update",
           orgId: f.org.id,
@@ -144,7 +144,7 @@ describe("skill revisions and house skill protection", () => {
 
     const ctxA = await createRun(f, f.agent.id, "deploy-flow");
     const change = await changeSkillAsAgent(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       ctxA,
       "deploy-flow",
       "# Deploy\n1. Run typecheck.\n2. Run build.",
@@ -181,7 +181,7 @@ describe("skill revisions and house skill protection", () => {
     expect(slugifySkillName("Relatório Semanal de Operação")).toBe("relatorio-semanal-de-operacao");
 
     const created = await saveReviewedSkill(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         action: "create",
         orgId: f.org.id,
@@ -198,7 +198,7 @@ describe("skill revisions and house skill protection", () => {
     // Concurrent revision mismatch fails with ConflictError.
     await expect(
       saveReviewedSkill(
-        { db: f.db, judge: f.judge },
+        { db: f.db, judge: f.context.judge },
         {
           action: "update",
           orgId: f.org.id,
@@ -213,7 +213,7 @@ describe("skill revisions and house skill protection", () => {
 
     // Matching revision succeeds and appends revision 2.
     const updated = await saveReviewedSkill(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         action: "update",
         orgId: f.org.id,
@@ -237,7 +237,7 @@ describe("skill revisions and house skill protection", () => {
     // Secrets are rejected.
     await expect(
       saveReviewedSkill(
-        { db: f.db, judge: f.judge },
+        { db: f.db, judge: f.context.judge },
         {
           action: "update",
           orgId: f.org.id,
@@ -256,7 +256,7 @@ describe("skill revisions and house skill protection", () => {
       .where(and(eq(schema.skills.orgId, f.org.id), eq(schema.skills.id, created.skillId)));
     await expect(
       saveReviewedSkill(
-        { db: f.db, judge: f.judge },
+        { db: f.db, judge: f.context.judge },
         {
           action: "update",
           orgId: f.org.id,

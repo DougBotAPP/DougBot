@@ -98,9 +98,7 @@ export async function essentialMemory(
         ),
         sql`${contextItems.scopeType} <> 'person'`,
         sql`${contextItems.kind} in ('fact', 'decision', 'preference', 'rule', 'note')`,
-        reviewActive
-          ? or(eq(contextItems.inclusion, "essential"), eq(contextItems.pinned, true))
-          : undefined,
+        reviewActive ? or(eq(contextItems.inclusion, "essential"), eq(contextItems.pinned, true)) : undefined,
         or(
           sql`cardinality(${contextItems.channelIds}) = 0`,
           sql`${where.channelId}::uuid = any(${contextItems.channelIds})`,

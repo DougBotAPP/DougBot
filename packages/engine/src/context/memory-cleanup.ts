@@ -1,4 +1,4 @@
-import { and, desc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { z } from "zod";
 import { getAgent } from "../agents";
 import { recordAudit } from "../audit";
@@ -227,7 +227,7 @@ export async function proposeMemoryCleanup(
     const promptItems = batch.map((item) => ({
       id: item.id,
       kind: item.kind,
-      inclusion: item.inclusion,
+      inclusion: item.inclusion ?? "searchable",
       content: redactForReview(item.content),
     }));
 
@@ -373,10 +373,7 @@ export async function applyMemoryCleanup(
     if (!agent || agent.deletedAt) throw new NotFoundError("Agent not found");
 
     const targetIds = [
-      ...new Set([
-        ...(plan.archive ?? []).map((a) => a.itemId),
-        ...(plan.merge ?? []).flatMap((m) => m.sourceIds),
-      ]),
+      ...new Set([...(plan.archive ?? []).map((a) => a.itemId), ...(plan.merge ?? []).flatMap((m) => m.sourceIds)]),
     ];
 
     const currentRows = targetIds.length
@@ -422,10 +419,7 @@ export async function applyMemoryCleanup(
       if (!row) continue;
       consumed.add(row.id);
       recordSnapshot(row);
-      await tx
-        .update(contextItems)
-        .set({ status: "archived", updatedAt: now })
-        .where(eq(contextItems.id, row.id));
+      await tx.update(contextItems).set({ status: "archived", updatedAt: now }).where(eq(contextItems.id, row.id));
       touchedIds.push(row.id);
     }
 
@@ -443,16 +437,18 @@ export async function applyMemoryCleanup(
       const first = sources[0]!;
       const channelIds = [...new Set(sources.flatMap((s) => s.channelIds))];
       const sourceIds = [...new Set(sources.flatMap((s) => s.sourceIds))];
-      const kind = m.kind ?? (first.kind === "fact" || first.kind === "decision" || first.kind === "lesson" || first.kind === "preference" ? first.kind : "fact");
+      const kind =
+        m.kind ??
+        (first.kind === "fact" || first.kind === "decision" || first.kind === "lesson" || first.kind === "preference"
+          ? first.kind
+          : "fact");
       const stayLocal =
-        sources.some((s) => s.reach === "here" || s.scopeType === "person") ||
-        kind === "fact" ||
-        kind === "decision";
+        sources.some((s) => s.reach === "here" || s.scopeType === "person") || kind === "fact" || kind === "decision";
 
       const merged = await insertContextItem(tx, {
         orgId,
         agentId: proposal.agentId,
-        scopeType: first.scopeType,
+        scopeType: first.scopeType as "thread" | "channel" | "org" | "agent" | "entity" | "person",
         scopeId: first.scopeId,
         kind,
         title: content.slice(0, 120),
@@ -462,7 +458,7 @@ export async function applyMemoryCleanup(
         reach: stayLocal ? "here" : null,
         channelIds,
         sourceIds,
-        createdByKind: "system",
+        createdByKind: "job",
         createdById: null,
       });
       createdItemIds.push(merged.id);
@@ -538,7 +534,7 @@ export async function applyMemoryCleanup(
   });
 
   for (const id of [...new Set(touchedIds)]) {
-    await enqueueIndex(db, orgId, "context_item", id).catch(() => {});
+    await enqueueIndex(db, { orgId, kind: "context_item", sourceId: id }).catch(() => {});
   }
 
   return toRow(updated);
@@ -639,7 +635,7 @@ export async function revertMemoryCleanup(
   });
 
   for (const id of [...new Set(touchedIds)]) {
-    await enqueueIndex(db, orgId, "context_item", id).catch(() => {});
+    await enqueueIndex(db, { orgId, kind: "context_item", sourceId: id }).catch(() => {});
   }
 
   return toRow(updated);

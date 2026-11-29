@@ -61,9 +61,7 @@ export function MemoryReviewCard() {
           label={intervalLabel}
           value={String(view.interval)}
           disabled={!view.canEdit || set.isPending}
-          onValueChange={(next) =>
-            set.mutate({ interval: Number(next) as MemoryReviewInterval }, { onError: failed })
-          }
+          onValueChange={(next) => set.mutate({ interval: Number(next) as MemoryReviewInterval }, { onError: failed })}
           options={INTERVAL_VALUES.map((v) => ({ value: String(v), label: intervalText[v] }))}
         />
       </Field>
@@ -77,9 +75,7 @@ export function MemoryReviewCard() {
           label={skillLabel}
           value={view.skillLearning}
           disabled={!view.canEdit || set.isPending}
-          onValueChange={(next) =>
-            set.mutate({ skillLearning: next as SkillLearningMode }, { onError: failed })
-          }
+          onValueChange={(next) => set.mutate({ skillLearning: next as SkillLearningMode }, { onError: failed })}
           options={SKILL_VALUES.map((v) => ({ value: v, label: skillText[v] }))}
         />
       </Field>

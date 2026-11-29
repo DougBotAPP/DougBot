@@ -84,7 +84,13 @@ export async function resolveReviewModel(
       const candidatePrice = candidate && candidate !== ownModel ? inputPriceOf(agent.orgId, candidate) : null;
 
       // Only switch to the provider's default cheaper model when BOTH prices are known (> 0) and strictly cheaper.
-      if (candidate && candidate !== ownModel && ownPrice !== null && candidatePrice !== null && candidatePrice < ownPrice) {
+      if (
+        candidate &&
+        candidate !== ownModel &&
+        ownPrice !== null &&
+        candidatePrice !== null &&
+        candidatePrice < ownPrice
+      ) {
         if (await canUse(candidate, ownCred)) return { model: candidate, credentialId: ownCred };
         if (ownCred && (await canUse(candidate, null))) return { model: candidate, credentialId: null };
       }
@@ -101,7 +107,10 @@ export async function resolveReviewModel(
   // workspace summary model through the Gateway.
   try {
     const summaryModel = await resolveSummaryModel(deps, agent.orgId);
-    if (summaryModel && (await gateway.hasModelCredential({ orgId: agent.orgId, model: summaryModel, credentialId: null }))) {
+    if (
+      summaryModel &&
+      (await gateway.hasModelCredential({ orgId: agent.orgId, model: summaryModel, credentialId: null }))
+    ) {
       return { model: summaryModel, credentialId: null };
     }
   } catch {

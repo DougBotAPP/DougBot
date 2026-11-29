@@ -73,7 +73,10 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
     expect(await recordReviewTurn({ db: f.db }, offRun, { memoryCommitted: false })).toBe(false);
 
     // Enable 10 turns / automatic.
-    const updated = await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, { interval: 10, skillLearning: "automatic" });
+    const updated = await setMemoryReviewSettings(f.db, f.owner.id, f.org.id, {
+      interval: 10,
+      skillLearning: "automatic",
+    });
     expect(updated).toEqual({ interval: 10, skillLearning: "automatic", canEdit: true });
 
     // Channel (non-DM): excluded.
@@ -108,13 +111,16 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
         orgId: f.org.id,
         kind: "dm",
         name: "agents-dm",
-        dmKey: [f.agent.id, otherAgent.id].sort().map((id) => `a:${id}`).join("|"),
+        dmKey: [f.agent.id, otherAgent.id]
+          .sort()
+          .map((id) => `a:${id}`)
+          .join("|"),
       })
       .returning();
     await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: agentsDm!.id,
-      author: { type: "agent", agentId: otherAgent.id, runId: null, hop: 1 },
+      author: { type: "agent", agentId: otherAgent.id, runId: null, hop: 1, stretchId: null },
       body: "Hey peer",
     });
     const adRun = await createRunRow(f, { channelId: agentsDm!.id });
@@ -147,7 +153,7 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
     // memoryCommitted resets counter to 0, keeping cursor when skillLearning !== "off".
     const commitRun = await createRunRow(f, { channelId: dm.id });
     await recordReviewTurn({ db: f.db }, commitRun, { memoryCommitted: true });
-    let [state] = await f.db
+    const [state] = await f.db
       .select()
       .from(schema.memoryReviewState)
       .where(eq(schema.memoryReviewState.channelId, dm.id));
@@ -180,7 +186,8 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, MEMORY_REVIEW_JOB)));
     expect(clearJobs).toHaveLength(1);
-    expect((clearJobs[0]?.payload as { reason?: string }).reason).toBe("clear");
+    const clearPayload = clearJobs[0]?.payload as { reason?: string } | undefined;
+    expect(clearPayload?.reason).toBe("clear");
 
     // Side thread inside DM: 1 turn + closeThread -> triggers review.
     await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, MEMORY_REVIEW_JOB));
@@ -203,8 +210,9 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
       .from(schema.outbox)
       .where(and(eq(schema.outbox.orgId, f.org.id), eq(schema.outbox.kind, MEMORY_REVIEW_JOB)));
     expect(closeJobs).toHaveLength(1);
-    expect((closeJobs[0]?.payload as { reason?: string; threadId?: string }).reason).toBe("thread_closed");
-    expect((closeJobs[0]?.payload as { threadId?: string }).threadId).toBe(dmMsg.id);
+    const closePayload = closeJobs[0]?.payload as { reason?: string; threadId?: string } | undefined;
+    expect(closePayload?.reason).toBe("thread_closed");
+    expect(closePayload?.threadId).toBe(dmMsg.id);
   });
 
   test("automatic mode writes memory + skill in 2 calls, holds notice during active run, and flushes on turn end", async () => {

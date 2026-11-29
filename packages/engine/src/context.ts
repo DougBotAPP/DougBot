@@ -29,6 +29,7 @@ import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
 import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
+import type { SkillLearningMode } from "./context/memory-review";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -55,7 +56,6 @@ import { pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
 import { isQuickAck } from "./quick-ack";
-import type { SkillLearningMode } from "./context/memory-review";
 import { reachNote, reachOf } from "./reach";
 import {
   answersForEveryone,

@@ -16,10 +16,7 @@ import { type Fixture, setup } from "./fixtures";
 let f: Fixture;
 afterEach(() => f?.close());
 
-async function seedMemory(
-  fixture: Fixture,
-  overrides: Partial<typeof schema.contextItems.$inferInsert> = {},
-) {
+async function seedMemory(fixture: Fixture, overrides: Partial<typeof schema.contextItems.$inferInsert> = {}) {
   const [row] = await fixture.db
     .insert(schema.contextItems)
     .values({
@@ -69,7 +66,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
     ]);
 
     const res = await applyMemoryReview(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         orgId: f.org.id,
         agentId: f.agent.id,
@@ -134,7 +131,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
     await bumpMemoryReviewEpoch(f.db, f.org.id, f.agent.id);
 
     const res = await applyMemoryReview(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         orgId: f.org.id,
         agentId: f.agent.id,
@@ -169,7 +166,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
     await seedMemory(f, { content: "a".repeat(ESSENTIAL_MEMORY_BUDGET_CHARS - 10), inclusion: "essential" });
 
     const res = await applyMemoryReview(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         orgId: f.org.id,
         agentId: f.agent.id,
@@ -189,7 +186,9 @@ describe("memory review prompts, guards, and atomic apply", () => {
     const [saved] = await f.db
       .select()
       .from(schema.contextItems)
-      .where(and(eq(schema.contextItems.orgId, f.org.id), eq(schema.contextItems.content, "Private DM fact for Ana only")));
+      .where(
+        and(eq(schema.contextItems.orgId, f.org.id), eq(schema.contextItems.content, "Private DM fact for Ana only")),
+      );
     // Right Hand DM isolation: person-scoped, restricted to DM channel, reach "here".
     expect(saved?.scopeType).toBe("person");
     expect(saved?.scopeId).toBe(f.owner.id);
@@ -198,7 +197,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
 
     // Non-Right Hand essential budget demotion check:
     const demoted = await applyMemoryReview(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         orgId: f.org.id,
         agentId: f.agent.id,
@@ -235,7 +234,7 @@ describe("memory review prompts, guards, and atomic apply", () => {
       seededIds.push(row.id);
     }
     const capped = await applyMemoryReview(
-      { db: f.db, judge: f.judge },
+      { db: f.db, judge: f.context.judge },
       {
         orgId: f.org.id,
         agentId: f.agent.id,
@@ -265,9 +264,33 @@ describe("memory review prompts, guards, and atomic apply", () => {
     const older = new Date(now.getTime() - 10_000);
     const { shown, notShown } = selectReviewedMemories(
       [
-        { id: "1", text: "Configuração do relatório financeiro", kind: "fact", inclusion: "searchable", origin: "auto", userControlled: false, updatedAt: older },
-        { id: "2", text: "Outro assunto qualquer sem relação", kind: "fact", inclusion: "searchable", origin: "auto", userControlled: false, updatedAt: now },
-        { id: "3", text: "Memória essencial sempre visível", kind: "fact", inclusion: "essential", origin: "auto", userControlled: false, updatedAt: older },
+        {
+          id: "1",
+          text: "Configuração do relatório financeiro",
+          kind: "fact",
+          inclusion: "searchable",
+          origin: "auto",
+          userControlled: false,
+          updatedAt: older,
+        },
+        {
+          id: "2",
+          text: "Outro assunto qualquer sem relação",
+          kind: "fact",
+          inclusion: "searchable",
+          origin: "auto",
+          userControlled: false,
+          updatedAt: now,
+        },
+        {
+          id: "3",
+          text: "Memória essencial sempre visível",
+          kind: "fact",
+          inclusion: "essential",
+          origin: "auto",
+          userControlled: false,
+          updatedAt: older,
+        },
       ],
       [{ id: "m1", author: "user", text: "Preciso ajustar a configuracao do relatorio hoje", createdAt: now }],
       45,

@@ -131,12 +131,11 @@ export function memoryReviewRoutes(deps: AppDeps) {
       responses: { 200: json(SkillSuggestionSaved), ...errors },
     }),
     async (c) => {
-      if (!deps.extras?.context) throw new MisconfiguredError("Model gateway is not configured on this server");
+      if (!deps.extras?.context) {
+        throw new MisconfiguredError("Model gateway is not configured on this server", "gateway.unconfigured");
+      }
       const { orgId, agentId, messageId } = c.req.valid("param");
-      return c.json(
-        await saveSkillSuggestion(deps.extras.context, c.get("user").id, orgId, agentId, messageId),
-        200,
-      );
+      return c.json(await saveSkillSuggestion(deps.extras.context, c.get("user").id, orgId, agentId, messageId), 200);
     },
   );
 
@@ -174,7 +173,9 @@ export function memoryReviewRoutes(deps: AppDeps) {
       responses: { 200: json(CleanupProposal), ...errors },
     }),
     async (c) => {
-      if (!deps.extras?.context) throw new MisconfiguredError("Model gateway is not configured on this server");
+      if (!deps.extras?.context) {
+        throw new MisconfiguredError("Model gateway is not configured on this server", "gateway.unconfigured");
+      }
       const { orgId, agentId } = c.req.valid("param");
       const row = await proposeMemoryCleanup(deps.extras.context, c.get("user").id, orgId, agentId);
       return c.json(serializeProposal(row), 200);

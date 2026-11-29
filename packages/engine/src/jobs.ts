@@ -1017,16 +1017,13 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md).
     [MEMORY_REVIEW_JOB]: async (job) => {
       if (!deps.context) return;
-      await runMemoryReviewJob(
-        { ...deps.context, pubsub: deps.pubsub },
-        {
-          orgId: orgOf(job),
-          agentId: String(job.payload.agentId),
-          channelId: String(job.payload.channelId),
-          threadId: typeof job.payload.threadId === "string" ? job.payload.threadId : null,
-          reason: typeof job.payload.reason === "string" ? job.payload.reason : undefined,
-        } satisfies MemoryReviewJobPayload,
-      );
+      await runMemoryReviewJob({ ...deps.context, pubsub: deps.pubsub }, {
+        orgId: orgOf(job),
+        agentId: String(job.payload.agentId),
+        channelId: String(job.payload.channelId),
+        threadId: typeof job.payload.threadId === "string" ? job.payload.threadId : null,
+        reason: typeof job.payload.reason === "string" ? job.payload.reason : undefined,
+      } satisfies MemoryReviewJobPayload);
     },
     [LEARN_JOB]: async (job) => {
       if (!deps.context) return;

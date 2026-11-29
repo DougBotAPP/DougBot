@@ -4336,7 +4336,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       saveSkillSuggestion: async (orgId, agentId, messageId) => {
         log("memory.saveSkillSuggestion", orgId, agentId, messageId);
-        return { alreadySaved: false, action: "created", skillId: "skill-1", slug: "skill-1", name: "skill-1", revision: 1 };
+        return {
+          alreadySaved: false,
+          action: "created",
+          skillId: "skill-1",
+          slug: "skill-1",
+          name: "skill-1",
+          revision: 1,
+        };
       },
       dismissSkillSuggestion: async (orgId, agentId, messageId) => {
         log("memory.dismissSkillSuggestion", orgId, agentId, messageId);

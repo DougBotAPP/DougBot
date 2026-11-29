@@ -5,8 +5,8 @@ import { recordAudit } from "../audit";
 import { requireChannelAccess } from "../channels";
 import { BudgetExceededError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishListChanged, publishMessageCreated } from "../events";
-import { insertMessage, messageView } from "../messages";
 import { isMemoryReviewLine } from "../learned-words";
+import { insertMessage, messageView } from "../messages";
 import { can, getMembership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { isRightHand } from "../right-hand";
@@ -25,12 +25,7 @@ import {
   type SkillReviewSuggestion,
 } from "./memory-review-prompt";
 import { resolveReviewModel } from "./review-model";
-import {
-  parseSkillWriterOutput,
-  revisionKeepsSkill,
-  skillWriterPrompt,
-  writerCanRevise,
-} from "./skill-learning";
+import { parseSkillWriterOutput, revisionKeepsSkill, skillWriterPrompt, writerCanRevise } from "./skill-learning";
 import { collectWorkSteps, type SkillSuggestionMeta, type WorkStep } from "./skill-suggestion";
 import { type ContextDeps, isTrustedMessage } from "./summaries";
 
@@ -272,7 +267,7 @@ async function postOrHoldNotice(
     orgId: target.orgId,
     channelId: target.channelId,
     threadId: target.threadId,
-    author: { type: "agent", agentId: target.agentId, runId: null, hop: 0 },
+    author: { type: "agent", agentId: target.agentId, runId: null, hop: 0, stretchId: null },
     body: notice.body,
     meta: notice.meta,
   });
@@ -321,7 +316,7 @@ export async function flushHeldNotices(
       orgId: target.orgId,
       channelId: target.channelId,
       threadId: target.threadId,
-      author: { type: "agent", agentId: target.agentId, runId: null, hop: 0 },
+      author: { type: "agent", agentId: target.agentId, runId: null, hop: 0, stretchId: null },
       body: notice.body,
       meta: notice.meta,
     });
@@ -805,7 +800,9 @@ export async function runMemoryReviewJob(
 
   // Atomic per-agent claim: at most one review per agent at a time.
   const claim = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`memory-review:${payload.orgId}:${payload.agentId}`}))`);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`memory-review:${payload.orgId}:${payload.agentId}`}))`,
+    );
     const target = await ensureStateRow(tx, {
       orgId: payload.orgId,
       agentId: payload.agentId,
@@ -1021,7 +1018,12 @@ export async function runMemoryReviewJob(
           await postOrHoldNotice(
             { db, pubsub: deps.pubsub },
             state.id,
-            { orgId: payload.orgId, agentId: payload.agentId, channelId: payload.channelId, threadId: payload.threadId },
+            {
+              orgId: payload.orgId,
+              agentId: payload.agentId,
+              channelId: payload.channelId,
+              threadId: payload.threadId,
+            },
             {
               body: redactForReview(accepted.message),
               meta: { skillSuggestion: suggestionMeta },
@@ -1079,8 +1081,10 @@ export async function runMemoryReviewJob(
   } catch (error) {
     // Silent failure: log/report without surfacing chat errors or causing infinite retries on budget/filter refusals.
     if (!(error instanceof BudgetExceededError)) {
-      deps.errors?.report(error, {
-        tags: { feature: "memory_review", org_id: payload.orgId, agent_id: payload.agentId },
+      deps.errors?.capture(error, {
+        feature: "memory_review",
+        org_id: payload.orgId,
+        agent_id: payload.agentId,
       });
     }
     return { status: "error", changes: 0 };

@@ -103,7 +103,8 @@ const Memory = z
         "How this memory enters turns when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md): `essential` goes in every turn up to budget, `searchable` enters on relevance.",
     }),
     userControlled: z.boolean().optional().openapi({
-      description: "Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never changes it.",
+      description:
+        "Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never changes it.",
     }),
     updatedAt: z.string(),
     from: z

@@ -56,12 +56,7 @@ export interface ApplyMemoryReviewResult {
 }
 
 function normalizeForDedupe(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function subjectKeyOf(text: string): string {
@@ -221,8 +216,7 @@ export async function applyMemoryReview(
       activeById.set(updated.id, updated);
       normalizedTexts.delete(prevNorm);
       normalizedTexts.add(nextNorm);
-      essentialChars =
-        essentialChars - prevEssentialLen + (nextInclusion === "essential" ? updated.content.length : 0);
+      essentialChars = essentialChars - prevEssentialLen + (nextInclusion === "essential" ? updated.content.length : 0);
       touchedIds.add(updated.id);
       changes.push({
         action: "updated",
@@ -251,8 +245,7 @@ export async function applyMemoryReview(
       const channelIds = snapshot.isRightHand && snapshot.dmPersonId ? [snapshot.channelId] : [];
       // Twins & separate operation (ADR doug-0013, doug-0035): facts/decisions stay in this workspace (`reach: "here"`);
       // preferences/lessons follow craft rules (`reach: null`, still fenced by `separate-operation.ts`).
-      const reach: "here" | null =
-        scopeType === "person" || kind === "fact" || kind === "decision" ? "here" : null;
+      const reach: "here" | null = scopeType === "person" || kind === "fact" || kind === "decision" ? "here" : null;
 
       const [inserted] = await tdb
         .insert(contextItems)
@@ -302,7 +295,7 @@ export async function applyMemoryReview(
         .from(contextItems)
         .where(and(eq(contextItems.orgId, snapshot.orgId), inArray(contextItems.id, ids)));
       for (const row of existing) {
-        await enqueueIndex(tdb, snapshot.orgId, "context_item", row.id);
+        await enqueueIndex(tdb, { orgId: snapshot.orgId, kind: "context_item", sourceId: row.id });
       }
     }
 

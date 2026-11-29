@@ -25,8 +25,8 @@ import {
   insertContextItem,
   looksLikeSecret,
 } from "./context/items";
-import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
 import { memoryReviewSettingsOf } from "./context/memory-review";
+import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
 import { sessionClosedSince } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";

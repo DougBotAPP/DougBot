@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { customModelId, setCustomModels } from "@dougbot/providers";
-import {
-  agentBudgetState,
-  BudgetExceededError,
-  createCredential,
-  resolveReviewModel,
-} from "../src";
+import { agentBudgetState, BudgetExceededError, createCredential, resolveReviewModel } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;

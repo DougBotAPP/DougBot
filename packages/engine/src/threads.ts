@@ -16,9 +16,9 @@ import {
 import { outageIn, waitSinceIn, workStateOf } from "./agent-work";
 import { decidableBySql } from "./approvals";
 import { recordAudit } from "./audit";
-import { onSideThreadClosed } from "./context/memory-review";
 import { caches } from "./cache";
 import { type Channel, requireChannelAccess } from "./channels";
+import { onSideThreadClosed } from "./context/memory-review";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated, publishUserEvent } from "./events";
 import { pendingReturns } from "./follow-through";
