@@ -739,8 +739,8 @@ export interface Transcript {
   routineRecord?: string;
   /** Tool calls the run made so far, every brain and turn (the controller's progress check reads it). */
   executedCalls?: number;
-  /** Whether a 0-step empty answer already triggered its single recovery retry (docs/adr/doug-0090-agent-handoff-contract.md). */
-  emptyAnswerRetried?: boolean;
+  /** Whether a 0-step empty reply already triggered its single recovery retry (ADR doug-0090, ADR doug-0094). */
+  emptyRetried?: true;
   /** Consultation IDs drained into this run's prompt (`buildRunContext`) to mark handled on `done`. */
   consumedConsultationIds?: string[];
   /** A computer brain's own tool calls (not ours through the bridge), as the judge reads them (`callLine`): the last 20. */
@@ -3767,7 +3767,7 @@ async function executeRunInner(
    * line or the paid extra usage it would go into). What `nextAccountPlan` found; null where no move is looked for.
    */
   const moveToNextAccount = async (
-    cause: "limit" | "line" | "extra" | "empty_answer",
+    cause: "limit" | "line" | "extra" | "empty_reply",
     room?: (usage: PlanUsage | null, accountId: string) => boolean,
     options: { cut?: true } = {},
   ): Promise<NextAccount | null> => {
@@ -3840,7 +3840,7 @@ async function executeRunInner(
     // One line per run, never a routine's (Rotinas says what it thinks with), nor a move back to its own account.
     // Someone else's account is named with its owner, either side: two people's accounts often share a label.
     const say =
-      !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null && cause !== "empty_answer";
+      !t.accountMoveSaid && to.id !== own && !run.background && viaRoutine === null && cause !== "empty_reply";
     let note: Message | null = null;
     if (say) {
       t.accountMoveSaid = true;
@@ -6491,11 +6491,11 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
-      // Empty answer recovery and quiet-turn exit (docs/adr/doug-0090-agent-handoff-contract.md):
+      // Empty reply recovery and quiet-turn exit (docs/adr/doug-0090-agent-handoff-contract.md):
       // A turn that produced no text and posted nothing ends silently when no reply was expected (routine, heads_up,
       // agent_interrupted, self-report notice, or late duplicate of an already-handled consult_reply). Otherwise, a
-      // 0-step empty response (excluding explicit NO_REPLY sentinels) gets one recovery retry (preferring backup_model
-      // or a stand-in account) before failing with `empty_answer`.
+      // 0-step empty response (excluding explicit NO_REPLY sentinels) gets one recovery retry (preferring backup_models
+      // or a stand-in account) before failing with `empty_reply`.
       if (!text && !anythingPosted && !silent) {
         const noSteps = work === 0 && (t.executedCalls ?? 0) === 0;
         const quietTurn =
@@ -6508,32 +6508,41 @@ async function executeRunInner(
           continue;
         }
         if (noSteps && !sentinelOnly) {
-          if (!t.emptyAnswerRetried && !capped) {
-            t.emptyAnswerRetried = true;
-            await addRunStep(db, run, "error", { reason: "empty_answer", retrying: true });
-            const backup = agent.backupModel?.trim() || null;
+          if (!t.emptyRetried && !capped) {
+            t.emptyRetried = true;
+            const firstBackup = Array.isArray(agent.backupModels)
+              ? agent.backupModels.find((entry) => entry && typeof entry.model === "string" && entry.model.trim())
+              : undefined;
+            const backup = firstBackup?.model.trim() || null;
+            const backupCredentialId =
+              firstBackup?.credentialId === undefined
+                ? (agent.credentialId ?? null)
+                : (firstBackup.credentialId ?? null);
+            let switched: { from: string; to: string } | null = null;
             if (plan.kind === "model") {
               if (backup && backup !== thinker.model) {
-                const candidate: Agent = { ...thinker, model: backup };
+                const candidate: Agent = { ...thinker, model: backup, credentialId: backupCredentialId };
                 const canUse = await deps.gateway.hasModelCredential(candidate).catch(() => false);
                 if (canUse) {
                   const from = thinker.model;
                   thinker = candidate;
                   await modelInfoFor(db, thinker.model, run.orgId).catch(() => null);
                   brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
-                  await addRunStep(db, run, "context", { emptyAnswerRetry: { from, to: backup } });
+                  switched = { from, to: backup };
                 }
               }
             } else if (backup && backup !== plan.model && plan.session) {
-              const from = plan.model ?? null;
+              const from = plan.model ?? "";
               const freshId = Bun.randomUUIDv7();
               plan = { ...plan, model: backup, session: { ...plan.session, id: freshId, resume: false } };
               await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
               t.freshSession = freshId;
-              await addRunStep(db, run, "context", { emptyAnswerRetry: { from, to: backup } });
+              switched = { from, to: backup };
             } else if (!agent.brainAccountPinned) {
-              const moved = await moveToNextAccount("empty_answer").catch(() => null);
-              if (!moved?.plan && plan.session) {
+              const moved = await moveToNextAccount("empty_reply").catch(() => null);
+              if (moved?.plan) {
+                switched = { from: plan.kind, to: moved.plan.kind };
+              } else if (plan.session) {
                 const freshId = Bun.randomUUIDv7();
                 plan = { ...plan, session: { ...plan.session, id: freshId, resume: false } };
                 await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
@@ -6545,6 +6554,9 @@ async function executeRunInner(
               await db.update(agentRuns).set({ brainSessionId: freshId }).where(eq(agentRuns.id, run.id));
               t.freshSession = freshId;
             }
+            await addRunStep(db, run, "context", {
+              emptyRetry: switched ? { switched: true, ...switched } : { switched: false },
+            });
             const retryPrompt = betweenAgents
               ? "Your last response was empty (no tool calls and no text). Answer this hand-off now using:\nStatus: done | partial | blocked\nResult: <concrete answer>\nEvidence: <tool, file, command, or none>\n(and Unblock: <concrete step> if blocked)."
               : "Your last response was empty (no tool calls and no text). Answer the request directly now.";
@@ -6553,9 +6565,10 @@ async function executeRunInner(
             await saveTranscript(db, t);
             continue;
           }
-          return fail("empty_answer");
+          return fail("empty_reply");
         }
       }
+      delete t.emptyRetried;
       // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
       // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
       // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.

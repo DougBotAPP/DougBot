@@ -913,7 +913,7 @@ function unblockForFailure(handle: string, reason: string, status: "failed" | "e
   if (reason === "no_ai") {
     return `Connect an AI provider for @${cleanHandle} in workspace settings, or delegate to another agent.`;
   }
-  if (reason === "empty_answer") {
+  if (reason === "empty_reply") {
     return `Retry once with a more specific prompt for @${cleanHandle}, or handle this step directly.`;
   }
   if (reason.includes("stopped by")) {

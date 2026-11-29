@@ -218,7 +218,11 @@ async function vaultSetup() {
     pubsub: f.pubsub,
   });
   const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "MacBook" });
-  await f.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, f.agent.id));
+  // Several vault tests seed >4 queued runs without draining (ADR doug-0090 task limit default is 4).
+  await f.db
+    .update(schema.agents)
+    .set({ machineId: paired.machineId, taskLimit: 16 })
+    .where(eq(schema.agents.id, f.agent.id));
   const computer = fakeComputer({ machineId: paired.machineId, orgId: f.org.id });
   holder.hub = computer.hub;
   await grantScopes(f.db, f.org.id, f.agent.id, [

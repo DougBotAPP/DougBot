@@ -133,7 +133,7 @@ describe("other agents can consult it", () => {
     ).toMatchObject({
       output: { isError: true, content: expect.stringContaining("No person reads this conversation") },
     });
-    expect(agentsDmPrompt()).toContain("Still missing: say in your answer exactly what");
+    expect(agentsDmPrompt()).toContain("Still missing: report Status: blocked with an explicit Unblock: line saying");
     expect(agentsDmPrompt()).not.toContain("ask lia with `ask_user`");
     expect(agentsDmPrompt()).not.toContain("`send_dm` reaches");
 

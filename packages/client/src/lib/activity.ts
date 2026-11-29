@@ -79,6 +79,7 @@ export type ActivityKind =
   | "proposingAgent"
   | "askingAgent"
   | "tellingAgent"
+  | "interruptingAgent"
   | "findingTools"
   | "runningCommand"
   | "runningCommandAny"
@@ -283,6 +284,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   // Another agent of the team (the consultation card says who and what it answered).
   ask_agent: "askingAgent",
   tell_agent: "tellingAgent",
+  interrupt_agent: "interruptingAgent",
   // A CLI session's own tools (docs/adr/doug-0068-agent-as-cli-session.md): the engine shows a catalog call as the
   // tool it called and hides its searches; these are the words when one reaches an app all the same.
   send_message: "askingAgent",

@@ -163,8 +163,11 @@ export const agents = pgTable(
     houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
-    /** Optional fallback model tried once on an `empty_answer` turn with zero steps (ADR doug-0090). Created by `EXTRA_COLUMNS`. */
-    backupModel: text(),
+    /**
+     * Ordered backup API models (up to 8 `{ model, credentialId? }`) used for turn-level failover and zero-step
+     * `empty_reply` recovery (ADR doug-0090, ADR doug-0094). Created by `EXTRA_COLUMNS`.
+     */
+    backupModels: jsonb().$type<Array<{ model: string; credentialId?: string | null }> | null>(),
     /** Optional cap on concurrent non-main-DM tasks for this agent (default 4, ADR doug-0090). Created by `EXTRA_COLUMNS`. */
     taskLimit: integer(),
     /**

@@ -2570,8 +2570,8 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     expect(await runsOf(f.agent.id)).toHaveLength(3);
   });
 
-  describe("empty_answer recovery, quiet turns, duplicate wakes, and hardened chainOf (ADR doug-0090)", () => {
-    test("0-step empty response retries once on backupModel when configured and succeeds", async () => {
+  describe("empty_reply recovery, quiet turns, duplicate wakes, and hardened chainOf (ADR doug-0090)", () => {
+    test("0-step empty response retries once on backupModels when configured and succeeds", async () => {
       const modelsSeen: string[] = [];
       let attempt = 0;
       f = await setup({
@@ -2583,7 +2583,10 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
           return answer("Recovered on backup model.");
         },
       });
-      await f.db.update(schema.agents).set({ backupModel: "claude-haiku-5-5" }).where(eq(schema.agents.id, f.agent.id));
+      await f.db
+        .update(schema.agents)
+        .set({ backupModels: [{ model: "claude-haiku-5-5" }] })
+        .where(eq(schema.agents.id, f.agent.id));
 
       await post("@dev give me a summary");
       await drainOutbox(f.db, f.handlers);
@@ -2596,19 +2599,17 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
         .select()
         .from(schema.agentRunSteps)
         .where(eq(schema.agentRunSteps.runId, runs[0]?.id ?? ""));
-      expect(steps.some((s) => s.kind === "error" && (s.data as { reason?: string }).reason === "empty_answer")).toBe(
-        true,
-      );
       expect(
         steps.some(
           (s) =>
             s.kind === "context" &&
-            (s.data as { emptyAnswerRetry?: { to?: string } }).emptyAnswerRetry?.to === "claude-haiku-5-5",
+            (s.data as { emptyRetry?: { switched?: boolean; to?: string } }).emptyRetry?.switched === true &&
+            (s.data as { emptyRetry?: { to?: string } }).emptyRetry?.to === "claude-haiku-5-5",
         ),
       ).toBe(true);
     });
 
-    test("0-step empty response without backupModel retries once on same model and fails with empty_answer", async () => {
+    test("0-step empty response without backupModels retries once on same model and fails with empty_reply", async () => {
       let calls = 0;
       f = await setup({
         askAgent: true,
@@ -2624,8 +2625,8 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       expect(runs).toHaveLength(1);
       expect(calls).toBe(2);
       expect(runs[0]?.status).toBe("failed");
-      expect(runs[0]?.error).toBe("empty_answer");
-      expect(runErrorDetail("empty_answer")).toEqual({ errorCode: "run.empty_answer" });
+      expect(runs[0]?.error).toBe("empty_reply");
+      expect(runErrorDetail("empty_reply")).toEqual({ errorCode: "run.empty_reply" });
     });
 
     test("quiet turns (heads_up note and agent_interrupted notice) end done silently on empty response with 0 retries", async () => {
@@ -2648,7 +2649,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       await post("@dev notify infra");
       await drainOutbox(f.db, f.handlers);
 
-      // 1. heads_up note: Infra got 1 call, returned empty, ended done silently (no retry, no empty_answer failure).
+      // 1. heads_up note: Infra got 1 call, returned empty, ended done silently (no retry, no empty_reply failure).
       expect(infraCalls).toBe(1);
       const infraRuns = await runsOf(infra.id);
       expect(infraRuns).toHaveLength(1);
@@ -2727,7 +2728,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       expect(devWakeCalls).toBe(2); // no retry!
 
       // Now test a consultation whose previous record was a syntheticFailure (handledAt stays null):
-      // a subsequent consult_reply returning empty is NOT silenced and fails with empty_answer after 1 retry.
+      // a subsequent consult_reply returning empty is NOT silenced and fails with empty_reply after 1 retry.
       const dm = await openAgentDm(f.db, f.org.id, f.agent.id, infra.id);
       const qMsg = await insertMessage(f.db, {
         orgId: f.org.id,
@@ -2794,7 +2795,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
 
       const lateRun = (await runsOf(f.agent.id)).find((r) => r.triggerMessageId === lateWake.id);
       expect(lateRun?.status).toBe("failed");
-      expect(lateRun?.error).toBe("empty_answer");
+      expect(lateRun?.error).toBe("empty_reply");
     });
 
     test("hardened chainOf blocks hand-back across continueRun, @mention from another agent, and multiple joined consultations", async () => {
@@ -2967,7 +2968,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       expect(kicked?.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
     });
 
-    test("consulted run failing with empty_answer notifies requester immediately with Status: blocked + Unblock + syntheticFailure", async () => {
+    test("consulted run failing with empty_reply notifies requester immediately with Status: blocked + Unblock + syntheticFailure", async () => {
       f = await setup({
         askAgent: true,
         reply: (req) => {
@@ -2983,7 +2984,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
 
       const [infraRun] = await runsOf(infra.id);
       expect(infraRun?.status).toBe("failed");
-      expect(infraRun?.error).toBe("empty_answer");
+      expect(infraRun?.error).toBe("empty_reply");
 
       const [c] = await consultations();
       expect(c?.status).toBe("failed");
@@ -2994,7 +2995,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       expect(notices).toHaveLength(1);
       const notice = notices[0]?.meta.notice as { text?: string; refs?: Record<string, string> };
       expect(notice.text).toContain("Status: blocked");
-      expect(notice.text).toContain("empty_answer");
+      expect(notice.text).toContain("empty_reply");
       expect(notice.text).toContain("Unblock:");
       expect(notice.refs?.syntheticFailure).toBe("1");
     });

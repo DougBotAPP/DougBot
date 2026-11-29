@@ -72,9 +72,10 @@ All consultations with `expects_reply = true` (`ask_agent` and `tell_agent`, inc
   still-running colleagues and drains all already-closed unreported consultations (`flushReadyHandOffsForPersonTurn`)
   atomically into that turn's context alongside `Still working:` and `No answer comes from:`.
 
-### 3. `empty_answer` single retry, quiet turns, and duplicate suppression
+### 3. `empty_reply` single retry, quiet turns, and duplicate suppression
 
-`agents.backup_model` (nullable, via `EXTRA_COLUMNS`) stores an optional fallback model for an agent.
+`agents.backup_models` (`jsonb`, nullable, via `EXTRA_COLUMNS`, shared with `doug-0094`) stores an ordered list of
+fallback models (`{ model, credentialId? }[]`) for an agent.
 
 At turn end, when a run produces no text, posted nothing, and is not explicitly silent:
 
@@ -82,11 +83,11 @@ At turn end, when a run produces no text, posted nothing, and is not explicitly 
   for consultations already handled by a prior completed turn) finish `done` silently (`passed: true`) with no retry
   and no error.
 - Otherwise, when zero steps were executed (`work === 0` and no executed calls) and the run has not yet retried an
-  empty answer, the executor records an `error` step (`reason: "empty_answer", retrying: true`) and retries **once**:
-  using `agent.backupModel` when configured and available (or the next account for an unpinned computer brain), else
-  retrying once on the same model (fresh session on a computer brain) with a context-appropriate prompt.
-- If the retry also produces no text and zero steps, the run fails with error `"empty_answer"` (recognized by
-  `runErrorDetail` alongside `"empty_reply"`).
+  empty reply, the executor records a `context` step (`emptyRetry`) and retries **once**: using the first available
+  entry in `agent.backupModels` (or the next account for an unpinned computer brain), else retrying once on the same
+  model (fresh session on a computer brain) with a context-appropriate prompt.
+- If the retry also produces no text and zero steps, the run fails with error `"empty_reply"` (aligned with
+  `runErrorDetail` and `doug-0094`).
 
 `agent_consultations.handled_by_run_id` and `handled_at` track consultations consumed by a requester run that finished
 `done` from a real (non-`synthetic_failure`) reply, so late duplicates for an already-handled `(asker_run_id,
