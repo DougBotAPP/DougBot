@@ -46,6 +46,7 @@ import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
 import { createToastStore } from "./lib/toast";
 import { withWebPushSignOut } from "./lib/web-push";
+import { resumeWorkspaceSwitch } from "./lib/workspace-switch";
 import { routeTree } from "./routeTree.gen";
 
 // Errors from the very start wait for the server to say where reports go (ADR 0104), asked before anything that can
@@ -130,6 +131,8 @@ const accountMoved = takeAccountMove();
 const asAccount = accountInLink(window.location.search);
 if (accountMoved || (asAccount && inDesktopApp())) sessionStore.remove(STORAGE_KEYS.outbox);
 followAccountChanges();
+// A workspace switch that loaded this page (another account): its curtain goes on here.
+resumeWorkspaceSwitch();
 watchAccount(api, () => queryClient.getQueryData<Me | null>(keys.me)?.user.id ?? null);
 // What waits for the connection survives a reload of this tab: a new version loaded after a deploy, for one.
 outbox.keep(queryClient, {

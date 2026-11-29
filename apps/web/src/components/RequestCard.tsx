@@ -219,6 +219,7 @@ export function RequestCard({
   locked = false,
   answer,
   ended: over = false,
+  peek,
 }: {
   id: string;
   kind: RequestKind;
@@ -271,6 +272,8 @@ export function RequestCard({
   answer?: RequestAnswer;
   /** Decided with nothing to say in the footer (a card of several requests: each row says how it ended). */
   ended?: boolean;
+  /** Something standing on the card's top edge (the Doug over an approval, `DougApprove`). */
+  peek?: ReactNode;
 }) {
   const { t } = useTranslation();
   const registry = useContext(AskRegistryContext);
@@ -348,6 +351,7 @@ export function RequestCard({
   );
   const inner = (
     <>
+      {peek && <span className="rq__peek">{peek}</span>}
       <CardSky color={colorOf(agent)} />
       {(!headless || waitsOnOther) && (
         <div className="rq__head">

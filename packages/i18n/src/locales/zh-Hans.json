@@ -2779,6 +2779,13 @@
       "dismiss": "关闭摘要"
     },
     "boot": "正在打开你的工作区",
+    "switching": "正在切换工作区",
+    "opening": "正在打开 {{name}}",
+    "ready": "{{name}} 已准备就绪",
+    "readyLine": "你的团队和智能体现在可以进来了。",
+    "bye": "回头见",
+    "byeLine": "你已退出账号。",
+    "agentMade": "{{name}} 加入了团队",
     "busy": {
       "thinking": "工作中",
       "writing": "正在输入"

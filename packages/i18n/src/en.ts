@@ -3030,6 +3030,15 @@ export const en = {
       dismiss: "Close summary",
     },
     boot: "Opening your workspace",
+    /** The workspace switch's curtain (docs/adr/doug-0060-animations.md, addendum 2026-11-29). */
+    switching: "Switching workspace",
+    opening: "Opening {{name}}",
+    /** The Doug's moments over the app (docs/adr/doug-0060-animations.md, addendum 2026-11-30). */
+    ready: "{{name}} is ready",
+    readyLine: "Your team and your agents can come in now.",
+    bye: "See you soon",
+    byeLine: "You signed out of your account.",
+    agentMade: "{{name}} joined the team",
     busy: { thinking: "working", writing: "writing" },
     working_one: "{{count}} agent working",
     working_other: "{{count}} agents working",

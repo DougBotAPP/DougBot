@@ -1,11 +1,11 @@
 import { noAnswer } from "@dougbot/client/lib/errors";
-import { Button, EmptyState } from "@dougbot/ui";
+import { Button, DougNap, EmptyState } from "@dougbot/ui";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useBrowserOffline } from "@/chat/offline";
 import { DesktopDragStrip } from "@/components/DesktopTitleBar";
-import { BootSplash } from "@/components/Sky";
+import { BootSplash } from "@/components/DougScreens";
 import { useServerBack } from "@/hooks/useServerBack";
 import { onVersionReload, reloadIfStale, reloadingForNewVersion } from "@/lib/app-version";
 import { inDesktopApp, pageReadyAfterPaint } from "@/lib/desktop";
@@ -26,7 +26,9 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
   const sent = useSyncExternalStore(onReportTaken, () => reportTaken(id));
   const unreachable = noAnswer(error);
   const offline = useBrowserOffline();
-  useServerBack(unreachable);
+  // Back: the Doug wakes in his tile a moment before the page loads again (docs/adr/doug-0060-animations.md).
+  const [back, setBack] = useState(false);
+  useServerBack(unreachable, () => setBack(true));
   // The sky only while the reload is on its way: a person who stayed (a page asked before leaving) gets the crash back.
   const reloading = useSyncExternalStore(onVersionReload, reloadingForNewVersion);
   useEffect(pageReadyAfterPaint, []);
@@ -40,19 +42,23 @@ export function ErrorScreen({ error }: ErrorComponentProps) {
       {inDesktopApp() && <DesktopDragStrip />}
       <header className="page__header">
         <h1 className="page-title">
-          {unreachable ? t(offline ? "empty.offlineTitle" : "empty.unreachableTitle") : t("empty.crashTitle")}
+          {unreachable
+            ? t(back ? "channel.backOnline" : offline ? "empty.offlineTitle" : "empty.unreachableTitle")
+            : t("empty.crashTitle")}
         </h1>
       </header>
       {unreachable ? (
         <EmptyState
-          icon="plug"
+          art={<DougNap awake={back} />}
           actions={
-            <Button variant="primary" icon="refresh" onClick={reload}>
-              {t("common.retry")}
-            </Button>
+            back ? undefined : (
+              <Button variant="primary" icon="refresh" onClick={reload}>
+                {t("common.retry")}
+              </Button>
+            )
           }
         >
-          {t(offline ? "empty.offlineText" : "empty.unreachableText")}
+          {back ? null : t(offline ? "empty.offlineText" : "empty.unreachableText")}
         </EmptyState>
       ) : (
         <EmptyState

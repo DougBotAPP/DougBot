@@ -6950,6 +6950,27 @@
   "sky.boot": {
     "value": "Opening your workspace"
   },
+  "sky.switching": {
+    "value": "Switching workspace"
+  },
+  "sky.opening": {
+    "value": "Opening {{name}}"
+  },
+  "sky.ready": {
+    "value": "{{name}} is ready"
+  },
+  "sky.readyLine": {
+    "value": "Your team and your agents can come in now."
+  },
+  "sky.bye": {
+    "value": "See you soon"
+  },
+  "sky.byeLine": {
+    "value": "You signed out of your account."
+  },
+  "sky.agentMade": {
+    "value": "{{name}} joined the team"
+  },
   "sky.busy.thinking": {
     "value": "working"
   },

@@ -2917,6 +2917,15 @@ export const ptBR = {
       dismiss: "Fechar resumo",
     },
     boot: "Abrindo seu workspace",
+    /** The workspace switch's curtain (docs/adr/doug-0060-animations.md, addendum 2026-11-29). */
+    switching: "Trocando de workspace",
+    opening: "Abrindo {{name}}",
+    /** The Doug's moments over the app (docs/adr/doug-0060-animations.md, addendum 2026-11-30). */
+    ready: "{{name}} está pronta",
+    readyLine: "Seu time e seus agentes já podem entrar.",
+    bye: "Até logo",
+    byeLine: "Você saiu da sua conta.",
+    agentMade: "{{name}} entrou no time",
     busy: { thinking: "trabalhando", writing: "escrevendo" },
     working_one: "{{count}} agente trabalhando",
     working_other: "{{count}} agentes trabalhando",

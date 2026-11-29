@@ -161,8 +161,12 @@ describe("EmptyState with sky", () => {
   });
 
   test("a panel's agent is smaller, and an inline list never grows one", () => {
-    const panel = render(<EmptyState size="panel" agent title="Aqui" />);
+    const panel = render(<EmptyState size="panel" agent who={{ name: "Rosa", handle: "rosa" }} title="Aqui" />);
     expect(panel.container.querySelector<HTMLElement>(".ac-sticker")?.style.width).toBe("96px");
+    // The Doug himself peeks over the edge instead (docs/adr/doug-0060-animations.md, addendum 2026-11-30).
+    const doug = render(<EmptyState size="panel" agent title="Aqui" />);
+    expect(doug.container.querySelector(".ac-empty__doug .db-peek")).not.toBeNull();
+    expect(doug.container.querySelector(".ac-sticker")).toBeNull();
     const inline = render(<EmptyState size="inline" agent title="Nada com esse nome" />);
     expect(inline.container.querySelector(".ac-empty--inline .ac-sticker")).toBeNull();
     expect(inline.container.querySelector(".ac-empty--inline .ac-empty__agent")).toBeNull();

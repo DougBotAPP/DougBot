@@ -27,6 +27,11 @@ pub const LABEL: &str = "main-cover";
 pub const OPENING: Duration = Duration::from_secs(1);
 /// The cover fades out (cover.css) before it is hidden.
 const FADE: Duration = Duration::from_millis(260);
+/// Its way out when the Doug may still be walking (the opening, a workspace switch): he flies into his place first
+/// (`WALK.fly` + `WALK.exit` in packages/ui motion/doug-walk.ts, docs/adr/doug-0060-animations.md addendum 2026-11-29).
+const FADE_LONG: Duration = Duration::from_millis(600);
+/// A workspace switch's words count for the page load that follows them within this.
+const NOTE_FRESH: Duration = Duration::from_secs(10);
 /// The DougBot ground (`--db-palco`, packages/ui dougbot-tokens.css), before the cover's page paints.
 const SKY: Color = Color(10, 10, 10, 255);
 /// Written when the window opens, removed when the site paints: still there at the next opening, the last one
@@ -47,6 +52,10 @@ struct Shown {
     since: Option<(Instant, Duration)>,
     /// Each showing gets a new one: a late hide meant for an earlier showing does nothing.
     generation: u64,
+    /// The words of a workspace switch the site said is loading (`note`), for the next showing.
+    note: Option<(serde_json::Value, Instant)>,
+    /// This showing plays the Doug walking (the opening, a switch): its way out is `FADE_LONG`.
+    long_exit: bool,
 }
 
 /// On Linux, Tauri packs a child web view beside the site in the window's GtkBox, never over it (`add_child`'s
@@ -89,7 +98,14 @@ pub fn attach(app: &AppHandle, window: &tauri::Window) -> tauri::Result<()> {
     let mut shown = lock(app);
     shown.since = Some((Instant::now(), OPENING));
     shown.generation += 1;
+    shown.long_exit = true;
     Ok(())
+}
+
+/// The site says a workspace switch loads next (`this_mac` `coverNote`): the cover that shows over that load says
+/// these words ("Switching workspace", where to) and plays the switch.
+pub fn note(app: &AppHandle, title: &str, line: &str) {
+    lock(app).note = Some((serde_json::json!({ "title": title, "line": line }), Instant::now()));
 }
 
 fn lock(app: &AppHandle) -> std::sync::MutexGuard<'_, Shown> {
@@ -99,7 +115,7 @@ fn lock(app: &AppHandle) -> std::sync::MutexGuard<'_, Shown> {
 /// Covers the site now (it is loading a whole page again), for at least `min`. Already covering (the
 /// splash, when the first load starts), it keeps whatever minimum is left.
 pub fn show(app: &AppHandle, min: Duration) {
-    let was_shown = {
+    let (was_shown, note) = {
         let mut shown = lock(app);
         let now = Instant::now();
         let left = shown
@@ -109,11 +125,18 @@ pub fn show(app: &AppHandle, min: Duration) {
         let was_shown = shown.since.is_some();
         shown.generation += 1;
         shown.since = Some((now, min.max(left)));
-        was_shown
+        // A switch's words count once, for a load soon after the site said them.
+        let note = shown.note.take().filter(|(_, at)| at.elapsed() < NOTE_FRESH).map(|(words, _)| words);
+        if !was_shown {
+            shown.long_exit = note.is_some();
+        }
+        (was_shown, note)
     };
     let Some(cover) = app.get_webview(LABEL) else { return };
     if !was_shown {
-        let _ = cover.eval("window.__coverShown?.()");
+        // The words as JSON: data for the cover's page, never script.
+        let words = note.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
+        let _ = cover.eval(&format!("window.__coverShown?.({words})"));
     }
     // Whatever became of its size while it was hidden, it shows as large as the window.
     if let Some(Ok(size)) = app.get_window(main_window::LABEL).map(|w| window_points(&w)) {
@@ -136,10 +159,11 @@ fn window_is_key(app: &AppHandle) -> bool {
 
 /// The site painted: the cover fades and steps aside (after its minimum, when it has one).
 pub fn hide(app: &AppHandle) {
-    let (wait, generation) = {
+    let (wait, generation, fade) = {
         let shown = lock(app);
         let Some((since, min)) = shown.since else { return };
-        (min.saturating_sub(since.elapsed()), shown.generation)
+        let fade = if shown.long_exit { FADE_LONG } else { FADE };
+        (min.saturating_sub(since.elapsed()), shown.generation, fade)
     };
     let app = app.clone();
     std::thread::spawn(move || {
@@ -151,7 +175,7 @@ pub fn hide(app: &AppHandle) {
         }
         if let Some(cover) = &cover {
             let _ = cover.eval("window.__coverFade?.()");
-            std::thread::sleep(FADE);
+            std::thread::sleep(fade);
         }
         {
             let mut shown = lock(&app);

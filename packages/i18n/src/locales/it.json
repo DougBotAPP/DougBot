@@ -2939,6 +2939,13 @@
       "dismiss": "Chiudi riepilogo"
     },
     "boot": "Apertura del tuo spazio di lavoro",
+    "switching": "Cambio di workspace",
+    "opening": "Apertura di {{name}}",
+    "ready": "{{name}} è pronta",
+    "readyLine": "Il tuo team e i tuoi agenti possono già entrare.",
+    "bye": "A presto",
+    "byeLine": "Sei uscito dal tuo account.",
+    "agentMade": "{{name}} è entrato nel team",
     "busy": {
       "thinking": "al lavoro",
       "writing": "sta scrivendo"

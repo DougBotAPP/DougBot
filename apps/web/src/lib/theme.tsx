@@ -1,5 +1,6 @@
 import { switchTheme } from "@dougbot/ui";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { showThemeTurn } from "./doug-moments";
 import { STORAGE_KEYS, storage } from "./storage";
 
 export type ThemePreference = "light" | "dark" | "system";
@@ -38,11 +39,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     switchTheme(resolved);
   }, [resolved]);
 
-  const setPreference = useCallback((value: ThemePreference) => {
-    setPreferenceState(value);
-    if (value === "dark") storage.remove(STORAGE_KEYS.theme);
-    else storage.set(STORAGE_KEYS.theme, value);
-  }, []);
+  const setPreference = useCallback(
+    (value: ThemePreference) => {
+      // The person's own choice turns the Doug's tile with it, day to night or back (docs/adr/doug-0060-animations.md).
+      const next = value === "system" ? (systemDark ? "dark" : "light") : value;
+      if (next !== resolved) showThemeTurn(next === "dark");
+      setPreferenceState(value);
+      if (value === "dark") storage.remove(STORAGE_KEYS.theme);
+      else storage.set(STORAGE_KEYS.theme, value);
+    },
+    [resolved, systemDark],
+  );
 
   const value = useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved, setPreference]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

@@ -2940,6 +2940,13 @@
       "dismiss": "Fermer le résumé"
     },
     "boot": "Ouverture de votre espace de travail",
+    "switching": "Changement de workspace",
+    "opening": "Ouverture de {{name}}",
+    "ready": "{{name}} est prête",
+    "readyLine": "Votre équipe et vos agents peuvent entrer.",
+    "bye": "À bientôt",
+    "byeLine": "Vous vous êtes déconnecté de votre compte.",
+    "agentMade": "{{name}} a rejoint l’équipe",
     "busy": {
       "thinking": "au travail",
       "writing": "écrit"

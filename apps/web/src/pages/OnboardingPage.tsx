@@ -58,17 +58,19 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { DeleteAccountDialog } from "@/components/DeleteAccount";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
+import { BootSplash } from "@/components/DougScreens";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { ErrorState } from "@/components/Loading";
 import { COMPACT_QUERY, DESKTOP_QUERY, useMediaQuery } from "@/components/NavDrawer";
 import { OrgProvider } from "@/components/org-context";
 import { ImageCropDialog, OrgMark } from "@/components/ProfilePhoto";
-import { BootSplash, OnboardingHorizon, OnboardingProgress } from "@/components/Sky";
+import { OnboardingHorizon, OnboardingProgress } from "@/components/Sky";
 import { StepRail } from "@/components/StepRail";
 import { ZonePicker } from "@/components/ZoneSelect";
 import { useSignOut } from "@/hooks/useSignOut";
 import { localePatch, rememberLocale } from "@/i18n";
 import { ARRIVAL_BETA_ONLY, ARRIVAL_PARAM } from "@/lib/arrival";
+import { showWorkspaceReady } from "@/lib/doug-moments";
 import { sendNewLink } from "@/lib/email-confirmation";
 import { lookOf } from "@/lib/look";
 import { useOpenParam } from "@/lib/open-param";
@@ -427,6 +429,9 @@ export function OnboardingPage() {
       // The answer that finished it says who the person is now: it opens without asking the server again.
       if (done.me) qc.setQueryData(keys.me, done.me);
       else await qc.invalidateQueries({ queryKey: keys.me });
+      // Over the workspace it opens: the Doug rises into his tile, which turns into this workspace's icon.
+      const made = done.me?.organizations.find((o) => o.id === target.orgId);
+      showWorkspaceReady(made?.name ?? org.trim(), made?.logo ?? null);
       const params = { orgId: target.orgId };
       // Wherever it opens, on its arrival (ADR 0160): the beta notice, then Connect an AI; the notice alone once the
       // rail offered the AI (in this visit, or left for later in an earlier one), or when the plan was left for later

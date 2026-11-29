@@ -805,6 +805,12 @@ fn checked(request: &Value) -> Result<Value, String> {
         }
         // The folder is the app's to know: the page names none.
         Some("files") => Ok(json!({ "kind": "files" })),
+        // A workspace switch's words for the cover over the next load: two short lines of text, never markup.
+        Some("coverNote") => {
+            let title = display_name(request.get("title")).ok_or("bad title")?;
+            let line = display_name(request.get("name")).unwrap_or_default();
+            Ok(json!({ "kind": "coverNote", "title": title, "name": line }))
+        }
         // The app icon (ADR 0179): one of the app's own ids, an agent the site drew (who it is and its two PNGs), or
         // none to read the one kept.
         Some("appIcon") => {
@@ -1161,6 +1167,15 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             let others: Vec<_> = crate::workspaces::list(&app).into_iter().filter(|s| s.server != origin).collect();
             return Ok(json!({ "servers": others }));
         }
+        // A workspace switch loads next: the cover over that load says so (cover.rs `note`).
+        Some("coverNote") => {
+            crate::cover::note(
+                &app,
+                request["title"].as_str().unwrap_or_default(),
+                request["name"].as_str().unwrap_or_default(),
+            );
+            return Ok(json!({}));
+        }
         // "Add a workspace": the welcome window, in that mode.
         Some("addWorkspace") => {
             *app.state::<crate::workspaces::WelcomeMode>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some("add");
@@ -1434,6 +1449,21 @@ mod tests {
             Ok(json!({ "kind": "files" }))
         );
         assert!(checked(&json!({ "kind": "runner_send" })).is_err());
+    }
+
+    #[test]
+    fn cover_note_is_two_lines_of_text() {
+        assert_eq!(
+            checked(&json!({ "kind": "coverNote", "title": " Trocando de workspace ", "name": "Abrindo Zim", "x": 1 })),
+            Ok(json!({ "kind": "coverNote", "title": "Trocando de workspace", "name": "Abrindo Zim" }))
+        );
+        assert_eq!(
+            checked(&json!({ "kind": "coverNote", "title": "Trocando de workspace" })),
+            Ok(json!({ "kind": "coverNote", "title": "Trocando de workspace", "name": "" }))
+        );
+        for bad in [json!({ "kind": "coverNote" }), json!({ "kind": "coverNote", "title": "a\nb" })] {
+            assert!(checked(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

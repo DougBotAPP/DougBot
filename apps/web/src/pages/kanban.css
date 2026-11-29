@@ -271,3 +271,13 @@
   color: var(--muted);
   text-decoration: line-through;
 }
+
+/* Done just now: the Doug rises from the card's bottom edge in its corner, smiles and sinks back (DougCheer); the card
+   clips him, so he comes from behind its edge. */
+.kb-card__cheer {
+  position: absolute;
+  right: var(--space-3);
+  bottom: 0;
+  line-height: 0;
+  pointer-events: none;
+}

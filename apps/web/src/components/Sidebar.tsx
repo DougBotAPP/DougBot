@@ -85,6 +85,8 @@ import {
   CountBadge,
   CountChip,
   cx,
+  DougLogoImage,
+  DougNap,
   Icon,
   type IconName,
   Kbd,
@@ -140,7 +142,7 @@ import { switchAccount } from "@/lib/accounts";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
 import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
-import { onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
+import { inDesktopApp, onPhoneAsk, takePhoneAsk, thisMac } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
@@ -148,6 +150,7 @@ import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
 import { useScrollEdges } from "@/lib/scroll-edges";
 import { rightHandSeen, STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { startWorkspaceSwitch } from "@/lib/workspace-switch";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
 import { useStreams } from "@/realtime/context";
@@ -1089,12 +1092,12 @@ export function Sidebar() {
         {/* The signature on top (IDENTIDADE.md §3): the Doug close up and the name, no box. */}
         {!rail &&
           (personal ? (
-            <Logo className="sidebar__assina" size={18} />
+            <Logo className="sidebar__assina" size={18} mark={<SidebarMark />} />
           ) : (
             // DougBot: the signature, then the bell and the collapse as loose icons on its line, so the person's block
             // and Go to… below have the whole width.
             <div className="sidebar__brand-row">
-              <Logo className="sidebar__assina" size={18} />
+              <Logo className="sidebar__assina" size={18} mark={<SidebarMark />} />
               <span className="sidebar__brand-acts">
                 <AgoraButton below={compact} className="sidebar__agora" />
                 {bell}
@@ -2921,7 +2924,10 @@ function MenuWorkspaces() {
             {accountAlone(g) && (
               <MenuItem
                 leading={<Avatar kind="person" name={g.account.name} size="sm" />}
-                onSelect={() => void switchAccount(api, g.account.userId).catch(() => {})}
+                onSelect={() => {
+                  void announceSwitch(g.account.name, null, t);
+                  void switchAccount(api, g.account.userId).catch(() => {});
+                }}
               >
                 {g.account.name}
               </MenuItem>
@@ -2939,7 +2945,7 @@ function MenuWorkspaces() {
                   onSelect={() => {
                     if (g.here) {
                       if (!o.current) go(o.id);
-                    } else openElsewhere(api, g, o.id);
+                    } else openElsewhere(api, g, o.id, o.name, t);
                   }}
                 >
                   {shown.name}
@@ -3005,9 +3011,27 @@ const accountAlone = (g: WorkspaceGroup): g is WorkspaceGroup & { account: NonNu
  * Opens a workspace that isn't the open account's: another account of this browser on this server (the browser moves
  * to it, ADR 0183), or another server of the desktop app (the window goes there, as the account it belongs to).
  */
-function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) {
-  if (g.sameServer && g.account) void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
-  else void thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {});
+function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string, name: string, t: TFunction) {
+  if (g.sameServer && g.account) {
+    void announceSwitch(name, orgId, t);
+    void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
+    return;
+  }
+  // Another server of the desktop app: its cover says it over the load (the note first, then the move).
+  void announceSwitch(name, orgId, t, false).finally(() =>
+    thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {}),
+  );
+}
+
+/**
+ * A switch that loads the page again says so through the load (docs/adr/doug-0060-animations.md, addendum
+ * 2026-11-29): the curtain now, a note the next page of this server picks up (`sameServer`), and in the desktop app the
+ * words its cover shows over the load (an older app refuses them: its cover opens as usual).
+ */
+function announceSwitch(name: string, orgId: string | null, t: TFunction, sameServer = true): Promise<unknown> {
+  const title = t("sky.switching");
+  startWorkspaceSwitch(name, orgId, { reload: sameServer, title });
+  return inDesktopApp() ? thisMac.coverNote(title, t("sky.opening", { name })).catch(() => {}) : Promise.resolve();
 }
 
 /**
@@ -3305,6 +3329,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                     leading={<Avatar kind="person" name={g.account.name} size="md" />}
                     onSelect={() => {
                       onDone();
+                      void announceSwitch(g.account.name, null, t);
                       void switchAccount(api, g.account.userId).catch(() => {});
                     }}
                   >
@@ -3334,7 +3359,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                       }
                       onSelect={() => {
                         onDone();
-                        if (!g.here) openElsewhere(api, g, o.id);
+                        if (!g.here) openElsewhere(api, g, o.id, o.name, t);
                         else if (!o.current) void navigate({ to: "/org/$orgId", params: { orgId: o.id } });
                       }}
                     >
@@ -3391,4 +3416,30 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
       </MenuOverlayGroup>
     </>
   );
+}
+
+/** How long the sidebar's Doug stays awake on screen after the person is back, smiling, before the still logo. */
+const SIDEBAR_WAKE_MS = 2000;
+
+/**
+ * The signature's Doug in the sidebar (docs/adr/doug-0060-animations.md, addendum 2026-11-30): asleep in his tile with
+ * "z"s while the person is away, waking surprised when they're back, then the still logo again (no clock runs while
+ * nothing happens).
+ */
+function SidebarMark() {
+  const { me } = useOrg();
+  const away = usePersonPresence(me.user.id)?.presence === "away";
+  const [waking, setWaking] = useState(false);
+  const wasAway = useRef(away);
+  useEffect(() => {
+    if (wasAway.current && !away) {
+      setWaking(true);
+      const timer = setTimeout(() => setWaking(false), SIDEBAR_WAKE_MS);
+      wasAway.current = away;
+      return () => clearTimeout(timer);
+    }
+    wasAway.current = away;
+  }, [away]);
+  if (!away && !waking) return <DougLogoImage fill />;
+  return <DougNap size={26} awake={!away} />;
 }

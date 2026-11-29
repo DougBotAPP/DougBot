@@ -65,3 +65,84 @@ a mid Android) and Reduce Motion / `prefers-reduced-motion` turns everything int
   old image for its first frame.
 - Previews of every animation, rendered frame by frame from these functions over the approved mock screens, are made
   by `render-previews.ts` in the redesign mocks' `animacoes/` folder.
+
+## Addendum 2026-11-29: the Doug walks into his tile, and the workspace switch says so
+
+The owner asked for the switch between workspaces to say "Switching workspace" while it loads, and for better
+openings. Chosen over prototypes made from the identity's own art:
+
+- **The opening** (`packages/ui/src/motion/doug-walk.ts`, pure functions of the time in the tile's own units): the
+  tile pops; the old logo (his head upright, the app icon's front pose) walks in from the left in small rocking hops,
+  crouches, jumps into the tile, lands with a squash and smiling eyes, then comes closer and turns into the official
+  logo (the peek pose). Outside the tile he is the green glass head; the part of him over the tile is black (a clip by
+  the tile, not a timed fade: the owner found a timed change slow). In the animated logo he is `BLEED` (14%) bigger
+  than the still icon so the tile always crops him, and no motion lifts him past that (a lime strip showed under him
+  when an easing overshot; `packages/ui/test/doug-walk.test.ts` holds it). Waiting, he looks around, blinks and hops a
+  little.
+- **The switch** loops: back to his whole self, a hop out to the right and a walk off, the tile turning like a door,
+  a walk in from the left, a hop in, closer again; with "Switching workspace…" and "Opening <name>".
+- **Nothing waits for it** (§4 still holds): when the host is ready he flies into his place (`WALK.fly`) and the tile
+  lifts and fades (`WALK.exit`). Reduced motion: the logo fades in and out.
+- **Drawing** (`motion/doug-stage.ts`): one framework-free SVG renderer, mounted by the web's `DougStage`
+  (`packages/ui`) and by the desktop's cover, so both play the same frames. The web's boot screen and the switch's
+  curtain are `apps/web/src/components/DougScreens.tsx` (`BootSplash`, `WorkspaceSwitch`): the curtain starts on any
+  move from one workspace to another, stays at least 1.1 s, and goes on in a page that loaded for a switch (another
+  account: `lib/workspace-switch.ts`, a note in `sessionStore` that `index.html` reads too). The desktop's cover plays
+  the opening, and the switch when the site said one loads (`this_mac` `coverNote`, `cover::note`; its way out is then
+  `FADE_LONG`, the flight and the lift).
+- The phone's launch (§4) keeps its own timeline for now; moving it to `doug-walk` is the next step.
+
+## Addendum 2026-11-30: the Doug in more places
+
+The owner approved eight small scenes from prototypes, all in `packages/ui/src/motion/doug-scenes.ts` (pure functions
+of the time, held by `packages/ui/test/doug-scenes.test.ts`) and drawn by `components/DougScenes.tsx` with the one head
+renderer `createDougHead` (`motion/doug-stage.ts`): green glass outside a tile, black in one, the logo's bigger
+cropped self in a tile, transform and opacity only, one still frame with reduced motion.
+
+- **No connection** (`DougNap`, the web's `ErrorScreen` when the server doesn't answer): asleep in his dimmed tile with
+  lime "z"s; when the health check answers he wakes surprised, hops (within the bleed) and smiles, "Connected again",
+  and the page loads again `BACK_SHOWN_MS` later (`useServerBack`'s `onBack`). The desktop's cover shows the "z"s
+  while its server can't be reached (`data-asleep`, CSS only).
+- **An empty place** (`DougPeek`, `EmptyState` with the Doug as its agent): his head over a ledge, asleep, rising a
+  little to follow the pointer while it moves. Another agent's look keeps its sticker.
+- **The Doug at work** (`DougWalker`): in his live row before any word arrives, a little Doug walking.
+- **A page not found** (`DougLost`, the root's `NotFound`): he walks in, looks both ways, a "?", walks off, again later.
+- **A workspace made** (`DougReady`, over the workspace the onboarding opens: `showWorkspaceReady`): he rises into his
+  tile, the tile turns into the workspace's logo (or initial), lime confetti, "<name> is ready".
+- **A task done on a board** (`DougCheer`, a board card whose `done` turns true, here or live): he rises from the
+  card's bottom edge in its corner, smiles and sinks back.
+- **Signing out** (`DougBye`, `useSignOut`): the opening backwards over the app, "See you soon"; the sign-in opens
+  under it at once (nothing waits for him).
+- **A new version** (`DougSide`, the update card): he rises over the card's top edge, surprised, then looks at Reload.
+
+The moments over the whole app (a workspace made, signing out) are `apps/web/src/lib/doug-moments.ts`, drawn by
+`DougMoments` beside the switch's curtain at the root.
+
+### Second batch (same day)
+
+Approved from prototypes after the first: the run that failed was left out.
+
+- **The opening lands on the sidebar's logo** (`Landing`, `LAND_MS` in `doug-walk.ts`; `DougStage`'s `landOn`): the
+  routes' pending screen only holds the opening (`BootSplash`), played by one curtain at the root (`BootCurtain`), so
+  when the page is ready the tile flies onto `.sidebar__assina .ac-logo__mark` and shrinks to it whole while the ground
+  thins; with no sidebar it lifts and fades as before.
+- **The theme turning** (`DougTheme`, `themeFrame`; `theme.tsx` on the person's own choice): a floating tile turns from
+  the day's green glass to the night's ground (`DOUG_NIGHT_URI`, the app icons' night stage), his eyes shut at the
+  switch. It leaves the page usable (`MomentFloat`).
+- **An approval** (`DougApprove`, `approveFrame`; `RequestCard`'s `peek` from `ApprovalAsk`): on a card that was
+  waiting when it showed, he peeks over its top edge looking at its buttons; approved he smiles and hops, with lime
+  confetti only for a sensitive action (`importantApproval`, `micro.ts`); then he sinks back.
+- **An app connected** (`DougPlug`, `plugFrame`; `ConnectedDone`'s `logo`): he pulls a lime cable into the app's
+  official tile, which lights as it plugs in.
+- **An agent made** (`DougCarry`, `carryFrame`; `showAgentMade` from both ways of making one): he carries its avatar
+  in its color over his head and sets it down, "<name> joined the team", floating over the page.
+- **A search with no result** (`DougSearch`, `searchFrame`; Busca and its panel): he looks around with a lime lens and
+  shrugs.
+- **A file dragged over the Drive** (`DougPeek alert`): he peeks over a ledge, surprised, his eyes on the file
+  (`dragover`). The catch after the drop was left out: the drop area goes the moment the file lands.
+- **Away** (`SidebarMark` in `Sidebar.tsx`, `DougNap` with `awake`): the sidebar signature's Doug sleeps with "z"s
+  while the person is away and wakes when they're back, then the still logo again (no clock while nothing happens).
+  The person's own photo is never the Doug, so his is the sidebar's.
+- **A message sent** (`Composer`'s `data-sent`, `motion.css`): the send button pops where it is with a soft lime glow.
+- **"Go to…"** (`DougSeek` in `CommandPalette`, where the magnifier was): his eyes follow what is typed, then the row
+  chosen with the arrows.

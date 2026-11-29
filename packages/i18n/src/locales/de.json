@@ -2858,6 +2858,13 @@
       "dismiss": "Zusammenfassung schließen"
     },
     "boot": "Dein Workspace wird geöffnet",
+    "switching": "Workspace wird gewechselt",
+    "opening": "{{name}} wird geöffnet",
+    "ready": "{{name}} ist bereit",
+    "readyLine": "Dein Team und deine Agenten können jetzt rein.",
+    "bye": "Bis bald",
+    "byeLine": "Du hast dich abgemeldet.",
+    "agentMade": "{{name}} ist jetzt im Team",
     "busy": {
       "thinking": "arbeitet",
       "writing": "schreibt"

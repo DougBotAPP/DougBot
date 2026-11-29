@@ -1,5 +1,5 @@
 import { instanceQuery, meQuery, useApi, useClientLook, useMe } from "@dougbot/client";
-import { Button, EmptyState, setClientProductName } from "@dougbot/ui";
+import { Button, DougLost, EmptyState, setClientProductName } from "@dougbot/ui";
 import { useQuery } from "@tanstack/react-query";
 import { createRootRouteWithContext, Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { RouterContext } from "@/app/router-context";
 import { ContextMenuHost } from "@/components/DesktopMenus";
 import { DesktopDragStrip } from "@/components/DesktopTitleBar";
+import { BootCurtain, DougMoments, WorkspaceSwitch } from "@/components/DougScreens";
 import { ErrorScreen } from "@/components/ErrorScreen";
 import { AccountDeletingScreen } from "@/components/Standing";
 import { useBackCloses } from "@/hooks/useBackCloses";
@@ -79,6 +80,9 @@ function SignedIn() {
       <ClientBrand />
       {inDesktopApp() && !inWorkspace && <DesktopDragStrip />}
       <ContextMenuHost />
+      <BootCurtain />
+      <WorkspaceSwitch />
+      <DougMoments />
       {deletion ? <AccountDeletingScreen dueAt={deletion.dueAt} /> : <Outlet />}
     </>
   );
@@ -131,7 +135,7 @@ function NotFound() {
         <h1 className="page-title">{t("empty.notFoundTitle")}</h1>
       </header>
       <EmptyState
-        icon="search"
+        art={<DougLost />}
         actions={
           <Button asChild>
             <Link to="/">{t("empty.goHome")}</Link>

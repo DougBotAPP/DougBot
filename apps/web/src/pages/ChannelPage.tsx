@@ -200,6 +200,7 @@ import {
   DialogBody,
   DialogFooter,
   DialogSearchList,
+  DougWalker,
   EmptyState,
   EventPillAction,
   Field,
@@ -4981,6 +4982,12 @@ export const TimelineMessage = memo(function TimelineMessage({
           </Parts>
         ) : live && waiting ? (
           <Parts resetKey={m}>
+            {/* The Doug at work with nothing written yet: a little Doug walking (docs/adr/doug-0060-animations.md). */}
+            {isRightHand(agent) && !isQuiet(live) && (
+              <span className="run-walker">
+                <DougWalker />
+              </span>
+            )}
             <LiveRunStatus run={live} />
             {makingImage(live) && <ImageMaking color={colorOf(agent)} />}
             <RunBrowserCard run={live} name={name} />

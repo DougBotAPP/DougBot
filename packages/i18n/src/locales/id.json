@@ -2779,6 +2779,13 @@
       "dismiss": "Tutup ringkasan"
     },
     "boot": "Membuka ruang kerjamu",
+    "switching": "Berpindah workspace",
+    "opening": "Membuka {{name}}",
+    "ready": "{{name}} sudah siap",
+    "readyLine": "Tim dan agenmu sudah bisa masuk.",
+    "bye": "Sampai jumpa",
+    "byeLine": "Kamu sudah keluar dari akunmu.",
+    "agentMade": "{{name}} bergabung dengan tim",
     "busy": {
       "thinking": "bekerja",
       "writing": "menulis"

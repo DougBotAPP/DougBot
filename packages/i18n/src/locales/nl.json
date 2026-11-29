@@ -2858,6 +2858,13 @@
       "dismiss": "Samenvatting sluiten"
     },
     "boot": "Je werkruimte openen",
+    "switching": "Wisselen van workspace",
+    "opening": "{{name}} wordt geopend",
+    "ready": "{{name}} is klaar",
+    "readyLine": "Je team en je agents kunnen nu binnenkomen.",
+    "bye": "Tot snel",
+    "byeLine": "Je bent uitgelogd.",
+    "agentMade": "{{name}} is bij het team gekomen",
     "busy": {
       "thinking": "bezig",
       "writing": "schrijft"

@@ -2,7 +2,7 @@ import type { SearchHit } from "@dougbot/client";
 import { relativeTime } from "@dougbot/client/lib/format";
 import { hitText } from "@dougbot/client/lib/media";
 import { formatSearch, groupByChannel, SEARCH_SORTS } from "@dougbot/client/lib/search-filters";
-import { Button, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
+import { Button, DougSearch, EmptyState, List, PageHeader, Select, TabPanel, Tabs } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,7 +46,11 @@ export function SearchPage({ scope }: { scope?: string }) {
         <ErrorState error={search.error} onRetry={() => void search.refetch()} />
       )}
       {active && search.isSuccess && hits.length === 0 && (
-        <EmptyState size="panel" actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}>
+        <EmptyState
+          size="panel"
+          art={<DougSearch />}
+          actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}
+        >
           {t("searchPage.empty", { q: formatSearch(chips, q) })}
         </EmptyState>
       )}

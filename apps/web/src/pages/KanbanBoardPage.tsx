@@ -20,6 +20,7 @@ import {
   Chip,
   Dialog,
   DialogFooter,
+  DougCheer,
   EmptyState,
   Icon,
   Input,
@@ -31,7 +32,7 @@ import {
   Segmented,
 } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KanbanCalendar } from "@/components/kanban/KanbanCalendar";
 import { KanbanCardDialog } from "@/components/kanban/KanbanCardDialog";
@@ -631,6 +632,13 @@ export function KanbanCardFace({
       : []),
   ];
   const chips = card.done || labels.length > 0 || dueDay;
+  // Done just now (here or by anyone, live): the Doug rises in its corner and smiles (docs/adr/doug-0060-animations.md).
+  const wasDone = useRef(card.done);
+  const [cheer, setCheer] = useState(false);
+  useEffect(() => {
+    if (card.done && !wasDone.current) setCheer(true);
+    wasDone.current = card.done;
+  }, [card.done]);
   return (
     <CardFace
       id={card.id}
@@ -696,6 +704,12 @@ export function KanbanCardFace({
       }
       facts={facts}
       people={<KanbanFaces members={card.members} />}
-    />
+    >
+      {cheer && (
+        <span className="kb-card__cheer">
+          <DougCheer onDone={() => setCheer(false)} />
+        </span>
+      )}
+    </CardFace>
   );
 }
