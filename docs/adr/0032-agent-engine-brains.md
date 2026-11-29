@@ -323,3 +323,7 @@ deduplication prevents repeated external actions and `waiting_approval`/`waiting
 In the runner, Codex promotes post-tool `commentary` when `final_answer` is empty (resetting on tool calls) and
 OpenCode grants silence grace for the first `_meta["opencode/retry"]` event while failing fast on repeated timeout
 retries, without bumping the runner protocol version.
+
+## Addendum (2026-11-29): idle CLI session tiers, memory-pressure release and process-group cleanup
+
+See [doug-0095](doug-0095-idle-cli-sessions-and-process-cleanup.md): Claude Code and Codex CLIs run as POSIX process-group leaders whose group is terminated on exit (`SIGTERM`, then `SIGKILL` after 2 s, sparing detached dev servers and ACP CLIs on normal exit); held-work waits are bounded (`30 min` quiet, `4 h` max, `10 min` under low memory) alongside Codex `thread/backgroundTerminals/list`, `thread/unsubscribe` and `browser.handoff` checks; idle windows follow `idleTier` (`default`: `10 min` Claude / `30 min` Codex; `coding` for `junin` and repository-backed agents: `45 min` Claude / `30 min` Codex, evicted after `default` on reclaim, `1` idle process per agent); a proactive memory monitor reads Linux `/proc/meminfo` + `agents.slice` and macOS `vm_stat`, brings Codex into reclaim/warm/`park`, and Antigravity ACP carries a session-reload notice on clean `session/resume`.

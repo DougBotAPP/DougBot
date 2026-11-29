@@ -13,6 +13,8 @@ import {
 } from "../../runner/brain-codex";
 import {
   approvalCalls,
+  CODEX_APP_IDLE_MS,
+  CODEX_APP_MAX_PROCESSES,
   CodexAppMapper,
   CodexAppServers,
   type CodexAppServersOptions,
@@ -25,6 +27,7 @@ import { CODEX_WINDOWS_CONFIG } from "../../runner/codex-windows";
 import { handleRequest } from "../../runner/handlers";
 import { CODEX_MCP_SERVER, type IpcReply, type McpTaskInfo } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
 /**
@@ -42,6 +45,8 @@ const ENV = [
   "FAKE_CODEX_WINDOW",
   "FAKE_CODEX_COMPACT",
   "FAKE_CODEX_COMPACT_MS",
+  "FAKE_CODEX_OLD_THREAD_RPCS",
+  "FAKE_CODEX_TERMS_FILE",
 ];
 const CODEX_HOME = process.env.CODEX_HOME;
 afterEach(() => {
@@ -69,6 +74,9 @@ async function setup(
     onRateLimits?: CodexAppServersOptions["onRateLimits"];
     maxProcesses?: number;
     log?: (line: string) => void;
+    idleMs?: number;
+    hasHandoff?: CodexAppServersOptions["hasHandoff"];
+    now?: CodexAppServersOptions["now"];
   } = {},
 ) {
   const root = tempDir("brain-codex-app-");
@@ -90,6 +98,9 @@ async function setup(
     runs,
     deltaMs: 5,
     ...(opts.maxProcesses ? { maxProcesses: opts.maxProcesses } : {}),
+    ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}),
+    ...(opts.hasHandoff ? { hasHandoff: opts.hasHandoff } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
     ...(opts.ask ? { ask: opts.ask } : {}),
     ...(opts.onRateLimits ? { onRateLimits: opts.onRateLimits } : {}),
     ...(opts.log ? { log: opts.log } : {}),
@@ -1149,3 +1160,126 @@ test("app-server narration: pre-tool commentary never leaks; post-tool commentar
     },
   ]);
 });
+
+test.skipIf(!posix)(
+  "backgroundTerminals hold ceilings, thread/unsubscribe before close + thread/resume next turn, and hasHandoff guard",
+  async () => {
+    let clock = 2_000_000;
+    let handoff = false;
+    const t = await setup({ idleMs: 50, now: () => clock, hasHandoff: (id) => id === AGENT.id && handoff });
+    const termsFile = path.join(path.dirname(process.env.FAKE_CODEX_LOG ?? ""), "terms.txt");
+    process.env.FAKE_CODEX_TERMS_FILE = termsFile;
+    writeFileSync(termsFile, "term-1\n");
+
+    await start(t.ctx, request(31, "Say pong")).done;
+    expect(t.app.size).toBe(1);
+    expect(t.app.warm(`${AGENT.id}:${SESSION}`)).toBe(true);
+
+    // Held by active background terminal during normal idle and reclaimIdle
+    await new Promise((r) => setTimeout(r, 150));
+    expect(t.app.size).toBe(1);
+    expect(t.rpcs("thread/backgroundTerminals/list").length).toBeGreaterThan(0);
+    expect(await t.app.reclaimIdle()).toBe(false);
+    expect(await t.app.releaseQuietHeld()).toBe(0);
+
+    // Releases at 10m via releaseQuietHeld, sending thread/unsubscribe before closing, and resumes cleanly next turn
+    clock += WORK_HOLD_LOW_MEM_QUIET_MS;
+    expect(await t.app.releaseQuietHeld()).toBe(1);
+    expect(t.app.size).toBe(0);
+    expect(t.rpcs("thread/unsubscribe").at(-1)).toEqual({ threadId: THREAD });
+
+    // Next turn resumes the thread on a fresh app-server; test 30m quiet ceiling
+    await start(t.ctx, request(32, "Say pong")).done;
+    expect(t.rpcs("thread/resume").at(-1)).toMatchObject({ threadId: THREAD });
+    expect(t.app.size).toBe(1);
+    clock += WORK_HOLD_QUIET_MS;
+    await waitFor(() => t.app.size === 0, 2000);
+
+    // Test 4h absolute ceiling even when terminal list changes
+    writeFileSync(termsFile, "term-init\n");
+    await start(t.ctx, request(33, "Say pong")).done;
+    expect(await t.app.reclaimIdle()).toBe(false);
+    for (let step = 0; step < 11; step++) {
+      clock += 20 * 60_000;
+      writeFileSync(termsFile, `term-${step}\n`);
+      expect(await t.app.reclaimIdle()).toBe(false);
+    }
+    clock += 20 * 60_000 + 1;
+    writeFileSync(termsFile, "term-final\n");
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.size).toBe(0);
+
+    // Browser handoff blocks idle release and reclaim even with no background terminals
+    writeFileSync(termsFile, "");
+    handoff = true;
+    await start(t.ctx, request(34, "Say pong")).done;
+    await new Promise((r) => setTimeout(r, 150));
+    expect(t.app.size).toBe(1);
+    expect(await t.app.reclaimIdle()).toBe(false);
+    handoff = false;
+    await waitFor(() => t.app.size === 0, 2000);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "older Codex CLI returning -32601 on thread/backgroundTerminals/list and thread/unsubscribe falls back silently",
+  async () => {
+    process.env.FAKE_CODEX_OLD_THREAD_RPCS = "1";
+    const t = await setup({ idleMs: 50 });
+    const first = start(t.ctx, request(41, "Say pong"));
+    await first.done;
+    expect(answerOf(first.events)).toBe("pong");
+    await waitFor(() => t.app.size === 0 && t.rpcs("thread/unsubscribe").length > 0, 2000);
+    expect(t.rpcs("thread/backgroundTerminals/list").length).toBeGreaterThan(0);
+
+    const second = start(t.ctx, request(42, "Say pong"));
+    await second.done;
+    expect(answerOf(second.events)).toBe("pong");
+    expect(t.rpcs("thread/resume").at(-1)).toMatchObject({ threadId: THREAD });
+  },
+  15_000,
+);
+
+test.skipIf(!posix)(
+  "Codex defaults to 30m idle and 1 warm process per agent; reclaimIdle evicts default before coding and critical memory closes both",
+  async () => {
+    expect(CODEX_APP_IDLE_MS).toBe(30 * 60_000);
+    expect(CODEX_APP_MAX_PROCESSES).toBe(1);
+
+    let clock = 8_000_000;
+    const JUNIN = { id: "0193bbbb-bbbb-7ccc-8ddd-eeeeffff0099", handle: "junin" };
+    const SESSION_JUNIN = "0193cccc-0000-7000-8000-000000000099";
+    const t = await setup({ now: () => clock });
+    const juninFolder = await agentWorkspace(path.join(t.root, "ws"), JUNIN);
+    mkdirSync(path.join(juninFolder, "app"), { recursive: true });
+    const juninCtx = { ...t.ctx, folder: juninFolder };
+
+    // Older coding session (JUNIN) vs newer default session (AGENT)
+    await start(
+      juninCtx,
+      request(51, "Say pong", { agent: JUNIN, session: { id: SESSION_JUNIN, resume: false }, idleTier: "coding" }),
+    ).done;
+    clock += 10_000;
+    await start(t.ctx, request(52, "Say pong")).done;
+    expect(t.app.size).toBe(2);
+    expect(t.app.idleCandidate()).toEqual({ since: 8_010_000, spare: false, tier: "default" });
+
+    // Normal reclaim evicts default first, sparing JUNIN
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.process(AGENT.id, SESSION)).toBeUndefined();
+    expect(t.app.process(JUNIN.id, SESSION_JUNIN)?.exited).toBe(false);
+
+    // Critical memory (`includeCoding: true`) closes JUNIN too
+    expect(await t.app.releaseAllIdle({ includeCoding: false })).toBe(0);
+    expect(await t.app.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(t.app.size).toBe(0);
+
+    // Manual override via setLimits(idleMs) and reset via setLimits({ idleMs: null })
+    t.app.setLimits({ idleMs: 45_000 });
+    expect(t.app.idleMsFor("coding")).toBe(45_000);
+    t.app.setLimits({ idleMs: null });
+    expect(t.app.idleMsFor("coding")).toBe(CODEX_APP_IDLE_MS);
+  },
+  20_000,
+);

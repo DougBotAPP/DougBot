@@ -30,10 +30,13 @@ import {
   STEER_PROTOCOL,
   type WireBrainEvent,
 } from "@dougbot/adapters/machine-protocol";
-import { ownSignInPrint as engineOwnSignInPrint } from "@dougbot/engine";
+import { ownSignInPrint as engineOwnSignInPrint, isCodingAgent } from "@dougbot/engine";
 import { accountSettingsEnv } from "../../runner/accounts";
 import {
   BRAIN_BUILTIN_TOOLS,
+  BRAIN_CODING_IDLE_MS,
+  BRAIN_DEFAULT_IDLE_MS,
+  BRAIN_MAX_PROCESSES,
   BrainManager,
   type BrainManagerOptions,
   type BrainTurnContext,
@@ -67,6 +70,7 @@ import { handleRequest } from "../../runner/handlers";
 import { chatToolsBreach, delegatedToolsBreach, type IpcReply, McpBridge, McpToolCache } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
 import { claudeSessionFile } from "../../runner/tasks";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -3242,6 +3246,66 @@ test.if(posix)(
 );
 
 test.if(posix)(
+  "held-work ceilings: keeps server alive in normal idle, releases after 10m in releaseQuietHeld, 30m quiet, or 4h max even when active",
+  async () => {
+    let clock = 1_000_000;
+    const { m, turn } = setup({ idleMs: 40, now: () => clock });
+
+    // 1. Holds during normal idle (< 30m), then releases at 10m via releaseQuietHeld
+    await turn(1, "SERVE s1", { session: { id: SESSION(1), resume: false } });
+    const p1 = m.process(AGENT.id, SESSION(1));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(p1?.exited).toBe(false);
+    expect(await m.releaseQuietHeld()).toBe(0);
+
+    clock += WORK_HOLD_LOW_MEM_QUIET_MS;
+    expect(p1?.holdsWork).toBe(true); // normal 30m hold still active
+    expect(await m.reclaimIdle()).toBe(false);
+    expect(await m.releaseQuietHeld()).toBe(1);
+    expect(p1?.exited).toBe(true);
+
+    // 2. Releases automatically after 30m without state change
+    await turn(2, "SERVE s2", { session: { id: SESSION(2), resume: false } });
+    const p2 = m.process(AGENT.id, SESSION(2));
+    clock += WORK_HOLD_QUIET_MS - 1_000;
+    await new Promise((r) => setTimeout(r, 90));
+    expect(p2?.exited).toBe(false);
+    clock += 2_000;
+    await waitFor(() => p2?.exited === true, 2000);
+
+    // 3. Releases after 4h absolute ceiling even if tasks keep changing every 20m
+    await turn(3, "SERVE s3", { session: { id: SESSION(3), resume: false } });
+    const p3 = m.process(AGENT.id, SESSION(3));
+    for (let step = 0; step < 11; step++) {
+      clock += 20 * 60_000;
+      m.toolNotice(AGENT.id, {
+        session: SESSION(3),
+        shellId: `bg-${step}`,
+        summary: "watch",
+        status: "running",
+        outputFile: "/tmp/out",
+      });
+    }
+    // 220 minutes elapsed (< 240m), changed just now: still held
+    await new Promise((r) => setTimeout(r, 90));
+    expect(p3?.exited).toBe(false);
+    expect(await m.reclaimIdle()).toBe(false);
+
+    // Crosses 4h (240m) right after another change: ceiling overrides fresh activity
+    clock += 20 * 60_000 + 1;
+    m.toolNotice(AGENT.id, {
+      session: SESSION(3),
+      shellId: "bg-last",
+      summary: "watch",
+      status: "running",
+      outputFile: "/tmp/out",
+    });
+    expect(p3?.holdsWork).toBe(false);
+    await waitFor(() => p3?.exited === true, 2000);
+  },
+);
+
+test.if(posix)(
   "live setters fallback (doug-0093): older CLI rejecting or timing out falls back cleanly to process restart",
   async () => {
     for (const mode of ["error", "hang"] as const) {
@@ -3317,3 +3381,109 @@ test.if(posix)("coding plan model switch changing settings env restarts Claude p
   expect(spawns()).toHaveLength(2);
   expect(m.configRestartCount).toBe(1);
 });
+
+test.if(posix)(
+  "browser handoff guard: neither idle timeout nor reclaimIdle closes an agent's CLI while hasHandoff is true",
+  async () => {
+    let handoff = true;
+    const { m, turn } = setup({ idleMs: 40, hasHandoff: (id) => id === AGENT.id && handoff });
+    await turn(1, "open login page");
+    const proc = m.process(AGENT.id, SESSION(1));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(proc?.exited).toBe(false);
+    expect(m.idleCandidate()).toBeNull();
+    expect(await m.reclaimIdle()).toBe(false);
+    expect(await m.releaseAllIdle({ includeCoding: true })).toBe(0);
+
+    handoff = false;
+    await waitFor(() => proc?.exited === true && m.size === 0, 2000);
+  },
+);
+
+test("idleTier classification and wire compatibility: JUNIN and repo agents get coding; unknown values fall back to default", () => {
+  expect(BRAIN_DEFAULT_IDLE_MS).toBe(10 * 60_000);
+  expect(BRAIN_CODING_IDLE_MS).toBe(45 * 60_000);
+  expect(BRAIN_MAX_PROCESSES).toBe(1);
+
+  expect(isCodingAgent({ handle: "junin", houseTemplate: null }, false)).toBe(true);
+  expect(isCodingAgent({ handle: "dev-helper", houseTemplate: "junin" }, false)).toBe(true);
+  expect(isCodingAgent({ handle: "bia", houseTemplate: "bia" }, true)).toBe(true);
+  expect(isCodingAgent({ handle: "bia", houseTemplate: "bia" }, false)).toBe(false);
+
+  expect(
+    parseServerFrame(line({ type: "request", id: "r1", op: "brain.turn", runId: RUN(1), idleTier: "coding" })),
+  ).toMatchObject({ op: "brain.turn", idleTier: "coding" });
+  expect(
+    parseServerFrame(line({ type: "request", id: "r2", op: "brain.turn", runId: RUN(2), idleTier: "default" })),
+  ).toMatchObject({ op: "brain.turn", idleTier: "default" });
+  const unknown = parseServerFrame(
+    line({ type: "request", id: "r3", op: "brain.turn", runId: RUN(3), idleTier: "turbo" }),
+  ) as Record<string, unknown>;
+  expect(unknown.op).toBe("brain.turn");
+  expect("idleTier" in unknown).toBe(false);
+});
+
+test.if(posix)(
+  "idleTier profiles: coding stays warm longer than default, manual idleMs overrides both, and reclaimIdle evicts default before coding",
+  async () => {
+    let clock = 5_000_000;
+    const JUNIN = { id: "0193bbbb-bbbb-7ccc-8ddd-eeeeffff0099", handle: "junin", name: "Junin" };
+    const { m, ws } = setup({
+      tierIdleMs: { default: 60, coding: 320 },
+      now: () => clock,
+    });
+    const devFolder = await agentWorkspace(ws, AGENT);
+    const juninFolder = await agentWorkspace(ws, JUNIN);
+    const runFor = (
+      n: number,
+      agent: typeof AGENT,
+      folder: string,
+      sessionId: string,
+      idleTier?: "default" | "coding",
+    ) =>
+      m.turn(
+        {
+          runId: RUN(n),
+          kind: "claude_code",
+          session: { id: sessionId, resume: false },
+          cwd: "",
+          system: "You are helpful.",
+          prompt: "ok",
+          mcp: { token: `tok_${n}` },
+          ...(idleTier ? { idleTier } : {}),
+        },
+        { agent, folder, signal: new AbortController().signal, emit: () => {} },
+      );
+
+    // Default closes after ~60ms while coding stays warm past 150ms
+    await runFor(61, JUNIN, juninFolder, SESSION(61), "coding");
+    await runFor(62, AGENT, devFolder, SESSION(62));
+    expect(m.size).toBe(2);
+    await waitFor(() => m.process(AGENT.id, SESSION(62)) === undefined, 1500);
+    expect(m.process(JUNIN.id, SESSION(61))?.exited).toBe(false);
+    await waitFor(() => m.process(JUNIN.id, SESSION(61)) === undefined, 1500);
+
+    // Reclaim priority: older coding (clock=5_000_000) survives while newer default (clock=5_010_000) closes first
+    m.setLimits({ idleMs: 60_000 });
+    expect(m.idleMsFor("coding")).toBe(60_000);
+    expect(m.idleMsFor("default")).toBe(60_000);
+    m.setLimits({ idleMs: null });
+    expect(m.idleMsFor("coding")).toBe(320);
+
+    m.setLimits({ idleMs: 60_000 });
+    clock = 5_000_000;
+    await runFor(63, JUNIN, juninFolder, SESSION(63), "coding");
+    clock = 5_010_000;
+    await runFor(64, AGENT, devFolder, SESSION(64), "default");
+    expect(m.idleCandidate()).toEqual({ since: 5_010_000, spare: false, tier: "default" });
+    expect(await m.reclaimIdle()).toBe(true);
+    expect(m.process(AGENT.id, SESSION(64))).toBeUndefined();
+    expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
+
+    // Critical memory (`releaseAllIdle({ includeCoding: true })`) closes coding too
+    expect(await m.releaseAllIdle({ includeCoding: false })).toBe(0);
+    expect(m.process(JUNIN.id, SESSION(63))?.exited).toBe(false);
+    expect(await m.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(m.size).toBe(0);
+  },
+);

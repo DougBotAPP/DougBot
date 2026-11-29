@@ -9,11 +9,13 @@ import {
   type BrainCompactionStatus,
   type BrainCompactionTrigger,
   type BrainEffort,
+  type BrainIdleTier,
   type BrainPlanItem,
   type BrainSpeed,
   brainPlanItems,
   isAccountId,
   isBrainEffort,
+  isBrainIdleTier,
   isContextTokens,
   type ProviderFailureCause,
 } from "@dougbot/adapters/machine-protocol";
@@ -40,6 +42,7 @@ import { killTree } from "./exec";
 import { cachedCodexVersion, envValue } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
+import { endProcessGroupOnExit } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
@@ -209,6 +212,8 @@ export interface CodexBrainTurnRequest {
   compactFirst?: boolean;
   /** Protocol 73: max wait in milliseconds for pre-turn compaction before interrupting and proceeding. */
   compactionTimeoutMs?: number;
+  /** Idle retention and reclaim priority profile (`doug-0095` §3; absent: `default`). */
+  idleTier?: BrainIdleTier;
 }
 
 /**
@@ -981,6 +986,8 @@ export interface CodexTurnInput {
   asks?: "never";
   /** Protocol 16: false for a background turn: its app-server closes when the turn ends. */
   keepAlive?: boolean;
+  /** Idle retention and reclaim priority profile (`doug-0095` §3; absent: `default`). */
+  idleTier?: BrainIdleTier;
   /** Protocol 41: the team's right hand (`codexTurnArgs`' `chat`), always on `codex exec`, killed at a tool of Codex's own. */
   chat?: boolean;
   /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact context before running the prompt. */
@@ -1132,6 +1139,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       windowsHide: true,
       ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
+    endProcessGroupOnExit(child, { platform });
   } catch (err) {
     return fail("codex_failed", err instanceof Error ? err.message : String(err));
   }
@@ -1339,6 +1347,7 @@ export async function handleCodexBrainTurn(
         profile: codexProfileOf(req),
         ...(req.permissions?.asks === "never" ? { asks: "never" as const } : {}),
         ...(req.keepAlive === false ? { keepAlive: false } : {}),
+        ...(isBrainIdleTier(req.idleTier) ? { idleTier: req.idleTier } : {}),
         ...(chat ? { chat } : {}),
         ...(req.compactFirst === true ? { compactFirst: true } : {}),
         ...(typeof req.compactionTimeoutMs === "number" &&

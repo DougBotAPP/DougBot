@@ -50,7 +50,12 @@ import {
   isOurAgyTool,
   parseAgyError,
 } from "../../runner/brain-antigravity";
-import { agyAcpAllows, agyNetworkCommand, steerAntigravityTurn } from "../../runner/brain-antigravity-acp";
+import {
+  ANTIGRAVITY_SESSION_RELOAD_NOTE,
+  agyAcpAllows,
+  agyNetworkCommand,
+  steerAntigravityTurn,
+} from "../../runner/brain-antigravity-acp";
 import type { CodexBrainEvent } from "../../runner/brain-codex";
 import { detectExecutors, parseAgyModels, probeEnv, withAccountModels } from "../../runner/executors";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
@@ -1099,7 +1104,7 @@ test.skipIf(!posix)(
     const resumed = acpLog(log).slice(calls.length);
     expect(resumed.map((c) => c.acp)).toContain("session/resume");
     expect(resumed.find((c) => c.acp === "session/set_mode")?.params).toMatchObject({ modeId: "default" });
-    expect(promptsOf(log)[1]).toBe("and now?");
+    expect(promptsOf(log)[1]).toBe(`${ANTIGRAVITY_SESSION_RELOAD_NOTE}\n\nand now?`);
   },
   20_000,
 );
@@ -1234,3 +1239,52 @@ test("ACP permissions: our server's tools, and outside the sandbox only a work t
   });
   expect(JSON.parse(agyMcpConfig(["agentes-runner"])).mcpServers[CODEX_MCP_SERVER].tools).toBeUndefined();
 });
+
+test.skipIf(!posix)(
+  "over ACP: reload notice is sent only on session/resume after a clean end, never on session/new or after error/cancel",
+  async () => {
+    const { ctx, accountDir, log } = acpContext();
+
+    // 1st turn (`session/new`): no reload notice
+    const t1 = await run(ctx, turn({ runId: RUN.replace(/1$/, "1"), prompt: "BRIDGE_ONLY first turn" }));
+    expect(t1.at(-1)).toMatchObject({ type: "done" });
+    expect(promptsOf(log)[0]).not.toContain("<dougbot_session_reload>");
+
+    // 2nd turn (`session/resume` after clean end): carries reload notice
+    const t2 = await run(ctx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "BRIDGE_ONLY second turn" }));
+    expect(t2.at(-1)).toMatchObject({ type: "done" });
+    expect(promptsOf(log)[1]).toBe(`${ANTIGRAVITY_SESSION_RELOAD_NOTE}\n\nBRIDGE_ONLY second turn`);
+
+    // 3rd turn fails with LIMIT (`session/resume` after t2's clean end got the note, but ends in error)
+    const t3 = await run(ctx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "LIMIT" }));
+    expect(t3.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+
+    // 4th turn (`session/resume` after t3's error): NO reload notice!
+    const t4 = await run(ctx, turn({ runId: RUN.replace(/1$/, "4"), prompt: "BRIDGE_ONLY after error" }));
+    expect(t4.at(-1)).toMatchObject({ type: "done" });
+    expect(promptsOf(log)[3]).toBe("BRIDGE_ONLY after error");
+
+    // 5th turn canceled (`HANG` + abort): ends canceled
+    const stop = new AbortController();
+    const cancelTurn = handleAntigravityBrainTurn(ctx, turn({ runId: RUN.replace(/1$/, "5"), prompt: "HANG" }), {
+      signal: stop.signal,
+      emit: () => {},
+    });
+    await waitFor(() => promptsOf(log).length >= 5, 5000);
+    stop.abort();
+    await cancelTurn;
+
+    // 6th turn (`session/resume` after t5's cancel): NO reload notice!
+    const t6 = await run(ctx, turn({ runId: RUN.replace(/1$/, "6"), prompt: "BRIDGE_ONLY after cancel" }));
+    expect(t6.at(-1)).toMatchObject({ type: "done" });
+    expect(promptsOf(log)[5]).toBe("BRIDGE_ONLY after cancel");
+
+    // 7th turn after clean end, but CLI lost stored conversation (`session/resume` fails -> `session/new`): NO reload notice!
+    rmSync(path.join(accountDir, ".gemini", "antigravity-cli", "fake-conversations.json"), { force: true });
+    const t7 = await run(ctx, turn({ runId: RUN.replace(/1$/, "7"), prompt: "BRIDGE_ONLY fresh again" }));
+    expect(t7.at(-1)).toMatchObject({ type: "done" });
+    expect(promptsOf(log)[6]).not.toContain("<dougbot_session_reload>");
+    expect(promptsOf(log)[6]).toContain("You are Dev, the team's developer.");
+  },
+  25_000,
+);

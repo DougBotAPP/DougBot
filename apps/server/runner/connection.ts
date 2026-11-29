@@ -12,7 +12,7 @@ import {
   type RunnerInfo,
   type ServerFrame,
 } from "@dougbot/adapters/machine-protocol";
-import { type HandlerContext, handleRequest, type RequestObserver, RequestRunner } from "./handlers";
+import { type Admission, type HandlerContext, handleRequest, type RequestObserver, RequestRunner } from "./handlers";
 import type { McpBridge } from "./mcp";
 
 export const BACKOFF_MIN_MS = 1_000;
@@ -147,6 +147,8 @@ export interface ConnectionOptions {
   onBrowserHandoff?: (frame: Extract<ServerFrame, { type: "browser.handoff" }>) => void;
   /** The socket's state: dialing, welcomed, or down (reconnecting). */
   onState?: (state: "connecting" | "online" | "offline") => void;
+  /** Admission source for brain turns (`MemoryPressureMonitor.effectiveMemAvailable`, tests). */
+  admission?: Admission;
   /** Sees every request start and end (the desktop app's jobs, the activity log). */
   observer?: RequestObserver;
 }
@@ -312,7 +314,7 @@ export class RunnerConnection {
         send,
         log,
         opts.handler ?? handleRequest,
-        undefined,
+        opts.admission,
         opts.observer,
       );
       const tasks = opts.tasks ?? opts.context.tasks;
