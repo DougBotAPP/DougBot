@@ -96,6 +96,7 @@ import {
 } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
 import { resetIso } from "./plan-usage";
+import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
@@ -1175,9 +1176,11 @@ export class ClaudeProcess {
       cwd,
       env: token ? { ...runEnv, ...TOKEN_FD_ENV } : runEnv,
       stdio: token ? [...TOKEN_STDIO] : ["pipe", "pipe", "pipe"],
+      detached: PROVIDER_PROCESS_GROUP,
       windowsHide: true,
       windowsVerbatimArguments: run.windowsVerbatimArguments,
     });
+    endProcessGroupOnExit(this.child);
     if (token) handToken(this.child, token);
     const events = this.child as unknown as EventEmitter;
     events.on("error", (err: Error) => {
@@ -1239,12 +1242,11 @@ export class ClaudeProcess {
   }
 
   /**
-   * Ends Claude Code. On Windows its whole tree: started through cmd.exe (npm's `claude.cmd`), killing the child alone
-   * would leave Claude Code running the turn.
+   * Ends Claude Code and its process group (doug-0095 §1). On Windows its whole tree: started through cmd.exe (npm's
+   * `claude.cmd`), killing the child alone would leave Claude Code running the turn.
    */
   private end(signal: NodeJS.Signals) {
-    if (process.platform === "win32") killTree(this.child, signal);
-    else this.child.kill(signal);
+    killTree(this.child, signal);
   }
 
   private refuseControl(line: string) {

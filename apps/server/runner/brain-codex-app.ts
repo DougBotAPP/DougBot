@@ -38,6 +38,7 @@ import {
   permissionPrompt,
 } from "./mcp";
 import { isInside } from "./paths";
+import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { type ChildProcess, spawn } from "./spawn";
 
@@ -275,11 +276,12 @@ export class CodexAppClient {
       cwd: opts.cwd,
       env: opts.env,
       stdio: ["pipe", "pipe", "pipe"],
-      // Its own process group: closing it takes the commands it runs along (`killTree`).
-      detached: process.platform !== "win32",
+      // Its own process group: closing or exiting takes its MCP children along (`endProcessGroupOnExit`).
+      detached: PROVIDER_PROCESS_GROUP,
       windowsHide: true,
       ...(opts.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
+    endProcessGroupOnExit(this.child);
     const events = this.child as unknown as EventEmitter;
     events.on("error", (err: Error) => {
       this.stderr = `${this.stderr}${err.message}\n`.slice(-STDERR_KEEP);

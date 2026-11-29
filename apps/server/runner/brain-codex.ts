@@ -37,6 +37,7 @@ import { killTree } from "./exec";
 import { cachedCodexVersion, envValue } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
+import { endProcessGroupOnExit } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
@@ -1010,6 +1011,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       windowsHide: true,
       ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
+    endProcessGroupOnExit(child, { platform });
   } catch (err) {
     return fail("codex_failed", err instanceof Error ? err.message : String(err));
   }

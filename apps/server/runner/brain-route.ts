@@ -32,6 +32,7 @@ import { usageOf } from "./brain-antigravity";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { AGY_BIN, resolveCommand } from "./executors";
+import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import { type ChildProcess, spawn } from "./spawn";
 
 /**
@@ -572,9 +573,10 @@ function runCli(
         cwd: o.cwd,
         env: o.env,
         stdio: o.token ? [...TOKEN_STDIO] : ["pipe", "pipe", "pipe"],
-        detached: true,
+        detached: PROVIDER_PROCESS_GROUP,
         windowsHide: true,
       });
+      endProcessGroupOnExit(child);
     } catch (error) {
       return done(null, error instanceof Error ? error : new Error(String(error)));
     }

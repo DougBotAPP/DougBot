@@ -15,8 +15,37 @@
 // `serviceTier: "fast"` fails as the provider's refusal comes back); anything else answers "pong".
 // `account/rateLimits/read` answers the 5 hours at 12% and the week at 55%. `sandbox … echo MXC_OK` (Codex's MXC
 // check) prints MXC_OK when $FAKE_CODEX_MXC is 1, else fails as Codex does without MXC.
+import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+
+async function spawnTestChildren() {
+  const pidsFile = process.env.FAKE_SPAWN_PIDS;
+  if (!pidsFile) return;
+  const childEnv = { ...process.env };
+  delete childEnv.FAKE_SPAWN_PIDS;
+  const startChild = (script, detached) =>
+    new Promise((resolve) => {
+      const c = spawn(process.execPath, ["-e", script], {
+        env: childEnv,
+        stdio: ["ignore", "pipe", "ignore"],
+        detached,
+      });
+      c.stdout.once("data", () => {
+        c.stdout.destroy();
+        c.unref();
+        resolve(c.pid);
+      });
+    });
+  const [mcpPid, devPid] = await Promise.all([
+    startChild(
+      'process.on("SIGTERM", () => {}); process.stdout.write("ready\\n"); setInterval(() => {}, 10000);',
+      false,
+    ),
+    startChild('process.stdout.write("ready\\n"); setInterval(() => {}, 10000);', true),
+  ]);
+  appendFileSync(pidsFile, `${JSON.stringify({ cliPid: process.pid, mcpPid, devPid })}\n`);
+}
 
 const THREAD = "01a1463b-6712-7b53-9f12-2499fb614d2d";
 const args = process.argv.slice(2);
@@ -52,7 +81,8 @@ if (args.includes("sandbox")) {
   // $FAKE_CODEX_EXEC_MS: how long the turn takes.
   process.stdin.on("end", () =>
     setTimeout(
-      () => {
+      async () => {
+        await spawnTestChildren();
         const line = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
         line({ type: "thread.started", thread_id: THREAD });
         line({ type: "item.completed", item: { id: "item_0", type: "agent_message", text: `exec: ${prompt.trim()}` } });
@@ -66,6 +96,7 @@ if (args.includes("sandbox")) {
     process.stderr.write("error: unrecognized subcommand 'app-server'\n");
     process.exit(2);
   }
+  await spawnTestChildren();
   appServer();
 } else {
   process.exit(2);
