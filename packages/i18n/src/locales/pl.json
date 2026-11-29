@@ -20348,6 +20348,10 @@
       "wakeSkippedAnon": "Wzmianka {{name}} nie dotarła do innego agenta",
       "wakeSkippedAudience": "Tylko niektóre osoby mogą wywołać {{agents}}, a ta praca {{name}} nie pochodzi od żadnej z nich. Ktoś, kto może wywołać {{agents}}, może przekazać prośbę dalej.",
       "wakeSkippedCallable": "Ustawienia {{name}} nie pozwalają wywołać {{agents}} (inny projekt albo spoza listy agentów, których może wywołać). Osoba, która opiekuje się {{name}}, może to zmienić na stronie agenta.",
+      "compactionIneffective": "Rozmowa {{name}} jest nadal prawie pełna nawet po podsumowaniu. Rozpoczęcie nowej sesji może pomóc.",
+      "compactionStopped": "{{name}} wstrzymał automatyczne podsumowywanie kontekstu po powtarzających się błędach.",
+      "providerRetrying": "Dostawca modelu dla {{name}} ponawia tę turę.",
+      "providerRetryingCompact": "Dostawca modelu dla {{name}} ponawia tę turę. Następna tura najpierw podsumuje kontekst.",
       "github": {
         "comment": "{{who}} skomentował(a) PR #{{number}} ({{repo}}) w GitHub",
         "commentIssue": "{{who}} skomentował(a) issue #{{number}} ({{repo}}) w GitHub",

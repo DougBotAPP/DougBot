@@ -19250,6 +19250,10 @@
       "wakeSkippedAnon": "De vermelding van {{name}} bereikte geen andere agent",
       "wakeSkippedAudience": "Alleen bepaalde mensen mogen {{agents}} aanroepen, en dit werk van {{name}} kwam van geen van hen. Iemand die {{agents}} mag aanroepen, kan het verzoek doorgeven.",
       "wakeSkippedCallable": "De instellingen van {{name}} staan niet toe dat het {{agents}} aanroept (een ander project, of niet op de lijst van agents die het mag aanroepen). Wie voor {{name}} zorgt, kan dat aanpassen op de pagina van de agent.",
+      "compactionIneffective": "Het gesprek van {{name}} is ook na het samenvatten bijna vol. Een nieuwe sessie starten kan helpen.",
+      "compactionStopped": "{{name}} heeft automatisch samenvatten van de context gepauzeerd na herhaalde fouten.",
+      "providerRetrying": "De modelaanbieder van {{name}} probeert deze beurt opnieuw.",
+      "providerRetryingCompact": "De modelaanbieder van {{name}} probeert deze beurt opnieuw. De volgende beurt vat eerst de context samen.",
       "github": {
         "comment": "{{who}} reageerde op PR #{{number}} ({{repo}}) op GitHub",
         "commentIssue": "{{who}} reageerde op issue #{{number}} ({{repo}}) op GitHub",

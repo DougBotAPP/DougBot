@@ -42,6 +42,8 @@ import { withRondaModel } from "../ronda";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
+import { loadBrainSession } from "./compaction";
+import { recordSessionStart, type SessionReplacement, type SessionStartReason } from "./session-metrics";
 import {
   BRAIN_NAMES,
   BRAIN_PLAN_NAMES,
@@ -955,12 +957,14 @@ export function brainSpeedFor(
   return speedFits({ kind: plan.kind, provider: plan.account?.provider, model: plan.model }) ? "fast" : undefined;
 }
 
-/** A conversation's session is picked up again only this soon after its last turn (its prompt cache is gone after). */
+/**
+ * Legacy idle threshold kept exported for reference only (docs/adr/doug-0093-stable-cli-session.md removed the 1-hour
+ * session discard so idle CLI sessions resume from disk instead of cold-starting a new session).
+ */
 export const SESSION_IDLE_MS = 60 * 60_000;
 /**
- * …and only while its last turn read less than this (input + cache, summed
- * over the turn's model calls): past it every turn re-reads a huge history,
- * so a fresh session starts with the recent messages instead.
+ * Legacy fixed token threshold kept exported for reference only (docs/adr/doug-0093-stable-cli-session.md replaced the
+ * fixed 150k cut with per-session pre-turn compaction against the provider's reported window).
  */
 export const SESSION_MAX_INPUT_TOKENS = 150_000;
 
@@ -1007,9 +1011,9 @@ async function sessionFor(
   conversation: string,
   machineId: string,
   accountId: string | null,
-  options: { fresh?: boolean; promptKey?: string },
+  options: { fresh?: boolean; promptKey?: string; standingKey?: string },
   now: Date,
-): Promise<{ id: string; resume: boolean }> {
+): Promise<{ id: string; resume: boolean; startReason?: SessionStartReason; replacedFrom?: SessionReplacement }> {
   if (run.brainSessionId) {
     return { id: run.brainSessionId, resume: await sessionUsed(db, run, kind, run.brainSessionId) };
   }
@@ -1030,31 +1034,87 @@ async function sessionFor(
       (conversation === run.channelId || piece?.kind !== "conversation"
         ? null
         : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation }));
+    let startReason: SessionStartReason = "new-session";
+    let replacedFrom: SessionReplacement | undefined;
+    if (!binding) {
+      // Classify why no existing binding could be resumed (docs/adr/doug-0093-stable-cli-session.md §4).
+      const [existing] = await db
+        .select()
+        .from(schema.agentCliSessions)
+        .where(
+          and(
+            eq(schema.agentCliSessions.orgId, key.orgId),
+            eq(schema.agentCliSessions.agentId, key.agentId),
+            eq(schema.agentCliSessions.conversation, key.conversation),
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        if (existing.brain !== key.brain) {
+          startReason = "provider-switch";
+          replacedFrom = { sessionId: existing.sessionId, reason: startReason };
+        } else if (existing.state === "closed") {
+          startReason = "retired-session";
+          replacedFrom = { sessionId: existing.sessionId, reason: startReason };
+        } else if (existing.machineId !== machineId || (existing.accountId ?? null) !== accountId) {
+          startReason = "account-switch";
+          replacedFrom = { sessionId: existing.sessionId, reason: startReason };
+        } else {
+          const [why] = await db
+            .select({
+              boundary: sql<boolean>`exists (select 1 from ${schema.conversationSessions} cs
+                where cs.org_id = ${key.orgId}::uuid and cs.channel_id = ${run.channelId}::uuid
+                  and cs.started_at <= ${run.createdAt.toISOString()}::timestamptz
+                  and cs.started_at > ${existing.createdAt.toISOString()}::timestamptz)`,
+            })
+            .from(schema.agentCliSessions)
+            .where(eq(schema.agentCliSessions.id, existing.id))
+            .limit(1);
+          startReason = why?.boundary ? "manual-reset" : "parallel-work";
+          if (startReason === "manual-reset") replacedFrom = { sessionId: existing.sessionId, reason: startReason };
+        }
+      }
+    }
     const sessionId = binding?.sessionId ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
     await bindSession(db, key, { sessionId, machineId, accountId }, now);
     await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
-    // A session it already sent a turn to was told its context (`delivered`): resume it (the runner checks its disk).
+    const resume = binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false;
+    if (!resume) recordSessionStart(kind, startReason, { agentId: agent.id, sessionId });
     return {
       id: sessionId,
-      resume: binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false,
+      resume,
+      ...(!resume ? { startReason } : {}),
+      ...(replacedFrom ? { replacedFrom } : {}),
     };
   }
   let id: string | null = null;
+  let startReason: SessionStartReason = options.fresh || run.background ? "background-run" : "new-session";
+  let replacedFrom: SessionReplacement | undefined;
   if (!options.fresh && !run.background) {
     const { agentRuns, usageRecords, messages } = schema;
+    // docs/adr/doug-0093-stable-cli-session.md: keep sessions alive across idle time and large turns (no 1-hour idle
+    // cut, no fixed 150k summed-token cut). Replace only for real boundaries, provider/account/machine switches,
+    // concurrent parallel runs, or permanent standing-key changes.
     const [last] = await db
       .select({
         id: agentRuns.id,
         sessionId: agentRuns.brainSessionId,
-        at: sql<Date>`coalesce(${agentRuns.finishedAt}, ${agentRuns.updatedAt})`.mapWith(
-          (v: string | Date) => new Date(v),
-        ),
-        // Qualified by hand: inside the subquery a bare "id" would be usage_records.id. A row's `input_tokens` is
-        // only the uncached part (`recordPlanUsage`), so the cache counts here too: a well-cached session reads
-        // almost all of its history from the cache.
-        input: sql<number>`coalesce((select max(u.input_tokens + u.cache_read_tokens + u.cache_write_tokens)
-          from ${usageRecords} u where u.run_id = "agent_runs"."id" and u.provider = ${kind}), 0)`.mapWith(Number),
+        brain: agentRuns.brain,
         promptKey: sql<string | null>`${agentRuns.transcript}->>'promptKey'`,
+        standingKey: sql<string | null>`${agentRuns.transcript}->>'standingKey'`,
+        boundary: sql<boolean>`"agent_runs"."created_at" < coalesce((select max(cs.started_at) from ${schema.conversationSessions} cs
+          where cs.org_id = ${run.orgId}::uuid and cs.channel_id = ${run.channelId}::uuid
+            and cs.started_at <= ${run.createdAt.toISOString()}::timestamptz), '-infinity'::timestamptz)`,
+        busy: sql<boolean>`exists (select 1 from ${agentRuns} r3
+          where r3.org_id = "agent_runs"."org_id" and r3.brain_session_id = "agent_runs"."brain_session_id"
+            and r3.id <> ${run.id}
+            and (r3.work_id is not null or r3.status in ('queued', 'running', 'waiting_input', 'waiting_approval')))`,
+        otherMachine: sql<boolean>`exists (select 1 from ${usageRecords} u4 where u4.org_id = "agent_runs"."org_id"
+          and u4.run_id = "agent_runs"."id" and u4.provider = ${kind} and u4.machine_id is not null
+          and u4.machine_id <> ${machineId}::uuid)`,
+        otherAccount: sql<boolean>`exists (select 1 from ${usageRecords} u5 where u5.org_id = "agent_runs"."org_id"
+          and u5.run_id = "agent_runs"."id" and u5.provider = ${kind} and u5.brain_account_id is not null
+          and u5.brain_account_id is distinct from ${accountId}::uuid)`,
       })
       .from(agentRuns)
       .where(
@@ -1066,26 +1126,6 @@ async function sessionFor(
           ...(conversation === run.channelId ? [] : [eq(agentRuns.threadRootId, conversation)]),
           isNotNull(agentRuns.brainSessionId),
           ne(agentRuns.id, run.id),
-          // Never a session a run still going on uses (a paused long job picks up there, ADR 0118), nor background
-          // work's (ADR 0121: its process may be mid-turn): whichever row carries it, an earlier finished one included.
-          sql`not exists (select 1 from ${agentRuns} r3
-            where r3.org_id = "agent_runs"."org_id" and r3.brain_session_id = "agent_runs"."brain_session_id"
-              and r3.id <> ${run.id}
-              and (r3.work_id is not null or r3.status in ('queued', 'running', 'waiting_input', 'waiting_approval')))`,
-          // Never one from before "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the new session starts a
-          // new computer session too.
-          sql`"agent_runs"."created_at" >= coalesce((select max(cs.started_at) from ${schema.conversationSessions} cs
-            where cs.org_id = ${run.orgId}::uuid and cs.channel_id = ${run.channelId}::uuid
-              and cs.started_at <= ${run.createdAt.toISOString()}::timestamptz), '-infinity'::timestamptz)`,
-          // Never one that thought on another computer (spill-over): its files are on that computer's disk.
-          sql`not exists (select 1 from ${usageRecords} u4 where u4.org_id = "agent_runs"."org_id"
-            and u4.run_id = "agent_runs"."id" and u4.provider = ${kind} and u4.machine_id is not null
-            and u4.machine_id <> ${machineId}::uuid)`,
-          // Nor one another account thought in (a run that went on with the next account, ADR 0041 §6): that account's
-          // folder holds it, so this one would start over while being told only what's new.
-          sql`not exists (select 1 from ${usageRecords} u5 where u5.org_id = "agent_runs"."org_id"
-            and u5.run_id = "agent_runs"."id" and u5.provider = ${kind} and u5.brain_account_id is not null
-            and u5.brain_account_id is distinct from ${accountId}::uuid)`,
           // Never a session background work thought in (a routine's: it was told to answer NO_REPLY, and a
           // conversation that picked it up answered that). Any run that shared it counts, older rows too.
           sql`not exists (select 1 from ${agentRuns} r2
@@ -1097,20 +1137,51 @@ async function sessionFor(
       )
       .orderBy(desc(agentRuns.createdAt))
       .limit(1);
-    if (
-      last?.sessionId &&
-      now.getTime() - last.at.getTime() < SESSION_IDLE_MS &&
-      last.input < SESSION_MAX_INPUT_TOKENS &&
-      // A live session keeps the system prompt it started with: after an edit to the instructions (or anything
-      // else `promptKey` covers) a new one starts, with the conversation so far in its first prompt.
-      (options.promptKey === undefined || last.promptKey === options.promptKey)
-    ) {
-      id = last.sessionId;
+    if (last?.sessionId) {
+      const bs = await loadBrainSession(db, run.orgId, last.sessionId);
+      const machineMismatch = last.otherMachine || (bs?.machineId != null && bs.machineId !== machineId);
+      const accountMismatch = last.otherAccount || (bs != null && (bs.accountId ?? null) !== accountId);
+      const providerMismatch = (last.brain && last.brain !== kind) || (bs != null && bs.provider !== kind);
+      // Standing key check with deploy-safe fallback: pre-deploy sessions with NULL standingKey accept promptKey match.
+      const storedStanding = bs?.standingKey ?? last.standingKey ?? null;
+      const standingMismatch =
+        options.standingKey !== undefined
+          ? storedStanding !== null
+            ? storedStanding !== options.standingKey
+            : options.promptKey !== undefined && last.promptKey !== options.promptKey
+          : options.promptKey !== undefined && last.promptKey !== options.promptKey;
+      if (last.boundary) {
+        startReason = "manual-reset";
+        replacedFrom = { sessionId: last.sessionId, reason: startReason };
+      } else if (last.busy) {
+        startReason = "parallel-work";
+      } else if (providerMismatch) {
+        startReason = "provider-switch";
+        replacedFrom = { sessionId: last.sessionId, reason: startReason };
+      } else if (machineMismatch || accountMismatch) {
+        startReason = "account-switch";
+        replacedFrom = { sessionId: last.sessionId, reason: startReason };
+      } else if (standingMismatch) {
+        startReason = "configuration-change";
+        replacedFrom = { sessionId: last.sessionId, reason: startReason };
+      } else {
+        id = last.sessionId;
+      }
     }
   }
   const sessionId = id ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
   await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
-  return { id: sessionId, resume: id ? await sessionUsed(db, run, kind, sessionId) : false };
+  const resume = id ? await sessionUsed(db, run, kind, sessionId) : false;
+  if (!resume) {
+    if (id) startReason = "missing-session";
+    recordSessionStart(kind, startReason, { agentId: agent.id, sessionId });
+  }
+  return {
+    id: sessionId,
+    resume,
+    ...(!resume ? { startReason } : {}),
+    ...(replacedFrom ? { replacedFrom } : {}),
+  };
 }
 
 /**
@@ -1134,7 +1205,7 @@ export async function resolveBrain(
    * `fresh`: a new computer session whatever the conversation had (routine runs). `promptKey`: the run's
    * (`Transcript.promptKey`); the conversation's session is picked up only when it started with the same.
    */
-  options: { fresh?: boolean; now?: Date; promptKey?: string; thinker?: Agent } = {},
+  options: { fresh?: boolean; now?: Date; promptKey?: string; standingKey?: string; thinker?: Agent } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
@@ -1254,9 +1325,12 @@ export async function resolveBrain(
   }
   // A mission's main session stays (its decisions, inbox and items point at it): `settingsChanged` brings the edit.
   const settingsChanged =
-    mission?.session?.resume && options.promptKey !== undefined
+    mission?.session?.resume && (options.standingKey !== undefined || options.promptKey !== undefined)
       ? await deps.db
-          .select({ key: sql<string | null>`${schema.agentRuns.transcript}->>'promptKey'` })
+          .select({
+            standingKey: sql<string | null>`${schema.agentRuns.transcript}->>'standingKey'`,
+            promptKey: sql<string | null>`${schema.agentRuns.transcript}->>'promptKey'`,
+          })
           .from(schema.agentRuns)
           .where(
             and(
@@ -1264,12 +1338,18 @@ export async function resolveBrain(
               eq(schema.agentRuns.agentId, run.agentId),
               eq(schema.agentRuns.threadRootId, run.threadRootId),
               ne(schema.agentRuns.id, run.id),
-              sql`${schema.agentRuns.transcript}->>'promptKey' is not null`,
+              sql`coalesce(${schema.agentRuns.transcript}->>'standingKey', ${schema.agentRuns.transcript}->>'promptKey') is not null`,
             ),
           )
           .orderBy(desc(schema.agentRuns.createdAt))
           .limit(1)
-          .then(([last]) => Boolean(last && last.key !== options.promptKey))
+          .then(([last]) => {
+            if (!last) return false;
+            if (options.standingKey !== undefined && last.standingKey !== null) {
+              return last.standingKey !== options.standingKey;
+            }
+            return options.promptKey !== undefined && last.promptKey !== null && last.promptKey !== options.promptKey;
+          })
       : false;
   const session: BrainSession | undefined =
     mission?.session ??

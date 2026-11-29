@@ -1,4 +1,6 @@
 import {
+  type BrainCompactionStatus,
+  type BrainCompactionTrigger,
   type BrainEffort,
   type BrainPlanItem,
   type BrainSpeed,
@@ -11,6 +13,7 @@ import {
 import type { ToolImage } from "@dougbot/providers";
 import { planOf } from "@dougbot/providers/plans";
 import type { CodeSetup } from "../git/machine";
+import type { SessionReplacement, SessionStartReason } from "./session-metrics";
 
 export type BrainKind = "model" | "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity";
 
@@ -123,6 +126,10 @@ export interface BrainSession {
   cwd: string;
   /** Start in the agent's own folder, never one of its checkouts: the folder of its session before was gone. */
   ownFolder?: boolean;
+  /** Why a new session started (`resume: false`, docs/adr/doug-0093-stable-cli-session.md). */
+  startReason?: SessionStartReason;
+  /** The previous session replaced by this one, if any (handoff-packet hook contract, doug-0093). */
+  replacedFrom?: SessionReplacement;
 }
 
 export interface BrainTurn {
@@ -162,6 +169,10 @@ export interface BrainTurn {
   contextTokens?: number;
   /** Computer brains: a person waits on this turn (the line's first rank); the runner holds a slot for one. */
   personWaiting?: boolean;
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the session before sending the prompt. */
+  compactFirst?: boolean;
+  /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
   /** The text the person/system sent that starts this turn (also the last user message). */
   trigger: string;
   /**
@@ -234,6 +245,9 @@ export type BrainEvent =
       calls?: number;
       maxUncached?: number;
       maxContext?: number;
+      /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): last API call's context occupancy and provider window. */
+      lastContextTokens?: number;
+      contextWindow?: number;
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string }; timings?: BrainTurnTimings }
@@ -264,7 +278,18 @@ export type BrainEvent =
    */
   | { type: "stalled"; phase: BrainStallPhase; tool?: string; label?: string; silentMs: number; resumed: boolean }
   /** A computer brain's plan as it keeps it (Claude Code's TodoWrite, Codex's plan), whole each time it changes. */
-  | { type: "plan"; items: BrainPlanItem[] };
+  | { type: "plan"; items: BrainPlanItem[] }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): the provider retried an API call during this turn. */
+  | { type: "provider_retry"; attempt: number; delayMs?: number; error?: string }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): pre-turn or native context compaction outcome. */
+  | {
+      type: "compaction";
+      status: BrainCompactionStatus;
+      trigger?: BrainCompactionTrigger;
+      usedTokens?: number;
+      contextWindow?: number;
+      reason?: string;
+    };
 
 export interface Brain {
   kind: BrainKind;

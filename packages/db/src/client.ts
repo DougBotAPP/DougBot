@@ -836,6 +836,28 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "agent_cli_sessions_org_id_agent_id_conversation_brain_index" ON "agent_cli_sessions" ("org_id", "agent_id", "conversation", "brain")`,
   `CREATE INDEX IF NOT EXISTS "agent_cli_sessions_state_last_turn_at_index" ON "agent_cli_sessions" ("state", "last_turn_at")`,
+  // Per-session context budget, compaction brakes and standing key (docs/adr/doug-0093-stable-cli-session.md).
+  `CREATE TABLE IF NOT EXISTS "brain_sessions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "thread_root_id" uuid,
+    "provider" text NOT NULL,
+    "machine_id" uuid,
+    "account_id" uuid,
+    "pinned_model" text,
+    "standing_key" text,
+    "last_used_tokens" integer,
+    "context_window" integer,
+    "compaction_pending" boolean NOT NULL DEFAULT false,
+    "compaction_stopped_reason" text,
+    "ineffective_compactions" integer NOT NULL DEFAULT 0,
+    "failed_compactions" integer NOT NULL DEFAULT 0,
+    "last_compacted_tokens" integer,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "brain_sessions_org_id_agent_id_channel_id_thread_root_id_index" ON "brain_sessions" ("org_id", "agent_id", "channel_id", "thread_root_id")`,
   // A CLI session's work as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9).
   `CREATE TABLE IF NOT EXISTS "agent_work_events" (
     "id" uuid PRIMARY KEY NOT NULL,
