@@ -113,6 +113,8 @@ export interface ControlStatus {
   phones?: RunnerPhone[];
   /** The OS user agents' commands run as here (absent: older runner). */
   user?: string;
+  /** Active macOS Computer Use session on this Mac (ADR doug-0091): drives the Notch indicator + Stop button. */
+  macDesktop?: { active: boolean; agentId: string; agentName: string; startedAt: string } | null;
   /**
    * Grows by one for every status the runner reports (events and `status` replies alike), from 1
    * when the process starts; the app keeps the newest and drops anything older. Absent: older runner.
@@ -183,10 +185,13 @@ export interface ControlConfigPatch {
   taskMaxSeconds?: number;
   brainIdleMinutes?: number;
   brainMaxProcesses?: number;
+  /** macOS: keep this Mac awake with `caffeinate -i` while connected to AC power (ADR doug-0091). */
+  keepAwakeOnAc?: boolean;
 }
 
 /** Settings as `config.get` returns them. */
-export interface ControlConfig extends Required<ControlConfigPatch> {
+export interface ControlConfig extends Omit<Required<ControlConfigPatch>, "keepAwakeOnAc"> {
+  keepAwakeOnAc?: boolean;
   workspace: string;
   managedBy?: "desktop";
 }
@@ -271,6 +276,8 @@ export type ControlRequest =
   | { type: "reconnect" }
   /** Closes an agent's browser on this computer (the tray's "Parar"); its profile stays. */
   | { type: "browser.stop"; agentId: string }
+  /** Stops an active macOS Computer Use session immediately (Notch "Parar", ADR doug-0091). */
+  | { type: "desktop.stop" }
   /**
    * ADR 0041: the computer brains' accounts on this computer. `accounts.list`
    * asks each CLI (cached). `account.begin` starts the CLI's sign-in here: it
@@ -328,6 +335,7 @@ export interface ControlReplies {
   "access.answer": { access: RunnerAccess };
   reconnect: { reconnecting: boolean };
   "browser.stop": { stopped: boolean };
+  "desktop.stop": { stopped: boolean };
   "accounts.list": { accounts: RunnerAccountInfo[] };
   /** The URL the CLI opened (shown in case the browser didn't open) and, for Codex, the code to type there. */
   "account.begin": { loginId: string; url: string; userCode?: string };

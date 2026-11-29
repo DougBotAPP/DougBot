@@ -184,6 +184,9 @@ export interface Host {
   reopen(): Promise<void>;
   autostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
+  /** macOS: keep this Mac connected in the background via LaunchAgents after quitting the app (ADR doug-0091). */
+  backgroundService(): Promise<boolean>;
+  setBackgroundService(on: boolean): Promise<void>;
   notify(title: string, body: string): Promise<void>;
   /**
    * Downloads the newer version (its progress at `onUpdateProgress`), installs it and relaunches the app; false when
@@ -295,6 +298,8 @@ export interface Host {
   requestScreenAccess(): Promise<boolean>;
   /** macOS: whether the app has Full Disk Access (asks nothing, and no prompt can ask for it). True elsewhere. */
   diskAccess(): Promise<boolean>;
+  /** macOS: whether the app has Accessibility permission (`AXIsProcessTrusted`, asks nothing). True elsewhere. */
+  accessibilityAccess(): Promise<boolean>;
   /** macOS: a short Bonjour browse, which raises the Local Network prompt the first time. Nothing says the answer. */
   askLocalNetwork(): Promise<void>;
   /** System Settings › Privacy & Security on the permission's own list (the microphone: for voice messages). */

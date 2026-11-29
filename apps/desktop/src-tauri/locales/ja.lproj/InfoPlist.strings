@@ -3,3 +3,4 @@
 "NSDocumentsFolderUsageDescription" = "このMacで作業するエージェントが、「書類」フォルダのファイルを開けるようにします。";
 "NSDownloadsFolderUsageDescription" = "このMacで作業するエージェントが、「ダウンロード」フォルダのファイルを開けるようにします。";
 "NSLocalNetworkUsageDescription" = "このMacで作業するエージェントが、Wi-Fi上のAndroidスマホを見つけて接続できるようにします。";
+"NSAppleEventsUsageDescription" = "この Mac で作業するエージェントが許可されたアプリを自動化できるようにします。";

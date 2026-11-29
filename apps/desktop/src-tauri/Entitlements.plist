@@ -14,5 +14,8 @@
   <!-- Voice messages and calls: the hardened runtime keeps the microphone from the app without this. -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- Automation / AppleEvents (ADR doug-0091): needed for AppleScript / AppleEvents under the hardened runtime. -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
 </dict>
 </plist>

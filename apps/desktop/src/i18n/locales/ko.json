@@ -485,7 +485,12 @@
     "tookEffect": "변경 사항을 반영해 DougBot이 다시 열렸어요.",
     "skip": "지금은 건너뛰기",
     "prefsTitle": "권한",
-    "prefsHint": "앱이 업데이트되면 macOS가 이 권한을 끌 수 있어요. 여기서 다시 켜 주세요."
+    "prefsHint": "앱이 업데이트되면 macOS가 이 권한을 끌 수 있어요. 여기서 다시 켜 주세요.",
+    "accessibility": "손쉬운 사용",
+    "accessibilityDesc": "승인 시 에이전트가 창을 확인하고 마우스와 키보드를 제어할 수 있게 합니다.",
+    "automation": "자동화",
+    "automationDesc": "에이전트가 허용한 앱을 AppleScript와 단축어로 자동화할 수 있게 합니다.",
+    "automationHint": "앱을 처음 자동화할 때 macOS가 묻습니다. 설정을 열어 확인하세요."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -528,7 +533,11 @@
     "notFoundYet": "아직 {{tool}}을(를) 찾을 수 없습니다.",
     "browserName": "브라우저",
     "browserDesc": "에이전트 전용 브라우저로 웹사이트를 열어요. 내 로그인 정보는 쓰지 않아요.",
-    "browserLogins": "에이전트가 한 로그인은 이 {{device}}의 에이전트 폴더에 남아요. 테스트 계정이나 에이전트 전용 계정만 사용하세요."
+    "browserLogins": "에이전트가 한 로그인은 이 {{device}}의 에이전트 폴더에 남아요. 테스트 계정이나 에이전트 전용 계정만 사용하세요.",
+    "macAutomationName": "macOS 자동화",
+    "macAutomationDesc": "에이전트가 앱을 열고 단축어를 실행하며 클립보드를 읽고 승인된 AppleScript를 실행할 수 있게 합니다.",
+    "macDesktopName": "화면 제어",
+    "macDesktopDesc": "승인 후 본인 에이전트가 화면을 보고 마우스와 키보드를 사용할 수 있게 합니다. 마우스를 움직이거나 입력하면 즉시 일시 중지됩니다."
   },
   "notch": {
     "label": "노치 속 에이전트",
@@ -560,7 +569,8 @@
     "resume": "재개",
     "open": "열기",
     "openApp": "DougBot 열기",
-    "someAgent": "에이전트"
+    "someAgent": "에이전트",
+    "stop": "중지"
   },
   "prefs": {
     "nav": {
@@ -610,7 +620,11 @@
       "compatTryCard": "그래픽 카드 다시 시도",
       "compatOwn": "지금은 WEBKIT_DISABLE_DMABUF_RENDERER 변수가 이 설정을 정해요. 여기서 고르려면 앱을 종료하고 그 변수 없이 다시 여세요.",
       "reopenTitle": "agentes.chat을 다시 열까요?",
-      "reopenBody": "앱이 다시 열릴 때까지 에이전트는 이 컴퓨터를 사용할 수 없어요. 이미 실행 중인 작업은 먼저 끝나요."
+      "reopenBody": "앱이 다시 열릴 때까지 에이전트는 이 컴퓨터를 사용할 수 없어요. 이미 실행 중인 작업은 먼저 끝나요.",
+      "backgroundTitle": "이 {{device}}을 백그라운드에서 계속 사용 가능하게 유지",
+      "backgroundDesc": "앱을 종료한 후에도 에이전트 연결을 유지합니다.",
+      "keepAwakeTitle": "전원 연결 시 잠자기 방지",
+      "keepAwakeDesc": "전원에 연결되어 있는 동안 이 {{device}}이 잠들지 않게 합니다. 배터리 사용 시에는 평소처럼 잠듭니다."
     },
     "thisMac": {
       "agents": "에이전트",

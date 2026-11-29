@@ -27,6 +27,10 @@ const MAX_LINE: usize = 1024 * 1024;
 const SIDECAR: &str = "agentes-runner";
 /// How long a runner may take to finish after `shutdown` before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(4);
+/// Desktop-managed LaunchAgent preference file in app data dir (ADR doug-0091).
+const BACKGROUND_SERVICE_FILE: &str = "background-service.json";
+/// Label prefix matching `apps/server/runner/service.ts` (`DESKTOP_LAUNCHD_PREFIX`).
+const DESKTOP_LAUNCHD_PREFIX: &str = "chat.agentes.runner.desktop.";
 
 pub const LINE_EVENT: &str = "runner://line";
 pub const STATE_EVENT: &str = "runner://state";
@@ -155,12 +159,22 @@ impl Runners {
     }
 
     /// Finds the homes on disk and starts one runner for each of the app's own (before any runs, attempts that
-    /// never finished signing in go).
+    /// never finished signing in go). On macOS, unloads any background LaunchAgents first so the app takes over.
     pub fn start_all(&self, app: &AppHandle) {
+        unload_background_launch_agents(app);
         if let Ok(root) = orgs_root(app) {
             drop_unpaired(&root);
         }
         self.rescan(app);
+    }
+
+    /// On macOS, when "Keep this Mac available in the background" is enabled, hand off paired homes to LaunchAgents
+    /// so the runner stays connected after the desktop app quits (ADR doug-0091).
+    pub fn handoff_to_background(&self, app: &AppHandle) {
+        if !background_service_enabled(app) {
+            return;
+        }
+        start_background_launch_agents(app);
     }
 
     /// Runs the homes of the app's on disk: the runner of each one that isn't running yet starts (new homes of
@@ -591,6 +605,229 @@ fn paired_home(dir: &std::path::Path) -> bool {
         .unwrap_or(false)
 }
 
+fn background_pref_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join(BACKGROUND_SERVICE_FILE))
+}
+
+/// Whether the macOS background LaunchAgent mode is enabled (`background-service.json`). Always false off macOS.
+pub fn background_service_enabled(app: &AppHandle) -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    background_pref_file(app)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("enabled").and_then(|e| e.as_bool()))
+        .unwrap_or(false)
+}
+
+/// Enables or disables keeping paired homes running in the background via LaunchAgents on macOS (ADR doug-0091).
+pub fn set_background_service(app: &AppHandle, on: bool) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let file = background_pref_file(app).ok_or("no app data directory")?;
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let body = serde_json::json!({ "enabled": on }).to_string();
+    fs::write(&file, body).map_err(|e| e.to_string())?;
+    if on {
+        sync_background_plists(app)?;
+    } else {
+        remove_background_launch_agents(app);
+    }
+    Ok(())
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+pub(crate) fn launch_agent_label(home_id: &str) -> String {
+    let safe: String = home_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    format!("{DESKTOP_LAUNCHD_PREFIX}{}", if safe.is_empty() { "default" } else { &safe })
+}
+
+pub(crate) fn build_launch_agent_plist(label: &str, binary: &str, home_dir: &str, path_env: &str) -> String {
+    let log_path = format!("{}/runner.log", home_dir.trim_end_matches('/'));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>{label}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{binary}</string>
+    <string>start</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>AGENTES_RUNNER_HOME</key>
+    <string>{home_dir}</string>
+    <key>AGENTES_RUNNER_SERVICE</key>
+    <string>launchd</string>
+    <key>PATH</key>
+    <string>{path_env}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>{log_path}</string>
+  <key>StandardErrorPath</key>
+  <string>{log_path}</string>
+</dict>
+</plist>
+"#,
+        label = xml_escape(label),
+        binary = xml_escape(binary),
+        home_dir = xml_escape(home_dir),
+        path_env = xml_escape(path_env),
+        log_path = xml_escape(&log_path),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn sidecar_binary_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let direct = dir.join(SIDECAR);
+    if direct.exists() {
+        return Some(direct);
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn launch_agents_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .home_dir()
+        .ok()
+        .map(|h| h.join("Library").join("LaunchAgents"))
+}
+
+#[cfg(target_os = "macos")]
+fn sync_background_plists(app: &AppHandle) -> Result<Vec<(String, PathBuf)>, String> {
+    let Some(binary) = sidecar_binary_path() else {
+        return Ok(Vec::new());
+    };
+    let Some(agents_dir) = launch_agents_dir(app) else {
+        return Err("no LaunchAgents directory".into());
+    };
+    fs::create_dir_all(&agents_dir).map_err(|e| e.to_string())?;
+    let root = orgs_root(app)?;
+    let own = crate::local_server::answering_loopback(app);
+    let homes = app_homes(&root, own.as_deref());
+    let path_env = std::env::var("PATH")
+        .unwrap_or_else(|_| "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin".to_string());
+    let mut written = Vec::new();
+    for (home_id, dir) in homes {
+        if !paired_home(&dir) {
+            continue;
+        }
+        let label = launch_agent_label(&home_id);
+        let plist_path = agents_dir.join(format!("{label}.plist"));
+        let plist = build_launch_agent_plist(
+            &label,
+            &binary.to_string_lossy(),
+            &dir.to_string_lossy(),
+            &path_env,
+        );
+        fs::write(&plist_path, plist).map_err(|e| e.to_string())?;
+        written.push((label, plist_path));
+    }
+    Ok(written)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sync_background_plists(_app: &AppHandle) -> Result<Vec<(String, PathBuf)>, String> {
+    Ok(Vec::new())
+}
+
+#[cfg(target_os = "macos")]
+fn current_uid() -> u32 {
+    // SAFETY: getuid has no preconditions.
+    unsafe { libc::getuid() }
+}
+
+#[cfg(target_os = "macos")]
+fn unload_background_launch_agents(app: &AppHandle) {
+    let Some(agents_dir) = launch_agents_dir(app) else { return };
+    let Ok(entries) = fs::read_dir(&agents_dir) else { return };
+    let uid = current_uid();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(label) = name.strip_suffix(".plist") {
+            if label.starts_with(DESKTOP_LAUNCHD_PREFIX) {
+                let _ = std::process::Command::new("launchctl")
+                    .args(["bootout", &format!("gui/{uid}/{label}")])
+                    .output();
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn unload_background_launch_agents(_app: &AppHandle) {}
+
+#[cfg(target_os = "macos")]
+fn remove_background_launch_agents(app: &AppHandle) {
+    unload_background_launch_agents(app);
+    let Some(agents_dir) = launch_agents_dir(app) else { return };
+    let Ok(entries) = fs::read_dir(&agents_dir) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(DESKTOP_LAUNCHD_PREFIX) && name.ends_with(".plist") {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn remove_background_launch_agents(_app: &AppHandle) {}
+
+#[cfg(target_os = "macos")]
+fn start_background_launch_agents(app: &AppHandle) {
+    let Ok(plists) = sync_background_plists(app) else { return };
+    let uid = current_uid();
+    for (label, plist_path) in plists {
+        let service = format!("gui/{uid}/{label}");
+        let _ = std::process::Command::new("launchctl")
+            .args(["bootout", &service])
+            .output();
+        let bootstrapped = std::process::Command::new("launchctl")
+            .args(["bootstrap", &format!("gui/{uid}"), &plist_path.to_string_lossy()])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !bootstrapped {
+            let _ = std::process::Command::new("launchctl")
+                .args(["load", "-w", &plist_path.to_string_lossy()])
+                .output();
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn start_background_launch_agents(_app: &AppHandle) {}
+
 #[cfg(test)]
 mod tests {
     use super::{app_homes, drop_unpaired, host_homes_in, no_longer_ours, LineSplitter};
@@ -698,5 +935,23 @@ mod tests {
         assert_eq!(texts(s.push(b"warning: something")), Vec::<String>::new());
         assert_eq!(texts(s.push(br#"{"type":"event"}"#)), vec![r#"{"type":"event"}"#]);
         assert_eq!(texts(s.push(br#"{"type":"reply"}"#)), vec![r#"{"type":"reply"}"#]);
+    }
+
+    #[test]
+    fn background_launch_agent_plist_escapes_and_targets_home() {
+        let label = super::launch_agent_label("a1b2c3d4");
+        assert_eq!(label, "chat.agentes.runner.desktop.a1b2c3d4");
+        let plist = super::build_launch_agent_plist(
+            &label,
+            "/Applications/DougBot.app/Contents/MacOS/agentes-runner",
+            "/Users/ana/.agentes-runner/orgs/a1b2c3d4",
+            "/usr/local/bin:/usr/bin:/bin",
+        );
+        assert!(plist.contains("<string>chat.agentes.runner.desktop.a1b2c3d4</string>"));
+        assert!(plist.contains("<string>/Applications/DougBot.app/Contents/MacOS/agentes-runner</string>"));
+        assert!(plist.contains("<string>start</string>"));
+        assert!(plist.contains("<key>AGENTES_RUNNER_HOME</key>"));
+        assert!(plist.contains("<string>/Users/ana/.agentes-runner/orgs/a1b2c3d4</string>"));
+        assert!(plist.contains("<key>AbandonProcessGroup</key>"));
     }
 }

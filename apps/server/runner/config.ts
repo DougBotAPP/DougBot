@@ -47,6 +47,8 @@ export interface RunnerConfig {
   brainIdleMinutes?: number;
   /** Brain turns: at most this many Claude Code processes kept alive (default 3). */
   brainMaxProcesses?: number;
+  /** macOS: keep this Mac awake with `caffeinate -i` while connected to AC power (ADR doug-0091). */
+  keepAwakeOnAc?: boolean;
   /**
    * A home something else keeps: `desktop`, the desktop app's (ADR 0036);
    * `host`, one organization's on the server's own computer (`agentes-runner
@@ -261,6 +263,7 @@ export function normalizeStored(raw: Record<string, unknown>): StoredConfig {
     ...(positive(raw.taskMaxSeconds) ? { taskMaxSeconds: positive(raw.taskMaxSeconds) } : {}),
     ...(positive(raw.brainIdleMinutes) ? { brainIdleMinutes: positive(raw.brainIdleMinutes) } : {}),
     ...(positive(raw.brainMaxProcesses) ? { brainMaxProcesses: positive(raw.brainMaxProcesses) } : {}),
+    ...(typeof raw.keepAwakeOnAc === "boolean" ? { keepAwakeOnAc: raw.keepAwakeOnAc } : {}),
     ...(raw.managedBy === "desktop" || raw.managedBy === "host" ? { managedBy: raw.managedBy } : {}),
     ...(paused ? { paused } : {}),
     ...(access ? { access } : {}),

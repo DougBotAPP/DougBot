@@ -272,6 +272,29 @@ export function launchdPlist(launch: Launch, args: readonly string[] = ["start"]
   );
 }
 
+/** Label prefix for desktop-managed background LaunchAgents (one per paired home, ADR doug-0091). */
+export const DESKTOP_LAUNCHD_PREFIX = `${LAUNCHD_LABEL}.desktop.`;
+
+/** Sanitized LaunchAgent label for a desktop home id. */
+export function desktopLaunchAgentLabel(homeId: string): string {
+  const safe = homeId.replace(/[^a-zA-Z0-9_-]/g, "");
+  return `${DESKTOP_LAUNCHD_PREFIX}${safe || "default"}`;
+}
+
+/** LaunchAgent plist that keeps a desktop-paired home running in the background after the app closes. */
+export function desktopLaunchAgentPlist(launch: Launch, homeId: string): string {
+  const label = desktopLaunchAgentLabel(homeId);
+  return launchdPlistText({
+    ...runnerService(launch, {
+      description: `DougBot runner (${homeId})`,
+      path: launch.path ?? process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+      manager: "launchd",
+      args: ["start"],
+    }),
+    label,
+  });
+}
+
 /** cmd.exe quoting for one argument inside `/TR "…"`. */
 export function windowsTaskCommand(launch: Launch): { install: string; run: string; uninstall: string } {
   const tr = `${[launch.runtime, ...(launch.script ? [launch.script] : [])].map((a) => `\\"${a}\\"`).join(" ")} start`;
