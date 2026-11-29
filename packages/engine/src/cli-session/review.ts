@@ -1,4 +1,4 @@
-import { and, asc, desc, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { and, asc, desc, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import { LEARN_JOB } from "../context/learn";
 import { enqueue } from "../outbox";
 import type { AgentCliSession } from "./bindings";
@@ -82,11 +82,19 @@ export interface CliSkill {
 
 /** The agent's enabled skills, for its CLI to load as its own. */
 export async function cliSkillsFor(db: Executor, orgId: string, agentId: string): Promise<CliSkill[]> {
-  const { agentSkills, skills } = schema;
+  const { agentSkills, skillRevisions, skills } = schema;
   return db
-    .select({ slug: skills.slug, description: skills.description, body: skills.body })
+    .select({
+      slug: skills.slug,
+      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
+    })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
     .where(
       and(
         eq(agentSkills.orgId, orgId),

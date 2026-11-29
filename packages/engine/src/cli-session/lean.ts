@@ -126,11 +126,19 @@ export async function essentialMemory(
  * a manager): its body is still a `load_skill` away when someone names it.
  */
 export async function jobSkills(db: Executor, orgId: string, agentId: string) {
-  const { agentSkills, skills } = schema;
+  const { agentSkills, skillRevisions, skills } = schema;
   return db
-    .select({ slug: skills.slug, description: skills.description, body: skills.body })
+    .select({
+      slug: skills.slug,
+      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
+    })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
     .where(
       and(
         eq(agentSkills.orgId, orgId),
