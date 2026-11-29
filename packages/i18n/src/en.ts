@@ -6797,6 +6797,10 @@ export const en = {
       empty: "Nothing here yet. Use a conversation's menu to put it here.",
       name: "Name",
       placeholder: "Clients, Team, Personal…",
+      edit: "Edit category",
+      members: "Agents and groups",
+      find: "Search conversations",
+      inOther: "In {{name}}",
     },
     review: {
       video: "Video",

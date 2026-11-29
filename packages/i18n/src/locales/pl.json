@@ -26494,7 +26494,11 @@
       "delete": "Usuń kategorię",
       "empty": "Jeszcze nic tu nie ma. Użyj menu rozmowy, aby ją tu umieścić.",
       "name": "Nazwa",
-      "placeholder": "Klienci, Zespół, Prywatne…"
+      "placeholder": "Klienci, Zespół, Prywatne…",
+      "edit": "Edytuj kategorię",
+      "members": "Agenci i grupy",
+      "find": "Szukaj rozmowy",
+      "inOther": "W {{name}}"
     },
     "review": {
       "video": "Wideo",

@@ -25022,7 +25022,11 @@
       "delete": "Kategorie löschen",
       "empty": "Noch nichts hier. Nutze das Menü einer Unterhaltung, um sie hierher zu legen.",
       "name": "Name",
-      "placeholder": "Kunden, Team, Privat…"
+      "placeholder": "Kunden, Team, Privat…",
+      "edit": "Kategorie bearbeiten",
+      "members": "Agenten und Gruppen",
+      "find": "Unterhaltungen suchen",
+      "inOther": "In {{name}}"
     },
     "review": {
       "video": "Video",

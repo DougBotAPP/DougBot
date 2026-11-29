@@ -60127,6 +60127,18 @@
   "lab.folders.placeholder": {
     "value": "Clients, Team, Personal…"
   },
+  "lab.folders.edit": {
+    "value": "Edit category"
+  },
+  "lab.folders.members": {
+    "value": "Agents and groups"
+  },
+  "lab.folders.find": {
+    "value": "Search conversations"
+  },
+  "lab.folders.inOther": {
+    "value": "In {{name}}"
+  },
   "lab.review.video": {
     "value": "Video"
   },

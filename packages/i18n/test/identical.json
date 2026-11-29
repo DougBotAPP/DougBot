@@ -1939,7 +1939,8 @@
       "bugReport.plan",
       "lab.apps",
       "lab.folders.name",
-      "lab.review.video"
+      "lab.review.video",
+      "lab.folders.inOther"
     ],
     "it": [
       "liveVoice.phoneLine.gptLive",
@@ -2410,7 +2411,8 @@
       "portal.typesLower.story",
       "bugReport.pullRequest",
       "bugReport.output",
-      "lab.review.video"
+      "lab.review.video",
+      "lab.folders.inOther"
     ],
     "nl": [
       "members.agentsCount",
@@ -3163,7 +3165,8 @@
       "lab.home.review",
       "lab.home.inReview",
       "lab.review.video",
-      "onboarding.first.agents"
+      "onboarding.first.agents",
+      "lab.folders.inOther"
     ],
     "ja": [
       "liveVoice.phoneLine.gptLive",
