@@ -146,6 +146,7 @@ const ELSEWHERE = new Set([
   "send_dm",
   "ask_agent",
   "tell_agent",
+  "interrupt_agent",
   "schedule_reminder",
   "cancel_reminder",
   "schedule_action",
@@ -182,7 +183,7 @@ const ELSEWHERE = new Set([
 const SELF_WORK = new Set(["work_in_background", "post_update", "steer_work", "stop_work"]);
 
 /** What a routine may use of `ELSEWHERE`, by name. */
-const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_agent"]);
+const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_agent", "interrupt_agent"]);
 
 /**
  * What the right hand's own routines also reach at `never` (ADR 9005 §7): a post for a client's approval and its new

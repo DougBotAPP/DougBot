@@ -44,6 +44,7 @@ import {
   createBlockToolSource,
   createBrandToolSource,
   createBrowserHandoffToolSource,
+  createInterruptAgentToolSource,
   createBrowserLive,
   createBrowserToolSource,
   createCalendarToolSource,
@@ -567,6 +568,7 @@ export function buildEngine(o: EngineOptions) {
         ai: { gateway, machines: machineHub },
         judge: context.judge,
       }),
+      createInterruptAgentToolSource({ pubsub: adapters.pubsub }),
       createFindAgentToolSource({ machines: machineHub }),
       createUsageToolSource({ pubsub: adapters.pubsub }),
       // What people saved for the agent in the Vault, found before it asks them (ADR 0144).

@@ -29,6 +29,7 @@ import {
   createBlockToolSource,
   createCalendarToolSource,
   createChatToolSource,
+  createInterruptAgentToolSource,
   createContextToolSource,
   createCredential,
   createDefaultRoles,
@@ -370,6 +371,7 @@ export async function setup(
     ...(options.askAgent
       ? [
           createAskAgentToolSource({ pubsub, ai: { gateway, machines: machineHub }, judge: context.judge }),
+          createInterruptAgentToolSource({ pubsub }),
           createFindAgentToolSource({ machines: machineHub }),
         ]
       : []),
