@@ -2293,4 +2293,80 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     expect((await notesBack()).map((m) => refsOf(m).status)).toEqual(["failed", "failed"]);
     expect(await runsOf(f.agent.id)).toHaveLength(2);
   });
+
+  test("agents DM prompt enforces Status/Result/Evidence/Unblock and consult_reply repeats reporting rules for both question and note", async () => {
+    const blockedReply = [
+      "Status: blocked",
+      "Result: Cannot deploy staging without AWS role approval.",
+      "Evidence: none",
+      "Unblock: Approve the AWS IAM role request in Slack.",
+    ].join("\n");
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: consultReply(() => answer(blockedReply)),
+    });
+    await addInfra();
+    await post("@dev how do we deploy to staging?");
+    await drainOutbox(f.db, f.handlers);
+
+    const dmReq = f.provider.calls.map((c) => c.request).find((r) => inAgentDm(r));
+    expect(dmReq).toBeDefined();
+    const dmSystem = systemText(dmReq?.system ?? []);
+    expect(dmSystem).toContain("Status: done | partial | blocked");
+    expect(dmSystem).toContain("Result:");
+    expect(dmSystem).toContain("Evidence:");
+    expect(dmSystem).toContain("Unblock:");
+
+    const relayReq = f.provider.calls
+      .map((c) => c.request)
+      .find((r) => !inAgentDm(r) && lastText(r).includes("Reply to your question to @infra"));
+    expect(relayReq).toBeDefined();
+    const relayPrompt = lastText(relayReq as ModelRequest);
+    expect(relayPrompt).toContain("Lead with the colleague's name");
+    expect(relayPrompt).toContain("Status: blocked");
+    expect(relayPrompt).toContain("Unblock:");
+    expect(relayPrompt).toContain("Do not send an acknowledgement or thanks back");
+  });
+
+  test("heads_up: true outside an agents DM records expectsReply=false and never wakes the sender back", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: notesMatter,
+      reply: (req) => {
+        if (youAre(req, "Infra")) return answer("Status: done\nResult: Noted.\nEvidence: none");
+        if (lastText(req).includes("tool_result")) return answer("Avisei o @infra.");
+        return {
+          chunks: [],
+          toolUses: [{ name: "tell_agent", input: { agent: "@infra", message: "Deploy finished.", heads_up: true } }],
+        };
+      },
+    });
+    const infra = await addInfra();
+    await post("@dev avisa o infra como heads up");
+    await drainOutbox(f.db, f.handlers);
+
+    const [row] = await consultations();
+    expect(row).toMatchObject({ targetAgentId: infra.id, expectsReply: false, status: "answered" });
+    expect(row?.reportedAt).toBeInstanceOf(Date);
+    expect(await notesBack()).toEqual([]);
+    expect(await runsOf(f.agent.id)).toHaveLength(1);
+  });
+
+  test("a pure acknowledgement on ask_agent closes without waking the requester into a loop", async () => {
+    f = await setup({
+      askAgent: true,
+      judge: (kind) => (kind === "note_reply" ? 0.1 : undefined),
+      reply: consultReply(() => answer("ok, recebido")),
+    });
+    await addInfra();
+    await post("@dev how do we deploy to staging?");
+    await drainOutbox(f.db, f.handlers);
+
+    const [row] = await consultations();
+    expect(row).toMatchObject({ kind: "question", status: "answered", answer: "ok, recebido" });
+    expect(row?.reportedAt).toBeInstanceOf(Date);
+    expect(await notesBack()).toEqual([]);
+    expect(await runsOf(f.agent.id)).toHaveLength(1);
+  });
 });

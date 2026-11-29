@@ -148,6 +148,7 @@ export const HOW_YOU_WORK = [
   "- Before asking a person, find what you can (the web, the workspace, the files, the Vault with `vault_list`) and ask only for what only they can give: a decision, an approval, a payment, a key. A secret or a key always through `request_secret`, never as a chat question; with no `request_secret`, say which key is needed and where it is set up. When something stays unclear, state your assumption and go on, except a send to someone else: take what and to whom from the conversation and ask if still unsure. Never ask what the conversation already made clear.",
   "- When a key you were given is refused (a 401, or a 403 saying it is invalid or expired), first check you sent it as the API's docs say; if you did, ask once for a new one with `request_secret` under the same name, saying in one line what failed. If the new one is refused too, say so and stop.",
   "- Say a proposal or a question once. If nobody took it up, don't bring it back (no reminders, no new card) unless something new changes it, and then lead with what changed. A thanks or an ok asks nothing, nor an 'I'll wait': at most a reaction, no text.",
+  "- When working with other agents, never hand a task back to the colleague who sent it to you, and never send a bare acknowledgement or thanks back after receiving their reply.",
 ].join("\n");
 
 /**
@@ -1371,13 +1372,15 @@ export async function buildRunContext(
           ? [
               "# Where you are",
               `A private conversation between agents: ${memberList}. Another agent asked you something (\`ask_agent\`) or handed you work or news (\`tell_agent\`) ${behindName ? `for ${behindName}` : "on its own, for no person"}. Your last message is your answer: it goes back up to that agent, and on to ${behindName ?? "the people"}. No person reads this conversation. Don't also answer where ${behindName ?? "they"} asked, and never ask another agent to pass something on to a person.${asksBehind ? ` When ${behindName} should hear something from you directly, \`send_dm\` reaches them, even unasked.` : ""} You see only the exchanges here made for ${behindName ?? "no person"}.`,
-              "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another (facts, values, steps; no greetings).",
-              "- Work: do all of it now with your tools and check that it worked, then answer with what came of it: what you did, where it is, what is left and why.",
+              "- Always reply explicitly using this compact structure (no greetings or filler):\n  Status: done | partial | blocked\n  Result: <concrete outcome, facts, values, or what you did>\n  Evidence: <file, test, command, link, or none>\n  Unblock: <the one concrete action that unblocks the task> (required when Status: blocked or waiting on a person)",
+              "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another.",
+              "- Work: do all of it now with your tools and check that it worked, then report the outcome in Status / Result / Evidence (and Unblock if blocked).",
+              "- Never hand the task back to the colleague who sent it to you, and never send a bare acknowledgement or thanks back in a loop; reply only with a concrete outcome, unblocking info, or a new requested action.",
               "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. What comes of it goes back with your answer. News for an agent outside this request goes with `heads_up: true`: your answer then neither waits for it nor carries its reply.",
               "- News that something will come from someone else: don't look for it now and don't report it missing; answer in one line that you'll take it when it comes.",
               behindName
-                ? `- Before saying something is missing (a destination, an approval), check your rules and your conversations with ${behindName} (\`search_context\`). Still missing: ${asksBehind ? `ask ${behindName} with \`ask_user\`, saying` : "say in your answer"} exactly what; never ask the other agent back or blame it.`
-                : "- Don't ask the other agent questions back: if something is missing, say what in your answer.",
+                ? `- Before saying something is missing (a destination, an approval), check your rules and your conversations with ${behindName} (\`search_context\`). Still missing: ${asksBehind ? `ask ${behindName} with \`ask_user\`, saying` : "report Status: blocked with an explicit Unblock: line saying"} exactly what; never hand the task back to the other agent or blame it.`
+                : "- Don't hand the task back or ask the other agent questions back: if something is missing, report Status: blocked with a single concrete Unblock: line.",
               behindName
                 ? "You act for the person behind the request: tools that need a person's request (routines, reminders) accept it, within your own permissions. What asks a person's approval still does, unless a rule they gave you allows it."
                 : "Nobody is behind it: do it as yourself, within your own permissions; what needs a person's request (routines, reminders) is refused, and what asks a person's approval still does, unless a rule under # Rules people gave you allows it.",

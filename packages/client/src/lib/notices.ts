@@ -22,6 +22,7 @@ export const NOTICE_KINDS = [
   "github_event",
   "work_follow_up",
   "instinct_check_in",
+  "agent_interrupted",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -52,6 +53,7 @@ export const AGENT_ONLY_NOTICES: ReadonlySet<string> = new Set<NoticeKind>([
   "work_check_in",
   "work_follow_up",
   "instinct_check_in",
+  "agent_interrupted",
 ]);
 
 /** A message that is a notice only its agent reads: left out of the conversation. */

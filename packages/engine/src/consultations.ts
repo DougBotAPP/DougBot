@@ -368,7 +368,8 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       let waitsForRoom = false;
       // Nobody asked for it directly: the note meets the brakes on unrequested work before it wakes anyone (ADR 0131).
       const braked = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind !== "person";
-      const headsUp = input.heads_up === true && Boolean(here && isAgentOnlyDm(here) && !isRoutineRoomKey(here.dmKey));
+      const inDm = Boolean(here && isAgentOnlyDm(here) && !isRoutineRoomKey(here.dmKey));
+      const headsUp = input.heads_up === true;
       const sent = await sendNote(db, {
         orgId: ctx.orgId,
         agentId: ctx.agentId,
@@ -419,8 +420,10 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       const handed = ctx.background
         ? `Handed to @${handle}. What comes of it reaches the people where this routine reports, by itself, and wakes you there: don't wait for it. Do your own part now, and say in hand_off who has what.`
         : headsUp
-          ? `Told @${handle}. Your answer goes back without waiting for it: do your own part now, then end your turn.`
-          : here && isAgentOnlyDm(here)
+          ? inDm
+            ? `Told @${handle}. Your answer goes back without waiting for it: do your own part now, then end your turn.`
+            : `Sent heads-up to @${handle} (no reply expected; it will not wake you back). Carry on with your turn.`
+          : inDm
             ? `Handed to @${handle}. Your answer goes back once @${handle} is done, together with what came of it: do your own part now, then end your turn saying what you handed on.`
             : `Handed to @${handle}; it's on it, and the people here can see that. What comes of it reaches you here by itself once everything you handed off this turn is back. Tell the people in a line who has it, without promising a time, then do your own part or end your turn.`;
       return {
@@ -554,6 +557,7 @@ export async function sendNote(
       waitId: `${ASYNC_WAIT}${Bun.randomUUIDv7()}`,
       question: input.body,
       chain: input.chain,
+      expectsReply: !input.headsUp,
       expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
     });
     return { message, consultationId };
@@ -867,6 +871,7 @@ export async function sentOpen(db: Executor, run: Pick<AgentRun, "id" | "orgId">
         eq(agentConsultations.orgId, run.orgId),
         eq(agentConsultations.askerRunId, run.id),
         eq(agentConsultations.status, "open"),
+        eq(agentConsultations.expectsReply, true),
         sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
       ),
     )
@@ -1012,7 +1017,12 @@ async function closeConsultation(
   const out = await deps.db.transaction(async (tx) => {
     const [closed] = await tx
       .update(agentConsultations)
-      .set({ status, answer, answeredAt: now, ...(options.told ? { reportedAt: now } : {}) })
+      .set({
+        status,
+        answer,
+        answeredAt: now,
+        ...(options.told || row.expectsReply === false ? { reportedAt: now } : {}),
+      })
       .where(and(eq(agentConsultations.id, row.id), eq(agentConsultations.status, "open")))
       .returning();
     if (!closed) return null;
@@ -1053,6 +1063,8 @@ async function closeConsultation(
     if (out.delivered) await publishDelivery(deps.pubsub, out.delivered).catch(() => {});
     // Its run already ended: what it owes goes back once nothing it handed on is out.
     if (asker.status === "done") await settleOwed(deps, asker, "done");
+  } else if (!closed.expectsReply) {
+    // Silent heads-up (`heads_up: true`): recorded on the consultation row, never wakes the sender back (ADR doug-0090).
   } else if (closed.kind === "note") {
     // Its own close committed: this claim sees it, and every sibling that closed before.
     await reportHandOffs(deps, asker);
@@ -1205,19 +1217,21 @@ async function settleOwed(
       if (c) closed.push(c);
       continue;
     }
-    // With no judge, or when it fails, a reply counts as one the sender needs.
+    // With no judge, or when it fails, a reply counts as one the sender needs. Pure acknowledgements on both notes
+    // and questions close as told so they never bounce into a ping-pong loop (ADR doug-0090).
     const told =
-      row.kind === "note" &&
       !row.answer &&
       reply !== null &&
-      Boolean(deps.judge) &&
-      !(await noteReplyMatters(deps.judge as Judge, {
-        orgId: run.orgId,
-        agentId: row.targetAgentId,
-        runId: run.id,
-        note: row.question,
-        reply,
-      }).catch(() => true));
+      ((row.kind === "question" && isPureAcknowledgement(reply)) ||
+        (Boolean(deps.judge) &&
+          !(await replyAddsSubstance(deps.judge as Judge, {
+            orgId: run.orgId,
+            agentId: row.targetAgentId,
+            runId: run.id,
+            kind: row.kind,
+            note: row.question,
+            reply,
+          }).catch(() => true))));
     const c = await closeConsultation(deps, row, "answered", text, { told });
     if (c) closed.push(c);
   }
@@ -1421,14 +1435,50 @@ async function noteReply(
   return delivered.message;
 }
 
+/** Obvious bare acknowledgements / thanks that carry no concrete answer or new information (ADR doug-0090). */
+const PURE_ACK_RE =
+  /^(?:ok\s*[,!.]*\s*)?(?:recebido|combinado|obrigad[oa]|valeu|entendido|anotado|beleza|certo|perfeito|got it|thanks|thank you|acknowledged|noted|understood|roger|will do|sounds good)(?:\s*[,!.]*\s*(?:obrigad[oa]|valeu|thanks|thank you))?$/iu;
+
+/** Whether `reply` is strictly a bare acknowledgement or emoji with no substantive content. */
+export function isPureAcknowledgement(reply: string): boolean {
+  const trimmed = reply.trim();
+  if (!trimmed || trimmed.length > 80 || trimmed.includes("\n")) return false;
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return true;
+  return PURE_ACK_RE.test(normalizeNote(trimmed));
+}
+
 /**
- * Whether the sender of a note needs its reply: what came of the work, a question, something to act on or know. Not
- * a bare acknowledgement, nor only that something the note announced hasn't come yet.
+ * Whether the sender of a hand-off or question needs its reply (ADR 0095, ADR doug-0090): what came of the work, a
+ * concrete answer, a question, or something to act on or know. Not a bare acknowledgement or thanks ('got it', 'ok,
+ * recebido', 'obrigado', an emoji), nor only that something announced hasn't arrived yet.
  */
-export async function noteReplyMatters(
+export async function replyAddsSubstance(
   judge: Judge,
-  input: { orgId: string; agentId: string; runId: string; note: string; reply: string },
+  input: { orgId: string; agentId: string; runId: string; kind?: "question" | "note"; note: string; reply: string },
 ) {
+  if (input.kind === "question") {
+    if (isPureAcknowledgement(input.reply)) return false;
+    const answers = await judge.ask({
+      orgId: input.orgId,
+      agentId: input.agentId,
+      runId: input.runId,
+      kind: "question_ack",
+      state: { question: cutText(input.note, 2000), reply: cutText(input.reply, 2000) },
+      questions: {
+        bareAck: {
+          type: "noul",
+          instructions:
+            "An AI agent asked another agent `question` and got `reply` back. Is `reply` only a bare acknowledgement or thanks with no actual answer or new information?",
+          criteria: {
+            true: "It only acknowledges, thanks or agrees ('got it', 'ok, recebido', 'will do', 'thanks', an emoji) without answering or adding new information.",
+            false:
+              "It gives an answer, status, result, evidence, blocker/unblock step, asks a clarifying question, or adds concrete information.",
+          },
+        },
+      },
+    });
+    return (answers.bareAck?.noul ?? 0) < 0.5;
+  }
   const answers = await judge.ask({
     orgId: input.orgId,
     agentId: input.agentId,
@@ -1441,15 +1491,18 @@ export async function noteReplyMatters(
         instructions:
           "An AI agent handed another agent `note` (work to do, or news) and got `reply` back when the other agent finished. Does the sender need this reply?",
         criteria: {
-          true: "It says what came of what the note asked (done, partly done, not done, a result, a file, a problem), asks the sender something, or tells it something to act on or know.",
+          true: "It gives a concrete answer or says what came of what was asked (done, partial, blocked, a result, evidence, a file, a problem, an Unblock step), asks the sender something substantive, or tells it something new to act on or know.",
           false:
-            "It only acknowledges, thanks or agrees ('got it', 'will do', an emoji), or only says that something the note announced hasn't arrived yet or that it will wait for it.",
+            "It only acknowledges, thanks or agrees ('got it', 'ok, recebido', 'will do', 'thanks', an emoji) without answering or adding new information, or only says that something announced hasn't arrived yet or that it will wait for it.",
         },
       },
     },
   });
   return (answers.matters?.noul ?? 0) >= 0.5;
 }
+
+/** Backwards-compatible alias for `replyAddsSubstance`. */
+export const noteReplyMatters = replyAddsSubstance;
 
 /**
  * A question an agent asked from a conversation, or work it handed off, that is still out (the working line: one agent

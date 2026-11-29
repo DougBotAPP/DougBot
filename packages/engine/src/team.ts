@@ -340,7 +340,7 @@ export function teamPrompt(
     others.length > TEAM_IN_PROMPT
       ? `${others.length} other agents ${where}.`
       : `Other agents ${personal ? "of this person" : "in this organization"}: ${others.map(whoLine).join(", ")}.`;
-  return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Use \`${FIND_AGENT_TOOL}\` to see who knows or can do something and what each one can do. When you need another agent's answer for the task, ask it with \`ask_agent\`; to hand one work, use \`tell_agent\`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself.`;
+  return `# ${personal ? "Your fellow agents" : "Your team"}\n${lines} Use \`${FIND_AGENT_TOOL}\` to see who knows or can do something and what each one can do. When you need another agent's answer for the task, ask it with \`ask_agent\`; to hand one work, use \`tell_agent\`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it. Either way the call returns at once and what comes of it reaches you here by itself. Never hand a task back to the colleague who sent it to you, and never send a bare acknowledgement back after receiving a reply.`;
 }
 
 const words = (s: string) =>
