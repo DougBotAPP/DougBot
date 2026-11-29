@@ -1150,6 +1150,12 @@ export const BRAIN_SPEEDS: readonly BrainSpeed[] = ["standard", "fast"];
 export const isBrainSpeed = (v: unknown): v is BrainSpeed =>
   typeof v === "string" && (BRAIN_SPEEDS as readonly string[]).includes(v);
 
+/** Idle retention profile for persistent CLI sessions (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3). */
+export type BrainIdleTier = "default" | "coding";
+export const BRAIN_IDLE_TIERS: readonly BrainIdleTier[] = ["default", "coding"];
+export const isBrainIdleTier = (v: unknown): v is BrainIdleTier => v === "default" || v === "coding";
+export const brainIdleTierOf = (v: unknown): BrainIdleTier => (v === "coding" ? "coding" : "default");
+
 /** A `brain.turn`'s `contextTokens` the runner applies (protocol 28): a whole number of tokens in a sane range. */
 export const isContextTokens = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 50_000 && v <= 10_000_000;
@@ -2397,6 +2403,12 @@ export interface BrainTurnRequest {
   compactFirst?: boolean;
   /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
   compactionTimeoutMs?: number;
+  /**
+   * Idle retention profile (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3): `"coding"` (`junin` and
+   * repository-backed coding agents) stays warm longer (`45 min` Claude Code / `30 min` Codex) and is evicted after
+   * `"default"` (`10 min` Claude Code / `30 min` Codex) on normal reclaim. Optional: no protocol step.
+   */
+  idleTier?: BrainIdleTier;
 }
 
 /**
@@ -4352,6 +4364,7 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   if (f.type === "request") {
     if (!isString(f.id) || !isString(f.op)) return null;
     if (!MACHINE_OPS.includes(f.op as MachineOp)) return null;
+    if (f.op === "brain.turn" && f.idleTier !== undefined && !isBrainIdleTier(f.idleTier)) delete f.idleTier;
   }
   if ((f.type === "cancel" || f.type === "request") && !isString(f.id)) return null;
   if (f.type === "task.ack" && !isString(f.taskId)) return null;

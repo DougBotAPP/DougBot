@@ -300,6 +300,9 @@ export interface HandlerContext {
     accounts?: AccountFolders;
     /** How `codex exec` starts (a worker under systemd: in the agent's AI CLIs slice, `scope-gate.ts`). */
     spawn?: Spawn;
+    /** Tests: the Codex binary and version lookup. */
+    bin?: string;
+    codexVersion?: () => string | undefined;
   };
   /** Protocol 9: whether the owner paused this computer (new work is refused with `paused`). */
   paused?: () => boolean;
@@ -1560,6 +1563,8 @@ async function doCodexTurn(
           ...(ctx.accounts || codex.accounts ? { accounts: ctx.accounts ?? codex.accounts } : {}),
           ...(codex.app ? { app: codex.app } : {}),
           ...(codex.spawn ? { spawn: codex.spawn } : {}),
+          ...(codex.bin ? { bin: codex.bin } : {}),
+          ...(codex.codexVersion ? { codexVersion: codex.codexVersion } : {}),
           ...(ctx.grant ? { grant: ctx.grant } : {}),
         },
         req as unknown as CodexBrainTurnRequest,

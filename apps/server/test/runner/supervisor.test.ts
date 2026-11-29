@@ -4822,3 +4822,172 @@ test.if(posix)(
     brains.brains.close();
   },
 );
+
+test.if(posix)(
+  "AccountBrains and cross-worker reclaim: default worker closes before older root coding session; handoff protects idle CLI; bulk release aggregates counts",
+  async () => {
+    const t = setup({ reclaimMs: 300 });
+    const h = hosted(t);
+    t.sup.boot();
+    t.sup.attach();
+
+    // Start Ana's coding session on AccountBrains (root)
+    const runAna = handleRequest(h.ctx, hostedTurn({ idleTier: "coding" }), scope().scope);
+    await waitFor(() => t.workers.length === 1);
+    const ana = t.last(ANA.id);
+    ana.hello();
+    const stopAna = answersAsWorker(ana, "/home/ag-a1b2c3d4/ana-a1b2c3d4");
+    await runAna;
+    stopAna();
+    expect(h.brains.brains.size).toBe(1);
+
+    // Start Bia's worker as well
+    const runBia = handleRequest(t.ctx, exec(BIA, "echo ok"), scope().scope);
+    await waitFor(() => t.workers.length === 2);
+    const bia = t.last(BIA.id);
+    bia.hello();
+    const qBia = await requestOn(bia);
+    bia.send({ type: "result", id: qBia.id, ok: true, data: execDone });
+    await runBia;
+
+    const asks = (w: FakeWorker) => w.of("brain.reclaim");
+    const answer = (w: FakeWorker, n: number, reply: Record<string, unknown>) =>
+      w.send({ type: "brain.reclaimed", reclaimId: asks(w)[n]?.reclaimId, ...reply });
+
+    // Ana's root session is older (`coding`), Bia's worker has a newer `default` session: Bia's closes first!
+    const reclaim1 = h.brains.reclaim("someone:else");
+    await waitFor(() => asks(ana).length === 1 && asks(bia).length === 1);
+    answer(ana, 0, { closed: false });
+    answer(bia, 0, { closed: false, idle: { since: Date.now() + 60_000, spare: false, tier: "default" } });
+    await waitFor(() => asks(bia).length === 2);
+    answer(bia, 1, { closed: true });
+    expect(await reclaim1).toBe(true);
+    expect(h.brains.brains.size).toBe(1); // Ana's coding session on root stayed warm!
+
+    // Browser handoff on Ana blocks reclaim and releaseAllIdle on AccountBrains until cleared
+    t.sup.handoff({ type: "browser.handoff", agentId: ANA.id, handoff: { state: "active" } as never });
+    expect(t.sup.hasHandoff(ANA.id)).toBe(true);
+    expect(await h.brains.releaseAllIdle({ includeCoding: true })).toBe(0);
+    expect(h.brains.brains.size).toBe(1);
+
+    // Bulk supervisor modes (`all_idle`, `quiet_held`, `easeIdleBrowsers`) aggregate counts across workers
+    const allIdle = t.sup.releaseAllIdle({ includeCoding: true });
+    await waitFor(() => asks(ana).length === 2 && asks(bia).length === 3);
+    expect(asks(ana)[1]).toMatchObject({ mode: "all_idle", includeCoding: true });
+    answer(ana, 1, { closed: true, count: 1 });
+    answer(bia, 2, { closed: true, count: 2 });
+    expect(await allIdle).toBe(3);
+
+    const quietHeld = t.sup.releaseQuietHeld(600_000);
+    await waitFor(() => asks(ana).length === 3 && asks(bia).length === 4);
+    expect(asks(ana)[2]).toMatchObject({ mode: "quiet_held", quietMs: 600_000 });
+    answer(ana, 2, { closed: true, count: 1 });
+    answer(bia, 3, { closed: false, count: 0 });
+    expect(await quietHeld).toBe(1);
+
+    // Clearing Ana's handoff allows critical releaseAllIdle to close Ana's coding session
+    t.sup.handoff({ type: "browser.handoff", agentId: ANA.id, handoff: null });
+    expect(t.sup.hasHandoff(ANA.id)).toBe(false);
+    expect(await h.brains.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(h.brains.brains.size).toBe(0);
+    h.brains.brains.close();
+  },
+);
+
+test.if(posix)(
+  "a real worker covers both Claude and Codex in warmBrain, tier-ordered reclaimBrains, and releaseAllIdle",
+  async () => {
+    const agentHome = tempDir("agent-home-cx-");
+    const ownHome = tempDir("worker-home-cx-");
+    const codexRoot = tempDir("codex-fake-");
+    dirs.push(agentHome, ownHome, codexRoot);
+
+    const fakeCodex = path.join(import.meta.dir, "fake-codex-app.mjs");
+    const codexBin = path.join(codexRoot, "codex");
+    writeFileSync(codexBin, `#!/bin/sh\nexec "${process.execPath}" "${fakeCodex}" "$@"\n`);
+    chmodSync(codexBin, 0o755);
+    const prevCodexHome = process.env.CODEX_HOME;
+    process.env.CODEX_HOME = path.join(codexRoot, "codex-home");
+
+    try {
+      const t = setup({
+        state: () => ({
+          ...STATE,
+          access: { ...STATE.access, tools: { claude: true, codex: true, commands: true, browser: true } },
+        }),
+        start: (user) => {
+          const stdin = new PassThrough();
+          const stdout = new PassThrough();
+          const done = runWorker({
+            agentId: user.id,
+            home: path.join(ownHome, user.user),
+            dir: agentHome,
+            input: stdin,
+            output: stdout,
+            log: () => {},
+            self: { command: [process.execPath, "/nonexistent/agentes-runner.mjs"], compiled: false },
+            claudeCommand: [process.execPath, FAKE_CLI],
+            codex: { bin: codexBin, codexVersion: () => "codex-cli 0.163.0" },
+          });
+          workerRuns.push(done);
+          return { stdin, stdout, exited: done, kill: () => stdin.end() };
+        },
+      });
+      t.sup.boot();
+      t.sup.attach();
+
+      const claudeSession = "0193cccc-0000-7000-8000-000000000101";
+      const codexSession = "0193cccc-0000-7000-8000-000000000102";
+
+      // 1. Open older coding Claude session in Ana's worker
+      await handleRequest(
+        t.ctx,
+        {
+          op: "brain.turn",
+          runId: "0193aaaa-0000-7000-8000-000000000101",
+          kind: "claude_code",
+          session: { id: claudeSession, resume: false },
+          system: "You are Ana.",
+          prompt: "hello",
+          mcp: { token: "tok_claude_1" },
+          idleTier: "coding",
+          agent: ANA,
+        } as MachineRequest,
+        scope().scope,
+      );
+
+      // 2. Open newer default Codex app-server session in Ana's same worker
+      await handleRequest(
+        t.ctx,
+        {
+          op: "brain.turn",
+          runId: "0193aaaa-0000-7000-8000-000000000102",
+          kind: "codex",
+          session: { id: codexSession, resume: false },
+          system: "You are Ana.",
+          prompt: "Say pong",
+          mcp: { token: "tok_codex_1" },
+          idleTier: "default",
+          agent: ANA,
+        } as MachineRequest,
+        scope().scope,
+      );
+
+      expect(await t.sup.warmBrain(`${ANA.id}:${claudeSession}`)).toBe(true);
+      expect(await t.sup.warmBrain(`${ANA.id}:${codexSession}`)).toBe(true);
+
+      // Normal reclaim evicts the default Codex app-server before the older coding Claude CLI!
+      expect(await t.sup.reclaimBrains()).toBe(true);
+      expect(await t.sup.warmBrain(`${ANA.id}:${codexSession}`)).toBe(false);
+      expect(await t.sup.warmBrain(`${ANA.id}:${claudeSession}`)).toBe(true);
+
+      // Critical memory / park releaseAllIdle closes the remaining coding Claude CLI
+      expect(await t.sup.releaseAllIdle({ includeCoding: true })).toBe(1);
+      expect(await t.sup.warmBrain(`${ANA.id}:${claudeSession}`)).toBe(false);
+    } finally {
+      if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = prevCodexHome;
+    }
+  },
+  25_000,
+);

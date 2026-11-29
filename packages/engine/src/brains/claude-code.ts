@@ -496,6 +496,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...contextFields(status?.protocol, turn, "claude_code"),
           ...compactionFields(status?.protocol, turn),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
+          ...(turn.idleTier ? { idleTier: turn.idleTier } : {}),
         };
         deps.hub
           .call<"brain.turn">(
