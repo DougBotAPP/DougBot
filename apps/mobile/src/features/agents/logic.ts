@@ -1,4 +1,13 @@
-import type { Agent, AgentAccess, AgentForYouItem, AgentUsage, Memory, OrgSummary } from "@dougbot/client";
+import type {
+  Agent,
+  AgentAccess,
+  AgentForYouItem,
+  AgentSkill,
+  AgentUsage,
+  Memory,
+  OrgSummary,
+  Routine,
+} from "@dougbot/client";
 import { asksAt, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { formatMonth, formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
@@ -319,6 +328,26 @@ export function usesOf(access: AgentAccess | null | undefined): { lines: UseLine
     });
   }
   return { lines, asks };
+}
+
+/** Counts of connected apps and total enabled resources (apps + built-in areas) for the profile's Permissões row. */
+export function permissionsSummary(access: AgentAccess | null | undefined): { apps: number; total: number } {
+  if (!access) return { apps: 0, total: 0 };
+  const on = resourcesOf(access).filter((r) => levelOf(r) !== "none");
+  return {
+    apps: on.filter((r) => r.kind === "connector").length,
+    total: on.length,
+  };
+}
+
+/** How many skills are enabled for an agent. */
+export function enabledSkillsCount(skills: readonly Pick<AgentSkill, "enabled">[] | undefined): number {
+  return (skills ?? []).filter((s) => s.enabled).length;
+}
+
+/** How many routines belong to a given agent. */
+export function agentRoutinesCount(routines: readonly Pick<Routine, "agentId">[] | undefined, agentId: string): number {
+  return (routines ?? []).filter((r) => r.agentId === agentId).length;
 }
 
 /**

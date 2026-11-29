@@ -3688,7 +3688,9 @@
       "minimize": "Perkecil",
       "openFailed": "Percakapan ini tidak bisa dibuka sekarang.",
       "openFailedHint": "Periksa koneksi lalu coba lagi.",
-      "conversation": "Percakapan"
+      "conversation": "Percakapan",
+      "mainChat": "Obrolan utama",
+      "agentInfo": "Info agen"
     },
     "board": {
       "subtitle": {
@@ -3779,7 +3781,15 @@
       "callTitle": "Telepon {{name}}",
       "callVoice": "Suara langsung",
       "callPhone": "Telepon",
-      "seeHistory": "Lihat riwayat"
+      "seeHistory": "Lihat riwayat",
+      "brainSection": "Otak",
+      "knowsSection": "Tahu",
+      "doesSection": "Kerja",
+      "rulesSection": "Aturan",
+      "memories": "Memori",
+      "permissions": "Izin",
+      "deleteAgent": "Hapus",
+      "infoTitle": "Informasi"
     },
     "phone": {
       "title": "Telepon",

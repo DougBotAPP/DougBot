@@ -3845,7 +3845,9 @@
       "minimize": "Minimaliseren",
       "openFailed": "Dit gesprek kon nu niet worden geopend.",
       "openFailedHint": "Controleer de verbinding en probeer het opnieuw.",
-      "conversation": "Gesprek"
+      "conversation": "Gesprek",
+      "mainChat": "Hoofdchat",
+      "agentInfo": "Agentinfo"
     },
     "board": {
       "subtitle": {
@@ -3940,7 +3942,15 @@
       "callTitle": "Bel {{name}}",
       "callVoice": "Live stem",
       "callPhone": "Telefoongesprek",
-      "seeHistory": "Geschiedenis bekijken"
+      "seeHistory": "Geschiedenis bekijken",
+      "brainSection": "Brein",
+      "knowsSection": "Weet",
+      "doesSection": "Doet",
+      "rulesSection": "Regels",
+      "memories": "Herinneringen",
+      "permissions": "Rechten",
+      "deleteAgent": "Verwijderen",
+      "infoTitle": "Informatie"
     },
     "phone": {
       "title": "Telefoongesprek",

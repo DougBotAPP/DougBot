@@ -3987,7 +3987,9 @@
       "minimize": "Réduire",
       "openFailed": "Impossible d'ouvrir cette conversation pour le moment.",
       "openFailedHint": "Vérifie la connexion et réessaie.",
-      "conversation": "Discussion"
+      "conversation": "Discussion",
+      "mainChat": "Discussion principale",
+      "agentInfo": "Infos de l'agent"
     },
     "board": {
       "subtitle": {
@@ -4086,7 +4088,15 @@
       "callTitle": "Appeler {{name}}",
       "callVoice": "Voix en direct",
       "callPhone": "Appel téléphonique",
-      "seeHistory": "Voir l'historique"
+      "seeHistory": "Voir l'historique",
+      "brainSection": "Cerveau",
+      "knowsSection": "Sait",
+      "doesSection": "Fait",
+      "rulesSection": "Règles",
+      "memories": "Souvenirs",
+      "permissions": "Autorisations",
+      "deleteAgent": "Supprimer",
+      "infoTitle": "Informations"
     },
     "phone": {
       "title": "Appel téléphonique",

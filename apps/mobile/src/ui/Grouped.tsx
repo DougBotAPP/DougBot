@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { Children, isValidElement, type ReactNode } from "react";
 import { type AccessibilityActionEvent, Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -40,25 +39,6 @@ export const TILE_TINTS = {
   amarelo: CORES_BOTS.amarelo,
 } as const;
 export type TileTint = keyof typeof TILE_TINTS;
-/** The clear glass tile of a row's icon, top left to bottom right (`.mi .mic`), and its rim. */
-const tileFill = (scheme: "light" | "dark") =>
-  scheme === "dark"
-    ? (["rgba(255, 255, 255, 0.16)", "rgba(255, 255, 255, 0.04)"] as const)
-    : (["#FFFFFF", "#E6E9EC"] as const);
-const tileRim = (scheme: "light" | "dark") =>
-  scheme === "dark"
-    ? {
-        borderTopColor: "rgba(255, 255, 255, 0.25)",
-        borderLeftColor: "rgba(255, 255, 255, 0.12)",
-        borderRightColor: "rgba(255, 255, 255, 0.06)",
-        borderBottomColor: "rgba(255, 255, 255, 0.05)",
-      }
-    : {
-        borderTopColor: "#FFFFFF",
-        borderLeftColor: "rgba(255, 255, 255, 0.9)",
-        borderRightColor: "rgba(13, 14, 12, 0.07)",
-        borderBottomColor: "rgba(13, 14, 12, 0.1)",
-      };
 
 /** A group's corner (the mockups' `.menu`). */
 const LIST_RADIUS = 20;
@@ -344,7 +324,7 @@ function Row({
   said,
   labelAfter,
 }: Omit<GroupedRowProps, "hint"> & { said?: string; labelAfter?: ReactNode }) {
-  const { colors: c, scheme } = useTheme();
+  const { colors: c } = useTheme();
   const fontScale = useFontScale();
   const tone = danger ? c.danger : faint ? c.faint : c.ink;
   // A switch answers the finger as it flips, as `Toggle` does.
@@ -369,19 +349,8 @@ function Row({
           start at 64 in every row, so a list mixing tiles and faces reads as one column. */}
       {icon ? (
         <View style={styles.lead}>
-          {/* Clear glass for every row (`tint` is no longer drawn: only the brand's colors). */}
-          <View style={[styles.tile, tileRim(scheme)]}>
-            <LinearGradient
-              pointerEvents="none"
-              colors={tileFill(scheme)}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            {/* Over the gradient in every renderer: the web paints an absolute layer over a static one after it. */}
-            <View style={styles.tileIcon}>
-              <Icon name={icon} size={16} color={danger ? c.danger : c.ink} />
-            </View>
+          <View style={[styles.tile, { backgroundColor: c.plate, borderColor: c.line }]}>
+            <Icon name={icon} size={16} color={danger ? c.danger : c.ink} />
           </View>
         </View>
       ) : null}
@@ -783,7 +752,6 @@ const styles = StyleSheet.create({
   mediaHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   // A control taller than the label's line (the 28-point switch) is centred on it rather than pushed below it.
   onLine: { justifyContent: "center" },
-  tileIcon: { zIndex: 1 },
   tile: {
     width: TILE,
     height: TILE,

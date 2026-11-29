@@ -3688,7 +3688,9 @@
       "minimize": "最小化",
       "openFailed": "今はこの会話を開けませんでした。",
       "openFailedHint": "接続を確認して、もう一度お試しください。",
-      "conversation": "会話"
+      "conversation": "会話",
+      "mainChat": "メインチャット",
+      "agentInfo": "エージェント情報"
     },
     "board": {
       "subtitle": {
@@ -3779,7 +3781,15 @@
       "callTitle": "{{name}}に電話",
       "callVoice": "ライブ音声",
       "callPhone": "電話",
-      "seeHistory": "履歴を見る"
+      "seeHistory": "履歴を見る",
+      "brainSection": "頭脳",
+      "knowsSection": "知識",
+      "doesSection": "仕事",
+      "rulesSection": "ルール",
+      "memories": "記憶",
+      "permissions": "権限",
+      "deleteAgent": "削除",
+      "infoTitle": "情報"
     },
     "phone": {
       "title": "電話",

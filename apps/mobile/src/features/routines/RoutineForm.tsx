@@ -118,7 +118,13 @@ const zoneLabel = (zone: string, locale: string) =>
  * shown back as a sentence with the next runs and its time zone (a screen of its own), an event, or an email.
  * Then when it posts and what it may do on its own. Editing saves only what changed.
  */
-export function RoutineForm({ editId }: { editId: string | null }) {
+export function RoutineForm({
+  editId,
+  initialAgentId = null,
+}: {
+  editId: string | null;
+  initialAgentId?: string | null;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const routines = useRoutines(useOrgId());
@@ -138,10 +144,10 @@ export function RoutineForm({ editId }: { editId: string | null }) {
         </View>
       </View>
     );
-  return <Form key={routine?.id ?? "new"} routine={routine} />;
+  return <Form key={routine?.id ?? "new"} routine={routine} initialAgentId={initialAgentId} />;
 }
 
-function Form({ routine }: { routine: Routine | undefined }) {
+function Form({ routine, initialAgentId }: { routine: Routine | undefined; initialAgentId: string | null }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -204,9 +210,9 @@ function Form({ routine }: { routine: Routine | undefined }) {
 
   // The first agent and channel until the person picks.
   useEffect(() => {
-    const first = agents[0];
+    const first = (!editing && initialAgentId ? agents.find((a) => a.id === initialAgentId) : undefined) ?? agents[0];
     if (!d.agentId && first) setD((x) => ({ ...x, agentId: first.id }));
-  }, [d.agentId, agents]);
+  }, [d.agentId, agents, editing, initialAgentId]);
   useEffect(() => {
     const first = channels.data?.[0];
     if (!d.target && first) setD((x) => ({ ...x, target: first.id }));

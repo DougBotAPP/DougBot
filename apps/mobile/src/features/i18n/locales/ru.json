@@ -4159,7 +4159,9 @@
       "minimize": "Свернуть",
       "openFailed": "Сейчас не удалось открыть этот разговор.",
       "openFailedHint": "Проверьте подключение и попробуйте ещё раз.",
-      "conversation": "Разговор"
+      "conversation": "Разговор",
+      "mainChat": "Основной чат",
+      "agentInfo": "Об агенте"
     },
     "board": {
       "subtitle": {
@@ -4262,7 +4264,15 @@
       "callTitle": "Позвонить: {{name}}",
       "callVoice": "Живой голос",
       "callPhone": "Звонок по телефону",
-      "seeHistory": "Открыть историю"
+      "seeHistory": "Открыть историю",
+      "brainSection": "Мозг",
+      "knowsSection": "Знает",
+      "doesSection": "Делает",
+      "rulesSection": "Правила",
+      "memories": "Память",
+      "permissions": "Права",
+      "deleteAgent": "Удалить",
+      "infoTitle": "Информация"
     },
     "phone": {
       "title": "Звонок по телефону",

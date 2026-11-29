@@ -3688,7 +3688,9 @@
       "minimize": "최소화",
       "openFailed": "지금은 이 대화를 열 수 없어요.",
       "openFailedHint": "연결을 확인하고 다시 시도하세요.",
-      "conversation": "대화"
+      "conversation": "대화",
+      "mainChat": "기본 채팅",
+      "agentInfo": "에이전트 정보"
     },
     "board": {
       "subtitle": {
@@ -3779,7 +3781,15 @@
       "callTitle": "{{name}}에게 전화",
       "callVoice": "실시간 음성",
       "callPhone": "전화 통화",
-      "seeHistory": "기록 보기"
+      "seeHistory": "기록 보기",
+      "brainSection": "두뇌",
+      "knowsSection": "아는 것",
+      "doesSection": "하는 일",
+      "rulesSection": "규칙",
+      "memories": "기억",
+      "permissions": "권한",
+      "deleteAgent": "삭제",
+      "infoTitle": "정보"
     },
     "phone": {
       "title": "전화 통화",
