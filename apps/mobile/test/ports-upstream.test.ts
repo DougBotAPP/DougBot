@@ -10,9 +10,13 @@ const files = (dir: string): string[] =>
     return statSync(path).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : [];
   });
 
-test("chat and Drive uploads go as parts Expo's fetch sends (`filePart`), never React Native's { uri } part", () => {
-  // Expo's fetch refuses `{ uri, name, type }` ("Unsupported FormDataPart implementation"): no upload ever left.
-  expect(src("features/chat/ChatScreen.tsx")).toContain("filePart(file.uri, file.name, file.type)");
+test("chat and Drive uploads go as parts the upload sends, never React Native's { uri } part through fetch", () => {
+  // Expo's fetch refuses `{ uri, name, type }` ("Unsupported FormDataPart implementation"): no upload ever left. The
+  // chat streams its files (`streamedPart`, which goes only with `onProgress`, by XMLHttpRequest): a video read whole
+  // into memory first held hundreds of megabytes.
+  const chat = src("features/chat/ChatScreen.tsx");
+  expect(chat).toContain("streamedPart(file.uri, file.name, file.type)");
+  expect(chat).toContain("onProgress: () => {}");
   expect(src("features/drive/useDriveUpload.ts")).toContain("filePart(a.uri, a.name,");
   // The part reads its bytes, once it knows they fit what the phone can hold in memory (`fitsFilePart`).
   expect(src("features/review/media.ts")).toContain("if (!fitsFilePart(file.size))");

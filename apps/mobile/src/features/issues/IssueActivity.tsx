@@ -1,6 +1,7 @@
 import { type Issue, type IssueActivity, useIssueActivity, useIssueLive } from "@dougbot/client";
 import { whenAt } from "@dougbot/client/lib/format";
 import { issueEventText } from "@dougbot/client/lib/issues";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -60,9 +61,7 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
                 {a.text ? <MessageText body={a.text} /> : null}
                 {a.attachments?.length ? (
                   // The chat's files: a print at its own shape (tap opens the viewer), other files as a card.
-                  <View style={styles.files}>
-                    <MessageFiles files={a.attachments.map((f) => ({ id: f.id, title: f.title, deleted: false }))} />
-                  </View>
+                  <CommentFiles attachments={a.attachments} />
                 ) : null}
               </View>
             </Animated.View>
@@ -72,6 +71,19 @@ export function IssueActivityFeed({ issue }: { issue: Issue }) {
     </>
   );
 }
+
+/**
+ * A comment's files, drawn again only when they change: the task refetches every 10 s while an agent works, and a new
+ * list each time redrew every picture and video of the feed.
+ */
+const CommentFiles = memo(function CommentFiles({ attachments }: { attachments: { id: string; title: string }[] }) {
+  const files = useMemo(() => attachments.map((f) => ({ id: f.id, title: f.title, deleted: false })), [attachments]);
+  return (
+    <View style={styles.files}>
+      <MessageFiles files={files} />
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
   files: { marginTop: 8 },

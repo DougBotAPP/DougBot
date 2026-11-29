@@ -183,7 +183,7 @@ import { isOpenMission } from "../missions/logic";
 import { PushOfferLine } from "../push/PushOfferLine";
 import { FanStrip, QueueWaitRow } from "../queue/parts";
 import { RemindSheet } from "../reminders/RemindSheet";
-import { FILE_PART_MAX_BYTES, filePart } from "../review/media";
+import { FILE_PART_MAX_BYTES, streamedPart } from "../review/media";
 import { RightHandIntro } from "../right-hand/Intro";
 import { ConversationSearch } from "../search/ConversationSearch";
 import { hitTarget } from "../search/logic";
@@ -289,6 +289,9 @@ import { rememberTurn, turnItems, turnRuns, turnSignature, withOpacity } from ".
 import { uploadFailureDetail } from "./upload-failure";
 import { useLiveVoiceButton, useVoiceMessagesOffHint } from "./useLiveVoiceButton";
 import { JumpToMessageContext } from "./WorkLine";
+
+/** Videos picked from the library for a conversation go as 1080p H.264 (iOS; Android keeps the original). */
+const LIGHT_VIDEO = ImagePicker.VideoExportPreset.H264_1920x1080;
 
 /** A run's messages this recent are asked whether a take over still holds the agent's browser. */
 const HELD_RECENT_MS = 12 * 60 * 60_000;
@@ -1432,11 +1435,15 @@ function Chat({
     addPending([{ uri: file.uri, name: file.name, type: "text/plain" }]);
   };
   const uploadOne = async (file: PendingFile): Promise<ArtifactRef> => {
-    // Expo's fetch refuses React Native's `{ uri }` part: the part reads its bytes (`filePart`).
-    const asFile = filePart(file.uri, file.name, file.type) as unknown as Parameters<typeof api.artifacts.upload>[1];
+    // Streamed from the file by React Native's upload (`streamedPart`, which goes with `onProgress`): a phone's video
+    // read whole into memory first (`filePart`) held hundreds of megabytes and froze the conversation while it went.
+    const asFile = streamedPart(file.uri, file.name, file.type) as unknown as Parameters<
+      typeof api.artifacts.upload
+    >[1];
     const saved: ArtifactDetail = await api.artifacts.upload(orgId, asFile, {
       channelId,
       ...(threadId ? { threadId } : {}),
+      onProgress: () => {},
     });
     return { id: saved.id, version: saved.version, title: saved.title };
   };
@@ -1548,6 +1555,10 @@ function Chat({
         const res = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ["images", "videos"],
           quality: 0.8,
+          // A 4K video goes as 1080p H.264: what anyone sees on a phone or in a task, a fraction of the bytes.
+          videoExportPreset: LIGHT_VIDEO,
+          // HEIC photos as JPEG: every viewer opens them, and the server makes their light copies.
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
           allowsMultipleSelection: true,
           selectionLimit: Math.max(1, MAX_PENDING - pending.length),
           orderedSelection: true,

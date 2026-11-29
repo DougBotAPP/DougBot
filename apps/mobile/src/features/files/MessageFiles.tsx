@@ -4,7 +4,7 @@ import { keepWhole } from "@dougbot/client/lib/format";
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Button, Icon, Text, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
@@ -29,7 +29,7 @@ import {
   VIDEO_EXT,
   videoHeight,
 } from "./logic";
-import { thumbSource, useArtifacts, useRemoteFile } from "./source";
+import { pictureCopy, thumbSource, useArtifacts, useRemoteFile } from "./source";
 import { VideoPlayer } from "./VideoPlayer";
 
 /**
@@ -286,24 +286,29 @@ function InlineImage({
  * the small copy if the full one fails; `shown` once either is on screen (the glyph under it leaves then).
  */
 function usePictureSource(orgId: string, id: string, version: number | undefined) {
-  const link = useRemoteFile(orgId, id, version);
+  // The light copy first (a WebP at most 640 px): a phone's 12 MP photo was downloaded whole for a 300-point tile.
+  // The full file's link only when the server has no copy of this one (a format it doesn't redraw).
+  const [copyFailed, setCopyFailed] = useState(false);
+  const link = useRemoteFile(orgId, copyFailed ? id : null, version);
   const [fullFailed, setFullFailed] = useState(false);
   const [shown, setShown] = useState(false);
   const thumb = useMemo(() => thumbSource(orgId, id), [orgId, id]);
+  const copy = useMemo(() => pictureCopy(orgId, id, "tile", version), [orgId, id, version]);
   const key = `${id}@${version ?? "latest"}`;
   const full = link.data ? { uri: link.data.uri, headers: link.data.headers, cacheKey: key } : null;
-  const source = full && !fullFailed ? full : thumb;
+  const source = !copyFailed ? copy : full && !fullFailed ? full : thumb;
   return {
     source,
-    // The small copy stands in while the full picture comes, never while it is the picture itself: the same address
+    // The small copy stands in while the picture comes, never while it is the picture itself: the same address
     // as both left the web's image (one animation key for the two) at no opacity, a black tile.
-    placeholder: source === full ? thumb : undefined,
+    placeholder: source === thumb ? undefined : thumb,
     key,
     shown,
     onDisplay: () => setShown(true),
-    // Only the full file's failure counts: a server with no small copy still shows the picture once its link comes.
+    // Only the picture's own failure counts: a server with no small copy still shows the picture once its link comes.
     onError: () => {
-      if (full && source === full) setFullFailed(true);
+      if (source === copy) setCopyFailed(true);
+      else if (full && source === full) setFullFailed(true);
     },
   };
 }
@@ -432,7 +437,11 @@ function SavedLine({ count }: { count: number }) {
   );
 }
 
-/** A video on a message: it plays in place; one this phone can't play becomes the file's card. */
+/**
+ * A video on a message: its first frame with a play key until it is pressed, then it plays in place (a player and its
+ * buffering only for the one pressed: a task with ten videos made ten players fetching the originals as it opened).
+ * One this phone can't play becomes the file's card.
+ */
 function InlineVideo({
   file,
   detail,
@@ -442,17 +451,22 @@ function InlineVideo({
   detail: ArtifactDetail | undefined;
   width: number;
 }) {
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const c = useColors();
   const version = detail?.shownVersion ?? file.version;
-  const link = useRemoteFile(orgId, file.id, version);
+  const [pressed, setPressed] = useState(false);
+  const link = useRemoteFile(orgId, pressed ? file.id : null, version);
   const [failed, setFailed] = useState(false);
-  const source = useMemo(
-    () => (link.data ? { uri: link.data.uri, ...(link.data.headers ? { headers: link.data.headers } : {}) } : null),
-    [link.data],
-  );
+  const [posterGone, setPosterGone] = useState(false);
+  const poster = useMemo(() => pictureCopy(orgId, file.id, "poster", version), [orgId, file.id, version]);
+  // The link refreshes before it expires: the player keeps the one it started with (a new one buffered again).
+  const [source, setSource] = useState<{ uri: string; headers?: Record<string, string> } | null>(null);
+  if (pressed && !source && link.data)
+    setSource({ uri: link.data.uri, ...(link.data.headers ? { headers: link.data.headers } : {}) });
   if (failed || link.isError) return <AttachmentTile file={file} detail={detail} width={width} single />;
   const info = detail ? fileInfo(detail) : null;
+  const name = info?.name || file.title;
   const open = () => {
     if (!detail) return;
     router.push({
@@ -460,23 +474,43 @@ function InlineVideo({
       params: { id: file.id, ...(detail.shownVersion < detail.version ? { v: String(detail.shownVersion) } : {}) },
     });
   };
+  const box = [styles.shot, styles.video, { width, height: videoHeight(width), borderColor: c.line2 }];
+  if (source)
+    return (
+      <VideoPlayer
+        source={source}
+        name={name}
+        width={width}
+        autoPlay
+        onOpen={detail ? open : undefined}
+        onFailed={() => setFailed(true)}
+      />
+    );
   return (
-    <View>
-      {source ? (
-        <VideoPlayer
-          key={source.uri}
-          source={source}
-          name={info?.name || file.title}
-          width={width}
-          onOpen={detail ? open : undefined}
-          onFailed={() => setFailed(true)}
-        />
-      ) : (
-        <View
-          style={[styles.shot, { width, height: videoHeight(width), backgroundColor: c.sunken, borderColor: c.line2 }]}
+    <Pressable
+      onPress={() => setPressed(true)}
+      accessibilityRole="button"
+      accessibilityLabel={`${t("mobile.files.video.play")}: ${name}`}
+      style={box}
+    >
+      {posterGone ? null : (
+        <Image
+          source={poster}
+          cachePolicy="disk"
+          recyclingKey={poster.cacheKey}
+          contentFit="contain"
+          transition={160}
+          onError={() => setPosterGone(true)}
+          style={StyleSheet.absoluteFill}
+          accessible={false}
         />
       )}
-    </View>
+      <View style={styles.center} pointerEvents="none">
+        <View style={[styles.play, { backgroundColor: c.raised }]}>
+          {pressed ? <ActivityIndicator color={c.ink} /> : <Icon name="play" size={24} color={c.ink} />}
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
@@ -538,6 +572,17 @@ const styles = StyleSheet.create({
   gridEnd: { justifyContent: "flex-end" },
   end: { alignItems: "flex-end" },
   shot: { borderRadius: 14, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  // A video's place before it plays: the player's own shape (rounded, the bottom left corner cut) and black ground.
+  video: { borderRadius: 16, borderBottomLeftRadius: 4, backgroundColor: "#000" },
+  play: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingLeft: 3,
+    boxShadow: "0px 6px 12px rgba(0, 0, 0, 0.35)",
+  },
   row: { flexDirection: "row", gap: GAP },
   post: { borderRadius: 14, overflow: "hidden", borderWidth: 1 },
   // The offered option: the lime rim (the mockups' `.post.pick`) and its check in the corner.
