@@ -31,6 +31,7 @@ import { notifyMessage } from "./notification-producers";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
 import { bringClientNotes } from "./review-rounds";
 import { rightHandId } from "./right-hand";
+import { fireRoutineEvent } from "./routines";
 
 const { agents, channels, issues, organizationMembers, organizations, users } = schema;
 
@@ -941,6 +942,28 @@ export async function announcePortalStages(deps: PortalTaskDeps, orgId: string, 
           });
           await publishMessageCreated(pubsub, messageView(message));
         }
+      }
+      if (change.to === "adjusting" || change.to === "approved") {
+        const eventName = change.to === "approved" ? "portal.post_approved" : "portal.adjust_requested";
+        await fireRoutineEvent(
+          { db },
+          orgId,
+          eventName,
+          {
+            summary:
+              change.to === "approved"
+                ? `Portal card "${change.title}" approved by client ${change.client} (task #${change.number})`
+                : `Client ${change.client} requested adjustments on "${change.title}" (task #${change.number})`,
+            client: change.client,
+            cardId: change.cardId,
+            issueId: change.issueId,
+            number: change.number,
+            stage: change.to,
+          },
+          {
+            dedupeKey: `${eventName}:card:${change.client}:${change.cardId}`,
+          },
+        ).catch(() => 0);
       }
       if (change.to === "adjusting") {
         // Since when the client waits: what `watchPortalAdjustments` reads.

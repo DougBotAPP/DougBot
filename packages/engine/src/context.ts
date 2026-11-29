@@ -70,9 +70,9 @@ import { wikiPersonOf } from "./requester";
 import { isRightHand } from "./right-hand";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
 import { rightHandPrompt, rightHandTools } from "./right-hand-prompt";
-import { rightHandRondaBrief } from "./right-hand-ronda";
+import { rightHandRondaBrief, specialistRondaBrief } from "./right-hand-ronda";
 import { seatState } from "./right-hand-seats";
-import { RONDA_EVENT, rondaEventText } from "./ronda-changes";
+import { RONDA_EVENT, type RondaSources, rondaEventText } from "./ronda-changes";
 import { isRoutineRoomKey, type RoutineBrief, routineAccessOf, routineBriefOf, routineReportOf } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { SET_GOAL_LINE } from "./run-goal";
@@ -1711,14 +1711,22 @@ async function routineContext(
       : event?.type === RONDA_EVENT
         ? [
             rondaEventText(event),
-            // The right hand runs the operation with its person (ADR 9005 §5), outside the data envelope.
+            // The right hand runs the operation with its person (ADR 9005 §5), outside the data envelope;
+            // specialist agents get their role-aware proactive brief (ADR doug-0089).
             isRightHand(agent)
               ? rightHandRondaBrief({
                   who,
                   opening: event.opening === true,
                   cards: Array.isArray(event.cards) ? event.cards.filter((c) => typeof c === "string") : [],
                 })
-              : "",
+              : specialistRondaBrief({
+                  who,
+                  agentName: agent.name,
+                  role: agent.role,
+                  level: typeof event.level === "string" ? event.level : "active",
+                  sources:
+                    event.sources && typeof event.sources === "object" ? (event.sources as RondaSources) : undefined,
+                }),
           ]
             .filter(Boolean)
             .join("\n\n")

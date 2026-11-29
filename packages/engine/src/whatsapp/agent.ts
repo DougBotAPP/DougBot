@@ -22,9 +22,10 @@ import { NotFoundError } from "../errors";
 import type { ModelGateway } from "../gateway";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
-import { getMembership } from "../organizations";
+import { can, getMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
+import { fireRoutineEvent } from "../routines";
 import { enabledSkills } from "../skills";
 import { untrustedBlock } from "../untrusted";
 import {
@@ -755,6 +756,26 @@ async function handOver(deps: WhatsAppAgentDeps, account: WhatsAppAccountRow, ch
     .set({ needsPerson: true, agentNote: note.slice(0, 300) })
     .where(eq(schema.whatsappChats.id, chatId));
   await publishWhatsAppChanged(deps, account, { chatId });
+  await fireRoutineEvent(
+    { db: deps.db },
+    account.orgId,
+    "whatsapp.needs_person",
+    {
+      summary: `WhatsApp conversation handed over to a person on "${account.label}" (chat ${chatId})`,
+      accountId: account.id,
+      accountLabel: account.label,
+      chatId,
+      note: note.slice(0, 300),
+    },
+    {
+      dedupeKey: `whatsapp.needs_person:${chatId}:${Date.now()}`,
+      visibleTo: async (userId) => {
+        if (account.people.includes(userId)) return true;
+        const m = await getMembership(deps.db, userId, account.orgId);
+        return Boolean(m && can(m, "manage_connectors"));
+      },
+    },
+  ).catch(() => 0);
 }
 
 async function sentSince(deps: Pick<WhatsAppDeps, "db">, where: ReturnType<typeof eq>, since: Date) {

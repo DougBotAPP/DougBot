@@ -199,6 +199,7 @@ import type {
   PortalPlan,
   PortalSendInput,
   PortalWeek,
+  ProactivityLevel,
   Proposal,
   ProposalEdits,
   ReactionCount,
@@ -209,6 +210,7 @@ import type {
   Role,
   RoleInput,
   RondaSchedule,
+  RondaSources,
   Routine,
   RoutineHook,
   RoutineInput,
@@ -3529,8 +3531,21 @@ export function useSetRonda(orgId: string, agentId: string) {
   const qc = useQueryClient();
   return useMutation({
     /** `model`: the API model its runs think with, null for the agent's own brain, absent to keep it (ADR 9004 §5). */
-    mutationFn: ({ schedule, model }: { schedule: RondaSchedule; model?: string | null }) =>
-      api.agents.setRonda(orgId, agentId, schedule, Intl.DateTimeFormat().resolvedOptions().timeZone, model),
+    mutationFn: ({
+      schedule,
+      model,
+      level,
+      sources,
+    }: {
+      schedule: RondaSchedule;
+      model?: string | null;
+      level?: ProactivityLevel;
+      sources?: RondaSources;
+    }) =>
+      api.agents.setRonda(orgId, agentId, schedule, Intl.DateTimeFormat().resolvedOptions().timeZone, model, {
+        ...(level !== undefined ? { level } : {}),
+        ...(sources !== undefined ? { sources } : {}),
+      }),
     onSuccess: (ronda) => qc.setQueryData(keys.ronda(orgId, agentId), ronda),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.routines(orgId) }),
   });

@@ -3,6 +3,7 @@ import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
+import { fireKanbanCardCreated, fireKanbanCardUpdated } from "./kanban-events";
 import { can, requireActiveMembership } from "./organizations";
 
 /**
@@ -577,7 +578,9 @@ export async function createCard(
     await renumber(tx, kanbanCards, order, id);
   });
   await touched(deps, orgId, board.id);
-  return cardView(await cardRow(db, orgId, id));
+  const view = cardView(await cardRow(db, orgId, id));
+  await fireKanbanCardCreated(deps, actor, orgId, view);
+  return view;
 }
 
 export async function getCard(db: Database, actor: KanbanActor, orgId: string, cardId: string) {
@@ -615,7 +618,9 @@ export async function updateCard(
     }
   });
   await touched(deps, orgId, board.id);
-  return cardView(await cardRow(db, orgId, card.id));
+  const view = cardView(await cardRow(db, orgId, card.id));
+  await fireKanbanCardUpdated(deps, actor, orgId, card, view);
+  return view;
 }
 
 export async function deleteCard(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string) {

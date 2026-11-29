@@ -359,6 +359,7 @@ import type {
   PortalTaskRef,
   PortalWeek,
   PostMedia,
+  ProactivityLevel,
   Proposal,
   ProposalEdits,
   PushDeviceInput,
@@ -376,6 +377,7 @@ import type {
   RoleMailLoss,
   Ronda,
   RondaSchedule,
+  RondaSources,
   RosterMember,
   Routine,
   RoutineHook,
@@ -1148,6 +1150,7 @@ export interface ApiClient {
       timezone?: string,
       /** The API model its runs think with; null for the agent's own brain; absent keeps it (ADR 9004 §5). */
       model?: string | null,
+      options?: { level?: ProactivityLevel; sources?: RondaSources },
     ): Promise<Ronda>;
     /** The team file / agent definitions behind a GitHub link, read by the backend (onboarding import; nothing saved). */
     importFromGithub(

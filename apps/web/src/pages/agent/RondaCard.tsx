@@ -1,5 +1,7 @@
 import {
+  type ProactivityLevel,
   type RondaSchedule,
+  type RondaSector,
   useCredentials,
   useModels,
   usePlatformKey,
@@ -20,6 +22,8 @@ import { useToast } from "@/lib/toast";
 import { CardHead, useAgentEdit } from "./context";
 
 const SCHEDULES: RondaSchedule[] = ["off", "daily", "three_daily", "hourly"];
+const LEVELS: Exclude<ProactivityLevel, "off">[] = ["conservative", "active", "autonomous"];
+const SECTORS: RondaSector[] = ["kanban", "tasks", "whatsapp", "calendar", "portal", "mail", "channels"];
 /** The model select's value for "the agent's own AI" (the API's null). */
 const AGENT_AI = "agent";
 
@@ -69,6 +73,24 @@ export function useRondaControl(agent: {
       { onError: () => toast.show(t("ronda.failed"), "error") },
     );
   };
+  const pendingLevel = set.isPending && set.variables?.level !== undefined ? set.variables.level : undefined;
+  const rawLevel = pendingLevel ?? ronda.data?.level ?? "active";
+  const level: Exclude<ProactivityLevel, "off"> = rawLevel === "off" ? "active" : rawLevel;
+  const saveLevel = (next: Exclude<ProactivityLevel, "off">) => {
+    if (!editable || next === level) return;
+    set.mutate({ schedule, level: next }, { onError: () => toast.show(t("ronda.failed"), "error") });
+  };
+  const pendingSources = set.isPending && set.variables?.sources !== undefined ? set.variables.sources : undefined;
+  const sources = pendingSources ?? ronda.data?.sources ?? {};
+  const sectors: RondaSector[] = sources.sectors ?? [];
+  const toggleSector = (sector: RondaSector) => {
+    if (!editable) return;
+    const nextSectors = sectors.includes(sector) ? sectors.filter((s) => s !== sector) : [...sectors, sector];
+    set.mutate(
+      { schedule, sources: { ...sources, sectors: nextSectors } },
+      { onError: () => toast.show(t("ronda.failed"), "error") },
+    );
+  };
   const data = ronda.data;
   const last = data?.recent[0];
   const lastWords = !last
@@ -111,6 +133,12 @@ export function useRondaControl(agent: {
       if (routineId) act.mutate({ type: "run", id: routineId });
     },
     options: SCHEDULES.map((s) => ({ value: s, label: t(`ronda.${s}`) })),
+    level,
+    levelOptions: LEVELS.map((l) => ({ value: l, label: t(`ronda.levels.${l}`) })),
+    saveLevel,
+    sectors,
+    sectorOptions: SECTORS.map((s) => ({ value: s, label: t(`ronda.sectors.${s}`) })),
+    toggleSector,
     model,
     modelList,
     saveModel,
@@ -154,12 +182,50 @@ export function RondaCard() {
         />
       </SettingRow>
       {r.on && (
-        <SettingRow
-          title={t("ronda.model")}
-          hint={{ name: t("common.about", { label: t("ronda.model") }), text: t("ronda.modelHelp") }}
-        >
-          <RondaModelSelect r={r} />
-        </SettingRow>
+        <>
+          <SettingRow
+            title={t("ronda.level")}
+            hint={{ name: t("common.about", { label: t("ronda.level") }), text: t("ronda.levelHelp") }}
+            htmlFor="agp-ronda-level"
+          >
+            <Select
+              id="agp-ronda-level"
+              size="sm"
+              value={r.level}
+              disabled={!r.editable || r.loading}
+              onValueChange={(v) => r.saveLevel(v as Exclude<ProactivityLevel, "off">)}
+              options={r.levelOptions}
+            />
+          </SettingRow>
+          <SettingRow
+            title={t("ronda.sources")}
+            hint={{ name: t("common.about", { label: t("ronda.sources") }), text: t("ronda.sourcesHelp") }}
+          >
+            <div className="ac-acts">
+              {r.sectorOptions.map((opt) => {
+                const active = r.sectors.includes(opt.value);
+                return (
+                  <Button
+                    key={opt.value}
+                    variant={active ? "primary" : "default"}
+                    size="sm"
+                    disabled={!r.editable || r.loading}
+                    aria-pressed={active}
+                    onClick={() => r.toggleSector(opt.value)}
+                  >
+                    {opt.label}
+                  </Button>
+                );
+              })}
+            </div>
+          </SettingRow>
+          <SettingRow
+            title={t("ronda.model")}
+            hint={{ name: t("common.about", { label: t("ronda.model") }), text: t("ronda.modelHelp") }}
+          >
+            <RondaModelSelect r={r} />
+          </SettingRow>
+        </>
       )}
       {r.note && (
         <SettingNote icon="repeat" quiet>

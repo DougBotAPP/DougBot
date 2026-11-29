@@ -50,11 +50,21 @@ export const inCheckInWindow = (timezone: string | null | undefined, now: Date) 
   return m >= CHECK_IN.windowStart && m < CHECK_IN.windowEnd;
 };
 
-/** The agent's last word in the run's conversation when it is a question and nobody wrote since; else null. */
+/**
+ * Words of an open proposal or commitment left waiting for the person's confirmation even when the last sentence
+ * doesn't end with `?` (ADR doug-0089 §5).
+ */
+const OPEN_PROPOSAL_WORDS =
+  /\b(deixei\s+(?:pronto|preparado|o\s+rascunho).*?(?:aprovar|confirmar|revisar)|aguardando\s+(?:sua|a\s+sua)\s+(?:aprova[çc][ãa]o|confirma[çc][ãa]o|resposta|decis[ãa]o)|assim\s+que\s+voc[êe]\s+(?:confirmar|aprovar)|me\s+avise\s+se\s+(?:aprova|podemos\s+seguir|quer\s+que\s+eu)|waiting\s+for\s+your\s+(?:approval|confirmation|go-ahead)|ready\s+for\s+your\s+(?:approval|review)|let\s+me\s+know\s+(?:once|when|if)\s+you\s+(?:approve|confirm|want\s+me\s+to\s+proceed))\b/i;
+
+/**
+ * The agent's last word in the run's conversation when it is a question, an open proposal card (unacted `block_actions`
+ * or `meta.proactiveProposals`), or an explicit commitment waiting on the person, and nobody wrote since; else null.
+ */
 async function openQuestion(db: Executor, run: AgentRun): Promise<string | null> {
   const thread = replyThreadOf(run);
   const [last] = await db
-    .select({ authorAgentId: messages.authorAgentId, body: messages.body })
+    .select({ id: messages.id, authorAgentId: messages.authorAgentId, body: messages.body, meta: messages.meta })
     .from(messages)
     .where(
       and(
@@ -67,7 +77,31 @@ async function openQuestion(db: Executor, run: AgentRun): Promise<string | null>
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
-  return last?.authorAgentId === run.agentId && endsAsking(last.body) ? last.body : null;
+  if (!last || last.authorAgentId !== run.agentId) return null;
+  if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return last.body;
+  const meta = (last.meta ?? {}) as {
+    artifacts?: { id?: string }[];
+    proactiveProposals?: unknown[];
+  };
+  if (Array.isArray(meta.proactiveProposals) && meta.proactiveProposals.length > 0) return last.body;
+  const artifactIds = Array.isArray(meta.artifacts)
+    ? meta.artifacts.map((a) => (typeof a?.id === "string" ? a.id : "")).filter(Boolean)
+    : [];
+  if (artifactIds.length > 0) {
+    const [pendingAct] = rowsOf<{ id: string }>(
+      await db.execute(sql`
+        select id from ${schema.blockActions}
+        where org_id = ${run.orgId}::uuid
+          and artifact_id in (${sql.join(
+            artifactIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+          and done_at is null
+        limit 1`),
+    );
+    if (pendingAct) return last.body;
+  }
+  return null;
 }
 
 /** The person's time zone in the workspace: their own, else the workspace's. */
@@ -99,8 +133,12 @@ async function checkInsToday(db: Executor, orgId: string, userId: string, now: D
  * for a person who is in their day and hasn't had two today. Each gets the `instinct_check_in` notice, which wakes the
  * agent there (`INSTINCT_CHECK_IN_GUIDANCE`). Returns how many went out.
  */
-export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSub }, now = new Date()) {
+export async function sweepInstinctCheckIns(
+  deps: { db: Database; pubsub?: PubSub; maxPerDay?: number },
+  now = new Date(),
+) {
   const { db } = deps;
+  const maxPerDay = Math.max(1, deps.maxPerDay ?? CHECK_IN.perPersonPerDay);
   const from = new Date(now.getTime() - CHECK_IN.beforeHours * 3600_000);
   const to = new Date(now.getTime() - CHECK_IN.afterHours * 3600_000);
   const candidates = rowsOf<{ id: string }>(
@@ -133,7 +171,7 @@ export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSu
     if (authority.kind !== "person") continue;
     const personId = authority.personId;
     if (!inCheckInWindow(await personTimezone(db, run.orgId, personId), now)) continue;
-    if ((await checkInsToday(db, run.orgId, personId, now)) >= CHECK_IN.perPersonPerDay) continue;
+    if ((await checkInsToday(db, run.orgId, personId, now)) >= maxPerDay) continue;
     if (!(await stillHere(db, run))) continue;
     const hours = Math.round((now.getTime() - run.finishedAt.getTime()) / 3600_000);
     const delivered = await db.transaction((tx) =>

@@ -198,6 +198,12 @@ export const agents = pgTable(
      */
     autonomyBrakes: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /**
+     * Proactive specialist settings (docs/adr/doug-0089-proactive-specialists-and-events.md): proactivity level
+     * (`off` | `conservative` | `active` | `autonomous`) and watched sources (boards, channels, WhatsApp numbers,
+     * mailboxes, sectors). Created by `EXTRA_COLUMNS`.
+     */
+    proactivity: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /**
      * "Pode fazer merge sem perguntar": the repositories (`owner/name`) it merges in with no approval card, each merge
      * audited and with a receipt. Its owner or an admin sets it; every other sensitive kind still asks.
      */

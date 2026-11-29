@@ -4468,6 +4468,28 @@ export const en = {
     modelHelp:
       "Checking can work with a cheaper model than the agent's, on the workspace's key. Seeing what changed and deciding whether to act use neither: the one chosen here only comes in when there's something to work on.",
     modelAgent: "The agent's own AI",
+    level: "Proactivity level",
+    levelHelp:
+      "Sets how readily the agent acts and proposes next steps on its own when it finds changes. External actions and sends still ask for your approval.",
+    levels: {
+      off: "Off",
+      conservative: "Conservative (urgent only)",
+      active: "Active (anticipates and proposes)",
+      autonomous: "Autonomous (prepares and unblocks)",
+    },
+    sources: "What it watches",
+    sourcesHelp:
+      "Choose which areas of this operation this specialist watches. When none are checked, it watches everything it can see.",
+    sourcesAll: "Everything the agent can see",
+    sectors: {
+      kanban: "Boards",
+      tasks: "Tasks",
+      whatsapp: "WhatsApp",
+      calendar: "Calendar",
+      portal: "Portal",
+      mail: "Email",
+      channels: "Conversations",
+    },
   },
   brakes: {
     title: "Work nobody asked for",
@@ -10356,16 +10378,79 @@ export const en = {
         text: "Friday at 5pm: decisions and open items.",
         prompt: "Summarize the week: decisions, closed tasks and what's still open.",
       },
+      meetingBrief: {
+        name: "Pre-meeting briefing",
+        text: "When a meeting is about to start, prepares the context.",
+        prompt:
+          "Check the meeting starting soon, who is attending, and what is open with those people in tasks, boards or conversations. Deliver a short briefing with 3 points to cover.",
+      },
+      meetingFollowUp: {
+        name: "Post-meeting next steps",
+        text: "When a meeting ends, organizes follow-up tasks and open items.",
+        prompt:
+          "The meeting has ended. Review any notes or conversations tied to it and propose follow-up tasks with owners and due dates.",
+      },
+      kanbanStale: {
+        name: "Unblock stalled board card",
+        text: "When a card sits in a column past its limit, proposes action.",
+        prompt:
+          "Read the stalled board card, check the last comment or move, and propose the next step to unblock it or follow up with its owner.",
+      },
+      kanbanDueSoon: {
+        name: "Prepare board card due soon",
+        text: "When a card is due within 48h, anticipates what's left.",
+        prompt:
+          "Check the board card due soon. See what is still missing to finish it on time and prepare a draft or action proposal.",
+      },
+      whatsappUnanswered: {
+        name: "Draft reply for unanswered WhatsApp",
+        text: "When a customer waits for a reply on WhatsApp, prepares a draft.",
+        prompt:
+          "Read the WhatsApp chat waiting for a reply. Prepare a clear, friendly draft in `proposals` (`draft_message`) for 1-click approval, without sending on your own.",
+      },
+      whatsappHandoff: {
+        name: "Summary when WhatsApp needs a person",
+        text: "When a WhatsApp chat asks for a person, summarizes the case.",
+        prompt:
+          "Read the WhatsApp chat that asked for a person. Summarize what the customer needs, the recent history, and leave a suggested reply ready for approval.",
+      },
+      portalAdjust: {
+        name: "Prepare adjustment requested in portal",
+        text: "When a client requests changes on a portal post, prepares the revision.",
+        prompt:
+          "Read the change request the client left in the approval portal. Prepare the revised caption or script and propose the review task.",
+      },
+      taskOverdue: {
+        name: "Unblock overdue task",
+        text: "When a task becomes overdue, follows up or proposes a new plan.",
+        prompt:
+          "Check the overdue task. See what blocked progress and propose the concrete next step or reschedule for its owner.",
+      },
     },
     close: "Close",
     event: {
       "sentry.issue_created": "New Sentry error",
       "github.pr_opened": "PR opened on GitHub",
       "issue.created": "Task created in DougBot",
+      "issue.status_changed": "Task status changed",
+      "issue.assigned": "Task assigned",
+      "issue.overdue": "Task became overdue",
       "deploy.succeeded": "Deploy finished",
       "frameio.comment_created": "New comment on Frame.io",
       "frameio.file_uploaded": "New file on Frame.io",
       "telegram.message": "Message to the Telegram bot",
+      "kanban.card_created": "Card created on a board",
+      "kanban.card_moved": "Card moved to another column on a board",
+      "kanban.card_updated": "Card updated on a board",
+      "kanban.card_stale": "Card stalled for hours on a board",
+      "kanban.card_due_soon": "Board card due within 48h",
+      "whatsapp.message_received": "Message received on WhatsApp",
+      "whatsapp.needs_person": "WhatsApp chat asked for a person",
+      "whatsapp.chat_unanswered": "Customer waiting for a reply on WhatsApp",
+      "calendar.event_starting_soon": "Meeting starting soon",
+      "calendar.event_ended": "Meeting ended",
+      "portal.adjust_requested": "Client asked for changes in the portal",
+      "portal.post_approved": "Post approved in the portal",
     },
     when: { event: "When: {{event}}" },
     form: {
