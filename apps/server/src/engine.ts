@@ -110,7 +110,6 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
-  createTalker,
   createTeamStatusToolSource,
   createToolGateway,
   createUsageToolSource,
@@ -167,7 +166,6 @@ import {
   recheckStream,
   releaseRunPhones,
   reportLodiLaneErrors,
-  resolveSummaryModel,
   type SandboxDeps,
   type ScheduleReader,
   type ServerBrowser,
@@ -366,13 +364,6 @@ export function buildEngine(o: EngineOptions) {
   const vision = o.judge ? undefined : () => jevKey.usable();
   // Nothing is judged for a workspace on hold or suspended: Jev bills the server, not the workspace.
   context.judge = standingJudge(db, context.judge);
-  // The agents' conversation layer: a fast reply on the org's cheap model while a task works or waits.
-  const talker = createTalker({
-    db,
-    pubsub: adapters.pubsub,
-    gateway,
-    resolveModel: (orgId) => resolveSummaryModel(context, orgId),
-  });
   // Services through Composio (ADR 0107) share the mailboxes' client and its per-workspace count of calls.
   const composio = composioConnectorsOf(adapters.mail);
   const connectorDeps = {
@@ -1249,7 +1240,6 @@ export function buildEngine(o: EngineOptions) {
     sessions,
     desktops,
     mail,
-    talker,
     /** Awaited before the server serves (`ready()`), and the owner's routes read and change it. */
     jevKey,
     /** Likewise: the server's GitHub App (ADR 0156). */

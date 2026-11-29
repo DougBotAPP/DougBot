@@ -96,6 +96,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BusyMessageMode,
   CalendarEvent,
   CalendarRange,
   CarryResult,
@@ -1053,6 +1054,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<OrgSettings>(`${org(orgId)}/settings`, { method: "PATCH", json: input }),
       setApprovalsLevel: (orgId, input) =>
         request<{ level: ApprovalsLevel; ownAgents: number }>(`${org(orgId)}/approvals-level`, {
+          method: "PUT",
+          json: input,
+        }),
+      setBusyMessageMode: (orgId, input) =>
+        request<{ mode: BusyMessageMode }>(`${org(orgId)}/busy-message-mode`, {
           method: "PUT",
           json: input,
         }),

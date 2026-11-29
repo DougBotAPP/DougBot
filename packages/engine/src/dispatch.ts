@@ -16,6 +16,7 @@ import {
 } from "@dougbot/db";
 import { audienceSql } from "./audience";
 import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
+import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
@@ -62,7 +63,7 @@ export interface DispatchResult {
 type Trigger = Pick<
   Message,
   "id" | "orgId" | "channelId" | "threadId" | "hop" | "stretchId" | "authorAgentId" | "authorUserId" | "agentRunId"
->;
+> & { meta?: Message["meta"] };
 
 /**
  * Creates one `agent_run` per agent for a trigger message and enqueues its
@@ -194,7 +195,11 @@ export async function startOrJoinRun(
         !(await mayJoin(tx, message, run.id))
       )
         continue;
-      if (!(await queueOnRun(tx, run.id, message.id))) break;
+      const after =
+        run.status === "running" &&
+        message.meta?.steerNow !== true &&
+        (await effectiveBusyMessageModeInTx(tx, message.orgId, agentId)) === "queue";
+      if (!(await queueOnRun(tx, run.id, message.id, { after }))) break;
       if (run.waitingForComputer && message.hop >= 1) {
         // An agent's message keeps its depth: the run's replies carry its hop, so the hop limit still holds.
         await tx

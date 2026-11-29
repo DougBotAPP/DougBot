@@ -660,6 +660,36 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "steering: an OpenCode 2 steer injected right before turn end with no next step is left unread",
+  async () => {
+    const root = tempDir("brain-opencode-unread-");
+    dirs.push(root);
+    const { ctx } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    const uuid = "0193abcd-0000-7000-8000-000000000009";
+    const pending = runTurn(ctx, turn({ runId: run(9), prompt: "STEER_END_UNREAD" }));
+    await waitFor(() => prompts(log).length > 0);
+    const reply = await handleRequest(
+      ctx as never,
+      {
+        op: "brain.steer",
+        runId: run(9),
+        session: SESSION,
+        messages: [{ uuid, text: "Late note." }],
+        agent: AGENT,
+      } as MachineRequest,
+      quiet as never,
+    );
+    expect(reply).toEqual({ status: "accepted", accepted: [uuid] });
+    const { final, events } = await pending;
+    expect(final).toMatchObject({ type: "done", text: "Almost done." });
+    expect(events.filter((e) => e.type === "steer_read")).toEqual([]);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
   "a chat turn: the agent's own folder, the lock, no ~/.claude; a tool of OpenCode's own stops it before it runs",
   async () => {
     const root = tempDir("brain-opencode-");

@@ -413,6 +413,12 @@ export const ApprovalsLevel = z.enum(["always", "risky", "never"]).openapi("Appr
     "`always`: every write to a connected app asks a person. `risky` (the default): what is marked sensitive asks. `never`: only merge, deploy, rollback and the like ask. A routine's run, and one a routine's reading feeds, ask for every write to a connected app at any level. Scopes, connector access and the budget bind at every level.",
 });
 
+/** How messages arriving while an agent is mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md). */
+export const BusyMessageMode = z.enum(["steer", "queue"]).openapi("BusyMessageMode", {
+  description:
+    "`steer` (the default): delivers the message into the running turn. `queue`: holds it until the current turn finishes and starts a new turn.",
+});
+
 /** An agent's autonomy brakes (ADR 0131): what it may start that nobody asked for directly, and whom it may call. */
 export const AgentBrakes = z
   .object({
@@ -641,6 +647,10 @@ export const Agent = z
     approvalsLevelOwn: z.boolean().optional().openapi({
       description:
         "Whether `approvalsLevel` is the agent's own choice. False: it follows the workspace's (`approvalsLevel` in the workspace's settings) and changes with it.",
+    }),
+    busyMessageMode: BusyMessageMode.nullable().optional().openapi({
+      description:
+        "Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace's `busyMessageMode`.",
     }),
     builtin: z.enum(["right_hand"]).nullable().openapi({
       description:

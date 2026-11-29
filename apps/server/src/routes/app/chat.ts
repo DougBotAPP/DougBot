@@ -763,7 +763,6 @@ export function chatRoutes(deps: AppDeps) {
             db,
             pubsub: adapters.pubsub,
             judge: deps.extras?.context?.judge,
-            talker: deps.extras?.talker,
             gifs: adapters.gifs,
           },
           user.id,

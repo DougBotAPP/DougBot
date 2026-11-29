@@ -63,6 +63,7 @@ import { PASSED_ON_NOTE, renderSteered } from "../src/live-steer";
 import { noticeText } from "../src/notices";
 import { takeInbox } from "../src/run-inbox";
 import { deliverNoticeToRun } from "../src/run-resume";
+import { steerNote } from "../src/steer-framing";
 import { addMember, answerSteering, type Fixture, setup } from "./fixtures";
 
 setDefaultTimeout(30_000);
@@ -1580,7 +1581,10 @@ test("a message passed on to one work reads as part of the job only in that work
   expect(mine?.text).toContain(PASSED_ON_NOTE);
   for (const workId of [second.id, null]) {
     const [plain] = await renderSteered(f.db, f.org.id, [asked], { workId });
-    expect(plain?.text).toStartWith("[New message from ana, while you were working]: depois posta o resumo");
+    expect(plain?.text).toStartWith(
+      `${steerNote("user")}\n[New message from ana, while you were working]: depois posta o resumo`,
+    );
+    expect(plain?.rawText).toStartWith("[New message from ana, while you were working]: depois posta o resumo");
     expect(plain?.text).not.toContain(PASSED_ON_NOTE);
   }
 });
@@ -1606,10 +1610,13 @@ test("live, the work's turn gets its asker's passed-on message as part of its jo
   expect(rest).toEqual([]);
   expect(own?.text).toContain("depois posta o resumo");
   expect(own?.text).toContain(PASSED_ON_NOTE);
-  // The hook names the work it reads for: without it, the same message is a plain line.
+  // The hook names the work it reads for: without it, the same message is a plain steered line (ADR doug-0091).
   await finishRun(run.id, { status: "running", pendingMessageIds: [asked] });
   const [plain] = await turn({});
-  expect(plain?.text).toStartWith("[New message from ana, while you were working]: depois posta o resumo");
+  expect(plain?.text).toStartWith(
+    `${steerNote("user")}\n[New message from ana, while you were working]: depois posta o resumo`,
+  );
+  expect(plain?.text).not.toContain(PASSED_ON_NOTE);
 });
 
 test("a work its brain cut off, which Continuar can't pick up: what was passed on to it is followed up, unread too", async () => {

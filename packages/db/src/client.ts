@@ -1384,6 +1384,9 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_by_run_id" uuid`,
   `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_at" timestamp with time zone`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "task_limit" integer`,
+  // Busy-message steering mode (docs/adr/doug-0091-steer-like-lab.md): workspace default and per-agent override.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "busy_message_mode" text NOT NULL DEFAULT 'steer'`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "busy_message_mode" text`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

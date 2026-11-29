@@ -7,6 +7,7 @@ import { decidableBySql } from "./approvals";
 import { listsAgentSql, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import type { AutoModels } from "./auto-model";
+import { type BusyMessageMode, DEFAULT_BUSY_MESSAGE_MODE, isBusyMessageMode } from "./busy-mode";
 import { caches } from "./cache";
 import {
   announceChannelLeavers,
@@ -97,6 +98,8 @@ export interface OrgSettings extends MediaSettings {
   hiddenTools: WorkspaceTool[];
   /** What agents without their own choice ask before acting (ADR 0173). Set with `setWorkspaceApprovalsLevel`. */
   approvalsLevel: ApprovalsLevel;
+  /** Default busy-message mode for agents without an override (docs/adr/doug-0091-steer-like-lab.md). */
+  busyMessageMode: BusyMessageMode;
 }
 
 export const TEAM_SIZES = ["solo", "small", "medium", "large"] as const;
@@ -125,6 +128,7 @@ export async function getOrgSettings(db: Database, actorId: string, orgId: strin
     welcomePeople: s?.welcomePeople ?? true,
     hiddenTools: hiddenToolsOf(s?.hiddenTools),
     approvalsLevel: s?.approvalsLevel ?? DEFAULT_APPROVALS_LEVEL,
+    busyMessageMode: isBusyMessageMode(s?.busyMessageMode) ? s.busyMessageMode : DEFAULT_BUSY_MESSAGE_MODE,
     ...mediaSettingsFrom(s),
   };
 }
@@ -143,7 +147,7 @@ export async function updateOrgSettings(
   db: Database,
   actorId: string,
   orgId: string,
-  input: Partial<Omit<OrgSettings, "defaultCredentialIds" | "autoModels" | "approvalsLevel">> & {
+  input: Partial<Omit<OrgSettings, "defaultCredentialIds" | "autoModels" | "approvalsLevel" | "busyMessageMode">> & {
     defaultCredentialIds?: Partial<Record<string, string | null>>;
     /** Per provider and tier, a model of that provider; null puts the tier back on the default. */
     autoModels?: Partial<Record<string, Partial<Record<ModelTier, string | null>>>>;

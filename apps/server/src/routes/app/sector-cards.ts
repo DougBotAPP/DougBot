@@ -54,7 +54,6 @@ export function sectorCardRoutes(deps: AppDeps) {
       // Agents' cards never read a client's finance (ADR 9001 §21).
       portal: deps.adapters.approvalPortal ? withoutFinance(deps.adapters.approvalPortal) : null,
       judge: deps.extras?.context?.judge,
-      talker: deps.extras?.talker,
     };
   };
 
