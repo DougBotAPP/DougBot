@@ -2,13 +2,14 @@ import type { FormerAgent } from "@dougbot/client";
 import { useAgentGroups, useAiStatus, useChannels, useFormerAgents, useTeam, useUnarchiveAgent } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { makesAgents } from "@dougbot/client/lib/permissions";
+import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Card, EmptyState, Icon, PageHeader, Segmented } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { CommonInstructionsDialog } from "@/components/CommonInstructionsCard";
 import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -48,6 +49,8 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
   const former = useFormerAgents(org.id);
   const archived = (former.data ?? []).filter((a) => !a.deleted && a.canManage === true);
   const [deleting, setDeleting] = useState<FormerAgent | null>(null);
+  const [commonOpen, setCommonOpen] = useState(false);
+  const canEditCommon = can(org, "configure") || can(org, "manage_agents");
   const restore = useUnarchiveAgent(org.id);
   const toast = useToast();
   const restoreAgent = (a: FormerAgent) =>
@@ -88,6 +91,11 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
         }
         actions={
           <>
+            {canEditCommon && (
+              <Button icon="document" onClick={() => setCommonOpen(true)}>
+                {t("commonInstructions.shortTitle")}
+              </Button>
+            )}
             {!noAgents && makes}
             <Button asChild icon="bolt">
               <Link to="/org/$orgId/ai" params={{ orgId: org.id }}>
@@ -171,6 +179,7 @@ export function TeamPage({ view, onView }: { view: TeamView; onView: (view: Team
         </Card>
       )}
       <DeleteAgentDialog agent={deleting} onClose={() => setDeleting(null)} />
+      <CommonInstructionsDialog open={commonOpen} onClose={() => setCommonOpen(false)} />
     </div>
   );
 }

@@ -3,7 +3,10 @@ import {
   keys,
   type Memory,
   useApi,
+  useCommonInstructions,
+  useMemoryAction,
   useServerTelemetry,
+  useSetCommonInstructions,
   useSetServerTelemetry,
   useSettings,
   useTeamMemories,
@@ -62,6 +65,8 @@ const SAVED_MS = 1800;
 /** The context saves this long after the last key (and when its field is left). */
 const CONTEXT_SAVE_MS = 800;
 const CONTEXT_LIMIT = { max: FIELD_LIMITS.workspaceContext };
+const COMMON_LIMIT = { max: FIELD_LIMITS.commonInstructions };
+const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
 
 /** The zone picked on Fuso (a screen pushed over Geral) goes back to Geral, which saves it. */
 let zonePick: string | null = null;
@@ -459,12 +464,65 @@ export function GeneralScreen() {
         </>
       )}
 
+      <CommonInstructionsSection />
       <InstinctModeSection />
       <TeamMemory />
       <UsageStatistics />
       {/* Modo Dev lives in Geral (rule 4): each person's own, so it shows whoever opens the page. */}
       <DevModeSwitch />
     </SettingsPage>
+  );
+}
+
+/** Standing instructions shared across every agent unless an agent opts out. */
+function CommonInstructionsSection() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { orgId } = useOrg();
+  const view = useCommonInstructions(orgId).data;
+  const set = useSetCommonInstructions(orgId);
+  const saved = view?.instructions ?? "";
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  if (!view) return null;
+  const title = t("commonInstructions.title");
+  const flush = () => {
+    if (!view.canEdit || overLimit(text, COMMON_LIMIT)) return;
+    const cleaned = text.trim();
+    if (cleaned === saved) return;
+    set.mutate(cleaned, {
+      onSuccess: () => toast({ title: t("commonInstructions.saved"), icon: "check" }),
+      onError: () => {
+        setText(saved);
+        toast({ title: t("commonInstructions.saveFailed"), icon: "x" });
+      },
+    });
+  };
+  return (
+    <>
+      <View style={styles.contextHead}>
+        <InfoHint name={t("common.about", { label: title })} text={t("commonInstructions.help")} variant="title">
+          <Text variant="title" tone="ink">
+            {title}
+          </Text>
+        </InfoHint>
+      </View>
+      <TextArea
+        value={text}
+        limit={COMMON_LIMIT}
+        onChangeText={setText}
+        onBlur={flush}
+        editable={view.canEdit}
+        placeholder={t("commonInstructions.placeholder")}
+        accessibilityLabel={title}
+        minHeight={132}
+      />
+      {!view.canEdit ? (
+        <View style={styles.note}>
+          <Note icon="lock">{t("commonInstructions.readOnly")}</Note>
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -477,6 +535,47 @@ function TeamMemory() {
     <SheetHostProvider>
       <TeamMemoryList />
     </SheetHostProvider>
+  );
+}
+
+function AddTeamRuleSheet({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const orgId = useOrg().orgId;
+  const toast = useToast();
+  const action = useMemoryAction(orgId, "");
+  const [text, setText] = useState("");
+  const valid = text.trim().length > 0 && !overLimit(text, MEMORY_LIMIT);
+  const save = () =>
+    action.mutate(
+      { type: "addTeam", text: text.trim() },
+      {
+        onSuccess: () => {
+          successHaptic();
+          toast({ title: t("teamMemory.added"), icon: "check" });
+          onDone();
+        },
+        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+      },
+    );
+  return (
+    <>
+      <GroupedHeader>{t("teamMemory.addLabel")}</GroupedHeader>
+      <TextArea
+        value={text}
+        onChangeText={setText}
+        autoFocus
+        limit={MEMORY_LIMIT}
+        placeholder={t("teamMemory.addPlaceholder")}
+      />
+      <Button
+        variant="primary"
+        wide
+        icon="check"
+        label={t("teamMemory.addAction")}
+        disabled={!valid || action.isPending}
+        onPress={save}
+      />
+    </>
   );
 }
 
@@ -501,6 +600,7 @@ function TeamMemoryList() {
         onDone={sheet.close}
       />,
     );
+  const openAdd = () => sheet.open(<AddTeamRuleSheet onDone={sheet.close} />);
   return (
     <>
       <Gap />
@@ -520,6 +620,7 @@ function TeamMemoryList() {
             />
           ))
         )}
+        {reviews ? <GroupedRow icon="plus" label={t("teamMemory.addRule")} onPress={openAdd} /> : null}
       </GroupedList>
       <GroupedFooter>{t("teamMemory.help")}</GroupedFooter>
     </>

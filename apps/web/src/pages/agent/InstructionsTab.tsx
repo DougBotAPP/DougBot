@@ -1,10 +1,12 @@
-import { useProposals } from "@dougbot/client";
+import { useAgentGroups, useCommonInstructions, useProposals } from "@dougbot/client";
+import { groupOf } from "@dougbot/client/lib/agent-groups";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { Button, Card, diffLines, Icon, Textarea } from "@dougbot/ui";
+import { Button, Card, diffLines, Icon, InfoHint, Switch, Textarea } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InstructionTips } from "@/components/AgentFields";
+import { CommonInstructionsDialog } from "@/components/CommonInstructionsCard";
 import { useOrg } from "@/components/org-context";
 import { ProseDiff } from "@/components/ProseDiff";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -19,12 +21,18 @@ export function InstructionsTab() {
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const { agent, g, draft, saved, set, can, changeOf, goTo } = useAgentEdit();
+  const common = useCommonInstructions(org.id);
+  const groups = useAgentGroups(org.id);
+  const group = groupOf(groups.data, agent.id);
   const proposals = useProposals(org.id);
   const [showDiff, setShowDiff] = useState(false);
+  const [editCommon, setEditCommon] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const limit = useTextLimit(FIELD_LIMITS.instructions);
   const editable = can("instructions");
+  const canToggleCommon = can("skipCommonInstructions");
   const changed = Boolean(changeOf("instructions"));
+  const skipChanged = Boolean(changeOf("skipCommonInstructions"));
   const pending = (proposals.data ?? []).filter(
     (p) => p.agentId === agent.id && p.status === "pending" && p.target.type === "agent_instructions",
   );
@@ -35,6 +43,75 @@ export function InstructionsTab() {
       <ReadOnlyNote field="instructions" />
       <div className="agp-cols">
         <div className="agp-col">
+          <Card as="section" className="agp-card" data-changed={skipChanged || undefined}>
+            <details>
+              <summary className="agp-row" style={{ cursor: "pointer", justifyContent: "space-between" }}>
+                <span>
+                  <b>{t("commonInstructions.inheritedTitle")}</b>
+                  {!common.data?.instructions.trim() && (
+                    <span className="small muted" style={{ marginLeft: 8 }}>
+                      {t("commonInstructions.empty")}
+                    </span>
+                  )}
+                </span>
+                {common.data?.canEdit && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setEditCommon(true);
+                    }}
+                  >
+                    {t("commonInstructions.edit")}
+                  </Button>
+                )}
+              </summary>
+              <div style={{ marginTop: 10 }}>
+                {common.data?.instructions.trim() ? (
+                  <Markdown
+                    source={common.data.instructions}
+                    variant="message"
+                    className={draft.skipCommonInstructions ? "agp-prose muted" : "agp-prose"}
+                  />
+                ) : (
+                  <p className="small muted">{t("commonInstructions.empty")}</p>
+                )}
+              </div>
+            </details>
+            {group?.instructions?.trim() && (
+              <details style={{ marginTop: 8 }}>
+                <summary className="agp-row" style={{ cursor: "pointer" }}>
+                  <b>{t("commonInstructions.groupTitle", { name: group.name })}</b>
+                </summary>
+                <div style={{ marginTop: 10 }}>
+                  <Markdown source={group.instructions} variant="message" className="agp-prose" />
+                </div>
+              </details>
+            )}
+            {canToggleCommon && (
+              <div className="settings-row ac-actrow" style={{ marginTop: 10 }}>
+                <div className="settings-row__text ac-actrow__text">
+                  <span className="ac-hintline">
+                    <label className="settings-row__label" htmlFor="agp-skip-common">
+                      {t("commonInstructions.skipLabel")}
+                    </label>
+                    <InfoHint name={t("common.about", { label: t("commonInstructions.skipLabel") })}>
+                      {t("commonInstructions.skipHint")}
+                    </InfoHint>
+                  </span>
+                </div>
+                <div className="settings-row__control">
+                  <Switch
+                    id="agp-skip-common"
+                    checked={draft.skipCommonInstructions}
+                    onCheckedChange={(checked) => set("skipCommonInstructions", checked)}
+                  />
+                </div>
+              </div>
+            )}
+          </Card>
           <Card as="section" className="agp-card" data-changed={changed || undefined} aria-labelledby="in-title">
             <CardHead
               id="in-title"
@@ -132,6 +209,7 @@ export function InstructionsTab() {
           )}
         </div>
       </div>
+      <CommonInstructionsDialog open={editCommon} onClose={() => setEditCommon(false)} />
     </>
   );
 }

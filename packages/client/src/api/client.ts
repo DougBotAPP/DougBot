@@ -156,6 +156,7 @@ import type {
   CliInstall,
   CodeSent,
   CommandApproval,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestPage,
@@ -904,6 +905,10 @@ export interface ApiClient {
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
     setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
+    /** Standing instructions shared across every agent in the workspace. */
+    commonInstructions(orgId: string): Promise<CommonInstructions>;
+    /** Updates workspace-wide common instructions (`configure` or `manage_agents`). */
+    setCommonInstructions(orgId: string, instructions: string): Promise<CommonInstructions>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;
@@ -974,7 +979,7 @@ export interface ApiClient {
     /** After the other groups, with `agentIds` in it in that order (out of any group they were in). */
     create(
       orgId: string,
-      input: { name: string; agentIds?: string[]; color?: string; icon?: string },
+      input: { name: string; agentIds?: string[]; color?: string; icon?: string; instructions?: string },
     ): Promise<AgentGroup[]>;
     /** Renames it, or moves it among the groups (`index`). */
     update(orgId: string, groupId: string, patch: AgentGroupPatch): Promise<AgentGroup[]>;
@@ -1696,6 +1701,8 @@ export interface ApiClient {
     listTeam(orgId: string): Promise<Memory[]>;
     /** Tornar do time (ADR 0167): an agent's memory becomes the team's; its copies are archived. */
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
+    /** Adds a workspace-wide team rule directly (`kind: "preference"`). */
+    addTeam(orgId: string, content: string): Promise<void>;
     edit(orgId: string, memoryId: string, text: string): Promise<Memory>;
     setPinned(orgId: string, memoryId: string, pinned: boolean): Promise<Memory>;
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;

@@ -130,6 +130,7 @@ import type {
   ChannelEvent,
   ChannelInput,
   ChannelOverride,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestStatus,
@@ -1551,7 +1552,7 @@ export const useAgentGroups = (orgId: string) => {
 };
 
 export type AgentGroupAction =
-  | { type: "create"; name: string; agentIds?: string[]; color?: string; icon?: string }
+  | { type: "create"; name: string; agentIds?: string[]; color?: string; icon?: string; instructions?: string }
   | ({ type: "update"; groupId: string } & AgentGroupPatch)
   | { type: "remove"; groupId: string }
   | {
@@ -1587,6 +1588,7 @@ export function useAgentGroupAction(orgId: string) {
             agentIds: action.agentIds,
             color: action.color,
             icon: action.icon,
+            instructions: action.instructions,
           });
         case "update": {
           const { type: _, groupId, ...patch } = action;
@@ -2851,6 +2853,25 @@ export function useSetInstinctMode(orgId: string) {
   return useMutation({
     mutationFn: (input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
     onSuccess: (view) => qc.setQueryData(keys.instinct(orgId), view),
+  });
+}
+
+/** Workspace-wide common instructions inherited by all agents (docs/adr/doug-0086-common-agent-instructions.md). */
+export function useCommonInstructions(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.commonInstructions(orgId),
+    queryFn: () => api.orgs.commonInstructions(orgId),
+    enabled,
+  });
+}
+
+export function useSetCommonInstructions(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
+    onSuccess: (view: CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
   });
 }
 
@@ -4519,12 +4540,14 @@ export function useMemoryAction(orgId: string, agentId: string) {
         | { type: "archive"; id: string; archived: boolean }
         | { type: "confirm"; id: string }
         | { type: "team"; id: string }
+        | { type: "addTeam"; text: string }
         | { type: "reach"; id: string; reach: "all" | "here" },
-    ) => {
+    ): Promise<unknown> => {
       if (action.type === "edit") return api.memory.edit(orgId, action.id, action.text);
       if (action.type === "pin") return api.memory.setPinned(orgId, action.id, action.pinned);
       if (action.type === "confirm") return api.memory.confirm(orgId, action.id);
       if (action.type === "team") return api.memory.makeTeam(orgId, action.id);
+      if (action.type === "addTeam") return api.memory.addTeam(orgId, action.text);
       if (action.type === "reach") return api.memory.setReach(orgId, action.id, action.reach);
       return api.memory.setArchived(orgId, action.id, action.archived);
     },
