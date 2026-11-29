@@ -165,6 +165,29 @@ export interface OrgCall {
   signal?: AbortSignal;
 }
 
+/**
+ * A tool-less background call billed to an agent's monthly budget (docs/adr/doug-0096-memory-reviewer.md):
+ * checks `assertCanWork`, reserves against the agent's budget, runs without tools, and records usage with
+ * `org_id` and `agent_id`.
+ */
+export interface AgentCompleteCall {
+  orgId: string;
+  agentId: string;
+  /** Already-loaded agent row, when the caller has it. */
+  agent?: Agent;
+  /** Model to call (chosen by `resolveReviewModel`, or the agent's own). */
+  model: string;
+  /** Optional credential override (e.g. `HOUSE_AI_CREDENTIAL` or `null` for org default). */
+  credentialId?: string | null;
+  kind?: "summary" | "agent";
+  system: SystemPrompt;
+  messages: ModelMessage[];
+  maxTokens: number;
+  effort?: ModelRequest["effort"];
+  outputSchema?: Record<string, unknown>;
+  signal?: AbortSignal;
+}
+
 export interface GatewayResult extends ModelResult {
   usageRecordId: string;
   costNanoUsd: number;
@@ -650,6 +673,8 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     reportedCost?: number;
     /** `house`: the house AI's call, paid from the workspace's wallet; absent: the usual `org`. */
     billedTo?: "house";
+    /** Usage record kind (`agent` by default; `summary` for background agent reviews). */
+    kind?: "agent" | "summary";
   }) {
     const { agent, usage } = input;
     const pricedModel = isKnownModel(input.model) ? input.model : agent.model;
@@ -659,13 +684,14 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     const id = Bun.randomUUIDv7();
     const period = input.reservation?.periodStart ?? periodOf(now());
     const at = now().toISOString();
+    const kind = input.kind ?? "agent";
     const rows = rowsOf<{ spent: string | number; person_spent: string | number | null }>(
       await db.execute(sql`with d as (
           delete from ${budgetReservations} where id = ${input.reservation?.id ?? null}::uuid returning amount_nano_usd
         ), u as (
           insert into ${usageRecords} (id, org_id, agent_id, kind, run_id, credential_id, provider, model, requested_model,
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_nano_usd, partial, person_id, billed_to, created_at)
-          values (${id}::uuid, ${agent.orgId}::uuid, ${agent.id}::uuid, 'agent', ${input.runId ?? null}::uuid,
+          values (${id}::uuid, ${agent.orgId}::uuid, ${agent.id}::uuid, ${kind}, ${input.runId ?? null}::uuid,
             ${input.credentialId}::uuid, ${input.provider}, ${input.model}, ${agent.model}, ${usage.inputTokens},
             ${usage.outputTokens}, ${usage.cacheReadTokens}, ${usage.cacheWriteTokens}, ${cost}, false,
             ${input.personId ?? null}, ${input.billedTo ?? "org"}, ${at}::timestamptz)
@@ -1144,6 +1170,123 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         reportedCost: result.costNanoUsd,
         partial: false,
       });
+      return { ...result, usageRecordId: record.id, costNanoUsd: record.cost, maxTokens: request.maxTokens };
+    },
+
+    /**
+     * A tool-less background call billed to an agent's monthly budget (docs/adr/doug-0096-memory-reviewer.md):
+     * checks `assertCanWork`, reserves and settles against `agent_budget_periods`, records `usage_records` with
+     * `org_id` and `agent_id`, and never passes tools.
+     */
+    async completeForAgent(call: AgentCompleteCall): Promise<GatewayResult> {
+      await assertCanWork(db, call.orgId, call.agentId);
+      const row =
+        call.agent && call.agent.id === call.agentId && call.agent.orgId === call.orgId
+          ? call.agent
+          : await getAgent(db, call.orgId, call.agentId);
+      if (!row || row.archivedAt) throw new NotFoundError("Agent not found");
+      const budgeted = await withEffectiveBudget(db, row);
+      const providerId = modelProvider(call.model);
+      if (!providerId) throw new ValidationError(`Model ${call.model} is not in the catalog`);
+      const provider = providerFor(providerId);
+      const explicitCred = call.credentialId !== undefined ? call.credentialId : undefined;
+      const effectiveAgent: Agent = {
+        ...budgeted,
+        model: call.model,
+        ...(explicitCred !== undefined ? { credentialId: explicitCred } : {}),
+      };
+      let key: Key;
+      if (explicitCred !== undefined) {
+        key = await resolveKey(call.orgId, providerId, pinnedKey(call.model) ?? explicitCred);
+      } else {
+        const ownCred = pinnedKey(call.model) ?? budgeted.credentialId;
+        if (ownCred) {
+          try {
+            key = await resolveKey(call.orgId, providerId, ownCred);
+          } catch (error) {
+            if (error instanceof MissingCredentialError) key = await orgKey(call.orgId, providerId, call.model);
+            else throw error;
+          }
+        } else {
+          key = await orgKey(call.orgId, providerId, call.model);
+        }
+      }
+      const info = await infoFor(call.orgId, call.model);
+      const request: ModelRequest = {
+        model: call.model,
+        system: call.system,
+        messages: call.messages,
+        maxTokens: capOf(call.maxTokens, info),
+        ...(call.effort ? { effort: call.effort } : {}),
+        ...(call.outputSchema ? { outputSchema: call.outputSchema } : {}),
+        signal: call.signal,
+      };
+      const promptTokens = Math.ceil(promptChars(request) / 3);
+      const { reservation, maxTokens } = await reserve(
+        effectiveAgent,
+        call.model,
+        promptTokens,
+        request.maxTokens,
+        false,
+      ).catch(async (error: unknown) => {
+        if (error instanceof BudgetExceededError && !error.byReservations)
+          await budgetExhausted(effectiveAgent, error.spentNanoUsd).catch(() => {});
+        throw error;
+      });
+      request.maxTokens = maxTokens;
+      const usageKind = call.kind ?? "summary";
+
+      let result: ModelResult;
+      try {
+        result = await provider.stream(request, {
+          apiKey: key.apiKey,
+          workspaceId: key.workspaceId,
+          organization: key.organization,
+          project: key.project,
+          endpoint: key.endpoint,
+          onDelta: () => {},
+        });
+      } catch (error) {
+        const usage = error instanceof ProviderError ? await partialUsage(error, provider, request, key) : null;
+        let actual = 0;
+        let houseRecord: string | null = null;
+        await db.transaction(async (tx) => {
+          if (usage) {
+            const record = await recordUsage(tx, {
+              orgId: call.orgId,
+              agentId: effectiveAgent.id,
+              kind: usageKind,
+              credentialId: key.credentialId,
+              provider: providerId,
+              model: call.model,
+              requestedModel: call.model,
+              usage,
+              partial: true,
+            });
+            actual = record.cost;
+            if (key.house) houseRecord = record.id;
+          }
+          await settle(tx, reservation, actual, effectiveAgent);
+        });
+        if (houseRecord && usage) await houseCharge(effectiveAgent, houseRecord, usage);
+        await noteKeyAnswer(db, call.orgId, key.credentialId, error);
+        throw masked(error, label(providerId), key);
+      }
+      await noteKeyAnswer(db, call.orgId, key.credentialId);
+
+      const { record, spent } = await settleCall({
+        agent: effectiveAgent,
+        reservation,
+        credentialId: key.credentialId,
+        provider: providerId,
+        model: result.model,
+        usage: result.usage,
+        reportedCost: result.costNanoUsd,
+        kind: usageKind,
+        ...(key.house ? { billedTo: "house" as const } : {}),
+      });
+      if (key.house && deps.house) await houseCharge(effectiveAgent, record.id, result.usage);
+      await checkThresholds(effectiveAgent, spent, record.cost);
       return { ...result, usageRecordId: record.id, costNanoUsd: record.cost, maxTokens: request.maxTokens };
     },
   };

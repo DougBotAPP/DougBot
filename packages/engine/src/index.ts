@@ -133,6 +133,7 @@ export * from "./context/learned-skills";
 export * from "./context/outcomes";
 export * from "./context/proposals";
 export * from "./context/reflect";
+export * from "./context/review-model";
 export * from "./context/rules";
 export * from "./context/scorecard";
 export * from "./context/summaries";
