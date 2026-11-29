@@ -81,17 +81,29 @@ export function validateAppearance(input: AppearanceInput): AgentAppearance {
  * ADR 0085 addendum of 2026-11-17); `checked`: the caller already decided that (`editAgent`, `createAgent`). Audited.
  * `null` goes back to the default look.
  */
+function sameAppearance(a: unknown, b: unknown): boolean {
+  if (a == null && b == null) return true;
+  if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(ao), ...Object.keys(bo)]);
+  for (const k of keys) {
+    if ((ao[k] ?? null) !== (bo[k] ?? null)) return false;
+  }
+  return true;
+}
+
 export async function setAgentAppearance(
   db: Database,
   actorId: string,
   orgId: string,
   agentId: string,
   appearance: AppearanceInput | null,
-  options: { pubsub?: PubSub; checked?: boolean } = {},
+  options: { pubsub?: PubSub; checked?: boolean; onResult?: (res: { changed: boolean }) => void } = {},
 ): Promise<Agent> {
   const membership = options.checked ? null : await requirePermission(db, actorId, orgId, "read");
   const [agent] = await db
-    .select({ archivedAt: agents.archivedAt, appearance: agents.appearance, ...REACH_COLUMNS })
+    .select()
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
@@ -99,6 +111,10 @@ export async function setAgentAppearance(
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
   }
   const look = appearance === null ? null : validateAppearance(appearance);
+  if (sameAppearance(agent.appearance, look)) {
+    options.onResult?.({ changed: false });
+    return agent;
+  }
   const [updated] = await db
     .update(agents)
     .set({ appearance: look, updatedAt: new Date() })
@@ -114,6 +130,7 @@ export async function setAgentAppearance(
     details: { from: agent.appearance, to: look },
   });
   await publishAgentsChanged(options.pubsub, orgId);
+  options.onResult?.({ changed: true });
   return updated;
 }
 

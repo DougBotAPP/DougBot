@@ -2789,6 +2789,13 @@ async function executeRunInner(
       ...(heldBack.length > 0 ? { heldBack } : {}),
     };
     later(() => addRunStep(db, run, "context", stats));
+    const grantedScopeKeysSorted = [
+      ...new Set([
+        ...granted.map((t) => grantKey(t.connectionId, t.scope)),
+        ...(deps.tools ? await grantedScopeKeys(db, run.orgId, agent.id) : []),
+      ]),
+    ].sort();
+    const personalOwners = [...new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])))];
     transcript = {
       // What doesn't change during the run first (prompt cache), the per-turn blocks last.
       system: stableFirst(system),
@@ -2803,16 +2810,15 @@ async function executeRunInner(
           browsers,
           // Per connection (a second database shares `database:read`); the agent's grant rows too, so a tool the
           // requester's policy held back doesn't change the key from one person to the next.
-          [
-            ...new Set([
-              ...granted.map((t) => grantKey(t.connectionId, t.scope)),
-              ...(deps.tools ? await grantedScopeKeys(db, run.orgId, agent.id) : []),
-            ]),
-          ].sort(),
+          grantedScopeKeysSorted,
           // A session a person's own connection was offered in holds what it read: only their runs resume it
           // (ADR 0099 addendum). Absent otherwise, so no other session's key changes.
-          ...[...new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])))],
+          ...personalOwners,
         ]),
+      ),
+      // Stable key excluding volatile blocks (teamMemory, teamRows, options.skills) (docs/adr/doug-0093-stable-cli-session.md).
+      standingKey: sha256(
+        JSON.stringify([...context.standingPrompt, repositories, browsers, grantedScopeKeysSorted, ...personalOwners]),
       ),
       postedUpTo: context.messages.length,
       postedCount: 0,
@@ -3278,7 +3284,7 @@ async function executeRunInner(
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
     fresh: Boolean(viaRoutine) || run.background,
     promptKey: transcript.promptKey,
-    standingKey: transcript.standingKey ?? transcript.promptKey,
+    standingKey: transcript.standingKey,
   });
   if (brainPlan.standIn) {
     standInUsed = brainPlan.standIn;
@@ -4542,7 +4548,7 @@ async function executeRunInner(
     const next = await resolveBrain(deps, agent, run, replyThreadId ?? run.channelId, {
       fresh: Boolean(viaRoutine) || run.background,
       promptKey: t.promptKey,
-      standingKey: t.standingKey ?? t.promptKey,
+      standingKey: t.standingKey,
     }).catch(() => null);
     if (!next || next.kind === "model" || next.kind === from || next.unavailable || next.missionId) return false;
     plan = next;
@@ -7874,6 +7880,7 @@ export function continuedTranscript(stopped: Transcript, line: string): Transcri
     ...(stopped.passListed ? { passListed: true } : {}),
     ...(stopped.autoModel ? { autoModel: stopped.autoModel } : {}),
     ...(stopped.promptKey ? { promptKey: stopped.promptKey } : {}),
+    ...(stopped.standingKey ? { standingKey: stopped.standingKey } : {}),
     // The person who wrote into the stopped run is still behind the work it goes on with (`authority.ts`).
     ...(stopped.steeredBy ? { steeredBy: stopped.steeredBy } : {}),
   };

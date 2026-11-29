@@ -770,12 +770,19 @@ async function personalView(db: Database, userId: string, orgId: string, agent: 
  * their plans, or someone else's that serves the whole workspace (ADR 0059 §3); `brain: "model"` or `account: null`
  * goes back to the workspace's. Audited.
  */
+/** Result of a brain save: `changed` = persisted anything; `machineRelevant` = runner needs a refresh (doug-0093). */
+export interface BrainSaveResult {
+  changed: boolean;
+  machineRelevant: boolean;
+}
+
 async function setPersonalBrain(
   deps: BrainDeps,
   userId: string,
   orgId: string,
   agent: Agent,
   input: AgentBrainInput,
+  onResult?: (result: BrainSaveResult) => void,
 ): Promise<AgentBrainView> {
   const { db } = deps;
   const current = await personalBrain(db, orgId, userId);
@@ -799,6 +806,9 @@ async function setPersonalBrain(
         .delete(schema.rightHandBrains)
         .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.userId, userId)));
       await audit(null);
+      onResult?.({ changed: true, machineRelevant: true });
+    } else {
+      onResult?.({ changed: false, machineRelevant: false });
     }
     return personalView(db, userId, orgId, agent);
   }
@@ -876,12 +886,24 @@ async function setPersonalBrain(
         : current?.brainEffort;
   const accountChanged = current?.brainAccountId !== account.id;
   const lentBy = !lent ? null : accountChanged ? userId : (current?.brainAccountLentBy ?? userId);
+  const nextEffort = effort ?? null;
+  const personalChanged =
+    !current ||
+    current.brain !== brain ||
+    current.brainModel !== model ||
+    accountChanged ||
+    current.brainEffort !== nextEffort ||
+    current.brainAccountLentBy !== lentBy;
+  if (!personalChanged) {
+    onResult?.({ changed: false, machineRelevant: false });
+    return personalView(db, userId, orgId, agent);
+  }
   const values = {
     brain,
     brainModel: model,
     brainAccountId: account.id,
     brainAccountLentBy: lentBy,
-    brainEffort: effort ?? null,
+    brainEffort: nextEffort,
     updatedAt: new Date(),
   };
   const released = await db.transaction(async (tx) => {
@@ -894,7 +916,7 @@ async function setPersonalBrain(
   });
   forgetAgents(orgId, released);
   await wakeAgentsBrainWaits(deps, orgId, released);
-  await audit({ brain, model, account: account.id, effort: effort ?? null });
+  await audit({ brain, model, account: account.id, effort: nextEffort });
   if (moved) {
     await recordAudit(db, {
       orgId,
@@ -913,6 +935,8 @@ async function setPersonalBrain(
       details: { agentId: agent.id, owner: account.createdBy, scope: "mine" },
     });
   }
+  const machineRelevant = !current || current.brain !== brain || accountChanged;
+  onResult?.({ changed: true, machineRelevant });
   return personalView(db, userId, orgId, agent);
 }
 
@@ -1031,11 +1055,13 @@ export async function setAgentBrain(
     audit?: Record<string, unknown>;
     /** Called in its transaction when the save lets more people talk to it on its owner's plan (`planOpened`). */
     onPlanOpened?: () => void;
+    /** Reports whether anything changed and whether runners need a refresh (doug-0093). */
+    onResult?: (result: BrainSaveResult) => void;
   } = {},
 ): Promise<AgentBrainView> {
   const access = await agentBrainAccess(deps.db, userId, orgId, agentId, input.scope);
   const { admin, membership } = access;
-  if (access.scope === "mine") return setPersonalBrain(deps, userId, orgId, access.agent, input);
+  if (access.scope === "mine") return setPersonalBrain(deps, userId, orgId, access.agent, input, options.onResult);
   const rightHand = isRightHand(access.agent);
   const agent = await settingsAgent(deps.db, access.agent, userId, input.account);
   const from = brainOf(agent.brain);
@@ -1167,7 +1193,18 @@ export async function setAgentBrain(
     contextTokens !== agent.contextTokens ||
     planForOthers !== agent.planForOthers ||
     pinned !== agent.brainAccountPinned;
-  if (!thinks && !audience) return view(agent, machine, machines, accounts, userId);
+  if (!thinks && !audience) {
+    options.onResult?.({ changed: false, machineRelevant: false });
+    return view(agent, machine, machines, accounts, userId);
+  }
+  // Model/effort/speed-only edits apply via live setters on the next turn without churning runners (doug-0093).
+  const machineRelevant =
+    changed ||
+    account !== agent.brainAccountId ||
+    contextTokens !== agent.contextTokens ||
+    planForOthers !== agent.planForOthers ||
+    pinned !== agent.brainAccountPinned ||
+    Boolean(audience);
   const { row, released } = await deps.db.transaction(async (tx) => {
     // A login made for one agent thinks for one: the check is taken again under its row's lock, so two agents
     // picking it at once can't both have it.
@@ -1331,6 +1368,7 @@ export async function setAgentBrain(
     account !== agent.brainAccountId || shownMachine !== machine
       ? await brainAccounts(deps.db, userId, orgId, shown, shownMachine)
       : accounts;
+  options.onResult?.({ changed: true, machineRelevant });
   return view(shown, shownMachine, machines, fresh, userId);
 }
 

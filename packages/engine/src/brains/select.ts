@@ -1324,12 +1324,12 @@ export async function resolveBrain(
     if (standIn?.brain === "model") return { kind: "model", ...base, standIn };
   }
   // A mission's main session stays (its decisions, inbox and items point at it): `settingsChanged` brings the edit.
-  const compareKey = options.standingKey ?? options.promptKey;
   const settingsChanged =
-    mission?.session?.resume && compareKey !== undefined
+    mission?.session?.resume && (options.standingKey !== undefined || options.promptKey !== undefined)
       ? await deps.db
           .select({
-            key: sql<string | null>`coalesce(${schema.agentRuns.transcript}->>'standingKey', ${schema.agentRuns.transcript}->>'promptKey')`,
+            standingKey: sql<string | null>`${schema.agentRuns.transcript}->>'standingKey'`,
+            promptKey: sql<string | null>`${schema.agentRuns.transcript}->>'promptKey'`,
           })
           .from(schema.agentRuns)
           .where(
@@ -1343,7 +1343,13 @@ export async function resolveBrain(
           )
           .orderBy(desc(schema.agentRuns.createdAt))
           .limit(1)
-          .then(([last]) => Boolean(last && last.key !== compareKey))
+          .then(([last]) => {
+            if (!last) return false;
+            if (options.standingKey !== undefined && last.standingKey !== null) {
+              return last.standingKey !== options.standingKey;
+            }
+            return options.promptKey !== undefined && last.promptKey !== null && last.promptKey !== options.promptKey;
+          })
       : false;
   const session: BrainSession | undefined =
     mission?.session ??
