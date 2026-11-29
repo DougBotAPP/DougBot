@@ -4097,8 +4097,10 @@ async function executeRunInner(
     // The account's limit (not one model's) or any pre-work failover cause (auth, 5xx, network, timeout, rate limit):
     // try the next account in order (including cross-brain in `use_order`) before failing or parking (ADR doug-0094).
     const moveCause: "limit" | TurnFailureCause | null =
-      u.code === "plan_limit" && !u.scope
-        ? "limit"
+      u.code === "plan_limit"
+        ? u.scope
+          ? null
+          : "limit"
         : u.code === "not_logged_in"
           ? "authentication"
           : u.cause && PRE_WORK_FAILOVER_CAUSES.has(u.cause)
@@ -6764,8 +6766,14 @@ async function executeRunInner(
                   await leaveLine();
                   standIn = { plan, brain, toolGroups: t.toolGroups, loadedGroups: ctx.loadedGroups };
                   t.fallback = { from: turnPlan.kind, code: "empty_reply", message: "Empty reply" };
-                  plan = { kind: "model", ...(plan.missionId ? { missionId: plan.missionId } : {}) };
+                  const autoEffort = isAutoModel(agent.model) ? t.autoModel?.effort : undefined;
+                  plan = {
+                    kind: "model",
+                    ...(plan.missionId ? { missionId: plan.missionId } : {}),
+                    ...(autoEffort ? { effort: autoEffort } : {}),
+                  };
                   brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+                  onDemandForOtherBrain(t);
                   await recordRunBrain(db, run.id, "model");
                   run = { ...run, brain: "model" };
                   switched = { from: turnPlan.kind, to: thinker.model };
