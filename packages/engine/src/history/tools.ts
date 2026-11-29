@@ -59,9 +59,7 @@ export function windowBound(text: string, now: number): string | null {
   const date = DATE_BOUND.exec(text);
   if (date) {
     const day = new Date(Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3])));
-    return day.getUTCDate() === Number(date[3]) && day.getUTCMonth() === Number(date[2]) - 1
-      ? day.toISOString()
-      : null;
+    return day.getUTCDate() === Number(date[3]) && day.getUTCMonth() === Number(date[2]) - 1 ? day.toISOString() : null;
   }
   const time = ISO_TIME.test(text) ? Date.parse(text) : Number.NaN;
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
@@ -359,17 +357,13 @@ async function runHistorySearch(
       authorName: cleanText(row.authorName, false),
       ...(row.sentTo ? { sentTo: row.sentTo } : {}),
       createdAt: iso,
-      ...(row.answeredBy
-        ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } }
-        : {}),
+      ...(row.answeredBy ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } } : {}),
       text: excerpt,
       offset,
       nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
       totalCharacters: text.length,
       attachments: [],
-      ...(blockPage
-        ? { page: `${blockPage.title}: history_read with this messageId gives the page text.` }
-        : {}),
+      ...(blockPage ? { page: `${blockPage.title}: history_read with this messageId gives the page text.` } : {}),
     };
 
     result.messages.push(entry);
@@ -396,7 +390,8 @@ async function runHistorySearch(
   if (result.messages.length === 0 && !more) {
     result.next = NO_MATCH_HINT;
   } else if (result.nextCursor) {
-    result.next = "Send nextCursor as cursor with the same query for older matches, or call history_read with a messageId.";
+    result.next =
+      "Send nextCursor as cursor with the same query for older matches, or call history_read with a messageId.";
   }
 
   try {
@@ -471,7 +466,8 @@ async function runHistoryRead(
     if (err instanceof HistoryReferenceUnavailable) {
       if (input.messageId !== undefined) {
         return {
-          content: "This conversation has no such message. Use a messageId from an earlier answer of this conversation.",
+          content:
+            "This conversation has no such message. Use a messageId from an earlier answer of this conversation.",
           isError: true,
         };
       }
@@ -539,9 +535,7 @@ async function runHistoryRead(
       authorName: cleanText(row.authorName, false),
       ...(row.sentTo ? { sentTo: row.sentTo } : {}),
       createdAt: row.createdAt.toISOString(),
-      ...(row.answeredBy
-        ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } }
-        : {}),
+      ...(row.answeredBy ? { answeredBy: { id: row.answeredBy.id, name: cleanText(row.answeredBy.name, false) } } : {}),
       text: excerpt,
       offset,
       nextOffset: offset + excerpt.length < text.length ? offset + excerpt.length : null,
@@ -577,7 +571,8 @@ async function runHistoryRead(
       const { slice: stepSlice } = safeSlice(stepText, stepOffset, stepOffset + size);
       entry.workSteps = stepSlice;
       entry.workStepsOffset = stepOffset;
-      entry.nextWorkStepsOffset = stepOffset + stepSlice.length < stepText.length ? stepOffset + stepSlice.length : null;
+      entry.nextWorkStepsOffset =
+        stepOffset + stepSlice.length < stepText.length ? stepOffset + stepSlice.length : null;
     }
 
     result.messages.push(entry);

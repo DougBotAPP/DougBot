@@ -593,7 +593,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           place.threadId
             ? or(eq(messages.id, place.threadId), eq(messages.threadId, place.threadId))
             : isNull(messages.threadId),
-          sessionWindow ? inSessionSql(sessionWindow, place.channelId === ctx.channelId ? ctx.runId : undefined) : undefined,
+          sessionWindow
+            ? inSessionSql(sessionWindow, place.channelId === ctx.channelId ? ctx.runId : undefined)
+            : undefined,
         );
         const window = (where: SQL | undefined, order: "asc" | "desc", n: number) =>
           ctx.db

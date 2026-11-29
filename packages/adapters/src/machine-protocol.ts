@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 73;
+export const MACHINE_PROTOCOL_VERSION = 75;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -2293,7 +2293,7 @@ export interface BrainTurnRequest {
   /** The executor's session (a UUID, stable per thread); `resume`: the server knows it ran before (a hint). */
   session: { id: string; resume: boolean };
   /**
-   * Protocol 73 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md): the server sent only
+   * Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md): the server sent only
    * this turn's delta expecting the existing CLI session to be resumed. If the session is missing on disk, the runner
    * answers `error` with `code: "session_not_found"` (`retryable: true`) instead of silently starting an empty session.
    */
@@ -2441,7 +2441,7 @@ export const EGRESS_UPSTREAM_PROTOCOL = 72;
  * `requireResume`, and the runner answers `error` with `code: "session_not_found"` when a session expected to be
  * resumed is no longer on the computer's disk instead of starting an empty CLI session without history.
  */
-export const HANDOFF_PROTOCOL = 73;
+export const HANDOFF_PROTOCOL = 75;
 /** A residential proxy a computer's web traffic is chained to (`EGRESS_UPSTREAM_PROTOCOL`). Never logged or shown. */
 export interface EgressUpstream {
   protocol: "http" | "socks5";

@@ -133,10 +133,7 @@ export interface HistorySelection {
 }
 
 /** Resolves and validates the calling run's conversation scope. Fails closed on any mismatch or missing access. */
-export async function resolveConversationScope(
-  db: Executor,
-  ctx: ConversationScopeInput,
-): Promise<ConversationScope> {
+export async function resolveConversationScope(db: Executor, ctx: ConversationScopeInput): Promise<ConversationScope> {
   if (!UUID.test(ctx.orgId) || !UUID.test(ctx.agentId) || !UUID.test(ctx.channelId) || !UUID.test(ctx.runId)) {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
@@ -164,11 +161,7 @@ export async function resolveConversationScope(
   if (!run) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
   // If the caller supplied threadRootId, it must match the run's threadRootId (or channelId for flat runs).
-  if (
-    ctx.threadRootId &&
-    ctx.threadRootId !== run.threadRootId &&
-    ctx.threadRootId !== run.channelId
-  ) {
+  if (ctx.threadRootId && ctx.threadRootId !== run.threadRootId && ctx.threadRootId !== run.channelId) {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
 
@@ -236,9 +229,7 @@ export async function resolveConversationScope(
     }
   }
 
-  const dmReads = agentsDm
-    ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority))
-    : null;
+  const dmReads = agentsDm ? await agentsDmReads(db, ctx.orgId, ctx.channelId, async () => readerOf(authority)) : null;
 
   // Always read the fresh sessionWindow from DB (clearing the cache entry so concurrent resets in tests/other
   // connections are seen immediately).
@@ -391,7 +382,8 @@ function linkedArtifactIdsOf(meta: Record<string, unknown> | null | undefined): 
   }
   const block = meta?.block;
   if (typeof block === "string") push(block);
-  else if (block && typeof block === "object") push((block as { id?: unknown }).id, (block as { version?: unknown }).version);
+  else if (block && typeof block === "object")
+    push((block as { id?: unknown }).id, (block as { version?: unknown }).version);
   return out;
 }
 
@@ -426,7 +418,11 @@ export async function readConversationHistory(
     selection.author === "assistant"
       ? and(eq(messages.authorType, "agent"), eq(messages.authorAgentId, scope.agentId))
       : selection.author === "user"
-        ? or(ne(messages.authorType, "agent"), isNull(messages.authorAgentId), ne(messages.authorAgentId, scope.agentId))
+        ? or(
+            ne(messages.authorType, "agent"),
+            isNull(messages.authorAgentId),
+            ne(messages.authorAgentId, scope.agentId),
+          )
         : undefined;
 
   const targetCount = Math.max(1, selection.limit);
@@ -485,9 +481,7 @@ export async function readConversationHistory(
   // Batch-load author names and artifact metadata for attachments.
   const userIds = [...new Set(collected.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
   const agentIds = [...new Set(collected.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
-  const artifactIds = [
-    ...new Set(collected.flatMap((m) => linkedArtifactIdsOf(m.meta).map((a) => a.id))),
-  ];
+  const artifactIds = [...new Set(collected.flatMap((m) => linkedArtifactIdsOf(m.meta).map((a) => a.id)))];
 
   const [userRows, agentRows, artifactRows] = await Promise.all([
     userIds.length > 0
@@ -547,8 +541,12 @@ export async function readConversationHistory(
     const author: "user" | "assistant" = isOwnAgent ? "assistant" : "user";
     const authorName =
       m.authorType === "person"
-        ? (m.authorUserId ? (userNameMap.get(m.authorUserId) ?? "user") : "user")
-        : (m.authorAgentId ? (agentNameMap.get(m.authorAgentId) ?? "agent") : "agent");
+        ? m.authorUserId
+          ? (userNameMap.get(m.authorUserId) ?? "user")
+          : "user"
+        : m.authorAgentId
+          ? (agentNameMap.get(m.authorAgentId) ?? "agent")
+          : "agent";
 
     const attachments = extractMetaAttachments(m.meta);
     for (const ref of linkedArtifactIdsOf(m.meta)) {
@@ -564,7 +562,8 @@ export async function readConversationHistory(
         attachments.push({
           id: art.id,
           name: ver?.fileName ?? art.title,
-          mimeType: ver?.contentType ?? (art.kind === "block" || art.kind === "html" ? "text/html" : "application/json"),
+          mimeType:
+            ver?.contentType ?? (art.kind === "block" || art.kind === "html" ? "text/html" : "application/json"),
           size: ver?.size ?? 0,
         });
       }
@@ -692,9 +691,12 @@ export async function loadBlockTextForMessage(
   message: Pick<HistoryMessageRow, "id" | "meta">,
   options: { includeText: boolean; blobs?: BlobStoreResolver } = { includeText: false },
 ): Promise<MessageBlockPage | null> {
-  const inlineBlock = message.meta?.block as { id?: unknown; title?: unknown; html?: unknown; spec?: unknown } | undefined;
+  const inlineBlock = message.meta?.block as
+    | { id?: unknown; title?: unknown; html?: unknown; spec?: unknown }
+    | undefined;
   if (inlineBlock && typeof inlineBlock === "object") {
-    const title = typeof inlineBlock.title === "string" && inlineBlock.title.trim() ? inlineBlock.title.trim() : "Block";
+    const title =
+      typeof inlineBlock.title === "string" && inlineBlock.title.trim() ? inlineBlock.title.trim() : "Block";
     if (typeof inlineBlock.html === "string" && inlineBlock.html.trim()) {
       return {
         title,

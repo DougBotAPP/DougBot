@@ -88,7 +88,7 @@ handoff packet with zero model calls:
 
 ### 3. Runner protocol (`requireResume` and `session_not_found`)
 
-From runner protocol `HANDOFF_PROTOCOL` (73) on, `BrainTurnRequest` carries `requireResume: true` whenever the engine
+From runner protocol `HANDOFF_PROTOCOL` (75) on, `BrainTurnRequest` carries `requireResume: true` whenever the engine
 expects an existing CLI session on disk (`session.resume === true`). If the runner cannot find the session on disk
 (Claude Code session file missing or rejected on `--resume`, Codex `thread/resume` failing, or ACP `session/load`
 failing), the runner returns `{ type: "error", code: "session_not_found", retryable: true }` instead of silently
@@ -109,4 +109,4 @@ reading the calling conversation and applies head+tail truncation with `messageI
   lookups and reverse keyset scans fast per partition.
 - Native mid-session compaction remains owned by each CLI provider (Claude Code, Codex, ACP) and by `fitContextWindow`
   on `ModelBrain`; replacement handoffs and `history_*` calls add zero model calls.
-- Older runners (`< 73`) ignore `requireResume` and remain compatible while upgrading.
+- Older runners (`< 75`) ignore `requireResume` and remain compatible while upgrading.

@@ -159,7 +159,7 @@ export interface CodexBrainTurnRequest {
   runId: string;
   kind: "codex";
   session: { id: string; resume: boolean };
-  /** Protocol 73 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
+  /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
   requireResume?: boolean;
   /** Relative to the agent's folder. */
   cwd?: string;
@@ -847,7 +847,7 @@ export interface CodexTurnOptions {
 export interface CodexTurnInput {
   runId: string;
   sessionId: string;
-  /** Protocol 73 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
+  /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
   requireResume?: boolean;
   cwd: string;
   model?: string;

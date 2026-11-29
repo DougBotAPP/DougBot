@@ -5777,7 +5777,7 @@ async function executeRunInner(
             later(() => addRunStep(db, run, "context", { sessionLost: gone }));
             continue;
           }
-          // The CLI session expected to be resumed is no longer on the computer (`requireResume` / protocol 73,
+          // The CLI session expected to be resumed is no longer on the computer (`requireResume` / protocol 75,
           // docs/adr/doug-0092-history-recall-and-session-handoff.md): start a fresh replacement session with the
           // bounded conversation handoff instead of running an empty session without history.
           if (
