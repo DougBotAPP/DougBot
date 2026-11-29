@@ -921,13 +921,27 @@ test("app-server narration: pre-tool commentary never leaks; post-tool commentar
   pre.started({ id: "m1", type: "agentMessage", phase: "commentary" });
   pre.completed({ id: "m1", type: "agentMessage", phase: "commentary", text: "Vou rodar os testes..." });
   pre.started({ id: "c1", type: "commandExecution" });
-  pre.completed({ id: "c1", type: "commandExecution", command: "bun test", aggregatedOutput: "ok", exitCode: 0, status: "completed" });
+  pre.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "bun test",
+    aggregatedOutput: "ok",
+    exitCode: 0,
+    status: "completed",
+  });
   const preEnd = pre.end({ id: "t1", status: "completed" } as never, SESSION, []);
   expect(preEnd.at(-1)).toEqual({ type: "done", text: "", session: { id: SESSION } });
 
   // (ii) Tool + post-tool commentary + empty final -> commentary promoted with text_delta, whitespace trimmed.
   const post = new CodexAppMapper({ cwd: "" });
-  post.completed({ id: "c1", type: "commandExecution", command: "bun test", aggregatedOutput: "ok", exitCode: 0, status: "completed" });
+  post.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "bun test",
+    aggregatedOutput: "ok",
+    exitCode: 0,
+    status: "completed",
+  });
   post.started({ id: "m2", type: "agentMessage", phase: "commentary" });
   expect(post.completed({ id: "m2", type: "agentMessage", text: "  Pronto, tudo passou. \n" }).text).toBeUndefined();
   post.completed({ id: "m3", type: "agentMessage", phase: "final_answer", text: "   \n" });
@@ -937,10 +951,21 @@ test("app-server narration: pre-tool commentary never leaks; post-tool commentar
 
   // (iii) turn.status === "failed" with 5xx or stream drop carries retryable: true, cause, worked: true.
   const overloaded = new CodexAppMapper({ cwd: "" });
-  overloaded.completed({ id: "c1", type: "commandExecution", command: "git status", aggregatedOutput: "", exitCode: 0, status: "completed" });
+  overloaded.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "git status",
+    aggregatedOutput: "",
+    exitCode: 0,
+    status: "completed",
+  });
   expect(
     overloaded.end(
-      { id: "t3", status: "failed", error: { message: "Server overloaded", codexErrorInfo: "serverOverloaded" } } as never,
+      {
+        id: "t3",
+        status: "failed",
+        error: { message: "Server overloaded", codexErrorInfo: "serverOverloaded" },
+      } as never,
       SESSION,
       [],
     ),
@@ -956,7 +981,14 @@ test("app-server narration: pre-tool commentary never leaks; post-tool commentar
   ]);
 
   const dropped = new CodexAppMapper({ cwd: "" });
-  dropped.completed({ id: "c1", type: "commandExecution", command: "git status", aggregatedOutput: "", exitCode: 0, status: "completed" });
+  dropped.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "git status",
+    aggregatedOutput: "",
+    exitCode: 0,
+    status: "completed",
+  });
   expect(
     dropped.end(
       {

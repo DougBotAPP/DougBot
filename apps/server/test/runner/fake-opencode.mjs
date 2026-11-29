@@ -127,10 +127,16 @@ async function prompt(id, params) {
     // Sends 1st retry notice with 300ms delay (1.2x = 360ms grace), then succeeds after 260ms.
     update(sid, {
       sessionUpdate: "session_info_update",
-      _meta: { "opencode/retry": { attempt: 1, delayMs: 300, error: { type: "provider.timeout", message: "timed out" } } },
+      _meta: {
+        "opencode/retry": { attempt: 1, delayMs: 300, error: { type: "provider.timeout", message: "timed out" } },
+      },
     });
     await new Promise((r) => setTimeout(r, 260));
-    update(sid, { sessionUpdate: "agent_message_chunk", messageId: "msg_retry_ok", content: { type: "text", text: "Recovered." } });
+    update(sid, {
+      sessionUpdate: "agent_message_chunk",
+      messageId: "msg_retry_ok",
+      content: { type: "text", text: "Recovered." },
+    });
     return done("end_turn");
   }
   if (said.includes("RETRY_LOOP")) {

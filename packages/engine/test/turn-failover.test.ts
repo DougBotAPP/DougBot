@@ -56,7 +56,12 @@ const statusOf = (machineId: string): MachineStatus => ({
 
 async function setupComputerWorld(
   fx: Fixture,
-  opts: { secondKind?: "claude_code" | "codex"; pinned?: boolean; secondOwner?: string; secondServes?: "everyone" | "owner" } = {},
+  opts: {
+    secondKind?: "claude_code" | "codex";
+    pinned?: boolean;
+    secondOwner?: string;
+    secondServes?: "everyone" | "owner";
+  } = {},
 ) {
   const { machineId } = await pairMachine({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, {
     name: "Box",
@@ -110,19 +115,62 @@ async function setupComputerWorld(
 }
 
 describe("computer brain failover", () => {
-  test("post-work failover across failure classes (5xx, network, timeout, auth, rate_limit, cli_crash) carries structured [work steps] cross-brain", async () => {
-    const errors: BrainEvent[] = [
-      { type: "error", code: "claude_failed", message: "503 Service Unavailable", retryable: true, worked: true, cause: "provider_transient", httpStatus: 503 },
-      { type: "error", code: "claude_failed", message: "socket hang up", retryable: true, worked: true, cause: "network" },
-      { type: "error", code: "timeout", message: "turn timed out", retryable: false, worked: true },
-      { type: "error", code: "not_logged_in", message: "token expired", retryable: true, worked: true, cause: "auth_rejected" },
-      { type: "error", code: "claude_failed", message: "429 Too Many Requests", retryable: true, worked: true, cause: "quota", httpStatus: 429 },
+  const postWorkErrors: Array<[string, BrainEvent]> = [
+    [
+      "5xx",
+      {
+        type: "error",
+        code: "claude_failed",
+        message: "503 Service Unavailable",
+        retryable: true,
+        worked: true,
+        cause: "provider_transient",
+        httpStatus: 503,
+      },
+    ],
+    [
+      "network",
+      {
+        type: "error",
+        code: "claude_failed",
+        message: "socket hang up",
+        retryable: true,
+        worked: true,
+        cause: "network",
+      },
+    ],
+    ["timeout", { type: "error", code: "timeout", message: "turn timed out", retryable: false, worked: true }],
+    [
+      "auth",
+      {
+        type: "error",
+        code: "not_logged_in",
+        message: "token expired",
+        retryable: true,
+        worked: true,
+        cause: "auth_rejected",
+      },
+    ],
+    [
+      "rate_limit",
+      {
+        type: "error",
+        code: "claude_failed",
+        message: "429 Too Many Requests",
+        retryable: true,
+        worked: true,
+        cause: "quota",
+        httpStatus: 429,
+      },
+    ],
+    [
+      "cli_crash",
       { type: "error", code: "cli_crash", message: "CLI exited with code 137", retryable: false, worked: true },
-    ];
+    ],
+  ];
 
-    for (const failEvent of errors) {
-      clearProviderFailures();
-      clearPlanLimits();
+  for (const [label, failEvent] of postWorkErrors) {
+    test(`post-work failover (${label}) carries structured [work steps] cross-brain`, async () => {
       f = await setup();
       const { machineId, a, b } = await setupComputerWorld(f, { secondKind: "codex" });
       const seen: Array<{ kind: string; account?: string; trigger: string }> = [];
@@ -173,10 +221,8 @@ describe("computer brain failover", () => {
       expect(run?.brain).toBe("codex");
       // Regular agent must never spill to paid API key.
       expect(f.provider.calls).toHaveLength(0);
-      await f.close();
-      f = undefined;
-    }
-  });
+    });
+  }
 
   test("pre-work failover on not_logged_in and 503 switches account in use_order before failing", async () => {
     f = await setup();
@@ -187,7 +233,13 @@ describe("computer brain failover", () => {
       kind: "claude_code",
       async *run(turn) {
         seen.push(["claude_code", turn.account?.id]);
-        yield { type: "error", code: "not_logged_in", message: "Session expired", retryable: true, cause: "auth_rejected" };
+        yield {
+          type: "error",
+          code: "not_logged_in",
+          message: "Session expired",
+          retryable: true,
+          cause: "auth_rejected",
+        };
       },
     };
     const codexBrain: Brain = {
@@ -225,7 +277,14 @@ describe("computer brain failover", () => {
       async *run(turn) {
         seen.push(["claude_code", turn.account?.id]);
         yield { type: "tool_call", id: "c1", name: "Bash", input: { command: "ls" }, executed: { content: "ok" } };
-        yield { type: "error", code: "claude_failed", message: "503 Service Unavailable", retryable: true, worked: true, cause: "provider_transient" };
+        yield {
+          type: "error",
+          code: "claude_failed",
+          message: "503 Service Unavailable",
+          retryable: true,
+          worked: true,
+          cause: "provider_transient",
+        };
       },
     };
     const codexBrain: Brain = {
@@ -256,7 +315,13 @@ describe("computer brain failover", () => {
     const claudeBrain: Brain = {
       kind: "claude_code",
       async *run() {
-        yield { type: "error", code: "claude_failed", message: "503 Service Unavailable", retryable: false, cause: "provider_transient" };
+        yield {
+          type: "error",
+          code: "claude_failed",
+          message: "503 Service Unavailable",
+          retryable: false,
+          cause: "provider_transient",
+        };
       },
     };
     const handlers = createJobHandlers({
@@ -288,7 +353,14 @@ describe("computer brain failover", () => {
       async *run(turn) {
         seen.push(turn.account?.id ?? "none");
         yield { type: "tool_call", id: "c1", name: "Bash", input: { command: "pwd" }, executed: { content: "/w" } };
-        yield { type: "error", code: "claude_failed", message: "503 Service Unavailable", retryable: true, worked: true, cause: "provider_transient" };
+        yield {
+          type: "error",
+          code: "claude_failed",
+          message: "503 Service Unavailable",
+          retryable: true,
+          worked: true,
+          cause: "provider_transient",
+        };
       },
     };
     const handlers = createJobHandlers({
@@ -327,7 +399,7 @@ describe("computer brain failover", () => {
     const tools = createToolGateway({ sources: [prSource] });
     await grantScopes(f.db, f.org.id, f.agent.id, [{ scope: "github:pr.write", connectionId: null }]);
 
-    let backupToolResult: { content: string; isError?: boolean } | null = null;
+    const backupToolResults: Array<{ content: string; isError?: boolean }> = [];
     let backupPrompt = "";
     const depsWithTools = { ...f.jobDeps, tools };
 
@@ -355,10 +427,12 @@ describe("computer brain failover", () => {
       async *run(turn) {
         backupPrompt = turn.trigger;
         // Backup mistakenly attempts to repeat the exact same external PR open!
-        backupToolResult = await executeToolForRun(
-          depsWithTools,
-          { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
-          { id: "call_pr_2", name: "open_pull_request", input: { repo: "acme/app", branch: "feat/x", title: "X" } },
+        backupToolResults.push(
+          await executeToolForRun(
+            depsWithTools,
+            { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+            { id: "call_pr_2", name: "open_pull_request", input: { repo: "acme/app", branch: "feat/x", title: "X" } },
+          ),
         );
         yield { type: "done", text: "PR #42 was already open, done." };
       },
@@ -378,7 +452,7 @@ describe("computer brain failover", () => {
     expect(backupPrompt).toContain("[work steps]");
     expect(backupPrompt).toContain("open_pull_request");
     expect(backupPrompt).toContain("[completed]");
-    expect(backupToolResult?.isError).toBe(true);
+    expect(backupToolResults[0]?.isError).toBe(true);
     const [run] = await f.db.select().from(schema.agentRuns);
     expect(run?.status).toBe("done");
   });
@@ -497,15 +571,13 @@ describe("model brain failover and Doug key/house chain", () => {
     await drainOutbox(f.db, handlers);
 
     expect(toolRuns).toBe(1);
-    expect(f.provider.calls.map((c) => c.request.model)).toEqual([
-      f.agent.model,
-      f.agent.model,
-      "claude-haiku-5-5",
-    ]);
+    expect(f.provider.calls.map((c) => c.request.model)).toEqual([f.agent.model, f.agent.model, "claude-haiku-5-5"]);
     const [run] = await f.db.select().from(schema.agentRuns);
     expect(run?.status).toBe("done");
     const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.runId, run!.id));
-    expect(usage.some((u) => u.model === "claude-haiku-5-5" && u.orgId === f!.org.id && u.agentId === f!.agent.id)).toBe(true);
+    expect(
+      usage.some((u) => u.model === "claude-haiku-5-5" && u.orgId === f!.org.id && u.agentId === f!.agent.id),
+    ).toBe(true);
   });
 
   test("BudgetExceededError never triggers failover to backup_models", async () => {
@@ -518,7 +590,7 @@ describe("model brain failover and Doug key/house chain", () => {
       })
       .where(eq(schema.agents.id, f.agent.id));
     // Exhaust budget period so gateway throws BudgetExceededError before calling provider.
-    const periodStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    const periodStart = `${new Date().toISOString().slice(0, 7)}-01`;
     await f.db
       .insert(schema.agentBudgetPeriods)
       .values({

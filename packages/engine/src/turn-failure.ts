@@ -140,7 +140,11 @@ function fromMessageText(words: string): TurnFailureCause {
   return "other";
 }
 
-function fromProviderFailureCause(cause: ProviderFailureCause, code: string, httpStatus?: number): TurnFailureCause | null {
+function fromProviderFailureCause(
+  cause: ProviderFailureCause,
+  code: string,
+  httpStatus?: number,
+): TurnFailureCause | null {
   switch (cause) {
     case "auth_rejected":
     case "account_disabled":

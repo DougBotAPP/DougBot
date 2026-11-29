@@ -264,8 +264,14 @@ export function opencodeProblem(problem: string, worked = false, errorName?: str
   if (errorName === "provider.timeout" || OPENCODE_TIMEOUT.test(problem))
     return [{ type: "error", code: "timeout", message: problem, retryable: true, ...didWork }];
   if (errorName === "provider.transport" || OPENCODE_NETWORK.test(problem))
-    return [{ type: "error", code: "opencode_failed", message: problem, retryable: true, cause: "network", ...didWork }];
-  if (errorName === "provider.internal" || errorName === "ServiceUnavailableError" || OPENCODE_TRANSIENT.test(problem)) {
+    return [
+      { type: "error", code: "opencode_failed", message: problem, retryable: true, cause: "network", ...didWork },
+    ];
+  if (
+    errorName === "provider.internal" ||
+    errorName === "ServiceUnavailableError" ||
+    OPENCODE_TRANSIENT.test(problem)
+  ) {
     return [
       {
         type: "error",
@@ -281,9 +287,7 @@ export function opencodeProblem(problem: string, worked = false, errorName?: str
 }
 
 /** Reads OpenCode's `_meta["opencode/retry"]` retry notice on a `session/update` (ADR doug-0094). */
-function opencodeRetryMeta(
-  update: unknown,
-): { attempt: number; delayMs: number; isTimeout: boolean } | null {
+function opencodeRetryMeta(update: unknown): { attempt: number; delayMs: number; isTimeout: boolean } | null {
   if (!isRecord(update) || !isRecord(update._meta) || !("opencode/retry" in update._meta)) return null;
   const retry = update._meta["opencode/retry"];
   if (retry === null) return { attempt: 1, delayMs: 0, isTimeout: true };

@@ -1049,10 +1049,20 @@ test.skipIf(!posix)(
 test("codex exec narration: pre-tool commentary never leaks; post-tool commentary promotes when final is empty", () => {
   // Pre-tool commentary + tool + empty final -> empty done.text (even if lastFile kept pre-tool text).
   const preTool = new CodexEventMapper();
-  preTool.event({ type: "item.completed", item: { id: "m1", type: "agent_message", phase: "commentary", text: "Checking files..." } });
   preTool.event({
     type: "item.completed",
-    item: { id: "c1", type: "command_execution", command: "ls", aggregated_output: "a.ts", exit_code: 0, status: "completed" },
+    item: { id: "m1", type: "agent_message", phase: "commentary", text: "Checking files..." },
+  });
+  preTool.event({
+    type: "item.completed",
+    item: {
+      id: "c1",
+      type: "command_execution",
+      command: "ls",
+      aggregated_output: "a.ts",
+      exit_code: 0,
+      status: "completed",
+    },
   });
   preTool.event({ type: "turn.completed", usage: { input_tokens: 10, output_tokens: 2 } });
   expect(preTool.finish({ exitCode: 0, lastFile: "Checking files...", sessionId: SESSION })).toEqual([
@@ -1063,7 +1073,14 @@ test("codex exec narration: pre-tool commentary never leaks; post-tool commentar
   const postTool = new CodexEventMapper();
   postTool.event({
     type: "item.completed",
-    item: { id: "c1", type: "command_execution", command: "ls", aggregated_output: "a.ts", exit_code: 0, status: "completed" },
+    item: {
+      id: "c1",
+      type: "command_execution",
+      command: "ls",
+      aggregated_output: "a.ts",
+      exit_code: 0,
+      status: "completed",
+    },
   });
   postTool.event({
     type: "item.completed",
@@ -1083,7 +1100,14 @@ test("codex exec narration: pre-tool commentary never leaks; post-tool commentar
   const failed5xx = new CodexEventMapper();
   failed5xx.event({
     type: "item.completed",
-    item: { id: "c1", type: "command_execution", command: "npm test", aggregated_output: "ok", exit_code: 0, status: "completed" },
+    item: {
+      id: "c1",
+      type: "command_execution",
+      command: "npm test",
+      aggregated_output: "ok",
+      exit_code: 0,
+      status: "completed",
+    },
   });
   failed5xx.event({ type: "turn.failed", error: { message: "503 Service Unavailable" } });
   expect(failed5xx.finish({ exitCode: 1, sessionId: SESSION })).toEqual([

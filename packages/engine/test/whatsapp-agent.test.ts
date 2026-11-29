@@ -837,12 +837,14 @@ describe("model failover and empty-turn retry (ADR doug-0094)", () => {
   });
 
   test("BudgetExceededError on brain=model never triggers failover to backup_models", async () => {
-    f = await setup({ reply: () => ({ chunks: [JSON.stringify({ action: "reply", messages: ["Não deveria"], note: "" })] }) });
+    f = await setup({
+      reply: () => ({ chunks: [JSON.stringify({ action: "reply", messages: ["Não deveria"], note: "" })] }),
+    });
     await f.db
       .update(schema.agents)
       .set({ monthlyBudgetNanoUsd: 1, backupModels: [{ model: "claude-haiku-5-5" }] })
       .where(eq(schema.agents.id, f.agent.id));
-    const periodStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    const periodStart = `${new Date().toISOString().slice(0, 7)}-01`;
     await f.db
       .insert(schema.agentBudgetPeriods)
       .values({ orgId: f.org.id, agentId: f.agent.id, periodStart, spentNanoUsd: 100 })

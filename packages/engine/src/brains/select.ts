@@ -174,10 +174,7 @@ export function noteProviderFailure(key: string, cause: TurnFailureCause, now = 
 }
 
 /** Returns the active failure hold for `key`, or null when expired or absent (ADR doug-0094). */
-export function providerFailureHeld(
-  key: string,
-  now = Date.now(),
-): { until: number; cause: TurnFailureCause } | null {
+export function providerFailureHeld(key: string, now = Date.now()): { until: number; cause: TurnFailureCause } | null {
   const entry = providerFailures.get(key);
   if (!entry) return null;
   if (entry.until > now) return { until: entry.until, cause: entry.cause };

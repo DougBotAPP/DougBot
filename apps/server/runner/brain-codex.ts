@@ -680,12 +680,7 @@ const CODEX_TRANSIENT =
  * ADR 0041), transient provider/network/timeout/429 errors carry `retryable: true` and `cause`
  * even when `turn.status === "failed"`, and anything else stays `codex_failed`.
  */
-export function codexProblem(
-  problem: string,
-  turnFailed: boolean,
-  worked = false,
-  info?: string,
-): CodexBrainEvent[] {
+export function codexProblem(problem: string, turnFailed: boolean, worked = false, info?: string): CodexBrainEvent[] {
   const didWork = worked ? { worked: true } : {};
   if (info === "usageLimitExceeded" || USAGE_LIMIT.test(problem))
     return [{ type: "limit" }, { type: "error", code: "plan_limit", message: problem, worked }];
@@ -733,7 +728,13 @@ export function codexProblem(
   ];
 }
 
-const CODEX_EXEC_TOOLS = new Set(["command_execution", "file_change", "mcp_tool_call", "image_generation", "web_search"]);
+const CODEX_EXEC_TOOLS = new Set([
+  "command_execution",
+  "file_change",
+  "mcp_tool_call",
+  "image_generation",
+  "web_search",
+]);
 
 /**
  * `codex exec --json` lines → brain events, plus what the turn's end needs
@@ -885,7 +886,9 @@ export class CodexEventMapper {
             : `Codex exited with code ${input.exitCode ?? "?"}${input.stderr ? `: ${this.clean(input.stderr)}` : ""}`)));
     if (problem) return codexProblem(problem, this.failed !== undefined, this.worked);
     const text =
-      this.finalAnswer || this.postToolCommentary || (this.clearedAfterTool ? "" : this.clean(input.lastFile?.trim() ?? ""));
+      this.finalAnswer ||
+      this.postToolCommentary ||
+      (this.clearedAfterTool ? "" : this.clean(input.lastFile?.trim() ?? ""));
     return [
       ...(text ? [{ type: "text_delta" as const, text }] : []),
       { type: "done", text, session: { id: input.sessionId } },

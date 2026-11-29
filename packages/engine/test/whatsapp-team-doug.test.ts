@@ -464,7 +464,7 @@ describe("talking with the Doug on a number", () => {
     // Now trigger parkOutage on a second message (all retries fail 503).
     const q2 = await second.hears(ANA, "segunda pergunta");
     expect(await answerWhatsAppChat(second.deps, q2.job as { chatId: string; messageId: string })).toBe("relayed");
-    await drainOutbox(f.db, handlers2, { maxSteps: 10 }).catch(() => {});
+    await drainOutbox(f.db, handlers2, { maxBatches: 10 }).catch(() => {});
 
     const dm2Msgs = await f.db
       .select()

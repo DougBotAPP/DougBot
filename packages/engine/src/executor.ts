@@ -444,6 +444,15 @@ import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from 
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import {
+  CONTINUE_AFTER_WORK_CAUSES,
+  classifyTurnFailure,
+  isFailoverEligible,
+  PRE_WORK_FAILOVER_CAUSES,
+  PROVIDER_COOLDOWN_CAUSES,
+  type TurnFailureCause,
+} from "./turn-failure";
+import { neutralizeUntrusted } from "./untrusted";
+import {
   budgetUsedPercent,
   continuesPastPlan,
   isLongWork,
@@ -504,15 +513,6 @@ import {
   workQueueWaitId,
   workTopic,
 } from "./works";
-import {
-  CONTINUE_AFTER_WORK_CAUSES,
-  classifyTurnFailure,
-  isFailoverEligible,
-  PRE_WORK_FAILOVER_CAUSES,
-  PROVIDER_COOLDOWN_CAUSES,
-  type TurnFailureCause,
-} from "./turn-failure";
-import { neutralizeUntrusted } from "./untrusted";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -6069,11 +6069,17 @@ async function executeRunInner(
               );
               if (isRightHand(agent) && !allStandInsRefused) {
                 const failureCode = error instanceof BrainFailure ? error.code : "brain_failed";
-                const rightHandKey = await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, failureCode, {
-                  keyOnly: true,
-                  ...(transcript.keyStandInRefused ? { skipKey: true } : {}),
-                  ...(transcript.houseStandInRefused ? { skipHouse: true } : {}),
-                }).catch(() => null);
+                const rightHandKey = await rightHandStandIn(
+                  { db, gateway: deps.gateway },
+                  agent,
+                  thinksFor,
+                  failureCode,
+                  {
+                    keyOnly: true,
+                    ...(transcript.keyStandInRefused ? { skipKey: true } : {}),
+                    ...(transcript.houseStandInRefused ? { skipHouse: true } : {}),
+                  },
+                ).catch(() => null);
                 const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
                 if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
                   thinker = keyThinker;
@@ -6725,7 +6731,7 @@ async function executeRunInner(
       const zeroStepEmpty = executedCountInTurn === 0 && !text && !anythingPosted && !silent && !emptyExempt;
       // Zero-step empty turn (0 text, 0 steps): retry once preferring a backup, fail on 2nd empty (ADR doug-0094).
       if (zeroStepEmpty) {
-        if (await isCanceled()) return cancel();
+        if (await isCanceled()) return stopCanceled("");
         if (t.emptyRetried || run.turns >= maxTurns) return fail("empty_reply");
         t.emptyRetried = true;
         if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
@@ -6739,11 +6745,17 @@ async function executeRunInner(
             } else {
               const allStandInsRefused = Boolean(t.standInRefused || (t.keyStandInRefused && t.houseStandInRefused));
               if (isRightHand(agent) && !allStandInsRefused) {
-                const rightHandKey = await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, "empty_reply", {
-                  keyOnly: true,
-                  ...(t.keyStandInRefused ? { skipKey: true } : {}),
-                  ...(t.houseStandInRefused ? { skipHouse: true } : {}),
-                }).catch(() => null);
+                const rightHandKey = await rightHandStandIn(
+                  { db, gateway: deps.gateway },
+                  agent,
+                  thinksFor,
+                  "empty_reply",
+                  {
+                    keyOnly: true,
+                    ...(t.keyStandInRefused ? { skipKey: true } : {}),
+                    ...(t.houseStandInRefused ? { skipHouse: true } : {}),
+                  },
+                ).catch(() => null);
                 const keyThinker = rightHandKey?.house ? houseThinker(thinker) : thinker;
                 if (rightHandKey && (await deps.gateway.hasModelCredential(keyThinker).catch(() => false))) {
                   thinker = keyThinker;

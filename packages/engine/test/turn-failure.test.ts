@@ -19,9 +19,9 @@ import {
   isFailoverEligible,
   type MachineStatus,
   noteProviderFailure,
+  PersonLimitError,
   PRE_WORK_FAILOVER_CAUSES,
   PROVIDER_FAILURE_HOLD_MS,
-  PersonLimitError,
   providerFailureHeld,
   setStandInOrder,
   standInAccount,
@@ -57,7 +57,7 @@ describe("classifyTurnFailure", () => {
   });
 
   test("never classifies budget or person spending limits as failover causes", () => {
-    expect(classifyTurnFailure(new BudgetExceededError(100, 100))).toBe("other");
+    expect(classifyTurnFailure(new BudgetExceededError("agent-1", 100, 100))).toBe("other");
     expect(classifyTurnFailure(new PersonLimitError("user-1", 100, 100))).toBe("other");
   });
 
@@ -71,19 +71,38 @@ describe("classifyTurnFailure", () => {
 
     // Wire cause from protocol >= 50 runners.
     expect(
-      classifyTurnFailure(new BrainFailure("claude_failed", "oops", true, undefined, false, true, { cause: "provider_transient", httpStatus: 503 })),
+      classifyTurnFailure(
+        new BrainFailure("claude_failed", "oops", true, undefined, false, true, {
+          cause: "provider_transient",
+          httpStatus: 503,
+        }),
+      ),
     ).toBe("provider_unavailable");
     expect(
-      classifyTurnFailure(new BrainFailure("claude_failed", "oops", true, undefined, false, false, { cause: "network" })),
+      classifyTurnFailure(
+        new BrainFailure("claude_failed", "oops", true, undefined, false, false, { cause: "network" }),
+      ),
     ).toBe("network");
     expect(
-      classifyTurnFailure(new BrainFailure("codex_failed", "oops", true, undefined, false, true, { cause: "auth_rejected", httpStatus: 401 })),
+      classifyTurnFailure(
+        new BrainFailure("codex_failed", "oops", true, undefined, false, true, {
+          cause: "auth_rejected",
+          httpStatus: 401,
+        }),
+      ),
     ).toBe("authentication");
     expect(
-      classifyTurnFailure(new BrainFailure("codex_failed", "oops", true, undefined, false, false, { cause: "quota", httpStatus: 429 })),
+      classifyTurnFailure(
+        new BrainFailure("codex_failed", "oops", true, undefined, false, false, { cause: "quota", httpStatus: 429 }),
+      ),
     ).toBe("rate_limit");
     expect(
-      classifyTurnFailure(new BrainFailure("claude_failed", "oops", false, undefined, false, false, { cause: "billing", httpStatus: 402 })),
+      classifyTurnFailure(
+        new BrainFailure("claude_failed", "oops", false, undefined, false, false, {
+          cause: "billing",
+          httpStatus: 402,
+        }),
+      ),
     ).toBe("billing");
 
     // Legacy runners without cause/httpStatus fall back to message inspection.
@@ -226,12 +245,26 @@ describe("provider failure cooldowns", () => {
     enableAccountStandIns(true);
     // Mark account A as failed -> standInAccount picks B.
     noteProviderFailure(accountFailureKey(machineId, "claude_code", a), "provider_unavailable", now);
-    const s1 = await standInAccount(f.db, f.org.id, "claude_code", machineId, { id: a, label: "Claude A", status: "active" }, now);
+    const s1 = await standInAccount(
+      f.db,
+      f.org.id,
+      "claude_code",
+      machineId,
+      { id: a, label: "Claude A", status: "active" },
+      now,
+    );
     expect(s1?.id).toBe(b);
 
     // Mark B as failed too -> chainStandIn skips B and picks cross-brain Codex C.
     noteProviderFailure(accountFailureKey(machineId, "claude_code", b), "timeout", now);
-    const chained = await chainStandIn(f.db, f.org.id, "claude_code", machineId, { id: a, label: "Claude A", status: "active" }, now);
+    const chained = await chainStandIn(
+      f.db,
+      f.org.id,
+      "claude_code",
+      machineId,
+      { id: a, label: "Claude A", status: "active" },
+      now,
+    );
     expect(chained?.kind).toBe("codex");
     expect(chained?.account.id).toBe(c);
 
