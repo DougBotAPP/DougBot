@@ -1292,10 +1292,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ pills: SectorPill[] }>(`${org(orgId)}/agents/${enc(agentId)}/sector-pills`)).pills,
       showSectorCard: (orgId, agentId, sector) =>
         request<{ id: string }>(`${org(orgId)}/agents/${enc(agentId)}/sector-cards/${enc(sector)}`, { method: "POST" }),
-      setRonda: (orgId, agentId, schedule, timezone, model) =>
+      setRonda: (orgId, agentId, schedule, timezone, model, options) =>
         request<Ronda>(`${org(orgId)}/agents/${enc(agentId)}/ronda`, {
           method: "PUT",
-          json: { schedule, ...(timezone ? { timezone } : {}), ...(model !== undefined ? { model } : {}) },
+          json: {
+            schedule,
+            ...(timezone ? { timezone } : {}),
+            ...(model !== undefined ? { model } : {}),
+            ...(options?.level !== undefined ? { level: options.level } : {}),
+            ...(options?.sources !== undefined ? { sources: options.sources } : {}),
+          },
         }),
       importFromGithub: (orgId, url) =>
         request<{ files: { path: string; text: string }[]; skipped?: string[] }>(`${org(orgId)}/agent-imports/github`, {

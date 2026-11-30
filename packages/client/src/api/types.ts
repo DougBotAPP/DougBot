@@ -4809,10 +4809,25 @@ export type RoutineEvent =
   | "sentry.issue_created"
   | "github.pr_opened"
   | "issue.created"
+  | "issue.status_changed"
+  | "issue.assigned"
+  | "issue.overdue"
   | "deploy.succeeded"
   | "frameio.comment_created"
   | "frameio.file_uploaded"
-  | "telegram.message";
+  | "telegram.message"
+  | "kanban.card_created"
+  | "kanban.card_moved"
+  | "kanban.card_updated"
+  | "kanban.card_stale"
+  | "kanban.card_due_soon"
+  | "whatsapp.message_received"
+  | "whatsapp.needs_person"
+  | "whatsapp.chat_unanswered"
+  | "calendar.event_starting_soon"
+  | "calendar.event_ended"
+  | "portal.adjust_requested"
+  | "portal.post_approved";
 
 /**
  * The rule as the API sends it: monthly/yearly positions are in `byWeekday`
@@ -5920,7 +5935,22 @@ export interface UsageQueueRow {
 /** When an agent's ronda passes (ADR 9004): `off`, every morning, three times a day, or every hour of the day. */
 export type RondaSchedule = "off" | "daily" | "three_daily" | "hourly";
 
-/** An agent's ronda (`GET …/agents/{agentId}/ronda`, ADR 9004). */
+/** Proactivity level of a specialist agent's ronda (ADR doug-0089). */
+export type ProactivityLevel = "off" | "conservative" | "active" | "autonomous";
+
+/** Sectors a specialist agent's ronda can watch (ADR doug-0089). */
+export type RondaSector = "kanban" | "tasks" | "whatsapp" | "calendar" | "portal" | "mail" | "channels";
+
+/** Watched sources and sectors for an agent's ronda (ADR doug-0089). */
+export interface RondaSources {
+  boards?: string[];
+  channels?: string[];
+  whatsappAccounts?: string[];
+  mailAccounts?: string[];
+  sectors?: RondaSector[];
+}
+
+/** An agent's ronda (`GET …/agents/{agentId}/ronda`, ADR 9004, ADR doug-0089). */
 export interface Ronda {
   schedule: RondaSchedule;
   routineId: string | null;
@@ -5929,6 +5959,10 @@ export interface Ronda {
   nextRunAt: string | null;
   /** The API model its runs think with (ADR 9004 §5); null: the agent's own brain. */
   model: string | null;
+  /** Proactivity level (`off` | `conservative` | `active` | `autonomous`). */
+  level?: ProactivityLevel;
+  /** Watched sources and sectors. */
+  sources?: RondaSources;
   /** Its latest slots, newest first; a passed slot's `code` says why (`ronda_nothing`, `ronda_quiet`). */
   recent: { at: string; status: string; code: string | null; summary: string }[];
 }

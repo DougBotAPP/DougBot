@@ -1070,6 +1070,24 @@ export async function createIssue(
         visibleTo: (userId) => personSees(db, userId, orgId, row),
       },
     ).catch(() => 0);
+    if (assignees.length > 0) {
+      await fireRoutineEvent(
+        deps,
+        orgId,
+        "issue.assigned",
+        {
+          summary: `Issue #${view.number} assigned (id ${view.id})`,
+          issueId: view.id,
+          number: view.number,
+          assignees,
+          origin,
+        },
+        {
+          dedupeKey: `issue.assigned:${view.id}:${assignees.map((a) => `${a.type}:${a.id}`).join(",")}`,
+          visibleTo: (userId) => personSees(db, userId, orgId, row),
+        },
+      ).catch(() => 0);
+    }
   }
   return view;
 }
@@ -1401,6 +1419,53 @@ export async function updateIssue(
   }
   // After the inbox, so the row of this change is there to be done for them. Its job tells it if this fails.
   if (ended) await tellTaskEnd(deps, orgId, ended).catch(() => {});
+  if (row.status !== current.status || joined.length > 0) {
+    const origin =
+      actor.type === "person"
+        ? "person"
+        : actor.runId
+          ? (await runAuthorityById(db, orgId, actor.runId).catch(() => null))?.kind
+          : "unattended";
+    if (origin === "person") {
+      if (row.status !== current.status) {
+        await fireRoutineEvent(
+          deps,
+          orgId,
+          "issue.status_changed",
+          {
+            summary: `Issue #${view.number} status changed from ${current.status} to ${row.status} (id ${view.id})`,
+            issueId: view.id,
+            number: view.number,
+            fromStatus: current.status,
+            toStatus: row.status,
+            origin,
+          },
+          {
+            dedupeKey: `issue.status_changed:${view.id}:${row.status}:${row.updatedAt.getTime()}`,
+            visibleTo: (userId) => personSees(db, userId, orgId, row),
+          },
+        ).catch(() => 0);
+      }
+      if (joined.length > 0) {
+        await fireRoutineEvent(
+          deps,
+          orgId,
+          "issue.assigned",
+          {
+            summary: `Issue #${view.number} assigned (id ${view.id})`,
+            issueId: view.id,
+            number: view.number,
+            assignees: joined,
+            origin,
+          },
+          {
+            dedupeKey: `issue.assigned:${view.id}:${joined.map((a) => `${a.type}:${a.id}`).join(",")}:${row.updatedAt.getTime()}`,
+            visibleTo: (userId) => personSees(db, userId, orgId, row),
+          },
+        ).catch(() => 0);
+      }
+    }
+  }
   return view;
 }
 

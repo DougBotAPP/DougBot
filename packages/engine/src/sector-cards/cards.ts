@@ -373,12 +373,52 @@ export async function runBlockAct(
     if (row.kind === "make_routine") {
       const { acceptRoutineOffer } = await import("../learned-line");
       await acceptRoutineOffer(deps, userId, orgId, row.payload);
-    } else if (row.kind === "skip_routine") {
-      // "Agora não": nothing to run, the choice is made.
-    } else if (row.kind === "ask_agent") {
+    } else if (row.kind === "skip_routine" || row.kind === "dismiss_proposal") {
+      // "Agora não" / "Dispensar": nothing to run, the choice is made.
+    } else if (row.kind === "ask_agent" || row.kind === "propose_draft_message") {
       const text = typeof row.payload.text === "string" ? row.payload.text : "";
       const m = await replyToBlock(deps, userId, orgId, artifactId, { text });
       messageId = m.id;
+    } else if (row.kind === "propose_calendar_event") {
+      const { createCalendarEvent } = await import("../calendar");
+      const p = row.payload as { title?: string; startAt?: string; endAt?: string; description?: string };
+      if (!p.title || !p.startAt) throw new ValidationError("Missing calendar event title or startAt");
+      await createCalendarEvent({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, {
+        title: p.title,
+        start: p.startAt,
+        ...(p.endAt ? { end: p.endAt } : {}),
+        ...(p.description ? { description: p.description } : {}),
+        participants: [{ type: "person", id: userId }],
+        channelId: a.channelId,
+      });
+    } else if (row.kind === "propose_move_kanban_card") {
+      const { updateCard } = await import("../kanban");
+      const p = row.payload as { cardId?: string; toListId?: string };
+      if (!p.cardId || !p.toListId) throw new ValidationError("Missing cardId or toListId");
+      await updateCard({ db: deps.db, pubsub: deps.pubsub }, { type: "person", userId }, orgId, p.cardId, {
+        listId: p.toListId,
+      });
+    } else if (row.kind === "propose_create_task") {
+      const { createIssue } = await import("../issues");
+      const p = row.payload as {
+        title?: string;
+        description?: string;
+        dueDate?: string;
+        priority?: "low" | "normal" | "high" | "urgent" | "critical";
+        assigneeId?: string;
+        assigneeType?: "person" | "agent";
+      };
+      if (!p.title) throw new ValidationError("Missing task title");
+      const priority: "low" | "normal" | "high" | undefined =
+        p.priority === "urgent" || p.priority === "critical" ? "high" : p.priority;
+      await createIssue({ db: deps.db, pubsub: deps.pubsub }, { type: "person", userId }, orgId, {
+        title: p.title,
+        ...(p.description ? { description: p.description } : {}),
+        ...(p.dueDate ? { dueDate: p.dueDate } : {}),
+        ...(priority ? { priority } : {}),
+        ...(p.assigneeId && p.assigneeType ? { assignees: [{ type: p.assigneeType, id: p.assigneeId }] } : {}),
+        channelId: a.channelId,
+      });
     } else if (row.kind === "whatsapp_mine") {
       const { accountId, chatId } = row.payload as { accountId?: string; chatId?: string };
       if (!accountId || !chatId) throw new ValidationError("Nothing to hand over");

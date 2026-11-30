@@ -4391,6 +4391,28 @@ export const ptBR = {
     modelHelp:
       "O acompanhamento pode trabalhar com um modelo mais barato que o do agente, usando a chave do workspace. Ver o que mudou e decidir se vale agir não usam modelo nenhum dos dois: o escolhido aqui só entra quando o acompanhamento trabalha.",
     modelAgent: "A IA do próprio agente",
+    level: "Nível de proatividade",
+    levelHelp:
+      "Define o quanto o agente age e propõe próximos passos sozinho ao encontrar mudanças na operação. Ações externas e envios continuam pedindo sua aprovação.",
+    levels: {
+      off: "Desligada",
+      conservative: "Conservador (só o urgente)",
+      active: "Ativo (antecipa e propõe)",
+      autonomous: "Autônomo (prepara e destrava)",
+    },
+    sources: "O que ele vigia",
+    sourcesHelp:
+      "Escolha quais setores desta operação entram no acompanhamento deste especialista. Se nenhum estiver marcado, ele vigia todos os que pode ver.",
+    sourcesAll: "Tudo o que o agente acessa",
+    sectors: {
+      kanban: "Quadros",
+      tasks: "Tarefas",
+      whatsapp: "WhatsApp",
+      calendar: "Agenda",
+      portal: "Portal",
+      mail: "Email",
+      channels: "Conversas",
+    },
   },
   brakes: {
     title: "Trabalho que ninguém pediu",
@@ -10575,16 +10597,79 @@ export const ptBR = {
         text: "Sexta às 17h: decisões e pendências.",
         prompt: "Resuma a semana: decisões, tarefas fechadas e o que ficou pendente.",
       },
+      meetingBrief: {
+        name: "Briefing antes da reunião",
+        text: "Quando uma reunião estiver para começar, prepara o contexto.",
+        prompt:
+          "Veja a reunião que começa em breve, quem participa e o que ficou pendente com essas pessoas em tarefas, quadros ou conversas. Entregue um briefing curto com 3 pontos para abordar.",
+      },
+      meetingFollowUp: {
+        name: "Próximos passos pós-reunião",
+        text: "Quando uma reunião termina, organiza tarefas e pendências.",
+        prompt:
+          "A reunião acabou. Revise as notas ou conversas ligadas a ela e proponha as tarefas de acompanhamento com responsável e prazo.",
+      },
+      kanbanStale: {
+        name: "Destravar card parado no quadro",
+        text: "Quando um card fica parado além do limite da etapa, propõe ação.",
+        prompt:
+          "Leia o card parado no quadro, veja o último comentário ou movimento e proponha o próximo passo para destravar ou cobrar o responsável.",
+      },
+      kanbanDueSoon: {
+        name: "Preparar card com prazo próximo",
+        text: "Quando um card vence nas próximas 48h, antecipa o que falta.",
+        prompt:
+          "Veja o card do quadro que vence em breve. Confira o que falta entregar e deixe um rascunho ou proposta de ação pronta para concluir no prazo.",
+      },
+      whatsappUnanswered: {
+        name: "Rascunhar resposta no WhatsApp",
+        text: "Quando um cliente fica sem resposta no WhatsApp, prepara o rascunho.",
+        prompt:
+          "Leia a conversa do WhatsApp que está esperando resposta. Prepare um rascunho claro e cordial em `proposals` (`draft_message`) para aprovação em 1 clique, sem enviar por conta própria.",
+      },
+      whatsappHandoff: {
+        name: "Resumo quando o WhatsApp pedir pessoa",
+        text: "Quando uma conversa do WhatsApp pedir atendimento humano, resume o caso.",
+        prompt:
+          "Leia a conversa do WhatsApp que pediu atendimento de uma pessoa. Resuma o pedido do cliente, o histórico recente e deixe uma sugestão de resposta pronta para aprovação.",
+      },
+      portalAdjust: {
+        name: "Preparar ajuste pedido no portal",
+        text: "Quando o cliente pede ajuste num post do portal, adianta a revisão.",
+        prompt:
+          "Leia o pedido de ajuste que o cliente deixou no portal de aprovação. Prepare a nova versão da legenda ou roteiro e proponha a tarefa de revisão.",
+      },
+      taskOverdue: {
+        name: "Destravar tarefa vencida",
+        text: "Quando uma tarefa vence sem concluir, cobra ou propõe novo plano.",
+        prompt:
+          "Veja a tarefa que venceu. Verifique o que travou o andamento e proponha o próximo passo concreto ou reagendamento para quem cuida dela.",
+      },
     },
     close: "Fechar",
     event: {
       "sentry.issue_created": "Erro novo no Sentry",
       "github.pr_opened": "PR aberto no GitHub",
       "issue.created": "Tarefa criada no DougBot",
+      "issue.status_changed": "Status de tarefa mudou",
+      "issue.assigned": "Tarefa atribuída",
+      "issue.overdue": "Tarefa venceu sem concluir",
       "deploy.succeeded": "Deploy concluído",
       "frameio.comment_created": "Comentário novo no Frame.io",
       "frameio.file_uploaded": "Arquivo novo no Frame.io",
       "telegram.message": "Mensagem para o bot do Telegram",
+      "kanban.card_created": "Card criado em Quadros",
+      "kanban.card_moved": "Card movido de etapa em Quadros",
+      "kanban.card_updated": "Card atualizado em Quadros",
+      "kanban.card_stale": "Card parado há horas em Quadros",
+      "kanban.card_due_soon": "Card com prazo nas próximas 48h",
+      "whatsapp.message_received": "Mensagem recebida no WhatsApp",
+      "whatsapp.needs_person": "Conversa do WhatsApp pediu pessoa",
+      "whatsapp.chat_unanswered": "Cliente sem resposta no WhatsApp",
+      "calendar.event_starting_soon": "Reunião começa em breve",
+      "calendar.event_ended": "Reunião acabou",
+      "portal.adjust_requested": "Cliente pediu ajuste no portal",
+      "portal.post_approved": "Post aprovado no portal",
     },
     when: { event: "Quando: {{event}}" },
     form: {

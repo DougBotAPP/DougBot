@@ -72,6 +72,7 @@ import {
   oldHandlesByAgent,
   orgAiStatus,
   orgRouting,
+  PROACTIVITY_LEVELS,
   pauseDuplicateRoutines,
   pickerEndpoint,
   pickerModels,
@@ -166,7 +167,17 @@ import {
 
 const tags = ["Agents"];
 
-/** An agent's ronda (ADR 9004): when it passes and how its latest slots ended. */
+const RondaSourcesSchema = z
+  .object({
+    boards: z.array(z.string().max(80)).max(100).optional(),
+    channels: z.array(z.string().max(80)).max(100).optional(),
+    whatsappAccounts: z.array(z.string().max(80)).max(100).optional(),
+    mailAccounts: z.array(z.string().max(80)).max(100).optional(),
+    sectors: z.array(z.string().max(40)).max(20).optional(),
+  })
+  .optional();
+
+/** An agent's ronda (ADR 9004, ADR doug-0089): when it passes, its proactivity level, watched sources, and latest slots. */
 const Ronda = z
   .object({
     schedule: z.enum(RONDA_SCHEDULES),
@@ -175,6 +186,8 @@ const Ronda = z
     nextRunAt: z.string().nullable(),
     /** The API model its runs think with (§5); null: the agent's own brain. */
     model: z.string().nullable(),
+    level: z.enum(PROACTIVITY_LEVELS).optional(),
+    sources: RondaSourcesSchema,
     recent: z.array(z.object({ at: z.string(), status: z.string(), code: z.string().nullable(), summary: z.string() })),
   })
   .openapi("Ronda");
@@ -1573,6 +1586,9 @@ export function agentRoutes(deps: AppDeps) {
                 .max(40)
                 .optional()
                 .openapi({ description: "The Doug team only: the templates' handles chosen (`members[].handle`)." }),
+              activateProactive: z.boolean().optional().openapi({
+                description: "The Doug team only: activate recommended specialist rondas and routines in 1 click.",
+              }),
             }),
           ),
           required: false,
@@ -1616,6 +1632,7 @@ export function agentRoutes(deps: AppDeps) {
         const out = await useDougTeam({ ...teamDeps(), context }, c.get("user").id, orgId, {
           handles: input?.handles ?? null,
           locale: input?.locale,
+          activateProactive: input?.activateProactive,
         });
         return c.json(out, 200);
       }
@@ -1844,6 +1861,8 @@ export function agentRoutes(deps: AppDeps) {
             timezone: z.string().max(64).optional(),
             // ADR 9004 §5: an API model its runs think with; null for the agent's own brain; absent keeps it.
             model: z.string().max(200).nullable().optional(),
+            level: z.enum(PROACTIVITY_LEVELS).optional(),
+            sources: RondaSourcesSchema,
           }),
         ),
       },
@@ -1852,9 +1871,12 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
-      const { schedule, timezone, model } = c.req.valid("json");
+      const { schedule, timezone, model, level, sources } = c.req.valid("json");
       const zone = await routineTimezone(db, actor, orgId, timezone);
-      const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model);
+      const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model, {
+        ...(level !== undefined ? { level } : {}),
+        ...(sources !== undefined ? { sources } : {}),
+      });
       deps.wakeWorkers?.();
       return c.json(out, 200);
     },

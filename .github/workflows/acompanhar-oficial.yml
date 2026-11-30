@@ -280,6 +280,7 @@ jobs:
             apps/server/test/crm.test.ts
             apps/web/test/kanban.test.tsx
             apps/mobile/test/features/kanban.test.ts
+            packages/engine/test/proactive-specialists.test.ts
           )
           echo "| Etapa | Resultado | Tempo |" > "$RUNNER_TEMP/portao/tabela.md"
           echo "|---|---|---|" >> "$RUNNER_TEMP/portao/tabela.md"

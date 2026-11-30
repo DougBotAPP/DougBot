@@ -622,6 +622,7 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         tools: () => tools,
         gif: createAgentGifPoster(adapters.gifs),
+        artifacts,
       }),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
       createPassToolSource(),

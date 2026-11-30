@@ -19,6 +19,7 @@ import {
   requireBoardManageAccess,
   visibleBoardIdsFor,
 } from "./kanban-access";
+import { fireKanbanCardCreated, fireKanbanCardUpdated } from "./kanban-events";
 import { notifyKanbanCardAssigned, notifyKanbanCardComment } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 
@@ -1526,7 +1527,9 @@ export async function createCard(
     notifyKanbanCardAssigned(deps, author, board, created, { added: assignedPeople, removed: [] }).catch(() => {});
   }
   const rels = await resolveCardRelations(db, orgId, [created]);
-  return cardView(created, rels);
+  const view = cardView(created, rels);
+  await fireKanbanCardCreated(deps, actor, orgId, view);
+  return view;
 }
 
 export async function getCard(
@@ -1686,7 +1689,9 @@ export async function updateCard(
     }
   }
   const rels = await resolveCardRelations(db, orgId, [updated]);
-  return cardView(updated, rels);
+  const view = cardView(updated, rels);
+  await fireKanbanCardUpdated(deps, actor, orgId, card, view);
+  return view;
 }
 
 export async function deleteCard(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string) {

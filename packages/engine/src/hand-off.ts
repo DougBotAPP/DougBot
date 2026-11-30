@@ -1,6 +1,7 @@
-import type { PubSub } from "@dougbot/adapters";
-import { and, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
-import { filesOfRun } from "./artifacts";
+import { createMemoryBlobStore, type PubSub } from "@dougbot/adapters";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
+import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import { type ArtifactDeps, createConversationArtifact, filesOfRun } from "./artifacts";
 import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -102,7 +103,191 @@ export function routineReportParts(input: unknown): RoutineReportParts | null {
   return empty ? null : parts;
 }
 
-const { agentRuns, routines, routineRuns } = schema;
+/**
+ * Structured, safe 1-click action proposals (`hand_off`'s `proposals`, ADR doug-0089 §4) shown as live block cards
+ * with `block_actions` on the routine's message. Nothing executes externally or destructively until the human clicks
+ * "Aprovar" (which runs under the person's authority or wakes the agent with their explicit reply through the Tool Gateway).
+ */
+export type RoutineProposal =
+  | {
+      kind: "calendar_event";
+      title: string;
+      summary?: string;
+      startAt: string;
+      endAt?: string;
+      description?: string;
+    }
+  | {
+      kind: "draft_message";
+      title: string;
+      summary?: string;
+      channel: "whatsapp" | "email";
+      to: string;
+      subject?: string;
+      body: string;
+      accountId?: string;
+      chatId?: string;
+    }
+  | {
+      kind: "move_kanban_card";
+      title: string;
+      summary?: string;
+      cardId: string;
+      toListId: string;
+      boardId?: string;
+    }
+  | {
+      kind: "create_task";
+      title: string;
+      summary?: string;
+      description?: string;
+      dueDate?: string;
+      priority?: "low" | "normal" | "high" | "urgent";
+      assigneeId?: string;
+      assigneeType?: "person" | "agent";
+    };
+
+const PROPOSALS_MAX = 4;
+
+const PROPOSALS_PROPERTY = {
+  type: "array",
+  maxItems: PROPOSALS_MAX,
+  description:
+    "Optional 1-click action cards shown under `message` for the person to approve or dismiss (`calendar_event`, `draft_message`, `move_kanban_card`, `create_task`). Nothing executes until they click approve.",
+  items: {
+    type: "object",
+    properties: {
+      kind: {
+        type: "string",
+        enum: ["calendar_event", "draft_message", "move_kanban_card", "create_task"],
+      },
+      title: { type: "string", minLength: 1, maxLength: 160 },
+      summary: { type: "string", maxLength: 300 },
+      start_at: { type: "string", description: "For calendar_event: ISO 8601 start date-time." },
+      end_at: { type: "string", description: "For calendar_event: ISO 8601 end date-time." },
+      description: { type: "string", maxLength: 1000 },
+      channel: { type: "string", enum: ["whatsapp", "email"], description: "For draft_message." },
+      to: { type: "string", maxLength: 200, description: "For draft_message: recipient name, number or address." },
+      subject: { type: "string", maxLength: 200, description: "For draft_message (email): subject line." },
+      body: { type: "string", maxLength: 1500, description: "For draft_message: the drafted reply for approval." },
+      account_id: { type: "string", description: "Optional account UUID for draft_message." },
+      chat_id: { type: "string", description: "Optional chat UUID for draft_message." },
+      card_id: { type: "string", description: "For move_kanban_card: kanban card UUID." },
+      to_list_id: { type: "string", description: "For move_kanban_card: target column/list UUID." },
+      board_id: { type: "string", description: "Optional board UUID for move_kanban_card." },
+      due_date: { type: "string", description: "For create_task: YYYY-MM-DD." },
+      priority: { type: "string", enum: ["low", "normal", "medium", "high", "urgent"] },
+      assignee_id: { type: "string" },
+      assignee_type: { type: "string", enum: ["person", "agent"] },
+    },
+    required: ["kind", "title"],
+    additionalProperties: false,
+  },
+} as const;
+
+const PROPOSALS_HELP =
+  " When you have a concrete next action ready for the person's 1-click approval (scheduling an event, sending a drafted WhatsApp or email reply, moving a board card, creating a task), pass it in `proposals` so they can approve or dismiss it directly from the card.";
+
+export function routineProposals(input: unknown): { proposals: RoutineProposal[] } | { error: string } {
+  if (input === undefined || input === null) return { proposals: [] };
+  if (!Array.isArray(input)) return { error: "`proposals` must be an array of action proposals." };
+  const out: RoutineProposal[] = [];
+  const str = (v: unknown, max: number) => (typeof v === "string" ? maskCredentials(v.trim()).slice(0, max) : "");
+  for (const item of input.slice(0, PROPOSALS_MAX)) {
+    if (!item || typeof item !== "object") return { error: "Each item in `proposals` must be an object." };
+    const r = item as Record<string, unknown>;
+    const kind = r.kind;
+    const title = str(r.title, 160);
+    const summary = str(r.summary, 300) || undefined;
+    if (!title) return { error: "Every proposal in `proposals` requires a non-empty `title`." };
+    if (kind === "calendar_event") {
+      const startAt = str(r.start_at ?? r.startAt, 64);
+      const endAt = str(r.end_at ?? r.endAt, 64) || undefined;
+      if (!startAt || Number.isNaN(Date.parse(startAt))) {
+        return { error: `calendar_event proposal "${title}" requires a valid ISO 8601 \`start_at\`.` };
+      }
+      if (endAt && Number.isNaN(Date.parse(endAt))) {
+        return { error: `calendar_event proposal "${title}" has an invalid \`end_at\`.` };
+      }
+      const description = str(r.description, 1000) || undefined;
+      out.push({
+        kind,
+        title,
+        ...(summary ? { summary } : {}),
+        startAt,
+        ...(endAt ? { endAt } : {}),
+        ...(description ? { description } : {}),
+      });
+    } else if (kind === "draft_message") {
+      const channel = r.channel === "email" ? "email" : r.channel === "whatsapp" ? "whatsapp" : null;
+      const to = str(r.to, 200);
+      const body = str(r.body, 1500);
+      if (!channel || !to || !body) {
+        return {
+          error: `draft_message proposal "${title}" requires \`channel\` ("whatsapp" or "email"), \`to\` and \`body\`.`,
+        };
+      }
+      const subject = str(r.subject, 200) || undefined;
+      const accountId = str(r.account_id ?? r.accountId, 64) || undefined;
+      const chatId = str(r.chat_id ?? r.chatId, 64) || undefined;
+      out.push({
+        kind,
+        title,
+        ...(summary ? { summary } : {}),
+        channel,
+        to,
+        body,
+        ...(subject ? { subject } : {}),
+        ...(accountId ? { accountId } : {}),
+        ...(chatId ? { chatId } : {}),
+      });
+    } else if (kind === "move_kanban_card") {
+      const cardId = str(r.card_id ?? r.cardId, 64);
+      const toListId = str(r.to_list_id ?? r.toListId, 64);
+      const boardId = str(r.board_id ?? r.boardId, 64) || undefined;
+      if (!cardId || !toListId) {
+        return { error: `move_kanban_card proposal "${title}" requires \`card_id\` and \`to_list_id\`.` };
+      }
+      out.push({
+        kind,
+        title,
+        ...(summary ? { summary } : {}),
+        cardId,
+        toListId,
+        ...(boardId ? { boardId } : {}),
+      });
+    } else if (kind === "create_task") {
+      const description = str(r.description, 1000) || undefined;
+      const dueDate = str(r.due_date ?? r.dueDate, 32) || undefined;
+      const rawPrio = r.priority;
+      const priority =
+        rawPrio === "low" || rawPrio === "normal" || rawPrio === "high" || rawPrio === "urgent"
+          ? rawPrio
+          : rawPrio === "medium"
+            ? "normal"
+            : undefined;
+      const assigneeId = str(r.assignee_id ?? r.assigneeId, 64) || undefined;
+      const assigneeType = r.assignee_type === "person" || r.assignee_type === "agent" ? r.assignee_type : undefined;
+      out.push({
+        kind,
+        title,
+        ...(summary ? { summary } : {}),
+        ...(description ? { description } : {}),
+        ...(dueDate ? { dueDate } : {}),
+        ...(priority ? { priority } : {}),
+        ...(assigneeId ? { assigneeId } : {}),
+        ...(assigneeType ? { assigneeType } : {}),
+      });
+    } else {
+      return {
+        error: `Unknown proposal kind "${String(kind)}". Use calendar_event, draft_message, move_kanban_card or create_task.`,
+      };
+    }
+  }
+  return { proposals: out };
+}
+
+const { agentRuns, blockActions, routines, routineRuns } = schema;
 
 /** Why a routine's report can't be delivered now (the routine run ends `skipped` with it). */
 export type HandOffBlock = "deleted" | "paused" | "creator_no_access" | "handoff_blocked";
@@ -155,6 +340,10 @@ export async function deliverRoutineReport(
     gif?: GifMedia | null;
     /** The report in parts (`hand_off`'s `report`), on the message or the notice as `meta.routineReport`. */
     report?: RoutineReportParts | null;
+    /** Structured 1-click action proposals (`hand_off`'s `proposals`), kept as `meta.proactiveProposals`. */
+    proposals?: RoutineProposal[];
+    /** Conversation block artifacts created for `proposals`, attached to `meta.artifacts`. */
+    proposalArtifacts?: { id: string; version: number; title: string }[];
   },
 ): Promise<{ message: Message; runs: AgentRun[] } | null> {
   const { run, brief } = input;
@@ -186,6 +375,7 @@ export async function deliverRoutineReport(
     const missed = await unreachedPeople(tx, { orgId: run.orgId, channelId: brief.deliverTo.channelId, body: text });
     // Its saved files come with it, as a reply's do: no other card of the run reaches the people.
     const files = await filesOfRun(tx, run.orgId, run.id, brief.deliverTo.channelId);
+    const attached = [...files, ...(input.proposalArtifacts ?? [])];
     const message = await insertMessage(tx, {
       orgId: run.orgId,
       channelId: brief.deliverTo.channelId,
@@ -196,9 +386,10 @@ export async function deliverRoutineReport(
       meta: {
         routine: { id: brief.routineId, name: brief.name, runId: brief.routineRunId },
         ...(input.report ? { routineReport: input.report } : {}),
+        ...(input.proposals?.length ? { proactiveProposals: input.proposals } : {}),
         // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
         ...(input.gif ? { media: input.gif } : {}),
-        ...(files.length > 0 ? { artifacts: files } : {}),
+        ...(attached.length > 0 ? { artifacts: attached } : {}),
         ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
         ...(relays ? { readOutside: true } : {}),
@@ -266,6 +457,167 @@ export interface HandOffDeps extends ResourcefulDeps {
   pubsub?: PubSub;
   /** `hand_off`'s GIF (`createAgentGifPoster`); absent: it has no `gif`. */
   gif?: AgentGifPoster;
+  /** Stores conversation block artifacts for `hand_off`'s `proposals`; absent: in-memory fallback. */
+  artifacts?: ArtifactDeps;
+}
+
+const fallbackBlobStore = createMemoryBlobStore();
+
+function artifactDepsOf(deps: HandOffDeps, db: Database): ArtifactDeps {
+  if (deps.artifacts) return deps.artifacts;
+  return {
+    db,
+    pubsub: deps.pubsub,
+    blobs: {
+      forOrg: async () => ({ storageConfigId: null, prefix: "", store: fallbackBlobStore }),
+      forConfig: async () => fallbackBlobStore,
+    },
+  };
+}
+
+function proposalBlockSpec(proposal: RoutineProposal): {
+  spec: { parts: Record<string, unknown>[] };
+  kind: "propose_calendar_event" | "propose_draft_message" | "propose_move_kanban_card" | "propose_create_task";
+  payload: Record<string, unknown>;
+} {
+  const parts: Record<string, unknown>[] = [{ type: "heading", text: proposal.title }];
+  if (proposal.summary) parts.push({ type: "text", text: proposal.summary });
+  let approveLabel = "Aprovar";
+  let approvedNote = "Proposta aprovada.";
+  let kind: "propose_calendar_event" | "propose_draft_message" | "propose_move_kanban_card" | "propose_create_task";
+  let payload: Record<string, unknown>;
+
+  if (proposal.kind === "calendar_event") {
+    approveLabel = "Aprovar evento";
+    approvedNote = "Evento confirmado na agenda.";
+    kind = "propose_calendar_event";
+    const items: { label: string; value: string }[] = [{ label: "Início", value: proposal.startAt }];
+    if (proposal.endAt) items.push({ label: "Fim", value: proposal.endAt });
+    parts.push({ type: "fields", items });
+    payload = {
+      title: proposal.title,
+      startAt: proposal.startAt,
+      ...(proposal.endAt ? { endAt: proposal.endAt } : {}),
+      ...(proposal.description ? { description: proposal.description } : {}),
+    };
+  } else if (proposal.kind === "draft_message") {
+    approveLabel = "Aprovar envio";
+    approvedNote = "Aprovação enviada para o agente.";
+    kind = "propose_draft_message";
+    const items: { label: string; value: string }[] = [
+      { label: "Canal", value: proposal.channel === "whatsapp" ? "WhatsApp" : "E-mail" },
+      { label: "Para", value: proposal.to },
+    ];
+    if (proposal.subject) items.push({ label: "Assunto", value: proposal.subject });
+    parts.push({ type: "fields", items });
+    parts.push({ type: "copy", label: "Rascunho", text: proposal.body });
+    const askText =
+      proposal.channel === "whatsapp"
+        ? `Pode enviar a mensagem de WhatsApp para ${proposal.to}${proposal.chatId ? ` (chat ${proposal.chatId})` : ""}:\n\n${proposal.body}`
+        : `Pode enviar o e-mail para ${proposal.to}${proposal.subject ? ` com assunto "${proposal.subject}"` : ""}:\n\n${proposal.body}`;
+    payload = {
+      channel: proposal.channel,
+      to: proposal.to,
+      ...(proposal.subject ? { subject: proposal.subject } : {}),
+      body: proposal.body,
+      ...(proposal.accountId ? { accountId: proposal.accountId } : {}),
+      ...(proposal.chatId ? { chatId: proposal.chatId } : {}),
+      text: askText,
+    };
+  } else if (proposal.kind === "move_kanban_card") {
+    approveLabel = "Mover card";
+    approvedNote = "Card movido no quadro.";
+    kind = "propose_move_kanban_card";
+    payload = {
+      cardId: proposal.cardId,
+      toListId: proposal.toListId,
+      ...(proposal.boardId ? { boardId: proposal.boardId } : {}),
+    };
+  } else {
+    approveLabel = "Criar tarefa";
+    approvedNote = "Tarefa criada.";
+    kind = "propose_create_task";
+    const items: { label: string; value: string }[] = [];
+    if (proposal.priority) items.push({ label: "Prioridade", value: proposal.priority });
+    if (proposal.dueDate) items.push({ label: "Prazo", value: proposal.dueDate });
+    if (items.length > 0) parts.push({ type: "fields", items });
+    payload = {
+      title: proposal.title,
+      ...(proposal.description ? { description: proposal.description } : {}),
+      ...(proposal.dueDate ? { dueDate: proposal.dueDate } : {}),
+      ...(proposal.priority ? { priority: proposal.priority } : {}),
+      ...(proposal.assigneeId ? { assigneeId: proposal.assigneeId } : {}),
+      ...(proposal.assigneeType ? { assigneeType: proposal.assigneeType } : {}),
+    };
+  }
+
+  parts.push(
+    {
+      type: "actions",
+      align: "start",
+      when: "!_acted.approve && !_acted.dismiss",
+      buttons: [
+        { label: approveLabel, act: "approve", primary: true },
+        { label: "Agora não", act: "dismiss" },
+      ],
+    },
+    { type: "note", when: "_acted.approve", text: approvedNote },
+    { type: "note", when: "_acted.dismiss", text: "Dispensado." },
+  );
+  return { spec: { parts }, kind, payload };
+}
+
+async function buildProposalArtifacts(
+  deps: HandOffDeps,
+  ctx: ToolContext,
+  proposals: RoutineProposal[],
+): Promise<{ id: string; version: number; title: string }[]> {
+  if (proposals.length === 0) return [];
+  const brief = await routineBriefOfRun(ctx.db, ctx);
+  if (!brief) return [];
+  const block = await routineDeliveryBlock(ctx.db, brief);
+  if (block) return [];
+  const [routine] = await ctx.db
+    .select({ creator: routines.createdByUserId })
+    .from(routines)
+    .where(eq(routines.id, brief.routineId));
+  const forUserId = routine?.creator ?? null;
+  const artDeps = artifactDepsOf(deps, ctx.db);
+  const actor = {
+    type: "agent" as const,
+    agentId: ctx.agentId,
+    channelId: brief.deliverTo.channelId,
+    threadId: brief.deliverTo.threadId ?? null,
+    runId: ctx.runId,
+  };
+  const out: { id: string; version: number; title: string }[] = [];
+  for (const proposal of proposals) {
+    const built = proposalBlockSpec(proposal);
+    const a = await createConversationArtifact(artDeps, actor, ctx.orgId, {
+      title: proposal.title,
+      content: { kind: "block", spec: parseBlockSpec(built.spec) },
+    });
+    await ctx.db.insert(blockActions).values([
+      {
+        orgId: ctx.orgId,
+        artifactId: a.id,
+        act: "approve",
+        kind: built.kind,
+        payload: built.payload,
+        forUserId,
+      },
+      {
+        orgId: ctx.orgId,
+        artifactId: a.id,
+        act: "dismiss",
+        kind: "dismiss_proposal",
+        payload: {},
+        forUserId,
+      },
+    ]);
+    out.push({ id: a.id, version: a.version, title: a.title });
+  }
+  return out;
 }
 
 /** `hand_off`'s GIF (ADR 0091 addendum 2026-11-09), listed only when the agent may send one. */
@@ -594,7 +946,8 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
     name: HAND_OFF_TOOL,
     description:
       "Post this routine's message where it reports, once. `message` is posted as-is as your own message to the people there: write the message itself (the greeting, the digest, the reminder, what you found and what you recommend), in their language, never about this routine or its runs. An agent of that conversation it @mentions wakes and works on it; one outside it hears nothing (tell_agent reaches it). Set `wake_me` only when what you found needs you to act or decide in that conversation: then `message` is a note to you there (you'll be woken with it and tell the people yourself), not posted as-is. Without it nothing is posted." +
-      REPORT_HELP,
+      REPORT_HELP +
+      PROPOSALS_HELP,
     scope: "",
     inputSchema: {
       type: "object",
@@ -602,6 +955,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         message: { type: "string", minLength: 1, maxLength: MAX_HAND_OFF },
         wake_me: { type: "boolean" },
         report: REPORT_PROPERTY,
+        proposals: PROPOSALS_PROPERTY,
       },
       required: ["message"],
       additionalProperties: false,
@@ -613,6 +967,16 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
     async execute(input, ctx) {
       const text = String(input.message ?? "").trim();
       if (!text) return { content: "Give the report to hand off.", isError: true };
+      const parsedProposals = routineProposals(input.proposals);
+      if ("error" in parsedProposals) return { content: parsedProposals.error, isError: true };
+      const proposals = parsedProposals.proposals;
+      if (proposals.length > 0 && input.wake_me === true) {
+        return {
+          content:
+            "Action proposals go only with a message posted to people: hand off without `proposals`, or without `wake_me`.",
+          isError: true,
+        };
+      }
       const gifAsked = typeof input.gif === "string" && input.gif.trim() !== "";
       if (gifAsked && input.wake_me === true) {
         return {
@@ -629,6 +993,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         if ("error" in found) return { content: found.error, isError: true };
         gif = found.gif;
       }
+      const proposalArtifacts = proposals.length > 0 ? await buildProposalArtifacts(deps, ctx, proposals) : [];
       const handed = await ctx.db.transaction(async (tx) => {
         // Locked: two calls in one turn hand off once.
         const [run] = await tx
@@ -663,6 +1028,8 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           wake: input.wake_me === true,
           gif,
           report,
+          proposals,
+          proposalArtifacts,
         });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         return { delivered };

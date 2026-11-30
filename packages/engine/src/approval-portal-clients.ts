@@ -8,6 +8,7 @@ import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
 import { portalClientToken, sha256 } from "./crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { fireRoutineEvent } from "./routines";
 
 const { portalClientLinks, portalClients, portalPostFiles, portalPostNotes, portalPosts } = schema;
 const { issues } = schema;
@@ -636,6 +637,24 @@ export async function clientDecision(
   // The workspace's watch (`portalTasksTick`) sees the change and carries it on: the card's task follows, whoever has
   // it is told, and an agent starts on the change at once.
   deps.wake?.();
+  await fireRoutineEvent(
+    { db },
+    clientRow.orgId,
+    status === "approved" ? "portal.post_approved" : "portal.adjust_requested",
+    {
+      summary:
+        status === "approved"
+          ? `Portal post ${post.id} (v${version}) approved by client ${clientRow.client}`
+          : `Client ${clientRow.client} requested adjustments on portal post ${post.id} (v${version})`,
+      postId: post.id,
+      client: clientRow.client,
+      version,
+      status,
+    },
+    {
+      dedupeKey: `portal.${status}:${post.id}:v${version}`,
+    },
+  ).catch(() => 0);
   return { status, version };
 }
 

@@ -278,6 +278,11 @@ export const routines = pgTable(
     ownActions: jsonb().$type<string[]>().notNull().default([]),
     /** When it speaks: `when_new` (only when there is news) or `always` (a report every time). */
     report: text().notNull().default("when_new"),
+    /**
+     * Proactive configuration for a routine/ronda (docs/adr/doug-0089-proactive-specialists-and-events.md): level and
+     * watched sources. Created by `EXTRA_COLUMNS`.
+     */
+    proactivity: jsonb().$type<Record<string, unknown>>(),
     /** Why it paused itself (a coded reason the app translates); cleared when a person resumes it. */
     pausedReason: text(),
     /** Failed runs in a row since its last good one: after a few it pauses itself. */
