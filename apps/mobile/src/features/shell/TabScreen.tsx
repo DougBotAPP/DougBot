@@ -49,9 +49,7 @@ import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
 import { tabRootEnd } from "./places";
 
-export { tabRootEnd };
-
-export { TOP_GAP, TOP_ROW, tabHeaderHeight };
+export { TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
 
 /**
  * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which

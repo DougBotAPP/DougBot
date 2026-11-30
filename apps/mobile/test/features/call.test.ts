@@ -173,6 +173,8 @@ describe("call bar while navigating and inviting agents mid-call", () => {
     expect(inviteableCallAgents(all, allowedOrg, []).map((a) => a.id)).toEqual(["doug", "ana"]);
     expect(inviteableCallAgents(all, allowedOrg, ["doug"]).map((a) => a.id)).toEqual(["ana"]);
     expect(inviteableCallAgents(all, noTalkOrg, [])).toEqual([]);
+  });
+});
 
 describe("conversation controls: person-to-person calls stay, agent-only actions stay with agents", () => {
   test("person DM keeps regular audio call, hides sessions, AI live voice, Doug phone calls and agent actions", () => {
