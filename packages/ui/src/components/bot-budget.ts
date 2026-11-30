@@ -12,6 +12,8 @@ export type BotTier = "vidro" | "chapado" | "parado";
 
 export const GLASS_ALIVE = 24;
 export const ALIVE_MAX = 96;
+export const MAC_GLASS_ALIVE = 4;
+export const MAC_ALIVE_MAX = 12;
 
 interface Entry {
   el: Element;
@@ -57,6 +59,9 @@ function schedule(): void {
 
 /** Ranks the faces in view and tells each one whose tier changed. Exported for the tests. */
 export function assign(): void {
+  const mac = typeof document !== "undefined" && document.documentElement.dataset.desktop === "mac";
+  const glassLimit = mac ? MAC_GLASS_ALIVE : GLASS_ALIVE;
+  const aliveLimit = mac ? MAC_ALIVE_MAX : ALIVE_MAX;
   const shown = [...entries.values()].filter((e) => e.visible);
   shown.sort(
     (a, b) =>
@@ -66,7 +71,7 @@ export function assign(): void {
       a.seq - b.seq,
   );
   shown.forEach((e, i) => {
-    const tier: BotTier = i < GLASS_ALIVE ? "vidro" : i < ALIVE_MAX ? "chapado" : "parado";
+    const tier: BotTier = i < glassLimit ? "vidro" : i < aliveLimit ? "chapado" : "parado";
     if (tier === e.tier) return;
     e.tier = tier;
     e.onTier(tier);

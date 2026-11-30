@@ -8,6 +8,7 @@
  */
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
+  RECENT_PREFETCH,
   useAllAgents,
   useChannels,
   useDms,
@@ -77,9 +78,9 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { useUnreadTitle } from "@/hooks/useUnreadTitle";
+import { inDesktopApp, useWarmDesktopDmRoutes } from "@/lib/desktop";
 import { markOpen } from "@/lib/perf";
 import { AgentAvatar } from "../AgentAvatar";
-import { openPalette } from "../CommandMenu";
 import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
 import { NewChannelDialog } from "../NewChannelDialog";
 import { useNewAgent } from "../new-agent/NewAgentDialog";
@@ -87,7 +88,7 @@ import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
 import { AccountMenu, MenuWorkspaces } from "../Sidebar";
 import { useHiddenTools, useMediaOn, usePortalOn } from "../SidebarSetup";
-import { useSidebarCollapsed } from "../shell-events";
+import { openPalette, useSidebarCollapsed } from "../shell-events";
 import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { RailUsage } from "./RailUsage";
@@ -183,7 +184,7 @@ export function LabSidebar() {
     useAllAgents(orgId).data === undefined || dmsQuery.data === undefined || channelsQuery.data === undefined;
   const listArrived = useAfterSkeleton(listLoading);
   const prefetch = usePrefetchMessages(orgId);
-  usePrefetchRecent(orgId);
+  usePrefetchRecent(orgId, inDesktopApp() ? 14 : RECENT_PREFETCH);
   const hidden = useMemo(() => hiddenAgentIds(org, dir.agents), [org, dir.agents]);
   useUnreadTitle(orgId, hidden);
   const drawer = useNavDrawer();
@@ -267,6 +268,9 @@ export function LabSidebar() {
       },
     ];
   });
+  const firstAgentId = agentRows[0]?.agent?.id;
+  const firstPersonId = personRows[0]?.member?.userId;
+  useWarmDesktopDmRoutes(orgId, firstAgentId, firstPersonId);
   const groupRows: Row[] = channels
     .filter((c) => c.isMember && !dmChannels.has(c.id))
     .map((c) => ({

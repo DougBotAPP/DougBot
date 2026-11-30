@@ -6,13 +6,44 @@
 const OPEN_MESSAGE = "agentes.push.open";
 const ICON = "/email/doug-mark-2.png";
 const BADGE = "/push-badge.png";
+const ASSETS_CACHE = "dougbot-assets-v1";
+const IMMUTABLE_ASSET = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css|woff2|woff|svg|png|webp)$/;
 
-// A new version takes over at once: it holds no state, so there is nothing to wait for.
+// A new version takes over at once and clears superseded asset caches.
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k.startsWith("dougbot-assets-") && k !== ASSETS_CACHE).map((k) => caches.delete(k)),
+        ),
+      )
+      .catch(() => {})
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Cache-first only for immutable content-hashed Vite bundles; API, HTML, and unhashed URLs bypass cleanly.
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !IMMUTABLE_ASSET.test(url.pathname)) return;
+  event.respondWith(
+    caches.open(ASSETS_CACHE).then(async (cache) => {
+      const hit = await cache.match(request);
+      if (hit) return hit;
+      const response = await fetch(request);
+      if (response?.ok && response.type === "basic") {
+        void cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    }),
+  );
 });
 
 /** Only this site's own pages, never the API; anything else opens the inbox's home. */

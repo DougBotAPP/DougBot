@@ -155,6 +155,8 @@ import {
   type ComposerProps,
   type ComposerWorking,
   Count,
+  FloatingMenu,
+  type FloatingMenuGroup,
   type HeaderAction,
   Icon,
   LineIcon,
@@ -262,7 +264,7 @@ import { usePullInfo } from "./pull-info";
 import { QuoteBar } from "./QuoteLine";
 import { AgentLocked, UnavailableLines } from "./ReachLines";
 import { ReturnLine, ReturnsSheet, useReturnsHere } from "./Returns";
-import { SessionsSheet, useChatSessions, useNewSession } from "./SessionsSheet";
+import { SessionsSheet, useChatSessions, useNewSession, useReopenSession } from "./SessionsSheet";
 import { SwipeReply } from "./SwipeReply";
 import {
   appendedKeys,
@@ -274,7 +276,7 @@ import {
   type Unseen,
   unseenBelow,
 } from "./scroll";
-import { freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
+import { ALL_ID, FIRST_ID, freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -558,6 +560,12 @@ function Chat({
   // the server filters (and on a server without sessions, where the boundary is the phone's own).
   const session = useChatSessions(orgId, channelId, readable && !isThread);
   const newSession = useNewSession(orgId, channelId);
+  const reopenSessionMut = useReopenSession(orgId, channelId);
+  const [menu, setMenu] = useState<"agent" | "plus" | "options" | null>(null);
+  const openPopover = (next: "agent" | "plus" | "options") => {
+    Keyboard.dismiss();
+    setMenu(next);
+  };
   // A session started with the pencil opens empty: no greeting, checklist or first-day message (the owner's call).
   const fresh = !isThread && freshSession(session.view?.sessions ?? []);
   // Who started it, as a quiet first line (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
@@ -1523,8 +1531,9 @@ function Chat({
     type: a.mimeType ?? (a.type === "video" ? "video/mp4" : "image/jpeg"),
   });
   // "Tudo" with this conversation's own rows: what to do here and what to attach, each through `onPlus`.
-  const openPlus = () =>
+  const openAllSheet = () =>
     sheet.open(<AllSheet conversation={{ media: mediaTabs.length > 0, onPick: (p) => void onPlus(p) }} />);
+  const openPlus = () => openPopover("plus");
   const onPlus = async (pick: PlusPick) => {
     // What opens next opens once the sheet is gone (`sheet.close` says when): the library, the camera and the files
     // picker presented over it while it slid out were taken away with it, and the app waited for an answer that never
@@ -2010,36 +2019,38 @@ function Chat({
             canTask={canReply}
           />,
         )
-      : sheet.open(
-          <ChannelOptions
-            channelId={channelId}
-            title={title}
-            {...(optionsLine ? { subtitle: optionsLine } : {})}
-            leading={
-              dm ? (
-                <OpensAgent agentId={dm.with.id}>
-                  <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
-                </OpensAgent>
-              ) : (
-                <Tile icon="hash" />
-              )
-            }
-            agentId={dmAgentId}
-            about={personDm ? <PersonStatusCard userId={personDm} /> : undefined}
-            onPins={openPins}
-            onMembers={channel && !dm ? openMembers : undefined}
-            onSearch={searchPlace ? openSearch : undefined}
-            // Sessions are a person's conversation with an agent: a group is everyone's (the owner, 25 November 2026).
-            onSessions={dm ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined}
-            onPhoneCall={(mode) =>
-              router.push({
-                pathname: "/phone-call",
-                params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
-              })
-            }
-            callable={!isThread && Boolean(dm || channel?.isMember)}
-          />,
-        );
+      : personDm
+        ? sheet.open(
+            <ChannelOptions
+              channelId={channelId}
+              title={title}
+              {...(optionsLine ? { subtitle: optionsLine } : {})}
+              leading={
+                dm ? (
+                  <OpensAgent agentId={dm.with.id}>
+                    <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
+                  </OpensAgent>
+                ) : (
+                  <Tile icon="hash" />
+                )
+              }
+              agentId={dmAgentId}
+              about={<PersonStatusCard userId={personDm} />}
+              onPins={openPins}
+              onMembers={channel && !dm ? openMembers : undefined}
+              onSearch={searchPlace ? openSearch : undefined}
+              // Sessions are a person's conversation with an agent: a group is everyone's (the owner, 25 November 2026).
+              onSessions={dm ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined}
+              onPhoneCall={(mode) =>
+                router.push({
+                  pathname: "/phone-call",
+                  params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
+                })
+              }
+              callable={!isThread && Boolean(dm || channel?.isMember)}
+            />,
+          )
+        : openPopover("options");
   // Holding the pill: "Trocar de conversa". The pick swaps the conversation in place (the route's params; the
   // screen is keyed by them), not a new screen sliding in: the slide made the header's pill jump at its end.
   // The swap waits for the sheet to be gone (it lives in this screen, which the swap remounts): `sheet.close` says when.
@@ -2147,8 +2158,9 @@ function Chat({
         title={dm.with.name}
         subtitle={dmAgentId ? (dmDoing ? agentLine : (sessionWords ?? agentLine)) : (dmLine ?? dmDoing ?? subtitle)}
         working={Boolean(dmDoing)}
+        chevron={Boolean(dmAgentId)}
         buttons={barButtons}
-        onPress={dmAgentId ? () => router.push(`/agent/${dmAgentId}`) : openOptions}
+        onPress={dmAgentId ? () => openPopover("agent") : openOptions}
         {...hold}
         label={
           dmAgentId
@@ -2907,6 +2919,211 @@ function Chat({
     ],
   );
 
+  const pinsCount = pinsData?.length ?? 0;
+  const menuTop = Math.max(headerHeight, insets.top + 44) + 6;
+  const menuBottom = Math.max(composerHeight, bottomPad + 56) + 8;
+  const agentMenuGroups: FloatingMenuGroup[] = dmAgentId
+    ? [
+        {
+          key: "sessions",
+          items: [
+            {
+              key: "main-chat",
+              icon: "chat",
+              label: t("mobile.vidro.chat.mainChat"),
+              checked: !fresh && session.view !== undefined,
+              disabled: reopenSessionMut.isPending || !session.view,
+              onPress: () => {
+                if (session.view) {
+                  reopenSessionMut.mutate({
+                    id: session.view.local ? ALL_ID : FIRST_ID,
+                    local: session.view.local,
+                  });
+                }
+              },
+            },
+            {
+              key: "new-session",
+              icon: "plus",
+              label: t("mobile.vidro.chat.newSession"),
+              disabled: newSession.isPending,
+              onPress: () => newSession.mutate(),
+            },
+            {
+              key: "sessions",
+              icon: "clock",
+              label: t("mobile.vidro.chat.earlierSessions"),
+              onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+            },
+          ],
+        },
+        {
+          key: "agent",
+          items: [
+            {
+              key: "agent-info",
+              icon: "info",
+              label: t("mobile.vidro.chat.agentInfo"),
+              onPress: () => openAgentInfo(dmAgentId),
+            },
+            {
+              key: "agent-profile",
+              icon: "agent",
+              label: t("mobile.chat.profile"),
+              onPress: () => router.push(`/agent/${dmAgentId}`),
+            },
+          ],
+        },
+      ]
+    : [];
+  const plusMenuGroups: FloatingMenuGroup[] = [
+    {
+      key: "attach",
+      items: [
+        {
+          key: "photos",
+          icon: "image",
+          label: t("mobile.plus.photos"),
+          disabled: !canAttach,
+          onPress: () => void onPlus("photos"),
+        },
+        {
+          key: "camera",
+          icon: "camera",
+          label: t("mobile.plus.camera"),
+          disabled: !canAttach,
+          onPress: () => void onPlus("camera"),
+        },
+        {
+          key: "file",
+          icon: "file",
+          label: t("mobile.plus.file"),
+          disabled: !canAttach,
+          onPress: () => void onPlus("file"),
+        },
+      ],
+    },
+    {
+      key: "here",
+      items: [
+        ...(mediaTabs.length > 0
+          ? [
+              {
+                key: "media",
+                icon: "sticker" as const,
+                label: t("mobile.plus.media"),
+                onPress: () => void onPlus("media"),
+              },
+            ]
+          : []),
+        {
+          key: "mission",
+          icon: "target",
+          label: t("mobile.homeTools.mission"),
+          onPress: () => void onPlus("mission"),
+        },
+        {
+          key: "remind",
+          icon: "clock",
+          label: t("mobile.homeTools.remind"),
+          onPress: () => void onPlus("remind"),
+        },
+        {
+          key: "summary",
+          icon: "sparkle",
+          label: t("mobile.homeTools.summary"),
+          onPress: () => void onPlus("summary"),
+        },
+      ],
+    },
+    {
+      key: "more",
+      items: [
+        {
+          key: "all",
+          icon: "grid",
+          label: t("mobile.homeTools.all"),
+          onPress: openAllSheet,
+        },
+      ],
+    },
+  ];
+  const optionsMenuGroups: FloatingMenuGroup[] = [
+    {
+      key: "actions",
+      items: [
+        ...(searchPlace
+          ? [
+              {
+                key: "search",
+                icon: "search" as const,
+                label: t("mobile.homeTools.searchTile"),
+                onPress: openSearch,
+              },
+            ]
+          : []),
+        ...(channel && !dm
+          ? [
+              {
+                key: "members",
+                icon: "members" as const,
+                label: t("shell.members"),
+                onPress: openMembers,
+              },
+            ]
+          : []),
+        {
+          key: "pins",
+          icon: "pin",
+          label: t("mobile.pins.title"),
+          ...(pinsCount > 0 ? { badge: String(pinsCount) } : {}),
+          onPress: openPins,
+        },
+        ...(liveVoiceHere
+          ? [
+              {
+                key: "voice",
+                icon: "waveform" as const,
+                label: liveVoice.label,
+                onPress: liveVoice.onPress,
+              },
+            ]
+          : []),
+        ...(dm
+          ? [
+              {
+                key: "sessions",
+                icon: "clock" as const,
+                label: t("mobile.vidro.chat.earlierSessions"),
+                onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+              },
+            ]
+          : []),
+      ],
+    },
+    ...(dmAgentId
+      ? [
+          {
+            key: "agent",
+            items: [
+              {
+                key: "agent-info",
+                icon: "info" as const,
+                label: t("mobile.vidro.chat.agentInfo"),
+                onPress: () => openAgentInfo(dmAgentId),
+              },
+              {
+                key: "profile",
+                icon: "agent" as const,
+                label: t("mobile.chat.profile"),
+                onPress: () => router.push(`/agent/${dmAgentId}`),
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
+
   return (
     <AskStoreProvider store={asks}>
       <WorkLineContext.Provider value={workLine}>
@@ -3210,6 +3427,27 @@ function Chat({
               </KeyboardStickyView>
             )}
           </KeyboardGestureArea>
+          <FloatingMenu
+            open={menu === "agent" && Boolean(dmAgentId)}
+            onClose={() => setMenu(null)}
+            anchor="top-center"
+            topOffset={menuTop}
+            groups={agentMenuGroups}
+          />
+          <FloatingMenu
+            open={menu === "options"}
+            onClose={() => setMenu(null)}
+            anchor="top-right"
+            topOffset={menuTop}
+            groups={optionsMenuGroups}
+          />
+          <FloatingMenu
+            open={menu === "plus"}
+            onClose={() => setMenu(null)}
+            anchor="bottom-left"
+            bottomOffset={menuBottom}
+            groups={plusMenuGroups}
+          />
         </View>
       </WorkLineContext.Provider>
     </AskStoreProvider>

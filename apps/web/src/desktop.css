@@ -445,3 +445,25 @@ html[data-desktop] .ac-menu__reaction--more > .ac-icon:last-child {
     animation-delay: 80ms;
   }
 }
+
+/* Native macOS vibrancy (NSVisualEffectView behind the transparent WKWebView) replaces costly per-panel CSS blurs
+   on scrolling/typing surfaces, while preserving `content-visibility: auto` on messages and pausing idle breathing. */
+html[data-desktop="mac"][data-shape] .shell .sidebar.lab-side,
+html[data-desktop="mac"][data-shape] .shell .lab-rail__group,
+html[data-desktop="mac"][data-shape] .shell .channel__header.lab-head,
+html[data-desktop="mac"][data-theme] .ac-composer,
+html[data-desktop="mac"][data-theme] .ac-composer__plus,
+html[data-desktop="mac"][data-theme] .channel__head-text,
+html[data-desktop="mac"][data-theme] .channel__acts,
+html[data-desktop="mac"][data-theme] .dm-who,
+html[data-desktop="mac"] .shell__main .ac-composer {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-desktop="mac"] .channel__messages .ac-msg {
+  contain: style;
+}
+html[data-desktop="mac"] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo),
+html[data-desktop="mac"] .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="repouso"] > .ac-bot:not(.ac-bot--vivo) {
+  animation: none;
+}

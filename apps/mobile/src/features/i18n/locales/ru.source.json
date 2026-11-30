@@ -9952,5 +9952,29 @@
   },
   "agentInfo.profile": {
     "value": "See profile"
-  }
+  },
+  "vidro.places.brainSection": {
+    "value": "Brain"
+  },
+  "vidro.places.knowsSection": {
+    "value": "Knows"
+  },
+  "vidro.places.doesSection": {
+    "value": "Does"
+  },
+  "vidro.places.rulesSection": {
+    "value": "Rules"
+  },
+  "vidro.places.memories": {
+    "value": "Memories"
+  },
+  "vidro.places.permissions": {
+    "value": "Permissions"
+  },
+  "vidro.places.deleteAgent": {
+    "value": "Delete"
+  },
+  "vidro.places.infoTitle": "Information",
+  "vidro.chat.mainChat": "Main chat",
+  "vidro.chat.agentInfo": "Agent info"
 }

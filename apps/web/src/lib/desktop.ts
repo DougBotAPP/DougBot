@@ -5,8 +5,9 @@ import { noticeLine } from "@dougbot/client/lib/island";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { openTarget, targetPath } from "@dougbot/client/lib/notifications";
 import { clipWhole } from "@dougbot/ui/clip";
+import { useRouter } from "@tanstack/react-router";
 import type { i18n as I18n, TFunction } from "i18next";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { STORAGE_KEYS, storage } from "./storage";
 import type { DesktopServerWorkspaces } from "./workspaces";
 
@@ -229,9 +230,9 @@ export function pageReadyAfterPaint() {
 }
 
 /** How long the cover waits, once the first screen painted, for its first data before it goes anyway. */
-export const SETTLE_CAP_MS = 1200;
+export const SETTLE_CAP_MS = 500;
 /** No fetch for this long counts as settled: one load handing over to the next (the session, then the lists). */
-export const SETTLE_QUIET_MS = 80;
+export const SETTLE_QUIET_MS = 30;
 
 /** What `pageReadyWhenSettled` reads of the query client (react-query's `isFetching` and its cache's `subscribe`). */
 export interface FetchWatch {
@@ -422,6 +423,42 @@ export function onPhoneAsk(listener: () => void) {
   return () => {
     phone.listeners.delete(listener);
   };
+}
+
+/** Schedules an idle desktop callback (with a short timer fallback) and returns its cancellation cleanup. */
+export function onDesktopIdle(task: () => void, timeout = 250, fallbackMs = 120): () => void {
+  const idle = globalThis as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  if (idle.requestIdleCallback) {
+    const handle = idle.requestIdleCallback(task, { timeout });
+    return () => idle.cancelIdleCallback?.(handle);
+  }
+  const timer = setTimeout(task, fallbackMs);
+  return () => clearTimeout(timer);
+}
+
+/** Preloads split DM route chunks once per org during desktop idle time so first DM switches render without skeletons. */
+export function useWarmDesktopDmRoutes(orgId: string, firstAgentId?: string, firstPersonId?: string) {
+  const router = useRouter();
+  const preloadedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!inDesktopApp() || (!firstAgentId && !firstPersonId) || preloadedForRef.current === orgId) return;
+    preloadedForRef.current = orgId;
+    return onDesktopIdle(() => {
+      if (firstAgentId) {
+        void router
+          .preloadRoute({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId, agentId: firstAgentId } })
+          .catch(() => {});
+      }
+      if (firstPersonId) {
+        void router
+          .preloadRoute({ to: "/org/$orgId/dm/person/$userId", params: { orgId, userId: firstPersonId } })
+          .catch(() => {});
+      }
+    });
+  }, [orgId, router, firstAgentId, firstPersonId]);
 }
 
 /** The window's title in the app (and the tab's in a browser) while a screen shows; back when it goes. */

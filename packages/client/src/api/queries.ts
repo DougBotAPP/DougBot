@@ -1839,10 +1839,10 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH) {
       cancelIdleCallback?: (handle: number) => void;
     };
     if (idle.requestIdleCallback) {
-      const handle = idle.requestIdleCallback(run, { timeout: 2_000 });
+      const handle = idle.requestIdleCallback(run, { timeout: 350 });
       return () => idle.cancelIdleCallback?.(handle);
     }
-    const timer = setTimeout(run, 300);
+    const timer = setTimeout(run, 150);
     return () => clearTimeout(timer);
   }, [ready, orgId, count, api, qc]);
 }
@@ -4232,15 +4232,50 @@ export function useDeleteChannel(orgId: string) {
 
 // ── Direct messages ─────────────────────────────────────────────────────────
 
-export const useDms = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
+export const dmsQuery = (api: ApiClient, orgId: string) =>
+  queryOptions({
     queryKey: keys.dms(orgId),
     queryFn: () => api.dms.list(orgId),
     staleTime: 30_000,
     ...BACK_TO_TAB,
   });
+
+export const useDms = (orgId: string) => {
+  const api = useApi();
+  return useQuery(dmsQuery(api, orgId));
 };
+
+/**
+ * Warms a DM route synchronously when its channel ID is already in the DM list cache, or fetches the DM list in the
+ * background without blocking navigation.
+ */
+export function prefetchDmRoute(
+  qc: QueryClient,
+  api: ApiClient,
+  orgId: string,
+  kind: "agent" | "person",
+  id: string,
+): void {
+  const seedAndPrefetch = (dm: DirectMessage | undefined) => {
+    if (!dm) return;
+    const dmKey = ["org", orgId, "dm", kind, id] as const;
+    if (!qc.getQueryData(dmKey)) {
+      qc.setQueryData(dmKey, { channelId: dm.channelId, dm });
+    }
+    void qc.prefetchQuery(messagesQuery(api, orgId, dm.channelId));
+    void qc.prefetchQuery(channelMembersQuery(api, orgId, dm.channelId));
+  };
+
+  const cached = qc.getQueryData<DirectMessage[]>(keys.dms(orgId));
+  if (cached) {
+    seedAndPrefetch(cached.find((d) => d.with.type === kind && d.with.id === id));
+    return;
+  }
+  void qc
+    .ensureQueryData(dmsQuery(api, orgId))
+    .then((list) => seedAndPrefetch(list.find((d) => d.with.type === kind && d.with.id === id)))
+    .catch(() => {});
+}
 
 /** "Visto" in a DM between people: where the others stopped reading (live: `channel.read`). */
 export function useDmReads(orgId: string, channelId: string, enabled: boolean) {
@@ -7521,6 +7556,23 @@ export const UNREAD_REFRESH_MS = 2000;
 /** And up to this much more, at random: every member hears the same message, and their reads must not land at once. */
 export const UNREAD_SPREAD_MS = 3000;
 const activityTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const recentChannelActivity = new WeakMap<QueryClient, Set<string>>();
+
+/** Marks an inactive channel cache stale at most once per short burst so WS bursts skip redundant cache scans. */
+function markStaleOncePerBurst(qc: QueryClient, orgId: string, channelId: string) {
+  let seen = recentChannelActivity.get(qc);
+  if (!seen) {
+    seen = new Set<string>();
+    recentChannelActivity.set(qc, seen);
+  }
+  const key = `${orgId}:${channelId}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  setTimeout(() => {
+    seen?.delete(key);
+  }, 500);
+  void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId], refetchType: "none" });
+}
 
 /** Runs `read` once, `UNREAD_REFRESH_MS` plus some of `UNREAD_SPREAD_MS` after the first call for `key`; calls meanwhile join it. */
 function readOncePerBurst(key: string, read: () => void) {
@@ -7594,8 +7646,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
   if (e.type === "channel.activity") {
     // Said where no screen of this app listens (a list loaded ahead, on hover or at start, counts as fresh): that
     // conversation reads again when it is shown.
-    if (!openScreens.get(qc)?.has(`${orgId}:${e.channelId}`))
-      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", e.channelId], refetchType: "none" });
+    if (!openScreens.get(qc)?.has(`${orgId}:${e.channelId}`)) markStaleOncePerBurst(qc, orgId, e.channelId);
     if (e.dm) readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
     else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
     if (e.threadId) {

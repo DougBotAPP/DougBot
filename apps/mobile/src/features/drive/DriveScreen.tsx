@@ -49,7 +49,13 @@ const FOLDERS = 3;
  * menu. "Novo" makes a document, a spreadsheet, a presentation or a canvas (ADR 0196 §9, opened on its own screen) or
  * sends a file from the phone. `highlightId`: the item "Ver nos arquivos" came from, marked.
  */
-export function DriveScreen({ highlightId = null }: { highlightId?: string | null }) {
+export function DriveScreen({
+  highlightId = null,
+  agentId = null,
+}: {
+  highlightId?: string | null;
+  agentId?: string | null;
+}) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const look = useDriveLook();
@@ -59,7 +65,7 @@ export function DriveScreen({ highlightId = null }: { highlightId?: string | nul
   const now = useNow(60_000);
   const [q, setQ] = useState("");
   const [type, setType] = useState<DriveType>("all");
-  const [who, setWho] = useState<ArtifactAuthor | null>(null);
+  const [who, setWho] = useState<ArtifactAuthor | null>(() => (agentId ? { type: "agent", id: agentId } : null));
   const [when, setWhen] = useState<DriveWhen>("any");
   const [folder, setFolder] = useState<DriveFolder | null>(null);
   const [order, setOrder] = useState<DriveOrder>("name");

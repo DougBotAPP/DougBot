@@ -102,6 +102,7 @@ export function createTauriHost(): Host {
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
     setNotch: (on) => invoke<void>("notch_set", { on }),
     notchInfo: () => invoke<NotchInfo | null>("notch_info"),
+    onNotchScreen: (cb) => subscribe<void>("notch://screen", () => cb()),
     notchPlace: (width, height) => invoke<NotchInfo | null>("notch_place", { width, height }),
     notchHaptic: () => invoke<void>("notch_haptic"),
     onIslandMessage: (cb) => subscribe<IslandMessage>("notch-message", cb),
