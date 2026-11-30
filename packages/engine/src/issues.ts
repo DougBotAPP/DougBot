@@ -50,7 +50,7 @@ import { can, getMembership, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
+import { agentSearchChannels, enqueueIndex, isRightHandAgent, registerDocumentBuilder } from "./search";
 import { AUDIENCE_MAX, type Audience, admitTaskAgents, fileConversationReaderSql, taskSeenSql } from "./task-access";
 import {
   ensureTaskConversation,
@@ -407,6 +407,8 @@ async function personSees(db: Database, userId: string, orgId: string, t: TaskSc
 /** An agent's own reach, whoever it works for: what it may list in any conversation of its own. */
 async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: TaskRef) {
   if (!t.restricted && !t.channelId) return true;
+  // The right hand reaches every task of its workspace, restricted ones too (docs/adr/doug-0071-doug-reads-everything.md).
+  if (await isRightHandAgent(db, orgId, actor.agentId)) return true;
   if (t.conversationChannelId && actor.channelId === t.conversationChannelId) return true;
   const assigned = async () => !!t.id && (await isAssigned(db, t.id, { type: "agent", id: actor.agentId }));
   if (t.restricted) {

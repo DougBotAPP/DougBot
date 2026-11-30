@@ -1,5 +1,6 @@
 import {
   ApprovalPortalError,
+  createFfmpegVideoCopies,
   PORTAL_CARD_STATES,
   PORTAL_CLIENT_COLORS,
   PORTAL_LABEL_COLORS,
@@ -310,6 +311,9 @@ const State = z
   .openapi("PortalState");
 const off = errorResponse("This server has no approval portal");
 const unavailable = errorResponse("The approval portal didn't answer");
+
+/** ffmpeg on this server, or null: a large video a person sends goes up as its post copy (`portalFileBytes`). */
+const portalVideoCopies = createFfmpegVideoCopies();
 
 /**
  * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Everything goes
@@ -670,7 +674,7 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
-          const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId), {
+          const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId, portalVideoCopies), {
             ...input,
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,

@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type ApprovalPortal,
   ApprovalPortalError,
@@ -11,6 +14,7 @@ import {
   type PortalState,
   type PortalStatus,
   type PortalType,
+  type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, isNull, lte, or, schema } from "@dougbot/db";
 import { listPortalClients, upsertPortalClient } from "./approval-portal-clients";
@@ -28,6 +32,7 @@ import { type CardReview, cardReviews } from "./approval-portal-reviews";
 import { portalHere } from "./approval-portal-tasks";
 import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifact } from "./artifacts";
 import { ValidationError } from "./errors";
+import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { personBehindCall } from "./requester";
@@ -398,19 +403,87 @@ export async function approveForClient(portal: ApprovalPortal, input: ApproveFor
   return { ...post, status: "approved" };
 }
 
-/** A person's reader: the file as they may download it. */
-export const personPortalReader = (deps: ArtifactDeps, userId: string, orgId: string) => async (artifactId: string) => {
-  const file = await artifactFile(deps, userId, orgId, artifactId);
-  return { name: file.filename, bytes: file.body };
-};
+/**
+ * A video past this goes to the portal as its post copy, never as the editor's export (docs/adr/doug-0012-editor-
+ * delivery.md, the copy the review's send already makes): a 282 MB master of a 72 s reel didn't get through a send,
+ * and the client watches it on a phone. What is smaller is light already and goes as it is.
+ */
+export const PORTAL_VIDEO_COPY_FROM = 50 * 1024 * 1024;
+const PORTAL_VIDEO = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 
-/** An agent's reader: an uploaded file it may see from the run's conversation. */
-export const agentPortalReader = (deps: ArtifactDeps, actor: ArtifactActor, orgId: string) => async (id: string) => {
-  const stored = await storedFileOfArtifact(deps, actor, orgId, id);
-  const object = await (await deps.blobs.forConfig(orgId, stored.storageConfigId)).get(stored.blobKey);
-  if (!object) throw new ValidationError(`The stored file of artifact ${id} is missing`);
+/** Where a file's bytes are, as `storedFileOfArtifact` says. */
+interface StoredPortalFile {
+  name: string;
+  storageConfigId: string | null;
+  blobKey: string;
+  size: number;
+}
+
+/**
+ * A file as it goes to the portal: a video past `PORTAL_VIDEO_COPY_FROM` as its post copy (H.264 up to 1080p, AAC, its
+ * index at the front: `postCopyArgs`), kept beside its bytes (`postKey`) so a second send of it is at once, and made
+ * from a file on this server's disk, never the master whole in memory. With no ffmpeg, or a copy that fails, the
+ * original goes when the portal takes its size.
+ */
+export async function portalFileBytes(
+  deps: ArtifactDeps,
+  orgId: string,
+  stored: StoredPortalFile,
+  copies?: VideoCopies | null,
+): Promise<{ name: string; bytes: Uint8Array }> {
+  const store = await deps.blobs.forConfig(orgId, stored.storageConfigId);
+  if (PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+    const name = `${stored.name.replace(PORTAL_VIDEO, "") || "video"}.mp4`;
+    const kept = await store.get(postKey(stored.blobKey)).catch(() => null);
+    if (kept) return { name, bytes: kept.body };
+    if (copies) {
+      const dir = await mkdtemp(join(tmpdir(), "portal-"));
+      try {
+        const input = join(dir, "in");
+        const stream = store.stream ? await store.stream(stored.blobKey) : null;
+        if (stream) await Bun.write(input, new Response(stream));
+        else {
+          const object = await store.get(stored.blobKey);
+          if (!object) throw new ValidationError(`The stored file of "${stored.name}" is missing`);
+          await Bun.write(input, object.body);
+        }
+        const output = join(dir, "post.mp4");
+        await copies("post", input, output);
+        const bytes = new Uint8Array(await readFile(output));
+        // Kept for the next send of the same file; a store that refuses it only makes the next one copy again.
+        await store.put(postKey(stored.blobKey), bytes, { contentType: "video/mp4" }).catch(() => undefined);
+        return { name, bytes };
+      } catch (error) {
+        if (error instanceof ValidationError) throw error;
+        // The copy failed: the original below, when the portal takes it.
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  }
+  if (stored.size > PORTAL_FILE_BYTES) {
+    throw new ValidationError(`"${stored.name}" is too large to send, and no lighter copy of it could be made`);
+  }
+  const object = await store.get(stored.blobKey);
+  if (!object) throw new ValidationError(`The stored file of "${stored.name}" is missing`);
   return { name: stored.name, bytes: object.body };
-};
+}
+
+/** A person's reader: the file as they may download it; a large video as its post copy (`portalFileBytes`). */
+export const personPortalReader =
+  (deps: ArtifactDeps, userId: string, orgId: string, copies?: VideoCopies | null) => async (artifactId: string) => {
+    const stored = await storedFileOfArtifact(deps, { type: "person", userId }, orgId, artifactId).catch(() => null);
+    if (stored && PORTAL_VIDEO.test(stored.name) && stored.size > PORTAL_VIDEO_COPY_FROM) {
+      return portalFileBytes(deps, orgId, stored, copies);
+    }
+    const file = await artifactFile(deps, userId, orgId, artifactId);
+    return { name: file.filename, bytes: file.body };
+  };
+
+/** An agent's reader: an uploaded file it may see from the run's conversation, a large video as its post copy. */
+export const agentPortalReader =
+  (deps: ArtifactDeps, actor: ArtifactActor, orgId: string, copies?: VideoCopies | null) => async (id: string) =>
+    portalFileBytes(deps, orgId, await storedFileOfArtifact(deps, actor, orgId, id), copies);
 
 // ---------- agents' tools ----------
 
@@ -423,6 +496,8 @@ export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
   portal: ApprovalPortal | null;
   artifacts: ArtifactDeps;
+  /** ffmpeg's copies: a large video goes up as its post copy (`portalFileBytes`); absent, the original. */
+  videoCopies?: VideoCopies | null;
   /** Whether the portal is the run's workspace's (ADR 9001 §18); `portalHere` unless a test says otherwise. */
   here?: (ctx: ToolContext) => Promise<boolean>;
   /**
@@ -474,7 +549,8 @@ const cardLine = (card: BoardCard) =>
   reviewNote(card.review) +
   (card.date ? `, date ${card.date}` : "") +
   (card.owner ? `, with ${card.owner}` : "") +
-  (card.files.length ? `, ${card.files.length} file(s)` : "") +
+  // Each file with its id: an agent opens it with read_artifact, whoever attached it (doug-0071).
+  (card.files.length ? `, files: ${card.files.map((f) => `"${f.name}" (artifact ${f.id})`).join(", ")}` : "") +
   (card.note ? `\n  note: ${card.note}` : "");
 
 function boardTool(portal: ApprovalPortal): ToolDefinition {
@@ -921,19 +997,23 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
         });
         if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const job = await sendForApproval(portal, agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId), {
-          client: str(input.client),
-          type: input.type as PortalType,
-          artifactIds: (input.artifact_ids as string[]) ?? [],
-          coverArtifactId: str(input.cover_artifact_id) || undefined,
-          title: str(input.title) || undefined,
-          caption: str(input.caption) || undefined,
-          editor: str(input.editor) || undefined,
-          card: str(input.card) || undefined,
-          // One call sends once, however many times it is retried.
-          key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
-          by,
-        });
+        const job = await sendForApproval(
+          portal,
+          agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
+          {
+            client: str(input.client),
+            type: input.type as PortalType,
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+            coverArtifactId: str(input.cover_artifact_id) || undefined,
+            title: str(input.title) || undefined,
+            caption: str(input.caption) || undefined,
+            editor: str(input.editor) || undefined,
+            card: str(input.card) || undefined,
+            // One call sends once, however many times it is retried.
+            key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
+            by,
+          },
+        );
         // An image is at the portal within seconds; a video goes on converting there, and its link works meanwhile.
         const done = await settled(portal, job);
         if (done.state === "failed") {
@@ -984,14 +1064,18 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
     async execute(input, ctx) {
       try {
         const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
-        const job = await sendNewVersion(portal, agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId), {
-          client: str(input.client),
-          item: str(input.item),
-          artifactIds: (input.artifact_ids as string[]) ?? [],
-          note: str(input.note) || undefined,
-          key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
-          by,
-        });
+        const job = await sendNewVersion(
+          portal,
+          agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
+          {
+            client: str(input.client),
+            item: str(input.item),
+            artifactIds: (input.artifact_ids as string[]) ?? [],
+            note: str(input.note) || undefined,
+            key: ctx.toolUseId ? `run:${ctx.runId}:${ctx.toolUseId}` : undefined,
+            by,
+          },
+        );
         const done = await settled(portal, job);
         if (done.state === "failed") {
           return {
