@@ -379,6 +379,8 @@ import type {
   RondaSchedule,
   RosterMember,
   Routine,
+  RoutineBrain,
+  RoutineBrainInput,
   RoutineHook,
   RoutineInput,
   RoutinePatch,
@@ -2182,6 +2184,12 @@ export interface ApiClient {
     setWebhookSecret(orgId: string, provider: WebhookProvider, secret: string): Promise<WebhookSetup>;
     /** Adds the GitHub webhook to a repository (`owner/name`) with the workspace's GitHub access. */
     addWebhookToRepo(orgId: string, repo: string): Promise<WebhookSetup>;
+    /** What thinks on this routine: its own AI, or its agent's (`docs/adr/doug-0085-routine-brain.md`). */
+    brain(orgId: string, id: string): Promise<RoutineBrain>;
+    /** Sets an AI of its own for this routine's runs. */
+    setBrain(orgId: string, id: string, input: RoutineBrainInput): Promise<RoutineBrain>;
+    /** Restores the agent's own AI for this routine. */
+    clearBrain(orgId: string, id: string): Promise<RoutineBrain>;
   };
   /** The org wiki: pages in folders, `[[links]]`, backlinks, history and the graph. */
   wiki: {

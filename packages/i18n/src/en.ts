@@ -4872,6 +4872,7 @@ export const en = {
       active: "the state",
       access: "what it may do on its own",
       report: "when it posts",
+      brain: "the AI",
     },
     someFields: "some fields",
     someone: "someone",
@@ -9915,6 +9916,21 @@ export const en = {
   routines: {
     filters: "Filter recurring tasks",
     agentFilter: "Agent",
+    ai: {
+      label: "Routine AI",
+      agent: "Use the agent's AI",
+      own: "Choose AI for this routine",
+      ownChip: "Own AI · {{model}}",
+      agentHint: "Runs with the AI configured on {{agent}}.",
+      ownHint: "Runs only this routine with {{model}}, leaving {{agent}}'s main AI unchanged.",
+      saved: "This routine now runs with {{model}}.",
+      restored: "This routine uses {{agent}}'s AI again.",
+      model: "Model",
+      effort: "Effort",
+      account: "Account",
+      kind: "Who thinks",
+      auto: "Automatic",
+    },
     resume: "Resume",
     pause: "Pause",
     edit: "Edit",
@@ -17179,6 +17195,8 @@ export const en = {
       editorOnly:
         "Only who created the recurring task, the agent's owner, whoever can edit the agent or an admin can change it.",
       widgetFixed: "This recurring task keeps a widget up to date. Change it from its widget.",
+      modelUnavailable: "That API model does not have a key configured in this workspace yet.",
+      invalidKey: "Choose a valid API key for that model in this workspace.",
     },
     run: {
       notContinuable: "This answer can't be continued anymore.",

@@ -274,6 +274,7 @@ import type {
   Ronda,
   RosterMember,
   Routine,
+  RoutineBrain,
   RoutineHook,
   RoutineRun,
   RuleInfo,
@@ -2495,6 +2496,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<WebhookSetup>(`${org(orgId)}/webhooks/${enc(provider)}/secret`, { method: "PUT", json: { secret } }),
       addWebhookToRepo: (orgId, repo) =>
         request<WebhookSetup>(`${org(orgId)}/webhooks/github/repository`, { json: { repo } }),
+      brain: (orgId, id) => request<RoutineBrain>(`${org(orgId)}/routines/${enc(id)}/brain`),
+      setBrain: (orgId, id, input) =>
+        request<RoutineBrain>(`${org(orgId)}/routines/${enc(id)}/brain`, { method: "PUT", json: input }),
+      clearBrain: (orgId, id) => request<RoutineBrain>(`${org(orgId)}/routines/${enc(id)}/brain`, { method: "DELETE" }),
     },
     wiki: {
       tree: async (orgId) => (await request<{ pages: WikiPageSummary[] }>(`${org(orgId)}/wiki/pages`)).pages,
