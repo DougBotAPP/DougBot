@@ -4254,7 +4254,7 @@ async function executeRunInner(
     // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
     delete t.heldWording;
     // The bridge posted its cards when it asked: what it says goes with them.
-    const message = text ? await post(db, replyThreadId, text, withFallback(t, takeMemoryUpdates(t)), at) : null;
+    const message = text ? await post(db, workThread(), text, withFallback(t, takeMemoryUpdates(t)), at) : null;
     if (message) t.postedCount++;
     t.postedUpTo = t.messages.length;
     await db
@@ -4414,7 +4414,7 @@ async function executeRunInner(
         : `${agent.name} paused this work · ${w.plan} plan at ${pause.used}%${window ? ` ${window}` : ""}. It picks up when the plan resets. Quick replies keep going.`;
     return post(
       tx,
-      replyThreadId,
+      workThread(),
       text,
       {
         ...bodyCode(pause.source === "budget" ? "usage_paused_budget" : "usage_paused", {
@@ -4639,7 +4639,7 @@ async function executeRunInner(
           }
           const forUserId = await personOfMessage(tx, run.orgId, run.triggerMessageId).catch(() => null);
           // Its conversation already heard it waits on this limit: one note speaks for every turn waiting there.
-          const join = cut ? null : await joinUsageNote(tx, run, replyThreadId, forUserId, u.code, resetsAt, now);
+          const join = cut ? null : await joinUsageNote(tx, run, workThread(), forUserId, u.code, resetsAt, now);
           if (join) {
             joined = join.note;
             return null;
@@ -4689,7 +4689,7 @@ async function executeRunInner(
                           ];
           const m = await post(
             tx,
-            replyThreadId,
+            workThread(),
             text,
             // `usageWait.resetsAt`: the apps say when in the reader's zone; `runId`: "Don't run it" cancels it.
             {
@@ -6176,7 +6176,7 @@ async function executeRunInner(
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
         const posted = await db.transaction(async (tx) => {
-          const lead = said ? await post(tx, replyThreadId, said, withFallback(t, takeMemoryUpdates(t))) : null;
+          const lead = said ? await post(tx, workThread(), said, withFallback(t, takeMemoryUpdates(t))) : null;
           // The cards, the same way a computer brain's bridged call posts them (`postPauseCards`).
           const pause = await postPauseCards(tx, run, {
             approvals: waiting,

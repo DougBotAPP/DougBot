@@ -19,8 +19,8 @@ import { formatDuration } from "./machine-task-text";
 import { taskRequester } from "./machine-tasks";
 import { notify, resolveNotifications } from "./notifications";
 import { personAtComputerWay } from "./runner-update";
-import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolOutput } from "./tools/types";
+import { personCardPlace } from "./works";
 
 const { deviceAccessRequests, machinePhones, machines } = schema;
 
@@ -240,7 +240,7 @@ export async function noteDeviceInUse(
   const deviceId = target.kind === "computer" ? target.computer.id : target.phone.id;
   const machineId = targetMachineId(target);
   const names = await firstNames(ctx.db, [requester]);
-  const thread = replyThreadOf(ctx);
+  const { threadId: thread } = await personCardPlace(ctx.db, ctx);
   await notify(deps, {
     orgId: ctx.orgId,
     userIds: [owner],
@@ -307,7 +307,7 @@ async function askDeviceOwner(
     actor: { type: "agent", id: ctx.agentId },
     source: {
       channelId: ctx.channelId,
-      threadId: replyThreadOf(ctx) ?? undefined,
+      threadId: (await personCardPlace(ctx.db, ctx)).threadId ?? undefined,
       ...(machineId ? { machineId } : {}),
       ...(phoneId ? { phoneId } : {}),
       requestId: row.id,

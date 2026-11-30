@@ -18,6 +18,7 @@ import type {
   ScreenKind,
   SecretRequest,
   ThreadInfo,
+  WorkView,
 } from "@dougbot/client";
 import {
   ApiError,
@@ -313,7 +314,7 @@ import { ModelStandInLine } from "@/components/ai/ModelPicker";
 import { ImageSet } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
-import { MessageWorkLine } from "@/components/BackgroundWork";
+import { ActiveWorkStrip, MessageWorkLine, SeenMessagesContext } from "@/components/BackgroundWork";
 import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
 import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
@@ -1870,6 +1871,19 @@ function ChannelView({
     () => new Set(timeline.flatMap((i) => (i.kind === "message" ? [i.message.id] : []))),
     [timeline],
   );
+  const activeLongWorks = useMemo(() => {
+    const seen = new Set<string>();
+    const out: WorkView[] = [];
+    for (const item of timeline) {
+      if (item.kind !== "message") continue;
+      const m = item.message;
+      if (m.author.type !== "agent" || m.local || !m.longWork || workIsOver(m.longWork)) continue;
+      if (seen.has(m.longWork.id)) continue;
+      seen.add(m.longWork.id);
+      out.push(m.longWork);
+    }
+    return out;
+  }, [timeline]);
   const waitingHere = useMemo(
     () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
     [isMember, waitingOnMe, channel.id, thread?.id, loadedIds, sessionFloor],
@@ -2945,51 +2959,53 @@ function ChannelView({
                                   </EmptyState>
                                 </div>
                               )}
-                            {adjustThreadId ? (
-                              <RangeRows
-                                adjust={adjust}
-                                scroller={scroller}
-                                renderMessage={(m) => (
-                                  <ErrorBoundary resetKey={m} fallback={unshownLine}>
-                                    <TimelineMessage
-                                      message={m}
-                                      grouped={false}
-                                      entering={false}
-                                      modelLabels={NO_LABELS}
-                                    />
-                                  </ErrorBoundary>
-                                )}
-                              />
-                            ) : (
-                              <>
-                                <Timeline
-                                  items={timeline}
-                                  ready={serverRead}
-                                  slots={slots}
-                                  runKeys={runKeys.current}
-                                  divider={divider}
-                                  channelId={channel.id}
-                                  runVisible={runVisible}
-                                  dmPersonId={thread ? undefined : chrome?.dmPersonId}
-                                  consultGroups={consultGroups}
-                                  seenId={thread ? null : seenId}
-                                  marks={contextMarkIds}
-                                  progressive={opensAtEnd}
-                                  sessionStart={sessionStart}
-                                  lateLines={lateLines}
+                            <SeenMessagesContext.Provider value={loadedIds}>
+                              {adjustThreadId ? (
+                                <RangeRows
+                                  adjust={adjust}
+                                  scroller={scroller}
+                                  renderMessage={(m) => (
+                                    <ErrorBoundary resetKey={m} fallback={unshownLine}>
+                                      <TimelineMessage
+                                        message={m}
+                                        grouped={false}
+                                        entering={false}
+                                        modelLabels={NO_LABELS}
+                                      />
+                                    </ErrorBoundary>
+                                  )}
                                 />
-                                {/* A thread's root is on screen from the channel: only its replies are loading. */}
-                                {thread && messages.isPlaceholderData && thread.replyCount > 0 && (
-                                  <LoadingConversation count={Math.min(thread.replyCount, 6)} />
-                                )}
-                                {!thread && (
-                                  <ArchivedThreadsNote
+                              ) : (
+                                <>
+                                  <Timeline
+                                    items={timeline}
+                                    ready={serverRead}
+                                    slots={slots}
+                                    runKeys={runKeys.current}
+                                    divider={divider}
                                     channelId={channel.id}
-                                    count={archivedThreads.data?.threads.length ?? 0}
+                                    runVisible={runVisible}
+                                    dmPersonId={thread ? undefined : chrome?.dmPersonId}
+                                    consultGroups={consultGroups}
+                                    seenId={thread ? null : seenId}
+                                    marks={contextMarkIds}
+                                    progressive={opensAtEnd}
+                                    sessionStart={sessionStart}
+                                    lateLines={lateLines}
                                   />
-                                )}
-                              </>
-                            )}
+                                  {/* A thread's root is on screen from the channel: only its replies are loading. */}
+                                  {thread && messages.isPlaceholderData && thread.replyCount > 0 && (
+                                    <LoadingConversation count={Math.min(thread.replyCount, 6)} />
+                                  )}
+                                  {!thread && (
+                                    <ArchivedThreadsNote
+                                      channelId={channel.id}
+                                      count={archivedThreads.data?.threads.length ?? 0}
+                                    />
+                                  )}
+                                </>
+                              )}
+                            </SeenMessagesContext.Provider>
                             {ephemeral && (
                               <MissionEphemeral
                                 kind={ephemeral.kind}
@@ -3028,6 +3044,7 @@ function ChannelView({
                           {!intro && !org.deletion && (
                             <NoAiBanner agentIds={channelAgents.map((a) => a.id)} dmAgentId={chrome?.dmAgentId} />
                           )}
+                          <ActiveWorkStrip works={activeLongWorks} onJump={jumpTo} />
                           <ActivityBar
                             channelId={channel.id}
                             threadId={thread?.id ?? null}

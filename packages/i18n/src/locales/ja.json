@@ -18561,6 +18561,15 @@
       "steps": "ステップ · {{done}}/{{total}}",
       "stepsAll": "ステップ · {{count}}",
       "working": "作業中"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "タスク #{{number}} を開く",
+      "waitingYou": "あなたの応答待ち",
+      "waitingOther": "{{name}} の応答待ち",
+      "queued": "待機中 · #{{position}}",
+      "stripMore": "ほか {{count}} 件",
+      "seeInChat": "チャットで見る"
     }
   },
   "chat": {

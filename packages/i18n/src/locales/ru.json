@@ -20271,6 +20271,15 @@
       "steps": "Шаги · {{done}} из {{total}}",
       "stepsAll": "Шаги · {{count}}",
       "working": "Работает"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Открыть задачу #{{number}}",
+      "waitingYou": "Ждёт вас",
+      "waitingOther": "Ждёт {{name}}",
+      "queued": "В очереди · #{{position}}",
+      "stripMore": "Ещё +{{count}}",
+      "seeInChat": "Смотреть в чате"
     }
   },
   "chat": {

@@ -19756,6 +19756,15 @@
       "steps": "Passaggi · {{done}} di {{total}}",
       "stepsAll": "Passaggi · {{count}}",
       "working": "Al lavoro"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Apri attività #{{number}}",
+      "waitingYou": "In attesa di te",
+      "waitingOther": "In attesa di {{name}}",
+      "queued": "In coda · #{{position}}",
+      "stripMore": "+{{count}} altri",
+      "seeInChat": "Vedi in chat"
     }
   },
   "chat": {

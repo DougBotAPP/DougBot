@@ -19946,6 +19946,15 @@ export const ptBR = {
       stepsAll: "Passos · {{count}}",
       working: "Trabalhando",
     },
+    chat: {
+      taskShort: "#{{number}}",
+      openTask: "Abrir tarefa #{{number}}",
+      waitingYou: "Aguardando você",
+      waitingOther: "Aguardando {{name}}",
+      queued: "Na fila · #{{position}}",
+      stripMore: "+{{count}} mais",
+      seeInChat: "Ver no chat",
+    },
     shareEveryone: "Mostrar para todos",
     shared: "Todo mundo no workspace vê este cartão agora",
     shareFailed:

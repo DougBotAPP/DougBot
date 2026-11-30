@@ -18625,6 +18625,15 @@
       "steps": "步骤 · {{done}}/{{total}}",
       "stepsAll": "步骤 · {{count}}",
       "working": "进行中"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "打开任务 #{{number}}",
+      "waitingYou": "等待你的回复",
+      "waitingOther": "等待 {{name}}",
+      "queued": "排队中 · #{{position}}",
+      "stripMore": "还有 {{count}} 项",
+      "seeInChat": "在聊天中查看"
     }
   },
   "chat": {

@@ -20329,6 +20329,15 @@
       "steps": "Kroki · {{done}} z {{total}}",
       "stepsAll": "Kroki · {{count}}",
       "working": "Pracuje"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Otwórz zadanie #{{number}}",
+      "waitingYou": "Czeka na Ciebie",
+      "waitingOther": "Czeka na {{name}}",
+      "queued": "W kolejce · #{{position}}",
+      "stripMore": "+{{count}} więcej",
+      "seeInChat": "Zobacz na czacie"
     }
   },
   "chat": {

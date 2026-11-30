@@ -140,4 +140,11 @@ test("a work's line shows its run's request that waits on this reader, and keeps
   const decided = ask("a", { runId: "r", messageId: "m", status: "approved" });
   expect(workApproval([decided], "r", null, NOW)).toBeNull();
   expect(workApproval([decided], "r", "a", NOW)?.status).toBe("approved");
+  // When the approval card already lives in the current chat (`excludeMessageIds`), never duplicate it under the anchor.
+  const inChat = [ask("in-chat", { runId: "r", messageId: "m-in-chat" })];
+  const seen = new Set(["m-in-chat"]);
+  expect(workApproval(inChat, "r", null, NOW, seen)).toBeNull();
+  expect(workApproval(inChat, "r", "in-chat", NOW, seen)).toBeNull();
+  // A legacy approval still inside another thread (`m-legacy`) still shows.
+  expect(workApproval(inChat, "r", null, NOW, new Set(["other"]))?.id).toBe("in-chat");
 });

@@ -19235,6 +19235,15 @@
       "steps": "Stappen · {{done}} van {{total}}",
       "stepsAll": "Stappen · {{count}}",
       "working": "Bezig"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Open taak #{{number}}",
+      "waitingYou": "Wacht op jou",
+      "waitingOther": "Wacht op {{name}}",
+      "queued": "In de rij · #{{position}}",
+      "stripMore": "+{{count}} meer",
+      "seeInChat": "Bekijk in chat"
     }
   },
   "chat": {

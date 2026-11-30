@@ -2,7 +2,7 @@ import { type Issue, keys, type Message, useApi, useApprovals, useChannels, type
 import { workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import { blockedText, workCard, workIsOver, workLine, workPlanProgress } from "@dougbot/client/lib/long-work";
+import { blockedText, workChatLine, workIsOver, workLine, workPlanProgress } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -18,10 +18,13 @@ import { tapHaptic, useSurface } from "../shared/parts";
 import { ApprovalInline } from "./cards";
 import { RowPartContext, useCardTop } from "./look";
 import { ProofLine } from "./ProofLine";
-import { PlanSteps, ReplyCard, ReplyCardAction } from "./ReplyCard";
+import { PlanSteps } from "./ReplyCard";
 
 /** The conversation's list scrolls to one of its messages (false: it doesn't show it). */
 export const JumpToMessageContext = createContext<((messageId: string) => boolean) | null>(null);
+
+/** Loaded message IDs in the open conversation, so anchor cards never duplicate approvals already in the chat. */
+export const SeenMessagesContext = createContext<ReadonlySet<string> | undefined>(undefined);
 
 /** Redraws a live work's minutes every half minute. */
 function useNow(live: boolean) {
@@ -34,8 +37,8 @@ function useNow(live: boolean) {
   return now;
 }
 
-/** The phone's long-work line (ADR 0121), as the web's WorkLine: how it stands, its last update and its actions. */
-function useLine(work: WorkView, inUpdatesThread = false) {
+/** Shared hooks and actions for a long work on mobile. */
+function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const meId = useMeId();
@@ -46,47 +49,44 @@ function useLine(work: WorkView, inUpdatesThread = false) {
   const live = work.status === "live" || work.status === "queued";
   const now = useNow(live);
   const agent = dir.agentById.get(work.agentId);
-  // As `mayStopRun` decides (who asked, the agent's owner, an admin); the server has the last word, said in a toast.
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(orgId, runId),
     onError: () => toast({ title: t("work.stopFailed"), icon: "info" }),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", work.channelId] }),
   });
-  const view = workLine(t, work, {
+  const ctx = {
     locale: i18n.language || "pt-BR",
     now,
     meId,
     agentName: agent?.name ?? "",
-    nameOf: (id) => dir.memberById.get(id)?.name ?? null,
-    agentNameOf: (id) => dir.anyAgent(id)?.name,
+    nameOf: (id: string) => dir.memberById.get(id)?.name ?? null,
+    agentNameOf: (id: string) => dir.anyAgent(id)?.name,
     canStop: managesAgent(agent) || agent?.ownerUserId === meId || work.requestedByUserId === meId,
     inUpdatesThread,
-  });
-  return { view, stop, t, now };
+  };
+  return { t, meId, stop, ctx };
 }
 
-/** The work's thread, where its updates are, on the question it waits on. */
+/** Where a work was asked (`homeThreadId` or main timeline), on its open question, report, or anchor. */
+const originHref = (work: WorkView) =>
+  chatHref(work.channelId, work.homeThreadId, work.question?.messageId ?? work.resultMessageId ?? work.anchorMessageId);
+
+/** Legacy thread href when a work still has human replies inside its anchor thread. */
 const threadHref = (work: WorkView) =>
   chatHref(work.channelId, work.threadId ?? work.anchorMessageId, work.question?.messageId);
 
-/** At most this many actions under the line: one row at the default text size, never a ragged second one. */
+/** At most this many actions on an issue card's summary line. */
 const MAX_ACTIONS = 3;
 
-/**
- * The work as a card that matches where it stands. In a message's body, the conversation's own card (as the tool
- * block's, the receipts' and the team checks': a hairline, radius 14, the cut corner) on the body's edges, off the part
- * above by the body's card gap (`useCardTop`). On a task's screen, the screen's card (radius 20 with the cut corner,
- * the raised surface and its lit top), as the work card over it; the screen places it. Either way its text, actions
- * and the plan under them (`below`) share one column: 14 + mark 16 + 10 = 40 from the card's left edge.
- */
+/** Full summary card used on the Task screen (`IssueWorkLine`). */
 function Line({
   work,
-  onThread,
+  onOpenChat,
   below,
   inUpdatesThread,
 }: {
   work: WorkView;
-  onThread?: () => void;
+  onOpenChat?: () => void;
   below?: ReactNode;
   inUpdatesThread?: boolean;
 }) {
@@ -94,9 +94,9 @@ function Line({
   const surface = useSurface();
   const cardTop = useCardTop();
   const inBody = useContext(RowPartContext) !== null;
-  const { view, stop, t } = useLine(work, inUpdatesThread);
+  const { stop, ctx, t } = useWorkActions(work, inUpdatesThread);
+  const view = workLine(t, work, ctx);
   const jump = useContext(JumpToMessageContext);
-  // An icon per state, never a colored dot: the shape says it without the color.
   const mark =
     view.tone === "done"
       ? { icon: "check" as const, color: c.ok }
@@ -105,14 +105,17 @@ function Line({
         : view.tone === "stopped"
           ? { icon: "pause" as const, color: c.muted }
           : { icon: "clock" as const, color: c.warn };
-  // Ver resultado: the report where it was asked, scrolled to when this conversation shows it.
   const seeResult = (messageId: string) => {
-    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId));
+    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId, messageId));
   };
-  // Priority when more than MAX_ACTIONS apply: stopping, then the result, the task, the thread; shown in reading order.
   const all: { key: string; rank: number; node: ReactNode }[] = [];
-  if (onThread && view.threadId)
-    all.push({ key: "thread", rank: 3, node: <Action key="thread" label={t("work.openThread")} onPress={onThread} /> });
+  if (onOpenChat) {
+    all.push({
+      key: "chat",
+      rank: 3,
+      node: <Action key="chat" label={t("work.chat.seeInChat")} onPress={onOpenChat} />,
+    });
+  }
   if (view.task) {
     const number = view.task.number;
     all.push({
@@ -164,7 +167,6 @@ function Line({
       ]}
       accessibilityRole="summary"
     >
-      {/* On the first line's reading middle. */}
       <View style={styles.mark}>
         {view.tone === "working" ? (
           <LineIcon variant="small" size={12} mark>
@@ -208,7 +210,6 @@ function Action({
 }) {
   const c = useColors();
   return (
-    // 44 tall to the finger; across, no more than the gap to the next action.
     <Pressable
       onPress={onPress}
       disabled={disabled}
@@ -224,13 +225,21 @@ function Action({
 }
 
 /**
- * Under the agent's "Vou cuidar disso": the work's card (ADR 0121 addendum 2026-11-29). The separate thread link under
- * the anchor is omitted: when people replied in the task's thread (`replyCount > 0`), the reply count shows on the
- * card's Tarefa button, which pushes the task's thread screen instead of navigating straight to the full task page.
- * Inside a legacy thread that still holds `workUpdate` replies, the card skips repeating the last update above them.
+ * Under the agent's anchor message (ADR doug-0101): a quiet inline status row instead of a framed box, with
+ * expandable steps, a discreet `#N` link to open the task, and zero duplicate approvals when the approval card
+ * is already visible in the open conversation.
  */
-export function MessageWorkLine({ message, replyCount = 0 }: { message: Message; replyCount?: number }) {
+export function MessageWorkLine({
+  message,
+  replyCount = 0,
+  seenMessageIds,
+}: {
+  message: Message;
+  replyCount?: number;
+  seenMessageIds?: ReadonlySet<string>;
+}) {
   const { thread } = useLocalSearchParams<{ thread?: string }>();
+  const ctxSeen = useContext(SeenMessagesContext);
   const orgId = useOrgId();
   const qc = useQueryClient();
   const work = message.longWork;
@@ -246,26 +255,28 @@ export function MessageWorkLine({ message, replyCount = 0 }: { message: Message;
     );
   return (
     <>
-      <AnchorCard
+      <AnchorWorkLine
         message={message}
         work={work}
         replyCount={inside ? 0 : replyCount}
         inUpdatesThread={hasUpdateReplies}
         onThread={inside ? undefined : () => router.push(threadHref(work))}
       />
-      {/* In its thread the card is right there; elsewhere a copy of it, decided here as well. */}
-      {!inside && <WorkApproval work={work} />}
+      {!inside && <WorkApproval work={work} excludeMessageIds={seenMessageIds ?? ctxSeen} />}
     </>
   );
 }
 
-/**
- * The work as a card under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27;
- * ADR 0121 addendum 2026-11-29), as the web's: how it stands, what's left, the bar, the step it is on, "Passos"
- * opening the plan, Tarefa # (opening the task's thread, with the reply count when people replied), Parar; once done,
- * "Pronto em 7 min", the task it closed, what it delivered and Ver resultado.
- */
-function AnchorCard({
+function toneMark(tone: ReturnType<typeof workChatLine>["tone"], c: ReturnType<typeof useColors>) {
+  if (tone === "done") return { icon: "check" as const, color: c.muted };
+  if (tone === "failed") return { icon: "x" as const, color: c.danger };
+  if (tone === "stopped") return { icon: "pause" as const, color: c.muted };
+  if (tone === "working") return { icon: "clock" as const, color: c.ink2 };
+  return { icon: "clock" as const, color: c.warn };
+}
+
+/** Quiet inline status line under the agent's anchor message. */
+function AnchorWorkLine({
   message,
   work,
   replyCount,
@@ -278,84 +289,260 @@ function AnchorCard({
   onThread?: (() => void) | undefined;
   inUpdatesThread?: boolean;
 }) {
-  const { view, stop, t, now } = useLine(work, inUpdatesThread);
+  const c = useColors();
+  const cardTop = useCardTop();
+  const [open, setOpen] = useState(false);
+  const { stop, ctx, t } = useWorkActions(work, inUpdatesThread);
   const jump = useContext(JumpToMessageContext);
-  const card = workCard(t, work, view, now);
+  const view = workChatLine(t, work, ctx);
   const over = workIsOver(work);
-  const number = view.task?.number;
-  const openTask = onThread ?? (number ? () => router.push(`/issues/${number}`) : undefined);
-  const taskLabel = view.task
-    ? replyCount > 0
-      ? t("threads.line.taskReplies", { number: view.task.number, count: replyCount })
-      : view.task.label
-    : null;
-  const showFallbackThread = !view.task && Boolean(onThread) && (!over || replyCount > 0);
-  const showDoneReplies = view.tone === "done" && replyCount > 0 && Boolean(onThread);
+  const mark = toneMark(view.tone, c);
+  const showLegacyReplies = replyCount > 0 && Boolean(onThread);
   const seeResult = (messageId: string) => {
-    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId));
+    if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId, messageId));
   };
+
   return (
-    <ReplyCard
-      tone={view.tone}
-      title={card.title}
-      side={card.side}
-      onSide={view.tone === "done" && view.task ? openTask : undefined}
-      progress={card.progress}
-      step={card.step}
-      next={view.next}
-      stepsLabel={card.steps}
-      steps={<PlanSteps plan={work.plan} />}
-      chips={over ? <ProofLine message={message} /> : null}
-      keep={`work:${work.id}`}
-      actions={
-        <>
-          {showFallbackThread && onThread ? (
-            <ReplyCardAction
-              label={replyCount > 0 ? t("threads.line.replies", { count: replyCount }) : t("work.openThread")}
-              onPress={onThread}
-            />
+    <View style={[styles.chatWrap, cardTop]} accessibilityRole="summary">
+      <View style={styles.chatRow}>
+        <View style={styles.chatHead}>
+          {view.tone === "working" ? (
+            <LineIcon variant="small" size={12} mark>
+              <PixelOrbit color="sky" size={12} />
+            </LineIcon>
+          ) : (
+            <LineIcon variant="small" name={mark.icon} size={12} color={mark.color} />
+          )}
+          <Text
+            variant="caption"
+            tone={view.tone === "working" || view.tone === "waiting" ? "ink2" : "muted"}
+            style={styles.chatText}
+          >
+            {view.text}
+          </Text>
+          {view.meta ? (
+            <Text variant="caption" tone="muted" style={styles.nowrap}>
+              {view.meta}
+            </Text>
           ) : null}
-          {view.task && taskLabel && openTask && view.tone !== "done" ? (
-            <ReplyCardAction label={taskLabel} onPress={openTask} />
-          ) : null}
-          {showDoneReplies && onThread ? (
-            <ReplyCardAction label={taskLabel ?? t("threads.line.replies", { count: replyCount })} onPress={onThread} />
-          ) : null}
-          {view.stop ? (
-            <ReplyCardAction
-              label={t("work.stop")}
-              danger
-              disabled={stop.isPending}
-              onPress={() => {
-                haptics.firm();
-                stop.mutate(view.stop?.runId as string);
-              }}
-            />
-          ) : null}
-          {view.result ? (
-            <ReplyCardAction
-              label={view.result.label}
-              primary
-              onPress={() => seeResult(view.result?.messageId as string)}
-            />
-          ) : null}
-        </>
-      }
-    />
+        </View>
+        {view.stepsLabel && work.plan.length > 0 ? (
+          <Pressable
+            onPress={() => setOpen((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            hitSlop={{ top: 14, bottom: 14, left: 6, right: 6 }}
+            style={({ pressed }) => [styles.chatActBtn, pressed && styles.pressed]}
+          >
+            <Text variant="caption" tone="muted" style={styles.chatActText}>
+              {view.stepsLabel}
+            </Text>
+            <LineIcon name={open ? "chev" : "right"} size={12} color={c.muted} variant="small" />
+          </Pressable>
+        ) : null}
+        {view.task ? (
+          <Pressable
+            onPress={() => router.push(`/issues/${view.task?.number}`)}
+            accessibilityRole="button"
+            accessibilityLabel={view.task.ariaLabel}
+            hitSlop={{ top: 14, bottom: 14, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" tone="muted" style={styles.chatActText}>
+              {view.task.label}
+            </Text>
+          </Pressable>
+        ) : null}
+        {showLegacyReplies && onThread ? (
+          <Pressable
+            onPress={onThread}
+            accessibilityRole="button"
+            hitSlop={{ top: 14, bottom: 14, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" tone="muted" style={styles.chatActText}>
+              {t("threads.line.replies", { count: replyCount })}
+            </Text>
+          </Pressable>
+        ) : null}
+        {view.stop ? (
+          <Pressable
+            onPress={() => {
+              haptics.firm();
+              stop.mutate(view.stop?.runId as string);
+            }}
+            disabled={stop.isPending}
+            accessibilityRole="button"
+            hitSlop={{ top: 14, bottom: 14, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" style={[styles.chatActText, { color: stop.isPending ? c.faint : c.danger }]}>
+              {t("work.stop")}
+            </Text>
+          </Pressable>
+        ) : null}
+        {view.result ? (
+          <Pressable
+            onPress={() => seeResult(view.result?.messageId as string)}
+            accessibilityRole="button"
+            hitSlop={{ top: 14, bottom: 14, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" tone="ink2" style={[styles.chatActText, styles.bold]}>
+              {view.result.label}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {over ? <ProofLine message={message} /> : null}
+      {open && work.plan.length > 0 ? (
+        <View style={[styles.chatSteps, { borderTopColor: c.line }]}>
+          <PlanSteps plan={work.plan} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 /**
- * The approval its run waits on from this reader, as the thread's own card under the line: decided where the person
- * talks, without opening the thread (`workApproval`). Once shown it stays, decided or not.
+ * Fallback inline approval under the anchor only when its approval message is not already rendered in the open
+ * conversation.
  */
-function WorkApproval({ work }: { work: WorkView }) {
+function WorkApproval({ work, excludeMessageIds }: { work: WorkView; excludeMessageIds?: ReadonlySet<string> }) {
   const approvals = useApprovals(useOrgId());
   const [shownId, setShownId] = useState<string | null>(null);
-  const approval = workApproval(approvals.data, work.runId, shownId);
+  const approval = workApproval(approvals.data, work.runId, shownId, undefined, excludeMessageIds);
   if (approval && approval.id !== shownId) setShownId(approval.id);
   if (!approval?.messageId) return null;
   return <ApprovalInline approvalId={approval.id} messageId={approval.messageId} />;
+}
+
+function stripPriority(work: WorkView, meId: string | null): number {
+  if (work.state === "waiting_approval" || work.state === "waiting_input") {
+    const target =
+      (work.state === "waiting_input" ? work.question?.requestedForUserId : null) ?? work.requestedByUserId;
+    return meId && target === meId ? 0 : 1;
+  }
+  if (work.state === "working") return 2;
+  return 3;
+}
+
+/** Compact strip above the mobile composer while agents work on long tasks in this conversation (ADR doug-0101). */
+export function ActiveWorkStrip({
+  works,
+  onJump,
+}: {
+  works: readonly WorkView[];
+  onJump?: (messageId: string) => void;
+}) {
+  const meId = useMeId();
+  const [expanded, setExpanded] = useState(false);
+  const active = works.filter((w) => !workIsOver(w)).sort((a, b) => stripPriority(a, meId) - stripPriority(b, meId));
+  if (active.length === 0) return null;
+  const shown = expanded ? active : active.slice(0, 1);
+  return (
+    <View style={styles.stripList}>
+      {shown.map((w, idx) => (
+        <ActiveWorkStripRow
+          key={w.id}
+          work={w}
+          onJump={onJump}
+          extraCount={idx === 0 ? active.length - 1 : 0}
+          onToggle={() => setExpanded((v) => !v)}
+        />
+      ))}
+    </View>
+  );
+}
+
+function ActiveWorkStripRow({
+  work,
+  onJump,
+  extraCount,
+  onToggle,
+}: {
+  work: WorkView;
+  onJump?: (messageId: string) => void;
+  extraCount: number;
+  onToggle: () => void;
+}) {
+  const c = useColors();
+  const { stop, ctx, t } = useWorkActions(work);
+  const view = workChatLine(t, work, ctx);
+  const mark = toneMark(view.tone, c);
+  return (
+    <View style={[styles.stripRow, { backgroundColor: c.raised, borderColor: c.line2 }]}>
+      <Pressable
+        onPress={() => view.jumpMessageId && onJump?.(view.jumpMessageId)}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.stripMain, pressed && styles.pressed]}
+      >
+        {view.tone === "working" ? (
+          <LineIcon variant="small" size={12} mark>
+            <PixelOrbit color="sky" size={12} />
+          </LineIcon>
+        ) : (
+          <LineIcon variant="small" name={mark.icon} size={12} color={mark.color} />
+        )}
+        {ctx.agentName ? (
+          <Text variant="caption" tone="ink" style={styles.bold} numberOfLines={1}>
+            {ctx.agentName}
+          </Text>
+        ) : null}
+        <Text variant="caption" tone="ink2" style={styles.grow} numberOfLines={1}>
+          {view.strip}
+        </Text>
+        {view.meta ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {view.meta}
+          </Text>
+        ) : null}
+      </Pressable>
+      <View style={styles.stripActs}>
+        {view.task ? (
+          <Pressable
+            onPress={() => router.push(`/issues/${view.task?.number}`)}
+            accessibilityRole="button"
+            accessibilityLabel={view.task.ariaLabel}
+            hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" tone="muted" style={styles.bold}>
+              {view.task.label}
+            </Text>
+          </Pressable>
+        ) : null}
+        {view.stop ? (
+          <Pressable
+            onPress={() => {
+              haptics.firm();
+              stop.mutate(view.stop?.runId as string);
+            }}
+            disabled={stop.isPending}
+            accessibilityRole="button"
+            hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" style={[styles.bold, { color: stop.isPending ? c.faint : c.danger }]}>
+              {t("work.stop")}
+            </Text>
+          </Pressable>
+        ) : null}
+        {extraCount > 0 ? (
+          <Pressable
+            onPress={onToggle}
+            accessibilityRole="button"
+            hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <Text variant="caption" tone="muted" style={styles.bold}>
+              {t("work.chat.stripMore", { count: extraCount })}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
 }
 
 /** On a task's screen: the work's line and the agent's plan. */
@@ -376,7 +563,7 @@ export function IssueWorkLine({ issue, style }: { issue: Issue; style?: StylePro
       {work ? (
         <Line
           work={work}
-          onThread={() => router.push(threadHref(work))}
+          onOpenChat={() => router.push(originHref(work))}
           below={
             progress ? (
               <View style={styles.plan}>
@@ -443,7 +630,6 @@ export function useShareWork(issue: Issue): { share: () => void; pending: boolea
 }
 
 const styles = StyleSheet.create({
-  // The app's card: radius 20 with the cut corner; text at 14 + 16 + 10 = 40 from its left edge.
   line: {
     flexDirection: "row",
     gap: 10,
@@ -452,7 +638,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderBottomLeftRadius: 6,
   },
-  // In a message's body: the conversation's card family (ToolCalls, Receipts, TeamChecks, ReachLines).
   inBody: {
     borderWidth: StyleSheet.hairlineWidth,
     borderTopLeftRadius: 14,
@@ -474,9 +659,28 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     fontWeight: "600",
   },
-  // Under the actions, on the card's text column.
   plan: { gap: 6, marginTop: 8 },
   step: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   grow: { flex: 1, minWidth: 0 },
   bold: { fontWeight: "600" },
+  chatWrap: { gap: 6 },
+  chatRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 },
+  chatHead: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 },
+  chatText: { flexShrink: 1 },
+  nowrap: { flexShrink: 0 },
+  chatActBtn: { flexDirection: "row", alignItems: "center", gap: 2 },
+  chatActText: { fontWeight: "500" },
+  chatSteps: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
+  stripList: { gap: 6, marginBottom: 8 },
+  stripRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  stripMain: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 },
+  stripActs: { flexDirection: "row", alignItems: "center", gap: 12 },
 });

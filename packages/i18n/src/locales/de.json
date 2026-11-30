@@ -19172,6 +19172,15 @@
       "steps": "Schritte · {{done}} von {{total}}",
       "stepsAll": "Schritte · {{count}}",
       "working": "Arbeitet"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Aufgabe #{{number}} öffnen",
+      "waitingYou": "Wartet auf dich",
+      "waitingOther": "Wartet auf {{name}}",
+      "queued": "In der Reihe · #{{position}}",
+      "stripMore": "+{{count}} weitere",
+      "seeInChat": "Im Chat ansehen"
     }
   },
   "chat": {

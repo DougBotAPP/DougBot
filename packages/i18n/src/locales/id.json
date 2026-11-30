@@ -18615,6 +18615,15 @@
       "steps": "Langkah · {{done}} dari {{total}}",
       "stepsAll": "Langkah · {{count}}",
       "working": "Sedang bekerja"
+    },
+    "chat": {
+      "taskShort": "#{{number}}",
+      "openTask": "Buka tugas #{{number}}",
+      "waitingYou": "Menunggu Anda",
+      "waitingOther": "Menunggu {{name}}",
+      "queued": "Dalam antrean · #{{position}}",
+      "stripMore": "+{{count}} lainnya",
+      "seeInChat": "Lihat di obrolan"
     }
   },
   "chat": {

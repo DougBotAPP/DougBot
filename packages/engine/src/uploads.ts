@@ -15,10 +15,10 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { formatBytes } from "./format";
 import { pictureSize } from "./image-size";
 import type { MachineCaller } from "./machine-hub";
-import { replyThreadOf } from "./runs";
 import { type ComputerHandle, withConnectedMachine } from "./sandbox";
 import { BUILTIN_SCOPES, freshGrantedKeys, isAllowed, toolAccess } from "./tools/scopes";
 import type { ToolContext, ToolOutput } from "./tools/types";
+import { personCardPlace } from "./works";
 
 const { artifactUploads, artifacts, artifactVersions } = schema;
 
@@ -326,12 +326,13 @@ export async function uploadFromComputer(
   path: string,
   input: { title: string | null; note: string | null; targetArtifactId: string | null },
 ): Promise<UploadRow> {
+  const place = await personCardPlace(deps.db, ctx);
   const upload = await createUpload(deps.db, {
     orgId: ctx.orgId,
     agentId: ctx.agentId,
     runId: ctx.runId,
-    channelId: ctx.channelId,
-    threadId: replyThreadOf(ctx),
+    channelId: place.channelId,
+    threadId: place.threadId,
     computer: computer.ref,
     machineId: computer.machineId,
     path,
