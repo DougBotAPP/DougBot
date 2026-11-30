@@ -25843,7 +25843,11 @@
       "delete": "Elimina categoria",
       "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
       "name": "Nome",
-      "placeholder": "Clienti, Team, Personale…"
+      "placeholder": "Clienti, Team, Personale…",
+      "edit": "Modifica categoria",
+      "members": "Agenti e gruppi",
+      "find": "Cerca conversazione",
+      "inOther": "In {{name}}"
     },
     "review": {
       "video": "Video",

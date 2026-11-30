@@ -45,6 +45,23 @@ export function arrangeConversations<T extends Listed>(
   };
 }
 
+/**
+ * The list as WhatsApp's chats (the owner, 29 November 2026: "de cima pra baixo da última mensagem"): one list with
+ * no sections, what the person pinned on top, then everything by its last message, newest first. Categories are tabs
+ * over the list, not sections in it: with `folderId` only that category's conversations (its pinned ones on top too).
+ */
+export function chatList<T extends Listed>(
+  rows: readonly T[],
+  pinned: ReadonlySet<string>,
+  folders: readonly SidebarFolder[] = [],
+  folderId: string | null = null,
+): T[] {
+  const folder = folderId ? folders.find((f) => f.id === folderId) : undefined;
+  const inside = folderId ? new Set(folder?.items ?? []) : null;
+  const shown = inside ? rows.filter((r) => inside.has(r.key)) : rows;
+  return [...byLatest(shown.filter((r) => pinned.has(r.key))), ...byLatest(shown.filter((r) => !pinned.has(r.key)))];
+}
+
 /** At most this many categories, and names this long (the server's `SIDEBAR_FOLDER_LIMIT`, `…_NAME_MAX`). */
 export const FOLDER_LIMIT = 20;
 export const FOLDER_NAME_MAX = 40;
@@ -72,6 +89,22 @@ export function moveToFolder(
     const items = f.items.filter((k) => k !== key);
     return { ...f, items: f.id === folderId ? [...items, key] : items };
   });
+}
+
+/**
+ * The category `folderId` holds exactly `keys` (in that order), chosen in its dialog: each one leaves any other
+ * category, since a conversation is in one at most; what left this one goes back to the list.
+ */
+export function setFolderItems(
+  folders: readonly SidebarFolder[],
+  folderId: string,
+  keys: readonly ConversationKey[],
+): SidebarFolder[] {
+  const chosen = [...new Set(keys)];
+  const picked = new Set<string>(chosen);
+  return folders.map((f) =>
+    f.id === folderId ? { ...f, items: chosen } : { ...f, items: f.items.filter((k) => !picked.has(k)) },
+  );
 }
 
 export const renameFolder = (folders: readonly SidebarFolder[], id: string, name: string) => {

@@ -24485,7 +24485,11 @@
       "delete": "删除分类",
       "empty": "这里还没有内容。用对话的菜单把它放到这里。",
       "name": "名称",
-      "placeholder": "客户、团队、个人…"
+      "placeholder": "客户、团队、个人…",
+      "edit": "编辑分类",
+      "members": "智能体和群组",
+      "find": "搜索对话",
+      "inOther": "在 {{name}} 中"
     },
     "review": {
       "video": "视频",

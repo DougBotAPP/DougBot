@@ -1,11 +1,11 @@
 import type { SidebarFolder, SidebarPins } from "@dougbot/client";
-import { arrangeConversations, type ConversationKey } from "@dougbot/client/lib/lab-list";
+import { type ConversationKey, chatList } from "@dougbot/client/lib/lab-list";
 import type { ConversationRow } from "./logic";
 
 /*
  * Conversas as a chat app's list, the web's lab shape on the phone (docs/adr/doug-0045-simple-mode.md, addendum
  * 2026-11-26; docs/adr/doug-0070-native-chrome.md): one list, the Doug first, what the person pinned, then everything
- * by its last message, newest on top. Sections only for the person's own categories (`SidebarView.folders`). Pure, so
+ * by its last message, newest on top, the person's own categories (`SidebarView.folders`) as chips over it. Pure, so
  * the order is unit-tested; the rules themselves are the web's (`@dougbot/client/lib/lab-list`).
  */
 
@@ -33,9 +33,11 @@ export const pinnedKeys = (pins: SidebarPins) =>
   ]);
 
 /**
- * The list in its places. `rows` are the conversations (a DM row before a starter of the same agent: the first of a
- * key wins); `dougId` the right hand's agent id, always the first pinned row; `name` names a row for the sort by name
- * among those that never spoke.
+ * The list as WhatsApp's chats (the owner, 29 November 2026): no sections, the Doug first, what the person pinned,
+ * then everything by its last message, newest on top. `rows` are the conversations (a DM row before a starter of the
+ * same agent: the first of a key wins); `dougId` the right hand's agent id, always the first pinned row; `name` names a
+ * row for the sort by name among those that never spoke. A category is a tab over the list: with `folderId` only its
+ * conversations (the Doug among them only when the person put it there).
  */
 export function labHome(
   rows: readonly ConversationRow[],
@@ -43,7 +45,8 @@ export function labHome(
   folders: readonly SidebarFolder[],
   dougId: string | undefined,
   name: (r: ConversationRow) => string,
-): { pinned: LabRow[]; folders: { folder: SidebarFolder; rows: LabRow[] }[]; rest: LabRow[] } {
+  folderId: string | null = null,
+): { pinned: LabRow[]; rest: LabRow[] } {
   const seen = new Set<string>();
   const listed: LabRow[] = [];
   for (const row of rows) {
@@ -52,12 +55,15 @@ export function labHome(
     seen.add(key);
     listed.push({ key, name: name(row), at: row.at, row });
   }
+  const pinned = pinnedKeys(pins);
   const dougKey = dougId ? `a:${dougId}` : null;
-  const doug = listed.find((r) => r.key === dougKey);
-  const placed = arrangeConversations(
-    listed.filter((r) => r.key !== dougKey),
-    pinnedKeys(pins),
+  const doug = folderId ? undefined : listed.find((r) => r.key === dougKey);
+  const list = chatList(
+    listed.filter((r) => r !== doug),
+    pinned,
     folders,
+    folderId,
   );
-  return { ...placed, pinned: doug ? [doug, ...placed.pinned] : placed.pinned };
+  const top = list.filter((r) => pinned.has(r.key));
+  return { pinned: doug ? [doug, ...top] : top, rest: list.filter((r) => !pinned.has(r.key)) };
 }

@@ -3,10 +3,12 @@ import type { AppNotification } from "../src/api/types";
 import {
   addFolder,
   arrangeConversations,
+  chatList,
   deleteFolder,
   folderOf,
   moveToFolder,
   renameFolder,
+  setFolderItems,
 } from "../src/lib/lab-list";
 import { openTarget } from "../src/lib/notifications";
 import { labShape } from "../src/lib/simple-mode";
@@ -91,6 +93,29 @@ describe("the lab's list: pinned first, the person's categories, then the rest, 
       ["Time", []],
     ]);
     expect(list.rest.map((r) => r.key)).toEqual(["p:mid", "a:quiet"]);
+  });
+  test("chatList: one list as WhatsApp's, the pinned on top, a category only as a tab over it", () => {
+    const folders = [{ id: "f1", name: "Clientes", items: ["c:new", "a:old"] }];
+    expect(chatList(rows, new Set()).map((r) => r.key)).toEqual(["c:new", "p:mid", "a:old", "a:quiet"]);
+    expect(chatList(rows, new Set(["a:old"]), folders).map((r) => r.key)).toEqual([
+      "a:old",
+      "c:new",
+      "p:mid",
+      "a:quiet",
+    ]);
+    expect(chatList(rows, new Set(["a:old"]), folders, "f1").map((r) => r.key)).toEqual(["a:old", "c:new"]);
+    expect(chatList(rows, new Set(), folders, "gone")).toEqual([]);
+  });
+  test("a category's dialog sets exactly what it holds, taking each choice out of any other category", () => {
+    const folders = [
+      { id: "f1", name: "Clientes", items: ["c:a", "a:rosa"] },
+      { id: "f2", name: "MARKETING CAFES DO BRASIL", items: ["c:old"] },
+    ];
+    const next = setFolderItems(folders, "f2", ["a:rosa", "a:sofia", "a:sofia"]);
+    expect(next).toEqual([
+      { id: "f1", name: "Clientes", items: ["c:a"] },
+      { id: "f2", name: "MARKETING CAFES DO BRASIL", items: ["a:rosa", "a:sofia"] },
+    ]);
   });
   test("categories: made with a conversation, moved, renamed, deleted", () => {
     const made = addFolder([], "  Clientes ", "f1", "c:new");

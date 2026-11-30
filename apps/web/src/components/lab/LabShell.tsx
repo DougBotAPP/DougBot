@@ -22,14 +22,15 @@ import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { formatTime } from "@dougbot/client/lib/format";
 import {
   addFolder,
-  arrangeConversations,
   type ConversationKey,
+  chatList,
   deleteFolder,
   FOLDER_NAME_MAX,
   folderOf,
   type Listed,
   moveToFolder,
   renameFolder,
+  setFolderItems,
 } from "@dougbot/client/lib/lab-list";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
@@ -38,6 +39,7 @@ import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import {
   Avatar,
   Button,
+  Checkbox,
   CountBadge,
   cx,
   Dialog,
@@ -189,7 +191,8 @@ export function LabSidebar() {
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  // The tab over the list: Todas, Não lidas, or one of the person's categories (its id).
+  const [tab, setTab] = useState<string>("all");
   const [creatingChannel, setCreatingChannel] = useState(false);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const newAgent = useNewAgent();
@@ -197,6 +200,31 @@ export function LabSidebar() {
   const folders = view.folders ?? [];
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
+  // A category's tab whose category went (deleted here or on another device) falls back to Todas.
+  const openFolder = tab === "all" || tab === "unread" ? null : (folders.find((f) => f.id === tab) ?? null);
+  const unreadOnly = tab === "unread";
+  const folderNames = folders.map((f) => f.name).join("\n");
+  // Past the width the tabs scroll sideways: a soft fade on the side that has more, so no tab ends cut hard.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const [tabsMore, setTabsMore] = useState({ start: false, end: false });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again only when the tabs themselves change.
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const read = () => {
+      const start = el.scrollLeft > 1;
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setTabsMore((now) => (now.start === start && now.end === end ? now : { start, end }));
+    };
+    read();
+    el.addEventListener("scroll", read, { passive: true });
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    watch?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", read);
+      watch?.disconnect();
+    };
+  }, [folderNames]);
 
   const dmOf = new Map(dms.map((d) => [d.with.id, d]));
   const dmChannels = new Set(dms.map((d) => d.channelId));
@@ -276,27 +304,22 @@ export function LabSidebar() {
     ...pins.people.map((id) => `p:${id}`),
     ...pins.channels.map((id) => `c:${id}`),
   ]);
-  const doug = rows.find((r) => r.doug);
-  // On Todas what is unread leads, under the Doug, out of its usual place; on Não lidas every row is, in its place.
-  const lifts = (r: Row) => !unreadOnly && r.unread > 0;
-  const unreadRows = arrangeConversations(
-    rows.filter((r) => !r.doug && lifts(r)),
-    new Set(),
-    [],
-  ).rest;
-  const list = arrangeConversations(
-    rows.filter((r) => !r.doug && !lifts(r)),
+  // One list as WhatsApp's (the owner, 29 November 2026): the Doug alone and large on top of Todas, then the pinned,
+  // then everything by its last message, newest first, with no sections. A category is a tab: its rows alone.
+  const doug = !unreadOnly && !openFolder ? rows.find((r) => r.doug) : undefined;
+  const listed = chatList(
+    rows.filter((r) => r !== doug),
     pinnedKeys,
     folders,
+    openFolder?.id ?? null,
   );
-  const peopleRows = list.rest.filter((r) => r.kind !== "group");
-  const groupRowsShown = list.rest.filter((r) => r.kind === "group");
-  // A category stays in sight while empty, so the person sees where to put things; a filter or a search hides it, and
-  // so does having its every row up in Não lidas.
-  const narrowed = Boolean(q) || unreadOnly || kind !== "all";
-  const folderParts = list.folders.filter((f) => f.rows.length > 0 || (!narrowed && f.folder.items.length === 0));
-  const below = list.pinned.length + peopleRows.length + groupRowsShown.length + folderParts.length;
-  const nothing = !doug && unreadRows.length === 0 && below === 0 && folderParts.every((f) => f.rows.length === 0);
+  const nothing = !doug && listed.length === 0;
+  const emptyWords =
+    openFolder && !q && kind === "all"
+      ? t("lab.folders.empty")
+      : unreadOnly && !q
+        ? t("lab.noUnread")
+        : t("lab.noMatch");
 
   const rowMenu = (r: Row) => {
     const inFolder = folderOf(folders, r.key);
@@ -330,19 +353,9 @@ export function LabSidebar() {
       </>
     );
   };
-  const rowOf = (r: Row) => <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={rowMenu(r)} />;
-  /** A quiet label over its rows (Não lidas, Fixadas, Pessoas, Grupos), nothing when it has none. */
-  const section = (id: string, label: string, inside: Row[], count?: number) =>
-    inside.length > 0 && (
-      <section key={id} className="lab-side__section" aria-label={label}>
-        <h2 className="lab-side__heading">
-          {label}
-          {count ? <span className="lab-side__heading-count">{count}</span> : null}
-        </h2>
-        <ul className="lab-side__list">{inside.map(rowOf)}</ul>
-      </section>
-    );
-
+  const rowOf = (r: Row) => (
+    <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={rowMenu(r)} pinned={pinnedKeys.has(r.key)} />
+  );
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
       {t("shell.sidebarMenu.newMessage")}
@@ -370,22 +383,15 @@ export function LabSidebar() {
   ];
 
   // Collapsed: the conversations as a column of faces (the owner, 28 November 2026), every one of them, in the list's
-  // order with no search or filter: the Doug, what is unread, the pinned, the categories, the rest.
+  // order with no search, filter or tab: the Doug, the pinned, then the rest by its last message.
   if (!compact && collapsed) {
-    const railUnread = arrangeConversations(
-      everyRow.filter((r) => !r.doug && r.unread > 0),
-      new Set(),
-      [],
-    ).rest;
-    const railList = arrangeConversations(
-      everyRow.filter((r) => !r.doug && r.unread === 0),
-      pinnedKeys,
-      folders,
-    );
     return (
       <ConversationsRail
         doug={everyRow.find((r) => r.doug) ?? null}
-        rows={[...railUnread, ...railList.pinned, ...railList.folders.flatMap((f) => f.rows), ...railList.rest]}
+        rows={chatList(
+          everyRow.filter((r) => !r.doug),
+          pinnedKeys,
+        )}
         loading={listLoading}
         onExpand={toggleCollapsed}
         onPrefetch={prefetch}
@@ -469,14 +475,33 @@ export function LabSidebar() {
       </div>
 
       <div className="lab-side__tabs">
-        <div role="tablist" aria-label={t("lab.show")} className="lab-side__tablist">
-          <button type="button" role="tab" aria-selected={!unreadOnly} onClick={() => setUnreadOnly(false)}>
+        <div
+          ref={tabsRef}
+          role="tablist"
+          aria-label={t("lab.show")}
+          className="lab-side__tablist"
+          data-more-start={tabsMore.start || undefined}
+          data-more-end={tabsMore.end || undefined}
+        >
+          <button type="button" role="tab" aria-selected={!unreadOnly && !openFolder} onClick={() => setTab("all")}>
             {t("lab.all")}
           </button>
-          <button type="button" role="tab" aria-selected={unreadOnly} onClick={() => setUnreadOnly(true)}>
+          <button type="button" role="tab" aria-selected={unreadOnly} onClick={() => setTab("unread")}>
             {t("lab.unread")}
             {unreadCount > 0 && <span className="lab-side__tab-count">{badgeCount(unreadCount)}</span>}
           </button>
+          {/* The person's categories, each a tab of its own: the list filtered to it, still newest first. */}
+          {folders.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={openFolder?.id === f.id}
+              onClick={() => setTab(f.id)}
+            >
+              {f.name}
+            </button>
+          ))}
         </div>
         <Menu
           align="end"
@@ -495,6 +520,25 @@ export function LabSidebar() {
           <MenuItem icon="folderPlus" onSelect={() => setFolderDialog({ mode: "new" })}>
             {t("lab.folders.new")}
           </MenuItem>
+          {openFolder && (
+            <>
+              <MenuSeparator />
+              <MenuItem icon="edit" onSelect={() => setFolderDialog({ mode: "rename", folder: openFolder })}>
+                {t("lab.folders.edit")}
+              </MenuItem>
+              <MenuItem
+                icon="trash"
+                danger
+                onSelect={() => {
+                  setFolders((now) => deleteFolder(now, openFolder.id));
+                  setTab("all");
+                }}
+              >
+                {t("lab.folders.delete")}
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           <MenuItem icon="agent" onSelect={() => void navigate({ to: "/org/$orgId/team", params: { orgId } })}>
             {t("shell.team")}
           </MenuItem>
@@ -504,62 +548,35 @@ export function LabSidebar() {
       <div className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
         {listLoading && <ConversationsLoading />}
         {doug && <DougHero row={doug} onPrefetch={prefetch} />}
-        {section("unread", t("lab.unread"), unreadRows, unreadRows.length)}
-        {/* What waits for me stands apart from the rest: one hairline between them. */}
-        {unreadRows.length > 0 && below > 0 && <hr className="lab-side__divider" />}
-        {section("pinned", t("lab.pinned"), list.pinned)}
-        {folderParts.map(({ folder, rows: inside }) => (
-          <section key={folder.id} className="lab-side__section" aria-label={folder.name}>
-            <div className="lab-side__heading-row">
-              <h2 className="lab-side__heading">{folder.name}</h2>
-              <Menu
-                align="end"
-                label={folder.name}
-                trigger={
-                  <button
-                    type="button"
-                    className="lab-side__more"
-                    aria-label={t("lab.folders.options", { name: folder.name })}
-                    title={t("lab.folders.options", { name: folder.name })}
-                  >
-                    <Icon name="more" size={16} />
-                  </button>
-                }
-              >
-                <MenuItem icon="edit" onSelect={() => setFolderDialog({ mode: "rename", folder })}>
-                  {t("lab.folders.rename")}
-                </MenuItem>
-                <MenuItem icon="trash" danger onSelect={() => setFolders((now) => deleteFolder(now, folder.id))}>
-                  {t("lab.folders.delete")}
-                </MenuItem>
-              </Menu>
-            </div>
-            {inside.length > 0 ? (
-              <ul className="lab-side__list">{inside.map(rowOf)}</ul>
-            ) : (
-              <p className="lab-side__empty">{t("lab.folders.empty")}</p>
-            )}
-          </section>
-        ))}
-        {section("people", t("lab.kinds.people"), peopleRows)}
-        {section("groups", t("lab.kinds.groups"), groupRowsShown)}
-        {nothing && !listLoading && (
-          <p className="lab-side__empty">{unreadOnly && !q ? t("lab.noUnread") : t("lab.noMatch")}</p>
+        {listed.length > 0 && <ul className="lab-side__list lab-side__list--all">{listed.map(rowOf)}</ul>}
+        {nothing && !listLoading && <p className="lab-side__empty">{emptyWords}</p>}
+        {/* An empty category's way to fill it: the same dialog that made it. */}
+        {nothing && !listLoading && openFolder && !q && kind === "all" && (
+          <Button
+            size="sm"
+            icon="edit"
+            className="lab-side__empty-act"
+            onClick={() => setFolderDialog({ mode: "rename", folder: openFolder })}
+          >
+            {t("lab.folders.edit")}
+          </Button>
         )}
       </div>
 
       {compact && <PageRail inline />}
       <NewChannelDialog open={creatingChannel} onOpenChange={setCreatingChannel} category={null} />
       {folderDialog && (
-        <FolderNameDialog
+        <FolderDialog
           purpose={folderDialog}
+          rows={everyRow}
+          folders={folders}
           onClose={() => setFolderDialog(null)}
-          onSave={(name) =>
-            setFolders((now) =>
-              folderDialog.mode === "rename"
-                ? renameFolder(now, folderDialog.folder.id, name)
-                : (addFolder(now, name, crypto.randomUUID().slice(0, 12), folderDialog.key) ?? now),
-            )
+          onSave={(name, keys) =>
+            setFolders((now) => {
+              const id = folderDialog.mode === "rename" ? folderDialog.folder.id : crypto.randomUUID().slice(0, 12);
+              const named = folderDialog.mode === "rename" ? renameFolder(now, id, name) : addFolder(now, name, id);
+              return named ? setFolderItems(named, id, keys) : now;
+            })
           }
         />
       )}
@@ -568,30 +585,56 @@ export function LabSidebar() {
 }
 
 /** "Nova categoria" and "Renomear categoria": its name. */
-function FolderNameDialog({
+/**
+ * A category's dialog (the owner, 29 November 2026: "MARKETING CAFÉS DO BRASIL" with the agents and groups I choose):
+ * its name and, in the same place, which conversations it holds, a search over them and a box per row. A row already
+ * in another category says which; choosing it here moves it, since a conversation is in one category at most.
+ */
+function FolderDialog({
   purpose,
+  rows,
+  folders,
   onClose,
   onSave,
 }: {
   purpose: FolderDialog;
+  rows: Row[];
+  folders: SidebarFolder[];
   onClose: () => void;
-  onSave: (name: string) => void;
+  onSave: (name: string, keys: ConversationKey[]) => void;
 }) {
-  const { t } = useTranslation();
-  const renaming = purpose.mode === "rename" ? purpose.folder : null;
-  const [name, setName] = useState(renaming?.name ?? "");
+  const { t, i18n } = useTranslation();
+  const editing = purpose.mode === "rename" ? purpose.folder : null;
+  const [name, setName] = useState(editing?.name ?? "");
+  const [picked, setPicked] = useState<ConversationKey[]>(() =>
+    editing ? (editing.items as ConversationKey[]) : purpose.mode === "new" && purpose.key ? [purpose.key] : [],
+  );
+  const [find, setFind] = useState("");
+  const q = find.trim().toLocaleLowerCase(i18n.language);
+  const chosen = new Set<string>(picked);
+  // What it held when the dialog opened first, then the rest by name: an order that stays put while boxes are
+  // ticked (a row never jumps from under the pointer). A search narrows it.
+  const [heldAtOpen] = useState(() => new Set<string>(picked));
+  const shown = [...rows]
+    .filter((r) => !q || r.name.toLocaleLowerCase(i18n.language).includes(q))
+    .sort(
+      (a, b) =>
+        Number(heldAtOpen.has(b.key)) - Number(heldAtOpen.has(a.key)) || a.name.localeCompare(b.name, i18n.language),
+    );
+  const toggle = (key: ConversationKey, on: boolean) =>
+    setPicked((now) => (on ? [...now.filter((k) => k !== key), key] : now.filter((k) => k !== key)));
   const save = () => {
     if (!name.trim()) return;
-    onSave(name);
+    onSave(name, picked);
     onClose();
   };
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={renaming ? t("lab.folders.rename") : t("lab.folders.new")}
+      title={editing ? t("lab.folders.edit") : t("lab.folders.new")}
       closeLabel={t("common.close")}
-      width={400}
+      width={440}
     >
       <form
         style={{ display: "contents" }}
@@ -600,7 +643,7 @@ function FolderNameDialog({
           save();
         }}
       >
-        <DialogBody>
+        <DialogBody className="lab-folder">
           <Field label={t("lab.folders.name")} id="lab-folder-name">
             <Input
               value={name}
@@ -611,6 +654,42 @@ function FolderNameDialog({
               placeholder={t("lab.folders.placeholder")}
             />
           </Field>
+          <fieldset className="lab-folder__pick">
+            <legend className="lab-folder__legend">
+              {t("lab.folders.members")}
+              {picked.length > 0 && <span className="lab-side__tab-count">{picked.length}</span>}
+            </legend>
+            <label className="lab-side__search lab-folder__find">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                value={find}
+                onChange={(e) => setFind(e.target.value)}
+                placeholder={t("lab.folders.find")}
+                aria-label={t("lab.folders.find")}
+                onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              />
+            </label>
+            <ul className="lab-folder__list">
+              {shown.map((r) => {
+                const id = `lab-folder-${r.key}`;
+                const other = folders.find((f) => f.id !== editing?.id && f.items.includes(r.key));
+                return (
+                  <li key={r.key} className="lab-folder__row">
+                    <Checkbox id={id} checked={chosen.has(r.key)} onCheckedChange={(on) => toggle(r.key, on)} />
+                    <label htmlFor={id} className="lab-folder__label">
+                      <FolderFace row={r} />
+                      <span className="lab-folder__name">{r.name}</span>
+                      {other && !chosen.has(r.key) && (
+                        <span className="lab-folder__other">{t("lab.folders.inOther", { name: other.name })}</span>
+                      )}
+                    </label>
+                  </li>
+                );
+              })}
+              {shown.length === 0 && <li className="lab-side__empty">{t("lab.noMatch")}</li>}
+            </ul>
+          </fieldset>
         </DialogBody>
         <DialogFooter>
           <Button type="button" onClick={onClose}>
@@ -622,6 +701,19 @@ function FolderNameDialog({
         </DialogFooter>
       </form>
     </Dialog>
+  );
+}
+
+/** A conversation's small face in the category dialog: the agent's, the person's or the group's. */
+function FolderFace({ row: r }: { row: Row }) {
+  return r.agent ? (
+    <AgentAvatar agentId={r.agent.id} name={r.name} size="sm" />
+  ) : r.member ? (
+    <Avatar name={r.name} size="sm" imageUrl={r.member.image} />
+  ) : r.channel?.icon ? (
+    <ChannelPhoto icon={r.channel.icon} size={24} className="lab-side__group-face" />
+  ) : (
+    <Avatar name={r.name} size="sm" className="lab-side__group-face" />
   );
 }
 
@@ -806,10 +898,13 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
 function ConversationRow({
   row: r,
   menu,
+  pinned = false,
   onPrefetch,
 }: {
   row: Row;
   menu: ReactNode;
+  /** Pinned on top: a pin at the end of its last line says why it sits above newer ones (as WhatsApp's). */
+  pinned?: boolean;
   onPrefetch: (channelId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -836,7 +931,12 @@ function ConversationRow({
           {tag && <span className="lab-side__row-tag">{tag}</span>}
           {r.at && <time className="lab-side__row-time">{when(i18n.language, r.at)}</time>}
         </span>
-        {line && <span className="lab-side__row-line">{line}</span>}
+        {(line || pinned) && (
+          <span className="lab-side__row-bottom">
+            <span className="lab-side__row-line">{line}</span>
+            {pinned && <Icon name="pin" size={14} className="lab-side__row-pin" label={t("lab.pinned")} />}
+          </span>
+        )}
       </span>
     </>
   );

@@ -24402,7 +24402,11 @@
       "delete": "Hapus kategori",
       "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
       "name": "Nama",
-      "placeholder": "Klien, Tim, Pribadi…"
+      "placeholder": "Klien, Tim, Pribadi…",
+      "edit": "Ubah kategori",
+      "members": "Agen dan grup",
+      "find": "Cari percakapan",
+      "inOther": "Di {{name}}"
     },
     "review": {
       "video": "Video",

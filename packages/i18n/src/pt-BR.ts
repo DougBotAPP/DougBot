@@ -6715,6 +6715,10 @@ export const ptBR = {
       empty: "Nada aqui ainda. Use o menu de uma conversa para colocá-la aqui.",
       name: "Nome",
       placeholder: "Clientes, Time, Pessoal…",
+      edit: "Editar categoria",
+      members: "Agentes e grupos",
+      find: "Buscar conversa",
+      inOther: "Em {{name}}",
     },
     review: {
       video: "Vídeo",

@@ -24957,7 +24957,11 @@
       "delete": "Kategoriyi sil",
       "empty": "Burada henüz bir şey yok. Bir sohbeti menüsünden buraya koyun.",
       "name": "Ad",
-      "placeholder": "Müşteriler, Ekip, Kişisel…"
+      "placeholder": "Müşteriler, Ekip, Kişisel…",
+      "edit": "Kategoriyi düzenle",
+      "members": "Ajanlar ve gruplar",
+      "find": "Sohbet ara",
+      "inOther": "{{name}} içinde"
     },
     "review": {
       "video": "Video",

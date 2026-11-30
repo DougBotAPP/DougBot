@@ -25213,7 +25213,11 @@
       "delete": "Categorie verwijderen",
       "empty": "Nog niets hier. Zet een gesprek hier via zijn menu.",
       "name": "Naam",
-      "placeholder": "Klanten, Team, Persoonlijk…"
+      "placeholder": "Klanten, Team, Persoonlijk…",
+      "edit": "Categorie bewerken",
+      "members": "Agents en groepen",
+      "find": "Gesprekken zoeken",
+      "inOther": "In {{name}}"
     },
     "review": {
       "video": "Video",

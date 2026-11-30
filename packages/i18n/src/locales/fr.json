@@ -25834,7 +25834,11 @@
       "delete": "Supprimer la catégorie",
       "empty": "Rien ici pour l'instant. Utilisez le menu d'une conversation pour la mettre ici.",
       "name": "Nom",
-      "placeholder": "Clients, Équipe, Perso…"
+      "placeholder": "Clients, Équipe, Perso…",
+      "edit": "Modifier la catégorie",
+      "members": "Agents et groupes",
+      "find": "Rechercher une conversation",
+      "inOther": "Dans {{name}}"
     },
     "review": {
       "video": "Vidéo",

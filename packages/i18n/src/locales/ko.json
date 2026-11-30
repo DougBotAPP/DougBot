@@ -24291,7 +24291,11 @@
       "delete": "카테고리 삭제",
       "empty": "아직 비어 있습니다. 대화의 메뉴로 여기에 넣을 수 있어요.",
       "name": "이름",
-      "placeholder": "고객, 팀, 개인…"
+      "placeholder": "고객, 팀, 개인…",
+      "edit": "카테고리 편집",
+      "members": "에이전트와 그룹",
+      "find": "대화 검색",
+      "inOther": "{{name}}에 있음"
     },
     "review": {
       "video": "영상",
