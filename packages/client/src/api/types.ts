@@ -5017,7 +5017,16 @@ export interface Routine {
     extraUsedUp?: boolean;
   } | null;
   /** Who thinks for it, and on which computer (`machineName` null for the API). */
-  brain: { kind: BrainKind; machineName: string | null };
+  brain: {
+    kind: BrainKind;
+    machineName: string | null;
+    /** True when the routine runs with an AI of its own (`routines.brain`). */
+    own?: boolean;
+    /** The routine's own model when `own` is true (or ronda's model), else null. */
+    model?: string | null;
+    /** The routine's own effort when `own` is true, else null. */
+    effort?: BrainEffortSetting | null;
+  };
   /**
    * The last 7 days: `ok` counts runs that reported; `skipped` slots that didn't run (replaced ones too);
    * `total` their sum, without the runs a person stopped.
@@ -5114,6 +5123,26 @@ export interface RoutineInput {
   access?: RoutineAccess;
   /** Default `when_new` ("Só quando tiver novidade"). */
   report?: RoutineReport;
+  /** Optional AI override for this routine (`docs/adr/doug-0085-routine-brain.md`); null/omitted uses the agent's own AI. */
+  brain?: RoutineBrainInput | null;
+}
+
+/** What thinks on one routine (`GET …/routines/{id}/brain`, docs/adr/doug-0085-routine-brain.md). */
+export interface RoutineBrain extends AgentBrain {
+  /** True when the routine runs with an AI of its own; false: its agent's. */
+  own: boolean;
+  /** The API model the picker marks: the routine's, else the agent's. */
+  apiModel: string;
+  /** True when the caller owns or manages the agent and may switch plans/accounts freely. */
+  fullAccess: boolean;
+  /** Summary line of what thinks for this routine (`agentThinks`). */
+  line: AgentBrainLine | null;
+}
+
+export interface RoutineBrainInput {
+  brain?: Pick<AgentBrainInput, "brain" | "model" | "account" | "effort"> | null;
+  model?: string;
+  credentialId?: string | null;
 }
 
 /** `PATCH …/routines/{id}`: only what changed (`active: true` also clears a pause reason and a failure streak). */

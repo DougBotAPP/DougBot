@@ -4718,6 +4718,7 @@ export const ptBR = {
       active: "o estado",
       access: "o que pode fazer sozinha",
       report: "quando posta",
+      brain: "a IA",
     },
     someFields: "alguns campos",
     someone: "alguém",
@@ -9824,6 +9825,21 @@ export const ptBR = {
   routines: {
     filters: "Filtrar tarefas que se repetem",
     agentFilter: "Agente",
+    ai: {
+      label: "IA da rotina",
+      agent: "Usar a IA do agente",
+      own: "Escolher IA para esta rotina",
+      ownChip: "IA própria · {{model}}",
+      agentHint: "Roda com a IA configurada em {{agent}}.",
+      ownHint: "Roda só esta rotina com {{model}}, sem mudar a IA principal de {{agent}}.",
+      saved: "Esta rotina agora roda com {{model}}.",
+      restored: "Esta rotina voltou a usar a IA de {{agent}}.",
+      model: "Modelo",
+      effort: "Esforço",
+      account: "Conta",
+      kind: "Quem pensa",
+      auto: "Automático",
+    },
     resume: "Retomar",
     pause: "Pausar",
     edit: "Editar",
@@ -17091,6 +17107,8 @@ export const ptBR = {
       editorOnly:
         "Só quem criou a tarefa que se repete, o dono do agente, quem pode editar o agente ou um admin pode mudá-la.",
       widgetFixed: "Esta tarefa que se repete mantém um widget atualizado. Mude pelo widget.",
+      modelUnavailable: "Esse modelo de API ainda não tem chave configurada neste espaço.",
+      invalidKey: "Escolha uma chave de API válida para esse modelo neste espaço.",
     },
     run: {
       notContinuable: "Esta resposta não pode mais ser continuada.",

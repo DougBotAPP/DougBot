@@ -373,6 +373,7 @@ export * from "./ronda";
 export * from "./router";
 export * from "./router-jev";
 export * from "./router-plan";
+export * from "./routine-brain";
 export * from "./routine-brief";
 export * from "./routine-hooks";
 export * from "./routine-ledger";

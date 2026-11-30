@@ -6,6 +6,7 @@ import {
   useCustomServers,
   useMailAccounts,
   useMailFolders,
+  useModels,
   useRoutineAction,
   useRoutines,
   useRuleDescribe,
@@ -15,6 +16,7 @@ import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { splitAddresses } from "@dougbot/client/lib/mail";
+import { apiModelName } from "@dougbot/client/lib/providers";
 import { routineReachWarnings } from "@dougbot/client/lib/reach";
 import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
 import { busyOnComputer, eventWebhook, runsPerDay } from "@dougbot/client/lib/routine-view";
@@ -42,6 +44,7 @@ import {
   type IconName,
   Locked,
   OPTION_ROW,
+  ProviderLogo,
   Segmented,
   Text,
   useToast,
@@ -161,6 +164,7 @@ function Form({ routine }: { routine: Routine | undefined }) {
   );
   const targetLabel = useTargetLabel();
   const action = useRoutineAction(orgId);
+  const models = useModels();
   // The agents this person may make a routine for (`createsRoutinesFor`, ADR 0085 addendum of 2026-11-17), as the
   // server checks a new routine and a move to another agent. A routine being edited keeps its own agent.
   const agents = useMemo(
@@ -969,6 +973,55 @@ function Form({ routine }: { routine: Routine | undefined }) {
               />
             ))}
           </GroupedList>
+
+          <GroupedHeader>{t("routines.ai.label")}</GroupedHeader>
+          <Segmented
+            wide="fit"
+            items={[
+              { key: "agent", label: t("routines.ai.agent") },
+              { key: "own", label: t("routines.ai.own") },
+            ]}
+            value={d.aiMode}
+            onChange={(k) => set({ aiMode: k as "agent" | "own" })}
+          />
+          {d.aiMode === "own" ? (
+            <>
+              <View style={styles.gap} />
+              <GroupedList>
+                <GroupedRow
+                  icon="sparkle"
+                  label={t("routines.ai.model")}
+                  value={apiModelName(
+                    t,
+                    d.aiModel || "auto",
+                    models.data?.models.find((m) => m.id === d.aiModel)?.label,
+                    undefined,
+                  )}
+                  chevron
+                  onPress={() => {
+                    const available = (models.data?.models ?? []).filter(
+                      (m) => m.available !== false && m.pick !== false,
+                    );
+                    void pickOne({
+                      title: t("routines.ai.model"),
+                      search: true,
+                      value: d.aiModel || "auto",
+                      options: [
+                        { key: "auto", label: t("routines.ai.auto") },
+                        ...available.map((m) => ({
+                          key: m.id,
+                          label: m.label,
+                          leading: { kind: "node" as const, node: <ProviderLogo id={m.provider} size="sm" /> },
+                        })),
+                      ],
+                    }).then((picked) => {
+                      if (picked) set({ aiModel: picked });
+                    });
+                  }}
+                />
+              </GroupedList>
+            </>
+          ) : null}
           {routineReachWarnings(d.prompt, dir.agents, {
             agentId: d.agentId || null,
             creatorUserId: creator === me ? null : creator,

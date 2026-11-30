@@ -17,9 +17,9 @@ import {
   rightHandStandIn,
   thinkingAgent,
 } from "./right-hand";
-import { withRondaModel } from "./ronda";
 import { orgKeyProviders, orgModelProvider, type RoutingSetup } from "./router";
 import { planSignInsOf } from "./router-plan";
+import { type RoutineBrainSetting, routineThinkerResolved, withRoutineBrain } from "./routine-brain";
 import type { AgentRun } from "./runs";
 
 /**
@@ -131,11 +131,16 @@ export async function agentAiState(
   run?: AiRun,
   viewer?: string,
   background = false,
+  routineBrain?: RoutineBrainSetting | null,
 ): Promise<AgentAi> {
   const person = run ? await rightHandPerson(deps.db, given, run) : (viewer ?? null);
   const thinker = await thinkingAgent(deps.db, given, person);
-  // A ronda's own model thinks for its run, in place of the agent's brain (ADR 9004 §5).
-  const agent = run ? await withRondaModel(deps.db, thinker, run) : thinker;
+  // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md).
+  const agent = run
+    ? await withRoutineBrain(deps.db, thinker, run)
+    : routineBrain
+      ? await routineThinkerResolved(deps.db, thinker, routineBrain)
+      : thinker;
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
   // The Doug never stays without an AI while another can think for it (ADR 0137 §7, amended 2026-11-15): another plan
   // of the person's, else the workspace's key (ADR doug-0003, addendum 2026-11-20, item 7). A mission's turn keeps its
@@ -252,8 +257,8 @@ async function plansNotYours(db: Executor, orgId: string, person: string): Promi
  * neither answers work nobody asked for while it serves only its owner nor waits for its computer. Work a person set
  * up thinks for them first (`rightHandWorkAi`).
  */
-export const backgroundAiState = (deps: AiStatusDeps, agent: AiAgent) =>
-  agentAiState(deps, agent, undefined, undefined, true);
+export const backgroundAiState = (deps: AiStatusDeps, agent: AiAgent, routineBrain?: RoutineBrainSetting | null) =>
+  agentAiState(deps, agent, undefined, undefined, true, routineBrain);
 
 /**
  * Whose AI the right hand's work nobody is behind thinks with (ADR 0137 §11): of the people who set it up, first to
@@ -264,11 +269,12 @@ export async function rightHandWorkAi(
   deps: AiStatusDeps,
   agent: AiAgent,
   people: readonly (string | null | undefined)[],
+  routineBrain?: RoutineBrainSetting | null,
 ): Promise<{ person: string | null; ai: AgentAi }> {
   const named = await membersAmong(deps.db, agent.orgId, people);
   let first: { person: string | null; ai: AgentAi } | null = null;
   for (const person of [...named, null]) {
-    const ai = await agentAiState(deps, agent, undefined, person ?? undefined, true);
+    const ai = await agentAiState(deps, agent, undefined, person ?? undefined, true, routineBrain);
     if (ai.state !== "no_ai") return { person, ai };
     first ??= { person, ai };
   }

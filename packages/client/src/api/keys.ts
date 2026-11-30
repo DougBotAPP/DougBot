@@ -225,6 +225,7 @@ export const keys = {
   threadMission: (orgId: string, threadId: string) => ["org", orgId, "missions", "thread", threadId] as const,
   threadTasks: (orgId: string, threadId: string) => ["org", orgId, "missions", "tasks", threadId] as const,
   routines: (orgId: string) => ["org", orgId, "routines"] as const,
+  routineBrain: (orgId: string, id: string) => ["org", orgId, "routines", "brain", id] as const,
   routineRuns: (orgId: string, id: string) => ["org", orgId, "routines", "runs", id] as const,
   routineHook: (orgId: string, id: string) => ["org", orgId, "routines", "hook", id] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
