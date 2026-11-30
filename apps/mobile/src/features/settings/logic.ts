@@ -110,7 +110,7 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
     href: "/settings/access",
     allowed: (o) => can(o, "manage_agents"),
   },
-  // AI apps (ADR 0119): each person's own connections in this workspace; connecting one happens on the web.
+  // AI apps (ADR 0119): each person's own connections and personal tokens in this workspace.
   { id: "apps", group: "connectors", icon: "share", href: "/settings/apps", allowed: () => true },
   // Dispositivos: every member sees the computers and the phones they reach, and connects their own (ADR 0025).
   { id: "computers", group: "advanced", icon: "laptop", href: "/settings/devices", allowed: (o) => can(o, "read") },

@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { signOut } from "@/features/account";
 import { agentLook } from "@/features/shared/logic";
 import { authClient } from "@/lib/auth";
@@ -283,9 +284,11 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     >
       {deletingAccount ? (
         <GestureHandlerRootView style={[styles.screen, { backgroundColor: c.bg }]}>
-          <ToastHost>
-            <DeleteAccountScreen onClose={() => setDeletingAccount(false)} />
-          </ToastHost>
+          <SafeAreaProvider>
+            <ToastHost>
+              <DeleteAccountScreen onClose={() => setDeletingAccount(false)} />
+            </ToastHost>
+          </SafeAreaProvider>
         </GestureHandlerRootView>
       ) : null}
     </Modal>

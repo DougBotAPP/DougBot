@@ -53,6 +53,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  EmptyState,
   fieldText,
   GROUPED_ROW,
   GroupedFooter,
@@ -95,9 +96,26 @@ const AUDIENCE_MODES: readonly AudienceMode[] = ["everyone", "people", "owner"];
  * voice, audience, editors, memories, given rules, always-approved rules, Ask Doug, and archive/delete.
  */
 export function AgentSettingsScreen({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const dir = useDirectory();
+  const agent = dir.agentById.get(id);
+  if (!agent) {
+    return (
+      <View style={[styles.screen, { backgroundColor: c.grouped }]}>
+        <PushedHeader title={t("mobile.agentLite.settings")} solid={false} grouped />
+        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+      </View>
+    );
+  }
+  return <AgentSettingsBody agent={agent} />;
+}
+
+function AgentSettingsBody({ agent }: { agent: Agent }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const id = agent.id;
   const orgId = useOrgId();
   const meId = useMeId();
   const org = useOrg().org;
@@ -110,34 +128,32 @@ export function AgentSettingsScreen({ id }: { id: string }) {
   const liveVoice = useLiveVoice(orgId).data;
   const roles = useRoles(orgId).data?.roles ?? [];
   const update = useUpdateAgent(orgId, id);
-  const agent = dir.agentById.get(id);
-  const name = agent?.name ?? "";
+  const name = agent.name;
   const g = agentGrammar(name);
   const doug = rightHandOf(dir.agents);
   const rightHand = isRightHand(agent);
-  const mine = Boolean(meId && agent?.ownerUserId === meId);
+  const mine = Boolean(meId && agent.ownerUserId === meId);
   const manages = managesAgent(agent);
   const decides = mine || manages;
   const details = seesDetails(agent);
   const edits = rightHand ? can(org, "manage_agents") : mine || manages || editsAgent(agent);
   const { removing, chooseRemove } = useRemoveAgent(id, name);
 
-  const [budget, setBudget] = useState(agent?.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   useEffect(() => {
-    setBudget(agent?.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  }, [agent?.monthlyBudgetUsd]);
+    setBudget(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  }, [agent.monthlyBudgetUsd]);
 
   const [audienceOpen, setAudienceOpen] = useState(false);
 
   const thinks =
-    agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
+    agent.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
   const aiLabel =
-    thinks?.text ?? (agent?.model ? (modelLabel(agent.model) ?? agent.model) : t("mobile.agentLite.aiNone"));
-  const aiMark = thinks?.mark ?? agent?.brain?.maker;
+    thinks?.text ?? (agent.model ? (modelLabel(agent.model) ?? agent.model) : t("mobile.agentLite.aiNone"));
+  const aiMark = thinks?.mark ?? agent.brain?.maker;
   const editorsLine = useEditorsSummary();
 
   const saveBudget = () => {
-    if (!agent) return;
     const typed = budget.trim().replace(",", ".");
     const amount = typed === "" ? null : Number(typed);
     if (amount !== null && (!Number.isFinite(amount) || amount <= 0)) {
@@ -151,12 +167,9 @@ export function AgentSettingsScreen({ id }: { id: string }) {
 
   const level = shownApprovalsLevel(agent, update);
   const approvalsLabel =
-    agent && followsWorkspace(agent) && !update.isPending
-      ? t("approvalsLevel.follows")
-      : t(`approvalsLevel.${level}.title`);
+    followsWorkspace(agent) && !update.isPending ? t("approvalsLevel.follows") : t(`approvalsLevel.${level}.title`);
 
   const chooseApprovalsLevel = async () => {
-    if (!agent) return;
     const currentValue = followsWorkspace(agent) ? WORKSPACE_DEFAULT : level;
     const picked = await pickOne({
       title: t("approvalsLevel.title"),
@@ -182,16 +195,15 @@ export function AgentSettingsScreen({ id }: { id: string }) {
     }
   };
 
-  const voiceEnabled = liveVoice?.state === "ok" && decides && Boolean(agent);
+  const voiceEnabled = liveVoice?.state === "ok" && decides;
   const isHouseVoice = liveVoice?.engine === "house";
-  const currentHouseVoice = agent?.houseVoice ?? DEFAULT_HOUSE_VOICE;
-  const currentLiveVoice = agent ? liveVoiceFor(agent.id, agent.voice) : "";
+  const currentHouseVoice = agent.houseVoice ?? DEFAULT_HOUSE_VOICE;
+  const currentLiveVoice = liveVoiceFor(agent.id, agent.voice);
   const voiceLabel = isHouseVoice
     ? (houseVoiceInfo(currentHouseVoice)?.label ?? currentHouseVoice)
     : liveVoiceLabel(currentLiveVoice);
 
   const chooseVoice = async () => {
-    if (!agent) return;
     const lang = i18n.language.slice(0, 2);
     const options = isHouseVoice
       ? HOUSE_VOICE_CATALOG.map((v) => ({
@@ -221,16 +233,14 @@ export function AgentSettingsScreen({ id }: { id: string }) {
     });
   };
 
-  const instructionsPreview = (agent?.instructions ?? "").trim();
-  const audienceLine = agent
-    ? audienceSummary(
-        t,
-        agent,
-        (userId) => dir.memberById.get(userId)?.name,
-        (roleId) => roles.find((r) => r.id === roleId)?.name,
-        org ?? undefined,
-      )
-    : "";
+  const instructionsPreview = (agent.instructions ?? "").trim();
+  const audienceLine = audienceSummary(
+    t,
+    agent,
+    (userId) => dir.memberById.get(userId)?.name,
+    (roleId) => roles.find((r) => r.id === roleId)?.name,
+    org ?? undefined,
+  );
 
   return (
     <View style={[styles.screen, { backgroundColor: c.grouped }]}>

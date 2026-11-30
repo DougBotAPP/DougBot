@@ -20,6 +20,7 @@ import {
   picksOf,
 } from "@dougbot/client/lib/import/flow";
 import { parsePackage } from "@dougbot/client/lib/import/index";
+import { ImportError, importFileCap, TEXT_PATH } from "@dougbot/client/lib/import/shared";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { helpUrl } from "@dougbot/client/lib/server";
 import { useQueryClient } from "@tanstack/react-query";
@@ -136,6 +137,13 @@ export function ImportScreen() {
     let step: ImportFailure["step"] = "read";
     setPhase("reading");
     try {
+      const cap = importFileCap(picked.name);
+      if (picked.size != null && picked.size > cap) {
+        throw new ImportError("tooLarge", { kind: "file", have: picked.size, max: cap, name: picked.name });
+      }
+      if (!TEXT_PATH.test(picked.name)) {
+        throw new ImportError("unknown");
+      }
       const text = await new File(picked.uri).text();
       step = "plan";
       const modelList = await qc.fetchQuery({ queryKey: keys.models, queryFn: () => api.agents.models() });

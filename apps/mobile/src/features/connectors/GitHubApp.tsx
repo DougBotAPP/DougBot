@@ -71,8 +71,8 @@ export function useInstallGitHubAppHere() {
 /**
  * The GitHub connection's screen, as the web's Repositórios do GitHub: the accounts the app is installed on (each
  * opens Gerenciar no GitHub and Remover), installing on another account, an account for GitHub through the app
- * alone; and, for the server's owner only, this server's app, made in the browser (GitHub's manifest flow needs its
- * session).
+ * alone; and, for the server's owner only, this server's app, created on GitHub through the manifest flow and
+ * returned straight back to the app.
  */
 export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => void }) {
   const { t } = useTranslation();
@@ -138,13 +138,26 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
     );
   const createServerApp = async () => {
     if (startManifest.isPending) return;
+    markFinishing("manifest");
     try {
-      const startUrl = await startManifest.mutateAsync(`/org/${orgId}/settings/connectors`);
-      await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);
+      const startUrl = await startManifest.mutateAsync(APP_OAUTH_RETURN);
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);
+      if (result.type === "success") {
+        const answer = authAnswerOf(result.url);
+        if (answer?.kind === "error") {
+          errorHaptic();
+          toast({ title: oauthReturnText(t, answer.error), icon: "x" });
+        } else if (answer?.kind === "code" && answer.state === "manifest" && answer.code === "created") {
+          successHaptic();
+          toast({ title: t("githubApp.server.created") });
+        }
+      }
       void info.refetch();
     } catch (error) {
       errorHaptic();
       toast({ title: knownErrorText(t, error) ?? t("mobile.app.failed"), icon: "x" });
+    } finally {
+      doneFinishing("manifest");
     }
   };
   const dropServerApp = () => {

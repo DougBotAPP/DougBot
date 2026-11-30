@@ -3,7 +3,7 @@ import { editsAgent, managesAgent } from "@dougbot/client/lib/audience";
 import { AGENT_HANDLE, cleanHandle, handleProblemText, takenHandles } from "@dougbot/client/lib/new-agent";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { colorKey, gradientOf, isHexColor } from "@dougbot/ui/agent/engine";
+import { colorKey, gradientOf, isHexColor, rgbOf } from "@dougbot/ui/agent/engine";
 import { lookDoBot } from "@dougbot/ui/brand/dougbot-time";
 import { useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
@@ -400,6 +400,17 @@ function AgentLookForm({ agent, rightHand, canEditLook }: { agent: Agent; rightH
   );
 }
 
+/** Contrasting foreground icon color for a swatch hex tone. */
+function swatchInk(hex: string): string {
+  const [r, g, b] = rgbOf(hex);
+  const linear = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = 0.2126 * linear(r ?? 0) + 0.7152 * linear(g ?? 0) + 0.0722 * linear(b ?? 0);
+  return lum > 0.35 ? "#111111" : "#ffffff";
+}
+
 /**
  * Shared native look pickers (color presets + optional custom hex, shape, eyes, accessory) used by
  * `AgentLookScreen` and `AgentNewScreen`.
@@ -445,7 +456,7 @@ export function LookPickers({
       >
         <View style={styles.swatchGrid}>
           {AGENT_COLORS.map((color) => {
-            const [swatch] = gradientOf(color);
+            const [, swatch] = gradientOf(color);
             const selected = look.color === color;
             return (
               <PressScale
@@ -462,7 +473,7 @@ export function LookPickers({
                 style={[styles.swatchRing, { borderColor: selected ? c.ink : "transparent" }]}
               >
                 <View style={[styles.swatchDot, { backgroundColor: swatch }]}>
-                  {selected ? <Icon name="check" size={16} color="#ffffff" /> : null}
+                  {selected ? <Icon name="check" size={16} color={swatchInk(swatch)} /> : null}
                 </View>
               </PressScale>
             );
@@ -478,14 +489,19 @@ export function LookPickers({
                 tapHaptic();
                 setCustomOpen((open) => !open);
                 if (!hexDraft || hexDraft === "#") {
-                  setHexDraft(isCustom ? look.color : gradientOf(look.color)[0]);
+                  setHexDraft(isCustom ? look.color : gradientOf(look.color)[1]);
                 }
               }}
               style={[styles.swatchRing, { borderColor: isCustom || customOpen ? c.ink : "transparent" }]}
             >
-              <View style={[styles.swatchDot, { backgroundColor: isCustom ? look.color : c.sunken }]}>
-                <Icon name="pen" size={15} color={isCustom ? "#ffffff" : c.ink2} />
-              </View>
+              {(() => {
+                const customSwatch = isCustom ? gradientOf(look.color)[1] : null;
+                return (
+                  <View style={[styles.swatchDot, { backgroundColor: customSwatch ?? c.sunken }]}>
+                    <Icon name="pen" size={15} color={customSwatch ? swatchInk(customSwatch) : c.ink2} />
+                  </View>
+                );
+              })()}
             </PressScale>
           ) : null}
         </View>

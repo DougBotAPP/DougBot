@@ -164,13 +164,13 @@ const KEPT: Exception[] = [
     file: "src/features/connectors/GitHubApp.tsx",
     snippet: "const result = await WebBrowser.openAuthSessionAsync(url, APP_RETURN_URL);",
     rule: "openAuthSessionAsync",
-    why: "GitHub's own consent page for the app's manifest",
+    why: "GitHub's own installation consent page, handed back by its return address",
   },
   {
     file: "src/features/connectors/GitHubApp.tsx",
-    snippet: "await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);",
+    snippet: "const result = await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);",
     rule: "openAuthSessionAsync",
-    why: "a connector's sign-in at its provider, handed back by its return address",
+    why: "GitHub's own app manifest creation page for a self-hosted server's owner, handed back by its return address",
   },
   {
     file: "src/features/connectors/ConnectSheet.tsx",
@@ -225,10 +225,11 @@ test("no screen leaves the app for its own server: every row pushes a native scr
   for (const { path, file } of files) {
     const source = code(path);
     source.split("\n").forEach((line, i) => {
-      const rule = RULES.find((r) => r.pattern.test(line))?.id;
-      if (!rule) return;
-      const kept = keptFor(file, rule).some((k) => line.includes(k.snippet));
-      if (!kept) strays.push(`${file}:${i + 1} [${rule}] ${line.trim()}`);
+      for (const { id: rule, pattern } of RULES) {
+        if (!pattern.test(line)) continue;
+        const kept = keptFor(file, rule).some((k) => line.includes(k.snippet));
+        if (!kept) strays.push(`${file}:${i + 1} [${rule}] ${line.trim()}`);
+      }
     });
   }
   expect(strays).toEqual([]);
@@ -242,8 +243,16 @@ test("no agent page opens on the website: there is no such call anywhere", () =>
       if (/\b(?:openSitePath|useOpenAgentSite|agentSitePath|newAgentSitePath)\s*\(/.test(line))
         found.push(`${file}:${i + 1} ${line.trim()}`);
       if (/\b(?:webSettingsUrl|appsSettingsUrl)\s*\(/.test(line)) found.push(`${file}:${i + 1} ${line.trim()}`);
-      if (/\bopenLink(?:Async)?\s*\([^)\n]*\bserverUrl\s*\(/.test(line)) found.push(`${file}:${i + 1} ${line.trim()}`);
     });
+    for (const pattern of [
+      /\bopenLink(?:Async)?\s*\([\s\S]{0,200}?\bserverUrl\s*\(/g,
+      /\b(?:openBrowserAsync|Linking\.openURL)\s*\([\s\S]{0,200}?\bserverUrl\s*\(/g,
+    ]) {
+      for (const match of source.matchAll(pattern)) {
+        const line = source.slice(0, match.index ?? 0).split("\n").length;
+        found.push(`${file}:${line} ${match[0].replace(/\s+/g, " ").trim()}`);
+      }
+    }
   }
   expect(found).toEqual([]);
 });
@@ -261,13 +270,15 @@ test("every WebView of the app is one of the five pages it must draw, and a sett
 test("every exception is real: its file exists and still says its line", () => {
   const stale = KEPT.filter((k) => {
     const path = join(APP, k.file);
+    const rule = RULES.find((r) => r.id === k.rule);
+    if (!rule) return true;
     let source: string;
     try {
       source = code(path);
     } catch {
       return true;
     }
-    return !source.split("\n").some((line) => line.includes(k.snippet));
+    return !source.split("\n").some((line) => line.includes(k.snippet) && rule.pattern.test(line));
   });
   expect(stale.map((k) => `${k.file} [${k.rule}] ${k.snippet}`)).toEqual([]);
 });
