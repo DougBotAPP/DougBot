@@ -9,7 +9,7 @@ import {
   type PortalType,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { portalColumnOf } from "./approval-portal";
+import { cleanupFailedSend, portalColumnOf } from "./approval-portal";
 import { storedFileOfArtifact } from "./artifacts";
 import { afterApproveOf, type DesignDelivery } from "./design-delivery";
 import { ConflictError, ValidationError } from "./errors";
@@ -655,7 +655,11 @@ const fileName = (title: string, ext: string) =>
 async function waitFor(portal: ApprovalPortal, job: PortalJob) {
   for (let i = 0; i < 40 && job.state === "sending"; i++) {
     await new Promise((r) => setTimeout(r, 3000));
-    job = (await portal.job(job.id)) ?? job;
+    try {
+      job = (await portal.job(job.id)) ?? job;
+    } catch {
+      // Keep waiting across transient bridge read errors instead of losing the accepted job.
+    }
   }
   return job;
 }
@@ -750,8 +754,9 @@ export async function runEditorSend(
     cards.push(made);
   }
   const card = review.portalCard ? cards.find((c) => c.id === review.portalCard) : undefined;
+  if (done?.state === "failed" && done.item) return;
   let job: PortalJob | null = done?.job ? await portal.job(done.job).catch(() => null) : null;
-  if (!job || job.state === "failed") {
+  if (!job || (job.state === "failed" && !job.item)) {
     const post = review.post ?? {};
     let cover: string | undefined;
     if (post.cover && !post.noCover) {
@@ -777,15 +782,22 @@ export async function runEditorSend(
   job = await waitFor(portal, job);
   if (job.state === "sending") throw new Error("the portal is still sending");
   if (job.state === "failed" || !job.item) {
-    const error = job.error ?? (job.missing.length ? `faltou: ${job.missing.join(", ")}` : "o portal recusou");
-    await setDelivery(deps.db, review.id, { state: "failed", job: job.id, error, at: now() });
-    await line(
-      deps,
-      review,
-      "assistant",
-      `«${review.title}» não subiu ao portal: ${error}. Dá para tentar de novo na tarefa.`,
-      "delivered",
-    );
+    const cleaned = await cleanupFailedSend(portal, client, job, by?.name ?? undefined);
+    const error =
+      cleaned.job.error ??
+      (cleaned.job.missing.length ? `faltou: ${cleaned.job.missing.join(", ")}` : "o portal recusou");
+    await setDelivery(deps.db, review.id, {
+      state: "failed",
+      job: cleaned.job.id,
+      item: cleaned.job.item,
+      link: cleaned.job.link,
+      error,
+      at: now(),
+    });
+    const tail = cleaned.job.item
+      ? `O item ${cleaned.job.item}${cleaned.job.link ? ` (${cleaned.job.link})` : ""} ficou criado no portal; confira ou remova antes de tentar de novo.`
+      : "Dá para tentar de novo na tarefa.";
+    await line(deps, review, "assistant", `«${review.title}» não subiu ao portal: ${error}. ${tail}`, "delivered");
     return;
   }
   const link = job.link ? ` ${job.link}` : "";

@@ -185,11 +185,34 @@ export type PortalSendProblem = "noFiles" | "tooMany" | "reelOneVideo" | "notMed
  * The type a card's send starts on: its own, except a card left at the default (`image`) that holds one video, the
  * approved video Review put on it (doug-0019 §4), which goes up as a reel.
  */
-export function portalSendType(card: Pick<PortalCard, "type" | "files"> | null): PortalType {
+export function portalSendType<F extends { name: string }>(
+  card: { type: PortalType; files: readonly F[] } | null,
+): PortalType {
   if (!card) return "reel";
-  const [only, ...more] = card.files;
-  if (card.type === "image" && only && more.length === 0 && previewKindOfName(only.name) === "video") return "reel";
+  if (card.type === "image") {
+    const videos = card.files.filter((f) => previewKindOfName(f.name) === "video");
+    const images = card.files.filter((f) => previewKindOfName(f.name) === "image");
+    if (videos.length === 1 && (card.files.length === 1 || (card.files.length === 2 && images.length === 1))) {
+      return "reel";
+    }
+  }
   return card.type;
+}
+
+/** Initial type, media files and cover for SendDialog: splits a reel card's video and cover into their own fields. */
+export function portalSendInitial<F extends { name: string }>(
+  card: { type: PortalType; files: F[] } | null,
+): { type: PortalType; files: F[]; cover: F | null } {
+  const type = portalSendType(card);
+  const all = card?.files ?? [];
+  if (type === "reel" && all.length === 2) {
+    const videos = all.filter((f) => previewKindOfName(f.name) === "video");
+    const images = all.filter((f) => previewKindOfName(f.name) === "image");
+    if (videos.length === 1 && images.length === 1 && images[0]) {
+      return { type, files: videos, cover: images[0] };
+    }
+  }
+  return { type, files: all, cover: null };
 }
 
 export function portalSendProblem(

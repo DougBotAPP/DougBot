@@ -251,25 +251,63 @@ export async function sendForApproval(
   // A send that finishes a card and says no caption takes the card's: the caption is written on the card (ADR 9001
   // §11), and a post that went up without it reached the client with none.
   let caption = input.caption?.trim() || undefined;
-  if (!caption && input.card) {
+  let cardBeforeItem: string | null = null;
+  if (input.card) {
     const cards = await portal.cards(input.client).catch(() => []);
-    caption = cards.find((c) => c.id === input.card)?.caption.trim() || undefined;
+    const before = cards.find((c) => c.id === input.card);
+    cardBeforeItem = before?.item ?? null;
+    if (!caption) caption = before?.caption.trim() || undefined;
   }
   const uploaded = [];
   for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  const job = await portal.send({
-    client: input.client,
-    type: input.type,
-    files: uploaded,
-    cover: cover ? await portal.upload(cover.name, cover.bytes) : undefined,
-    title: input.title?.trim() || undefined,
-    caption,
-    editor: input.editor,
-    card: input.card,
-    key: input.key,
-    by: input.by,
-  });
-  if (input.card && job.state !== "failed") {
+  const uploadedCover = cover ? await portal.upload(cover.name, cover.bytes) : undefined;
+  let job: PortalJob;
+  try {
+    job = await portal.send({
+      client: input.client,
+      type: input.type,
+      files: uploaded,
+      cover: uploadedCover,
+      title: input.title?.trim() || undefined,
+      caption,
+      editor: input.editor,
+      card: input.card,
+      key: input.key,
+      by: input.by,
+    });
+  } catch (error) {
+    let createdItem = error instanceof ApprovalPortalError ? error.item : null;
+    const createdLink = error instanceof ApprovalPortalError ? error.link : null;
+    if (!createdItem && input.card && !cardBeforeItem) {
+      const afterCards = await portal.cards(input.client).catch(() => []);
+      createdItem = afterCards.find((c) => c.id === input.card)?.item ?? null;
+    }
+    if (createdItem) {
+      let removed = false;
+      try {
+        await portal.deleteItem(input.client, createdItem, input.by);
+        removed = true;
+      } catch {
+        removed = false;
+      }
+      if (removed) {
+        if (error instanceof ApprovalPortalError && error.item) {
+          throw new ApprovalPortalError(error.status, error.message);
+        }
+        throw error;
+      }
+      const status = error instanceof ApprovalPortalError ? error.status : 502;
+      const baseMsg = error instanceof Error ? error.message : String(error);
+      const suffix = ` (item ${createdItem}${createdLink ? `, ${createdLink}` : ""} was created at the portal)`;
+      throw new ApprovalPortalError(status, baseMsg.includes(createdItem) ? baseMsg : `${baseMsg}${suffix}`, {
+        item: createdItem,
+        link: createdLink,
+      });
+    }
+    throw error;
+  }
+  const { job: finalJob } = await cleanupFailedSend(portal, input.client, job, input.by);
+  if (input.card && finalJob.state !== "failed") {
     await keepSentFiles(
       portal,
       input.client,
@@ -278,7 +316,27 @@ export async function sendForApproval(
       input.by,
     ).catch(() => undefined);
   }
-  return job;
+  return finalJob;
+}
+
+/**
+ * A failed send that already created an item on the portal must not leave a duplicate or broken post waiting for the
+ * client: delete it immediately, and if deletion fails, preserve `item` and `link` on the returned job so every caller
+ * reports the created id instead of blindly retrying.
+ */
+export async function cleanupFailedSend(
+  portal: Pick<ApprovalPortal, "deleteItem">,
+  client: string,
+  job: PortalJob,
+  by?: string,
+): Promise<{ job: PortalJob; removedItem: string | null }> {
+  if (job.state !== "failed" || !job.item) return { job, removedItem: null };
+  try {
+    await portal.deleteItem(client || job.client, job.item, by);
+    return { job: { ...job, item: null, link: null }, removedItem: job.item };
+  } catch {
+    return { job, removedItem: null };
+  }
 }
 
 /**
@@ -505,11 +563,20 @@ export interface PortalToolDeps {
    * one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Absent on a bridge's portal.
    */
   clients?: { publicUrl: string; secret: string };
+  /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
+  settle?: { waitMs?: number; pollMs?: number };
 }
 
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 const failed = (error: unknown): ToolOutput => {
-  if (error instanceof ApprovalPortalError || error instanceof ValidationError) {
+  if (error instanceof ApprovalPortalError) {
+    const extra =
+      error.item && !error.message.includes(error.item)
+        ? ` (item ${error.item}${error.link ? `, ${error.link}` : ""} was created at the portal)`
+        : "";
+    return { content: `The approval portal refused: ${error.message}${extra}`, isError: true };
+  }
+  if (error instanceof ValidationError) {
     return { content: `The approval portal refused: ${error.message}`, isError: true };
   }
   throw error;
@@ -1020,9 +1087,22 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           },
         );
         // An image is at the portal within seconds; a video goes on converting there, and its link works meanwhile.
-        const done = await settled(portal, job);
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
-          return { content: `The send failed: ${done.error ?? "the portal gave no reason"}`, isError: true };
+          const cleaned = await cleanupFailedSend(portal, str(input.client), done, by);
+          const reason = cleaned.job.error ?? "the portal gave no reason";
+          if (cleaned.job.item) {
+            return {
+              content: `The send failed: ${reason}. Item ${cleaned.job.item} was already created at the portal${cleaned.job.link ? ` (${cleaned.job.link})` : ""}; check or remove it before sending again.`,
+              isError: true,
+            };
+          }
+          return {
+            content: cleaned.removedItem
+              ? `The send failed: ${reason} (removed partial item ${cleaned.removedItem} from the portal).`
+              : `The send failed: ${reason}`,
+            isError: true,
+          };
         }
         if (ctx.db) {
           await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
@@ -1035,7 +1115,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           content:
             (done.state === "done"
               ? `Sent to ${done.client}'s approval: "${done.title ?? ""}" (item ${done.item ?? "?"}).`
-              : `Sending to ${job.client}'s approval; a video takes a few minutes to finish at the portal.`) +
+              : `Sending to ${job.client}'s approval (job ${done.id}${done.item ? `, item ${done.item}` : ""}); a video takes a few minutes to finish at the portal. Check portal_board before sending again.`) +
             (done.link ? ` Link: ${done.link}` : "") +
             (done.missing.length ? ` Still missing: ${done.missing.join(", ")}.` : ""),
           data: { outcome: stepOutcomeOf("posts_sent", 1) },
@@ -1088,7 +1168,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
             by,
           },
         );
-        const done = await settled(portal, job);
+        const done = await settled(portal, job, deps.settle?.waitMs, deps.settle?.pollMs);
         if (done.state === "failed") {
           return {
             content: `The new version didn't go up: ${done.error ?? "the portal gave no reason"}`,
@@ -1309,12 +1389,16 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
 }
 
 /** Waits a short while for a send to end, so the answer usually carries the link. */
-async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000): Promise<PortalJob> {
+async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, pollMs = 1000): Promise<PortalJob> {
   const until = Date.now() + waitMs;
   let last = job;
   while (last.state === "sending" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    last = (await portal.job(job.id)) ?? last;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    try {
+      last = (await portal.job(job.id)) ?? last;
+    } catch {
+      // A transient poll failure must not throw away an already-accepted send and trigger a duplicate.
+    }
   }
   return last;
 }

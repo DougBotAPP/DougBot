@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeApprovalPortal } from "@dougbot/adapters";
+import { type ApprovalPortal, ApprovalPortalError, createFakeApprovalPortal, type PortalJob } from "@dougbot/adapters";
 import {
   approvedOnCard,
   createFileArtifact,
@@ -117,5 +117,108 @@ describe("the review gate", () => {
       added: 0,
     });
     expect(await files()).toHaveLength(1);
+  });
+
+  test("send_for_approval removes orphan items on async failure, returns created item id if deletion fails, and survives transient poll errors", async () => {
+    f = await setup();
+    const base = createFakeApprovalPortal({ items: [] });
+    const deps: VideoReviewDeps = {
+      db: f.db,
+      pubsub: f.pubsub,
+      artifacts: f.artifactDeps,
+      engines: () => [],
+      publicUrl: "https://doug.example",
+      portal: base,
+    };
+    const v1 = await video("tour-2501.mp4");
+    const sent = await sendForReview(deps, ctx(), { artifactId: v1.id, title: "Tour 2501" });
+    await decideVideoReview(deps, f.owner.id, f.org.id, sent.review.id, { decision: "approve" });
+
+    const runSend = async (portal: ApprovalPortal) => {
+      const tools = await createPortalToolSource({
+        portal,
+        artifacts: f.artifactDeps,
+        here: async () => true,
+        settle: { waitMs: 40, pollMs: 5 },
+      }).tools({ ...ctx(), db: f.db } as unknown as ToolContext);
+      const send = tools.find((t) => t.name === SEND_FOR_APPROVAL_TOOL);
+      if (!send) throw new Error("no send tool");
+      return send.execute({ client: "lexeer", type: "reel", artifact_ids: [v1.id] }, {
+        ...ctx(),
+        db: f.db,
+        toolUseId: crypto.randomUUID(),
+      } as unknown as ToolContext);
+    };
+
+    // Case A: async send fails AFTER creating an item -> send_for_approval deletes it so no orphan remains.
+    const createdA: { job: PortalJob | null } = { job: null };
+    const portalA: ApprovalPortal = {
+      ...base,
+      send: async (input) => {
+        createdA.job = await base.send(input);
+        return { ...createdA.job, state: "sending", item: null, link: null };
+      },
+      job: async () => (createdA.job ? { ...createdA.job, state: "failed", error: "ffmpeg exited 1" } : null),
+    };
+    const outA = await runSend(portalA);
+    expect(outA.isError).toBe(true);
+    expect(outA.content).toContain("ffmpeg exited 1");
+    expect(await base.items()).toEqual([]);
+
+    // Case B: async send fails AFTER creating an item and deleteItem refuses -> error returns the created item id & link.
+    const createdB: { job: PortalJob | null } = { job: null };
+    const portalB: ApprovalPortal = {
+      ...base,
+      send: async (input) => {
+        createdB.job = await base.send(input);
+        return { ...createdB.job, state: "sending", item: null, link: null };
+      },
+      job: async () => (createdB.job ? { ...createdB.job, state: "failed", error: "hls step failed" } : null),
+      deleteItem: async () => {
+        throw new ApprovalPortalError(502, "bridge cannot delete");
+      },
+    };
+    const outB = await runSend(portalB);
+    expect(outB.isError).toBe(true);
+    expect(outB.content).toContain(createdB.job?.item ?? "missing");
+    expect(outB.content).toContain(createdB.job?.link ?? "missing");
+    // Clean up B's item before Case C
+    if (createdB.job?.item) await base.deleteItem("lexeer", createdB.job.item);
+
+    // Case C: portal.job() throws transiently once while video converts, then finishes -> succeeds with item id, no false abort.
+    const createdC: { job: PortalJob | null } = { job: null };
+    let pollsC = 0;
+    const portalC: ApprovalPortal = {
+      ...base,
+      send: async (input) => {
+        createdC.job = await base.send(input);
+        return { ...createdC.job, state: "sending", item: null, link: null };
+      },
+      job: async () => {
+        pollsC++;
+        if (pollsC === 1) throw new ApprovalPortalError(502, "The approval portal didn't answer");
+        return createdC.job;
+      },
+    };
+    const outC = await runSend(portalC);
+    expect(outC.isError).toBeFalsy();
+    expect(outC.content).toContain(createdC.job?.item ?? "missing");
+
+    // Case D: portal.job() keeps throwing 502 while job is still running -> never hides job id as an aborted send.
+    const createdD: { job: PortalJob | null } = { job: null };
+    const portalD: ApprovalPortal = {
+      ...base,
+      send: async (input) => {
+        createdD.job = await base.send(input);
+        return { ...createdD.job, state: "sending", item: null, link: null };
+      },
+      job: async () => {
+        throw new ApprovalPortalError(502, "The approval portal didn't answer");
+      },
+    };
+    const outD = await runSend(portalD);
+    expect(outD.isError).toBeFalsy();
+    expect(outD.content).toContain(createdD.job?.id ?? "missing");
+    expect(outD.content).toContain("portal_board");
   });
 });

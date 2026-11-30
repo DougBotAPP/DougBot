@@ -1,7 +1,7 @@
 import type { ApprovalPortal } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, or, schema, sql } from "@dougbot/db";
 
-const { artifacts, issues, videoReviews, videoReviewVersions } = schema;
+const { artifacts, artifactVersions, issues, videoReviews, videoReviewVersions } = schema;
 
 /**
  * Nothing an agent made goes up for the client's approval before the team approved it in Review (docs/adr/doug-0019-approved-before-the-client.md): every
@@ -185,13 +185,23 @@ export async function approvedOnCard(
   const have = new Set(card.files.map((f) => f.id));
   const fresh = ids.filter((id) => !have.has(id));
   if (fresh.length === 0) return { card: card.id, added: 0 };
+  const EXT = /\.[a-z0-9]{2,5}$/i;
   const names = new Map(
     (
       await db
-        .select({ id: artifacts.id, title: artifacts.title })
+        .select({ id: artifacts.id, title: artifacts.title, fileName: artifactVersions.fileName })
         .from(artifacts)
+        .leftJoin(
+          artifactVersions,
+          and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+        )
         .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, fresh)))
-    ).map((a) => [a.id, a.title]),
+    ).map((a) => {
+      const title = a.title.trim();
+      const ext = a.fileName?.match(EXT)?.[0] ?? "";
+      const name = title ? (EXT.test(title) || !ext ? title : `${title}${ext}`) : (a.fileName ?? "");
+      return [a.id, name];
+    }),
   );
   await portal.updateCard(
     card.id,
