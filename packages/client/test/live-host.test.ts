@@ -130,4 +130,18 @@ describe("the host's turns, shared by the web and the phone app", () => {
     r.host.voiceFailed(BRUNO.id);
     expect(r.host.holder).toBe(ANA.id);
   });
+
+  test("inviting and removing agents mid-call updates floor ownership cleanly", () => {
+    const r = room();
+    // Start with Ana holding the floor, then remove her: floor passes to Bruno.
+    r.host.start([]);
+    expect(r.host.holder).toBe(ANA.id);
+    r.host.removeAgent(ANA.id);
+    expect(r.host.holder).toBe(BRUNO.id);
+    // Remove Bruno too: floor returns to people (null), then re-adding Ana gives her the word.
+    r.host.removeAgent(BRUNO.id);
+    expect(r.host.holder).toBeNull();
+    r.host.addAgent(ANA.id);
+    expect(r.host.holder).toBe(ANA.id);
+  });
 });

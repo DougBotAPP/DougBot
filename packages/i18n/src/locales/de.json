@@ -11985,6 +11985,15 @@
       "refused": "{{names}} konnte nicht angerufen werden: Nur wer diese Unterhaltung verwaltet, kann Personen hinzufügen.",
       "none": "Alle im Workspace sind schon im Anruf."
     },
+    "inviteAgent": {
+      "title": "Agent einladen",
+      "lead": "Der Agent tritt dem Anruf per Live-Sprache bei, hört den Raum und alle hören ihn.",
+      "send": "Einladen",
+      "inCall": "Im Anruf",
+      "none": "Derzeit gibt es keine weiteren Agenten, die du einladen kannst.",
+      "full": "Der Anruf hat bereits das Maximum von {{max}} Agenten erreicht.",
+      "noPermission": "Du hast hier keine Berechtigung, mit Agenten zu sprechen."
+    },
     "ring": {
       "title": "{{name}} ruft dich an",
       "where": "Sprachanruf in {{channel}}",
@@ -12040,6 +12049,8 @@
       "leave": "Anruf verlassen",
       "endAll": "Für alle beenden",
       "invite": "Jemanden anrufen",
+      "inviteAgent": "Agent einladen",
+      "removeAgent": "{{name}} aus dem Anruf entfernen",
       "endTitle": "Anruf für alle beenden?",
       "endText": "Die Notizen des Anrufs kommen in die Unterhaltung. Doug BOSS schickt den Bericht mit den Entscheidungen und den nächsten Schritten.",
       "hasWord": "{{name}} hat das Wort",
@@ -12166,7 +12177,9 @@
       "monthLimit": "Die Anrufe haben das Credit-Limit dieses Monats erreicht. Wer den Workspace einrichtet, kann es unter Einstellungen › KI und Tarif › Sprachnachrichten erhöhen.",
       "updateApp": "Anrufe hier nutzen die Hausstimme. Aktualisiere die App, um anzurufen.",
       "noHouse": "Die Hausstimme ist hier nicht verfügbar.",
-      "badLimit": "Ein Limit ist eine ganze Zahl von Credits."
+      "badLimit": "Ein Limit ist eine ganze Zahl von Credits.",
+      "agentForbidden": "Du kannst hier nicht mit diesem Agenten sprechen.",
+      "tooManyAgents": "Ein Anruf kann höchstens 5 Agenten haben."
     }
   },
   "media": {

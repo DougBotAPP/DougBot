@@ -12353,6 +12353,15 @@
       "refused": "No se pudo llamar a {{names}}: solo quien administra esta conversación puede agregarle personas.",
       "none": "Todos en el espacio de trabajo ya están en la llamada."
     },
+    "inviteAgent": {
+      "title": "Invitar agente",
+      "lead": "El agente entra a la llamada por voz en vivo, escucha la sala y todos lo escuchan.",
+      "send": "Invitar",
+      "inCall": "En la llamada",
+      "none": "No hay otros agentes disponibles para invitar ahora.",
+      "full": "La llamada ya alcanzó el máximo de {{max}} agentes.",
+      "noPermission": "No tienes permiso para hablar con agentes aquí."
+    },
     "ring": {
       "title": "{{name}} te está llamando",
       "where": "Llamada de voz en {{channel}}",
@@ -12410,6 +12419,8 @@
       "leave": "Salir de la llamada",
       "endAll": "Finalizar para todos",
       "invite": "Llamar a alguien",
+      "inviteAgent": "Invitar agente",
+      "removeAgent": "Quitar a {{name}} de la llamada",
       "endTitle": "¿Finalizar la llamada para todos?",
       "endText": "Las notas de la llamada van a la conversación y Doug BOSS envía el informe con lo que se decidió y los próximos pasos.",
       "hasWord": "{{name}} tiene la palabra",
@@ -12536,7 +12547,9 @@
       "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › IA y plan › Voz.",
       "updateApp": "Las llamadas aquí usan la voz de la casa. Actualiza la app para llamar.",
       "noHouse": "La voz de la casa no está disponible aquí.",
-      "badLimit": "El límite es un número entero de créditos."
+      "badLimit": "El límite es un número entero de créditos.",
+      "agentForbidden": "No puedes hablar con este agente aquí.",
+      "tooManyAgents": "Una llamada puede tener como máximo 5 agentes."
     }
   },
   "media": {

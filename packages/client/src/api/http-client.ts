@@ -1453,6 +1453,12 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ invited: string[]; refused: string[] }>(`${org(orgId)}/live-rooms/${enc(roomId)}/invite`, {
           json: { userIds, language },
         }),
+      addAgents: (orgId, roomId, agentIds) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents`, { json: { agentIds } }),
+      removeAgent: (orgId, roomId, agentId) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents/${enc(agentId)}`, {
+          method: "DELETE",
+        }),
       ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
       end: (orgId, roomId) =>

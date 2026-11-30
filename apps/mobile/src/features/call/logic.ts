@@ -1,5 +1,7 @@
-import type { LiveVoiceRoom } from "@dougbot/client";
+import type { Agent, LiveVoiceRoom, OrgSummary } from "@dougbot/client";
+import { mayAsk } from "@dougbot/client/lib/audience";
 import type { Who } from "@dougbot/client/lib/live-host";
+import { isRightHand } from "@dougbot/client/lib/right-hand";
 
 /** Pure rules of a call on the phone (docs/adr/doug-0006-live-voice.md, the phone app), kept apart to be tested. */
 
@@ -103,9 +105,74 @@ export const callBarShown = (on: boolean, phase: string | null, pathname: string
 export const callBarRoom = (shown: boolean, statusTop: number) =>
   shown ? statusTop + 4 + CALL_BAR_H + CALL_BAR_GAP : 0;
 
+/**
+ * Agents the caller may invite into an ongoing call (`canTalkTo` / audience rules + `talk_to_agents`), excluding
+ * unlisted private agents and those already in the call, with the team's right hand (the Doug) first.
+ */
+export function inviteableCallAgents(
+  agents: readonly Agent[],
+  org: Pick<OrgSummary, "permissions"> | null | undefined,
+  inCallIds: readonly string[],
+): Agent[] {
+  const inCall = new Set(inCallIds);
+  return agents
+    .filter((a) => a.listed !== false && mayAsk(org as OrgSummary, a) && !inCall.has(a.id))
+    .sort((a, b) => Number(isRightHand(b)) - Number(isRightHand(a)));
+}
+
 /** The call's voice level for the bar's live dot (0..1): the agent's, or the loudest one in a room. */
 export function callLevel(state: { level?: number; levels?: Partial<Record<string, number>> }): number {
   if (typeof state.level === "number") return Math.max(0, Math.min(1, state.level));
   const all = Object.values(state.levels ?? {}).filter((v): v is number => typeof v === "number");
   return all.length ? Math.max(0, Math.min(1, Math.max(...all))) : 0;
+}
+
+export type CallRoute = "earpiece" | "speaker";
+
+export interface CallAudioDriver {
+  start(setup?: { auto?: boolean; media?: "video" | "audio"; ringback?: string }): void;
+  stop(setup?: { busytone?: string }): void;
+  setKeepScreenOn(enable: boolean): void;
+  /** `true` forces loudspeaker (flag 1); `null` restores default route — Bluetooth/headset when connected, else earpiece (flag 0). */
+  setForceSpeakerphoneOn(flag: boolean | null): void;
+  startProximitySensor(): void;
+  stopProximitySensor(): void;
+}
+
+const safe = (fn: () => void) => {
+  try {
+    fn();
+  } catch {}
+};
+
+/** Pure controller around `InCallManager`, kept in `logic.ts` so Bun tests run without loading React Native. */
+export function createCallAudio(driver: CallAudioDriver) {
+  let on = false;
+
+  function setRoute(route: CallRoute) {
+    if (!on) return;
+    safe(() => driver.setForceSpeakerphoneOn(route === "speaker" ? true : null));
+    // At the ear the screen goes dark (no cheek taps); on the loudspeaker the phone is in the hand or on the table.
+    if (route === "speaker") safe(() => driver.stopProximitySensor());
+    else safe(() => driver.startProximitySensor());
+  }
+
+  function start(route: CallRoute) {
+    if (!on) {
+      on = true;
+      safe(() => driver.start({ media: "audio" }));
+      safe(() => driver.setKeepScreenOn(true));
+    }
+    setRoute(route);
+  }
+
+  function stop() {
+    if (!on) return;
+    on = false;
+    safe(() => driver.stopProximitySensor());
+    safe(() => driver.setKeepScreenOn(false));
+    safe(() => driver.stop());
+  }
+
+  return { start, setRoute, stop, isOn: () => on };
 }

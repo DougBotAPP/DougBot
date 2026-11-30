@@ -11588,6 +11588,15 @@
       "refused": "Tidak bisa memanggil {{names}}: hanya pengelola percakapan ini yang bisa menambahkan orang.",
       "none": "Semua orang di ruang kerja sudah ada di panggilan."
     },
+    "inviteAgent": {
+      "title": "Undang agen",
+      "lead": "Agen bergabung lewat suara langsung, mendengar ruangan, dan semua orang mendengarnya.",
+      "send": "Undang",
+      "inCall": "Dalam panggilan",
+      "none": "Tidak ada agen lain yang dapat Anda undang saat ini.",
+      "full": "Panggilan sudah mencapai batas maksimum {{max}} agen.",
+      "noPermission": "Anda tidak memiliki izin untuk berbicara dengan agen di sini."
+    },
     "ring": {
       "title": "{{name}} memanggilmu",
       "where": "Panggilan suara di {{channel}}",
@@ -11641,6 +11650,8 @@
       "leave": "Keluar dari panggilan",
       "endAll": "Akhiri untuk semua",
       "invite": "Panggil seseorang",
+      "inviteAgent": "Undang agen",
+      "removeAgent": "Keluarkan {{name}} dari panggilan",
       "endTitle": "Akhiri panggilan untuk semua?",
       "endText": "Catatan panggilan masuk ke percakapan. Doug BOSS mengirim laporan berisi keputusan dan langkah berikutnya.",
       "hasWord": "{{name}} sedang bicara",
@@ -11767,7 +11778,9 @@
       "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › AI dan paket › Suara.",
       "updateApp": "Panggilan di sini memakai suara bawaan. Perbarui aplikasi untuk menelepon.",
       "noHouse": "Suara bawaan tidak tersedia di sini.",
-      "badLimit": "Batas berupa bilangan bulat kredit."
+      "badLimit": "Batas berupa bilangan bulat kredit.",
+      "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
+      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
     }
   },
   "media": {

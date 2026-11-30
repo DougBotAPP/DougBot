@@ -1163,13 +1163,45 @@ export async function keepLiveVoices(deps: LiveVoiceDeps, orgId: string, agentId
   }
 }
 
+/**
+ * Checks that this workspace can open an agent voice now: on the house voice, credits for at least a minute and room
+ * under the monthly limit; on GPT-Live, a key.
+ */
+async function assertRoomVoiceReady(deps: LiveVoiceDeps, orgId: string) {
+  const engine = await liveVoiceEngineOf(deps, orgId);
+  if (engine === "house") {
+    const house = deps.house;
+    if (!house) throw new ValidationError("This server has no house voice", "live_voice.no_house");
+    const [perMinute, wallet, spent, [settings]] = await Promise.all([
+      housePerMinute(deps),
+      house.media.balance(orgId).catch(() => null),
+      houseSpentThisMonth(deps, orgId),
+      deps.db
+        .select({ monthly: schema.organizationSettings.liveVoiceMonthlyCredits })
+        .from(schema.organizationSettings)
+        .where(eq(schema.organizationSettings.orgId, orgId)),
+    ]);
+    if (!wallet) throw new TooManyError("The credit wallet didn't answer. Try again.", "live_voice.unavailable");
+    const monthLeft = settings?.monthly == null ? Number.POSITIVE_INFINITY : settings.monthly - spent;
+    if (monthLeft < perMinute)
+      throw new ValidationError("The house voice reached this month's limit here", "live_voice.month_limit");
+    if (wallet.balance < perMinute)
+      throw new ValidationError(
+        `Not enough credits: a minute costs ${perMinute} and the workspace has ${wallet.balance}`,
+        "live_voice.no_credits",
+      );
+    return;
+  }
+  await openKey(deps, orgId);
+}
+
 /** Starts the conversation's room, or joins it when one is live (its agents stay as they are). */
 export async function joinLiveRoom(
   deps: LiveVoiceDeps,
   userId: string,
   orgId: string,
   channelId: string,
-  input: { agentIds: string[]; topic?: string | null; phone?: boolean },
+  input: { agentIds: string[]; topic?: string | null; language?: string | null; phone?: boolean },
 ) {
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
@@ -1177,6 +1209,7 @@ export async function joinLiveRoom(
   const iso = at.toISOString();
   const existing = await channelLiveRoom(deps, userId, orgId, channelId);
   let room: Room | undefined;
+  let created = false;
   if (!existing) {
     // A call with agents is led by the team's right hand (ADR 0137): always on it, first (it opens and moderates).
     const lead = input.agentIds.length ? await rightHandId(deps.db, orgId).catch(() => null) : null;
@@ -1184,7 +1217,10 @@ export async function joinLiveRoom(
     const talkable = (await talkableAgents(deps, userId, orgId, channelId, wanted)).sort(
       (a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id),
     );
-    if (talkable.length) await openKey(deps, orgId);
+    if (talkable.length) {
+      await assertRoomVoiceReady(deps, orgId);
+      for (const agent of talkable) await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
+    }
     await keepLiveVoices(
       deps,
       orgId,
@@ -1203,6 +1239,7 @@ export async function joinLiveRoom(
       })
       .onConflictDoNothing()
       .returning();
+    created = Boolean(room);
   }
   if (!room) {
     const current = existing ?? (await channelLiveRoom(deps, userId, orgId, channelId));
@@ -1210,7 +1247,91 @@ export async function joinLiveRoom(
     room = (await tidyRoom(deps, await touchPerson(deps, current.id, userId, iso, true, input.phone))).room;
   }
   await announce(deps, room, true);
+  // A call started in a DM between people rings the other person automatically (push + live.ring).
+  if (created) {
+    const [ch] = await deps.db
+      .select({ kind: schema.channels.kind })
+      .from(schema.channels)
+      .where(and(eq(schema.channels.id, channelId), eq(schema.channels.orgId, orgId)));
+    if (ch?.kind === "dm") {
+      const dmPeers = await deps.db
+        .select({ userId: channelMembers.userId })
+        .from(channelMembers)
+        .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.orgId, orgId)));
+      const otherIds = dmPeers.flatMap((m) => (m.userId && m.userId !== userId ? [m.userId] : []));
+      if (otherIds.length)
+        await inviteToLiveRoom(deps, userId, orgId, room.id, {
+          userIds: otherIds,
+          language: input.language,
+        }).catch(() => null);
+    }
+  }
   return roomView(room, at);
+}
+
+/**
+ * Brings agents into an ongoing voice room (ADR doug-0006): only those the caller may talk to here (`canTalkTo` /
+ * audience rules), up to `LIVE_ROOM_MAX_AGENTS`, with live voice enabled and billing/limits checked
+ * (`assertLiveVoiceAllowed`). Announces the room so the elected host (`pickLiveHost`) opens their voices.
+ */
+export async function addAgentsToLiveRoom(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  roomId: string,
+  input: { agentIds: string[] },
+): Promise<LiveRoomView> {
+  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
+  if (!can(membership, "post")) throw new ForbiddenError();
+  const requested = [...new Set(input.agentIds)];
+  if (!requested.length) return roomView(room, now(deps));
+  const fresh = requested.filter((id) => !room.agentIds.includes(id));
+  if (!fresh.length) return roomView(room, now(deps));
+  await assertRoomVoiceReady(deps, orgId);
+  const talkable = (await talkableAgents(deps, userId, orgId, room.channelId, fresh)).sort(
+    (a, b) => fresh.indexOf(a.id) - fresh.indexOf(b.id),
+  );
+  if (!talkable.length) throw new ForbiddenError("You can't talk to these agents here", "live_voice.agent_forbidden");
+  if (room.agentIds.length + talkable.length > LIVE_ROOM_MAX_AGENTS)
+    throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
+  for (const agent of talkable) await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
+  const addedIds = talkable.map((a) => a.id);
+  await keepLiveVoices(deps, orgId, addedIds);
+  const nextIds = [...room.agentIds, ...addedIds];
+  const [updated] = await deps.db
+    .update(liveVoiceRooms)
+    .set({ agentIds: nextIds })
+    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+    .returning();
+  if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+  const tidy = await tidyRoom(deps, updated);
+  await announce(deps, tidy.room, true);
+  return roomView(tidy.room, now(deps));
+}
+
+/** Removes an agent from an ongoing voice room: the host closes its voice and everyone drops its tile. */
+export async function removeAgentFromLiveRoom(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  roomId: string,
+  agentId: string,
+): Promise<LiveRoomView> {
+  const room = await requireInRoom(deps, userId, orgId, roomId);
+  const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
+  if (!can(membership, "post")) throw new ForbiddenError();
+  if (!room.agentIds.includes(agentId)) return roomView(room, now(deps));
+  const nextIds = room.agentIds.filter((id) => id !== agentId);
+  const [updated] = await deps.db
+    .update(liveVoiceRooms)
+    .set({ agentIds: nextIds })
+    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+    .returning();
+  if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+  const tidy = await tidyRoom(deps, updated);
+  await announce(deps, tidy.room, true);
+  return roomView(tidy.room, now(deps));
 }
 
 /** Marks a person in (`join`) or alive; returns the room as it is after. */
@@ -1240,11 +1361,19 @@ async function touchPerson(
 /** "I'm still here", every 20 seconds or so; it also hands the room over or ends it for who left without saying. */
 export async function pingLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
   const before = await liveRoom(deps, orgId, roomId);
-  const presentBefore = presentPeople(before, now(deps)).length;
-  const room = await touchPerson(deps, roomId, userId, now(deps).toISOString(), false);
+  const at = now(deps);
+  const beforeIds = presentPeople(before, at)
+    .map((p) => p.userId)
+    .sort()
+    .join(",");
+  const room = await touchPerson(deps, roomId, userId, at.toISOString(), false);
   const tidy = await tidyRoom(deps, room);
-  if (tidy.changed || presentPeople(tidy.room, now(deps)).length !== presentBefore) await announce(deps, tidy.room);
-  return roomView(tidy.room, now(deps));
+  const afterIds = presentPeople(tidy.room, at)
+    .map((p) => p.userId)
+    .sort()
+    .join(",");
+  if (tidy.changed || afterIds !== beforeIds) await announce(deps, tidy.room);
+  return roomView(tidy.room, at);
 }
 
 /** People one call may ring at once. */
@@ -1300,18 +1429,24 @@ export async function inviteToLiveRoom(
     .map((m) => (m.handle ? `@${m.handle}` : null))
     .filter(Boolean)
     .join(" ");
-  if (tags && deps.postMessage)
+  const [ch] = await deps.db
+    .select({ kind: schema.channels.kind })
+    .from(schema.channels)
+    .where(and(eq(schema.channels.id, room.channelId), eq(schema.channels.orgId, orgId)));
+  if ((tags || ch?.kind === "dm") && deps.postMessage) {
+    const prefix = tags ? `${tags} ` : "";
     await deps
       .postMessage(
         userId,
         orgId,
         room.channelId,
         pt
-          ? `${tags} te chamei pra chamada de voz aqui. Toque em Entrar no topo da conversa.`
-          : `${tags} I'm calling you into the voice call here. Tap Join at the top of the conversation.`,
+          ? `${prefix}te chamei pra chamada de voz aqui. Toque em Entrar no topo da conversa.`
+          : `${prefix}I'm calling you into the voice call here. Tap Join at the top of the conversation.`,
         { liveInvite: { roomId: room.id } },
       )
       .catch(() => null);
+  }
   const by = await personName(deps, userId);
   const channel = await channelName(deps, room.channelId);
   for (const m of invited)

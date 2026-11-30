@@ -655,6 +655,10 @@ export interface ApiClient {
       userIds: string[],
       language?: string | null,
     ): Promise<{ invited: string[]; refused: string[] }>;
+    /** Brings agents into an ongoing voice room (ADR doug-0006). */
+    addAgents(orgId: string, roomId: string, agentIds: string[]): Promise<LiveVoiceRoom>;
+    /** Removes an agent from an ongoing voice room (ADR doug-0006). */
+    removeAgent(orgId: string, roomId: string, agentId: string): Promise<LiveVoiceRoom>;
     ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
     end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
