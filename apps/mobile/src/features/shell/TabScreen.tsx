@@ -30,6 +30,15 @@ import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTh
 import { DougLogo } from "@/ui/DougLogo";
 import { GlassCard } from "@/ui/GlassCard";
 import { barTint, glassInk, glassLook } from "@/ui/glass-look";
+import { HeaderCarbonBackdrop } from "@/ui/HeaderCarbonBackdrop";
+import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
+import {
+  headerBackdropHeight,
+  TOP_GAP,
+  TOP_ROW,
+  tabBarUnderGlowLayout,
+  tabHeaderHeight,
+} from "@/ui/motion/header-polish";
 import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
@@ -39,11 +48,7 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
 
-/**
- * The fixed top bar's row (logo, DougBot, "+" and the person's face), under the status bar: the mockups' `.brand`
- * (2 over a 38 row), so the page's title starts 14 under it (`.ttl`), at the mock's line.
- */
-export const TOP_ROW = 40;
+export { TOP_GAP, TOP_ROW, tabHeaderHeight };
 
 /**
  * The top of every tab root (rule 5): the small official logo and "DougBot", "+" (new) and the person's face, which
@@ -60,7 +65,7 @@ export function TabTop({ y }: { y?: SharedValue<number> }) {
   const orgName = useOrg().org?.name ?? "";
   const glass = useAnimatedStyle(() => ({ opacity: y ? interpolate(y.value, [0, 14], [0, 1], "clamp") : 0 }));
   return (
-    <View style={[styles.top, { paddingTop: safe.top, height: safe.top + TOP_ROW }]}>
+    <View style={[styles.top, { paddingTop: safe.top + TOP_GAP, height: tabHeaderHeight(safe.top) }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: barTint(scheme, false) }]} />
         <View style={[styles.hair, { backgroundColor: ink.hair }]} />
@@ -419,6 +424,9 @@ export function TabScreen({
   useScrollToTop(list);
   const route = usePathname();
   const search = find ? observeSearch(find, route) : null;
+  const headerH = tabHeaderHeight(safe.top);
+  const backdropH = headerBackdropHeight(safe.top, Boolean(above));
+  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version);
   return (
     <View style={styles.screen}>
       <Stage />
@@ -437,10 +445,15 @@ export function TabScreen({
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
-            paddingTop: safe.top + TOP_ROW,
+            paddingTop: headerH,
             paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
+          {/* Static carbon-fiber + top-left green glow behind the status bar, header and daily card: drawn once,
+              scrolls naturally with the header content so large-title collapse stays consistent. */}
+          <SectionErrorBoundary component="HeaderCarbonBackdrop" screen={route} silent>
+            <HeaderCarbonBackdrop height={backdropH} />
+          </SectionErrorBoundary>
           {above}
           <TitleRow
             title={title}
@@ -456,10 +469,22 @@ export function TabScreen({
           </SectionErrorBoundary>
         </Animated.ScrollView>
       </LivePause>
+      {/* Subtle travelling green line + halo on the screen background strictly behind the floating native bar (iOS 26+
+          Liquid Glass / web); omitted on Android and iOS < 26 where the native bar is docked/opaque. */}
+      {underBarGlow ? (
+        <BottomEdgeGlow
+          insetFraction={underBarGlow.insetFraction}
+          paused={!focused}
+          style={[
+            styles.underBarGlow,
+            { left: underBarGlow.sideInset, right: underBarGlow.sideInset, bottom: underBarGlow.bottom },
+          ]}
+        />
+      ) : null}
       {/* Silent when it breaks: an ornament failing must never cost the screen its scroll. */}
       {refreshControl ? (
         <SectionErrorBoundary component="PullDoug" screen={route} silent>
-          <PullDoug y={y} top={safe.top + TOP_ROW} refreshing={pull.refreshing} done={pull.done} />
+          <PullDoug y={y} top={headerH} refreshing={pull.refreshing} done={pull.done} />
         </SectionErrorBoundary>
       ) : null}
       <TabTop y={y} />
@@ -496,6 +521,7 @@ const TAB_ROOT_GAP = 16;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  underBarGlow: { position: "absolute" },
   top: { position: "absolute", left: 0, right: 0, top: 0 },
   hair: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   row: { height: TOP_ROW, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: PAGE_X },
