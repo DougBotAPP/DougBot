@@ -41,7 +41,15 @@ import {
 import { recordAudit } from "./audit";
 import { fedByRoutine, runAuthorityById } from "./authority";
 import { sniffModelImage } from "./avatars";
-import { deviceRoster, devicesForRequester, rosterFacts, secretsMayGo } from "./device-resolve";
+import {
+  checkDeviceUse,
+  deviceRoster,
+  devicesForRequester,
+  pickDevice,
+  rosterFacts,
+  secretsMayGo,
+  workspaceDevices,
+} from "./device-resolve";
 import { ToolOffError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { copyToComputer } from "./file-pulls";
@@ -477,8 +485,11 @@ export function computerSentence(info: ComputerInfo) {
  * connected computer that grants folders (protocol 10), where the runner
  * checks it against the folders allowed for this agent (`not_allowed`).
  */
-export function toolPath(raw: string, info: ComputerInfo): string {
-  return (info.kind === "machine" && info.protocol >= ACCESS_PROTOCOL && fullMachinePath(raw)) || workspacePath(raw);
+export function toolPath(raw: string, info: ComputerInfo, hasComputer = false): string {
+  return (
+    ((hasComputer || (info.kind === "machine" && info.protocol >= ACCESS_PROTOCOL)) && fullMachinePath(raw)) ||
+    workspacePath(raw)
+  );
 }
 
 /** What the model sees from a command: exit code first (it is the line kept in "Recent actions"). */
@@ -1097,7 +1108,7 @@ export function createSandboxToolSource(
       },
       async execute(input, ctx) {
         try {
-          const path = toolPath(str(input.path), computerInfo);
+          const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           if (!path) return { content: "path is required", isError: true };
           const data = new TextEncoder().encode(str(input.content));
           await run(ctx, (c) => c.provider.writeFile(c.id, path, data), input);
@@ -1120,7 +1131,7 @@ export function createSandboxToolSource(
       },
       async execute(input, ctx) {
         try {
-          const path = toolPath(str(input.path), computerInfo);
+          const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           const data = await run(
             ctx,
             async (c) => {
@@ -1164,7 +1175,7 @@ export function createSandboxToolSource(
       },
       async execute(input, ctx) {
         try {
-          const path = toolPath(str(input.path), computerInfo);
+          const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           const files = await run(ctx, (c) => c.provider.listFiles(c.id, path, 3), input);
           const shown = files.filter((f) => !f.path.startsWith(".agentes/") && f.path !== ".agentes").slice(0, 300);
           if (shown.length === 0) return { content: `${path || "workspace"}: empty.` };
@@ -1193,13 +1204,14 @@ export function createSandboxToolSource(
           shared_drive: SHARED_DRIVE_INPUT,
           folder: FOLDER_INPUT,
           draft: DRAFT_INPUT,
+          ...computerProp(devices),
         },
         required: ["path"],
         additionalProperties: false,
       },
       async execute(input, ctx) {
         try {
-          const path = toolPath(str(input.path), computerInfo);
+          const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           const data = await run(
             ctx,
             async (c) => {
@@ -1267,7 +1279,7 @@ export function createSandboxToolSource(
       describe: (input) => ({ title: `Send ${str(input.path)} to the Drive` }),
       async execute(input, ctx) {
         try {
-          const path = toolPath(str(input.path), computerInfo);
+          const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           if (!path) return { content: "path is required (a file or folder inside the workspace)", isError: true };
           const targetArtifactId = str(input.artifact_id) || null;
           if (targetArtifactId) {
@@ -1340,10 +1352,11 @@ export function createSandboxToolSource(
         try {
           const a = await getArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, str(input.artifact_id));
           const file = fileOfArtifact(a);
+          const hasComputer = Boolean(str(input.computer).trim());
           if (!file) {
             // An uploaded file: its bytes as they are, under its original name.
             const raw = await storedFileOfArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, a.id);
-            const path = toolPath(str(input.path), computerInfo) || `imports/${cleanFileName(raw.name)}`;
+            const path = toolPath(str(input.path), computerInfo, hasComputer) || `imports/${cleanFileName(raw.name)}`;
             await run(
               ctx,
               (c) => copyToComputer({ ...deps.artifacts, publicUrl: deps.publicUrl }, ctx, c, path, raw),
@@ -1353,7 +1366,7 @@ export function createSandboxToolSource(
               content: `Copied "${a.title}" (v${raw.version}, ${raw.name}) to ${path} (${formatBytes(raw.size)}).`,
             };
           }
-          const path = toolPath(str(input.path), computerInfo) || `imports/${slug(a.title)}.${file.ext}`;
+          const path = toolPath(str(input.path), computerInfo, hasComputer) || `imports/${slug(a.title)}.${file.ext}`;
           const data = new TextEncoder().encode(file.text);
           await run(ctx, (c) => c.provider.writeFile(c.id, path, data), input);
           return { content: `Copied "${a.title}" (v${a.version}) to ${path} (${data.byteLength} bytes).` };
@@ -1377,6 +1390,7 @@ export function createSandboxToolSource(
           path: { type: "string", minLength: 1, maxLength: 300 },
           args: { type: "array", items: { type: "string", maxLength: 500 }, maxItems: 20 },
           timeout_seconds: { type: "integer", minimum: 1, maximum: maxTimeout },
+          ...computerProp(devices),
           ...whyAsks(requireApproval),
         },
         required: ["skill", "path"],
@@ -1412,35 +1426,39 @@ export function createSandboxToolSource(
           const started = Date.now();
           const mark = (path: string, c: ComputerHandle) =>
             c.provider.writeFile(c.id, path, new TextEncoder().encode(skill.name));
-          const result = await run(ctx, async (computer) => {
-            const copied = await computer.provider.readFile(computer.id, copiedMark);
-            const wanted = copied ? scripts : undefined;
-            for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
-              await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
-            }
-            if (!copied) await mark(copiedMark, computer);
-            const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
-            const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
-            if (refusal) {
-              left = `Not copied to ${base}/: ${large.map((f) => f.path).join(", ")}. ${refusal}`;
-            } else if (large.length > 0) {
-              const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
-              const whole = await computer.provider.readFile(computer.id, largeMark);
-              for (const f of large) {
-                if (!whole || scripts.includes(f.path)) {
-                  await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
-                }
+          const result = await run(
+            ctx,
+            async (computer) => {
+              const copied = await computer.provider.readFile(computer.id, copiedMark);
+              const wanted = copied ? scripts : undefined;
+              for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
+                await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
               }
-              if (!whole) await mark(largeMark, computer);
-            }
-            const r = await execLive(ctx, computer, {
-              command: scriptCommand(bin, `${base}/${target.path}`, args),
-              timeoutSeconds: timeout,
-              ...(ctx.approved ? { approved: true } : {}),
-            });
-            await auditMachineExec(ctx, computer, `${skill.name}/${target.path} ${args}`.trim(), r);
-            return r;
-          });
+              if (!copied) await mark(copiedMark, computer);
+              const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
+              const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
+              if (refusal) {
+                left = `Not copied to ${base}/: ${large.map((f) => f.path).join(", ")}. ${refusal}`;
+              } else if (large.length > 0) {
+                const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
+                const whole = await computer.provider.readFile(computer.id, largeMark);
+                for (const f of large) {
+                  if (!whole || scripts.includes(f.path)) {
+                    await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
+                  }
+                }
+                if (!whole) await mark(largeMark, computer);
+              }
+              const r = await execLive(ctx, computer, {
+                command: scriptCommand(bin, `${base}/${target.path}`, args),
+                timeoutSeconds: timeout,
+                ...(ctx.approved ? { approved: true } : {}),
+              });
+              await auditMachineExec(ctx, computer, `${skill.name}/${target.path} ${args}`.trim(), r);
+              return r;
+            },
+            { computer: input.computer, label: `Running ${skill.name}/${target.path}` },
+          );
           const seconds = Math.round((Date.now() - started) / 1000);
           const output = execOutput(`run_skill_script ${skill.name}/${target.path}`, result, seconds, timeout);
           if (!left) return output;
@@ -1779,43 +1797,73 @@ export function createSandboxToolSource(
   ];
 
   /**
-   * `request_folder_access` (ADR 0036 §8, protocol 10): asks the person at the
-   * computer for a folder outside the agent's own. Never blocks: granted at
-   * once when already allowed, else the agent is woken here when they answer.
+   * `request_folder_access` (ADR 0036 §8, protocol 10; ADR doug-0100 for `computer`): asks the person at the
+   * computer for a folder outside the agent's own. Never blocks: granted at once when already allowed, else the
+   * agent is woken here when they answer.
    */
-  const folderAccessTool = (info: Extract<ComputerInfo, { kind: "machine" }>): ToolDefinition => ({
+  const folderAccessTool = (info: ComputerInfo, devices = false): ToolDefinition => ({
     name: "request_folder_access",
-    description: info.managed
-      ? `Nobody can allow folders on "${info.name}": this only says so.`
-      : `Ask the owner of the connected computer "${info.name}" to let you use a folder outside your own folder (a project, documents). They answer on that computer; only they can allow it. Give its absolute path and a short reason in the people's language. Returns at once: if it is already allowed you can use it now; otherwise you are woken in this conversation when they answer, so tell the people you asked and end your turn (don't retry or wait).`,
+    description:
+      info.kind === "machine" && !info.managed
+        ? `Ask the owner of the connected computer "${info.name}"${devices ? " (or another device named in `computer`)" : ""} to let you use a folder outside your own folder (a project, documents). They answer on that computer; only they can allow it. Give its absolute path and a short reason in the people's language. Returns at once: if it is already allowed you can use it now; otherwise you are woken in this conversation when they answer, so tell the people you asked and end your turn (don't retry or wait).`
+        : devices
+          ? `Ask the owner of a connected computer (named in \`computer\`) to let you use a folder outside your own folder (a project, documents). They answer on that computer; only they can allow it. Give \`computer\`, its absolute \`path\` and a short \`reason\` in the people's language. Returns at once: if already allowed you can use it now; otherwise you are woken when they answer.`
+          : `Nobody can allow folders on "${info.kind === "machine" ? info.name : "your computer"}": this only says so.`,
     scope: SANDBOX_SCOPE,
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", minLength: 1, maxLength: 1024, description: "Absolute path of the folder there" },
         reason: { type: "string", minLength: 1, maxLength: 500, description: "Why you need it, in a sentence" },
+        ...computerProp(devices),
       },
       required: ["path", "reason"],
       additionalProperties: false,
     },
     describe: (input) => ({ title: `Ask for the folder ${str(input.path)}`, detail: str(input.reason).slice(0, 500) }),
     async execute(input, ctx) {
-      if (info.managed) return { content: foldersFixedMessage(info.name) };
       try {
-        const result = await requestFolderAccess(
-          { db: ctx.db, pubsub: deps.pubsub, hub: hubOf() },
-          ctx,
-          info.machineId,
-          { path: str(input.path), reason: str(input.reason) },
-        );
+        let targetId: string;
+        let targetName: string;
+        const asked = str(input.computer).trim();
+        if (asked) {
+          const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+          const picked = pickDevice(computers, asked, "computer");
+          if (!picked.ok) return { content: picked.message, isError: true };
+          const comp = picked.item;
+          if (comp.kind === "managed") return { content: foldersFixedMessage(comp.name) };
+          const allowed = await checkDeviceUse(
+            { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+            ctx,
+            { kind: "computer", computer: comp },
+            str(input.reason).trim() || `Access folder ${str(input.path)}`,
+          );
+          if (!allowed.ok) return { content: allowed.message, isError: true };
+          targetId = comp.id;
+          targetName = comp.name;
+        } else if (info.kind === "machine") {
+          if (info.managed) return { content: foldersFixedMessage(info.name) };
+          targetId = info.machineId;
+          targetName = info.name;
+        } else {
+          return {
+            content:
+              "Name which connected computer with `computer` (as computer_status lists it) to ask for a folder there.",
+            isError: true,
+          };
+        }
+        const result = await requestFolderAccess({ db: ctx.db, pubsub: deps.pubsub, hub: hubOf() }, ctx, targetId, {
+          path: str(input.path),
+          reason: str(input.reason),
+        });
         if (result.status === "granted") {
           return {
-            content: `${result.path} is already allowed for you on ${info.name}: use it now with its absolute path.`,
+            content: `${result.path} is already allowed for you on ${targetName}: use it now with its absolute path.`,
             data: { requestId: result.requestId, status: "granted" },
           };
         }
         return {
-          content: `Asked the owner of ${info.name} for ${result.path}; they decide on that computer. You will be woken in this conversation when they answer: tell the people you asked (and why) and end your turn.`,
+          content: `Asked the owner of ${targetName} for ${result.path}; they decide on that computer. You will be woken in this conversation when they answer: tell the people you asked (and why) and end your turn.`,
           data: { requestId: result.requestId, status: "pending" },
         };
       } catch (error) {
@@ -1962,13 +2010,14 @@ export function createSandboxToolSource(
     sessionId?: string,
     devices = false,
     holds = "",
+    rightHand = false,
   ): ToolDefinition[] => [
     ...baseTools(requireApproval, execTimeout, computerInfo, sessionId, devices),
     ...(computerInfo.kind === "machine" && tasksOn(computerInfo)
       ? taskTools(requireApproval, computerInfo, devices)
       : []),
-    ...(computerInfo.kind === "machine" && computerInfo.protocol >= ACCESS_PROTOCOL
-      ? [folderAccessTool(computerInfo)]
+    ...((!rightHand && computerInfo.kind === "machine" && computerInfo.protocol >= ACCESS_PROTOCOL) || devices
+      ? [folderAccessTool(computerInfo, devices)]
       : []),
     ...(keepsRunning(computerInfo) ? [keepTool(requireApproval, computerInfo, holds)] : []),
   ];
@@ -2021,8 +2070,17 @@ export function createSandboxToolSource(
       const holds = keepsRunning(computer)
         ? await holdsText({ db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) }, ctx.orgId, ctx.agentId)
         : "";
+      const rightHand = await isRightHandId(ctx.db, ctx.orgId, ctx.agentId);
       const tools = keep(
-        build(settings.requireApproval, settings.execTimeoutSeconds, computer, ctx.threadRootId, devices, holds),
+        build(
+          settings.requireApproval,
+          settings.execTimeoutSeconds,
+          computer,
+          ctx.threadRootId,
+          devices,
+          holds,
+          rightHand,
+        ),
       );
       if (!mission) return tools;
       return tools.map((t) => ({

@@ -485,7 +485,12 @@
     "tookEffect": "DougBot sudah terbuka lagi dengan perubahanmu.",
     "skip": "Lewati dulu",
     "prefsTitle": "Izin",
-    "prefsHint": "macOS bisa mematikannya saat app diperbarui. Aktifkan lagi di sini."
+    "prefsHint": "macOS bisa mematikannya saat app diperbarui. Aktifkan lagi di sini.",
+    "accessibility": "Aksesibilitas",
+    "accessibilityDesc": "Memungkinkan agen melihat jendela serta mengendalikan mouse dan keyboard setelah Anda menyetujui.",
+    "automation": "Automasi",
+    "automationDesc": "Memungkinkan agen mengotomatiskan aplikasi yang Anda izinkan dengan AppleScript dan Pintasan.",
+    "automationHint": "macOS bertanya saat pertama kali aplikasi diotomatiskan. Buka Pengaturan untuk memeriksa."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -528,7 +533,11 @@
     "notFoundYet": "{{tool}} masih belum ditemukan.",
     "browserName": "Browser",
     "browserDesc": "Membuka situs web untuk agen di browser milik mereka sendiri, tanpa login-mu.",
-    "browserLogins": "Login yang dibuat agen tetap di {{device}} ini, di foldernya. Pakai hanya akun uji atau akun milik agen itu sendiri."
+    "browserLogins": "Login yang dibuat agen tetap di {{device}} ini, di foldernya. Pakai hanya akun uji atau akun milik agen itu sendiri.",
+    "macAutomationName": "Automasi macOS",
+    "macAutomationDesc": "Memungkinkan agen membuka aplikasi, menjalankan Pintasan, membaca papan klip, dan menjalankan AppleScript yang disetujui.",
+    "macDesktopName": "Kontrol layar",
+    "macDesktopDesc": "Memungkinkan agen milik Anda melihat layar serta memakai mouse dan keyboard setelah Anda menyetujui. Menggerakkan mouse atau mengetik langsung menjeda."
   },
   "notch": {
     "label": "Agen di notch",
@@ -560,7 +569,8 @@
     "resume": "Lanjutkan",
     "open": "Buka",
     "openApp": "Buka DougBot",
-    "someAgent": "Seorang agen"
+    "someAgent": "Seorang agen",
+    "stop": "Hentikan"
   },
   "prefs": {
     "nav": {
@@ -610,7 +620,12 @@
       "compatTryCard": "Coba kartu grafis lagi",
       "compatOwn": "Saat ini WEBKIT_DISABLE_DMABUF_RENDERER yang menentukan. Untuk memilih di sini, keluar dari aplikasi lalu buka lagi tanpa variabel itu.",
       "reopenTitle": "Buka ulang DougBot?",
-      "reopenBody": "Agen tidak bisa memakai komputer ini sampai aplikasi terbuka lagi. Yang sudah berjalan selesai lebih dulu."
+      "reopenBody": "Agen tidak bisa memakai komputer ini sampai aplikasi terbuka lagi. Yang sudah berjalan selesai lebih dulu.",
+      "backgroundTitle": "Pertahankan {{device}} ini tetap tersedia di latar belakang",
+      "backgroundDesc": "Menjaga agen tetap terhubung meski Anda menutup aplikasi.",
+      "keepAwakeTitle": "Cegah tidur saat terhubung daya",
+      "keepAwakeDesc": "Menjaga {{device}} ini tetap terjaga saat terhubung ke listrik. Dengan baterai, perangkat tidur seperti biasa."
+
     },
     "thisMac": {
       "agents": "Agen",

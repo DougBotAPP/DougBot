@@ -38,9 +38,14 @@ export type ThisMacRequest =
   | { kind: "privacy"; pane: PrivacyPane };
 
 export type PrefsTab = "folders" | "tools" | "updates" | "servers";
-/** The microphone (a voice message), the Local Network list (Wi-Fi pairing of a phone). */
-type PrivacyPane = "microphone" | "network";
-const PRIVACY_PANES: readonly string[] = ["microphone", "network"] satisfies PrivacyPane[];
+/** The microphone, Local Network, Accessibility, and Automation lists in macOS System Settings. */
+type PrivacyPane = "microphone" | "network" | "accessibility" | "automation";
+const PRIVACY_PANES: readonly string[] = [
+  "microphone",
+  "network",
+  "accessibility",
+  "automation",
+] satisfies PrivacyPane[];
 
 export interface ThisMacStatus {
   orgs: { orgId: string; machineId: string | null; connection: string }[];

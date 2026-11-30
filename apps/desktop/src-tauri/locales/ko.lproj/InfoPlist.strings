@@ -3,3 +3,4 @@
 "NSDocumentsFolderUsageDescription" = "이 Mac에서 일하는 에이전트가 문서 폴더의 파일을 열 수 있어요.";
 "NSDownloadsFolderUsageDescription" = "이 Mac에서 일하는 에이전트가 다운로드 폴더의 파일을 열 수 있어요.";
 "NSLocalNetworkUsageDescription" = "이 Mac에서 일하는 에이전트가 Wi-Fi에 있는 Android 휴대폰을 찾아 연결할 수 있어요.";
+"NSAppleEventsUsageDescription" = "이 Mac에서 작업하는 에이전트가 허용한 앱을 자동화할 수 있도록 합니다.";

@@ -176,7 +176,7 @@ export async function rememberKinds(
   level: ApprovalsLevel,
 ): Promise<RememberedKind[]> {
   if (!authority || level !== "risky" || tool.scope.startsWith("mail:")) return [];
-  if (tool.rememberTarget && tool.connectionId) {
+  if (tool.rememberTarget) {
     const target = tool.rememberTarget(input);
     return target ? [{ tool: tool.name, actions: [target] }] : [];
   }

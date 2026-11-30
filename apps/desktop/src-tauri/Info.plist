@@ -42,6 +42,9 @@
        Wi-Fi in the app's name. Prepare this Mac raises the prompt with a browse of one of these types (prepare.rs). -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>Lets the agents working on this Mac find and connect to Android phones on your Wi-Fi.</string>
+  <!-- Automation / AppleEvents (ADR doug-0100): lets approved agents automate macOS apps via AppleScript or Shortcuts. -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Lets the agents working on this Mac automate apps you allow.</string>
   <key>NSBonjourServices</key>
   <array>
     <string>_adb-tls-pairing._tcp</string>

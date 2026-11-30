@@ -493,7 +493,12 @@
     "tookEffect": "DougBot si è riaperto con le tue modifiche.",
     "skip": "Salta per ora",
     "prefsTitle": "Permessi",
-    "prefsHint": "macOS può disattivarli quando l'app si aggiorna. Riattivali qui."
+    "prefsHint": "macOS può disattivarli quando l'app si aggiorna. Riattivali qui.",
+    "accessibility": "Accessibilità",
+    "accessibilityDesc": "Consente agli agenti di vedere le finestre e controllare mouse e tastiera quando approvi.",
+    "automation": "Automazione",
+    "automationDesc": "Consente agli agenti di automatizzare le app autorizzate con AppleScript e Comandi Rapidi.",
+    "automationHint": "macOS chiede la prima volta che un’app viene automatizzata. Apri Impostazioni per controllare."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -536,7 +541,11 @@
     "notFoundYet": "{{tool}} non si trova ancora.",
     "browserName": "Browser",
     "browserDesc": "Apre siti web per gli agenti in un browser tutto loro, senza i tuoi accessi.",
-    "browserLogins": "Gli accessi fatti da un agente restano su questo {{device}}, nella sua cartella. Usa solo account di prova o quelli dell'agente."
+    "browserLogins": "Gli accessi fatti da un agente restano su questo {{device}}, nella sua cartella. Usa solo account di prova o quelli dell'agente.",
+    "macAutomationName": "Automazione macOS",
+    "macAutomationDesc": "Consente agli agenti di aprire app, eseguire Comandi Rapidi, leggere gli appunti ed eseguire AppleScript approvati.",
+    "macDesktopName": "Controllo schermo",
+    "macDesktopDesc": "Consente ai tuoi agenti di vedere lo schermo e usare mouse e tastiera dopo la tua approvazione. Muovere il mouse o scrivere mette subito in pausa."
   },
   "notch": {
     "label": "Agenti nel notch",
@@ -570,7 +579,8 @@
     "resume": "Riprendi",
     "open": "Apri",
     "openApp": "Apri DougBot",
-    "someAgent": "Un agente"
+    "someAgent": "Un agente",
+    "stop": "Ferma"
   },
   "prefs": {
     "nav": {
@@ -622,7 +632,12 @@
       "compatTryCard": "Riprova con la scheda grafica",
       "compatOwn": "Ora decide WEBKIT_DISABLE_DMABUF_RENDERER. Per scegliere qui, esci dall'app e riaprila senza quella variabile.",
       "reopenTitle": "Riaprire DougBot?",
-      "reopenBody": "Gli agenti non possono usare questo computer finché l'app non si riapre. Quello che è già in corso finisce prima."
+      "reopenBody": "Gli agenti non possono usare questo computer finché l'app non si riapre. Quello che è già in corso finisce prima.",
+      "backgroundTitle": "Mantieni questo {{device}} disponibile in background",
+      "backgroundDesc": "Mantiene gli agenti connessi anche dopo la chiusura dell’app.",
+      "keepAwakeTitle": "Evita lo stop mentre è collegato alla corrente",
+      "keepAwakeDesc": "Mantiene sveglio questo {{device}} mentre è collegato all’alimentazione. A batteria va in stop normalmente."
+
     },
     "thisMac": {
       "agents": "Agenti",

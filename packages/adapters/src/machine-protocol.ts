@@ -7,8 +7,21 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 72;
+export const MACHINE_PROTOCOL_VERSION = 76;
 export const MIN_RUNNER_PROTOCOL = 1;
+/** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
+export const MAC_AUTOMATION_PROTOCOL = 76;
+export const MAC_DESKTOP_PROTOCOL = 76;
+export const MAC_AUTOMATION_LIMITS = {
+  app: 120,
+  shortcut: 160,
+  urlOrFile: 2048,
+  script: 16_000,
+  input: 16_000,
+  clipboard: 200_000,
+  output: 64_000,
+  maxTimeoutSeconds: 60,
+} as const;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
 /** From this protocol on, the runner keeps secrets for each agent (`op: "secret"`, ADR 0027). */
@@ -2645,6 +2658,8 @@ export interface RunnerTools {
   desktop?: boolean;
   /** Protocol 18: terminals people open as an agent (ADR 0058). Absent = off. */
   terminal?: boolean;
+  /** Protocol 76 (ADR doug-0100): native macOS automation (`mac.*`). Off by default. */
+  macAutomation?: boolean;
 }
 
 /** A folder allowed on the machine beyond the agents' own folders, and which agents use it (protocol 10). */
@@ -3024,6 +3039,12 @@ export type MachineRequest = (
    * hub just before it is sent on the socket (never stored in `machine_rpc`).
    */
   | { op: "egress.upstream"; upstream: EgressUpstream | null }
+  /** Protocol 76 (ADR doug-0100): native macOS automation (darwin only, behind `access.tools.macAutomation`). */
+  | { op: "mac.open_app"; app: string; urlOrFile?: string }
+  | { op: "mac.run_shortcut"; name: string; input?: string; timeoutSeconds?: number }
+  | { op: "mac.applescript"; app: string; script: string; timeoutSeconds?: number }
+  | { op: "mac.clipboard_read" }
+  | { op: "mac.clipboard_write"; text: string }
 ) & {
   agent?: AgentScope;
   /** Protocol 34: a `browser.*` op in this browser profile's session instead of the agent's (ADR 0110). */
@@ -3109,6 +3130,11 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "egress.dial",
   "egress.proxy",
   "egress.upstream",
+  "mac.open_app",
+  "mac.run_shortcut",
+  "mac.applescript",
+  "mac.clipboard_read",
+  "mac.clipboard_write",
 ];
 
 /** One element inspected in the agent's browser at `(x, y)` (docs/adr/doug-0087-browser-annotation-mode.md). */
@@ -3318,6 +3344,11 @@ export interface MachineReplies {
   "egress.dial": { connected: true };
   "egress.proxy": { on: boolean };
   "egress.upstream": { on: boolean };
+  "mac.open_app": { opened: true; app: string };
+  "mac.run_shortcut": { output: string };
+  "mac.applescript": { output: string; stderr?: string };
+  "mac.clipboard_read": { text: string; truncated?: boolean };
+  "mac.clipboard_write": { bytes: number };
 }
 
 /** An element numbered on a `browser.capture` image: its ref and box (CSS pixels). */
@@ -3407,6 +3438,8 @@ export type MachineErrorCode =
   | "phone_not_ready"
   /** A tool the op needs isn't on the computer and couldn't be fetched (adb, Maestro, scrcpy, Xcode); the message says which. */
   | "tool_missing"
+  /** Protocol 76 (ADR doug-0100): physical mouse or keyboard input on a Mac paused the agent's desktop session. */
+  | "user_interrupted"
   | "bad_request"
   | "internal";
 
@@ -4738,6 +4771,7 @@ export function parseAccess(v: unknown): RunnerAccess | undefined {
       ...(t.browser === true ? { browser: true } : {}),
       ...(t.desktop === true ? { desktop: true } : {}),
       ...(t.terminal === true ? { terminal: true } : {}),
+      ...(t.macAutomation === true ? { macAutomation: true } : {}),
     },
   };
 }

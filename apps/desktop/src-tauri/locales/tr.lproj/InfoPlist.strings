@@ -3,3 +3,4 @@
 "NSDocumentsFolderUsageDescription" = "Bu Mac'te çalışan ajanların Belgeler klasörünüzdeki dosyaları açmasını sağlar.";
 "NSDownloadsFolderUsageDescription" = "Bu Mac'te çalışan ajanların İndirilenler klasörünüzdeki dosyaları açmasını sağlar.";
 "NSLocalNetworkUsageDescription" = "Bu Mac'te çalışan ajanların Wi-Fi ağınızdaki Android telefonları bulup onlara bağlanmasını sağlar.";
+"NSAppleEventsUsageDescription" = "Bu Mac üzerinde çalışan ajanların izin verdiğiniz uygulamaları otomatikleştirmesine olanak tanır.";

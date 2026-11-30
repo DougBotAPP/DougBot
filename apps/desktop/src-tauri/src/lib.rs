@@ -193,13 +193,18 @@ pub(crate) fn toggle_popover(app: &AppHandle) {
 }
 
 /// The children finish their work: every runner gets `shutdown` and a few seconds, and the server here
-/// drains (at most 25 s), side by side.
-fn stop_children(app: &AppHandle) {
+/// drains (at most 25 s), side by side. When quitting (not reopening) on macOS with background service enabled,
+/// paired homes are handed off to LaunchAgents so this Mac stays available.
+fn stop_children(app: &AppHandle, handoff_background: bool) {
     let server = {
         let app = app.clone();
         std::thread::spawn(move || local_server::shutdown(&app))
     };
-    app.state::<Runners>().shutdown_all();
+    let runners = app.state::<Runners>();
+    runners.shutdown_all();
+    if handoff_background {
+        runners.handoff_to_background(app);
+    }
     let _ = server.join();
 }
 
@@ -337,7 +342,7 @@ fn leave(app: AppHandle, again: bool) {
         }
     }
     std::thread::spawn(move || {
-        stop_children(&app);
+        stop_children(&app, !again);
         if again {
             relaunch(&app);
         } else {
@@ -501,6 +506,16 @@ fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn background_service_get(app: AppHandle) -> bool {
+    runners::background_service_enabled(&app)
+}
+
+#[tauri::command]
+fn background_service_set(app: AppHandle, on: bool) -> Result<(), String> {
+    runners::set_background_service(&app, on)
+}
+
+#[tauri::command]
 fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
     app.notification()
         .builder()
@@ -532,7 +547,7 @@ async fn update_install(app: AppHandle) -> Result<bool, String> {
         // fails, while a slow one that still moves goes on (the limit resets on every read).
         .configure_client(|client| client.read_timeout(Duration::from_secs(60)))
         .on_before_exit(move || {
-            stop_children(&before_exit);
+            stop_children(&before_exit, false);
             before_exit.cleanup_before_exit();
         })
         .build()
@@ -713,6 +728,8 @@ pub fn run() {
             graphics::compat_set,
             autostart_get,
             autostart_set,
+            background_service_get,
+            background_service_set,
             notify,
             update_install,
             update_cancel,
@@ -768,6 +785,7 @@ pub fn run() {
             cover::cover_details,
             prepare::screen_access,
             prepare::screen_request,
+            prepare::accessibility_access,
             prepare::disk_access,
             prepare::network_ask,
             prepare::privacy_open,

@@ -489,7 +489,12 @@
     "tookEffect": "DougBot değişikliklerinle yeniden açıldı.",
     "skip": "Şimdilik atla",
     "prefsTitle": "İzinler",
-    "prefsHint": "Uygulama güncellendiğinde macOS bunları kapatabilir. Buradan yeniden aç."
+    "prefsHint": "Uygulama güncellendiğinde macOS bunları kapatabilir. Buradan yeniden aç.",
+    "accessibility": "Erişilebilirlik",
+    "accessibilityDesc": "Onay verdiğinde ajanların pencereleri görmesini, fare ve klavyeyi kontrol etmesini sağlar.",
+    "automation": "Otomasyon",
+    "automationDesc": "Ajanların izin verdiğin uygulamaları AppleScript ve Kestirmeler ile otomatikleştirmesini sağlar.",
+    "automationHint": "macOS bir uygulama ilk kez otomatikleştirildiğinde sorar. İncelemek için Ayarlar ekranını aç."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -532,7 +537,11 @@
     "notFoundYet": "{{tool}} hâlâ bulunamıyor.",
     "browserName": "Tarayıcı",
     "browserDesc": "Ajanlar için, sizin girişleriniz olmadan, onlara ait bir tarayıcıda web sitelerini açar.",
-    "browserLogins": "Bir ajanın yaptığı girişler bu {{device}} üzerinde, ajanın klasöründe kalır. Yalnızca test hesaplarını ya da ajanın kendi hesaplarını kullanın."
+    "browserLogins": "Bir ajanın yaptığı girişler bu {{device}} üzerinde, ajanın klasöründe kalır. Yalnızca test hesaplarını ya da ajanın kendi hesaplarını kullanın.",
+    "macAutomationName": "macOS otomasyonu",
+    "macAutomationDesc": "Ajanların uygulama açmasını, Kestirme çalıştırmasını, panoyu okumasını ve onaylı AppleScript çalıştırmasını sağlar.",
+    "macDesktopName": "Ekran kontrolü",
+    "macDesktopDesc": "Onayından sonra kendi ajanlarının ekranı görmesini, fare ve klavyeyi kullanmasını sağlar. Fareyi oynatmak veya yazmak anında duraklatır."
   },
   "notch": {
     "label": "Çentikteki ajanlar",
@@ -565,7 +574,8 @@
     "resume": "Sürdür",
     "open": "Aç",
     "openApp": "DougBot'i aç",
-    "someAgent": "Bir ajan"
+    "someAgent": "Bir ajan",
+    "stop": "Durdur"
   },
   "prefs": {
     "nav": {
@@ -616,7 +626,12 @@
       "compatTryCard": "Ekran kartını yeniden dene",
       "compatOwn": "Şu an bunu WEBKIT_DISABLE_DMABUF_RENDERER belirliyor. Burada seçmek için uygulamadan çıkın ve bu değişken olmadan yeniden açın.",
       "reopenTitle": "DougBot yeniden açılsın mı?",
-      "reopenBody": "Uygulama yeniden açılana kadar ajanlar bu bilgisayarı kullanamaz. Zaten çalışanlar önce biter."
+      "reopenBody": "Uygulama yeniden açılana kadar ajanlar bu bilgisayarı kullanamaz. Zaten çalışanlar önce biter.",
+      "backgroundTitle": "Bu {{device}} cihazını arka planda erişilebilir tut",
+      "backgroundDesc": "Uygulamadan çıksan bile ajanları bağlı tutar.",
+      "keepAwakeTitle": "Şarjdayken uykuya geçmeyi önle",
+      "keepAwakeDesc": "Güce bağlıyken bu {{device}} cihazını uyanık tutar. Pildeyken normal şekilde uyur."
+
     },
     "thisMac": {
       "agents": "Ajanlar",

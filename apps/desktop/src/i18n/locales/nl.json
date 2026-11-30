@@ -489,7 +489,12 @@
     "tookEffect": "DougBot is opnieuw geopend met je wijzigingen.",
     "skip": "Nu overslaan",
     "prefsTitle": "Toestemmingen",
-    "prefsHint": "macOS kan ze uitzetten als de app wordt bijgewerkt. Zet ze hier weer aan."
+    "prefsHint": "macOS kan ze uitzetten als de app wordt bijgewerkt. Zet ze hier weer aan.",
+    "accessibility": "Toegankelijkheid",
+    "accessibilityDesc": "Laat agenten vensters bekijken en muis en toetsenbord bedienen nadat jij akkoord geeft.",
+    "automation": "Automatisering",
+    "automationDesc": "Laat agenten toegestane apps automatiseren met AppleScript en Opdrachten.",
+    "automationHint": "macOS vraagt de eerste keer dat een app wordt geautomatiseerd. Open Instellingen om te controleren."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -532,7 +537,11 @@
     "notFoundYet": "{{tool}} wordt nog niet gevonden.",
     "browserName": "Browser",
     "browserDesc": "Opent websites voor de agents in een eigen browser, zonder jouw logins.",
-    "browserLogins": "Logins van een agent blijven op deze {{device}}, in zijn map. Gebruik alleen testaccounts of het eigen account van de agent."
+    "browserLogins": "Logins van een agent blijven op deze {{device}}, in zijn map. Gebruik alleen testaccounts of het eigen account van de agent.",
+    "macAutomationName": "macOS-automatisering",
+    "macAutomationDesc": "Laat agenten apps openen, Opdrachten uitvoeren, het klembord lezen en goedgekeurd AppleScript uitvoeren.",
+    "macDesktopName": "Schermbediening",
+    "macDesktopDesc": "Laat je eigen agenten het scherm bekijken en muis en toetsenbord gebruiken na jouw goedkeuring. De muis bewegen of typen pauzeert meteen."
   },
   "notch": {
     "label": "Agents in de notch",
@@ -565,7 +574,8 @@
     "resume": "Hervatten",
     "open": "Openen",
     "openApp": "DougBot openen",
-    "someAgent": "Een agent"
+    "someAgent": "Een agent",
+    "stop": "Stoppen"
   },
   "prefs": {
     "nav": {
@@ -616,7 +626,12 @@
       "compatTryCard": "Videokaart opnieuw proberen",
       "compatOwn": "WEBKIT_DISABLE_DMABUF_RENDERER bepaalt dit nu. Om hier te kiezen, sluit je de app af en open je hem zonder die variabele.",
       "reopenTitle": "DougBot opnieuw openen?",
-      "reopenBody": "Agents kunnen deze computer niet gebruiken tot de app weer open is. Wat al draait, wordt eerst afgemaakt."
+      "reopenBody": "Agents kunnen deze computer niet gebruiken tot de app weer open is. Wat al draait, wordt eerst afgemaakt.",
+      "backgroundTitle": "Deze {{device}} op de achtergrond beschikbaar houden",
+      "backgroundDesc": "Houdt agenten verbonden, ook nadat je de app afsluit.",
+      "keepAwakeTitle": "Sluimerstand op netstroom voorkomen",
+      "keepAwakeDesc": "Houdt deze {{device}} wakker zolang hij aan de stroom hangt. Op batterij gaat hij normaal in sluimerstand."
+
     },
     "thisMac": {
       "agents": "Agents",

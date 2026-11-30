@@ -485,7 +485,12 @@
     "tookEffect": "変更を反映してDougBotが再び開きました。",
     "skip": "今はスキップ",
     "prefsTitle": "アクセス許可",
-    "prefsHint": "アプリのアップデート時にmacOSがこれらをオフにすることがあります。ここで再びオンにしてください。"
+    "prefsHint": "アプリのアップデート時にmacOSがこれらをオフにすることがあります。ここで再びオンにしてください。",
+    "accessibility": "アクセシビリティ",
+    "accessibilityDesc": "承認後にエージェントがウィンドウを確認し、マウスとキーボードを操作できるようにします。",
+    "automation": "オートメーション",
+    "automationDesc": "許可したアプリをエージェントが AppleScript とショートカットで自動化できるようにします。",
+    "automationHint": "アプリを初めて自動化するときに macOS が確認します。設定を開いて確認してください。"
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -528,7 +533,11 @@
     "notFoundYet": "{{tool}} がまだ見つかりません。",
     "browserName": "ブラウザ",
     "browserDesc": "エージェント専用のブラウザでウェブサイトを開きます。あなたのログイン情報は使いません。",
-    "browserLogins": "エージェントのログイン情報はこの{{device}}のエージェントのフォルダに残ります。テスト用のアカウントか、エージェント自身のアカウントだけを使ってください。"
+    "browserLogins": "エージェントのログイン情報はこの{{device}}のエージェントのフォルダに残ります。テスト用のアカウントか、エージェント自身のアカウントだけを使ってください。",
+    "macAutomationName": "macOS オートメーション",
+    "macAutomationDesc": "エージェントがアプリを開き、ショートカットを実行し、クリップボードを読み取り、承認済みの AppleScript を実行できるようにします。",
+    "macDesktopName": "画面操作",
+    "macDesktopDesc": "承認後に自分のエージェントが画面を見てマウスとキーボードを使えるようにします。マウスを動かすか入力するとすぐ一時停止します。"
   },
   "notch": {
     "label": "ノッチのエージェント",
@@ -560,7 +569,8 @@
     "resume": "再開",
     "open": "開く",
     "openApp": "DougBotを開く",
-    "someAgent": "エージェント"
+    "someAgent": "エージェント",
+    "stop": "停止"
   },
   "prefs": {
     "nav": {
@@ -610,7 +620,12 @@
       "compatTryCard": "グラフィックカードをもう一度試す",
       "compatOwn": "現在は WEBKIT_DISABLE_DMABUF_RENDERER がこの設定を決めています。ここで選ぶには、アプリを終了し、その変数なしで開き直してください。",
       "reopenTitle": "DougBotを開き直しますか？",
-      "reopenBody": "アプリが開き直るまで、エージェントはこのコンピュータを使えません。すでに実行中のものは先に完了します。"
+      "reopenBody": "アプリが開き直るまで、エージェントはこのコンピュータを使えません。すでに実行中のものは先に完了します。",
+      "backgroundTitle": "この{{device}}をバックグラウンドで利用可能に保つ",
+      "backgroundDesc": "アプリを終了した後もエージェントとの接続を保ちます。",
+      "keepAwakeTitle": "電源接続中はスリープしない",
+      "keepAwakeDesc": "電源に接続している間はこの{{device}}をスリープさせません。バッテリー駆動時は通常どおりスリープします。"
+
     },
     "thisMac": {
       "agents": "エージェント",

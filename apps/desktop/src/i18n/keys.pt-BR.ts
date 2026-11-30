@@ -519,6 +519,11 @@ export const desktopPtBR = {
     disk: "Acesso Total ao Disco",
     diskDesc: "Deixa os agentes abrirem seus arquivos sem o macOS pedir pasta por pasta.",
     diskHow: "Nos Ajustes, ligue o DougBot na lista, ou adicione com +.",
+    accessibility: "Acessibilidade",
+    accessibilityDesc: "Deixa os agentes verem janelas e controlarem mouse e teclado quando você aprovar.",
+    automation: "Automação",
+    automationDesc: "Deixa os agentes automatizarem apps que você permitir com AppleScript e Atalhos.",
+    automationHint: "O macOS pergunta na primeira vez que um app é automatizado. Abra os Ajustes para revisar.",
     network: "Rede local (celulares pelo Wi-Fi)",
     networkDesc: "Deixa os agentes acharem e usarem celulares Android no seu Wi-Fi.",
     networkHint: "O macOS nunca conta a resposta aos apps. Abra os Ajustes para ver.",
@@ -580,6 +585,12 @@ export const desktopPtBR = {
     browserDesc: "Abre sites para os agentes num navegador só deles, sem os seus logins.",
     browserLogins:
       "Os logins que um agente faz ficam salvos neste {{device}}, na pasta dele. Use só contas de teste ou do próprio agente.",
+    macAutomationName: "Automação do macOS",
+    macAutomationDesc:
+      "Deixa os agentes abrirem apps, rodarem Atalhos, lerem a área de transferência e rodarem AppleScript aprovado.",
+    macDesktopName: "Controle de tela",
+    macDesktopDesc:
+      "Deixa seus próprios agentes verem a tela e usarem mouse e teclado depois da sua aprovação. Mexer no mouse ou digitar pausa na hora.",
   },
   notch: {
     label: "Agentes no notch",
@@ -589,6 +600,7 @@ export const desktopPtBR = {
     usingComputer: "{{agent}} está usando este {{device}}",
     usingBrowser: "{{agent}} está usando o navegador",
     computerHint: "Mouse e teclado com o agente",
+    stop: "Parar",
     replied: "{{agent}} respondeu",
     asked: "{{agent}} perguntou",
     approval: "{{agent}} pede uma aprovação",
@@ -653,6 +665,11 @@ export const desktopPtBR = {
       notifyBrowserTitle: "Avisar quando um agente precisar de você no navegador",
       notifyBrowserDesc: "O pedido já chega no celular e no site. Isto avisa aqui também.",
       menuBarTitle: "Mostrar na barra de menus",
+      backgroundTitle: "Manter este {{device}} disponível em segundo plano",
+      backgroundDesc: "Mantém os agentes conectados mesmo depois de encerrar o app.",
+      keepAwakeTitle: "Evitar repouso enquanto na tomada",
+      keepAwakeDesc:
+        "Mantém este {{device}} acordado enquanto estiver na tomada. Na bateria ele entra em repouso normalmente.",
       notchTitle: "Mostrar os agentes no notch",
       notchDesc:
         "Em MacBooks com notch: quem está trabalhando aparece em volta da câmera, e ela avisa quando um agente usa o computador ou o navegador.",

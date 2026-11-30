@@ -489,7 +489,12 @@
     "tookEffect": "DougBot wurde mit deinen Änderungen neu geöffnet.",
     "skip": "Vorerst überspringen",
     "prefsTitle": "Berechtigungen",
-    "prefsHint": "macOS kann sie ausschalten, wenn die App aktualisiert wird. Schalte sie hier wieder ein."
+    "prefsHint": "macOS kann sie ausschalten, wenn die App aktualisiert wird. Schalte sie hier wieder ein.",
+    "accessibility": "Bedienungshilfen",
+    "accessibilityDesc": "Ermöglicht Agenten, Fenster zu sehen und Maus und Tastatur nach deiner Freigabe zu steuern.",
+    "automation": "Automatisierung",
+    "automationDesc": "Ermöglicht Agenten, freigegebene Apps mit AppleScript und Kurzbefehlen zu automatisieren.",
+    "automationHint": "macOS fragt beim ersten Automatisieren einer App. Öffne die Einstellungen zum Prüfen."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -532,7 +537,11 @@
     "notFoundYet": "{{tool}} wird noch nicht gefunden.",
     "browserName": "Browser",
     "browserDesc": "Öffnet Websites für die Agenten in einem eigenen Browser, ohne deine Anmeldungen.",
-    "browserLogins": "Anmeldungen eines Agenten bleiben auf diesem {{device}}, in seinem Ordner. Nutze nur Testkonten oder die eigenen Konten des Agenten."
+    "browserLogins": "Anmeldungen eines Agenten bleiben auf diesem {{device}}, in seinem Ordner. Nutze nur Testkonten oder die eigenen Konten des Agenten.",
+    "macAutomationName": "macOS-Automatisierung",
+    "macAutomationDesc": "Lässt Agenten Apps öffnen, Kurzbefehle ausführen, die Zwischenablage lesen und freigegebenes AppleScript ausführen.",
+    "macDesktopName": "Bildschirmsteuerung",
+    "macDesktopDesc": "Lässt deine eigenen Agenten nach deiner Freigabe den Bildschirm sehen und Maus und Tastatur nutzen. Eine Bewegung oder Taste pausiert sofort."
   },
   "notch": {
     "label": "Agenten in der Notch",
@@ -565,7 +574,8 @@
     "resume": "Fortsetzen",
     "open": "Öffnen",
     "openApp": "DougBot öffnen",
-    "someAgent": "Ein Agent"
+    "someAgent": "Ein Agent",
+    "stop": "Stoppen"
   },
   "prefs": {
     "nav": {
@@ -616,7 +626,12 @@
       "compatTryCard": "Grafikkarte erneut versuchen",
       "compatOwn": "WEBKIT_DISABLE_DMABUF_RENDERER entscheidet das gerade. Um hier zu wählen, beende die App und öffne sie ohne diese Variable.",
       "reopenTitle": "DougBot neu öffnen?",
-      "reopenBody": "Agenten können diesen Computer nicht nutzen, bis die App wieder offen ist. Was schon läuft, wird vorher fertig."
+      "reopenBody": "Agenten können diesen Computer nicht nutzen, bis die App wieder offen ist. Was schon läuft, wird vorher fertig.",
+      "backgroundTitle": "Dieses {{device}} im Hintergrund erreichbar halten",
+      "backgroundDesc": "Hält Agenten verbunden, auch nachdem du die App beendet hast.",
+      "keepAwakeTitle": "Ruhezustand am Netzteil verhindern",
+      "keepAwakeDesc": "Hält dieses {{device}} am Stromnetz wach. Im Akkubetrieb schläft es normal ein."
+
     },
     "thisMac": {
       "agents": "Agenten",

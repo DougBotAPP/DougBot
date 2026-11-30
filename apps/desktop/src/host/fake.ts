@@ -92,6 +92,7 @@ export interface FakeHost extends Host {
   readonly mac: {
     screen: boolean;
     disk: boolean;
+    accessibility: boolean;
     networkAsks: number;
     setup: SetupState | null;
     panes: (MacPermission | "microphone")[];
@@ -190,6 +191,7 @@ export function createFakeHost(
   const signedOut = new Set<string>();
   let tray: TrayState = "idle";
   let autostart = true;
+  let backgroundService = false;
   let version = "0.6.0";
   const platform: Platform = scenario === "windows" ? "windows" : scenario === "linux" ? "linux" : "mac";
   const here = options.here ?? {};
@@ -487,6 +489,10 @@ export function createFakeHost(
     setAutostart: async (on) => {
       autostart = on;
     },
+    backgroundService: async () => platform === "mac" && backgroundService,
+    setBackgroundService: async (on) => {
+      backgroundService = on;
+    },
     // No main window in the browser: only tests ask (`askThisMac`).
     onThisMac: (cb) => {
       thisMacListeners.add(cb);
@@ -713,6 +719,7 @@ export function createFakeHost(
     mac: {
       screen: options.macReady === true,
       disk: options.macReady === true,
+      accessibility: options.macReady === true,
       networkAsks: 0,
       setup: null,
       panes: [],
@@ -720,6 +727,7 @@ export function createFakeHost(
     screenAccess: async () => platform !== "mac" || host.mac.screen,
     requestScreenAccess: async () => host.mac.screen,
     diskAccess: async () => platform !== "mac" || host.mac.disk,
+    accessibilityAccess: async () => platform !== "mac" || host.mac.accessibility,
     askLocalNetwork: async () => {
       host.mac.networkAsks++;
     },
