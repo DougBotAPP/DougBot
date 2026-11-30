@@ -28,6 +28,7 @@ import {
   GroupedList,
   GroupedRow,
   type IconName,
+  THEME_PREFERENCES,
   type ThemePreference,
   useTheme,
   useToast,
@@ -312,7 +313,7 @@ export function SoundsPage() {
   );
 }
 
-/** Aparência: the system's, light or dark. */
+/** Aparência: automatic (system), light or dark. */
 export function AppearancePage() {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -320,10 +321,10 @@ export function AppearancePage() {
     <Page title={t("mobile.me.appearance")}>
       <View style={styles.gap} />
       <GroupedList>
-        {(["dark", "light", "system"] as const).map((key) => (
+        {THEME_PREFERENCES.map((key) => (
           <GroupedRow
             key={key}
-            label={t(`mobile.theme.${key}`)}
+            label={t(`places.settings.theme.${key}`)}
             checked={theme.preference === key}
             onPress={() => theme.setPreference(key as ThemePreference)}
           />

@@ -66,9 +66,9 @@ export const GlassMenuRow = memo(function GlassMenuRow({
   disabled = false,
   onPress,
 }: GlassMenuRowProps) {
-  const { scheme } = useTheme();
+  const { colors, scheme } = useTheme();
   const ink = glassInk(scheme);
-  const dangerColor = scheme === "dark" ? "#FF8A8A" : "#D33333";
+  const dangerColor = scheme === "dark" ? "#FF8A8A" : colors.danger;
   const isSwitch = toggle !== undefined;
   return (
     <Pressable

@@ -12,7 +12,7 @@ import { useOrgId } from "../shared/hooks";
  */
 export function ChannelPicker({ query, pick }: { query: string; pick: (name: string) => void }) {
   const { t } = useTranslation();
-  const { colors: c, reducedMotion } = useTheme();
+  const { colors: c, shadows, reducedMotion } = useTheme();
   const options = channelOptions(query, useChannels(useOrgId()).data ?? [], 6);
   if (options.length === 0) return null;
   return (
@@ -25,7 +25,7 @@ export function ChannelPicker({ query, pick }: { query: string; pick: (name: str
         styles.card,
         {
           backgroundColor: c.raised,
-          boxShadow: `0px 0px 0px 0.5px ${c.line2}, 0px 12px 30px -12px rgba(0, 0, 0, 0.3)`,
+          boxShadow: shadows.e2,
         },
       ]}
     >

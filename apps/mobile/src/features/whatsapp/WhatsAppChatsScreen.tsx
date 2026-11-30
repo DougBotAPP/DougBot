@@ -106,13 +106,21 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
       </RNText>
       {account && mine ? (
         <>
-          <View style={[styles.search, { backgroundColor: colors.plate, borderColor: colors.line2 }]}>
+          <View
+            style={[
+              styles.search,
+              scheme === "light"
+                ? { backgroundColor: "rgba(255, 255, 255, 0.78)", borderColor: colors.line2 }
+                : { backgroundColor: colors.plate, borderColor: colors.line2 },
+            ]}
+          >
             <WaGlyph name="search" size={17} color={wa.sub} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder={w.list.search}
               placeholderTextColor={wa.sub}
+              keyboardAppearance={scheme}
               style={[styles.searchText, { color: wa.ink }]}
               returnKeyType="search"
               clearButtonMode="while-editing"
@@ -134,7 +142,9 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
                     styles.chip,
                     on
                       ? { backgroundColor: wa.chosen, borderColor: wa.chosen }
-                      : { backgroundColor: colors.plate, borderColor: colors.line2 },
+                      : scheme === "light"
+                        ? { backgroundColor: "rgba(255, 255, 255, 0.72)", borderColor: colors.line2 }
+                        : { backgroundColor: colors.plate, borderColor: colors.line2 },
                   ]}
                 >
                   <RNText style={[styles.chipText, { color: on ? wa.chosenInk : wa.soft }]}>{w.list.filters[f]}</RNText>

@@ -44,7 +44,7 @@ export function MentionPicker({
   everyone?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors: c, reducedMotion } = useTheme();
+  const { colors: c, shadows, reducedMotion } = useTheme();
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
@@ -79,7 +79,7 @@ export function MentionPicker({
         styles.card,
         {
           backgroundColor: c.raised,
-          boxShadow: `0px 0px 0px 0.5px ${c.line2}, 0px 12px 30px -12px rgba(0, 0, 0, 0.3)`,
+          boxShadow: shadows.e2,
         },
       ]}
     >

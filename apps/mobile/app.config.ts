@@ -271,9 +271,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         image: "./assets/images/splash-icon.png",
         imageWidth: 120,
         resizeMode: "contain",
-        // DougBot's light stage and dark stage (`--db-palco`), the Doug drawn from his code (scripts/brand-assets.ts).
-        backgroundColor: "#F4F6F2",
-        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#0A0A0A" },
+        // Matches the app's stage background (`GLASS_INKS` / `LaunchSplash` `c.bg`), so the hand-over has no flash.
+        backgroundColor: "#EEF0EC",
+        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#070807" },
       },
     ],
     [
