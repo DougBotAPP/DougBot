@@ -404,7 +404,9 @@ describe("Home", () => {
       },
     ];
     await go("home", state);
-    const details = [...document.querySelectorAll(".lab-home__row-detail")].map((el) => el.textContent);
+    const details = [...document.querySelectorAll(".lab-mural__row-detail, .lab-home__row-detail")].map(
+      (el) => el.textContent,
+    );
     expect(details).toContain("# Canal de Engenharia · Pede sua aprovação · Publicar release");
     expect(details).toContain("# general · Pede sua aprovação");
     expect(details).toContain("# Canal de Engenharia");

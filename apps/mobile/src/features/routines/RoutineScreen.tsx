@@ -638,7 +638,7 @@ function planLabelForKind(t: ReturnType<typeof useTranslation>["t"], kind: Routi
     case "antigravity":
       return planLabel(t, "gemini");
     default:
-      return t("brain.picker.api");
+      return t("brain.model");
   }
 }
 
@@ -758,7 +758,7 @@ function RoutineAiSection({ routine: r, agentName }: { routine: Routine; agentNa
   const pickAccount = async () => {
     if (!view || kind === "model" || accounts.length === 0) return;
     const options = [
-      ...(view.ownSignIn && kind !== "antigravity" ? [{ key: "__own__", label: t("brain.picker.computerOwn") }] : []),
+      ...(view.ownSignIn && kind !== "antigravity" ? [{ key: "__own__", label: t("brain.picker.ownSignIn") }] : []),
       ...accounts.map((a) => ({ key: a.id, label: a.label, ...(a.email ? { sub: a.email } : {}) })),
     ];
     const picked = await pickOne({
@@ -822,7 +822,7 @@ function RoutineAiSection({ routine: r, agentName }: { routine: Routine; agentNa
               <GroupedRow
                 icon="key"
                 label={t("routines.ai.account")}
-                value={accounts.find((a) => a.id === view?.account)?.label ?? t("brain.picker.computerOwn")}
+                value={accounts.find((a) => a.id === view?.account)?.label ?? t("brain.picker.ownSignIn")}
                 chevron
                 disabled={busy}
                 onPress={() => void pickAccount()}

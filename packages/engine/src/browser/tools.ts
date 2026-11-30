@@ -33,12 +33,14 @@ import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
 import {
   checkDeviceUse,
+  deviceRequester,
   deviceRoster,
   noteDeviceInUse,
   pickDevice,
   rosterFacts,
   workspaceDevices,
 } from "../device-resolve";
+import { machineRule, mayUseDevice } from "../devices";
 import { ToolOffError } from "../errors";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
@@ -2215,12 +2217,17 @@ export function createBrowserToolSource(
       const { others: devices } = rosterFacts(roster, ownMachineId);
       let hasBrowserDevice = false;
       if (!status.available && profiles.length === 0 && devices) {
-        for (const c of roster.computers) {
-          if (c.id === ownMachineId) continue;
-          const st = await machineBrowserStatus(hub, ctx.orgId, c.id);
-          if (st.available) {
-            hasBrowserDevice = true;
-            break;
+        const requester = await deviceRequester(ctx);
+        if (requester) {
+          const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+          for (const c of computers) {
+            if (c.id === ownMachineId || c.os !== "darwin" || c.kind !== "connected") continue;
+            if (!(await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(c), { runId: ctx.runId }))) continue;
+            const st = await machineBrowserStatus(hub, ctx.orgId, c.id);
+            if (st.available) {
+              hasBrowserDevice = true;
+              break;
+            }
           }
         }
       }

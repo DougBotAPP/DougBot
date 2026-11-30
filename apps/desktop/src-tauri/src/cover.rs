@@ -28,7 +28,7 @@ pub const LABEL: &str = "main-cover";
 /// sends him flying into his place (`FADE_LONG`).
 pub const OPENING: Duration = Duration::from_millis(600);
 /// The cover fades out (`WALK.exit`) before it is hidden.
-const FADE: Duration = Duration::from_millis(240);
+const FADE: Duration = Duration::from_millis(260);
 /// Its way out when the Doug may still be walking (the opening, a workspace switch): he flies into his place first
 /// (`WALK.fly` + `WALK.exit` in packages/ui motion/doug-walk.ts, docs/adr/doug-0060-animations.md addendum 2026-11-29).
 const FADE_LONG: Duration = Duration::from_millis(600);

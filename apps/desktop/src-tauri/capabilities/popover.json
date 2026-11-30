@@ -32,6 +32,7 @@
     "allow-local-server-diagnostics",
     "allow-local-server-sync",
     "allow-screen-access",
+    "allow-accessibility-access",
     "allow-disk-access",
     "allow-privacy-open",
     "allow-update-install"

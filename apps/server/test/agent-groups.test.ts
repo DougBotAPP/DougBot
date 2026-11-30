@@ -57,6 +57,7 @@ test("agent groups API: owners and admins change them, members read them, agents
       icon: "person",
       leadUserId: null,
       backupUserId: null,
+      instructions: "",
     },
   ]);
   const id = groups[0]?.id ?? "";

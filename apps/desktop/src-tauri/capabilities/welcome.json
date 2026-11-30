@@ -30,6 +30,7 @@
     "allow-pair-link-info",
     "allow-screen-access",
     "allow-screen-request",
+    "allow-accessibility-access",
     "allow-disk-access",
     "allow-network-ask",
     "allow-privacy-open",

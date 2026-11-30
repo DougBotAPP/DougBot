@@ -5198,6 +5198,13 @@
     "pt-BR": [
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
+      "kanban.lists.lead",
+      "kanban.lists.kickoff",
+      "kanban.lists.go_live",
+      "kanban.labels.vip",
+      "kanban.crmBadge",
+      "kanban.fields.mrr",
+      "kanban.options.whatsapp",
       "browser.live.key.Enter",
       "browser.live.key.Escape",
       "browser.live.key.Tab",
