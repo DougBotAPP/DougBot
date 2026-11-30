@@ -1,3 +1,5 @@
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type ApprovalPortal,
@@ -579,8 +581,27 @@ export async function sendPostToClient(
 
 // ---------- the send, by code ----------
 
-/** The version's post copy, made once and kept beside its bytes; without ffmpeg, the original when it fits. */
-async function postCopy(deps: Deps, review: ReviewRow, version: number): Promise<Uint8Array> {
+/** Uploads a file on disk to the portal: streamed when supported, never held whole in memory. */
+async function uploadFromDisk(portal: ApprovalPortal, name: string, path: string): Promise<string> {
+  const { size } = await stat(path);
+  if (size > PORTAL_FILE_BYTES) {
+    throw new Error("the video is larger than the portal takes");
+  }
+  if (portal.uploadStream) return portal.uploadStream(name, Bun.file(path).stream(), size);
+  return portal.upload(name, new Uint8Array(await Bun.file(path).arrayBuffer()));
+}
+
+/**
+ * Uploads the version's post copy (making and caching it beside the original when `videoCopies` is configured),
+ * streaming from storage/disk so large videos never hit S3's short `get()` timeout or spike server memory.
+ */
+async function uploadPostVideo(
+  deps: Deps,
+  portal: ApprovalPortal,
+  review: ReviewRow,
+  version: number,
+): Promise<string> {
+  const name = fileName(review.title, "mp4");
   const [v] = await deps.db
     .select()
     .from(videoReviewVersions)
@@ -590,25 +611,49 @@ async function postCopy(deps: Deps, review: ReviewRow, version: number): Promise
   if (!file) throw new Error(`the video of version ${version} was removed`);
   const key = postKey(file.blobKey);
   if (v.postState === "ready") {
-    const kept = await file.store.get(key).catch(() => null);
-    if (kept) return kept.body;
+    if (file.store.stream) {
+      const keptStream = await file.store.stream(key).catch(() => null);
+      if (keptStream) {
+        if (portal.uploadStream) {
+          // Stream through disk once so the bridge gets an exact Content-Length without holding the video in memory.
+          const dir = await mkdtemp(join(tmpdir(), "portal-post-"));
+          try {
+            const path = join(dir, "post.mp4");
+            await Bun.write(path, new Response(keptStream));
+            return await uploadFromDisk(portal, name, path);
+          } finally {
+            await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+          }
+        }
+        return portal.upload(name, new Uint8Array(await new Response(keptStream).arrayBuffer()));
+      }
+    } else {
+      const kept = await file.store.get(key).catch(() => null);
+      if (kept) return portal.upload(name, kept.body);
+    }
   }
   const copies = deps.videoCopies;
   if (copies) {
-    await onDisk(file.store, file.blobKey, async (input, dir) => {
+    return onDisk(file.store, file.blobKey, async (input, dir) => {
       const output = join(dir, "post.mp4");
       await copies("post", input, output);
       await putFromDisk(file.store, key, output);
+      await deps.db.update(videoReviewVersions).set({ postState: "ready" }).where(eq(videoReviewVersions.id, v.id));
+      return uploadFromDisk(portal, name, output);
     });
-    await deps.db.update(videoReviewVersions).set({ postState: "ready" }).where(eq(videoReviewVersions.id, v.id));
-    const made = await file.store.get(key);
-    if (made) return made.body;
   }
-  if (file.size > PORTAL_FILE_BYTES)
+  if (file.size > PORTAL_FILE_BYTES) {
     throw new Error("the original is larger than the portal takes, and no copy can be made");
+  }
+  if (file.store.stream) {
+    const stream = await file.store.stream(file.blobKey);
+    if (!stream) throw new Error("the stored video is missing");
+    if (portal.uploadStream) return portal.uploadStream(name, stream, file.size);
+    return portal.upload(name, new Uint8Array(await new Response(stream).arrayBuffer()));
+  }
   const original = await file.store.get(file.blobKey);
   if (!original) throw new Error("the stored video is missing");
-  return original.body;
+  return portal.upload(name, original.body);
 }
 
 async function setDelivery(db: Database, reviewId: string, delivery: DesignDelivery) {
@@ -655,7 +700,7 @@ export async function runEditorSend(
     : review.decidedBy
       ? await deps.db.select({ name: users.name }).from(users).where(eq(users.id, review.decidedBy))
       : [];
-  const video = async () => portal.upload(fileName(review.title, "mp4"), await postCopy(deps, review, payload.version));
+  const video = async () => uploadPostVideo(deps, portal, review, payload.version);
 
   if (payload.kind === "version") {
     if (!done?.item) return;
