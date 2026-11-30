@@ -24188,6 +24188,8 @@ export const en = {
       confirm: "Confirm",
       done: "Released for {{when}}.",
       past: "Choose a time that hasn't passed.",
+      /** The same moment on this device's clock, under the zone picked when it is another. */
+      yours: "Your time: {{when}}",
       /** On an approved post that was released and waits for the publishing service to take it. */
       pending: "scheduling…",
     },
@@ -24207,6 +24209,7 @@ export const en = {
       type: "Type",
       date: "Date",
       time: "Time",
+      zone: "Time zone",
       owner: "Owner",
       editor: "Editor",
       note: "Note",

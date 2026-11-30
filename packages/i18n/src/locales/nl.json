@@ -23084,6 +23084,7 @@
       "confirm": "Bevestigen",
       "done": "Vrijgegeven voor {{when}}.",
       "past": "Kies een tijd die nog niet voorbij is.",
+      "yours": "Jouw tijd: {{when}}",
       "pending": "wordt ingepland…"
     },
     "approveForClient": {
@@ -23101,6 +23102,7 @@
       "type": "Type",
       "date": "Datum",
       "time": "Tijd",
+      "zone": "Tijdzone",
       "owner": "Verantwoordelijke",
       "editor": "Editor",
       "note": "Notitie",

@@ -22222,6 +22222,7 @@
       "confirm": "확인",
       "done": "{{when}}에 게시되도록 넘겼어요.",
       "past": "아직 지나지 않은 시간을 골라 주세요.",
+      "yours": "내 시간: {{when}}",
       "pending": "예약 중…"
     },
     "approveForClient": {
@@ -22239,6 +22240,7 @@
       "type": "유형",
       "date": "날짜",
       "time": "시간",
+      "zone": "시간대",
       "owner": "담당자",
       "editor": "편집자",
       "note": "메모",

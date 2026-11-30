@@ -24058,6 +24058,8 @@ export const ptBR = {
       confirm: "Confirmar",
       done: "Liberado para {{when}}.",
       past: "Escolha um horário que ainda não passou.",
+      /** The same moment on this device's clock, under the zone picked when it is another. */
+      yours: "No seu horário: {{when}}",
       pending: "agendando…",
     },
     approveForClient: {
@@ -24075,6 +24077,7 @@ export const ptBR = {
       type: "Tipo",
       date: "Data",
       time: "Hora",
+      zone: "Fuso horário",
       owner: "Responsável",
       editor: "Editor",
       note: "Observação",

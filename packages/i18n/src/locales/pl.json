@@ -24254,6 +24254,7 @@
       "confirm": "Potwierdź",
       "done": "Zaplanowano na {{when}}.",
       "past": "Wybierz godzinę, która jeszcze nie minęła.",
+      "yours": "Twój czas: {{when}}",
       "pending": "planowanie…"
     },
     "approveForClient": {
@@ -24271,6 +24272,7 @@
       "type": "Typ",
       "date": "Data",
       "time": "Godzina",
+      "zone": "Strefa czasowa",
       "owner": "Osoba odpowiedzialna",
       "editor": "Montażysta",
       "note": "Notatka",
