@@ -26,6 +26,7 @@ type Groups = {
     icon: string;
     leadUserId: string | null;
     backupUserId: string | null;
+    instructions?: string;
   }[];
 };
 
