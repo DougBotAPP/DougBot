@@ -6043,6 +6043,8 @@
       "own.back"
     ],
     "fr": [
+      "notch.badge.message",
+      "notch.badge.question",
       "onboarding.flow.brand.instagram",
       "onboarding.flow.brand.manualLinkPlaceholder",
       "common.hours",

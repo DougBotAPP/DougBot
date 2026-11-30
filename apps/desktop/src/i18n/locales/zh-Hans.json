@@ -557,6 +557,13 @@
     "sendFailed": "发送失败，请在聊天中回复。",
     "openChat": "打开聊天",
     "dismiss": "忽略",
+    "badge": {
+      "working": "工作中",
+      "message": "消息",
+      "question": "问题",
+      "approval": "审批",
+      "failed": "失败"
+    },
     "approve": "批准",
     "refuse": "拒绝",
     "approved": "已批准",

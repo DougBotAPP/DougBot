@@ -168,3 +168,28 @@ test("the notch is on by default only on a Mac", () => {
   expect(notchDefault("linux")).toBe(false);
   expect(notchDefault("windows")).toBe(false);
 });
+
+describe("the closed status, as the lab island's", () => {
+  const { statusWidth } = require("../src/windows/Notch") as typeof import("../src/windows/Notch");
+  const byChars = (text: string) => text.length * 8;
+  const status = (name: string | null, label: string, faces = 1) => ({
+    faces: Array.from({ length: faces }, (_, i) => ({ id: `a${i}`, name: "A" })),
+    name,
+    badge: "message" as const,
+    label,
+  });
+
+  test("never narrower than 360 nor wider than 412 around a 192 px notch", () => {
+    expect(statusWidth(192, status("Rosa", "Ok"), byChars)).toBe(360);
+    expect(statusWidth(192, status("Estrategista de Mídia", "Mensagem muito longa aqui"), byChars)).toBe(412);
+  });
+
+  test("moves with this Mac's notch", () => {
+    expect(statusWidth(186, status("Rosa", "Ok"), byChars)).toBe(354);
+  });
+
+  test("the name stops at 72 px", () => {
+    // 20 face + 6 gap + 72 name + 12 edge on each side of a 192 notch, past the 360 floor.
+    expect(statusWidth(192, status("x".repeat(20), "M"), byChars)).toBe(192 + 2 * (12 + 20 + 6 + 72));
+  });
+});

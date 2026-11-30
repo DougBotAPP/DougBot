@@ -557,6 +557,13 @@
     "sendFailed": "送信できませんでした。チャットで返信してください。",
     "openChat": "チャットを開く",
     "dismiss": "閉じる",
+    "badge": {
+      "working": "作業中",
+      "message": "メッセージ",
+      "question": "質問",
+      "approval": "承認",
+      "failed": "失敗"
+    },
     "approve": "承認",
     "refuse": "却下",
     "approved": "承認しました",

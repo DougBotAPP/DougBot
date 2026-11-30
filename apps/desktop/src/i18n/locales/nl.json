@@ -561,6 +561,13 @@
     "sendFailed": "Versturen lukte niet. Antwoord in de chat.",
     "openChat": "Chat openen",
     "dismiss": "Negeren",
+    "badge": {
+      "working": "Bezig",
+      "message": "Bericht",
+      "question": "Vraag",
+      "approval": "Goedkeuring",
+      "failed": "Mislukt"
+    },
     "approve": "Goedkeuren",
     "refuse": "Afwijzen",
     "approved": "Goedgekeurd",

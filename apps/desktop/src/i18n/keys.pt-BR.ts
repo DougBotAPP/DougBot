@@ -611,6 +611,13 @@ export const desktopPtBR = {
     sendFailed: "Não deu para enviar. Responda pelo chat.",
     openChat: "Abrir chat",
     dismiss: "Dispensar",
+    badge: {
+      working: "Trabalhando",
+      message: "Mensagem",
+      question: "Pergunta",
+      approval: "Aprovação",
+      failed: "Falhou",
+    },
     approve: "Aprovar",
     refuse: "Recusar",
     approved: "Aprovado",

@@ -565,6 +565,13 @@
     "sendFailed": "No se pudo enviar. Responde en el chat.",
     "openChat": "Abrir chat",
     "dismiss": "Descartar",
+    "badge": {
+      "working": "Trabajando",
+      "message": "Mensaje",
+      "question": "Pregunta",
+      "approval": "Aprobación",
+      "failed": "Falló"
+    },
     "approve": "Aprobar",
     "refuse": "Rechazar",
     "approved": "Aprobado",

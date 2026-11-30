@@ -12,6 +12,7 @@
  * nothing runs (no clock, no animation).
  * This window has its own store, as every window; Rust only finds the notch and places the window.
  */
+import type { ControlAgent } from "@dougbot/adapters/runner-control";
 import { Button, Icon, normalizeAppearance } from "@dougbot/ui";
 import {
   type CSSProperties,
@@ -47,6 +48,24 @@ import { clock, elapsedClock, since } from "../ui/time";
 const WING = 74;
 const PEEK = { width: 400, extra: 50 };
 const OPEN_WIDTH = 420;
+/** A message opened from the notch is as wide as the lab island's (`dynamic-island-panel-wide`). */
+const MESSAGE_WIDTH = 590;
+/**
+ * The lab island's closed status (a message waiting, agents working): a 20 px face and the agent's name on the
+ * left, a colored badge on the right, 12 px from each edge; as wide as its sides need, from 360 to 412 px around
+ * a 192 px notch, moved by as much as this Mac's notch differs (`compactStatusGeometry` in the lab).
+ */
+const COMPACT = {
+  avatar: 20,
+  gap: 6,
+  overlap: 6,
+  edge: 12,
+  badgeChrome: 32,
+  nameMax: 72,
+  notch: 192,
+  min: 360,
+  max: 412,
+};
 /** Under the pointer the closed island swells by this much. */
 const HOVER = { width: 32, height: 8 };
 /** The top corners' inward curve, closed and dropped (`--dk-notch-s`); the window makes room for it. */
@@ -282,20 +301,25 @@ export function Notch() {
   const showing = visible || leaving !== null;
 
   const swell = visible && hover && (mode === "closed" || mode === "note") && !sized;
+  // A message waiting for its click, or agents at work: the lab's status layout and width.
+  const status = visible ? statusOf(note, state, homes, t) : null;
+  const closedWidth = status ? statusWidth(nw, status) : nw + WING * 2;
   const island = !showing
     ? { width: nw, height: nh, radius: 10 }
-    : sized === "open" || sized === "message"
-      ? { width: OPEN_WIDTH, height: nh + bodyHeight, radius: 24 }
-      : sized === "peek"
-        ? { width: PEEK.width, height: nh + PEEK.extra, radius: 22 }
-        : swell
-          ? { width: nw + WING * 2 + HOVER.width, height: nh + HOVER.height, radius: 16 }
-          : { width: nw + WING * 2, height: nh, radius: 14 };
+    : sized === "message"
+      ? { width: MESSAGE_WIDTH, height: nh + bodyHeight, radius: 24 }
+      : sized === "open"
+        ? { width: OPEN_WIDTH, height: nh + bodyHeight, radius: 24 }
+        : sized === "peek"
+          ? { width: PEEK.width, height: nh + PEEK.extra, radius: 22 }
+          : swell
+            ? { width: closedWidth + HOVER.width, height: nh + HOVER.height, radius: 16 }
+            : { width: closedWidth, height: nh, radius: 14 };
   const big = showing && sized !== null;
   const shoulder = big ? SHOULDER.big : SHOULDER.closed;
   // Closed, the window keeps room to swell and for the corners' curve, so the pointer never leaves it mid-spring.
   const closedRoom = { x: (HOVER.width / 2 + SHOULDER.closed) * 2, y: HOVER.height };
-  const winWidth = big ? island.width + PAD.x * 2 : nw + WING * 2 + closedRoom.x;
+  const winWidth = big ? island.width + PAD.x * 2 : closedWidth + closedRoom.x;
   const winHeight = big ? island.height + PAD.bottom : nh + closedRoom.y;
 
   // The spring for the size it goes to: growing opens, shrinking closes, the pointer's few points swell.
@@ -385,10 +409,8 @@ export function Notch() {
               }}
             />
           )}
-          {visible && note && !sized && (
-            <NoteWings home={homes.find((h) => h.status?.org?.id === note.orgId)} note={note} />
-          )}
-          {visible && !(note && !sized) && sized !== "open" && sized !== "message" && (
+          {status && !sized && <StatusWings status={status} />}
+          {visible && !(status && !sized) && sized !== "open" && sized !== "message" && (
             <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={sized === "peek"} />
           )}
           {shown === "peek" && (
@@ -510,18 +532,23 @@ function MessagePanel({
     onDone();
   };
 
+  // "Rosa respondeu": the name bright, the rest muted, in whatever order the language puts them.
+  const [before = "", after = ""] = t(title, { agent: "\u0000" }).split("\u0000");
+  const said = message.approval?.title || message.text;
   return (
     <div className="dk-notch__msg">
-      <div className="dk-notch__line">
+      <div className="dk-notch__ident-row">
         <AgentFace agent={agent} size="md" expression={message.mode === "failed" ? undefined : "happy"} />
-        <span className="dk-notch__text">
-          <b>{t(title, { agent: agent.name })}</b>
-          <small>{[message.label ?? message.orgName, when].filter(Boolean).join(" · ")}</small>
+        <span className="dk-notch__ident-copy">
+          <span className="dk-notch__ident-title">
+            {before.trim() && <span className="dk-notch__ident-status">{before.trim()}</span>}
+            <span className="dk-notch__ident-name">{agent.name}</span>
+            {after.trim() && <span className="dk-notch__ident-status">{after.trim()}</span>}
+          </span>
+          {said && <span className="dk-notch__msg-text">{said}</span>}
         </span>
+        {when && <time className="dk-notch__ident-time">{when}</time>}
       </div>
-      {(message.approval?.title || message.text) && (
-        <p className="dk-notch__msg-text">{message.approval?.title || message.text}</p>
-      )}
       {decidable && deciding !== "approved" && deciding !== "refused" && deciding !== "skipped" && (
         <div className="dk-notch__decide">
           <Button size="sm" disabled={busy} loading={deciding === "refusing"} onClick={() => decide(false)}>
@@ -563,7 +590,7 @@ function MessagePanel({
             type="submit"
             size="sm"
             variant="primary"
-            icon={sending === "sent" ? "check" : "send"}
+            icon={sending === "sent" ? "check" : "arrowUp"}
             iconOnly
             aria-label={t("desktop.notch.send")}
             loading={sending === "sending"}
@@ -574,22 +601,24 @@ function MessagePanel({
       {sending === "failed" && <p className="dk-notch__msg-note">{t("desktop.notch.sendFailed")}</p>}
       {sending === "sent" && <p className="dk-notch__msg-note dk-notch__ok">{t("desktop.notch.sent")}</p>}
       <div className="dk-notch__msg-foot">
-        <Button size="sm" onClick={open}>
-          {t("desktop.notch.openChat")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            onAct();
-            onDone();
-          }}
-        >
-          {t("desktop.notch.dismiss")}
-        </Button>
-        {message.unread > 0 && (
-          <span className="dk-notch__muted">{t("desktop.notch.unread", { count: message.unread })}</span>
-        )}
+        <span className="dk-notch__unread">
+          {message.unread > 0 ? t("desktop.notch.unread", { count: message.unread }) : null}
+        </span>
+        <span className="dk-notch__msg-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              onAct();
+              onDone();
+            }}
+          >
+            {t("desktop.notch.dismiss")}
+          </Button>
+          <Button size="sm" icon="message" onClick={open}>
+            {t("desktop.notch.openChat")}
+          </Button>
+        </span>
       </div>
     </div>
   );
@@ -612,28 +641,113 @@ function Shoulder({ side }: { side: "l" | "r" }) {
 const same = (a: NotchInfo | null, b: NotchInfo | null) =>
   a === b || (!!a && !!b && a.width === b.width && a.height === b.height);
 
-/** A message waiting for a click: its agent's face on the left, what it is on the right. */
-function NoteWings({ home, note }: { home: Home | undefined; note: IslandMessage }) {
-  const { t } = useTranslation();
-  const known = note.agent?.name ? note.agent : null;
-  const agent = known
-    ? { ...agentOf(home, known), ...(known.look ? { look: known.look } : {}) }
-    : { id: "", name: t("desktop.notch.someAgent") };
-  // An approval or a failed run asks more of the person than a reply or a question.
-  const kind =
-    note.mode === "failed" || note.mode === "approval"
-      ? { icon: "bell" as const, tone: "dk-notch__warn" }
-      : { icon: "message" as const, tone: "dk-notch__ok" };
+type BadgeKind = "working" | "message" | "question" | "approval" | "failed";
+interface Status {
+  /** Up to three faces; the name only when there is one. */
+  faces: { id: string; name: string; look?: ControlAgent["look"] }[];
+  name: string | null;
+  badge: BadgeKind;
+  label: string;
+}
+
+/** What the closed island shows the lab's way: a message waiting for its click, else agents at work. */
+function statusOf(
+  note: IslandMessage | null,
+  state: NotchState,
+  homes: Home[],
+  t: (key: string) => string,
+): Status | null {
+  if (note) {
+    const home = homes.find((h) => h.status?.org?.id === note.orgId);
+    const known = note.agent?.name ? note.agent : null;
+    const agent = known
+      ? { ...agentOf(home, known), ...(known.look ? { look: known.look } : {}) }
+      : { id: "", name: t("desktop.notch.someAgent") };
+    const badge: BadgeKind = note.mode;
+    return { faces: [agent], name: agent.name, badge, label: t(`desktop.notch.badge.${badge}`) };
+  }
+  if (state.kind !== "working") return null;
+  const seen = new Map<string, { id: string; name: string; look?: ControlAgent["look"] }>();
+  for (const w of state.work) {
+    if (w.agent && !seen.has(w.agent.id))
+      seen.set(
+        w.agent.id,
+        agentOf(
+          homes.find((h) => h.homeId === w.homeId),
+          w.agent,
+        ),
+      );
+  }
+  const faces = [...seen.values()].slice(0, 3);
+  if (faces.length === 0) return null;
+  return {
+    faces,
+    name: faces.length === 1 ? (faces[0]?.name ?? null) : null,
+    badge: "working",
+    label: t("desktop.notch.badge.working"),
+  };
+}
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+/** A line's width in the island's 13 px semibold, as the lab measures its badge and name. */
+function textWidth(text: string): number {
+  if (measurer === undefined) {
+    measurer = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    if (measurer) measurer.font = `600 13px ${getComputedStyle(document.body).fontFamily || "system-ui"}`;
+  }
+  return measurer ? measurer.measureText(text).width : text.length * 7.5;
+}
+
+/** The closed island's width for a status, the lab's `compactStatusGeometry` around this Mac's notch. */
+export function statusWidth(notch: number, status: Status, measure: (text: string) => number = textWidth): number {
+  const lead = status.name
+    ? COMPACT.avatar + COMPACT.gap + Math.min(COMPACT.nameMax, Math.ceil(measure(status.name)))
+    : COMPACT.avatar + Math.max(0, status.faces.length - 1) * (COMPACT.avatar - COMPACT.overlap);
+  const badge = Math.ceil(measure(status.label) + COMPACT.badgeChrome);
+  const content = notch + 2 * Math.max(COMPACT.edge + lead, COMPACT.edge + badge);
+  const shift = notch - COMPACT.notch;
+  return Math.min(Math.max(content, COMPACT.min + shift), COMPACT.max + shift);
+}
+
+/** The lab's closed status: faces and a name on the left, the colored badge on the right. */
+function StatusWings({ status }: { status: Status }) {
   return (
     <>
-      <span className="dk-notch__wing dk-notch__wing--l">
-        <AgentFace agent={agent} size="xs" expression={note.mode === "failed" ? undefined : "happy"} />
+      <span className="dk-notch__wing dk-notch__wing--l dk-notch__ident">
+        <span className="dk-notch__faces">
+          {status.faces.map((f) => (
+            <AgentFace
+              key={f.id || f.name}
+              agent={f}
+              size="xs"
+              state={status.badge === "working" ? "writing" : undefined}
+              expression={status.badge === "message" ? "happy" : undefined}
+            />
+          ))}
+        </span>
+        {status.name && <span className="dk-notch__name">{status.name}</span>}
       </span>
-      <span className="dk-notch__wing dk-notch__wing--r" data-note>
-        <Icon name={kind.icon} size={14} className={kind.tone} />
-        <span className="dk-notch__dot" aria-hidden="true" />
+      <span className="dk-notch__wing dk-notch__wing--r">
+        <StatusBadge kind={status.badge} label={status.label} />
       </span>
     </>
+  );
+}
+
+const BADGE_ICON = {
+  message: "message",
+  question: "question",
+  approval: "check",
+  failed: "alert",
+} as const;
+
+/** "Mensagem", "Trabalhando": the lab's light badge, its icon first. */
+function StatusBadge({ kind, label }: { kind: BadgeKind; label: string }) {
+  return (
+    <span className="dk-notch__badge" data-kind={kind}>
+      {kind === "working" ? <Spinner size={12} color="currentColor" /> : <Icon name={BADGE_ICON[kind]} size={14} />}
+      <span>{label}</span>
+    </span>
   );
 }
 

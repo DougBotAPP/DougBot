@@ -2230,12 +2230,78 @@ body[data-window="notch"] {
 .dk-notch__ok {
   color: #5fc48a;
 }
-/* A message waiting for a click: a small green dot beside its icon, still while it waits. */
-.dk-notch__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #5fc48a;
+/* The lab island's closed status: faces and a name on the left, a light badge on the right (its
+   `dynamic-island-surface-compact-*` and `status-badge` numbers, its dark tokens). */
+.dk-notch__faces {
+  display: flex;
+  align-items: center;
+}
+.dk-notch__faces > * + * {
+  margin-left: -6px;
+}
+.dk-notch__faces > * {
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px #000;
+}
+/* Under the pointer a status grows from its outer edge, so the face and the badge stay inside the island. */
+.dk-notch__shape[data-hover] .dk-notch__ident {
+  transform-origin: left center;
+  transform: translate(-4px, 4px) scale(1.22);
+}
+.dk-notch__shape[data-hover] .dk-notch__wing--r:has(.dk-notch__badge) {
+  transform-origin: right center;
+  transform: translate(4px, 4px) scale(1.08);
+}
+/* The name keeps the lab's 6 px from the face (the left wing's own rule overlaps faces). */
+.dk-notch__wing--l > .dk-notch__name {
+  margin-left: 0;
+}
+.dk-notch__name {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #fff;
+}
+.dk-notch__badge {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.dk-notch__badge svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.dk-notch__badge[data-kind="working"] {
+  background: rgba(49, 207, 118, 0.12);
+  color: #31cf76;
+}
+.dk-notch__badge[data-kind="message"] {
+  background: rgba(116, 185, 255, 0.16);
+  color: #91c8ff;
+}
+.dk-notch__badge[data-kind="question"] {
+  background: rgba(107, 199, 217, 0.16);
+  color: #8bdee8;
+}
+.dk-notch__badge[data-kind="approval"] {
+  background: rgba(255, 148, 18, 0.12);
+  color: #ff9412;
+}
+.dk-notch__badge[data-kind="failed"] {
+  background: rgba(253, 47, 59, 0.16);
+  color: #fd2f3b;
 }
 .dk-notch__warn {
   color: #e9b04f;
@@ -2315,18 +2381,74 @@ body[data-window="notch"] {
     transform: translateY(-12px) scale(0.86);
   }
 }
-/* A message: its first lines, the reply and "Abrir chat". */
+/* A message opened from the notch, as the lab's `message-first` panel: who and what on one block (a 35 px
+   face, "Rosa respondeu", two lines, when), the reply, then the unread count, Dispensar and Abrir chat. */
 .dk-notch__msg {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding-top: 4px;
+}
+.dk-notch__ident-row {
+  min-height: 43px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.dk-notch__ident-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dk-notch__ident-title {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.dk-notch__ident-name {
+  min-width: 0;
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+}
+.dk-notch__ident-status {
+  flex: none;
+  color: #dcdcdc;
+}
+.dk-notch__ident-time {
+  align-self: start;
+  padding-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #979797;
+}
+.dk-notch__unread {
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: #979797;
+}
+.dk-notch__msg-actions {
+  display: flex;
+  gap: 8px;
+}
+.dk-notch__msg-actions > * {
+  min-width: 92px;
 }
 .dk-notch__msg-text {
   margin: 0;
   font-size: 13px;
-  line-height: 1.4;
-  color: #d7d7d2;
+  line-height: 18px;
+  color: #dcdcdc;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -2370,11 +2492,13 @@ body[data-window="notch"] {
   gap: 8px;
 }
 .dk-notch__msg-foot {
+  min-height: 34px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.035);
 }
 .dk-notch__top {
   all: unset;

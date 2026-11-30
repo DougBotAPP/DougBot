@@ -569,6 +569,13 @@
     "sendFailed": "Nie udało się wysłać. Odpowiedz na czacie.",
     "openChat": "Otwórz czat",
     "dismiss": "Odrzuć",
+    "badge": {
+      "working": "Pracuje",
+      "message": "Wiadomość",
+      "question": "Pytanie",
+      "approval": "Zatwierdzenie",
+      "failed": "Błąd"
+    },
     "approve": "Zatwierdź",
     "refuse": "Odrzuć",
     "approved": "Zatwierdzono",

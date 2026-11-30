@@ -561,6 +561,13 @@
     "sendFailed": "Gönderilemedi. Sohbetten yanıt verin.",
     "openChat": "Sohbeti aç",
     "dismiss": "Kapat",
+    "badge": {
+      "working": "Çalışıyor",
+      "message": "Mesaj",
+      "question": "Soru",
+      "approval": "Onay",
+      "failed": "Başarısız"
+    },
     "approve": "Onayla",
     "refuse": "Reddet",
     "approved": "Onaylandı",

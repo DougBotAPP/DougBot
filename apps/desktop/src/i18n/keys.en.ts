@@ -636,6 +636,13 @@ export const desktopEn = {
     sendFailed: "Couldn't send. Reply in the chat.",
     openChat: "Open chat",
     dismiss: "Dismiss",
+    badge: {
+      working: "Working",
+      message: "Message",
+      question: "Question",
+      approval: "Approval",
+      failed: "Failed",
+    },
     approve: "Approve",
     refuse: "Decline",
     approved: "Approved",

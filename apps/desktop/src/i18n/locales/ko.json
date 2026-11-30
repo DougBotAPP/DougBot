@@ -557,6 +557,13 @@
     "sendFailed": "보내지 못했어요. 채팅에서 답해 주세요.",
     "openChat": "채팅 열기",
     "dismiss": "닫기",
+    "badge": {
+      "working": "작업 중",
+      "message": "메시지",
+      "question": "질문",
+      "approval": "승인",
+      "failed": "실패"
+    },
     "approve": "승인",
     "refuse": "거절",
     "approved": "승인했어요",
