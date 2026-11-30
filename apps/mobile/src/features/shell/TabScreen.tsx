@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { recordAction } from "@/lib/breadcrumbs";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
@@ -355,10 +356,15 @@ export function SmallSearchField({
 export function useTabScroll() {
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
-    // A finite number only: a scroll view hands a `NaN` offset for a frame as it settles, and this `y` reaches the
-    // pull's Skia paths and transforms (the crash of TestFlight build 57, `docs/adr/0104-error-reports.md`).
-    const offset = e.contentOffset.y;
-    y.value = Number.isFinite(offset) ? offset : 0;
+    // Never throws: a scroll handler runs straight from the native event, where an exception closes the app
+    // (`ui-thread-errors.ts`). A finite number only: a scroll view hands a `NaN` offset for a frame as it settles, and
+    // this `y` reaches the pull's Skia paths and transforms (the crash of TestFlight build 57, ADR 0104).
+    try {
+      const offset = e?.contentOffset?.y;
+      y.value = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+    } catch (error) {
+      uiThreadCaught("scroll:TabScreen", error);
+    }
   });
   return { y, onScroll };
 }

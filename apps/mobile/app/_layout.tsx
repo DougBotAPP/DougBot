@@ -27,6 +27,7 @@ import { keepLastCrash } from "@/lib/last-crash";
 import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceAsk } from "@/lib/new-workspace";
 import { enteringShown, firstRunMounted, suspendedOf } from "@/lib/org-choice";
 import { useServer } from "@/lib/server";
+import { installUiThreadGuard } from "@/lib/ui-thread-errors";
 import { AppProviders } from "@/providers/AppProviders";
 import { useAppFonts } from "@/providers/fonts";
 import { useOrgGate } from "@/providers/org";
@@ -43,6 +44,8 @@ keepLastCrash();
 // A notification's button pressed with the app closed starts it in the background: the press is sent before any screen.
 startPushButtons();
 catchGlobalErrors();
+// A worklet that throws on the UI thread is reported and skipped, never the app closing (ADR 0104, 2026-11-30).
+installUiThreadGuard();
 
 /**
  * Root: the providers, then the session gate. What breaks while drawing outside `(app)`'s own boundary (the sign-in

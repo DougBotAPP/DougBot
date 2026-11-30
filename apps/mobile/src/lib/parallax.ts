@@ -8,8 +8,16 @@
 /** How much of the scroll the cover keeps up with: 0.5 moves it at half the content's speed. */
 export const PARALLAX = 0.5;
 
-/** A finite number, or 0: a scroll offset or a layout's side can be handed over unset for a frame. */
-const number = (v: number) => (Number.isFinite(v) ? v : 0);
+/**
+ * A finite number, or 0: a scroll offset or a layout's side can be handed over unset for a frame. A worklet, as
+ * everything `progress` calls must be: on the UI thread a plain function is a stand-in that throws when called, and
+ * this one, written plain, closed the app on every screen with a fading title (TestFlight build 58, ADR 0104's
+ * addendum of 2026-11-30).
+ */
+function number(v: number): number {
+  "worklet";
+  return Number.isFinite(v) ? v : 0;
+}
 
 /**
  * 0 → 1 as `y` goes from `from` to `to`, clamped. Every input is read as a number: a `NaN` offset (a bounce at an

@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { needsHeaderBlur } from "@/lib/nav";
 import { coverTransform, progress } from "@/lib/parallax";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { Glass } from "./Glass";
 import { withAlpha } from "./palette";
 import { Text } from "./Text";
@@ -33,10 +34,19 @@ export function useCoverScroll(rest = 0) {
   }, [rest, restOffset]);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
-      // Only a number: a scroll view hands a non-finite offset for a frame as it settles, and one that reached a
-      // Skia/SVG transform from here threw on the UI thread (`parallax.ts` guards again, this keeps `y` itself clean).
-      const offset = e.contentOffset.y;
-      y.value = Number.isFinite(offset) ? offset + restOffset.value : 0;
+      // Never throws (`ui-thread-errors.ts`). Only a number: a scroll view hands a non-finite offset for a frame as it
+      // settles, and one that reached a Skia/SVG transform from here threw on the UI thread (`parallax.ts` guards
+      // again, this keeps `y` itself clean).
+      try {
+        const offset = e?.contentOffset?.y;
+        const rest = restOffset.value;
+        y.value =
+          typeof offset === "number" && Number.isFinite(offset)
+            ? offset + (typeof rest === "number" && Number.isFinite(rest) ? rest : 0)
+            : 0;
+      } catch (error) {
+        uiThreadCaught("scroll:cover", error);
+      }
     },
   });
   return { y, onScroll };

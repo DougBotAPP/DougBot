@@ -257,16 +257,56 @@ function loadTransformed(file: string, caller: object): Record<string, unknown> 
 type Fn = ((...args: unknown[]) => unknown) & { __closure?: unknown[] };
 
 /**
+ * What a value becomes on the UI thread (worklets 0.13's `createSerializable`): a worklet is rebuilt there from its
+ * serialized code with its own closure made the same way, a plain function becomes a stand-in that throws when called
+ * (`remoteFunctionGuard`, "Tried to synchronously call a Remote Function"), and arrays and plain objects are copied
+ * with their contents made the same way. Passing the real JavaScript functions through instead is what let build 58
+ * ship: `parallax.ts`'s `progress` called a plain `number` helper, which ran here and threw on every phone.
+ */
+function onUiRuntime(value: unknown, depth = 0, made = new Map<unknown, unknown>()): unknown {
+  if (depth > 6) return value;
+  if (typeof value === "function") {
+    const known = made.get(value);
+    if (known) return known;
+    const fn = value as Fn & { __workletHash?: number; __initData?: { code?: string } };
+    if (typeof fn.__workletHash !== "number" || typeof fn.__initData?.code !== "string") {
+      const name = fn.name || "anonymous";
+      const guard = () => {
+        throw new Error(
+          `[Worklets] Tried to synchronously call a Remote Function. Called "${name}" on the UI Runtime.`,
+        );
+      };
+      made.set(value, guard);
+      return guard;
+    }
+    const built = new Function(`return ${fn.__initData.code}`)() as Fn;
+    const holder: { __closure: unknown } = { __closure: [] };
+    const rebuilt = (...args: unknown[]) => built.apply(holder, args);
+    made.set(value, rebuilt);
+    holder.__closure = onUiRuntime(fn.__closure ?? [], depth + 1, made);
+    return rebuilt;
+  }
+  if (Array.isArray(value)) return value.map((v) => onUiRuntime(v, depth + 1, made));
+  if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    // A shared value keeps its identity (it is one object on both threads): a test's `{ value }` stand-in included.
+    if ("value" in (value as object) && Object.keys(value as object).length <= 2) return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, onUiRuntime(v, depth + 1, made)]));
+  }
+  return value;
+}
+
+/**
  * A worklet as the UI thread really runs it: not the factory's function (which destructured its values into locals
  * before the defaults ran, and so never showed the fault), but the serialized literal the plugin keeps on the
- * function as `__initData.code`, evaluated alone with nothing bound but `this.__closure`. That is the shape that
- * threw `ReferenceError: FIT_PAD is not defined` in TestFlight build 57.
+ * function as `__initData.code`, evaluated alone with nothing bound but `this.__closure`, and that closure as the UI
+ * thread holds it (`onUiRuntime`). That is the shape that threw `ReferenceError: FIT_PAD is not defined` in TestFlight
+ * build 57, and the remote-function error of build 58.
  */
 function uiThreadForm(fn: Fn): ((args: unknown[]) => unknown) | undefined {
   const source = (fn as { __initData?: { code?: string } }).__initData?.code;
   if (typeof source !== "string") return undefined;
-  const built = new Function(`return ${source}`)() as Fn;
-  return (args) => built.apply({ __closure: fn.__closure ?? [] }, args);
+  const rebuilt = onUiRuntime(fn) as (...args: unknown[]) => unknown;
+  return (args) => rebuilt(...args);
 }
 
 /** A worklet alone in the world the UI thread gives it: `this` holds its closure and nothing else. */
@@ -294,6 +334,7 @@ const FILES_OF: Record<string, string> = {
   parallax: join(mobile, "src/lib/parallax.ts"),
   pull: join(repo, "packages/ui/src/motion/pull.ts"),
   face: join(repo, "packages/ui/src/motion/doug-face.ts"),
+  endPull: join(mobile, "src/features/chat/end-pull.ts"),
 };
 
 /** Each sample, by the file it lives in and the export's name. */
@@ -360,6 +401,11 @@ const WANTED: { group: keyof typeof FILES_OF; name: string; defaults: unknown[];
   { group: "face", name: "sleepBreath", defaults: [400], probes: NUMBERS },
   { group: "face", name: "clamp01", defaults: [0.4], probes: NUMBERS },
   { group: "face", name: "artFrame", defaults: ["logo"], probes: ["logo", "head"] },
+  // The pull past a conversation's end, read while a finger drags the list (iOS) or pans it (Android).
+  { group: "endPull", name: "pullTravel", defaults: [60, true], probes: [...NUMBERS, false] },
+  { group: "endPull", name: "pullDeadZone", defaults: [true], probes: [false] },
+  { group: "endPull", name: "pullStep", defaults: [0.5, false], probes: [...NUMBERS, true] },
+  { group: "endPull", name: "rubberBand", defaults: [40], probes: NUMBERS },
 ];
 
 for (const caller of CALLERS) {

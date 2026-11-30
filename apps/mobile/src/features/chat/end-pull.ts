@@ -7,7 +7,12 @@
  * The distance pulled before the ring starts: iOS's own band takes the first points of any overscroll (a flick at the
  * end shows some), Android's starts from zero at the finger.
  */
-export const pullDeadZone = (ios: boolean) => (ios ? 37 : 56);
+export function pullDeadZone(ios: boolean): number {
+  // A worklet: `pullTravel` calls it on the UI thread, where a plain function is a stand-in that throws when called
+  // (an iOS pull past a conversation's end closed the app, ADR 0104's addendum of 2026-11-30).
+  "worklet";
+  return ios ? 37 : 56;
+}
 /** From the dead zone to a full ring. */
 export const PULL_DISTANCE = 48;
 /** The ring's ticks: one light tap each. */
