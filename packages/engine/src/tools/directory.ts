@@ -369,6 +369,7 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && RARE_TOOLS.has(tool.name)) return RARE_GROUP;
   if (tool.name && DASHBOARD_TOOLS.has(tool.name) && !tool.connectionId) return DASHBOARD_GROUP;
   if (tool.name && KANBAN_TOOLS.has(tool.name) && !tool.connectionId) return KANBAN_GROUP;
+  if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
@@ -441,12 +442,27 @@ const DASHBOARD_GROUP = "dashboards";
 export const KANBAN_TOOLS: ReadonlySet<string> = new Set([
   "list_boards",
   "read_board",
+  "get_board_card",
+  "search_board_cards",
   "create_board",
+  "update_board",
   "add_board_list",
+  "update_board_list",
   "save_board_card",
+  "archive_board_card",
   "comment_board_card",
 ]);
 const KANBAN_GROUP = "kanban";
+
+/** Internal CRM contacts, companies, and WhatsApp links (`docs/adr/doug-0088-flexible-crm-boards.md`). */
+export const CRM_TOOLS: ReadonlySet<string> = new Set([
+  "crm_search_contacts",
+  "crm_save_contact",
+  "crm_search_companies",
+  "crm_save_company",
+  "crm_link_whatsapp",
+]);
+const CRM_GROUP = "crm";
 
 /**
  * Live files (ADR 0196 §6, ADR 0197): spreadsheets, presentations and canvases, and images onto a canvas. Under the
@@ -489,7 +505,8 @@ const GROUP_LABELS: Record<string, string> = {
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
   issues: "Issues",
-  [KANBAN_GROUP]: "Boards (quadros: strategic schedules and action boards as lists of cards, like Trello)",
+  [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
+  [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
   calendar: "Calendar",
   schedule: "Schedule, reminders and routines",
   wiki: "Organization wiki (writing)",

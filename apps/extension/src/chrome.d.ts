@@ -15,6 +15,20 @@ declare namespace chrome {
     }
     function connect(info: { name: string }): Port;
     const onConnect: { addListener(cb: (port: Port) => void): void };
+    interface MessageSender {
+      tab?: tabs.Tab;
+      frameId?: number;
+      url?: string;
+    }
+    function sendMessage<T = unknown>(message: unknown): Promise<T>;
+    const onMessage: {
+      addListener(
+        cb: (message: unknown, sender: MessageSender, sendResponse: (response?: unknown) => void) => unknown,
+      ): void;
+      removeListener(
+        cb: (message: unknown, sender: MessageSender, sendResponse: (response?: unknown) => void) => unknown,
+      ): void;
+    };
   }
   export namespace _debugger {
     interface Debuggee {
@@ -89,6 +103,11 @@ declare namespace chrome {
       active?: boolean;
       windowId?: number;
     }): Promise<Tab>;
+    function captureVisibleTab(
+      windowId?: number,
+      options?: { format?: "jpeg" | "png"; quality?: number },
+    ): Promise<string>;
+    function sendMessage<T = unknown>(tabId: number, message: unknown): Promise<T>;
     const onActivated: { addListener(cb: (info: { tabId: number; windowId: number }) => void): void };
     const onUpdated: {
       addListener(
@@ -104,6 +123,7 @@ declare namespace chrome {
       target: { tabId: number };
       func: (...args: A) => T;
       args?: A;
+      world?: "ISOLATED" | "MAIN";
     }): Promise<InjectionResult<T>[]>;
   }
 }

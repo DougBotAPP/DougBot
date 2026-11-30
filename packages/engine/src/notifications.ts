@@ -60,6 +60,7 @@ export const NOTIFICATION_KINDS = [
   "issue_assigned",
   "issue_comment",
   "issue_status",
+  "kanban_assigned",
   "approval",
   "mission_finished",
   "mission_stopped",
@@ -378,6 +379,9 @@ export interface NotificationSource {
   companyRequestId?: string;
   /** A message in a live file's conversation (ADR 0199): the file, which the apps open with it at `messageId`. */
   artifactId?: string;
+  /** A kanban/CRM board and card (doug-0088): the apps open the board or the specific card. */
+  boardId?: string;
+  cardId?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name, widget or board title. */
   label?: string;
 }

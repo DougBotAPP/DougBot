@@ -15522,3 +15522,239 @@ html:not([data-pointer]) .composer-page--use:focus-visible {
 .composer-quote + .composer-page {
   margin-top: var(--space-1);
 }
+
+/* Visual annotation mode above the composer and on sent messages (docs/adr/doug-0087-browser-annotation-mode.md). */
+.composer-page-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.composer-page-row > .composer-page--use {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.composer-page--annotate {
+  flex: none;
+  border: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.composer-page--annotate:hover {
+  color: var(--ink);
+}
+html:not([data-pointer]) .composer-page--annotate:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.composer-annotations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.composer-page--annotating {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.composer-page__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.composer-page__count {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(224, 79, 51, 0.14));
+  color: var(--accent, #e04f33);
+}
+.composer-pins__hint {
+  margin: 0;
+  padding: 0 8px 2px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.composer-pins__preview {
+  max-width: 240px;
+  border-radius: var(--radius-sm, 8px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface-2, var(--surface));
+}
+.composer-pins__preview > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 140px;
+  object-fit: cover;
+}
+.composer-pins {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.composer-pin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.composer-pin__badge {
+  flex: none;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e04f33;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.composer-pin__meta {
+  flex: 0 1 110px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.composer-pin__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.composer-pin__input::placeholder {
+  color: var(--ink-3, var(--ink-2));
+}
+.composer-pin__remove {
+  flex: none;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  padding: 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.composer-pin__remove:hover {
+  color: var(--ink);
+  background: rgba(127, 127, 127, 0.14);
+}
+.msg-page-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.msg-page-head {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.msg-page-head > .msg-page {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.msg-page__badge {
+  flex: none;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.msg-page__badge:hover {
+  background: var(--surface-3, rgba(127, 127, 127, 0.15));
+}
+.msg-page__pins {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--line);
+  background: var(--surface-2, rgba(127, 127, 127, 0.06));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+.msg-page__pin {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.msg-page__pin-num {
+  flex: none;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e04f33;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.msg-page__pin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.msg-page__pin-note {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.msg-page__pin-el {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.msg-page__pin-src {
+  font-family: var(--font-mono, monospace);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}

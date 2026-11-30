@@ -27,8 +27,16 @@ export async function enqueueLearnedLine(db: Executor, orgId: string, runId: str
   });
 }
 
-/** The block actions of the offer (`runBlockAct`): make the routine, or leave it. */
-export const OFFER_ACT_KINDS = new Set(["make_routine", "skip_routine"]);
+/** The block actions of a one-choice offer or proactive proposal (`runBlockAct`): pressing any button claims the card. */
+export const OFFER_ACT_KINDS = new Set([
+  "make_routine",
+  "skip_routine",
+  "propose_calendar_event",
+  "propose_draft_message",
+  "propose_move_kanban_card",
+  "propose_create_task",
+  "dismiss_proposal",
+]);
 
 /** `meta.learned` on the line: `{ skillId, how }`. Such a line is silent: it notifies nobody and routes to nobody. */
 export const LEARNED_KEY = "learned";

@@ -8,7 +8,9 @@ import {
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, or, schema, sql } from "@dougbot/db";
 import { NotFoundError } from "../errors";
+import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
+import { fireRoutineEvent } from "../routines";
 import { hookHash, publishWhatsAppChanged, teamDougHere, type WhatsAppAccountRow, type WhatsAppDeps } from "./accounts";
 
 type InboundDeps = Pick<WhatsAppDeps, "db" | "pubsub">;
@@ -404,6 +406,29 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       }
       const stored = await storeWhatsAppMessage(db, account, event.message);
       if (!stored.fresh) return null;
+      if (!event.message.fromMe && stored.messageId) {
+        await fireRoutineEvent(
+          { db },
+          account.orgId,
+          "whatsapp.message_received",
+          {
+            summary: `New WhatsApp message on "${account.label}" (chat ${stored.chatId}, message ${stored.messageId})`,
+            accountId: account.id,
+            accountLabel: account.label,
+            chatId: stored.chatId,
+            messageId: stored.messageId,
+            group: event.message.group,
+          },
+          {
+            dedupeKey: `whatsapp.message_received:${stored.messageId}`,
+            visibleTo: async (userId) => {
+              if (account.people.includes(userId)) return true;
+              const m = await getMembership(db, userId, account.orgId);
+              return Boolean(m && can(m, "manage_connectors"));
+            },
+          },
+        ).catch(() => 0);
+      }
       const fresh = Date.now() - event.message.at.getTime() < WHATSAPP_AGENT_FRESH_MS;
       let answers = !event.message.group;
       if (event.message.group) {

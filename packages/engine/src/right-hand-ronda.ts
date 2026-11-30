@@ -25,3 +25,46 @@ export function rightHandRondaBrief(input: { who: string; opening: boolean; card
     : "";
   return [...every, when, ...(cards ? [cards] : [])].join("\n\n");
 }
+
+/**
+ * Rich context opening for a specialist agent's ronda (ADR doug-0089): gives every specialist agent (not only the right
+ * hand) an operational brief tailored to its role, proactivity level, watched sources, memory, and actionable proposals.
+ */
+export function specialistRondaBrief(input: {
+  who: string;
+  agentName: string;
+  role?: string | null;
+  level?: string | null;
+  sources?: {
+    boards?: readonly string[];
+    channels?: readonly string[];
+    whatsappAccounts?: readonly string[];
+    mailAccounts?: readonly string[];
+    sectors?: readonly string[];
+  };
+}): string {
+  const { who, agentName } = input;
+  const roleLabel = input.role?.trim() ? ` (${input.role.trim()})` : "";
+  const level = input.level || "active";
+  const watchedParts: string[] = [];
+  if (input.sources?.sectors?.length) watchedParts.push(`sectors: ${input.sources.sectors.join(", ")}`);
+  if (input.sources?.boards?.length) watchedParts.push(`${input.sources.boards.length} watched board(s)`);
+  if (input.sources?.channels?.length) watchedParts.push(`${input.sources.channels.length} watched channel(s)`);
+  if (input.sources?.whatsappAccounts?.length)
+    watchedParts.push(`${input.sources.whatsappAccounts.length} watched WhatsApp number(s)`);
+  if (input.sources?.mailAccounts?.length)
+    watchedParts.push(`${input.sources.mailAccounts.length} watched mailbox(es)`);
+  const scopeLine =
+    watchedParts.length > 0
+      ? `Your watched scope on this ronda (${level} proactivity): ${watchedParts.join("; ")}.`
+      : `Your proactivity level on this ronda: ${level}.`;
+
+  return [
+    `# You are ${agentName}${roleLabel} on your specialist ronda for ${who}`,
+    scopeLine,
+    `1. Your second brain and context first. Before acting on any item below, check what you already know in your memory (search_context), the wiki, and the Drive. Record durable findings or decisions when you finish.`,
+    `2. Your specialty and own work. Review tasks, Kanban cards (especially those due in 24–48h, overdue, or stalled), portal adjustments, WhatsApp conversations, calendar events, and shared mailboxes relevant to your role. Move forward what your tools allow inside your permissions, and hand cross-specialty work to the right teammate with tell_agent.`,
+    `3. Actionable proposals, never unsolicited external sends. When you prepare a next step that needs ${who}'s confirmation (a ready-to-send WhatsApp or email draft, a calendar meeting proposal, moving a Kanban card, or opening a task), include it as a structured proposal in \`hand_off\` (\`proposals\`) so ${who} can approve or apply it in one click. Never execute external sends or destructive actions without approval.`,
+    `4. Anti-spam discipline. Speak through \`hand_off\` in ${who}'s language only when you resolved something, prepared a concrete draft/proposal, or spotted an urgent risk or deadline within 48 hours. Never repeat what your previous ronda already reported.`,
+  ].join("\n\n");
+}

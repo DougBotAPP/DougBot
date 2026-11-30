@@ -282,7 +282,26 @@ export function createFileRequester(options: TransportOptions = {}) {
       // Bun's and React Native's Blob types differ from the DOM's; the value is the platform's Blob.
       return (await res.blob()) as unknown as Blob;
     },
+    /** UTF-8 text download (CSV exports). */
+    async text(path: string, query?: Record<string, string | number | undefined | null>): Promise<string> {
+      let url = t.base + path;
+      if (query) {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) params.set(k, String(v));
+        const qs = params.toString();
+        if (qs) url += `?${qs}`;
+      }
+      const res = await t.fetch(url, {
+        method: "GET",
+        headers: t.headers ? await t.headers() : {},
+        credentials: t.credentials,
+      });
+      if (!res.ok) await parseResponse<never>(res);
+      return res.text();
+    },
   };
 }
+
+export type FileRequester = ReturnType<typeof createFileRequester>;
 
 export const enc = encodeURIComponent;

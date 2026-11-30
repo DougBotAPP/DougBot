@@ -246,6 +246,7 @@ jobs:
             packages/engine/test/outbound.test.ts
             packages/engine/test/outbound-pinning.test.ts
             packages/engine/test/browser-handoff.test.ts
+            packages/engine/test/page-ref.test.ts
             packages/engine/test/channel-refs.test.ts
             packages/engine/test/approval-portal.test.ts
             packages/engine/test/approval-portal-tasks.test.ts
@@ -265,10 +266,24 @@ jobs:
             apps/web/test/portal-plan.test.tsx
             apps/web/test/portal-overview.test.tsx
             apps/server/test/runner/browser.test.ts
+            apps/server/test/browser-inspect.test.ts
+            apps/extension/test/protocol.test.ts
             packages/db/test/migrate-steps.test.ts
             packages/db/test/schema.test.ts
+            packages/engine/test/routine-brain.test.ts
+            apps/server/test/routines-brain.test.ts
+            packages/engine/test/workspace-reset.test.ts
+            packages/engine/test/common-instructions.test.ts
+            apps/server/test/common-instructions.test.ts
             apps/web/test/browser-card-stack.test.tsx
             apps/web/test/channel-display-name.test.tsx
+            packages/engine/test/kanban.test.ts
+            packages/engine/test/crm.test.ts
+            apps/server/test/kanban.test.ts
+            apps/server/test/crm.test.ts
+            apps/web/test/kanban.test.tsx
+            apps/mobile/test/features/kanban.test.ts
+            packages/engine/test/proactive-specialists.test.ts
           )
           echo "| Etapa | Resultado | Tempo |" > "$RUNNER_TEMP/portao/tabela.md"
           echo "|---|---|---|" >> "$RUNNER_TEMP/portao/tabela.md"

@@ -63,6 +63,8 @@ export interface WhatsAppChatView {
   /** Who the contact is (`whatsapp/contacts.ts`): a member of the workspace (their user id), or a portal client. */
   member: string | null;
   client: string | null;
+  /** Linked internal CRM contact id (doug-0088), if any. */
+  crmContactId: string | null;
 }
 
 export interface WhatsAppMessageView {
@@ -151,6 +153,7 @@ const chatView = (
     photo: !(row.photoUrl === null && photoFresh(row, now)),
     member: row.memberUserId,
     client: row.portalClient,
+    crmContactId: row.crmContactId ?? null,
   };
 };
 

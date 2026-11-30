@@ -374,9 +374,11 @@ export const PUSH_PLACE_KEYS = [
   "machineId",
   "topicId",
   "issueNumber",
-  // A widget or a board (ADR 0135): the apps open the widget, else the board.
+  // A widget or a board (ADR 0135 / doug-0088): the apps open the widget, else the dashboard/board/card.
   "dashboardId",
   "widgetId",
+  "boardId",
+  "cardId",
   // A device and a request about it (bring your own devices): the apps open its page or the request.
   "phoneId",
   "requestId",

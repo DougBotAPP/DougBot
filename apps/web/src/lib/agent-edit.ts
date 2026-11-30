@@ -34,6 +34,7 @@ export interface Saved {
   role: string;
   look: Look;
   instructions: string;
+  skipCommonInstructions?: boolean;
   model: string;
   /** `DEFAULT_KEY` or a credential id (admins only). */
   key?: string;
@@ -68,6 +69,7 @@ export interface Edits {
   role?: string;
   look?: Look;
   instructions?: string;
+  skipCommonInstructions?: boolean;
   model?: string;
   key?: string;
   budget?: string;
@@ -95,7 +97,12 @@ export type Field = Exclude<keyof Edits, "levels"> | "levels";
  * call.
  */
 export type Viewer = "admin" | "owner" | "editor" | "member";
-export const EDITOR_EDITS: ReadonlySet<Field> = new Set<Field>(["instructions", "role", "skills"]);
+export const EDITOR_EDITS: ReadonlySet<Field> = new Set<Field>([
+  "instructions",
+  "skipCommonInstructions",
+  "role",
+  "skills",
+]);
 export const OWNER_EDITS: ReadonlySet<Field> = new Set<Field>([
   ...EDITOR_EDITS,
   "look",
@@ -125,6 +132,7 @@ export const FIELD_PLACE: Record<Field, { tab: AgentTab; sec?: AgentSection }> =
   role: { tab: "settings", sec: "identity" },
   look: { tab: "settings", sec: "identity" },
   instructions: { tab: "instructions" },
+  skipCommonInstructions: { tab: "instructions" },
   levels: { tab: "access" },
   repos: { tab: "access" },
   skills: { tab: "access" },
@@ -159,6 +167,11 @@ export function changedKeys(saved: Saved, edits: Edits): ChangeKey[] {
   if (edits.role !== undefined && edits.role !== saved.role) add("role");
   if (edits.look && !sameLook(edits.look, saved.look)) add("look");
   if (edits.instructions !== undefined && edits.instructions !== saved.instructions) add("instructions");
+  if (
+    edits.skipCommonInstructions !== undefined &&
+    edits.skipCommonInstructions !== Boolean(saved.skipCommonInstructions)
+  )
+    add("skipCommonInstructions");
   if (edits.levels && saved.levels) {
     for (const [id, level] of Object.entries(edits.levels)) {
       if (saved.levels[id] !== undefined && saved.levels[id] !== level)

@@ -30,6 +30,8 @@ export const NotificationSource = z.object({
   dmId: z.string().optional(),
   issueId: z.string().optional(),
   issueNumber: z.number().int().optional(),
+  boardId: z.string().optional(),
+  cardId: z.string().optional(),
   topicId: z.string().optional(),
   approvalId: z.string().optional(),
   questionId: z.string().optional(),

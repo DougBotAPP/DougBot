@@ -22,6 +22,7 @@ export * from "./browser";
 export * from "./calibration";
 export * from "./conversation/hooks";
 export * from "./conversation/types";
+export * from "./crm";
 export * from "./dashboards";
 export * from "./desktop";
 export * from "./kanban";

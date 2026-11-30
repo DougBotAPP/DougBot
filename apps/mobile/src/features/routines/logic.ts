@@ -28,10 +28,25 @@ export const ROUTINE_EVENTS: RoutineEvent[] = [
   "sentry.issue_created",
   "github.pr_opened",
   "issue.created",
+  "issue.status_changed",
+  "issue.assigned",
+  "issue.overdue",
   "deploy.succeeded",
   "frameio.comment_created",
   "frameio.file_uploaded",
   "telegram.message",
+  "kanban.card_created",
+  "kanban.card_moved",
+  "kanban.card_updated",
+  "kanban.card_stale",
+  "kanban.card_due_soon",
+  "whatsapp.message_received",
+  "whatsapp.needs_person",
+  "whatsapp.chat_unanswered",
+  "calendar.event_starting_soon",
+  "calendar.event_ended",
+  "portal.adjust_requested",
+  "portal.post_approved",
 ];
 
 /** Started by something happening (an event, an email, a webhook call), not by the clock. */
@@ -421,6 +436,8 @@ export interface RoutineDraft {
   rule: RecurrenceRule;
   active: boolean;
   report: RoutineReport;
+  aiMode: "agent" | "own";
+  aiModel: string;
 }
 
 /** The form for a new routine, or starting from one (`zone`: the zone the form shows). */
@@ -440,6 +457,8 @@ export function draftOf(r: Routine | undefined, zone: string, today = new Date()
     rule: ruleOf(r, zone, today),
     active: r?.active ?? true,
     report: r?.report ?? "when_new",
+    aiMode: r?.brain?.own ? "own" : "agent",
+    aiModel: r?.brain?.model ?? "auto",
   };
 }
 
@@ -477,6 +496,7 @@ export function draftInput(d: RoutineDraft): RoutineInput {
     target: draftTarget(d),
     trigger: draftTrigger(d),
     report: d.report,
+    ...(d.aiMode === "own" ? { brain: { model: d.aiModel || "auto" } } : {}),
   };
 }
 
@@ -525,6 +545,15 @@ export function draftChanges(r: Routine, d: RoutineDraft, savedRule: string, rul
   if (triggerChanged) patch.trigger = draftTrigger(d);
   if (d.active !== r.active) patch.active = d.active;
   if (d.report !== r.report) patch.report = d.report;
+  const hadOwn = Boolean(r.brain?.own);
+  if (d.aiMode === "agent" && hadOwn) {
+    patch.brain = null;
+  } else if (
+    d.aiMode === "own" &&
+    (!hadOwn || (r.brain?.kind === "model" && (r.brain?.model ?? "auto") !== (d.aiModel || "auto")))
+  ) {
+    patch.brain = { model: d.aiModel || "auto" };
+  }
   return patch;
 }
 

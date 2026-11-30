@@ -53,6 +53,7 @@ import {
   createConnectionRequestToolSource,
   createConnectorToolSource,
   createContextToolSource,
+  createCrmToolSource,
   createDashboardToolSource,
   createDatabaseToolSource,
   createDesignReviewToolSource,
@@ -621,6 +622,7 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         tools: () => tools,
         gif: createAgentGifPoster(adapters.gifs),
+        artifacts,
       }),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
       createPassToolSource(),
@@ -686,6 +688,7 @@ export function buildEngine(o: EngineOptions) {
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
       createDashboardToolSource({ db, pubsub: adapters.pubsub, context, ai: { gateway, machines: machineHub } }),
       createKanbanToolSource({ pubsub: adapters.pubsub }),
+      createCrmToolSource({ pubsub: adapters.pubsub }),
       createSkillToolSource({
         ...skillDeps,
         judge: context.judge,

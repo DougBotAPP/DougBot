@@ -170,6 +170,22 @@ export function createFakeBrowser(
       log("browser.restart", orgId, agentId);
       if (watchOnly.has(agentId)) throw new ApiError(403, "forbidden", "You can't use this agent's browser");
     },
+    inspect: async (orgId, agentId, point) => {
+      log("browser.inspect", orgId, agentId, String(point.x), String(point.y));
+      if (forbidden.has(agentId)) throw new ApiError(403, "forbidden", "You can't use this agent's browser");
+      return {
+        found: true,
+        url: "https://example.com/",
+        title: "Example",
+        viewport: { width: 1280, height: 720, dpr: 1 },
+        element: {
+          tag: "button",
+          selector: "button.cta",
+          text: "Continue",
+          rect: { x: point.x, y: point.y, width: 120, height: 36 },
+        },
+      };
+    },
   };
   const desktop: ApiClient["desktop"] = {
     status: async (orgId, agentId, seat) => {

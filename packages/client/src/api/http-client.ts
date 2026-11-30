@@ -1,5 +1,6 @@
 import { createCalibrationApi } from "../calibration/api";
 import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
+import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -109,6 +110,7 @@ import type {
   CliInstall,
   CodeSent,
   CommandApproval,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestPage,
@@ -273,6 +275,7 @@ import type {
   Ronda,
   RosterMember,
   Routine,
+  RoutineBrain,
   RoutineHook,
   RoutineRun,
   RuleInfo,
@@ -577,6 +580,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       stop: (orgId, agentId, seat) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/stop`, { json: {}, query: seat ? { seat } : {} }),
       restart: (orgId, agentId) => request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/restart`, { json: {} }),
+      inspect: (orgId, agentId, point, seat) =>
+        request(`${org(orgId)}/agents/${enc(agentId)}/browser/inspect`, {
+          json: point,
+          query: seat ? { seat } : {},
+        }),
     },
     browserProfiles: {
       list: async (orgId, machineId) =>
@@ -1066,6 +1074,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
       setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
+      commonInstructions: (orgId) => request<CommonInstructions>(`${org(orgId)}/common-instructions`),
+      setCommonInstructions: (orgId, instructions) =>
+        request<CommonInstructions>(`${org(orgId)}/common-instructions`, { method: "PUT", json: { instructions } }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>
@@ -1289,10 +1300,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         (await request<{ pills: SectorPill[] }>(`${org(orgId)}/agents/${enc(agentId)}/sector-pills`)).pills,
       showSectorCard: (orgId, agentId, sector) =>
         request<{ id: string }>(`${org(orgId)}/agents/${enc(agentId)}/sector-cards/${enc(sector)}`, { method: "POST" }),
-      setRonda: (orgId, agentId, schedule, timezone, model) =>
+      setRonda: (orgId, agentId, schedule, timezone, model, options) =>
         request<Ronda>(`${org(orgId)}/agents/${enc(agentId)}/ronda`, {
           method: "PUT",
-          json: { schedule, ...(timezone ? { timezone } : {}), ...(model !== undefined ? { model } : {}) },
+          json: {
+            schedule,
+            ...(timezone ? { timezone } : {}),
+            ...(model !== undefined ? { model } : {}),
+            ...(options?.level !== undefined ? { level: options.level } : {}),
+            ...(options?.sources !== undefined ? { sources: options.sources } : {}),
+          },
         }),
       importFromGithub: (orgId, url) =>
         request<{ files: { path: string; text: string }[]; skipped?: string[] }>(`${org(orgId)}/agent-imports/github`, {
@@ -1667,6 +1684,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       listAll: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/memories`)).memories,
       listTeam: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/team-memories`)).memories,
       makeTeam: (orgId, id) => request<Memory>(`${org(orgId)}/memories/${enc(id)}/team`, { json: {} }),
+      addTeam: async (orgId, content) => {
+        await request<unknown>(`${org(orgId)}/context-items`, {
+          json: { kind: "preference", content },
+        });
+      },
       list: async (orgId, agentId, filter) =>
         (
           await request<{ memories: Memory[] }>(`${org(orgId)}/agents/${enc(agentId)}/memories`, {
@@ -2139,7 +2161,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}/${action}`, { json: {} }),
     },
     dashboards: createDashboardsApi(request),
-    kanban: createKanbanApi(request),
+    kanban: createKanbanApi(request, files),
+    crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),
@@ -2494,6 +2517,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<WebhookSetup>(`${org(orgId)}/webhooks/${enc(provider)}/secret`, { method: "PUT", json: { secret } }),
       addWebhookToRepo: (orgId, repo) =>
         request<WebhookSetup>(`${org(orgId)}/webhooks/github/repository`, { json: { repo } }),
+      brain: (orgId, id) => request<RoutineBrain>(`${org(orgId)}/routines/${enc(id)}/brain`),
+      setBrain: (orgId, id, input) =>
+        request<RoutineBrain>(`${org(orgId)}/routines/${enc(id)}/brain`, { method: "PUT", json: input }),
+      clearBrain: (orgId, id) => request<RoutineBrain>(`${org(orgId)}/routines/${enc(id)}/brain`, { method: "DELETE" }),
     },
     wiki: {
       tree: async (orgId) => (await request<{ pages: WikiPageSummary[] }>(`${org(orgId)}/wiki/pages`)).pages,
