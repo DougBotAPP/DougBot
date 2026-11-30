@@ -1219,9 +1219,31 @@ html[data-shape="lab"] .lab-head__name {
   line-height: 1;
   white-space: nowrap;
 }
+/* The header gives way from the words in, never past its fixed parts: the tab's icon, the "+" and the pills' ends stay,
+   the session's title leaves a narrow header and the model's name ends in "…" (its whole name is the button's label).
+   At min-width 0 the group shrank to 0 px while its icons kept painting over the model's pill (the owner saw it with the
+   agent's panel open, 30 November 2026). */
+html[data-shape="lab"] .channel__header.lab-head {
+  container: lab-head / inline-size;
+}
+@container lab-head (max-width: 560px) {
+  .lab-sessions__title {
+    display: none;
+  }
+}
+/* Narrower still (the agent's panel open beside it, which shows the name large): the face alone, a 40 circle. */
+@container lab-head (max-width: 400px) {
+  html[data-shape="lab"] .lab-head .lab-head__name {
+    display: none;
+  }
+  html[data-shape="lab"] .lab-head .lab-head__pill {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+}
 .lab-sessions {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1285,6 +1307,7 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   cursor: default;
 }
 .lab-head__end {
+  min-width: 0;
   margin-left: auto;
   display: flex;
   align-items: center;

@@ -663,17 +663,6 @@
 /* The composer: one glass bar, + on the left, the mic, and the green waveform at the end while it is empty. */
 [data-theme] .ac-composer {
   border-radius: 28px;
-  border: 1.5px solid transparent;
-  background:
-    var(--vd-glass) padding-box,
-    linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
-    var(--vd-rim) border-box;
-  box-shadow: var(--vd-shadow);
-}
-[data-theme] .ac-composer:focus-within {
-  box-shadow:
-    var(--vd-shadow),
-    0 0 0 1px color-mix(in srgb, var(--vd-accent) 30%, transparent);
 }
 .ac-composer[data-trailing] .ac-composer__send:not([data-ready]) {
   display: none;
@@ -4558,7 +4547,9 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     rgba(255, 255, 255, 0.015) 62%,
     rgba(255, 255, 255, 0.06)
   );
-  --vd-edge: rgba(255, 255, 255, 0.26) rgba(255, 255, 255, 0.08) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.16);
+  /* One color on every side: four colors meet in a hard diagonal on a round corner (the owner saw it on the composer,
+     30 November 2026). The lit top is the inset highlight in the shadow, which follows the corner. */
+  --vd-edge: rgba(255, 255, 255, 0.11);
   --vd-pane-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.02),
     inset 0 -24px 48px -32px rgba(255, 255, 255, 0.05), 0 30px 60px -24px rgba(0, 0, 0, 0.7);
@@ -4641,7 +4632,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
     rgba(255, 255, 255, 0.08) 62%,
     rgba(255, 255, 255, 0.4)
   );
-  --vd-edge: rgba(255, 255, 255, 0.95) rgba(255, 255, 255, 0.55) rgba(255, 255, 255, 0.4) rgba(255, 255, 255, 0.85);
+  --vd-edge: rgba(255, 255, 255, 0.75);
   --vd-pane-shadow:
     inset 0 1.5px 0 #fff, inset 0 0 18px rgba(255, 255, 255, 0.45), 0 0 0 0.5px rgba(13, 14, 12, 0.08),
     0 24px 48px -24px rgba(20, 30, 10, 0.28);
@@ -4689,7 +4680,9 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 .vd-glass::before {
   content: "";
   position: absolute;
-  inset: 0;
+  /* Under the border too, so the glass and the border share one outer corner (at inset 0 the layer is 1 px smaller
+     with the same radius, and a dark sliver showed between them on the curve). */
+  inset: -1px;
   z-index: -1;
   border-radius: inherit;
   /* The grain and the sheen on the blur's own layer: painted on the panel they would sit under it and be frosted away. */
@@ -4698,10 +4691,46 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   backdrop-filter: blur(40px) saturate(180%);
   pointer-events: none;
 }
+/* The composer is the one glass over moving words: clearer than the panels, a brighter rim, and focus lights the border
+   itself (a ring outside it drew a second line around the box). */
+[data-theme="dark"] .ac-composer {
+  --vd-pane: rgba(30, 33, 30, 0.38);
+  --vd-edge: rgba(255, 255, 255, 0.14);
+  --vd-composer-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 24px rgba(255, 255, 255, 0.03),
+    0 24px 48px -20px rgba(0, 0, 0, 0.7);
+}
+[data-theme="light"] .ac-composer {
+  --vd-pane: rgba(255, 255, 255, 0.36);
+  --vd-composer-shadow: var(--vd-pane-shadow);
+}
+[data-theme] .ac-composer,
 [data-theme] .ac-composer:focus-within {
-  box-shadow:
-    var(--vd-pane-shadow),
-    0 0 0 1px color-mix(in srgb, var(--vd-accent) 35%, transparent);
+  box-shadow: var(--vd-composer-shadow);
+}
+[data-theme] .ac-composer::before {
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
+}
+[data-theme] .ac-composer:focus-within {
+  border-color: color-mix(in srgb, var(--vd-accent) 45%, transparent);
+}
+/* Less transparency asked for, or no blur to frost what is under it: the panels' denser pane. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="dark"] .ac-composer {
+    --vd-pane: rgba(14, 16, 14, 0.7);
+  }
+  [data-theme="light"] .ac-composer {
+    --vd-pane: rgba(250, 251, 249, 0.72);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="dark"] .ac-composer {
+    --vd-pane: rgba(14, 16, 14, 0.86);
+  }
+  [data-theme="light"] .ac-composer {
+    --vd-pane: rgba(250, 251, 249, 0.86);
+  }
 }
 /* With the pane docked the page steps back (its glass is the conversation's panel). */
 @media (min-width: 761px) {
@@ -4757,10 +4786,10 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 @media (prefers-contrast: more) {
   [data-theme="dark"] {
-    --vd-edge: rgba(255, 255, 255, 0.42) rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.14) rgba(255, 255, 255, 0.3);
+    --vd-edge: rgba(255, 255, 255, 0.3);
   }
   [data-theme="light"] {
-    --vd-edge: rgba(13, 14, 12, 0.22) rgba(13, 14, 12, 0.14) rgba(13, 14, 12, 0.12) rgba(13, 14, 12, 0.18);
+    --vd-edge: rgba(13, 14, 12, 0.18);
   }
 }
 
