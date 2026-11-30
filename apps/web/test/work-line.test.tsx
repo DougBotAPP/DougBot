@@ -255,4 +255,25 @@ describe("quiet work line with plan & completion (ADR doug-0101)", () => {
     expect(within(line).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
     expect(within(line).getByRole("button", { name: "Ver resultado" })).toBeTruthy();
   });
+
+  test("paused after computer drop: shows paused/retrying line and ActiveWorkStrip, never Pronto/Concluído", async () => {
+    const line = await open(
+      work({
+        status: "live",
+        state: "waiting_computer",
+        retrying: true,
+        question: null,
+      }),
+      false,
+    );
+    expect(line.className).toContain("work-chat-line--waiting");
+    expect(line.querySelector(".work-chat-line__text")?.textContent).toBe(
+      "Pausado · retomo quando o computador voltar",
+    );
+    expect(line.textContent).not.toContain("Concluído");
+    expect(line.textContent).not.toContain("Pronto");
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(strip.textContent).toContain("Pausado · retomo quando o computador voltar");
+  });
 });

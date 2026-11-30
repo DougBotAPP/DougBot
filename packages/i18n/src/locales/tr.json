@@ -19109,7 +19109,8 @@
       "done": "{{duration}} içinde bitti",
       "failed": "Bitmedi",
       "canceled": "{{name}}, {{duration}} sonra durdurdu",
-      "canceledAnon": "{{duration}} sonra durduruldu"
+      "canceledAnon": "{{duration}} sonra durduruldu",
+      "waitingComputerRetrying": "Duraklatıldı · bilgisayarın geri gelmesi bekleniyor"
     },
     "task": "Görev #{{number}}",
     "stop": "Durdur",
@@ -19181,7 +19182,8 @@
       "waitingOther": "{{name}} bekleniyor",
       "queued": "Sırada · #{{position}}",
       "stripMore": "+{{count}} daha",
-      "seeInChat": "Sohbette gör"
+      "seeInChat": "Sohbette gör",
+      "waitingComputerRetrying": "Duraklatıldı · bilgisayar dönünce devam edilecek"
     }
   },
   "chat": {
@@ -19821,7 +19823,9 @@
       },
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
-      "stuck": "Takıldım ve bitirmeden durdum."
+      "stuck": "Takıldım ve bitirmeden durdum.",
+      "work_computer_dropped": "Çalışmanın ortasında bilgisayarım çevrimdışı oldu. geri gelir gelmez kaldığım yerden devam edeceğim.",
+      "work_computer_resumed": "Geri döndüm. yarım kalan işe devam ediyorum."
     }
   },
   "builtinTools": {

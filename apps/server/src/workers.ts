@@ -75,6 +75,7 @@ import {
   refreshPlanModels,
   releaseJobs,
   renewGoogleMailWatches,
+  revisitOpenWork,
   settleHouseAiCharges,
   sweepCompanyRequests,
   sweepEndedInboxes,
@@ -505,12 +506,27 @@ export function startWorkers(deps: WorkerDeps) {
     if (expired > 0) log.info("secret requests expired", { expired });
   });
 
+  let bootRecoveryPending = true;
   every("recovery", WORKER_INTERVALS_MS.recovery, async () => {
     const r = await recoverStaleRuns(
       { db, pubsub: deps.pubsub },
       { onError: (runId, error) => log.warn("a stale run couldn't be recovered", { runId, error: String(error) }) },
     );
     if (r.resumed.length + r.failed.length + r.requeued.length > 0) log.info("stale runs recovered", r);
+    // Revisit open/interrupted works & runs left behind by a restart/deploy or computer drop (ADR 0121 addendum).
+    const trigger = bootRecoveryPending ? "boot" : "sweep";
+    bootRecoveryPending = false;
+    const rev = await revisitOpenWork({ db, pubsub: deps.pubsub }, { trigger });
+    if (
+      rev.resumedRuns.length +
+        rev.continuedRuns.length +
+        rev.reopenedWorks.length +
+        rev.kickedWorks.length +
+        rev.kickedWakes.length >
+      0
+    ) {
+      log.info("open works revisited by recovery sweep", { trigger, ...rev });
+    }
     // Long work whose run ended without closing it (a crash between the two) gets its end, once (ADR 0121 §7).
     const closed = await reconcileWorks({ db, pubsub: deps.pubsub });
     if (closed > 0) log.warn("background works closed by the sweep", { works: closed });

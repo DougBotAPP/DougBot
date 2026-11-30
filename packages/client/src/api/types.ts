@@ -3413,6 +3413,8 @@ export interface WorkView {
   /** The right hand that made that stop at their word. */
   canceledByAgentId?: string | null;
   errorCode: string | null;
+  /** True while paused after a computer drop and scheduled to resume automatically when it comes back. */
+  retrying?: boolean;
 }
 
 /** `GET …/agent-status`: one agent's presence and its line. */

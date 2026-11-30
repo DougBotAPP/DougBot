@@ -375,4 +375,35 @@ describe("quiet in-chat work line (ADR doug-0101)", () => {
       workChatLine(t, work({ state: "waiting_input", requestedByUserId: "bia" }), { ...ctx, locale: "en" }).text,
     ).toBe("Waiting for Bia");
   });
+
+  test("paused/retrying after computer drop shows waiting state, never Concluído/Pronto, and drop/resume body codes translate cleanly", async () => {
+    const pt = await translator("pt-BR");
+    const retrying = work({ status: "live", state: "waiting_computer", retrying: true });
+    const linePt = workLine(pt, retrying, ctx);
+    expect(linePt.tone).toBe("waiting");
+    expect(linePt.text).toBe("Pausado · esperando o computador voltar");
+    const chatPt = workChatLine(pt, retrying, ctx);
+    expect(chatPt.tone).toBe("waiting");
+    expect(chatPt.text).toBe("Pausado · retomo quando o computador voltar");
+    expect(chatPt.strip).toBe("Pausado · retomo quando o computador voltar");
+    expect(chatPt.text).not.toContain("Concluído");
+    expect(chatPt.text).not.toContain("Pronto");
+    expect(serverBody(pt, "fallback", { bodyCode: "work_computer_dropped" })).toBe(
+      "Meu computador caiu no meio do trabalho. Retomo assim que ele voltar.",
+    );
+    expect(serverBody(pt, "fallback", { bodyCode: "work_computer_resumed" })).toBe(
+      "Voltei. Retomando o que ficou pela metade.",
+    );
+
+    const en = await translator("en");
+    const chatEn = workChatLine(en, retrying, { ...ctx, locale: "en" });
+    expect(chatEn.tone).toBe("waiting");
+    expect(chatEn.text).toBe("Paused · resuming when the computer is back");
+    expect(serverBody(en, "fallback", { bodyCode: "work_computer_dropped" })).toBe(
+      "My computer went offline in the middle of the work. I'll pick it back up as soon as it's back.",
+    );
+    expect(serverBody(en, "fallback", { bodyCode: "work_computer_resumed" })).toBe(
+      "I'm back. Picking up where I left off.",
+    );
+  });
 });

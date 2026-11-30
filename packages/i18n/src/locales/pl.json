@@ -20337,7 +20337,8 @@
       "done": "Ukończono w {{duration}}",
       "failed": "Nie zakończono",
       "canceled": "Zatrzymane przez: {{name}} po {{duration}}",
-      "canceledAnon": "Zatrzymane po {{duration}}"
+      "canceledAnon": "Zatrzymane po {{duration}}",
+      "waitingComputerRetrying": "Wstrzymano · oczekiwanie na powrót komputera"
     },
     "task": "Zadanie #{{number}}",
     "stop": "Zatrzymaj",
@@ -20409,7 +20410,8 @@
       "waitingOther": "Czeka na {{name}}",
       "queued": "W kolejce · #{{position}}",
       "stripMore": "+{{count}} więcej",
-      "seeInChat": "Zobacz na czacie"
+      "seeInChat": "Zobacz na czacie",
+      "waitingComputerRetrying": "Wstrzymano · wznowienie po powrocie komputera"
     }
   },
   "chat": {
@@ -21079,7 +21081,9 @@
       },
       "interrupted": "Przerwane przez restart serwera. Poproś ponownie, żeby kontynuować.",
       "step_limit": "Skończył mi się limit kroków przed zakończeniem.",
-      "stuck": "Praca utknęła i została przerwana przed zakończeniem."
+      "stuck": "Praca utknęła i została przerwana przed zakończeniem.",
+      "work_computer_dropped": "Mój komputer rozłączył się w trakcie pracy. wrócę do niej, gdy tylko znów będzie dostępny.",
+      "work_computer_resumed": "Wróciłem. wznawiam przerwane zadanie."
     }
   },
   "builtinTools": {

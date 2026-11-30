@@ -647,6 +647,38 @@ export interface RunCall {
 
 export type TurnKind = "conversation" | "agents_dm" | "routine";
 
+/** A run step summary inspected by `hasUnrecoveredFailure` and `decideTurnEnd`. */
+export interface RunStepSummary {
+  kind: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Inspects a run's steps in chronological order and reports whether its last meaningful step before
+ * an empty turn was a failure (`error` such as `machine_offline`, `brain_dropped`, `brain_unavailable`,
+ * or any other error) with no real reply or output after it.
+ */
+export function hasUnrecoveredFailure(steps: readonly RunStepSummary[]): boolean {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i];
+    if (!s) continue;
+    if (s.kind === "error") return true;
+    if (s.kind === "message") return false;
+    if (s.kind === "model_call") {
+      const executed = typeof s.data.executed === "number" ? s.data.executed : 0;
+      const toolCalls = typeof s.data.toolCalls === "number" ? s.data.toolCalls : 0;
+      const narration = typeof s.data.narration === "string" ? s.data.narration.trim() : "";
+      const text = typeof s.data.text === "string" ? s.data.text.trim() : "";
+      if (executed > 0 || toolCalls > 0 || narration.length > 0 || text.length > 0) return false;
+      continue;
+    }
+    if (s.kind === "tool_result") {
+      if (s.data.isError !== true) return false;
+    }
+  }
+  return false;
+}
+
 export interface TurnEnd {
   state: ContinuationState;
   kind: TurnKind;
@@ -695,10 +727,18 @@ export interface TurnEnd {
   goal?: RunGoal;
   /** Instinct mode (docs/adr/doug-0080-instinct-mode.md): the untried nudge tries what the agent has first. */
   instinct?: boolean;
+  /**
+   * Recent brain/provider failure without a reply since (`machine_offline`, `brain_dropped`, `brain_unavailable`,
+   * or any unrecovered `error` step). When true and `judged` is empty, `decideTurnEnd` returns `interrupted`
+   * (`failed_after_error`) instead of `done` (`nothing_to_judge`).
+   */
+  priorFailure?: boolean;
+  /** Recent run steps in chronological order, checked via `hasUnrecoveredFailure` when `judged` is empty. */
+  recentSteps?: readonly RunStepSummary[];
 }
 
 export type TurnEndDecision = {
-  outcome: "continue" | "waiting" | "done" | "ask_card";
+  outcome: "continue" | "waiting" | "done" | "ask_card" | "interrupted";
   rule: string;
   /** What the run reads next (continue only). */
   nudge?: string;
@@ -757,6 +797,7 @@ const UNPOSTED = new Set([
   "unbacked_cap",
   "ask_elsewhere",
   "leave",
+  "failed_after_error",
 ]);
 
 /** A person's conversation only: another agent may use a tool's name, or read its computer's shared folder. */
@@ -787,7 +828,12 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (t.unanswered && canBlindNudge) return { outcome: "continue", rule: "answer", nudge: ANSWER_NUDGE };
   if (t.openRequest && !t.state.requestNudged)
     return { outcome: "continue", rule: "open_request", nudge: t.openRequest };
-  if (!t.judged || !t.verdict) return { outcome: "done", rule: t.verdict ? "nothing_to_judge" : "no_judge" };
+  if (!t.judged) {
+    const failedBefore = Boolean(t.priorFailure || (t.recentSteps && hasUnrecoveredFailure(t.recentSteps)));
+    if (failedBefore) return { outcome: "interrupted", rule: "failed_after_error" };
+    return { outcome: "done", rule: t.verdict ? "nothing_to_judge" : "no_judge" };
+  }
+  if (!t.verdict) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
   if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later" };
