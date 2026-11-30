@@ -864,8 +864,6 @@ export interface Transcript {
   failoverTried?: string[];
   /** True once this run failed over to a backup so `team_actions` deduplicates same-run external calls (ADR doug-0094). */
   failedOver?: true;
-  /** True once this turn automatically retried a zero-step empty answer (max 1 retry, ADR doug-0094). */
-  emptyRetried?: true;
   /** The house AI stands in for this run (docs/adr/doug-0047-house-ai.md): it keeps it when the run resumes. */
   house?: true;
   /** Fast was refused on a turn of this run, which went on at standard speed (`meta.speedFallback`). */
