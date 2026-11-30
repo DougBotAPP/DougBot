@@ -18527,7 +18527,8 @@
       "done": "{{duration}} 만에 끝남",
       "failed": "끝내지 못했어요",
       "canceled": "{{duration}} 후 {{name}}이(가) 중지함",
-      "canceledAnon": "{{duration}} 후 중지됨"
+      "canceledAnon": "{{duration}} 후 중지됨",
+      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터 복구 대기 중"
     },
     "task": "작업 #{{number}}",
     "stop": "중지",
@@ -18599,7 +18600,8 @@
       "waitingOther": "{{name}} 님의 응답을 기다리는 중",
       "queued": "대기 중 · #{{position}}",
       "stripMore": "+{{count}}개 더",
-      "seeInChat": "채팅에서 보기"
+      "seeInChat": "채팅에서 보기",
+      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터가 돌아오면 이어서 진행합니다"
     }
   },
   "chat": {
@@ -19230,7 +19232,9 @@
       },
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
-      "stuck": "막혀서 끝내기 전에 멈췄어요."
+      "stuck": "막혀서 끝내기 전에 멈췄어요.",
+      "work_computer_dropped": "작업 도중 컴퓨터 연결이 끊어졌습니다. 돌아오는 대로 바로 이어서 진행하겠습니다.",
+      "work_computer_resumed": "돌아왔습니다. 중단되었던 작업을 이어서 진행하겠습니다."
     }
   },
   "builtinTools": {

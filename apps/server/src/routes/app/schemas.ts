@@ -902,6 +902,7 @@ export const WorkView = z
     canceledByUserId: z.string().nullable(),
     canceledByAgentId: z.string().nullable(),
     errorCode: z.string().nullable(),
+    retrying: z.boolean().optional(),
   })
   .openapi("WorkView");
 

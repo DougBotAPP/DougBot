@@ -19722,7 +19722,8 @@
       "done": "Terminé en {{duration}}",
       "failed": "Pas terminé",
       "canceled": "Arrêté par {{name}} après {{duration}}",
-      "canceledAnon": "Arrêté après {{duration}}"
+      "canceledAnon": "Arrêté après {{duration}}",
+      "waitingComputerRetrying": "En pause · en attente du retour de l’ordinateur"
     },
     "task": "Tâche n° {{number}}",
     "stop": "Arrêter",
@@ -19794,7 +19795,8 @@
       "waitingOther": "En attente de {{name}}",
       "queued": "En file · #{{position}}",
       "stripMore": "+{{count}} de plus",
-      "seeInChat": "Voir dans la discussion"
+      "seeInChat": "Voir dans la discussion",
+      "waitingComputerRetrying": "En pause · reprise dès que l’ordinateur revient"
     }
   },
   "chat": {
@@ -20454,7 +20456,9 @@
       },
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
-      "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer."
+      "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer.",
+      "work_computer_dropped": "Mon ordinateur s’est déconnecté en plein travail. je reprends dès qu’il revient.",
+      "work_computer_resumed": "Je suis de retour. je reprends là où je me suis arrêté."
     }
   },
   "builtinTools": {

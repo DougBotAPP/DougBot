@@ -47,7 +47,6 @@ import {
   updatePlan,
 } from "./missions";
 import { missionBrain } from "./missions-engine";
-import { resumeRunsWaitingForMachine } from "./run-resume";
 import { type BridgeIdentity, verifyRunToolToken } from "./run-tool-tokens";
 import { bridgeToolsFor, invokeToolForRun } from "./run-tools";
 import { SANDBOX_SCOPE } from "./sandbox";
@@ -61,6 +60,7 @@ import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { createUpload, failUpload, uploadedFile, waitForUpload } from "./uploads";
 import { wikiHitsForAgent } from "./wiki";
+import { revisitOpenWork } from "./work-recovery";
 
 const { machineTasks } = schema;
 
@@ -664,8 +664,11 @@ export function createMissionHooks(deps: HookDeps): MachineMissionHooks {
     queue: (machineId) => startQueuedMissionTasks(deps, machineId),
     online: async (machineId) => {
       await onMachineOnline(deps, machineId);
-      // Runs that waited for this computer's brain (ADR 0032 §5) try again.
-      await resumeRunsWaitingForMachine(deps.db, machineId, { pubsub: deps.pubsub }).catch(() => undefined);
+      // Revisit runs waiting on this computer, open/wrongly-closed works, overdue updates, and parked wakes
+      // across every agent and org on this computer (ADR 0032 §5, ADR 0121 addendum 2026-11-30).
+      await revisitOpenWork({ db: deps.db, pubsub: deps.pubsub }, { machineId, trigger: "reconnect" }).catch(
+        () => undefined,
+      );
     },
   };
 }

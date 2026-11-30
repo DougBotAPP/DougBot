@@ -19209,7 +19209,8 @@
       "done": "Afgerond in {{duration}}",
       "failed": "Niet afgemaakt",
       "canceled": "Gestopt door {{name}} na {{duration}}",
-      "canceledAnon": "Gestopt na {{duration}}"
+      "canceledAnon": "Gestopt na {{duration}}",
+      "waitingComputerRetrying": "Gepauzeerd · wachten tot de computer terug is"
     },
     "task": "Taak #{{number}}",
     "stop": "Stoppen",
@@ -19281,7 +19282,8 @@
       "waitingOther": "Wacht op {{name}}",
       "queued": "In de rij · #{{position}}",
       "stripMore": "+{{count}} meer",
-      "seeInChat": "Bekijk in chat"
+      "seeInChat": "Bekijk in chat",
+      "waitingComputerRetrying": "Gepauzeerd · gaat verder zodra de computer terug is"
     }
   },
   "chat": {
@@ -19933,7 +19935,9 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was."
+      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
+      "work_computer_dropped": "Mijn computer viel midden in het werk weg. ik ga verder zodra hij weer terug is.",
+      "work_computer_resumed": "Ik ben weer terug. ik pak op waar ik gebleven was."
     }
   },
   "builtinTools": {

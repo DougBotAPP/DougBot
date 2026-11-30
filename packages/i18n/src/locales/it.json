@@ -19730,7 +19730,8 @@
       "done": "Finito in {{duration}}",
       "failed": "Non terminato",
       "canceled": "Fermato da {{name}} dopo {{duration}}",
-      "canceledAnon": "Fermato dopo {{duration}}"
+      "canceledAnon": "Fermato dopo {{duration}}",
+      "waitingComputerRetrying": "In pausa · in attesa che il computer torni online"
     },
     "task": "Attività #{{number}}",
     "stop": "Ferma",
@@ -19802,7 +19803,8 @@
       "waitingOther": "In attesa di {{name}}",
       "queued": "In coda · #{{position}}",
       "stripMore": "+{{count}} altri",
-      "seeInChat": "Vedi in chat"
+      "seeInChat": "Vedi in chat",
+      "waitingComputerRetrying": "In pausa · riprendo appena torna il computer"
     }
   },
   "chat": {
@@ -20462,7 +20464,9 @@
       },
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
-      "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
+      "stuck": "Mi sono bloccato e mi sono fermato prima di finire.",
+      "work_computer_dropped": "Il mio computer si è scollegato a metà lavoro. riprendo appena torna disponibile.",
+      "work_computer_resumed": "Sono tornato. riprendo da dove ero rimasto."
     }
   },
   "builtinTools": {

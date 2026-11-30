@@ -18535,7 +18535,8 @@
       "done": "{{duration}}で終了",
       "failed": "完了しませんでした",
       "canceled": "{{duration}}後に{{name}}が停止しました",
-      "canceledAnon": "{{duration}}後に停止しました"
+      "canceledAnon": "{{duration}}後に停止しました",
+      "waitingComputerRetrying": "一時停止中 · コンピューターの復帰待ち"
     },
     "task": "タスク#{{number}}",
     "stop": "停止",
@@ -18607,7 +18608,8 @@
       "waitingOther": "{{name}} の応答待ち",
       "queued": "待機中 · #{{position}}",
       "stripMore": "ほか {{count}} 件",
-      "seeInChat": "チャットで見る"
+      "seeInChat": "チャットで見る",
+      "waitingComputerRetrying": "一時停止中 · コンピューターが戻り次第再開します"
     }
   },
   "chat": {
@@ -19238,7 +19240,9 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。"
+      "stuck": "行き詰まったため、完了前に停止しました。",
+      "work_computer_dropped": "作業の途中でコンピューターの接続が切れました。戻り次第すぐに再開します。",
+      "work_computer_resumed": "戻りました。途中だった作業を再開します。"
     }
   },
   "builtinTools": {

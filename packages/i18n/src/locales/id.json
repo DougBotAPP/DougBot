@@ -18589,7 +18589,8 @@
       "done": "Selesai dalam {{duration}}",
       "failed": "Tidak selesai",
       "canceled": "Dihentikan oleh {{name}} setelah {{duration}}",
-      "canceledAnon": "Dihentikan setelah {{duration}}"
+      "canceledAnon": "Dihentikan setelah {{duration}}",
+      "waitingComputerRetrying": "Dijeda · menunggu komputer kembali terhubung"
     },
     "task": "Tugas #{{number}}",
     "stop": "Hentikan",
@@ -18661,7 +18662,8 @@
       "waitingOther": "Menunggu {{name}}",
       "queued": "Dalam antrean · #{{position}}",
       "stripMore": "+{{count}} lainnya",
-      "seeInChat": "Lihat di obrolan"
+      "seeInChat": "Lihat di obrolan",
+      "waitingComputerRetrying": "Dijeda · lanjut lagi saat komputer kembali"
     }
   },
   "chat": {
@@ -19292,7 +19294,9 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai."
+      "stuck": "Aku macet dan berhenti sebelum selesai.",
+      "work_computer_dropped": "Komputer saya terputus di tengah pekerjaan. saya akan melanjutkannya segera setelah kembali.",
+      "work_computer_resumed": "Saya kembali. melanjutkan pekerjaan yang sempat tertunda."
     }
   },
   "builtinTools": {

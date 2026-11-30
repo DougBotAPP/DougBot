@@ -18599,7 +18599,8 @@
       "done": "用时 {{duration}} 结束",
       "failed": "未完成",
       "canceled": "{{duration}}后被 {{name}} 停止",
-      "canceledAnon": "{{duration}}后停止"
+      "canceledAnon": "{{duration}}后停止",
+      "waitingComputerRetrying": "已暂停 · 等待电脑恢复连接"
     },
     "task": "任务 #{{number}}",
     "stop": "停止",
@@ -18671,7 +18672,8 @@
       "waitingOther": "等待 {{name}}",
       "queued": "排队中 · #{{position}}",
       "stripMore": "还有 {{count}} 项",
-      "seeInChat": "在聊天中查看"
+      "seeInChat": "在聊天中查看",
+      "waitingComputerRetrying": "已暂停 · 电脑恢复后继续"
     }
   },
   "chat": {
@@ -19314,7 +19316,9 @@
       },
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
-      "stuck": "我卡住了，在完成前停了下来。"
+      "stuck": "我卡住了，在完成前停了下来。",
+      "work_computer_dropped": "我的电脑在工作途中掉线了，恢复后我会马上继续。",
+      "work_computer_resumed": "我回来了，正在继续之前未完成的工作。"
     }
   },
   "builtinTools": {

@@ -19146,7 +19146,8 @@
       "done": "Beendet nach {{duration}}",
       "failed": "Nicht fertig geworden",
       "canceled": "Von {{name}} nach {{duration}} gestoppt",
-      "canceledAnon": "Nach {{duration}} gestoppt"
+      "canceledAnon": "Nach {{duration}} gestoppt",
+      "waitingComputerRetrying": "Pausiert · wartet darauf, dass der Computer zurückkommt"
     },
     "task": "Aufgabe #{{number}}",
     "stop": "Stoppen",
@@ -19218,7 +19219,8 @@
       "waitingOther": "Wartet auf {{name}}",
       "queued": "In der Reihe · #{{position}}",
       "stripMore": "+{{count}} weitere",
-      "seeInChat": "Im Chat ansehen"
+      "seeInChat": "Im Chat ansehen",
+      "waitingComputerRetrying": "Pausiert · geht weiter, sobald der Computer zurück ist"
     }
   },
   "chat": {
@@ -19858,7 +19860,9 @@
       },
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
-      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war.",
+      "work_computer_dropped": "Mein Computer ist mitten in der Arbeit ausgefallen. ich mache weiter, sobald er wieder da ist.",
+      "work_computer_resumed": "Ich bin wieder da und mache dort weiter, wo ich aufgehört habe."
     }
   },
   "builtinTools": {
