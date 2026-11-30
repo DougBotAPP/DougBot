@@ -27,10 +27,10 @@ of failures:
 
 - `packages/engine/src/turn-failure.ts` defines a single taxonomy (`TurnFailureCause`): `rate_limit`, `usage_limit`,
   `authentication`, `server_error`, `provider_unavailable`, `network`, `timeout`, `cli_crash`, `context_overflow`,
-  `empty_answer`, `budget_exceeded`, `person_limit`, `canceled`, and `unknown`.
+  `empty_reply`, `budget_exceeded`, `person_limit`, `canceled`, and `unknown`.
 - `CONTINUE_AFTER_WORK_CAUSES` (`rate_limit`, `usage_limit`, `authentication`, `server_error`, `provider_unavailable`,
   `network`, `timeout`, `cli_crash`) may fail over after tools ran; `PRE_WORK_FAILOVER_CAUSES` additionally includes
-  `empty_answer`. `budget_exceeded`, `person_limit`, `canceled`, `context_overflow`, and `unknown` never trigger
+  `empty_reply`. `budget_exceeded`, `person_limit`, `canceled`, `context_overflow`, and `unknown` never trigger
   failover.
 - `packages/engine/src/brains/select.ts` maintains an in-memory failure cooldown (`PROVIDER_FAILURE_HOLD_MS = 10 min`,
   exponential backoff 5–60 min for authentication refusals) keyed by account (`accountFailureKey`) or API model

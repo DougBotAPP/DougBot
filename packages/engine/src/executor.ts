@@ -6740,7 +6740,7 @@ async function executeRunInner(
         let switched: { from: string; to: string } | null = null;
         if (!agent.brainAccountPinned) {
           if (turnPlan.kind !== "model") {
-            const moved = await moveToNextAccount("empty_answer", undefined, { allowCrossBrain: true, quiet: true });
+            const moved = await moveToNextAccount("empty_reply", undefined, { allowCrossBrain: true, quiet: true });
             if (moved?.plan) {
               nextPrompt = prompt;
               switched = { from: turnPlan.kind, to: moved.plan.kind };
@@ -6782,7 +6782,7 @@ async function executeRunInner(
             }
           } else {
             const prevModel = thinker.model;
-            if (await failoverModelBrain("empty_answer")) {
+            if (await failoverModelBrain("empty_reply")) {
               switched = { from: prevModel, to: thinker.model };
             }
           }

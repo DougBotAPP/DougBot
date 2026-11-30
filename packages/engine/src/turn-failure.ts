@@ -15,7 +15,7 @@ export type TurnFailureCause =
   | "network"
   | "timeout"
   | "billing"
-  | "empty_answer"
+  | "empty_reply"
   | "invalid_request"
   | "model_not_found"
   | "other";
@@ -39,7 +39,7 @@ export const CONTINUE_AFTER_WORK_CAUSES: ReadonlySet<TurnFailureCause> = new Set
 export const PRE_WORK_FAILOVER_CAUSES: ReadonlySet<TurnFailureCause> = new Set([
   ...CONTINUE_AFTER_WORK_CAUSES,
   "billing",
-  "empty_answer",
+  "empty_reply",
   "model_not_found",
   "invalid_request",
 ]);
@@ -204,7 +204,7 @@ export function classifyTurnFailure(error: unknown): TurnFailureCause {
     if (code === "plan_limit") return "usage_limit";
     if (code === "not_logged_in") return "authentication";
     if (code === "timeout" || code === "brain_stalled") return "timeout";
-    if (code === "empty_reply") return "empty_answer";
+    if (code === "empty_reply") return "empty_reply";
     if (code === "cli_crash") return "provider_unavailable";
 
     if (provider?.cause) {

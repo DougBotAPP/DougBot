@@ -66,7 +66,7 @@ describe("classifyTurnFailure", () => {
     expect(classifyTurnFailure(new BrainFailure("not_logged_in", "sign in again", true))).toBe("authentication");
     expect(classifyTurnFailure(new BrainFailure("timeout", "turn timed out", false))).toBe("timeout");
     expect(classifyTurnFailure(new BrainFailure("brain_stalled", "stalled twice", false))).toBe("timeout");
-    expect(classifyTurnFailure(new BrainFailure("empty_reply", "empty", false))).toBe("empty_answer");
+    expect(classifyTurnFailure(new BrainFailure("empty_reply", "empty", false))).toBe("empty_reply");
     expect(classifyTurnFailure(new BrainFailure("cli_crash", "segfault", false))).toBe("provider_unavailable");
 
     // Wire cause from protocol >= 50 runners.
