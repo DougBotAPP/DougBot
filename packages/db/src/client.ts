@@ -153,6 +153,8 @@ export const EXTRA_COLUMNS = [
       AND "name" = left(split_part("prompt", E'\n', 1), 60)`,
   // "Só esta conta": at its plan's limit the agent waits for its own account (official migration 0288, ADR 0041 §6).
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "brain_account_pinned" boolean NOT NULL DEFAULT false`,
+  // Ordered backup API models for turn-level failover on model brains (docs/adr/doug-0094-turn-failover-and-recovery.md).
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "backup_models" jsonb`,
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md): off for every agent until turned on.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_session" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "cli_access" text NOT NULL DEFAULT 'full'`,
@@ -836,6 +838,28 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "agent_cli_sessions_org_id_agent_id_conversation_brain_index" ON "agent_cli_sessions" ("org_id", "agent_id", "conversation", "brain")`,
   `CREATE INDEX IF NOT EXISTS "agent_cli_sessions_state_last_turn_at_index" ON "agent_cli_sessions" ("state", "last_turn_at")`,
+  // Per-session context budget, compaction brakes and standing key (docs/adr/doug-0093-stable-cli-session.md).
+  `CREATE TABLE IF NOT EXISTS "brain_sessions" (
+    "id" text PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "thread_root_id" uuid,
+    "provider" text NOT NULL,
+    "machine_id" uuid,
+    "account_id" uuid,
+    "pinned_model" text,
+    "standing_key" text,
+    "last_used_tokens" integer,
+    "context_window" integer,
+    "compaction_pending" boolean NOT NULL DEFAULT false,
+    "compaction_stopped_reason" text,
+    "ineffective_compactions" integer NOT NULL DEFAULT 0,
+    "failed_compactions" integer NOT NULL DEFAULT 0,
+    "last_compacted_tokens" integer,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "brain_sessions_org_id_agent_id_channel_id_thread_root_id_index" ON "brain_sessions" ("org_id", "agent_id", "channel_id", "thread_root_id")`,
   // A CLI session's work as it happened (docs/adr/doug-0068-agent-as-cli-session.md §9).
   `CREATE TABLE IF NOT EXISTS "agent_work_events" (
     "id" uuid PRIMARY KEY NOT NULL,
@@ -1436,6 +1460,83 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "connector_connection_id" uuid REFERENCES "connector_connections"("id") ON DELETE set null`,
   `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "cursor" text`,
   `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "push_expires_at" timestamp with time zone`,
+  // Conversation-bound history recall and session handoff (docs/adr/doug-0092-history-recall-and-session-handoff.md):
+  // per-partition anchor lookup and reverse keyset scan on `messages` (no CONCURRENTLY: `messages` is partitioned),
+  // plus `replaced_from` on `agent_cli_sessions` to track the previous session id across replacements.
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_id_idx" ON "messages" USING btree ("org_id", "channel_id", "id") WHERE "messages"."deleted_at" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "messages_org_channel_created_id_idx" ON "messages" USING btree ("org_id", "channel_id", "created_at" DESC, "id" DESC) WHERE "messages"."deleted_at" IS NULL`,
+  `ALTER TABLE "agent_cli_sessions" ADD COLUMN IF NOT EXISTS "replaced_from" text`,
+  // Agent-to-agent hand-off contract (docs/adr/doug-0090-agent-handoff-contract.md): reply expectation, per-thread lane,
+  // synthetic failure marker, handled tracking, and concurrent task limit (`backup_models` is added above for ADR doug-0094).
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "expects_reply" boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "lane_key" text`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "synthetic_failure" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_by_run_id" uuid`,
+  `ALTER TABLE "agent_consultations" ADD COLUMN IF NOT EXISTS "handled_at" timestamp with time zone`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "task_limit" integer`,
+  // Busy-message steering mode (docs/adr/doug-0091-steer-like-lab.md): workspace default and per-agent override.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "busy_message_mode" text NOT NULL DEFAULT 'steer'`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "busy_message_mode" text`,
+  // Background memory and skill reviewer (docs/adr/doug-0096-memory-reviewer.md): workspace settings, memory
+  // inclusion/user control, review epoch, per-conversation state, immutable skill revisions and reversible cleanup.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "memory_review_interval" integer`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "skill_learning_mode" text`,
+  `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "inclusion" text`,
+  `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "user_controlled" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "memory_review_epoch" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "agent_skills" ADD COLUMN IF NOT EXISTS "installed_revision" integer`,
+  `CREATE TABLE IF NOT EXISTS "memory_review_state" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "thread_id" uuid,
+    "turns_since_review" integer NOT NULL DEFAULT 0,
+    "last_reviewed_message_id" uuid,
+    "last_turn_at" timestamp with time zone,
+    "running_since" timestamp with time zone,
+    "pending" boolean NOT NULL DEFAULT false,
+    "pending_reason" text,
+    "held_notices" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "memory_review_state_conversation_idx" ON "memory_review_state" ("org_id", "agent_id", "channel_id", coalesce("thread_id", '00000000-0000-0000-0000-000000000000'::uuid))`,
+  `CREATE INDEX IF NOT EXISTS "memory_review_state_idle_idx" ON "memory_review_state" ("org_id", "turns_since_review", "last_turn_at")`,
+  `CREATE INDEX IF NOT EXISTS "memory_review_state_agent_running_idx" ON "memory_review_state" ("org_id", "agent_id", "running_since")`,
+  `CREATE TABLE IF NOT EXISTS "skill_revisions" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "skill_id" uuid NOT NULL REFERENCES "skills"("id") ON DELETE cascade,
+    "revision" integer NOT NULL,
+    "description" text NOT NULL,
+    "body" text NOT NULL,
+    "metadata" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_by_kind" text NOT NULL,
+    "created_by_id" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "skill_revisions_skill_id_revision_idx" ON "skill_revisions" ("skill_id", "revision")`,
+  `CREATE INDEX IF NOT EXISTS "skill_revisions_org_id_idx" ON "skill_revisions" ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "memory_cleanup_proposals" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "status" text NOT NULL,
+    "plan" jsonb NOT NULL,
+    "snapshot" jsonb,
+    "decided_by" text REFERENCES "users"("id") ON DELETE set null,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "applied_at" timestamp with time zone,
+    "reverted_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "memory_cleanup_proposals_org_agent_idx" ON "memory_cleanup_proposals" ("org_id", "agent_id", "created_at")`,
+  // Channel lead, isolated memory and per-channel browser policy (docs/adr/doug-0097-channel-lead-and-context.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "channel_lead_mode" text NOT NULL DEFAULT 'off'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "lead_mode" text NOT NULL DEFAULT 'inherit'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "lead_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "isolated" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_mode" text NOT NULL DEFAULT 'members'`,
+  `ALTER TABLE "channels" ADD COLUMN IF NOT EXISTS "browser_agent_id" uuid REFERENCES "agents"("id") ON DELETE SET NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

@@ -22,9 +22,47 @@ import { ACTIVE_RUN_STATUSES, passedOnTo } from "./run-inbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, continuableEnd, isTerminal, personStopOf, replyThreadOf, runErrorDetail } from "./runs";
 import { runStretchOf } from "./stretch";
-import { ago, stepLine } from "./talker-snapshot";
 import { nameConversation } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
+
+const clipStep = (text: string, max = 300) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+const ago = (now: Date, at: Date) => {
+  const s = Math.max(0, Math.round((now.getTime() - at.getTime()) / 1000));
+  return s < 90 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
+};
+
+/** A run step as one line (null: nothing worth telling). */
+function stepLine(kind: string, data: Record<string, unknown>): string | null {
+  const name = typeof data.name === "string" ? data.name : "a tool";
+  switch (kind) {
+    case "model_call":
+      return typeof data.narration === "string" && data.narration ? `said: "${clipStep(data.narration, 300)}"` : null;
+    case "tool_call":
+      return `started tool ${name}`;
+    case "tool_result":
+      return `tool ${name} ${data.isError === true ? "failed" : "finished"}`;
+    case "message":
+      return "posted a message in the conversation";
+    case "approval":
+      return "asked for an approval";
+    case "error":
+      if (data.reason === "usage_wait")
+        return data.code === "budget" ? "ran out of its monthly budget" : "hit its plan's limit";
+      if (data.reason === "brain_stalled")
+        return data.resumed === true
+          ? "a step stopped responding on its computer and was started again from where it was"
+          : "a step stopped responding on its computer twice, so that work stopped";
+      return typeof data.reason === "string" ? `hit a problem: ${data.reason}` : "hit a problem";
+    case "context":
+      return Array.isArray(data.steeredMessageIds) ? "read new messages from people" : null;
+    default:
+      return null;
+  }
+}
 
 const { agentQuestions, agentRunSteps, agentWorks, agentRuns, messages, threadFollows, users } = schema;
 

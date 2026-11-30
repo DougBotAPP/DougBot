@@ -3278,7 +3278,8 @@
       "reply": "Een antwoord aan {{name}}",
       "only_agent": "Alleen {{name}} antwoordt hier zonder vermelding",
       "follow_up": "Volgt het gesprek met {{name}}",
-      "default": "Niemand werd geroepen, dus {{name}} antwoordde"
+      "default": "Niemand werd geroepen, dus {{name}} antwoordde",
+      "lead": "{{name}} nam hier de leiding"
     }
   },
   "rightHand": {
@@ -4118,6 +4119,35 @@
     "purchaseLimitHelp": "Een agent koopt zonder kaart alleen hetzelfde artikel dat iemand hier al goedkeurde, voor dezelfde of een lagere prijs, en alleen als de hele aankoop binnen dit bedrag past. De rest vraagt. Leeg: elke aankoop vraagt.",
     "purchaseLimitExample": "Bijv. 200",
     "purchaseLimitOff": "Elke aankoop vraagt"
+  },
+  "memoryReview": {
+    "title": "Geheugencontrole",
+    "help": "Een enkele achtergrondcontrole werkt het geheugen en herbruikbare vaardigheden van elke agent bij na enkele beurten of pauzes, zonder iets aan te passen dat een mens schreef.",
+    "intervalLabel": "Geheugencontrole",
+    "intervalHelp": "Hoe vaak elk gesprek op de achtergrond wordt gecontroleerd. Draait ook na 15 minuten rust, bij Nieuwe sessie of wanneer een zijthread sluit.",
+    "interval10": "10 beurten",
+    "interval20": "20 beurten",
+    "interval40": "40 beurten",
+    "intervalOff": "Uit",
+    "skillLearningLabel": "Vaardigheden leren",
+    "skillLearningHelp": "Hoe herbruikbare stap-voor-stapwerkwijzen vaardigheden van de agent worden.",
+    "skillAutomatic": "Automatisch",
+    "skillAsk": "Eerst vragen",
+    "skillOff": "Uit",
+    "adminsOnly": "Alleen eigenaren en beheerders passen dit aan.",
+    "failed": "Opslaan mislukt. Probeer het opnieuw.",
+    "noticeLabel": "Geheugencontrole",
+    "added": "Toegevoegd",
+    "updated": "Bijgewerkt",
+    "forgot": "Vergeten",
+    "skillSuggestionTitle": "Vaardigheid {{name}} opslaan?",
+    "skillUpdateTitle": "Vaardigheid {{name}} bijwerken?",
+    "skillSave": "Opslaan",
+    "skillUpdate": "Bijwerken",
+    "skillDismiss": "Negeren",
+    "skillSaved": "Vaardigheid opgeslagen",
+    "skillDismissed": "Genegeerd",
+    "skillSaveFailed": "De vaardigheid kon nu niet worden opgeslagen. Probeer het opnieuw."
   },
   "separateOperation": {
     "title": "Aparte onderneming",
@@ -17015,7 +17045,8 @@
       "notOwner": "Alleen wie dit account of abonnement heeft gekoppeld, kan dit doen."
     },
     "channel": {
-      "membersForbidden": "Alleen wie het kanaal maakte of een beheerder kan mensen toevoegen of verwijderen."
+      "membersForbidden": "Alleen wie het kanaal maakte of een beheerder kan mensen toevoegen of verwijderen.",
+      "invalidLeadMode": "Kies uit, alleen gekozen kanalen of standaard Doug."
     },
     "handle": {
       "invalid": "Een @ heeft {{min}} tot {{max}} kleine letters, cijfers, - of _.",
@@ -19362,6 +19393,10 @@
       "wakeSkippedAnon": "De vermelding van {{name}} bereikte geen andere agent",
       "wakeSkippedAudience": "Alleen bepaalde mensen mogen {{agents}} aanroepen, en dit werk van {{name}} kwam van geen van hen. Iemand die {{agents}} mag aanroepen, kan het verzoek doorgeven.",
       "wakeSkippedCallable": "De instellingen van {{name}} staan niet toe dat het {{agents}} aanroept (een ander project, of niet op de lijst van agents die het mag aanroepen). Wie voor {{name}} zorgt, kan dat aanpassen op de pagina van de agent.",
+      "compactionIneffective": "Het gesprek van {{name}} is ook na het samenvatten bijna vol. Een nieuwe sessie starten kan helpen.",
+      "compactionStopped": "{{name}} heeft automatisch samenvatten van de context gepauzeerd na herhaalde fouten.",
+      "providerRetrying": "De modelaanbieder van {{name}} probeert deze beurt opnieuw.",
+      "providerRetryingCompact": "De modelaanbieder van {{name}} probeert deze beurt opnieuw. De volgende beurt vat eerst de context samen.",
       "github": {
         "comment": "{{who}} reageerde op PR #{{number}} ({{repo}}) op GitHub",
         "commentIssue": "{{who}} reageerde op issue #{{number}} ({{repo}}) op GitHub",
@@ -19505,6 +19540,7 @@
         "proposingAgent": "Een agent voorgesteld",
         "askingAgent": "Een andere agent iets gevraagd",
         "tellingAgent": "Een andere agent iets laten weten",
+        "interruptingAgent": "Onderbrak een andere agent",
         "findingTools": "Naar tools gezocht",
         "runningCommand": "Uitgevoerd: {{app}}",
         "runningCommandAny": "Een opdracht uitgevoerd",
@@ -19640,6 +19676,7 @@
       "proposingAgent": "een agent aan het voorstellen",
       "askingAgent": "een andere agent iets aan het vragen",
       "tellingAgent": "een andere agent iets aan het laten weten",
+      "interruptingAgent": "onderbreekt een andere agent",
       "findingTools": "tools aan het zoeken",
       "runningCommand": "aan het uitvoeren: {{app}}",
       "runningCommandAny": "een opdracht aan het uitvoeren",
@@ -25401,5 +25438,28 @@
     "components": "Gemeten onderdelen",
     "relative": "{{n}}× de referentie-Mac",
     "findings": "Wat je dag verandert"
+  },
+  "channelLead": {
+    "title": "Kanaalleider",
+    "help": "Eén agent coördineert verzoeken voor meerdere agents en open berichten in gedeelde kanalen. Directe vermeldingen gaan altijd rechtstreeks naar de genoemde agent.",
+    "modeLabel": "Leidermodus",
+    "modeOff": "Uit",
+    "modeExplicit": "Alleen gekozen kanalen",
+    "modeDougDefault": "Doug standaard in gedeelde kanalen",
+    "adminsOnly": "Alleen wie de workspace instelt kan dit wijzigen.",
+    "failed": "Opslaan mislukt. Probeer het opnieuw.",
+    "channelLeadLabel": "Kanaalleider",
+    "channelLeadHelp": "Coördineert hier verzoeken voor meerdere agents en open berichten wanneer kanaalleider aan staat voor de workspace.",
+    "channelLeadInherit": "Standaard van workspace volgen",
+    "channelLeadAgent": "Specifieke agent",
+    "channelLeadNone": "Geen leider",
+    "chooseAgent": "Kies een agent",
+    "isolatedLabel": "Geïsoleerd geheugen",
+    "isolatedHelp": "Wat agents hier leren of onthouden blijft alleen in dit kanaal en komt nooit in andere gesprekken terecht.",
+    "browserLabel": "Browser in dit kanaal",
+    "browserHelp": "Bepaalt welke agents hier pagina's mogen openen of op het web mogen browsen.",
+    "browserMembers": "Elk lid met browser",
+    "browserAgent": "Slechts één agent",
+    "browserNone": "Niemand"
   }
 }

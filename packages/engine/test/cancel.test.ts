@@ -338,10 +338,10 @@ describe("one active run per agent and conversation", () => {
     expect((await runOf())?.pendingMessageIds).toEqual([]);
   });
 
-  test('a stop ("para", as the judge hears it) while it works cancels the task instead of starting another', async () => {
+  test('"para" typed in chat while it works is steered to the running turn instead of starting another', async () => {
     let threadId = "";
+    const requests: string[] = [];
     f = await setup({
-      judge: (kind, _id, state) => (kind === "steer_triage" ? (state.message === "para" ? "stop" : undefined) : 0),
       toolSources: [
         slowTool(async () => {
           await postPersonMessage(
@@ -354,19 +354,21 @@ describe("one active run per agent and conversation", () => {
               threadId,
             },
           );
-          // The stop is judged after the post returns (the send never waits for it).
           await stopChecksSettled();
         }),
       ],
-      reply: (_req: ModelRequest, call: number) =>
-        call === 1 ? { chunks: [], toolUses: [{ name: "build", input: {} }] } : { chunks: ["não deveria"] },
+      reply: (req: ModelRequest, call: number) => {
+        requests.push(JSON.stringify(req.messages));
+        return call === 1 ? { chunks: [], toolUses: [{ name: "build", input: {} }] } : { chunks: ["Parei o build."] };
+      },
     });
     const question = await ask("@dev compila");
     threadId = question.id;
     await drainOutbox(f.db, f.handlers);
     const runs = await f.db.select().from(schema.agentRuns);
     expect(runs).toHaveLength(1);
-    expect(runs[0]?.status).toBe("canceled");
-    expect(f.provider.calls).toHaveLength(1);
+    expect(runs[0]?.status).toBe("done");
+    expect(f.provider.calls).toHaveLength(2);
+    expect(requests[1]).toContain("para");
   });
 });

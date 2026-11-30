@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import type { SteerMessage, SteerReply } from "./brains/types";
+import type { BrainKind, SteerMessage, SteerReply } from "./brains/types";
 import { attachedLine, taskNotice } from "./context";
 import { publishChannelEvent } from "./events";
 import { ACTIVE_RUN_STATUSES, releaseInbox, stoppedToSend } from "./run-inbox";
 import type { AgentRun } from "./runs";
+import { type SteerSender, steerFramedAsUser, steerNoteFor } from "./steer-framing";
 
 const { agentRuns, messages, users, agents } = schema;
 
@@ -46,30 +47,38 @@ export const LIVE_STEER_WAIT_MS = 3000;
 export const LIVE_STEER_RETRY_MS = 1000;
 const LIVE_STEER_RETRIES = 30;
 
+/** Result of a live steer attempt (`deliverLiveResult`). `starting`: the CLI turn is still booting (`no_turn`). */
+export interface DeliverLiveResult {
+  delivered: boolean;
+  starting?: boolean;
+}
+
 /**
  * Live delivery to a computer brain mid-turn (Claude Code reads a message at
- * its next tool boundary). Returns true when the message was handed to the
- * turn in progress (its read is confirmed later, `agent.run.read`); false
- * leaves it for the run's next step, as before.
+ * its next tool boundary). Returns `{ delivered, starting? }`: `delivered: true`
+ * when the message was handed to the turn in progress; `starting: true` when the
+ * turn is still initializing and will flush automatically on `turn_started`.
  */
-export async function deliverLive(
+export async function deliverLiveResult(
   deps: { db: Database; pubsub: PubSub; waitMs?: number },
   run: AgentRun,
   input: { messageId: string; urgent: boolean },
-): Promise<boolean> {
-  if (run.status !== "running") return false;
+): Promise<DeliverLiveResult> {
+  if (run.status !== "running") return { delivered: false };
   const requestId = randomUUID();
-  return new Promise<boolean>((resolve) => {
+  return new Promise<DeliverLiveResult>((resolve) => {
     let settled = false;
-    const end = (delivered: boolean) => {
+    const end = (result: DeliverLiveResult) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       off();
-      resolve(delivered);
+      resolve(result);
     };
-    const off = deps.pubsub.subscribe(steerReplyTopic(requestId), (e) => end(e.delivered === true));
-    const timer = setTimeout(() => end(false), deps.waitMs ?? LIVE_STEER_WAIT_MS);
+    const off = deps.pubsub.subscribe(steerReplyTopic(requestId), (e) =>
+      end({ delivered: e.delivered === true, ...(e.starting === true ? { starting: true } : {}) }),
+    );
+    const timer = setTimeout(() => end({ delivered: false }), deps.waitMs ?? LIVE_STEER_WAIT_MS);
     deps.pubsub
       .publish(steerTopic(run.id), {
         type: "run.steer",
@@ -78,8 +87,19 @@ export async function deliverLive(
         messageId: input.messageId,
         ...(input.urgent ? { urgent: true } : {}),
       })
-      .catch(() => end(false));
+      .catch(() => end({ delivered: false }));
   });
+}
+
+/**
+ * Live delivery to a computer brain mid-turn (boolean convenience wrapper around `deliverLiveResult`).
+ */
+export async function deliverLive(
+  deps: { db: Database; pubsub: PubSub; waitMs?: number },
+  run: AgentRun,
+  input: { messageId: string; urgent: boolean },
+): Promise<boolean> {
+  return (await deliverLiveResult(deps, run, input)).delivered;
 }
 
 /**
@@ -97,7 +117,12 @@ export function answerNoTurn(pubsub: PubSub, runId: string): () => void {
 /** A message taken from the inbox, as the run reads it. */
 export interface SteeredText {
   id: string;
+  /** Text sent to the model (may carry `<dougbot_steer>` framing or Claude teammate framing). */
   text: string;
+  /** Plain line without `<dougbot_steer>`, kept for `transcript.request` (`widenRequest`) and summaries. */
+  rawText: string;
+  /** True for non-person messages (teammates, routines, notices): waits for running tools and never preempts. */
+  waitsForRunningTools: boolean;
 }
 
 /**
@@ -110,7 +135,8 @@ export const PASSED_ON_NOTE =
 /**
  * Messages people (or events) sent while the run worked, oldest first, as the
  * agent reads them: "[New message from Ada, while you were working]: …", or
- * the notice a task or event carries. Deleted ones are left out. `beforeStart`:
+ * the notice a task or event carries, framed with `<dougbot_steer>` where appropriate
+ * (docs/adr/doug-0091-steer-like-lab.md). Deleted ones are left out. `beforeStart`:
  * read before its first model call (the rest of a burst, `waitForBurst`), they
  * are plain conversation lines, "[Ada]: …", part of the same request. `workId`:
  * the reading run's own background work, which reads what was passed on to it
@@ -120,7 +146,7 @@ export async function renderSteered(
   db: Executor,
   orgId: string,
   ids: string[],
-  options: { beforeStart?: boolean; workId?: string | null } = {},
+  options: { beforeStart?: boolean; workId?: string | null; live?: boolean; brain?: BrainKind } = {},
 ): Promise<SteeredText[]> {
   if (ids.length === 0) return [];
   const rows = await db
@@ -128,6 +154,8 @@ export async function renderSteered(
       id: messages.id,
       body: messages.body,
       meta: messages.meta,
+      authorType: messages.authorType,
+      authorAgentId: messages.authorAgentId,
       name: sql<string | null>`coalesce(${users.name}, ${agents.name})`,
       createdAt: messages.createdAt,
     })
@@ -141,17 +169,39 @@ export async function renderSteered(
     const name = m.name ?? "someone";
     const works = m.meta.steeredWorkIds;
     const passedOn = Boolean(options.workId) && Array.isArray(works) && works.includes(options.workId);
+    const isNoticeOrRoutine = Boolean(m.meta.notice) || Boolean(m.meta.routine);
+    const sender: SteerSender = isNoticeOrRoutine
+      ? "other"
+      : m.authorType === "person"
+        ? "user"
+        : m.authorType === "agent"
+          ? "teammate"
+          : "other";
+    const waitsForRunningTools = sender !== "user";
     const line = passedOn
       ? `[New message from ${name}, passed on to your background work, while you were working]: ${m.body}`
       : options.beforeStart
         ? `[${name}]: ${m.body}`
         : `[New message from ${name}, while you were working]: ${m.body}`;
+    const attached = attachedLine(m);
+    const passedOnSuffix = passedOn ? `\n${PASSED_ON_NOTE}` : "";
+    // A background task that ended while it worked: the notice with its result.
+    const notice = taskNotice({ body: m.body, meta: m.meta }, true);
+    const rawText = notice ?? `${line}${attached}${passedOnSuffix}`;
+    const modelBody =
+      notice ??
+      (!options.beforeStart && options.live && options.brain === "claude_code" && sender === "teammate"
+        ? `${steerFramedAsUser(name, m.body, attached)}${passedOnSuffix}`
+        : rawText);
+    const note =
+      options.beforeStart || notice
+        ? null
+        : steerNoteFor(options.brain, sender, m.body, { live: options.live === true });
     return {
       id: m.id,
-      // A background task that ended while it worked: the notice with its result.
-      text:
-        taskNotice({ body: m.body, meta: m.meta }, true) ??
-        `${line}${attachedLine(m)}${passedOn ? `\n${PASSED_ON_NOTE}` : ""}`,
+      text: note ? `${note}\n${modelBody}` : modelBody,
+      rawText,
+      waitsForRunningTools,
     };
   });
 }
@@ -206,6 +256,8 @@ export interface LiveSteeringHooks {
   take(): Promise<string[]>;
   /** The background work the run is now (`renderSteered`): it may move there mid-turn. */
   workId?(): string | null;
+  /** The brain running the current turn (controls `<dougbot_steer>` and teammate framing). */
+  brain?(): BrainKind;
   /** Handed to the turn (not read yet): a "stop and send" for them has nothing more to do. */
   onHanded?(ids: string[]): void;
   /** Back in the inbox (never confirmed read). */
@@ -217,6 +269,8 @@ export interface LiveSteeringHooks {
 export interface LiveSteering {
   /** `BrainIO.steerable`: the turn in flight can take messages (null: it ended). */
   steerable(steer: Steer | null): void;
+  /** The CLI emitted `turn_started`: cancel retry backoff and flush any messages queued during startup. */
+  turnStarted(): void;
   /** `steer_read` from the turn. */
   read(uuids: string[]): void;
   /** The turn ended: no more handoffs; what it never confirmed goes back to the inbox. Returns those ids. */
@@ -241,6 +295,8 @@ export function listenLiveSteering(
   let refused = false;
   /** Handed to the turn in flight and not confirmed yet, by uuid. */
   const handed = new Map<string, SteeredText>();
+  /** Message ids requested with `urgent: true` while the turn was starting (`no_turn`): preserved across retries. */
+  const pendingUrgent = new Set<string>();
   let chain: Promise<unknown> = Promise.resolve();
   const reads = new Set<Promise<unknown>>();
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -254,31 +310,66 @@ export function listenLiveSteering(
    * Hands the run's inbox to `turn` while it is still the turn in flight. `messageId`: the one a send asks
    * about (true when it was handed); null flushes whatever waits.
    */
-  const deliver = async (turn: Steer | null, messageId: string | null, urgent: boolean): Promise<boolean> => {
-    if (messageId && [...handed.values()].some((h) => h.id === messageId)) return true;
-    if (!turn || turn !== steer || refused) return false;
+  const deliver = async (turn: Steer | null, messageId: string | null, urgent: boolean): Promise<DeliverLiveResult> => {
+    if (messageId && [...handed.values()].some((h) => h.id === messageId)) return { delivered: true };
+    if (!turn || turn !== steer || refused) return { delivered: false };
     const ids = await hooks.take();
-    if (ids.length === 0) return false;
-    const rows = await renderSteered(deps.db, run.orgId, ids, { workId: hooks.workId?.() ?? null });
-    if (rows.length === 0) return false;
+    if (ids.length === 0) return { delivered: false };
+    // Never steer a run that just transitioned to a person-facing wait (`suspendRunForTool`) or already ended.
+    const [current] = await deps.db
+      .select({ status: agentRuns.status })
+      .from(agentRuns)
+      .where(eq(agentRuns.id, run.id));
+    if (
+      current &&
+      (current.status === "waiting_approval" ||
+        current.status === "waiting_input" ||
+        !(ACTIVE_RUN_STATUSES as readonly string[]).includes(current.status))
+    ) {
+      await returnToInbox(deps.db, deps.pubsub, run, ids);
+      hooks.onReturned?.(ids);
+      return { delivered: false };
+    }
+    const rows = await renderSteered(deps.db, run.orgId, ids, {
+      workId: hooks.workId?.() ?? null,
+      live: true,
+      brain: hooks.brain?.(),
+    });
+    if (rows.length === 0) return { delivered: false };
+    if (urgent && messageId) pendingUrgent.add(messageId);
     const sent = rows.map((r) => ({ row: r, uuid: randomUUID() }));
     const reply = await turn(
-      sent.map(({ row, uuid }) => ({ uuid, text: row.text, ...(urgent && row.id === messageId ? { urgent } : {}) })),
+      sent.map(({ row, uuid }) => ({
+        uuid,
+        text: row.text,
+        ...(pendingUrgent.has(row.id) ? { urgent: true } : {}),
+        ...(row.waitsForRunningTools ? { waitsForRunningTools: true } : {}),
+      })),
     ).catch((): SteerReply => ({ status: "no_turn" }));
     const ok = new Set(reply.status === "accepted" ? reply.accepted : []);
     if (reply.status === "unsupported") refused = true;
     const back = sent.filter((s) => !ok.has(s.uuid)).map((s) => s.row.id);
     const taken = sent.filter((s) => ok.has(s.uuid));
-    for (const s of taken) handed.set(s.uuid, s.row);
+    for (const s of taken) {
+      handed.set(s.uuid, s.row);
+      pendingUrgent.delete(s.row.id);
+    }
+    if (reply.status === "unsupported") {
+      for (const id of back) pendingUrgent.delete(id);
+    }
     // Deleted meanwhile (not rendered): dropped, as the loop drops them.
     await returnToInbox(deps.db, deps.pubsub, run, back);
     if (back.length) hooks.onReturned?.(back);
-    if (reply.status === "no_turn" && back.length) retryLater(turn);
-    if (taken.length === 0) return false;
+    const starting = reply.status === "no_turn" && back.length > 0 && turn === steer && !refused;
+    if (starting) retryLater(turn);
+    if (taken.length === 0) return { delivered: false, ...(starting ? { starting: true } : {}) };
     const takenIds = taken.map((s) => s.row.id);
     hooks.onHanded?.(takenIds);
     await publishChannelEvent(deps.pubsub, { type: "agent.run.delivered", ...where, messageIds: takenIds });
-    return messageId !== null && takenIds.includes(messageId);
+    return {
+      delivered: messageId !== null && takenIds.includes(messageId),
+      ...(starting ? { starting: true } : {}),
+    };
   };
 
   // One at a time: each takes the inbox whole.
@@ -299,8 +390,14 @@ export function listenLiveSteering(
     const { requestId, messageId } = e;
     const urgent = e.urgent === true;
     const next = chain.then(async () => {
-      const delivered = await deliver(steer, messageId, urgent).catch(() => false);
-      await deps.pubsub.publish(steerReplyTopic(requestId), { type: "run.steer.reply", delivered }).catch(() => {});
+      const res = await deliver(steer, messageId, urgent).catch((): DeliverLiveResult => ({ delivered: false }));
+      await deps.pubsub
+        .publish(steerReplyTopic(requestId), {
+          type: "run.steer.reply",
+          delivered: res.delivered,
+          ...(res.starting ? { starting: true } : {}),
+        })
+        .catch(() => {});
     });
     chain = next.catch(() => {});
   });
@@ -316,6 +413,11 @@ export function listenLiveSteering(
         refused = false;
         flush(next);
       }
+    },
+    turnStarted() {
+      stopRetry();
+      retries = 0;
+      if (steer && !refused) flush(steer);
     },
     read(uuids) {
       const rows = uuids.flatMap((u) => {
@@ -335,6 +437,7 @@ export function listenLiveSteering(
     async endTurn() {
       steer = null;
       stopRetry();
+      pendingUrgent.clear();
       await chain;
       await Promise.all([...reads]);
       const left = [...handed.values()].map((r) => r.id);
@@ -346,6 +449,7 @@ export function listenLiveSteering(
     close() {
       steer = null;
       stopRetry();
+      pendingUrgent.clear();
       off();
     },
   };

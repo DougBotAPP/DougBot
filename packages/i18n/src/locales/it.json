@@ -3380,7 +3380,8 @@
       "reply": "Una risposta a {{name}}",
       "only_agent": "Qui solo {{name}} risponde senza menzione",
       "follow_up": "Prosegue la conversazione con {{name}}",
-      "default": "Nessuno è stato chiamato, quindi ha risposto {{name}}"
+      "default": "Nessuno è stato chiamato, quindi ha risposto {{name}}",
+      "lead": "{{name}} ha preso la guida qui"
     }
   },
   "rightHand": {
@@ -4247,6 +4248,35 @@
     "purchaseLimitHelp": "Un agente compra senza scheda solo lo stesso articolo che qualcuno qui ha già approvato, allo stesso prezzo o inferiore, e solo se l'intero acquisto rientra in questo importo. Il resto chiede. Vuoto: ogni acquisto chiede.",
     "purchaseLimitExample": "Es. 200",
     "purchaseLimitOff": "Ogni acquisto chiede"
+  },
+  "memoryReview": {
+    "title": "Revisione della memoria",
+    "help": "Un unico revisore in background aggiorna la memoria e le competenze riutilizzabili di ogni agente dopo alcuni turni o pause, senza toccare ciò che una persona ha scritto.",
+    "intervalLabel": "Revisione della memoria",
+    "intervalHelp": "Quanto spesso ogni conversazione viene rivista in background. Parte anche dopo 15 minuti di pausa, con Nuova sessione o alla chiusura di un thread secondario.",
+    "interval10": "10 turni",
+    "interval20": "20 turni",
+    "interval40": "40 turni",
+    "intervalOff": "Spenta",
+    "skillLearningLabel": "Apprendimento competenze",
+    "skillLearningHelp": "Come le procedure riutilizzabili passo dopo passo diventano competenze dell’agente.",
+    "skillAutomatic": "Automatico",
+    "skillAsk": "Chiedi prima",
+    "skillOff": "Spento",
+    "adminsOnly": "Solo proprietari e amministratori possono cambiarlo.",
+    "failed": "Impossibile salvare. Riprova.",
+    "noticeLabel": "Revisione della memoria",
+    "added": "Aggiunto",
+    "updated": "Aggiornato",
+    "forgot": "Dimenticato",
+    "skillSuggestionTitle": "Salvare la competenza {{name}}?",
+    "skillUpdateTitle": "Aggiornare la competenza {{name}}?",
+    "skillSave": "Salva",
+    "skillUpdate": "Aggiorna",
+    "skillDismiss": "Ignora",
+    "skillSaved": "Competenza salvata",
+    "skillDismissed": "Ignorata",
+    "skillSaveFailed": "Impossibile salvare la competenza ora. Riprova."
   },
   "separateOperation": {
     "title": "Attività separata",
@@ -17502,7 +17532,8 @@
       "notOwner": "Solo chi ha collegato questo account o piano può farlo."
     },
     "channel": {
-      "membersForbidden": "Solo chi ha creato il canale o un admin può aggiungere o rimuovere persone."
+      "membersForbidden": "Solo chi ha creato il canale o un admin può aggiungere o rimuovere persone.",
+      "invalidLeadMode": "Scegli disattivato, solo i canali scelti o Doug per impostazione predefinita."
     },
     "handle": {
       "invalid": "Una @ ha da {{min}} a {{max}} lettere minuscole, numeri, - o _.",
@@ -19885,6 +19916,10 @@
       "wakeSkippedAnon": "La menzione di {{name}} non ha raggiunto un altro agente",
       "wakeSkippedAudience": "Solo alcune persone possono chiamare {{agents}}, e questo lavoro di {{name}} non è partito da nessuna di loro. Qualcuno che può chiamare {{agents}} può passargli la richiesta.",
       "wakeSkippedCallable": "Le impostazioni di {{name}} non gli permettono di chiamare {{agents}} (un altro progetto, o fuori dalla sua lista di agenti da chiamare). Chi si occupa di {{name}} può cambiarlo nella pagina dell’agente.",
+      "compactionIneffective": "La conversazione di {{name}} è ancora quasi piena anche dopo il riepilogo. Avviare una nuova sessione può aiutare.",
+      "compactionStopped": "{{name}} ha messo in pausa il riepilogo automatico del contesto dopo errori ripetuti.",
+      "providerRetrying": "Il fornitore del modello di {{name}} sta riprovando questo turno.",
+      "providerRetryingCompact": "Il fornitore del modello di {{name}} sta riprovando questo turno. Il prossimo turno riassumerà prima il contesto.",
       "github": {
         "comment": "{{who}} ha commentato la PR #{{number}} ({{repo}}) su GitHub",
         "commentIssue": "{{who}} ha commentato la issue #{{number}} ({{repo}}) su GitHub",
@@ -20030,6 +20065,7 @@
         "proposingAgent": "Ha proposto un agente",
         "askingAgent": "Ha chiesto a un altro agente",
         "tellingAgent": "Ha avvisato un altro agente",
+        "interruptingAgent": "Ha interrotto un altro agente",
         "findingTools": "Ha cercato strumenti",
         "runningCommand": "Ha eseguito: {{app}}",
         "runningCommandAny": "Ha eseguito un comando",
@@ -20165,6 +20201,7 @@
       "proposingAgent": "proponendo un agente",
       "askingAgent": "chiedendo a un altro agente",
       "tellingAgent": "avvisando un altro agente",
+      "interruptingAgent": "interrompendo un altro agente",
       "findingTools": "cercando strumenti",
       "runningCommand": "eseguendo: {{app}}",
       "runningCommandAny": "eseguendo un comando",
@@ -26031,5 +26068,28 @@
     "components": "Componenti misurati",
     "relative": "{{n}}× il Mac di riferimento",
     "findings": "Cosa cambia la tua giornata"
+  },
+  "channelLead": {
+    "title": "Guida del canale",
+    "help": "Un agente coordina le richieste per più agenti e i messaggi aperti nei canali condivisi. Le menzioni dirette vanno sempre subito all'agente nominato.",
+    "modeLabel": "Modalità guida",
+    "modeOff": "Disattivata",
+    "modeExplicit": "Solo canali scelti",
+    "modeDougDefault": "Doug per impostazione predefinita nei canali condivisi",
+    "adminsOnly": "Solo chi configura il workspace può cambiare questa opzione.",
+    "failed": "Impossibile salvare. Riprova.",
+    "channelLeadLabel": "Guida del canale",
+    "channelLeadHelp": "Coordina qui le richieste multi-agente e i messaggi aperti quando la guida del canale è attiva per il workspace.",
+    "channelLeadInherit": "Segui l'impostazione del workspace",
+    "channelLeadAgent": "Agente specifico",
+    "channelLeadNone": "Nessuna guida",
+    "chooseAgent": "Scegli un agente",
+    "isolatedLabel": "Memoria isolata",
+    "isolatedHelp": "Ciò che gli agenti imparano o ricordano qui resta solo in questo canale e non compare mai in altre conversazioni.",
+    "browserLabel": "Browser in questo canale",
+    "browserHelp": "Stabilisce quali agenti possono aprire pagine o navigare sul web qui.",
+    "browserMembers": "Qualsiasi membro con browser",
+    "browserAgent": "Solo un agente",
+    "browserNone": "Nessuno"
   }
 }

@@ -660,6 +660,36 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "steering: an OpenCode 2 steer injected right before turn end with no next step is left unread",
+  async () => {
+    const root = tempDir("brain-opencode-unread-");
+    dirs.push(root);
+    const { ctx } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    const uuid = "0193abcd-0000-7000-8000-000000000009";
+    const pending = runTurn(ctx, turn({ runId: run(9), prompt: "STEER_END_UNREAD" }));
+    await waitFor(() => prompts(log).length > 0);
+    const reply = await handleRequest(
+      ctx as never,
+      {
+        op: "brain.steer",
+        runId: run(9),
+        session: SESSION,
+        messages: [{ uuid, text: "Late note." }],
+        agent: AGENT,
+      } as MachineRequest,
+      quiet as never,
+    );
+    expect(reply).toEqual({ status: "accepted", accepted: [uuid] });
+    const { final, events } = await pending;
+    expect(final).toMatchObject({ type: "done", text: "Almost done." });
+    expect(events.filter((e) => e.type === "steer_read")).toEqual([]);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
   "a chat turn: the agent's own folder, the lock, no ~/.claude; a tool of OpenCode's own stops it before it runs",
   async () => {
     const root = tempDir("brain-opencode-");
@@ -794,6 +824,47 @@ test.skipIf(!posix)(
         retryable: true,
       },
     ]);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "opencode/retry meta: 1st retry holds silence with 1.2x grace; 2nd+ timeout retry does not extend clock and stalls as timeout",
+  async () => {
+    const root = tempDir("brain-opencode-retry-");
+    dirs.push(root);
+    const { home, ws } = turnContext(root);
+    const events: CodexBrainEvent[] = [];
+    const base = {
+      runId: RUN,
+      sessionId: SESSION,
+      cwd: ws,
+      system: "",
+      mcp: { token: "t" },
+      agentId: AGENT.id,
+    };
+    const opts = {
+      sessions: new CodexThreads(path.join(root, "sessions.json")),
+      emit: (e: CodexBrainEvent) => events.push(e),
+      signal: new AbortController().signal,
+      runnerHome: home,
+      spawn: fakeSpawn,
+      silenceMs: 200,
+    };
+
+    // 1st retry has delayMs 300 -> 1.2x grace = 360ms > 200ms silenceMs, so answer at 260ms succeeds.
+    await runOpencodeTurn({ ...base, prompt: "RETRY_ONCE_OK" }, opts);
+    expect(events.at(-1)).toEqual({ type: "done", text: "Recovered.", session: { id: SESSION } });
+
+    // Repeated timeout retries every 80ms: 2nd+ must not keep extending silence -> cuts with code "timeout".
+    events.length = 0;
+    await runOpencodeTurn({ ...base, runId: run(2), prompt: "RETRY_LOOP" }, opts);
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      code: "timeout",
+      retryable: true,
+      worked: false,
+    });
   },
   20_000,
 );

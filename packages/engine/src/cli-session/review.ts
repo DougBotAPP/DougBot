@@ -1,5 +1,6 @@
-import { and, asc, desc, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { and, asc, desc, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import { LEARN_JOB } from "../context/learn";
+import { memoryReviewSettingsOf } from "../context/memory-review";
 import { enqueue } from "../outbox";
 import type { AgentCliSession } from "./bindings";
 
@@ -42,6 +43,14 @@ export async function reviewCliSession(db: Executor, input: { orgId: string; bin
     .from(agentCliSessions)
     .where(and(eq(agentCliSessions.orgId, input.orgId), eq(agentCliSessions.id, input.bindingId)));
   if (!b) return { queued: 0 };
+  // When the unified background reviewer is active (docs/adr/doug-0096-memory-reviewer.md), skip legacy context.learn.
+  if ((await memoryReviewSettingsOf(db, input.orgId)).interval > 0) {
+    await db
+      .update(agentCliSessions)
+      .set({ reviewedTurns: b.turns })
+      .where(and(eq(agentCliSessions.orgId, b.orgId), eq(agentCliSessions.id, b.id)));
+    return { queued: 0 };
+  }
   const runs = await db
     .select({ id: agentRuns.id })
     .from(agentRuns)
@@ -82,11 +91,19 @@ export interface CliSkill {
 
 /** The agent's enabled skills, for its CLI to load as its own. */
 export async function cliSkillsFor(db: Executor, orgId: string, agentId: string): Promise<CliSkill[]> {
-  const { agentSkills, skills } = schema;
+  const { agentSkills, skillRevisions, skills } = schema;
   return db
-    .select({ slug: skills.slug, description: skills.description, body: skills.body })
+    .select({
+      slug: skills.slug,
+      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      body: sql<string>`coalesce(${skillRevisions.body}, ${skills.body})`,
+    })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
     .where(
       and(
         eq(agentSkills.orgId, orgId),

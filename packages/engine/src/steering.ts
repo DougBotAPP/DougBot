@@ -2,69 +2,61 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { runBrainOf } from "./brains/select";
+import { effectiveBusyMessageMode } from "./busy-mode";
 import { cancelRun, interruptRun } from "./cancel";
 import { frontOfLine } from "./computer-queue";
 import { publishChannelEvent } from "./events";
-import { type Judge, type SteerHandling, steerTriage } from "./judge";
-import { deliverLive } from "./live-steer";
+import { isMessageForSomeoneElse, type Judge } from "./judge";
+import { deliverLiveResult } from "./live-steer";
 import type { Message } from "./messages";
 import { missionOfThread } from "./missions";
 import { enqueue } from "./outbox";
-import { mayRunBeside, moveToSibling, quotedRunId, siblingRuns, startParallelRun, taskOf } from "./parallel-work";
+import { moveToSibling, quotedRunId, siblingRuns, taskOf } from "./parallel-work";
 import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
-import { type AgentRun, computerWaitOf, replyThreadOf, runAtWork } from "./runs";
-import type { Talker } from "./talker";
-import { onMessageWhileWaiting, type WaitMessageOutcome } from "./waits";
+import { type AgentRun, computerWaitOf, replyThreadOf } from "./runs";
+import { onMessageWhileWaiting } from "./waits";
 
 const { agentRuns, channels, messages } = schema;
 
 /**
- * Routes a message that went into an agent's task but was for someone else (`steerHandling` `elsewhere`, ADR 0112
- * addendum of 2026-11-19): the router decides who answers it, as for any message nobody mentioned (`jobs.ts`).
+ * Routes a message that went into an agent's task but was for someone else (`isMessageForSomeoneElse`,
+ * docs/adr/doug-0091-steer-like-lab.md): the router decides who answers it, as for any message nobody mentioned
+ * (`jobs.ts`).
  */
 export const ROUTE_RELEASED_JOB = "message.route_released";
 
 /**
- * What happens to a person's message that went into an agent's task in
- * progress (one active run per agent and conversation). The message is
- * already queued on the run (`pending_message_ids`); this decides how soon and
- * how it is read, in order:
+ * Deterministic delivery policy for a person's message that landed on an agent's active run
+ * (docs/adr/doug-0091-steer-like-lab.md). The message is already queued on the run (`pending_message_ids`, or
+ * `after_message_ids` when running in `"queue"` mode without `steer: "now"`). In order:
  *
- * 1. "Parar e mandar" (`now`): the model call stops and the loop reads it.
- * 2. The triage (the judge, `steerHandling`, ADR 0112 addendum), after the send: a plain "stop" cancels the task; a
- *    correction that makes going on a waste cuts the model call for it (a computer brain gets it live and urgent, or
- *    is stopped and started again from it); a separate request waits for the task's end (`queueAfterRun`) and gets a
- *    run of its own, or, once the task has run a while (`mayRunBeside`), starts at once in a run of its own beside it,
- *    in its own computer session (`startParallelRun`, docs/adr/doug-0038-parallel-work.md); a message about another
- *    of the agent's runs at work there (it quotes that run, or the triage says so) moves to that run; a quick question gets the fast reply at once; anything else, or a judge that isn't sure, is read
- *    at the next pause. In a channel others share, a message that doesn't @mention the agent may be for someone else
- *    (`sharedConversation`): one that is leaves the task unread (`releaseFromRun`) and goes to the router, which may
- *    give it to nobody (ADR 0112 addendum of 2026-11-19). A run that has only talked so far (no tool called, `runAtWork`) has no task to finish first:
- *    a quick question or another request is read with its next step too, and the run answers all of it in one message
- *    (ADR 0112 addendum of 2026-11-19).
- * 3. Live delivery (`live-steer.ts`): a computer brain mid-turn gets it at its
- *    next tool boundary instead of at the end of the turn (with a judge, once the triage said how).
- * 4. A run waiting (`waits.ts`): browser help, another agent's answer. The
- *    message may end the wait ("pronto, loguei") or wake the run (the wait
- *    stays open; its result comes later as a notice). Parked waiting for its
- *    computer: look again now. Waiting on something the message can't move
- *    (a secret, a mission's decision, a question for someone else;
- *    `holdsMessages`): the message leaves it for a run of its own; an approval
- *    never takes it at all.
- * 5. The fast reply (`talker.ts`): when the run can't answer soon (waiting, or
- *    deep in a long turn), or the triage says a quick question or a separate request, the agent's conversation layer
- *    may answer in a second or two, or pass.
+ * 1. Publish `agent.run.steered` while the message is still in `pending_message_ids` or `after_message_ids`.
+ * 2. Deterministic quote-to-sibling routing (`toQuotedSibling`, docs/adr/doug-0038-parallel-work.md): a reply quoting
+ *    another active run of the same agent in this conversation moves to that run's inbox.
+ * 3. In a shared multi-person channel without an `@mention` or quote of the agent (`sharedConversation`), run the
+ *    narrow binary check `isMessageForSomeoneElse` (`kind: "steer_elsewhere"`). If sure (>= `ELSEWHERE_SURE`), release
+ *    the message from the run (`releaseFromRun`) and hand it to `ROUTE_RELEASED_JOB`. No small-model triage runs for
+ *    DMs, `@mentions`, quotes, or `steer: "now"`.
+ * 4. Deliver directly:
+ *    - Held wait (`holdsMessages`): hand on to a new run (`handOnMessages`) so the open card stays untouched.
+ *    - Wait (`waits.ts`: browser handoff, consultation): classify intent (`onMessageWhileWaiting`).
+ *    - Computer/brain wait (not usage wait): bump `frontOfLine` or re-enqueue `agent_run.execute`.
+ *    - Running turn:
+ *      - `now` ("Parar e mandar"): deliver live `urgent: true` on computer brains (only falling back to `stopToSend`
+ *        when neither `delivered` nor `starting`, so a starting turn flushes on `turn_started`); `interruptRun` on
+ *        model brains.
+ *      - `busyMessageMode === "steer"`: deliver live immediately on computer brains (the runner decides tool
+ *        preemption vs `personRequests`); model brains read `pending_message_ids` at the next step.
+ *      - `busyMessageMode === "queue"`: kept in `after_message_ids` until the run finishes; never delivered live.
  *
  * Nothing here ever grants anything.
  */
 export interface SteeringDeps {
   db: Database;
   pubsub: PubSub;
-  /** Tells a plain "stop" from a correction (none = never a stop). */
+  /** Narrow shared-channel check (`isMessageForSomeoneElse`) and wait-reply intent (`handoffReplyIntent`). */
   judge?: Judge;
-  /** The conversation layer (none = no fast replies). */
-  talker?: Talker;
 }
 
 export interface SteeredInput {
@@ -99,7 +91,7 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
     const computerWait = computerWaitOf(active);
     // Gone from its inbox already, the app heard where it went (`agent.run.read`, `agent.run.redispatched`):
     // a late "steered" would move the receipt back onto this run.
-    if (active.pendingMessageIds.includes(message.id)) {
+    if (active.pendingMessageIds.includes(message.id) || active.afterMessageIds.includes(message.id)) {
       await publishChannelEvent(deps.pubsub, {
         type: "agent.run.steered",
         channelId,
@@ -120,25 +112,21 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
           : {}),
       });
     }
-    // A quote of another of its runs at work here: that run reads it, untouched by this one's triage
-    // (docs/adr/doug-0038-parallel-work.md).
+    // A quote of another of its runs at work here: that run reads it (docs/adr/doug-0038-parallel-work.md).
     if (!now && (await toQuotedSibling(deps, active, message))) continue;
-    let live = false;
-    // Its model call stops and the loop reads the message at once (a running tool finishes first).
-    // A computer brain (Claude Code, Codex) can't drop its turn halfway: one whose turn takes messages
-    // gets it live and urgent (Claude Code reads it now or at its next tool boundary; Codex's app-server
-    // stops the turn and starts the next one with it: `live-steer.ts`); else
-    // the task stops for real, and stopping it starts it again from this message
-    // (`restartAfterStopAndSend`). Who may not stop it just leaves the message for its next step.
-    // The brain this run thinks with (its own, which may differ from the agent's current one). A model-brain run
-    // reads its inbox at every step: asking it live would only hold the send while its executor is still starting.
-    const computer =
-      active.status === "running" &&
-      (await getAgentCached(deps.db, orgId, active.agentId).then((a) => !!a && runBrainOf(active, a) !== "model"));
-    // The task stops for the message to be read. A plain "stop" sent this way is a stop, not a message to start again
-    // from, so with a judge the task is stopped only once it has said which (`judgeSteer`).
-    // The judge may take a moment, and the run moves on meanwhile. One that read the message (its next step, or its
-    // turn took it) has nothing to stop for, and one that paused or parked would lose a wait nobody asked to cancel.
+
+    const agent = await getAgentCached(deps.db, orgId, active.agentId);
+    const mode = await effectiveBusyMessageMode(deps.db, orgId, agent);
+    const computer = active.status === "running" && !!agent && runBrainOf(active, agent) !== "model";
+    const waiting =
+      !active.waitingMachineId &&
+      !brainWait &&
+      (active.status === "waiting_input" || active.status === "waiting_approval");
+    const holds = waiting && (await holdsMessages(deps.db, active, userId));
+    const shared = deps.judge ? await sharedConversation(deps.db, input, active).catch(() => null) : null;
+
+    // The task stops for the message to be read when a computer brain cannot accept an urgent live steer.
+    // Re-check status and inbox before canceling so a run that already read the message or parked is untouched.
     const stopToSend = async () => {
       const [fresh] = await deps.db
         .select({ status: agentRuns.status, pending: agentRuns.pendingMessageIds })
@@ -147,57 +135,14 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
       if (fresh?.status !== "running" || !fresh.pending.includes(message.id)) return;
       await cancelRun(deps, userId, orgId, runId, { sendMessageId: message.id }).catch(() => undefined);
     };
-    let toSend: (() => Promise<unknown>) | undefined;
-    // With a judge, a computer brain mid-turn gets the message once the triage said how (`judgeSteer`), a moment
-    // after the send: urgent for a correction, never a separate request left for after the task.
-    const handAfterTriage = Boolean(deps.judge) && !now && computer;
-    if (now && active.status === "running") {
-      if (computer) {
-        live = await deliverLive(deps, active, { messageId: message.id, urgent: true }).catch(() => false);
-        if (!live && deps.judge) toSend = stopToSend;
-        else if (!live) await stopToSend();
-      } else await interruptRun(deps.pubsub, runId, message.id);
-    } else if (computer) {
-      if (!handAfterTriage)
-        live = await deliverLive(deps, active, { messageId: message.id, urgent: false }).catch(() => false);
-    }
-    // Parked waiting for its computer: look again now. Back (or never really away): the run resumes and reads this
-    // message with the rest; still away: it parks again quietly (one answer later).
-    else if (active.status === "waiting_input" && (active.waitingMachineId || brainWait) && !usageWait) {
-      const wait = brainWait?.waitId;
-      if (brainWait?.code === "busy") await frontOfLine(deps.db, active, message.id).catch(() => undefined);
-      else
-        await enqueue(deps.db, {
-          orgId,
-          kind: "agent_run.execute",
-          payload: { runId, ...(wait ? { wait } : {}) },
-          dedupeKey: `agent_run.execute:${runId}:steer:${message.id}`,
-          maxAttempts: 4,
-        }).catch(() => undefined);
-    }
-    // What it does to a wait, then the fast reply: after the response (the judge may take a moment), in order.
-    const waiting =
-      !active.waitingMachineId &&
-      !brainWait &&
-      (active.status === "waiting_input" || active.status === "waiting_approval");
-    // Waiting on something the message can't move (a secret, a mission's decision, a question for someone else; an
-    // approval never takes it): the agent doesn't keep it waiting behind that, it answers in a run of its own. Gone from the
-    // inbox already (the run handed it on as it paused, or read it first): the run that has it answers, so
-    // nothing here speaks for this one either.
-    const holds = waiting && (await holdsMessages(deps.db, active, userId));
-    // In a channel others share, the triage first says whether it is for this agent at all: a run of its own for a
-    // line to someone else would answer it.
-    const shared = deps.judge ? await sharedConversation(deps.db, input, active).catch(() => null) : null;
-    const handOn = () => handOnMessages(deps.db, deps.pubsub, active, [message.id]).catch(() => null);
-    if (holds && !shared) await handOn();
-    // At work (it called a tool), or only talking so far: a run that only talks answers the person itself in a moment,
-    // in one message with what they add, so nothing speaks for it meanwhile (ADR 0112 addendum of 2026-11-19).
-    const talking = active.status === "running" && !computerWaitOf(active) && !(await runAtWork(deps.db, runId));
-    const talks = !holds && (waiting || (deps.talker && !now && !talking));
-    const followUp = async (handling: SteerHandling | null) => {
-      let waited: WaitMessageOutcome | null = null;
+
+    const deliver = async () => {
+      if (holds) {
+        await handOnMessages(deps.db, deps.pubsub, active, [message.id]).catch(() => null);
+        return;
+      }
       if (waiting) {
-        waited = await onMessageWhileWaiting(deps, active, message).catch(() => null);
+        const waited = await onMessageWhileWaiting(deps, active, message).catch(() => null);
         if (waited) {
           await publishChannelEvent(deps.pubsub, {
             type: "agent.run.wait_message",
@@ -210,115 +155,84 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
             outcome: waited.outcome,
           });
         }
+        return;
       }
-      if (deps.talker && !now) await deps.talker.consider({ run: active, message, live, waited, handling });
+      // Parked waiting for its computer: look again now. Back (or never really away): the run resumes and reads this
+      // message with the rest; still away: it parks again quietly (one answer later).
+      if (active.status === "waiting_input" && (active.waitingMachineId || brainWait) && !usageWait) {
+        const wait = brainWait?.waitId;
+        if (brainWait?.code === "busy") await frontOfLine(deps.db, active, message.id).catch(() => undefined);
+        else
+          await enqueue(deps.db, {
+            orgId,
+            kind: "agent_run.execute",
+            payload: { runId, ...(wait ? { wait } : {}) },
+            dedupeKey: `agent_run.execute:${runId}:steer:${message.id}`,
+            maxAttempts: 4,
+          }).catch(() => undefined);
+        return;
+      }
+      if (active.status !== "running") return;
+      if (now) {
+        if (computer) {
+          const res = await deliverLiveResult(deps, active, { messageId: message.id, urgent: true }).catch(() => ({
+            delivered: false,
+            starting: false,
+          }));
+          // Never kill a turn that is still starting: `turn_started` will flush the steer with `urgent: true`.
+          if (!res.delivered && !res.starting) await stopToSend();
+        } else {
+          await interruptRun(deps.pubsub, runId, message.id);
+        }
+        return;
+      }
+      if (mode === "steer") {
+        if (computer) {
+          await deliverLiveResult(deps, active, { messageId: message.id, urgent: false }).catch(() => undefined);
+        }
+        return;
+      }
+      // `queue` mode: atomic insert already placed it in `after_message_ids`; guard against a race where the run
+      // transitioned from `queued` to `running` right between insert and `afterSteered`.
+      if (active.pendingMessageIds.includes(message.id)) {
+        await queueAfterRun(deps.db, runId, message.id).catch(() => false);
+      }
     };
+
     const judge = deps.judge;
-    if (!judge) {
-      if (talks) trackStopCheck(followUp(null));
+    if (!shared || !judge) {
+      if (waiting && !holds) trackStopCheck(deliver());
+      else await deliver();
       continue;
     }
-    // Where it may be for someone else, the run waits for the triage a moment before reading it (`awaitTriage`).
-    if (shared) await markTriage(deps.db, message, true).catch(() => undefined);
-    // How the agent takes it, never in the way of the send: judged after the response (the app hears a stop then),
-    // then what that does to the task, then its wait and the fast reply.
+
+    // In a shared channel without an `@mention` or quote, hold the inbox briefly (`TRIAGE_GRACE_MS`) while the narrow
+    // binary judge checks whether the message is clearly for someone else.
+    await markTriage(deps.db, message, true).catch(() => undefined);
     trackStopCheck(
       (async () => {
-        // A separate request may start beside a task that has run a while, and a message may be about another of the
-        // agent's runs at work here (docs/adr/doug-0038-parallel-work.md): both only through the triage.
-        const beside =
-          !now && !holds
-            ? await mayRunBeside(deps.db, active, message, { now, atWork: !talking }).catch(() => false)
-            : false;
-        const siblings = now ? [] : await siblingRuns(deps.db, active).catch(() => []);
-        let judged: SteerHandling;
         try {
-          const triage = await judgeSteer(deps, judge, input, active, threadId, shared, siblings);
-          judged = triage.handling;
-          // About another of its runs at work here: that run reads it.
-          const sibling = siblings.find((s) => s.run.id === triage.otherRunId)?.run;
-          if (sibling && (await moveToSibling(deps.db, deps.pubsub, active, sibling, message).catch(() => false))) {
-            await handToSibling(deps, sibling, message);
-            return;
-          }
-          // Not for this agent: out of its task while unread, and the router decides who answers (maybe nobody). Read
-          // already (its next step took it first), it stays read, as any message the run read.
-          if (judged === "elsewhere") {
+          const elsewhere = await isMessageForSomeoneElse(judge, {
+            orgId,
+            text: message.body,
+            agentName: agent?.name ?? "the agent",
+            task: await taskOf(deps.db, active).catch(() => null),
+            fromAsker: shared.fromAsker,
+            agentId: active.agentId,
+            runId: active.id,
+          }).catch(() => false);
+          if (elsewhere) {
             if (await releaseFromRun(deps.db, active, message).catch(() => false))
               await released(deps, active, message, threadId);
             return;
           }
         } finally {
-          // Settled (and out of the inbox when it wasn't for the agent): the run's step reads on.
-          if (shared) await markTriage(deps.db, message, false).catch(() => undefined);
+          await markTriage(deps.db, message, false).catch(() => undefined);
         }
-        if (judged === "stop") return;
-        // Held for the triage: for this agent after all, so a run of its own answers it.
-        if (holds && shared) await handOn();
-        // Only a task has an after: while the run only talks, a quick question or another request is part of the
-        // conversation it is answering, read with its next step like anything else it adds.
-        const handling = talking && (judged === "answer" || judged === "queue") ? "add" : judged;
-        // A separate request to a task that has run a while: a run of its own beside it, now, which answers it itself.
-        const forked =
-          handling === "queue" &&
-          beside &&
-          (await startParallelRun(deps.db, deps.pubsub, active, message).catch(() => null)) !== null;
-        if (forked) return;
-        if (now) await toSend?.();
-        else if (active.status === "running") {
-          // A separate request: out of what the task reads, a run of its own once it ends.
-          const queued = handling === "queue" && (await queueAfterRun(deps.db, runId, message.id).catch(() => false));
-          if (handAfterTriage && !queued) {
-            const urgent = handling === "interrupt";
-            live = await deliverLive(deps, active, { messageId: message.id, urgent }).catch(() => false);
-            // A correction its turn can't take now: the task stops and starts again from it, as "Parar e mandar" does.
-            if (urgent && !live) await stopToSend();
-          } else if (!computer && handling === "interrupt") await interruptRun(deps.pubsub, runId, message.id);
-        }
-        if (talks) await followUp(handling);
+        await deliver();
       })(),
     );
   }
-}
-
-/**
- * How the agent takes the message (`steerHandling`), judged after the send: a plain "stop", in any language, cancels
- * the task here; every other way is the caller's to act on. A judge that fails or isn't sure says `add`: the message is
- * read at the next pause, as before.
- */
-async function judgeSteer(
-  deps: SteeringDeps,
-  judge: Judge,
-  input: SteeredInput,
-  run: AgentRun,
-  threadId: string | null,
-  shared: { fromAsker: boolean } | null,
-  siblings: { run: AgentRun; task: string | null }[] = [],
-): Promise<{ handling: SteerHandling; otherRunId?: string }> {
-  const agentName = (await getAgentCached(deps.db, input.orgId, run.agentId))?.name ?? "the agent";
-  const triage = await steerTriage(judge, {
-    orgId: input.orgId,
-    text: input.message.body,
-    agentName,
-    task: await taskOf(deps.db, run).catch(() => null),
-    agentId: run.agentId,
-    runId: run.id,
-    ...(shared ? { shared } : {}),
-    ...(siblings.length > 0 ? { others: siblings.map((s) => ({ runId: s.run.id, task: s.task })) } : {}),
-  }).catch(() => ({ handling: "add" as const }));
-  if (triage.handling !== "stop") return triage;
-  await publishChannelEvent(deps.pubsub, {
-    type: "agent.run.steered",
-    channelId: input.channelId,
-    threadId,
-    runId: run.id,
-    agentId: run.agentId,
-    messageId: input.message.id,
-    stop: true,
-  });
-  // The "stop" itself is not handed on to a new run when the task's unread messages are.
-  await cancelRun(deps, input.userId, input.orgId, run.id, { stopMessageId: input.message.id });
-  return { handling: "stop" };
 }
 
 /**
@@ -326,7 +240,7 @@ async function judgeSteer(
  * moves to that run (docs/adr/doug-0038-parallel-work.md). False: it quotes nothing such, or it could not move.
  */
 async function toQuotedSibling(deps: SteeringDeps, run: AgentRun, message: Message): Promise<boolean> {
-  if (!run.pendingMessageIds.includes(message.id)) return false;
+  if (!run.pendingMessageIds.includes(message.id) && !run.afterMessageIds.includes(message.id)) return false;
   const quoted = await quotedRunId(deps.db, message).catch(() => null);
   if (!quoted || quoted === run.id) return false;
   const sibling = (await siblingRuns(deps.db, run).catch(() => [])).find((s) => s.run.id === quoted)?.run;
@@ -335,7 +249,10 @@ async function toQuotedSibling(deps: SteeringDeps, run: AgentRun, message: Messa
   return true;
 }
 
-/** The run a message moved to hears it: a computer brain mid-turn gets it live (a model brain reads its inbox each step). */
+/**
+ * The run a message moved to hears it: in `steer` mode, a computer brain mid-turn gets it live (a model brain reads
+ * its inbox each step); in `queue` mode, it stays in `after_message_ids` until the sibling finishes.
+ */
 async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message) {
   await publishChannelEvent(deps.pubsub, {
     type: "agent.run.steered",
@@ -347,14 +264,15 @@ async function handToSibling(deps: SteeringDeps, run: AgentRun, message: Message
   });
   if (run.status !== "running") return;
   const agent = await getAgentCached(deps.db, run.orgId, run.agentId);
-  if (agent && runBrainOf(run, agent) !== "model")
-    await deliverLive(deps, run, { messageId: message.id, urgent: false }).catch(() => false);
+  if (!agent || runBrainOf(run, agent) === "model") return;
+  const mode = await effectiveBusyMessageMode(deps.db, run.orgId, agent);
+  if (mode === "steer") await deliverLiveResult(deps, run, { messageId: message.id, urgent: false }).catch(() => false);
 }
 
 /**
- * Where a message may be for someone else (ADR 0112 addendum of 2026-11-19): a channel others share (not a DM, a task's
- * conversation or a mission's thread), a message that neither @mentions the agent nor quotes it, not sent with "Parar e
- * mandar" (that is for the task). Null elsewhere. `fromAsker`: written by the person who asked for the task.
+ * Where a message may be for someone else (docs/adr/doug-0091-steer-like-lab.md): a channel others share (not a DM, a
+ * task's conversation or a mission's thread), a message that neither @mentions the agent nor quotes it, not sent with
+ * "Parar e mandar" (that is for the task). Null elsewhere. `fromAsker`: written by the person who asked for the task.
  */
 async function sharedConversation(
   db: Database,
@@ -400,7 +318,7 @@ async function released(deps: SteeringDeps, run: AgentRun, message: Message, thr
   });
 }
 
-/** Checks still running after the post returned (stop judge, fast replies). */
+/** Checks still running after the post returned (shared-channel release, wait intent). */
 const pendingChecks = new Set<Promise<unknown>>();
 
 function trackStopCheck(check: Promise<unknown>) {
@@ -408,7 +326,7 @@ function trackStopCheck(check: Promise<unknown>) {
   pendingChecks.add(tracked);
 }
 
-/** Resolves once every check started so far is done (and its cancel or reply): for tests and shutdown. */
+/** Resolves once every check started so far is done: for tests and shutdown. */
 export async function stopChecksSettled() {
   while (pendingChecks.size > 0) await Promise.all([...pendingChecks]);
 }

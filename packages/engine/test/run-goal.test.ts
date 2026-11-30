@@ -1,20 +1,18 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { asc, eq, schema } from "@dougbot/db";
-import { systemText, textOf } from "@dougbot/providers";
+import { textOf } from "@dougbot/providers";
 import {
   absorbToolData,
   buildRunContext,
   type createFakeJudge,
   createGoalToolSource,
   drainOutbox,
-  finishWhatYouStart,
   goalOf,
   goalReminder,
   isSetGoal,
   mergeToolEffects,
   postPersonMessage,
   type RunAuthority,
-  SET_GOAL_LINE,
   SET_GOAL_TOOL,
   type ToolContext,
   type ToolSideEffects,
@@ -194,12 +192,20 @@ describe("in a run", () => {
       })
       .returning();
     if (!run) throw new Error("no run");
-    const text = async (goal: boolean) =>
-      (await buildRunContext(fx.db, run, fx.agent, { maxMessages: 30, toolsAvailable: true, goal })).system
-        .map((b) => b.text)
-        .join("\n");
-    expect(await text(true)).toContain(`${finishWhatYouStart(false)}\n${SET_GOAL_LINE}`);
-    expect(await text(false)).not.toContain(SET_GOAL_LINE);
+    const [goalTool] = await createGoalToolSource().tools({ runId: run.id } as never);
+    expect(goalTool?.description).toContain("before work of more than two steps");
+    expect(goalTool?.description).toContain("Never for a quick answer");
+    const withGoalOpt = await buildRunContext(fx.db, run, fx.agent, {
+      maxMessages: 30,
+      toolsAvailable: true,
+      goal: true,
+    });
+    const withoutGoalOpt = await buildRunContext(fx.db, run, fx.agent, {
+      maxMessages: 30,
+      toolsAvailable: true,
+      goal: false,
+    });
+    expect(withGoalOpt.system[0]?.text).toBe(withoutGoalOpt.system[0]?.text);
   });
 
   test("set before the work, kept on the run, read by the judge, and brought back when it ends short of it", async () => {
@@ -250,8 +256,9 @@ describe("in a run", () => {
     expect((run.transcript as { goal?: unknown }).goal).toEqual(KEPT);
     expect(judged).toBe(2);
     expect(sent).toEqual(["ana"]);
-    // The prompt spoke of it, and the nudge after the first answer carried its checks.
-    expect(systemText(fx.provider.calls[0]?.request.system ?? "")).toContain(SET_GOAL_LINE);
+    // The tool's description spoke of it, and the nudge after the first answer carried its checks.
+    const setGoalDef = fx.provider.calls[0]?.request.tools?.find((t) => t.name === SET_GOAL_TOOL);
+    expect(setGoalDef?.description).toContain("before work of more than two steps");
     const nudged = (fx.provider.calls[2]?.request.messages ?? []).map((m) => textOf(m.content)).join("\n");
     expect(nudged).toContain(goalReminder(KEPT));
     // Setting the goal is no work done: the reply's card counts the send only.

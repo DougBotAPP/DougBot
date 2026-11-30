@@ -10,6 +10,7 @@ import {
   CURSOR_PROTOCOL,
   GEMINI_ANY_OS_PROTOCOL,
   GROK_PROTOCOL,
+  HANDOFF_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   OPENCODE_ACP_PROTOCOL,
   OPENCODE_PROTOCOL,
@@ -19,13 +20,14 @@ import {
 } from "@dougbot/adapters";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import type { CodeSetup } from "../git/machine";
-import type { MachineCaller } from "../machine-hub";
+import { type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
 import { runnerUpdateWay } from "../runner-update";
 import {
   accountFields,
   accountUnavailable,
   busyRefusal,
+  compactionFields,
   contextFields,
   speedFields,
   steerOnMachine,
@@ -434,6 +436,7 @@ export class CodexBrain implements Brain {
       runId: turn.runId,
       kind: this.kind,
       session: { id: session.id, resume: session.resume },
+      ...(session.resume && (status.protocol ?? 0) >= HANDOFF_PROTOCOL ? { requireResume: true } : {}),
       cwd: code?.cwd || session.cwd,
       ...(turn.model ? { model: turn.model } : {}),
       system: systemWithConversation(turn, code?.prompt),
@@ -443,10 +446,12 @@ export class CodexBrain implements Brain {
       ...accountFields(status.protocol, turn),
       ...contextFields(status.protocol, turn, this.kind),
       ...speedFields(status.protocol, turn),
+      ...compactionFields(status.protocol, turn),
       ...(permissions ? { permissions } : {}),
       ...(this.deps.keepAlive === false ? { keepAlive: false } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(turn.personWaiting ? { personWaiting: true } : {}),
+      ...(turn.idleTier ? { idleTier: turn.idleTier } : {}),
     };
 
     const events = channel<BrainEvent>();
@@ -503,7 +508,11 @@ export class CodexBrain implements Brain {
       yield { type: "error", code: "machine_paused", message: state.failure.message, retryable: true };
     } else if (state.failure !== undefined) {
       const message = state.failure instanceof Error ? state.failure.message : String(state.failure);
-      yield busyRefusal(state.failure) ?? { type: "error", code: "runner_failed", message, retryable: true };
+      if (state.failure instanceof MachineRequestError && state.failure.code === "timeout") {
+        yield { type: "error", code: "timeout", message, retryable: false };
+      } else {
+        yield busyRefusal(state.failure) ?? { type: "error", code: "runner_failed", message, retryable: true };
+      }
     } else {
       // The runner finished without saying how: what it streamed is the answer.
       yield { type: "done", text, session: { id: session.id } };

@@ -3176,7 +3176,8 @@
       "reply": "回复 {{name}}",
       "only_agent": "在这里只有 {{name}} 不用提及也会回答",
       "follow_up": "延续与 {{name}} 的对话",
-      "default": "没有人被呼叫，所以由 {{name}} 回答"
+      "default": "没有人被呼叫，所以由 {{name}} 回答",
+      "lead": "{{name}} 在这里负责统筹"
     }
   },
   "rightHand": {
@@ -3982,6 +3983,35 @@
     "purchaseLimitHelp": "智能体只有在购买此处已有人批准过的同一商品、价格相同或更低、且整笔购买不超过此金额时，才会不经卡片直接购买。其余情况都会询问。留空：每次购买都询问。",
     "purchaseLimitExample": "例如 200",
     "purchaseLimitOff": "每次购买都询问"
+  },
+  "memoryReview": {
+    "title": "记忆回顾",
+    "help": "单一后台审查器会在每隔若干轮或对话暂停后更新每位智能体的记忆与可复用技能，且不会修改成员手写的内容。",
+    "intervalLabel": "记忆回顾",
+    "intervalHelp": "后台回顾每段对话的频率。空闲 15 分钟、新建会话或关闭侧边话题时也会运行。",
+    "interval10": "10 轮",
+    "interval20": "20 轮",
+    "interval40": "40 轮",
+    "intervalOff": "关闭",
+    "skillLearningLabel": "技能学习",
+    "skillLearningHelp": "可复用的分步做法如何成为智能体的技能。",
+    "skillAutomatic": "自动",
+    "skillAsk": "先询问",
+    "skillOff": "关闭",
+    "adminsOnly": "仅所有者和管理员可更改。",
+    "failed": "无法保存，请重试。",
+    "noticeLabel": "记忆回顾",
+    "added": "已添加",
+    "updated": "已更新",
+    "forgot": "已遗忘",
+    "skillSuggestionTitle": "保存技能 {{name}} 吗？",
+    "skillUpdateTitle": "更新技能 {{name}} 吗？",
+    "skillSave": "保存",
+    "skillUpdate": "更新",
+    "skillDismiss": "忽略",
+    "skillSaved": "技能已保存",
+    "skillDismissed": "已忽略",
+    "skillSaveFailed": "暂时无法保存该技能，请重试。"
   },
   "separateOperation": {
     "title": "独立业务",
@@ -16439,7 +16469,8 @@
       "notOwner": "只有连接此账号或套餐的人可以执行此操作。"
     },
     "channel": {
-      "membersForbidden": "只有频道创建者或管理员可以添加或移除成员。"
+      "membersForbidden": "只有频道创建者或管理员可以添加或移除成员。",
+      "invalidLeadMode": "请选择关闭、仅限所选频道或默认使用 Doug。"
     },
     "handle": {
       "invalid": "@ 名称需为 {{min}} 到 {{max}} 个小写字母、数字、- 或 _。",
@@ -18750,6 +18781,10 @@
       "wakeSkippedAnon": "{{name}} 的提及没有叫到其他智能体",
       "wakeSkippedAudience": "只有部分人可以呼叫 {{agents}}，而 {{name}} 的这项工作并非来自其中任何人。可以呼叫 {{agents}} 的人可以把请求转交过去。",
       "wakeSkippedCallable": "{{name}} 的设置不允许它呼叫 {{agents}}（属于其他项目，或不在它可呼叫的智能体列表中）。负责 {{name}} 的人可以在该智能体的页面上更改。",
+      "compactionIneffective": "{{name}} 的对话在摘要后仍然接近上限。开启新会话可能会有帮助。",
+      "compactionStopped": "{{name}} 在连续失败后已暂停自动上下文摘要。",
+      "providerRetrying": "{{name}} 的模型提供商正在重试此轮。",
+      "providerRetryingCompact": "{{name}} 的模型提供商正在重试此轮。下一轮将先摘要上下文。",
       "github": {
         "comment": "{{who}} 在 GitHub 上评论了 PR #{{number}}（{{repo}}）",
         "commentIssue": "{{who}} 在 GitHub 上评论了 issue #{{number}}（{{repo}}）",
@@ -18891,6 +18926,7 @@
         "proposingAgent": "提议了智能体",
         "askingAgent": "询问了另一个智能体",
         "tellingAgent": "告知了另一个智能体",
+        "interruptingAgent": "中断了另一个智能体",
         "findingTools": "查找了工具",
         "runningCommand": "运行了：{{app}}",
         "runningCommandAny": "运行了命令",
@@ -19025,6 +19061,7 @@
       "proposingAgent": "提议智能体",
       "askingAgent": "询问另一个智能体",
       "tellingAgent": "告知另一个智能体",
+      "interruptingAgent": "正在中断另一个智能体",
       "findingTools": "查找工具",
       "runningCommand": "运行：{{app}}",
       "runningCommandAny": "运行命令",
@@ -24673,5 +24710,28 @@
     "components": "已测量的部件",
     "relative": "参考 Mac 的 {{n}} 倍",
     "findings": "改变你日常的发现"
+  },
+  "channelLead": {
+    "title": "频道负责人",
+    "help": "在共享频道中，由一位智能体负责协调跨智能体请求和未指明对象的消息。直接提及始终会直接交给被点名的智能体。",
+    "modeLabel": "负责人模式",
+    "modeOff": "关闭",
+    "modeExplicit": "仅限选定频道",
+    "modeDougDefault": "共享频道默认由 Doug 负责",
+    "adminsOnly": "只有可以配置工作区的人才能更改此项。",
+    "failed": "保存失败，请重试。",
+    "channelLeadLabel": "频道负责人",
+    "channelLeadHelp": "当工作区开启频道负责人时，在这里协调跨智能体请求和未指明对象的消息。",
+    "channelLeadInherit": "跟随工作区默认设置",
+    "channelLeadAgent": "指定智能体",
+    "channelLeadNone": "无负责人",
+    "chooseAgent": "选择智能体",
+    "isolatedLabel": "独立记忆",
+    "isolatedHelp": "智能体在这里学到或记住的内容只保留在此频道中，不会出现在其他对话里。",
+    "browserLabel": "此频道的浏览器",
+    "browserHelp": "控制哪些智能体可以在这里打开网页或浏览网络。",
+    "browserMembers": "任何拥有浏览器的成员",
+    "browserAgent": "仅限一位智能体",
+    "browserNone": "不允许任何成员"
   }
 }

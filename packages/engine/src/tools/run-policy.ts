@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
+import { decidesAgentApprovals } from "../approval-rules";
 import { fedByRoutine, type RunAuthority } from "../authority";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
@@ -131,6 +132,43 @@ export async function approvalsLevelOf(db: Executor, orgId: string, agentId: str
   return cliApprovalsLevel(row.level, row.cliSession, row.cliAccess);
 }
 
+/**
+ * Effective approvals level for one run (docs/adr/doug-0097-channel-lead-and-context.md §3):
+ * applies `cliApprovalsLevel`, then enforces the shared-channel guard for the right hand — when the right hand is set
+ * to `never` ("Nunca perguntar") and runs in a shared channel (`channels.kind === 'channel'`) for someone who is
+ * neither its owner nor holds `approve_actions`, its effective level drops to `risky` so external/destructive actions
+ * require approval cards while internal work and delegation continue without friction.
+ */
+export async function effectiveApprovalsLevel(
+  db: Executor,
+  input: { orgId: string; agentId: string; channelId: string },
+  authority: RunAuthority | null,
+): Promise<ApprovalsLevel> {
+  const [agent] = await db
+    .select({
+      level: schema.agents.approvalsLevel,
+      cliSession: schema.agents.cliSession,
+      cliAccess: schema.agents.cliAccess,
+      builtin: schema.agents.builtin,
+      ownerUserId: schema.agents.ownerUserId,
+    })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, input.orgId), eq(schema.agents.id, input.agentId)));
+  if (!agent) return DEFAULT_APPROVALS_LEVEL;
+  const base = cliApprovalsLevel(agent.level, agent.cliSession, agent.cliAccess);
+  if (base !== "never" || agent.builtin !== "right_hand") return base;
+  const [ch] = await db
+    .select({ kind: schema.channels.kind })
+    .from(schema.channels)
+    .where(and(eq(schema.channels.orgId, input.orgId), eq(schema.channels.id, input.channelId)));
+  if (ch?.kind !== "channel") return base;
+  const personId = authority?.personId ?? null;
+  if (personId && (await decidesAgentApprovals(db, input.orgId, personId, agent.ownerUserId))) {
+    return base;
+  }
+  return "risky";
+}
+
 /** A computer turn's `permissions.asks`: the level, when it isn't the default. */
 export const asksOf = (level: ApprovalsLevel): { asks?: "always" | "never" } =>
   level === "risky" ? {} : { asks: level };
@@ -147,6 +185,7 @@ const ELSEWHERE = new Set([
   "send_dm",
   "ask_agent",
   "tell_agent",
+  "interrupt_agent",
   "schedule_reminder",
   "cancel_reminder",
   "schedule_action",
@@ -188,7 +227,7 @@ const ELSEWHERE = new Set([
 const SELF_WORK = new Set(["work_in_background", "post_update", "steer_work", "stop_work"]);
 
 /** What a routine may use of `ELSEWHERE`, by name. */
-const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_agent"]);
+const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_agent", "interrupt_agent"]);
 
 /**
  * What the right hand's own routines also reach at `never` (ADR 9005 §7): a post for a client's approval and its new
@@ -273,6 +312,8 @@ const READS = new Set([
   "whatsapp_conversations",
   "whatsapp_read",
   "whatsapp_search",
+  "history_search",
+  "history_read",
 ]);
 
 /**

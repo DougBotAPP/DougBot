@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
-  ASK_CHOICES_LINE,
   answerChoices,
   buildRunContext,
   ConflictError,
@@ -222,14 +221,26 @@ test("offered only to a run a person is behind, where people read; it speaks onl
   expect(toolKind({ name: "ask_choices", scope: "" })).toEqual({ kind: "here" });
 });
 
-test("the prompt says when to use a card only where the tool is", async () => {
+test("ask_choices carries its own card guidance on its tool description without swelling the system prompt", async () => {
   f = await setup();
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
   const [run] = await f.db.select().from(schema.agentRuns);
   if (!run) throw new Error("no run");
-  const system = async (choices: boolean) =>
-    systemText((await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true, choices })).system);
-  expect(await system(true)).toContain(ASK_CHOICES_LINE);
-  expect(await system(false)).not.toContain("ask_choices");
-  expect(ASK_CHOICES_LINE).toContain("Never for an open question");
+  const tools = await createBlockToolSource(f.artifactDeps).tools({
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+    threadRootId: run.triggerMessageId,
+    triggerMessageId: run.triggerMessageId,
+    runId: run.id,
+    hop: 1,
+    scopes: new Set(),
+  } as ToolContext);
+  const askChoices = tools.find((t) => t.name === "ask_choices");
+  expect(askChoices?.description).toContain("Never for an open question");
+  const system = systemText(
+    (await buildRunContext(f.db, run, f.agent, { maxMessages: 10, toolsAvailable: true, choices: true })).system,
+  );
+  expect(system).not.toContain("# Options to pick from");
 });

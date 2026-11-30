@@ -72,6 +72,8 @@ import {
   createGitToolSource,
   createGoalToolSource,
   createHandOffToolSource,
+  createHistoryToolSource,
+  createInterruptAgentToolSource,
   createIssueToolSource,
   createJevJudge,
   createJevKey,
@@ -110,7 +112,6 @@ import {
   createSpeechSettings,
   createStreamBroker,
   createSupportToolSource,
-  createTalker,
   createTeamStatusToolSource,
   createToolGateway,
   createUsageToolSource,
@@ -167,7 +168,6 @@ import {
   recheckStream,
   releaseRunPhones,
   reportLodiLaneErrors,
-  resolveSummaryModel,
   type SandboxDeps,
   type ScheduleReader,
   type ServerBrowser,
@@ -366,13 +366,6 @@ export function buildEngine(o: EngineOptions) {
   const vision = o.judge ? undefined : () => jevKey.usable();
   // Nothing is judged for a workspace on hold or suspended: Jev bills the server, not the workspace.
   context.judge = standingJudge(db, context.judge);
-  // The agents' conversation layer: a fast reply on the org's cheap model while a task works or waits.
-  const talker = createTalker({
-    db,
-    pubsub: adapters.pubsub,
-    gateway,
-    resolveModel: (orgId) => resolveSummaryModel(context, orgId),
-  });
   // Services through Composio (ADR 0107) share the mailboxes' client and its per-workspace count of calls.
   const composio = composioConnectorsOf(adapters.mail);
   const connectorDeps = {
@@ -543,12 +536,14 @@ export function buildEngine(o: EngineOptions) {
     seatLink: (ctx) => browserTools.seatLink(ctx),
     models: config.NAVIGATOR_MODELS.split(","),
   });
+  // Conduct judges switch (docs/adr/doug-0098-agent-communication-policy.md); safety checks stay unconditional.
+  const conductJudges = config.CONDUCT_JUDGES !== "off";
   // The workspace's cap of live background works (ADR 0121 §7).
   setWorkOrgCap(config.AGENT_WORK_MAX_PER_ORG);
   const tools = createToolGateway({
     sources: [
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
-      createAskUserToolSource({ judge: context.judge, tools: () => tools }),
+      createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges }),
       // Missing something a request needs: ask for it (an approval card) instead of failing.
       createPermissionToolSource(),
       // Missing an app the workspace hasn't connected: a Connect card, and the run goes on once it is
@@ -569,6 +564,7 @@ export function buildEngine(o: EngineOptions) {
         ai: { gateway, machines: machineHub },
         judge: context.judge,
       }),
+      createInterruptAgentToolSource({ pubsub: adapters.pubsub }),
       createFindAgentToolSource({ machines: machineHub }),
       createUsageToolSource({ pubsub: adapters.pubsub }),
       // What people saved for the agent in the Vault, found before it asks them (ADR 0144).
@@ -624,6 +620,7 @@ export function buildEngine(o: EngineOptions) {
         tools: () => tools,
         gif: createAgentGifPoster(adapters.gifs),
         artifacts,
+        conductJudges,
       }),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
       createPassToolSource(),
@@ -705,6 +702,7 @@ export function buildEngine(o: EngineOptions) {
       }),
       createWikiToolSource({ pubsub: adapters.pubsub, search: context }),
       createContextToolSource(context),
+      createHistoryToolSource({ blobs: artifacts.blobs }),
       createConnectorToolSource({
         ...connectorDeps,
         artifacts,
@@ -1163,8 +1161,10 @@ export function buildEngine(o: EngineOptions) {
     // It ends early when the person isn't typing, and Claude's API reads the prompt into its cache meanwhile.
     quietByTyping: true,
     prewarm: true,
-    // The first words (docs/adr/doug-0037): a person asking for work hears a line from the agent in about a second.
-    quickAck: true,
+    // Opt-in opening acknowledgement and status judges; switchable conduct judges (docs/adr/doug-0098-agent-communication-policy.md).
+    quickAck: config.QUICK_ACK === "on",
+    statusJudge: config.STATUS_JUDGE === "on",
+    conductJudges,
     // Tools on demand (ADR 0043): each run lists what the judge expects it to need; the rest behind `find_tools`.
     toolsOnDemand: o.toolsOnDemand ?? true,
     warmBrowser,
@@ -1260,7 +1260,6 @@ export function buildEngine(o: EngineOptions) {
     sessions,
     desktops,
     mail,
-    talker,
     /** Awaited before the server serves (`ready()`), and the owner's routes read and change it. */
     jevKey,
     /** Likewise: the server's GitHub App (ADR 0156). */

@@ -2,13 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
+  AGENT_CONDUCT_POLICY,
   type ConnectorDeps,
   createApiKeyConnection,
   createConnectionRequestToolSource,
   drainOutbox,
   expireConnectionRequest,
   getMessage,
-  HOW_YOU_WORK,
   holdsMessages,
   postPersonMessage,
   serviceStanding,
@@ -278,9 +278,9 @@ describe("request_connection", () => {
 });
 
 describe("the prompt and the turn-end judge", () => {
-  test("means and How you work name request_connection instead of 'no access'", () => {
+  test("means and Conduct name request_connection after trying available paths", () => {
     expect(turnMeans(new Set(["request_connection"])).join("\n")).toContain("`request_connection`");
-    expect(HOW_YOU_WORK).toContain("never stop at 'I don't have access to it': call `request_connection`");
+    expect(AGENT_CONDUCT_POLICY).toContain("`request_connection`/`request_permission` only after");
   });
 
   test("'no access' to a connectable app without request_connection reads as untried; with it, done", async () => {

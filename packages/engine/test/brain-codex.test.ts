@@ -287,15 +287,15 @@ test("accounts (ADR 0041): account and effort go to a runner that knows them; a 
   expect(out.sent).toHaveLength(0);
 });
 
-test("context: Automático sends Codex 200K, a chosen limit wins, an older runner gets none", async () => {
+test("context: Automático sends no fixed cap (CLI reports its own window), a chosen limit wins, an older runner gets none", async () => {
   const sent = async (protocol: number, t: BrainTurn) => {
     const l = link({ protocol, events: [{ type: "done", text: "ok" }] });
     await collect(new CodexBrain({ link: l, mcp: async () => ({ token: "t" }) }).run(t, io()));
     return l.sent[0] as { contextTokens?: number };
   };
-  expect((await sent(CONTEXT_LIMIT_PROTOCOL, turn())).contextTokens).toBe(200_000);
+  expect("contextTokens" in (await sent(CONTEXT_LIMIT_PROTOCOL, turn()))).toBe(false);
   expect((await sent(CONTEXT_LIMIT_PROTOCOL, turn({ contextTokens: 400_000 }))).contextTokens).toBe(400_000);
-  expect("contextTokens" in (await sent(CONTEXT_LIMIT_PROTOCOL - 1, turn()))).toBe(false);
+  expect("contextTokens" in (await sent(CONTEXT_LIMIT_PROTOCOL - 1, turn({ contextTokens: 400_000 })))).toBe(false);
 });
 
 test("live steering (protocol 15): the turn on its way takes messages through brain.steer; steer_read passes; null at the end", async () => {

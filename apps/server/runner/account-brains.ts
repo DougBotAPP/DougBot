@@ -23,6 +23,7 @@ import type { RequestScope } from "./handlers";
 import { cleanRules, missionBranchPrefix, redactDeep } from "./mcp";
 import { accountOf, type WorkerLinkFrame } from "./supervisor";
 import { type HostedExit, type HostedTask, TASK_MAX_SECONDS_CAP } from "./tasks";
+import type { IdleCandidate } from "./work-hold";
 
 /**
  * Root's side of a Claude sign-in several agents share (`AccountManager.isCliShared`). Its CLIs are the only processes
@@ -94,7 +95,8 @@ export interface AgentWorkers {
    * `task` doesn't live on that session, so it hears only of the worker's own end.
    */
   hold(agentId: string, dropped: (err: RunnerError) => void, task?: boolean): () => void;
-  reclaimBrains(spare?: string): Promise<boolean>;
+  reclaimBrains(spare?: string, before?: IdleCandidate): Promise<boolean>;
+  hasHandoff?(agentId: string): boolean;
 }
 
 export interface AccountBrainsOptions {
@@ -128,6 +130,7 @@ export class AccountBrains {
     this.brains = new BrainManager({
       root: o.root,
       accounts: { accountDir: () => null, noteRateLimit: (key, info) => o.accounts.noteRateLimit(key, info) },
+      hasHandoff: (agentId) => o.workers.hasHandoff?.(agentId) ?? false,
       ...(o.idleMs !== undefined ? { idleMs: o.idleMs } : {}),
       ...(o.maxProcesses !== undefined ? { maxProcesses: o.maxProcesses } : {}),
       ...(o.deltaMs !== undefined ? { deltaMs: o.deltaMs } : {}),
@@ -169,11 +172,26 @@ export class AccountBrains {
     return this.brains.warm(key);
   }
 
-  /** The computer is short of memory: an idle CLI closes, here or a worker's, the waiting turn's own (`spare`) last. */
+  /** The computer is short of memory: an idle CLI closes, here or a worker's (`default` LRU → `coding` LRU → `spare`). */
   async reclaim(spare: string) {
     const idle = this.brains.idleCandidate(spare);
-    if (idle && !idle.spare && (await this.brains.reclaimIdle(spare))) return true;
+    if (idle && !idle.spare && idle.tier !== "coding" && (await this.brains.reclaimIdle(spare))) return true;
+    if (idle && !idle.spare && idle.tier === "coding") {
+      return (
+        (await this.o.workers.reclaimBrains(spare, idle)) ||
+        (await this.brains.reclaimIdle(spare)) ||
+        this.o.workers.reclaimBrains(spare)
+      );
+    }
     return (await this.o.workers.reclaimBrains(spare)) || this.brains.reclaimIdle(spare);
+  }
+
+  releaseAllIdle(opts?: { includeCoding?: boolean }): Promise<number> {
+    return this.brains.releaseAllIdle(opts);
+  }
+
+  releaseQuietHeld(quietMs?: number): Promise<number> {
+    return this.brains.releaseQuietHeld(quietMs);
   }
 
   /** One turn. A worker that goes away under it fails it as `dropped`, so the server resumes it as any agent's turn. */

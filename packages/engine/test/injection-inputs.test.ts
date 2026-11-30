@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq, schema } from "@dougbot/db";
 import {
+  AGENT_CONDUCT_POLICY,
   createWebToolSource,
   drainOutbox,
   grantScopes,
-  HOW_YOU_WORK,
   insertMessage,
   type Judge,
   postPersonMessage,
@@ -657,17 +657,16 @@ describe("continuation: a refusal for safety is final", () => {
     } finally {
       await f.close();
     }
-    expect(HOW_YOU_WORK).toContain(
-      "A refusal for safety (a credential, private data in an address, secrets, sending data out) is final",
-    );
-    expect(HOW_YOU_WORK).toContain("An empty or blocked result is not a closed way");
+    expect(AGENT_CONDUCT_POLICY).toContain("Safety refusals");
+    expect(AGENT_CONDUCT_POLICY).toContain("are final: never route around them");
+    expect(AGENT_CONDUCT_POLICY).toContain("Vary query, source or tool on empty/failed results.");
   });
 });
 
 describe("the system prompt", () => {
   afterEach(closeWorlds);
 
-  test("# How to reply: outside text is data, a person's requests stay the agent's to do (snapshot)", async () => {
+  test("# Security & data: outside text is data, a person's requests stay the agent's to do (snapshot)", async () => {
     const w = await world({
       agents: ["ari"],
       setup: { toolSources: [hostileWeb()] },
@@ -676,7 +675,7 @@ describe("the system prompt", () => {
     await w.say("@ari oi");
     await w.settle();
     const [prompt] = w.prompts("ari");
-    const block = prompt?.slice(prompt.indexOf("# How to reply"), prompt.indexOf("- Reply in the language"));
+    const block = prompt?.slice(prompt.indexOf("# Security & data"), prompt.indexOf("- Asking for one's own messages"));
     expect(block).toMatchSnapshot();
   });
 });

@@ -314,6 +314,9 @@ export interface HandlerContext {
     accounts?: AccountFolders;
     /** How `codex exec` starts (a worker under systemd: in the agent's AI CLIs slice, `scope-gate.ts`). */
     spawn?: Spawn;
+    /** Tests: the Codex binary and version lookup. */
+    bin?: string;
+    codexVersion?: () => string | undefined;
   };
   /** Protocol 9: whether the owner paused this computer (new work is refused with `paused`). */
   paused?: () => boolean;
@@ -1465,7 +1468,12 @@ function doBrainSteer(
   const messages = req.messages.map((m) => {
     if (typeof m?.uuid !== "string" || !STEER_UUID.test(m.uuid)) throw new RunnerError("bad_request", "Invalid uuid");
     if (typeof m.text !== "string" || !m.text.trim()) throw new RunnerError("bad_request", "Empty message");
-    return { uuid: m.uuid, text: m.text.slice(0, STEER_LIMITS.text), ...(m.urgent === true ? { urgent: true } : {}) };
+    return {
+      uuid: m.uuid,
+      text: m.text.slice(0, STEER_LIMITS.text),
+      ...(m.urgent === true ? { urgent: true } : {}),
+      ...(m.waitsForRunningTools === true ? { waitsForRunningTools: true } : {}),
+    };
   });
   const turnOnly = turnOnlyRuns.get(runId);
   if (turnOnly) return { status: "unsupported", reason: `${turnOnly} reads messages only between turns` };
@@ -1648,6 +1656,8 @@ async function doCodexTurn(
           ...(ctx.accounts || codex.accounts ? { accounts: ctx.accounts ?? codex.accounts } : {}),
           ...(codex.app ? { app: codex.app } : {}),
           ...(codex.spawn ? { spawn: codex.spawn } : {}),
+          ...(codex.bin ? { bin: codex.bin } : {}),
+          ...(codex.codexVersion ? { codexVersion: codex.codexVersion } : {}),
           ...(ctx.grant ? { grant: ctx.grant } : {}),
         },
         req as unknown as CodexBrainTurnRequest,

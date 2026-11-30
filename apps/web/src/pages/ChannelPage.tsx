@@ -323,6 +323,7 @@ import { CategorySelect } from "@/components/ChannelCategoryDialogs";
 import { ChannelHeader } from "@/components/ChannelHeader";
 import { ChannelPermissions } from "@/components/ChannelPermissions";
 import { ChannelPinnedBar } from "@/components/ChannelPins";
+import { ChannelPoliciesFields } from "@/components/ChannelPoliciesFields";
 import { InlineProposal, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
 import {
   AppViaTag,
@@ -371,6 +372,12 @@ import { useFileTalk } from "@/components/live/talk";
 import { AwayPill, WaitingCard } from "@/components/MachineOutages";
 import { useMediaTabs } from "@/components/MediaPicker";
 import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/components/MemberPicker";
+import {
+  MemoryReviewNotice,
+  memoryReviewNoticeOf,
+  SkillSuggestionCard,
+  skillSuggestionOf,
+} from "@/components/MemoryReviewChat";
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
@@ -5132,6 +5139,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   const usageWait = m.author.type === "agent" ? usageWaitOf(meta) : null;
   // A picture or PDF it opened reached its AI as text only: "Trocar modelo" under the reply that says so.
   const filesFix = m.author.type === "agent" ? filesTextOnlyOf(meta) : null;
+  // Background memory & skill reviewer notices and Ask-first skill cards (docs/adr/doug-0096-memory-reviewer.md).
+  const skillSuggestion = m.author.type === "agent" ? skillSuggestionOf(meta) : null;
+  const memoryReviewNotice = m.author.type === "agent" ? memoryReviewNoticeOf(meta) : null;
   const card =
     approvalId ||
     waitNotice ||
@@ -5140,6 +5150,8 @@ export const TimelineMessage = memo(function TimelineMessage({
     actionCard ||
     proposalId ||
     memoryUpdates.length > 0 ||
+    skillSuggestion ||
+    memoryReviewNotice ||
     question ||
     secretRequest ||
     missionCard ||
@@ -5244,6 +5256,8 @@ export const TimelineMessage = memo(function TimelineMessage({
       !issueWork &&
       !waitNotice &&
       !noAi &&
+      !skillSuggestion &&
+      !memoryReviewNotice &&
       !(actionCard && !weekCard) &&
       // A question's card already says it: its own text isn't repeated above.
       !(question && body.trim() === question.text.trim()) &&
@@ -5714,6 +5728,17 @@ export const TimelineMessage = memo(function TimelineMessage({
               memoryUpdates
                 .filter((u) => u.action === "proposed")
                 .map((u) => <MemoryChangeCard key={`${u.action}-${u.itemId}`} update={u} agentId={agent.id} />)}
+            {memoryReviewNotice && (
+              <MemoryReviewNotice message={m} notice={memoryReviewNotice} agentId={agent?.id ?? m.author.id ?? null} />
+            )}
+            {skillSuggestion && (agent?.id || m.author.id) && (
+              <SkillSuggestionCard
+                message={m}
+                suggestion={skillSuggestion}
+                agentId={agent?.id ?? m.author.id ?? ""}
+                readOnly={readOnly}
+              />
+            )}
             {waitNotice && <WaitingCard notice={waitNotice} agentId={m.author.id ?? null} />}
             {m.author.type === "agent" && <WaitToolOffAction meta={meta} />}
             {deviceWait && <DeviceWaitCard wait={deviceWait} message={m} />}
@@ -6033,6 +6058,14 @@ function ChannelDetails({
   const agents = shown.filter((r) => r.kind === "agent");
   const people = shown.filter((r) => r.kind === "person");
   const agentCount = all.filter((r) => r.kind === "agent").length;
+  const memberPolicyAgents = all
+    .filter((r) => r.kind === "agent")
+    .map((r) => ({ id: r.id, name: r.name, handle: r.handle }));
+  const rightHandAgent = dir.agents.find(isRightHand);
+  const leadPolicyAgents =
+    rightHandAgent && !memberPolicyAgents.some((a) => a.id === rightHandAgent.id)
+      ? [{ id: rightHandAgent.id, name: rightHandAgent.name, handle: rightHandAgent.handle }, ...memberPolicyAgents]
+      : memberPolicyAgents;
   const inChannel = new Set((roster.data ?? []).map((m) => `${m.type}:${m.id}` as PickKey));
   const group = (label: string, count: number) => (
     <p className="member-group">
@@ -6343,6 +6376,18 @@ function ChannelDetails({
                   <Field label={t("channelCategories.category")} id="channel-edit-category">
                     <CategorySelect value={channel.categoryId ?? null} onChange={moveTo} canCreate={editable} />
                   </Field>
+                  <ChannelPoliciesFields
+                    channel={channel}
+                    memberAgents={memberPolicyAgents}
+                    leadAgents={leadPolicyAgents}
+                    disabled={update.isPending}
+                    onSave={(patch) =>
+                      update.mutate(patch, {
+                        onSuccess: () => setSaved(true),
+                        onError: (e) => toast.show(errorText(t, e), "error"),
+                      })
+                    }
+                  />
                 </DialogBody>
               )}
               {section === "permissions" && (

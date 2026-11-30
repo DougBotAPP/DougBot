@@ -3487,6 +3487,7 @@ export const en = {
       only_agent: "Only {{name}} answers here without a mention",
       follow_up: "Follows the talk with {{name}}",
       default: "Nobody was called, so {{name}} answered",
+      lead: "{{name}} took the lead here",
     },
   },
   /**
@@ -4466,6 +4467,61 @@ export const en = {
     stateOn: "Active",
     stateOff: "Ignored",
     readOnly: "Only who configures the workspace or manages agents changes common instructions.",
+  },
+  memoryReview: {
+    title: "Memory review",
+    help: "A single background reviewer updates each agent's memory and reusable skills every few turns or after quiet stretches, never changing what a person wrote.",
+    intervalLabel: "Memory review",
+    intervalHelp:
+      "How often each conversation is reviewed in the background. Also runs after 15 minutes idle, on New session, or when a side thread closes.",
+    interval10: "10 turns",
+    interval20: "20 turns",
+    interval40: "40 turns",
+    intervalOff: "Off",
+    skillLearningLabel: "Skill learning",
+    skillLearningHelp: "How reusable step-by-step recipes become skills for the agent.",
+    skillAutomatic: "Automatic",
+    skillAsk: "Ask first",
+    skillOff: "Off",
+    adminsOnly: "Only owners and administrators change it.",
+    failed: "Couldn't save. Try again.",
+    noticeLabel: "Memory review",
+    added: "Added",
+    updated: "Updated",
+    forgot: "Forgot",
+    skillSuggestionTitle: "Save skill {{name}}?",
+    skillUpdateTitle: "Update skill {{name}}?",
+    skillSave: "Save",
+    skillUpdate: "Update",
+    skillDismiss: "Dismiss",
+    skillSaved: "Skill saved",
+    skillDismissed: "Dismissed",
+    skillSaveFailed: "Couldn't save the skill right now. Try again.",
+  },
+  channelLead: {
+    title: "Channel lead",
+    help: "One agent coordinates multi-agent requests and open messages in shared channels. Direct mentions always go straight to the named agent.",
+    modeLabel: "Lead mode",
+    modeOff: "Off",
+    modeExplicit: "Only chosen channels",
+    modeDougDefault: "Doug by default in shared channels",
+    adminsOnly: "Only people who configure the workspace can change this.",
+    failed: "Couldn't save. Try again.",
+    channelLeadLabel: "Channel lead",
+    channelLeadHelp:
+      "Coordinates multi-agent requests and open messages here when channel lead is enabled for the workspace.",
+    channelLeadInherit: "Follow workspace default",
+    channelLeadAgent: "Specific agent",
+    channelLeadNone: "No lead",
+    chooseAgent: "Choose an agent",
+    isolatedLabel: "Isolated memory",
+    isolatedHelp:
+      "What agents learn or remember here stays only in this channel and never shows up in other conversations.",
+    browserLabel: "Browser in this channel",
+    browserHelp: "Controls which agents may open pages or browse the web here.",
+    browserMembers: "Any member with browser",
+    browserAgent: "Only one agent",
+    browserNone: "Nobody",
   },
   separateOperation: {
     title: "Separate operation",
@@ -17789,6 +17845,7 @@ export const en = {
     },
     channel: {
       membersForbidden: "Only the group's creator or an admin can add or remove people.",
+      invalidLeadMode: "Choose off, only chosen channels, or Doug by default.",
     },
     handle: {
       invalid: "An @ has {{min}} to {{max}} lowercase letters, numbers, - or _.",
@@ -20301,6 +20358,12 @@ export const en = {
       /** The same when the agent's own settings don't let it call them. */
       wakeSkippedCallable:
         "{{name}}'s settings don't let it call {{agents}} (another project, or not on its list of agents to call). Whoever looks after {{name}} can change that on the agent's page.",
+      compactionIneffective:
+        "{{name}}'s conversation is nearly full even after summarizing. Starting a new session can help.",
+      compactionStopped: "{{name}} paused automatic context summarizing after repeated failures.",
+      providerRetrying: "{{name}}'s model provider is retrying this turn.",
+      providerRetryingCompact:
+        "{{name}}'s model provider is retrying this turn. The next turn will summarize context first.",
       /**
        * What happened on GitHub to an item an agent worked on, or naming the app: `who` is the member's name or the
        * GitHub login, `name` the agent's. "Show" opens what they wrote there and the link.
@@ -20466,6 +20529,7 @@ export const en = {
         proposingAgent: "Proposed an agent",
         askingAgent: "Asked another agent",
         tellingAgent: "Told another agent",
+        interruptingAgent: "Interrupted another agent",
         findingTools: "Looked for tools",
         runningCommand: "Ran: {{app}}",
         runningCommandAny: "Ran a command",
@@ -20596,6 +20660,7 @@ export const en = {
       proposingAgent: "proposing an agent",
       askingAgent: "asking another agent",
       tellingAgent: "telling another agent",
+      interruptingAgent: "interrupting another agent",
       findingTools: "looking for tools",
       runningCommand: "running: {{app}}",
       runningCommandAny: "running a command",

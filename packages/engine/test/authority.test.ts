@@ -137,6 +137,8 @@ describe("who is behind a run", () => {
 
   test("an answer, or a note's reply, continues the work of the run that sent it, for its person", async () => {
     f = await setup();
+    // This test seeds several un-drained queued runs for the same agent (ADR doug-0090 task limit default is 4).
+    await f.db.update(schema.agents).set({ taskLimit: 16 }).where(eq(schema.agents.id, f.agent.id));
     const ask = await byPerson("@dev pergunta pro infra");
     const asker = await runFor(ask.id);
     const answer = await byAgent("O infra respondeu", null, {
@@ -221,6 +223,8 @@ describe("who is behind a run", () => {
 
   test("a wake an hour after the last walks only its newest link, not the chain", async () => {
     f = await setup();
+    // Seeds a 22-run chain without draining the outbox (ADR doug-0090 task limit default is 4).
+    await f.db.update(schema.agents).set({ taskLimit: 32 }).where(eq(schema.agents.id, f.agent.id));
     let run = await runFor((await byPerson("@dev acompanha o CI até terminar")).id);
     for (let i = 0; i < 20; i++) run = await runFor((await byAgent("Ainda rodando, volto já.", run.id)).id);
     enableCaches();

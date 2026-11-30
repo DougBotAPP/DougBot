@@ -104,10 +104,16 @@ export async function audienceMailLoss(
  * it (`ownsOrManagesAgent`). `checked`: the caller already decided that against the agent as it was (`editAgent`,
  * `createAgent`), and a part saved before this one in the same change may have taken them out of its reach.
  */
-async function audienceEditable(db: Database, actorId: string, orgId: string, agentId: string, checked = false) {
+async function audienceEditable(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+  checked = false,
+): Promise<Agent> {
   const membership = checked ? null : await requirePermission(db, actorId, orgId, "read");
   const [agent] = await db
-    .select({ archivedAt: agents.archivedAt, builtin: agents.builtin, ...ACCESS_COLUMNS })
+    .select()
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
@@ -650,6 +656,13 @@ export async function planOpened(
  * (409 `agent.mail_loss_changed`), so a mailbox given after they were asked is never taken unasked.
  * `checked`: the caller already decided who may (`audienceEditable`). Audited.
  */
+function sameIdList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort();
+  const sb = [...b].sort();
+  return sa.every((v, i) => v === sb[i]);
+}
+
 export async function setAgentAudience(
   db: Database,
   actorId: string,
@@ -657,7 +670,7 @@ export async function setAgentAudience(
   agentId: string,
   audience: AudienceInput,
   mailLossSeen?: readonly string[],
-  options: { checked?: boolean } = {},
+  options: { checked?: boolean; onResult?: (res: { changed: boolean }) => void } = {},
 ): Promise<Agent> {
   const agent = await audienceEditable(db, actorId, orgId, agentId, options.checked);
   if (!AUDIENCE_MODES.includes(audience.mode)) throw new ValidationError("Unknown audience mode");
@@ -704,6 +717,14 @@ export async function setAgentAudience(
       roleIds = agent.audienceRoleIds;
     }
     const consultable = audience.consultable ?? agent.consultable;
+    if (
+      audience.mode === agent.audienceMode &&
+      sameIdList(userIds, agent.audienceUserIds) &&
+      sameIdList(roleIds, agent.audienceRoleIds) &&
+      consultable === agent.consultable
+    ) {
+      return { row: agent, changed: false };
+    }
     const [updated] = await tx
       .update(agents)
       .set({
@@ -725,12 +746,14 @@ export async function setAgentAudience(
       await dropMailIfWidened(tx, orgId, agentId, agent.ownerUserId, audienceOf(agent), audienceOf(updated), actorId);
       await audienceChanged(tx, orgId, actorId, updated, audienceOf(agent), audienceOf(updated));
     }
-    return updated;
+    return { row: updated, changed: true };
   });
-  if (!updated) throw new NotFoundError("Agent not found");
+  if (!updated.row) throw new NotFoundError("Agent not found");
+  options.onResult?.({ changed: updated.changed });
+  if (!updated.changed) return updated.row;
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
-  return updated;
+  return updated.row;
 }
 
 /** "Quem pode editar" as the apps read and save it: who it names besides the agent's owner and who manages it. */
@@ -757,7 +780,7 @@ export async function setAgentEditors(
   orgId: string,
   agentId: string,
   editors: AgentEditors,
-  options: { checked?: boolean } = {},
+  options: { checked?: boolean; onResult?: (res: { changed: boolean }) => void } = {},
 ): Promise<Agent> {
   const agent = await audienceEditable(db, actorId, orgId, agentId, options.checked);
   if (agent.builtin)
@@ -786,6 +809,9 @@ export async function setAgentEditors(
       if (known.length !== requestedRoles.length)
         throw new ValidationError("Every role must be one of the workspace's");
     }
+    if (sameIdList(userIds, agent.editorUserIds) && sameIdList(requestedRoles, agent.editorRoleIds)) {
+      return { row: agent, changed: false };
+    }
     const [row] = await tx
       .update(agents)
       .set({ editorUserIds: userIds, editorRoleIds: requestedRoles, updatedAt: new Date() })
@@ -800,10 +826,12 @@ export async function setAgentEditors(
         details: { from: editorsOf(agent), to: editorsOf(row) },
       });
     }
-    return row;
+    return { row, changed: true };
   });
-  if (!updated) throw new NotFoundError("Agent not found");
+  if (!updated.row) throw new NotFoundError("Agent not found");
+  options.onResult?.({ changed: updated.changed });
+  if (!updated.changed) return updated.row;
   caches.agents.delete(`${orgId}:${agentId}`);
   caches.agents.delete(`${orgId}:team`);
-  return updated;
+  return updated.row;
 }

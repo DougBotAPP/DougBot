@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
+  AGENT_CONDUCT_POLICY,
   askVerdict,
   createWebToolSource,
-  HOW_YOU_WORK,
   type Judge,
   type JudgeRequest,
   parseDuckDuckGoHtml,
   presentTools,
   resetAnswerIds,
+  securityAndDataBlock,
   type ToolContext,
   type ToolDefinition,
   toolPolicy,
@@ -476,8 +477,9 @@ describe("asking a person (ADR 0109 addendum)", () => {
   });
 
   test("the prompt says to find first, ask only what a person can give, a secret through request_secret", () => {
-    expect(HOW_YOU_WORK).toContain("Before asking a person, find what you can");
-    expect(HOW_YOU_WORK).toContain("A secret or a key always through `request_secret`");
-    expect(HOW_YOU_WORK).toContain("with no `request_secret`, say which key is needed and where it is set up");
+    expect(AGENT_CONDUCT_POLICY).toContain("Never refuse or claim no access before trying every path in order");
+    const sec = securityAndDataBlock(true, false);
+    expect(sec).toContain("Secrets or keys go only through `request_secret`, never in chat");
+    expect(sec).toContain("with no `request_secret`, say which key is needed and where it is set up");
   });
 });

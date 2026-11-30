@@ -581,7 +581,7 @@ export function createArtifactToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: "share_artifact",
       description:
-        "Bring an existing file into this conversation: its card goes with your reply (documents and tables can be downloaded as PDF from the card). Use it when someone asks for a file you made elsewhere, e.g. in a DM. Only works when the person who asked can see where the file is.",
+        'Bring an existing file into this conversation: its card goes with your reply (documents and tables can be downloaded as PDF from the card). Use it when someone asks for a file you made elsewhere, e.g. "in the DM" or "over in #channel" (find it in "Your recent work" or with list_artifacts createdByMe before saying you have no record). Only works when the person who asked can see where the file is.',
       scope: "drive:read",
       inputSchema: {
         type: "object",

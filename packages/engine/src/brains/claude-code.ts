@@ -10,10 +10,12 @@ import {
   CLI_GIT_MISSING,
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
+  HANDOFF_PROTOCOL,
   INTERRUPT_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   type PubSub,
   parseBrainEvent,
+  SESSION_COMPACTION_PROTOCOL,
   SPEED_PROTOCOL,
   STEER_PROTOCOL,
   type WireBrainEvent,
@@ -122,7 +124,12 @@ export async function steerOnMachine(
         op: "brain.steer",
         runId: input.runId,
         session: input.session,
-        messages: messages.map((m) => ({ uuid: m.uuid, text: m.text, ...(m.urgent ? { urgent: true } : {}) })),
+        messages: messages.map((m) => ({
+          uuid: m.uuid,
+          text: m.text,
+          ...(m.urgent ? { urgent: true } : {}),
+          ...(m.waitsForRunningTools === true ? { waitsForRunningTools: true } : {}),
+        })),
         agent: input.agent,
       },
       { timeoutMs: input.timeoutMs ?? STEER_CALL_MS },
@@ -229,6 +236,23 @@ export function speedFields(
 ): Pick<BrainTurnRequest, "speed"> {
   if (!turn.speed || (protocol !== undefined && protocol < SPEED_PROTOCOL)) return {};
   return { speed: turn.speed };
+}
+
+/**
+ * Pre-turn compaction fields (docs/adr/doug-0093-stable-cli-session.md), sent only to runners at
+ * `SESSION_COMPACTION_PROTOCOL` or newer.
+ */
+export function compactionFields(
+  protocol: number | undefined,
+  turn: Pick<BrainTurn, "compactFirst" | "compactionTimeoutMs">,
+): Pick<BrainTurnRequest, "compactFirst" | "compactionTimeoutMs"> {
+  if (!turn.compactFirst || (protocol ?? 0) < SESSION_COMPACTION_PROTOCOL) return {};
+  return {
+    compactFirst: true,
+    ...(turn.compactionTimeoutMs !== undefined && turn.compactionTimeoutMs > 0
+      ? { compactionTimeoutMs: Math.round(turn.compactionTimeoutMs) }
+      : {}),
+  };
 }
 
 /** A CLI the computer doesn't list: not installed, or there and failing to start (`executors.broken`) with its error. */
@@ -455,6 +479,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           runId: turn.runId,
           kind: "claude_code",
           session: { id: session.id, resume: session.resume },
+          ...(session.resume && (status?.protocol ?? 0) >= HANDOFF_PROTOCOL ? { requireResume: true } : {}),
           cwd: code?.cwd || session.cwd,
           ...(turn.model ? { model: turn.model } : {}),
           system: apart ? turn.system : systemWithConversation(turn, code?.prompt),
@@ -474,7 +499,9 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),
           ...contextFields(status?.protocol, turn, "claude_code"),
+          ...compactionFields(status?.protocol, turn),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
+          ...(turn.idleTier ? { idleTier: turn.idleTier } : {}),
         };
         deps.hub
           .call<"brain.turn">(

@@ -178,6 +178,7 @@ import type {
   NotificationCount,
   NotificationEvent,
   NotificationFilter,
+  OrgChannelLeadMode,
   OrgRoles,
   OrgSettings,
   PendingReturn,
@@ -2890,6 +2891,64 @@ export function useSetCommonInstructions(orgId: string) {
   return useMutation({
     mutationFn: (instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
     onSuccess: (view: CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
+  });
+}
+
+/** Workspace background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
+export function useMemoryReview(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.memoryReview(orgId), queryFn: () => api.orgs.memoryReview(orgId), enabled });
+}
+
+export function useSetMemoryReview(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { interval?: 0 | 10 | 20 | 40; skillLearning?: "automatic" | "ask" | "off" }) =>
+      api.orgs.setMemoryReview(orgId, input),
+    onSuccess: (view) => qc.setQueryData(keys.memoryReview(orgId), view),
+  });
+}
+
+/** Saves an Ask-first skill suggestion from the background memory reviewer without starting a full turn. */
+export function useSaveSkillSuggestion(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
+      api.memory.saveSkillSuggestion(orgId, agentId, messageId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+    },
+  });
+}
+
+/** Dismisses a pending Ask-first skill suggestion. */
+export function useDismissSkillSuggestion(orgId: string, channelId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
+      api.memory.dismissSkillSuggestion(orgId, agentId, messageId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+    },
+  });
+}
+
+/** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+export function useChannelLeadMode(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.channelLead(orgId), queryFn: () => api.orgs.channelLead(orgId), enabled });
+}
+
+export function useSetChannelLeadMode(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: OrgChannelLeadMode) => api.orgs.setChannelLead(orgId, mode),
+    onSuccess: (view) => qc.setQueryData(keys.channelLead(orgId), view),
   });
 }
 

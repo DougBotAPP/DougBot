@@ -1,6 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { buildRunContext, HOW_YOU_WORK, postPersonMessage } from "../src";
+import { systemText } from "@dougbot/providers";
+import {
+  AGENT_CONDUCT_POLICY,
+  buildRunContext,
+  CONDUCT_POLICY_MAX_CHARS,
+  postPersonMessage,
+  RIGHT_HAND_RESOLVE,
+  RIGHT_HAND_RESOLVE_MAX_CHARS,
+  SYSTEM_RULES_MAX_CHARS,
+} from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -11,16 +20,12 @@ afterEach(async () => {
 });
 
 /**
- * Every agent reads the rules before anything about itself: past a size they bury its own instructions and contradict
- * each other, and a model does worse with every rule (docs/adr/doug-0052-smart-routing.md, addendum 2026-11-24). They
- * were 21,555 characters on 2026-11-24 and came to 14,555 once each was said once, the style ones cut and the work ones kept. A new rule makes room by
- * cutting or merging another: these numbers do not go up.
+ * Every agent reads the conduct and reply rules before anything about itself (docs/adr/doug-0098-agent-communication-policy.md).
+ * A new rule makes room by cutting or merging another: these ceilings do not go up.
  */
-const HOW_YOU_WORK_MAX = 6_500;
-const RULES_MAX = 14_700;
-
 test("the rules every agent reads stay within their budget", async () => {
-  expect(HOW_YOU_WORK.length).toBeLessThanOrEqual(HOW_YOU_WORK_MAX);
+  expect(AGENT_CONDUCT_POLICY.length).toBeLessThanOrEqual(CONDUCT_POLICY_MAX_CHARS);
+  expect(RIGHT_HAND_RESOLVE.length).toBeLessThanOrEqual(RIGHT_HAND_RESOLVE_MAX_CHARS);
   f = await setup();
   const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev oi",
@@ -36,11 +41,13 @@ test("the rules every agent reads stay within their budget", async () => {
     followUp: true,
     work: true,
     sayNow: true,
+    goal: true,
     blocks: true,
     liveFiles: { images: true },
     choices: true,
   });
   const rules = ctx.system[0]?.text ?? "";
-  expect(rules.startsWith("# How you work")).toBe(true);
-  expect(rules.length).toBeLessThanOrEqual(RULES_MAX);
+  expect(rules.startsWith("# Conduct")).toBe(true);
+  expect(rules.length).toBeLessThanOrEqual(SYSTEM_RULES_MAX_CHARS);
+  expect(systemText(ctx.system).length).toBeLessThan(15_000);
 });

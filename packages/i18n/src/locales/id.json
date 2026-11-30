@@ -3177,7 +3177,8 @@
       "follow_up": "Melanjutkan obrolan dengan {{name}}",
       "follow_up_female": "Melanjutkan obrolan dengan {{name}}",
       "default": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab",
-      "default_female": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab"
+      "default_female": "Tidak ada yang dipanggil, jadi {{name}} yang menjawab",
+      "lead": "{{name}} memimpin respons di sini"
     }
   },
   "rightHand": {
@@ -3989,6 +3990,35 @@
     "purchaseLimitHelp": "Agen membeli tanpa kartu hanya barang yang sama yang sudah disetujui seseorang di sini, dengan harga sama atau lebih rendah, dan hanya jika seluruh pembelian muat dalam jumlah ini. Sisanya meminta izin. Kosong: setiap pembelian meminta izin.",
     "purchaseLimitExample": "Mis. 200",
     "purchaseLimitOff": "Setiap pembelian meminta izin"
+  },
+  "memoryReview": {
+    "title": "Tinjauan memori",
+    "help": "Satu peninjau latar belakang memperbarui memori dan keterampilan yang dapat dipakai ulang setiap agen setelah beberapa giliran atau jeda, tanpa mengubah yang ditulis orang.",
+    "intervalLabel": "Tinjauan memori",
+    "intervalHelp": "Seberapa sering tiap percakapan ditinjau di latar belakang. Juga berjalan setelah 15 menit jeda, saat Sesi baru, atau saat utas samping ditutup.",
+    "interval10": "10 giliran",
+    "interval20": "20 giliran",
+    "interval40": "40 giliran",
+    "intervalOff": "Mati",
+    "skillLearningLabel": "Pembelajaran keterampilan",
+    "skillLearningHelp": "Cara panduan langkah demi langkah yang bisa dipakai ulang menjadi keterampilan agen.",
+    "skillAutomatic": "Otomatis",
+    "skillAsk": "Tanya dulu",
+    "skillOff": "Mati",
+    "adminsOnly": "Hanya pemilik dan administrator yang dapat mengubahnya.",
+    "failed": "Tidak dapat menyimpan. Coba lagi.",
+    "noticeLabel": "Tinjauan memori",
+    "added": "Ditambahkan",
+    "updated": "Diperbarui",
+    "forgot": "Dilupakan",
+    "skillSuggestionTitle": "Simpan keterampilan {{name}}?",
+    "skillUpdateTitle": "Perbarui keterampilan {{name}}?",
+    "skillSave": "Simpan",
+    "skillUpdate": "Perbarui",
+    "skillDismiss": "Abaikan",
+    "skillSaved": "Keterampilan tersimpan",
+    "skillDismissed": "Diabaikan",
+    "skillSaveFailed": "Tidak dapat menyimpan keterampilan saat ini. Coba lagi."
   },
   "separateOperation": {
     "title": "Operasi terpisah",
@@ -16423,7 +16453,8 @@
       "notOwner": "Hanya orang yang menghubungkan akun atau paket ini yang bisa melakukan ini."
     },
     "channel": {
-      "membersForbidden": "Hanya pembuat kanal atau Admin yang bisa menambahkan atau menghapus orang."
+      "membersForbidden": "Hanya pembuat kanal atau Admin yang bisa menambahkan atau menghapus orang.",
+      "invalidLeadMode": "Pilih mati, hanya saluran yang dipilih, atau Doug secara bawaan."
     },
     "handle": {
       "invalid": "@ terdiri dari {{min}} sampai {{max}} huruf kecil, angka, - atau _.",
@@ -18729,6 +18760,10 @@
       "wakeSkippedAnon": "Sebutan dari {{name}} tidak sampai ke agen lain",
       "wakeSkippedAudience": "Hanya sebagian orang yang boleh memanggil {{agents}}, dan pekerjaan {{name}} ini tidak datang dari salah satu dari mereka. Orang yang boleh memanggil {{agents}} bisa meneruskan permintaannya.",
       "wakeSkippedCallable": "Pengaturan {{name}} tidak mengizinkannya memanggil {{agents}} (proyek lain, atau tidak ada di daftar agen yang boleh dipanggil). Orang yang mengurus {{name}} bisa mengubahnya di halaman agen.",
+      "compactionIneffective": "Percakapan {{name}} masih hampir penuh meski sudah diringkas. Memulai sesi baru dapat membantu.",
+      "compactionStopped": "{{name}} menjeda ringkasan konteks otomatis setelah beberapa kali gagal.",
+      "providerRetrying": "Penyedia model {{name}} sedang mencoba ulang giliran ini.",
+      "providerRetryingCompact": "Penyedia model {{name}} sedang mencoba ulang giliran ini. Giliran berikutnya akan meringkas konteks terlebih dahulu.",
       "github": {
         "comment": "{{who}} berkomentar di PR #{{number}} ({{repo}}) di GitHub",
         "commentIssue": "{{who}} berkomentar di issue #{{number}} ({{repo}}) di GitHub",
@@ -18870,6 +18905,7 @@
         "proposingAgent": "Mengusulkan agen",
         "askingAgent": "Bertanya ke agen lain",
         "tellingAgent": "Memberi tahu agen lain",
+        "interruptingAgent": "Menghentikan agen lain",
         "findingTools": "Mencari alat",
         "runningCommand": "Menjalankan: {{app}}",
         "runningCommandAny": "Menjalankan perintah",
@@ -19004,6 +19040,7 @@
       "proposingAgent": "mengusulkan agen",
       "askingAgent": "bertanya ke agen lain",
       "tellingAgent": "memberi tahu agen lain",
+      "interruptingAgent": "menghentikan agen lain",
       "findingTools": "mencari alat",
       "runningCommand": "menjalankan: {{app}}",
       "runningCommandAny": "menjalankan perintah",
@@ -24590,5 +24627,28 @@
     "components": "Komponen yang diukur",
     "relative": "{{n}}× Mac acuan",
     "findings": "Yang mengubah harimu"
+  },
+  "channelLead": {
+    "title": "Pimpinan kanal",
+    "help": "Satu agen mengoordinasikan permintaan lintas agen dan pesan terbuka di kanal bersama. Sebutan langsung selalu langsung menuju agen yang disebut.",
+    "modeLabel": "Mode pimpinan",
+    "modeOff": "Nonaktif",
+    "modeExplicit": "Hanya kanal terpilih",
+    "modeDougDefault": "Doug secara bawaan di kanal bersama",
+    "adminsOnly": "Hanya orang yang mengatur workspace yang bisa mengubah ini.",
+    "failed": "Gagal menyimpan. Coba lagi.",
+    "channelLeadLabel": "Pimpinan kanal",
+    "channelLeadHelp": "Mengoordinasikan permintaan lintas agen dan pesan terbuka di sini saat pimpinan kanal aktif untuk workspace.",
+    "channelLeadInherit": "Ikuti bawaan workspace",
+    "channelLeadAgent": "Agen tertentu",
+    "channelLeadNone": "Tanpa pimpinan",
+    "chooseAgent": "Pilih agen",
+    "isolatedLabel": "Memori terisolasi",
+    "isolatedHelp": "Hal yang dipelajari atau diingat agen di sini tetap hanya di kanal ini dan tidak pernah muncul di percakapan lain.",
+    "browserLabel": "Peramban di kanal ini",
+    "browserHelp": "Mengatur agen mana yang boleh membuka halaman atau menjelajah web di sini.",
+    "browserMembers": "Anggota mana pun yang punya peramban",
+    "browserAgent": "Hanya satu agen",
+    "browserNone": "Tidak seorang pun"
   }
 }

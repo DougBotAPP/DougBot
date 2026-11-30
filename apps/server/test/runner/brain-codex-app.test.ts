@@ -13,6 +13,8 @@ import {
 } from "../../runner/brain-codex";
 import {
   approvalCalls,
+  CODEX_APP_IDLE_MS,
+  CODEX_APP_MAX_PROCESSES,
   CodexAppMapper,
   CodexAppServers,
   type CodexAppServersOptions,
@@ -25,6 +27,7 @@ import { CODEX_WINDOWS_CONFIG } from "../../runner/codex-windows";
 import { handleRequest } from "../../runner/handlers";
 import { CODEX_MCP_SERVER, type IpcReply, type McpTaskInfo } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS } from "../../runner/work-hold";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
 /**
@@ -35,7 +38,16 @@ import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const servers: CodexAppServers[] = [];
-const ENV = ["FAKE_CODEX_LOG", "FAKE_CODEX_NO_APP", "FAKE_CODEX_EXEC_MS"];
+const ENV = [
+  "FAKE_CODEX_LOG",
+  "FAKE_CODEX_NO_APP",
+  "FAKE_CODEX_EXEC_MS",
+  "FAKE_CODEX_WINDOW",
+  "FAKE_CODEX_COMPACT",
+  "FAKE_CODEX_COMPACT_MS",
+  "FAKE_CODEX_OLD_THREAD_RPCS",
+  "FAKE_CODEX_TERMS_FILE",
+];
 const CODEX_HOME = process.env.CODEX_HOME;
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
@@ -61,6 +73,10 @@ async function setup(
     ask?: CodexAppServersOptions["ask"];
     onRateLimits?: CodexAppServersOptions["onRateLimits"];
     maxProcesses?: number;
+    log?: (line: string) => void;
+    idleMs?: number;
+    hasHandoff?: CodexAppServersOptions["hasHandoff"];
+    now?: CodexAppServersOptions["now"];
   } = {},
 ) {
   const root = tempDir("brain-codex-app-");
@@ -82,8 +98,12 @@ async function setup(
     runs,
     deltaMs: 5,
     ...(opts.maxProcesses ? { maxProcesses: opts.maxProcesses } : {}),
+    ...(opts.idleMs !== undefined ? { idleMs: opts.idleMs } : {}),
+    ...(opts.hasHandoff ? { hasHandoff: opts.hasHandoff } : {}),
+    ...(opts.now ? { now: opts.now } : {}),
     ...(opts.ask ? { ask: opts.ask } : {}),
     ...(opts.onRateLimits ? { onRateLimits: opts.onRateLimits } : {}),
+    ...(opts.log ? { log: opts.log } : {}),
   });
   servers.push(app);
   const ctx = {
@@ -166,10 +186,20 @@ test.skipIf(!posix)(
     const first = start(t.ctx, request(1, "Say pong"));
     await first.done;
     expect(deltas(first.events)).toBe("pong");
-    // The same usage and answer exec gives for this turn (TURN1 of brain-codex.test.ts).
+    // The same usage and answer exec gives for this turn (TURN1 of brain-codex.test.ts), led by `turn_started`.
     expect(notDeltas(first.events)).toEqual([
+      { type: "turn_started" },
       // One model request: said twice by Codex, counted once.
-      { type: "usage", input: 17806, output: 5, source: "plan", cacheRead: 6912, calls: 1, maxContext: 17806 },
+      {
+        type: "usage",
+        input: 17806,
+        output: 5,
+        source: "plan",
+        cacheRead: 6912,
+        calls: 1,
+        maxContext: 17806,
+        lastContextTokens: 17811,
+      },
       { type: "done", text: "pong", session: { id: SESSION } },
     ]);
     const [threadStart] = t.rpcs("thread/start");
@@ -206,9 +236,10 @@ test.skipIf(!posix)(
       '{"type":"turn.completed","usage":{"input_tokens":200,"cached_input_tokens":50,"output_tokens":30}}',
     ].flatMap((l) => exec.line(l));
     const execAll = [...execEvents, ...exec.finish({ exitCode: 0, sessionId: SESSION })];
-    // Only the app-server says the turn's model requests and the biggest one.
-    const steps = (e: (typeof execAll)[number]) => (e.type === "usage" ? { ...e, calls: 1, maxContext: 200 } : e);
-    expect(notDeltas(second.events)).toEqual(notDeltas(execAll.map(steps)));
+    // Only the app-server says the turn's model requests, the biggest one and the last call's total tokens.
+    const steps = (e: (typeof execAll)[number]) =>
+      e.type === "usage" ? { ...e, calls: 1, maxContext: 200, lastContextTokens: 230 } : e;
+    expect(notDeltas(second.events)).toEqual([{ type: "turn_started" }, ...notDeltas(execAll.map(steps))]);
     // Live text: the message that came whole, then the streamed one.
     expect(deltas(second.events)).toBe("I’ll check the folder now.\n\nDone: tests pass.");
     // One process, one thread; model and effort per turn (xhigh and max are high).
@@ -533,6 +564,8 @@ test.skipIf(!posix)("a usage limit is limit + plan_limit, as exec's", async () =
   const turn = start(t.ctx, request(13, "LIMIT"));
   await turn.done;
   expect(notDeltas(turn.events)).toEqual([
+    { type: "turn_started" },
+    { type: "provider_retry", attempt: 1, error: "Reconnecting... 1/5" },
     { type: "limit" },
     { type: "error", code: "plan_limit", message: "You've hit your usage limit. Try again later.", worked: false },
   ]);
@@ -914,3 +947,396 @@ test("two different messages that read alike are both sent", () => {
   }
   expect(sent.join("")).toBe("Feito.\n\nFeito.");
 });
+
+test.skipIf(!posix)(
+  "compactFirst (doug-0093): runs thread/compact/start before turn/start, rejects steer while compacting, and keeps thread warm",
+  async () => {
+    process.env.FAKE_CODEX_WINDOW = "200000";
+    process.env.FAKE_CODEX_COMPACT = "ok";
+    process.env.FAKE_CODEX_COMPACT_MS = "120";
+    const t = await setup();
+    const first = start(t.ctx, request(1, "Say pong"));
+    await first.done;
+    expect(first.events).toContainEqual(
+      expect.objectContaining({ type: "usage", lastContextTokens: 17811, contextWindow: 200_000 }),
+    );
+
+    const second = start(t.ctx, request(2, "After compact", { compactFirst: true }));
+    await waitFor(() => second.events.some((e) => e.type === "compaction" && e.status === "started"));
+    // Steering while compacting returns no_turn so messages stay in the inbox.
+    const steerReply = await t.app.steer(AGENT.id, {
+      runId: run(2),
+      session: SESSION,
+      messages: [{ uuid: U1, text: "wait" }],
+    });
+    expect(steerReply).toEqual({ status: "no_turn", reason: "Compacting context" });
+    await second.done;
+
+    expect(t.starts()).toHaveLength(1);
+    expect(t.rpcs("thread/compact/start")).toEqual([{ threadId: THREAD }]);
+    expect(second.events.filter((e) => e.type === "compaction")).toEqual([
+      { type: "compaction", status: "started", trigger: "requested" },
+      { type: "compaction", status: "completed", trigger: "requested", usedTokens: 40_100, contextWindow: 200_000 },
+    ]);
+    // Per-turn usage after resetBase reflects only the user turn, not the compaction turn.
+    expect(second.events).toContainEqual(
+      expect.objectContaining({
+        type: "usage",
+        input: 17806,
+        output: 5,
+        lastContextTokens: 17811,
+        contextWindow: 200_000,
+      }),
+    );
+    expect(second.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
+  },
+);
+
+test.skipIf(!posix)(
+  "compactFirst failure and timeout (doug-0093): emit failed/timed_out and still proceed to turn/start",
+  async () => {
+    // 1. Failed compaction turn still runs the user turn.
+    process.env.FAKE_CODEX_COMPACT = "fail";
+    process.env.FAKE_CODEX_COMPACT_MS = "20";
+    const t1 = await setup();
+    const r1 = start(t1.ctx, request(1, "Go on", { compactFirst: true }));
+    await r1.done;
+    expect(r1.events.filter((e) => e.type === "compaction")).toEqual([
+      { type: "compaction", status: "started", trigger: "requested" },
+      { type: "compaction", status: "failed", trigger: "requested", reason: "compaction failed" },
+    ]);
+    expect(r1.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
+
+    // 2. Timed-out compaction sends turn/interrupt, emits timed_out, and still completes the user turn.
+    process.env.FAKE_CODEX_COMPACT = "hang";
+    const t2 = await setup();
+    const r2 = start(t2.ctx, request(2, "Still answer", { compactFirst: true, compactionTimeoutMs: 80 }));
+    await r2.done;
+    expect(t2.rpcs("turn/interrupt").length).toBeGreaterThanOrEqual(1);
+    expect(r2.events.filter((e) => e.type === "compaction")).toEqual([
+      { type: "compaction", status: "started", trigger: "requested" },
+      { type: "compaction", status: "timed_out", trigger: "requested", reason: "compaction timed out" },
+    ]);
+    expect(r2.events.at(-1)).toEqual({ type: "done", text: "pong", session: { id: SESSION } });
+  },
+);
+
+test.skipIf(!posix)(
+  "missing usage never emits zero usage; provider_retry, native compaction, codex exec unsupported and cli_config_restart (doug-0093)",
+  async () => {
+    process.env.FAKE_CODEX_WINDOW = "200000";
+    const logs: string[] = [];
+    const t = await setup({ log: (l) => logs.push(l) });
+
+    // No tokenUsage notification -> no usage event with zeros.
+    const noUsage = start(t.ctx, request(1, "NO_USAGE"));
+    await noUsage.done;
+    expect(noUsage.events.some((e) => e.type === "usage")).toBe(false);
+    expect(noUsage.events.at(-1)).toEqual({ type: "done", text: "done-no-usage", session: { id: SESSION } });
+
+    // Provider retries with willRetry: true + spontaneous native compaction.
+    const retried = start(t.ctx, request(2, "RETRIES3 NATIVE_COMPACT"));
+    await retried.done;
+    expect(retried.events.filter((e) => e.type === "provider_retry")).toEqual([
+      { type: "provider_retry", attempt: 1, error: "Reconnecting... 1/5" },
+      { type: "provider_retry", attempt: 2, error: "Reconnecting... 2/5" },
+      { type: "provider_retry", attempt: 3, error: "Reconnecting... 3/5" },
+    ]);
+    expect(retried.events).toContainEqual({
+      type: "compaction",
+      status: "completed",
+      trigger: "native",
+      usedTokens: 55_200,
+      contextWindow: 200_000,
+    });
+
+    // Structural change (contextTokens) logs cli_config_restart with diff fields and increments counter.
+    const restarted = start(t.ctx, request(3, "Say pong", { contextTokens: 400_000 }));
+    await restarted.done;
+    expect(t.starts()).toHaveLength(2);
+    expect(t.app.configRestartCount).toBe(1);
+    expect(logs).toContain("codex cli_config_restart reason=configuration-change fields=context count=1");
+
+    // codex exec fallback emits compaction: unsupported when compactFirst is requested.
+    process.env.FAKE_CODEX_NO_APP = "1";
+    const tExec = await setup();
+    const execTurn = start(tExec.ctx, request(4, "Fallback", { compactFirst: true }));
+    await execTurn.done;
+    expect(execTurn.events).toContainEqual({ type: "compaction", status: "unsupported", trigger: "requested" });
+    expect(execTurn.events.at(-1)).toEqual({ type: "done", text: "exec: Fallback", session: { id: SESSION } });
+  },
+);
+
+test("app-server narration: pre-tool commentary never leaks; post-tool commentary promotes when final is empty", () => {
+  // (i) Pre-tool commentary + tool + empty final -> done.text === ""
+  const pre = new CodexAppMapper({ cwd: "" });
+  pre.started({ id: "m1", type: "agentMessage", phase: "commentary" });
+  pre.completed({ id: "m1", type: "agentMessage", phase: "commentary", text: "Vou rodar os testes..." });
+  pre.started({ id: "c1", type: "commandExecution" });
+  pre.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "bun test",
+    aggregatedOutput: "ok",
+    exitCode: 0,
+    status: "completed",
+  });
+  const preEnd = pre.end({ id: "t1", status: "completed" } as never, SESSION, []);
+  expect(preEnd.at(-1)).toEqual({ type: "done", text: "", session: { id: SESSION } });
+
+  // (ii) Tool + post-tool commentary + empty final -> commentary promoted with text_delta, whitespace trimmed.
+  const post = new CodexAppMapper({ cwd: "" });
+  post.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "bun test",
+    aggregatedOutput: "ok",
+    exitCode: 0,
+    status: "completed",
+  });
+  post.started({ id: "m2", type: "agentMessage", phase: "commentary" });
+  expect(post.completed({ id: "m2", type: "agentMessage", text: "  Pronto, tudo passou. \n" }).text).toBeUndefined();
+  post.completed({ id: "m3", type: "agentMessage", phase: "final_answer", text: "   \n" });
+  const postEnd = post.end({ id: "t2", status: "completed" } as never, SESSION, []);
+  expect(postEnd[0]).toEqual({ type: "text_delta", text: "Pronto, tudo passou." });
+  expect(postEnd.at(-1)).toEqual({ type: "done", text: "Pronto, tudo passou.", session: { id: SESSION } });
+
+  // (iii) turn.status === "failed" with 5xx or stream drop carries retryable: true, cause, worked: true.
+  const overloaded = new CodexAppMapper({ cwd: "" });
+  overloaded.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "git status",
+    aggregatedOutput: "",
+    exitCode: 0,
+    status: "completed",
+  });
+  expect(
+    overloaded.end(
+      {
+        id: "t3",
+        status: "failed",
+        error: { message: "Server overloaded", codexErrorInfo: "serverOverloaded" },
+      } as never,
+      SESSION,
+      [],
+    ),
+  ).toEqual([
+    {
+      type: "error",
+      code: "codex_failed",
+      message: "Server overloaded",
+      retryable: true,
+      cause: "provider_transient",
+      worked: true,
+    },
+  ]);
+
+  const dropped = new CodexAppMapper({ cwd: "" });
+  dropped.completed({
+    id: "c1",
+    type: "commandExecution",
+    command: "git status",
+    aggregatedOutput: "",
+    exitCode: 0,
+    status: "completed",
+  });
+  expect(
+    dropped.end(
+      {
+        id: "t4",
+        status: "failed",
+        error: { message: "Stream disconnected", codexErrorInfo: "responseStreamDisconnected" },
+      } as never,
+      SESSION,
+      [],
+    ),
+  ).toEqual([
+    {
+      type: "error",
+      code: "codex_failed",
+      message: "Stream disconnected",
+      retryable: true,
+      cause: "network",
+      worked: true,
+    },
+  ]);
+});
+
+test.skipIf(!posix)(
+  "backgroundTerminals hold ceilings, thread/unsubscribe before close + thread/resume next turn, and hasHandoff guard",
+  async () => {
+    let clock = 2_000_000;
+    let handoff = false;
+    const t = await setup({ idleMs: 50, now: () => clock, hasHandoff: (id) => id === AGENT.id && handoff });
+    const termsFile = path.join(path.dirname(process.env.FAKE_CODEX_LOG ?? ""), "terms.txt");
+    process.env.FAKE_CODEX_TERMS_FILE = termsFile;
+    writeFileSync(termsFile, "term-1\n");
+
+    await start(t.ctx, request(31, "Say pong")).done;
+    expect(t.app.size).toBe(1);
+    expect(t.app.warm(`${AGENT.id}:${SESSION}`)).toBe(true);
+
+    // Held by active background terminal during normal idle and reclaimIdle
+    await new Promise((r) => setTimeout(r, 150));
+    expect(t.app.size).toBe(1);
+    expect(t.rpcs("thread/backgroundTerminals/list").length).toBeGreaterThan(0);
+    expect(await t.app.reclaimIdle()).toBe(false);
+    expect(await t.app.releaseQuietHeld()).toBe(0);
+
+    // Releases at 10m via releaseQuietHeld, sending thread/unsubscribe before closing, and resumes cleanly next turn
+    clock += WORK_HOLD_LOW_MEM_QUIET_MS;
+    expect(await t.app.releaseQuietHeld()).toBe(1);
+    expect(t.app.size).toBe(0);
+    expect(t.rpcs("thread/unsubscribe").at(-1)).toEqual({ threadId: THREAD });
+
+    // Next turn resumes the thread on a fresh app-server; test 30m quiet ceiling
+    await start(t.ctx, request(32, "Say pong")).done;
+    expect(t.rpcs("thread/resume").at(-1)).toMatchObject({ threadId: THREAD });
+    expect(t.app.size).toBe(1);
+    clock += WORK_HOLD_QUIET_MS;
+    await waitFor(() => t.app.size === 0, 2000);
+
+    // Test 4h absolute ceiling even when terminal list changes
+    writeFileSync(termsFile, "term-init\n");
+    await start(t.ctx, request(33, "Say pong")).done;
+    expect(await t.app.reclaimIdle()).toBe(false);
+    for (let step = 0; step < 11; step++) {
+      clock += 20 * 60_000;
+      writeFileSync(termsFile, `term-${step}\n`);
+      expect(await t.app.reclaimIdle()).toBe(false);
+    }
+    clock += 20 * 60_000 + 1;
+    writeFileSync(termsFile, "term-final\n");
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.size).toBe(0);
+
+    // Browser handoff blocks idle release and reclaim even with no background terminals
+    writeFileSync(termsFile, "");
+    handoff = true;
+    await start(t.ctx, request(34, "Say pong")).done;
+    await new Promise((r) => setTimeout(r, 150));
+    expect(t.app.size).toBe(1);
+    expect(await t.app.reclaimIdle()).toBe(false);
+    handoff = false;
+    await waitFor(() => t.app.size === 0, 2000);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "steer policy: urgent steer while approval waits on a person never calls turn/interrupt",
+  async () => {
+    let resolveAsk!: (reply: { ok: true; text: string }) => void;
+    let asked = false;
+    const t = await setup({
+      ask: () => {
+        asked = true;
+        return new Promise((resolve) => {
+          resolveAsk = resolve;
+        });
+      },
+    });
+    const turn = start(t.ctx, request(20, "APPROVE npm install left-pad"));
+    await waitFor(() => asked, 10_000);
+    expect(turn.events.some((e) => e.type === "turn_started")).toBe(true);
+
+    // Urgent steer while decideApproval is open must NOT interrupt the turn (keeps the approval card alive).
+    const reply = await t.app.steer(AGENT.id, {
+      runId: run(20),
+      session: SESSION,
+      messages: [{ uuid: U1, text: "aguarda", urgent: true }],
+    });
+    expect(reply).toEqual({ status: "accepted", accepted: [U1] });
+    expect(t.rpcs("turn/interrupt")).toHaveLength(0);
+    expect(t.rpcs("turn/steer")).toHaveLength(1);
+
+    resolveAsk({ ok: true, text: JSON.stringify({ behavior: "allow" }) });
+    await turn.done;
+    expect(t.rpcs("turn/interrupt")).toHaveLength(0);
+    expect(turn.events.at(-1)).toMatchObject({ type: "done", text: "decision: accept" });
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "older Codex CLI returning -32601 on thread/backgroundTerminals/list and thread/unsubscribe falls back silently",
+  async () => {
+    process.env.FAKE_CODEX_OLD_THREAD_RPCS = "1";
+    const t = await setup({ idleMs: 50 });
+    const first = start(t.ctx, request(41, "Say pong"));
+    await first.done;
+    expect(answerOf(first.events)).toBe("pong");
+    await waitFor(() => t.app.size === 0 && t.rpcs("thread/unsubscribe").length > 0, 2000);
+    expect(t.rpcs("thread/backgroundTerminals/list").length).toBeGreaterThan(0);
+
+    const second = start(t.ctx, request(42, "Say pong"));
+    await second.done;
+    expect(answerOf(second.events)).toBe("pong");
+    expect(t.rpcs("thread/resume").at(-1)).toMatchObject({ threadId: THREAD });
+  },
+  15_000,
+);
+
+test.skipIf(!posix)(
+  "Codex defaults to 30m idle and 1 warm process per agent; reclaimIdle evicts default before coding and critical memory closes both",
+  async () => {
+    expect(CODEX_APP_IDLE_MS).toBe(30 * 60_000);
+    expect(CODEX_APP_MAX_PROCESSES).toBe(1);
+
+    let clock = 8_000_000;
+    const JUNIN = { id: "0193bbbb-bbbb-7ccc-8ddd-eeeeffff0099", handle: "junin" };
+    const SESSION_JUNIN = "0193cccc-0000-7000-8000-000000000099";
+    const t = await setup({ now: () => clock });
+    const juninFolder = await agentWorkspace(path.join(t.root, "ws"), JUNIN);
+    mkdirSync(path.join(juninFolder, "app"), { recursive: true });
+    const juninCtx = { ...t.ctx, folder: juninFolder };
+
+    // Older coding session (JUNIN) vs newer default session (AGENT)
+    await start(
+      juninCtx,
+      request(51, "Say pong", { agent: JUNIN, session: { id: SESSION_JUNIN, resume: false }, idleTier: "coding" }),
+    ).done;
+    clock += 10_000;
+    await start(t.ctx, request(52, "Say pong")).done;
+    expect(t.app.size).toBe(2);
+    expect(t.app.idleCandidate()).toEqual({ since: 8_010_000, spare: false, tier: "default" });
+
+    // Normal reclaim evicts default first, sparing JUNIN
+    expect(await t.app.reclaimIdle()).toBe(true);
+    expect(t.app.process(AGENT.id, SESSION)).toBeUndefined();
+    expect(t.app.process(JUNIN.id, SESSION_JUNIN)?.exited).toBe(false);
+
+    // Critical memory (`includeCoding: true`) closes JUNIN too
+    expect(await t.app.releaseAllIdle({ includeCoding: false })).toBe(0);
+    expect(await t.app.releaseAllIdle({ includeCoding: true })).toBe(1);
+    expect(t.app.size).toBe(0);
+
+    // Manual override via setLimits(idleMs) and reset via setLimits({ idleMs: null })
+    t.app.setLimits({ idleMs: 45_000 });
+    expect(t.app.idleMsFor("coding")).toBe(45_000);
+    t.app.setLimits({ idleMs: null });
+    expect(t.app.idleMsFor("coding")).toBe(CODEX_APP_IDLE_MS);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "steer policy: waitsForRunningTools never calls turn/interrupt even if urgent is set",
+  async () => {
+    const t = await setup();
+    const turn = start(t.ctx, request(21, "WAIT for colleague"));
+    await waitFor(() => deltas(turn.events).includes("Working"), 10_000);
+    const reply = await t.app.steer(AGENT.id, {
+      runId: run(21),
+      session: SESSION,
+      messages: [{ uuid: U1, text: "update from teammate", urgent: true, waitsForRunningTools: true }],
+    });
+    expect(reply).toEqual({ status: "accepted", accepted: [U1] });
+    await turn.done;
+    expect(t.rpcs("turn/interrupt")).toHaveLength(0);
+    expect(t.rpcs("turn/steer")).toHaveLength(1);
+    expect(turn.events.filter((e) => e.type === "steer_read")).toEqual([{ type: "steer_read", uuids: [U1] }]);
+  },
+  20_000,
+);

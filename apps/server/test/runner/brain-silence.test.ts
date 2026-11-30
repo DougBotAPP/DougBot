@@ -140,7 +140,7 @@ test("parser: calls in flight until their result, a compaction while the CLI say
   p.push(line({ type: "system", subtype: "compact_boundary", parent_tool_use_id: null }));
   expect(p.compacting).toBe(false);
   expect(p.push(line({ type: "system", subtype: "api_retry", retry_delay_ms: 4000, error: "overloaded" }))).toEqual({
-    events: [],
+    events: [{ type: "provider_retry", attempt: 1, delayMs: 4000, error: "overloaded" }],
     retryInMs: 4000,
   });
 });

@@ -201,7 +201,38 @@ export const agentSkills = pgTable(
       .notNull()
       .references(() => skills.id, { onDelete: "cascade" }),
     enabled: boolean().notNull().default(true),
+    /**
+     * Revision in `skill_revisions` currently installed for this agent (docs/adr/doug-0096-memory-reviewer.md).
+     * Null falls back to `skills.body`. Created by `EXTRA_COLUMNS`.
+     */
+    installedRevision: integer(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.agentId, t.skillId), index().on(t.orgId)],
+);
+
+/**
+ * Append-only skill revisions (docs/adr/doug-0096-memory-reviewer.md): never deleted. Each agent points to its own
+ * installed revision via `agent_skills.installed_revision`, isolating learned revisions to one agent at a time.
+ * Created by `EXTRA_COLUMNS`.
+ */
+export const skillRevisions = pgTable(
+  "skill_revisions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    skillId: uuid()
+      .notNull()
+      .references(() => skills.id, { onDelete: "cascade" }),
+    revision: integer().notNull(),
+    description: text().notNull(),
+    body: text().notNull(),
+    metadata: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    createdByKind: text().$type<"person" | "agent" | "reviewer">().notNull(),
+    createdById: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("skill_revisions_skill_id_revision_idx").on(t.skillId, t.revision), index().on(t.orgId)],
 );

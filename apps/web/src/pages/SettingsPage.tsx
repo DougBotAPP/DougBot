@@ -94,6 +94,7 @@ import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BringOver } from "@/components/BringOver";
 import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
+import { ChannelLeadCard } from "@/components/ChannelLeadCard";
 import { CompanyRequestsSection } from "@/components/CompanyRequests";
 import { ConnectorsSection } from "@/components/Connectors";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
@@ -105,6 +106,7 @@ import { InstinctModeCard } from "@/components/InstinctModeCard";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
+import { MemoryReviewCard } from "@/components/MemoryReviewCard";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
@@ -736,6 +738,8 @@ function GeneralSection() {
       {personal ? workspaceCard : contextCard}
       <CommonInstructionsCard />
       <InstinctModeCard />
+      <MemoryReviewCard />
+      {!personal && <ChannelLeadCard />}
       <WorkspaceToolsCard />
 
       <TeamMemoryCard />

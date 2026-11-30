@@ -16,6 +16,7 @@ import {
   enqueue,
   enqueueAccountContacts,
   enqueueAutonomyReport,
+  enqueueIdleMemoryReviews,
   enqueueIdleReflections,
   enqueueOverdueAccountDeletions,
   enqueueOverdueDeletions,
@@ -701,6 +702,8 @@ export function startWorkers(deps: WorkerDeps) {
     every("reflections", WORKER_INTERVALS_MS.reflections, async () => {
       const queued = await enqueueIdleReflections(context);
       if (queued > 0) log.info("idle threads queued for reflection", { queued });
+      const reviews = await enqueueIdleMemoryReviews(context);
+      if (reviews > 0) log.info("idle conversations queued for memory review", { reviews });
     });
     // One consolidation job per organization per day (dedupe key = org + date: replicas don't double it), spread
     // over hours: they share the long lane with agent runs.

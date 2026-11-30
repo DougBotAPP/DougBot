@@ -8,6 +8,7 @@ import {
   type Cadence,
   cadenceOf,
   isLearnedLine,
+  isMemoryReviewLine,
   LEARNED_KEY,
   type LearnedHow,
   type LearnedLang,
@@ -93,7 +94,8 @@ async function answerOf(db: Database, run: typeof agentRuns.$inferSelect): Promi
     m.body.trim() !== "" &&
     !isQuickAck(m.meta) &&
     !isMediaAfterReply(m.meta) &&
-    !isLearnedLine(m.meta);
+    !isLearnedLine(m.meta) &&
+    !isMemoryReviewLine(m.meta);
   if (run.background) {
     // A routine's run speaks only through `hand_off`: where it handed off is where people saw it.
     const [handed] = await db

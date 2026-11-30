@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { type ModelRequest, systemText } from "@dougbot/providers";
+import type { ModelRequest } from "@dougbot/providers";
 import type { BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
   addChannelMember,
@@ -10,8 +10,10 @@ import {
   createArtifact,
   createBlockToolSource,
   drainOutbox,
+  enqueue,
   getArtifact,
   getPoll,
+  insertMessage,
   keepBlock,
   listArtifacts,
   listMessages,
@@ -139,30 +141,109 @@ describe("the prompt", () => {
     expect(manual.isError).toBeUndefined();
   });
 
-  test("says when to show a block only where the tools are, and never in a routine's run", async () => {
-    f = await setup();
+  test("says when to show a block on the tool itself, only where the tools are and never in a routine's run", async () => {
+    f = await setup({ blockTools: true, reply: () => ({ chunks: ["ok"] }) });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
-    const [run] = await f.db.select().from(schema.agentRuns);
-    if (!run) throw new Error("no run");
-    const system = async (r: typeof run, options: { blocks?: boolean; routine?: boolean }) => {
-      const ctx = await buildRunContext(f.db, r, f.agent, { maxMessages: 30, toolsAvailable: true, ...options });
-      return systemText(ctx.system);
-    };
-    expect(await system(run, { blocks: true })).toContain("show_block");
-    expect(await system(run, {})).not.toContain("show_block");
-    expect(await system(run, { blocks: true, routine: true })).not.toContain("show_block");
-    expect(await system({ ...run, background: true }, { blocks: true })).not.toContain("show_block");
+    await drainOutbox(f.db, f.handlers);
+    const personReq = f.provider.calls[0]?.request;
+    const showDef = personReq?.tools?.find((t) => t.name === "show_block");
+    expect(showDef?.description).toContain(
+      "Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices.",
+    );
+
+    // A routine's background run never lists show_block or start_poll, and system[0] stays static across flags (ADR doug-0098).
+    const trigger = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "confere os números",
+    });
+    const [bgRun] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+        trigger: "router",
+        hop: 1,
+        background: true,
+      })
+      .returning();
+    if (!bgRun) throw new Error("no background run");
+    await enqueue(f.db, {
+      orgId: f.org.id,
+      kind: "agent_run.execute",
+      payload: { runId: bgRun.id },
+      dedupeKey: `agent_run.execute:${bgRun.id}`,
+    });
+    await drainOutbox(f.db, f.handlers);
+    const routineReq = f.provider.calls.filter((c) => !c.request.outputSchema).at(-1)?.request;
+    expect(routineReq).toBeDefined();
+    expect((routineReq?.tools ?? []).map((t) => t.name)).not.toContain("show_block");
+    expect((routineReq?.tools ?? []).map((t) => t.name)).not.toContain("start_poll");
+
+    const [withBlocks, withoutBlocks, inRoutine] = await Promise.all([
+      buildRunContext(f.db, bgRun, f.agent, { maxMessages: 30, toolsAvailable: true, blocks: true }),
+      buildRunContext(f.db, bgRun, f.agent, { maxMessages: 30, toolsAvailable: true }),
+      buildRunContext(f.db, bgRun, f.agent, { maxMessages: 30, toolsAvailable: true, blocks: true, routine: true }),
+    ]);
+    expect(withBlocks.system[0]?.text).toBe(withoutBlocks.system[0]?.text);
+    expect(withBlocks.system[0]?.text).toBe(inRoutine.system[0]?.text);
+    await f.close();
+
+    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
+    await drainOutbox(f.db, f.handlers);
+    expect(f.provider.calls[0]?.request.tools?.map((t) => t.name) ?? []).not.toContain("show_block");
   });
 
-  test("the ask_choices line, there only when a person is behind the run, keeps a computer session going", async () => {
+  test("ask_choices is offered only when a person is behind the run, and keeps a computer session going", async () => {
     f = await setup();
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
     const [run] = await f.db.select().from(schema.agentRuns);
     if (!run) throw new Error("no run");
+    const bgTrigger = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "rotina",
+    });
+    const [bgRun] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: bgTrigger.id,
+        triggerMessageId: bgTrigger.id,
+        trigger: "router",
+        hop: 1,
+        background: true,
+      })
+      .returning();
+    if (!bgRun) throw new Error("no background run");
+    const source = createBlockToolSource(f.artifactDeps);
+    const toolsFor = (runId: string) =>
+      source.tools({
+        db: f.db,
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: run.triggerMessageId,
+        triggerMessageId: run.triggerMessageId,
+        runId,
+        hop: 1,
+        scopes: new Set(),
+      } as ToolContext);
+    expect((await toolsFor(run.id)).map((t) => t.name)).toContain("ask_choices");
+    expect((await toolsFor(bgRun.id)).map((t) => t.name)).not.toContain("ask_choices");
+
     const context = (choices: boolean) =>
       buildRunContext(f.db, run, f.agent, { maxMessages: 30, toolsAvailable: true, choices });
     const [person, agentAsks] = await Promise.all([context(true), context(false)]);
-    expect(systemText(person.system)).toContain("ask_choices");
+    expect(person.system[0]?.text).toBe(agentAsks.system[0]?.text);
     expect(person.sessionPrompt).toEqual(agentAsks.sessionPrompt);
   });
 });

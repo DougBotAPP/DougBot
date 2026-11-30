@@ -3177,7 +3177,8 @@
       "follow_up": "{{name}}との会話の続き",
       "follow_up_female": "{{name}}との会話の続き",
       "default": "誰も呼ばれなかったため、{{name}}が回答しました",
-      "default_female": "誰も呼ばれなかったため、{{name}}が回答しました"
+      "default_female": "誰も呼ばれなかったため、{{name}}が回答しました",
+      "lead": "{{name}} がここで主導しました"
     }
   },
   "rightHand": {
@@ -3979,6 +3980,35 @@
     "purchaseLimitHelp": "エージェントがカードなしで購入するのは、ここで誰かがすでに承認した同じ商品を同じ価格かそれ以下で、購入全体がこの金額に収まる場合だけです。それ以外は確認します。空欄：すべての購入を確認します。",
     "purchaseLimitExample": "例：200",
     "purchaseLimitOff": "すべての購入を確認"
+  },
+  "memoryReview": {
+    "title": "メモリレビュー",
+    "help": "単一のバックグラウンドレビュアーが、数ターンごとまたは待機後に各エージェントのメモリと再利用可能なスキルを更新します。人が書いた内容は変更しません。",
+    "intervalLabel": "メモリレビュー",
+    "intervalHelp": "各会話をバックグラウンドでレビューする頻度です。15分間の無操作後、新しいセッション時、またはサイドスレッド終了時にも実行されます。",
+    "interval10": "10ターン",
+    "interval20": "20ターン",
+    "interval40": "40ターン",
+    "intervalOff": "オフ",
+    "skillLearningLabel": "スキル学習",
+    "skillLearningHelp": "再利用可能な手順をエージェントのスキルとして保存する方法です。",
+    "skillAutomatic": "自動",
+    "skillAsk": "先に確認",
+    "skillOff": "オフ",
+    "adminsOnly": "変更できるのはオーナーと管理者のみです。",
+    "failed": "保存できませんでした。もう一度お試しください。",
+    "noticeLabel": "メモリレビュー",
+    "added": "追加",
+    "updated": "更新",
+    "forgot": "削除",
+    "skillSuggestionTitle": "スキル {{name}} を保存しますか？",
+    "skillUpdateTitle": "スキル {{name}} を更新しますか？",
+    "skillSave": "保存",
+    "skillUpdate": "更新",
+    "skillDismiss": "閉じる",
+    "skillSaved": "スキルを保存しました",
+    "skillDismissed": "閉じました",
+    "skillSaveFailed": "今はスキルを保存できませんでした。もう一度お試しください。"
   },
   "separateOperation": {
     "title": "別事業",
@@ -16369,7 +16399,8 @@
       "notOwner": "これができるのは、このアカウントまたはプランを接続した人だけです。"
     },
     "channel": {
-      "membersForbidden": "メンバーを追加または削除できるのは、チャンネルを作成した人か管理者だけです。"
+      "membersForbidden": "メンバーを追加または削除できるのは、チャンネルを作成した人か管理者だけです。",
+      "invalidLeadMode": "オフ、選択したチャンネルのみ、またはデフォルトでDougから選んでください。"
     },
     "handle": {
       "invalid": "@は小文字、数字、-、_ で{{min}}〜{{max}}文字にしてください。",
@@ -18675,6 +18706,10 @@
       "wakeSkippedAnon": "{{name}} のメンションはほかのエージェントに届きませんでした",
       "wakeSkippedAudience": "{{agents}} を呼べるのは一部の人だけで、{{name}} のこの作業はその誰からの依頼でもありません。{{agents}} を呼べる人が依頼を引き継げます。",
       "wakeSkippedCallable": "{{name}} の設定では {{agents}} を呼べません（別のプロジェクト、または呼べるエージェントの一覧にない）。{{name}} の担当者がエージェントのページで変更できます。",
+      "compactionIneffective": "{{name}}の会話は要約後もほぼいっぱいです。新しいセッションを開始すると改善する場合があります。",
+      "compactionStopped": "{{name}}は連続した失敗のため、自動コンテキスト要約を一時停止しました。",
+      "providerRetrying": "{{name}}のモデルプロバイダーがこのターンを再試行しています。",
+      "providerRetryingCompact": "{{name}}のモデルプロバイダーがこのターンを再試行しています。次のターンでは先にコンテキストを要約します。",
       "github": {
         "comment": "{{who}}がGitHubでPR #{{number}}（{{repo}}）にコメントしました",
         "commentIssue": "{{who}}がGitHubでIssue #{{number}}（{{repo}}）にコメントしました",
@@ -18816,6 +18851,7 @@
         "proposingAgent": "エージェントを提案しました",
         "askingAgent": "別のエージェントに質問しました",
         "tellingAgent": "別のエージェントに伝えました",
+        "interruptingAgent": "他のエージェントを中断しました",
         "findingTools": "ツールを探しました",
         "runningCommand": "実行: {{app}}",
         "runningCommandAny": "コマンドを実行しました",
@@ -18950,6 +18986,7 @@
       "proposingAgent": "エージェントを提案中",
       "askingAgent": "別のエージェントに質問中",
       "tellingAgent": "別のエージェントに連絡中",
+      "interruptingAgent": "他のエージェントを中断しています",
       "findingTools": "ツールを探しています",
       "runningCommand": "実行中: {{app}}",
       "runningCommandAny": "コマンドを実行中",
@@ -24487,5 +24524,28 @@
     "components": "測定した部品",
     "relative": "基準のMacの{{n}}倍",
     "findings": "日々の作業が変わる点"
+  },
+  "channelLead": {
+    "title": "チャンネルリーダー",
+    "help": "共有チャンネルで複数エージェントへの依頼や宛先のないメッセージを1体のエージェントが調整します。直接メンションは常に指名されたエージェントへ届きます。",
+    "modeLabel": "リーダーモード",
+    "modeOff": "オフ",
+    "modeExplicit": "指定したチャンネルのみ",
+    "modeDougDefault": "共有チャンネルでは既定でDoug",
+    "adminsOnly": "ワークスペースを設定できる人だけが変更できます。",
+    "failed": "保存できませんでした。もう一度お試しください。",
+    "channelLeadLabel": "チャンネルリーダー",
+    "channelLeadHelp": "ワークスペースでチャンネルリーダーが有効なとき、複数エージェントへの依頼や宛先のないメッセージをここで調整します。",
+    "channelLeadInherit": "ワークスペースの既定に従う",
+    "channelLeadAgent": "特定のエージェント",
+    "channelLeadNone": "リーダーなし",
+    "chooseAgent": "エージェントを選ぶ",
+    "isolatedLabel": "独立メモリ",
+    "isolatedHelp": "ここでエージェントが学んだことや覚えたことはこのチャンネル内だけにとどまり、他の会話には出ません。",
+    "browserLabel": "このチャンネルのブラウザ",
+    "browserHelp": "ここでページを開いたりWebを閲覧したりできるエージェントを決めます。",
+    "browserMembers": "ブラウザを使えるメンバー全員",
+    "browserAgent": "1体のエージェントのみ",
+    "browserNone": "誰も使えない"
   }
 }

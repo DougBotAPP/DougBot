@@ -3,6 +3,7 @@ import type { BrowserLink } from "./browser/surface";
 import { browserSurface } from "./browser/surface";
 import type { SeatBrowserLink } from "./browser/tools";
 import { BROWSER_SCOPE } from "./browser/types";
+import { channelBrowserVerdict } from "./channel-policies";
 import { BudgetExceededError, MissingCredentialError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import type { Judge } from "./judge";
@@ -173,6 +174,9 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource {
   async function browserFor(
     ctx: ToolContext,
   ): Promise<{ ok: true; link: BrowserLink; scope: string; where: string } | { ok: false; text: string }> {
+    // Enforce the channel's browser policy before falling back to the server browser (docs/adr/doug-0097-channel-lead-and-context.md §4).
+    const verdict = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+    if (!verdict.allowed) return { ok: false, text: verdict.text };
     const seat = deps.seatLink ? await deps.seatLink(ctx) : null;
     if (seat?.ok) return { ok: true, link: seat.link, scope: seat.scope, where: seat.where };
     if (seat && !seat.noComputer) return { ok: false, text: seat.text };

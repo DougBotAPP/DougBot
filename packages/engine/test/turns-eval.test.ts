@@ -133,7 +133,7 @@ const size = (r: ModelRequest) =>
  * cut, the work ones kept, came to 45,402 (45,849 on the Cloud). The ceiling now holds that, with little room: a new
  * line pays for itself by cutting another, never by raising this number.
  */
-const OI_CEILING_CHARS = 46_000;
+const OI_CEILING_CHARS = 40_000;
 
 test("a DM 'oi' stays under the size ceiling", async () => {
   const [request] = await play(TURNS.find((t) => t.id === "greet-dm") as ScriptedTurn);

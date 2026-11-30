@@ -31,7 +31,6 @@ import type { Judge } from "../judge";
 import { getMessage, listMessages, type MessageView, postPersonMessage } from "../messages";
 import { getMembership } from "../organizations";
 import { outageParkedOf } from "../runs";
-import type { Talker } from "../talker";
 import { listWorkingRuns } from "../working";
 import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
@@ -51,7 +50,6 @@ export interface AppsToolDeps {
   rateLimiter: RateLimiter;
   publicUrl: string;
   judge?: Judge;
-  talker?: Talker;
   gifs?: GifProvider | null;
   /** Reads routine schedule phrases (the workspace's cheap model). */
   context?: ContextDeps;
@@ -665,7 +663,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       }
       const key = args.idempotency_key ?? randomBytes(12).toString("hex");
       const message = await postPersonMessage(
-        { db: deps.db, pubsub: deps.pubsub, judge: deps.judge, talker: deps.talker, gifs: deps.gifs },
+        { db: deps.db, pubsub: deps.pubsub, judge: deps.judge, gifs: deps.gifs },
         p.userId,
         p.orgId,
         channelId,

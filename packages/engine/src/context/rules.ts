@@ -43,7 +43,7 @@ const holdsRules = (db: Executor, orgId: string, agentId: string) =>
  */
 export async function rulesForPerson(
   db: Executor,
-  input: { orgId: string; agentId: string; ownerUserId: string | null; personId: string | null },
+  input: { orgId: string; agentId: string; ownerUserId: string | null; personId: string | null; channelId?: string },
 ) {
   const rows = await db
     .select({
@@ -53,6 +53,7 @@ export async function rulesForPerson(
       at: contextItems.createdAt,
       name: users.name,
       scopeType: contextItems.scopeType,
+      channelIds: contextItems.channelIds,
     })
     .from(contextItems)
     .leftJoin(users, eq(users.id, contextItems.createdById))
@@ -76,13 +77,20 @@ export async function rulesForPerson(
       ),
     ),
   );
-  return rows.filter((r) => r.scopeType === "person" || holds.get(r.by ?? ""));
+  return rows.filter((r) => {
+    // A person-scoped rule (the right hand's, ADR 0137) carries its DM in `channelIds` only to keep it out of
+    // memory review lists; it follows its giver across runs, including into isolated channels (which enforce a
+    // one-way outward fence, docs/adr/doug-0097-channel-lead-and-context.md §4).
+    if (r.scopeType === "person") return true;
+    const inChannel = r.channelIds.length === 0 || (input.channelId ? r.channelIds.includes(input.channelId) : false);
+    return inChannel && Boolean(holds.get(r.by ?? ""));
+  });
 }
 
 /** "# Rules people gave you" for a run, or "" when none holds in it. */
 export async function rulesForRun(
   db: Executor,
-  run: AuthorityRun,
+  run: AuthorityRun & { channelId?: string | null },
   agent: { id: string; ownerUserId: string | null },
 ): Promise<{ text: string; itemIds: string[] }> {
   if (!(await holdsRules(db, run.orgId, agent.id))) return { text: "", itemIds: [] };
@@ -92,6 +100,7 @@ export async function rulesForRun(
     agentId: agent.id,
     ownerUserId: agent.ownerUserId,
     personId: ruleReaderOf(authority),
+    channelId: run.channelId ?? undefined,
   });
   if (rules.length === 0) return { text: "", itemIds: [] };
   const lines = rules.map(

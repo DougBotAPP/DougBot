@@ -248,13 +248,63 @@ const LIMIT_ERRORS =
   /^provider\.(?:free-limit|go-limit|rate-limit|quota|budget-limit|model-budget-limit|chatgpt-limit)$/;
 const AUTH_ERRORS = /^provider\.auth$/;
 
-/** How a turn that went wrong ends: `limit` then `plan_limit`, `not_logged_in`, or `opencode_failed`. */
+const OPENCODE_TIMEOUT = /\btimed?\s*out\b|\btimeout\b|\bdeadline exceeded\b/i;
+const OPENCODE_NETWORK =
+  /\bE(?:CONNRESET|CONNREFUSED|CONNABORTED|TIMEDOUT|NOTFOUND|AI_AGAIN|HOSTUNREACH|NETUNREACH|PIPE)\b|socket hang up|fetch failed|failed to fetch|connection (?:error|reset|refused|closed)|cannot connect|unable to connect|could not connect/i;
+const OPENCODE_TRANSIENT =
+  /\b5(?:0[0234]|2[0-9])\b|internal server error|service unavailable|bad gateway|overloaded|upstream request failed/i;
+
+/** How a turn that went wrong ends: `limit` then `plan_limit`, `not_logged_in`, `timeout`, or `opencode_failed` (ADR doug-0094). */
 export function opencodeProblem(problem: string, worked = false, errorName?: string): CodexBrainEvent[] {
+  const didWork = worked ? { worked: true } : {};
   if ((errorName && LIMIT_ERRORS.test(errorName)) || USAGE_LIMIT.test(problem))
     return [{ type: "limit" }, { type: "error", code: "plan_limit", message: problem, worked }];
   if ((errorName && AUTH_ERRORS.test(errorName)) || OPENCODE_AUTH.test(problem))
-    return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
-  return [{ type: "error", code: "opencode_failed", message: problem, retryable: true }];
+    return [{ type: "error", code: "not_logged_in", message: problem, retryable: true, ...didWork }];
+  if (errorName === "provider.timeout" || OPENCODE_TIMEOUT.test(problem))
+    return [{ type: "error", code: "timeout", message: problem, retryable: true, ...didWork }];
+  if (errorName === "provider.transport" || OPENCODE_NETWORK.test(problem))
+    return [
+      { type: "error", code: "opencode_failed", message: problem, retryable: true, cause: "network", ...didWork },
+    ];
+  if (
+    errorName === "provider.internal" ||
+    errorName === "ServiceUnavailableError" ||
+    OPENCODE_TRANSIENT.test(problem)
+  ) {
+    return [
+      {
+        type: "error",
+        code: "opencode_failed",
+        message: problem,
+        retryable: true,
+        cause: "provider_transient",
+        ...didWork,
+      },
+    ];
+  }
+  return [{ type: "error", code: "opencode_failed", message: problem, retryable: true, ...didWork }];
+}
+
+/** Reads OpenCode's `_meta["opencode/retry"]` retry notice on a `session/update` (ADR doug-0094). */
+function opencodeRetryMeta(update: unknown): { attempt: number; delayMs: number; isTimeout: boolean } | null {
+  if (!isRecord(update) || !isRecord(update._meta) || !("opencode/retry" in update._meta)) return null;
+  const retry = update._meta["opencode/retry"];
+  if (retry === null) return { attempt: 1, delayMs: 0, isTimeout: true };
+  if (!isRecord(retry)) return null;
+  const attempt = typeof retry.attempt === "number" && Number.isFinite(retry.attempt) ? retry.attempt : 1;
+  const delayMs =
+    typeof retry.delayMs === "number" && Number.isFinite(retry.delayMs) && retry.delayMs > 0
+      ? retry.delayMs
+      : typeof retry.next === "number" && Number.isFinite(retry.next) && retry.next > Date.now()
+        ? retry.next - Date.now()
+        : 0;
+  const err = isRecord(retry.error) ? retry.error : null;
+  const isTimeout =
+    err?.type === "provider.timeout" ||
+    OPENCODE_TIMEOUT.test(str(err?.message)) ||
+    OPENCODE_TIMEOUT.test(str(retry.message));
+  return { attempt, delayMs, isTimeout };
 }
 
 /** An error's words (an ACP error's without JSON-RPC's "Internal error: " in front) and OpenCode 2's error name. */
@@ -606,6 +656,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   });
   const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
+  const silenceMs = opts.silenceMs ?? OPENCODE_SILENCE_MS;
   /** What the turn's callbacks change as it goes. */
   const s = {
     sessionId: null as string | null,
@@ -613,6 +664,11 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     refusedAsk: null as string | null,
     stopping: null as "canceled" | "silence" | "breach" | null,
     killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    /** Last real turn progress (updated on non-retry updates; repeated timeout retries do not extend it, ADR doug-0094). */
+    lastProgressAt: Date.now(),
+    retryAttempt: 0,
+    retryGraceUntil: 0,
+    timedOutRetry: false,
   };
   /** Messages handed with `brain.steer` and not read yet, with the step they were handed at. */
   const steered: { uuids: string[]; step: number }[] = [];
@@ -638,6 +694,26 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
         // A `chat` turn that met a tool of OpenCode's own says nothing more: what that tool did goes nowhere.
         if (s.stopping === "breach") return;
         admit();
+        const retry = opencodeRetryMeta(params.update);
+        if (retry) {
+          const now = Date.now();
+          if (s.retryAttempt === 0 && retry.attempt <= 1) {
+            // First retry: grant 1.2x delay grace (at least silenceMs) and reset silence once (ADR doug-0094).
+            s.retryAttempt = 1;
+            s.lastProgressAt = now;
+            s.retryGraceUntil = now + Math.max(silenceMs, Math.round(retry.delayMs * 1.2));
+            if (retry.isTimeout) s.timedOutRetry = true;
+          } else {
+            // Subsequent retries do not extend the silence clock, letting stall detection cut and trigger failover.
+            s.retryAttempt = Math.max(s.retryAttempt + 1, retry.attempt);
+            if (retry.isTimeout || s.retryAttempt >= 2) s.timedOutRetry = true;
+          }
+          return;
+        }
+        s.lastProgressAt = Date.now();
+        s.retryAttempt = 0;
+        s.retryGraceUntil = 0;
+        s.timedOutRetry = false;
         const events = reader.update(params.update);
         if (reader.breach) return stop("breach");
         for (const event of events) emit(event);
@@ -684,10 +760,10 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const onAbort = () => stop("canceled");
   if (opts.signal.aborted) onAbort();
   else opts.signal.addEventListener("abort", onAbort, { once: true });
-  const silenceMs = opts.silenceMs ?? OPENCODE_SILENCE_MS;
   const silence = setInterval(
     () => {
-      if (s.sessionId && reader.running.size === 0 && Date.now() - conn.lastHeard > silenceMs) stop("silence");
+      const deadline = Math.max(s.lastProgressAt + silenceMs, s.retryGraceUntil);
+      if (s.sessionId && reader.running.size === 0 && Date.now() > deadline) stop("silence");
     },
     Math.min(15_000, Math.max(50, silenceMs / 4)),
   );
@@ -700,13 +776,23 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     } else if (s.stopping === "silence") {
       const span =
         silenceMs >= 60_000 ? `${Math.round(silenceMs / 60_000)} minutes` : `${Math.round(silenceMs / 1000)} seconds`;
-      emit({ type: "limit" });
-      emit({
-        type: "error",
-        code: "plan_limit",
-        message: `OpenCode said nothing for ${span} with no tool running, as it does while its provider refuses it at a usage limit, so the turn stopped.`,
-        worked: reader.worked,
-      });
+      if (s.timedOutRetry) {
+        emit({
+          type: "error",
+          code: "timeout",
+          message: `OpenCode kept retrying timed-out provider requests for ${span}, so the turn stopped.`,
+          retryable: true,
+          worked: reader.worked,
+        });
+      } else {
+        emit({ type: "limit" });
+        emit({
+          type: "error",
+          code: "plan_limit",
+          message: `OpenCode said nothing for ${span} with no tool running, as it does while its provider refuses it at a usage limit, so the turn stopped.`,
+          worked: reader.worked,
+        });
+      }
     }
     return s.stopping !== null;
   };
@@ -806,6 +892,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     }
 
     if (stopped()) return;
+    s.lastProgressAt = Date.now();
     const answer = await conn
       .request<Record<string, unknown> | null>("session/prompt", {
         sessionId,
@@ -824,7 +911,14 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     if (!answer.ok) {
       if ((answer.error as ExitError).exit) throw answer.error;
       const problem = acpProblem(answer.error);
-      if (problem.auth) return fail("not_logged_in", problem.message, true);
+      if (problem.auth)
+        return emit({
+          type: "error",
+          code: "not_logged_in",
+          message: problem.message,
+          retryable: true,
+          ...(reader.worked ? { worked: true } : {}),
+        });
       for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) emit(event);
       return;
     }
@@ -840,7 +934,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     }
     const text = reader.answer || reader.streamed;
     if (stopReason === "refusal" && !text.trim()) return fail("model_refused", "The model refused to answer.");
-    readSteered(true);
+    readSteered(false);
     emit({ type: "done", text, session: { id: input.sessionId } });
   } catch (err) {
     if (stopped()) return;
