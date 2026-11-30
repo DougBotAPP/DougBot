@@ -3444,6 +3444,8 @@
       "set_whatsapp_agent": "把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，由它回复联系人",
       "set_whatsapp_agent_quiet": "把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，暂不回复",
       "set_whatsapp_agent_none": "WhatsApp 号码 <b>{{number}}</b> 只由人来回复",
+      "set_agent_app": "允许 <b>{{agent}}</b> 使用 <b>{{app}}</b>",
+      "set_agent_app_off": "收回 <b>{{agent}}</b> 的 <b>{{app}}</b>",
       "invite_people": "邀请 <b>{{emails}}</b> 加入工作区。",
       "invite_roles_other": "角色为 {{roles}}。",
       "invite_people_sent_other": "已向 <b>{{emails}}</b> 发送邀请。",
@@ -4356,6 +4358,8 @@
       "changed_set_whatsapp_agent": "已把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，由它回复联系人",
       "changed_set_whatsapp_agent_quiet": "已把 WhatsApp 号码 <b>{{number}}</b> 交给 <b>{{agent}}</b>，暂不回复",
       "changed_set_whatsapp_agent_none": "WhatsApp 号码 <b>{{number}}</b> 已改为只由人来回复",
+      "changed_set_agent_app": "已允许 <b>{{agent}}</b> 使用 <b>{{app}}</b>",
+      "changed_set_agent_app_off": "已收回 <b>{{agent}}</b> 的 <b>{{app}}</b>",
       "changed_invite_people": "邀请了 <b>{{invited}}</b> 加入工作区",
       "changed_remove_ai_key": "删除了 API 密钥 <b>{{name}}</b>"
     },

@@ -35,3 +35,18 @@ its place there can't be kept apart from the other agents.
 - What it keeps there (files, browser sign-ins) is readable by every agent on that computer, of every workspace that
   computer serves, as their own folders already are in the simple mode (SELF_HOSTING.md). Whoever wants persons' places
   kept apart runs the workspace's computer with `--system` (Debian 13, or a Debian VM on an Ubuntu host).
+
+## Addendum 2026-11-30: the right hand runs the operation
+
+At the owner's request ("he is the owner of the operation"), two blocks go:
+
+- **Every run works in the shared place on a one-user server.** `runSeat` returns the shared seat for every run of
+  the right hand where the workspace's computer runs every agent as one user, a routine's report to one person's
+  conversation included. Before, those runs had no computer at all (8 failed morning rounds in a week). No person's own
+  place exists there to keep apart; the command policy and the audit log still hold every command.
+- **It gives agents what the work needs.** `workspace_action set_agent_app` gives or takes an agent's connected app
+  (`connector:*`) or a built-in ability (computer, browser, desktop, Drive, tasks, wiki, Vault, everything), the same
+  `setAgentScopes` the agent's page calls, with Undo, at once when the person behind the run may manage agents and a
+  card for whoever may otherwise. Approvals of sensitive actions don't change.
+
+Its prompt also points it to `web_task` for website work wherever it has a computer.

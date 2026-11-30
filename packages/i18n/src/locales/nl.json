@@ -3554,6 +3554,8 @@
       "set_whatsapp_agent": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> geven, die de contacten antwoordt",
       "set_whatsapp_agent_quiet": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> geven, nog zonder te antwoorden",
       "set_whatsapp_agent_none": "Het WhatsApp-nummer <b>{{number}}</b> alleen aan mensen laten",
+      "set_agent_app": "Geef <b>{{agent}}</b> gebruik van <b>{{app}}</b>",
+      "set_agent_app_off": "Neem <b>{{app}}</b> af van <b>{{agent}}</b>",
       "invite_people": "<b>{{emails}}</b> uitnodigen voor de werkruimte.",
       "invite_roles_one": "Met de rol {{roles}}.",
       "invite_roles_other": "Met de rollen {{roles}}.",
@@ -4500,6 +4502,8 @@
       "changed_set_whatsapp_agent": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> gegeven, die de contacten antwoordt",
       "changed_set_whatsapp_agent_quiet": "Het WhatsApp-nummer <b>{{number}}</b> aan <b>{{agent}}</b> gegeven, nog zonder te antwoorden",
       "changed_set_whatsapp_agent_none": "Het WhatsApp-nummer <b>{{number}}</b> alleen aan mensen gelaten",
+      "changed_set_agent_app": "<b>{{agent}}</b> kreeg gebruik van <b>{{app}}</b>",
+      "changed_set_agent_app_off": "<b>{{app}}</b> afgenomen van <b>{{agent}}</b>",
       "changed_invite_people": "<b>{{invited}}</b> uitgenodigd voor de werkruimte",
       "changed_remove_ai_key": "API-sleutel <b>{{name}}</b> verwijderd"
     },

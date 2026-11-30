@@ -241,10 +241,11 @@ test("a computer that runs every agent as one user: the workspace's shared seat,
   expect(ran.map((r) => r.agent)).toEqual([shared?.id]);
   expect(await seatOf(f.db, f.org.id, f.owner.id, false)).toBeNull();
   expect(await seatState(f.db, { ...ctx, id: ctx.runId })).toBe("oneUser");
-  // A run nobody asked for in a person's own conversation still has none.
+  // A routine reporting to a person's own conversation works there too: no person's place exists to keep apart.
   const routine = await lodiRun(lodi.id, f.owner.id, { routine: true });
-  expect((await runCode(routine)).isError).toBe(true);
-  expect(ran.length).toBe(1);
+  expect((await runCode(routine)).isError).toBe(false);
+  expect(ran.map((r) => r.agent)).toEqual([shared?.id, shared?.id]);
+  expect(await seatState(f.db, { ...routine, id: routine.runId })).toBe("oneUser");
 });
 
 test("the hub refuses the agent's own id for anything but its locked chat turn", async () => {

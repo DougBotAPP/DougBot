@@ -4009,6 +4009,7 @@ export const WORKSPACE_ACTION_IDS = [
   "invite_people",
   "remove_ai_key",
   "set_whatsapp_agent",
+  "set_agent_app",
 ] as const;
 
 /** What the change was made to (link it: issue → Issues, wiki_page → Wiki, routine → Rotinas…). */

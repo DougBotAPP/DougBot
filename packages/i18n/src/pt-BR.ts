@@ -3702,6 +3702,9 @@ export const ptBR = {
       set_whatsapp_agent: "Passar o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, respondendo aos contatos",
       set_whatsapp_agent_quiet: "Passar o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, ainda sem responder",
       set_whatsapp_agent_none: "Deixar o WhatsApp <b>{{number}}</b> só com as pessoas",
+      /** An agent given or denied a connected app or a built-in ability. */
+      set_agent_app: "Liberar <b>{{app}}</b> para <b>{{agent}}</b>",
+      set_agent_app_off: "Tirar <b>{{app}}</b> de <b>{{agent}}</b>",
       invite_people: "Convidar <b>{{emails}}</b> para o workspace.",
       /** Under it: the roles every address gets ("Vendas e Suporte"). `count`: how many roles. */
       invite_roles_one: "Com o cargo {{roles}}.",
@@ -4803,6 +4806,8 @@ export const ptBR = {
       changed_set_whatsapp_agent_quiet:
         "Passei o WhatsApp <b>{{number}}</b> para <b>{{agent}}</b>, ainda sem responder",
       changed_set_whatsapp_agent_none: "Deixei o WhatsApp <b>{{number}}</b> só com as pessoas",
+      changed_set_agent_app: "Liberei <b>{{app}}</b> para <b>{{agent}}</b>",
+      changed_set_agent_app_off: "Tirei <b>{{app}}</b> de <b>{{agent}}</b>",
       changed_invite_people: "Convidei <b>{{invited}}</b> para o workspace",
       changed_remove_ai_key: "Apaguei a chave de API <b>{{name}}</b>",
     },
