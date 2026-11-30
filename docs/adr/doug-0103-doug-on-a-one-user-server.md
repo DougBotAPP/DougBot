@@ -50,3 +50,9 @@ At the owner's request ("he is the owner of the operation"), two blocks go:
   card for whoever may otherwise. Approvals of sensitive actions don't change.
 
 Its prompt also points it to `web_task` for website work wherever it has a computer.
+
+The check that holds a change for a card when the conversation relayed outside content (`runReadOutside`, ADR 0117)
+now reads the same window the run's context reads: after a "Nova sessão" (doug-0056), what came before the boundary
+is out of the run's context and no longer counts. Measured in production the same day: in the owner's own DM, full of
+web work from earlier days, `set_agent_app` always fell to a card; in a fresh session it applies at once, and an
+outside read in the current session still holds it for a card.
