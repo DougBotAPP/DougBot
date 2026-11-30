@@ -177,6 +177,7 @@ import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
 import { OpenHandoffProvider } from "../browser/open";
+import { useCallAction } from "../call/CallButton";
 import { AllSheet } from "../chats/AllSheet";
 import { threadTitle } from "../chats/logic";
 import { ImageMaking } from "../files/ImageMaking";
@@ -234,6 +235,7 @@ import {
   approvalIdOf,
   buildRows,
   type ChatRow,
+  conversationControls,
   dayInView,
   draftMessageOf,
   groupsWith,
@@ -535,7 +537,16 @@ function Chat({
   // An administrator reads every channel without joining it (ADR 0151): only what needs being in it waits for Entrar.
   const admin = can(useOrg().org, "administrator");
   const readable = member || admin;
-  const roster = useRoster(orgId, channelId, Boolean(channel?.isMember) && !isThread);
+  const roster = useRoster(orgId, channelId, Boolean(channel && readable));
+  const channelAgentCount = useMemo(() => (roster.data ?? []).filter((r) => r.type === "agent").length, [roster.data]);
+  const controls = conversationControls({
+    isThread,
+    dmType: dm ? dm.with.type : null,
+    dmAgentTalkable: Boolean(dmAgent && canTalk(dmAgent)),
+    channelMember: Boolean(channel?.isMember),
+    channelAgentCount,
+    hasRightHand: Boolean(rightHandId),
+  });
   const join = useJoinChannel(orgId, channelId);
   // The "@" picker's sections: a channel's members (also in its threads); a DM has none.
   const mentionMembers = useMentionMembers(channelId, !dm && Boolean(channel?.isMember));
@@ -557,9 +568,8 @@ function Chat({
   );
   const [older, setOlder] = useState<Message[]>([]);
   const [olderDone, setOlderDone] = useState(false);
-  // Nova sessão (the redesign's pencil): the screen starts at the current session, filtered here too so it holds before
-  // the server filters (and on a server without sessions, where the boundary is the phone's own).
-  const session = useChatSessions(orgId, channelId, readable && !isThread);
+  // Nova sessão (the redesign's pencil): only for conversations with an agent; person-to-person chats have no sessions.
+  const session = useChatSessions(orgId, channelId, readable && controls.sessions);
   const newSession = useNewSession(orgId, channelId);
   const reopenSessionMut = useReopenSession(orgId, channelId);
   const [menu, setMenu] = useState<"agent" | "plus" | "options" | null>(null);
@@ -568,7 +578,7 @@ function Chat({
     setMenu(next);
   };
   // A session started with the pencil opens empty: no greeting, checklist or first-day message (the owner's call).
-  const fresh = !isThread && freshSession(session.view?.sessions ?? []);
+  const fresh = controls.sessions && freshSession(session.view?.sessions ?? []);
   // Who started it, as a quiet first line (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
   const startedBy = fresh
     ? startedByOf(
@@ -1533,7 +1543,15 @@ function Chat({
   });
   // "Tudo" with this conversation's own rows: what to do here and what to attach, each through `onPlus`.
   const openAllSheet = () =>
-    sheet.open(<AllSheet conversation={{ media: mediaTabs.length > 0, onPick: (p) => void onPlus(p) }} />);
+    sheet.open(
+      <AllSheet
+        conversation={{
+          media: mediaTabs.length > 0,
+          agents: controls.agentActions,
+          onPick: (p) => void onPlus(p),
+        }}
+      />,
+    );
   const openPlus = () => openPopover("plus");
   const onPlus = async (pick: PlusPick) => {
     // What opens next opens once the sheet is gone (`sheet.close` says when): the library, the camera and the files
@@ -1599,7 +1617,7 @@ function Chat({
   // ── Holding a message, swiping it ──
   // "Responder" quotes the message above the field, in the conversation or the thread (the server keeps the quote in
   // the same place), wherever I can write.
-  const canMission = !mission && (Boolean(dm) || Boolean(channel));
+  const canMission = !mission && controls.agentActions && (Boolean(dm) || Boolean(channel));
   const canReply =
     member &&
     !org?.deletion &&
@@ -1615,10 +1633,10 @@ function Chat({
       inThread: isThread,
       thread: linkThreads.get(m.threadId ?? m.id),
       onMission: (goal, rootId) => openNewMission(goal, rootId),
-      onRemind: (message) => openRemind({ message }),
+      onRemind: controls.agentActions ? (message) => openRemind({ message }) : undefined,
       onReply: canReply ? onReply : undefined,
     }),
-    [canMission, isThread, linkThreads, canReply, onReply],
+    [canMission, controls.agentActions, isThread, linkThreads, canReply, onReply],
   );
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const sheetMenu = useCallback((m: Message) => sheet.open(<MessageActions {...menuOf(m)} />), [sheet, menuOf]);
@@ -1889,8 +1907,8 @@ function Chat({
   const ownLine = dmAgentId && dmDoing ? presence.agent(dmAgentId)?.line?.text : null;
   const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
   // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
-  // started with "+", nothing while there is only one. What an agent does now goes first.
-  const sessionNow = isThread ? null : headerSession(session.view?.sessions ?? []);
+  // started with "+", nothing while there is only one or in a human-only conversation. What an agent does now goes first.
+  const sessionNow = controls.sessions ? headerSession(session.view?.sessions ?? []) : null;
   const sessionWords = sessionNow ? (sessionNow.title ?? (sessionNow.fresh ? t("lab.sessionNew") : null)) : null;
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
@@ -2015,7 +2033,7 @@ function Chat({
           <ThreadOptions
             thread={info}
             mission={mission}
-            onMission={() => openNewMission("", info.id)}
+            onMission={controls.agentActions ? () => openNewMission("", info.id) : undefined}
             onPins={openPins}
             canTask={canReply}
           />,
@@ -2028,9 +2046,13 @@ function Chat({
               {...(optionsLine ? { subtitle: optionsLine } : {})}
               leading={
                 dm ? (
-                  <OpensAgent agentId={dm.with.id}>
+                  dmAgentId ? (
+                    <OpensAgent agentId={dmAgentId}>
+                      <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
+                    </OpensAgent>
+                  ) : (
                     <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
-                  </OpensAgent>
+                  )
                 ) : (
                   <Tile icon="hash" />
                 )
@@ -2040,15 +2062,19 @@ function Chat({
               onPins={openPins}
               onMembers={channel && !dm ? openMembers : undefined}
               onSearch={searchPlace ? openSearch : undefined}
-              // Sessions are a person's conversation with an agent: a group is everyone's (the owner, 25 November 2026).
-              onSessions={dm ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined}
-              onPhoneCall={(mode) =>
-                router.push({
-                  pathname: "/phone-call",
-                  params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
-                })
+              onSessions={
+                controls.sessions ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined
               }
-              callable={!isThread && Boolean(dm || channel?.isMember)}
+              onPhoneCall={
+                controls.phoneCall
+                  ? (mode) =>
+                      router.push({
+                        pathname: "/phone-call",
+                        params: { mode, channelId, ...(dmAgentId ? { agentId: dmAgentId } : {}) },
+                      })
+                  : undefined
+              }
+              callable={controls.callable}
             />,
           )
         : openPopover("options");
@@ -2073,12 +2099,9 @@ function Chat({
   // icon buttons on Android (`PushedHeader actions`). The redesign keeps the bar short (rule 12, the ChatGPT app's):
   // the agent's tasks and its computer are on its profile and in the steps sheet ("Tela"). Live voice is its waveform
   // beside "···" (docs/adr/doug-0006-live-voice.md); the composer's green button records a voice message instead.
-  const liveVoice = useLiveVoiceButton(
-    channelId,
-    dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title,
-    dmAgentId ?? null,
-  );
-  const liveVoiceHere = !isThread && Boolean(dm || channel?.isMember);
+  const callTitle = dm ? dm.with.name : channel ? `#${groupTitle(channel)}` : title;
+  const liveVoice = useLiveVoiceButton(channelId, callTitle, dmAgentId ?? null);
+  const callAction = useCallAction(channelId, callTitle, dmAgentId ?? null);
   const voiceOffHint = useVoiceMessagesOffHint();
   const barActions: HeaderAction[] =
     (isThread && info) || dm || channel
@@ -2097,10 +2120,9 @@ function Chat({
                 },
               ]
             : []),
-          // "+": a new session of this conversation in one tap (`sessions.ts`); the earlier ones are in "···"; a thread has none.
-          ...(isThread
-            ? []
-            : [
+          // "+": a new session in one tap (`sessions.ts`); only where a reachable agent is in the conversation.
+          ...(controls.sessions
+            ? [
                 {
                   icon: "plus" as const,
                   sf: "plus" as const,
@@ -2108,10 +2130,11 @@ function Chat({
                   disabled: newSession.isPending,
                   onPress: () => newSession.mutate(),
                 },
-              ]),
-          // Live voice with this conversation, where the composer offered it before (a DM, a group one is in): its
-          // waveform, never a handset, which reads as "call someone".
-          ...(liveVoiceHere
+              ]
+            : []),
+          // Agent conversations offer live voice (waveform); human-only conversations keep regular person-to-person
+          // audio calls (handset), never gated on the workspace's AI voice key.
+          ...(controls.liveVoice
             ? [
                 {
                   icon: "waveform" as const,
@@ -2120,7 +2143,16 @@ function Chat({
                   onPress: liveVoice.onPress,
                 },
               ]
-            : []),
+            : controls.callable
+              ? [
+                  {
+                    icon: "handset" as const,
+                    sf: "phone" as const,
+                    label: callAction.label,
+                    onPress: callAction.run,
+                  },
+                ]
+              : []),
           // "···", the options, where finding here lives in every conversation.
           { icon: "more" as const, sf: "ellipsis" as const, label: t("mobile.chat.options"), onPress: openOptions },
         ]
@@ -2941,39 +2973,43 @@ function Chat({
   const menuBottom = Math.max(composerHeight, bottomPad + 56) + 8;
   const agentMenuGroups: FloatingMenuGroup[] = dmAgentId
     ? [
-        {
-          key: "sessions",
-          items: [
-            {
-              key: "main-chat",
-              icon: "chat",
-              label: t("mobile.vidro.chat.mainChat"),
-              checked: !fresh && session.view !== undefined,
-              disabled: reopenSessionMut.isPending || !session.view,
-              onPress: () => {
-                if (session.view) {
-                  reopenSessionMut.mutate({
-                    id: session.view.local ? ALL_ID : FIRST_ID,
-                    local: session.view.local,
-                  });
-                }
+        ...(controls.sessions
+          ? [
+              {
+                key: "sessions",
+                items: [
+                  {
+                    key: "main-chat",
+                    icon: "chat" as const,
+                    label: t("mobile.vidro.chat.mainChat"),
+                    checked: !fresh && session.view !== undefined,
+                    disabled: reopenSessionMut.isPending || !session.view,
+                    onPress: () => {
+                      if (session.view) {
+                        reopenSessionMut.mutate({
+                          id: session.view.local ? ALL_ID : FIRST_ID,
+                          local: session.view.local,
+                        });
+                      }
+                    },
+                  },
+                  {
+                    key: "new-session",
+                    icon: "plus" as const,
+                    label: t("mobile.vidro.chat.newSession"),
+                    disabled: newSession.isPending,
+                    onPress: () => newSession.mutate(),
+                  },
+                  {
+                    key: "sessions",
+                    icon: "clock" as const,
+                    label: t("mobile.vidro.chat.earlierSessions"),
+                    onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+                  },
+                ],
               },
-            },
-            {
-              key: "new-session",
-              icon: "plus",
-              label: t("mobile.vidro.chat.newSession"),
-              disabled: newSession.isPending,
-              onPress: () => newSession.mutate(),
-            },
-            {
-              key: "sessions",
-              icon: "clock",
-              label: t("mobile.vidro.chat.earlierSessions"),
-              onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
-            },
-          ],
-        },
+            ]
+          : []),
         {
           key: "agent",
           items: [
@@ -2993,6 +3029,40 @@ function Chat({
         },
       ]
     : [];
+  const plusHereItems = [
+    ...(mediaTabs.length > 0
+      ? [
+          {
+            key: "media",
+            icon: "sticker" as const,
+            label: t("mobile.plus.media"),
+            onPress: () => void onPlus("media"),
+          },
+        ]
+      : []),
+    ...(controls.agentActions
+      ? [
+          {
+            key: "mission",
+            icon: "target" as const,
+            label: t("mobile.homeTools.mission"),
+            onPress: () => void onPlus("mission"),
+          },
+          {
+            key: "remind",
+            icon: "clock" as const,
+            label: t("mobile.homeTools.remind"),
+            onPress: () => void onPlus("remind"),
+          },
+          {
+            key: "summary",
+            icon: "sparkle" as const,
+            label: t("mobile.homeTools.summary"),
+            onPress: () => void onPlus("summary"),
+          },
+        ]
+      : []),
+  ];
   const plusMenuGroups: FloatingMenuGroup[] = [
     {
       key: "attach",
@@ -3020,39 +3090,7 @@ function Chat({
         },
       ],
     },
-    {
-      key: "here",
-      items: [
-        ...(mediaTabs.length > 0
-          ? [
-              {
-                key: "media",
-                icon: "sticker" as const,
-                label: t("mobile.plus.media"),
-                onPress: () => void onPlus("media"),
-              },
-            ]
-          : []),
-        {
-          key: "mission",
-          icon: "target",
-          label: t("mobile.homeTools.mission"),
-          onPress: () => void onPlus("mission"),
-        },
-        {
-          key: "remind",
-          icon: "clock",
-          label: t("mobile.homeTools.remind"),
-          onPress: () => void onPlus("remind"),
-        },
-        {
-          key: "summary",
-          icon: "sparkle",
-          label: t("mobile.homeTools.summary"),
-          onPress: () => void onPlus("summary"),
-        },
-      ],
-    },
+    ...(plusHereItems.length > 0 ? [{ key: "here", items: plusHereItems }] : []),
     {
       key: "more",
       items: [
@@ -3096,7 +3134,7 @@ function Chat({
           ...(pinsCount > 0 ? { badge: String(pinsCount) } : {}),
           onPress: openPins,
         },
-        ...(liveVoiceHere
+        ...(controls.liveVoice
           ? [
               {
                 key: "voice",
@@ -3105,8 +3143,17 @@ function Chat({
                 onPress: liveVoice.onPress,
               },
             ]
-          : []),
-        ...(dm
+          : controls.callable
+            ? [
+                {
+                  key: "call",
+                  icon: "handset" as const,
+                  label: callAction.label,
+                  onPress: callAction.run,
+                },
+              ]
+            : []),
+        ...(controls.sessions
           ? [
               {
                 key: "sessions",
@@ -3432,7 +3479,7 @@ function Chat({
                       voiceOn={voiceOn}
                       // The green button at the field's end records a voice message; where they are off, it says
                       // how to turn them on (live voice is the waveform in the bar).
-                      {...(liveVoiceHere && !voiceOn ? { voiceOff: voiceOffHint } : {})}
+                      {...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}
                     />
                   ) : (
                     <>

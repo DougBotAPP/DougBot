@@ -22,7 +22,7 @@ import {
 import { type Agent, getAgent } from "./agents";
 import { audienceSql } from "./audience";
 import { recordAudit } from "./audit";
-import { addChannelMember, requireChannelAccess } from "./channels";
+import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { teamMemoryForPrompt } from "./context/tools";
 import { openSecret, sealSecret } from "./crypto";
@@ -120,6 +120,7 @@ export interface LiveVoiceDeps {
 
 const now = (deps: LiveVoiceDeps) => deps.now?.() ?? new Date();
 const AAD = (orgId: string) => `live-voice-key|${orgId}`;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How long each kind of session may run before the server closes it. */
 export const LIVE_VOICE_MAX_SECONDS = { call: 60 * 60, agent: 60 * 60, listen: 6 * 60, sample: 30 } as const;
@@ -761,6 +762,15 @@ export interface StartLiveSession {
 export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgId: string, input: StartLiveSession) {
   const membership = await getMembership(deps.db, userId, orgId);
   if (!membership) throw new ForbiddenError();
+  // An agent voice call only runs for an active agent that belongs to that conversation, never for a person or an
+  // agentless DM/channel (even before WebRTC offer negotiation).
+  if (input.kind === "agent") {
+    if (!input.channelId || !input.agentId) throw new ValidationError("A call needs its agent and conversation");
+    if (!UUID_RE.test(input.agentId)) throw new NotFoundError("Agent not found");
+    await requireChannelAccess(deps.db, userId, orgId, input.channelId);
+    if (!(await channelIncludesAgent(deps.db, orgId, input.channelId, input.agentId)))
+      throw new ValidationError("That agent is not in this conversation", "live_voice.no_agent");
+  }
   void sweepLiveVoiceSessions(deps, orgId).catch(() => {});
   const engine = await liveVoiceEngineOf(deps, orgId);
   const relay = Boolean(input.transports?.includes("relay"));
@@ -791,24 +801,24 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
   let brain: AgentBrain | null = null;
 
   if (input.kind === "agent") {
-    if (!input.channelId || !input.agentId) throw new ValidationError("A call needs its agent and conversation");
-    await requireChannelAccess(deps.db, userId, orgId, input.channelId);
-    [agent = null] = await talkableAgents(deps, userId, orgId, input.channelId, [input.agentId]);
+    const cid = input.channelId as string;
+    const aid = input.agentId as string;
+    [agent = null] = await talkableAgents(deps, userId, orgId, cid, [aid]);
     if (!agent) throw new NotFoundError("Agent not found");
     await keepLiveVoices(deps, orgId, [agent.id]);
     agent = (await getAgent(deps.db, orgId, agent.id)) ?? agent;
-    channelId = input.channelId;
+    channelId = cid;
     instructions = agentCallInstructions({
       agent: voiceAgent(agent),
       person,
       orgName: org.name,
       orgContext: org.context,
-      recent: await recentLines(deps, orgId, input.channelId, { limit: 15 }),
+      recent: await recentLines(deps, orgId, cid, { limit: 15 }),
       language: input.language ?? null,
       ...(await voiceSharedContext(deps.db, orgId, agent)),
     });
     voice = liveVoiceFor(agent.id, agent.voice);
-    brain = { orgId, userId, channelId: input.channelId, agentId: agent.id };
+    brain = { orgId, userId, channelId: cid, agentId: agent.id };
   } else if (input.kind === "call") {
     const room = await liveRoom(deps, orgId, input.roomId ?? "");
     if (room.hostUserId !== userId)
@@ -1205,6 +1215,28 @@ export async function joinLiveRoom(
 ) {
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
+  // Person-to-person voice rooms (`agentIds: []`) are allowed in any conversation; adding AI agents to a call
+  // requires an active agent in the conversation and valid agent IDs (never people).
+  if (input.agentIds.length > 0) {
+    if (input.agentIds.some((id) => !UUID_RE.test(id)))
+      throw new ValidationError("Only agents can be added as AI participants on a call", "live_room.not_agent");
+    if (!(await channelHasAgent(deps.db, orgId, channelId)))
+      throw new ValidationError("This conversation has no agents to add to the call", "live_room.no_agents");
+    const uniqueIds = [...new Set(input.agentIds)];
+    const existingAgents = await deps.db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(
+        and(
+          eq(agents.orgId, orgId),
+          inArray(agents.id, uniqueIds),
+          isNull(agents.archivedAt),
+          isNull(agents.deletedAt),
+        ),
+      );
+    if (existingAgents.length !== uniqueIds.length)
+      throw new ValidationError("Only agents can be added as AI participants on a call", "live_room.not_agent");
+  }
   const at = now(deps);
   const iso = at.toISOString();
   const existing = await channelLiveRoom(deps, userId, orgId, channelId);

@@ -16,8 +16,9 @@ test("the conversation's bar has live voice's waveform, beside the options, neve
   expect(chat).not.toMatch(/icon: "handset" as const,\s*sf: "phone" as const,\s*label: liveVoice\.label/);
   // The same glyph the green button drew for live voice before.
   expect(read("ui/icons.data.ts")).toContain('waveform: [p("M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2")]');
-  // Only where the field offered it before: a DM, or a group one is in, never a thread.
-  expect(chat).toContain("const liveVoiceHere = !isThread && Boolean(dm || channel?.isMember);");
+  // Live voice waveform only appears where a reachable agent is in the conversation (never a person DM or thread).
+  expect(chat).toContain("...(controls.liveVoice");
+  expect(chat).toContain("controls.callable");
 });
 
 test("the composer's green button records a voice message, never opens live voice", () => {
@@ -30,7 +31,7 @@ test("the composer's green button records a voice message, never opens live voic
   expect(chat).toContain("enabled: voiceOn, green: true");
   expect(composer).toContain("{mic && !button ? <View style={styles.micBox}>{mic}</View> : null}");
   // With voice messages off here, the green button is still a microphone, and it says why instead of calling.
-  expect(chat).toContain("{...(liveVoiceHere && !voiceOn ? { voiceOff: voiceOffHint } : {})}");
+  expect(chat).toContain("{...(controls.callable && !voiceOn ? { voiceOff: voiceOffHint } : {})}");
   expect(composer).toContain('<Icon name="mic" size={20} color={look.ink} />');
   const hint = read("features/chat/useLiveVoiceButton.ts");
   expect(hint).toContain('onPress: () => Alert.alert(t("voice.settings.noEngine"))');

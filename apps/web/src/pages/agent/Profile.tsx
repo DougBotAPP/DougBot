@@ -2,7 +2,7 @@ import type { Agent } from "@dougbot/client";
 import { addDm, useAgentAccess, useAiStatus, useApi, useMemory, useModels, useUpdateAgent } from "@dougbot/client";
 import { type AccessResource, type Level, levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { followsWorkspace, shownApprovalsLevel } from "@dougbot/client/lib/approvals-level";
-import { managesAgent, opensDm } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent, opensDm } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isAuto } from "@dougbot/client/lib/providers";
@@ -108,9 +108,9 @@ function CallButton({ agent }: { agent: Agent }) {
       return res;
     },
     staleTime: Number.POSITIVE_INFINITY,
-    enabled: Boolean(live) && opensDm(agent),
+    enabled: Boolean(live) && opensDm(agent) && canTalk(agent),
   });
-  if (!live || !opensDm(agent)) return null;
+  if (!live || !opensDm(agent) || !canTalk(agent)) return null;
   const channelId = dm.data?.channelId;
   const busy = Boolean(live.agentCall && live.agentCall.getState().phase !== "ended");
   return (

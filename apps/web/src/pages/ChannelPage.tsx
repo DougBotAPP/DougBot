@@ -1283,9 +1283,10 @@ function ChannelView({
     qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
   const anchor = useRef<{ height: number; top: number } | null>(null);
-  // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the screen shows the current session only, so older
-  // pages stop at its earliest stretch.
-  const session = useCurrentSession(org.id, chrome?.panel ? null : channel.id);
+  // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): only conversations with an agent have sessions;
+  // older pages stop at its earliest stretch.
+  const hasAgents = Boolean(chrome?.dmAgentId) || channelAgents.length > 0;
+  const session = useCurrentSession(org.id, chrome?.panel || !hasAgents ? null : channel.id);
   // A session someone started: an empty screen with its quiet line, no intro, setup card or suggestions.
   const inNewSession = session !== null && !thread;
   // Its quiet line for the Timeline (memoized: the Timeline redraws only when what it shows changes).
@@ -3087,6 +3088,7 @@ function ChannelView({
                                 threadId={thread?.id}
                                 draftKey={draftKey}
                                 dmAgent={dmAgent}
+                                dmPerson={Boolean(chrome?.dmPersonId)}
                                 agentByHandle={dir.agentByHandle}
                                 agentById={dir.agentById}
                                 missionReply={missionReply}
@@ -3110,14 +3112,18 @@ function ChannelView({
                                 aboutBar={aboutBar}
                                 pageBar={pageBar}
                                 composerProps={{
-                                  // Live voice at the bar's end (docs/adr/doug-0055-redesign-vidro.md): this DM's agent,
-                                  // or a voice room here; a thread talks in its channel's.
+                                  // Call button at the bar's end: live voice for reachable agents, person-to-person
+                                  // audio room elsewhere; a thread talks in its channel's.
                                   trailing:
-                                    isMember && !thread ? (
+                                    isMember && !thread && (!dmAgent || canTalk(dmAgent)) ? (
                                       <CallButton
                                         variant="composer"
                                         channelId={channel.id}
-                                        title={dmAgent ? dmAgent.name : `#${channelTitle(channel)}`}
+                                        title={
+                                          dmAgent
+                                            ? dmAgent.name
+                                            : (chrome?.composerTarget ?? `#${channelTitle(channel)}`)
+                                        }
                                         agents={channelAgents}
                                         dmAgent={dmAgent}
                                       />
@@ -3471,6 +3477,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   threadId,
   draftKey,
   dmAgent,
+  dmPerson,
   agentByHandle,
   agentById,
   missionReply,
@@ -3491,6 +3498,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   threadId?: string;
   draftKey: string | null;
   dmAgent?: Agent;
+  dmPerson?: boolean;
   agentByHandle: Map<string, Agent>;
   agentById: Map<string, Agent>;
   missionReply: { missionId: string; label: string } | null;
@@ -3535,7 +3543,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
       .map((id) => (id ? agentById.get(id) : undefined))
       .filter((a): a is Agent => Boolean(a));
   }, [draft, agentByHandle, agentById]);
-  const pillAgents = dmAgent ? [] : draftAgents;
+  const pillAgents = dmAgent || dmPerson ? [] : draftAgents;
   const pills =
     pillAgents.length > 0 || missionReply ? (
       <>

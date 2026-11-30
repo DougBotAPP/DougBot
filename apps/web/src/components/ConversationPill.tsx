@@ -44,20 +44,26 @@ export function ConversationPill({
   channelId,
   more,
   sessions = true,
+  phoneCalls = true,
 }: {
   channelId: string;
   more?: ReactNode;
   /**
-   * The pencil and "Sessões anteriores": a person's conversation with an agent only. A group is everyone's, and starting
-   * it over for all its people was never asked there (the owner, 25 November 2026).
+   * The pencil and "Sessões anteriores": a person's conversation with a reachable agent only. Person-to-person chats
+   * have no sessions, and a group is everyone's (the owner, 25 November 2026).
    */
   sessions?: boolean;
+  /**
+   * "Me ligue" and "Ligar para alguém": Doug's phone calls, offered only in conversations with a reachable agent
+   * (docs/adr/doug-0035-phone-calls.md).
+   */
+  phoneCalls?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const start = useStartSession(org.id, channelId);
-  const current = useCurrentSession(org.id, channelId);
+  const current = useCurrentSession(org.id, sessions ? channelId : null);
   const [open, setOpen] = useState<"sessions" | "me" | "other" | null>(null);
   // Empty while nothing was said since it started: the conversation's own messages say so the moment one arrives (the
   // sessions list is read once and kept a while), so the pencil comes back without a reload.
@@ -100,23 +106,26 @@ export function ConversationPill({
         }
       >
         {sessions && (
+          <MenuItem icon="clock" onSelect={() => setOpen("sessions")}>
+            {t("places.session.earlier")}
+          </MenuItem>
+        )}
+        {sessions && phoneCalls && <MenuSeparator />}
+        {phoneCalls && (
           <>
-            <MenuItem icon="clock" onSelect={() => setOpen("sessions")}>
-              {t("places.session.earlier")}
+            <MenuItem icon="phone" onSelect={() => setOpen("me")}>
+              {t("places.call.me")}
             </MenuItem>
-            <MenuSeparator />
+            <MenuItem icon="phone" onSelect={() => setOpen("other")}>
+              {t("places.call.other")}
+            </MenuItem>
           </>
         )}
-        <MenuItem icon="phone" onSelect={() => setOpen("me")}>
-          {t("places.call.me")}
-        </MenuItem>
-        <MenuItem icon="phone" onSelect={() => setOpen("other")}>
-          {t("places.call.other")}
-        </MenuItem>
+        {(sessions || phoneCalls) && more && <MenuSeparator />}
         {more}
       </Menu>
-      {open === "sessions" && <SessionsDialog channelId={channelId} onClose={() => setOpen(null)} />}
-      {(open === "me" || open === "other") && (
+      {sessions && open === "sessions" && <SessionsDialog channelId={channelId} onClose={() => setOpen(null)} />}
+      {phoneCalls && (open === "me" || open === "other") && (
         <PhoneCallDialog target={open} channelId={channelId} onClose={() => setOpen(null)} />
       )}
     </div>
