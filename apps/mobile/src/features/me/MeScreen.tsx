@@ -26,6 +26,7 @@ import {
   PixelOrbit,
   SCREEN_X,
   Text,
+  THEME_PREFERENCES,
   type ThemePreference,
   useTheme,
   WithPresence,
@@ -225,7 +226,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
     ),
   };
   const soundValue = sounds === "off" ? t("mobile.me.soundsOff") : styleLabel(sounds);
-  const themeValue = t(`mobile.theme.${theme.preference}`);
+  const themeValue = t(`places.settings.theme.${theme.preference}`);
 
   // Sons, Aparência and Idioma change in their row through the app's picker (the one in use checked, the languages
   // searchable), never a screen of their own for one pick.
@@ -243,11 +244,10 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
     });
   };
   const pickTheme = () => {
-    const choices: ThemePreference[] = ["system", "light", "dark"];
     void pickOne({
       title: t("mobile.me.appearance"),
       value: theme.preference,
-      options: choices.map((choice) => ({ key: choice, label: t(`mobile.theme.${choice}`) })),
+      options: THEME_PREFERENCES.map((choice) => ({ key: choice, label: t(`places.settings.theme.${choice}`) })),
     }).then((key) => {
       if (key) theme.setPreference(key as ThemePreference);
     });

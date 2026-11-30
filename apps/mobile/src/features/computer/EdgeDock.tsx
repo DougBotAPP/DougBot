@@ -105,7 +105,13 @@ export function DockDone({
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      {loading ? <ActivityIndicator size="small" color={look.ink} /> : <Icon name="check" size={17} color={look.ink} />}
+      <View>
+        {loading ? (
+          <ActivityIndicator size="small" color={look.ink} />
+        ) : (
+          <Icon name="check" size={17} color={look.ink} />
+        )}
+      </View>
       <Text variant="small" style={[styles.label, { color: look.ink }]} numberOfLines={1}>
         {label}
       </Text>

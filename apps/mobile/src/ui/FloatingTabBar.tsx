@@ -129,7 +129,7 @@ const Tab = memo(function Tab({
     if (selected && !reducedMotion) k.value = withSequence(withTiming(0.86, { duration: 90 }), withSpring(1, POP));
   }, [selected, reducedMotion, k]);
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: k.value }] }));
-  const glyphColor = selected ? (scheme === "dark" ? "#C5FF52" : "#3F8500") : ink.ink3;
+  const glyphColor = selected ? (scheme === "dark" ? "#C5FF52" : ink.green) : ink.ink3;
   return (
     <Pressable
       onPress={() => onPress(item.key)}
@@ -208,7 +208,7 @@ export function FloatingTabBar({ items, current, onSelect, onReselect }: Floatin
         style={[
           styles.bar,
           { bottom, ...card.rim, borderWidth: card.rimWidth },
-          Platform.OS === "ios" ? styles.lift : null,
+          Platform.OS === "ios" ? (scheme === "dark" ? styles.lift : styles.liftLight) : null,
         ]}
       >
         <View style={[StyleSheet.absoluteFill, styles.clip]}>
@@ -246,6 +246,7 @@ const styles = StyleSheet.create({
   },
   // One soft shadow under the bar on iOS only: one layer for the whole bar, never per row.
   lift: { shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 12 } },
+  liftLight: { shadowColor: "#0D0E0C", shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
   clip: { borderRadius: TAB_BAR_H / 2, overflow: "hidden" },
   tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, borderRadius: 26 },
   label: { fontFamily: DB_FONTES.texto500, fontSize: 9.5, lineHeight: 12 },

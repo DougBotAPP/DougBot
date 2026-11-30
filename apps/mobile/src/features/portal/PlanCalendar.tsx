@@ -227,7 +227,7 @@ const DayCell = memo(function DayCell({
               : today
                 ? dark
                   ? "#C5FF52"
-                  : "#3F8500"
+                  : "#336B00"
                 : chosen
                   ? ink.ink
                   : ink.ink2,

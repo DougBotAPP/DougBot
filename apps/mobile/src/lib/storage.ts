@@ -105,8 +105,15 @@ export const STORED = {
   chatSessions: "chat-sessions",
 } as const;
 
+/** Per-device preferences kept even after signing out of an account. */
+const DEVICE_PREFS = new Set<string>([STORED.theme]);
+
 export async function clearStoredValues(): Promise<void> {
-  await Promise.all(Object.values(STORED).map((name) => writeValue(name, null)));
+  await Promise.all(
+    Object.values(STORED)
+      .filter((name) => !DEVICE_PREFS.has(name))
+      .map((name) => writeValue(name, null)),
+  );
 }
 
 /** The right hand's DM opened, from its row or any other way in (`rightHandSeenKey`): its row's "Novo" is gone. */

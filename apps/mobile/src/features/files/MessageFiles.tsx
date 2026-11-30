@@ -419,7 +419,7 @@ function SavedLine({ count }: { count: number }) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const lime = scheme === "dark" ? "#9CFA05" : "#3F8500";
+  const lime = scheme === "dark" ? "#9CFA05" : ink.green;
   return (
     <View style={styles.saved}>
       <View style={[styles.savedDot, { borderColor: lime }]}>

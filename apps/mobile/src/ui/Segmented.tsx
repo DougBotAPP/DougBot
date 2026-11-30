@@ -44,8 +44,10 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
   const height = page ? PAGE_H : TOOL_H;
   const radius = page ? PAGE_RADIUS : RADIUS;
   const { colors, motion, reducedMotion, scheme } = useTheme();
+  const dark = scheme === "dark";
   const track = glassLook(scheme, "card");
-  // The chosen cell: the mockups' `.seg span.s` (a lit white step in dark, clear glass in light).
+  // Dark keeps the glass track and lit clear cell; light uses a recessed neutral track with a crisp white plate so
+  // the selected choice stands out on both the ice stage and inside white glass cards (never white on white).
   const cell = glassLook(scheme, "clear");
   const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
   const at = boxes[value];
@@ -64,9 +66,15 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
     placed.current = true;
   }, [at, x, width, reducedMotion, motion]);
   const plate = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: width.value }));
-  // The chosen segment: clear glass with its rim (the mockups' `.seg span.s`).
-  const raised = { ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const };
-  const cellFill = (
+  const raised = dark
+    ? { ...cell.rim, borderWidth: cell.rimWidth, overflow: "hidden" as const }
+    : {
+        backgroundColor: colors.raised,
+        borderColor: "rgba(13, 14, 12, 0.1)",
+        borderWidth: 1,
+        overflow: "hidden" as const,
+      };
+  const cellFill = dark ? (
     <LinearGradient
       colors={cell.fill}
       locations={cell.locations}
@@ -74,7 +82,7 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
       end={GLASS_END}
       style={StyleSheet.absoluteFill}
     />
-  );
+  ) : null;
   return (
     <View
       style={{
@@ -82,19 +90,22 @@ export function Segmented({ items, value, onChange, wide = false, size }: Segmen
         padding: PAD,
         borderRadius: radius,
         overflow: "hidden",
-        ...track.rim,
-        borderWidth: track.rimWidth,
+        ...(dark
+          ? { ...track.rim, borderWidth: track.rimWidth }
+          : { backgroundColor: "rgba(13, 14, 12, 0.065)", borderColor: "rgba(13, 14, 12, 0.09)", borderWidth: 1 }),
         alignSelf: wide ? "stretch" : "flex-start",
       }}
       accessibilityRole="tablist"
     >
-      <LinearGradient
-        colors={track.fill}
-        locations={track.locations}
-        start={GLASS_START}
-        end={GLASS_END}
-        style={StyleSheet.absoluteFill}
-      />
+      {dark ? (
+        <LinearGradient
+          colors={track.fill}
+          locations={track.locations}
+          start={GLASS_START}
+          end={GLASS_END}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       {at ? (
         <Animated.View
           pointerEvents="none"

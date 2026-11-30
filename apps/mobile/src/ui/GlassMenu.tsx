@@ -66,7 +66,7 @@ export const GlassMenuRow = memo(function GlassMenuRow({
   disabled = false,
   onPress,
 }: GlassMenuRowProps) {
-  const { scheme } = useTheme();
+  const { colors, scheme } = useTheme();
   const ink = glassInk(scheme);
   const isSwitch = toggle !== undefined;
   return (
@@ -97,7 +97,7 @@ export const GlassMenuRow = memo(function GlassMenuRow({
           style={[
             styles.label,
             strong ? styles.strong : null,
-            { color: danger ? (scheme === "dark" ? "#FF8A8A" : "#D33333") : ink.ink },
+            { color: danger ? (scheme === "dark" ? "#FF8A8A" : colors.danger) : ink.ink },
           ]}
         >
           {label}

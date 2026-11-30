@@ -639,6 +639,7 @@ export function Composer({
               {...(Platform.OS === "web" ? { numberOfLines: 1 } : {})}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
+              keyboardAppearance={scheme}
               accessibilityLabel={placeholder}
               maxFontSizeMultiplier={INPUT_MAX_SCALE}
               style={[inputText, styles.inputFill, linePad, { color: colors.ink }]}

@@ -39,7 +39,7 @@ export function GroupPhoto({
           height: size,
           borderRadius: size / 2,
           borderColor: colors.glassEdge,
-          backgroundColor: "#0A0A0A",
+          backgroundColor: colors.sunken,
         },
       ]}
     >

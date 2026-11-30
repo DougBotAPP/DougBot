@@ -1112,7 +1112,7 @@ function FileRow({ message: m, gone = false }: { message: WhatsAppMessage; gone?
   const kind = m.kind in w.kind ? (m.kind as keyof WhatsAppWords["kind"]) : "other";
   const name = m.media?.fileName || w.kind[kind];
   return (
-    <View style={[styles.file, { backgroundColor: m.fromMe ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.04)" }]}>
+    <View style={[styles.file, { backgroundColor: wa.quoteFill }]}>
       <Icon name={KIND_ICONS[m.kind] ?? "message"} size={22} color={wa.soft} />
       <View style={styles.fileText}>
         <RNText numberOfLines={2} style={[styles.fileName, { color: wa.ink }]}>
