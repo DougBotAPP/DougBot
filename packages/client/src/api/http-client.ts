@@ -700,8 +700,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
       decide: (orgId, reviewId, input) =>
         request<VideoReviewSummary>(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
-      pageUrl: (orgId, reviewId, version, page) =>
-        `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}`,
+      pageUrl: (orgId, reviewId, version, page, options) => {
+        const w = options?.w && options.w > 0 ? `?w=${Math.round(options.w)}` : "";
+        return `${base}${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/pages/${page}${w}`;
+      },
       source: async (orgId, reviewId, version) =>
         (await files.blob(`${org(orgId)}/video-reviews/${enc(reviewId)}/versions/${version}/source`)).text(),
       saveDesign: (orgId, reviewId, input) =>

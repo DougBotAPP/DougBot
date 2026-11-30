@@ -18439,6 +18439,7 @@
         "invitation": "Einladung",
         "credential": "KI-Schlüssel",
         "vault": "den Vault",
+        "video_review": "eine Prüfung",
         "other": "Workspace"
       },
       "issueStatusAutoChanged": "Aufgabe #{{number}} automatisch auf {{status}} gesetzt ({{reason}})"
@@ -24737,7 +24738,10 @@
     "emptyChanges": "Nichts in Überarbeitung",
     "emptyChangesText": "Was Änderungswünsche bekommen hat, wartet hier auf die nächste Version.",
     "emptyApproved": "Noch nichts freigegeben",
-    "emptyApprovedText": "Was das Team freigibt, erscheint hier."
+    "emptyApprovedText": "Was das Team freigibt, erscheint hier.",
+    "fileRemoved": "Die Datei dieser Version wurde entfernt",
+    "archived": "Archiviert",
+    "archivedFilesRemoved": "Archiviert, weil die Dateien dieser Version entfernt wurden."
   },
   "portalHome": {
     "views": "Anzeigen",

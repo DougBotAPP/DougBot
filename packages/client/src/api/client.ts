@@ -2780,8 +2780,8 @@ export interface ApiClient {
       reviewId: string,
       input: { decision: VideoReviewDecision; message?: string; caption?: string },
     ): Promise<VideoReviewSummary>;
-    /** A design version's slide, as a picture (`page` from 1). */
-    pageUrl?(orgId: string, reviewId: string, version: number, page: number): string;
+    /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
+    pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
     /** A design version's editable page, as text (run only in an isolated frame). */
     source?(orgId: string, reviewId: string, version: number): Promise<string>;
     /** Saves a design piece edited by hand as its next version. */

@@ -52,7 +52,7 @@ export function pictureBox(aspect: number, width: number, maxHeight: number): { 
 export const statusTone = (status: VideoReviewStatus): "wait" | "neutral" =>
   status === "in_review" ? "wait" : "neutral";
 export const statusIcon = (status: VideoReviewStatus) =>
-  status === "in_review" ? "eye" : status === "approved" ? "check" : "pen";
+  status === "in_review" ? "eye" : status === "approved" ? "check" : status === "archived" ? "archive" : "pen";
 
 /** The reviews a message points at: links in its words, and the decision a person sent (`meta.videoReview`). */
 export function reviewIdsOf(links: { orgId: string; reviewId: string }[], orgId: string, meta: unknown): string[] {
@@ -63,11 +63,12 @@ export function reviewIdsOf(links: { orgId: string; reviewId: string }[], orgId:
   return ids;
 }
 
-/** Whether I send this work's next version: I sent it, and it isn't approved (docs/adr/doug-0015-team-work-review.md). */
+/** Whether I send this work's next version: I sent it, and it isn't approved or archived (docs/adr/doug-0015-team-work-review.md). */
 export const sendsNext = (
   review: { sender?: { id: string } | null; status: VideoReviewStatus },
   meId: string | null,
-): boolean => Boolean(meId) && review.sender?.id === meId && review.status !== "approved";
+): boolean =>
+  Boolean(meId) && review.sender?.id === meId && review.status !== "approved" && review.status !== "archived";
 
 /**
  * Where "Pedir ajustes" tells the decider the notes go: the agent, the person who sent it from a task (they send the

@@ -17914,6 +17914,7 @@
         "invitation": "一个邀请",
         "credential": "一个 AI 密钥",
         "vault": "Vault",
+        "video_review": "审核",
         "other": "工作区"
       },
       "issueStatusAutoChanged": "已自动将任务 #{{number}} 移至{{status}}（{{reason}}）"
@@ -24220,7 +24221,10 @@
     "emptyChanges": "没有修改中的内容",
     "emptyChangesText": "被要求修改的内容会在这里等待下一个版本。",
     "emptyApproved": "还没有已批准的内容",
-    "emptyApprovedText": "团队批准的内容会显示在这里。"
+    "emptyApprovedText": "团队批准的内容会显示在这里。",
+    "fileRemoved": "此版本的文件已被移除",
+    "archived": "已归档",
+    "archivedFilesRemoved": "由于此版本的文件已被移除，已归档。"
   },
   "portalHome": {
     "views": "显示内容",

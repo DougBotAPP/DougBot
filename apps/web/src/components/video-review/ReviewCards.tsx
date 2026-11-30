@@ -16,8 +16,9 @@ const TONE: Record<VideoReviewSummary["status"], ChipTone> = {
   in_review: "waiting",
   changes: "neutral",
   approved: "done",
+  archived: "neutral",
 };
-const ICON = { in_review: "eye", changes: "edit", approved: "check" } as const;
+const ICON = { in_review: "eye", changes: "edit", approved: "check", archived: "archiveBox" } as const;
 
 /** The reviews a message points at, each once. */
 export function reviewIdsOf(message: Pick<Message, "body" | "meta">, orgId: string): string[] {
@@ -66,7 +67,10 @@ function ReviewCard({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
           review.cover ? (
             // The cover's light copy, kept by the browser: never the original (`file` is uncached, megabytes).
             <img
-              src={api.artifacts.pictureUrl(org.id, review.cover, { size: "tile" })}
+              src={
+                api.videoReviews?.pageUrl?.(org.id, review.id, review.coverVersion ?? review.version, 1, { w: 320 }) ??
+                api.artifacts.pictureUrl(org.id, review.cover, { size: "tile" })
+              }
               alt=""
               loading="lazy"
               decoding="async"
@@ -86,9 +90,11 @@ function ReviewCard({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
             }}
           />
         ) : null}
-        <span className="vr-card__play">
-          <Icon name={design ? "edit" : "play"} size={16} />
-        </span>
+        {!design && (
+          <span className="vr-card__play">
+            <Icon name="play" size={16} />
+          </span>
+        )}
       </span>
       <span className="vr-card__words">
         <span className="vr-card__kicker">{design ? w.design.card : w.card}</span>

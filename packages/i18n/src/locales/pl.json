@@ -19570,6 +19570,7 @@
         "invitation": "zaproszenie",
         "credential": "klucz AI",
         "vault": "Vault",
+        "video_review": "przegląd",
         "other": "przestrzeń roboczą"
       },
       "issueStatusAutoChanged": "Automatycznie przeniesiono zadanie #{{number}} do {{status}} ({{reason}})"
@@ -26155,7 +26156,10 @@
     "emptyChanges": "Nic w poprawkach",
     "emptyChangesText": "To, o czego zmiany poproszono, czeka tu na następną wersję.",
     "emptyApproved": "Jeszcze nic nie zatwierdzono",
-    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj."
+    "emptyApprovedText": "To, co zespół zatwierdzi, pojawi się tutaj.",
+    "fileRemoved": "Plik tej wersji został usunięty",
+    "archived": "Zarchiwizowana",
+    "archivedFilesRemoved": "Zarchiwizowano, ponieważ pliki tej wersji zostały usunięte."
   },
   "portalHome": {
     "views": "Co pokazać",

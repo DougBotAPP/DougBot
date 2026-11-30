@@ -1,6 +1,7 @@
 import {
   type Adapters,
   type BrainTurnRequest,
+  createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
   createFfmpegVideoGlance,
@@ -398,6 +399,8 @@ export function buildEngine(o: EngineOptions) {
     publicUrl: config.PUBLIC_URL,
     // A light copy of every version for phones, where ffmpeg is installed (the image has it).
     lightCopy: createFfmpegLightCopy(),
+    // Light slide previews for design reviews, made once and cached beside the artifact version.
+    imagePreview: createFfmpegImagePreview(),
     portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
     whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,

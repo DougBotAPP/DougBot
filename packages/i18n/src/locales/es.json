@@ -18923,6 +18923,7 @@
         "invitation": "una invitación",
         "credential": "una clave de IA",
         "vault": "el Vault",
+        "video_review": "una revisión",
         "other": "el espacio de trabajo"
       },
       "issueStatusAutoChanged": "Movió la tarea #{{number}} a {{status}} automáticamente ({{reason}})"
@@ -25371,7 +25372,10 @@
     "emptyChanges": "Nada en cambios",
     "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
     "emptyApproved": "Nada aprobado todavía",
-    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
+    "fileRemoved": "El archivo de esta versión fue eliminado",
+    "archived": "Archivada",
+    "archivedFilesRemoved": "Archivada porque los archivos de esta versión fueron eliminados."
   },
   "portalHome": {
     "views": "Qué mostrar",

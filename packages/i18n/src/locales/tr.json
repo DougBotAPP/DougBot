@@ -18374,6 +18374,7 @@
         "invitation": "bir davet",
         "credential": "bir yapay zeka anahtarı",
         "vault": "Vault",
+        "video_review": "bir inceleme",
         "other": "çalışma alanı"
       },
       "issueStatusAutoChanged": "#{{number}} numaralı görev otomatik olarak {{status}} durumuna taşındı ({{reason}})"
@@ -24665,7 +24666,10 @@
     "emptyChanges": "Düzeltmede bir şey yok",
     "emptyChangesText": "Değişiklik istenen işler bir sonraki sürümü burada bekler.",
     "emptyApproved": "Henüz onaylanan bir şey yok",
-    "emptyApprovedText": "Ekibin onayladıkları burada görünür."
+    "emptyApprovedText": "Ekibin onayladıkları burada görünür.",
+    "fileRemoved": "Bu sürümün dosyası kaldırıldı",
+    "archived": "Arşivlendi",
+    "archivedFilesRemoved": "Bu sürümün dosyaları kaldırıldığı için arşivlendi."
   },
   "portalHome": {
     "views": "Gösterilecekler",

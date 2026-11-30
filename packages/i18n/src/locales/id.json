@@ -17898,6 +17898,7 @@
         "invitation": "undangan",
         "credential": "kunci AI",
         "vault": "Vault",
+        "video_review": "tinjauan",
         "other": "ruang kerja"
       },
       "issueStatusAutoChanged": "Memindahkan tugas #{{number}} ke {{status}} secara otomatis ({{reason}})"
@@ -24137,7 +24138,10 @@
     "emptyChanges": "Tidak ada yang sedang direvisi",
     "emptyChangesText": "Karya yang diminta revisi menunggu versi berikutnya di sini.",
     "emptyApproved": "Belum ada yang disetujui",
-    "emptyApprovedText": "Yang disetujui tim muncul di sini."
+    "emptyApprovedText": "Yang disetujui tim muncul di sini.",
+    "fileRemoved": "File versi ini telah dihapus",
+    "archived": "Diarsipkan",
+    "archivedFilesRemoved": "Diarsipkan karena file versi ini telah dihapus."
   },
   "portalHome": {
     "views": "Yang ditampilkan",

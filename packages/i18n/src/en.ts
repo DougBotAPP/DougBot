@@ -19411,6 +19411,7 @@ export const en = {
         invitation: "an invitation",
         credential: "an AI key",
         vault: "Passwords and access",
+        video_review: "a review",
         other: "the workspace",
       },
     },
@@ -26132,6 +26133,9 @@ export const en = {
     emptyChangesText: "Work that got changes asked waits here for its next version.",
     emptyApproved: "Nothing approved yet",
     emptyApprovedText: "What the team approves shows here.",
+    fileRemoved: "The file of this version was removed",
+    archived: "Archived",
+    archivedFilesRemoved: "Archived because the files of this version were removed.",
   },
   // The portal's first screen in the redesign (docs/adr/doug-0055-redesign-vidro.md): the clients' cards, their replies.
   portalHome: {
