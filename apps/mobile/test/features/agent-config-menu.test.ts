@@ -83,7 +83,7 @@ describe("agent profile icons and GlassMenu danger tint", () => {
 
   test("GlassMenu applies danger color to both icon and label", () => {
     const menu = flat("src/ui/GlassMenu.tsx");
-    expect(menu).toContain('const dangerColor = scheme === "dark" ? "#FF8A8A" : "#D33333";');
+    expect(menu).toContain('const dangerColor = scheme === "dark" ? "#FF8A8A" : colors.danger;');
     expect(menu).toContain("<Icon name={icon} size={18} color={danger ? dangerColor : ink.ink} />");
     expect(menu).toContain("{ color: danger ? dangerColor : ink.ink }");
   });
