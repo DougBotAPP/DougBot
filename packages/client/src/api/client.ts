@@ -281,6 +281,9 @@ import type {
   Me,
   Member,
   Memory,
+  MemoryInclusion,
+  MemoryReviewInterval,
+  MemoryReviewSettings,
   Message,
   MessageCard,
   MessagePin,
@@ -415,10 +418,12 @@ import type {
   Skill,
   SkillDetail,
   SkillInput,
+  SkillLearningMode,
   SkillPatch,
   SkillPick,
   SkillSettings,
   SkillSourceUpdate,
+  SkillSuggestionSaveResult,
   SpeechKey,
   SpeechKeyInput,
   StartChoice,
@@ -907,6 +912,13 @@ export interface ApiClient {
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
     setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
+    /** Background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
+    memoryReview(orgId: string): Promise<MemoryReviewSettings>;
+    /** Owners and administrators: updates memory review interval and skill learning mode. */
+    setMemoryReview(
+      orgId: string,
+      input: { interval?: MemoryReviewInterval; skillLearning?: SkillLearningMode },
+    ): Promise<MemoryReviewSettings>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;
@@ -1704,6 +1716,12 @@ export interface ApiClient {
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;
     /** Kept in this workspace or sent to the agent's copies in the others (ADR doug-0013). */
     setReach(orgId: string, memoryId: string, reach: "all" | "here"): Promise<Memory>;
+    /** Marks a memory as essential or searchable (docs/adr/doug-0096-memory-reviewer.md). */
+    setInclusion(orgId: string, memoryId: string, inclusion: MemoryInclusion): Promise<Memory>;
+    /** Saves a pending Ask-first skill suggestion from the background memory reviewer. */
+    saveSkillSuggestion(orgId: string, agentId: string, messageId: string): Promise<SkillSuggestionSaveResult>;
+    /** Dismisses a pending Ask-first skill suggestion. */
+    dismissSkillSuggestion(orgId: string, agentId: string, messageId: string): Promise<{ dismissed: true }>;
     /** Confirmar (ADR 0167): trusted and verified, by who may edit it or the person who said it. */
     confirm(orgId: string, memoryId: string): Promise<Memory>;
     /** Undoes a change the agent made from the chat (`update.undo.path`). */

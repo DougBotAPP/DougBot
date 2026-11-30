@@ -19,6 +19,7 @@ import {
   placesAgentsIn,
   readableChannelIds,
 } from "./channels";
+import { memoryReviewSettingsCacheKey } from "./context/memory-review";
 import { proposalsWaitingFor } from "./context/proposals";
 import { invalidateDefaults, modelInfoFor } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
@@ -294,6 +295,7 @@ export async function updateOrgSettings(
   caches.orgs.delete(`${orgId}:action-check`);
   caches.orgs.delete(`${orgId}:auto-models`);
   caches.orgs.delete(mediaSettingsCacheKey(orgId));
+  caches.orgs.delete(memoryReviewSettingsCacheKey(orgId));
   caches.orgs.delete(workspaceModeCacheKey(orgId));
   caches.zones.deletePrefix(`${orgId}:`);
   invalidateDefaults(orgId);

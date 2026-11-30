@@ -104,6 +104,7 @@ import { InstinctModeCard } from "@/components/InstinctModeCard";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
+import { MemoryReviewCard } from "@/components/MemoryReviewCard";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
@@ -734,6 +735,7 @@ function GeneralSection() {
       {personal ? contextCard : workspaceCard}
       {personal ? workspaceCard : contextCard}
       <InstinctModeCard />
+      <MemoryReviewCard />
       <WorkspaceToolsCard />
 
       <TeamMemoryCard />

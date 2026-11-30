@@ -1387,6 +1387,59 @@ export const EXTRA_COLUMNS = [
   // Busy-message steering mode (docs/adr/doug-0091-steer-like-lab.md): workspace default and per-agent override.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "busy_message_mode" text NOT NULL DEFAULT 'steer'`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "busy_message_mode" text`,
+  // Background memory and skill reviewer (docs/adr/doug-0096-memory-reviewer.md): workspace settings, memory
+  // inclusion/user control, review epoch, per-conversation state, immutable skill revisions and reversible cleanup.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "memory_review_interval" integer`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "skill_learning_mode" text`,
+  `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "inclusion" text`,
+  `ALTER TABLE "context_items" ADD COLUMN IF NOT EXISTS "user_controlled" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "memory_review_epoch" integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE "agent_skills" ADD COLUMN IF NOT EXISTS "installed_revision" integer`,
+  `CREATE TABLE IF NOT EXISTS "memory_review_state" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "channel_id" uuid NOT NULL,
+    "thread_id" uuid,
+    "turns_since_review" integer NOT NULL DEFAULT 0,
+    "last_reviewed_message_id" uuid,
+    "last_turn_at" timestamp with time zone,
+    "running_since" timestamp with time zone,
+    "pending" boolean NOT NULL DEFAULT false,
+    "pending_reason" text,
+    "held_notices" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "memory_review_state_conversation_idx" ON "memory_review_state" ("org_id", "agent_id", "channel_id", coalesce("thread_id", '00000000-0000-0000-0000-000000000000'::uuid))`,
+  `CREATE INDEX IF NOT EXISTS "memory_review_state_idle_idx" ON "memory_review_state" ("org_id", "turns_since_review", "last_turn_at")`,
+  `CREATE INDEX IF NOT EXISTS "memory_review_state_agent_running_idx" ON "memory_review_state" ("org_id", "agent_id", "running_since")`,
+  `CREATE TABLE IF NOT EXISTS "skill_revisions" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "skill_id" uuid NOT NULL REFERENCES "skills"("id") ON DELETE cascade,
+    "revision" integer NOT NULL,
+    "description" text NOT NULL,
+    "body" text NOT NULL,
+    "metadata" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "created_by_kind" text NOT NULL,
+    "created_by_id" text,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "skill_revisions_skill_id_revision_idx" ON "skill_revisions" ("skill_id", "revision")`,
+  `CREATE INDEX IF NOT EXISTS "skill_revisions_org_id_idx" ON "skill_revisions" ("org_id")`,
+  `CREATE TABLE IF NOT EXISTS "memory_cleanup_proposals" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL REFERENCES "agents"("id") ON DELETE cascade,
+    "status" text NOT NULL,
+    "plan" jsonb NOT NULL,
+    "snapshot" jsonb,
+    "decided_by" text REFERENCES "users"("id") ON DELETE set null,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "applied_at" timestamp with time zone,
+    "reverted_at" timestamp with time zone
+  )`,
+  `CREATE INDEX IF NOT EXISTS "memory_cleanup_proposals_org_agent_idx" ON "memory_cleanup_proposals" ("org_id", "agent_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
