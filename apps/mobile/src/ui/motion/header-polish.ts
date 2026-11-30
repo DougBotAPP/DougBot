@@ -165,3 +165,12 @@ export function tabBarUnderGlowLayout(os: string, version: string | number): Tab
   }
   return null;
 }
+
+/**
+ * Where the header's carbon backdrop sits for a scroll offset: up with the list as it scrolls, never down with a pull
+ * (a negative offset), so a pull to refresh moves only the Doug.
+ */
+export function backdropShift(offset: number): number {
+  "worklet";
+  return Number.isFinite(offset) && offset > 0 ? -offset : 0;
+}
