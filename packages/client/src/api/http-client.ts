@@ -109,6 +109,7 @@ import type {
   CliInstall,
   CodeSent,
   CommandApproval,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestPage,
@@ -1059,6 +1060,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       instinct: (orgId) => request<InstinctMode>(`${org(orgId)}/instinct`),
       setInstinct: (orgId, input) => request<InstinctMode>(`${org(orgId)}/instinct`, { method: "PUT", json: input }),
+      commonInstructions: (orgId) => request<CommonInstructions>(`${org(orgId)}/common-instructions`),
+      setCommonInstructions: (orgId, instructions) =>
+        request<CommonInstructions>(`${org(orgId)}/common-instructions`, { method: "PUT", json: { instructions } }),
       overview: (orgId) => request<OrgOverview>(`${org(orgId)}/overview`),
       people: async (orgId) => (await request<{ people: Person[] }>(`${org(orgId)}/people`)).people,
       allInvitations: async (orgId) =>
@@ -1660,6 +1664,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       listAll: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/memories`)).memories,
       listTeam: async (orgId) => (await request<{ memories: Memory[] }>(`${org(orgId)}/team-memories`)).memories,
       makeTeam: (orgId, id) => request<Memory>(`${org(orgId)}/memories/${enc(id)}/team`, { json: {} }),
+      addTeam: async (orgId, content) => {
+        await request<unknown>(`${org(orgId)}/context-items`, {
+          json: { kind: "preference", content },
+        });
+      },
       list: async (orgId, agentId, filter) =>
         (
           await request<{ memories: Memory[] }>(`${org(orgId)}/agents/${enc(agentId)}/memories`, {

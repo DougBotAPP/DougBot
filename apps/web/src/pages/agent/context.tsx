@@ -30,6 +30,7 @@ export interface Draft {
   role: string;
   look: Look;
   instructions: string;
+  skipCommonInstructions: boolean;
   model: string;
   key: string | undefined;
   /** The budget as typed ("" = the workspace default). */

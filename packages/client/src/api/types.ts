@@ -1086,6 +1086,8 @@ export interface Agent {
   previousHandles?: string[];
   role: string;
   instructions: string;
+  /** When true, opts out of workspace-wide common instructions. */
+  skipCommonInstructions?: boolean;
   model: string;
   ownerUserId: string | null;
   /** It runs with a Doug team template, whose text stays on the server: `instructions` are only this workspace's additions. */
@@ -1259,9 +1261,11 @@ export interface AgentGroup {
   leadUserId?: string | null;
   /** Who covers for the lead. */
   backupUserId?: string | null;
+  /** Standing instructions shared by all agents in this group. */
+  instructions?: string;
 }
 
-/** What a setor's look and people may change to; null clears a person. */
+/** What a setor's look, people and instructions may change to; null clears a person. */
 export interface AgentGroupPatch {
   name?: string;
   index?: number;
@@ -1269,6 +1273,7 @@ export interface AgentGroupPatch {
   icon?: string;
   leadUserId?: string | null;
   backupUserId?: string | null;
+  instructions?: string;
 }
 
 /** An agent on the team screen: what it can do. What it does comes from its instructions (`Agent`). */
@@ -1350,6 +1355,8 @@ export interface AgentInput {
   handle: string;
   role?: string;
   instructions?: string;
+  /** Opt out of workspace-wide common instructions. */
+  skipCommonInstructions?: boolean;
   model?: string;
   credentialId?: string | null;
   ownerUserId?: string | null;
@@ -2842,6 +2849,12 @@ export interface InstinctMode {
   canEdit: boolean;
 }
 
+/** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
+export interface CommonInstructions {
+  instructions: string;
+  canEdit: boolean;
+}
+
 export interface SeparateOperation {
   on: boolean;
   /** Names kept here by hand: clients, projects, people. */
@@ -3445,6 +3458,8 @@ export interface AgentDetail {
   handle: string;
   role: string;
   instructions: string;
+  /** When true, opts out of workspace-wide common instructions. */
+  skipCommonInstructions?: boolean;
   model: string;
   ownerUserId: string | null;
   /** Null = platform key (Cloud). */

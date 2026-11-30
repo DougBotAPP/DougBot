@@ -1349,6 +1349,10 @@ export const EXTRA_COLUMNS = [
   // A routine's own AI when it isn't its agent's (docs/adr/doug-0085-routine-brain.md): kept outside `target`, which
   // `syncWidgetRoutine` rewrites whole.
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "brain" jsonb`,
+  // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "skip_common_instructions" boolean NOT NULL DEFAULT false`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

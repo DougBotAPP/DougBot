@@ -2868,6 +2868,9 @@ export const en = {
     moved: "{{name}} moved to {{group}}",
     movedOut: "{{name}} left {{group}}",
     undo: "Undo",
+    instructionsLabel: "Standing instructions for this department",
+    instructionsPlaceholder: "Optional rules shared by every agent in this department.",
+    instructionsEmpty: "No standing instructions for this department yet.",
   },
   /** The sidebar's AGENTES part: the agents that talk to me, by group (ADR 0083). */
   sidebarAgents: {
@@ -4431,6 +4434,24 @@ export const en = {
       "An agent buys without a card only the same item someone here already approved, at the same price or lower, and only when the whole purchase fits this amount. Anything else asks. Empty: every purchase asks.",
     purchaseLimitExample: "E.g. 200",
     purchaseLimitOff: "Every purchase asks",
+  },
+  commonInstructions: {
+    title: "Common instructions (all agents)",
+    shortTitle: "Common instructions",
+    help: "Standing rules that every agent reads before its own instructions. Use this for company policies, tone of voice and rules you don't want to repeat per agent.",
+    placeholder: "E.g. Always reply concisely, cite sources and confirm before sending anything externally.",
+    empty: "No common instructions yet.",
+    saved: "Common instructions saved",
+    saveFailed: "Couldn't save common instructions. Try again.",
+    edit: "Edit",
+    inheritedTitle: "Inherited by all agents",
+    groupTitle: "Inherited from {{name}}",
+    skipLabel: "Ignore common instructions for this agent",
+    skipHint:
+      "When on, this agent skips the workspace rules above and follows only its own instructions (and its department's, if any).",
+    stateOn: "Active",
+    stateOff: "Ignored",
+    readOnly: "Only who configures the workspace or manages agents changes common instructions.",
   },
   separateOperation: {
     title: "Separate operation",
@@ -7374,6 +7395,7 @@ export const en = {
       repos: "GitHub repositories",
       group: "Department",
       handle: "Mentions",
+      skipCommonInstructions: "Common instructions",
     },
     lines: {
       added_one: "{{count}} new line",
@@ -7766,6 +7788,11 @@ export const en = {
     removed: "Removed from team memory",
     make: "Make it the team's",
     made: "Every agent keeps it now",
+    addRule: "+ Add team rule",
+    addLabel: "New team rule",
+    addPlaceholder: "E.g. Always address clients by first name.",
+    added: "Added to team memory",
+    addAction: "Add rule",
   },
   memory: {
     /** A lesson from a refused change: what it was. */

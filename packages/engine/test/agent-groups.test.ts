@@ -123,6 +123,7 @@ describe("agent groups", () => {
         icon: "person",
         leadUserId: null,
         backupUserId: null,
+        instructions: "",
       },
     ]);
     const rows = await w.db.select().from(schema.agents).where(eq(schema.agents.orgId, w.org.id));

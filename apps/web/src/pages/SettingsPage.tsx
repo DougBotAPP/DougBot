@@ -93,6 +93,7 @@ import { WhoPicksSection } from "@/components/ai/Jev";
 import { StandInOrderCard } from "@/components/ai/StandInOrder";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BringOver } from "@/components/BringOver";
+import { CommonInstructionsCard } from "@/components/CommonInstructionsCard";
 import { CompanyRequestsSection } from "@/components/CompanyRequests";
 import { ConnectorsSection } from "@/components/Connectors";
 import { DeleteWorkspaceDialog } from "@/components/DeleteWorkspace";
@@ -733,6 +734,7 @@ function GeneralSection() {
 
       {personal ? contextCard : workspaceCard}
       {personal ? workspaceCard : contextCard}
+      <CommonInstructionsCard />
       <InstinctModeCard />
       <WorkspaceToolsCard />
 

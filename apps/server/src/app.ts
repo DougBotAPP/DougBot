@@ -33,6 +33,7 @@ import { calendarRoutes } from "./routes/app/calendar";
 import { carryRoutes } from "./routes/app/carry";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
+import { commonInstructionsRoutes } from "./routes/app/common-instructions";
 import { companyRequestRoutes, registerCompanyRequests } from "./routes/app/companies";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
@@ -297,6 +298,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", houseAiRoutes(deps));
     api.route("/app", fixedIpRoutes(deps));
     api.route("/app", instinctRoutes(deps));
+    api.route("/app", commonInstructionsRoutes(deps));
     api.route("/app", videoReviewRoutes(deps));
     api.route("/app", webhookAdminRoutes(deps));
     api.route("/app", githubAppRoutes(deps));

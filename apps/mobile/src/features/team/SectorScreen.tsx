@@ -1,5 +1,6 @@
 import { type AgentGroup, useAgentGroupAction, useAgentGroups, useMembers } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { can } from "@dougbot/client/lib/permissions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,11 +24,13 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack, successHaptic } from "../shared/parts";
+import { overLimit, TextArea } from "../shared/TextArea";
 
 /** The picker's key for "Ninguém" (no person). */
 const NOBODY = "\u0000nobody";
 /** The web's name field (the server takes up to this many characters). */
 const NAME_MAX = 80;
+const GROUP_LIMIT = { max: FIELD_LIMITS.groupInstructions };
 
 /** "Excluir setor", asked in the system's alert: its agents go back to Agentes. `done` runs once it is gone. */
 export function useDeleteSector() {
@@ -75,6 +78,7 @@ export function SectorScreen({ id }: { id: string }) {
   const action = useAgentGroupAction(orgId);
   const remove = useDeleteSector();
   const [name, setName] = useState<string | null>(null);
+  const [instructions, setInstructions] = useState<string | null>(null);
   const group = groups.data?.find((g) => g.id === id);
   const manages = can(org, "manage_agents");
   if (!group) {
@@ -114,14 +118,24 @@ export function SectorScreen({ id }: { id: string }) {
     action.mutate({ type: "update", groupId: group.id, [field]: userId }, { onError: failed });
   };
   const renamed = (name ?? group.name).trim();
-  const rename = () => {
-    if (!renamed || renamed === group.name) return;
+  const nextInstructions = (instructions ?? group.instructions ?? "").trim();
+  const nameChanged = renamed !== group.name;
+  const instructionsChanged = nextInstructions !== (group.instructions ?? "");
+  const tooLong = overLimit(instructions ?? group.instructions ?? "", GROUP_LIMIT);
+  const save = () => {
+    if (!renamed || tooLong || (!nameChanged && !instructionsChanged)) return;
     action.mutate(
-      { type: "update", groupId: group.id, name: renamed },
+      {
+        type: "update",
+        groupId: group.id,
+        ...(nameChanged ? { name: renamed } : {}),
+        ...(instructionsChanged ? { instructions: nextInstructions } : {}),
+      },
       {
         onSuccess: () => {
           successHaptic();
           setName(null);
+          setInstructions(null);
         },
         onError: failed,
       },
@@ -136,8 +150,8 @@ export function SectorScreen({ id }: { id: string }) {
       title={group.name}
       subtitle={t("team.agents", { count: agents.length })}
       locked={action.isPending || remove.pending}
-      {...(manages && renamed && renamed !== group.name
-        ? { action: { label: t("common.save"), onPress: rename, disabled: action.isPending } }
+      {...(manages && renamed && (nameChanged || instructionsChanged) && !tooLong
+        ? { action: { label: t("common.save"), onPress: save, disabled: action.isPending } }
         : {})}
     >
       <GroupedHeader>{t("agentGroups.group")}</GroupedHeader>
@@ -150,7 +164,7 @@ export function SectorScreen({ id }: { id: string }) {
               maxLength={NAME_MAX}
               autoCapitalize="words"
               returnKeyType="done"
-              onSubmitEditing={rename}
+              onSubmitEditing={save}
               accessibilityLabel={t("agentGroups.nameLabel")}
               style={[styles.input, words, { color: c.ink }]}
             />
@@ -180,6 +194,19 @@ export function SectorScreen({ id }: { id: string }) {
         />
       </GroupedList>
       {!group.leadUserId ? <GroupedFooter>{t("team.sectors.gap.noLead")}</GroupedFooter> : null}
+      {manages || group.instructions ? (
+        <>
+          <GroupedHeader>{t("agentGroups.instructionsLabel")}</GroupedHeader>
+          <TextArea
+            value={instructions ?? group.instructions ?? ""}
+            onChangeText={setInstructions}
+            limit={GROUP_LIMIT}
+            placeholder={manages ? t("agentGroups.instructionsPlaceholder") : t("agentGroups.instructionsEmpty")}
+            minHeight={120}
+            editable={manages && !action.isPending}
+          />
+        </>
+      ) : null}
       <GroupedHeader>{t("mobile.agents.title")}</GroupedHeader>
       <GroupedList>
         {agents.map((a) => {
