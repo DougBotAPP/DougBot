@@ -53,7 +53,12 @@ export function installUiThreadGuard() {
   try {
     scheduleOnUI(() => {
       "worklet";
-      guardUiRuntime(globalThis as unknown as Record<string, unknown>, uiThreadCaught);
+      // On the UI thread a throw closes the app: a guard that fails to install must cost only the guard.
+      try {
+        guardUiRuntime(globalThis as unknown as Record<string, unknown>, uiThreadCaught);
+      } catch {
+        // Left unguarded; the screens still run as before.
+      }
     });
   } catch (error) {
     reportError(error, { ui_thread: "install" }, false);
