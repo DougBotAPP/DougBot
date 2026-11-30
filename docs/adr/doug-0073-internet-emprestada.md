@@ -54,3 +54,12 @@ route the agents take now (`egressOnRoute`), as the original's fix of 2026-11-27
 - A desktop app and runner from this version are needed on both sides: older ones keep their usual way out.
 - `SELF_HOSTING.md` explains what goes through a lent connection and what never does.
 - The original's later fixes to these files can be brought the same way; the column differences above stay.
+
+## Addendum 2026-11-30: a failing lender never takes the server's internet away
+
+On this instance's own server, a person's Mac lent its internet and its runner then answered `not_found` to every
+dial. The borrowing computer's loopback proxy (`startEgressProxy` in `apps/server/runner/egress-relay.ts`) treated
+`not_found` as "no such site" and failed the connection, so every agent on the server lost the web (`504`) while the
+Mac itself was online. Now a `not_found` from the lender is tried once more this computer's own way (the fixed IP, then
+direct): if that reaches the site, the lender is the one failing and connections stay direct for `EGRESS_QUIET_MS`, as
+after "nothing lent"; if it doesn't, the connection fails as before.

@@ -105,7 +105,10 @@ test("lent: web ports through the lending computer; others, nothing lent or a re
     home: home(),
     lent: () => true,
     now: () => clock,
-    resolve: async (host) => (host.endsWith(".lan.example") ? ["10.0.0.7"] : ["93.184.216.34"]),
+    resolve: async (host) => {
+      if (host.endsWith(".missing.example")) throw new Error("ENOTFOUND");
+      return host.endsWith(".lan.example") ? ["10.0.0.7"] : ["93.184.216.34"];
+    },
     connect: (_host, _port) => connect(target.port, "127.0.0.1"),
     dial: async (_id, t) => {
       asked.push(t);
@@ -142,9 +145,19 @@ test("lent: web ports through the lending computer; others, nothing lent or a re
   // The lending computer refused that destination: the computer's own way, and it asks again next time.
   answer = STREAM_CLOSE.refused;
   expect((await ask(proxy.port, CONNECT("shop.example:443"))).got()).toStartWith("HTTP/1.1 200");
+  // The lending computer reached nothing but this computer does: its own way, and the lender rests for a minute.
+  answer = STREAM_CLOSE.notFound;
+  let asks = asked.length;
+  expect((await ask(proxy.port, CONNECT("shop.example:443"))).got()).toStartWith("HTTP/1.1 200");
+  answer = null;
+  expect((await ask(proxy.port, CONNECT("shop.example:443"))).got()).toStartWith("HTTP/1.1 200");
+  expect(asked.length).toBe(asks + 1);
+  clock += EGRESS_QUIET_MS;
   // No such site: no other way finds it either.
   answer = STREAM_CLOSE.notFound;
-  expect((await ask(proxy.port, CONNECT("shop.example:443"))).got()).toStartWith("HTTP/1.1 504");
+  asks = asked.length;
+  expect((await ask(proxy.port, CONNECT("gone.missing.example:443"))).got()).toStartWith("HTTP/1.1 504");
+  expect(asked.length).toBe(asks + 1);
   // Nothing lent now: direct, and the server isn't asked again for a minute.
   answer = STREAM_CLOSE.unreachable;
   expect((await ask(proxy.port, CONNECT("shop.example:443"))).got()).toStartWith("HTTP/1.1 200");
