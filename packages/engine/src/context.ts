@@ -28,6 +28,12 @@ import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
+import {
+  commonInstructionsBlock,
+  commonInstructionsForOrg,
+  groupInstructionsBlock,
+  groupInstructionsForAgent,
+} from "./common-instructions";
 import { consultationOrigin, type HandOff, handOffsFrom } from "./consultations";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
@@ -70,9 +76,9 @@ import { wikiPersonOf } from "./requester";
 import { isRightHand } from "./right-hand";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
 import { rightHandPrompt, rightHandTools } from "./right-hand-prompt";
-import { rightHandRondaBrief } from "./right-hand-ronda";
+import { rightHandRondaBrief, specialistRondaBrief } from "./right-hand-ronda";
 import { seatState } from "./right-hand-seats";
-import { RONDA_EVENT, rondaEventText } from "./ronda-changes";
+import { RONDA_EVENT, type RondaSources, rondaEventText } from "./ronda-changes";
 import { isRoutineRoomKey, type RoutineBrief, routineAccessOf, routineBriefOf, routineReportOf } from "./routine-brief";
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { SET_GOAL_LINE } from "./run-goal";
@@ -681,26 +687,30 @@ export async function buildRunContext(
   // Independent lookups go out together (the database may be remote); org,
   // channel and members come from the per-process cache when enabled.
   const scope = and(eq(messages.orgId, run.orgId), eq(messages.channelId, run.channelId), isNull(messages.deletedAt));
-  const [org, channel, triggerRows, threadInfo, mode, teamMemory, instinct] = await Promise.all([
-    getOrgCached(db, run.orgId),
-    getChannelCached(db, run.orgId, run.channelId),
-    options.trigger
-      ? Promise.resolve([options.trigger])
-      : db
-          .select()
-          .from(messages)
-          .where(and(eq(messages.id, run.triggerMessageId), eq(messages.orgId, run.orgId))),
-    // A thread made from a range of a conversation (ADR 0029): that range is its context.
-    // A run started by the root itself (a new top-level message) can't have one yet: no query.
-    // Its mission (ADR 0029) comes from the same read.
-    run.threadRootId === run.triggerMessageId ? null : threadRunInfo(db, run.orgId, run.threadRootId),
-    // A personal workspace (ADR 0159): the rules and the workspace's block speak of one person and their agents.
-    workspaceMode(db, run.orgId),
-    // What people asked every agent to keep (ADR 0167): with the org's context, in the cached prompt.
-    teamMemoryForPrompt(db, run.orgId).catch(() => ""),
-    // Instinct mode (docs/adr/doug-0080-instinct-mode.md), read on every run: the switch holds on the next one.
-    instinctModeOf(db, run.orgId).catch(() => false),
-  ]);
+  const [org, channel, triggerRows, threadInfo, mode, commonInstructions, groupInstructions, teamMemory, instinct] =
+    await Promise.all([
+      getOrgCached(db, run.orgId),
+      getChannelCached(db, run.orgId, run.channelId),
+      options.trigger
+        ? Promise.resolve([options.trigger])
+        : db
+            .select()
+            .from(messages)
+            .where(and(eq(messages.id, run.triggerMessageId), eq(messages.orgId, run.orgId))),
+      // A thread made from a range of a conversation (ADR 0029): that range is its context.
+      // A run started by the root itself (a new top-level message) can't have one yet: no query.
+      // Its mission (ADR 0029) comes from the same read.
+      run.threadRootId === run.triggerMessageId ? null : threadRunInfo(db, run.orgId, run.threadRootId),
+      // A personal workspace (ADR 0159): the rules and the workspace's block speak of one person and their agents.
+      workspaceMode(db, run.orgId),
+      // Standing rules for every agent and this agent's group (docs/adr/doug-0086-common-agent-instructions.md).
+      agent.skipCommonInstructions ? Promise.resolve("") : commonInstructionsForOrg(db, run.orgId).catch(() => ""),
+      groupInstructionsForAgent(db, run.orgId, agent.groupId).catch(() => null),
+      // What people asked every agent to keep (ADR 0167): with the org's context, in the cached prompt.
+      teamMemoryForPrompt(db, run.orgId).catch(() => ""),
+      // Instinct mode (docs/adr/doug-0080-instinct-mode.md), read on every run: the switch holds on the next one.
+      instinctModeOf(db, run.orgId).catch(() => false),
+    ]);
   const personal = mode === "personal";
   // A range from another channel counts only while everyone here can still see it (re-checked, cached).
   const rawRange = threadInfo?.range ?? null;
@@ -1211,6 +1221,8 @@ export async function buildRunContext(
           ? `You work in "${org.name}" on ${BRAND_NAME}, a personal workspace: one person, and maybe their family, with the AI agents that help them with their life and work. The app shows its channels to them as group conversations.`
           : `You work in "${org.name}" on ${BRAND_NAME}, a workspace where people and AI agents work together.`,
         org.context.trim() ? `# About ${personal ? "the person" : "the organization"}\n${org.context.trim()}` : "",
+        commonInstructionsBlock(commonInstructions),
+        groupInstructionsBlock(groupInstructions),
         teamMemory,
         options.workspaceComputer ? workspaceComputerText(options.workspaceComputer) : "",
       ]
@@ -1711,14 +1723,22 @@ async function routineContext(
       : event?.type === RONDA_EVENT
         ? [
             rondaEventText(event),
-            // The right hand runs the operation with its person (ADR 9005 §5), outside the data envelope.
+            // The right hand runs the operation with its person (ADR 9005 §5), outside the data envelope;
+            // specialist agents get their role-aware proactive brief (ADR doug-0089).
             isRightHand(agent)
               ? rightHandRondaBrief({
                   who,
                   opening: event.opening === true,
                   cards: Array.isArray(event.cards) ? event.cards.filter((c) => typeof c === "string") : [],
                 })
-              : "",
+              : specialistRondaBrief({
+                  who,
+                  agentName: agent.name,
+                  role: agent.role,
+                  level: typeof event.level === "string" ? event.level : "active",
+                  sources:
+                    event.sources && typeof event.sources === "object" ? (event.sources as RondaSources) : undefined,
+                }),
           ]
             .filter(Boolean)
             .join("\n\n")

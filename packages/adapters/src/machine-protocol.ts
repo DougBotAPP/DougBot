@@ -2913,6 +2913,11 @@ export type MachineRequest = (
   /** Protocol 12: a person's input during a take over, in order. */
   | { op: "browser.input"; events: BrowserInputEvent[] }
   /**
+   * Visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md): read-only DOM + framework inspection at
+   * viewport coordinates `(x, y)` via direct CDP `Runtime.evaluate` outside the daemon lock.
+   */
+  | { op: "browser.inspect"; x: number; y: number }
+  /**
    * Protocol 17: several `browser.act` commands in one round trip, run back to
    * back in the agent's session (nothing else in between), each with the
    * same checks. Stops at the first failure of a command without `tolerate`.
@@ -3083,6 +3088,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "browser.stream.start",
   "browser.stream.stop",
   "browser.input",
+  "browser.inspect",
   "browser.batch",
   "browser.capture",
   "browser.warm",
@@ -3130,6 +3136,28 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "mac.clipboard_read",
   "mac.clipboard_write",
 ];
+
+/** One element inspected in the agent's browser at `(x, y)` (docs/adr/doug-0087-browser-annotation-mode.md). */
+export interface BrowserInspectElement {
+  tag: string;
+  id?: string;
+  classes?: string[];
+  role?: string;
+  accessibleName?: string;
+  dataTestId?: string;
+  selector: string;
+  ancestorChain?: string[];
+  text?: string;
+  outerHtmlSnippet?: string;
+  rect: { x: number; y: number; width: number; height: number };
+  styles?: Record<string, string>;
+  framework?: {
+    kind?: "react" | "vue" | "svelte" | "angular" | "solid" | "web-component" | "unknown";
+    component?: string;
+    ancestors?: string[];
+    source?: { file: string; line?: number; col?: number };
+  };
+}
 
 /** What each op answers with `ok: true`. */
 export interface MachineReplies {
@@ -3223,6 +3251,14 @@ export interface MachineReplies {
    * nothing focused that takes it.
    */
   "browser.input": { accepted: number; failed?: number; nowhere?: boolean };
+  /** Result of `browser.inspect` (docs/adr/doug-0087-browser-annotation-mode.md). */
+  "browser.inspect": {
+    found: boolean;
+    element?: BrowserInspectElement;
+    url?: string;
+    title?: string;
+    viewport?: { width: number; height: number; dpr?: number };
+  };
   /** One answer per command run, in order: fewer than asked when one failed without `tolerate`. */
   "browser.batch": {
     answers: { success: boolean; data: unknown; error?: string; code?: string }[];

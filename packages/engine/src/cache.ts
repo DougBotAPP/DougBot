@@ -144,6 +144,8 @@ export const caches = {
   deviceRoster: new TtlCache<unknown>(5_000),
   /** A week of usage per routine (`orgId:routineIds`), summed for the routines list. */
   routineWeekUsage: new TtlCache<unknown>(60_000, 1000),
+  /** Workspace-wide common instructions and group instructions (`${orgId}:org` / `${orgId}:groups`). */
+  commonInstructions: new TtlCache<unknown>(TTL_MS),
 };
 
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */

@@ -46,6 +46,7 @@ import {
   editAgent,
   editorsOf,
   endpointOrgsOf,
+  GROUP_INSTRUCTIONS_MAX,
   getAgent,
   getAgentBrain,
   getAgentProposal,
@@ -71,6 +72,7 @@ import {
   oldHandlesByAgent,
   orgAiStatus,
   orgRouting,
+  PROACTIVITY_LEVELS,
   pauseDuplicateRoutines,
   pickerEndpoint,
   pickerModels,
@@ -165,7 +167,17 @@ import {
 
 const tags = ["Agents"];
 
-/** An agent's ronda (ADR 9004): when it passes and how its latest slots ended. */
+const RondaSourcesSchema = z
+  .object({
+    boards: z.array(z.string().max(80)).max(100).optional(),
+    channels: z.array(z.string().max(80)).max(100).optional(),
+    whatsappAccounts: z.array(z.string().max(80)).max(100).optional(),
+    mailAccounts: z.array(z.string().max(80)).max(100).optional(),
+    sectors: z.array(z.string().max(40)).max(20).optional(),
+  })
+  .optional();
+
+/** An agent's ronda (ADR 9004, ADR doug-0089): when it passes, its proactivity level, watched sources, and latest slots. */
 const Ronda = z
   .object({
     schedule: z.enum(RONDA_SCHEDULES),
@@ -174,6 +186,8 @@ const Ronda = z
     nextRunAt: z.string().nullable(),
     /** The API model its runs think with (§5); null: the agent's own brain. */
     model: z.string().nullable(),
+    level: z.enum(PROACTIVITY_LEVELS).optional(),
+    sources: RondaSourcesSchema,
     recent: z.array(z.object({ at: z.string(), status: z.string(), code: z.string().nullable(), summary: z.string() })),
   })
   .openapi("Ronda");
@@ -247,6 +261,10 @@ const AgentFields = z.object({
   name: z.string().trim().min(1).max(80),
   role: z.string().max(200).optional(),
   instructions: z.string().max(50_000).optional(),
+  skipCommonInstructions: z.boolean().optional().openapi({
+    description:
+      "When true, opt this agent out of the workspace's common instructions (`organization_settings.common_instructions`).",
+  }),
   model: z.string().optional().openapi({
     description:
       "A catalog model id, an OpenRouter model id (`maker/model`, ADR 0087), or `auto` (each run picks the model tier and effort). Defaults to `auto`.",
@@ -1568,6 +1586,9 @@ export function agentRoutes(deps: AppDeps) {
                 .max(40)
                 .optional()
                 .openapi({ description: "The Doug team only: the templates' handles chosen (`members[].handle`)." }),
+              activateProactive: z.boolean().optional().openapi({
+                description: "The Doug team only: activate recommended specialist rondas and routines in 1 click.",
+              }),
             }),
           ),
           required: false,
@@ -1611,6 +1632,7 @@ export function agentRoutes(deps: AppDeps) {
         const out = await useDougTeam({ ...teamDeps(), context }, c.get("user").id, orgId, {
           handles: input?.handles ?? null,
           locale: input?.locale,
+          activateProactive: input?.activateProactive,
         });
         return c.json(out, 200);
       }
@@ -1839,6 +1861,8 @@ export function agentRoutes(deps: AppDeps) {
             timezone: z.string().max(64).optional(),
             // ADR 9004 §5: an API model its runs think with; null for the agent's own brain; absent keeps it.
             model: z.string().max(200).nullable().optional(),
+            level: z.enum(PROACTIVITY_LEVELS).optional(),
+            sources: RondaSourcesSchema,
           }),
         ),
       },
@@ -1847,9 +1871,12 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const actor = c.get("user").id;
-      const { schedule, timezone, model } = c.req.valid("json");
+      const { schedule, timezone, model, level, sources } = c.req.valid("json");
       const zone = await routineTimezone(db, actor, orgId, timezone);
-      const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model);
+      const out = await setRonda({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, schedule, zone, model, {
+        ...(level !== undefined ? { level } : {}),
+        ...(sources !== undefined ? { sources } : {}),
+      });
       deps.wakeWorkers?.();
       return c.json(out, 200);
     },
@@ -2309,6 +2336,7 @@ export function agentRoutes(deps: AppDeps) {
         icon: z.string().openapi({ description: "One of the roles' icons." }),
         leadUserId: z.string().nullable().openapi({ description: "Who leads the setor (ADR 0148)." }),
         backupUserId: z.string().nullable().openapi({ description: "Who covers for the lead." }),
+        instructions: z.string().openapi({ description: "Standing instructions shared by every agent in this group." }),
       }),
     ),
   });
@@ -2316,6 +2344,7 @@ export function agentRoutes(deps: AppDeps) {
     color: z.string().max(20).optional(),
     icon: z.string().max(40).optional(),
   };
+  const GroupInstructions = z.string().max(GROUP_INSTRUCTIONS_MAX);
   const GroupParams = OrgParams.extend({ groupId: z.uuid() });
   const GroupName = z.string().trim().min(1).max(80);
 
@@ -2344,7 +2373,14 @@ export function agentRoutes(deps: AppDeps) {
       summary: "Add a group after the others, with these agents in it in order (owners and admins)",
       request: {
         params: OrgParams,
-        body: body(z.object({ name: GroupName, agentIds: z.array(z.uuid()).max(200).optional(), ...GroupLook })),
+        body: body(
+          z.object({
+            name: GroupName,
+            agentIds: z.array(z.uuid()).max(200).optional(),
+            ...GroupLook,
+            instructions: GroupInstructions.optional(),
+          }),
+        ),
       },
       responses: { 201: json(Groups, "Created"), ...errors },
     }),
@@ -2361,7 +2397,7 @@ export function agentRoutes(deps: AppDeps) {
       tags,
       security,
       summary:
-        "Rename a group, move it among the groups (`index`), or set its color, icon, lead or substitute (owners and admins)",
+        "Rename a group, move it among the groups (`index`), or set its color, icon, lead, substitute or instructions (owners and admins)",
       request: {
         params: GroupParams,
         body: body(
@@ -2371,6 +2407,7 @@ export function agentRoutes(deps: AppDeps) {
             ...GroupLook,
             leadUserId: z.string().min(1).max(200).nullable().optional(),
             backupUserId: z.string().min(1).max(200).nullable().optional(),
+            instructions: GroupInstructions.optional(),
           }),
         ),
       },

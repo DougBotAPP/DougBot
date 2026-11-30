@@ -1,6 +1,7 @@
 import {
   CONNECTOR_EVENTS,
   cancelReminder,
+  clearRoutineBrain,
   continueRoutineUsagePause,
   createReminderFromApp,
   createRoutine,
@@ -8,6 +9,7 @@ import {
   describeRule,
   describeWhen,
   duplicateRoutine,
+  getRoutineBrain,
   getRoutineView,
   HOOK_METHODS,
   HOOK_OUTCOMES,
@@ -22,6 +24,7 @@ import {
   normalizeRule,
   parseScheduleForOrg,
   ROUTINE_ACCESS,
+  ROUTINE_BRAIN_KINDS,
   ROUTINE_EVENTS,
   ROUTINE_REPORT,
   type RoutineDeps,
@@ -36,6 +39,7 @@ import {
   type ScheduleRule,
   schedulesOf,
   sendRoutineHookTest,
+  setRoutineBrain,
   stopRoutineRun,
   takeOverRoutine,
   updateRoutine,
@@ -44,6 +48,8 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
 import {
   type AppDeps,
+  aiCheckOf,
+  aiStatusDeps,
   body,
   createAppRouter,
   errors,
@@ -56,6 +62,7 @@ import {
   routineHookDeps,
   security,
 } from "./context";
+import { AgentBrain, BrainEffortSetting, BrainKind } from "./schemas";
 
 const tags = ["Routines"];
 const Event = z.enum(ROUTINE_EVENTS);
@@ -326,6 +333,18 @@ const Routine = z
     brain: z.object({
       kind: z.enum(["model", "claude_code", "codex", "cursor", "opencode", "grok", "antigravity"]),
       machineName: z.string().nullable().openapi({ description: "The computer a computer brain runs on." }),
+      own: z
+        .boolean()
+        .optional()
+        .openapi({ description: "True when the routine runs with an AI of its own (`routines.brain`)." }),
+      model: z
+        .string()
+        .nullable()
+        .optional()
+        .openapi({ description: "The routine's own model when `own` is true (or ronda's model), else null." }),
+      effort: BrainEffortSetting.nullable()
+        .optional()
+        .openapi({ description: "The routine's own effort when `own` is true, else null." }),
     }),
     health: z
       .object({
@@ -451,6 +470,39 @@ const Hook = z
 
 const RoutineParams = OrgParams.extend({ routineId: z.uuid() });
 
+const RoutineBrainInputSchema = z
+  .object({
+    brain: z
+      .object({
+        brain: z.enum(ROUTINE_BRAIN_KINDS as unknown as [string, ...string[]]).optional(),
+        model: z.string().max(200).nullable().optional(),
+        account: z.uuid().nullable().optional(),
+        effort: z.string().max(10).nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+    model: z.string().max(200).optional().openapi({ description: "The API model, for the `model` brain." }),
+    credentialId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .openapi({ description: "Optional workspace API credential id when `brain` is `model`." }),
+  })
+  .openapi("RoutineBrainInput");
+
+const RoutineBrainSchema = AgentBrain.extend({
+  own: z.boolean().openapi({ description: "True when the routine runs with an AI of its own; false: its agent's." }),
+  apiModel: z.string().openapi({ description: "The API model the picker marks: the routine's, else the agent's." }),
+  fullAccess: z
+    .boolean()
+    .openapi({ description: "True when the caller owns or manages the agent and may switch plans/accounts freely." }),
+  line: z
+    .object({ kind: BrainKind, model: z.string().nullable() })
+    .passthrough()
+    .nullable()
+    .openapi({ description: "Summary line of what thinks for this routine." }),
+}).openapi("RoutineBrain");
+
 /** Routines: an agent does something on a schedule (in the workspace time zone) or when an event happens. */
 export function routineRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
@@ -464,6 +516,12 @@ export function routineRoutes(deps: AppDeps) {
     mail: adapters.mail,
     hooks,
     connectors: routineConnectorDeps(deps),
+    ai: aiCheckOf(deps),
+  };
+  const brainDeps = {
+    db,
+    pubsub: adapters.pubsub,
+    gateway: aiStatusDeps(deps).gateway,
   };
   const hookDeps = routineHookDeps(deps);
 
@@ -694,6 +752,9 @@ export function routineRoutes(deps: AppDeps) {
             access: Access.optional().openapi({ description: "Ignored: every routine acts (ADR 0109)." }),
             report: Report.optional().openapi({ description: "Default `when_new`." }),
             ownActions: OwnActions.optional(),
+            brain: RoutineBrainInputSchema.nullable()
+              .optional()
+              .openapi({ description: "Optional AI override for this routine (docs/adr/doug-0085-routine-brain.md)." }),
           }),
         ),
       },
@@ -736,6 +797,9 @@ export function routineRoutes(deps: AppDeps) {
               description:
                 "Replaces the list. Adding an action takes its creator, when they decide the agent's approvals; any of its editors may take actions away.",
             }),
+            brain: RoutineBrainInputSchema.nullable()
+              .optional()
+              .openapi({ description: "Optional AI override; `null` restores the agent's own AI." }),
           }),
         ),
       },
@@ -1052,6 +1116,59 @@ export function routineRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, reminderId } = c.req.valid("param");
       return c.json(await cancelReminder(routines, c.get("user").id, orgId, reminderId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/routines/{routineId}/brain",
+      tags,
+      security,
+      summary: "What thinks on this routine: its own AI, or its agent's (docs/adr/doug-0085-routine-brain.md)",
+      request: { params: RoutineParams },
+      responses: { 200: json(RoutineBrainSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json(await getRoutineBrain(brainDeps, c.get("user").id, orgId, routineId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/routines/{routineId}/brain",
+      tags,
+      security,
+      summary: "Set an AI of its own for this routine's runs",
+      description:
+        'Agent owners/managers (`ownsOrManagesAgent`) may choose any plan, account, API model or effort. Routine-only editors (`managesRoutinesOf`) may choose workspace API models (`brain: "model"`) or adjust `model`/`effort` within the agent\'s existing plan and account. Audited as `routine.brain_changed`.',
+      request: {
+        params: RoutineParams,
+        body: body(RoutineBrainInputSchema),
+      },
+      responses: { 200: json(RoutineBrainSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json(await setRoutineBrain(brainDeps, c.get("user").id, orgId, routineId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/routines/{routineId}/brain",
+      tags,
+      security,
+      summary: "Restore the agent's own AI for this routine",
+      request: { params: RoutineParams },
+      responses: { 200: json(RoutineBrainSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId } = c.req.valid("param");
+      return c.json(await clearRoutineBrain(brainDeps, c.get("user").id, orgId, routineId), 200);
     },
   );
 

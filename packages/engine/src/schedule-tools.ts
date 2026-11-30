@@ -178,6 +178,9 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "sentry.issue_created": "a new error comes in from Sentry",
   "github.pr_opened": "a pull request is opened on GitHub",
   "issue.created": "a task is created here",
+  "issue.status_changed": "a task's status changes",
+  "issue.assigned": "a task is assigned",
+  "issue.overdue": "a task passes its due date",
   "deploy.succeeded": "a deploy succeeds",
   "frameio.comment_created": "someone comments on a file in Frame.io",
   "frameio.file_uploaded": "a file (or a new version of one) finishes uploading to Frame.io",
@@ -185,6 +188,18 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "webhook.received": "its webhook address is called",
   "telegram.message":
     "someone writes to the workspace's Telegram bot (a private chat, or a mention or reply in a group)",
+  "kanban.card_created": "a card is created on a Kanban board",
+  "kanban.card_moved": "a card is moved to another list on a Kanban board",
+  "kanban.card_updated": "a card is updated on a Kanban board",
+  "kanban.card_stale": "a card stays stalled on a Kanban board past its threshold",
+  "kanban.card_due_soon": "a Kanban card is due in the next 24–48 hours",
+  "whatsapp.message_received": "a WhatsApp message arrives",
+  "whatsapp.needs_person": "a WhatsApp conversation is handed over to a person",
+  "whatsapp.chat_unanswered": "a WhatsApp conversation stays unanswered past the threshold",
+  "calendar.event_starting_soon": "a calendar event is starting soon",
+  "calendar.event_ended": "a calendar event ends",
+  "portal.adjust_requested": "a client requests adjustments on a portal post",
+  "portal.post_approved": "a client approves a portal post",
 };
 
 /** The zone a routine's times are read in (schedules and one-offs have their own). */
@@ -305,8 +320,9 @@ function routineLine(r: RoutineView, where: string, handle: string | null, promp
         ? prompt
         : cutText(prompt.replace(/\s+/g, " "), 300);
   const runs = r.recentRuns.slice(0, LISTED_RUNS).map((run) => runText(run, zone));
+  const ownModel = r.brain.own ? `; model: ${r.brain.model ?? r.brain.kind}` : "";
   return [
-    `${r.id} — ${handle ? `@${handle} ` : ""}"${r.name}" (${stateText(r)}): ${whenText(r.trigger)}; next: ${next}; reports in ${where}; ${reportText(r)}`,
+    `${r.id} — ${handle ? `@${handle} ` : ""}"${r.name}" (${stateText(r)}): ${whenText(r.trigger)}; next: ${next}; reports in ${where}; ${reportText(r)}${ownModel}`,
     `  ${text}`,
     ...(runs.length > 0 ? [`  last runs: ${runs.join("; ")}`] : []),
   ].join("\n");
@@ -608,6 +624,21 @@ const ROUTINE_TITLE_SCHEMA = {
     'Always give it: what the routine is about, 2 to 6 words in the person\'s language (e.g. "Documentos da Espanha", "Resumo de vendas"), never its schedule or where it reports. It heads every report.',
 } as const;
 
+const ROUTINE_MODEL_SCHEMA = {
+  type: "string",
+  maxLength: 200,
+  description:
+    'Optional API model override for this routine\'s runs to save tokens on simple checks (e.g. "claude-haiku-5-5", "gpt-6.1-sol", "auto"), or "agent" on update_routine to go back to the agent\'s own AI. Omit unless the person asked for a lighter/specific model.',
+} as const;
+
+function toolRoutineBrain(raw: unknown): { model: string } | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const trimmed = str(raw).trim();
+  if (!trimmed || trimmed.toLowerCase() === "agent") return null;
+  return { model: trimmed };
+}
+
 export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSource {
   const routineDeps = (ctx: ToolContext): RoutineDeps => ({ ...deps, db: ctx.db });
   const tools: ToolDefinition[] = [
@@ -691,6 +722,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           },
           own_actions: OWN_ACTIONS_SCHEMA,
           keys: KEYS_SCHEMA,
+          model: ROUTINE_MODEL_SCHEMA,
         },
         required: ["prompt"],
         additionalProperties: false,
@@ -741,6 +773,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             trigger,
             report: routineReportOf(input.report),
             ownActions: routineOwnActions(input),
+            ...(toolRoutineBrain(input.model) ? { brain: toolRoutineBrain(input.model) } : {}),
           }).catch((error) => {
             if (performer.handle && notManager(error)) return notTheirs(performer.handle, error);
             throw error;
@@ -887,6 +920,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           keys: KEYS_SCHEMA,
           active: { type: "boolean" },
           agent: { type: "string", maxLength: 40, description: "Hand it to this agent (its handle)" },
+          model: ROUTINE_MODEL_SCHEMA,
         },
         required: ["id"],
         additionalProperties: false,
@@ -926,6 +960,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             ...(Array.isArray(input.own_actions) || Array.isArray(input.keys)
               ? { ownActions: routineOwnActions(input, own.row.ownActions) }
               : {}),
+            ...(input.model !== undefined ? { brain: toolRoutineBrain(input.model) } : {}),
           }).catch(async (error) => {
             if (!notManager(error)) throw error;
             const [other] =

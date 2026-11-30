@@ -5,6 +5,10 @@
 export const FIELD_LIMITS = {
   /** `agents.ts` instructions. */
   instructions: 50_000,
+  /** `common-instructions.ts` commonInstructions. */
+  commonInstructions: 20_000,
+  /** `agent-groups.ts` instructions. */
+  groupInstructions: 10_000,
   /** `memory.ts` text. */
   memory: 8000,
   /** `account.ts` Context. */

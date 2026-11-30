@@ -8731,6 +8731,30 @@
     "tiktok_videos_write": {
       "label": "Video's naar concepten sturen",
       "description": "Een video uit de Drive naar de TikTok-concepten van de maker sturen, die de post daar afmaakt. Elke upload vraagt om goedkeuring."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Google Agenda lezen",
+      "description": "Agenda's weergeven, afspraken lezen en beschikbaarheid bekijken."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Google Agenda beheren",
+      "description": "Afspraken maken, bijwerken en beantwoorden. Externe gasten uitnodigen of verwijderen vraagt toestemming."
+    },
+    "google_workspace_drive_read": {
+      "label": "Google Drive lezen",
+      "description": "Bestanden zoeken en tonen, details bekijken en documenten exporteren of downloaden."
+    },
+    "google_workspace_drive_write": {
+      "label": "Google Drive beheren",
+      "description": "Documenten maken, bestanden bijwerken en uploaden, mappen maken en verplaatsen. Delen en prullenbak vragen toestemming."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Gmail lezen",
+      "description": "Berichten tonen en zoeken, gesprekken lezen en labels en concepten bekijken."
+    },
+    "google_workspace_gmail_write": {
+      "label": "Schrijven in Gmail",
+      "description": "Concepten maken, labels ordenen en mail verzenden, beantwoorden of doorsturen volgens de regels."
     }
   },
   "issues": {
@@ -14654,6 +14678,12 @@
       "tiktok_ads": {
         "1": "Campagnes, advertentiegroepen en resultaten bekijken",
         "2": "Campagnes en advertenties maken en aanpassen"
+      },
+      "google_workspace": {
+        "1": "Google Agenda-afspraken lezen, maken en bijwerken",
+        "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
+        "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
+        "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
       }
     },
     "connectedList": "Gekoppeld",
@@ -14662,7 +14692,13 @@
     "reconnectAdds": "Verbind {{name}} opnieuw zodat agents ook {{what}}.",
     "sendsToo": "Stuurt ook mee: <names/>. Gebruik Opnieuw koppelen om dat te wijzigen.",
     "adds": {
-      "github_project": "GitHub Projects kunnen gebruiken (borden lezen en kaarten verplaatsen)"
+      "github_project": "GitHub Projects kunnen gebruiken (borden lezen en kaarten verplaatsen)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "Google Agenda te gebruiken",
+      "google_workspace_https___www_googleapis_com_auth_drive": "Google Drive te gebruiken",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "bestanden in Google Drive te maken en bewerken",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail te lezen en ordenen",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail-concepten te maken",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "e-mails via Gmail te verzenden"
     },
     "toolsCount_one": "{{count}} tool",
     "toolsCount_other": "{{count}} tools",
@@ -14808,9 +14844,25 @@
       "x": "Posts op je X-account: schrijven, vermeldingen lezen en zoeken.",
       "threads": "Posts en reacties op je Threads-account.",
       "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
-      "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten."
+      "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten.",
+      "google_workspace": "Gmail, Google Agenda en Google Drive in één directe Google-koppeling."
     },
-    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
+    "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md).",
+    "googleMigration": {
+      "title": "Directe Google-verbinding beschikbaar",
+      "description": "Je kunt Composio Gmail- en Google-connectors omzetten naar direct Google Workspace zonder agentregels te verliezen.",
+      "action": "Overstappen op Google",
+      "done": "Mailbox omgezet naar direct Google Workspace.",
+      "connectFirst": "Koppel eerst Google Workspace met Gmail om bestaande mailboxen over te zetten."
+    },
+    "googleGmailAccess": {
+      "title": "Gmail-toegang (los van Agenda & Drive)",
+      "hint": "Gmail blijft standaard privé en wordt nooit aangezet door Alle tools of Agenda/Drive.",
+      "none": "Geen toegang",
+      "read": "Alleen lezen",
+      "write": "Lezen & schrijven",
+      "onlyOwner": "Alleen wie dit account heeft gekoppeld kan Gmail-toegang geven."
+    }
   },
   "toolNames": {
     "order": "modifiers-first",
@@ -15684,7 +15736,36 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "search": "Berichten zoeken",
+      "read": "Bericht lezen",
+      "get_attachment": "Bijlage ophalen",
+      "create_draft": "Concept maken",
+      "update_draft": "Concept bijwerken",
+      "modify_labels": "Labels bijwerken",
+      "mark": "E-mail markeren",
+      "send": "E-mail verzenden",
+      "forward": "E-mail doorsturen",
+      "trash": "Naar prullenbak",
+      "calendar_list_calendars": "Agenda's tonen",
+      "calendar_list_events": "Afspraken tonen",
+      "calendar_get_event": "Afspraak bekijken",
+      "calendar_freebusy": "Beschikbaarheid bekijken",
+      "calendar_respond_event": "Uitnodiging beantwoorden",
+      "calendar_create_event": "Afspraak maken",
+      "calendar_update_event": "Afspraak bijwerken",
+      "calendar_delete_event": "Afspraak verwijderen",
+      "drive_search": "Zoeken in Drive",
+      "drive_get_file": "Bestandsdetails bekijken",
+      "drive_read_file": "Bestand lezen of downloaden",
+      "drive_list_comments": "Opmerkingen tonen",
+      "drive_create_file": "Bestand maken of uploaden",
+      "drive_update_file": "Bestand bijwerken",
+      "drive_create_folder": "Map maken",
+      "drive_move_file": "Bestand verplaatsen",
+      "drive_comment": "Opmerking plaatsen",
+      "drive_share_file": "Bestand delen",
+      "drive_trash_file": "Bestand naar prullenbak"
     }
   },
   "toolReview": {
@@ -15902,6 +15983,30 @@
     },
     "x": {
       "consent": "Agents met toegang tot X posten zelf op dit account. Een post verwijderen vraagt eerst, en de pagina van elke agent beperkt wat hij mag. Een X-account werkt in één workspace tegelijk."
+    },
+    "googleBundles": {
+      "title": "Wat je wilt koppelen",
+      "help": "Kies welke Google Workspace-apps agenten in dit account mogen gebruiken.",
+      "privacyGmail": "Gmail blijft standaard privé en vraagt na het koppelen nog steeds toegang per agent.",
+      "pickOne": "Kies minstens één Google Workspace-app.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Agenda",
+          "desc": "Agenda's lezen, afspraken maken en bijwerken en beschikbaarheid bekijken."
+        },
+        "drive": {
+          "label": "Google Drive (volledige Drive)",
+          "desc": "Bestanden in je hele Drive zoeken, lezen, exporteren, uploaden en ordenen."
+        },
+        "drive_file": {
+          "label": "Google Drive (gemaakte & geopende bestanden)",
+          "desc": "Beperkter Drive-bereik: alleen bestanden die met deze koppeling zijn gemaakt of geopend."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Gesprekken lezen, concepten maken, labels ordenen en mail sturen volgens regels."
+        }
+      }
     }
   },
   "database": {

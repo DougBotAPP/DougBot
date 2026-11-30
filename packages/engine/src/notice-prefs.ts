@@ -28,7 +28,7 @@ export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> =
   replies: ["agent_reply", "run_failed"],
   mentions: ["mention", "dm"],
   threads: ["thread_reply"],
-  tasks: ["issue_assigned", "issue_comment", "issue_status"],
+  tasks: ["issue_assigned", "issue_comment", "issue_status", "kanban_assigned"],
   routines: [
     "mission_stopped",
     "routine_failed",

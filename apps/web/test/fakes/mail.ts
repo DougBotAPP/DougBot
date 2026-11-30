@@ -128,6 +128,20 @@ export function createFakeMail(
       log("mail.connectComposio", orgId, input);
       return { accountId: mockId("mail"), redirectUrl: `https://composio.example/connect/${input.provider}` };
     },
+    startGoogle: async (orgId, input = {}) => {
+      log("mail.startGoogle", orgId, input);
+      return {
+        authorizeUrl: `https://accounts.google.com/o/oauth2/v2/auth?return=${encodeURIComponent(input.returnTo ?? "/mail")}`,
+      };
+    },
+    migrateGoogle: async (orgId, accountId, connectionId) => {
+      log("mail.migrateGoogle", orgId, accountId, connectionId);
+      const a = find(accountId);
+      a.via = "google";
+      a.status = "active";
+      a.lastError = null;
+      return clone(a);
+    },
     update: async (orgId, accountId, input) => {
       log("mail.update", orgId, accountId, {
         ...input,

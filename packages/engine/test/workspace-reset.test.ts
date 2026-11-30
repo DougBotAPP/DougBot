@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, isNull, like, rowsOf, schema, sql } from "@dougbot/db";
 import {
   carryOver,
+  createAgentGroup,
   createFileArtifact,
   createOrganization,
   drainOutbox,
   enqueue,
   enqueueWaitingResets,
+  getCommonInstructions,
   insertContextItem,
   insertMessage,
   listMachineRequests,
@@ -22,6 +24,7 @@ import {
   requestReset,
   resetWorkspace,
   scheduleDeletion,
+  setCommonInstructions,
   setDeletionHold,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -221,6 +224,11 @@ describe("workspace reset", () => {
   test("keeps the workspace, its people, AI accounts and usage, and starts it over", async () => {
     f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await setCommonInstructions(f.db, f.owner.id, f.org.id, "Always follow policy A.");
+    await createAgentGroup({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Sales",
+      instructions: "Always quote net price.",
+    });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "oi" });
     const file = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "notes.txt",
@@ -257,6 +265,8 @@ describe("workspace reset", () => {
     expect(await count("usage_records")).toBe(1);
     expect(await count("artifacts")).toBe(0);
     expect(await count("artifact_versions")).toBe(0);
+    expect(await count("agent_groups")).toBe(0);
+    expect((await getCommonInstructions(f.db, f.owner.id, f.org.id)).instructions).toBe("");
     for (const key of stored) expect(f.platformBlobs.objects.has(key)).toBe(false);
     expect(file.id).toBeTruthy();
 

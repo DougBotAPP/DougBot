@@ -5,6 +5,7 @@ import { type AiStatusDeps, backgroundAiState, rightHandWorkAi } from "../ai-sta
 import type { ModelScope } from "../brains/select";
 import { getMembership, type Membership } from "../organizations";
 import { isRightHand, ownAiPerson, RIGHT_HAND } from "../right-hand";
+import { routineBrainOf, routineThinkerResolved } from "../routine-brain";
 import { waitModel } from "../task-manager";
 import { mayContinuePause } from "../usage-pause";
 import { dashboardRights, viewerOf } from "./access";
@@ -176,27 +177,28 @@ export async function widgetAi(
   board: DashboardRow,
   who: WidgetWorkPeople = {},
 ) {
-  const agent = await getAgent(deps.db, widget.orgId, widget.agentId);
-  if (!agent || agent.archivedAt) return null;
+  const storedAgent = await getAgent(deps.db, widget.orgId, widget.agentId);
+  if (!storedAgent || storedAgent.archivedAt) return null;
+  const [routine] = widget.routineId
+    ? await deps.db
+        .select({ creator: routines.createdByUserId, brain: routines.brain })
+        .from(routines)
+        .where(and(eq(routines.orgId, widget.orgId), eq(routines.id, widget.routineId)))
+    : [];
+  const setting = routineBrainOf(routine?.brain);
+  const agent = await routineThinkerResolved(deps.db, storedAgent, setting);
   const ai = deps.ai ? { ...deps.ai, db: deps.db } : null;
-  if (!isRightHand(agent)) {
-    const state = ai ? await backgroundAiState(ai, agent) : null;
+  if (!isRightHand(storedAgent)) {
+    const state = ai ? await backgroundAiState(ai, agent, setting) : null;
     return { agent, noAi: state?.state === "no_ai" ? { reason: state.reason ?? null } : null };
   }
-  const [routine] =
-    who.routineCreator === undefined && widget.routineId
-      ? await deps.db
-          .select({ creator: routines.createdByUserId })
-          .from(routines)
-          .where(and(eq(routines.orgId, widget.orgId), eq(routines.id, widget.routineId)))
-      : [];
   const people: string[] = [];
   for (const id of new Set([who.asker, widget.createdByUserId, who.routineCreator ?? routine?.creator])) {
     const membership = id ? await getMembership(deps.db, id, widget.orgId) : null;
     if (id && membership && dashboardRights(board, viewerOf(membership, id)).see) people.push(id);
   }
   if (!ai) return { agent, person: await ownAiPerson(deps.db, widget.orgId, people), noAi: null };
-  const picked = await rightHandWorkAi(ai, agent, people);
+  const picked = await rightHandWorkAi(ai, storedAgent, people, setting);
   return {
     agent,
     person: picked.person,

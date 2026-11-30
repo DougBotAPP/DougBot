@@ -113,6 +113,8 @@ export interface AgentInput {
   handle: string;
   role?: string;
   instructions?: string;
+  /** Opt out of workspace-wide common instructions (`organization_settings.common_instructions`). */
+  skipCommonInstructions?: boolean;
   model?: string;
   credentialId?: string | null;
   ownerUserId?: string | null;
@@ -544,7 +546,7 @@ function refuseRightHandFields(agent: Pick<Agent, "builtin">, patch: Partial<Age
 const OWNER_MODEL_FIELDS: ReadonlySet<string> = new Set(["model", "credentialId"]);
 
 /** What whoever edits an agent changes (`editsAgent`, ADR 0085 addendum of 2026-11-17): how it works, not its reach. */
-const EDITOR_FIELDS: ReadonlySet<string> = new Set(["instructions", "role"]);
+const EDITOR_FIELDS: ReadonlySet<string> = new Set(["instructions", "role", "skipCommonInstructions"]);
 
 /**
  * Who may make this change of an agent's fields: who manages it anything (`managesAgent`); who edits it its
@@ -957,6 +959,7 @@ export const agentView = (a: Agent) => ({
   handle: a.handle,
   role: a.role,
   instructions: a.instructions,
+  skipCommonInstructions: a.skipCommonInstructions,
   /** It runs with a Doug template, whose text only the server reads (docs/adr/doug-0063-protected-house-material.md). */
   houseInstructions: a.houseTemplate !== null,
   model: a.model,

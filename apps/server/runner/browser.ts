@@ -54,6 +54,7 @@ import {
 import type { ControlBrowser, ControlBrowserDoing } from "@dougbot/adapters/runner-control";
 import { SECRET_NAME } from "@dougbot/adapters/secret-box";
 import { vaultRuleLabel, vaultRuleMatches } from "@dougbot/adapters/vault/site";
+import { inspectElementExpression, parseInspectReply } from "./browser-inspect";
 import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
 import { BROWSER_WM_CLASS } from "./desktop-look";
@@ -5388,6 +5389,142 @@ export class BrowserManager {
     });
     stream.inputQueue = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * `browser.inspect`: read-only DOM + framework inspection at viewport coordinates `(x, y)` via direct CDP
+   * `Runtime.evaluate` on the tab's `PageLink` (outside the `agent-browser` daemon lock;
+   * docs/adr/doug-0087-browser-annotation-mode.md).
+   */
+  async inspect(agent: AgentScope, x: number, y: number): Promise<MachineReplies["browser.inspect"]> {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 100_000 || y > 100_000) {
+      throw new RunnerError("bad_request", "x and y must be finite viewport coordinates");
+    }
+    const session = this.sessions.get(String(agent.id ?? ""));
+    if (!session?.chrome) throw new RunnerError("browser_closed", "The agent's browser isn't open");
+    session.lastUsed = this.now();
+    const script = inspectElementExpression(x, y);
+    const stream = session.stream;
+
+    // Preferred path: reuse the stream's direct CDP `PageLink` (zero daemon contention).
+    if (stream && !stream.closing) {
+      const link = await this.pageLink(session, stream);
+      if (link) {
+        const answer = await this.pageCall(
+          link,
+          { method: "Runtime.evaluate", params: { expression: script, returnByValue: true } },
+          this.opts.inputTimeoutMs ?? INPUT_TIMEOUT_MS,
+        );
+        const res = answer && isRecord(answer.result) ? answer.result : null;
+        if (res && answer?.error === undefined && res.exceptionDetails === undefined && isRecord(res.result)) {
+          return parseInspectReply(res.result.value);
+        }
+      }
+    }
+
+    // Fallback when `stream.targetId` isn't populated yet or no stream is open: discover the active page target on
+    // Chrome's local debugging port and run a single direct CDP `Runtime.evaluate` outside the daemon lock.
+    const port = session.chrome.port;
+    const targetId = stream?.targetId ?? (await this.activePageTargetId(port));
+    if (targetId) {
+      const value = await this.evalDirectOnTarget(port, targetId, script, this.opts.inputTimeoutMs ?? INPUT_TIMEOUT_MS);
+      if (value !== undefined) return parseInspectReply(value);
+    }
+
+    if (stream && !stream.closing) {
+      const seen = await this.relayAnswer(stream.port, { action: "evaluate", script }, session);
+      const val = isRecord(seen?.data) ? seen.data.result : undefined;
+      return parseInspectReply(val);
+    }
+    return { found: false };
+  }
+
+  /** Finds the first active `"page"` target on Chrome's local debugging port; null if unreachable. */
+  private async activePageTargetId(port: number): Promise<string | null> {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), PAGE_OPEN_MS);
+      (timer as { unref?: () => void }).unref?.();
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: controller.signal });
+        if (!res.ok) return null;
+        const targets = (await res.json()) as unknown;
+        if (!Array.isArray(targets)) return null;
+        const page = targets.find(
+          (t) =>
+            isRecord(t) &&
+            t.type === "page" &&
+            typeof t.id === "string" &&
+            TARGET_ID.test(t.id) &&
+            typeof t.url === "string" &&
+            !t.url.startsWith("devtools://"),
+        );
+        return page && isRecord(page) && typeof page.id === "string" ? page.id : null;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  /** Runs one direct CDP `Runtime.evaluate` against `targetId` on `port` without touching `agent-browser`'s daemon. */
+  private evalDirectOnTarget(port: number, targetId: string, script: string, timeoutMs: number): Promise<unknown> {
+    return new Promise((resolve) => {
+      let socket: StreamSocket | null = null;
+      let settled = false;
+      const finish = (value: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          socket?.close();
+        } catch {
+          // ignore
+        }
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(undefined), timeoutMs);
+      (timer as { unref?: () => void }).unref?.();
+      try {
+        const url = `ws://127.0.0.1:${port}/devtools/page/${targetId}`;
+        socket = (this.opts.connectPage ?? ((u: string) => new WebSocket(u) as unknown as StreamSocket))(url);
+      } catch {
+        finish(undefined);
+        return;
+      }
+      socket.onopen = () => {
+        try {
+          socket?.send(
+            JSON.stringify({
+              id: 1,
+              method: "Runtime.evaluate",
+              params: { expression: script, returnByValue: true },
+            }),
+          );
+        } catch {
+          finish(undefined);
+        }
+      };
+      socket.onerror = () => finish(undefined);
+      socket.onclose = () => finish(undefined);
+      socket.onmessage = (event) => {
+        let msg: unknown;
+        try {
+          const raw = event.data;
+          msg = JSON.parse(typeof raw === "string" ? raw : Buffer.from(raw as ArrayBuffer).toString("utf8"));
+        } catch {
+          return;
+        }
+        if (!isRecord(msg) || msg.id !== 1) return;
+        const res = isRecord(msg.result) ? msg.result : null;
+        if (!res || msg.error !== undefined || res.exceptionDetails !== undefined || !isRecord(res.result)) {
+          finish(undefined);
+          return;
+        }
+        finish(res.result.value);
+      };
+    });
   }
 
   /**

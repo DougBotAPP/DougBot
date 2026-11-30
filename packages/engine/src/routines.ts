@@ -31,7 +31,7 @@ import {
 } from "./audience";
 import { recordAudit } from "./audit";
 import { UUID } from "./authority";
-import { brainOf } from "./brain-settings";
+import { type BrainEffortSetting, brainOf } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
 import { caches, type TtlCache } from "./cache";
 import { canceledBy } from "./cancel";
@@ -74,6 +74,12 @@ import { maySql } from "./permissions";
 import { isRightHand } from "./right-hand";
 import { rondaGate, rondaModelOf } from "./ronda";
 import { isRondaTarget } from "./ronda-changes";
+import {
+  type RoutineBrainInput,
+  resolveRoutineBrainInput,
+  revalidateRoutineBrainForAgent,
+  routineBrainOf,
+} from "./routine-brain";
 import {
   type RoutineAccess,
   type RoutineBrief,
@@ -128,6 +134,7 @@ const {
   usageRecords,
   channelMembers,
   channels,
+  machineAccounts,
   machines,
   messages,
   organizationMembers,
@@ -157,6 +164,9 @@ export const ROUTINE_EVENTS = [
   "sentry.issue_created",
   "github.pr_opened",
   "issue.created",
+  "issue.status_changed",
+  "issue.assigned",
+  "issue.overdue",
   "deploy.succeeded",
   /** A comment or reply on a file in Frame.io (its webhook, `webhooks.ts`). */
   "frameio.comment_created",
@@ -168,6 +178,22 @@ export const ROUTINE_EVENTS = [
   "webhook.received",
   /** A message to the workspace's Telegram bot: a private chat with it, or one that mentions or answers it (ADR 0170). */
   "telegram.message",
+  /** Kanban board events (ADR doug-0089). */
+  "kanban.card_created",
+  "kanban.card_moved",
+  "kanban.card_updated",
+  "kanban.card_stale",
+  "kanban.card_due_soon",
+  /** WhatsApp proactive events (ADR doug-0089). */
+  "whatsapp.message_received",
+  "whatsapp.needs_person",
+  "whatsapp.chat_unanswered",
+  /** Calendar proactive events (ADR doug-0089). */
+  "calendar.event_starting_soon",
+  "calendar.event_ended",
+  /** Approval portal proactive events (ADR doug-0089). */
+  "portal.adjust_requested",
+  "portal.post_approved",
 ] as const;
 export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
 /**
@@ -347,8 +373,17 @@ export interface RoutineView {
     extraOff: boolean;
     extraUsedUp: boolean;
   } | null;
-  /** Where it thinks: the agent's brain and, for a computer brain, the computer's name. */
-  brain: { kind: BrainKind; machineName: string | null };
+  /** Where it thinks: the effective brain (`routines.brain`, else the agent's) and, on a computer brain, the computer's name. */
+  brain: {
+    kind: BrainKind;
+    machineName: string | null;
+    /** True when the routine has an AI of its own (`routines.brain`), false when it follows its agent's. */
+    own?: boolean;
+    /** The routine's own model (or ronda's model), else null. */
+    model?: string | null;
+    /** The routine's own effort when `own` is true, else null. */
+    effort?: BrainEffortSetting | null;
+  };
   /**
    * The last week's runs by outcome (`ok`: reported; `skipped`: slots that didn't run, replaced ones too, as in
    * the run strip; `total`: their sum, without the runs a person stopped).
@@ -387,6 +422,8 @@ export interface RoutineInput {
   report?: RoutineReport;
   /** Connected-app actions its job needs, done without asking (`ownActionsOf`); only who decides the agent's approvals sets them. */
   ownActions?: string[];
+  /** Optional AI override for this routine (`docs/adr/doug-0085-routine-brain.md`); null/omitted uses the agent's own AI. */
+  brain?: RoutineBrainInput | null;
   /** Created paused: no next run, so the active-routine cap doesn't apply. */
   paused?: boolean;
 }
@@ -957,9 +994,18 @@ async function views(
     routinesAhead(db, orgId, ids, viewerId, now),
   ]);
   const hooked = new Set(hookRows.map((h) => h.provider));
+  const routineAccountIds = [...new Set(rows.flatMap((r) => routineBrainOf(r.brain)?.account ?? []))];
+  const routineAccountRows = await lookup(routineAccountIds, () =>
+    db
+      .select({ id: machineAccounts.id, machineId: machineAccounts.machineId })
+      .from(machineAccounts)
+      .where(and(eq(machineAccounts.orgId, orgId), inArray(machineAccounts.id, routineAccountIds))),
+  );
+  const accountMachineId = new Map(routineAccountRows.map((a) => [a.id, a.machineId]));
   const machineIds = [
     ...new Set([
       ...agentRows.flatMap((a) => a.machineId ?? []),
+      ...routineAccountRows.map((a) => a.machineId),
       ...[...details.agentRuns.values()].flatMap((a) => a.waitingMachineId ?? []),
     ]),
   ];
@@ -1037,7 +1083,13 @@ async function views(
         }
       : null;
     const agent = agentById.get(r.agentId);
-    const kind = brainKindOf(agent?.brain);
+    const ownBrain = routineBrainOf(r.brain);
+    const rondaModel = rondaModelOf(r.target).model ?? null;
+    const kind = ownBrain ? ownBrain.brain : rondaModel ? "model" : brainKindOf(agent?.brain);
+    const effectiveMachineId =
+      kind !== "model"
+        ? ((ownBrain?.account ? accountMachineId.get(ownBrain.account) : undefined) ?? agent?.machineId ?? null)
+        : null;
     const paused = openAgents.find(usageWaiting);
     const usagePause = paused
       ? {
@@ -1128,7 +1180,10 @@ async function views(
       usagePause,
       brain: {
         kind,
-        machineName: kind !== "model" && agent?.machineId ? (machineName.get(agent.machineId) ?? null) : null,
+        machineName: effectiveMachineId ? (machineName.get(effectiveMachineId) ?? null) : null,
+        own: ownBrain !== null,
+        model: ownBrain ? ownBrain.model : rondaModel,
+        effort: ownBrain?.effort ?? null,
       },
       health: { ...health, total: health.ok + health.silent + health.failed + health.skipped + health.missed },
       canSeeDetails: right.reads,
@@ -1308,6 +1363,7 @@ export async function requireRoutineManager(db: Database, actorId: string, orgId
   if (!agent) throw new NotFoundError("Agent not found");
   if (!managesRoutinesOf(agent, actorId, membership))
     throw new ForbiddenError("Only an admin or the agent's owner can do this");
+  return membership;
 }
 
 /**
@@ -1465,7 +1521,7 @@ export async function createRoutine(
   input: RoutineInput,
 ): Promise<RoutineView> {
   const { db } = deps;
-  await requireRoutineManager(db, actorId, orgId, input.agentId);
+  const membership = await requireRoutineManager(db, actorId, orgId, input.agentId);
   const agent = await getAgent(db, orgId, input.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   // A routine asks the agent on its creator's behalf: only people who can talk to it create one.
@@ -1481,6 +1537,17 @@ export async function createRoutine(
   const hooks = input.trigger.type === "webhook" || input.trigger.type === "connector" ? hooksOf(deps) : null;
   const ownActions = ownActionsOf(input.ownActions ?? []);
   if (ownActions.length > 0) await requireActionApprover(db, actorId, orgId, agent.ownerUserId);
+  const brain = input.brain
+    ? await resolveRoutineBrainInput(
+        { db, ...(deps.ai?.gateway ? { gateway: deps.ai.gateway } : {}) },
+        actorId,
+        orgId,
+        agent,
+        membership,
+        null,
+        input.brain,
+      )
+    : null;
   const name = input.name?.trim().slice(0, 120) || routineNameOf(prompt) || "Routine";
   const [row] = await db
     .insert(routines)
@@ -1490,6 +1557,7 @@ export async function createRoutine(
       name,
       prompt,
       target: input.target as unknown as Record<string, unknown>,
+      ...(brain ? { brain } : {}),
       ...trigger,
       ...(input.paused ? { active: false, nextRunAt: null } : {}),
       access: routineAccessOf(input.access),
@@ -1677,7 +1745,7 @@ async function loadRoutine(db: Database, orgId: string, id: string, options: { d
 /** Edit: its creator, or who manages the agent's routines (`managesRoutinesOf`, ADR 0085 addendum of 2026-11-17). */
 async function requireRoutineEditor(db: Database, actorId: string, orgId: string, routine: RoutineRow) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  if (routine.createdByUserId === actorId) return;
+  if (routine.createdByUserId === actorId) return membership;
   const agent = await getAgent(db, orgId, routine.agentId);
   if (!agent || !managesRoutinesOf(agent, actorId, membership)) {
     throw new ForbiddenError(
@@ -1685,6 +1753,7 @@ async function requireRoutineEditor(db: Database, actorId: string, orgId: string
       "routine.editor_only",
     );
   }
+  return membership;
 }
 
 /**
@@ -1719,6 +1788,8 @@ export interface RoutinePatch {
    * approvals; any editor may take them away.
    */
   ownActions?: string[];
+  /** Optional AI override (`docs/adr/doug-0085-routine-brain.md`); `null` restores the agent's own AI. */
+  brain?: RoutineBrainInput | null;
 }
 
 /**
@@ -1739,7 +1810,7 @@ export async function updateRoutine(
 ): Promise<RoutineView> {
   const { db } = deps;
   const current = await loadRoutine(db, orgId, id);
-  await requireRoutineEditor(db, actorId, orgId, current);
+  const membership = await requireRoutineEditor(db, actorId, orgId, current);
   // A widget's routine follows its widget (ADR 0135 §4): only pausing and resuming it happen here.
   if (
     targetOf(current).type === "widget" &&
@@ -1763,6 +1834,36 @@ export async function updateRoutine(
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (set.agentId && !canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId)))
     throw await audienceError(db, agent);
+  const brainDeps = { db, ...(deps.ai?.gateway ? { gateway: deps.ai.gateway } : {}) };
+  if (patch.brain !== undefined) {
+    const nextBrain =
+      patch.brain === null
+        ? null
+        : await resolveRoutineBrainInput(
+            brainDeps,
+            actorId,
+            orgId,
+            agent,
+            membership,
+            set.agentId ? null : routineBrainOf(current.brain),
+            patch.brain,
+          );
+    if (JSON.stringify(nextBrain) !== JSON.stringify(routineBrainOf(current.brain))) {
+      set.brain = nextBrain;
+    }
+  } else if (set.agentId !== undefined && current.brain !== null) {
+    const revalidated = await revalidateRoutineBrainForAgent(
+      brainDeps,
+      actorId,
+      orgId,
+      agent,
+      membership,
+      current.brain,
+    );
+    if (JSON.stringify(revalidated) !== JSON.stringify(routineBrainOf(current.brain))) {
+      set.brain = revalidated;
+    }
+  }
   if (patch.name !== undefined) {
     const name = patch.name.trim().slice(0, 120);
     if (!name) throw new ValidationError("Give the routine a name", "routine.name_required");
@@ -1984,7 +2085,7 @@ export async function duplicateRoutine(
 ) {
   const { db } = deps;
   const current = await loadRoutine(db, orgId, id);
-  await requireRoutineManager(db, actorId, orgId, current.agentId);
+  const membership = await requireRoutineManager(db, actorId, orgId, current.agentId);
   // A widget has one routine (ADR 0135 §4): a copy would redo it twice.
   if (targetOf(current).type === "widget") throw new ForbiddenError(WIDGET_ROUTINE_FIXED, "routine.widget_fixed");
   const agent = await getAgent(db, orgId, current.agentId);
@@ -1992,11 +2093,22 @@ export async function duplicateRoutine(
   if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw await audienceError(db, agent);
   // Whoever copies it becomes its creator: they must be able to post where it reports.
   await checkTarget(db, orgId, agent.id, targetOf(current), actorId);
+  const copiedBrain = current.brain
+    ? await revalidateRoutineBrainForAgent(
+        { db, ...(deps.ai?.gateway ? { gateway: deps.ai.gateway } : {}) },
+        actorId,
+        orgId,
+        agent,
+        membership,
+        current.brain,
+      )
+    : null;
   const { id: _id, createdAt: _c, updatedAt: _u, lastRunAt: _l, deletedAt: _d, ...copy } = current;
   const [row] = await db
     .insert(routines)
     .values({
       ...copy,
+      brain: copiedBrain,
       name: (options.name?.trim() || `${current.name} (copy)`).slice(0, 120),
       active: false,
       nextRunAt: null,
@@ -2455,7 +2567,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     widget = firing.widget;
     aiUserId = firing.aiUserId;
   } else if (deps.ai && isRightHand(agent)) {
-    aiUserId = (await rightHandWorkAi({ ...deps.ai, db }, agent, [creator])).person;
+    aiUserId = (await rightHandWorkAi({ ...deps.ai, db }, agent, [creator], routineBrainOf(routine.brain))).person;
   }
 
   // Where it reports: its channel or the conversation it was asked in, else the creator's DM with the agent.
@@ -2497,7 +2609,15 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       {
         db,
         judge: deps.context ? judgeOf(deps.context) : null,
-        mail: deps.keyWrappers ? { keyWrappers: deps.keyWrappers, mail: deps.mail, publicUrl: "" } : null,
+        mail: deps.keyWrappers
+          ? {
+              keyWrappers: deps.keyWrappers,
+              mail: deps.mail,
+              oauthApps: deps.connectors?.oauthApps,
+              http: deps.connectors?.http,
+              publicUrl: deps.connectors?.publicUrl ?? "",
+            }
+          : null,
       },
       { routine, run, agent, personId: creator },
     );
@@ -2523,6 +2643,15 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
         .where(eq(routineRuns.id, run.id));
     }
   }
+  const ownBrain = routineBrainOf(routine.brain);
+  const rondaModel = rondaModelOf(routine.target);
+  const effectiveBrain = opening
+    ? brainOf(agent.brain)
+    : ownBrain
+      ? ownBrain.brain
+      : rondaModel.model
+        ? "model"
+        : brainOf(agent.brain);
   const brief: RoutineBrief = {
     routineId: routine.id,
     routineRunId: run.id,
@@ -2536,8 +2665,8 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     dueAt: run.at.toISOString(),
     ...(widget ? { widget } : {}),
     ...(aiUserId !== undefined ? { aiUserId } : {}),
-    // The day's opening thinks with the agent's own AI, not the ronda's lighter model (ADR 9005 §4).
-    ...(opening ? {} : rondaModelOf(routine.target)),
+    // The day's opening thinks with the agent's own AI, not the ronda's or routine's lighter model (ADR 9005 §4, doug-0085).
+    ...(opening ? {} : ownBrain ? { brain: ownBrain } : rondaModel),
   };
   // The widget shows it is being redone (its last data stays on screen).
   if (widget) await widgetRunStarting(deps, routine.orgId, widget.widgetId);
@@ -2546,7 +2675,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     agentId: agent.id,
     brief,
     body: routine.prompt,
-    brain: brainOf(agent.brain),
+    brain: effectiveBrain,
   });
   // Stopped while it was being started: nothing ran.
   if (!started) return;

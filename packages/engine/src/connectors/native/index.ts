@@ -1,6 +1,13 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, type Database, eq, gte, isNull, schema, sql } from "@dougbot/db";
-import { type ArtifactDeps, fileBytesOf } from "../../artifacts";
+import {
+  ARTIFACT_LIMITS,
+  type ArtifactDeps,
+  createFileArtifact,
+  fileBytesOf,
+  fileForModel,
+  fileReach,
+} from "../../artifacts";
 import { UUID } from "../../authority";
 import { NotFoundError } from "../../errors";
 import { connectorBudgetLeft } from "../../limits";
@@ -22,7 +29,7 @@ import { exposedToolName } from "../mcp";
 import { auditLabel, personalTool, usableConnections } from "../personal";
 import { NATIVE_SERVICES } from "./services";
 import { ingestTelegramUpdates, pollTelegram, type TgUpdate } from "./telegram";
-import { type NativeCall, NativeError } from "./types";
+import { type NativeCall, type NativeConnection, NativeError } from "./types";
 
 /** The answer an agent reads for a vendor's refusal: its words and one way out (`data.code`). */
 export async function nativeFailure(
@@ -38,6 +45,23 @@ export async function nativeFailure(
     content: error.message,
     isError: true,
     data: { code: error.code, ...(error.retryAt ? { retryAt: error.retryAt.toISOString() } : {}) },
+  };
+}
+
+function hasRequiredOAuthScope(connection: ConnectorConnection, required?: readonly string[]): boolean {
+  if (!required || required.length === 0 || connection.oauthScopes === null) return true;
+  const granted = new Set(connection.oauthScopes.split(/[\s,]+/).filter(Boolean));
+  return required.some((s) => granted.has(s));
+}
+
+function toNativeConnection(connection: ConnectorConnection): NativeConnection {
+  return {
+    id: connection.id,
+    orgId: connection.orgId,
+    label: connection.label,
+    accountLabel: connection.accountLabel,
+    accountId: connection.accountId,
+    oauthScopes: connection.oauthScopes,
   };
 }
 
@@ -71,9 +95,10 @@ export function createNativeConnectorToolSource(
         // `meta-ads_…` would read as two words to the model: tool names take underscores only.
         const prefix = toolPrefixOfConnection(connection).replace(/-/g, "_");
         const named = auditLabel(connection);
+        const nativeConn = toNativeConnection(connection);
         return Object.entries(service.tools).flatMap(([verb, tool]) => {
           const mapped = def.tools[verb];
-          if (!mapped) return [];
+          if (!mapped || !hasRequiredOAuthScope(connection, tool.requiredOAuthScopes)) return [];
           const built: ToolDefinition = {
             name: exposedToolName(prefix, verb),
             description: `[${named}${connection.accountLabel ? ` ${connection.accountLabel}` : ""}] ${tool.description}`,
@@ -91,6 +116,7 @@ export function createNativeConnectorToolSource(
             toolPrefix: prefix,
             sensitive: mapped.sensitive === true,
             ...(mapped.sensitive && !mapped.askAlways ? { rememberAs: verb } : {}),
+            ...(tool.asksNobody ? { asksNobody: (input) => tool.asksNobody!(input, nativeConn) } : {}),
             ahead: true,
             ...(tool.external ? { external: true } : {}),
             describe: (input) => ({
@@ -117,6 +143,12 @@ export function createNativeConnectorToolSource(
     const tool = NATIVE_SERVICES[connection.connector]?.tools[verb];
     if (!tool) return { content: `Unknown tool ${verb}`, isError: true };
     try {
+      if (!hasRequiredOAuthScope(connection, tool.requiredOAuthScopes)) {
+        throw new NativeError(
+          "connector.refused",
+          `${connection.label} doesn't have the Google permission bundle required for ${verb}. Reconnect it to grant access.`,
+        );
+      }
       const cap = deps.monthlyCaps?.[connection.connector] ?? 0;
       if (cap > 0 && (await callsThisMonth(ctx.db, connection)) >= cap) {
         throw new NativeError(
@@ -142,13 +174,40 @@ export function createNativeConnectorToolSource(
       };
       const call: NativeCall = {
         secret,
-        connection,
+        connection: toNativeConnection(connection),
         http,
         db: ctx.db,
         ctx,
         file: async (id) => {
           if (!deps.artifacts) throw new NativeError("connector.failed", "The Drive isn't available on this server.");
           return fileBytesOf({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, id);
+        },
+        saveFile: async (fileInput) => {
+          if (!deps.artifacts) throw new NativeError("connector.failed", "The Drive isn't available on this server.");
+          if (fileInput.bytes.byteLength > ARTIFACT_LIMITS.heldFileBytes) {
+            throw new NativeError(
+              "connector.refused",
+              `${fileInput.name} is larger than ${Math.floor(ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024)} MB.`,
+            );
+          }
+          const a = await createFileArtifact({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, {
+            title: fileInput.title ?? fileInput.name,
+            name: fileInput.name,
+            bytes: fileInput.bytes,
+            contentType: fileInput.contentType,
+            note: fileInput.note,
+            byProduct: true,
+          });
+          const opened = await fileForModel({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, a.id);
+          const reach = await fileReach(ctx.db, ctx.orgId, a.id);
+          return {
+            id: a.id,
+            title: a.title,
+            reach,
+            ...(opened.text !== undefined ? { text: opened.text } : {}),
+            ...(opened.note ? { note: opened.note } : {}),
+            ...(opened.images?.length ? { images: opened.images } : {}),
+          };
         },
         mediaLink: async (id) => {
           await call.file(id);

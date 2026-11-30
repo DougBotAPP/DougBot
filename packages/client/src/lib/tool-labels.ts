@@ -20,6 +20,7 @@ const APPS: Record<string, string> = {
   googlesheets: "Google Sheets",
   googlecalendar: "Google Calendar",
   gcal: "Google Calendar",
+  googlegmail: "Gmail",
   gmail: "Gmail",
   figma: "Figma",
   vercel: "Vercel",

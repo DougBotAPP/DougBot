@@ -957,6 +957,9 @@ ones a self-hosted instance usually touches:
 | `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). Without it they go through DougBot's connector relay. |
 | `COMPOSIO_RELAY_URL` | `https://dougbot.app/api/composio-relay/v1` | DougBot's connector relay, used when `COMPOSIO_API_KEY` is unset; `off` turns it off. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
+| `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
+| `CONNECTOR_GOOGLE_BUNDLES` | `calendar,drive,gmail` | Comma-separated bundles users may request (`calendar`, `drive`, `drive_file`, `gmail`). Use `drive_file` instead of `drive` to limit access to created/opened files. |
+| `CONNECTOR_GOOGLE_PUBSUB_TOPIC`, `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` | | Optional Google Cloud Pub/Sub topic (`projects/…/topics/…`) for real-time Gmail push notifications to `{PUBLIC_URL}/api/webhooks/google/gmail`, plus the expected OIDC JWT audience URL. |
 
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
 MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**, and each agent uses one of them. Usage and cost are recorded per agent.
@@ -1070,6 +1073,22 @@ deletes the account at Composio, without revoking it at the service. Instagram c
 creator accounts only, and WhatsApp a WhatsApp Business account, whose id Composio's page asks for.
 Composio's own LinkedIn and YouTube apps share their rate limits and daily quota with all of Composio's
 customers: with heavy use, give them OAuth apps of your own in `COMPOSIO_AUTH_CONFIGS`.
+
+**Direct Google Workspace (optional).** To connect Gmail, Google Calendar and Google Drive directly without Composio
+or `GOOGLE_RELAY`, create an OAuth client in Google Cloud Console (`https://console.cloud.google.com/apis/credentials`),
+enable the **Gmail API**, **Google Calendar API** and **Google Drive API**, add `{PUBLIC_URL}/api/app/connectors/oauth/callback`
+as an authorized redirect URI, and set `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECTOR_GOOGLE_CLIENT_SECRET`:
+
+- **Google Workspace organizations (Internal):** choose user type **Internal** on the OAuth consent screen. Accounts in
+  your Google Workspace domain authorize immediately with zero Google app verification review or user caps.
+- **Consumer `@gmail.com` accounts (External):** choose **External**, add your team as test users while in Testing
+  mode (refresh tokens expire after 7 days), or submit Google OAuth verification for Production use.
+- **Incremental bundles:** `CONNECTOR_GOOGLE_BUNDLES` defaults to `calendar,drive,gmail`. Set `drive_file` instead of
+  `drive` (or alongside it) to offer the narrower `drive.file` scope (only files created or opened through the connector).
+- **Gmail push notifications (optional):** without Pub/Sub, Gmail routines poll incrementally via `history.list`. For
+  instant push delivery, grant `gmail-api-push@system.gserviceaccount.com` **Pub/Sub Publisher** on a topic, set
+  `CONNECTOR_GOOGLE_PUBSUB_TOPIC=projects/<project>/topics/<topic>`, point a push subscription with OIDC authentication at
+  `{PUBLIC_URL}/api/webhooks/google/gmail`, and set `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` to that webhook URL.
 
 **Your own MCP servers know who is calling (optional).** An MCP server you run for your own workspace
 (an internal tool your agents use) gets nothing with a call but its key, and a key that leaks works from

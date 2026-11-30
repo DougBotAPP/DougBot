@@ -248,6 +248,12 @@ export const routines = pgTable(
     prompt: text().notNull(),
     /** `{ type: "channel", channelId }`, `{ type: "dm" }` or `{ type: "artifact" }`. */
     target: jsonb().$type<Record<string, unknown>>().notNull(),
+    /**
+     * What thinks for this routine's runs when it isn't its agent's own AI (docs/adr/doug-0085-routine-brain.md):
+     * `{ brain, model, account, effort, credentialId? }`. Null: its agent's own AI. Kept outside `target` because
+     * `syncWidgetRoutine` rewrites `target` on every widget edit.
+     */
+    brain: jsonb().$type<Record<string, unknown> | null>(),
     /** `schedule` or `event`. */
     triggerType: text().notNull(),
     phrase: text(),
@@ -272,6 +278,11 @@ export const routines = pgTable(
     ownActions: jsonb().$type<string[]>().notNull().default([]),
     /** When it speaks: `when_new` (only when there is news) or `always` (a report every time). */
     report: text().notNull().default("when_new"),
+    /**
+     * Proactive configuration for a routine/ronda (docs/adr/doug-0089-proactive-specialists-and-events.md): level and
+     * watched sources. Created by `EXTRA_COLUMNS`.
+     */
+    proactivity: jsonb().$type<Record<string, unknown>>(),
     /** Why it paused itself (a coded reason the app translates); cleared when a person resumes it. */
     pausedReason: text(),
     /** Failed runs in a row since its last good one: after a few it pauses itself. */

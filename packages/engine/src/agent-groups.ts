@@ -1,6 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import { listsAgentSql, listsAllAgents, managesAgent, REACH_COLUMNS } from "./audience";
+import { caches } from "./cache";
+import { GROUP_INSTRUCTIONS_MAX, normalizeInstructions } from "./common-instructions";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { getMembership, type Membership, requirePermission } from "./organizations";
@@ -21,9 +23,10 @@ export interface AgentGroupView {
   icon: string;
   leadUserId: string | null;
   backupUserId: string | null;
+  instructions: string;
 }
 
-/** What a group's look and people may change to; null clears a person. */
+/** What a group's look, people and standing instructions may change to; null clears a person. */
 export interface AgentGroupPatch {
   name?: string;
   index?: number;
@@ -31,6 +34,7 @@ export interface AgentGroupPatch {
   icon?: string;
   leadUserId?: string | null;
   backupUserId?: string | null;
+  instructions?: string;
 }
 
 export interface AgentGroupDeps {
@@ -77,6 +81,7 @@ export async function agentGroupViews(db: Executor, orgId: string): Promise<Agen
     icon: g.icon,
     leadUserId: g.leadUserId,
     backupUserId: g.backupUserId,
+    instructions: g.instructions,
   }));
 }
 
@@ -88,6 +93,7 @@ export async function agentGroupViews(db: Executor, orgId: string): Promise<Agen
 async function announce(deps: AgentGroupDeps, userId: string, orgId: string) {
   // Team rows carry their department's name (`loadTeam`): a move or a rename changes them too.
   forgetTeam(orgId);
+  caches.commonInstructions.delete(`${orgId}:groups`);
   await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event: { type: "agent.groups" } });
   return listAgentGroups(deps.db, userId, orgId);
 }
@@ -176,10 +182,14 @@ export async function createAgentGroup(
   deps: AgentGroupDeps,
   userId: string,
   orgId: string,
-  input: { name: string; agentIds?: string[]; color?: string; icon?: string },
+  input: { name: string; agentIds?: string[]; color?: string; icon?: string; instructions?: string },
 ): Promise<AgentGroupView[]> {
   const membership = await requirePermission(deps.db, userId, orgId, "manage_agents");
   const name = cleanName(input.name);
+  const instructions =
+    input.instructions === undefined
+      ? ""
+      : normalizeInstructions(input.instructions, GROUP_INSTRUCTIONS_MAX, "group instructions");
   const ids = [...new Set(input.agentIds ?? [])];
   const look = await lookOf(deps.db, orgId, { color: input.color, icon: input.icon });
   await deps.db.transaction(async (tx) => {
@@ -192,7 +202,7 @@ export async function createAgentGroup(
     if (ids.length) await requireAgents(tx, orgId, ids, { userId, membership });
     const [group] = await tx
       .insert(agentGroups)
-      .values({ orgId, name, position: (groups.at(-1)?.position ?? -1) + 1, ...look })
+      .values({ orgId, name, instructions, position: (groups.at(-1)?.position ?? -1) + 1, ...look })
       .returning({ id: agentGroups.id });
     if (group) await placeAgents(tx, orgId, group.id, ids);
   });
@@ -200,8 +210,8 @@ export async function createAgentGroup(
 }
 
 /**
- * Renames a group, moves it among the groups (`index`: its place among the others), or changes its color, icon, lead
- * or substitute. Owners and admins.
+ * Renames a group, moves it among the groups (`index`: its place among the others), or changes its color, icon, lead,
+ * substitute or standing instructions. Owners and admins.
  */
 export async function updateAgentGroup(
   deps: AgentGroupDeps,
@@ -215,7 +225,15 @@ export async function updateAgentGroup(
   const group = groups.find((g) => g.id === groupId);
   if (!group) throw groupNotFound();
   const name = patch.name === undefined ? undefined : cleanName(patch.name);
-  const set = { ...(await lookOf(deps.db, orgId, patch)), ...(name === undefined ? {} : { name }) };
+  const instructions =
+    patch.instructions === undefined
+      ? undefined
+      : normalizeInstructions(patch.instructions, GROUP_INSTRUCTIONS_MAX, "group instructions");
+  const set = {
+    ...(await lookOf(deps.db, orgId, patch)),
+    ...(name === undefined ? {} : { name }),
+    ...(instructions === undefined ? {} : { instructions }),
+  };
   const index = patch.index;
   await deps.db.transaction(async (tx) => {
     if (Object.keys(set).length > 0) await tx.update(agentGroups).set(set).where(eq(agentGroups.id, group.id));

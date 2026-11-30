@@ -17,7 +17,8 @@ import { getMessage, messageView } from "../messages";
 import { can, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
-import { createRoutine, deleteRoutine } from "../routines";
+import { type ProactivityLevel, type RondaSchedule, setRonda } from "../ronda";
+import { createRoutine, deleteRoutine, routineTimezone } from "../routines";
 import { parseGithubUrl } from "../skills";
 import { billingHold, TEAM_HELLO_JOB } from "../standing";
 import {
@@ -450,7 +451,14 @@ export async function useDougTeam(
   deps: TeamDeps & { context?: ContextDeps },
   userId: string,
   orgId: string,
-  input: { handles?: readonly string[] | null; locale?: string | null } = {},
+  input: {
+    handles?: readonly string[] | null;
+    locale?: string | null;
+    /** 1-click proactivity (ADR doug-0089): when true, activates recommended specialist rondas and routines on creation. */
+    activateProactive?: boolean;
+    rondaSchedule?: Exclude<RondaSchedule, "off">;
+    proactivityLevel?: Exclude<ProactivityLevel, "off">;
+  } = {},
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "create_agents");
   // Its texts are the house's, given to the server at boot (docs/adr/doug-0063-protected-house-material.md §5).
@@ -559,10 +567,27 @@ export async function useDougTeam(
                 : { type: "schedule", phrase: r.cron, timezone: r.timezone },
               access: r.access,
               report: r.report,
-              // Every routine starts paused: the person turns on the ones they want (docs/adr/doug-0030-time-doug.md).
-              paused: true,
+              // Every routine starts paused unless 1-click proactive activation was requested (ADR doug-0089).
+              paused: !input.activateProactive,
             });
             out.routineIds.push(routine.id);
+          }
+          if (input.activateProactive) {
+            const tz = routines.get(a.handle)?.[0]?.timezone ?? "UTC";
+            const ronda = await setRonda(
+              { db: tx, pubsub: events.pubsub },
+              userId,
+              orgId,
+              row.id,
+              input.rondaSchedule ?? "three_daily",
+              tz,
+              undefined,
+              {
+                level: input.proactivityLevel ?? "active",
+                sources: where ? { channels: [where] } : {},
+              },
+            );
+            if (ronda.routineId) out.routineIds.push(ronda.routineId);
           }
           return row;
         });
@@ -772,4 +797,62 @@ export async function useDougTeam(
     needsComputer: computers,
     brandPending: await brandPending(deps.db, orgId),
   };
+}
+
+/**
+ * 1-click activation of recommended specialist rondas (and optional routine activation) for the workspace's Doug team
+ * specialists (ADR doug-0089).
+ */
+export async function activateDougTeamProactivity(
+  deps: Pick<TeamDeps, "db" | "pubsub">,
+  userId: string,
+  orgId: string,
+  options: {
+    schedule?: Exclude<RondaSchedule, "off">;
+    level?: Exclude<ProactivityLevel, "off">;
+    timezone?: string;
+    activateRoutines?: boolean;
+  } = {},
+): Promise<{ activatedAgents: string[]; activatedRoutines: number }> {
+  await requirePermission(deps.db, userId, orgId, "manage_agents");
+  const zone = await routineTimezone(deps.db, userId, orgId, options.timezone);
+  const schedule = options.schedule ?? "three_daily";
+  const level = options.level ?? "active";
+  const teamAgents = await deps.db
+    .select({ id: agents.id, houseTemplate: agents.houseTemplate, builtin: agents.builtin })
+    .from(agents)
+    .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)));
+  const specialists = teamAgents.filter((a) => a.houseTemplate && a.builtin !== "right_hand");
+  const activatedAgents: string[] = [];
+  for (const sp of specialists) {
+    await setRonda({ db: deps.db, pubsub: deps.pubsub }, userId, orgId, sp.id, schedule, zone, undefined, {
+      level,
+    });
+    activatedAgents.push(sp.id);
+  }
+  let activatedRoutines = 0;
+  if (options.activateRoutines && specialists.length > 0) {
+    const paused = await deps.db
+      .select({ id: routineRows.id, cron: routineRows.cron, timezone: routineRows.timezone })
+      .from(routineRows)
+      .where(
+        and(
+          eq(routineRows.orgId, orgId),
+          inArray(
+            routineRows.agentId,
+            specialists.map((s) => s.id),
+          ),
+          eq(routineRows.active, false),
+          isNull(routineRows.deletedAt),
+        ),
+      );
+    for (const r of paused) {
+      await deps.db
+        .update(routineRows)
+        .set({ active: true, pausedReason: null, updatedAt: new Date() })
+        .where(eq(routineRows.id, r.id));
+      activatedRoutines++;
+    }
+  }
+  return { activatedAgents, activatedRoutines };
 }

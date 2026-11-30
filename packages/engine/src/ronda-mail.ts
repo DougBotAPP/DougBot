@@ -25,11 +25,24 @@ const none: RondaMail = { count: 0, headline: "", text: "" };
 
 export async function rondaMail(
   deps: MailDeps,
-  q: { orgId: string; agentId: string; personId: string; since: Date; now: Date },
+  q: {
+    orgId: string;
+    agentId: string;
+    personId: string;
+    since: Date;
+    now: Date;
+    /** Optional explicit list of watched mailbox IDs (includes shared/team mailboxes granted to the agent). */
+    mailAccountIds?: readonly string[];
+  },
 ): Promise<RondaMail> {
-  const mine = (await orgMailAccounts(deps.db, q.orgId)).filter(
-    (a) => a.status === "active" && a.createdByUserId === q.personId,
-  );
+  const watchedSet = q.mailAccountIds && q.mailAccountIds.length > 0 ? new Set(q.mailAccountIds) : null;
+  const mine = (await orgMailAccounts(deps.db, q.orgId)).filter((a) => {
+    if (a.status !== "active") return false;
+    if (watchedSet && !watchedSet.has(a.id)) return false;
+    // Include the person's own mailboxes, shared team mailboxes (`createdByUserId === null`),
+    // and any mailbox explicitly configured in `mailAccountIds` for this specialist agent.
+    return a.createdByUserId === q.personId || a.createdByUserId === null || Boolean(watchedSet?.has(a.id));
+  });
   if (mine.length === 0) return none;
   const grants = await mailGrants(
     deps.db,

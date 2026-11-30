@@ -753,15 +753,17 @@ function Row({
   const lead =
     n.source.issueNumber != null && l.title && (n.kind === "issue_assigned" || n.kind === "issue_status")
       ? `#${n.source.issueNumber} ${l.title}`
-      : (n.kind === "mission_finished" ||
-            n.kind === "mission_stopped" ||
-            n.kind.startsWith("routine_") ||
-            n.kind === "agent_unreached") &&
-          n.source.label
-        ? n.source.label
-        : origin
-          ? sayWords(t, origin)
-          : null;
+      : n.source.boardId && l.title && n.kind === "kanban_assigned"
+        ? l.title
+        : (n.kind === "mission_finished" ||
+              n.kind === "mission_stopped" ||
+              n.kind.startsWith("routine_") ||
+              n.kind === "agent_unreached") &&
+            n.source.label
+          ? n.source.label
+          : origin
+            ? sayWords(t, origin)
+            : null;
   const speaker = n.count > 1 && (n.kind === "thread_reply" || n.kind === "issue_comment") ? name : null;
   const expandable = isExpandable(n);
   const steps = l.steps && l.steps.total > 0 ? l.steps : null;

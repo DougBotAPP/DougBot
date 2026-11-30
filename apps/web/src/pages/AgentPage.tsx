@@ -277,6 +277,7 @@ function AgentProfile({
       role: agent.role ?? "",
       look: fullLook(lookOf(agent)),
       instructions: agent.instructions,
+      skipCommonInstructions: Boolean(agent.skipCommonInstructions),
       model: agent.model,
       key:
         admin && d && settings.data
@@ -305,6 +306,7 @@ function AgentProfile({
     role: edits.role ?? saved.role,
     look: edits.look ?? saved.look,
     instructions: edits.instructions ?? saved.instructions,
+    skipCommonInstructions: edits.skipCommonInstructions ?? Boolean(saved.skipCommonInstructions),
     model: edits.model ?? saved.model,
     key: edits.key ?? saved.key,
     budget:
@@ -409,6 +411,13 @@ function AgentProfile({
         ].filter(Boolean);
         return { ...base, label: label("instructions"), was: "", now: parts.join(", ") || t("agentPage.lines.edited") };
       }
+      case "skipCommonInstructions":
+        return {
+          ...base,
+          label: label("skipCommonInstructions"),
+          was: t(saved.skipCommonInstructions ? "commonInstructions.stateOff" : "commonInstructions.stateOn"),
+          now: t(draft.skipCommonInstructions ? "commonInstructions.stateOff" : "commonInstructions.stateOn"),
+        };
       case "levels": {
         const r = resource ? resourceById.get(resource) : undefined;
         return {
@@ -566,6 +575,8 @@ function AgentProfile({
     if (fields.has("handle")) put("handle", "handle", draft.handle);
     if (fields.has("role")) put("role", "role", draft.role.trim());
     if (fields.has("instructions")) put("instructions", "instructions", draft.instructions);
+    if (fields.has("skipCommonInstructions"))
+      put("skipCommonInstructions", "skipCommonInstructions", draft.skipCommonInstructions);
     if (fields.has("model")) put("model", "model", draft.model);
     if (fields.has("key")) put("key", "credentialId", draft.key === DEFAULT_KEY ? null : (draft.key ?? null));
     if (fields.has("budget")) put("budget", "monthlyBudgetUsd", budgetValue(draft.budget) ?? null);

@@ -4,7 +4,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, fakeKanbanOf, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, fakeCrmOf, fakeKanbanOf, ORG_ID, seedState } from "./fake-api";
+import type { FakeCrm } from "./fakes/crm";
 import type { FakeKanban } from "./fakes/kanban";
 import { renderApp, screen, settle } from "./render";
 
@@ -18,16 +19,17 @@ const type = async (el: Element, value: string) => {
   await act(async () => fireEvent.change(el, { target: { value } }));
 };
 
-/** The app at `path` (or where `prepare` says), over the fake boards a test fills first. */
-async function open(path: string, prepare?: (fake: FakeKanban) => unknown) {
+/** The app at `path` (or where `prepare` says), over the fake boards/CRM a test fills first. */
+async function open(path: string, prepare?: (fake: FakeKanban, crm: FakeCrm) => unknown) {
   const state = seedState();
   const api = createFakeApi(state);
   const fake = fakeKanbanOf.get(api) as FakeKanban;
-  const said = prepare?.(fake);
+  const crm = fakeCrmOf.get(api) as FakeCrm;
+  const said = prepare?.(fake, crm);
   const at = typeof said === "string" ? said : path;
   const view = await renderApp(at, { api });
   await settle(8);
-  return { api, fake, state, router: view.router };
+  return { api, fake, crm, state, router: view.router };
 }
 
 describe("Quadros (docs/adr/doug-0050-boards.md)", () => {
@@ -164,5 +166,71 @@ describe("Quadros (docs/adr/doug-0050-boards.md)", () => {
     await click(within(dialog).getByRole("button", { name: "Comentar" }));
     await settle(6);
     expect(within(dialog).getByText("Ficou ótimo")).toBeTruthy();
+  });
+
+  test("CRM sales template creates pipeline with stage metadata and typed fields", async () => {
+    const { state } = await open(`/org/${ORG_ID}/kanban`);
+    await click(screen().getByRole("button", { name: "Novo quadro" }));
+    const dialog = screen().getByRole("dialog", { name: "Novo quadro" });
+    await type(within(dialog).getByRole("textbox", { name: "Nome" }), "Pipeline Q1");
+    await click(within(dialog).getByRole("radio", { name: /Funil de vendas \(CRM\)/ }));
+    await click(within(dialog).getByRole("button", { name: "Criar quadro" }));
+    await settle(8);
+    const call = state.calls.find((c) => c.method === "kanban.create");
+    expect(call?.args[1]).toMatchObject({
+      name: "Pipeline Q1",
+      kind: "crm",
+      lists: expect.arrayContaining([
+        expect.objectContaining({ name: "Novo lead", stageKind: "open", staleAfterHours: 72 }),
+        expect.objectContaining({ name: "Ganho", stageKind: "won" }),
+      ]),
+      fields: expect.arrayContaining([expect.objectContaining({ id: "value", type: "currency", currency: "BRL" })]),
+    });
+    expect(screen().getByRole("region", { name: "Novo lead" })).toBeTruthy();
+  });
+
+  test("table view (?view=table) renders custom columns and search filters cards", async () => {
+    await open("", (f) => {
+      const b = f.addBoard({
+        name: "Vendas",
+        kind: "crm",
+        lists: ["Lead", "Proposta"],
+        fields: [{ id: "valor", name: "Valor", type: "currency", currency: "BRL", showOnCard: true }],
+        cards: [
+          [0, { title: "Acme Corp", values: { valor: 10000 } }],
+          [1, { title: "Beta Ltda", values: { valor: 25000 } }],
+        ],
+      });
+      return `/org/${ORG_ID}/kanban/${b.id}?view=table`;
+    });
+    const table = screen().getByRole("table");
+    expect(within(table).getByText("Acme Corp")).toBeTruthy();
+    expect(within(table).getByText("Beta Ltda")).toBeTruthy();
+
+    await type(screen().getByRole("searchbox", { name: "Buscar cartões…" }), "Beta");
+    await settle(4);
+    expect(within(screen().getByRole("table")).queryByText("Acme Corp")).toBeNull();
+    expect(within(screen().getByRole("table")).getByText("Beta Ltda")).toBeTruthy();
+  });
+
+  test("Contatos and Empresas tabs list CRM entities and create a new contact", async () => {
+    const { state } = await open(`/org/${ORG_ID}/kanban?tab=companies`, (_f, crm) => {
+      crm.addCompany({ name: "Alfa Tecnologia", domain: "alfa.test", segment: "SaaS" });
+      crm.addContact({ name: "Mariana Souza", email: "mariana@alfa.test" });
+    });
+    expect(screen().getByText("Alfa Tecnologia")).toBeTruthy();
+
+    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Contatos" }), { button: 0 }));
+    await settle(6);
+    expect(screen().getByText("Mariana Souza")).toBeTruthy();
+
+    await click(screen().getByRole("button", { name: "Novo contato" }));
+    const dialog = screen().getByRole("dialog", { name: "Novo contato" });
+    await type(within(dialog).getByRole("textbox", { name: "Nome" }), "Lucas Ferreira");
+    await type(within(dialog).getByRole("textbox", { name: "E-mail" }), "lucas@alfa.test");
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "crm.createContact")).toBe(true);
+    expect(screen().getByText("Lucas Ferreira")).toBeTruthy();
   });
 });
