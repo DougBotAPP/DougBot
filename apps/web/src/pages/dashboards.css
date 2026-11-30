@@ -58,7 +58,6 @@ html:not([data-pointer]) .db-card:focus-visible {
   border: 1.5px solid var(--wg-s);
   border-radius: 5px;
   background: var(--wg-tile) 0 0 / 8px 8px;
-  image-rendering: pixelated;
   opacity: 0.85;
 }
 .db-thumb:has(> .db-thumb__tile--empty) {

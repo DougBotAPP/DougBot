@@ -2245,7 +2245,7 @@
       "runAnyway": "Toch uitvoeren",
       "activities": "Activiteiten",
       "readingLists": "Pakketlijsten worden ingelezen... Klaar",
-      "settingUp": "agentes-chat ({{version}}) wordt ingesteld ..."
+      "settingUp": "dougbot ({{version}}) wordt ingesteld ..."
     }
   },
   "appIcon": {
@@ -6255,6 +6255,7 @@
     "viewMemory": "Geheugen bekijken",
     "runsSearch": "Runs zoeken",
     "runsPlaceholder": "Zoek op kanaal, PR of onderwerp",
+    "runsPlaceholderSimple": "Zoek op kanaal of onderwerp",
     "runsEmpty": "Geen runs gevonden voor “{{q}}”.",
     "runsNone": "Nog geen runs.",
     "runNoText": "Geen tekst",

@@ -1067,7 +1067,6 @@ a.wiki-embed:hover {
   display: block;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
 }
 /* "Sobre a página", after the text: three columns on a hairline, no cards. */
 .wiki-about {

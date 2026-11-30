@@ -161,6 +161,7 @@ export function LabHome() {
   const channelsQuery = useChannels(orgId);
   const dms = dmsQuery.data ?? [];
   const channels = channelsQuery.data ?? [];
+  const channelById = new Map(channels.map((c) => [c.id, c]));
   const statuses = useAgentStatuses(orgId).data ?? [];
   const reviews = useVideoReviews(orgId).data ?? [];
   const routines = useRoutines(orgId).data ?? [];
@@ -357,6 +358,8 @@ export function LabHome() {
                 toSchedule={toSchedule}
                 unreadDms={unreadDms}
                 unreadChannels={unreadChannels}
+                channelById={channelById}
+                dmChannels={dmChannels}
                 dir={dir}
                 agentName={agentName}
                 onSchedule={(item) => setScheduling(item)}
@@ -370,6 +373,8 @@ export function LabHome() {
                 loading={loading}
                 working={working}
                 routines={shows("routines") ? todayRoutines : []}
+                channelById={channelById}
+                dmChannels={dmChannels}
                 agentName={agentName}
                 onOpen={go}
               />
@@ -836,6 +841,8 @@ function WaitingTile({
   toSchedule,
   unreadDms,
   unreadChannels,
+  channelById,
+  dmChannels,
   dir,
   agentName,
   onSchedule,
@@ -847,6 +854,8 @@ function WaitingTile({
   toSchedule: PortalItem[];
   unreadDms: NonNullable<ReturnType<typeof useDms>["data"]>;
   unreadChannels: NonNullable<ReturnType<typeof useChannels>["data"]>;
+  channelById: Map<string, NonNullable<ReturnType<typeof useChannels>["data"]>[number]>;
+  dmChannels: Set<string>;
   dir: Dir;
   agentName: (id: string) => string;
   onSchedule: (item: PortalItem) => void;
@@ -944,6 +953,9 @@ function WaitingTile({
           {waitRows.map(({ item, place, count }) => {
             const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
             const person = item.asker?.type === "user" ? dir.memberById.get(item.asker.id) : undefined;
+            const ch = item.source.channelId ? channelById.get(item.source.channelId) : undefined;
+            const where = ch && !dmChannels.has(ch.id) ? `# ${channelTitle(ch)}` : null;
+            const question = item.question.trim();
             return (
               <li key={item.id}>
                 <button type="button" className="lab-mural__row" onClick={() => onOpen(place)}>
@@ -960,8 +972,8 @@ function WaitingTile({
                     <span className="lab-mural__row-title">{agent?.name ?? person?.name ?? item.question}</span>
                     <span className="lab-mural__row-detail">
                       {item.kind === "approval"
-                        ? t("lab.home.reason.approval")
-                        : item.question || t("lab.home.reason.question")}
+                        ? [where, t("lab.home.reason.approval"), question].filter(Boolean).join(" · ")
+                        : question || t("lab.home.reason.question")}
                     </span>
                   </span>
                   {count > 1 && <span className="lab-mural__pill-count tabular">{count}</span>}
@@ -1111,6 +1123,8 @@ function AgentsRoutinesTile({
   loading,
   working,
   routines,
+  channelById,
+  dmChannels,
   agentName,
   onOpen,
 }: {
@@ -1118,6 +1132,8 @@ function AgentsRoutinesTile({
   loading: boolean;
   working: AgentStatus[];
   routines: Routine[];
+  channelById: Map<string, NonNullable<ReturnType<typeof useChannels>["data"]>[number]>;
+  dmChannels: Set<string>;
   agentName: (id: string) => string;
   onOpen: (g: Go) => void;
 }) {
@@ -1136,35 +1152,42 @@ function AgentsRoutinesTile({
 
       {working.length > 0 ? (
         <ul className="lab-mural__list">
-          {working.map((s) => (
-            <li key={s.agentId}>
-              <button
-                type="button"
-                className="lab-mural__row"
-                onClick={() =>
-                  onOpen(
-                    s.work?.channelId && s.work.channelKind === "channel"
-                      ? { to: "/org/$orgId/c/$channelId", params: { channelId: s.work.channelId } }
-                      : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: s.agentId } },
-                  )
-                }
-              >
-                <span className="lab-mural__lead">
-                  <AgentAvatar agentId={s.agentId} name={agentName(s.agentId)} size="sm" />
-                </span>
-                <span className="lab-mural__row-body">
-                  <span className="lab-mural__row-title">{agentName(s.agentId)}</span>
-                  <span className="lab-mural__row-detail">
-                    {s.work?.channelName ? `# ${s.work.channelName}` : t("lab.home.workingNow")}
+          {working.map((s) => {
+            const ch = s.work?.channelId ? channelById.get(s.work.channelId) : undefined;
+            const where =
+              ch && !dmChannels.has(ch.id) && s.work?.channelKind !== "dm"
+                ? `# ${channelTitle(ch)}`
+                : s.work?.channelName
+                  ? `# ${s.work.channelName}`
+                  : t("lab.home.workingNow");
+            return (
+              <li key={s.agentId}>
+                <button
+                  type="button"
+                  className="lab-mural__row"
+                  onClick={() =>
+                    onOpen(
+                      s.work?.channelId && s.work.channelKind === "channel"
+                        ? { to: "/org/$orgId/c/$channelId", params: { channelId: s.work.channelId } }
+                        : { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: s.agentId } },
+                    )
+                  }
+                >
+                  <span className="lab-mural__lead">
+                    <AgentAvatar agentId={s.agentId} name={agentName(s.agentId)} size="sm" />
                   </span>
-                </span>
-                <span className="lab-mural__live">
-                  <span className="lab-mural__dot--live" aria-hidden="true" />
-                  <span className="ac-visually-hidden">{t("lab.home.workingNow")}</span>
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="lab-mural__row-body">
+                    <span className="lab-mural__row-title">{agentName(s.agentId)}</span>
+                    <span className="lab-mural__row-detail">{where}</span>
+                  </span>
+                  <span className="lab-mural__live">
+                    <span className="lab-mural__dot--live" aria-hidden="true" />
+                    <span className="ac-visually-hidden">{t("lab.home.workingNow")}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : !loading ? (
         <p className="lab-mural__empty">{t("home.working.none")}</p>

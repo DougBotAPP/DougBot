@@ -1314,7 +1314,7 @@
   gap: 20px;
   align-items: center;
 }
-.dlp__icon {
+.dlp__hero .dlp__icon {
   width: 76px;
   height: 76px;
   border-radius: 18px;

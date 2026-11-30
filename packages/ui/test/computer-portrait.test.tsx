@@ -1,12 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
 
-import { render } from "@testing-library/react";
-import { COMPUTER_KINDS, COMPUTER_STATES, ComputerIcon, ComputerPortrait, drawComputer } from "../src";
+import { cleanup, render } from "@testing-library/react";
+import { COMPUTER_KINDS, COMPUTER_STATES, ComputerIcon, ComputerPortrait, drawComputer, PIXEL_ART } from "../src";
 import { liveComputerCount } from "../src/computer/live";
-import { COMPUTER_ART, COMPUTER_ROWS } from "../src/computer/portrait.js";
+import { COMPUTER_ART, COMPUTER_ROWS, PHONE_KINDS } from "../src/computer/portrait.js";
+
+afterEach(() => cleanup());
 
 /** Records the cells drawn, by color. */
 function fakeCtx() {
@@ -81,38 +83,94 @@ describe("computer portraits", () => {
     }
     const { container, unmount } = render(<ComputerPortrait kind="mac" state="online" size={96} />);
     // The Mac starts 6 cells down and ends 9 cells over the bottom (48 − 6 − 33): 12px and 18px at twice the grid.
-    const box = container.querySelector("canvas") as HTMLElement;
+    const box = container.querySelector(".ac-computer") as HTMLElement;
     expect(box.style.getPropertyValue("--art-top")).toBe("12px");
     expect(box.style.getPropertyValue("--art-bottom")).toBe("18px");
     unmount();
   });
 
-  test("the portrait is its art's columns by the 48-cell grid, scaled by whole numbers; decorative unless labeled", () => {
-    const { container, unmount } = render(
-      <div>
-        <ComputerPortrait kind="mac" state="online" />
-        <ComputerPortrait kind="windows" state="paused" size={96} label="Computador do escritório" />
-        <ComputerPortrait kind="linux" state="online" size={96} />
-        <ComputerIcon kind="windows" />
-      </div>,
-    );
-    const [small, big, tower] = [...container.querySelectorAll("canvas.ac-computer")] as HTMLCanvasElement[];
-    expect(small?.width).toBe(42);
-    expect(small?.height).toBe(48);
-    expect(small?.style.width).toBe("42px");
-    expect(small?.style.height).toBe("48px");
-    expect(small?.getAttribute("aria-hidden")).toBe("true");
-    expect(small?.dataset.kind).toBe("mac");
-    expect(big?.style.width).toBe("80px");
-    expect(big?.style.height).toBe("96px");
-    // The tower is narrow: its box no longer leaves half the grid empty around it.
-    expect(tower?.width).toBe(25);
-    expect(tower?.style.width).toBe("50px");
-    expect(big?.dataset.state).toBe("paused");
-    expect(big?.getAttribute("aria-label")).toBe("Computador do escritório");
-    expect(container.querySelector("svg.ac-icon")).not.toBeNull();
-    expect(liveComputerCount()).toBe(3);
-    unmount();
-    expect(liveComputerCount()).toBe(0);
-  });
+  test.skipIf(PIXEL_ART)(
+    "DougBot: renders smooth vector SVGs for all devices and states without a pixelated canvas",
+    () => {
+      const { container, unmount } = render(
+        <div>
+          <ComputerPortrait kind="mac" state="online" />
+          <ComputerPortrait kind="windows" state="paused" size={96} label="Computador do escritório" />
+          <ComputerPortrait kind="linux" state="online" size={96} />
+          <ComputerPortrait kind="iphone" state="offline" />
+          <ComputerPortrait kind="android" state="online" />
+          <ComputerIcon kind="windows" />
+        </div>,
+      );
+      expect(container.querySelectorAll("canvas.ac-computer")).toHaveLength(0);
+      expect(liveComputerCount()).toBe(0);
+      const svgs = [...container.querySelectorAll("svg.ac-computer")] as SVGElement[];
+      expect(svgs).toHaveLength(5);
+      const [small, big, tower, iphone, android] = svgs;
+      expect(small?.style.width).toBe("42px");
+      expect(small?.style.height).toBe("48px");
+      expect(small?.style.imageRendering).toBe("");
+      expect(small?.getAttribute("viewBox")).toBe("3 0 42 48");
+      expect(small?.getAttribute("aria-hidden")).toBe("true");
+      expect(small?.dataset.kind).toBe("mac");
+      expect(big?.style.width).toBe("80px");
+      expect(big?.style.height).toBe("96px");
+      expect(big?.getAttribute("viewBox")).toBe("4 0 40 48");
+      expect(big?.dataset.state).toBe("paused");
+      expect(big?.getAttribute("role")).toBe("img");
+      expect(big?.getAttribute("aria-label")).toBe("Computador do escritório");
+      expect(tower?.style.width).toBe("50px");
+      expect(tower?.getAttribute("viewBox")).toBe("12 0 25 48");
+      expect(iphone?.style.width).toBe("23px");
+      expect(iphone?.dataset.state).toBe("offline");
+      expect(android?.style.width).toBe("23px");
+      expect(container.querySelector("svg.ac-icon")).not.toBeNull();
+      // Every kind × state renders non-empty SVG geometry with unique gradient IDs.
+      const gradIds = new Set<string>();
+      for (const kind of [...COMPUTER_KINDS, ...PHONE_KINDS] as const) {
+        for (const state of COMPUTER_STATES) {
+          const view = render(<ComputerPortrait kind={kind} state={state} />);
+          const svg = view.container.querySelector("svg.ac-computer") as SVGElement;
+          expect(svg).not.toBeNull();
+          expect(svg.querySelectorAll("rect, path, circle, ellipse, line").length).toBeGreaterThan(2);
+          for (const g of svg.querySelectorAll("linearGradient")) gradIds.add(g.id);
+          view.unmount();
+        }
+      }
+      expect(gradIds.size).toBeGreaterThan(15);
+      unmount();
+    },
+  );
+
+  test.skipIf(!PIXEL_ART)(
+    "the portrait is its art's columns by the 48-cell grid, scaled by whole numbers; decorative unless labeled",
+    () => {
+      const { container, unmount } = render(
+        <div>
+          <ComputerPortrait kind="mac" state="online" />
+          <ComputerPortrait kind="windows" state="paused" size={96} label="Computador do escritório" />
+          <ComputerPortrait kind="linux" state="online" size={96} />
+          <ComputerIcon kind="windows" />
+        </div>,
+      );
+      const [small, big, tower] = [...container.querySelectorAll("canvas.ac-computer")] as HTMLCanvasElement[];
+      expect(small?.width).toBe(42);
+      expect(small?.height).toBe(48);
+      expect(small?.style.width).toBe("42px");
+      expect(small?.style.height).toBe("48px");
+      expect(small?.getAttribute("aria-hidden")).toBe("true");
+      expect(small?.dataset.kind).toBe("mac");
+      expect(big?.style.width).toBe("80px");
+      expect(big?.style.height).toBe("96px");
+      // The tower is narrow: its box no longer leaves half the grid empty around it.
+      expect(tower?.width).toBe(25);
+      expect(tower?.style.width).toBe("50px");
+      expect(big?.dataset.state).toBe("paused");
+      expect(big?.getAttribute("aria-label")).toBe("Computador do escritório");
+      expect(container.querySelector("svg.ac-icon")).not.toBeNull();
+      expect(liveComputerCount()).toBe(3);
+      unmount();
+      expect(liveComputerCount()).toBe(0);
+    },
+  );
 });

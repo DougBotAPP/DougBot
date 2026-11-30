@@ -2795,7 +2795,6 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
 }
 .chart-cells {
   display: block;
-  image-rendering: pixelated;
 }
 .chart-tip {
   position: absolute;
@@ -4850,6 +4849,18 @@ html:not([data-pointer]) .settings__link:focus-visible {
 /* On a phone the control goes under the words, as wide as the row. The row wraps to put it there, never turns into a
    column: there the words' 24-character basis (`.ac-actrow`) would be their height. */
 @media (max-width: 760px) {
+  .settings__groups[data-sides="end"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  .settings__groups[data-sides="start"] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
+    mask-image: linear-gradient(to right, transparent, #000 40px);
+  }
+  .settings__groups[data-sides="both"] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  }
   .settings-row {
     gap: 10px;
   }

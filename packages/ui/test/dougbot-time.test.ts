@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import DougBot from "../src/brand/dougbot-avatar.js";
 import { botDoAgente, CORES_LIVRES, corDoBot, lookDoBot } from "../src/brand/dougbot-time";
 
 describe("which DougBot an agent is (brand/dougbot-time.ts)", () => {
@@ -57,5 +58,32 @@ describe("which DougBot an agent is (brand/dougbot-time.ts)", () => {
     const before = botDoAgente(who);
     const after = botDoAgente({ ...who, look: start });
     expect({ ...after, cor: after.cor?.toLowerCase() }).toEqual({ ...before, cor: before.cor?.toLowerCase() });
+  });
+
+  test("sleeping (dormindo) bots keep recognizable brand colors and legible eyes/details", () => {
+    const cases: Array<{ bot: "rosa" | "junin" | "mark" | "doug" | "sony" | "chess" | "kiara"; expectedStop: string }> =
+      [
+        { bot: "rosa", expectedStop: "#9c3e6f" },
+        { bot: "junin", expectedStop: "#4b74a8" },
+        { bot: "mark", expectedStop: "#a56939" },
+        { bot: "doug", expectedStop: "#6ea61a" },
+        { bot: "sony", expectedStop: "#278fa1" },
+        { bot: "chess", expectedStop: "#7465a8" },
+        { bot: "kiara", expectedStop: "#a48b23" },
+      ];
+    for (const { bot, expectedStop } of cases) {
+      const svg = DougBot.avatar({ bot, estado: "dormindo" });
+      expect(svg.toLowerCase()).toContain(`stop-color="${expectedStop}"`);
+      if (bot === "doug") {
+        // Doug's sleeping eyes on his dark head keep muted Doug green.
+        expect(svg.toLowerCase()).toContain('fill="#6ea61a"');
+      } else {
+        // Non-Doug sleeping eyes stay dark ink distinct from the muted colored visor.
+        expect(svg.toLowerCase()).toContain("#111213");
+      }
+      if (bot === "sony" || bot === "mark") {
+        expect(svg.toLowerCase()).toContain("#9ca0a6");
+      }
+    }
   });
 });

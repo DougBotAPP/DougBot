@@ -1,5 +1,5 @@
 import { type CSSProperties, useMemo } from "react";
-import { brandName } from "../brand/doug";
+import { brandName, PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
 import { useDawn } from "../hooks/useDawn";
 import { HOSTING_CAST, type Hosting, teamSky } from "../sky/team";
@@ -85,6 +85,19 @@ function PixelCloud() {
   );
 }
 
+/** A smooth vector cloud under the Cloud's agent when `PIXEL_ART` is off. */
+function VectorCloud() {
+  return (
+    <svg className="ac-place__cloud" viewBox="0 0 130 45" aria-hidden="true">
+      <path className="under" d="M22 39h86a9 9 0 0 0 0-18H22a9 9 0 0 0 0 18Z" />
+      <path
+        className="body"
+        d="M25 35h80a10 10 0 0 0 1-19.95A15 15 0 0 0 79.5 7.5a18 18 0 0 0-33 4.5A12 12 0 0 0 25 35Z"
+      />
+    </svg>
+  );
+}
+
 /**
  * The desktop app's "Onde seu workspace vai ficar?" drawn (ADR 0066 §1, amended 2026-11-14): the team under the place
  * picked, day in every one: the Cloud as the agentes.chat agent on a cloud, this computer as its portrait (`computer`),
@@ -136,7 +149,7 @@ export function PlaceScene({
                 state="idle"
                 expression="happy"
               />
-              <PixelCloud />
+              {PIXEL_ART ? <PixelCloud /> : <VectorCloud />}
             </span>
           ) : (
             <ComputerPortrait kind={place === "here" ? computer : "linux"} state="online" size={96} />

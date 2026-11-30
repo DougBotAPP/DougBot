@@ -2309,7 +2309,7 @@ export const ptBR = {
       runAnyway: "Executar assim mesmo",
       activities: "Atividades",
       readingLists: "Lendo listas de pacotes... Pronto",
-      settingUp: "Configurando agentes-chat ({{version}}) ...",
+      settingUp: "Configurando dougbot ({{version}}) ...",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -6610,6 +6610,7 @@ export const ptBR = {
     viewMemory: "Ver memória",
     runsSearch: "Buscar execuções",
     runsPlaceholder: "Buscar por grupo, PR ou assunto",
+    runsPlaceholderSimple: "Buscar por grupo ou assunto",
     runsEmpty: "Nenhuma execução com “{{q}}”.",
     runsNone: "Nenhuma execução ainda.",
     runNoText: "Sem texto",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { APP_SCHEMES } from "../src/auth";
+import { APP_SCHEME, APP_SCHEMES } from "../src/auth";
 import { allowedOrigins } from "../src/routes/app/context";
 import { browser, createTestServer, ORIGIN, signUp, type TestServer } from "./harness";
 
@@ -31,6 +31,8 @@ async function server(env: Record<string, string> = {}) {
 describe("EXTRA_TRUSTED_ORIGINS", () => {
   test("unset: the trusted origins are exactly the ones there were before", async () => {
     const s = await server();
+    expect(APP_SCHEME).toBe("dougbot://");
+    expect(APP_SCHEMES).toEqual(["dougbot://", "agenteschat://"]);
     expect(s.config.EXTRA_TRUSTED_ORIGINS).toBeUndefined();
     expect(s.auth.options.trustedOrigins).toEqual(WITHOUT_EXTRAS);
     expect([...allowedOrigins(s.config)]).toEqual([ORIGIN]);

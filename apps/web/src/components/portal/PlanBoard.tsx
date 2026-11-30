@@ -6,7 +6,6 @@ import {
   portalChecks,
   portalDayOf,
   portalErrorText,
-  portalLink,
   portalMovedAcross,
   portalOrderAt,
   portalPlaceAt,
@@ -47,6 +46,7 @@ import {
 import { useCopyCardLink } from "./card-link";
 import { MemberFaces } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { LabelChip, stageWords } from "./stage";
 
 type Column = {
@@ -134,6 +134,7 @@ export function PlanBoard({
   section = "plan",
   elsewhere = [],
   production = false,
+  clientLinks,
 }: {
   plan: PortalPlan;
   changes: boolean;
@@ -144,9 +145,12 @@ export function PlanBoard({
   elsewhere?: (PortalList & { cards: PlanCard[] })[];
   /** The client's board is one of production states, with no dates (ADR 9001 §21). */
   production?: boolean;
+  clientLinks?: Record<string, string>;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const toast = useToast();
   const helpId = useId();
   const move = useMovePortalCard(org.id, plan.client);
@@ -415,6 +419,7 @@ export function PlanBoard({
                       stageless={production || finance}
                       picked={picked}
                       drag={changes ? { ...dnd.card(card, col.id), help: helpId } : undefined}
+                      clientLinks={links}
                       onOpen={() => onOpen(card.id)}
                       onSend={changes && onSend ? () => onSend(card) : undefined}
                       onDelete={changes ? () => setDeletingCard(card) : undefined}
@@ -633,6 +638,7 @@ export function PlanCardFace({
   picked = false,
   drag,
   moves = [],
+  clientLinks,
   onOpen,
   onSend,
   onDelete,
@@ -648,6 +654,7 @@ export function PlanCardFace({
   picked?: boolean;
   drag?: CardDrag;
   moves?: CardMoveTo[];
+  clientLinks?: Record<string, string>;
   onOpen: () => void;
   /** Who may change the board sends a card the team approved, from its face. */
   onSend?: () => void;
@@ -655,12 +662,15 @@ export function PlanCardFace({
   onDelete?: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const copyLink = useCopyCardLink();
   const mine = card.labels.flatMap((id) => labels.find((l) => l.id === id) ?? []);
   const checks = portalChecks(card);
   const post = shortDay(i18n.language, card.postOn);
   const produce = shortDay(i18n.language, card.produceOn);
-  const link = portalLink(card.link);
+  const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links });
   const rightClick = contextMenuHandler(() => {
     const entries: MenuEntry[] = [
       { kind: "item", id: "link", label: t("portal.card.copyLink"), icon: "link", run: () => copyLink(card) },

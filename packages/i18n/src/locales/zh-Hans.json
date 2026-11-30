@@ -2188,7 +2188,7 @@
       "runAnyway": "仍要运行",
       "activities": "活动",
       "readingLists": "正在读取软件包列表... 完成",
-      "settingUp": "正在设置 agentes-chat ({{version}}) ..."
+      "settingUp": "正在设置 dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6043,6 +6043,7 @@
     "viewMemory": "查看记忆",
     "runsSearch": "搜索运行记录",
     "runsPlaceholder": "按频道、PR 或主题搜索",
+    "runsPlaceholderSimple": "按频道或主题搜索",
     "runsEmpty": "没有与“{{q}}”匹配的运行记录。",
     "runsNone": "还没有运行记录。",
     "runNoText": "无文本",

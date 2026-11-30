@@ -2188,7 +2188,7 @@
       "runAnyway": "実行",
       "activities": "アクティビティ",
       "readingLists": "パッケージリストを読み込んでいます... 完了",
-      "settingUp": "agentes-chat ({{version}}) を設定しています ..."
+      "settingUp": "dougbot ({{version}}) を設定しています ..."
     }
   },
   "appIcon": {
@@ -6033,6 +6033,7 @@
     "viewMemory": "メモリを見る",
     "runsSearch": "実行を検索",
     "runsPlaceholder": "チャンネル、PR、トピックで検索",
+    "runsPlaceholderSimple": "チャンネルまたはトピックで検索",
     "runsEmpty": "「{{q}}」に一致する実行はありません。",
     "runsNone": "実行はまだありません。",
     "runNoText": "テキストなし",

@@ -5,6 +5,7 @@ setupDom();
 
 import { ApiError, keys, PORTAL_JOB_POLL_MS } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { resolvePortalLink } from "@/components/portal/portal-link";
 import { createFakeApi, fakePortalOf, meWithRole, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
@@ -561,6 +562,126 @@ describe("a client's board", () => {
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
     ).toEqual(["Copiar link do cartão"]);
+  });
+
+  test("embedded self-link resolves Abrir no portal to the client's public /p/<token> link when present, and hides it when absent", async () => {
+    const publicLink = "https://test.example/p/0123456789abcdef01234567";
+    const selfLink = (client: string) => `${window.location.origin}/org/${ORG_ID}/portal?client=${client}`;
+    expect(
+      resolvePortalLink("https://portal.example/acme-foods/p1", {
+        orgId: ORG_ID,
+        client: "acme-foods",
+        links: { "acme-foods": publicLink },
+      }),
+    ).toBe("https://portal.example/acme-foods/p1");
+    expect(
+      resolvePortalLink(selfLink("acme-foods"), {
+        orgId: ORG_ID,
+        client: "acme-foods",
+        links: { "acme-foods": publicLink },
+      }),
+    ).toBe(publicLink);
+    expect(
+      resolvePortalLink(`/org/${ORG_ID}/portal?client=acme-foods`, {
+        orgId: ORG_ID,
+        client: "acme-foods",
+        links: { "acme-foods": "/p/tok-acme" },
+      }),
+    ).toBe("/p/tok-acme");
+    expect(resolvePortalLink(selfLink("acme-foods"), { orgId: ORG_ID, client: "acme-foods", links: {} })).toBeNull();
+    expect(resolvePortalLink("javascript:alert(1)", { orgId: ORG_ID, client: "acme-foods" })).toBeNull();
+
+    const embedded = seedState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: true } });
+    await go("portal?client=acme-foods", embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) => ({ ...item, link: selfLink(item.client) }));
+      portal.accounts = {
+        "acme-foods": {
+          id: "acc-acme",
+          client: "acme-foods",
+          name: "Acme Foods",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    const links = within(main()).getAllByRole("link", { name: "Abrir no portal" });
+    expect(links.length).toBe(3);
+    expect(links.every((a) => a.getAttribute("href") === publicLink)).toBe(true);
+    cleanup();
+
+    // When the client has no public link (e.g. revoked or not created), the useless self-link is hidden.
+    await go("portal?client=blue-studio", embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) => ({ ...item, link: selfLink(item.client) }));
+      portal.accounts = {};
+    });
+    expect(within(main()).queryByRole("link", { name: "Abrir no portal" })).toBeNull();
+  });
+
+  test("Postados and Subir para aprovação resolve internal self-links to the client's public /p/<token> link", async () => {
+    const publicLink = "https://test.example/p/abcdef0123456789abcdef01";
+    const selfLink = `${window.location.origin}/org/${ORG_ID}/portal?client=acme-foods`;
+    const embedded = seedState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: true } });
+
+    await go("portal?client=acme-foods&tab=posted", embedded, (portal) => {
+      fill(portal);
+      portal.items = portal.items.map((item) =>
+        item.id === "p4" ? { ...item, postUrl: null, link: selfLink } : { ...item, link: selfLink },
+      );
+      portal.accounts = {
+        "acme-foods": {
+          id: "acc-acme",
+          client: "acme-foods",
+          name: "Acme Foods",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    expect(within(main()).getByRole("link", { name: "Abrir no portal" }).getAttribute("href")).toBe(publicLink);
+    cleanup();
+
+    // Sending from a card in embedded mode resolves job.link (/org/<orgId>/portal?client=...) to links[client].
+    const { portal, services } = await go("portal?client=acme-foods", embedded, (p) => {
+      fill(p);
+      p.accounts = {
+        "acme-foods": {
+          id: "acc-acme",
+          client: "acme-foods",
+          name: "Acme Foods",
+          contacts: [],
+          color: null,
+          link: publicLink,
+          revoked: false,
+          linkStale: false,
+          locale: null,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+      };
+    });
+    portal.holdSends = true;
+    const card = within(column("A produzir")).getByRole("article", { name: "Lançamento do cardápio" });
+    await click(within(card).getByRole("button", { name: "Subir para aprovação" }));
+    const dialog = screen().getByRole("dialog", { name: "Subir para aprovação" });
+    await click(within(dialog).getByRole("button", { name: "Subir" }));
+    const [job] = [...portal.jobs.keys()] as [string];
+    portal.finish(job, { missing: [] });
+    const madeJob = portal.jobs.get(job);
+    if (madeJob) madeJob.link = selfLink;
+    await act(async () => void (await services.queryClient.refetchQueries({ queryKey: keys.portalJob(ORG_ID, job) })));
+    await settle(6);
+    expect(within(dialog).getByRole("link", { name: "Abrir no portal" }).getAttribute("href")).toBe(publicLink);
   });
 });
 
