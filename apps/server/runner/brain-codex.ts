@@ -159,6 +159,8 @@ export interface CodexBrainTurnRequest {
   runId: string;
   kind: "codex";
   session: { id: string; resume: boolean };
+  /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
+  requireResume?: boolean;
   /** Relative to the agent's folder. */
   cwd?: string;
   model?: string;
@@ -845,6 +847,8 @@ export interface CodexTurnOptions {
 export interface CodexTurnInput {
   runId: string;
   sessionId: string;
+  /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
+  requireResume?: boolean;
   cwd: string;
   model?: string;
   system: string;
@@ -956,6 +960,9 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
   const thread = opts.threads.get(threadKey);
+  if (input.requireResume && !thread) {
+    return fail("session_not_found", "The CLI session is no longer on this computer.", true);
+  }
   const platform = opts.platform ?? process.platform;
   const windows = platform === "win32";
   mkdirSync(opts.workDir, { recursive: true });
@@ -1197,6 +1204,7 @@ export async function handleCodexBrainTurn(
       {
         runId: req.runId,
         sessionId: req.session.id,
+        ...(req.requireResume === true ? { requireResume: true } : {}),
         cwd,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
         system: typeof req.system === "string" ? req.system : "",

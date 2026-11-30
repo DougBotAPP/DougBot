@@ -356,6 +356,8 @@ const QUIET_TOOLS = [
   "send_gif",
   "send_sticker",
   "search_context",
+  "history_search",
+  "history_read",
   "save_how_to",
   "get_summary",
   "expand",

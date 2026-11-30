@@ -37,6 +37,7 @@ import {
   createFindAgentToolSource,
   createFollowUpToolSource,
   createHandOffToolSource,
+  createHistoryToolSource,
   createIssueToolSource,
   createJobHandlers,
   createLocalKeyWrapper,
@@ -406,7 +407,9 @@ export async function setup(
           }),
         ]
       : []),
-    ...(options.contextTools ? [createContextToolSource(context)] : []),
+    ...(options.contextTools
+      ? [createContextToolSource(context), createHistoryToolSource({ blobs: artifactDeps.blobs })]
+      : []),
     ...(options.scheduleTools ? [createScheduleToolSource({ pubsub, context })] : []),
     ...(options.wikiTools ? [createWikiToolSource({ pubsub, search: context })] : []),
     ...(sandboxDeps

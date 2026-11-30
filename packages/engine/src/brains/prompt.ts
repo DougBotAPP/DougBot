@@ -37,6 +37,9 @@ function conversationPrompt(turn: BrainTurn): string {
     if (!fresh.length) return trigger;
     return `New messages since your last reply:\n\n${fresh.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
   }
+  if (turn.handoff) {
+    return `${turn.handoff}\n\nNow answer this:\n\n${trigger}`;
+  }
   if (!before.length) return trigger;
   return `The conversation so far:\n\n${before.map(render).join("\n\n")}\n\nNow answer this:\n\n${trigger}`;
 }
