@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { authClient } from "@/lib/auth";
-import { serverUrl } from "@/lib/server";
 import { useOrg, useOrgMaybe } from "@/providers/org";
 import {
   Button,
@@ -28,7 +27,6 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { openOwnPage } from "../ai/parts";
 import { SheetHeader } from "../new/parts";
 import { DevModeSwitch } from "../settings/DevModeSwitch";
 import { visibleSections } from "../settings/logic";
@@ -36,6 +34,7 @@ import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
 import { goBack, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { type AccountDraft, accountChanges, accountProblem, handleErrorKey } from "./logic";
+import { SignInAgain, useSignInAgainState } from "./PasswordPage";
 import { Page, refreshProfile, setAccountDraft, useAccountDraft, useChangePhoto } from "./parts";
 
 /** A zone as the list says it: "Horário de Brasília" (a friendly name) or the city. */
@@ -165,6 +164,13 @@ export function AccountPage() {
             {me.data?.user.email ?? ""}
           </Text>
         </GroupedField>
+        <GroupedRow
+          label={t(me.data?.user.hasPassword === false ? "shell.addPassword" : "shell.newPassword")}
+          sub={t(me.data?.user.hasPassword === false ? "shell.addPasswordHint" : "shell.newPasswordRow")}
+          subLines={2}
+          chevron
+          onPress={() => router.push("/me/password")}
+        />
       </GroupedList>
       <GroupedHeader>{t("mobile.me.account.inWorkspace", { org: org.org?.name ?? "" })}</GroupedHeader>
       <GroupedList>
@@ -239,15 +245,13 @@ export function AccountPage() {
 /**
  * E-mail, pushed over Conta: the same account under a new address, as on the web (ADR 0088 §2, addendum 2026-11-13). The
  * new address, then the code emailed to the current one, then a link to the new address, which changes it once opened.
- * Someone who can't open that inbox, or whose address was never confirmed (no code goes there), signs in again on the
- * website, where the same dialog opens: the phone has no sign-in while signed in, and signing out here would drop the
- * messages it is still sending. On a server that sends no e-mail it changes at once.
+ * Someone who can't open that inbox, or whose address was never confirmed (no code goes there), signs in again right
+ * here (`SignInAgain`) and retries without leaving the app. On a server that sends no e-mail it changes at once.
  */
 export function EmailPage() {
   const { t } = useTranslation();
   const me = useMe();
   const api = useApi();
-  const org = useOrg();
   const qc = useQueryClient();
   const c = useColors();
   const [value, setValue] = useState("");
@@ -263,7 +267,7 @@ export function EmailPage() {
   // A repaint every second while the countdown runs; the time itself is read just above.
   useNow(left > 0 ? 1000 : 60_000);
   const newEmail = value.trim();
-  const ready = sent ? code.length === CODE_LENGTH : isEmail(newEmail);
+  const ready = cantOpen ? false : sent ? code.length === CODE_LENGTH : isEmail(newEmail);
   const codeOut = (email: string, resendIn: number) => setSent({ email, resendAt: Date.now() + resendIn * 1000 });
   const ask = async (withCode: boolean) => {
     if (sending) return;
@@ -291,119 +295,143 @@ export function EmailPage() {
       setSending(false);
     }
   };
+  const reauth = useSignInAgainState({
+    callbackURL: "/me/email",
+    onSignedIn: async () => {
+      setCantOpen(false);
+      setError(null);
+      await ask(false);
+    },
+  });
   const input = [fieldText("callout"), styles.input, { color: c.ink }];
   return (
-    <Page
-      title={t("shell.email.title")}
-      {...(done
-        ? {}
-        : {
-            action: {
-              label: t("shell.email.change"),
-              disabled: sending || !ready,
-              onPress: () => void ask(sent !== null),
-            },
-          })}
-      locked={sending}
-    >
-      {done ? (
-        <Text variant="callout" style={styles.error} accessibilityLiveRegion="polite">
-          {t(done.status === "changed" ? "shell.email.changed" : "shell.email.sent", { email: done.email })}
-        </Text>
-      ) : (
-        <>
-          <GroupedList>
-            <GroupedField label={t("shell.email.new")}>
-              <TextInput
-                value={value}
-                onChangeText={(v) => {
-                  setValue(v);
-                  // Another address takes its own code.
-                  setSent(null);
-                  setCode("");
-                  setCantOpen(false);
-                  setError(null);
-                }}
-                placeholder={current}
-                placeholderTextColor={c.faint}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  if (isEmail(newEmail)) void ask(false);
-                }}
-                accessibilityLabel={t("shell.email.new")}
-                style={input}
-              />
-            </GroupedField>
-            {sent ? (
-              <GroupedField label={t("proof.code")}>
+    <View style={styles.fill}>
+      <Page
+        title={t("shell.email.title")}
+        {...(done || cantOpen
+          ? {}
+          : {
+              action: {
+                label: t("shell.email.change"),
+                disabled: sending || !ready,
+                onPress: () => void ask(sent !== null),
+              },
+            })}
+        locked={sending}
+      >
+        {done ? (
+          <Text variant="callout" style={styles.error} accessibilityLiveRegion="polite">
+            {t(done.status === "changed" ? "shell.email.changed" : "shell.email.sent", { email: done.email })}
+          </Text>
+        ) : (
+          <>
+            <GroupedList>
+              <GroupedField label={t("shell.email.new")}>
                 <TextInput
-                  value={code}
+                  value={value}
                   onChangeText={(v) => {
-                    setCode(typedCode(v));
+                    setValue(v);
+                    // Another address takes its own code.
+                    setSent(null);
+                    setCode("");
+                    setCantOpen(false);
                     setError(null);
+                    reauth.clearError();
                   }}
-                  autoFocus
-                  keyboardType="number-pad"
-                  textContentType="oneTimeCode"
-                  autoComplete="one-time-code"
+                  placeholder={current}
+                  placeholderTextColor={c.faint}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
                   returnKeyType="done"
                   onSubmitEditing={() => {
-                    if (code.length === CODE_LENGTH) void ask(true);
+                    if (isEmail(newEmail)) void ask(false);
                   }}
-                  accessibilityLabel={t("proof.code")}
+                  accessibilityLabel={t("shell.email.new")}
                   style={input}
                 />
               </GroupedField>
-            ) : null}
-          </GroupedList>
-          <GroupedFooter>{sent ? t("proof.sent", { email: sent.email }) : t("shell.email.help")}</GroupedFooter>
-          {error ? (
-            <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          ) : null}
-          {sent ? (
-            <View style={styles.acts}>
-              <Button
-                variant="ghost"
-                size="sm"
-                label={left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
-                disabled={left > 0 || sending}
-                onPress={() => void ask(false)}
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                label={t("shell.email.cantOpen")}
-                onPress={() => {
-                  setCantOpen((open) => !open);
-                  setError(null);
-                }}
-              />
-            </View>
-          ) : null}
-          {cantOpen ? (
-            <View style={styles.web}>
-              {sent ? (
-                <Text variant="footnote" tone="muted">
-                  {t("mobile.me.account.emailWebLead")}
-                </Text>
+              {sent && !cantOpen ? (
+                <GroupedField label={t("proof.code")}>
+                  <TextInput
+                    value={code}
+                    onChangeText={(v) => {
+                      setCode(typedCode(v));
+                      setError(null);
+                    }}
+                    autoFocus
+                    keyboardType="number-pad"
+                    textContentType="oneTimeCode"
+                    autoComplete="one-time-code"
+                    returnKeyType="done"
+                    onSubmitEditing={() => {
+                      if (code.length === CODE_LENGTH) void ask(true);
+                    }}
+                    accessibilityLabel={t("proof.code")}
+                    style={input}
+                  />
+                </GroupedField>
               ) : null}
-              <Button
-                variant="secondary"
-                label={t("mobile.me.account.emailWeb")}
-                onPress={() => openOwnPage(`${serverUrl()}/org/${org.orgId}/settings/account?account=email`)}
-              />
-            </View>
-          ) : null}
-        </>
-      )}
-    </Page>
+            </GroupedList>
+            <GroupedFooter>
+              {sent
+                ? cantOpen
+                  ? t("shell.email.signInInstead")
+                  : t("proof.sent", { email: sent.email })
+                : t("shell.email.help")}
+            </GroupedFooter>
+            {error ? (
+              <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : null}
+            {sent ? (
+              <View style={styles.acts}>
+                {cantOpen ? null : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
+                    disabled={left > 0 || sending}
+                    onPress={() => void ask(false)}
+                  />
+                )}
+                {cantOpen ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={t("shell.email.useCode")}
+                    onPress={() => {
+                      setCantOpen(false);
+                      setError(null);
+                      reauth.clearError();
+                    }}
+                  />
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    label={t("shell.email.cantOpen")}
+                    onPress={() => {
+                      setCantOpen(true);
+                      setError(null);
+                    }}
+                  />
+                )}
+              </View>
+            ) : null}
+            {cantOpen ? (
+              <View style={styles.reauth}>
+                <SignInAgain state={reauth} />
+              </View>
+            ) : null}
+          </>
+        )}
+      </Page>
+      {reauth.overlay}
+    </View>
   );
 }
 
@@ -590,10 +618,10 @@ const styles = StyleSheet.create({
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   handle: { flexDirection: "row", alignItems: "center", gap: 1 },
   error: { paddingTop: 8, paddingHorizontal: 16 },
-  // Under the code's footer: its two quiet actions, their words on the footer's 16 (a small button pads 12), then the
-  // way to the website when asked for.
+  // Under the code's footer: its quiet actions, their words on the footer's 16 (a small button pads 12), then
+  // signing in again in place when asked for.
   acts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 4, paddingTop: 4 },
-  web: { gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+  reauth: { paddingTop: 12 },
   gapBig: { height: 24 },
   search: { paddingTop: 4, paddingBottom: 8 },
   zoneList: { paddingHorizontal: 16 },

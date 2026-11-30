@@ -21,7 +21,8 @@ import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { signOut } from "@/features/account";
 import { agentLook } from "@/features/shared/logic";
 import { authClient } from "@/lib/auth";
@@ -33,10 +34,11 @@ import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { router } from "@/ui/navigation";
 import { SkeletonList } from "@/ui/Skeleton";
+import { ToastHost } from "@/ui/Toast";
 import { confirmationSentTo, forgetConfirmationSent } from "../auth/confirmation";
 import { InviteCrew } from "../auth/invite-parts";
 import { chatHref } from "../links/logic";
-import { openWebPath } from "../links/open-web";
+import { DeleteAccountScreen } from "../me/DeleteAccountScreen";
 import { chooseAction } from "../settings/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { TextArea } from "../shared/TextArea";
@@ -96,6 +98,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const [error, setError] = useState<string | null>(null);
   const [allTeams, setAllTeams] = useState(false);
   const [emails, setEmails] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
   // The first question's cards, side by side.
   const [cardsWidth, setCardsWidth] = useState(0);
   const cardWidth = cardsWidth > 0 ? (cardsWidth - CARD_GAP) / 2 : 0;
@@ -270,6 +273,24 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     void open();
   });
 
+  const deleteModal = (
+    <Modal
+      visible={deletingAccount}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      supportedOrientations={["portrait", "landscape"]}
+      onRequestClose={() => setDeletingAccount(false)}
+    >
+      {deletingAccount ? (
+        <GestureHandlerRootView style={[styles.screen, { backgroundColor: c.bg }]}>
+          <ToastHost>
+            <DeleteAccountScreen onClose={() => setDeletingAccount(false)} />
+          </ToastHost>
+        </GestureHandlerRootView>
+      ) : null}
+    </Modal>
+  );
+
   const loadFailed = settings.error ?? agents.error;
   if (!me.data || !known || screen === "open")
     return (
@@ -296,6 +317,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
             {t("onboarding.first.opening")}
           </Text>
         ) : null}
+        {deleteModal}
       </View>
     );
 
@@ -369,8 +391,9 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
       agent={lodiLook}
       agentMode={busy ? "run" : "idle"}
       hero={<InviteCrew agents={crew} />}
+      overlay={deleteModal}
       // Nothing destroys on screen: one quiet "Sair", which offers Sair and, in red, Apagar conta (App Store
-      // 5.1.1(v); the web's first run takes it from there).
+      // 5.1.1(v); opens as a modal over the first run).
       footer={
         busy ? null : (
           <AuthLink
@@ -383,7 +406,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
                   {
                     label: t("deleteAccount.menu"),
                     destructive: true,
-                    onPress: () => openWebPath("/onboarding?account=delete"),
+                    onPress: () => setDeletingAccount(true),
                   },
                 ],
                 t("mobile.common.cancel"),
