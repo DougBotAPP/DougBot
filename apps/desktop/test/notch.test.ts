@@ -152,9 +152,9 @@ describe("startedUseOf", () => {
     summary: "",
     ...(use ? { use } : {}),
   });
-  test("an agent that starts using the computer or a browser, the computer first", () => {
+  test("an agent that starts using the computer; a browser is ordinary work and says nothing", () => {
     expect(startedUseOf([], [w("a1", "browser"), w("a2", "computer")])).toMatchObject({ agent: { id: "a2" } });
-    expect(startedUseOf([w("a1")], [w("a1", "browser")])).toMatchObject({ use: "browser" });
+    expect(startedUseOf([w("a1")], [w("a1", "browser")])).toBeNull();
   });
   test("once per agent and use while it goes on; nothing for other work", () => {
     expect(startedUseOf([w("a1", "browser")], [w("a1", "browser")])).toBeNull();

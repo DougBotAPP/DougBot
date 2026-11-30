@@ -2,8 +2,8 @@
  * The notch (on by default on a Mac, Preferências → Geral): a black
  * island over the MacBook's camera housing, its top corners curving into the menu bar as the hardware's do.
  * Closed, it grows wings: who is working on the left, the clock (or what needs you) on the right; under the
- * pointer it swells a little. When an agent needs a person, starts using this Mac (its mouse and keys) or a
- * browser, or the last work ends, it drops for a few seconds with one line; a click opens the list, with a tap of
+ * pointer it swells a little. When an agent needs a person, starts using this Mac (its mouse and keys), or the last
+ * work ends, it drops for a few seconds with one line; a click opens the list, with a tap of
  * the trackpad. An agent's new message to the person (a reply, a question, an approval, a failed run: `island.rs`)
  * waits small inside the notch, its face on the left and what it is on the right; the pointer swells it a little and
  * only a click opens the panel with its first lines, a field to answer it right there (the person's own message,
@@ -186,7 +186,7 @@ export function Notch() {
     if (fresh) peek(PEEK_MS.needs);
   }, [helpKeys]);
 
-  // What each work uses counts too: an agent that starts using this Mac or a browser drops the island.
+  // What each work uses counts too: an agent that starts using this Mac (its mouse and keys) drops the island.
   const workKeys = state.work.map((w) => `${w.key}:${w.use ?? ""}`).join("|");
   const lastWork = useRef<NotchWork[] | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of work changes
@@ -378,11 +378,8 @@ export function Notch() {
       <DoneLine home={homeOf(done.work.homeId)} done={done} />
     ) : null;
   if (peekNode && panel === "peek") lastPeek.current = peekNode;
-  const use = state.work.some((w) => w.use === "computer")
-    ? "computer"
-    : state.work.some((w) => w.use === "browser")
-      ? "browser"
-      : undefined;
+  // Only this Mac's own mouse and keys mark the island; a browser is work like any other (the lab's island).
+  const use = state.work.some((w) => w.use === "computer") ? "computer" : undefined;
 
   return (
     <div className="dk-notch" data-theme="dark">
@@ -862,8 +859,6 @@ function Wings({
           <>
             {state.work.some((w) => w.use === "computer") ? (
               <Icon name="computerMac" size={14} className="dk-notch__use" />
-            ) : state.work.some((w) => w.use === "browser") ? (
-              <Icon name="globe" size={14} className="dk-notch__use" />
             ) : (
               <Spinner size={14} color={normalizeAppearance(first?.look).color} />
             )}
@@ -913,18 +908,17 @@ function HelpLine({
   );
 }
 
-/** "Dev está usando este Mac": its mouse and keys, or a browser and where it is. */
+/** "Dev está usando este Mac": its mouse and keys, with Parar when the agent drives this Mac's own desktop. */
 function UseLine({ home, work }: { home: Home | undefined; work: NotchWork }) {
   const { t } = useTranslation();
   const store = useStore();
   const agent = agentOf(home, work.agent ?? { id: "", name: t("desktop.notch.someAgent") });
-  const computer = work.use === "computer";
   return (
     <div className="dk-notch__line">
       <AgentFace agent={agent} size="sm" state="writing" />
       <span className="dk-notch__text">
-        <b>{t(computer ? "desktop.notch.usingComputer" : "desktop.notch.usingBrowser", { agent: agent.name })}</b>
-        <small>{computer ? t("desktop.notch.computerHint") : work.where}</small>
+        <b>{t("desktop.notch.usingComputer", { agent: agent.name })}</b>
+        <small>{t("desktop.notch.computerHint")}</small>
       </span>
       {work.macDesktop ? (
         <Button
@@ -938,7 +932,7 @@ function UseLine({ home, work }: { home: Home | undefined; work: NotchWork }) {
           {t("desktop.notch.stop")}
         </Button>
       ) : (
-        <Icon name={computer ? "computerMac" : "globe"} size={16} className="dk-notch__use" />
+        <Icon name="computerMac" size={16} className="dk-notch__use" />
       )}
     </div>
   );
