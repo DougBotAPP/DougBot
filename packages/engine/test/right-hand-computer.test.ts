@@ -230,18 +230,21 @@ test("a channel mention works in the shared seat, and a routine in its creator's
   expect(ran.some((r) => r.agent === lodi.id)).toBe(false);
 });
 
-test("a computer that runs every agent as one user gives it no seat: refused, nothing sent", async () => {
-  const { lodi, ran, requests } = await home(false);
-  const before = requests().length;
+test("a computer that runs every agent as one user: the workspace's shared seat, never a person's own", async () => {
+  const { lodi, ran } = await home(false);
+  // Even the person's own DM with it works in the shared seat: their own place can't be kept apart there.
   const ctx = await lodiRun(lodi.id, f.owner.id);
   const said = await runCode(ctx);
-  expect(said.isError).toBe(true);
-  expect(said.content).toContain("it runs every agent as one user");
-  expect(ran).toEqual([]);
-  expect(requests().length).toBe(before);
-  expect(await seatState(f.db, { ...ctx, id: ctx.runId })).toBe("none");
-  const [server] = await listMachines(f.db, f.owner.id, f.org.id);
-  expect(server?.agents.map((a) => a.id)).not.toContain(lodi.id);
+  expect(said.isError).toBe(false);
+  const shared = await seatOf(f.db, f.org.id, SHARED_SEAT, false);
+  expect(shared).not.toBeNull();
+  expect(ran.map((r) => r.agent)).toEqual([shared?.id]);
+  expect(await seatOf(f.db, f.org.id, f.owner.id, false)).toBeNull();
+  expect(await seatState(f.db, { ...ctx, id: ctx.runId })).toBe("oneUser");
+  // A run nobody asked for in a person's own conversation still has none.
+  const routine = await lodiRun(lodi.id, f.owner.id, { routine: true });
+  expect((await runCode(routine)).isError).toBe(true);
+  expect(ran.length).toBe(1);
 });
 
 test("the hub refuses the agent's own id for anything but its locked chat turn", async () => {
