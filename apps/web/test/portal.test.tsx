@@ -146,8 +146,8 @@ describe("the overview", () => {
     const { portal } = await go("portal", withPortal(), (p) => {
       fill(p);
       p.fail = new ApiError(502, "portal.unavailable", "The approval portal isn't available right now");
-      // Down for the sidebar's Portal dot and for the page (docs/adr/doug-0055-redesign-vidro.md), up for the retry.
-      p.failCount = 2;
+      // Down for the initial overview query (shared by sidebar and page), up for the retry.
+      p.failCount = 1;
     });
     expect(within(main()).getByText("O portal de aprovação não está respondendo agora.")).toBeTruthy();
     expect(portal.fail).toBeNull();

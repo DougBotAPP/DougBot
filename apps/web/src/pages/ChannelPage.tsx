@@ -2947,13 +2947,13 @@ function ChannelView({
                                   channelId={channel.id}
                                   channelName={channel.name}
                                   scroller={scroller}
-                                  focusMessageId={focusMessageId}
+                                  focusMessageId={focusTarget}
                                   runVisible={runVisible}
                                   dmPersonId={thread ? undefined : chrome?.dmPersonId}
                                   consultGroups={consultGroups}
                                   seenId={thread ? null : seenId}
                                   marks={contextMarkIds}
-                                  progressive={opensAtEnd}
+                                  progressive={opensAtEnd && older.length === 0}
                                   sessionStart={sessionStart}
                                   lateLines={lateLines}
                                 />
