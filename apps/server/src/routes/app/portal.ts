@@ -50,6 +50,7 @@ import {
   requireChangePermission,
   requirePermission,
   revokeClientLink,
+  safeDeleteCard,
   sendForApproval,
   setAfterApprove,
   setPortalClientHidden,
@@ -613,7 +614,7 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
-          await portal.deleteCard(cardId, user.id);
+          await safeDeleteCard(db, portal, orgId, cardId, user.id);
           await cancelPortalTask(
             { db, pubsub: adapters.pubsub, log: deps.log },
             { type: "person", userId: user.id },
@@ -816,9 +817,9 @@ export function portalRoutes(deps: AppDeps) {
       try {
         const sentFrom = (await portal.cards(client).catch(() => [])).filter((card) => card.item === itemId);
         await portal.deleteItem(client, itemId, user.id);
-        // The card that became this post would come back to the board as work to do: it leaves with it.
+        // The card that became this post would come back to the board as work to do: it leaves with it (files backed up).
         for (const card of sentFrom) {
-          await portal.deleteCard(card.id, user.id).catch(() => {});
+          await safeDeleteCard(db, portal, orgId, card.id, user.id).catch(() => {});
           await cancelPortalTask(
             { db, pubsub: adapters.pubsub, log: deps.log },
             { type: "person", userId: user.id },

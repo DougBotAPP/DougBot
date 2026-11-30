@@ -440,7 +440,7 @@ async function onePass(
   if (cards.length === 0) return result;
   // A card the team approved and a person sent from the schedule: its review is the post's from now on.
   try {
-    await tieSentCards(db, orgId, cards);
+    await tieSentCards(db, orgId, cards, items);
   } catch (error) {
     deps.log?.warn("approval portal: sent cards could not be tied to their reviews", {
       error: error instanceof Error ? error.message : String(error),

@@ -34,7 +34,9 @@ import { type ArtifactActor, type ArtifactDeps, artifactFile, storedFileOfArtifa
 import { ValidationError } from "./errors";
 import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
+import { safeDeleteCard } from "./portal-card-backup";
 import { cardDayRefusal } from "./portal-list-weeks";
+import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
 import { personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
@@ -244,41 +246,121 @@ export async function sendForApproval(
   // Every file is read before the first goes up: a file the caller can't open stops the send with nothing sent.
   const files: { name: string; bytes: Uint8Array }[] = [];
   for (const id of input.artifactIds) files.push(await read(id));
+  if (input.type === "reel" && !isPortalVideoName(files[0]?.name ?? "")) {
+    throw new ValidationError(
+      "A reel needs a video file (.mp4, .mov, .m4v, .webm or .mkv). Send its cover in cover_artifact_id, not as the reel file",
+    );
+  }
   const cover = input.coverArtifactId ? await read(input.coverArtifactId) : null;
   for (const file of cover ? [...files, cover] : files) {
+    if (file.bytes.byteLength === 0) throw new ValidationError(`"${file.name}" is empty`);
     if (file.bytes.byteLength > PORTAL_FILE_BYTES) throw new ValidationError(`"${file.name}" is too large to send`);
   }
   // A send that finishes a card and says no caption takes the card's: the caption is written on the card (ADR 9001
   // §11), and a post that went up without it reached the client with none.
   let caption = input.caption?.trim() || undefined;
-  if (!caption && input.card) {
+  let cardBeforeItem: string | null = null;
+  if (input.card) {
     const cards = await portal.cards(input.client).catch(() => []);
-    caption = cards.find((c) => c.id === input.card)?.caption.trim() || undefined;
+    const before = cards.find((c) => c.id === input.card);
+    cardBeforeItem = before?.item ?? null;
+    if (!caption) caption = before?.caption.trim() || undefined;
   }
   const uploaded = [];
   for (const file of files) uploaded.push(await portal.upload(file.name, file.bytes));
-  const job = await portal.send({
-    client: input.client,
-    type: input.type,
-    files: uploaded,
-    cover: cover ? await portal.upload(cover.name, cover.bytes) : undefined,
-    title: input.title?.trim() || undefined,
-    caption,
-    editor: input.editor,
-    card: input.card,
-    key: input.key,
-    by: input.by,
-  });
+  const uploadedCover = cover ? await portal.upload(cover.name, cover.bytes) : undefined;
+  let job: PortalJob;
+  try {
+    job = await portal.send({
+      client: input.client,
+      type: input.type,
+      files: uploaded,
+      cover: uploadedCover,
+      title: input.title?.trim() || undefined,
+      caption,
+      editor: input.editor,
+      card: input.card,
+      key: input.key,
+      by: input.by,
+    });
+  } catch (error) {
+    let createdItem = error instanceof ApprovalPortalError ? error.item : null;
+    const createdLink = error instanceof ApprovalPortalError ? error.link : null;
+    if (!createdItem && input.card && !cardBeforeItem) {
+      const afterCards = await portal.cards(input.client).catch(() => []);
+      createdItem = afterCards.find((c) => c.id === input.card)?.item ?? null;
+    }
+    if (createdItem) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, createdItem, input.by);
+      let removed = false;
+      try {
+        await portal.deleteItem(input.client, createdItem, input.by);
+        removed = true;
+      } catch {
+        removed = false;
+      }
+      if (removed) {
+        if (error instanceof ApprovalPortalError && error.item) {
+          throw new ApprovalPortalError(error.status, error.message);
+        }
+        throw error;
+      }
+      const status = error instanceof ApprovalPortalError ? error.status : 502;
+      const baseMsg = error instanceof Error ? error.message : String(error);
+      const suffix = ` (item ${createdItem}${createdLink ? `, ${createdLink}` : ""} was created at the portal)`;
+      throw new ApprovalPortalError(status, baseMsg.includes(createdItem) ? baseMsg : `${baseMsg}${suffix}`, {
+        item: createdItem,
+        link: createdLink,
+      });
+    }
+    throw error;
+  }
+  // Before considering a card consumed, confirm the post landed at the portal with all files intact.
+  if (job.state === "done" && job.item) {
+    const verified = await verifyPortalPost(portal, {
+      client: input.client,
+      item: job.item,
+      type: input.type,
+      expectedFiles: files.length,
+      hasCover: Boolean(cover),
+    });
+    if (!verified.ok) {
+      await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+      throw new ApprovalPortalError(502, verified.reason);
+    }
+  } else if (job.state === "failed") {
+    await unlinkCardIfConsumed(portal, input.client, input.card, job.item, input.by);
+    const cleaned = await cleanupFailedSend(portal, input.client, job, input.by);
+    job = cleaned.job;
+  }
   if (input.card && job.state !== "failed") {
-    await keepSentFiles(
-      portal,
-      input.client,
-      input.card,
-      input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
-      input.by,
-    ).catch(() => undefined);
+    const sentRefs = [
+      ...input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? id })),
+      ...(input.coverArtifactId && cover ? [{ id: input.coverArtifactId, name: cover.name }] : []),
+    ];
+    await keepSentFiles(portal, input.client, input.card, sentRefs, input.by).catch(() => undefined);
   }
   return job;
+}
+
+/**
+ * A failed send that already created an item on the portal must not leave a duplicate or broken post waiting for the
+ * client: delete it immediately, and if deletion fails, preserve `item` and `link` on the returned job so every caller
+ * reports the created id instead of blindly retrying.
+ */
+export async function cleanupFailedSend(
+  portal: Pick<ApprovalPortal, "deleteItem">,
+  client: string,
+  job: PortalJob,
+  by?: string,
+): Promise<{ job: PortalJob; removedItem: string | null }> {
+  if (job.state !== "failed" || !job.item) return { job, removedItem: null };
+  try {
+    await portal.deleteItem(client || job.client, job.item, by);
+    return { job: { ...job, item: null, link: null }, removedItem: job.item };
+  } catch {
+    return { job, removedItem: null };
+  }
 }
 
 /**
@@ -354,12 +436,12 @@ export async function sendNewVersion(
     key: input.key,
     by: input.by,
   });
-  // The card keeps the post's files: the new ones take the old ones' place.
+  // The card keeps the post's new files first while preserving any existing files (never dropping prior files).
   const card = (await portal.cards(input.client).catch(() => [])).find((c) => c.item === input.item);
   if (card && job.state !== "failed") {
-    await portal
-      .updateCard(card.id, { files: input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" })) }, input.by)
-      .catch(() => {});
+    const sent = input.artifactIds.map((id, i) => ({ id, name: files[i]?.name ?? "" }));
+    const kept = [...sent, ...card.files.filter((f) => !sent.some((s) => s.id === f.id))];
+    await portal.updateCard(card.id, { files: kept }, input.by).catch(() => {});
   }
   return job;
 }
@@ -901,7 +983,7 @@ function cardTool(portal: ApprovalPortal): ToolDefinition {
         }
         if (!str(input.card)) throw new ValidationError(`${String(input.action)} needs \`card\``);
         if (input.action === "delete") {
-          await portal.deleteCard(str(input.card), by);
+          await safeDeleteCard(ctx.db as Database | undefined, portal, ctx.orgId, str(input.card), by);
           return { content: `Deleted card ${str(input.card)}.`, data: { outcome: stepOutcomeOf("cards_deleted", 1) } };
         }
         // A move: another list (made if new) and or a place in the list. Its order is set between its new
@@ -1309,12 +1391,16 @@ function clientsTool(deps: PortalToolDeps): ToolDefinition {
 }
 
 /** Waits a short while for a send to end, so the answer usually carries the link. */
-async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000): Promise<PortalJob> {
+async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, pollMs = 1000): Promise<PortalJob> {
   const until = Date.now() + waitMs;
   let last = job;
   while (last.state === "sending" && Date.now() < until) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    last = (await portal.job(job.id)) ?? last;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    try {
+      last = (await portal.job(job.id)) ?? last;
+    } catch {
+      // A transient poll failure must not throw away an already-accepted send and trigger a duplicate.
+    }
   }
   return last;
 }

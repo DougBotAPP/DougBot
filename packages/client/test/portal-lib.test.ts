@@ -31,6 +31,7 @@ import {
   portalReadyToSend,
   portalScheduling,
   portalSendDate,
+  portalSendInitial,
   portalSendProblem,
   portalSendType,
   portalStatusWaits,
@@ -432,6 +433,20 @@ describe("the overview's pipeline (ADR 9001 §10)", () => {
     expect(portalSendType({ type: "image", files: [{ id: "a", name: "capa.png" }] })).toBe("image");
     expect(portalSendType({ type: "story", files: video })).toBe("story");
     expect(portalSendType({ type: "image", files: [...video, { id: "b", name: "b.mp4" }] })).toBe("image");
+    const videoAndCover = [
+      { id: "v", name: "tour.mp4" },
+      { id: "c", name: "capa.png" },
+    ];
+    expect(portalSendInitial({ type: "image", files: videoAndCover })).toEqual({
+      type: "reel",
+      files: [{ id: "v", name: "tour.mp4" }],
+      cover: { id: "c", name: "capa.png" },
+    });
+    expect(portalSendInitial({ type: "reel", files: videoAndCover })).toEqual({
+      type: "reel",
+      files: [{ id: "v", name: "tour.mp4" }],
+      cover: { id: "c", name: "capa.png" },
+    });
   });
 
   test("a client's line: every stage in the pipeline's order, with how many sit at each", () => {

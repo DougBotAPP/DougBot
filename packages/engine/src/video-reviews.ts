@@ -16,7 +16,13 @@ import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from 
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
-import { afterApproveOf, cardCaptionOf, queueDesignDelivery } from "./design-delivery";
+import {
+  afterApproveOf,
+  attachCoverToPendingVideoReview,
+  cardCaptionOf,
+  inspectDesignDelivery,
+  queueDesignDelivery,
+} from "./design-delivery";
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { lightKey } from "./file-reader";
@@ -1114,9 +1120,15 @@ export interface DesignDecisionFacts {
   editedBy: string | null;
   /**
    * The portal's client and what an approval means for it, when known: the server sends the slides itself
-   * (`delivered`), or the agent does, when the version has no pictures (made by hand).
+   * (`delivered`), holds a reel cover on its card while waiting for the video (`waitingForVideo`), or the agent
+   * sends when the version has no pictures (made by hand).
    */
-  portal?: { client: string; afterApprove: "portal" | "direct"; delivered: boolean } | null;
+  portal?: {
+    client: string;
+    afterApprove: "portal" | "direct";
+    delivered: boolean;
+    waitingForVideo?: boolean;
+  } | null;
 }
 
 /** What the agent reads: the decision and every note of the version, by time (on a design piece, by slide). */
@@ -1160,11 +1172,13 @@ export function decisionMessage(input: {
         : `para a aprovação do cliente`;
     lines.push(
       "",
-      portal.delivered
-        ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, no Portal): o resultado aparece nesta conversa.`
-        : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
-            portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
-          }.`,
+      portal.waitingForVideo
+        ? `A capa foi aprovada e guardada no cartão (${portal.client}). Como o cartão ainda não tem vídeo, nada foi subido ao portal como imagem solta.`
+        : portal.delivered
+          ? `O DougBot já está subindo esta versão ao portal (${portal.client}), ${where}. Não suba você nem agende (agendar é só da equipe, no Portal): o resultado aparece nesta conversa.`
+          : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
+              portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
+            }.`,
     );
   }
   if (design?.editedBy) {
@@ -1297,6 +1311,7 @@ export async function decideVideoReview(
     );
   const message = cleanText(input.message ?? "");
   let design: DesignDecisionFacts | undefined;
+  let coverToAttach: { cardId: string | null; taskId: string | null; artifactId: string } | null = null;
   if (review.medium === "design") {
     const [v] = await deps.db
       .select({ source: videoReviewVersions.sourceArtifactId, editedBy: users.name })
@@ -1308,13 +1323,32 @@ export async function decideVideoReview(
       .from(videoReviewVersions)
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
     const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
+    const pages = pics?.pages ?? [];
+    const pagesCount = pages.length;
+    const plan =
+      review.portalClient && afterApprove && deps.portal && pagesCount > 0
+        ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
+        : null;
+    const waitingForVideo = plan?.kind === "reel_cover_no_video";
+    if (waitingForVideo && pagesCount === 1 && pages[0]?.artifactId) {
+      coverToAttach = {
+        cardId: plan.cardId,
+        taskId: review.taskId,
+        artifactId: pages[0].artifactId,
+      };
+    }
     design = {
       sourceArtifactId: v?.source ?? null,
       editedBy: v?.source ? (v.editedBy ?? null) : null,
       portal:
         // No portal on this server: the agent delivers as it always did, nothing said about it here.
         review.portalClient && afterApprove && deps.portal
-          ? { client: review.portalClient, afterApprove, delivered: (pics?.pages ?? []).length > 0 }
+          ? {
+              client: review.portalClient,
+              afterApprove,
+              delivered: pagesCount > 0 && !waitingForVideo,
+              ...(waitingForVideo ? { waitingForVideo: true } : {}),
+            }
           : null,
     };
   }
@@ -1409,7 +1443,17 @@ export async function decideVideoReview(
       .where(eq(videoReviews.id, review.id));
     await queueDesignDelivery(deps.db, orgId, review.id, review.version);
   }
-  if (input.decision === "approve") await putApprovedOnCard(deps, orgId, review.id, userId);
+  if (input.decision === "approve") {
+    await putApprovedOnCard(deps, orgId, review.id, userId);
+    if (coverToAttach) {
+      await attachCoverToPendingVideoReview(
+        deps.db,
+        orgId,
+        { cardId: coverToAttach.cardId, taskId: coverToAttach.taskId },
+        coverToAttach.artifactId,
+      ).catch(() => undefined);
+    }
+  }
   const [summary] = await summaries(deps.db, orgId, [review.id]);
   if (!summary) throw new NotFoundError("No such review");
   return summary;
