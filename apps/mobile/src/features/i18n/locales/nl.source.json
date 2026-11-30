@@ -983,6 +983,12 @@
   "chat.toLatestNew": {
     "value": "Go to the latest messages: {{text}}"
   },
+  "chat.pullInfo.agent": {
+    "value": "Agent info"
+  },
+  "chat.pullInfo.channel": {
+    "value": "Group info"
+  },
   "chat.stopAgent": {
     "value": "Stop {{name}}"
   },
@@ -2277,6 +2283,12 @@
       "other": "Tasks for you"
     }
   },
+  "activity.kind.kanban_assigned": {
+    "value": {
+      "one": "A card for you",
+      "other": "Cards for you"
+    }
+  },
   "activity.kind.issue_comment": {
     "value": {
       "one": "{{names}} commented on a task",
@@ -2746,6 +2758,12 @@
   },
   "me.soundsHint": {
     "value": "Quiet, while the app is open. In silent mode, nothing plays."
+  },
+  "me.pullInfo": {
+    "value": "Pull for information"
+  },
+  "me.pullInfoHint": {
+    "value": "In a conversation, pull up past the latest message to open the agent's or the group's information."
   },
   "me.soundStyle": {
     "value": "Style"
@@ -4223,6 +4241,54 @@
   },
   "agentLite.onPlan": {
     "value": "think with the {{plan}} plan: "
+  },
+  "agentInfo.title": {
+    "value": "Information"
+  },
+  "agentInfo.missing": {
+    "value": "This agent isn't here anymore."
+  },
+  "agentInfo.look": {
+    "value": "Change the look on the website"
+  },
+  "agentInfo.name": {
+    "value": "Name"
+  },
+  "agentInfo.role": {
+    "value": "Title"
+  },
+  "agentInfo.rolePlaceholder": {
+    "value": "Describe what your agent does"
+  },
+  "agentInfo.doesEmpty": {
+    "value": "No instructions yet"
+  },
+  "agentInfo.brain": {
+    "value": "Brain"
+  },
+  "agentInfo.aiMore": {
+    "value": "AI settings"
+  },
+  "agentInfo.knows": {
+    "value": "Knows"
+  },
+  "agentInfo.memories": {
+    "value": "Memories"
+  },
+  "agentInfo.acts": {
+    "value": "Does"
+  },
+  "agentInfo.routines": {
+    "value": "Routines"
+  },
+  "agentInfo.usage": {
+    "value": "Usage"
+  },
+  "agentInfo.rules": {
+    "value": "Rules"
+  },
+  "agentInfo.profile": {
+    "value": "See profile"
   },
   "teamNow.title": {
     "value": "Your team now"
@@ -8105,6 +8171,15 @@
   "kanban.blankText": {
     "value": "No lists, start from scratch"
   },
+  "kanban.templates.sales_crm": {
+    "value": "Sales pipeline (CRM)"
+  },
+  "kanban.templates.onboarding": {
+    "value": "Customer onboarding"
+  },
+  "kanban.templates.support": {
+    "value": "Customer support"
+  },
   "kanban.templates.schedule": {
     "value": "Strategic schedule"
   },
@@ -8116,6 +8191,54 @@
   },
   "kanban.templates.blank": {
     "value": "Blank"
+  },
+  "kanban.lists.lead": {
+    "value": "Lead"
+  },
+  "kanban.lists.qualification": {
+    "value": "Qualification"
+  },
+  "kanban.lists.proposal": {
+    "value": "Proposal"
+  },
+  "kanban.lists.negotiation": {
+    "value": "Negotiation"
+  },
+  "kanban.lists.won": {
+    "value": "Won"
+  },
+  "kanban.lists.lost": {
+    "value": "Lost"
+  },
+  "kanban.lists.new_client": {
+    "value": "New customer"
+  },
+  "kanban.lists.kickoff": {
+    "value": "Kickoff"
+  },
+  "kanban.lists.implementation": {
+    "value": "Implementation"
+  },
+  "kanban.lists.go_live": {
+    "value": "Go-live"
+  },
+  "kanban.lists.paused": {
+    "value": "Paused"
+  },
+  "kanban.lists.triage": {
+    "value": "Triage"
+  },
+  "kanban.lists.in_progress": {
+    "value": "In progress"
+  },
+  "kanban.lists.waiting_customer": {
+    "value": "Waiting customer"
+  },
+  "kanban.lists.resolved": {
+    "value": "Resolved"
+  },
+  "kanban.lists.closed": {
+    "value": "Closed"
   },
   "kanban.lists.week1": {
     "value": "Week 1"
@@ -8153,6 +8276,27 @@
   "kanban.lists.posted": {
     "value": "Published"
   },
+  "kanban.labels.inbound": {
+    "value": "Inbound"
+  },
+  "kanban.labels.outbound": {
+    "value": "Outbound"
+  },
+  "kanban.labels.vip": {
+    "value": "VIP"
+  },
+  "kanban.labels.blocked": {
+    "value": "Blocked"
+  },
+  "kanban.labels.bug": {
+    "value": "Bug"
+  },
+  "kanban.labels.question": {
+    "value": "Question"
+  },
+  "kanban.labels.request": {
+    "value": "Request"
+  },
   "kanban.labels.priority": {
     "value": "Priority"
   },
@@ -8176,6 +8320,102 @@
   },
   "kanban.labels.story": {
     "value": "Story"
+  },
+  "kanban.staleCount": {
+    "value": {
+      "one": "{{count}} stale",
+      "other": "{{count}} stale"
+    }
+  },
+  "kanban.wipExceeded": {
+    "value": "Over limit ({{count}}/{{limit}})"
+  },
+  "kanban.crmBadge": {
+    "value": "CRM"
+  },
+  "kanban.privateBadge": {
+    "value": "Restricted"
+  },
+  "kanban.archivedToast": {
+    "value": "Card archived"
+  },
+  "kanban.restoredToast": {
+    "value": "Card restored"
+  },
+  "kanban.fields.value": {
+    "value": "Estimated value"
+  },
+  "kanban.fields.source": {
+    "value": "Source"
+  },
+  "kanban.fields.next_step": {
+    "value": "Next step"
+  },
+  "kanban.fields.temperature": {
+    "value": "Temperature"
+  },
+  "kanban.fields.plan": {
+    "value": "Plan"
+  },
+  "kanban.fields.mrr": {
+    "value": "MRR"
+  },
+  "kanban.fields.target_date": {
+    "value": "Target date"
+  },
+  "kanban.fields.priority": {
+    "value": "Priority"
+  },
+  "kanban.fields.channel": {
+    "value": "Channel"
+  },
+  "kanban.fields.sla": {
+    "value": "SLA deadline"
+  },
+  "kanban.options.whatsapp": {
+    "value": "WhatsApp"
+  },
+  "kanban.options.referral": {
+    "value": "Referral"
+  },
+  "kanban.options.website": {
+    "value": "Website"
+  },
+  "kanban.options.outbound": {
+    "value": "Outbound"
+  },
+  "kanban.options.hot": {
+    "value": "Hot"
+  },
+  "kanban.options.warm": {
+    "value": "Warm"
+  },
+  "kanban.options.cold": {
+    "value": "Cold"
+  },
+  "kanban.options.starter": {
+    "value": "Starter"
+  },
+  "kanban.options.pro": {
+    "value": "Pro"
+  },
+  "kanban.options.enterprise": {
+    "value": "Enterprise"
+  },
+  "kanban.options.low": {
+    "value": "Low"
+  },
+  "kanban.options.medium": {
+    "value": "Medium"
+  },
+  "kanban.options.high": {
+    "value": "High"
+  },
+  "kanban.options.email": {
+    "value": "Email"
+  },
+  "kanban.options.app": {
+    "value": "App"
   },
   "kanban.boardOptions": {
     "value": "Board options"
@@ -8404,6 +8644,21 @@
   },
   "kanban.card.notFound": {
     "value": "This card doesn't exist anymore."
+  },
+  "kanban.card.customFields": {
+    "value": "Custom fields"
+  },
+  "kanban.card.archive": {
+    "value": "Archive card"
+  },
+  "kanban.card.restore": {
+    "value": "Restore card"
+  },
+  "kanban.card.archivedBadge": {
+    "value": "Archived"
+  },
+  "kanban.card.staleBadge": {
+    "value": "Stale"
   },
   "kanban.labelsEdit.title": {
     "value": "Labels"
@@ -9032,6 +9287,18 @@
   "vidro.search": {
     "value": "Search"
   },
+  "vidro.workspaces.title": {
+    "value": "Your workspaces"
+  },
+  "vidro.workspaces.add": {
+    "value": "Add a workspace or sign in to another account"
+  },
+  "vidro.workspaces.switch": {
+    "value": "{{name}}, switch workspace"
+  },
+  "vidro.workspaces.otherAccount": {
+    "value": "another account"
+  },
   "vidro.sheet.switch": {
     "value": "Switch"
   },
@@ -9053,8 +9320,20 @@
   "vidro.sheet.developer": {
     "value": "Developer"
   },
+  "vidro.sheet.devMode": {
+    "value": "Dev mode"
+  },
+  "vidro.sheet.devModeOff": {
+    "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
+  },
+  "vidro.sheet.devModeOn": {
+    "value": "On for you. The other members stay in simple mode."
+  },
   "vidro.toolName.team": {
     "value": "Team"
+  },
+  "vidro.toolName.proposals": {
+    "value": "Proposals"
   },
   "vidro.toolLive.issues": {
     "value": "{{count}} in progress"
@@ -9073,6 +9352,9 @@
   },
   "vidro.toolLive.team": {
     "value": "{{agents}} agents · {{people}} people"
+  },
+  "vidro.toolLive.calendar": {
+    "value": "{{count}} today"
   },
   "vidro.toolLine.issues": {
     "value": "what the team is doing"
@@ -9130,6 +9412,39 @@
   },
   "vidro.toolLine.search": {
     "value": "find anything"
+  },
+  "vidro.computer.inControl": {
+    "value": "You're in control"
+  },
+  "vidro.computer.asked": {
+    "value": "{{name}} asked for your help"
+  },
+  "vidro.agenda.today": {
+    "value": "Today"
+  },
+  "vidro.agenda.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "vidro.agenda.kind.event": {
+    "value": "Event"
+  },
+  "vidro.agenda.kind.routine": {
+    "value": "Routine"
+  },
+  "vidro.agenda.kind.reminder": {
+    "value": "Reminder"
+  },
+  "vidro.agenda.kind.deadline": {
+    "value": "Due"
+  },
+  "vidro.agenda.events": {
+    "value": {
+      "one": "event",
+      "other": "events"
+    }
+  },
+  "vidro.agenda.nothingToday": {
+    "value": "Nothing on the agenda today"
   },
   "vidro.home.w.decisions": {
     "value": "Decisions"
@@ -9305,6 +9620,42 @@
   "vidro.chat.you": {
     "value": "You"
   },
+  "vidro.chat.youLower": {
+    "value": "you"
+  },
+  "vidro.chat.seeFirst": {
+    "value": "See first"
+  },
+  "vidro.chat.approveAs.publish": {
+    "value": "Post it"
+  },
+  "vidro.chat.approveAs.send": {
+    "value": "Send it"
+  },
+  "vidro.chat.pick.use": {
+    "value": "Use #{{n}}"
+  },
+  "vidro.chat.pick.change": {
+    "value": "Change something"
+  },
+  "vidro.chat.pick.useReply": {
+    "value": "Go with #{{n}}."
+  },
+  "vidro.chat.pick.saved": {
+    "value": "Saved all {{count}} to Files"
+  },
+  "vidro.chat.pick.savedOne": {
+    "value": "Saved to Files"
+  },
+  "vidro.chat.planStep": {
+    "value": "{{done}} of {{total}}"
+  },
+  "vidro.chat.talkTo": {
+    "value": "Talk to {{name}}"
+  },
+  "vidro.chat.talkToAgent": {
+    "value": "Talk to {{name}}"
+  },
   "vidro.chat.newSession": {
     "value": "New session"
   },
@@ -9316,6 +9667,18 @@
   },
   "vidro.chat.sessionsLoading": {
     "value": "Loading the sessions…"
+  },
+  "vidro.chat.sessionsUnreadable": {
+    "value": "Couldn't read the sessions now."
+  },
+  "vidro.chat.openFailed": {
+    "value": "Couldn't open this conversation right now."
+  },
+  "vidro.chat.openFailedHint": {
+    "value": "Check the connection and try again."
+  },
+  "vidro.chat.conversation": {
+    "value": "Conversation"
   },
   "vidro.chat.wholeConversation": {
     "value": "The whole conversation"
@@ -9410,6 +9773,9 @@
   "vidro.chat.shareScreen": {
     "value": "Show your screen"
   },
+  "vidro.chat.minimize": {
+    "value": "Minimize"
+  },
   "vidro.chat.voiceOffTitle": {
     "value": "Live voice isn't on yet"
   },
@@ -9425,6 +9791,8 @@
   "vidro.chat.callSomeone": {
     "value": "Call someone"
   },
+  "vidro.chat.mainChat": "Main chat",
+  "vidro.chat.agentInfo": "Agent info",
   "vidro.board.subtitle.plan": {
     "value": "Strategic schedule"
   },
@@ -9527,6 +9895,12 @@
   "vidro.board.portal.edit": {
     "value": "Edit {{name}}"
   },
+  "vidro.board.portal.soonLine": {
+    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
+  },
+  "vidro.board.portal.soon": {
+    "value": "Coming soon"
+  },
   "vidro.board.review.toSee": {
     "value": "To see"
   },
@@ -9554,11 +9928,20 @@
   "vidro.board.review.noNotes": {
     "value": "No comments yet"
   },
+  "vidro.board.review.notesFailed": {
+    "value": "Couldn't load the comments."
+  },
+  "vidro.board.review.versionNumber": {
+    "value": "version {{n}}"
+  },
   "vidro.places.approvedShort": {
     "value": "approved"
   },
   "vidro.places.chipAll": {
     "value": "All · {{count}}"
+  },
+  "vidro.places.chip.all": {
+    "value": "All"
   },
   "vidro.places.chip.approve": {
     "value": "Approve"
@@ -9574,6 +9957,9 @@
   },
   "vidro.places.noneOfKind": {
     "value": "Nothing of this kind waits on you."
+  },
+  "vidro.places.seeHistory": {
+    "value": "See the history"
   },
   "vidro.places.connect": {
     "value": "Connect"
@@ -9638,6 +10024,28 @@
   "vidro.places.callPhone": {
     "value": "Phone call"
   },
+  "vidro.places.brainSection": {
+    "value": "Brain"
+  },
+  "vidro.places.knowsSection": {
+    "value": "Knows"
+  },
+  "vidro.places.doesSection": {
+    "value": "Does"
+  },
+  "vidro.places.rulesSection": {
+    "value": "Rules"
+  },
+  "vidro.places.memories": {
+    "value": "Memories"
+  },
+  "vidro.places.permissions": {
+    "value": "Permissions"
+  },
+  "vidro.places.deleteAgent": {
+    "value": "Delete"
+  },
+  "vidro.places.infoTitle": "Information",
   "vidro.phone.title": {
     "value": "Phone call"
   },
@@ -9682,6 +10090,21 @@
   },
   "vidro.phone.needPurpose": {
     "value": "Say what the call is for."
+  },
+  "vidro.phone.numberNeeded": {
+    "value": "Write your number with its country code, like +55 11 99999-8888."
+  },
+  "vidro.phone.noCredits": {
+    "value": "There are no credits for calls right now. Ask an owner of the workspace."
+  },
+  "vidro.phone.tooMany": {
+    "value": "Too many calls asked in a row. Wait a minute and try again."
+  },
+  "vidro.phone.checking": {
+    "value": "Checking whether Doug can call…"
+  },
+  "vidro.phone.unreachable": {
+    "value": "Couldn't check the phone line now."
   },
   "vidro.phone.failed": {
     "value": "The call couldn't be asked now. Try again."
@@ -9745,236 +10168,5 @@
   },
   "vidro.phone.person": {
     "value": "Them"
-  },
-  "vidro.chat.youLower": {
-    "value": "you"
-  },
-  "vidro.chat.seeFirst": {
-    "value": "See first"
-  },
-  "vidro.chat.approveAs.publish": {
-    "value": "Post it"
-  },
-  "vidro.chat.approveAs.send": {
-    "value": "Send it"
-  },
-  "vidro.chat.pick.use": {
-    "value": "Use #{{n}}"
-  },
-  "vidro.chat.pick.change": {
-    "value": "Change something"
-  },
-  "vidro.chat.pick.useReply": {
-    "value": "Go with #{{n}}."
-  },
-  "vidro.chat.pick.saved": {
-    "value": "Saved all {{count}} to Files"
-  },
-  "vidro.chat.pick.savedOne": {
-    "value": "Saved to Files"
-  },
-  "vidro.chat.planStep": {
-    "value": "{{done}} of {{total}}"
-  },
-  "vidro.chat.talkTo": {
-    "value": "Talk to {{name}}"
-  },
-  "vidro.chat.talkToAgent": {
-    "value": "Talk to {{name}}"
-  },
-  "vidro.chat.talkToAgent_female": {
-    "value": "Talk to {{name}}"
-  },
-  "vidro.workspaces.title": {
-    "value": "Your workspaces"
-  },
-  "vidro.workspaces.add": {
-    "value": "Add a workspace or sign in to another account"
-  },
-  "vidro.workspaces.switch": {
-    "value": "{{name}}, switch workspace"
-  },
-  "vidro.phone.numberNeeded": {
-    "value": "Write your number with its country code, like +55 11 99999-8888."
-  },
-  "vidro.phone.noCredits": {
-    "value": "There are no credits for calls right now. Ask an owner of the workspace."
-  },
-  "vidro.phone.tooMany": {
-    "value": "Too many calls asked in a row. Wait a minute and try again."
-  },
-  "vidro.phone.checking": {
-    "value": "Checking whether Doug can call…"
-  },
-  "vidro.phone.unreachable": {
-    "value": "Couldn't check the phone line now."
-  },
-  "vidro.chat.sessionsUnreadable": {
-    "value": "Couldn't read the sessions now."
-  },
-  "vidro.chat.minimize": {
-    "value": "Minimize"
-  },
-  "vidro.chat.openFailed": {
-    "value": "Couldn't open this conversation right now."
-  },
-  "vidro.chat.openFailedHint": {
-    "value": "Check the connection and try again."
-  },
-  "vidro.chat.conversation": {
-    "value": "Conversation"
-  },
-  "vidro.board.review.notesFailed": {
-    "value": "Couldn't load the comments."
-  },
-  "vidro.board.review.versionNumber": {
-    "value": "version {{n}}"
-  },
-  "vidro.places.chip.all": {
-    "value": "All"
-  },
-  "vidro.places.seeHistory": {
-    "value": "See the history"
-  },
-  "vidro.toolName.proposals": {
-    "value": "Proposals"
-  },
-  "vidro.toolLive.calendar": {
-    "value": "{{count}} today"
-  },
-  "vidro.agenda.today": {
-    "value": "Today"
-  },
-  "vidro.agenda.tomorrow": {
-    "value": "Tomorrow"
-  },
-  "vidro.agenda.kind.event": {
-    "value": "Event"
-  },
-  "vidro.agenda.kind.routine": {
-    "value": "Routine"
-  },
-  "vidro.agenda.kind.reminder": {
-    "value": "Reminder"
-  },
-  "vidro.agenda.kind.deadline": {
-    "value": "Due"
-  },
-  "vidro.agenda.nothingToday": {
-    "value": "Nothing on the agenda today"
-  },
-  "vidro.agenda.events": {
-    "value": {
-      "one": "event",
-      "other": "events"
-    }
-  },
-  "vidro.sheet.devMode": {
-    "value": "Dev mode"
-  },
-  "vidro.sheet.devModeOff": {
-    "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
-  },
-  "vidro.sheet.devModeOn": {
-    "value": "On for you. The other members stay in simple mode."
-  },
-  "vidro.workspaces.otherAccount": {
-    "value": "another account"
-  },
-  "vidro.computer.inControl": {
-    "value": "You're in control"
-  },
-  "vidro.computer.asked": {
-    "value": "{{name}} asked for your help"
-  },
-  "vidro.board.portal.soonLine": {
-    "value": "Here you'll approve posts and videos with your clients, through a link of their own."
-  },
-  "vidro.board.portal.soon": {
-    "value": "Coming soon"
-  },
-  "chat.pullInfo.agent": {
-    "value": "Agent info"
-  },
-  "chat.pullInfo.channel": {
-    "value": "Group info"
-  },
-  "me.pullInfo": {
-    "value": "Pull for information"
-  },
-  "me.pullInfoHint": {
-    "value": "In a conversation, pull up past the latest message to open the agent's or the group's information."
-  },
-  "agentInfo.title": {
-    "value": "Information"
-  },
-  "agentInfo.missing": {
-    "value": "This agent isn't here anymore."
-  },
-  "agentInfo.look": {
-    "value": "Change the look on the website"
-  },
-  "agentInfo.name": {
-    "value": "Name"
-  },
-  "agentInfo.role": {
-    "value": "Title"
-  },
-  "agentInfo.rolePlaceholder": {
-    "value": "Describe what your agent does"
-  },
-  "agentInfo.doesEmpty": {
-    "value": "No instructions yet"
-  },
-  "agentInfo.brain": {
-    "value": "Brain"
-  },
-  "agentInfo.aiMore": {
-    "value": "AI settings"
-  },
-  "agentInfo.knows": {
-    "value": "Knows"
-  },
-  "agentInfo.memories": {
-    "value": "Memories"
-  },
-  "agentInfo.acts": {
-    "value": "Does"
-  },
-  "agentInfo.routines": {
-    "value": "Routines"
-  },
-  "agentInfo.usage": {
-    "value": "Usage"
-  },
-  "agentInfo.rules": {
-    "value": "Rules"
-  },
-  "agentInfo.profile": {
-    "value": "See profile"
-  },
-  "vidro.places.brainSection": {
-    "value": "Brain"
-  },
-  "vidro.places.knowsSection": {
-    "value": "Knows"
-  },
-  "vidro.places.doesSection": {
-    "value": "Does"
-  },
-  "vidro.places.rulesSection": {
-    "value": "Rules"
-  },
-  "vidro.places.memories": {
-    "value": "Memories"
-  },
-  "vidro.places.permissions": {
-    "value": "Permissions"
-  },
-  "vidro.places.deleteAgent": {
-    "value": "Delete"
-  },
-  "vidro.places.infoTitle": "Information",
-  "vidro.chat.mainChat": "Main chat",
-  "vidro.chat.agentInfo": "Agent info"
+  }
 }

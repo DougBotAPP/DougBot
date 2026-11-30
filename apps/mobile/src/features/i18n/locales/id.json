@@ -388,6 +388,10 @@
     "sending": "Mengirim…",
     "toLatest": "Ke pesan terbaru",
     "toLatestNew": "Ke pesan terbaru: {{text}}",
+    "pullInfo": {
+      "agent": "Info agen",
+      "channel": "Info grup"
+    },
     "stopAgent": "Hentikan {{name}}",
     "offlineWait": "Terkirim saat koneksi kembali",
     "steer": {
@@ -579,10 +583,6 @@
           "routine": "Setiap Senin, ceritakan apa yang kamu kerjakan minggu ini"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "Info agen",
-      "channel": "Info grup"
     }
   },
   "plus": {
@@ -922,6 +922,7 @@
       "dm_other": "{{names}} mengirimimu pesan",
       "agent_question_other": "{{names}} bertanya",
       "issue_assigned_other": "Tugas untukmu",
+      "kanban_assigned_other": "Kartu untukmu",
       "issue_comment_other": "{{names}} mengomentari tugas",
       "issue_status_other": "{{names}} mengubah tugas",
       "approval_other": "{{names}} meminta persetujuan",
@@ -1056,6 +1057,8 @@
     "soundsOn": "Suara di aplikasi",
     "soundsOff": "Mati",
     "soundsHint": "Pelan, selagi aplikasi terbuka. Dalam mode senyap, tidak ada suara.",
+    "pullInfo": "Tarik untuk melihat info",
+    "pullInfoHint": "Di percakapan, tarik ke atas melewati pesan terbaru untuk membuka info agen atau grup.",
     "soundStyle": "Gaya",
     "soundTactile": "Taktil",
     "soundSky": "Langit",
@@ -1156,9 +1159,7 @@
       "suggested": "Disarankan",
       "all": "Semua",
       "none": "Tidak ada zona waktu dengan nama itu"
-    },
-    "pullInfo": "Tarik untuk melihat info",
-    "pullInfoHint": "Di percakapan, tarik ke atas melewati pesan terbaru untuk membuka info agen atau grup."
+    }
   },
   "delete": {
     "intro": "Ini tidak bisa dibatalkan.",
@@ -1612,6 +1613,24 @@
     "createWhat": "Saya mau agen baru untuk {{what}}",
     "inChannel": "bekerja di grup #{{channel}}:  ",
     "onPlan": "berpikir dengan paket {{plan}}:  "
+  },
+  "agentInfo": {
+    "title": "Informasi",
+    "missing": "Agen ini sudah tidak ada di sini.",
+    "look": "Ubah tampilan di situs web",
+    "name": "Nama",
+    "role": "Jabatan",
+    "rolePlaceholder": "Jelaskan apa yang dikerjakan agenmu",
+    "doesEmpty": "Belum ada instruksi",
+    "brain": "Otak",
+    "aiMore": "Pengaturan AI",
+    "knows": "Tahu",
+    "memories": "Memori",
+    "acts": "Mengerjakan",
+    "routines": "Rutinitas",
+    "usage": "Penggunaan",
+    "rules": "Aturan",
+    "profile": "Lihat profil"
   },
   "teamNow": {
     "title": "Tim Anda sekarang",
@@ -3160,12 +3179,31 @@
     "startFrom": "Mulai dari",
     "blankText": "Tanpa daftar, mulai dari nol",
     "templates": {
+      "sales_crm": "Alur penjualan (CRM)",
+      "onboarding": "Onboarding pelanggan",
+      "support": "Layanan pelanggan",
       "schedule": "Jadwal strategis",
       "actions": "Papan tindakan",
       "content": "Kalender konten",
       "blank": "Kosong"
     },
     "lists": {
+      "lead": "Prospek",
+      "qualification": "Kualifikasi",
+      "proposal": "Penawaran",
+      "negotiation": "Negosiasi",
+      "won": "Berhasil",
+      "lost": "Gagal",
+      "new_client": "Pelanggan baru",
+      "kickoff": "Mulai proyek",
+      "implementation": "Implementasi",
+      "go_live": "Peluncuran",
+      "paused": "Dijeda",
+      "triage": "Pemilahan",
+      "in_progress": "Sedang diproses",
+      "waiting_customer": "Menunggu pelanggan",
+      "resolved": "Selesai",
+      "closed": "Ditutup",
       "week1": "Minggu 1",
       "week2": "Minggu 2",
       "week3": "Minggu 3",
@@ -3180,6 +3218,13 @@
       "posted": "Terbit"
     },
     "labels": {
+      "inbound": "Masuk",
+      "outbound": "Keluar",
+      "vip": "VIP",
+      "blocked": "Terhambat",
+      "bug": "Galat",
+      "question": "Pertanyaan",
+      "request": "Permintaan",
       "priority": "Prioritas",
       "meeting": "Rapat",
       "delivery": "Pengiriman",
@@ -3188,6 +3233,41 @@
       "reel": "Reels",
       "carousel": "Karosel",
       "story": "Story"
+    },
+    "staleCount_other": "{{count}} tertahan",
+    "wipExceeded": "Melebihi batas ({{count}}/{{limit}})",
+    "crmBadge": "CRM",
+    "privateBadge": "Terbatas",
+    "archivedToast": "Kartu diarsipkan",
+    "restoredToast": "Kartu dipulihkan",
+    "fields": {
+      "value": "Perkiraan nilai",
+      "source": "Sumber",
+      "next_step": "Langkah berikutnya",
+      "temperature": "Suhu",
+      "plan": "Paket",
+      "mrr": "MRR",
+      "target_date": "Tanggal target",
+      "priority": "Prioritas",
+      "channel": "Saluran",
+      "sla": "Batas waktu SLA"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "Rujukan",
+      "website": "Situs web",
+      "outbound": "Penjangkauan",
+      "hot": "Panas",
+      "warm": "Hangat",
+      "cold": "Dingin",
+      "starter": "Pemula",
+      "pro": "Profesional",
+      "enterprise": "Perusahaan",
+      "low": "Rendah",
+      "medium": "Sedang",
+      "high": "Tinggi",
+      "email": "Surel",
+      "app": "Aplikasi"
     },
     "boardOptions": "Opsi papan",
     "rename": "Ganti nama",
@@ -3264,7 +3344,12 @@
       "deleteCardTitle": "Hapus “{{title}}”?",
       "deleteCardText": "Daftar periksa dan komentarnya ikut terhapus. Ini tidak bisa diurungkan.",
       "cardDeleted": "Kartu dihapus",
-      "notFound": "Kartu ini sudah tidak ada."
+      "notFound": "Kartu ini sudah tidak ada.",
+      "customFields": "Kolom kustom",
+      "archive": "Arsipkan kartu",
+      "restore": "Pulihkan kartu",
+      "archivedBadge": "Diarsipkan",
+      "staleBadge": "Tertahan"
     },
     "labelsEdit": {
       "title": "Label",
@@ -3521,6 +3606,12 @@
     "new": "Baru",
     "settings": "Pengaturan",
     "search": "Cari",
+    "workspaces": {
+      "title": "Workspace kamu",
+      "add": "Tambah workspace atau masuk ke akun lain",
+      "switch": "{{name}}, ganti workspace",
+      "otherAccount": "akun lain"
+    },
     "sheet": {
       "switch": "Ganti",
       "account": "Akun kamu",
@@ -3557,8 +3648,8 @@
       "team": "agen dan orang",
       "proposals": "ide para agen",
       "kanban": "papan dan kartu",
-      "memory": "catatan tim dan apa yang dipelajari agen",
       "wiki": "apa yang tim tahu",
+      "memory": "catatan tim dan apa yang dipelajari agen",
       "vault": "login dan kunci",
       "computer": "tempat agen bekerja",
       "people": "siapa saja di ruang kerja",
@@ -3566,6 +3657,22 @@
       "review": "video untuk ditinjau",
       "portal": "klienmu",
       "search": "temukan apa saja"
+    },
+    "computer": {
+      "inControl": "Kamu yang mengendalikan",
+      "asked": "{{name}} minta bantuanmu"
+    },
+    "agenda": {
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "kind": {
+        "event": "Acara",
+        "routine": "Rutinitas",
+        "reminder": "Pengingat",
+        "deadline": "Tenggat"
+      },
+      "events_other": "acara",
+      "nothingToday": "Tidak ada agenda hari ini"
     },
     "home": {
       "w": {
@@ -3630,10 +3737,31 @@
     "chat": {
       "working": "sedang bekerja…",
       "you": "Kamu",
+      "youLower": "kamu",
+      "seeFirst": "Lihat dulu",
+      "approveAs": {
+        "publish": "Boleh diposting",
+        "send": "Boleh dikirim"
+      },
+      "pick": {
+        "use": "Pakai no. {{n}}",
+        "change": "Ubah sesuatu",
+        "useReply": "Pakai no. {{n}} saja.",
+        "saved": "Semua {{count}} disimpan di File",
+        "savedOne": "Disimpan di File"
+      },
+      "planStep": "{{done}} dari {{total}}",
+      "talkTo": "Bicara dengan {{name}}",
+      "talkToAgent": "Bicara dengan {{name}}",
+      "talkToAgent_female": "Bicara dengan {{name}}",
       "newSession": "Sesi baru",
       "earlierSessions": "Sesi sebelumnya",
       "noEarlierSessions": "Belum ada sesi sebelumnya di sini.",
       "sessionsLoading": "Memuat sesi…",
+      "sessionsUnreadable": "Tidak bisa membaca sesi sekarang.",
+      "openFailed": "Percakapan ini tidak bisa dibuka sekarang.",
+      "openFailedHint": "Periksa koneksi lalu coba lagi.",
+      "conversation": "Percakapan",
       "wholeConversation": "Seluruh percakapan",
       "sessionFrom": "Sesi {{day}}",
       "sessionFailed": "Sesi tidak berubah. Coba lagi.",
@@ -3664,33 +3792,12 @@
       "liveVoiceWith": "Suara langsung dengan {{name}}",
       "liveSince": "Suara langsung · {{time}}",
       "shareScreen": "Tampilkan layarmu",
+      "minimize": "Perkecil",
       "voiceOffTitle": "Suara langsung belum aktif",
       "voiceOffOwner": "Aktifkan di Pengaturan › Suara, di DougBot pada komputermu. Lalu bicara dengan agenmu langsung di sini.",
       "voiceOffAsk": "Minta pengelola ruang kerja ini untuk mengaktifkan suara langsung.",
       "callMe": "Telepon aku",
       "callSomeone": "Telepon orang",
-      "youLower": "kamu",
-      "seeFirst": "Lihat dulu",
-      "approveAs": {
-        "publish": "Boleh diposting",
-        "send": "Boleh dikirim"
-      },
-      "pick": {
-        "use": "Pakai no. {{n}}",
-        "change": "Ubah sesuatu",
-        "useReply": "Pakai no. {{n}} saja.",
-        "saved": "Semua {{count}} disimpan di File",
-        "savedOne": "Disimpan di File"
-      },
-      "planStep": "{{done}} dari {{total}}",
-      "talkTo": "Bicara dengan {{name}}",
-      "talkToAgent": "Bicara dengan {{name}}",
-      "talkToAgent_female": "Bicara dengan {{name}}",
-      "sessionsUnreadable": "Tidak bisa membaca sesi sekarang.",
-      "minimize": "Perkecil",
-      "openFailed": "Percakapan ini tidak bisa dibuka sekarang.",
-      "openFailedHint": "Periksa koneksi lalu coba lagi.",
-      "conversation": "Percakapan",
       "mainChat": "Obrolan utama",
       "agentInfo": "Info agen"
     },
@@ -3757,13 +3864,14 @@
       "approvedShort": "disetujui",
       "chipAll": "Semua · {{count}}",
       "chip": {
+        "all": "Semua",
         "approve": "Setujui",
         "connect": "Hubungkan",
         "spend": "Pengeluaran",
-        "history": "Riwayat",
-        "all": "Semua"
+        "history": "Riwayat"
       },
       "noneOfKind": "Tidak ada yang seperti ini menunggu kamu.",
+      "seeHistory": "Lihat riwayat",
       "connect": "Hubungkan",
       "see": "Lihat",
       "schedule": "Jadwalkan",
@@ -3783,7 +3891,6 @@
       "callTitle": "Telepon {{name}}",
       "callVoice": "Suara langsung",
       "callPhone": "Telepon",
-      "seeHistory": "Lihat riwayat",
       "brainSection": "Otak",
       "knowsSection": "Tahu",
       "doesSection": "Kerja",
@@ -3809,6 +3916,11 @@
       "sentToDoug": "Sudah diminta ke Doug. Dia menelepon setelah kamu setuju.",
       "badNumber": "Tulis nomor dengan kode negara, seperti +55 11 99999-8888.",
       "needPurpose": "Tulis untuk apa teleponnya.",
+      "numberNeeded": "Tulis nomormu dengan kode negara, seperti +55 11 99999-8888.",
+      "noCredits": "Saat ini tidak ada kredit untuk menelepon. Minta pemilik workspace.",
+      "tooMany": "Terlalu banyak permintaan berturut-turut. Tunggu semenit lalu coba lagi.",
+      "checking": "Memeriksa apakah Doug bisa menelepon…",
+      "unreachable": "Tidak bisa memeriksa saluran telepon sekarang.",
       "failed": "Teleponnya belum bisa diminta sekarang. Coba lagi.",
       "notAllowed": "Hanya pemilik dan admin ruang kerja yang bisa meminta telepon di sini.",
       "noLine": "Belum ada jalur telepon di sini.",
@@ -3831,52 +3943,7 @@
       "showTranscript": "Lihat yang dibicarakan",
       "hideTranscript": "Sembunyikan",
       "agent": "Doug",
-      "person": "Mereka",
-      "numberNeeded": "Tulis nomormu dengan kode negara, seperti +55 11 99999-8888.",
-      "noCredits": "Saat ini tidak ada kredit untuk menelepon. Minta pemilik workspace.",
-      "tooMany": "Terlalu banyak permintaan berturut-turut. Tunggu semenit lalu coba lagi.",
-      "checking": "Memeriksa apakah Doug bisa menelepon…",
-      "unreachable": "Tidak bisa memeriksa saluran telepon sekarang."
-    },
-    "workspaces": {
-      "title": "Workspace kamu",
-      "add": "Tambah workspace atau masuk ke akun lain",
-      "switch": "{{name}}, ganti workspace",
-      "otherAccount": "akun lain"
-    },
-    "agenda": {
-      "today": "Hari ini",
-      "tomorrow": "Besok",
-      "kind": {
-        "event": "Acara",
-        "routine": "Rutinitas",
-        "reminder": "Pengingat",
-        "deadline": "Tenggat"
-      },
-      "nothingToday": "Tidak ada agenda hari ini",
-      "events_other": "acara"
-    },
-    "computer": {
-      "inControl": "Kamu yang mengendalikan",
-      "asked": "{{name}} minta bantuanmu"
+      "person": "Mereka"
     }
-  },
-  "agentInfo": {
-    "title": "Informasi",
-    "missing": "Agen ini sudah tidak ada di sini.",
-    "look": "Ubah tampilan di situs web",
-    "name": "Nama",
-    "role": "Jabatan",
-    "rolePlaceholder": "Jelaskan apa yang dikerjakan agenmu",
-    "doesEmpty": "Belum ada instruksi",
-    "brain": "Otak",
-    "aiMore": "Pengaturan AI",
-    "knows": "Tahu",
-    "memories": "Memori",
-    "acts": "Mengerjakan",
-    "routines": "Rutinitas",
-    "usage": "Penggunaan",
-    "rules": "Aturan",
-    "profile": "Lihat profil"
   }
 }

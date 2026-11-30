@@ -388,6 +388,10 @@
     "sending": "送信中…",
     "toLatest": "最新のメッセージへ",
     "toLatestNew": "最新のメッセージへ: {{text}}",
+    "pullInfo": {
+      "agent": "エージェント情報",
+      "channel": "グループ情報"
+    },
     "stopAgent": "{{name}}を止める",
     "offlineWait": "接続が戻ると送信されます",
     "steer": {
@@ -579,10 +583,6 @@
           "routine": "毎週月曜日に、今週やったことを教えて"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "エージェント情報",
-      "channel": "グループ情報"
     }
   },
   "plus": {
@@ -922,6 +922,7 @@
       "dm_other": "{{names}}からメッセージが届きました",
       "agent_question_other": "{{names}}から質問があります",
       "issue_assigned_other": "あなたへのタスク",
+      "kanban_assigned_other": "あなた宛てのカード",
       "issue_comment_other": "{{names}}がタスクにコメントしました",
       "issue_status_other": "{{names}}がタスクを変更しました",
       "approval_other": "{{names}}が承認を求めています",
@@ -1056,6 +1057,8 @@
     "soundsOn": "アプリ内のサウンド",
     "soundsOff": "オフ",
     "soundsHint": "アプリを開いている間、控えめに鳴ります。マナーモード中は鳴りません。",
+    "pullInfo": "引っぱって情報を表示",
+    "pullInfoHint": "会話で最新のメッセージの先まで上に引っぱると、エージェントやグループの情報が開きます。",
     "soundStyle": "スタイル",
     "soundTactile": "タクタイル",
     "soundSky": "空",
@@ -1156,9 +1159,7 @@
       "suggested": "おすすめ",
       "all": "すべて",
       "none": "その名前のタイムゾーンはありません"
-    },
-    "pullInfo": "引っぱって情報を表示",
-    "pullInfoHint": "会話で最新のメッセージの先まで上に引っぱると、エージェントやグループの情報が開きます。"
+    }
   },
   "delete": {
     "intro": "元に戻すことはできません。",
@@ -1612,6 +1613,24 @@
     "createWhat": "新しいエージェントがほしいです。内容: {{what}}",
     "inChannel": "グループ #{{channel}} で働く:  ",
     "onPlan": "{{plan}}プランで考える:  "
+  },
+  "agentInfo": {
+    "title": "情報",
+    "missing": "このエージェントはもういません。",
+    "look": "ウェブサイトで見た目を変更",
+    "name": "名前",
+    "role": "肩書き",
+    "rolePlaceholder": "エージェントの仕事を説明してください",
+    "doesEmpty": "まだ指示はありません",
+    "brain": "頭脳",
+    "aiMore": "AIの設定",
+    "knows": "知っていること",
+    "memories": "メモリー",
+    "acts": "すること",
+    "routines": "ルーティン",
+    "usage": "使用量",
+    "rules": "ルール",
+    "profile": "プロフィールを見る"
   },
   "teamNow": {
     "title": "チームの今",
@@ -3160,12 +3179,31 @@
     "startFrom": "テンプレート",
     "blankText": "リストなし。ゼロから始めます",
     "templates": {
+      "sales_crm": "営業パイプライン（CRM）",
+      "onboarding": "顧客オンボーディング",
+      "support": "カスタマーサポート",
       "schedule": "戦略スケジュール",
       "actions": "アクションボード",
       "content": "コンテンツカレンダー",
       "blank": "空白"
     },
     "lists": {
+      "lead": "リード",
+      "qualification": "見極め",
+      "proposal": "提案",
+      "negotiation": "交渉",
+      "won": "受注",
+      "lost": "失注",
+      "new_client": "新規顧客",
+      "kickoff": "キックオフ",
+      "implementation": "導入作業",
+      "go_live": "本番稼働",
+      "paused": "一時停止",
+      "triage": "振り分け",
+      "in_progress": "対応中",
+      "waiting_customer": "顧客待ち",
+      "resolved": "解決済み",
+      "closed": "完了",
       "week1": "第1週",
       "week2": "第2週",
       "week3": "第3週",
@@ -3180,6 +3218,13 @@
       "posted": "公開済み"
     },
     "labels": {
+      "inbound": "インバウンド",
+      "outbound": "アウトバウンド",
+      "vip": "重要顧客",
+      "blocked": "保留中",
+      "bug": "不具合",
+      "question": "質問",
+      "request": "要望",
       "priority": "優先",
       "meeting": "ミーティング",
       "delivery": "納品",
@@ -3188,6 +3233,41 @@
       "reel": "Reels",
       "carousel": "カルーセル",
       "story": "Story"
+    },
+    "staleCount_other": "停滞 {{count}} 件",
+    "wipExceeded": "上限超過（{{count}}/{{limit}}）",
+    "crmBadge": "顧客管理",
+    "privateBadge": "限定公開",
+    "archivedToast": "カードをアーカイブしました",
+    "restoredToast": "カードを復元しました",
+    "fields": {
+      "value": "見込み金額",
+      "source": "流入元",
+      "next_step": "次のアクション",
+      "temperature": "温度感",
+      "plan": "プラン",
+      "mrr": "月次収益",
+      "target_date": "目標日",
+      "priority": "優先度",
+      "channel": "チャネル",
+      "sla": "SLA期限"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "紹介",
+      "website": "ウェブサイト",
+      "outbound": "開拓",
+      "hot": "高",
+      "warm": "中",
+      "cold": "低",
+      "starter": "スターター",
+      "pro": "プロ",
+      "enterprise": "エンタープライズ",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "email": "メール",
+      "app": "アプリ"
     },
     "boardOptions": "ボードのオプション",
     "rename": "名前を変更",
@@ -3264,7 +3344,12 @@
       "deleteCardTitle": "「{{title}}」を削除しますか？",
       "deleteCardText": "チェックリストとコメントも一緒に削除されます。元に戻せません。",
       "cardDeleted": "カードを削除しました",
-      "notFound": "このカードはもうありません。"
+      "notFound": "このカードはもうありません。",
+      "customFields": "カスタム項目",
+      "archive": "カードをアーカイブ",
+      "restore": "カードを復元",
+      "archivedBadge": "アーカイブ済み",
+      "staleBadge": "停滞中"
     },
     "labelsEdit": {
       "title": "ラベル",
@@ -3521,6 +3606,12 @@
     "new": "新規",
     "settings": "設定",
     "search": "検索",
+    "workspaces": {
+      "title": "あなたのワークスペース",
+      "add": "ワークスペースを追加、または別のアカウントでログイン",
+      "switch": "{{name}}、ワークスペースを切り替え",
+      "otherAccount": "別のアカウント"
+    },
     "sheet": {
       "switch": "切り替え",
       "account": "アカウント",
@@ -3557,8 +3648,8 @@
       "team": "エージェントと人",
       "proposals": "エージェントのアイデア",
       "kanban": "ボードとカード",
-      "memory": "チームのメモとエージェントが学んだこと",
       "wiki": "チームの知識",
+      "memory": "チームのメモとエージェントが学んだこと",
       "vault": "ログインとキー",
       "computer": "エージェントの作業場所",
       "people": "ワークスペースのメンバー",
@@ -3566,6 +3657,22 @@
       "review": "レビューする動画",
       "portal": "あなたのクライアント",
       "search": "何でも探せます"
+    },
+    "computer": {
+      "inControl": "あなたが操作中",
+      "asked": "{{name}}があなたの手助けを求めました"
+    },
+    "agenda": {
+      "today": "今日",
+      "tomorrow": "明日",
+      "kind": {
+        "event": "予定",
+        "routine": "ルーティン",
+        "reminder": "リマインダー",
+        "deadline": "期限"
+      },
+      "events_other": "件",
+      "nothingToday": "今日の予定はありません"
     },
     "home": {
       "w": {
@@ -3630,10 +3737,31 @@
     "chat": {
       "working": "作業中…",
       "you": "あなた",
+      "youLower": "あなた",
+      "seeFirst": "先に見る",
+      "approveAs": {
+        "publish": "投稿してOK",
+        "send": "送信してOK"
+      },
+      "pick": {
+        "use": "{{n}}番目を使う",
+        "change": "変更する",
+        "useReply": "{{n}}番目でお願い。",
+        "saved": "{{count}}件をファイルに保存しました",
+        "savedOne": "ファイルに保存しました"
+      },
+      "planStep": "{{total}} 件中 {{done}} 件",
+      "talkTo": "{{name}} に話しかける",
+      "talkToAgent": "{{name}} に話しかける",
+      "talkToAgent_female": "{{name}} に話しかける",
       "newSession": "新しいセッション",
       "earlierSessions": "以前のセッション",
       "noEarlierSessions": "ここにはまだ以前のセッションがありません。",
       "sessionsLoading": "セッションを読み込み中…",
+      "sessionsUnreadable": "今はセッションを読み込めませんでした。",
+      "openFailed": "今はこの会話を開けませんでした。",
+      "openFailedHint": "接続を確認して、もう一度お試しください。",
+      "conversation": "会話",
       "wholeConversation": "会話全体",
       "sessionFrom": "{{day}}のセッション",
       "sessionFailed": "セッションを切り替えられませんでした。もう一度お試しください。",
@@ -3664,33 +3792,12 @@
       "liveVoiceWith": "{{name}}とライブ音声",
       "liveSince": "ライブ音声 · {{time}}",
       "shareScreen": "画面を共有",
+      "minimize": "最小化",
       "voiceOffTitle": "ライブ音声はまだオンになっていません",
       "voiceOffOwner": "パソコンのDougBotで 設定 › 音声 からオンにしてください。そうすればここでエージェントと声で話せます。",
       "voiceOffAsk": "このワークスペースの管理者にライブ音声をオンにしてもらってください。",
       "callMe": "私に電話",
       "callSomeone": "誰かに電話",
-      "youLower": "あなた",
-      "seeFirst": "先に見る",
-      "approveAs": {
-        "publish": "投稿してOK",
-        "send": "送信してOK"
-      },
-      "pick": {
-        "use": "{{n}}番目を使う",
-        "change": "変更する",
-        "useReply": "{{n}}番目でお願い。",
-        "saved": "{{count}}件をファイルに保存しました",
-        "savedOne": "ファイルに保存しました"
-      },
-      "planStep": "{{total}} 件中 {{done}} 件",
-      "talkTo": "{{name}} に話しかける",
-      "talkToAgent": "{{name}} に話しかける",
-      "talkToAgent_female": "{{name}} に話しかける",
-      "sessionsUnreadable": "今はセッションを読み込めませんでした。",
-      "minimize": "最小化",
-      "openFailed": "今はこの会話を開けませんでした。",
-      "openFailedHint": "接続を確認して、もう一度お試しください。",
-      "conversation": "会話",
       "mainChat": "メインチャット",
       "agentInfo": "エージェント情報"
     },
@@ -3757,13 +3864,14 @@
       "approvedShort": "承認済み",
       "chipAll": "すべて · {{count}}",
       "chip": {
+        "all": "すべて",
         "approve": "承認",
         "connect": "接続",
         "spend": "支出",
-        "history": "履歴",
-        "all": "すべて"
+        "history": "履歴"
       },
       "noneOfKind": "この種類で待っているものはありません。",
+      "seeHistory": "履歴を見る",
       "connect": "接続",
       "see": "見る",
       "schedule": "予約",
@@ -3783,7 +3891,6 @@
       "callTitle": "{{name}}に電話",
       "callVoice": "ライブ音声",
       "callPhone": "電話",
-      "seeHistory": "履歴を見る",
       "brainSection": "頭脳",
       "knowsSection": "知識",
       "doesSection": "仕事",
@@ -3809,6 +3916,11 @@
       "sentToDoug": "Dougに依頼しました。承認すると電話します。",
       "badNumber": "国番号を付けて番号を入力してください（例：+55 11 99999-8888）。",
       "needPurpose": "電話の目的を入力してください。",
+      "numberNeeded": "国番号付きで番号を入力してください(例: +55 11 99999-8888)。",
+      "noCredits": "今は通話のクレジットがありません。ワークスペースのオーナーに頼んでください。",
+      "tooMany": "続けて依頼しすぎです。1分待ってからもう一度お試しください。",
+      "checking": "Doug が電話できるか確認しています…",
+      "unreachable": "今は電話回線を確認できませんでした。",
       "failed": "今は電話を依頼できませんでした。もう一度お試しください。",
       "notAllowed": "ここで電話を依頼できるのは、ワークスペースのオーナーと管理者だけです。",
       "noLine": "ここにはまだ電話回線がありません。",
@@ -3831,52 +3943,7 @@
       "showTranscript": "通話内容を見る",
       "hideTranscript": "隠す",
       "agent": "Doug",
-      "person": "相手",
-      "numberNeeded": "国番号付きで番号を入力してください(例: +55 11 99999-8888)。",
-      "noCredits": "今は通話のクレジットがありません。ワークスペースのオーナーに頼んでください。",
-      "tooMany": "続けて依頼しすぎです。1分待ってからもう一度お試しください。",
-      "checking": "Doug が電話できるか確認しています…",
-      "unreachable": "今は電話回線を確認できませんでした。"
-    },
-    "workspaces": {
-      "title": "あなたのワークスペース",
-      "add": "ワークスペースを追加、または別のアカウントでログイン",
-      "switch": "{{name}}、ワークスペースを切り替え",
-      "otherAccount": "別のアカウント"
-    },
-    "agenda": {
-      "today": "今日",
-      "tomorrow": "明日",
-      "kind": {
-        "event": "予定",
-        "routine": "ルーティン",
-        "reminder": "リマインダー",
-        "deadline": "期限"
-      },
-      "nothingToday": "今日の予定はありません",
-      "events_other": "件"
-    },
-    "computer": {
-      "inControl": "あなたが操作中",
-      "asked": "{{name}}があなたの手助けを求めました"
+      "person": "相手"
     }
-  },
-  "agentInfo": {
-    "title": "情報",
-    "missing": "このエージェントはもういません。",
-    "look": "ウェブサイトで見た目を変更",
-    "name": "名前",
-    "role": "肩書き",
-    "rolePlaceholder": "エージェントの仕事を説明してください",
-    "doesEmpty": "まだ指示はありません",
-    "brain": "頭脳",
-    "aiMore": "AIの設定",
-    "knows": "知っていること",
-    "memories": "メモリー",
-    "acts": "すること",
-    "routines": "ルーティン",
-    "usage": "使用量",
-    "rules": "ルール",
-    "profile": "プロフィールを見る"
   }
 }

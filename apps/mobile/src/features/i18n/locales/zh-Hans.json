@@ -388,6 +388,10 @@
     "sending": "正在发送…",
     "toLatest": "前往最新消息",
     "toLatestNew": "前往最新消息：{{text}}",
+    "pullInfo": {
+      "agent": "智能体信息",
+      "channel": "群组信息"
+    },
     "stopAgent": "停止 {{name}}",
     "offlineWait": "恢复连接后发送",
     "steer": {
@@ -579,10 +583,6 @@
           "routine": "每周一，告诉我你这周做了什么"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "智能体信息",
-      "channel": "群组信息"
     }
   },
   "plus": {
@@ -922,6 +922,7 @@
       "dm_other": "{{names}} 给你发了消息",
       "agent_question_other": "{{names}} 提问",
       "issue_assigned_other": "给你的任务",
+      "kanban_assigned_other": "分配给你的卡片",
       "issue_comment_other": "{{names}} 评论了一个任务",
       "issue_status_other": "{{names}} 更改了一个任务",
       "approval_other": "{{names}} 请求审批",
@@ -1056,6 +1057,8 @@
     "soundsOn": "应用内声音",
     "soundsOff": "关闭",
     "soundsHint": "应用打开时轻声播放。静音模式下不播放任何声音。",
+    "pullInfo": "下拉查看信息",
+    "pullInfoHint": "在对话中，越过最新消息继续向上拉，即可打开智能体或群组的信息。",
     "soundStyle": "风格",
     "soundTactile": "触感",
     "soundSky": "天空",
@@ -1156,9 +1159,7 @@
       "suggested": "推荐",
       "all": "全部",
       "none": "没有这个名称的时区"
-    },
-    "pullInfo": "下拉查看信息",
-    "pullInfoHint": "在对话中，越过最新消息继续向上拉，即可打开智能体或群组的信息。"
+    }
   },
   "delete": {
     "intro": "此操作无法撤销。",
@@ -1612,6 +1613,24 @@
     "createWhat": "我想要一个新智能体来{{what}}",
     "inChannel": "在 #{{channel}} 群组中工作： ",
     "onPlan": "使用 {{plan}} 套餐思考： "
+  },
+  "agentInfo": {
+    "title": "信息",
+    "missing": "这个智能体已不在这里。",
+    "look": "在网站上更改外观",
+    "name": "名称",
+    "role": "头衔",
+    "rolePlaceholder": "描述你的智能体做什么",
+    "doesEmpty": "还没有指令",
+    "brain": "大脑",
+    "aiMore": "AI 设置",
+    "knows": "知道",
+    "memories": "记忆",
+    "acts": "做什么",
+    "routines": "例行任务",
+    "usage": "用量",
+    "rules": "规则",
+    "profile": "查看资料"
   },
   "teamNow": {
     "title": "你的团队此刻",
@@ -3160,12 +3179,31 @@
     "startFrom": "开始方式",
     "blankText": "没有列表，从零开始",
     "templates": {
+      "sales_crm": "销售漏斗（CRM）",
+      "onboarding": "客户上线",
+      "support": "客户支持",
       "schedule": "战略日程表",
       "actions": "行动看板",
       "content": "内容日历",
       "blank": "空白"
     },
     "lists": {
+      "lead": "线索",
+      "qualification": "资格评估",
+      "proposal": "方案报价",
+      "negotiation": "商务谈判",
+      "won": "已赢单",
+      "lost": "已输单",
+      "new_client": "新客户",
+      "kickoff": "项目启动",
+      "implementation": "实施交付",
+      "go_live": "正式上线",
+      "paused": "已暂停",
+      "triage": "分拣",
+      "in_progress": "处理中",
+      "waiting_customer": "等待客户",
+      "resolved": "已解决",
+      "closed": "已关闭",
       "week1": "第 1 周",
       "week2": "第 2 周",
       "week3": "第 3 周",
@@ -3180,6 +3218,13 @@
       "posted": "已发布"
     },
     "labels": {
+      "inbound": "主动咨询",
+      "outbound": "主动外呼",
+      "vip": "重要客户",
+      "blocked": "受阻",
+      "bug": "缺陷",
+      "question": "咨询",
+      "request": "需求",
       "priority": "优先",
       "meeting": "会议",
       "delivery": "交付",
@@ -3188,6 +3233,41 @@
       "reel": "Reels",
       "carousel": "轮播",
       "story": "Story"
+    },
+    "staleCount_other": "{{count}} 张停滞",
+    "wipExceeded": "超出上限（{{count}}/{{limit}}）",
+    "crmBadge": "客户管理",
+    "privateBadge": "仅限成员",
+    "archivedToast": "已归档卡片",
+    "restoredToast": "已恢复卡片",
+    "fields": {
+      "value": "预估金额",
+      "source": "来源",
+      "next_step": "下一步",
+      "temperature": "意向度",
+      "plan": "方案",
+      "mrr": "月经常性收入",
+      "target_date": "目标日期",
+      "priority": "优先级",
+      "channel": "渠道",
+      "sla": "SLA 截止时间"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "推荐",
+      "website": "网站",
+      "outbound": "主动开发",
+      "hot": "高意向",
+      "warm": "中意向",
+      "cold": "低意向",
+      "starter": "基础版",
+      "pro": "专业版",
+      "enterprise": "企业版",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "email": "邮件",
+      "app": "应用"
     },
     "boardOptions": "看板选项",
     "rename": "重命名",
@@ -3264,7 +3344,12 @@
       "deleteCardTitle": "要删除“{{title}}”吗？",
       "deleteCardText": "其中的清单和评论会一起删除。此操作无法撤销。",
       "cardDeleted": "卡片已删除",
-      "notFound": "这张卡片已不存在。"
+      "notFound": "这张卡片已不存在。",
+      "customFields": "自定义字段",
+      "archive": "归档卡片",
+      "restore": "恢复卡片",
+      "archivedBadge": "已归档",
+      "staleBadge": "停滞"
     },
     "labelsEdit": {
       "title": "标签",
@@ -3521,6 +3606,12 @@
     "new": "新建",
     "settings": "设置",
     "search": "搜索",
+    "workspaces": {
+      "title": "你的工作区",
+      "add": "添加工作区或登录其他账号",
+      "switch": "{{name}}，切换工作区",
+      "otherAccount": "其他账号"
+    },
     "sheet": {
       "switch": "切换",
       "account": "你的账号",
@@ -3557,8 +3648,8 @@
       "team": "智能体和成员",
       "proposals": "智能体的想法",
       "kanban": "看板和卡片",
-      "memory": "团队的笔记和智能体学到的内容",
       "wiki": "团队的知识",
+      "memory": "团队的笔记和智能体学到的内容",
       "vault": "登录信息和密钥",
       "computer": "智能体工作的地方",
       "people": "工作区里的成员",
@@ -3566,6 +3657,22 @@
       "review": "待审阅的视频",
       "portal": "你的客户",
       "search": "查找任何内容"
+    },
+    "computer": {
+      "inControl": "由你控制",
+      "asked": "{{name}} 请你帮忙"
+    },
+    "agenda": {
+      "today": "今天",
+      "tomorrow": "明天",
+      "kind": {
+        "event": "日程",
+        "routine": "例行任务",
+        "reminder": "提醒",
+        "deadline": "截止"
+      },
+      "events_other": "项日程",
+      "nothingToday": "今天没有安排"
     },
     "home": {
       "w": {
@@ -3630,10 +3737,31 @@
     "chat": {
       "working": "工作中…",
       "you": "你",
+      "youLower": "你",
+      "seeFirst": "先看看",
+      "approveAs": {
+        "publish": "可以发布",
+        "send": "可以发送"
+      },
+      "pick": {
+        "use": "用第 {{n}} 个",
+        "change": "改一下",
+        "useReply": "用第 {{n}} 个吧。",
+        "saved": "{{count}} 个都已存到文件",
+        "savedOne": "已存到文件"
+      },
+      "planStep": "{{done}}/{{total}}",
+      "talkTo": "和 {{name}} 说话",
+      "talkToAgent": "和 {{name}} 说话",
+      "talkToAgent_female": "和 {{name}} 说话",
       "newSession": "新会话",
       "earlierSessions": "以前的会话",
       "noEarlierSessions": "这里还没有以前的会话。",
       "sessionsLoading": "正在加载会话…",
+      "sessionsUnreadable": "现在无法读取会话。",
+      "openFailed": "暂时无法打开这个对话。",
+      "openFailedHint": "请检查网络连接后重试。",
+      "conversation": "对话",
       "wholeConversation": "整个对话",
       "sessionFrom": "{{day}}的会话",
       "sessionFailed": "会话没有切换成功，请再试一次。",
@@ -3664,33 +3792,12 @@
       "liveVoiceWith": "与{{name}}实时语音",
       "liveSince": "实时语音 · {{time}}",
       "shareScreen": "共享你的屏幕",
+      "minimize": "最小化",
       "voiceOffTitle": "实时语音尚未开启",
       "voiceOffOwner": "请在电脑版 DougBot 的 设置 › 语音 中开启。之后就可以在这里和智能体语音对话了。",
       "voiceOffAsk": "请让这个工作区的管理者开启实时语音。",
       "callMe": "给我打电话",
       "callSomeone": "给别人打电话",
-      "youLower": "你",
-      "seeFirst": "先看看",
-      "approveAs": {
-        "publish": "可以发布",
-        "send": "可以发送"
-      },
-      "pick": {
-        "use": "用第 {{n}} 个",
-        "change": "改一下",
-        "useReply": "用第 {{n}} 个吧。",
-        "saved": "{{count}} 个都已存到文件",
-        "savedOne": "已存到文件"
-      },
-      "planStep": "{{done}}/{{total}}",
-      "talkTo": "和 {{name}} 说话",
-      "talkToAgent": "和 {{name}} 说话",
-      "talkToAgent_female": "和 {{name}} 说话",
-      "sessionsUnreadable": "现在无法读取会话。",
-      "minimize": "最小化",
-      "openFailed": "暂时无法打开这个对话。",
-      "openFailedHint": "请检查网络连接后重试。",
-      "conversation": "对话",
       "mainChat": "主聊天",
       "agentInfo": "智能体信息"
     },
@@ -3757,13 +3864,14 @@
       "approvedShort": "已通过",
       "chipAll": "全部 · {{count}}",
       "chip": {
+        "all": "全部",
         "approve": "批准",
         "connect": "连接",
         "spend": "支出",
-        "history": "历史",
-        "all": "全部"
+        "history": "历史"
       },
       "noneOfKind": "没有这类等你处理的事。",
+      "seeHistory": "查看历史",
       "connect": "连接",
       "see": "查看",
       "schedule": "预约",
@@ -3783,7 +3891,6 @@
       "callTitle": "给{{name}}打电话",
       "callVoice": "实时语音",
       "callPhone": "电话",
-      "seeHistory": "查看历史",
       "brainSection": "大脑",
       "knowsSection": "了解",
       "doesSection": "执行",
@@ -3809,6 +3916,11 @@
       "sentToDoug": "已请求 Doug，你批准后他就会打电话。",
       "badNumber": "请带上国家区号填写号码，例如 +55 11 99999-8888。",
       "needPurpose": "请说明通话目的。",
+      "numberNeeded": "请填写带国家代码的号码,例如 +55 11 99999-8888。",
+      "noCredits": "现在没有通话额度。请联系工作区的所有者。",
+      "tooMany": "请求太频繁。请等一分钟再试。",
+      "checking": "正在确认 Doug 能否拨打电话…",
+      "unreachable": "现在无法检查电话线路。",
       "failed": "现在无法请求通话，请再试一次。",
       "notAllowed": "只有工作区的所有者和管理员可以在这里请求通话。",
       "noLine": "这里还没有电话线路。",
@@ -3831,52 +3943,7 @@
       "showTranscript": "查看通话内容",
       "hideTranscript": "隐藏",
       "agent": "Doug",
-      "person": "对方",
-      "numberNeeded": "请填写带国家代码的号码,例如 +55 11 99999-8888。",
-      "noCredits": "现在没有通话额度。请联系工作区的所有者。",
-      "tooMany": "请求太频繁。请等一分钟再试。",
-      "checking": "正在确认 Doug 能否拨打电话…",
-      "unreachable": "现在无法检查电话线路。"
-    },
-    "workspaces": {
-      "title": "你的工作区",
-      "add": "添加工作区或登录其他账号",
-      "switch": "{{name}}，切换工作区",
-      "otherAccount": "其他账号"
-    },
-    "agenda": {
-      "today": "今天",
-      "tomorrow": "明天",
-      "kind": {
-        "event": "日程",
-        "routine": "例行任务",
-        "reminder": "提醒",
-        "deadline": "截止"
-      },
-      "nothingToday": "今天没有安排",
-      "events_other": "项日程"
-    },
-    "computer": {
-      "inControl": "由你控制",
-      "asked": "{{name}} 请你帮忙"
+      "person": "对方"
     }
-  },
-  "agentInfo": {
-    "title": "信息",
-    "missing": "这个智能体已不在这里。",
-    "look": "在网站上更改外观",
-    "name": "名称",
-    "role": "头衔",
-    "rolePlaceholder": "描述你的智能体做什么",
-    "doesEmpty": "还没有指令",
-    "brain": "大脑",
-    "aiMore": "AI 设置",
-    "knows": "知道",
-    "memories": "记忆",
-    "acts": "做什么",
-    "routines": "例行任务",
-    "usage": "用量",
-    "rules": "规则",
-    "profile": "查看资料"
   }
 }
