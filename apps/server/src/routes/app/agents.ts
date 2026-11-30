@@ -46,6 +46,7 @@ import {
   editAgent,
   editorsOf,
   endpointOrgsOf,
+  GROUP_INSTRUCTIONS_MAX,
   getAgent,
   getAgentBrain,
   getAgentProposal,
@@ -247,6 +248,10 @@ const AgentFields = z.object({
   name: z.string().trim().min(1).max(80),
   role: z.string().max(200).optional(),
   instructions: z.string().max(50_000).optional(),
+  skipCommonInstructions: z.boolean().optional().openapi({
+    description:
+      "When true, opt this agent out of the workspace's common instructions (`organization_settings.common_instructions`).",
+  }),
   model: z.string().optional().openapi({
     description:
       "A catalog model id, an OpenRouter model id (`maker/model`, ADR 0087), or `auto` (each run picks the model tier and effort). Defaults to `auto`.",
@@ -2309,6 +2314,7 @@ export function agentRoutes(deps: AppDeps) {
         icon: z.string().openapi({ description: "One of the roles' icons." }),
         leadUserId: z.string().nullable().openapi({ description: "Who leads the setor (ADR 0148)." }),
         backupUserId: z.string().nullable().openapi({ description: "Who covers for the lead." }),
+        instructions: z.string().openapi({ description: "Standing instructions shared by every agent in this group." }),
       }),
     ),
   });
@@ -2316,6 +2322,7 @@ export function agentRoutes(deps: AppDeps) {
     color: z.string().max(20).optional(),
     icon: z.string().max(40).optional(),
   };
+  const GroupInstructions = z.string().max(GROUP_INSTRUCTIONS_MAX);
   const GroupParams = OrgParams.extend({ groupId: z.uuid() });
   const GroupName = z.string().trim().min(1).max(80);
 
@@ -2344,7 +2351,14 @@ export function agentRoutes(deps: AppDeps) {
       summary: "Add a group after the others, with these agents in it in order (owners and admins)",
       request: {
         params: OrgParams,
-        body: body(z.object({ name: GroupName, agentIds: z.array(z.uuid()).max(200).optional(), ...GroupLook })),
+        body: body(
+          z.object({
+            name: GroupName,
+            agentIds: z.array(z.uuid()).max(200).optional(),
+            ...GroupLook,
+            instructions: GroupInstructions.optional(),
+          }),
+        ),
       },
       responses: { 201: json(Groups, "Created"), ...errors },
     }),
@@ -2361,7 +2375,7 @@ export function agentRoutes(deps: AppDeps) {
       tags,
       security,
       summary:
-        "Rename a group, move it among the groups (`index`), or set its color, icon, lead or substitute (owners and admins)",
+        "Rename a group, move it among the groups (`index`), or set its color, icon, lead, substitute or instructions (owners and admins)",
       request: {
         params: GroupParams,
         body: body(
@@ -2371,6 +2385,7 @@ export function agentRoutes(deps: AppDeps) {
             ...GroupLook,
             leadUserId: z.string().min(1).max(200).nullable().optional(),
             backupUserId: z.string().min(1).max(200).nullable().optional(),
+            instructions: GroupInstructions.optional(),
           }),
         ),
       },

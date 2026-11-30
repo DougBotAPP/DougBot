@@ -1,15 +1,24 @@
 import {
+  type BrainEffortSetting,
   type Routine,
   type RoutineAhead,
+  type RoutineBrainInput,
   type RoutineRun,
+  useModels,
+  useRoutineBrain,
   useRoutineRuns,
   useRoutines,
   useRuleDescribe,
+  useSetRoutineBrain,
 } from "@dougbot/client";
 import { ownActionName, routineVaultKey, splitOwnActions } from "@dougbot/client/lib/approval-words";
+import { modelInput, modelRows } from "@dougbot/client/lib/brain-picker";
 import { formatTokensShort, formatUsd, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { planLabel } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
+import { brainPlan } from "@dougbot/client/lib/plans";
+import { apiModelName, isAuto } from "@dougbot/client/lib/providers";
 import {
   busyOnComputer,
   eventWebhook,
@@ -27,6 +36,7 @@ import {
   usageParts,
   whereItRuns,
 } from "@dougbot/client/lib/routine-view";
+import { routineBrainSummary } from "@dougbot/client/lib/routines";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -44,8 +54,11 @@ import {
   type IconName,
   InfoHint,
   LineIcon,
+  ProviderLogo,
+  Segmented,
   Text,
   useReducedMotion,
+  useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { approvalTitleText, useCancelAhead } from "../approvals/parts";
@@ -64,11 +77,13 @@ import {
   usePullRefresh,
 } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
+import { pickOne } from "../shared/PickerSheet";
 import { FocusLive, goBack, PushedHeader } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { EventWebhookSetup } from "./EventWebhookSetup";
 import {
   editRoutineHref,
+  useFailed,
   useNextText,
   useRoutineControls,
   useRoutineMenu,
@@ -161,6 +176,8 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const whenText = useWhenText();
   const nextText = useNextText();
   const words = useRunWords();
+  const models = useModels();
+  const ownAiSummary = routineBrainSummary(t, r.brain, models.data?.models ?? [], { onlyOwn: true });
   const at = new Date(useNow(60_000));
   const outages = useMachineOutages();
   const pull = usePullRefresh(() => Promise.all([refetch(), runs.refetch()]));
@@ -252,6 +269,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
               <View style={styles.chips}>
                 {done ? <Chip icon="check" label={t("routines.panel.state.done")} /> : <StateChip routine={r} />}
                 {reminder ? <Chip icon="bell" label={t("routines.reminder")} /> : null}
+                {ownAiSummary ? (
+                  <Chip icon="sparkle" label={t("routines.ai.ownChip", { model: ownAiSummary.label })} />
+                ) : null}
               </View>
             </View>
           </View>
@@ -524,6 +544,8 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             </Section>
           ) : null}
 
+          {!reminder ? <RoutineAiSection routine={r} agentName={agentName} /> : null}
+
           <Section title={t("routines.panel.report")}>
             <Block>
               <InfoHint
@@ -597,6 +619,238 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** Text inside a section's card. */
 function Block({ children }: { children: ReactNode }) {
   return <View style={styles.block}>{children}</View>;
+}
+
+const ROUTINE_EFFORTS: readonly Exclude<BrainEffortSetting, "auto">[] = ["low", "medium", "high", "xhigh", "max"];
+
+function planLabelForKind(t: ReturnType<typeof useTranslation>["t"], kind: Routine["brain"]["kind"]) {
+  switch (kind) {
+    case "claude_code":
+      return planLabel(t, "claude");
+    case "codex":
+      return planLabel(t, "chatgpt");
+    case "cursor":
+      return planLabel(t, "cursor");
+    case "opencode":
+      return planLabel(t, "zen");
+    case "grok":
+      return planLabel(t, "grok");
+    case "antigravity":
+      return planLabel(t, "gemini");
+    default:
+      return t("brain.picker.api");
+  }
+}
+
+function RoutineAiSection({ routine: r, agentName }: { routine: Routine; agentName: string }) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const toast = useToast();
+  const failed = useFailed();
+  const models = useModels();
+  const editable = r.canManage && !hasFired(r);
+  const brain = useRoutineBrain(orgId, r.id, editable);
+  const setBrain = useSetRoutineBrain(orgId, r.id);
+  const allModels = models.data?.models ?? [];
+  const summary = routineBrainSummary(t, r.brain, allModels);
+  const view = brain.data;
+  const own = view?.own ?? Boolean(r.brain.own);
+  const busy = setBrain.isPending || (view !== undefined && !view.canEdit);
+
+  if (!editable) {
+    return (
+      <Section title={t("routines.ai.label")}>
+        <Block>
+          <Text variant="body">
+            {r.brain.own && summary ? t("routines.ai.ownChip", { model: summary.label }) : t("routines.ai.agent")}
+          </Text>
+          <Text variant="footnote" tone="muted">
+            {r.brain.own && summary
+              ? t("routines.ai.ownHint", { model: summary.label, agent: agentName })
+              : t("routines.ai.agentHint", { agent: agentName })}
+          </Text>
+        </Block>
+      </Section>
+    );
+  }
+
+  const apply = (input: RoutineBrainInput | null, doneMessage?: string) =>
+    setBrain.mutate(input, {
+      onSuccess: () => {
+        void brain.refetch();
+        if (doneMessage) toast({ title: doneMessage, icon: "check" });
+      },
+      onError: failed,
+    });
+
+  const kind = view?.brain ?? r.brain.kind;
+  const plan = view && kind !== "model" ? brainPlan(view) : undefined;
+  const offeredKinds = view ? view.options.filter((o) => o.available).map((o) => o.kind) : ["model" as const];
+  const accounts = view && kind !== "model" ? view.accounts.filter((a) => a.kind === kind) : [];
+  const modelLabel =
+    kind === "model"
+      ? apiModelName(
+          t,
+          view?.apiModel ?? r.brain.model ?? "auto",
+          allModels.find((m) => m.id === (view?.apiModel ?? r.brain.model))?.label,
+          undefined,
+        )
+      : view
+        ? (modelRows(t, view, plan).find((row) => row.checked)?.label ??
+          (isAuto(view.effectiveModel) ? t("routines.ai.auto") : (view.effectiveModel ?? t("routines.ai.auto"))))
+        : (summary?.label ?? t("routines.ai.auto"));
+
+  const pickKind = async () => {
+    if (!view || offeredKinds.length <= 1) return;
+    const picked = await pickOne({
+      title: t("routines.ai.kind"),
+      value: kind,
+      options: offeredKinds.map((k) => ({
+        key: k,
+        label: planLabelForKind(t, k),
+        ...(k !== "model" ? { leading: { kind: "node" as const, node: <ProviderLogo id={k} size="sm" /> } } : {}),
+      })),
+    });
+    if (picked && picked !== kind) {
+      apply({ brain: { brain: picked as Routine["brain"]["kind"] } });
+    }
+  };
+
+  const pickModel = async () => {
+    if (!view) return;
+    if (kind === "model") {
+      const available = allModels.filter((m) => m.available !== false && m.pick !== false);
+      const picked = await pickOne({
+        title: t("routines.ai.model"),
+        search: true,
+        value: view.apiModel,
+        options: [
+          { key: "auto", label: t("routines.ai.auto") },
+          ...available.map((m) => ({
+            key: m.id,
+            label: m.label,
+            leading: { kind: "node" as const, node: <ProviderLogo id={m.provider} size="sm" /> },
+          })),
+        ],
+      });
+      if (picked && picked !== view.apiModel) {
+        const pickedLabel =
+          picked === "auto" ? t("routines.ai.auto") : (available.find((m) => m.id === picked)?.label ?? picked);
+        apply({ model: picked }, t("routines.ai.saved", { model: pickedLabel }));
+      }
+      return;
+    }
+    const rows = modelRows(t, view, plan);
+    const current = rows.find((row) => row.checked)?.value ?? null;
+    const picked = await pickOne({
+      title: t("routines.ai.model"),
+      value: current,
+      options: rows.map((row) => ({ key: row.value, label: row.label, ...(row.sub ? { sub: row.sub } : {}) })),
+    });
+    if (!picked || picked === current) return;
+    const chosenLabel = rows.find((row) => row.value === picked)?.label ?? picked;
+    apply(
+      { brain: { brain: kind, model: modelInput(picked, view).model ?? null } },
+      t("routines.ai.saved", { model: chosenLabel }),
+    );
+  };
+
+  const pickAccount = async () => {
+    if (!view || kind === "model" || accounts.length === 0) return;
+    const options = [
+      ...(view.ownSignIn && kind !== "antigravity" ? [{ key: "__own__", label: t("brain.picker.computerOwn") }] : []),
+      ...accounts.map((a) => ({ key: a.id, label: a.label, ...(a.email ? { sub: a.email } : {}) })),
+    ];
+    const picked = await pickOne({
+      title: t("routines.ai.account"),
+      value: view.account ?? "__own__",
+      options,
+    });
+    if (!picked) return;
+    const nextAcc = picked === "__own__" ? null : picked;
+    if (nextAcc !== view.account) apply({ brain: { brain: kind, account: nextAcc } });
+  };
+
+  const pickEffort = async () => {
+    if (!view) return;
+    const current = view.effort ?? "auto";
+    const picked = await pickOne({
+      title: t("routines.ai.effort"),
+      value: current,
+      options: [
+        { key: "auto", label: t("routines.ai.auto") },
+        ...ROUTINE_EFFORTS.map((e) => ({ key: e, label: t(`brain.effort.${e}`) })),
+      ],
+    });
+    if (!picked || picked === current) return;
+    apply({ brain: { brain: kind, effort: picked === "auto" ? null : (picked as BrainEffortSetting) } });
+  };
+
+  return (
+    <>
+      <GroupedHeader>{t("routines.ai.label")}</GroupedHeader>
+      <Segmented
+        wide="fit"
+        items={[
+          { key: "agent", label: t("routines.ai.agent") },
+          { key: "own", label: t("routines.ai.own") },
+        ]}
+        value={own ? "own" : "agent"}
+        onChange={(next) => {
+          if (busy || (next === "own") === own) return;
+          apply(
+            next === "own" ? {} : null,
+            next === "agent" ? t("routines.ai.restored", { agent: agentName }) : undefined,
+          );
+        }}
+      />
+      {own ? (
+        <>
+          <View style={{ height: 10 }} />
+          <GroupedList>
+            {offeredKinds.length > 1 ? (
+              <GroupedRow
+                icon="sparkle"
+                label={t("routines.ai.kind")}
+                value={planLabelForKind(t, kind)}
+                chevron
+                disabled={busy}
+                onPress={() => void pickKind()}
+              />
+            ) : null}
+            {kind !== "model" && accounts.length > 0 && (accounts.length > 1 || view?.ownSignIn) ? (
+              <GroupedRow
+                icon="key"
+                label={t("routines.ai.account")}
+                value={accounts.find((a) => a.id === view?.account)?.label ?? t("brain.picker.computerOwn")}
+                chevron
+                disabled={busy}
+                onPress={() => void pickAccount()}
+              />
+            ) : null}
+            <GroupedRow
+              icon="sparkle"
+              label={t("routines.ai.model")}
+              value={modelLabel}
+              chevron
+              disabled={busy || !view}
+              onPress={() => void pickModel()}
+            />
+            {view ? (
+              <GroupedRow
+                icon="bolt"
+                label={t("routines.ai.effort")}
+                value={view.effort && view.effort !== "auto" ? t(`brain.effort.${view.effort}`) : t("routines.ai.auto")}
+                chevron
+                disabled={busy}
+                onPress={() => void pickEffort()}
+              />
+            ) : null}
+          </GroupedList>
+        </>
+      ) : null}
+    </>
+  );
 }
 
 /**

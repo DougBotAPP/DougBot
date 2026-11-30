@@ -23,7 +23,10 @@ import { type Agent, getAgent } from "./agents";
 import { audienceSql } from "./audience";
 import { recordAudit } from "./audit";
 import { addChannelMember, requireChannelAccess } from "./channels";
+import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
+import { teamMemoryForPrompt } from "./context/tools";
 import { openSecret, sealSecret } from "./crypto";
+import { agentInstructions } from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
@@ -639,7 +642,26 @@ async function createAtOpenAI(
   return { sessionId: body.session.id, sdp: body.transport.sdp, voice };
 }
 
-const voiceAgent = (a: Agent): VoiceAgent => ({ id: a.id, name: a.name, role: a.role, instructions: a.instructions });
+const voiceAgent = (a: Agent): VoiceAgent => ({
+  id: a.id,
+  name: a.name,
+  role: a.role,
+  instructions: agentInstructions(a),
+  house: Boolean(a.houseTemplate),
+});
+
+async function voiceSharedContext(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "groupId" | "skipCommonInstructions">,
+) {
+  const [commonInstructions, groupInstructions, teamMemory] = await Promise.all([
+    agent.skipCommonInstructions ? Promise.resolve("") : commonInstructionsForOrg(db, orgId).catch(() => ""),
+    groupInstructionsForAgent(db, orgId, agent.groupId).catch(() => null),
+    teamMemoryForPrompt(db, orgId).catch(() => ""),
+  ]);
+  return { commonInstructions, groupInstructions, teamMemory };
+}
 
 export async function orgOf(deps: LiveVoiceDeps, orgId: string) {
   const [org] = await deps.db
@@ -783,6 +805,7 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       orgContext: org.context,
       recent: await recentLines(deps, orgId, input.channelId, { limit: 15 }),
       language: input.language ?? null,
+      ...(await voiceSharedContext(deps.db, orgId, agent)),
     });
     voice = liveVoiceFor(agent.id, agent.voice);
     brain = { orgId, userId, channelId: input.channelId, agentId: agent.id };
@@ -821,6 +844,7 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
       topic: room.topic,
       workspaceNotes: settings?.notes ?? null,
       agentNotes: all.find((a) => a.id === agent?.id)?.liveCallNotes ?? null,
+      ...(await voiceSharedContext(deps.db, orgId, agent)),
     });
     voice = liveVoiceFor(agent.id, agent.voice);
   } else if (input.kind === "listen") {
@@ -853,6 +877,7 @@ export async function startLiveSession(deps: LiveVoiceDeps, userId: string, orgI
         limit: 6,
       }),
       language: input.language ?? null,
+      ...(agent ? await voiceSharedContext(deps.db, orgId, agent) : {}),
     });
     voice = agent ? liveVoiceFor(agent.id, agent.voice) : DEFAULT_LIVE_VOICE;
   } else {

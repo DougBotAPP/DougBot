@@ -2868,6 +2868,9 @@ export const en = {
     moved: "{{name}} moved to {{group}}",
     movedOut: "{{name}} left {{group}}",
     undo: "Undo",
+    instructionsLabel: "Standing instructions for this department",
+    instructionsPlaceholder: "Optional rules shared by every agent in this department.",
+    instructionsEmpty: "No standing instructions for this department yet.",
   },
   /** The sidebar's AGENTES part: the agents that talk to me, by group (ADR 0083). */
   sidebarAgents: {
@@ -4446,6 +4449,24 @@ export const en = {
     purchaseLimitExample: "E.g. 200",
     purchaseLimitOff: "Every purchase asks",
   },
+  commonInstructions: {
+    title: "Common instructions (all agents)",
+    shortTitle: "Common instructions",
+    help: "Standing rules that every agent reads before its own instructions. Use this for company policies, tone of voice and rules you don't want to repeat per agent.",
+    placeholder: "E.g. Always reply concisely, cite sources and confirm before sending anything externally.",
+    empty: "No common instructions yet.",
+    saved: "Common instructions saved",
+    saveFailed: "Couldn't save common instructions. Try again.",
+    edit: "Edit",
+    inheritedTitle: "Inherited by all agents",
+    groupTitle: "Inherited from {{name}}",
+    skipLabel: "Ignore common instructions for this agent",
+    skipHint:
+      "When on, this agent skips the workspace rules above and follows only its own instructions (and its department's, if any).",
+    stateOn: "Active",
+    stateOff: "Ignored",
+    readOnly: "Only who configures the workspace or manages agents changes common instructions.",
+  },
   separateOperation: {
     title: "Separate operation",
     help: "The agents here also work in your other workspaces, like people employed by two companies. Only the craft goes back and forth: way of working, skills, lessons, rules and preferences that name nothing of the other company. Facts, decisions, notes, clients and connections stay in each.",
@@ -4865,6 +4886,7 @@ export const en = {
       active: "the state",
       access: "what it may do on its own",
       report: "when it posts",
+      brain: "the AI",
     },
     someFields: "some fields",
     someone: "someone",
@@ -7387,6 +7409,7 @@ export const en = {
       repos: "GitHub repositories",
       group: "Department",
       handle: "Mentions",
+      skipCommonInstructions: "Common instructions",
     },
     lines: {
       added_one: "{{count}} new line",
@@ -7779,6 +7802,11 @@ export const en = {
     removed: "Removed from team memory",
     make: "Make it the team's",
     made: "Every agent keeps it now",
+    addRule: "+ Add team rule",
+    addLabel: "New team rule",
+    addPlaceholder: "E.g. Always address clients by first name.",
+    added: "Added to team memory",
+    addAction: "Add rule",
   },
   memory: {
     /** A lesson from a refused change: what it was. */
@@ -9902,6 +9930,21 @@ export const en = {
   routines: {
     filters: "Filter recurring tasks",
     agentFilter: "Agent",
+    ai: {
+      label: "Routine AI",
+      agent: "Use the agent's AI",
+      own: "Choose AI for this routine",
+      ownChip: "Own AI · {{model}}",
+      agentHint: "Runs with the AI configured on {{agent}}.",
+      ownHint: "Runs only this routine with {{model}}, leaving {{agent}}'s main AI unchanged.",
+      saved: "This routine now runs with {{model}}.",
+      restored: "This routine uses {{agent}}'s AI again.",
+      model: "Model",
+      effort: "Effort",
+      account: "Account",
+      kind: "Who thinks",
+      auto: "Automatic",
+    },
     resume: "Resume",
     pause: "Pause",
     edit: "Edit",
@@ -17166,6 +17209,8 @@ export const en = {
       editorOnly:
         "Only who created the recurring task, the agent's owner, whoever can edit the agent or an admin can change it.",
       widgetFixed: "This recurring task keeps a widget up to date. Change it from its widget.",
+      modelUnavailable: "That API model does not have a key configured in this workspace yet.",
+      invalidKey: "Choose a valid API key for that model in this workspace.",
     },
     run: {
       notContinuable: "This answer can't be continued anymore.",

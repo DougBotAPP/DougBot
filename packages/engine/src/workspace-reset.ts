@@ -434,7 +434,7 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
     // `RESET_PARTIAL`: the Doug team goes with its agents, and each number stays connected with no agent on it.
     await tx
       .update(schema.organizationSettings)
-      .set({ dougTeam: null })
+      .set({ dougTeam: null, commonInstructions: "" })
       .where(eq(schema.organizationSettings.orgId, orgId));
     await tx
       .update(schema.whatsappAccounts)

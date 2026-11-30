@@ -130,6 +130,7 @@ import type {
   ChannelEvent,
   ChannelInput,
   ChannelOverride,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestStatus,
@@ -210,6 +211,8 @@ import type {
   RoleInput,
   RondaSchedule,
   Routine,
+  RoutineBrain,
+  RoutineBrainInput,
   RoutineHook,
   RoutineInput,
   RoutinePatch,
@@ -1551,7 +1554,7 @@ export const useAgentGroups = (orgId: string) => {
 };
 
 export type AgentGroupAction =
-  | { type: "create"; name: string; agentIds?: string[]; color?: string; icon?: string }
+  | { type: "create"; name: string; agentIds?: string[]; color?: string; icon?: string; instructions?: string }
   | ({ type: "update"; groupId: string } & AgentGroupPatch)
   | { type: "remove"; groupId: string }
   | {
@@ -1587,6 +1590,7 @@ export function useAgentGroupAction(orgId: string) {
             agentIds: action.agentIds,
             color: action.color,
             icon: action.icon,
+            instructions: action.instructions,
           });
         case "update": {
           const { type: _, groupId, ...patch } = action;
@@ -2851,6 +2855,25 @@ export function useSetInstinctMode(orgId: string) {
   return useMutation({
     mutationFn: (input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
     onSuccess: (view) => qc.setQueryData(keys.instinct(orgId), view),
+  });
+}
+
+/** Workspace-wide common instructions inherited by all agents (docs/adr/doug-0086-common-agent-instructions.md). */
+export function useCommonInstructions(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.commonInstructions(orgId),
+    queryFn: () => api.orgs.commonInstructions(orgId),
+    enabled,
+  });
+}
+
+export function useSetCommonInstructions(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
+    onSuccess: (view: CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
   });
 }
 
@@ -4519,12 +4542,14 @@ export function useMemoryAction(orgId: string, agentId: string) {
         | { type: "archive"; id: string; archived: boolean }
         | { type: "confirm"; id: string }
         | { type: "team"; id: string }
+        | { type: "addTeam"; text: string }
         | { type: "reach"; id: string; reach: "all" | "here" },
-    ) => {
+    ): Promise<unknown> => {
       if (action.type === "edit") return api.memory.edit(orgId, action.id, action.text);
       if (action.type === "pin") return api.memory.setPinned(orgId, action.id, action.pinned);
       if (action.type === "confirm") return api.memory.confirm(orgId, action.id);
       if (action.type === "team") return api.memory.makeTeam(orgId, action.id);
+      if (action.type === "addTeam") return api.memory.addTeam(orgId, action.text);
       if (action.type === "reach") return api.memory.setReach(orgId, action.id, action.reach);
       return api.memory.setArchived(orgId, action.id, action.archived);
     },
@@ -5404,6 +5429,31 @@ export const useRoutineRuns = (orgId: string, id: string | null) => {
     enabled: Boolean(id),
   });
 };
+
+/** What thinks on one routine: its own AI, or its agent's (`docs/adr/doug-0085-routine-brain.md`). */
+export const useRoutineBrain = (orgId: string, id: string | null, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.routineBrain(orgId, id ?? ""),
+    queryFn: () => api.routines.brain(orgId, id ?? ""),
+    enabled: Boolean(id) && enabled,
+  });
+};
+
+/** Sets an AI of its own for a routine (`RoutineBrainInput`), or `null` to return to the agent's own AI. */
+export function useSetRoutineBrain(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: RoutineBrainInput | null): Promise<RoutineBrain> =>
+      input === null ? api.routines.clearBrain(orgId, id) : api.routines.setBrain(orgId, id, input),
+    meta: { silent: true },
+    onSuccess: (next) => {
+      qc.setQueryData(keys.routineBrain(orgId, id), next);
+      void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
+    },
+  });
+}
 
 /** A webhook routine's address and latest calls (ADR 0106), for who manages it. */
 export const useRoutineHook = (orgId: string, id: string | null) => {

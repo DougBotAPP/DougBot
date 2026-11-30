@@ -157,6 +157,7 @@ import type {
   CliInstall,
   CodeSent,
   CommandApproval,
+  CommonInstructions,
   CompanyRequest,
   CompanyRequestInvite,
   CompanyRequestPage,
@@ -379,6 +380,8 @@ import type {
   RondaSchedule,
   RosterMember,
   Routine,
+  RoutineBrain,
+  RoutineBrainInput,
   RoutineHook,
   RoutineInput,
   RoutinePatch,
@@ -905,6 +908,10 @@ export interface ApiClient {
     instinct(orgId: string): Promise<InstinctMode>;
     /** Owners and administrators: turns instinct mode on or off. */
     setInstinct(orgId: string, input: { on?: boolean; purchaseLimitCents?: number | null }): Promise<InstinctMode>;
+    /** Standing instructions shared across every agent in the workspace. */
+    commonInstructions(orgId: string): Promise<CommonInstructions>;
+    /** Updates workspace-wide common instructions (`configure` or `manage_agents`). */
+    setCommonInstructions(orgId: string, instructions: string): Promise<CommonInstructions>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;
@@ -975,7 +982,7 @@ export interface ApiClient {
     /** After the other groups, with `agentIds` in it in that order (out of any group they were in). */
     create(
       orgId: string,
-      input: { name: string; agentIds?: string[]; color?: string; icon?: string },
+      input: { name: string; agentIds?: string[]; color?: string; icon?: string; instructions?: string },
     ): Promise<AgentGroup[]>;
     /** Renames it, or moves it among the groups (`index`). */
     update(orgId: string, groupId: string, patch: AgentGroupPatch): Promise<AgentGroup[]>;
@@ -1697,6 +1704,8 @@ export interface ApiClient {
     listTeam(orgId: string): Promise<Memory[]>;
     /** Tornar do time (ADR 0167): an agent's memory becomes the team's; its copies are archived. */
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
+    /** Adds a workspace-wide team rule directly (`kind: "preference"`). */
+    addTeam(orgId: string, content: string): Promise<void>;
     edit(orgId: string, memoryId: string, text: string): Promise<Memory>;
     setPinned(orgId: string, memoryId: string, pinned: boolean): Promise<Memory>;
     setArchived(orgId: string, memoryId: string, archived: boolean): Promise<Memory>;
@@ -2176,6 +2185,12 @@ export interface ApiClient {
     setWebhookSecret(orgId: string, provider: WebhookProvider, secret: string): Promise<WebhookSetup>;
     /** Adds the GitHub webhook to a repository (`owner/name`) with the workspace's GitHub access. */
     addWebhookToRepo(orgId: string, repo: string): Promise<WebhookSetup>;
+    /** What thinks on this routine: its own AI, or its agent's (`docs/adr/doug-0085-routine-brain.md`). */
+    brain(orgId: string, id: string): Promise<RoutineBrain>;
+    /** Sets an AI of its own for this routine's runs. */
+    setBrain(orgId: string, id: string, input: RoutineBrainInput): Promise<RoutineBrain>;
+    /** Restores the agent's own AI for this routine. */
+    clearBrain(orgId: string, id: string): Promise<RoutineBrain>;
   };
   /** The org wiki: pages in folders, `[[links]]`, backlinks, history and the graph. */
   wiki: {

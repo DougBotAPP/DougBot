@@ -1346,6 +1346,13 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_item_key_created_at_index" ON "instinct_purchases" USING btree ("org_id", "item_key", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "instinct_purchases_org_id_run_id_index" ON "instinct_purchases" USING btree ("org_id", "run_id")`,
+  // A routine's own AI when it isn't its agent's (docs/adr/doug-0085-routine-brain.md): kept outside `target`, which
+  // `syncWidgetRoutine` rewrites whole.
+  `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "brain" jsonb`,
+  // Common instructions across all agents and agent groups (docs/adr/doug-0086-common-agent-instructions.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,
+  `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "skip_common_instructions" boolean NOT NULL DEFAULT false`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

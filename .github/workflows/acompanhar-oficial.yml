@@ -267,6 +267,11 @@ jobs:
             apps/extension/test/protocol.test.ts
             packages/db/test/migrate-steps.test.ts
             packages/db/test/schema.test.ts
+            packages/engine/test/routine-brain.test.ts
+            apps/server/test/routines-brain.test.ts
+            packages/engine/test/workspace-reset.test.ts
+            packages/engine/test/common-instructions.test.ts
+            apps/server/test/common-instructions.test.ts
             apps/web/test/browser-card-stack.test.tsx
             apps/web/test/channel-display-name.test.tsx
           )

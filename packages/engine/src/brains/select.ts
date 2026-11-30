@@ -38,7 +38,7 @@ import {
   rightHandStandIn,
   thinkingAgent,
 } from "../right-hand";
-import { withRondaModel } from "../ronda";
+import { withRoutineBrain } from "../routine-brain";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
@@ -1140,9 +1140,9 @@ export async function resolveBrain(
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
   const person = await rightHandPerson(deps.db, given, run);
   const thinker = options.thinker ?? (await thinkingAgent(deps.db, given, person));
-  // A ronda's own model thinks for its run, in place of the agent's brain (ADR 9004 §5). A stand-in plan is the
+  // A routine's own AI (or a ronda's model) thinks for its run, in place of the agent's brain (docs/adr/doug-0085-routine-brain.md). A stand-in plan is the
   // thinker already.
-  const agent = options.thinker ? thinker : await withRondaModel(deps.db, thinker, run);
+  const agent = options.thinker ? thinker : await withRoutineBrain(deps.db, thinker, run);
   let kind = brainFor(agent, run, mission);
   const base = mission ? { missionId: mission.missionId } : {};
   if (kind === "model") {

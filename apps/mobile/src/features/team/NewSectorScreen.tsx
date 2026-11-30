@@ -1,18 +1,21 @@
 import { useAgentGroupAction } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
-import { GroupedField, GroupedList, useFieldText, useToast } from "@/ui";
+import { GroupedField, GroupedHeader, GroupedList, useFieldText, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Gap, SettingsPage } from "../settings/parts";
 import { useColors, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
+import { overLimit, TextArea } from "../shared/TextArea";
 
 /** The web's name field (the server takes up to this many characters). */
 const NAME_MAX = 80;
+const GROUP_LIMIT = { max: FIELD_LIMITS.groupInstructions };
 
-/** The first setor from the phone: its name is all it needs. Its color, icon and lead are set on the web. */
+/** The first setor from the phone: its name and optional standing instructions. */
 export function NewSectorScreen() {
   const { t } = useTranslation();
   const c = useColors();
@@ -20,10 +23,12 @@ export function NewSectorScreen() {
   const toast = useToast();
   const action = useAgentGroupAction(useOrgId());
   const [name, setName] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const tooLong = overLimit(instructions, GROUP_LIMIT);
   const save = () => {
-    if (!name.trim() || action.isPending) return;
+    if (!name.trim() || tooLong || action.isPending) return;
     action.mutate(
-      { type: "create", name: name.trim() },
+      { type: "create", name: name.trim(), instructions: instructions.trim() || undefined },
       {
         onSuccess: () => {
           successHaptic();
@@ -36,7 +41,7 @@ export function NewSectorScreen() {
   return (
     <SettingsPage
       title={t("agentGroups.newGroup")}
-      action={{ label: t("agentGroups.create"), onPress: save, disabled: action.isPending || !name.trim() }}
+      action={{ label: t("agentGroups.create"), onPress: save, disabled: action.isPending || !name.trim() || tooLong }}
     >
       <Gap />
       <GroupedList>
@@ -56,6 +61,16 @@ export function NewSectorScreen() {
           />
         </GroupedField>
       </GroupedList>
+      <Gap />
+      <GroupedHeader>{t("agentGroups.instructionsLabel")}</GroupedHeader>
+      <TextArea
+        value={instructions}
+        onChangeText={setInstructions}
+        limit={GROUP_LIMIT}
+        placeholder={t("agentGroups.instructionsPlaceholder")}
+        minHeight={120}
+        editable={!action.isPending}
+      />
     </SettingsPage>
   );
 }
