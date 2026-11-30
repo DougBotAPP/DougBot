@@ -6146,7 +6146,8 @@
       "onAccount": "di akun {{account}}",
       "connect": "Hubungkan akun lain",
       "noneLimited": "Belum ada akun lain yang punya kuota sekarang. Hubungkan akun lain atau tunggu batasnya diperbarui.",
-      "goesOn": "{{agent}} lanjut dengan {{model}}"
+      "goesOn": "{{agent}} lanjut dengan {{model}}",
+      "continuesOn": "{{name}} lanjut dengan"
     },
     "noQuota": {
       "title": "Kuota habis sekarang",

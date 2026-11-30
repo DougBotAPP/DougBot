@@ -6330,7 +6330,8 @@
       "onAccount": "{{account}} hesabında",
       "connect": "Başka bir hesap bağla",
       "noneLimited": "Şu anda başka hiçbir hesapta yer yok. Başka bir hesap bağlayın veya sınırın yenilenmesini bekleyin.",
-      "goesOn": "{{agent}}, {{model}} ile devam ediyor"
+      "goesOn": "{{agent}}, {{model}} ile devam ediyor",
+      "continuesOn": "{{name}} şununla devam eder"
     },
     "noQuota": {
       "title": "Şu an kotası yok",

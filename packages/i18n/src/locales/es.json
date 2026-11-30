@@ -6531,7 +6531,8 @@
       "onAccount": "en la cuenta {{account}}",
       "connect": "Conectar otra cuenta",
       "noneLimited": "Ninguna otra cuenta tiene margen ahora. Conecta otra cuenta o espera a que el límite se renueve.",
-      "goesOn": "{{agent}} sigue con {{model}}"
+      "goesOn": "{{agent}} sigue con {{model}}",
+      "continuesOn": "{{name}} continúa con"
     },
     "noQuota": {
       "title": "Sin cuota ahora",

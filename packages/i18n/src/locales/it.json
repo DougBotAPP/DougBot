@@ -6547,7 +6547,8 @@
       "onAccount": "sull'account {{account}}",
       "connect": "Collega un altro account",
       "noneLimited": "Nessun altro account ha margine ora. Collega un altro account o aspetta che il limite si rinnovi.",
-      "goesOn": "{{agent}} continua con {{model}}"
+      "goesOn": "{{agent}} continua con {{model}}",
+      "continuesOn": "{{name}} continua con"
     },
     "noQuota": {
       "title": "Senza quota ora",

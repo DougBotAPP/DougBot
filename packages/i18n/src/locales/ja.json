@@ -6131,7 +6131,8 @@
       "onAccount": "{{account}} アカウントで",
       "connect": "別のアカウントを接続",
       "noneLimited": "今は空きのあるアカウントがありません。別のアカウントを接続するか、上限のリセットを待ってください。",
-      "goesOn": "{{agent}} は {{model}} で続けます"
+      "goesOn": "{{agent}} は {{model}} で続けます",
+      "continuesOn": "{{name}}はこちらで続けます"
     },
     "noQuota": {
       "title": "いま上限に達しています",

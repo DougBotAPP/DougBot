@@ -6359,7 +6359,8 @@
       "onAccount": "op het account {{account}}",
       "connect": "Ander account koppelen",
       "noneLimited": "Geen ander account heeft nu ruimte. Koppel een ander account of wacht tot de limiet weer vrijkomt.",
-      "goesOn": "{{agent}} gaat verder met {{model}}"
+      "goesOn": "{{agent}} gaat verder met {{model}}",
+      "continuesOn": "{{name}} gaat verder met"
     },
     "noQuota": {
       "title": "Nu zonder quotum",

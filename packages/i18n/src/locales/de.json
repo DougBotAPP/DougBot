@@ -6348,7 +6348,8 @@
       "onAccount": "im Konto {{account}}",
       "connect": "Weiteres Konto verbinden",
       "noneLimited": "Kein anderes Konto hat gerade Platz. Verbinde ein weiteres Konto oder warte, bis das Limit zurückgesetzt wird.",
-      "goesOn": "{{agent}} macht mit {{model}} weiter"
+      "goesOn": "{{agent}} macht mit {{model}} weiter",
+      "continuesOn": "{{name}} macht weiter mit"
     },
     "noQuota": {
       "title": "Gerade ohne Kontingent",

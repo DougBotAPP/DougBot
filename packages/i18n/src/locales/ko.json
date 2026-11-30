@@ -6129,7 +6129,8 @@
       "onAccount": "{{account}} 계정에서",
       "connect": "다른 계정 연결",
       "noneLimited": "지금 여유가 있는 다른 계정이 없습니다. 다른 계정을 연결하거나 한도가 초기화될 때까지 기다리세요.",
-      "goesOn": "{{agent}}이(가) {{model}}(으)로 계속합니다"
+      "goesOn": "{{agent}}이(가) {{model}}(으)로 계속합니다",
+      "continuesOn": "{{name}}은(는) 여기서 계속해요"
     },
     "noQuota": {
       "title": "지금 할당량 없음",

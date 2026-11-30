@@ -6998,6 +6998,7 @@ export const en = {
       connect: "Connect another account",
       noneLimited: "No other account has room now. Connect another account or wait for the limit to reset.",
       goesOn: "{{agent}} carries on with {{model}}",
+      continuesOn: "{{name}} carries on with",
     },
     noQuota: {
       title: "Out of quota now",
