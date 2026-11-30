@@ -851,7 +851,7 @@ export function createBrowserToolSource(
 
   /**
    * The agent's browser for this call: its computer (or a connected device named in `computer`,
-   * docs/adr/doug-0091-vps-to-mac-direct-bridge.md), the agent, its sites (or why it can't be used), and what the
+   * docs/adr/doug-0100-vps-to-mac-direct-bridge.md), the agent, its sites (or why it can't be used), and what the
    * runner's answers say their commands waited on, summed (`setup`, protocol 27).
    */
   async function linkFor(

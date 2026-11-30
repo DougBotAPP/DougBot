@@ -47,7 +47,7 @@ function defaultSpawn(pid: number): ChildProcess | null {
 }
 
 /**
- * Optional macOS idle-sleep prevention while on AC power (docs/adr/doug-0091-vps-to-mac-direct-bridge.md).
+ * Optional macOS idle-sleep prevention while on AC power (docs/adr/doug-0100-vps-to-mac-direct-bridge.md).
  * Keeps `caffeinate -i -w <pid>` alive only while enabled and drawing from AC power; releases it
  * immediately when switched to battery or disabled, so battery life is never drained unexpectedly.
  */

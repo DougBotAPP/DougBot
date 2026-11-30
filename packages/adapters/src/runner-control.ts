@@ -113,7 +113,7 @@ export interface ControlStatus {
   phones?: RunnerPhone[];
   /** The OS user agents' commands run as here (absent: older runner). */
   user?: string;
-  /** Active macOS Computer Use session on this Mac (ADR doug-0091): drives the Notch indicator + Stop button. */
+  /** Active macOS Computer Use session on this Mac (ADR doug-0100): drives the Notch indicator + Stop button. */
   macDesktop?: { active: boolean; agentId: string; agentName: string; startedAt: string } | null;
   /**
    * Grows by one for every status the runner reports (events and `status` replies alike), from 1
@@ -185,7 +185,7 @@ export interface ControlConfigPatch {
   taskMaxSeconds?: number;
   brainIdleMinutes?: number;
   brainMaxProcesses?: number;
-  /** macOS: keep this Mac awake with `caffeinate -i` while connected to AC power (ADR doug-0091). */
+  /** macOS: keep this Mac awake with `caffeinate -i` while connected to AC power (ADR doug-0100). */
   keepAwakeOnAc?: boolean;
 }
 
@@ -276,7 +276,7 @@ export type ControlRequest =
   | { type: "reconnect" }
   /** Closes an agent's browser on this computer (the tray's "Parar"); its profile stays. */
   | { type: "browser.stop"; agentId: string }
-  /** Stops an active macOS Computer Use session immediately (Notch "Parar", ADR doug-0091). */
+  /** Stops an active macOS Computer Use session immediately (Notch "Parar", ADR doug-0100). */
   | { type: "desktop.stop" }
   /**
    * ADR 0041: the computer brains' accounts on this computer. `accounts.list`

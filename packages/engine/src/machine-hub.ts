@@ -1014,7 +1014,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       throw new MachineRequestError("not_allowed", RIGHT_HAND_OWN_ID_MESSAGE);
     }
     if (!agent) {
-      // Defense in depth (docs/adr/doug-0091-vps-to-mac-direct-bridge.md): the right hand's shared workspace seat
+      // Defense in depth (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): the right hand's shared workspace seat
       // never reaches a person's connected computer (`kind === "connected"`).
       if (machineKind === "connected" && UUID.test(scope.id)) {
         const [seat] = await db

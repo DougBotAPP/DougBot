@@ -1797,7 +1797,7 @@ export function createSandboxToolSource(
   ];
 
   /**
-   * `request_folder_access` (ADR 0036 §8, protocol 10; ADR doug-0091 for `computer`): asks the person at the
+   * `request_folder_access` (ADR 0036 §8, protocol 10; ADR doug-0100 for `computer`): asks the person at the
    * computer for a folder outside the agent's own. Never blocks: granted at once when already allowed, else the
    * agent is woken here when they answer.
    */

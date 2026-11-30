@@ -184,7 +184,7 @@ export interface Host {
   reopen(): Promise<void>;
   autostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
-  /** macOS: keep this Mac connected in the background via LaunchAgents after quitting the app (ADR doug-0091). */
+  /** macOS: keep this Mac connected in the background via LaunchAgents after quitting the app (ADR doug-0100). */
   backgroundService(): Promise<boolean>;
   setBackgroundService(on: boolean): Promise<void>;
   notify(title: string, body: string): Promise<void>;

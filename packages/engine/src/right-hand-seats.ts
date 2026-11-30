@@ -243,7 +243,7 @@ export type SeatRefusal = "no_home" | "not_home" | "not_system" | "no_seat";
 /**
  * `userId`'s seat (or with `SHARED_SEAT` the shared one) on `machine` as a request's agent, or why there is none. The
  * one place a seat is given: on the workspace's own computer (where each agent is its own OS user), or on a connected
- * personal computer (`kind === "connected"`, docs/adr/doug-0091-vps-to-mac-direct-bridge.md) strictly when `userId` is
+ * personal computer (`kind === "connected"`, docs/adr/doug-0100-vps-to-mac-direct-bridge.md) strictly when `userId` is
  * a real person (never `SHARED_SEAT`) approved by `mayUseDevice` for that machine.
  * `told`: tells the workspace's computers of a seat just made, which they list like an agent (its containers, its
  * desktop kept), before its first request. `make` off (reading a screen's state): a seat that doesn't exist yet is

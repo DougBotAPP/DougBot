@@ -27,7 +27,7 @@ const MAX_LINE: usize = 1024 * 1024;
 const SIDECAR: &str = "agentes-runner";
 /// How long a runner may take to finish after `shutdown` before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(4);
-/// Desktop-managed LaunchAgent preference file in app data dir (ADR doug-0091).
+/// Desktop-managed LaunchAgent preference file in app data dir (ADR doug-0100).
 const BACKGROUND_SERVICE_FILE: &str = "background-service.json";
 /// Label prefix matching `apps/server/runner/service.ts` (`DESKTOP_LAUNCHD_PREFIX`).
 const DESKTOP_LAUNCHD_PREFIX: &str = "chat.agentes.runner.desktop.";
@@ -169,7 +169,7 @@ impl Runners {
     }
 
     /// On macOS, when "Keep this Mac available in the background" is enabled, hand off paired homes to LaunchAgents
-    /// so the runner stays connected after the desktop app quits (ADR doug-0091).
+    /// so the runner stays connected after the desktop app quits (ADR doug-0100).
     pub fn handoff_to_background(&self, app: &AppHandle) {
         if !background_service_enabled(app) {
             return;
@@ -621,7 +621,7 @@ pub fn background_service_enabled(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
-/// Enables or disables keeping paired homes running in the background via LaunchAgents on macOS (ADR doug-0091).
+/// Enables or disables keeping paired homes running in the background via LaunchAgents on macOS (ADR doug-0100).
 pub fn set_background_service(app: &AppHandle, on: bool) -> Result<(), String> {
     if !cfg!(target_os = "macos") {
         return Ok(());

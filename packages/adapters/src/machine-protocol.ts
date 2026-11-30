@@ -7,11 +7,11 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 73;
+export const MACHINE_PROTOCOL_VERSION = 76;
 export const MIN_RUNNER_PROTOCOL = 1;
-/** Protocol 73 (ADR doug-0091): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
-export const MAC_AUTOMATION_PROTOCOL = 73;
-export const MAC_DESKTOP_PROTOCOL = 73;
+/** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
+export const MAC_AUTOMATION_PROTOCOL = 76;
+export const MAC_DESKTOP_PROTOCOL = 76;
 export const MAC_AUTOMATION_LIMITS = {
   app: 120,
   shortcut: 160,
@@ -2658,7 +2658,7 @@ export interface RunnerTools {
   desktop?: boolean;
   /** Protocol 18: terminals people open as an agent (ADR 0058). Absent = off. */
   terminal?: boolean;
-  /** Protocol 73 (ADR doug-0091): native macOS automation (`mac.*`). Off by default. */
+  /** Protocol 76 (ADR doug-0100): native macOS automation (`mac.*`). Off by default. */
   macAutomation?: boolean;
 }
 
@@ -3034,7 +3034,7 @@ export type MachineRequest = (
    * hub just before it is sent on the socket (never stored in `machine_rpc`).
    */
   | { op: "egress.upstream"; upstream: EgressUpstream | null }
-  /** Protocol 73 (ADR doug-0091): native macOS automation (darwin only, behind `access.tools.macAutomation`). */
+  /** Protocol 76 (ADR doug-0100): native macOS automation (darwin only, behind `access.tools.macAutomation`). */
   | { op: "mac.open_app"; app: string; urlOrFile?: string }
   | { op: "mac.run_shortcut"; name: string; input?: string; timeoutSeconds?: number }
   | { op: "mac.applescript"; app: string; script: string; timeoutSeconds?: number }
@@ -3402,7 +3402,7 @@ export type MachineErrorCode =
   | "phone_not_ready"
   /** A tool the op needs isn't on the computer and couldn't be fetched (adb, Maestro, scrcpy, Xcode); the message says which. */
   | "tool_missing"
-  /** Protocol 73 (ADR doug-0091): physical mouse or keyboard input on a Mac paused the agent's desktop session. */
+  /** Protocol 76 (ADR doug-0100): physical mouse or keyboard input on a Mac paused the agent's desktop session. */
   | "user_interrupted"
   | "bad_request"
   | "internal";

@@ -47,7 +47,7 @@ export interface RunnerConfig {
   brainIdleMinutes?: number;
   /** Brain turns: at most this many Claude Code processes kept alive (default 3). */
   brainMaxProcesses?: number;
-  /** macOS: keep this Mac awake with `caffeinate -i` while connected to AC power (ADR doug-0091). */
+  /** macOS: keep this Mac awake with `caffeinate -i` while connected to AC power (ADR doug-0100). */
   keepAwakeOnAc?: boolean;
   /**
    * A home something else keeps: `desktop`, the desktop app's (ADR 0036);

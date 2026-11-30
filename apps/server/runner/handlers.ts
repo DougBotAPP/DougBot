@@ -363,9 +363,9 @@ export interface HandlerContext {
   browserViews?: BrowserViews;
   /** Protocol 21: the agents' use of their own desktops (ADR 0062); without it the runner refuses `desktop.look`… */
   desktopUse?: DesktopManager;
-  /** Protocol 73 (ADR doug-0091): native macOS automation (darwin only). */
+  /** Protocol 76 (ADR doug-0100): native macOS automation (darwin only). */
   macAutomation?: MacAutomationRunner;
-  /** Protocol 73 (ADR doug-0091, ADR 0031 §7): native macOS Computer Use (darwin only, no Xvnc/XFCE). */
+  /** Protocol 76 (ADR doug-0100, ADR 0031 §7): native macOS Computer Use (darwin only, no Xvnc/XFCE). */
   macDesktop?: MacDesktopManager;
   /** A person takes control of the agent's desktop: what the agent's pointer and keys are doing stops. */
   desktopTaken?: (agentId: string) => void;

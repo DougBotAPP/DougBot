@@ -1,4 +1,4 @@
-# doug-0091: Direct VPS to Mac Bridge (Native Automation & Computer Use)
+# doug-0100: Direct VPS to Mac Bridge (Native Automation & Computer Use)
 
 Status: accepted, 2026-11-29. This instance's own.
 
@@ -39,9 +39,9 @@ In a hybrid DougBot topology — a VPS hosting the server and workspace agents a
 - `apps/desktop/src-tauri/src/prepare.rs` exposes `accessibility_access` via `AXIsProcessTrusted` FFI and opens `Privacy_Accessibility` and `Privacy_Automation` in System Settings.
 - `apps/desktop/src/control/this-mac.ts`, `permissions.ts`, and `ui/permissions.tsx` display Accessibility and Automation status cards alongside Screen Recording and Full Disk Access, localized across all 14 desktop locales.
 
-### 5. Native macOS Automation Layer (`protocol 73`, `mac.*` & `mac_*` Tools)
+### 5. Native macOS Automation Layer (`protocol 76`, `mac.*` & `mac_*` Tools)
 
-- **Protocol (`packages/adapters/src/machine-protocol.ts`)**: bumps `MACHINE_PROTOCOL_VERSION` to `73` (`MAC_AUTOMATION_PROTOCOL = 73`, `MAC_DESKTOP_PROTOCOL = 73`), adds `RunnerTools.macAutomation`, `"user_interrupted"` to `MachineErrorCode`, and five typed ops: `mac.open_app`, `mac.run_shortcut`, `mac.applescript`, `mac.clipboard_read`, `mac.clipboard_write`.
+- **Protocol (`packages/adapters/src/machine-protocol.ts`)**: bumps `MACHINE_PROTOCOL_VERSION` to `76` (`MAC_AUTOMATION_PROTOCOL = 76`, `MAC_DESKTOP_PROTOCOL = 76`), adds `RunnerTools.macAutomation`, `"user_interrupted"` to `MachineErrorCode`, and five typed ops: `mac.open_app`, `mac.run_shortcut`, `mac.applescript`, `mac.clipboard_read`, `mac.clipboard_write`.
 - **Runner (`apps/server/runner/mac-automation.ts`, `handlers.ts`, `daemon.ts`)**: darwin-only `MacAutomationRunner` executing `/usr/bin/open`, `/usr/bin/shortcuts`, `/usr/bin/osascript` (script via stdin, never shell interpolation), `/usr/bin/pbpaste`, and `/usr/bin/pbcopy` via direct `execFile`/`spawn`, with strict input bounds, leading-`-`/NUL rejection, `redactCommon` output redaction, and explicit TCC `-1743` error mapping. Gated by `access.tools.macAutomation` (with fallback to `desktop` when unset) and exposed in `apps/desktop/src/windows/prefs/Tools.tsx`.
 - **Engine (`packages/engine/src/mac-tools.ts`, `tools/gateway.ts`, `tools/run-policy.ts`)**: registers `createMacToolSource` offering:
   - `mac_open_app`: launches/focuses a native macOS app (logged in `audit_log`).

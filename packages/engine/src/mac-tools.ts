@@ -60,7 +60,7 @@ function explainMacError(error: unknown, machineId: string, machineName: string)
 }
 
 /**
- * Native macOS automation tools (docs/adr/doug-0091-vps-to-mac-direct-bridge.md):
+ * Native macOS automation tools (docs/adr/doug-0100-vps-to-mac-direct-bridge.md):
  * `mac_open_app`, `mac_run_shortcut`, `mac_applescript`, `mac_clipboard`.
  * Offered whenever a connected macOS computer accessible to the requester exists in the workspace.
  * Enforces `checkDeviceUse`, `machineScope`, `untrustedBlock` on external output, Tool Gateway approvals

@@ -572,11 +572,11 @@ export class RunnerDaemon implements RequestObserver {
    * with, so a CLI installed since is found only through the registry.
    */
   private readonly refreshPath: (() => void) | undefined;
-  /** macOS: optional `caffeinate -i` while connected to AC power (ADR doug-0091). */
+  /** macOS: optional `caffeinate -i` while connected to AC power (ADR doug-0100). */
   private readonly acPower: AcCaffeinate;
-  /** macOS: native automation ops (`mac.*`, ADR doug-0091). */
+  /** macOS: native automation ops (`mac.*`, ADR doug-0100). */
   private readonly macAutomation = new MacAutomationRunner();
-  /** macOS: native Computer Use (`desktop.*`, ADR doug-0091, ADR 0031 §7). */
+  /** macOS: native Computer Use (`desktop.*`, ADR doug-0100, ADR 0031 §7). */
   private readonly macDesktop: MacDesktopManager | null;
 
   constructor(private readonly opts: DaemonOptions) {

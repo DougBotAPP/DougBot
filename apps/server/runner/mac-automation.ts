@@ -120,7 +120,7 @@ function cut(text: string, max: number): string {
 }
 
 /**
- * Native macOS automation ops (docs/adr/doug-0091-vps-to-mac-direct-bridge.md):
+ * Native macOS automation ops (docs/adr/doug-0100-vps-to-mac-direct-bridge.md):
  * `mac.open_app`, `mac.run_shortcut`, `mac.applescript`, `mac.clipboard_read`, `mac.clipboard_write`.
  * Strictly darwin-only, zero shell interpolation (`spawn` with argv array), bounded inputs/outputs.
  */

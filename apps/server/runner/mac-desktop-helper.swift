@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Native macOS Computer Use helper (docs/adr/doug-0091-vps-to-mac-direct-bridge.md, ADR 0031 §7).
+// Native macOS Computer Use helper (docs/adr/doug-0100-vps-to-mac-direct-bridge.md, ADR 0031 §7).
 // Communicates over stdin/stdout JSON lines using Apple Accessibility (AXUIElement),
 // CoreGraphics (CGEvent, idle time), AppKit (NSWorkspace), and screencapture.
 // No Xvnc, no XFCE, no third-party dependencies.

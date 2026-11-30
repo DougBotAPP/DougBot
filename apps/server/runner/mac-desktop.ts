@@ -289,7 +289,7 @@ class SwiftMacHelper implements MacDesktopHelper {
 }
 
 /**
- * Native macOS Computer Use manager (docs/adr/doug-0091-vps-to-mac-direct-bridge.md, ADR 0031 §7).
+ * Native macOS Computer Use manager (docs/adr/doug-0100-vps-to-mac-direct-bridge.md, ADR 0031 §7).
  * Implements `desktop.look`, `desktop.act`, `desktop.capture`, `desktop.apps` over native macOS
  * Accessibility + CoreGraphics + screencapture without Xvnc/XFCE.
  *

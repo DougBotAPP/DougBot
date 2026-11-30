@@ -37,7 +37,7 @@ export type AgentDesktopUseStatus =
 /**
  * Whether `machineId` can serve desktop use right now:
  * - Linux (ADR 0062 §3): protocol >= 21, `desktop` and `commands` switches on, `desktopUse.available`.
- * - Connected macOS (docs/adr/doug-0091-vps-to-mac-direct-bridge.md, ADR 0031 §7): protocol >= 73,
+ * - Connected macOS (docs/adr/doug-0100-vps-to-mac-direct-bridge.md, ADR 0031 §7): protocol >= 76,
  *   `desktop` switch on, `desktopUse.available` (native Accessibility/CGEvent, no Xvnc/XFCE or `commands` switch).
  */
 export async function machineDesktopUseStatus(

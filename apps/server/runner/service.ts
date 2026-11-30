@@ -272,7 +272,7 @@ export function launchdPlist(launch: Launch, args: readonly string[] = ["start"]
   );
 }
 
-/** Label prefix for desktop-managed background LaunchAgents (one per paired home, ADR doug-0091). */
+/** Label prefix for desktop-managed background LaunchAgents (one per paired home, ADR doug-0100). */
 export const DESKTOP_LAUNCHD_PREFIX = `${LAUNCHD_LABEL}.desktop.`;
 
 /** Sanitized LaunchAgent label for a desktop home id. */

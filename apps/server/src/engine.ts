@@ -756,7 +756,7 @@ export function buildEngine(o: EngineOptions) {
         artifacts,
         publicUrl: config.PUBLIC_URL,
       }),
-      // Native macOS automation on connected Macs (docs/adr/doug-0091-vps-to-mac-direct-bridge.md).
+      // Native macOS automation on connected Macs (docs/adr/doug-0100-vps-to-mac-direct-bridge.md).
       createMacToolSource({
         db,
         machines: { hub: machineHub },
