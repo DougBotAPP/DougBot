@@ -282,6 +282,24 @@ const sameToken = (a: string, b: string) => {
 /** Calls the bridge may send again after a reconnect (the server answers them the same way twice). */
 const RESEND_SAFE = new Set<string>([PERMISSION_TOOL, "get_context", LIST]);
 
+/**
+ * Tools that open a person-facing card (approval, question, secret, connection, takeover, review): while one is
+ * waiting for a person, live steers must wait instead of preempting the tool (`personRequests`,
+ * docs/adr/doug-0091-steer-like-lab.md).
+ */
+export const PERSON_CARD_TOOLS = new Set<string>([
+  PERMISSION_TOOL,
+  "ask_user",
+  "ask_choices",
+  "request_approval",
+  "request_secret",
+  "request_connection",
+  "browser_ask_person",
+  "desktop_ask_person",
+  "ask_decision",
+  "request_review",
+]);
+
 /** How long a relayed call may take (an upload of a large file takes minutes). */
 export const MCP_CALL_TIMEOUT_MS = 6 * 60_000;
 
@@ -318,6 +336,8 @@ export class McpBridge {
   private readonly waiting = new Map<string, { frame: RunnerFrame; tool: string }>();
   /** The list each MCP process got last (by its task or process id), for the run it was for. */
   private readonly lists = new Map<string, { run: string; at: number; reply: IpcReply }>();
+  /** Pending `permission_prompt` request ids per task so `personRequests` stays active across poll sleeps. */
+  private readonly pendingPermissions = new Map<string, Set<string>>();
 
   constructor(
     private readonly opts: {
@@ -328,11 +348,21 @@ export class McpBridge {
        * A tool call of `taskId`'s starts being relayed (+1) or got its answer (-1): a brain process waits on us
        * meanwhile, so its turn's silence isn't its own (`BrainManager.bridgeCall`).
        */
-      onCall?: (taskId: string, delta: 1 | -1) => void;
+      onCall?: (taskId: string, delta: 1 | -1, tool?: string) => void;
+      /** A person-facing card opened (+1) or settled (-1) for `taskId` (`BrainManager.personWait`). */
+      onPersonWait?: (taskId: string, delta: 1 | -1) => void;
       log?: (line: string) => void;
       callTimeoutMs?: number;
     },
   ) {}
+
+  /** Releases any tracked pending permission waits for `taskId` when its turn finishes. */
+  clearPersonWaits(taskId: string) {
+    const set = this.pendingPermissions.get(taskId);
+    if (!set) return;
+    this.pendingPermissions.delete(taskId);
+    for (let i = 0; i < set.size; i++) this.opts.onPersonWait?.(taskId, -1);
+  }
 
   get socketPath() {
     return this.opts.socketPath;
@@ -544,11 +574,51 @@ export class McpBridge {
       args,
       ...(info.serverToken ? { token: info.serverToken } : {}),
     };
-    this.opts.onCall?.(taskId, 1);
+    const effectiveTool = tool === "tool_call" && typeof args.name === "string" ? args.name : tool;
+    const isPermissionTool = tool === PERMISSION_TOOL;
+    const isOtherPersonCard = !isPermissionTool && PERSON_CARD_TOOLS.has(effectiveTool);
+    const pollId = isPermissionTool && typeof args.request_id === "string" ? args.request_id : "";
+    const alreadyTracked = pollId !== "" && (this.pendingPermissions.get(taskId)?.has(pollId) ?? false);
+    let heldPermissionWait = false;
+    this.opts.onCall?.(taskId, 1, tool);
+    if (isOtherPersonCard || (isPermissionTool && !alreadyTracked)) {
+      this.opts.onPersonWait?.(taskId, 1);
+      if (isPermissionTool) heldPermissionWait = true;
+    }
     try {
-      return await this.relayAndWait(callId, tool, frame, !info.runId || RESEND_SAFE.has(tool));
+      const reply = await this.relayAndWait(callId, tool, frame, !info.runId || RESEND_SAFE.has(tool));
+      if (isPermissionTool) {
+        let parsed: { status?: unknown; request_id?: unknown } | null = null;
+        if (reply.ok) {
+          try {
+            parsed = JSON.parse(reply.text) as { status?: unknown; request_id?: unknown };
+          } catch {
+            parsed = null;
+          }
+        }
+        if (parsed && parsed.status === "pending" && typeof parsed.request_id === "string" && parsed.request_id) {
+          let set = this.pendingPermissions.get(taskId);
+          if (!set) {
+            set = new Set();
+            this.pendingPermissions.set(taskId, set);
+          }
+          if (!set.has(parsed.request_id)) {
+            set.add(parsed.request_id);
+            if (heldPermissionWait) heldPermissionWait = false;
+            else this.opts.onPersonWait?.(taskId, 1);
+          }
+        } else if (alreadyTracked && !(reply.ok === false && reply.transient === true)) {
+          const set = this.pendingPermissions.get(taskId);
+          if (set?.delete(pollId)) {
+            if (set.size === 0) this.pendingPermissions.delete(taskId);
+            this.opts.onPersonWait?.(taskId, -1);
+          }
+        }
+      }
+      return reply;
     } finally {
-      this.opts.onCall?.(taskId, -1);
+      this.opts.onCall?.(taskId, -1, tool);
+      if (isOtherPersonCard || heldPermissionWait) this.opts.onPersonWait?.(taskId, -1);
     }
   }
 

@@ -147,6 +147,7 @@ import {
   BrainKind,
   BrainMachine,
   BrainSpeed,
+  BusyMessageMode,
   CommandApproval,
   ContextLimit,
   Credential,
@@ -297,6 +298,10 @@ const AgentFields = z.object({
   approvalsLevel: ApprovalsLevel.nullable().optional().openapi({
     description:
       "How much it asks before acting (ADR 0173), as its own choice. Null: it follows the workspace's level again. Needs `manage_agents`. A new agent follows the workspace. It never widens what the agent may use.",
+  }),
+  busyMessageMode: BusyMessageMode.nullable().optional().openapi({
+    description:
+      "How messages sent while this agent is busy are handled (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace default. Needs `manage_agents`.",
   }),
 });
 

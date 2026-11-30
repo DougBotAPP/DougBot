@@ -633,6 +633,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
   });
   let browserRef: BrowserManager | null = null;
   const hasHandoff = (agentId: string) => browserRef?.hasHandoff(agentId) ?? false;
+  let mcpRef: McpBridge | null = null;
   const brains = new BrainManager({
     root: path.join(home, "brains"),
     mcp: mcpCommand,
@@ -641,6 +642,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     ...brainStartLimits(),
     ...(cli ? { spawn: cli } : {}),
     hasHandoff,
+    onTurnEnd: (id) => mcpRef?.clearPersonWaits(id),
     log,
   });
   const codexRuns = new Map<string, McpTaskInfo>();
@@ -711,8 +713,10 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     // A delegated CLI's calls find no process here (root runs it): harmless, as all its tools are this bridge's
     // (`mcp__`), which the silence check never times.
     onCall: (taskId, delta) => brains.bridgeCall(taskId, delta),
+    onPersonWait: (taskId, delta) => brains.personWait(taskId, delta),
     log,
   });
+  mcpRef = mcp;
   await mcp
     .listen()
     .catch((err: unknown) => log(`mission tools unavailable: ${err instanceof Error ? err.message : String(err)}`));

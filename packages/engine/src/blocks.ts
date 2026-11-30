@@ -23,7 +23,6 @@ import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun } from "./run-resume";
 import { replyThreadOf } from "./runs";
-import type { Talker } from "./talker";
 import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
@@ -259,7 +258,7 @@ export async function closePoll(deps: ArtifactDeps, orgId: string, artifactId: s
   return poll;
 }
 
-type ReplyDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge; talker?: Talker };
+type ReplyDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge };
 
 /**
  * What a person sent back from a block: their own message to the agent that made it, in the block's place. The apps

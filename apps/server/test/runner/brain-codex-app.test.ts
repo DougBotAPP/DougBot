@@ -186,8 +186,9 @@ test.skipIf(!posix)(
     const first = start(t.ctx, request(1, "Say pong"));
     await first.done;
     expect(deltas(first.events)).toBe("pong");
-    // The same usage and answer exec gives for this turn (TURN1 of brain-codex.test.ts).
+    // The same usage and answer exec gives for this turn (TURN1 of brain-codex.test.ts), led by `turn_started`.
     expect(notDeltas(first.events)).toEqual([
+      { type: "turn_started" },
       // One model request: said twice by Codex, counted once.
       {
         type: "usage",
@@ -238,7 +239,7 @@ test.skipIf(!posix)(
     // Only the app-server says the turn's model requests, the biggest one and the last call's total tokens.
     const steps = (e: (typeof execAll)[number]) =>
       e.type === "usage" ? { ...e, calls: 1, maxContext: 200, lastContextTokens: 230 } : e;
-    expect(notDeltas(second.events)).toEqual(notDeltas(execAll.map(steps)));
+    expect(notDeltas(second.events)).toEqual([{ type: "turn_started" }, ...notDeltas(execAll.map(steps))]);
     // Live text: the message that came whole, then the streamed one.
     expect(deltas(second.events)).toBe("I’ll check the folder now.\n\nDone: tests pass.");
     // One process, one thread; model and effort per turn (xhigh and max are high).
@@ -563,6 +564,7 @@ test.skipIf(!posix)("a usage limit is limit + plan_limit, as exec's", async () =
   const turn = start(t.ctx, request(13, "LIMIT"));
   await turn.done;
   expect(notDeltas(turn.events)).toEqual([
+    { type: "turn_started" },
     { type: "provider_retry", attempt: 1, error: "Reconnecting... 1/5" },
     { type: "limit" },
     { type: "error", code: "plan_limit", message: "You've hit your usage limit. Try again later.", worked: false },
@@ -1223,6 +1225,41 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "steer policy: urgent steer while approval waits on a person never calls turn/interrupt",
+  async () => {
+    let resolveAsk!: (reply: { ok: true; text: string }) => void;
+    let asked = false;
+    const t = await setup({
+      ask: () => {
+        asked = true;
+        return new Promise((resolve) => {
+          resolveAsk = resolve;
+        });
+      },
+    });
+    const turn = start(t.ctx, request(20, "APPROVE npm install left-pad"));
+    await waitFor(() => asked, 10_000);
+    expect(turn.events.some((e) => e.type === "turn_started")).toBe(true);
+
+    // Urgent steer while decideApproval is open must NOT interrupt the turn (keeps the approval card alive).
+    const reply = await t.app.steer(AGENT.id, {
+      runId: run(20),
+      session: SESSION,
+      messages: [{ uuid: U1, text: "aguarda", urgent: true }],
+    });
+    expect(reply).toEqual({ status: "accepted", accepted: [U1] });
+    expect(t.rpcs("turn/interrupt")).toHaveLength(0);
+    expect(t.rpcs("turn/steer")).toHaveLength(1);
+
+    resolveAsk({ ok: true, text: JSON.stringify({ behavior: "allow" }) });
+    await turn.done;
+    expect(t.rpcs("turn/interrupt")).toHaveLength(0);
+    expect(turn.events.at(-1)).toMatchObject({ type: "done", text: "decision: accept" });
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
   "older Codex CLI returning -32601 on thread/backgroundTerminals/list and thread/unsubscribe falls back silently",
   async () => {
     process.env.FAKE_CODEX_OLD_THREAD_RPCS = "1";
@@ -1280,6 +1317,26 @@ test.skipIf(!posix)(
     expect(t.app.idleMsFor("coding")).toBe(45_000);
     t.app.setLimits({ idleMs: null });
     expect(t.app.idleMsFor("coding")).toBe(CODEX_APP_IDLE_MS);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "steer policy: waitsForRunningTools never calls turn/interrupt even if urgent is set",
+  async () => {
+    const t = await setup();
+    const turn = start(t.ctx, request(21, "WAIT for colleague"));
+    await waitFor(() => deltas(turn.events).includes("Working"), 10_000);
+    const reply = await t.app.steer(AGENT.id, {
+      runId: run(21),
+      session: SESSION,
+      messages: [{ uuid: U1, text: "update from teammate", urgent: true, waitsForRunningTools: true }],
+    });
+    expect(reply).toEqual({ status: "accepted", accepted: [U1] });
+    await turn.done;
+    expect(t.rpcs("turn/interrupt")).toHaveLength(0);
+    expect(t.rpcs("turn/steer")).toHaveLength(1);
+    expect(turn.events.filter((e) => e.type === "steer_read")).toEqual([{ type: "steer_read", uuids: [U1] }]);
   },
   20_000,
 );

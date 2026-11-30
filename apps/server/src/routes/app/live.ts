@@ -555,7 +555,6 @@ export function liveRoutes(deps: AppDeps) {
           ...liveDeps(),
           pubsub: deps.adapters.pubsub,
           judge: deps.extras?.context?.judge,
-          talker: deps.extras?.talker,
         },
         user.id,
         orgId,

@@ -91,7 +91,7 @@ export interface JudgeTable {
 /** Judgments the engine asks along the way that the scenarios leave at the fake's defaults. */
 const INCIDENTAL = new Set([
   "tool_groups",
-  "steer_triage",
+  "steer_elsewhere",
   "agent_status",
   "context_budget",
   "ai_intent",
