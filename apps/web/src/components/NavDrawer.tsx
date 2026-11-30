@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { inDesktopApp } from "@/lib/desktop";
 import { AccountSheet } from "./AccountSheet";
 import { useOrg } from "./org-context";
 import { MyFace, OrgMark } from "./ProfilePhoto";
@@ -52,6 +53,8 @@ export function useMediaQuery(query: string) {
 interface NavDrawer {
   /** The sidebar is a drawer (narrow screen). */
   compact: boolean;
+  /** Phone browser layout: single bottom tab bar + account sheet, no sidebar drawer toggle. */
+  mobileWeb: boolean;
   open: boolean;
   show: () => void;
   /** `restoreFocus`: back to the button that opened it (Esc, the scrim), not after navigating. */
@@ -83,6 +86,7 @@ const SWIPE = 48;
  */
 export function NavDrawerProvider({ children }: { children: ReactNode }) {
   const compact = useMediaQuery(COMPACT_QUERY);
+  const mobileWeb = compact && !inDesktopApp();
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -153,6 +157,7 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
   const value = useMemo<NavDrawer>(
     () => ({
       compact,
+      mobileWeb,
       open,
       show,
       close,
@@ -179,16 +184,16 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
         },
       },
     }),
-    [compact, open, show, close, toggle],
+    [compact, mobileWeb, open, show, close, toggle],
   );
   return <NavDrawerContext.Provider value={value}>{children}</NavDrawerContext.Provider>;
 }
 
-/** "Abrir menu": only on narrow screens (the sidebar is always there otherwise). */
+/** "Abrir menu": only in a narrow desktop window (phone browsers use the single bottom tab bar). */
 export function NavToggle({ className }: { className?: string }) {
   const { t } = useTranslation();
   const drawer = useNavDrawer();
-  if (!drawer?.compact) return null;
+  if (!drawer?.compact || drawer.mobileWeb) return null;
   return (
     <Button
       variant="ghost"
@@ -204,9 +209,9 @@ export function NavToggle({ className }: { className?: string }) {
 }
 
 /**
- * A conversation's way out on a phone (docs/adr/doug-0055-redesign-vidro.md, the phone mock's chat): a back arrow to
- * Conversas where the menu button was, since the tab bar steps aside inside a conversation. A personal workspace,
- * which has no places, keeps the menu.
+ * A conversation's way out on a phone: a back arrow to Conversas (`/home`), since the floating
+ * tab bar steps aside inside an open conversation. In a narrow desktop app window with a personal
+ * workspace, keeps the drawer toggle.
  */
 export function NavBack() {
   const { t } = useTranslation();
@@ -214,7 +219,7 @@ export function NavBack() {
   const drawer = useNavDrawer();
   const navigate = useNavigate();
   if (!drawer?.compact) return null;
-  if (isPersonal(org)) return <NavToggle />;
+  if (!drawer.mobileWeb && isPersonal(org)) return <NavToggle />;
   return (
     <Button
       variant="ghost"
@@ -245,9 +250,10 @@ export function NavScrim() {
 }
 
 /**
- * The top bar on narrow screens: menu, workspace, search. Chat pages hide it
- * (their header carries the menu button instead; see layout.css). A personal
- * workspace shows the person, as its sidebar does on top (ADR 0159).
+ * The top bar on narrow screens. On a phone browser (`mobileWeb`), every workspace shares the same
+ * iPhone-like top bar: workspace switcher on the left, `+` (palette/search) and the person's avatar
+ * on the top right opening `AccountSheet` — no duplicate hamburger drawer button, since navigation
+ * lives in the single floating bottom tab bar (`PlacesTabBar`).
  */
 export function ShellBar() {
   const { t } = useTranslation();
@@ -256,17 +262,14 @@ export function ShellBar() {
   const brand = useSyncExternalStore(subscribeBrand, brandName, brandName);
   const [account, setAccount] = useState(false);
   if (!drawer?.compact) return null;
-  // A team's narrow bar is the phone's (docs/adr/doug-0055-redesign-vidro.md): the workspace switcher, then "+" and the
-  // person's face, which opens their account sheet (phone.html's `conta`); the five places are the tab bar at the foot
-  // (`PlacesTabBar`), the roster is Conversas.
-  if (!isPersonal(org))
+  if (drawer.mobileWeb || !isPersonal(org))
     return (
       <header className="shell__bar shell__bar--brand">
-        {/* The approved v6 phone header: the workspace's name with its chevron opens the workspace list. */}
+        {/* The phone header: the workspace's name with its chevron opens the workspace list. */}
         <WorkspaceSwitcher brand={brand} phone />
-        {/* The phone's two (phone.html): "+" asks or finds anything (⌘K's palette), the face opens the account sheet. */}
+        {/* The phone's two right actions: "+" asks or finds anything (⌘K), the avatar opens the account sheet. */}
         <span className="shell__bar-acts">
-          <NavToggle className="shell__bar-round" />
+          {!drawer.mobileWeb && <NavToggle className="shell__bar-round" />}
           <Button
             variant="ghost"
             iconOnly
