@@ -2230,6 +2230,13 @@ body[data-window="notch"] {
 .dk-notch__ok {
   color: #5fc48a;
 }
+/* A message waiting for a click: a small green dot beside its icon, still while it waits. */
+.dk-notch__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5fc48a;
+}
 .dk-notch__warn {
   color: #e9b04f;
 }

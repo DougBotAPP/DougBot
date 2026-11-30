@@ -5,8 +5,10 @@
  * pointer it swells a little. When an agent needs a person, starts using this Mac (its mouse and keys) or a
  * browser, or the last work ends, it drops for a few seconds with one line; a click opens the list, with a tap of
  * the trackpad. An agent's new message to the person (a reply, a question, an approval, a failed run: `island.rs`)
- * drops as a panel with its first lines, a field to answer it right there (the person's own message, posted by the
- * server's route) and "Abrir chat", which opens the window at that conversation. Nothing going on: hidden, and
+ * waits small inside the notch, its face on the left and what it is on the right; the pointer swells it a little and
+ * only a click opens the panel with its first lines, a field to answer it right there (the person's own message,
+ * posted by the server's route), "Abrir chat", which opens the window at that conversation, and "Dispensar", which
+ * lets it go until the next one. Closing the panel any other way leaves the small note. Nothing going on: hidden, and
  * nothing runs (no clock, no animation).
  * This window has its own store, as every window; Rust only finds the notch and places the window.
  */
@@ -62,7 +64,7 @@ const MESSAGE_MS = 12_000;
 /** "Enviado" shows this long before the panel goes. */
 const SENT_MS = 1200;
 
-type Mode = "closed" | "peek" | "open" | "message";
+type Mode = "closed" | "peek" | "open" | "note" | "message";
 /** What the dropped island holds. */
 type Panel = "peek" | "open" | "message";
 /** Which of the lab's springs the island's size takes (`.dk-notch__shape[data-motion]`). */
@@ -124,20 +126,27 @@ export function Notch() {
   };
   const haptic = () => void host.notchHaptic().catch(() => {});
 
-  // An agent's new message: the panel, over anything but the open list.
+  // An agent's new message: a small note inside the notch, never the panel by itself; a click opens it.
   useEffect(
     () =>
       host.onIslandMessage((m) => {
         setMessage(m);
-        setMode((cur) => (cur === "open" ? cur : "message"));
+        setMode((cur) => (cur === "open" || cur === "message" ? cur : "note"));
       }),
     [host],
   );
+  // The panel closed by the pointer leaving, a click elsewhere or Escape: the note stays.
   const closeMessage = () => {
-    setMode((m) => (m === "message" ? "closed" : m));
+    setMode((m) => (m === "message" ? "note" : m));
     setHeld(false);
   };
-  // It goes by itself while the pointer is away and nothing is typed.
+  // Answered, opened in the chat or dismissed: the note goes too, until the next message.
+  const dropMessage = () => {
+    setMode((m) => (m === "message" || m === "note" ? "closed" : m));
+    setMessage(null);
+    setHeld(false);
+  };
+  // It goes back to the note by itself while the pointer is away and nothing is typed.
   // biome-ignore lint/correctness/useExhaustiveDependencies: restarts with each message and each hold
   useEffect(() => {
     if (mode !== "message" || held || hover) return;
@@ -191,7 +200,9 @@ export function Notch() {
   // The note about a use, while that agent still uses it.
   const showUse = using !== null && state.work.some((w) => w.agent?.id === using.agent?.id && w.use === using.use);
   const visible =
-    info !== null && (state.kind !== "idle" || showDone || mode === "open" || (mode === "message" && !!message));
+    info !== null &&
+    (state.kind !== "idle" || showDone || mode === "open" || ((mode === "message" || mode === "note") && !!message));
+  const note = mode === "note" && message ? message : null;
 
   // The clock on the wing ticks while it shows.
   useEffect(() => {
@@ -201,20 +212,26 @@ export function Notch() {
   }, [visible]);
 
   // Closed by a click anywhere else (the window loses focus) or Escape.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Escape reads the mode it closes
   useEffect(() => {
     const close = () => {
       setHover(false);
       setHeld(false);
-      setMode((m) => (m === "open" || m === "message" ? "closed" : m));
+      setMode((m) => (m === "open" ? "closed" : m === "message" ? "note" : m));
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Escape on the note alone lets it go; on the panel it goes back to the note.
+      if (mode === "note") dropMessage();
+      else close();
+    };
     window.addEventListener("blur", close);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("blur", close);
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [mode]);
 
   // The open list's height.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the list each time it opens
@@ -264,7 +281,7 @@ export function Notch() {
   const sized = panel ?? (leaving?.holding ? leaving.panel : null);
   const showing = visible || leaving !== null;
 
-  const swell = visible && hover && mode === "closed" && !sized;
+  const swell = visible && hover && (mode === "closed" || mode === "note") && !sized;
   const island = !showing
     ? { width: nw, height: nh, radius: 10 }
     : sized === "open" || sized === "message"
@@ -364,11 +381,14 @@ export function Notch() {
               aria-label={t("desktop.notch.label")}
               onClick={() => {
                 haptic();
-                setMode("open");
+                setMode(note ? "message" : "open");
               }}
             />
           )}
-          {visible && sized !== "open" && sized !== "message" && (
+          {visible && note && !sized && (
+            <NoteWings home={homes.find((h) => h.status?.org?.id === note.orgId)} note={note} />
+          )}
+          {visible && !(note && !sized) && sized !== "open" && sized !== "message" && (
             <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={sized === "peek"} />
           )}
           {shown === "peek" && (
@@ -393,7 +413,7 @@ export function Notch() {
                 now={now}
                 onHold={setHeld}
                 onAct={haptic}
-                onDone={closeMessage}
+                onDone={dropMessage}
               />
             </div>
           )}
@@ -557,6 +577,16 @@ function MessagePanel({
         <Button size="sm" onClick={open}>
           {t("desktop.notch.openChat")}
         </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            onAct();
+            onDone();
+          }}
+        >
+          {t("desktop.notch.dismiss")}
+        </Button>
         {message.unread > 0 && (
           <span className="dk-notch__muted">{t("desktop.notch.unread", { count: message.unread })}</span>
         )}
@@ -581,6 +611,31 @@ function Shoulder({ side }: { side: "l" | "r" }) {
 
 const same = (a: NotchInfo | null, b: NotchInfo | null) =>
   a === b || (!!a && !!b && a.width === b.width && a.height === b.height);
+
+/** A message waiting for a click: its agent's face on the left, what it is on the right. */
+function NoteWings({ home, note }: { home: Home | undefined; note: IslandMessage }) {
+  const { t } = useTranslation();
+  const known = note.agent?.name ? note.agent : null;
+  const agent = known
+    ? { ...agentOf(home, known), ...(known.look ? { look: known.look } : {}) }
+    : { id: "", name: t("desktop.notch.someAgent") };
+  // An approval or a failed run asks more of the person than a reply or a question.
+  const kind =
+    note.mode === "failed" || note.mode === "approval"
+      ? { icon: "bell" as const, tone: "dk-notch__warn" }
+      : { icon: "message" as const, tone: "dk-notch__ok" };
+  return (
+    <>
+      <span className="dk-notch__wing dk-notch__wing--l">
+        <AgentFace agent={agent} size="xs" expression={note.mode === "failed" ? undefined : "happy"} />
+      </span>
+      <span className="dk-notch__wing dk-notch__wing--r" data-note>
+        <Icon name={kind.icon} size={14} className={kind.tone} />
+        <span className="dk-notch__dot" aria-hidden="true" />
+      </span>
+    </>
+  );
+}
 
 /** Up to two agents on the left wing; on the right, what matters now. */
 function Wings({

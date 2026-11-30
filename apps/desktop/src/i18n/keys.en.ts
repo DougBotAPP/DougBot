@@ -635,6 +635,7 @@ export const desktopEn = {
     sent: "Sent",
     sendFailed: "Couldn't send. Reply in the chat.",
     openChat: "Open chat",
+    dismiss: "Dismiss",
     approve: "Approve",
     refuse: "Decline",
     approved: "Approved",

@@ -610,6 +610,7 @@ export const desktopPtBR = {
     sent: "Enviado",
     sendFailed: "Não deu para enviar. Responda pelo chat.",
     openChat: "Abrir chat",
+    dismiss: "Dispensar",
     approve: "Aprovar",
     refuse: "Recusar",
     approved: "Aprovado",

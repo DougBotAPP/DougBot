@@ -556,6 +556,7 @@
     "sent": "送信しました",
     "sendFailed": "送信できませんでした。チャットで返信してください。",
     "openChat": "チャットを開く",
+    "dismiss": "閉じる",
     "approve": "承認",
     "refuse": "却下",
     "approved": "承認しました",
