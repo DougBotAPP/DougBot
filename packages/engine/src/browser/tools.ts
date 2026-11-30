@@ -31,6 +31,7 @@ import {
 import { and, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
+import { channelBrowserVerdict } from "../channel-policies";
 import {
   checkDeviceUse,
   deviceRoster,
@@ -39,7 +40,6 @@ import {
   rosterFacts,
   workspaceDevices,
 } from "../device-resolve";
-import { channelBrowserVerdict } from "../channel-policies";
 import { ToolOffError } from "../errors";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
