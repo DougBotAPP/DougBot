@@ -45,7 +45,14 @@ export function BoardsScreen() {
                 icon="list"
                 label={b.name}
                 labelLines={2}
-                sub={`${t("mobile.kanban.cards", { count: b.cards })} · ${t("mobile.kanban.doneCount", { count: b.done })}`}
+                sub={[
+                  b.kind === "crm" ? t("mobile.kanban.crmBadge") : null,
+                  b.audience && b.audience.mode !== "everyone" ? t("mobile.kanban.privateBadge") : null,
+                  t("mobile.kanban.cards", { count: b.cards }),
+                  t("mobile.kanban.doneCount", { count: b.done }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 chevron
                 onPress={() => openKanban(b.id)}
               />

@@ -1,5 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../api/context";
+import { crmKeys } from "../crm/queries";
 import { moveCardIn, moveListIn, patchCardIn } from "./lib";
 import type {
   CreateKanbanBoardInput,
@@ -7,19 +8,23 @@ import type {
   KanbanBoard,
   KanbanCard,
   KanbanCardPatch,
+  KanbanStageKind,
+  SearchKanbanCardsQuery,
   UpdateKanbanBoardInput,
 } from "./types";
 
 /**
- * React Query hooks for boards (docs/adr/doug-0050-boards.md). A move or an edit shows at once (the board in the cache
- * changes before the server answers, and goes back if it refuses); `kanban.changed` (`applyKanbanEvent`) brings what
- * other people and agents changed. Errors are the caller's to say (`meta.silent`).
+ * React Query hooks for boards & flexible CRM (docs/adr/doug-0050-boards.md, doug-0088).
  */
 
 export const kanbanKeys = {
   all: (orgId: string) => ["org", orgId, "kanban"] as const,
   list: (orgId: string) => ["org", orgId, "kanban", "list"] as const,
-  board: (orgId: string, boardId: string) => ["org", orgId, "kanban", "board", boardId] as const,
+  board: (orgId: string, boardId: string, includeArchived = false) =>
+    ["org", orgId, "kanban", "board", boardId, ...(includeArchived ? ["archived"] : [])] as const,
+  search: (orgId: string, boardId: string, query?: SearchKanbanCardsQuery) =>
+    ["org", orgId, "kanban", "search", boardId, query ?? {}] as const,
+  activity: (orgId: string, cardId: string) => ["org", orgId, "kanban", "activity", cardId] as const,
 };
 
 /** `kanban.changed`: someone changed a board; every board read here is read again. */
@@ -39,13 +44,43 @@ export function useKanbanBoards(orgId: string, enabled = true) {
   });
 }
 
-export function useKanbanBoard(orgId: string, boardId: string | null | undefined) {
+export function useKanbanBoard(
+  orgId: string,
+  boardId: string | null | undefined,
+  options?: { includeArchived?: boolean },
+) {
   const api = useApi();
+  const includeArchived = Boolean(options?.includeArchived);
   return useQuery({
-    queryKey: kanbanKeys.board(orgId, boardId ?? ""),
-    queryFn: () => api.kanban.get(orgId, boardId ?? ""),
+    queryKey: kanbanKeys.board(orgId, boardId ?? "", includeArchived),
+    queryFn: () => api.kanban.get(orgId, boardId ?? "", includeArchived ? { includeArchived: true } : undefined),
     enabled: Boolean(boardId),
     staleTime: 15_000,
+  });
+}
+
+export function useKanbanCardSearch(
+  orgId: string,
+  boardId: string | null | undefined,
+  query: SearchKanbanCardsQuery,
+  enabled = true,
+) {
+  const api = useApi();
+  return useQuery({
+    queryKey: kanbanKeys.search(orgId, boardId ?? "", query),
+    queryFn: () => api.kanban.searchCards(orgId, boardId ?? "", query),
+    enabled: Boolean(boardId) && enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useKanbanCardActivity(orgId: string, cardId: string | null | undefined, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: kanbanKeys.activity(orgId, cardId ?? ""),
+    queryFn: () => api.kanban.cardActivity(orgId, cardId ?? ""),
+    enabled: Boolean(cardId) && enabled,
+    staleTime: 10_000,
   });
 }
 
@@ -72,8 +107,8 @@ function useBoardChange<V>(
       if (ctx?.before) qc.setQueryData(key, ctx.before);
     },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: key });
-      void qc.invalidateQueries({ queryKey: kanbanKeys.list(orgId) });
+      void qc.invalidateQueries({ queryKey: kanbanKeys.all(orgId) });
+      void qc.invalidateQueries({ queryKey: crmKeys.all(orgId) });
     },
   });
 }
@@ -101,6 +136,7 @@ export function useUpdateKanbanBoard(orgId: string, boardId: string) {
       ...b,
       ...(patch.name !== undefined && { name: patch.name }),
       ...(patch.description !== undefined && { description: patch.description }),
+      ...(patch.kind !== undefined && { kind: patch.kind }),
       ...(patch.labels !== undefined && { labels: patch.labels.map((l, n) => ({ ...l, id: l.id ?? `new-${n}` })) }),
     }),
   );
@@ -121,7 +157,13 @@ export function useDeleteKanbanBoard(orgId: string) {
 
 export function useCreateKanbanList(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<{ name: string; position?: number }>(
+  return useBoardChange<{
+    name: string;
+    position?: number;
+    stageKind?: KanbanStageKind | null;
+    wipLimit?: number | null;
+    staleAfterHours?: number | null;
+  }>(
     orgId,
     boardId,
     (input) => api.kanban.createList(orgId, boardId, input),
@@ -130,6 +172,9 @@ export function useCreateKanbanList(orgId: string, boardId: string) {
         id: `pending-list-${b.lists.length}`,
         name: input.name.trim(),
         position: b.lists.length,
+        stageKind: input.stageKind ?? null,
+        wipLimit: input.wipLimit ?? null,
+        staleAfterHours: input.staleAfterHours ?? null,
         cards: [],
       };
       return moveListIn({ ...b, lists: [...b.lists, list] }, list.id, input.position ?? b.lists.length);
@@ -139,13 +184,32 @@ export function useCreateKanbanList(orgId: string, boardId: string) {
 
 export function useUpdateKanbanList(orgId: string, boardId: string) {
   const api = useApi();
-  return useBoardChange<{ listId: string; name?: string; position?: number }>(
+  return useBoardChange<{
+    listId: string;
+    name?: string;
+    position?: number;
+    stageKind?: KanbanStageKind | null;
+    wipLimit?: number | null;
+    staleAfterHours?: number | null;
+  }>(
     orgId,
     boardId,
     ({ listId, ...patch }) => api.kanban.updateList(orgId, listId, patch),
-    (b, { listId, name, position }) => {
-      const named =
-        name === undefined ? b : { ...b, lists: b.lists.map((l) => (l.id === listId ? { ...l, name } : l)) };
+    (b, { listId, name, position, stageKind, wipLimit, staleAfterHours }) => {
+      const named = {
+        ...b,
+        lists: b.lists.map((l) =>
+          l.id === listId
+            ? {
+                ...l,
+                ...(name !== undefined && { name }),
+                ...(stageKind !== undefined && { stageKind }),
+                ...(wipLimit !== undefined && { wipLimit }),
+                ...(staleAfterHours !== undefined && { staleAfterHours }),
+              }
+            : l,
+        ),
+      };
       return position === undefined ? named : moveListIn(named, listId, position);
     },
   );
@@ -189,6 +253,12 @@ export function useCreateKanbanCard(orgId: string, boardId: string) {
         })),
         comments: [],
         done: input.done ?? false,
+        values: input.values ?? {},
+        stageEnteredAt: now,
+        archivedAt: null,
+        contactId: input.contactId ?? null,
+        companyId: input.companyId ?? null,
+        links: input.links ?? [],
         createdBy: { type: "person", id: "" },
         createdAt: now,
         updatedAt: now,
@@ -243,4 +313,17 @@ export function useRemoveKanbanComment(orgId: string, boardId: string) {
       })),
     }),
   );
+}
+
+export function useImportKanbanCsv(orgId: string, boardId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (input: { csv: string; listId?: string; mapping?: Record<string, string> }) =>
+      api.kanban.importCsv(orgId, boardId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: kanbanKeys.all(orgId) });
+    },
+  });
 }

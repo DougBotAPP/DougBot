@@ -274,6 +274,12 @@ jobs:
             apps/server/test/common-instructions.test.ts
             apps/web/test/browser-card-stack.test.tsx
             apps/web/test/channel-display-name.test.tsx
+            packages/engine/test/kanban.test.ts
+            packages/engine/test/crm.test.ts
+            apps/server/test/kanban.test.ts
+            apps/server/test/crm.test.ts
+            apps/web/test/kanban.test.tsx
+            apps/mobile/test/features/kanban.test.ts
           )
           echo "| Etapa | Resultado | Tempo |" > "$RUNNER_TEMP/portao/tabela.md"
           echo "|---|---|---|" >> "$RUNNER_TEMP/portao/tabela.md"

@@ -38,6 +38,7 @@ import { companyRequestRoutes, registerCompanyRequests } from "./routes/app/comp
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import { type AppDeps, agentDetailsGate, readOnlyWhileDeleting } from "./routes/app/context";
+import { crmRoutes } from "./routes/app/crm";
 import { dashboardRoutes } from "./routes/app/dashboards";
 import { databaseRoutes } from "./routes/app/databases";
 import { desktopRoutes } from "./routes/app/desktop";
@@ -280,6 +281,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", teamWeekRoutes(deps));
     api.route("/app", sectorCardRoutes(deps));
     api.route("/app", kanbanRoutes(deps));
+    api.route("/app", crmRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
     api.route("/app", serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));

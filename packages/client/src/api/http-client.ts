@@ -1,5 +1,6 @@
 import { createCalibrationApi } from "../calibration/api";
 import type { ConversationSession, PhoneCall, PhoneCallReadiness, SessionMessages } from "../conversation/types";
+import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -2146,7 +2147,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}/${action}`, { json: {} }),
     },
     dashboards: createDashboardsApi(request),
-    kanban: createKanbanApi(request),
+    kanban: createKanbanApi(request, files),
+    crm: createCrmApi(request, files),
     calibration: createCalibrationApi(request),
     media: {
       overview: (orgId) => request<MediaOverview>(`${org(orgId)}/media`),

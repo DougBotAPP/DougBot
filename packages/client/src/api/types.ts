@@ -7518,6 +7518,7 @@ export type NotificationKind =
   | "issue_assigned"
   | "issue_comment"
   | "issue_status"
+  | "kanban_assigned"
   | "approval"
   | "mission_finished"
   | "mission_stopped"
@@ -7785,6 +7786,9 @@ export interface NotificationSource {
   dmId?: string;
   issueId?: string;
   issueNumber?: number;
+  /** A kanban/CRM board and card (doug-0088). */
+  boardId?: string;
+  cardId?: string;
   topicId?: string;
   approvalId?: string;
   questionId?: string;

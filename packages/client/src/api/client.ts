@@ -8,6 +8,7 @@ import type {
   PhoneCallRequest,
   SessionMessages,
 } from "../conversation/types";
+import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -1866,8 +1867,10 @@ export interface ApiClient {
   };
   /** Boards and widgets (ADR 0135). */
   dashboards: DashboardsApi;
-  /** Boards (Quadros, docs/adr/doug-0050-boards.md). */
+  /** Boards & Flexible CRM (Quadros, docs/adr/doug-0050-boards.md, doug-0088). */
   kanban: KanbanApi;
+  /** Internal CRM contacts, companies and WhatsApp context (docs/adr/doug-0088-flexible-crm-boards.md). */
+  crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
   /**

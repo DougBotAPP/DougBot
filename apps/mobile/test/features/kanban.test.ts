@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { KANBAN_COLORS, KANBAN_TEMPLATES, type KanbanBoard, type KanbanCard } from "@dougbot/client";
+import {
+  formatFieldValue,
+  isCardStale,
+  KANBAN_COLORS,
+  KANBAN_TEMPLATES,
+  type KanbanBoard,
+  type KanbanCard,
+  type KanbanFieldDef,
+} from "@dougbot/client";
 import {
   cardSteps,
   cleanName,
   columnAt,
+  columnTotalsText,
   columnWidth,
   contrastOf,
   dayDate,
@@ -168,5 +177,49 @@ describe("words and links", () => {
   test("the routes are the boards' own, never the dashboards' board…", () => {
     expect(kanbanHref("b1")).toBe("/kanban/b1");
     expect(kanbanCardHref("b1", "c1")).toBe("/kanban/card/c1?board=b1");
+  });
+});
+
+describe("CRM templates, column metrics, stale indicators and field formatting", () => {
+  test("sales_crm, onboarding and support templates produce CRM boards with stages and custom fields", () => {
+    for (const id of ["sales_crm", "onboarding", "support"] as const) {
+      const tpl = KANBAN_TEMPLATES.find((t) => t.id === id);
+      if (!tpl) throw new Error(`missing ${id}`);
+      const out = templateInput(tpl, (group, key) => `${group}:${key}`);
+      expect(out.kind).toBe("crm");
+      expect(out.lists.length).toBeGreaterThan(0);
+      expect(out.fields && out.fields.length).toBeGreaterThan(0);
+      expect(typeof out.lists[0]).toBe("object");
+    }
+  });
+
+  test("columnTotalsText prefers server aggregations and falls back to card values", () => {
+    const valueField: KanbanFieldDef = { id: "value", name: "Valor", type: "currency", currency: "BRL" };
+    const crmBoard: KanbanBoard = {
+      ...board,
+      kind: "crm",
+      fields: [valueField],
+      lists: [
+        {
+          id: "l1",
+          name: "Proposta",
+          position: 0,
+          staleAfterHours: 24,
+          stageKind: "open",
+          cards: [
+            { ...card("c1", "l1", 0), values: { value: 1500 }, stageEnteredAt: "2026-11-01T00:00:00Z" },
+            { ...card("c2", "l1", 1), values: { value: 2500 }, stageEnteredAt: "2026-11-29T20:00:00Z" },
+          ],
+        },
+        { id: "l2", name: "Ganho", position: 1, stageKind: "won", cards: [] },
+      ],
+    };
+    const total = columnTotalsText(crmBoard, crmBoard.lists[0]!, "en-US");
+    expect(total).toContain("4,000");
+    expect(columnTotalsText(crmBoard, crmBoard.lists[1]!, "en-US")).toBeNull();
+    expect(isCardStale(crmBoard.lists[0]!.cards[0]!, crmBoard.lists[0]!, Date.parse("2026-11-05T00:00:00Z"))).toBe(
+      true,
+    );
+    expect(formatFieldValue(valueField, 1500, "en-US")).toContain("1,500");
   });
 });

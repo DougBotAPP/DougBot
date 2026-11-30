@@ -23,6 +23,9 @@ export interface PushOpenData {
   /** A board's notice (ADR 0135), when the push names its board and widget. */
   dashboardId?: string;
   widgetId?: string;
+  /** A kanban/CRM board card (doug-0088). */
+  boardId?: string;
+  cardId?: string;
   /** Whose notification it is: a browser signed in with several accounts opens it as theirs (ADR 0183). */
   user?: string;
   /** The earlier session its message belongs to (docs/adr/doug-0068, addendum 2026-11-27): `?session=` on the page. */
@@ -39,6 +42,8 @@ const PLACE_KEYS = [
   "messageId",
   "dashboardId",
   "widgetId",
+  "boardId",
+  "cardId",
   "sessionId",
 ] as const;
 
@@ -149,6 +154,12 @@ export function fallbackTarget(data: PushOpenData): OpenTarget | null {
   // A help request's card may be in a DM, which a push can't tell from a channel (`/c/<dm id>` doesn't exist).
   if (kind === "browser_handoff") return null;
   const at = data.messageId ? { search: { m: data.messageId } } : {};
+  if (data.boardId)
+    return {
+      to: "/org/$orgId/kanban/$boardId",
+      params: { boardId: data.boardId },
+      ...(data.cardId ? { search: { card: data.cardId } } : {}),
+    };
   if (data.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: data.threadId }, ...at };
   if (data.channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId: data.channelId }, ...at };
   if (data.missionId) return { to: "/org/$orgId/threads", search: { tab: "missions" } };

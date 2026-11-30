@@ -29,7 +29,7 @@ export function NewBoardScreen() {
   const create = useCreateKanbanBoard(orgId);
   const [name, setName] = useState("");
   const [pick, setPick] = useState<KanbanTemplate["id"]>("actions");
-  const word = (group: "lists" | "labels", key: string) => t(`mobile.kanban.${group}.${key}`);
+  const word = (group: "lists" | "labels" | "fields" | "options", key: string) => t(`mobile.kanban.${group}.${key}`);
   const ready = cleanName(name).length > 0 && !create.isPending;
   const submit = () => {
     if (!ready) return;
