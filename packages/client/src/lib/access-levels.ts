@@ -76,12 +76,15 @@ export function builtinArea(scope: string): string | null {
 }
 
 const isReadScope = (scope: string) => /[.:]read$/.test(scope);
+const isPrivateConnectorScope = (scope: string) => scope.startsWith("google-workspace:gmail.");
 
 function connectorResource(c: AgentAccess["connectors"][number]): AccessResource {
-  const tools = c.scopes.flatMap((s) => s.tools);
+  // Private mailbox scopes (`google-workspace:gmail.*`) are never granted wholesale by `connector:*` or level toggles.
+  const sharedScopes = c.scopes.filter((s) => !isPrivateConnectorScope(s.scope));
+  const tools = sharedScopes.flatMap((s) => s.tools);
   const readScopes = c.custom
     ? [`custom:${c.connectionId}:read`]
-    : c.scopes.filter((s) => isReadScope(s.scope) && !s.tools.some((t) => t.sensitive)).map((s) => s.scope);
+    : sharedScopes.filter((s) => isReadScope(s.scope) && !s.tools.some((t) => t.sensitive)).map((s) => s.scope);
   // "Ler" on a connector with no read tool (PostHog's one `exec`) would save nothing and read back as "Sem acesso":
   // it isn't offered. A server not reviewed yet (no tools) keeps every level.
   const readable = tools.length === 0 || tools.some((t) => readScopes.includes(t.scope));
@@ -96,7 +99,7 @@ function connectorResource(c: AgentAccess["connectors"][number]): AccessResource
     levels: readable ? LEVELS : ["none", "write"],
     readScopes,
     writeScopes: [],
-    scopes: c.scopes.map((s) => s.scope),
+    scopes: sharedScopes.map((s) => s.scope),
     tools,
     whole: on(c.state),
     notInAll: false,
@@ -244,10 +247,14 @@ export function inputFromAccess(access: AgentAccess, raw: ScopeGrant[] = []): Ac
 /** Replaces what a resource grants with a level (or, for `custom`, the tools it has on now). */
 function apply(input: AccessInput, r: AccessResource, level: LevelState) {
   const owns = (connectionId: string | null, scope: string) =>
-    r.kind === "connector" ? connectionId === r.connectionId : connectionId === null && r.scopes.includes(scope);
-  const names = new Set(r.tools.map((t) => t.name));
+    r.kind === "connector"
+      ? connectionId === r.connectionId && !isPrivateConnectorScope(scope)
+      : connectionId === null && r.scopes.includes(scope);
+  const ownedTools = new Set(r.tools.map((t) => t.name));
   const ownsTool = (t: ToolRef) =>
-    r.kind === "connector" ? t.connectionId === r.connectionId : t.connectionId === null && names.has(t.name);
+    r.kind === "connector"
+      ? t.connectionId === r.connectionId && ownedTools.has(t.name)
+      : t.connectionId === null && ownedTools.has(t.name);
   if (level === "custom") {
     // Keep it as it is, tool by tool (when "all tools" goes away).
     for (const t of r.tools) {

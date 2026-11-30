@@ -8987,6 +8987,30 @@
     "tiktok_videos_write": {
       "label": "Envoyer des vidéos aux brouillons",
       "description": "Envoyer une vidéo du Drive dans les brouillons TikTok du créateur, qui termine le post là-bas. Chaque envoi demande une approbation."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Lire Google Agenda",
+      "description": "Lister les agendas, lire les événements et vérifier les disponibilités."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Gérer Google Agenda",
+      "description": "Créer, modifier et répondre aux événements. Inviter des personnes externes et supprimer demandent votre accord."
+    },
+    "google_workspace_drive_read": {
+      "label": "Lire Google Drive",
+      "description": "Rechercher et lister des fichiers, voir les détails et exporter ou télécharger des documents."
+    },
+    "google_workspace_drive_write": {
+      "label": "Gérer Google Drive",
+      "description": "Créer des documents, modifier et envoyer des fichiers, créer des dossiers et déplacer. Partager et mettre à la corbeille demandent votre accord."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Lire Gmail",
+      "description": "Lister et rechercher des messages, lire les fils et consulter les libellés et brouillons."
+    },
+    "google_workspace_gmail_write": {
+      "label": "Écrire dans Gmail",
+      "description": "Créer des brouillons, organiser les libellés et envoyer, répondre ou transférer selon les règles de la boîte."
     }
   },
   "issues": {
@@ -15096,6 +15120,12 @@
       "tiktok_ads": {
         "1": "Voir les campagnes, groupes d’annonces et résultats",
         "2": "Créer et ajuster les campagnes et annonces"
+      },
+      "google_workspace": {
+        "1": "Lire, créer et modifier des événements Google Agenda",
+        "2": "Rechercher, lire, exporter, envoyer et modifier des fichiers Google Drive",
+        "3": "Lire, rédiger, trier et répondre dans Gmail lorsque c'est inclus et activé par agent",
+        "ask": "Inviter des externes, supprimer des événements, partager sur Drive et envoyer des e-mails demandent accord"
       }
     },
     "connectedList": "Connectés",
@@ -15104,7 +15134,13 @@
     "reconnectAdds": "Reconnectez {{name}} pour que les agents puissent aussi {{what}}.",
     "sendsToo": "Envoie aussi : <names/>. Pour changer cela, utilisez Reconnecter.",
     "adds": {
-      "github_project": "utiliser GitHub Projects (lire les tableaux et déplacer les cartes)"
+      "github_project": "utiliser GitHub Projects (lire les tableaux et déplacer les cartes)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "utiliser Google Agenda",
+      "google_workspace_https___www_googleapis_com_auth_drive": "utiliser Google Drive",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "créer et modifier des fichiers dans Google Drive",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "lire et trier Gmail",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "créer des brouillons Gmail",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "envoyer des e-mails via Gmail"
     },
     "toolsCount_one": "{{count}} outil",
     "toolsCount_many": "{{count}} outils",
@@ -15255,9 +15291,25 @@
       "x": "Les posts de votre compte X : écrire, lire les mentions et chercher.",
       "threads": "Les posts et réponses de votre compte Threads.",
       "tiktok": "Votre profil et vos vidéos TikTok, et des vidéos envoyées à vos brouillons.",
-      "tiktok_ads": "Campagnes, groupes d’annonces et annonces TikTok, et leurs résultats."
+      "tiktok_ads": "Campagnes, groupes d’annonces et annonces TikTok, et leurs résultats.",
+      "google_workspace": "Gmail, Google Agenda et Google Drive dans une seule connexion directe à Google."
     },
-    "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md)."
+    "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md).",
+    "googleMigration": {
+      "title": "Connexion directe à Google disponible",
+      "description": "Vous pouvez passer Gmail et vos connecteurs Google de Composio vers Google Workspace direct sans perdre les règles.",
+      "action": "Passer à Google",
+      "done": "Boîte passée sur Google Workspace direct.",
+      "connectFirst": "Connectez d'abord Google Workspace avec Gmail pour transférer les boîtes existantes."
+    },
+    "googleGmailAccess": {
+      "title": "Accès Gmail (séparé d'Agenda et Drive)",
+      "hint": "Gmail reste privé par défaut et n'est jamais activé par Tous les outils ou Agenda/Drive.",
+      "none": "Aucun accès",
+      "read": "Lecture seule",
+      "write": "Lecture et écriture",
+      "onlyOwner": "Seule la personne qui a connecté ce compte peut accorder l'accès à Gmail."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -16131,7 +16183,36 @@
       "list_videos": "Lister les vidéos",
       "get_creator_info": "Voir les options de publication",
       "get_post_status": "Voir l'état de l'envoi",
-      "upload_draft": "Envoyer aux brouillons"
+      "upload_draft": "Envoyer aux brouillons",
+      "search": "Rechercher des messages",
+      "read": "Lire le message",
+      "get_attachment": "Récupérer la pièce jointe",
+      "create_draft": "Créer un brouillon",
+      "update_draft": "Modifier le brouillon",
+      "modify_labels": "Gérer les libellés",
+      "mark": "Marquer l'e-mail",
+      "send": "Envoyer l'e-mail",
+      "forward": "Transférer l'e-mail",
+      "trash": "Mettre à la corbeille",
+      "calendar_list_calendars": "Lister les agendas",
+      "calendar_list_events": "Lister les événements",
+      "calendar_get_event": "Voir l'événement",
+      "calendar_freebusy": "Vérifier les disponibilités",
+      "calendar_respond_event": "Répondre à l'invitation",
+      "calendar_create_event": "Créer un événement",
+      "calendar_update_event": "Modifier l'événement",
+      "calendar_delete_event": "Supprimer l'événement",
+      "drive_search": "Rechercher dans Drive",
+      "drive_get_file": "Voir les détails du fichier",
+      "drive_read_file": "Lire ou télécharger le fichier",
+      "drive_list_comments": "Lister les commentaires",
+      "drive_create_file": "Créer ou envoyer un fichier",
+      "drive_update_file": "Modifier le fichier",
+      "drive_create_folder": "Créer un dossier",
+      "drive_move_file": "Déplacer le fichier",
+      "drive_comment": "Ajouter un commentaire",
+      "drive_share_file": "Partager le fichier",
+      "drive_trash_file": "Mettre le fichier à la corbeille"
     }
   },
   "toolReview": {
@@ -16368,6 +16449,30 @@
     },
     "x": {
       "consent": "Les agents qui ont accès à X publient seuls sur ce compte. Supprimer un post demande d'abord, et la page de chaque agent limite ce qu'il peut faire. Un compte X fonctionne dans un seul workspace à la fois."
+    },
+    "googleBundles": {
+      "title": "Quels services inclure",
+      "help": "Choisissez les applications Google Workspace accessibles aux agents sur ce compte.",
+      "privacyGmail": "Gmail reste privé par défaut et demande toujours un accès par agent après la connexion.",
+      "pickOne": "Choisissez au moins une application Google Workspace.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Agenda",
+          "desc": "Lire les agendas, créer et modifier des événements et vérifier la disponibilité."
+        },
+        "drive": {
+          "label": "Google Drive (tout le Drive)",
+          "desc": "Rechercher, lire, exporter, envoyer et organiser des fichiers dans tout votre Drive."
+        },
+        "drive_file": {
+          "label": "Google Drive (fichiers créés et ouverts)",
+          "desc": "Accès Drive limité aux fichiers créés ou ouverts par cette intégration."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Lire les fils, créer des brouillons, gérer les libellés et envoyer selon vos règles."
+        }
+      }
     }
   },
   "database": {

@@ -26,6 +26,7 @@ import {
   impliedByWrite,
   isAllowed,
   isBuiltinScope,
+  isPrivateConnectorScope,
   mailConnectionIds,
   NOT_IN_ALL,
   notMailGrant,
@@ -477,28 +478,44 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
     }
     const def = CONNECTOR_CATALOG[c.connector];
     if (!def) continue;
+    const prefix = toolPrefixOfConnection(c).replace(/-/g, "_");
+    const oauthSet = c.oauthScopes ? new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean)) : null;
+    const scopeEnabled = (scopeId: string) => {
+      if (def.id !== "google-workspace" || !oauthSet || !def.oauth?.bundles) return true;
+      const area = scopeId.split(".")[0];
+      if (area === "drive") {
+        return (
+          (def.oauth.bundles.drive ?? []).some((s) => oauthSet.has(s)) ||
+          (def.oauth.bundles.drive_file ?? []).some((s) => oauthSet.has(s))
+        );
+      }
+      const bundleScopes = area ? def.oauth.bundles[area] : undefined;
+      return bundleScopes ? bundleScopes.some((s) => oauthSet.has(s)) : true;
+    };
     out.push({
       connectionId: c.id,
       connector: def.id,
       label: c.label,
       custom: false,
       ownerUserId: c.ownerUserId,
-      scopes: Object.entries(def.scopes).map(([id, s]) => ({
-        scope: `${def.id}:${id}`,
-        label: s.label,
-        tools: Object.entries(def.tools)
-          .filter(([, t]) => t.scope === id)
-          .map(([name, t]) => {
-            const exposed = t.ours ? name : exposedToolName(toolPrefixOfConnection(c), name);
-            return {
-              name: exposed,
-              label: humanize(name),
-              description: s.description,
-              sensitive: isSensitive({ name: exposed, scope: "", sensitive: t.sensitive }),
-              readOnly: id.endsWith(".read"),
-            };
-          }),
-      })),
+      scopes: Object.entries(def.scopes)
+        .filter(([id]) => scopeEnabled(id))
+        .map(([id, s]) => ({
+          scope: `${def.id}:${id}`,
+          label: s.label,
+          tools: Object.entries(def.tools)
+            .filter(([, t]) => t.scope === id)
+            .map(([name, t]) => {
+              const exposed = t.ours && !def.native ? name : exposedToolName(prefix, name);
+              return {
+                name: exposed,
+                label: humanize(name),
+                description: s.description,
+                sensitive: isSensitive({ name: exposed, scope: "", sensitive: t.sensitive }),
+                readOnly: id.endsWith(".read"),
+              };
+            }),
+        })),
     });
   }
   return out;
@@ -520,8 +537,9 @@ function scopeState(granted: Set<string>, connectionId: string | null, scope: st
   if (granted.has(grantKey(connectionId, scope))) return "granted";
   const writeScope = impliedByWrite(scope);
   if (!connectionId && writeScope && granted.has(grantKey(null, writeScope))) return "inherited";
-  if (connectionId && granted.has(grantKey(connectionId, CONNECTOR_ALL))) return "inherited";
-  if (granted.has(grantKey(null, ALL_TOOLS))) return "inherited";
+  if (connectionId && !isPrivateConnectorScope(scope) && granted.has(grantKey(connectionId, CONNECTOR_ALL)))
+    return "inherited";
+  if (!isPrivateConnectorScope(scope) && granted.has(grantKey(null, ALL_TOOLS))) return "inherited";
   return "off";
 }
 

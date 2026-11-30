@@ -66,7 +66,7 @@ import { useOrg } from "@/components/org-context";
 import { reviewNote, ToolLevelsView, ToolReview, type ToolReviewState } from "@/components/ToolReview";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
-import { takesConnectorReturn } from "@/lib/desktop";
+import { oauthReturnPath, takesConnectorReturn } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 
@@ -81,11 +81,12 @@ import { useToast } from "@/lib/toast";
 
 export { mailChoiceName };
 
-/** The catalog cards this server can connect (Gmail/Outlook need Composio; the rest IMAP). */
+/** The catalog cards this server can connect (Gmail via native Google or Composio, Outlook via Composio, rest IMAP). */
 export function mailChoices(providers: MailProviders | undefined): MailChoice[] {
   if (!providers) return [];
   return [
-    ...(providers.composio ? (["gmail", "outlook"] as const) : []),
+    ...(providers.google || providers.composio ? (["gmail"] as const) : []),
+    ...(providers.composio ? (["outlook"] as const) : []),
     ...(providers.imap && providers.presets.some((p) => p.id === "icloud") ? (["icloud"] as const) : []),
     ...(providers.imap ? (["other"] as const) : []),
   ];
@@ -204,7 +205,10 @@ export function MailConnectFlow({
 function OAuthStep({ provider, onClose }: { provider: "gmail" | "outlook"; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { connectComposio } = useMailAction(org.id);
+  const providers = useMailProviders(org.id);
+  const { connectComposio, startGoogle } = useMailAction(org.id);
+  const directGoogle = provider === "gmail" && providers.data?.google === true;
+  const pending = directGoogle ? startGoogle.isPending : connectComposio.isPending;
   const company = t(`mail.company.${provider}`);
   return (
     <>
@@ -218,14 +222,21 @@ function OAuthStep({ provider, onClose }: { provider: "gmail" | "outlook"; onClo
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
-          disabled={connectComposio.isPending}
-          loading={connectComposio.isPending}
-          onClick={() =>
-            connectComposio.mutate(
-              { provider, desktop: takesConnectorReturn() },
-              { onSuccess: (started) => navigateAway(started.redirectUrl) },
-            )
-          }
+          disabled={pending}
+          loading={pending}
+          onClick={() => {
+            if (directGoogle) {
+              startGoogle.mutate(
+                { personal: true, returnTo: oauthReturnPath(`/org/${org.id}/settings/connectors`) },
+                { onSuccess: (started) => navigateAway(started.authorizeUrl) },
+              );
+            } else {
+              connectComposio.mutate(
+                { provider, desktop: takesConnectorReturn() },
+                { onSuccess: (started) => navigateAway(started.redirectUrl) },
+              );
+            }
+          }}
         >
           {t("mail.continueWith", { company })}
         </Button>

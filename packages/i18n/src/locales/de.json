@@ -8699,6 +8699,30 @@
     "tiktok_videos_write": {
       "label": "Videos in die Entwürfe senden",
       "description": "Ein Video aus dem Drive in die TikTok-Entwürfe senden, wo die Person den Post fertigstellt. Jeder Upload fragt nach Freigabe."
+    },
+    "google_workspace_calendar_read": {
+      "label": "Google Kalender lesen",
+      "description": "Kalender auflisten, Termine lesen und Verfügbarkeit prüfen."
+    },
+    "google_workspace_calendar_write": {
+      "label": "Google Kalender verwalten",
+      "description": "Termine erstellen, bearbeiten und beantworten. Externe Einladungen und Löschungen fragen um Freigabe."
+    },
+    "google_workspace_drive_read": {
+      "label": "Google Drive lesen",
+      "description": "Dateien suchen und auflisten, Details ansehen und Dokumente exportieren oder herunterladen."
+    },
+    "google_workspace_drive_write": {
+      "label": "Google Drive verwalten",
+      "description": "Dokumente erstellen, Dateien aktualisieren und hochladen, Ordner anlegen und Dateien verschieben. Teilen und Papierkorb fragen um Freigabe."
+    },
+    "google_workspace_gmail_read": {
+      "label": "Gmail lesen",
+      "description": "Nachrichten auflisten und suchen, Verläufe lesen sowie Labels und Entwürfe ansehen."
+    },
+    "google_workspace_gmail_write": {
+      "label": "In Gmail schreiben",
+      "description": "Entwürfe erstellen, Labels ordnen und E-Mails gemäß Postfachregeln senden, beantworten oder weiterleiten."
     }
   },
   "issues": {
@@ -14592,6 +14616,12 @@
       "tiktok_ads": {
         "1": "Kampagnen, Anzeigengruppen und Ergebnisse ansehen",
         "2": "Kampagnen und Anzeigen erstellen und anpassen"
+      },
+      "google_workspace": {
+        "1": "Termine in Google Kalender lesen, anlegen und ändern",
+        "2": "Dateien in Google Drive suchen, lesen, exportieren, hochladen und bearbeiten",
+        "3": "Gmail lesen, entwerfen, ordnen und beantworten, wenn enthalten und je Agent freigegeben",
+        "ask": "Externe Einladungen, Terminlöschungen, Drive-Freigaben und E-Mail-Versand fragen um Freigabe"
       }
     },
     "connectedList": "Verbunden",
@@ -14600,7 +14630,13 @@
     "reconnectAdds": "Verbinde {{name}} neu, damit Agenten auch {{what}} können.",
     "sendsToo": "Sendet außerdem: <names/>. Zum Ändern nutze Erneut verbinden.",
     "adds": {
-      "github_project": "GitHub Projects nutzen (Boards lesen und Karten verschieben)"
+      "github_project": "GitHub Projects nutzen (Boards lesen und Karten verschieben)",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "Google Kalender zu nutzen",
+      "google_workspace_https___www_googleapis_com_auth_drive": "Google Drive zu nutzen",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "Dateien in Google Drive zu erstellen und zu bearbeiten",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail zu lesen und zu ordnen",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail-Entwürfe zu erstellen",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "E-Mails über Gmail zu senden"
     },
     "toolsCount_one": "{{count}} Tool",
     "toolsCount_other": "{{count}} Tools",
@@ -14746,9 +14782,25 @@
       "x": "Beiträge auf deinem X-Konto: schreiben, Erwähnungen lesen und suchen.",
       "threads": "Beiträge und Antworten auf deinem Threads-Konto.",
       "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen.",
-      "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse."
+      "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse.",
+      "google_workspace": "Gmail, Google Kalender und Google Drive mit einer direkten Google-Anmeldung."
     },
-    "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md)."
+    "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md).",
+    "googleMigration": {
+      "title": "Direkte Google-Verbindung verfügbar",
+      "description": "Du kannst Gmail- und Google-Verbindungen von Composio direkt auf Google Workspace umstellen, ohne Regeln zu verlieren.",
+      "action": "Auf Google umstellen",
+      "done": "Postfach direkt auf Google Workspace umgestellt.",
+      "connectFirst": "Verbinde zuerst Google Workspace mit Gmail, um vorhandene Postfächer umzustellen."
+    },
+    "googleGmailAccess": {
+      "title": "Gmail-Zugriff (getrennt von Kalender & Drive)",
+      "hint": "Gmail bleibt standardmäßig privat und wird nie über Alle Tools oder Kalender/Drive aktiviert.",
+      "none": "Kein Zugriff",
+      "read": "Nur lesen",
+      "write": "Lesen & schreiben",
+      "onlyOwner": "Nur die Person, die dieses Konto verbunden hat, kann Gmail freigeben."
+    }
   },
   "toolNames": {
     "order": "head-first",
@@ -15622,7 +15674,36 @@
       "list_videos": "Videos auflisten",
       "get_creator_info": "Post-Optionen ansehen",
       "get_post_status": "Upload-Status ansehen",
-      "upload_draft": "In die Entwürfe senden"
+      "upload_draft": "In die Entwürfe senden",
+      "search": "Nachrichten suchen",
+      "read": "Nachricht lesen",
+      "get_attachment": "Anhang abrufen",
+      "create_draft": "Entwurf erstellen",
+      "update_draft": "Entwurf ändern",
+      "modify_labels": "Labels ordnen",
+      "mark": "E-Mail markieren",
+      "send": "E-Mail senden",
+      "forward": "E-Mail weiterleiten",
+      "trash": "In den Papierkorb",
+      "calendar_list_calendars": "Kalender auflisten",
+      "calendar_list_events": "Termine auflisten",
+      "calendar_get_event": "Termin ansehen",
+      "calendar_freebusy": "Verfügbarkeit prüfen",
+      "calendar_respond_event": "Einladung beantworten",
+      "calendar_create_event": "Termin erstellen",
+      "calendar_update_event": "Termin ändern",
+      "calendar_delete_event": "Termin löschen",
+      "drive_search": "Drive durchsuchen",
+      "drive_get_file": "Dateidetails ansehen",
+      "drive_read_file": "Datei lesen oder laden",
+      "drive_list_comments": "Kommentare auflisten",
+      "drive_create_file": "Datei erstellen oder senden",
+      "drive_update_file": "Datei ändern",
+      "drive_create_folder": "Ordner erstellen",
+      "drive_move_file": "Datei verschieben",
+      "drive_comment": "Kommentar schreiben",
+      "drive_share_file": "Datei teilen",
+      "drive_trash_file": "Datei in den Papierkorb"
     }
   },
   "toolReview": {
@@ -15840,6 +15921,30 @@
     },
     "x": {
       "consent": "Agenten mit Zugriff auf X posten selbstständig auf diesem Konto. Einen Beitrag löschen fragt vorher, und die Seite jedes Agenten schränkt ein, was er darf. Ein X-Konto funktioniert in jeweils einem Workspace."
+    },
+    "googleBundles": {
+      "title": "Was einbezogen wird",
+      "help": "Wähle aus, welche Google Workspace-Apps Agenten über dieses Konto nutzen dürfen.",
+      "privacyGmail": "Gmail bleibt standardmäßig privat und erfordert nach dem Verbinden weiterhin eine Freigabe pro Agent.",
+      "pickOne": "Wähle mindestens eine Google Workspace-App aus.",
+      "bundles": {
+        "calendar": {
+          "label": "Google Kalender",
+          "desc": "Kalender lesen, Termine anlegen und ändern sowie Verfügbarkeit prüfen."
+        },
+        "drive": {
+          "label": "Google Drive (gesamtes Drive)",
+          "desc": "Dateien in deinem gesamten Drive suchen, lesen, exportieren, hochladen und ordnen."
+        },
+        "drive_file": {
+          "label": "Google Drive (erstellte & geöffnete Dateien)",
+          "desc": "Engerer Drive-Bereich: nur Dateien, die über diese Integration erstellt oder geöffnet wurden."
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "Verläufe lesen, Entwürfe erstellen, Labels ordnen und E-Mails nach Regeln senden."
+        }
+      }
     }
   },
   "database": {

@@ -239,6 +239,8 @@ jobs:
             packages/engine/test/custom-mcp.test.ts
             packages/engine/test/oauth-return.test.ts
             packages/engine/test/connectors.test.ts
+            packages/engine/test/native-google-workspace.test.ts
+            packages/engine/test/google-mail-inbound.test.ts
             packages/engine/test/connectors-presets.test.ts
             packages/engine/test/composio-connectors.test.ts
             packages/engine/test/outbound.test.ts
@@ -255,6 +257,7 @@ jobs:
             apps/server/test/portal-whatsapp.test.ts
             apps/server/test/oauth.test.ts
             apps/server/test/connectors.test.ts
+            apps/server/test/google-gmail-webhook.test.ts
             apps/server/test/sidebar-items.test.ts
             apps/server/test/channel-icon.test.ts
             apps/server/test/channel-card.test.ts

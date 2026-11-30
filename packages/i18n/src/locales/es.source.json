@@ -61380,5 +61380,230 @@
   },
   "chat.work.line.stepOf": {
     "value": "step {{n}} of {{total}}"
+  },
+  "scopes.google_workspace_calendar_read.label": {
+    "value": "Read Google Calendar"
+  },
+  "scopes.google_workspace_calendar_read.description": {
+    "value": "List calendars, read events and check free/busy availability."
+  },
+  "scopes.google_workspace_calendar_write.label": {
+    "value": "Manage Google Calendar"
+  },
+  "scopes.google_workspace_calendar_write.description": {
+    "value": "Create, update and respond to events. Inviting external attendees and deleting events ask for approval."
+  },
+  "scopes.google_workspace_drive_read.label": {
+    "value": "Read Google Drive"
+  },
+  "scopes.google_workspace_drive_read.description": {
+    "value": "Search and list files, view metadata and export or download documents."
+  },
+  "scopes.google_workspace_drive_write.label": {
+    "value": "Manage Google Drive"
+  },
+  "scopes.google_workspace_drive_write.description": {
+    "value": "Create documents, update and upload files, create folders and move files. Sharing always asks for approval and trashing asks for approval."
+  },
+  "scopes.google_workspace_gmail_read.label": {
+    "value": "Read Gmail"
+  },
+  "scopes.google_workspace_gmail_read.description": {
+    "value": "List and search messages, read threads and inspect labels and drafts."
+  },
+  "scopes.google_workspace_gmail_write.label": {
+    "value": "Write in Gmail"
+  },
+  "scopes.google_workspace_gmail_write.description": {
+    "value": "Create drafts, organize labels and send, reply or forward emails. Sending, trashing and label edits ask according to mailbox rules."
+  },
+  "connectors.can.google_workspace.1": {
+    "value": "Read, create and update Google Calendar events"
+  },
+  "connectors.can.google_workspace.2": {
+    "value": "Search, read, export, upload and edit Google Drive files"
+  },
+  "connectors.can.google_workspace.3": {
+    "value": "Read, draft, organize and reply in Gmail when included and enabled per agent"
+  },
+  "connectors.can.google_workspace.ask": {
+    "value": "Inviting external attendees, deleting events, sharing Drive files and sending email ask for approval"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_calendar": {
+    "value": "use Google Calendar"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_drive": {
+    "value": "use Google Drive"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_drive_file": {
+    "value": "create and edit files in Google Drive"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_modify": {
+    "value": "read and organize Gmail"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_compose": {
+    "value": "create Gmail drafts"
+  },
+  "connectors.adds.google_workspace_https___www_googleapis_com_auth_gmail_send": {
+    "value": "send Gmail emails"
+  },
+  "connectors.googleMigration.title": {
+    "value": "Direct Google connection available"
+  },
+  "connectors.googleMigration.description": {
+    "value": "You can switch Composio Gmail and Google connectors to direct Google Workspace without changing agent rules."
+  },
+  "connectors.googleMigration.action": {
+    "value": "Switch to Google"
+  },
+  "connectors.googleMigration.done": {
+    "value": "Mailbox switched to direct Google Workspace."
+  },
+  "connectors.googleMigration.connectFirst": {
+    "value": "Connect Google Workspace with Gmail first to switch existing mailboxes."
+  },
+  "connectors.googleGmailAccess.title": {
+    "value": "Gmail access (separate from Calendar & Drive)"
+  },
+  "connectors.googleGmailAccess.hint": {
+    "value": "Gmail stays private by default and is never turned on by All tools or Calendar/Drive access."
+  },
+  "connectors.googleGmailAccess.none": {
+    "value": "No access"
+  },
+  "connectors.googleGmailAccess.read": {
+    "value": "Read only"
+  },
+  "connectors.googleGmailAccess.write": {
+    "value": "Read & write"
+  },
+  "connectors.googleGmailAccess.onlyOwner": {
+    "value": "Only whoever connected this account can grant Gmail access."
+  },
+  "connectors.descriptions.google_workspace": {
+    "value": "Gmail, Google Calendar and Google Drive in one direct Google sign-in."
+  },
+  "toolNames.label.search": {
+    "value": "Search messages"
+  },
+  "toolNames.label.read": {
+    "value": "Read message"
+  },
+  "toolNames.label.get_attachment": {
+    "value": "Get attachment"
+  },
+  "toolNames.label.create_draft": {
+    "value": "Create draft"
+  },
+  "toolNames.label.update_draft": {
+    "value": "Update draft"
+  },
+  "toolNames.label.modify_labels": {
+    "value": "Organize labels"
+  },
+  "toolNames.label.mark": {
+    "value": "Mark email"
+  },
+  "toolNames.label.send": {
+    "value": "Send email"
+  },
+  "toolNames.label.forward": {
+    "value": "Forward email"
+  },
+  "toolNames.label.trash": {
+    "value": "Move to trash"
+  },
+  "toolNames.label.calendar_list_calendars": {
+    "value": "List calendars"
+  },
+  "toolNames.label.calendar_list_events": {
+    "value": "List calendar events"
+  },
+  "toolNames.label.calendar_get_event": {
+    "value": "See calendar event"
+  },
+  "toolNames.label.calendar_freebusy": {
+    "value": "Check calendar availability"
+  },
+  "toolNames.label.calendar_respond_event": {
+    "value": "Respond to invite"
+  },
+  "toolNames.label.calendar_create_event": {
+    "value": "Create calendar event"
+  },
+  "toolNames.label.calendar_update_event": {
+    "value": "Update calendar event"
+  },
+  "toolNames.label.calendar_delete_event": {
+    "value": "Delete calendar event"
+  },
+  "toolNames.label.drive_search": {
+    "value": "Search Drive"
+  },
+  "toolNames.label.drive_get_file": {
+    "value": "See file details"
+  },
+  "toolNames.label.drive_read_file": {
+    "value": "Read or download file"
+  },
+  "toolNames.label.drive_list_comments": {
+    "value": "List comments"
+  },
+  "toolNames.label.drive_create_file": {
+    "value": "Create or upload file"
+  },
+  "toolNames.label.drive_update_file": {
+    "value": "Update file"
+  },
+  "toolNames.label.drive_create_folder": {
+    "value": "Create folder"
+  },
+  "toolNames.label.drive_move_file": {
+    "value": "Move file"
+  },
+  "toolNames.label.drive_comment": {
+    "value": "Add comment"
+  },
+  "toolNames.label.drive_share_file": {
+    "value": "Share file"
+  },
+  "toolNames.label.drive_trash_file": {
+    "value": "Move file to trash"
+  },
+  "connectFlow.googleBundles.title": {
+    "value": "What to include"
+  },
+  "connectFlow.googleBundles.help": {
+    "value": "Choose which Google Workspace apps agents can work with in this account."
+  },
+  "connectFlow.googleBundles.privacyGmail": {
+    "value": "Gmail stays private by default and still requires per-agent access after connecting."
+  },
+  "connectFlow.googleBundles.pickOne": {
+    "value": "Pick at least one Google Workspace app."
+  },
+  "connectFlow.googleBundles.bundles.calendar.label": {
+    "value": "Google Calendar"
+  },
+  "connectFlow.googleBundles.bundles.calendar.desc": {
+    "value": "Read schedules, create and update events, and check availability."
+  },
+  "connectFlow.googleBundles.bundles.drive.label": {
+    "value": "Google Drive (full drive)"
+  },
+  "connectFlow.googleBundles.bundles.drive.desc": {
+    "value": "Search, read, export, upload and organize files across Drive."
+  },
+  "connectFlow.googleBundles.bundles.drive_file.label": {
+    "value": "Google Drive (created & opened files)"
+  },
+  "connectFlow.googleBundles.bundles.drive_file.desc": {
+    "value": "Narrower Drive scope: only files created or opened with this integration."
+  },
+  "connectFlow.googleBundles.bundles.gmail.label": {
+    "value": "Gmail"
+  },
+  "connectFlow.googleBundles.bundles.gmail.desc": {
+    "value": "Read threads, create drafts, organize labels and send emails with rules."
   }
 }

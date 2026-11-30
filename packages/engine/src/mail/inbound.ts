@@ -23,7 +23,7 @@ import {
   orgMailAccounts,
 } from "./accounts";
 import { agentMailPolicy } from "./policies";
-import { formatAddress, matchesAddressRules, oneLine } from "./text";
+import { formatAddress, matchesAddressRules, normalizeAddress, oneLine } from "./text";
 import { type MailFilter, watchesFor } from "./watches";
 
 const { mailWatches, mailSeen, mailAccounts, routines, routineRuns } = schema;
@@ -255,6 +255,7 @@ export async function pollMailWatches(
 ): Promise<{ checked: number; fired: number; failed: number }> {
   const pollers: Record<string, MailPoller | undefined> = {
     imap: deps.mail?.imap?.poller,
+    google: deps.mail?.google?.poller,
   };
   const vias = Object.keys(pollers).filter((via) => pollers[via]);
   if (vias.length === 0) return { checked: 0, fired: 0, failed: 0 };
@@ -303,13 +304,20 @@ export async function pollMailWatches(
       try {
         const ref = await accountRef(deps, account);
         const state =
-          w.lastUid !== null && w.uidValidity !== null ? { lastUid: w.lastUid, uidValidity: w.uidValidity } : null;
+          account.via === "google"
+            ? w.cursor
+              ? { lastUid: 0, uidValidity: 0, cursor: w.cursor }
+              : null
+            : w.lastUid !== null && w.uidValidity !== null
+              ? { lastUid: w.lastUid, uidValidity: w.uidValidity }
+              : null;
         const r = await poller.newMessages(ref, w.folder, state, { limit: 50 });
         await deps.db
           .update(mailWatches)
           .set({
-            lastUid: r.state.lastUid,
-            uidValidity: r.state.uidValidity,
+            ...(account.via === "google"
+              ? { cursor: r.state.cursor ?? w.cursor }
+              : { lastUid: r.state.lastUid, uidValidity: r.state.uidValidity }),
             status: "active",
             lastError: null,
             updatedAt: now,
@@ -331,6 +339,131 @@ export async function pollMailWatches(
   };
   await Promise.all(Array.from({ length: Math.max(1, options.concurrency ?? 5) }, worker));
   return { checked: claimed.length, fired, failed };
+}
+
+/**
+ * Syncs all active watches for a native Gmail address right away when a Google Cloud Pub/Sub push arrives.
+ */
+export async function pollGoogleMailboxByAddress(
+  deps: MailDeps,
+  emailAddress: string,
+): Promise<{ checked: number; fired: number; failed: number }> {
+  const poller = deps.mail?.google?.poller;
+  const address = normalizeAddress(emailAddress);
+  if (!poller || !address) return { checked: 0, fired: 0, failed: 0 };
+  const now = deps.now?.() ?? new Date();
+  const rows = await deps.db
+    .select({ watch: mailWatches, account: mailAccounts })
+    .from(mailWatches)
+    .innerJoin(mailAccounts, eq(mailAccounts.id, mailWatches.accountId))
+    .innerJoin(routines, eq(routines.id, mailWatches.routineId))
+    .where(
+      and(
+        eq(mailAccounts.via, "google"),
+        eq(mailAccounts.address, address),
+        eq(mailAccounts.status, "active"),
+        isNull(mailAccounts.revokedAt),
+        eq(routines.active, true),
+        isNull(routines.deletedAt),
+        or(eq(mailWatches.status, "active"), eq(mailWatches.status, "error")),
+      ),
+    );
+  let checked = 0;
+  let fired = 0;
+  let failed = 0;
+  for (const { watch, account } of rows) {
+    checked++;
+    try {
+      const ref = await accountRef(deps, account);
+      const state = watch.cursor ? { lastUid: 0, uidValidity: 0, cursor: watch.cursor } : null;
+      const r = await poller.newMessages(ref, watch.folder, state, { limit: 50 });
+      await deps.db
+        .update(mailWatches)
+        .set({
+          cursor: r.state.cursor ?? watch.cursor,
+          lastCheckedAt: now,
+          status: "active",
+          lastError: null,
+          updatedAt: now,
+        })
+        .where(eq(mailWatches.id, watch.id));
+      if (r.messages.length > 0 && (await ingestMail(deps, watch.id, r.messages)).fired) fired++;
+    } catch (error) {
+      failed++;
+      if (error instanceof MailAuthError) {
+        await markNeedsReconnect(deps.db, account.id, error.message);
+      } else {
+        await deps.db
+          .update(mailWatches)
+          .set({ status: "error", lastError: String(error).slice(0, 300), updatedAt: now })
+          .where(eq(mailWatches.id, watch.id));
+      }
+    }
+  }
+  return { checked, fired, failed };
+}
+
+/** Renews Gmail `users.watch` registrations that are unset or expire within 6 days (max Gmail watch lifetime: 7 days). */
+export async function renewGoogleMailWatches(
+  deps: MailDeps,
+  topicName: string,
+): Promise<{ renewed: number; failed: number }> {
+  const watchFn = deps.mail?.google?.watch;
+  if (!watchFn || !topicName) return { renewed: 0, failed: 0 };
+  const now = deps.now?.() ?? new Date();
+  const renewBefore = new Date(now.getTime() + 6 * 86_400_000);
+  const rows = await deps.db
+    .select({ watch: mailWatches, account: mailAccounts })
+    .from(mailWatches)
+    .innerJoin(mailAccounts, eq(mailAccounts.id, mailWatches.accountId))
+    .innerJoin(routines, eq(routines.id, mailWatches.routineId))
+    .where(
+      and(
+        eq(mailAccounts.via, "google"),
+        eq(mailAccounts.status, "active"),
+        isNull(mailAccounts.revokedAt),
+        eq(routines.active, true),
+        isNull(routines.deletedAt),
+        eq(mailWatches.status, "active"),
+        or(isNull(mailWatches.pushExpiresAt), lt(mailWatches.pushExpiresAt, renewBefore)),
+      ),
+    );
+  const byAccount = new Map<
+    string,
+    { account: typeof mailAccounts.$inferSelect; watchIds: string[]; missingCursorIds: string[] }
+  >();
+  for (const { watch, account } of rows) {
+    const group = byAccount.get(account.id) ?? { account, watchIds: [], missingCursorIds: [] };
+    group.watchIds.push(watch.id);
+    if (!watch.cursor) group.missingCursorIds.push(watch.id);
+    byAccount.set(account.id, group);
+  }
+  let renewed = 0;
+  let failed = 0;
+  for (const { account, watchIds, missingCursorIds } of byAccount.values()) {
+    try {
+      const ref = await accountRef(deps, account);
+      if (!ref.accessToken) throw new MailAuthError("Missing Google Workspace access token");
+      const res = await watchFn(ref.accessToken, topicName);
+      await deps.db
+        .update(mailWatches)
+        .set({ pushExpiresAt: res.expiration, updatedAt: now })
+        .where(inArray(mailWatches.id, watchIds));
+      if (res.historyId && missingCursorIds.length > 0) {
+        await deps.db
+          .update(mailWatches)
+          .set({ cursor: res.historyId, updatedAt: now })
+          .where(and(inArray(mailWatches.id, missingCursorIds), isNull(mailWatches.cursor)));
+      }
+      renewed += watchIds.length;
+    } catch (error) {
+      failed++;
+      if (error instanceof MailAuthError) {
+        await markNeedsReconnect(deps.db, account.id, error.message);
+      }
+    }
+  }
+  return { renewed, failed };
 }
 
 // ── Composio reconcile ──────────────────────────────────────────────────────

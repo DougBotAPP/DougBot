@@ -1430,6 +1430,12 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "common_instructions" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "agent_groups" ADD COLUMN IF NOT EXISTS "instructions" text NOT NULL DEFAULT ''`,
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "skip_common_instructions" boolean NOT NULL DEFAULT false`,
+  // Native integrated Google Workspace connector (docs/adr/doug-0099-native-google-workspace.md): incremental
+  // OAuth bundle scopes held across round trips, unified Gmail mail_accounts link and historyId/watch push state.
+  `ALTER TABLE "oauth_states" ADD COLUMN IF NOT EXISTS "oauth_scopes" text`,
+  `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "connector_connection_id" uuid REFERENCES "connector_connections"("id") ON DELETE set null`,
+  `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "cursor" text`,
+  `ALTER TABLE "mail_watches" ADD COLUMN IF NOT EXISTS "push_expires_at" timestamp with time zone`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

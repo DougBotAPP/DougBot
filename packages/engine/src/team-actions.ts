@@ -40,15 +40,30 @@ const SUMMARY_CHARS = 300;
 
 /** Tools that act outside though the policy table files them as internal work; a connected app's pull request too. */
 const OUTSIDE_BY_NAME = new Set(["open_pull_request"]);
+const GOOGLE_OUTSIDE_VERBS = new Set(["gmail_send", "gmail_reply", "gmail_forward", "drive_share_file"]);
+const GOOGLE_CALENDAR_INVITE_VERBS = new Set(["calendar_create_event", "calendar_update_event"]);
 
 /**
  * Whether a call of this tool acts outside the organization: a connected app's write (the policy's
  * `external`) or a built-in that leaves it. A mailbox counts only when it sends: moving, labelling or
- * deleting mail touches nobody outside.
+ * deleting mail touches nobody outside. Google Workspace counts Gmail sends/replies/forwards, Drive shares
+ * and Calendar creates/updates with external attendees.
  */
-export function isOutsideTool(tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "sensitive">): boolean {
+export function isOutsideTool(
+  tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "sensitive" | "connector" | "asksNobody">,
+  input?: Record<string, unknown>,
+): boolean {
   if (OUTSIDE_BY_NAME.has(tool.name) || opensPullRequest(tool)) return true;
   if (tool.scope.startsWith("mail:")) return tool.scope === "mail:send";
+  if (tool.scope.startsWith("google-workspace:")) {
+    const verb = tool.connector?.tool ?? tool.name.replace(/^google(?:_\d+)?_/, "");
+    if (GOOGLE_OUTSIDE_VERBS.has(verb)) return true;
+    if (GOOGLE_CALENDAR_INVITE_VERBS.has(verb)) {
+      if (!input) return tool.sensitive === true;
+      return !tool.asksNobody?.(input) && Array.isArray(input.attendees) && input.attendees.length > 0;
+    }
+    return false;
+  }
   return toolKind(tool).kind === "external";
 }
 

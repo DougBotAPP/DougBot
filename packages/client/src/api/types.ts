@@ -2740,6 +2740,8 @@ export interface ConnectorDef {
   oauthConfigured: boolean;
   /** Can be connected on this server; `false` shows "Em breve". */
   available: boolean;
+  /** Optional incremental OAuth permission bundles enabled on this server (`google-workspace`). */
+  availableBundles?: string[];
   /** The vendor hasn't approved DougBot yet: greyed out with a lock, nothing to open. Older servers leave it out. */
   soon?: boolean;
   /** A connector of ours that needs a developer app this self-hosted server hasn't registered (ADR 0170). */
@@ -2886,6 +2888,8 @@ export interface Connection {
   revokedAt: string | null;
   /** OAuth scopes this sign-in lacks that the connector asks for now (GitHub's `project`). Older servers leave it out. */
   reconnectAdds?: string[];
+  /** Incremental OAuth permission bundles already granted on this sign-in (`google-workspace`). */
+  grantedBundles?: string[];
   /** `needs_reconnect`: its sign-in stopped working, no tools until Reconectar. Older servers leave it out. */
   status?: "active" | "needs_reconnect";
   /**
@@ -8453,6 +8457,8 @@ export interface MailPreset {
 
 /** `GET …/mail/providers`: which ways in this server offers. */
 export interface MailProviders {
+  /** Direct Gmail OAuth through the native Google Workspace connector. */
+  google?: boolean;
   /** Gmail and Outlook (through Composio). */
   composio: boolean;
   /** iCloud and any other mailbox (IMAP/SMTP). */
@@ -8466,7 +8472,7 @@ export type MailLevel = "read" | "read_write";
 export interface MailAccount {
   id: string;
   provider: "gmail" | "outlook" | "imap";
-  via: "composio" | "imap";
+  via: "composio" | "imap" | "google";
   address: string;
   label: string;
   status: "pending" | "active" | "needs_reconnect";

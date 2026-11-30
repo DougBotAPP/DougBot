@@ -1158,6 +1158,41 @@ export const envVars = {
     section: "Connectors",
     secret: true,
   },
+  CONNECTOR_GOOGLE_CLIENT_ID: {
+    schema: z.string().min(1).optional(),
+    description:
+      "OAuth 2.0 Web client id of your Google Cloud app for the integrated native Google Workspace connector (Gmail, Google Calendar and Google Drive, docs/adr/doug-0099-native-google-workspace.md). Set together with `CONNECTOR_GOOGLE_CLIENT_SECRET`. Redirect URI: `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Uses direct Google OAuth only (never `GOOGLE_RELAY`). Without it, the native Google Workspace connector isn't offered.",
+    section: "Connectors",
+  },
+  CONNECTOR_GOOGLE_CLIENT_SECRET: {
+    schema: z.string().min(1).optional(),
+    description: "OAuth 2.0 client secret of your Google Cloud app for the native Google Workspace connector.",
+    section: "Connectors",
+    secret: true,
+  },
+  CONNECTOR_GOOGLE_BUNDLES: {
+    schema: z.string().default(""),
+    description:
+      "Comma-separated Google Workspace bundles offered by the native connector (`calendar`, `drive`, `drive_file`, `gmail`). Empty (default): `calendar,drive,gmail` (for self-hosted Google Cloud Internal apps without Google verification, or verified apps). On multi-tenant clouds before CASA verification, set e.g. `calendar,drive_file`.",
+    section: "Connectors",
+    example: "calendar,drive,gmail",
+  },
+  CONNECTOR_GOOGLE_PUBSUB_TOPIC: {
+    schema: z
+      .string()
+      .regex(/^projects\/[a-z0-9-]+\/topics\/[A-Za-z0-9-_.~+%]+$/, "must be projects/<project>/topics/<topic>")
+      .optional(),
+    description:
+      "Optional Google Cloud Pub/Sub topic (`projects/<project>/topics/<topic>`) for Gmail `users.watch` push notifications (`POST /api/webhooks/google/gmail`). Without it, Gmail routines poll `users.history.list` on the `mailPoll` worker.",
+    section: "Connectors",
+    example: "projects/my-gcp-project/topics/dougbot-gmail",
+  },
+  CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE: {
+    schema: z.string().min(1).optional(),
+    description:
+      "Optional OIDC JWT `aud` expected on Google Cloud Pub/Sub push calls to `/api/webhooks/google/gmail`. Defaults to `{PUBLIC_URL}/api/webhooks/google/gmail`.",
+    section: "Connectors",
+  },
   MCP_CALLER_IDENTITY: {
     schema: z
       .string()

@@ -8398,6 +8398,30 @@
     "tiktok_videos_write": {
       "label": "動画を下書きに送る",
       "description": "Driveの動画をクリエイターのTikTok下書きに送り、そこで投稿を仕上げてもらいます。アップロードごとに承認が必要です。"
+    },
+    "google_workspace_calendar_read": {
+      "label": "Google カレンダーを読む",
+      "description": "カレンダーの一覧表示、予定の読み取り、空き状況の確認を行います。"
+    },
+    "google_workspace_calendar_write": {
+      "label": "Google カレンダーを管理",
+      "description": "予定の作成、更新、返信を行います。外部参加者の招待や削除には承認が必要です。"
+    },
+    "google_workspace_drive_read": {
+      "label": "Google Drive を読む",
+      "description": "ファイルの検索と一覧表示、詳細の確認、ドキュメントのエクスポートやダウンロードを行います。"
+    },
+    "google_workspace_drive_write": {
+      "label": "Google Drive を管理",
+      "description": "ドキュメントの作成、ファイルの更新・アップロード、フォルダ作成、移動を行います。共有とゴミ箱への移動には承認が必要です。"
+    },
+    "google_workspace_gmail_read": {
+      "label": "Gmail を読む",
+      "description": "メールの一覧・検索、スレッドの閲覧、ラベルや下書きの確認を行います。"
+    },
+    "google_workspace_gmail_write": {
+      "label": "Gmail で作成と送信",
+      "description": "下書きの作成、ラベル整理、ルールに従ったメールの送信・返信・転送を行います。"
     }
   },
   "issues": {
@@ -14055,6 +14079,12 @@
       "tiktok_ads": {
         "1": "キャンペーン、広告グループ、成果を見る",
         "2": "キャンペーンと広告を作成・調整する"
+      },
+      "google_workspace": {
+        "1": "Google カレンダーの予定の閲覧・作成・更新",
+        "2": "Google Drive のファイルの検索・閲覧・エクスポート・アップロード・編集",
+        "3": "含まれていてエージェントごとに許可されている場合、Gmail の閲覧・下書き・整理・返信",
+        "ask": "外部招待、予定の削除、Drive の共有、メール送信には承認が必要です"
       }
     },
     "connectedList": "接続済み",
@@ -14063,7 +14093,13 @@
     "reconnectAdds": "{{name}}を再接続すると、エージェントは{{what}}こともできます。",
     "sendsToo": "追加で送信: <names/>。変更するには「再接続」を使ってください。",
     "adds": {
-      "github_project": "GitHub Projects を使う（ボードを読み、カードを移動する）"
+      "github_project": "GitHub Projects を使う（ボードを読み、カードを移動する）",
+      "google_workspace_https___www_googleapis_com_auth_calendar": "Google カレンダーを使う",
+      "google_workspace_https___www_googleapis_com_auth_drive": "Google Drive を使う",
+      "google_workspace_https___www_googleapis_com_auth_drive_file": "Google Drive でファイルを作成・編集する",
+      "google_workspace_https___www_googleapis_com_auth_gmail_modify": "Gmail を閲覧・整理する",
+      "google_workspace_https___www_googleapis_com_auth_gmail_compose": "Gmail の下書きを作成する",
+      "google_workspace_https___www_googleapis_com_auth_gmail_send": "Gmail でメールを送信する"
     },
     "toolsCount_other": "{{count}}個のツール",
     "active": "有効",
@@ -14204,9 +14240,25 @@
       "x": "Xアカウントのポスト：投稿、メンションの確認、検索。",
       "threads": "Threadsアカウントの投稿と返信。",
       "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。",
-      "tiktok_ads": "TikTok の広告キャンペーン、広告グループ、広告とその成果。"
+      "tiktok_ads": "TikTok の広告キャンペーン、広告グループ、広告とその成果。",
+      "google_workspace": "1つの Google 直接連携で Gmail、Google カレンダー、Google Drive を利用できます。"
     },
-    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
+    "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。",
+    "googleMigration": {
+      "title": "Google との直接接続が利用可能です",
+      "description": "Composio の Gmail や Google コネクタを、エージェントのルールを保ったまま Google Workspace 直接接続へ切り替えられます。",
+      "action": "Google に切り替える",
+      "done": "メールボックスを Google Workspace 直接接続に切り替えました。",
+      "connectFirst": "既存のメールボックスを切り替えるには、先に Gmail を含む Google Workspace を接続してください。"
+    },
+    "googleGmailAccess": {
+      "title": "Gmail アクセス（カレンダーと Drive とは別設定）",
+      "hint": "Gmail は既定で非公開のままとなり、「すべてのツール」やカレンダー／Drive では有効になりません。",
+      "none": "アクセスなし",
+      "read": "読み取りのみ",
+      "write": "読み書き",
+      "onlyOwner": "Gmail へのアクセス権を付与できるのは、このアカウントを接続した本人のみです。"
+    }
   },
   "toolNames": {
     "order": "verb-last",
@@ -15080,7 +15132,36 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "search": "メッセージを検索",
+      "read": "メッセージを読む",
+      "get_attachment": "添付ファイルを取得",
+      "create_draft": "下書きを作成",
+      "update_draft": "下書きを更新",
+      "modify_labels": "ラベルを変更",
+      "mark": "メールをマーク",
+      "send": "メールを送信",
+      "forward": "メールを転送",
+      "trash": "ゴミ箱へ移動",
+      "calendar_list_calendars": "カレンダー一覧",
+      "calendar_list_events": "予定を一覧表示",
+      "calendar_get_event": "予定を見る",
+      "calendar_freebusy": "空き状況を確認",
+      "calendar_respond_event": "招待に返信",
+      "calendar_create_event": "予定を作成",
+      "calendar_update_event": "予定を更新",
+      "calendar_delete_event": "予定を削除",
+      "drive_search": "Drive を検索",
+      "drive_get_file": "ファイルの詳細を見る",
+      "drive_read_file": "ファイルを読む・保存",
+      "drive_list_comments": "コメントを一覧表示",
+      "drive_create_file": "ファイルを作成・送信",
+      "drive_update_file": "ファイルを更新",
+      "drive_create_folder": "フォルダを作成",
+      "drive_move_file": "ファイルを移動",
+      "drive_comment": "コメントを追加",
+      "drive_share_file": "ファイルを共有",
+      "drive_trash_file": "ファイルをゴミ箱へ移動"
     }
   },
   "toolReview": {
@@ -15277,6 +15358,30 @@
     },
     "x": {
       "consent": "Xを使えるエージェントはこのアカウントに自分でポストします。ポストの削除は事前に確認し、各エージェントのページでできることを絞り込めます。Xアカウントは一度に1つのワークスペースでのみ使えます。"
+    },
+    "googleBundles": {
+      "title": "含める機能",
+      "help": "このアカウントでエージェントが使える Google Workspace アプリを選んでください。",
+      "privacyGmail": "Gmail は既定で非公開のままとなり、接続後もエージェントごとのアクセス許可が必要です。",
+      "pickOne": "Google Workspace アプリを少なくとも1つ選択してください。",
+      "bundles": {
+        "calendar": {
+          "label": "Google カレンダー",
+          "desc": "予定の閲覧、作成・更新、空き時間の確認ができます。"
+        },
+        "drive": {
+          "label": "Google Drive（ドライブ全体）",
+          "desc": "Drive 全体でファイルを検索・閲覧・エクスポート・アップロード・整理できます。"
+        },
+        "drive_file": {
+          "label": "Google Drive（作成・開いたファイルのみ）",
+          "desc": "範囲を絞った Drive 権限です。この連携で作成または開いたファイルのみ扱えます。"
+        },
+        "gmail": {
+          "label": "Gmail",
+          "desc": "スレッドの閲覧、下書き作成、ラベル整理、ルールに沿ったメール送信を行います。"
+        }
+      }
     }
   },
   "database": {

@@ -1,3 +1,4 @@
+import { connectorOAuthApps } from "@dougbot/config";
 import {
   completeComposioConnect,
   createImapAccount,
@@ -7,10 +8,12 @@ import {
   listMailFolders,
   type MailDeps,
   mailProviders,
+  migrateComposioGmailToGoogle,
   requirePermission,
   revokeMailAccount,
   setAgentMail,
   startComposioConnect,
+  startGoogleMailConnect,
   suggestMailAddresses,
   updateMailAccount,
   ValidationError,
@@ -59,7 +62,7 @@ const MailAccount = z
   .object({
     id: z.uuid(),
     provider: z.enum(["gmail", "outlook", "imap"]),
-    via: z.enum(["composio", "imap"]),
+    via: z.enum(["composio", "imap", "google"]),
     address: z.string(),
     label: z.string(),
     status: z.enum(["pending", "active", "needs_reconnect"]),
@@ -121,10 +124,14 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
+  const oauthApps = connectorOAuthApps(config);
   const mailDeps: MailDeps = {
     db,
     keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
     mail: adapters.mail,
+    oauthApps,
+    http: deps.extras?.http,
+    pubsubTopic: config.CONNECTOR_GOOGLE_PUBSUB_TOPIC,
     publicUrl: config.PUBLIC_URL,
     resolveHost: deps.extras?.resolveHost,
   };
@@ -135,11 +142,13 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
       path: "/organizations/{orgId}/mail/providers",
       tags,
       security,
-      summary: "Which mailboxes this server can connect (Gmail/Outlook through Composio, IMAP presets)",
+      summary:
+        "Which mailboxes this server can connect (direct Google OAuth, Gmail/Outlook through Composio, IMAP presets)",
       request: { params: OrgParams },
       responses: {
         200: json(
           z.object({
+            google: z.boolean(),
             composio: z.boolean(),
             imap: z.boolean(),
             presets: z.array(MailPreset),
@@ -151,7 +160,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      return c.json(mailProviders(adapters.mail), 200);
+      return c.json(mailProviders(adapters.mail, oauthApps), 200);
     },
   );
 
@@ -237,6 +246,56 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     async (c) => {
       const r = await startComposioConnect(mailDeps, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
       return c.json(r, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/mail/accounts/google",
+      tags,
+      security,
+      summary: "Start connecting Gmail directly via Google Workspace OAuth",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            personal: z.boolean().optional(),
+            returnTo: z.string().max(500).optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(z.object({ authorizeUrl: z.string() })), ...errors },
+    }),
+    async (c) => {
+      const r = await startGoogleMailConnect(
+        mailDeps,
+        c.get("user").id,
+        c.req.valid("param").orgId,
+        c.req.valid("json"),
+      );
+      return c.json({ authorizeUrl: r.authorizeUrl }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/mail/accounts/{accountId}/migrate-google",
+      tags,
+      security,
+      summary: "Switch an existing Composio Gmail mailbox to an active native Google Workspace connection",
+      request: {
+        params: AccountParams,
+        body: body(z.object({ connectionId: z.uuid() })),
+      },
+      responses: { 200: json(z.object({ account: MailAccount })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const { connectionId } = c.req.valid("json");
+      const account = await migrateComposioGmailToGoogle(mailDeps, c.get("user").id, orgId, accountId, connectionId);
+      return c.json({ account }, 200);
     },
   );
 
