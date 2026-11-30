@@ -1,5 +1,5 @@
 import type { ApprovalPortal, PortalJob } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
@@ -7,7 +7,7 @@ import { rightHandId } from "./right-hand";
 import type { VideoReviewDeps } from "./video-reviews";
 import { reviewVersionFile } from "./video-reviews";
 
-const { issues, portalClientSettings, users, videoReviews, videoReviewVersions } = schema;
+const { artifacts, artifactVersions, issues, portalClientSettings, users, videoReviews, videoReviewVersions } = schema;
 
 /*
  * What follows "Aprovar" on a design piece (docs/adr/doug-0010-design-review.md §8): the approved slides go to the
@@ -114,6 +114,148 @@ export async function cardCaptionOf(
   return (cards.find((c) => c.id === cardId)?.caption ?? "").trim();
 }
 
+/** A video file on a portal card, by its file name. */
+const VIDEO_FILE_NAME = /\.(mp4|m4v|mov|webm|mkv)$/i;
+/** A single-slide design piece explicitly titled as a reel/video cover (defense in depth when no card is linked). */
+const VIDEO_COVER_TITLE = /\bcapa\s+(d[eo]\s+)?(reel|v[ií]deo)\b|\b(reel|video)\s+cover\b/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type DesignDeliverSkip = "video_post" | "already_sent";
+
+type DesignReviewRef = {
+  orgId: string;
+  title: string;
+  portalClient: string | null;
+  portalCard: string | null;
+  taskId: string | null;
+};
+
+async function resolveCardAndTask(db: Database, review: DesignReviewRef) {
+  let client = review.portalClient;
+  let cardId = review.portalCard;
+  let taskId = review.taskId;
+  if (!cardId && taskId) {
+    const [task] = await db
+      .select({ source: issues.source })
+      .from(issues)
+      .where(and(eq(issues.orgId, review.orgId), eq(issues.id, taskId)));
+    const source = (task?.source ?? {}) as { type?: string; client?: string; cardId?: string };
+    if (source.type === "portal" && source.cardId) {
+      cardId = source.cardId;
+      client ??= source.client ?? null;
+    }
+  } else if (cardId && !taskId) {
+    const [task] = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(
+        and(
+          eq(issues.orgId, review.orgId),
+          sql`${issues.source}->>'type' = 'portal'`,
+          sql`${issues.source}->>'cardId' = ${cardId}`,
+        ),
+      )
+      .limit(1);
+    taskId = task?.id ?? null;
+  }
+  return { client, cardId, taskId };
+}
+
+async function relatedVideoReviews(db: Database, orgId: string, cardId: string | null, taskId: string | null) {
+  const match =
+    cardId && taskId
+      ? or(eq(videoReviews.portalCard, cardId), eq(videoReviews.taskId, taskId))
+      : cardId
+        ? eq(videoReviews.portalCard, cardId)
+        : taskId
+          ? eq(videoReviews.taskId, taskId)
+          : null;
+  if (!match) return [];
+  return db
+    .select({
+      id: videoReviews.id,
+      post: videoReviews.post,
+      delivery: videoReviews.delivery,
+    })
+    .from(videoReviews)
+    .where(and(eq(videoReviews.orgId, orgId), eq(videoReviews.medium, "video"), match));
+}
+
+async function hasVideoArtifact(db: Database, orgId: string, files: readonly { id: string; name: string }[]) {
+  if (files.some((f) => VIDEO_FILE_NAME.test(f.name))) return true;
+  const ids = files.map((f) => f.id).filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return false;
+  const rows = await db
+    .select({ contentType: artifactVersions.contentType, fileName: artifactVersions.fileName })
+    .from(artifacts)
+    .innerJoin(
+      artifactVersions,
+      and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+    )
+    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, ids), isNull(artifacts.deletedAt)));
+  return rows.some((r) => r.contentType.startsWith("video/") || VIDEO_FILE_NAME.test(r.fileName ?? ""));
+}
+
+/**
+ * Why an approved design piece must NOT auto-upload to the portal as a standalone image/carousel post:
+ * - `"video_post"`: it is a cover for a reel/video post (a reel card, a card with a video review or video file, or a
+ *   1-slide piece titled as a reel/video cover). Uploading it alone would create an image post without the video and
+ *   bind `card.item`, hiding the card on the board.
+ * - `"already_sent"`: the card already went to the portal (`card.item` is set).
+ */
+export async function designDeliverSkipReason(
+  db: Database,
+  portal: ApprovalPortal | null | undefined,
+  review: DesignReviewRef,
+  pageCount: number,
+  opts?: { strictPortal?: boolean },
+): Promise<DesignDeliverSkip | null> {
+  const { client, cardId, taskId } = await resolveCardAndTask(db, review);
+  const videos = await relatedVideoReviews(db, review.orgId, cardId, taskId);
+  if (videos.length > 0) return "video_post";
+
+  if (portal && client && cardId) {
+    const cards = opts?.strictPortal ? await portal.cards(client) : await portal.cards(client).catch(() => null);
+    const card = cards?.find((c) => c.id === cardId);
+    if (card) {
+      if (card.item) return "already_sent";
+      if (card.type === "reel") return "video_post";
+      if (await hasVideoArtifact(db, review.orgId, card.files ?? [])) return "video_post";
+    }
+  }
+
+  if (pageCount === 1 && VIDEO_COVER_TITLE.test(review.title)) return "video_post";
+  return null;
+}
+
+/**
+ * Wires an approved 1-slide cover onto the card/task's single undelivered video review (`post.cover` + `coverOk`), so
+ * Step 2 (Capa) on the task turns approved and the reel goes to the client with this cover in the cover field.
+ */
+export async function attachApprovedCoverToVideo(
+  db: Database,
+  orgId: string,
+  review: DesignReviewRef,
+  coverArtifactId: string,
+): Promise<boolean> {
+  const { cardId, taskId } = await resolveCardAndTask(db, review);
+  const videos = await relatedVideoReviews(db, orgId, cardId, taskId);
+  const open = videos.filter((v) => {
+    const d = (v.delivery ?? null) as DesignDelivery | null;
+    return !d || d.state === "failed";
+  });
+  if (open.length !== 1 || !open[0]) return false;
+  const target = open[0];
+  await db
+    .update(videoReviews)
+    .set({
+      post: { ...(target.post ?? {}), cover: coverArtifactId, noCover: false, coverOk: true },
+      updatedAt: new Date(),
+    })
+    .where(eq(videoReviews.id, target.id));
+  return true;
+}
+
 /** Asks for the delivery of an approved design version, once per version (a second approval is refused before). */
 export async function queueDesignDelivery(db: Database, orgId: string, reviewId: string, version: number) {
   await enqueue(db, { orgId, kind: DESIGN_DELIVER_JOB, payload: { reviewId, version }, maxAttempts: 6 });
@@ -159,6 +301,13 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
     .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, version)));
   const pages = v?.pages ?? [];
   if (pages.length === 0) return;
+  const skip = await designDeliverSkipReason(deps.db, portal, review, pages.length, { strictPortal: true });
+  if (skip) {
+    if (skip === "video_post" && pages.length === 1 && pages[0]) {
+      await attachApprovedCoverToVideo(deps.db, review.orgId, review, pages[0].artifactId).catch(() => {});
+    }
+    return;
+  }
   const mode = await afterApproveOf(deps.db, review.orgId, client);
   const [decider] = review.decidedBy
     ? await deps.db.select({ name: users.name }).from(users).where(eq(users.id, review.decidedBy))

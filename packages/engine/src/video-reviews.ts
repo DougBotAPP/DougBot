@@ -16,7 +16,13 @@ import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from 
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { rangePart } from "./byte-range";
 import { requireChannelAccess } from "./channels";
-import { afterApproveOf, cardCaptionOf, queueDesignDelivery } from "./design-delivery";
+import {
+  afterApproveOf,
+  attachApprovedCoverToVideo,
+  cardCaptionOf,
+  designDeliverSkipReason,
+  queueDesignDelivery,
+} from "./design-delivery";
 import { decidePersonVideo, POST_CAPTION_CHARS } from "./editor-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { lightKey } from "./file-reader";
@@ -839,6 +845,11 @@ export async function getVideoReview(
         .from(schema.issues)
         .where(and(eq(schema.issues.orgId, orgId), eq(schema.issues.id, review.taskId)))
     : [];
+  const currentPages = versions.find((v) => v.version === review.version)?.pages?.length ?? 0;
+  const designSkip =
+    review.medium === "design" && review.portalClient
+      ? await designDeliverSkipReason(deps.db, deps.portal, review, currentPages)
+      : null;
   return {
     ...summary,
     post: review.post ?? {},
@@ -852,16 +863,17 @@ export async function getVideoReview(
         }
       : null,
     rounds: review.senderUserId ? await roundsOf(deps.db, review.id) : [],
-    portal: review.portalClient
-      ? {
-          client: review.portalClient,
-          afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
-          // The caption that goes up with it, while it can still be changed: read from the card only then.
-          ...(review.status !== "approved" || !review.delivery
-            ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
-            : {}),
-        }
-      : null,
+    portal:
+      review.portalClient && !designSkip
+        ? {
+            client: review.portalClient,
+            afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
+            // The caption that goes up with it, while it can still be changed: read from the card only then.
+            ...(review.status !== "approved" || !review.delivery
+              ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
+              : {}),
+          }
+        : null,
     delivery: review.delivery ?? null,
     brief: review.brief,
     links: review.links ?? [],
@@ -1102,6 +1114,8 @@ export interface DesignDecisionFacts {
    * (`delivered`), or the agent does, when the version has no pictures (made by hand).
    */
   portal?: { client: string; afterApprove: "portal" | "direct"; delivered: boolean } | null;
+  /** True when the design piece is a cover for a video/reel post and must stay on the card instead of uploading alone. */
+  coverForVideo?: boolean;
 }
 
 /** What the agent reads: the decision and every note of the version, by time (on a design piece, by slide). */
@@ -1150,6 +1164,11 @@ export function decisionMessage(input: {
         : `Esta versão não tem as lâminas em imagem: exporte os PNGs do HTML e suba ao portal (${portal.client}) com send_for_approval e review_id ${input.reviewId}, ${where}${
             portal.afterApprove === "direct" ? " (sem data; agendar é só da equipe, no Portal)" : ""
           }.`,
+    );
+  } else if (input.decision === "approve" && design?.coverForVideo) {
+    lines.push(
+      "",
+      "Capa aprovada e salva no cartão do post: ela não sobe sozinha como imagem e entra no campo de capa quando o vídeo for enviado.",
     );
   }
   if (design?.editedBy) {
@@ -1282,6 +1301,7 @@ export async function decideVideoReview(
     );
   const message = cleanText(input.message ?? "");
   let design: DesignDecisionFacts | undefined;
+  let designPages: { artifactId: string }[] = [];
   if (review.medium === "design") {
     const [v] = await deps.db
       .select({ source: videoReviewVersions.sourceArtifactId, editedBy: users.name })
@@ -1292,14 +1312,20 @@ export async function decideVideoReview(
       .select({ pages: videoReviewVersions.pages })
       .from(videoReviewVersions)
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
-    const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
+    designPages = pics?.pages ?? [];
+    const skip = review.portalClient
+      ? await designDeliverSkipReason(deps.db, deps.portal, review, designPages.length)
+      : null;
+    const afterApprove =
+      review.portalClient && !skip ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
     design = {
       sourceArtifactId: v?.source ?? null,
       editedBy: v?.source ? (v.editedBy ?? null) : null,
+      ...(skip === "video_post" ? { coverForVideo: true } : {}),
       portal:
-        // No portal on this server: the agent delivers as it always did, nothing said about it here.
-        review.portalClient && afterApprove && deps.portal
-          ? { client: review.portalClient, afterApprove, delivered: (pics?.pages ?? []).length > 0 }
+        // No portal on this server, or a cover for a video/reel post: never auto-upload as a standalone image.
+        review.portalClient && afterApprove && deps.portal && !skip
+          ? { client: review.portalClient, afterApprove, delivered: designPages.length > 0 }
           : null,
     };
   }
@@ -1383,7 +1409,12 @@ export async function decideVideoReview(
       .where(eq(videoReviews.id, review.id));
     await queueDesignDelivery(deps.db, orgId, review.id, review.version);
   }
-  if (input.decision === "approve") await putApprovedOnCard(deps, orgId, review.id, userId);
+  if (input.decision === "approve") {
+    await putApprovedOnCard(deps, orgId, review.id, userId);
+    if (review.medium === "design" && design?.coverForVideo && designPages.length === 1 && designPages[0]) {
+      await attachApprovedCoverToVideo(deps.db, orgId, review, designPages[0].artifactId).catch(() => {});
+    }
+  }
   const [summary] = await summaries(deps.db, orgId, [review.id]);
   if (!summary) throw new NotFoundError("No such review");
   return summary;

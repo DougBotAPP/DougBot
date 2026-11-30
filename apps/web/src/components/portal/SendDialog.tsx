@@ -6,8 +6,8 @@ import {
   PORTAL_TYPES,
   portalClientName,
   portalErrorText,
+  portalSendInitial,
   portalSendProblem,
-  portalSendType,
 } from "@dougbot/client/lib/portal";
 import {
   Button,
@@ -101,9 +101,10 @@ function SendBody({
   const job = usePortalJob(org.id, jobId).data;
   const options = [...new Set([...(startClient ? [startClient] : []), ...clients])];
   const [client, setClient] = useState<string | undefined>(startClient ?? options[0]);
-  const [type, setType] = useState<PortalType>(portalSendType(card));
-  const [files, setFiles] = useState<PortalCardFile[]>(card?.files ?? []);
-  const [cover, setCover] = useState<PortalCardFile | null>(null);
+  const initial = portalSendInitial(card);
+  const [type, setType] = useState<PortalType>(initial.type);
+  const [files, setFiles] = useState<PortalCardFile[]>(initial.files);
+  const [cover, setCover] = useState<PortalCardFile | null>(initial.cover);
   const [title, setTitle] = useState(card?.title ?? "");
   const [caption, setCaption] = useState(card?.caption ?? "");
   const [editor, setEditor] = useState(card?.editor ?? "");
