@@ -59,7 +59,7 @@ export function notAllowedMessage(
   if (device) {
     return `${(detail || "Not allowed on this computer").replace(/ \(ask for it with request_folder_access\)|\.$/g, "")}. ${
       absolute
-        ? `Only the person at ${name} can allow ${path}, ${personAtComputerWay(device, "Folders", [`folders allow ${path}`])}: tell them, or work inside your own folder.`
+        ? `Ask the owner of ${name} for ${path} with request_folder_access (with computer: "${name}", path and a short reason), or they can allow it directly ${personAtComputerWay(device, "Folders", [`folders allow ${path}`])}.`
         : `On ${name}, only the person at it can allow folders or turn tools on: tell them.`
     }`;
   }

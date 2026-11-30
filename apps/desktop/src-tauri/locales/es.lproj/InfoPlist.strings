@@ -3,3 +3,4 @@
 "NSDocumentsFolderUsageDescription" = "Permite que los agentes que trabajan en esta Mac abran archivos de tu carpeta Documentos.";
 "NSDownloadsFolderUsageDescription" = "Permite que los agentes que trabajan en esta Mac abran archivos de tu carpeta Descargas.";
 "NSLocalNetworkUsageDescription" = "Permite que los agentes que trabajan en esta Mac encuentren teléfonos Android en tu Wi-Fi y se conecten a ellos.";
+"NSAppleEventsUsageDescription" = "Permite que los agentes que trabajan en este Mac automaticen las aplicaciones que autorices.";

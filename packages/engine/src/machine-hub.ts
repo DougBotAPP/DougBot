@@ -104,9 +104,10 @@ import {
 } from "./notification-producers";
 import { enqueue } from "./outbox";
 import { isRightHand } from "./right-hand";
+import { SHARED_SEAT } from "./right-hand-seats";
 import { assertCanWork, standingRefusal } from "./standing";
 
-const { machines, machineRpc, machineMcpCalls } = schema;
+const { machines, machineRpc, machineMcpCalls, rightHandSeats } = schema;
 
 /**
  * The live side of connected computers (ADR 0025): one WebSocket per machine,
@@ -371,6 +372,7 @@ export function requestTimeoutMs(request: MachineRequest) {
   if (request.op === "phone.record") return (Math.min(Math.max(1, request.seconds), 170) + 90) * 1000;
   if (request.op === "phone.install") return 300_000;
   if (request.op.startsWith("phone.")) return 60_000;
+  if (request.op.startsWith("mac.")) return 90_000;
   return 120_000;
 }
 
@@ -637,7 +639,7 @@ export function createMachineHub(deps: MachineHubDeps) {
     (input) => {
       const call: TaskCall = async (_machineId, request) => {
         if (conn.orgId) await assertCanWork(db, conn.orgId, input.agent.id);
-        return callLocal(conn, await outgoing(conn.orgId, request));
+        return callLocal(conn, await outgoing(conn.orgId, request, conn.kind));
       };
       return startMachineTask({ db, pubsub, call }, input);
     };
@@ -998,7 +1000,11 @@ export function createMachineHub(deps: MachineHubDeps) {
    * left it out, and on what runs the agent's programs the agent's own line its commits end with (`coAuthors`,
    * ADR 0156), unless the workspace turned it off; and `coder` for a programmer (`coder-role.ts`).
    */
-  async function outgoing<R extends MachineRequest>(orgId: string | null, request: R): Promise<R> {
+  async function outgoing<R extends MachineRequest>(
+    orgId: string | null,
+    request: R,
+    machineKind?: string | null,
+  ): Promise<R> {
     const scope = request.agent;
     if (!scope || !orgId) return request;
     // A read that fails sends nothing: who the id is must be known before it goes out. An id that is no row's
@@ -1007,7 +1013,21 @@ export function createMachineHub(deps: MachineHubDeps) {
     if (isRightHand(agent) && !isLockedTurn(request)) {
       throw new MachineRequestError("not_allowed", RIGHT_HAND_OWN_ID_MESSAGE);
     }
-    if (!agent) return request;
+    if (!agent) {
+      // Defense in depth (docs/adr/doug-0100-vps-to-mac-direct-bridge.md): the right hand's shared workspace seat
+      // never reaches a person's connected computer (`kind === "connected"`).
+      if (machineKind === "connected" && UUID.test(scope.id)) {
+        const [seat] = await db
+          .select({ userId: rightHandSeats.userId })
+          .from(rightHandSeats)
+          .where(and(eq(rightHandSeats.orgId, orgId), eq(rightHandSeats.id, scope.id)))
+          .limit(1);
+        if (seat?.userId === SHARED_SEAT) {
+          throw new MachineRequestError("not_allowed", RIGHT_HAND_OWN_ID_MESSAGE);
+        }
+      }
+      return request;
+    }
     const runs = request.op === "exec" || request.op === "brain.turn" || request.op === "task.start";
     const line = runs ? await agentCoAuthorLine(db, orgId, agent).catch(() => null) : null;
     // On every request: any of them may start or refresh the agent's desktop, whose dock follows it.
@@ -1701,7 +1721,7 @@ export function createMachineHub(deps: MachineHubDeps) {
             if (row) await assertNotPaused(db, row);
           }
         }
-        return callLocal(conn, await outgoing(conn.orgId, request), options);
+        return callLocal(conn, await outgoing(conn.orgId, request, conn.kind), options);
       }
       const row = await getMachineById(db, machineId);
       if (!row || row.deletedAt) throw new MachineOfflineError(row?.name ?? "computer", row?.kind);
@@ -1715,7 +1735,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         await assertCanWork(db, row.orgId, request.agent?.id);
         await assertNotPaused(db, row);
       }
-      const named = await outgoing(row.orgId, request);
+      const named = await outgoing(row.orgId, request, row.kind);
       return callRemote({ ...row, connectedReplica: row.connectedReplica }, named, options);
     },
 

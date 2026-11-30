@@ -275,6 +275,9 @@ jobs:
             packages/engine/test/workspace-reset.test.ts
             packages/engine/test/common-instructions.test.ts
             apps/server/test/common-instructions.test.ts
+            packages/engine/test/vps-mac-bridge.test.ts
+            apps/server/test/runner/mac-automation.test.ts
+            apps/server/test/runner/mac-desktop.test.ts
             apps/web/test/browser-card-stack.test.tsx
             apps/web/test/channel-display-name.test.tsx
             packages/engine/test/kanban.test.ts

@@ -540,6 +540,13 @@ export const desktopEn = {
     diskDesc: "Lets agents open your files without macOS asking for each folder.",
     /** No prompt can ask for Full Disk Access: the person turns the app on in its list, or adds it with the + button. */
     diskHow: "In Settings, turn on DougBot in the list, or add it with +.",
+    /** macOS Accessibility permission, needed for native UI inspection and input. */
+    accessibility: "Accessibility",
+    accessibilityDesc: "Lets agents inspect windows and control the mouse and keyboard when you approve.",
+    /** macOS Automation (AppleEvents) permission, needed for AppleScript and Shortcuts. */
+    automation: "Automation",
+    automationDesc: "Lets agents automate apps you allow with AppleScript and Shortcuts.",
+    automationHint: "macOS asks the first time an app is automated. Open Settings to review.",
     /** macOS's Local Network permission, which Android phones paired over Wi-Fi need. */
     network: "Local network (phones over Wi-Fi)",
     networkDesc: "Lets agents find and use Android phones on your Wi-Fi.",
@@ -605,6 +612,11 @@ export const desktopEn = {
     browserDesc: "Opens websites for the agents in a browser of their own, without your logins.",
     browserLogins:
       "Logins an agent makes stay on this {{device}}, in its folder. Use only test accounts or the agent's own.",
+    macAutomationName: "macOS automation",
+    macAutomationDesc: "Lets agents open apps, run Shortcuts, read the clipboard and run approved AppleScript.",
+    macDesktopName: "Screen control",
+    macDesktopDesc:
+      "Lets your own agents look at the screen and use the mouse and keyboard after you approve. Moving the mouse or typing pauses them right away.",
   },
   notch: {
     label: "Agents in the notch",
@@ -614,6 +626,7 @@ export const desktopEn = {
     usingComputer: "{{agent}} is using this {{device}}",
     usingBrowser: "{{agent}} is using the browser",
     computerHint: "The agent has the mouse and keyboard",
+    stop: "Stop",
     replied: "{{agent}} replied",
     asked: "{{agent}} asked",
     approval: "{{agent}} needs an approval",
@@ -678,6 +691,10 @@ export const desktopEn = {
       notifyBrowserTitle: "Let me know when an agent needs me in its browser",
       notifyBrowserDesc: "The request already reaches your phone and the site. This tells you here too.",
       menuBarTitle: "Show in the menu bar",
+      backgroundTitle: "Keep this {{device}} available in the background",
+      backgroundDesc: "Keeps agents connected even after you quit the app.",
+      keepAwakeTitle: "Prevent sleep while plugged in",
+      keepAwakeDesc: "Keeps this {{device}} awake while connected to power. On battery it sleeps as usual.",
       notchTitle: "Show the agents in the notch",
       notchDesc:
         "On MacBooks with a notch: who is working shows around the camera, and it tells you when an agent uses the computer or the browser.",

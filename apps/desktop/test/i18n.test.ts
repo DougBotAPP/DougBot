@@ -107,7 +107,7 @@ describe("desktop strings", () => {
     const tauri = join(import.meta.dir, "../src-tauri");
     const plist = await Bun.file(join(tauri, "Info.plist")).text();
     const prompts = [...plist.matchAll(/<key>(NS\w+UsageDescription)<\/key>/g)].map((m) => m[1]).sort();
-    expect(prompts.length).toBe(5);
+    expect(prompts.length).toBe(6);
     const config = await Bun.file(join(tauri, "tauri.macos.conf.json")).json();
     const files: Record<string, string> = config.bundle.macOS.files;
     for (const { code } of LOCALES.filter((l) => l.ready && l.code !== "en")) {

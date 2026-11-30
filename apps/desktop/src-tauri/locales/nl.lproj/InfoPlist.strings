@@ -3,3 +3,4 @@
 "NSDocumentsFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden in je map Documenten openen.";
 "NSDownloadsFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden in je map Downloads openen.";
 "NSLocalNetworkUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken Android-telefoons op je wifi vinden en er verbinding mee maken.";
+"NSAppleEventsUsageDescription" = "Laat agenten op deze Mac apps automatiseren die jij toestaat.";

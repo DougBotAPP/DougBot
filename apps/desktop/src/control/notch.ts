@@ -23,6 +23,8 @@ export interface NotchWork {
   command?: string;
   startedAt?: string;
   browser?: boolean;
+  /** Native macOS Computer Use session active on this Mac (shows Stop button in Notch). */
+  macDesktop?: boolean;
   /** The agent is using this Mac itself (its screen, mouse and keys) or a browser now. */
   use?: NotchUse;
 }
@@ -88,6 +90,18 @@ export function notchStateOf(homes: readonly NotchHome[], now = Date.now()): Not
   const work: NotchWork[] = [];
   const help: NotchHelp[] = [];
   for (const h of homes) {
+    const macDesktop = h.status?.macDesktop;
+    if (macDesktop?.active) {
+      work.push({
+        key: `${h.homeId}:macDesktop:${macDesktop.agentId}`,
+        homeId: h.homeId,
+        agent: { id: macDesktop.agentId, name: macDesktop.agentName },
+        summary: "",
+        startedAt: macDesktop.startedAt,
+        macDesktop: true,
+        use: "computer",
+      });
+    }
     const browsers = browsersOf(h.status).filter((b) => browserBusy(b, now));
     const inBrowser = new Set(browsers.map((b) => b.agentId));
     for (const b of browsers) {

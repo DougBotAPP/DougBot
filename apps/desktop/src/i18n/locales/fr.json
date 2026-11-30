@@ -493,7 +493,12 @@
     "tookEffect": "DougBot s'est rouvert avec vos changements.",
     "skip": "Passer pour l'instant",
     "prefsTitle": "Autorisations",
-    "prefsHint": "macOS peut les désactiver quand l'app se met à jour. Réactivez-les ici."
+    "prefsHint": "macOS peut les désactiver quand l'app se met à jour. Réactivez-les ici.",
+    "accessibility": "Accessibilité",
+    "accessibilityDesc": "Permet aux agents de voir les fenêtres et de contrôler la souris et le clavier après votre accord.",
+    "automation": "Automatisation",
+    "automationDesc": "Permet aux agents d’automatiser les apps autorisées avec AppleScript et Raccourcis.",
+    "automationHint": "macOS demande lors de la première automatisation d’une app. Ouvrez Réglages pour vérifier."
   },
   "tools": {
     "claudeName": "Claude Code",
@@ -536,7 +541,11 @@
     "notFoundYet": "{{tool}} est toujours introuvable.",
     "browserName": "Navigateur",
     "browserDesc": "Ouvre des sites pour les agents dans leur propre navigateur, sans vos identifiants.",
-    "browserLogins": "Les connexions faites par un agent restent sur ce {{device}}, dans son dossier. N'utilisez que des comptes de test ou ceux de l'agent."
+    "browserLogins": "Les connexions faites par un agent restent sur ce {{device}}, dans son dossier. N'utilisez que des comptes de test ou ceux de l'agent.",
+    "macAutomationName": "Automatisation macOS",
+    "macAutomationDesc": "Permet aux agents d’ouvrir des apps, lancer des Raccourcis, lire le presse-papiers et exécuter un AppleScript approuvé.",
+    "macDesktopName": "Contrôle de l’écran",
+    "macDesktopDesc": "Permet à vos propres agents de voir l’écran et d’utiliser la souris et le clavier après votre accord. Bouger la souris ou taper met en pause aussitôt."
   },
   "notch": {
     "label": "Les agents dans l'encoche",
@@ -570,7 +579,8 @@
     "resume": "Reprendre",
     "open": "Ouvrir",
     "openApp": "Ouvrir DougBot",
-    "someAgent": "Un agent"
+    "someAgent": "Un agent",
+    "stop": "Arrêter"
   },
   "prefs": {
     "nav": {
@@ -622,7 +632,11 @@
       "compatTryCard": "Réessayer la carte graphique",
       "compatOwn": "C'est WEBKIT_DISABLE_DMABUF_RENDERER qui décide pour l'instant. Pour choisir ici, quittez l'app et rouvrez-la sans cette variable.",
       "reopenTitle": "Rouvrir agentes.chat ?",
-      "reopenBody": "Les agents ne peuvent pas utiliser cet ordinateur avant que l'app ne se rouvre. Ce qui tourne déjà se termine d'abord."
+      "reopenBody": "Les agents ne peuvent pas utiliser cet ordinateur avant que l'app ne se rouvre. Ce qui tourne déjà se termine d'abord.",
+      "backgroundTitle": "Garder cet {{device}} disponible en arrière-plan",
+      "backgroundDesc": "Garde les agents connectés même après avoir quitté l’app.",
+      "keepAwakeTitle": "Empêcher la veille sur secteur",
+      "keepAwakeDesc": "Garde cet {{device}} éveillé tant qu’il est branché. Sur batterie, il se met en veille normalement."
     },
     "thisMac": {
       "agents": "Agents",

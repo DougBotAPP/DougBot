@@ -34,6 +34,8 @@ export function General() {
   const [name, setName] = useState(current);
   const [saving, setSaving] = useState(false);
   const [launch, setLaunch] = useState<boolean | null>(null);
+  const [background, setBackground] = useState<boolean | null>(null);
+  const [keepAwake, setKeepAwake] = useState<boolean | null>(null);
   const [notifySite, setNotifySite] = usePref(SITE_NOTIFY_PREF, true);
   const [notify, setNotify] = usePref("notify", true);
   // Off by default: the request already comes by push and in the site's "Waiting for you".
@@ -123,6 +125,19 @@ export function General() {
       .then(setLaunch)
       .catch(() => setLaunch(false));
   }, [host, homes.length]);
+
+  const firstHomeId = homes[0]?.homeId ?? null;
+  useEffect(() => {
+    if (!mac || !firstHomeId) return;
+    host
+      .backgroundService()
+      .then(setBackground)
+      .catch(() => setBackground(false));
+    store
+      .request(firstHomeId, { type: "config.get" })
+      .then((cfg) => setKeepAwake(cfg.keepAwakeOnAc === true))
+      .catch(() => setKeepAwake(false));
+  }, [host, store, mac, firstHomeId]);
 
   const saveName = async () => {
     const clean = name.trim();
@@ -299,25 +314,67 @@ export function General() {
           />
         )}
         {mac && works && (
-          <PrefRow
-            title={t("desktop.prefs.general.notchTitle")}
-            hint={hintFor(t, t("desktop.prefs.general.notchTitle"), t("desktop.prefs.general.notchDesc"))}
-            htmlFor="notch"
-            end={
-              <Switch
-                id="notch"
-                aria-describedby="notch-hint"
-                checked={notch}
-                onCheckedChange={(on) => {
-                  setNotch(on);
-                  host.setNotch(on).catch(() => {
-                    setNotch(!on);
-                    toast(t("desktop.common.error"), "alert");
-                  });
-                }}
-              />
-            }
-          />
+          <>
+            <PrefRow
+              title={t("desktop.prefs.general.backgroundTitle")}
+              hint={hintFor(t, t("desktop.prefs.general.backgroundTitle"), t("desktop.prefs.general.backgroundDesc"))}
+              htmlFor="background-service"
+              end={
+                <Switch
+                  id="background-service"
+                  aria-describedby="background-service-hint"
+                  checked={background === true}
+                  disabled={background === null}
+                  onCheckedChange={(on) => {
+                    setBackground(on);
+                    host.setBackgroundService(on).catch(() => {
+                      setBackground(!on);
+                      toast(t("desktop.common.error"), "alert");
+                    });
+                  }}
+                />
+              }
+            />
+            <PrefRow
+              title={t("desktop.prefs.general.keepAwakeTitle")}
+              hint={hintFor(t, t("desktop.prefs.general.keepAwakeTitle"), t("desktop.prefs.general.keepAwakeDesc"))}
+              htmlFor="keep-awake"
+              end={
+                <Switch
+                  id="keep-awake"
+                  aria-describedby="keep-awake-hint"
+                  checked={keepAwake === true}
+                  disabled={keepAwake === null}
+                  onCheckedChange={(on) => {
+                    setKeepAwake(on);
+                    store.requestAll({ type: "config.set", patch: { keepAwakeOnAc: on } }).catch(() => {
+                      setKeepAwake(!on);
+                      toast(t("desktop.common.error"), "alert");
+                    });
+                  }}
+                />
+              }
+            />
+            <PrefRow
+              title={t("desktop.prefs.general.notchTitle")}
+              hint={hintFor(t, t("desktop.prefs.general.notchTitle"), t("desktop.prefs.general.notchDesc"))}
+              htmlFor="notch"
+              end={
+                <Switch
+                  id="notch"
+                  aria-describedby="notch-hint"
+                  checked={notch}
+                  onCheckedChange={(on) => {
+                    setNotch(on);
+                    host.setNotch(on).catch(() => {
+                      setNotch(!on);
+                      toast(t("desktop.common.error"), "alert");
+                    });
+                  }}
+                />
+              }
+            />
+          </>
         )}
         {linux && (
           <PrefRow

@@ -129,6 +129,11 @@ export interface FakeRunnerOptions {
   keep?: (
     req: Extract<Request, { op: "keep.start" | "keep.end" }>,
   ) => { fail: { code: string; message: string } } | null;
+  /** `access.request`: how this runner answers a folder-access request. */
+  accessRequest?: (req: Extract<Request, { op: "access.request" }>) => {
+    requestId: string;
+    status: "pending" | "granted";
+  };
   /** More of the first hello (`connectedComputer`): `mode: "system"`, its `holds`. */
   hello?: Record<string, unknown>;
 }
@@ -266,6 +271,10 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
         const refused = options.keep?.(req);
         if (refused) return fail(refused.fail.code, refused.fail.message);
         return ok(req.op === "keep.start" ? { held: true } : { ended: true });
+      }
+      case "access.request": {
+        if (!options.accessRequest) return;
+        return ok(options.accessRequest(req));
       }
       case "pull": {
         try {
