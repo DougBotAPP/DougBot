@@ -1,5 +1,5 @@
-import type { PortalClientSummary, PortalClientsList, PortalPipelineEntry } from "@dougbot/client";
-import { useApi, useArtifact, useAuthConfig, useChannels, usePortalPipeline } from "@dougbot/client";
+import type { PortalClientSummary, PortalPipelineEntry } from "@dougbot/client";
+import { useApi, useArtifact, useChannels, usePortalPipeline } from "@dougbot/client";
 import { previewKindOfName } from "@dougbot/client/lib/files";
 import { daysBetween, formatTime, relativeTime, whenAt } from "@dougbot/client/lib/format";
 import {
@@ -10,7 +10,6 @@ import {
   portalWhen,
 } from "@dougbot/client/lib/portal";
 import { EmptyState, FilterToggle, Icon, SearchField } from "@dougbot/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode, useDeferredValue, useState } from "react";
@@ -22,6 +21,7 @@ import { useOrg } from "@/components/org-context";
 import { ClientMark, usePortalClientColors, usePortalClientLogos } from "./client-color";
 import { HiddenClients } from "./client-edit";
 import { clientRing, entrySearch, PortalOverview, PortalRing } from "./PortalOverview";
+import { usePortalClientsQuery } from "./portal-link";
 import { portalHomeMode, usePortalSearch } from "./search";
 import "@/pages/portal-home.css";
 
@@ -190,16 +190,7 @@ const visitText = (t: TFunction, locale: string, iso: string) =>
  * (`approvalPortalEmbedded`); read with the Settings' list of clients, under its key.
  */
 function useVisits(): ReadonlyMap<string, string> {
-  const { org } = useOrg();
-  const api = useApi();
-  const embedded = useAuthConfig().data?.approvalPortalEmbedded === true;
-  const list = useQuery<PortalClientsList>({
-    queryKey: ["portal-clients", org.id],
-    queryFn: () => (api.portal as NonNullable<typeof api.portal>).clients(org.id),
-    enabled: embedded && Boolean(api.portal),
-    retry: false,
-    meta: { quiet: true },
-  });
+  const list = usePortalClientsQuery();
   return new Map((list.data?.clients ?? []).flatMap((c) => (c.visitedAt ? [[c.client, c.visitedAt] as const] : [])));
 }
 

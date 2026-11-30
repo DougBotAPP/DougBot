@@ -1,5 +1,5 @@
 import type { DmTarget } from "@dougbot/client";
-import { addDm } from "@dougbot/client";
+import { addDm, useDms } from "@dougbot/client";
 import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audience";
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -42,8 +42,10 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const api = useApi();
   const qc = useQueryClient();
   const dir = useDirectory(org.id);
+  const dms = useDms(org.id);
   const kind = "agentId" in target ? "agent" : "person";
   const id = "agentId" in target ? target.agentId : target.userId;
+  const knownDm = dms.data?.find((d) => d.with.type === kind && d.with.id === id);
   const dm = useQuery({
     queryKey: ["org", org.id, "dm", kind, id],
     queryFn: async () => {
@@ -52,12 +54,13 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       if (res.dm) addDm(qc, org.id, res.dm);
       return res;
     },
+    initialData: knownDm ? { channelId: knownDm.channelId, dm: knownDm } : undefined,
     staleTime: Number.POSITIVE_INFINITY,
   });
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
-  const name = agent?.name ?? person?.name ?? "";
+  const name = agent?.name ?? person?.name ?? knownDm?.with.name ?? "";
   const rightHand = isRightHand(agent);
   // A new agent's setup checklist (ADR 0155 §2) for whoever sets it up: its greeting and the checklist on top.
   const setup = useSetupSteps(agent).length > 0;
@@ -85,7 +88,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </main>
     );
   }
-  if (!dm.data || dir.loading) return <ChannelSkeleton dm={kind} />;
+  if (!dm.data || (!agent && !person && !knownDm && dir.loading)) return <ChannelSkeleton dm={kind} />;
 
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const role = agent ? agent.role || `@${agent.handle}` : "";

@@ -78,15 +78,29 @@ export async function stoppedToSend(
 
 /**
  * Queues a message on a run, only while the run is still active (status-guarded: a run that ended
- * meanwhile is never appended to) and of its conversation's current session (`inCurrentSession`). Idempotent. False:
- * the run ended or is the session before's; the caller starts a run instead.
+ * meanwhile is never appended to) and of its conversation's current session (`inCurrentSession`). Idempotent.
+ * `options.after`: appends to `after_message_ids` instead of `pending_message_ids` (used for `busyMessageMode: "queue"`
+ * on a running turn, docs/adr/doug-0091-steer-like-lab.md). False: the run ended or is the session before's; the caller
+ * starts a run instead.
  */
-export async function queueOnRun(tx: Executor, runId: string, messageId: string): Promise<boolean> {
+export async function queueOnRun(
+  tx: Executor,
+  runId: string,
+  messageId: string,
+  options: { after?: boolean } = {},
+): Promise<boolean> {
   const queued = await tx
     .update(agentRuns)
     .set({
-      pendingMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.pendingMessageIds})
-        then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${messageId}::uuid) end`,
+      ...(options.after
+        ? {
+            afterMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.afterMessageIds})
+              then ${agentRuns.afterMessageIds} else array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid) end`,
+          }
+        : {
+            pendingMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.pendingMessageIds})
+              then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${messageId}::uuid) end`,
+          }),
       updatedAt: new Date(),
     })
     .where(
@@ -126,10 +140,10 @@ export async function queueAfterRun(db: Executor, runId: string, messageId: stri
 }
 
 /**
- * A message that went into the run's task but isn't for its agent (`steerHandling` `elsewhere`, ADR 0112 addendum of
- * 2026-11-19): out of its inbox while still unread, and out of the message's `steeredRunIds`, so nothing reads it as
- * sent to that run (a reload's receipts, who wrote into the run, the router's history). False: read already, or the
- * run no longer takes messages.
+ * A message that went into the run's task (either `pending_message_ids` or `after_message_ids`) but isn't for its
+ * agent (`isMessageForSomeoneElse`, docs/adr/doug-0091-steer-like-lab.md): out of its inbox while still unread, and
+ * out of the message's `steeredRunIds`, so nothing reads it as sent to that run (a reload's receipts, who wrote into
+ * the run, the router's history). False: read already, or the run no longer takes messages.
  */
 export async function releaseFromRun(
   db: Database,
@@ -141,13 +155,14 @@ export async function releaseFromRun(
       .update(agentRuns)
       .set({
         pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${message.id}::uuid)`,
+        afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${message.id}::uuid)`,
         updatedAt: new Date(),
       })
       .where(
         and(
           eq(agentRuns.id, run.id),
           inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
-          sql`${message.id}::uuid = any(${agentRuns.pendingMessageIds})`,
+          sql`(${message.id}::uuid = any(${agentRuns.pendingMessageIds}) or ${message.id}::uuid = any(${agentRuns.afterMessageIds}))`,
         ),
       )
       .returning({ id: agentRuns.id });
@@ -289,14 +304,17 @@ async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, o
       .where(eq(agentRuns.id, run.id))
       .for("update");
     const pending = row?.pending ?? [];
-    const after = only ? [] : (row?.after ?? []).filter((id) => !pending.includes(id));
-    const ids = only ? pending.filter((id) => only.includes(id)) : [...pending, ...after];
+    const afterAll = row?.after ?? [];
+    const afterDedup = afterAll.filter((id) => !pending.includes(id));
+    const ids = only
+      ? [...pending.filter((id) => only.includes(id)), ...afterDedup.filter((id) => only.includes(id))]
+      : [...pending, ...afterDedup];
     if (ids.length === 0) return [];
     await tx
       .update(agentRuns)
       .set({
         pendingMessageIds: pending.filter((id) => !ids.includes(id)),
-        ...(only ? {} : { afterMessageIds: [] }),
+        afterMessageIds: only ? afterAll.filter((id) => !ids.includes(id)) : [],
       })
       .where(eq(agentRuns.id, run.id));
     await tx
@@ -542,9 +560,14 @@ async function handOn(
 ): Promise<{ runId: string; messageIds: string[] } | null> {
   const ids = taken.filter((id) => !options.exclude?.includes(id));
   if (ids.length === 0) return null;
-  // An archived (or deleted) agent answers nobody: a run of its own would only fail, so what it was sent is dropped.
+  // An archived (or deleted) agent answers nobody: a run of its own would only fail, so what it was sent is dropped,
+  // and any open consultation waiting on those messages closes immediately with a structured failure note (ADR doug-0090).
   const [agent] = await db.select({ archivedAt: agents.archivedAt }).from(agents).where(eq(agents.id, run.agentId));
-  if (!agent || agent.archivedAt) return null;
+  if (!agent || agent.archivedAt) {
+    const { failDroppedConsultations } = await import("./consultations");
+    await failDroppedConsultations({ db, pubsub }, run.orgId, ids, "agent_archived").catch(() => {});
+    return null;
+  }
   const [channel] = await db
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
@@ -569,6 +592,7 @@ async function handOn(
     callers.at(-1);
   if (!last) return null;
   const trigger = await triggerFor(db, run, last);
+  const droppedIds: string[] = [];
   const started = await db.transaction(async (tx) => {
     // A question or note from another agent is answered by the run that has it now (ADR 0095).
     const adopt = (runId: string, messageIds: string[]) =>
@@ -594,6 +618,7 @@ async function handOn(
       if (!(await mayJoin(tx, m, taker))) {
         const own = await startOrJoinRun(tx, m, run.agentId, await triggerFor(tx, run, m));
         if (own) await adopt("created" in own ? own.created.id : own.joined, [m.id]);
+        else droppedIds.push(m.id);
         continue;
       }
       // Joined a run that already read its context: the rest go to it too (a new run reads them in the conversation).
@@ -603,7 +628,20 @@ async function handOn(
     await adopt(taker, taken);
     return out;
   });
-  if (!started) return null;
+  if (!started) {
+    const { failDroppedConsultations } = await import("./consultations");
+    await failDroppedConsultations(
+      { db, pubsub },
+      run.orgId,
+      rows.map((m) => m.id),
+      "could_not_start",
+    ).catch(() => {});
+    return null;
+  }
+  if (droppedIds.length > 0) {
+    const { failDroppedConsultations } = await import("./consultations");
+    await failDroppedConsultations({ db, pubsub }, run.orgId, droppedIds, "could_not_start").catch(() => {});
+  }
   const newRunId = "created" in started ? started.created.id : started.joined;
   const messageIds = rows.map((m) => m.id);
   await addRunStep(db, run, "context", {

@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { setupDom } from "@dougbot/ui/testing/dom";
+import { QueryClient } from "@tanstack/react-query";
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
+
+setupDom();
+
+import { type ApiClient, keys, pickSnapshotQueries, prefetchDmRoute } from "@dougbot/client";
+import { Avatar, BotVivo, installLiquidGlass } from "@dougbot/ui";
+import { SETTLE_CAP_MS, SETTLE_QUIET_MS } from "@/lib/desktop";
+import { mermaidRunsApart } from "@/lib/mermaid";
+import { ALIVE_MAX, GLASS_ALIVE, MAC_ALIVE_MAX, MAC_GLASS_ALIVE } from "../../../packages/ui/src/components/bot-budget";
+
+const ROOT = path.join(import.meta.dir, "../../..");
+
+afterEach(() => {
+  cleanup();
+  (window as { __agentesDesktop?: unknown }).__agentesDesktop = undefined;
+  delete document.documentElement.dataset.desktop;
+  delete document.documentElement.dataset.glassLens;
+  document.body.innerHTML = "";
+});
+
+describe("Mac desktop web performance regressions", () => {
+  test("DM route prefetcher seeds DM lookup synchronously from cached DM list and prefetches messages", () => {
+    const qc = new QueryClient();
+    const orgId = "org-1";
+    const dm = {
+      channelId: "ch-dm-rosa",
+      with: { type: "agent" as const, id: "a-rosa", name: "Rosa", handle: "rosa" },
+      lastMessage: null,
+      unread: 0,
+      lastReadAt: null,
+      everRead: true,
+    };
+    qc.setQueryData(keys.dms(orgId), [dm]);
+
+    let messagesFetched = 0;
+    let membersFetched = 0;
+    let dmOpenCalled = 0;
+    const api = {
+      dms: {
+        list: async () => [dm],
+        open: async () => {
+          dmOpenCalled += 1;
+          return { channelId: dm.channelId, dm };
+        },
+      },
+      chat: {
+        messages: async () => {
+          messagesFetched += 1;
+          return [];
+        },
+        members: async () => {
+          membersFetched += 1;
+          return [];
+        },
+      },
+    } as unknown as ApiClient;
+
+    prefetchDmRoute(qc, api, orgId, "agent", "a-rosa");
+
+    expect(dmOpenCalled).toBe(0);
+    expect(qc.getQueryData(["org", orgId, "dm", "agent", "a-rosa"])).toEqual({ channelId: "ch-dm-rosa", dm });
+    expect(messagesFetched).toBe(1);
+    expect(membersFetched).toBe(1);
+  });
+
+  test("snapshot persists DM lookup entries alongside org lists", () => {
+    const qc = new QueryClient();
+    qc.setQueryData(["org", "org-1", "dm", "agent", "a-rosa"], { channelId: "ch-1" });
+    qc.setQueryData(["org", "org-1", "dm", "person", "u-1"], { channelId: "ch-2" });
+    const kept = pickSnapshotQueries(qc.getQueryCache().getAll()).map((q) => q.queryKey);
+    expect(kept).toContainEqual(["org", "org-1", "dm", "agent", "a-rosa"]);
+    expect(kept).toContainEqual(["org", "org-1", "dm", "person", "u-1"]);
+  });
+
+  test("ChannelSkeleton hides composer pill before reveal delay and settles faster on desktop", () => {
+    const layoutCss = readFileSync(path.join(ROOT, "apps/web/src/layout.css"), "utf8");
+    expect(layoutCss).toContain(".ac-skeleton-group:not([data-visible]) .ac-composer.channel__composer-skeleton");
+    expect(SETTLE_QUIET_MS).toBeLessThanOrEqual(40);
+    expect(SETTLE_CAP_MS).toBeLessThanOrEqual(600);
+  });
+
+  test("useOverflows shares a single ResizeObserver without flushSync", () => {
+    const src = readFileSync(path.join(ROOT, "apps/web/src/hooks/useOverflows.ts"), "utf8");
+    expect(src).not.toContain("flushSync");
+    expect(src).toContain("sharedObserver");
+    expect(src).toContain("requestAnimationFrame");
+  });
+
+  test("bot budget defines tighter macOS live WebGL limits while keeping standard caps intact", () => {
+    expect(GLASS_ALIVE).toBe(24);
+    expect(ALIVE_MAX).toBe(96);
+    expect(MAC_GLASS_ALIVE).toBe(4);
+    expect(MAC_ALIVE_MAX).toBe(12);
+    expect(MAC_GLASS_ALIVE).toBeLessThanOrEqual(GLASS_ALIVE / 4);
+  });
+
+  test("desktop.css disables heavy macOS blur with -webkit prefix first and preserves auto content-visibility", () => {
+    const css = readFileSync(path.join(ROOT, "apps/web/src/desktop.css"), "utf8");
+    expect(css).toContain('html[data-desktop="mac"][data-theme] .ac-composer');
+    expect(css).not.toMatch(
+      /html\[data-desktop="mac"\]\s*\.channel__messages\s*\.ac-msg\s*\{\s*content-visibility:\s*visible;/,
+    );
+    expect(css).toMatch(/-webkit-backdrop-filter:\s*none;\s*backdrop-filter:\s*none;/);
+  });
+
+  test("installLiquidGlass is a no-op on macOS desktop without attaching lens attributes or SVG defs", () => {
+    document.documentElement.dataset.desktop = "mac";
+    const beforeSvgs = document.body.querySelectorAll("svg").length;
+    const stop = installLiquidGlass(document);
+    expect(document.documentElement.dataset.glassLens).toBeUndefined();
+    expect(document.body.querySelectorAll("svg").length).toBe(beforeSvgs);
+    stop();
+  });
+
+  test("idle agents on macOS desktop render static BotFace without mounting canvas elements", () => {
+    document.documentElement.dataset.desktop = "mac";
+    const avatarView = render(createElement(Avatar, { kind: "agent", name: "Rosa", size: "md", state: "idle" }));
+    expect(avatarView.container.querySelectorAll("canvas").length).toBe(0);
+    expect(avatarView.container.querySelector(".ac-bot")).toBeTruthy();
+
+    const stillVivo = render(createElement(BotVivo, { bot: { bot: "rosa" }, parado: true }));
+    expect(stillVivo.container.querySelectorAll("canvas").length).toBe(0);
+    expect(stillVivo.container.querySelector(".ac-bot__img")).toBeTruthy();
+  });
+
+  test("mermaidRunsApart short-circuits on macOS without probing via busy-wait iframe", async () => {
+    (window as { __agentesDesktop?: object }).__agentesDesktop = { platform: "mac", renderer: "gpu" };
+    const beforeIframes = document.querySelectorAll("iframe").length;
+    const runsApart = await mermaidRunsApart();
+    expect(runsApart).toBe(false);
+    expect(document.querySelectorAll("iframe").length).toBe(beforeIframes);
+  });
+
+  test("service worker caches only immutable hashed /assets/* while keeping push listeners intact", () => {
+    const sw = readFileSync(path.join(ROOT, "apps/web/public/sw.js"), "utf8");
+    expect(sw).toContain('self.addEventListener("push"');
+    expect(sw).toContain('self.addEventListener("notificationclick"');
+    expect(sw).toContain('self.addEventListener("fetch"');
+    expect(sw).toContain("dougbot-assets-v1");
+    expect(sw).toContain("IMMUTABLE_ASSET");
+  });
+});

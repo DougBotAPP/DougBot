@@ -314,126 +314,63 @@ export function withJudgeFallback(primary: Judge, fallback: Judge, primaryOn: ()
 // ── The judgments the product uses ────────────────────────────────────────────
 
 /**
- * How an agent at work takes a message the person it works for sends meanwhile (`steerHandling`). `elsewhere`: in a
- * conversation others share, the message isn't for the agent at all.
- */
-export type SteerHandling = "stop" | "interrupt" | "add" | "answer" | "queue" | "elsewhere";
-
-/** How likely a way must be for the agent to take it: below, the message is read at the next pause (`add`). */
-export const STEER_SURE = 0.6;
-
-const STEER_CRITERIA: Record<Exclude<SteerHandling, "elsewhere">, string> = {
-  stop: "Stop and drop the task: the message only tells the agent to stop, cancel or forget the task ('para', 'deixa', 'cancela'), asking for nothing else.",
-  interrupt:
-    "Stop at once and read the message, because going on as it is would waste work or something can't wait: it corrects or changes the task in progress (another target, file, period, recipient, branch or approach; a mistake pointed out), drops it for something else, or reports an urgent problem.",
-  add: "Keep working and fold the message in at the next pause: it adds a detail, an item, a preference or information to the same task, and what was done so far stays good.",
-  answer:
-    "Answer right away in a short reply and keep working: a greeting, thanks, small talk, a question about how the task is going (status, progress, time left, whether it got access), or a quick question it can answer from what it knows.",
-  queue:
-    "Do this apart from the task, which goes on: a new, separate piece of work, not part of the task in progress, that doesn't replace it.",
-};
-
-/**
- * In a channel other people and agents share, a message written while the agent works may be for one of them (ADR
- * 0112 addendum of 2026-11-19): the person who asked turns to a colleague, or people talk among themselves.
+ * In a channel other people and agents share, a message written while the agent works may be for one of them
+ * (docs/adr/doug-0091-steer-like-lab.md): the person who asked turns to a colleague, or people talk among themselves.
  */
 const ELSEWHERE_CRITERION =
   "Not for the agent: it talks to someone else in the channel (another person or another agent, by name or @), or people are just talking among themselves; it asks the agent nothing and adds nothing to its task.";
 
 /**
- * How sure the judge must be that a message isn't for the agent: below, the agent reads it (`add`), as before. Above
- * `STEER_SURE`: a follow-up of theirs the agent never reads costs more than a line it reads and leaves.
+ * How sure the judge must be that a message in a shared channel isn't for the agent: below, the agent keeps it.
+ * High threshold: a follow-up of theirs the agent never reads costs more than a line it reads and leaves.
  */
 export const ELSEWHERE_SURE = 0.75;
 
 /**
- * A message a person sent an agent while it works on a task for them (ADR 0112 addendum): how the agent takes it.
- * `stop` drops the task; `interrupt` reads it now (a correction that makes going on a waste, an urgent problem); `add`
- * folds it in at the next pause, as before; `answer` gets a short reply now while the work goes on (a greeting, a
- * question about the work); `queue` is a separate request: it waits for the task to end and gets a run of its own, or,
- * once the task has run a while, starts beside it at once (docs/adr/doug-0038-parallel-work.md);
- * `elsewhere`, only asked where others share the conversation (`shared`), isn't for the agent at all: the task never
- * reads it and the router decides who answers it (ADR 0112 addendum of 2026-11-19). One judgment, in any language; a
- * way less likely than `STEER_SURE` (`ELSEWHERE_SURE` for `elsewhere`) is `add`. `task`: what the agent works on (its
- * request), null when unknown.
+ * Narrow shared-channel check (docs/adr/doug-0091-steer-like-lab.md): when an unmentioned message lands in a channel
+ * others share while the agent works, is it clearly for someone else and not for the agent? Returns true only when
+ * the probability meets `ELSEWHERE_SURE` (0.75); empty messages or unsure answers return false so the agent keeps it.
  */
-export async function steerHandling(
+export async function isMessageForSomeoneElse(
   judge: Judge,
   input: {
     orgId: string;
     text: string;
     agentName: string;
     task: string | null;
+    /** Whether the writer is the person who asked for the task in progress. */
+    fromAsker: boolean;
     agentId?: string;
     runId?: string;
-    /**
-     * Written in a channel others share, without @mentioning the agent: it may be for someone else (`elsewhere`).
-     * `fromAsker`: its writer is the person who asked for the task.
-     */
-    shared?: { fromAsker: boolean };
   },
-): Promise<SteerHandling> {
-  return (await steerTriage(judge, input)).handling;
-}
-
-/**
- * The triage of `steerHandling`, where the agent may have other runs at work in the same conversation (`others`, docs/
- * adr/doug-0038-parallel-work.md): the same one judgment also says whether the message is about one of their tasks
- * instead (`otherRunId`; `handling` is then `add`, read by that run). No `others`: the same question as before.
- */
-export async function steerTriage(
-  judge: Judge,
-  input: Parameters<typeof steerHandling>[1] & { others?: { runId: string; task: string | null }[] },
-): Promise<{ handling: SteerHandling; otherRunId?: string }> {
+): Promise<boolean> {
   const text = input.text.trim();
-  if (!text) return { handling: "add" };
-  const shared = input.shared;
-  const others = (input.others ?? []).filter((o) => o.task);
-  const otherKeys = new Map(others.map((o, i) => [`other_task_${i + 1}`, o.runId]));
-  const criteria: Record<string, string> = {
-    ...STEER_CRITERIA,
-    ...(shared ? { elsewhere: ELSEWHERE_CRITERION } : {}),
-    ...Object.fromEntries(
-      [...otherKeys.keys()].map((key) => [
-        key,
-        `It is about \`${key}\`, another task the agent is working on in parallel in this conversation, not about the task in progress: a correction, detail, question or stop for that one.`,
-      ]),
-    ),
-  };
+  if (!text) return false;
   const task = input.task ? "`task_in_progress`, which a person asked for" : "a task a person asked for";
   const answers = await judge.ask({
     orgId: input.orgId,
     agentId: input.agentId,
     runId: input.runId,
-    kind: "steer_triage",
+    kind: "steer_elsewhere",
     state: {
       agent: input.agentName,
       ...(input.task ? { task_in_progress: cutText(input.task, 1500) } : { agent_is_working_on_a_task: true }),
-      ...Object.fromEntries(others.map((o, i) => [`other_task_${i + 1}`, cutText(o.task ?? "", 600)])),
-      ...(shared
-        ? { written_by: shared.fromAsker ? "the person who asked for the task" : "someone else in the channel" }
-        : {}),
+      written_by: input.fromAsker ? "the person who asked for the task" : "someone else in the channel",
       message: cutText(text, 2000),
     },
     questions: {
-      handling: {
-        type: "choice",
-        instructions: shared
-          ? `\`agent\` is an AI teammate in a team chat channel that other people and agents share. It is in the middle of ${task}, and \`message\` was just written in the channel (\`written_by\`) while it works. How should the agent handle \`message\`?`
-          : input.task
-            ? "`agent` is an AI teammate in a team chat. It is in the middle of `task_in_progress`, which the person asked for, and that person just sent `message` while it works. How should the agent handle `message`?"
-            : "`agent` is an AI teammate in a team chat, in the middle of a task the person asked for, and that person just sent `message` while it works. How should the agent handle `message`?",
-        criteria,
+      elsewhere: {
+        type: "noul",
+        instructions: `\`agent\` is an AI teammate in a team chat channel that other people and agents share. It is in the middle of ${task}, and \`message\` was just written in the channel (\`written_by\`) while it works. Is \`message\` clearly for someone else and not for \`agent\`?`,
+        criteria: {
+          true: ELSEWHERE_CRITERION,
+          false:
+            "It is for the agent, adds to or reacts to its task, asks it something, or could reasonably be meant for it.",
+        },
       },
     },
   });
-  const answer = answers.handling;
-  const choice = Object.keys(criteria).find((k) => k === answer?.choice);
-  if (!choice) return { handling: "add" };
-  const sure = choice === "elsewhere" ? ELSEWHERE_SURE : STEER_SURE;
-  if ((answer?.probabilities?.[choice] ?? 1) < sure) return { handling: "add" };
-  const other = otherKeys.get(choice);
-  return other ? { handling: "add", otherRunId: other } : { handling: choice as SteerHandling };
+  return (answers.elsewhere?.noul ?? 0) >= ELSEWHERE_SURE;
 }
 
 /**

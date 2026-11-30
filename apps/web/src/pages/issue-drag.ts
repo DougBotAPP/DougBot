@@ -1,4 +1,4 @@
-import { bodyTones } from "@dougbot/ui";
+import { bodyTones, PIXEL_ART } from "@dougbot/ui";
 import {
   type CSSProperties,
   type DragEvent as ReactDragEvent,
@@ -272,7 +272,13 @@ export function pixelBurst(el: HTMLElement, color: string | null) {
       p.y += p.vy;
       p.vy += 0.06;
       g.fillStyle = p.color;
-      g.fillRect(Math.round(p.x) * 2, Math.round(p.y) * 2, p.size * 2, p.size * 2);
+      if (PIXEL_ART) {
+        g.fillRect(Math.round(p.x) * 2, Math.round(p.y) * 2, p.size * 2, p.size * 2);
+      } else {
+        g.beginPath();
+        g.arc(Math.round(p.x) * 2, Math.round(p.y) * 2, p.size, 0, Math.PI * 2);
+        g.fill();
+      }
     }
     if (++f < 36) frame(step);
     else canvas.remove();

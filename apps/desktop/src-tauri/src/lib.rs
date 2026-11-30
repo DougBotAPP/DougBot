@@ -872,8 +872,17 @@ pub fn run() {
             servers::load(&handle);
             tray::create(&handle)?;
             #[cfg(target_os = "macos")]
-            if let Some(ns) = handle.get_webview_window("popover").and_then(|w| w.ns_window().ok()) {
-                keep_out_of_window_list(ns);
+            if let Some(pop) = handle.get_webview_window("popover") {
+                let _ = pop.set_effects(
+                    tauri::window::EffectsBuilder::new()
+                        .effect(tauri::window::Effect::Popover)
+                        .state(tauri::window::EffectState::Active)
+                        .radius(14.0)
+                        .build(),
+                );
+                if let Ok(ns) = pop.ns_window() {
+                    keep_out_of_window_list(ns);
+                }
             }
             migrate_login_item(&handle);
             // Start at login written before the flag existed: write it again, now with the flag.

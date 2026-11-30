@@ -364,7 +364,7 @@ describe("the living agent symbol", () => {
 });
 
 describe("the presence badge (ADR 0084)", () => {
-  const badge = (el: Element | null | undefined) => el?.querySelector("svg.ac-presence");
+  const badge = (el: Element | null | undefined) => el?.querySelector(".ac-presence") as HTMLElement | null;
   const tones = (svg: Element | null | undefined) =>
     Array.from(svg?.querySelectorAll("path") ?? []).map((p) => p.getAttribute("class"));
 
@@ -378,7 +378,16 @@ describe("the presence badge (ADR 0084)", () => {
       </>,
     );
     const [sm, lg, agent, none] = Array.from(container.querySelectorAll(".ac-avatar"));
-    expect([badge(sm)?.getAttribute("width"), badge(lg)?.getAttribute("width")]).toEqual(["11", "16.5"]);
+    if (PIXEL_ART) {
+      expect([badge(sm)?.getAttribute("width"), badge(lg)?.getAttribute("width")]).toEqual(["11", "16.5"]);
+    } else {
+      expect(container.querySelectorAll("svg.ac-presence")).toHaveLength(0);
+      expect([badge(sm)?.tagName.toLowerCase(), badge(sm)?.style.width, badge(lg)?.style.width]).toEqual([
+        "span",
+        "11px",
+        "16.5px",
+      ]);
+    }
     expect(sm?.querySelector(".ac-avatar__badge")?.getAttribute("title")).toBe("Ocupado");
     // An agent is its DougBot (IDENTIDADE.md §7): its state is drawn in the bot, and its small dot says it too.
     expect(agent?.querySelector(".ac-avatar__badge [data-presence='online']")).toBeTruthy();
@@ -386,7 +395,26 @@ describe("the presence badge (ADR 0084)", () => {
     expect(none?.querySelector(".ac-avatar__badge")).toBeNull();
   });
 
-  test("busy and away carry a white mark; offline and hidden are outlines, no mark", () => {
+  test.skipIf(PIXEL_ART)("DougBot: renders smooth span dots instead of 11×11 pixel SVGs", () => {
+    const { container } = render(
+      <>
+        <PresenceBadge presence="busy" />
+        <PresenceBadge presence="away" />
+        <PresenceBadge presence="online" />
+        <PresenceBadge presence="offline" />
+        <PresenceBadge presence="hidden" ring={false} />
+      </>,
+    );
+    expect(container.querySelectorAll("svg.ac-presence")).toHaveLength(0);
+    const badges = Array.from(container.querySelectorAll("span.ac-presence")) as HTMLSpanElement[];
+    expect(badges.map((b) => b.dataset.presence)).toEqual(["busy", "away", "online", "offline", "hidden"]);
+    expect(badges.every((b) => b.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(badges[0]?.style.width).toBe("11px");
+    expect(badges[4]?.style.width).toBe("9px");
+    expect(badges[4]?.style.height).toBe("9px");
+  });
+
+  test.skipIf(!PIXEL_ART)("busy and away carry a white mark; offline and hidden are outlines, no mark", () => {
     const { container } = render(
       <>
         <PresenceBadge presence="busy" />

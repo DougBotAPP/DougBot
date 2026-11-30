@@ -39,7 +39,7 @@ function ReviewChatCard({ id }: { id: string }) {
   const r = useVideoReviews(orgId).data?.find((x) => x.id === id);
   // One source per cover: a new object each render starts the picture's fade over again.
   const coverSource = useMemo(
-    () => (r?.cover ? ownSource(api.artifacts.fileUrl(orgId, r.cover)) : null),
+    () => (r?.cover ? ownSource(api.artifacts.pictureUrl(orgId, r.cover, { size: "tile" })) : null),
     [api, orgId, r?.cover],
   );
   // A review this person may not see (another conversation's), or one gone: no card, the link stays as it is.

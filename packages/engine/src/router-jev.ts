@@ -173,6 +173,17 @@ export function createJevRouterStrategy(options: {
           criteria,
         };
       }
+      if (input.hasChannelLead && input.candidates.length >= 2 && input.authorUserId !== null) {
+        questions.needs_coordination = {
+          type: "noul",
+          instructions:
+            "Does `latest_message` ask to coordinate several members, combine deliverables from more than one agent, or organize multi-step team work? False when one clear specialist can answer directly or it speaks to a single agent.",
+          criteria: {
+            true: "Requires coordinating multiple agents or combining work across specialists.",
+            false: "A single specialist can answer directly, or no agent is needed.",
+          },
+        };
+      }
       if (asksAddressee(input)) {
         const spoken: Record<string, string> = {};
         for (const c of input.candidates) spoken[c.handle] = `${c.name} (@${c.handle})${c.role ? `, ${c.role}` : ""}`;
@@ -247,6 +258,7 @@ export function createJevRouterStrategy(options: {
           ? { best: { agentId: bestPlaced.agentId, confidence: clamp(answers.best_agent?.confidence) } }
           : {}),
         ...(answers.already_answered ? { alreadyAnswered: clamp(answers.already_answered.noul) } : {}),
+        ...(answers.needs_coordination ? { needsCoordination: clamp(answers.needs_coordination.noul) } : {}),
         ...(social
           ? {
               social: {

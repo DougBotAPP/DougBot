@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   type CSSProperties,
   type HTMLAttributes,
   lazy,
@@ -10,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { Expression } from "../agent/engine.js";
 import { addLiveAgent, drawLive, type LiveAgent } from "../agent/live";
@@ -32,6 +34,39 @@ import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
  * they are in, a bot is the still face it starts from (BotFace), in the same box, so nothing moves when it swaps.
  */
 const BotVivo = lazy(() => import("./BotVivo").then((m) => ({ default: m.BotVivo })));
+
+function readDocumentFundo(): "claro" | "escuro" {
+  if (typeof document === "undefined") return "escuro";
+  return document.documentElement.getAttribute("data-theme") === "light" ? "claro" : "escuro";
+}
+const fundoListeners = new Set<() => void>();
+let fundoObserver: MutationObserver | null = null;
+function subscribeFundo(listener: () => void): () => void {
+  fundoListeners.add(listener);
+  if (!fundoObserver && typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+    fundoObserver = new MutationObserver(() => {
+      for (const fn of fundoListeners) fn();
+    });
+    fundoObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+  return () => {
+    fundoListeners.delete(listener);
+    if (fundoListeners.size === 0 && fundoObserver) {
+      fundoObserver.disconnect();
+      fundoObserver = null;
+    }
+  };
+}
+function useDocumentFundo(): "claro" | "escuro" {
+  return useSyncExternalStore(subscribeFundo, readDocumentFundo, () => "escuro");
+}
+function isMacDesktop(): boolean {
+  return typeof document !== "undefined" && document.documentElement.dataset.desktop === "mac";
+}
+function BotVivoWithFundo(props: Omit<ComponentProps<typeof BotVivo>, "fundo">) {
+  const fundo = useDocumentFundo();
+  return <BotVivo {...props} fundo={fundo} />;
+}
 
 export type AvatarKind = "person" | "agent";
 
@@ -280,6 +315,7 @@ export function Avatar({
   // face at work keeps the glass first, then the larger ones.
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
+  const macIdle = isMacDesktop() && parado !== false && (vivo === "ok" || vivo === "dormindo");
   const [photoFailed, setPhotoFailed] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new address gets a new try
   useEffect(() => setPhotoFailed(false), [imageUrl]);
@@ -334,9 +370,9 @@ export function Avatar({
           <DougLogoImage className="ac-bot ac-bot--logo" />
         ) : imageUrl && !photoFailed ? (
           <BotPhoto url={imageUrl} bot={spec} estado={look} onFail={() => setPhotoFailed(true)} />
-        ) : canDrawPortraits() ? (
+        ) : canDrawPortraits() && size !== "xs" && !macIdle ? (
           <Suspense fallback={<BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />}>
-            <BotVivo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} />
+            <BotVivoWithFundo bot={spec} estado={vivo} parado={parado} prioridade={prioridade} guess={GUESS[size]} />
           </Suspense>
         ) : (
           <BotFace bot={spec} estado={look} guess={GUESS[size]} titulo={name} />

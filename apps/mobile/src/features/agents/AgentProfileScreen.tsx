@@ -3,19 +3,17 @@ import {
   useAgentBrain,
   useAgentDetail,
   useAgentForYou,
+  useAgentSkills,
   useAiStatus,
   useApi,
-  useCatalog,
-  useConnections,
   useLiveVoice,
   useMemory,
   useModels,
+  useRoutines,
   useTeam,
   useUsage,
 } from "@dougbot/client";
-import { type Level, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
-import { approvalsLevelOf } from "@dougbot/client/lib/approvals-level";
-import { listsAgent, seesDetails } from "@dougbot/client/lib/audience";
+import { listsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { formatPercent } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -38,10 +36,8 @@ import { usePlanHold } from "../ai/parts";
 import { useCalls } from "../call/CallProvider";
 import { rightHandRole } from "../chat/header-line";
 import { LetMeTalkButton } from "../chat/ReachLines";
-import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useOpenDm } from "../new/useOpenDm";
 import { openRightHandSettings } from "../right-hand/SettingsScreen";
-import { useSetLevels } from "../settings/hooks";
 import { useColors, useDirectory, useErrorToast, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { showActionSheet } from "../shared/PickerSheet";
@@ -50,11 +46,28 @@ import { useWorkingNow } from "../shared/queries";
 import { useAgentProfileStatus } from "../status/hooks";
 import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
-import { openAgentSettings, useAskDoug, useOpenAgentSite } from "./elsewhere";
+import {
+  openAgentPermissions,
+  openAgentSettings,
+  openAgentSkills,
+  useAskDoug,
+  useOpenAgentSite,
+  useRemoveAgent,
+} from "./elsewhere";
 import { openAgentAccess, openAgentInstructions } from "./InstructionsScreen";
 import { monthShare, todayRows } from "./lite";
-import { aiValue, canUse, didLines, plainRole, spendOf, spendWords } from "./logic";
-import { type ProfileApp, type ProfileHow, type ProfileSimple, type ProfileToday, ProfileView } from "./ProfileView";
+import {
+  agentRoutinesCount,
+  aiValue,
+  canUse,
+  didLines,
+  enabledSkillsCount,
+  permissionsSummary,
+  plainRole,
+  spendOf,
+  spendWords,
+} from "./logic";
+import { type ProfileMenuSection, type ProfileSimple, type ProfileToday, ProfileView } from "./ProfileView";
 import { workTitle } from "./work";
 
 /**
@@ -102,8 +115,8 @@ function Profile({ id }: { id: string }) {
   const dougName = rightHandOf(dir.agents)?.name ?? "Doug";
   const detail = useAgentDetail(orgId, id);
   const access = useAgentAccess(orgId, id, details);
-  // Each app's account, for "Pode usar"'s second line (the mock's "Instagram · Café Aurora, Vento Sul").
-  const connections = useConnections(orgId, details).data;
+  const skills = useAgentSkills(orgId, id, details && !rightHand);
+  const routines = useRoutines(orgId);
   const usage = useUsage(orgId);
   const forYou = useAgentForYou(orgId, id);
   const team = useTeam(orgId).data?.agents ?? [];
@@ -119,13 +132,12 @@ function Profile({ id }: { id: string }) {
   const picksAi = manages || Boolean(meId && agent?.ownerUserId === meId);
   const models = useModels().data?.models;
   // The effort is in "Quem pensa", which only its owner and admins load.
-  const brainSetting = useAgentBrain(orgId, id, simpleMode && picksAi && !rightHand).data;
-  const catalog = useCatalog();
-  const levels = useSetLevels();
+  const brainSetting = useAgentBrain(orgId, id, picksAi && !rightHand).data;
   const memory = useMemory(orgId, id);
 
   const look = agentLook(agent);
   const name = agent?.name ?? detail.data?.name ?? "";
+  const { removing, chooseRemove } = useRemoveAgent(id, name);
   const ownerId = agent?.ownerUserId ?? null;
   const roleName = (agent?.role || detail.data?.role || "").trim();
   const plain = plainRole(agent?.instructions || detail.data?.instructions);
@@ -220,75 +232,124 @@ function Profile({ id }: { id: string }) {
     ]);
   };
 
-  // "Pode usar": every app connected for it, on or off, with its logo; who may change it flips it here (all of an
-  // app's tools on, or off), the rest reads it.
-  const resources = details && access.data ? resourcesOf(access.data).filter((r) => r.kind === "connector") : null;
-  const pending = levels.isPending ? levels.variables : undefined;
-  const apps: ProfileApp[] | null = resources
-    ? resources.map((r) => {
-        const asked = pending?.agentId === id ? pending.changes[r.id] : undefined;
-        const level = asked ?? levelOf(r);
-        const def = catalog.data?.connectors.find((d) => d.id === r.connector) ?? null;
-        const on = level !== "none";
-        // What it reaches there: the connection's account, and "só lê" when it only reads.
-        const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;
-        const sub = [level === "read" ? t("mobile.vidro.places.readOnly") : null, account].filter(Boolean).join(" · ");
-        return {
-          key: r.id,
-          label: r.label,
-          ...(sub ? { sub } : {}),
-          logo: <ConnectorIcon def={def} label={r.label} size={30} />,
-          on,
-          ...(manages
-            ? {
-                busy: levels.isPending,
-                onToggle: () =>
-                  levels.mutate(
-                    { agentId: id, changes: { [r.id]: (on ? "none" : "write") satisfies Level } },
-                    { onError: failed },
-                  ),
-              }
-            : {}),
-        };
-      })
-    : null;
   const known = memory.data?.length;
-  const how: ProfileHow[] = [
-    {
-      key: "asks",
-      label: t("mobile.vidro.places.asksOk"),
-      value: t(`approvalsLevel.${approvalsLevelOf(agent)}.title`),
-      onPress: () => (rightHand ? openRightHandSettings() : openAgentSettings(id)),
-    },
-    {
-      key: "ai",
-      label: t("agentFront.ai"),
-      ...(agent
-        ? {
-            value: aiValue(
-              t,
-              exactAi(agent, {
-                t,
-                ...(models ? { models } : {}),
-                ...(aiStatus ? { status: aiStatus } : {}),
-                effort: brainSetting?.effort ?? null,
-              }),
-            ),
-          }
-        : {}),
-      ...(picksAi ? { onPress: () => openChangeAi(id) } : {}),
-    },
-    ...(details
+  const perms = permissionsSummary(access.data);
+  const enabledSkills = enabledSkillsCount(skills.data);
+  const routinesCount = agentRoutinesCount(routines.data, id);
+  const modelSub = agent
+    ? aiValue(
+        t,
+        exactAi(agent, {
+          t,
+          ...(models ? { models } : {}),
+          ...(aiStatus ? { status: aiStatus } : {}),
+          effort: brainSetting?.effort ?? null,
+        }),
+      )
+    : "";
+
+  const menu: ProfileMenuSection[] | undefined =
+    details && agent
       ? [
           {
-            key: "knows",
-            label: t("mobile.vidro.places.knows"),
-            ...(known !== undefined ? { value: t("mobile.vidro.places.things", { count: known }) } : {}),
-            onPress: () => router.push(`/memory?agent=${id}`),
+            key: "brain",
+            label: t("mobile.vidro.places.brainSection"),
+            rows: [
+              {
+                key: "model",
+                icon: "cpu",
+                label: t("agentPage.fields.model"),
+                ...(modelSub ? { sub: modelSub } : {}),
+                ...(rightHand || picksAi
+                  ? { onPress: () => (rightHand ? openRightHandSettings() : openChangeAi(id)) }
+                  : {}),
+              },
+            ],
           },
+          {
+            key: "knows",
+            label: t("mobile.vidro.places.knowsSection"),
+            rows: [
+              {
+                key: "memories",
+                icon: "book",
+                label: t("mobile.vidro.places.memories"),
+                ...(known !== undefined && known > 0 ? { value: String(known) } : {}),
+                onPress: () => router.push(`/memory?agent=${id}`),
+              },
+              {
+                key: "skills",
+                icon: "puzzle",
+                label: t("agentPage.fields.skills"),
+                ...(enabledSkills > 0 ? { value: String(enabledSkills) } : {}),
+                onPress: () => openAgentSkills(id),
+              },
+              {
+                key: "files",
+                icon: "drive",
+                label: t("agentPage.tabs.files"),
+                onPress: () => router.push({ pathname: "/drive", params: { agent: id } }),
+              },
+            ],
+          },
+          {
+            key: "does",
+            label: t("mobile.vidro.places.doesSection"),
+            rows: [
+              {
+                key: "routines",
+                icon: "calendar",
+                label: t("routines.title"),
+                ...(routinesCount > 0 ? { value: String(routinesCount) } : {}),
+                onPress: () => router.push({ pathname: "/routines", params: { agent: id } }),
+              },
+              {
+                key: "usage",
+                icon: "gauge",
+                label: t("agentPage.tabs.usage"),
+                ...(share !== null ? { value: formatPercent(i18n.language, share) } : {}),
+                onPress: () => openAgentUsage(id),
+              },
+            ],
+          },
+          {
+            key: "rules",
+            label: t("mobile.vidro.places.rulesSection"),
+            rows: [
+              {
+                key: "permissions",
+                icon: "shield",
+                label: t("mobile.vidro.places.permissions"),
+                ...(perms.total > 0 ? { value: String(perms.total) } : {}),
+                onPress: () => openAgentPermissions(id),
+              },
+              {
+                key: "advanced",
+                icon: "sliders",
+                label: t("agentPage.tabs.advanced"),
+                onPress: () => (rightHand ? openRightHandSettings() : openAgentSettings(id)),
+              },
+            ],
+          },
+          ...(!rightHand && managesAgent(agent)
+            ? [
+                {
+                  key: "danger",
+                  rows: [
+                    {
+                      key: "delete",
+                      icon: "trash" as const,
+                      label: t("mobile.vidro.places.deleteAgent"),
+                      danger: true,
+                      disabled: removing,
+                      onPress: chooseRemove,
+                    },
+                  ],
+                },
+              ]
+            : []),
         ]
-      : []),
-  ];
+      : undefined;
 
   const thinks =
     agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
@@ -428,9 +489,7 @@ function Profile({ id }: { id: string }) {
         }
         {...(simple ? { simple } : {})}
         doug={rightHand}
-        apps={apps}
-        how={how}
-        {...(simple?.uses?.onConnect ? { onConnectApps: simple.uses.onConnect } : {})}
+        {...(menu ? { menu } : {})}
         today={today}
         todayEmpty={t(`mobile.agentLite.todayEmpty${genderOf(name)}`, { name })}
         talk={

@@ -39,6 +39,14 @@ export const placesEn = {
     callTitle: "Call {{name}}",
     callVoice: "Live voice",
     callPhone: "Phone call",
+    brainSection: "Brain",
+    knowsSection: "Knows",
+    doesSection: "Does",
+    rulesSection: "Rules",
+    memories: "Memories",
+    permissions: "Permissions",
+    deleteAgent: "Delete",
+    infoTitle: "Information",
   },
 };
 
@@ -77,5 +85,13 @@ export const placesPtBR = {
     callTitle: "Ligar para {{name}}",
     callVoice: "Voz ao vivo",
     callPhone: "Ligação pelo telefone",
+    brainSection: "Cérebro",
+    knowsSection: "Sabe",
+    doesSection: "Faz",
+    rulesSection: "Regras",
+    memories: "Memórias",
+    permissions: "Permissões",
+    deleteAgent: "Excluir",
+    infoTitle: "Informações",
   },
 };

@@ -81,13 +81,6 @@ const ACTION_OF: Record<string, string> = {
   trash: "delete",
 };
 const actionOf = (verb: string) => ACTION_OF[verb] ?? verb;
-const SCOPE_OF: Record<Effect, string> = {
-  read: MAIL_SCOPES.read,
-  draft: MAIL_SCOPES.draft,
-  send: MAIL_SCOPES.send,
-  organize: MAIL_SCOPES.organize,
-  delete: MAIL_SCOPES.delete,
-};
 
 const DETAIL_BODY_CHARS = 1500;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -297,7 +290,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         name: `mail_${slug}_${verb}`,
         description: `${label} ${description}`.slice(0, 1024),
         inputSchema: { type: "object", additionalProperties: false, ...inputSchema },
-        scope: SCOPE_OF[effect],
+        scope: MAIL_SCOPES[effect],
         connectionId: account.id,
         connector: { ...mailboxConnector(account), tool: verb },
         connectorLabel: "Email",

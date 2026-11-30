@@ -42,6 +42,7 @@
     "eval:router": "bun --env-file=.env packages/engine/eval/router.ts",
     "eval:steer": "bun --env-file=.env packages/engine/eval/steer-triage.ts",
     "eval:turns": "bun --env-file=.env packages/engine/eval/turns-real.ts",
+    "eval:conduct": "bun --env-file=.env packages/engine/eval/conduct-agent.ts",
     "eval:conversation": "bun --env-file=.env packages/engine/eval/conversation.ts",
     "eval:browser": "bun --env-file=.env packages/engine/eval/browser/ab.ts",
     "eval:browser:micro": "bun --env-file=.env packages/engine/eval/browser/micro.ts",

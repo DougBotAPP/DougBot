@@ -5,9 +5,10 @@
  */
 import type { FakeReply } from "@dougbot/providers/testing";
 import {
+  AGENT_CONDUCT_POLICY,
   ASK_APPROVALS_TOGETHER,
-  ASK_CHOICES_LINE,
-  CONTINUE_THE_CONVERSATION,
+  approvalsLine,
+  chatFormatBlock,
   createAgent,
   createAgentStyleToolSource,
   createCoAuthorToolSource,
@@ -18,33 +19,22 @@ import {
   createUsageToolSource,
   createWebToolSource,
   createWorkspaceToolSource,
-  finishWhatYouStart,
   grantScopes,
-  HOW_YOU_WORK,
   openDm,
-  SAY_NOW_LINE,
+  securityAndDataBlock,
   type ToolSource,
-  WORK_IN_BACKGROUND_LINE,
 } from "../src";
 import { setup } from "../test/fixtures";
 
 /**
- * The autonomy and proactivity rules every run with tools reads, word for word (ADR 0037, 0097, 0113, 0120, 0121,
- * 0207). A trim may move them, never change them.
+ * The conduct, security, approvals and formatting rules every run with tools reads (docs/adr/doug-0098-agent-communication-policy.md).
  */
 export const AUTONOMY_PHRASES: string[] = [
-  HOW_YOU_WORK,
-  finishWhatYouStart(true),
-  // A person's run in a conversation people read as it goes: every scripted turn is one.
-  SAY_NOW_LINE,
-  WORK_IN_BACKGROUND_LINE,
-  CONTINUE_THE_CONVERSATION,
+  AGENT_CONDUCT_POLICY,
+  securityAndDataBlock(true, false),
+  approvalsLine("risky", false),
   ASK_APPROVALS_TOGETHER,
-  ASK_CHOICES_LINE,
-  "- Something to use rather than read (a what-if, options to see side by side, a view to filter, a short form): show it yourself with show_block, inside your reply; what the person picks comes back to you. A group deciding together: start_poll.",
-  '- When the message only acknowledges or thanks and needs no answer ("thanks", "perfect", "ok, go ahead", "I\'ll wait"; in Portuguese "valeu", "perfeito", "ok, pode seguir", "aguardo"), don\'t reply: react with one fitting emoji using `react` and end your turn with an empty reply',
-  "- When a request is still ambiguous after you have looked with your tools, or when the decision is really the person's (a product choice, a priority), ask one short clarifying question with `ask_user`",
-  "- Actions marked sensitive (merge, deploy, rollback and similar) wait for a person's approval; you will be told the outcome.",
+  chatFormatBlock(true),
   "When you need another agent's answer for the task, ask it with `ask_agent`; to hand one work, use `tell_agent`, giving the whole job to the agent that owns it with everything it needs. Do this instead of saying you can't or sending the person to it.",
   "- When something took figuring out (several tries, a new API, a script), save how you did it with `save_how_to` before you answer",
   "- A skill you used was wrong, missed a step or hit a pitfall: fix it with `update_skill` before your turn ends, in its language (only skills you used).",

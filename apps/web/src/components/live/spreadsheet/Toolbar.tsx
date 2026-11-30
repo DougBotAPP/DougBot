@@ -188,190 +188,222 @@ export function SheetToolbar(props: ToolbarProps) {
   const sep = <span className="sheet-tools__sep" aria-hidden="true" />;
   const freezeRow = props.active.r + 1;
   const freezeCol = props.active.c + 1;
+  const scrollBy = (delta: number) => bar.current?.scrollBy({ left: delta, behavior: "smooth" });
 
   return (
-    <div
-      ref={bar}
-      className="sheet-tools"
-      data-sides={sides}
-      role="toolbar"
-      aria-label={t("live.sheet.toolbar")}
-      aria-orientation="horizontal"
-    >
-      {tool("undo", t("live.sheet.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: keys("Z") })}
-      {tool("redo", t("live.sheet.redo"), props.onRedo, {
-        disabled: !props.canRedo,
-        shortcut: apple ? keys("Z", true) : keys("Y"),
-      })}
-      {sep}
-      <Menu
-        label={t("live.sheet.numberFormat")}
-        onClosed={props.onDone}
-        trigger={menuButton("numberFormat", t("live.sheet.numberFormat"))}
+    <div className="sheet-tools__wrap" data-sides={sides}>
+      {(sides === "start" || sides === "both") && (
+        <button
+          type="button"
+          className="sheet-tools__arrow sheet-tools__arrow--prev"
+          aria-label={t("look.previous")}
+          title={t("look.previous")}
+          onMouseDown={keep}
+          onClick={() => scrollBy(-220)}
+        >
+          <Icon name="chevronLeft" size={16} />
+        </button>
+      )}
+      <div
+        ref={bar}
+        className="sheet-tools"
+        data-sides={sides}
+        role="toolbar"
+        aria-label={t("live.sheet.toolbar")}
+        aria-orientation="horizontal"
       >
-        {PRESETS.map((p) => (
-          <MenuItem
-            key={p}
-            icon={preset === p ? "check" : undefined}
-            leading={preset === p ? undefined : <span className="sheet-tools__blank" />}
-            hint={formatValue(SAMPLES[p], NUMBER_FORMATS[p](locale), locale).text}
-            onSelect={() => props.onNumberFormat(p)}
-          >
-            {t(`live.sheet.formats.${p}`)}
-          </MenuItem>
-        ))}
-        {preset === null && (
-          <>
-            <MenuSeparator />
-            <MenuItem icon="check" disabled hint={style?.nf}>
-              {t("live.sheet.formats.custom")}
+        {tool("undo", t("live.sheet.undo"), props.onUndo, { disabled: !props.canUndo, shortcut: keys("Z") })}
+        {tool("redo", t("live.sheet.redo"), props.onRedo, {
+          disabled: !props.canRedo,
+          shortcut: apple ? keys("Z", true) : keys("Y"),
+        })}
+        {sep}
+        <Menu
+          label={t("live.sheet.numberFormat")}
+          onClosed={props.onDone}
+          trigger={menuButton("numberFormat", t("live.sheet.numberFormat"))}
+        >
+          {PRESETS.map((p) => (
+            <MenuItem
+              key={p}
+              icon={preset === p ? "check" : undefined}
+              leading={preset === p ? undefined : <span className="sheet-tools__blank" />}
+              hint={formatValue(SAMPLES[p], NUMBER_FORMATS[p](locale), locale).text}
+              onSelect={() => props.onNumberFormat(p)}
+            >
+              {t(`live.sheet.formats.${p}`)}
             </MenuItem>
-          </>
+          ))}
+          {preset === null && (
+            <>
+              <MenuSeparator />
+              <MenuItem icon="check" disabled hint={style?.nf}>
+                {t("live.sheet.formats.custom")}
+              </MenuItem>
+            </>
+          )}
+        </Menu>
+        {tool("decimalsLess", t("live.sheet.decimalsLess"), () => props.onDecimals(-1))}
+        {tool("decimalsMore", t("live.sheet.decimalsMore"), () => props.onDecimals(1))}
+        {sep}
+        {tool("bold", t("live.sheet.bold"), () => props.onFormat({ b: style?.b ? undefined : 1 }), {
+          pressed: !!style?.b,
+          shortcut: keys("B"),
+        })}
+        {tool("italic", t("live.sheet.italic"), () => props.onFormat({ i: style?.i ? undefined : 1 }), {
+          pressed: !!style?.i,
+          shortcut: keys("I"),
+        })}
+        {tool("underline", t("live.sheet.underline"), () => props.onFormat({ u: style?.u ? undefined : 1 }), {
+          pressed: !!style?.u,
+          shortcut: keys("U"),
+        })}
+        {tool("strike", t("live.sheet.strike"), () => props.onFormat({ x: style?.x ? undefined : 1 }), {
+          pressed: !!style?.x,
+        })}
+        {sep}
+        <ColorButton
+          icon="textColor"
+          name={t("live.sheet.textColor")}
+          colors={TEXT_COLORS}
+          value={style?.fc}
+          none={t("live.sheet.automatic")}
+          onPick={(color) => props.onFormat({ fc: color ?? undefined })}
+          onDone={props.onDone}
+        />
+        <ColorButton
+          icon="fillColor"
+          name={t("live.sheet.fillColor")}
+          colors={FILL_COLORS}
+          value={style?.bg}
+          none={t("live.sheet.noFill")}
+          onPick={(color) => props.onFormat({ bg: color ?? undefined })}
+          onDone={props.onDone}
+        />
+        {sep}
+        {tool(
+          "alignLeft",
+          t("live.sheet.alignLeft"),
+          () => props.onFormat({ ha: style?.ha === "l" ? undefined : "l" }),
+          {
+            pressed: style?.ha === "l",
+          },
         )}
-      </Menu>
-      {tool("decimalsLess", t("live.sheet.decimalsLess"), () => props.onDecimals(-1))}
-      {tool("decimalsMore", t("live.sheet.decimalsMore"), () => props.onDecimals(1))}
-      {sep}
-      {tool("bold", t("live.sheet.bold"), () => props.onFormat({ b: style?.b ? undefined : 1 }), {
-        pressed: !!style?.b,
-        shortcut: keys("B"),
-      })}
-      {tool("italic", t("live.sheet.italic"), () => props.onFormat({ i: style?.i ? undefined : 1 }), {
-        pressed: !!style?.i,
-        shortcut: keys("I"),
-      })}
-      {tool("underline", t("live.sheet.underline"), () => props.onFormat({ u: style?.u ? undefined : 1 }), {
-        pressed: !!style?.u,
-        shortcut: keys("U"),
-      })}
-      {tool("strike", t("live.sheet.strike"), () => props.onFormat({ x: style?.x ? undefined : 1 }), {
-        pressed: !!style?.x,
-      })}
-      {sep}
-      <ColorButton
-        icon="textColor"
-        name={t("live.sheet.textColor")}
-        colors={TEXT_COLORS}
-        value={style?.fc}
-        none={t("live.sheet.automatic")}
-        onPick={(color) => props.onFormat({ fc: color ?? undefined })}
-        onDone={props.onDone}
-      />
-      <ColorButton
-        icon="fillColor"
-        name={t("live.sheet.fillColor")}
-        colors={FILL_COLORS}
-        value={style?.bg}
-        none={t("live.sheet.noFill")}
-        onPick={(color) => props.onFormat({ bg: color ?? undefined })}
-        onDone={props.onDone}
-      />
-      {sep}
-      {tool("alignLeft", t("live.sheet.alignLeft"), () => props.onFormat({ ha: style?.ha === "l" ? undefined : "l" }), {
-        pressed: style?.ha === "l",
-      })}
-      {tool(
-        "alignCenter",
-        t("live.sheet.alignCenter"),
-        () => props.onFormat({ ha: style?.ha === "c" ? undefined : "c" }),
-        { pressed: style?.ha === "c" },
-      )}
-      {tool(
-        "alignRight",
-        t("live.sheet.alignRight"),
-        () => props.onFormat({ ha: style?.ha === "r" ? undefined : "r" }),
-        { pressed: style?.ha === "r" },
-      )}
-      {tool("wrap", t("live.sheet.wrap"), () => props.onFormat({ w: style?.w ? undefined : 1 }), {
-        pressed: !!style?.w,
-      })}
-      {sep}
-      {tool("merge", props.merged ? t("live.sheet.unmerge") : t("live.sheet.merge"), props.onMerge, {
-        pressed: props.merged,
-      })}
-      <Menu
-        label={t("live.sheet.borders")}
-        onClosed={props.onDone}
-        trigger={menuButton("borders", t("live.sheet.borders"))}
-      >
-        {BORDERS.map((preset) => (
-          <MenuItem key={preset} onSelect={() => props.onBorders(preset)}>
-            {t(`live.sheet.border.${preset}`)}
-          </MenuItem>
-        ))}
-      </Menu>
-      {sep}
-      <Menu
-        label={t("live.sheet.freeze")}
-        onClosed={props.onDone}
-        trigger={menuButton("freeze", t("live.sheet.freeze"))}
-      >
-        <MenuItem
-          icon={props.frozen.rows === 0 && props.frozen.cols === 0 ? "check" : undefined}
-          onSelect={() => props.onFreeze(0, 0)}
+        {tool(
+          "alignCenter",
+          t("live.sheet.alignCenter"),
+          () => props.onFormat({ ha: style?.ha === "c" ? undefined : "c" }),
+          { pressed: style?.ha === "c" },
+        )}
+        {tool(
+          "alignRight",
+          t("live.sheet.alignRight"),
+          () => props.onFormat({ ha: style?.ha === "r" ? undefined : "r" }),
+          { pressed: style?.ha === "r" },
+        )}
+        {tool("wrap", t("live.sheet.wrap"), () => props.onFormat({ w: style?.w ? undefined : 1 }), {
+          pressed: !!style?.w,
+        })}
+        {sep}
+        {tool("merge", props.merged ? t("live.sheet.unmerge") : t("live.sheet.merge"), props.onMerge, {
+          pressed: props.merged,
+        })}
+        <Menu
+          label={t("live.sheet.borders")}
+          onClosed={props.onDone}
+          trigger={menuButton("borders", t("live.sheet.borders"))}
         >
-          {t("live.sheet.frozen.none")}
-        </MenuItem>
-        <MenuSeparator />
-        <MenuHeading>{t("live.sheet.frozen.rows")}</MenuHeading>
-        <MenuItem
-          icon={props.frozen.rows === 1 ? "check" : undefined}
-          onSelect={() => props.onFreeze(1, props.frozen.cols)}
+          {BORDERS.map((preset) => (
+            <MenuItem key={preset} onSelect={() => props.onBorders(preset)}>
+              {t(`live.sheet.border.${preset}`)}
+            </MenuItem>
+          ))}
+        </Menu>
+        {sep}
+        <Menu
+          label={t("live.sheet.freeze")}
+          onClosed={props.onDone}
+          trigger={menuButton("freeze", t("live.sheet.freeze"))}
         >
-          {t("live.sheet.frozen.row", { count: 1 })}
-        </MenuItem>
-        <MenuItem
-          icon={props.frozen.rows === 2 ? "check" : undefined}
-          onSelect={() => props.onFreeze(2, props.frozen.cols)}
-        >
-          {t("live.sheet.frozen.row", { count: 2 })}
-        </MenuItem>
-        {freezeRow > 2 && (
           <MenuItem
-            icon={props.frozen.rows === freezeRow ? "check" : undefined}
-            onSelect={() => props.onFreeze(freezeRow, props.frozen.cols)}
+            icon={props.frozen.rows === 0 && props.frozen.cols === 0 ? "check" : undefined}
+            onSelect={() => props.onFreeze(0, 0)}
           >
-            {t("live.sheet.frozen.upToRow", { n: freezeRow })}
+            {t("live.sheet.frozen.none")}
           </MenuItem>
-        )}
-        <MenuSeparator />
-        <MenuHeading>{t("live.sheet.frozen.cols")}</MenuHeading>
-        <MenuItem
-          icon={props.frozen.cols === 1 ? "check" : undefined}
-          onSelect={() => props.onFreeze(props.frozen.rows, 1)}
-        >
-          {t("live.sheet.frozen.col", { count: 1 })}
-        </MenuItem>
-        <MenuItem
-          icon={props.frozen.cols === 2 ? "check" : undefined}
-          onSelect={() => props.onFreeze(props.frozen.rows, 2)}
-        >
-          {t("live.sheet.frozen.col", { count: 2 })}
-        </MenuItem>
-        {freezeCol > 2 && (
+          <MenuSeparator />
+          <MenuHeading>{t("live.sheet.frozen.rows")}</MenuHeading>
           <MenuItem
-            icon={props.frozen.cols === freezeCol ? "check" : undefined}
-            onSelect={() => props.onFreeze(props.frozen.rows, freezeCol)}
+            icon={props.frozen.rows === 1 ? "check" : undefined}
+            onSelect={() => props.onFreeze(1, props.frozen.cols)}
           >
-            {t("live.sheet.frozen.upToCol", { name: colName(freezeCol - 1) })}
+            {t("live.sheet.frozen.row", { count: 1 })}
           </MenuItem>
-        )}
-      </Menu>
-      {sep}
-      {tool("sortAsc", t("live.sheet.sortAsc"), () => props.onSort(false))}
-      {tool("sortDesc", t("live.sheet.sortDesc"), () => props.onSort(true))}
-      {sep}
-      <Menu
-        label={t("live.sheet.functions")}
-        onClosed={props.onDone}
-        trigger={menuButton("sigma", t("live.sheet.functions"))}
-      >
-        {FUNCTIONS.map((name) => (
-          <MenuItem key={name} onSelect={() => props.onFunction(name)}>
-            {props.functionName(name)}
+          <MenuItem
+            icon={props.frozen.rows === 2 ? "check" : undefined}
+            onSelect={() => props.onFreeze(2, props.frozen.cols)}
+          >
+            {t("live.sheet.frozen.row", { count: 2 })}
           </MenuItem>
-        ))}
-      </Menu>
+          {freezeRow > 2 && (
+            <MenuItem
+              icon={props.frozen.rows === freezeRow ? "check" : undefined}
+              onSelect={() => props.onFreeze(freezeRow, props.frozen.cols)}
+            >
+              {t("live.sheet.frozen.upToRow", { n: freezeRow })}
+            </MenuItem>
+          )}
+          <MenuSeparator />
+          <MenuHeading>{t("live.sheet.frozen.cols")}</MenuHeading>
+          <MenuItem
+            icon={props.frozen.cols === 1 ? "check" : undefined}
+            onSelect={() => props.onFreeze(props.frozen.rows, 1)}
+          >
+            {t("live.sheet.frozen.col", { count: 1 })}
+          </MenuItem>
+          <MenuItem
+            icon={props.frozen.cols === 2 ? "check" : undefined}
+            onSelect={() => props.onFreeze(props.frozen.rows, 2)}
+          >
+            {t("live.sheet.frozen.col", { count: 2 })}
+          </MenuItem>
+          {freezeCol > 2 && (
+            <MenuItem
+              icon={props.frozen.cols === freezeCol ? "check" : undefined}
+              onSelect={() => props.onFreeze(props.frozen.rows, freezeCol)}
+            >
+              {t("live.sheet.frozen.upToCol", { name: colName(freezeCol - 1) })}
+            </MenuItem>
+          )}
+        </Menu>
+        {sep}
+        {tool("sortAsc", t("live.sheet.sortAsc"), () => props.onSort(false))}
+        {tool("sortDesc", t("live.sheet.sortDesc"), () => props.onSort(true))}
+        {sep}
+        <Menu
+          label={t("live.sheet.functions")}
+          onClosed={props.onDone}
+          trigger={menuButton("sigma", t("live.sheet.functions"))}
+        >
+          {FUNCTIONS.map((name) => (
+            <MenuItem key={name} onSelect={() => props.onFunction(name)}>
+              {props.functionName(name)}
+            </MenuItem>
+          ))}
+        </Menu>
+      </div>
+      {(sides === "end" || sides === "both") && (
+        <button
+          type="button"
+          className="sheet-tools__arrow sheet-tools__arrow--next"
+          aria-label={t("look.next")}
+          title={t("look.next")}
+          onMouseDown={keep}
+          onClick={() => scrollBy(220)}
+        >
+          <Icon name="chevronRight" size={16} />
+        </button>
+      )}
     </div>
   );
 }

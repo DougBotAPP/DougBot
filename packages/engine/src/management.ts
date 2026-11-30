@@ -7,7 +7,15 @@ import { decidableBySql } from "./approvals";
 import { listsAgentSql, managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import type { AutoModels } from "./auto-model";
+import { type BusyMessageMode, DEFAULT_BUSY_MESSAGE_MODE, isBusyMessageMode } from "./busy-mode";
 import { caches } from "./cache";
+import { channelLeadModeCacheKey } from "./channel-lead";
+import {
+  CHANNEL_BROWSER_MODES,
+  CHANNEL_LEAD_MODES,
+  type ChannelBrowserMode,
+  type ChannelLeadMode,
+} from "./channel-policies";
 import {
   announceChannelLeavers,
   CHANNEL_DISPLAY_NAME_MAX,
@@ -18,11 +26,13 @@ import {
   placesAgentsIn,
   readableChannelIds,
 } from "./channels";
+import { memoryReviewSettingsCacheKey } from "./context/memory-review";
 import { proposalsWaitingFor } from "./context/proposals";
 import { invalidateDefaults, modelInfoFor } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged } from "./events";
 import { agentBudgetState } from "./gateway";
+import { instinctModeCacheKey } from "./instinct";
 import {
   AGENT_MEDIA_LEVELS,
   type AgentMediaLevel,
@@ -33,6 +43,7 @@ import {
   mediaSettingsFrom,
 } from "./media";
 import { can, lockOrgMembers, requireActiveMembership, requirePermission } from "./organizations";
+import { isRightHand } from "./right-hand";
 import { hiddenToolsOf, WORKSPACE_TOOLS, type WorkspaceTool } from "./sidebar-items";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "./tools/run-policy";
 import {
@@ -97,6 +108,8 @@ export interface OrgSettings extends MediaSettings {
   hiddenTools: WorkspaceTool[];
   /** What agents without their own choice ask before acting (ADR 0173). Set with `setWorkspaceApprovalsLevel`. */
   approvalsLevel: ApprovalsLevel;
+  /** Default busy-message mode for agents without an override (docs/adr/doug-0091-steer-like-lab.md). */
+  busyMessageMode: BusyMessageMode;
 }
 
 export const TEAM_SIZES = ["solo", "small", "medium", "large"] as const;
@@ -125,6 +138,7 @@ export async function getOrgSettings(db: Database, actorId: string, orgId: strin
     welcomePeople: s?.welcomePeople ?? true,
     hiddenTools: hiddenToolsOf(s?.hiddenTools),
     approvalsLevel: s?.approvalsLevel ?? DEFAULT_APPROVALS_LEVEL,
+    busyMessageMode: isBusyMessageMode(s?.busyMessageMode) ? s.busyMessageMode : DEFAULT_BUSY_MESSAGE_MODE,
     ...mediaSettingsFrom(s),
   };
 }
@@ -143,7 +157,7 @@ export async function updateOrgSettings(
   db: Database,
   actorId: string,
   orgId: string,
-  input: Partial<Omit<OrgSettings, "defaultCredentialIds" | "autoModels" | "approvalsLevel">> & {
+  input: Partial<Omit<OrgSettings, "defaultCredentialIds" | "autoModels" | "approvalsLevel" | "busyMessageMode">> & {
     defaultCredentialIds?: Partial<Record<string, string | null>>;
     /** Per provider and tier, a model of that provider; null puts the tier back on the default. */
     autoModels?: Partial<Record<string, Partial<Record<ModelTier, string | null>>>>;
@@ -289,7 +303,10 @@ export async function updateOrgSettings(
   if (input.defaultAgentBudgetNanoUsd !== undefined) await resumeBudgetWaits(db, orgId, null);
   caches.orgs.delete(`${orgId}:action-check`);
   caches.orgs.delete(`${orgId}:auto-models`);
+  caches.orgs.delete(channelLeadModeCacheKey(orgId));
+  caches.orgs.delete(instinctModeCacheKey(orgId));
   caches.orgs.delete(mediaSettingsCacheKey(orgId));
+  caches.orgs.delete(memoryReviewSettingsCacheKey(orgId));
   caches.orgs.delete(workspaceModeCacheKey(orgId));
   caches.zones.deletePrefix(`${orgId}:`);
   invalidateDefaults(orgId);
@@ -581,6 +598,11 @@ export async function updateChannel(
     topic?: string;
     visibility?: "public" | "private";
     audienceRoleIds?: string[];
+    leadMode?: ChannelLeadMode;
+    leadAgentId?: string | null;
+    isolated?: boolean;
+    browserMode?: ChannelBrowserMode;
+    browserAgentId?: string | null;
   },
   options: { pubsub?: PubSub } = {},
 ) {
@@ -603,6 +625,88 @@ export async function updateChannel(
   if (channel.name === "general" && name !== undefined && name !== "general")
     throw new ValidationError("#general can't be renamed");
   if (channel.kind === "dm") throw new ValidationError("A direct conversation keeps its participants");
+  const policyChange =
+    input.leadMode !== undefined ||
+    input.leadAgentId !== undefined ||
+    input.isolated !== undefined ||
+    input.browserMode !== undefined ||
+    input.browserAgentId !== undefined;
+  if (policyChange && channel.kind !== "channel") {
+    throw new ValidationError("Channel policies apply only to shared channels");
+  }
+  if (input.leadMode !== undefined && !CHANNEL_LEAD_MODES.includes(input.leadMode)) {
+    throw new ValidationError(`leadMode must be one of ${CHANNEL_LEAD_MODES.join(", ")}`);
+  }
+  if (input.browserMode !== undefined && !CHANNEL_BROWSER_MODES.includes(input.browserMode)) {
+    throw new ValidationError(`browserMode must be one of ${CHANNEL_BROWSER_MODES.join(", ")}`);
+  }
+  let policyPatch: Partial<typeof channels.$inferInsert> = {};
+  if (policyChange) {
+    const leadMode: ChannelLeadMode =
+      input.leadMode ?? (channel.leadMode === "agent" || channel.leadMode === "none" ? channel.leadMode : "inherit");
+    const leadAgentId =
+      leadMode === "agent" ? (input.leadAgentId !== undefined ? input.leadAgentId : channel.leadAgentId) : null;
+    if (leadMode === "agent") {
+      if (!leadAgentId) throw new ValidationError("leadAgentId is required when leadMode is 'agent'");
+      const [agent] = await db
+        .select({ id: agents.id, builtin: agents.builtin })
+        .from(agents)
+        .where(and(eq(agents.id, leadAgentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+      if (!agent) {
+        throw new ValidationError("leadAgentId must be an active agent in this organization");
+      }
+      if (!isRightHand(agent)) {
+        const [member] = await db
+          .select({ id: channelMembers.id })
+          .from(channelMembers)
+          .where(
+            and(
+              eq(channelMembers.orgId, orgId),
+              eq(channelMembers.channelId, channelId),
+              eq(channelMembers.agentId, leadAgentId),
+            ),
+          );
+        if (!member) {
+          throw new ValidationError("leadAgentId must be a member of this channel or the right hand");
+        }
+      }
+    }
+    const browserMode: ChannelBrowserMode =
+      input.browserMode ??
+      (channel.browserMode === "agent" || channel.browserMode === "none" ? channel.browserMode : "members");
+    const browserAgentId =
+      browserMode === "agent"
+        ? input.browserAgentId !== undefined
+          ? input.browserAgentId
+          : channel.browserAgentId
+        : null;
+    if (browserMode === "agent") {
+      if (!browserAgentId) throw new ValidationError("browserAgentId is required when browserMode is 'agent'");
+      const [agent] = await db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.id, browserAgentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
+      if (!agent) {
+        throw new ValidationError("browserAgentId must be an active agent in this organization");
+      }
+      const [member] = await db
+        .select({ id: channelMembers.id })
+        .from(channelMembers)
+        .where(
+          and(
+            eq(channelMembers.orgId, orgId),
+            eq(channelMembers.channelId, channelId),
+            eq(channelMembers.agentId, browserAgentId),
+          ),
+        );
+      if (!member) throw new ValidationError("browserAgentId must be a member of this channel");
+    }
+    policyPatch = {
+      ...(input.leadMode !== undefined || input.leadAgentId !== undefined ? { leadMode, leadAgentId } : {}),
+      ...(input.isolated !== undefined ? { isolated: input.isolated } : {}),
+      ...(input.browserMode !== undefined || input.browserAgentId !== undefined ? { browserMode, browserAgentId } : {}),
+    };
+  }
   const accessChanges = input.visibility !== undefined || input.audienceRoleIds !== undefined;
   const visibility = input.visibility ?? channel.visibility;
   const asked =
@@ -634,15 +738,25 @@ export async function updateChannel(
           ...(displayName !== undefined ? { displayName } : {}),
           ...(input.topic !== undefined ? { topic: input.topic } : {}),
           ...access,
+          ...policyPatch,
         })
         .where(eq(channels.id, channelId))
         .returning();
+      if (row && Object.keys(policyPatch).length > 0) {
+        await recordAudit(tx, {
+          orgId,
+          actor: { type: "person", id: actorId },
+          action: "channel.policies_updated",
+          target: { type: "channel", id: channelId },
+          details: policyPatch,
+        });
+      }
       return { row, leavers: row ? await dropRoleLeavers(tx, orgId, { channelId, roleIds: dropped }) : [] };
     });
     if (!row) throw new NotFoundError("Channel not found");
     caches.channels.delete(`${orgId}:${channelId}`);
-    // What agents may search depends on visibility (agentSearchChannels).
-    if (input.visibility !== undefined) caches.scopes.deletePrefix(`${orgId}:`);
+    // What agents may search depends on visibility and isolated (agentSearchChannels).
+    if (input.visibility !== undefined || input.isolated !== undefined) caches.scopes.deletePrefix(`${orgId}:`);
     await announceChannelLeavers({ db, pubsub: options.pubsub }, orgId, leavers);
     await publishChannelsChanged(options.pubsub, orgId);
     return row;

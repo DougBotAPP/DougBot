@@ -13,7 +13,6 @@ import {
   portalClientName,
   portalDayOf,
   portalErrorText,
-  portalLink,
   portalOrderAt,
   portalSendDate,
   portalTaskNumbers,
@@ -57,6 +56,7 @@ import { useCopyCardLink } from "./card-link";
 import { usePortalPeople, WhoFace } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { PortalFiles } from "./PortalFiles";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { LabelChip, StageChip } from "./stage";
 
 /** The hour a post date starts with when it had none. */
@@ -82,15 +82,19 @@ export function CardDetailDialog({
   cardId,
   onClose,
   onSend,
+  clientLinks,
 }: {
   client: string;
   /** The card open; null: none. */
   cardId: string | null;
   onClose: () => void;
   onSend: (card: PlanCard) => void;
+  clientLinks?: Record<string, string>;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const plan = usePortalPlan(org.id, cardId ? client : null);
   const card = cardId && plan.data ? (planCards(plan.data).find((c) => c.id === cardId) ?? null) : null;
   // A description being written is kept from a stray press outside or Esc.
@@ -140,7 +144,14 @@ export function CardDetailDialog({
     >
       <DeleteCardDialog card={deleting ? card : null} onClose={() => setDeleting(false)} onDeleted={onClose} />
       {card && plan.data && (
-        <Detail key={card.id} card={card} plan={plan.data} onSend={() => onSend(card)} onWriting={setWriting} />
+        <Detail
+          key={card.id}
+          card={card}
+          plan={plan.data}
+          clientLinks={links}
+          onSend={() => onSend(card)}
+          onWriting={setWriting}
+        />
       )}
     </Dialog>
   );
@@ -149,11 +160,13 @@ export function CardDetailDialog({
 function Detail({
   card,
   plan,
+  clientLinks,
   onSend,
   onWriting,
 }: {
   card: PlanCard;
   plan: PortalPlan;
+  clientLinks?: Record<string, string>;
   onSend: () => void;
   onWriting: (writing: boolean) => void;
 }) {
@@ -170,7 +183,7 @@ function Detail({
   const day = portalDayOf(card.date);
   const time = portalTimeOf(card.date) ?? DEFAULT_TIME;
   const checks = portalChecks(card);
-  const link = portalLink(card.link);
+  const link = resolvePortalLink(card.link, { orgId: org.id, client: card.client, links: clientLinks });
   const rightHand = rightHandOf(dir.agents);
   const dateLabels = {
     previousMonth: t("common.previousMonth"),
@@ -301,176 +314,184 @@ function Detail({
           </Locked>
         </div>
         <div className="portal-detail__main">
-          <Locked when={!changes}>
-            <div className="portal-detail__stack">
-              <div className="portal-detail__pair">
-                <Group label={t("portal.plan.labels")}>
-                  <span className="portal-detail__chips">
-                    {card.labels.flatMap((id) => {
-                      const label = plan.labels.find((l) => l.id === id);
-                      return label ? <LabelChip key={id} label={label} /> : [];
-                    })}
-                    {changes && plan.labels.length > 0 && (
-                      <Popover
-                        side="bottom"
-                        label={t("portal.plan.labels")}
-                        className="portal-detail__pick"
-                        trigger={
-                          <Button
-                            size="sm"
-                            iconOnly
-                            icon="plus"
-                            aria-label={t("portal.plan.labels")}
-                            title={t("portal.plan.labels")}
-                          />
-                        }
-                      >
-                        <ul className="portal-detail__options">
-                          {plan.labels.map((label) => {
-                            const boxId = `label-${card.id}-${label.id}`;
-                            return (
-                              <li key={label.id}>
-                                <Checkbox
-                                  id={boxId}
-                                  checked={card.labels.includes(label.id)}
-                                  onCheckedChange={(on) => patch({ labels: toggle(card.labels, label.id, on) })}
-                                />
-                                <label htmlFor={boxId}>
-                                  <LabelChip label={label} />
-                                </label>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </Popover>
-                    )}
-                  </span>
-                </Group>
+          <div className="portal-detail__stack">
+            <Locked when={!changes}>
+              <div className="portal-detail__stack">
+                <div className="portal-detail__pair">
+                  <Group label={t("portal.plan.labels")}>
+                    <span className="portal-detail__chips">
+                      {card.labels.flatMap((id) => {
+                        const label = plan.labels.find((l) => l.id === id);
+                        return label ? <LabelChip key={id} label={label} /> : [];
+                      })}
+                      {changes && plan.labels.length > 0 && (
+                        <Popover
+                          side="bottom"
+                          label={t("portal.plan.labels")}
+                          className="portal-detail__pick"
+                          trigger={
+                            <Button
+                              size="sm"
+                              iconOnly
+                              icon="plus"
+                              aria-label={t("portal.plan.labels")}
+                              title={t("portal.plan.labels")}
+                            />
+                          }
+                        >
+                          <ul className="portal-detail__options">
+                            {plan.labels.map((label) => {
+                              const boxId = `label-${card.id}-${label.id}`;
+                              return (
+                                <li key={label.id}>
+                                  <Checkbox
+                                    id={boxId}
+                                    checked={card.labels.includes(label.id)}
+                                    onCheckedChange={(on) => patch({ labels: toggle(card.labels, label.id, on) })}
+                                  />
+                                  <label htmlFor={boxId}>
+                                    <LabelChip label={label} />
+                                  </label>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </Popover>
+                      )}
+                    </span>
+                  </Group>
+                  <Group
+                    label={t("portal.detail.members")}
+                    hint={responsible && dir.agentById.has(responsible) ? t("portal.detail.agentStarts") : undefined}
+                  >
+                    <span className="portal-detail__chips">
+                      {people.known(card.members).map((w) => (
+                        <span key={w.id} className="portal-detail__person">
+                          <WhoFace who={w} size="xs" />
+                          {w.name}
+                          {w.id === responsible && (
+                            <span className="portal-detail__lead">{t("portal.detail.responsible")}</span>
+                          )}
+                        </span>
+                      ))}
+                      {changes && (
+                        <Popover
+                          side="bottom"
+                          label={t("portal.detail.members")}
+                          className="portal-detail__pick"
+                          trigger={
+                            <Button
+                              size="sm"
+                              iconOnly
+                              icon="personAdd"
+                              aria-label={t("portal.detail.members")}
+                              title={t("portal.detail.members")}
+                            />
+                          }
+                        >
+                          <ul className="portal-detail__options">
+                            {people.choices(card.members).map((w) => {
+                              const boxId = `member-${card.id}-${w.id}`;
+                              const on = card.members.includes(w.id);
+                              return (
+                                <li key={w.id}>
+                                  <Checkbox
+                                    id={boxId}
+                                    checked={on}
+                                    onCheckedChange={(next) => patch({ members: toggle(card.members, w.id, next) })}
+                                  />
+                                  <label htmlFor={boxId} className="portal-detail__person">
+                                    <WhoFace who={w} size="xs" />
+                                    {w.name}
+                                  </label>
+                                  {/* The first member has the card's task: the mark on who it is, the way there on the others. */}
+                                  {w.id === responsible ? (
+                                    <span className="portal-detail__lead">{t("portal.detail.responsible")}</span>
+                                  ) : (
+                                    on && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        aria-label={t("portal.detail.makeResponsibleName", { name: w.name })}
+                                        onClick={() => patch({ members: portalWithResponsible(card.members, w.id) })}
+                                      >
+                                        {t("portal.detail.makeResponsible")}
+                                      </Button>
+                                    )
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </Popover>
+                      )}
+                    </span>
+                  </Group>
+                </div>
                 <Group
-                  label={t("portal.detail.members")}
-                  hint={responsible && dir.agentById.has(responsible) ? t("portal.detail.agentStarts") : undefined}
+                  label={t("portal.detail.checklist")}
+                  aside={checks ? `${checks.done}/${checks.total}` : undefined}
                 >
-                  <span className="portal-detail__chips">
-                    {people.known(card.members).map((w) => (
-                      <span key={w.id} className="portal-detail__person">
-                        <WhoFace who={w} size="xs" />
-                        {w.name}
-                        {w.id === responsible && (
-                          <span className="portal-detail__lead">{t("portal.detail.responsible")}</span>
-                        )}
-                      </span>
-                    ))}
-                    {changes && (
-                      <Popover
-                        side="bottom"
-                        label={t("portal.detail.members")}
-                        className="portal-detail__pick"
-                        trigger={
-                          <Button
-                            size="sm"
-                            iconOnly
-                            icon="personAdd"
-                            aria-label={t("portal.detail.members")}
-                            title={t("portal.detail.members")}
+                  {checks && <Meter value={checks.done} max={checks.total} label={t("portal.plan.checks", checks)} />}
+                  <ul className="portal-detail__checks">
+                    {card.checklist.map((c) => {
+                      const boxId = `check-${card.id}-${c.id}`;
+                      return (
+                        <li key={c.id} data-done={c.done || undefined}>
+                          <Checkbox
+                            id={boxId}
+                            checked={c.done}
+                            onCheckedChange={(done) =>
+                              patch({ checklist: card.checklist.map((x) => (x.id === c.id ? { ...x, done } : x)) })
+                            }
                           />
-                        }
-                      >
-                        <ul className="portal-detail__options">
-                          {people.choices(card.members).map((w) => {
-                            const boxId = `member-${card.id}-${w.id}`;
-                            const on = card.members.includes(w.id);
-                            return (
-                              <li key={w.id}>
-                                <Checkbox
-                                  id={boxId}
-                                  checked={on}
-                                  onCheckedChange={(next) => patch({ members: toggle(card.members, w.id, next) })}
-                                />
-                                <label htmlFor={boxId} className="portal-detail__person">
-                                  <WhoFace who={w} size="xs" />
-                                  {w.name}
-                                </label>
-                                {/* The first member has the card's task: the mark on who it is, the way there on the others. */}
-                                {w.id === responsible ? (
-                                  <span className="portal-detail__lead">{t("portal.detail.responsible")}</span>
-                                ) : (
-                                  on && (
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      aria-label={t("portal.detail.makeResponsibleName", { name: w.name })}
-                                      onClick={() => patch({ members: portalWithResponsible(card.members, w.id) })}
-                                    >
-                                      {t("portal.detail.makeResponsible")}
-                                    </Button>
-                                  )
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </Popover>
-                    )}
-                  </span>
+                          <label htmlFor={boxId}>{c.text}</label>
+                          {changes && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              iconOnly
+                              icon="close"
+                              aria-label={t("common.removeName", { name: c.text })}
+                              onClick={() => patch({ checklist: card.checklist.filter((x) => x.id !== c.id) })}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {changes && (
+                    <Input
+                      aria-label={t("portal.detail.addCheck")}
+                      placeholder={t("portal.detail.addCheck")}
+                      value={check}
+                      maxLength={300}
+                      onChange={(e) => setCheck(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" || !check.trim()) return;
+                        e.preventDefault();
+                        patch({
+                          checklist: [
+                            ...card.checklist,
+                            { id: crypto.randomUUID().slice(0, 12), text: check.trim(), done: false },
+                          ],
+                        });
+                        setCheck("");
+                      }}
+                    />
+                  )}
                 </Group>
               </div>
-              <Group label={t("portal.detail.checklist")} aside={checks ? `${checks.done}/${checks.total}` : undefined}>
-                {checks && <Meter value={checks.done} max={checks.total} label={t("portal.plan.checks", checks)} />}
-                <ul className="portal-detail__checks">
-                  {card.checklist.map((c) => {
-                    const boxId = `check-${card.id}-${c.id}`;
-                    return (
-                      <li key={c.id} data-done={c.done || undefined}>
-                        <Checkbox
-                          id={boxId}
-                          checked={c.done}
-                          onCheckedChange={(done) =>
-                            patch({ checklist: card.checklist.map((x) => (x.id === c.id ? { ...x, done } : x)) })
-                          }
-                        />
-                        <label htmlFor={boxId}>{c.text}</label>
-                        {changes && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            iconOnly
-                            icon="close"
-                            aria-label={t("common.removeName", { name: c.text })}
-                            onClick={() => patch({ checklist: card.checklist.filter((x) => x.id !== c.id) })}
-                          />
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {changes && (
-                  <Input
-                    aria-label={t("portal.detail.addCheck")}
-                    placeholder={t("portal.detail.addCheck")}
-                    value={check}
-                    maxLength={300}
-                    onChange={(e) => setCheck(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter" || !check.trim()) return;
-                      e.preventDefault();
-                      patch({
-                        checklist: [
-                          ...card.checklist,
-                          { id: crypto.randomUUID().slice(0, 12), text: check.trim(), done: false },
-                        ],
-                      });
-                      setCheck("");
-                    }}
-                  />
-                )}
-              </Group>
-              <PortalFiles
-                label={t("portal.detail.attachments")}
-                files={card.files}
-                onChange={(files) => patch({ files })}
-                preview
-                inReview={card.review?.files}
-              />
+            </Locked>
+            <PortalFiles
+              label={t("portal.detail.attachments")}
+              files={card.files}
+              onChange={(files) => patch({ files })}
+              preview
+              inReview={card.review?.files}
+              readOnly={!changes}
+            />
+            <Locked when={!changes}>
               <Field label={t("portal.form.caption")}>
                 <Textarea
                   value={caption}
@@ -480,8 +501,8 @@ function Detail({
                   onBlur={() => caption !== card.caption && patch({ caption })}
                 />
               </Field>
-            </div>
-          </Locked>
+            </Locked>
+          </div>
         </div>
         <Comments card={card} />
       </DialogBody>

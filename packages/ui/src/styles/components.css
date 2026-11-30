@@ -835,10 +835,12 @@ textarea.ac-input:not(:hover, :focus-visible) {
 }
 
 /* Avatar: people are circles, agents are rounded squares with one cut corner */
-/* Computer portrait: pixels scaled by whole numbers, no tile. */
+/* Computer portrait: vector SVG by default, or pixels scaled by whole numbers when canvas (`PIXEL_ART`). */
 .ac-computer {
   display: block;
   flex: none;
+}
+canvas.ac-computer {
   image-rendering: pixelated;
 }
 /* Engine portrait: pixels scaled by whole numbers, no tile; off fades to gray. */
@@ -1145,9 +1147,29 @@ textarea.ac-input:not(:hover, :focus-visible) {
  */
 .ac-presence {
   --presence: var(--faint);
-  display: block;
+  display: inline-block;
   flex: none;
+}
+svg.ac-presence {
+  display: block;
   shape-rendering: crispEdges;
+}
+.ac-presence:not(svg) {
+  border-radius: var(--radius-full);
+  background: var(--presence);
+}
+.ac-presence:not(svg):is([data-presence="offline"], [data-presence="hidden"]) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+.ac-avatar__badge > .ac-presence:not(svg) {
+  box-shadow: 0 0 0 1.5px var(--presence-ring, var(--raised));
+}
+.ac-avatar__badge > .ac-presence:not(svg):is([data-presence="offline"], [data-presence="hidden"]) {
+  background: var(--presence-ring, var(--raised));
+  box-shadow:
+    inset 0 0 0 1.5px var(--faint),
+    0 0 0 1.5px var(--presence-ring, var(--raised));
 }
 .ac-presence[data-presence="online"] {
   --presence: var(--ok);
@@ -5083,7 +5105,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--line-strong);
 }
 .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
-  background: var(--line-strong);
+  background: var(--switch-thumb-disabled, var(--line-strong));
 }
 .ac-switch__thumb {
   display: block;
@@ -5091,10 +5113,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   height: 16px;
   margin: 2px;
   border-radius: var(--radius-full);
-  background: var(--surface-raised);
+  background: var(--switch-thumb, var(--surface-raised));
   transition: transform 120ms ease;
 }
 .ac-switch[data-state="checked"] .ac-switch__thumb {
+  background: var(--on-action, var(--surface-raised));
   transform: translateX(16px);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5304,6 +5327,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   margin: auto;
   width: var(--px, 4px);
   height: var(--px, 4px);
+  border-radius: 999px;
   background: var(--ok);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -6235,6 +6259,8 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
   flex: none;
   width: 44px;
   height: 44px;
+}
+canvas.ac-toolpx-ask {
   image-rendering: pixelated;
 }
 .ac-toolpx-agent {
@@ -6246,6 +6272,8 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
 .ac-searchpx {
   display: block;
   flex: none;
+}
+canvas.ac-searchpx {
   image-rendering: pixelated;
 }
 
@@ -6796,7 +6824,7 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   height: 20px;
 }
 
-/* A role's mark (RoleMark, ADR 0085): the role's color in the agents' dither in a full circle, its icon in white. */
+/* A role's mark (RoleMark, ADR 0085): the role's color in a full circle, its icon in white. */
 .ac-rolemark {
   display: inline-grid;
   flex: none;
@@ -6804,8 +6832,10 @@ html:not([data-pointer]) .ac-hint:focus-visible {
   overflow: hidden;
   border-radius: 50%;
   background: var(--plate) center / 100% 100% no-repeat;
-  image-rendering: pixelated;
   color: #fff;
+}
+.ac-rolemark[style*="data:image"] {
+  image-rendering: pixelated;
 }
 .ac-rolemark .ac-icon {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.22));
@@ -8970,6 +9000,8 @@ html:not([data-pointer]) .ac-stickers__cell:focus-visible {
 .ac-sticker {
   display: block;
   flex: none;
+}
+canvas.ac-sticker {
   image-rendering: pixelated;
 }
 /*
@@ -9466,6 +9498,7 @@ html:not([data-pointer]) button.ac-tools__row:focus-visible {
   margin-inline: auto;
   width: var(--px, 4px);
   height: var(--px, 4px);
+  border-radius: 999px;
   background: var(--danger);
 }
 .ac-pixfail::before {
@@ -10705,8 +10738,9 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   flex-direction: column;
 }
 .ac-hosting__trail i {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
   background: #ffffff40;
   transition: background 0.6s var(--out);
 }
@@ -11814,6 +11848,179 @@ html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
 .ac-effort--off .ac-effort__names button {
   cursor: default;
 }
+
+/* Effort as a bar (EffortSlider.tsx): "Esforço  Médio" on top, the two ends' words, a 14 bar with a brain to drag
+   (its fill drawn on a canvas that spills 28 past it for the top step's glow), "Recomendado" under its level. */
+.ac-effortbar {
+  --effortbar-track: color-mix(in srgb, var(--ink) 7%, transparent);
+  --effortbar-fill: #6fd14f;
+  --effortbar-dot: var(--faint);
+  --effortbar-brain: #a6ec5a;
+  --effortbar-brain-ink: #1f5212;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+html[data-theme="dark"] .ac-effortbar {
+  --effortbar-fill: #5fbf42;
+  --effortbar-brain: #b8f34a;
+  --effortbar-brain-ink: #12300a;
+}
+.ac-effortbar--galaxy {
+  --effortbar-brain: #d9ff8a;
+  --effortbar-brain-ink: #1f5212;
+}
+.ac-effortbar__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ac-effortbar__label {
+  color: var(--muted);
+}
+.ac-effortbar__value {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ac-effortbar--galaxy .ac-effortbar__value {
+  color: #3f8f1f;
+}
+html[data-theme="dark"] .ac-effortbar--galaxy .ac-effortbar__value {
+  color: #c7f59a;
+}
+.ac-effortbar[data-unset] .ac-effortbar__value {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ac-effortbar__hint {
+  margin-left: auto;
+}
+.ac-effortbar__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+.ac-effortbar__track {
+  position: relative;
+  height: 14px;
+  margin: var(--space-1) 0;
+  border-radius: 7px;
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+}
+.ac-effortbar__track:active {
+  cursor: grabbing;
+}
+html:not([data-pointer]) .ac-effortbar__track:focus-visible {
+  box-shadow: var(--field-ring);
+}
+.ac-effortbar__sky {
+  position: absolute;
+  display: block;
+  width: calc(100% + 56px);
+  height: calc(100% + 56px);
+  pointer-events: none;
+}
+.ac-effortbar__thumb {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  will-change: transform;
+}
+.ac-effortbar__brain {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--effortbar-brain) 70%, transparent));
+  transition: filter 0.4s;
+}
+.ac-effortbar--galaxy .ac-effortbar__brain {
+  filter: drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 12px #b8f34a);
+}
+.ac-effortbar__lobes {
+  fill: var(--effortbar-brain);
+  stroke: var(--effortbar-brain-ink);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  transition:
+    fill 0.4s,
+    stroke 0.4s;
+}
+.ac-effortbar__folds {
+  fill: none;
+  stroke: var(--effortbar-brain-ink);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  transition: stroke 0.4s;
+}
+.ac-effortbar[data-unset] .ac-effortbar__thumb {
+  opacity: 0.55;
+}
+.ac-effortbar__under {
+  position: relative;
+  height: 16px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+.ac-effortbar__under span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.ac-effortbar--off {
+  opacity: 0.5;
+}
+.ac-effortbar--off .ac-effortbar__track {
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The level's name comes in out of a blur, as it changes. */
+  .ac-effortbar__value {
+    display: inline-block;
+    animation: ac-effortbar-name 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  }
+  /* At the top step its name shimmers in green and silver. */
+  .ac-effortbar--galaxy .ac-effortbar__value {
+    background: linear-gradient(90deg, #4fae2a, #b8f34a, #c9cec6, #4fae2a) 0 0 / 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation:
+      ac-effortbar-name 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.3),
+      ac-effortbar-shimmer 2.4s linear infinite;
+  }
+}
+@keyframes ac-effortbar-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes ac-effortbar-name {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(6px) scale(0.85);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(-2px) scale(1.06);
+  }
+  100% {
+    transform: none;
+  }
+}
 /* Tiles (layout="tiles"): two per row, the icon on the title's line. */
 .ac-optlist--tiles {
   display: grid;
@@ -12781,8 +12988,7 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   padding: 0 16px;
   border-left: 1px solid var(--line);
 }
-/* The icon in a pixel frame as tall as label and value: a 16×16 grid of 2px cells, one cell thick, the corners
-   stepped in by one cell. The frame is a mask over the line color, so it takes the item's tone. */
+/* The icon in a smooth rounded frame as tall as label and value, taking the item's tone via `--fact-frame`. */
 .ac-facts__icon {
   --fact-frame: var(--line2);
   position: relative;
@@ -12791,20 +12997,10 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
   place-items: center;
   width: 32px;
   height: 32px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--fact-frame);
   color: var(--muted);
-}
-.ac-facts__icon::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--fact-frame);
-  -webkit-mask: var(--fact-frame-mask) center / 32px 32px no-repeat;
-  mask: var(--fact-frame-mask) center / 32px 32px no-repeat;
-  --fact-frame-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h12v1H2zM2 15h12v1H2zM0 2h1v12H0zM15 2h1v12h-1zM1 1h1v1H1zM14 1h1v1h-1zM1 14h1v1H1zM14 14h1v1h-1z'/%3E%3C/svg%3E");
-  pointer-events: none;
-}
-.ac-facts__icon > * {
-  position: relative;
 }
 .ac-facts__label {
   font-size: 11.5px;

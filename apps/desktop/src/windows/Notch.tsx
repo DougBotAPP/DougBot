@@ -92,7 +92,7 @@ export function Notch() {
   const body = useRef<HTMLDivElement>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // The notch can come and go (the lid closed on an external display): ask again now and then.
+  // Refresh notch geometry on mount, macOS screen parameter changes, and visibility changes instead of polling.
   useEffect(() => {
     let live = true;
     const ask = () =>
@@ -101,10 +101,15 @@ export function Notch() {
         .then((i) => live && setInfo((cur) => (same(cur, i) ? cur : i)))
         .catch(() => {});
     ask();
-    const timer = setInterval(ask, 10_000);
+    const unlistenScreen = host.onNotchScreen?.(ask);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") ask();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       live = false;
-      clearInterval(timer);
+      unlistenScreen?.();
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [host]);
 

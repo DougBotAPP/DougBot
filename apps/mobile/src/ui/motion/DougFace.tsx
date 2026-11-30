@@ -63,6 +63,20 @@ export interface DougFaceProps {
 const SWAP_MS = 180;
 const BLINK_HALF = 70;
 
+/** Whether an eye's six points and its width are all numbers (a worklet: it runs where the path is built). */
+function allFinite(s: { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; width: number }) {
+  "worklet";
+  return (
+    Number.isFinite(s.x0) &&
+    Number.isFinite(s.y0) &&
+    Number.isFinite(s.cx) &&
+    Number.isFinite(s.cy) &&
+    Number.isFinite(s.x1) &&
+    Number.isFinite(s.y1) &&
+    Number.isFinite(s.width)
+  );
+}
+
 /**
  * His eyes, alive (docs/adr/doug-0060-animations.md): the face asked for (a prop, or a caller's shared value) changed
  * behind a squash, his own blinks when `alive`, the thinking drift, the sleeping breath, and what a caller drives.
@@ -165,33 +179,42 @@ export function useDougEyes({
   const dHead = drive?.head;
   const thinkingY = face === "thinking" ? -0.5 : 0;
 
+  /**
+   * One eye's curve, from what a caller drives. Every input is read as a number: a `NaN` in a caller's shared value (a
+   * scroll offset that didn't settle) became a `NaN` point in the Skia path built below, which threw on the UI thread
+   * (the crash of build 57, `docs/adr/0104-error-reports.md`).
+   */
   const stroke = (i: 0 | 1) => {
     "worklet";
+    const finite = (v: number | undefined, fallback: number) => (v === undefined || !Number.isFinite(v) ? fallback : v);
     const swapping = faceSwap(swap.value);
     const drawn = swapping.swapped ? next.value : shown.value;
     return eyeStroke(eyeShape(drawn, i), {
-      lookX: (dLookX ? dLookX.value : 0) + autoLookX.value,
-      lookY: (dLookY ? dLookY.value : 0) + thinkingY,
-      open: dOpen ? dOpen.value : 1,
-      blink: Math.max(autoBlink.value, swap.value < 1 ? swapping.blink : 0, dBlink ? dBlink.value : 0),
+      lookX: finite(dLookX?.value, 0) + finite(autoLookX.value, 0),
+      lookY: finite(dLookY?.value, 0) + thinkingY,
+      open: finite(dOpen?.value, 1),
+      blink: Math.max(finite(autoBlink.value, 0), swap.value < 1 ? swapping.blink : 0, finite(dBlink?.value, 0)),
     });
   };
   const left = useDerivedValue(() => stroke(0));
   const right = useDerivedValue(() => stroke(1));
+  // Only points that are numbers reach the path builder: Skia's `moveTo`/`quadTo` with a `NaN` threw on the UI thread.
   const leftPath = usePathValue((p) => {
     "worklet";
     const s = left.value;
+    if (!allFinite(s)) return;
     p.moveTo(s.x0, s.y0);
     p.quadTo(s.cx, s.cy, s.x1, s.y1);
   });
   const rightPath = usePathValue((p) => {
     "worklet";
     const s = right.value;
+    if (!allFinite(s)) return;
     p.moveTo(s.x0, s.y0);
     p.quadTo(s.cx, s.cy, s.x1, s.y1);
   });
-  const leftWidth = useDerivedValue(() => left.value.width);
-  const rightWidth = useDerivedValue(() => right.value.width);
+  const leftWidth = useDerivedValue(() => (Number.isFinite(left.value.width) ? left.value.width : 0));
+  const rightWidth = useDerivedValue(() => (Number.isFinite(right.value.width) ? right.value.width : 0));
   const leftSquash = useDerivedValue(() => [
     { translateY: left.value.my },
     { scaleY: left.value.squash },

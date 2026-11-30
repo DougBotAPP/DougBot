@@ -2309,7 +2309,7 @@ export const ptBR = {
       runAnyway: "Executar assim mesmo",
       activities: "Atividades",
       readingLists: "Lendo listas de pacotes... Pronto",
-      settingUp: "Configurando agentes-chat ({{version}}) ...",
+      settingUp: "Configurando dougbot ({{version}}) ...",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -3376,6 +3376,8 @@ export const ptBR = {
       follow_up_female: "Segue a conversa com a {{name}}",
       default: "Ninguém foi chamado, então o {{name}} respondeu",
       default_female: "Ninguém foi chamado, então a {{name}} respondeu",
+      lead: "O {{name}} liderou a resposta aqui",
+      lead_female: "A {{name}} liderou a resposta aqui",
     },
   },
   /**
@@ -4355,6 +4357,60 @@ export const ptBR = {
     stateOn: "Ativas",
     stateOff: "Ignoradas",
     readOnly: "Só quem configura o workspace ou gerencia agentes altera as instruções comuns.",
+  },
+  memoryReview: {
+    title: "Revisão de memória",
+    help: "Um único revisor em segundo plano atualiza a memória e as habilidades reutilizáveis de cada agente a cada alguns turnos ou após pausas, sem mexer no que uma pessoa escreveu.",
+    intervalLabel: "Revisão de memória",
+    intervalHelp:
+      "Com que frequência cada conversa é revisada em segundo plano. Também roda após 15 minutos parado, em Nova sessão ou ao fechar uma thread lateral.",
+    interval10: "10 turnos",
+    interval20: "20 turnos",
+    interval40: "40 turnos",
+    intervalOff: "Desligada",
+    skillLearningLabel: "Aprendizado de skills",
+    skillLearningHelp: "Como receitas reutilizáveis passo a passo viram habilidades do agente.",
+    skillAutomatic: "Automático",
+    skillAsk: "Perguntar antes",
+    skillOff: "Desligado",
+    adminsOnly: "Só donos e administradores mudam.",
+    failed: "Não deu para salvar. Tente de novo.",
+    noticeLabel: "Revisão de memória",
+    added: "Adicionou",
+    updated: "Atualizou",
+    forgot: "Esqueceu",
+    skillSuggestionTitle: "Salvar skill {{name}}?",
+    skillUpdateTitle: "Atualizar skill {{name}}?",
+    skillSave: "Salvar",
+    skillUpdate: "Atualizar",
+    skillDismiss: "Dispensar",
+    skillSaved: "Skill salva",
+    skillDismissed: "Dispensada",
+    skillSaveFailed: "Não deu para salvar a skill agora. Tente de novo.",
+  },
+  channelLead: {
+    title: "Líder de canal",
+    help: "Um agente coordena pedidos para vários agentes e mensagens sem dono nos canais compartilhados. Menções diretas continuam indo direto para o agente chamado.",
+    modeLabel: "Modo de líder",
+    modeOff: "Desligado",
+    modeExplicit: "Só nos canais escolhidos",
+    modeDougDefault: "Doug por padrão nos canais compartilhados",
+    adminsOnly: "Só quem configura o workspace pode mudar.",
+    failed: "Não deu para salvar. Tente de novo.",
+    channelLeadLabel: "Líder do canal",
+    channelLeadHelp:
+      "Coordena pedidos com vários agentes e mensagens sem dono aqui quando o líder de canal está ligado no workspace.",
+    channelLeadInherit: "Seguir padrão do workspace",
+    channelLeadAgent: "Agente escolhido",
+    channelLeadNone: "Sem líder",
+    chooseAgent: "Escolha um agente",
+    isolatedLabel: "Memória isolada",
+    isolatedHelp: "O que os agentes aprendem ou lembram aqui fica só neste canal e não aparece em outras conversas.",
+    browserLabel: "Navegador neste canal",
+    browserHelp: "Define quais agentes podem abrir páginas ou pesquisar no navegador aqui.",
+    browserMembers: "Qualquer membro com navegador",
+    browserAgent: "Só um agente",
+    browserNone: "Ninguém",
   },
   separateOperation: {
     title: "Operação separada",
@@ -6610,6 +6666,7 @@ export const ptBR = {
     viewMemory: "Ver memória",
     runsSearch: "Buscar execuções",
     runsPlaceholder: "Buscar por grupo, PR ou assunto",
+    runsPlaceholderSimple: "Buscar por grupo ou assunto",
     runsEmpty: "Nenhuma execução com “{{q}}”.",
     runsNone: "Nenhuma execução ainda.",
     runNoText: "Sem texto",
@@ -6715,6 +6772,10 @@ export const ptBR = {
       empty: "Nada aqui ainda. Use o menu de uma conversa para colocá-la aqui.",
       name: "Nome",
       placeholder: "Clientes, Time, Pessoal…",
+      edit: "Editar categoria",
+      members: "Agentes e grupos",
+      find: "Buscar conversa",
+      inOther: "Em {{name}}",
     },
     review: {
       video: "Vídeo",
@@ -6845,6 +6906,7 @@ export const ptBR = {
       connect: "Conectar outra conta",
       noneLimited: "Nenhuma outra conta tem espaço agora. Conecte outra conta ou espere o limite renovar.",
       goesOn: "{{agent}} continua com {{model}}",
+      continuesOn: "{{name}} continua em",
     },
     noQuota: {
       title: "Sem cota agora",
@@ -6955,6 +7017,8 @@ export const ptBR = {
           max: "Máximo",
         },
         effortsLower: { auto: "automático", low: "baixo", medium: "médio", high: "alto", max: "máximo" },
+        /** The effort bar's two ends and the word under the level we suggest. */
+        effortEnds: { faster: "Mais rápido", smarter: "Mais inteligente", recommended: "Recomendado" },
         effortText: {
           auto: "O modelo Automático escolhe o esforço de cada tarefa. Escolha um modelo para fixar o esforço.",
           low: "Responde rápido. Bom para perguntas simples.",
@@ -17725,6 +17789,7 @@ export const ptBR = {
     },
     channel: {
       membersForbidden: "Só quem criou o grupo ou um admin pode adicionar ou remover pessoas.",
+      invalidLeadMode: "Escolha entre desligado, só nos canais escolhidos ou Doug por padrão.",
     },
     handle: {
       invalid: "O @ tem de {{min}} a {{max}} letras minúsculas, números, - ou _.",
@@ -20162,6 +20227,12 @@ export const ptBR = {
         "Só algumas pessoas podem chamar {{agents}}, e este trabalho de {{name}} não veio de nenhuma delas. Alguém que pode chamar {{agents}} passa o pedido adiante.",
       wakeSkippedCallable:
         "As configurações de {{name}} não deixam chamar {{agents}} (outro projeto, ou fora da lista de agentes que pode chamar). Quem cuida de {{name}} muda isso na página do agente.",
+      compactionIneffective:
+        "A conversa de {{name}} continua quase cheia mesmo depois de resumir. Iniciar uma nova sessão pode ajudar.",
+      compactionStopped: "{{name}} pausou o resumo automático de contexto após falhas seguidas.",
+      providerRetrying: "O provedor do modelo de {{name}} está tentando este turno novamente.",
+      providerRetryingCompact:
+        "O provedor do modelo de {{name}} está tentando este turno novamente. O próximo turno vai resumir o contexto antes.",
       /**
        * O que aconteceu no GitHub num item em que um agente trabalhou, ou que chamou o app: `who` é o nome do membro
        * ou o login no GitHub, `name` o do agente. "Ver" abre o que a pessoa escreveu lá e o link.
@@ -20326,6 +20397,7 @@ export const ptBR = {
         proposingAgent: "Propôs um agente",
         askingAgent: "Perguntou a outro agente",
         tellingAgent: "Avisou outro agente",
+        interruptingAgent: "Interrompeu outro agente",
         findingTools: "Procurou ferramentas",
         runningCommand: "Rodou: {{app}}",
         runningCommandAny: "Rodou um comando",
@@ -20455,6 +20527,7 @@ export const ptBR = {
       proposingAgent: "propondo um agente",
       askingAgent: "perguntando a outro agente",
       tellingAgent: "avisando outro agente",
+      interruptingAgent: "interrompendo outro agente",
       findingTools: "procurando ferramentas",
       runningCommand: "rodando: {{app}}",
       runningCommandAny: "rodando um comando",
@@ -24108,6 +24181,11 @@ export const ptBR = {
       linkText: "texto do link",
       attachments: "Anexos",
       openFile: "Abrir {{name}}",
+      viewFile: "Ver {{name}}",
+      openInNewTab: "Abrir em nova aba",
+      previousAttachment: "Anexo anterior",
+      nextAttachment: "Próximo anexo",
+      attachmentPlace: "{{index}} de {{count}}",
       /** The check beside a card's title: the work is finished. */
       done: "Concluído",
       markDone: "Marcar como concluído",

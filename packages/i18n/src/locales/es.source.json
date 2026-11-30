@@ -5460,7 +5460,7 @@
     "value": "Reading package lists... Done"
   },
   "install.scene.settingUp": {
-    "value": "Setting up agentes-chat ({{version}}) ..."
+    "value": "Setting up dougbot ({{version}}) ..."
   },
   "appIcon.title": {
     "value": "App icon"
@@ -15226,6 +15226,9 @@
   "agent.runsPlaceholder": {
     "value": "Search by channel, PR or topic"
   },
+  "agent.runsPlaceholderSimple": {
+    "value": "Search by group or subject"
+  },
   "agent.runsEmpty": {
     "value": "No runs matching “{{q}}”."
   },
@@ -15482,6 +15485,9 @@
   "aiPanel.dialog.goesOn": {
     "value": "{{agent}} carries on with {{model}}"
   },
+  "aiPanel.dialog.continuesOn": {
+    "value": "{{name}} carries on with"
+  },
   "aiPanel.noQuota.title": {
     "value": "Out of quota now"
   },
@@ -15729,6 +15735,15 @@
   },
   "agentPage.work.brain.effortsLower.max": {
     "value": "maximum"
+  },
+  "agentPage.work.brain.effortEnds.faster": {
+    "value": "Faster"
+  },
+  "agentPage.work.brain.effortEnds.smarter": {
+    "value": "Smarter"
+  },
+  "agentPage.work.brain.effortEnds.recommended": {
+    "value": "Recommended"
   },
   "agentPage.work.brain.effortText.auto": {
     "value": "The Automatic model picks each task's effort. Pick a model to set the effort yourself."
@@ -47140,6 +47155,9 @@
   "chat.work.step.tellingAgent": {
     "value": "Told another agent"
   },
+  "chat.work.step.interruptingAgent": {
+    "value": "Interrupted another agent"
+  },
   "chat.work.step.findingTools": {
     "value": "Looked for tools"
   },
@@ -47517,6 +47535,9 @@
   },
   "chat.activity.tellingAgent": {
     "value": "telling another agent"
+  },
+  "chat.activity.interruptingAgent": {
+    "value": "interrupting another agent"
   },
   "chat.activity.findingTools": {
     "value": "looking for tools"
@@ -55369,6 +55390,21 @@
   "portal.detail.openFile": {
     "value": "Open {{name}}"
   },
+  "portal.detail.viewFile": {
+    "value": "View {{name}}"
+  },
+  "portal.detail.openInNewTab": {
+    "value": "Open in new tab"
+  },
+  "portal.detail.previousAttachment": {
+    "value": "Previous attachment"
+  },
+  "portal.detail.nextAttachment": {
+    "value": "Next attachment"
+  },
+  "portal.detail.attachmentPlace": {
+    "value": "{{index}} of {{count}}"
+  },
   "portal.detail.done": {
     "value": "Done"
   },
@@ -60148,6 +60184,18 @@
   "lab.folders.placeholder": {
     "value": "Clients, Team, Personal…"
   },
+  "lab.folders.edit": {
+    "value": "Edit category"
+  },
+  "lab.folders.members": {
+    "value": "Agents and groups"
+  },
+  "lab.folders.find": {
+    "value": "Search conversations"
+  },
+  "lab.folders.inOther": {
+    "value": "In {{name}}"
+  },
   "lab.review.video": {
     "value": "Video"
   },
@@ -61563,5 +61611,74 @@
   },
   "connectFlow.googleBundles.bundles.gmail.desc": {
     "value": "Read threads, create drafts, organize labels and send emails with rules."
+  },
+  "receipts.by.lead": {
+    "value": "{{name}} took the lead here"
+  },
+  "channelLead.title": {
+    "value": "Channel lead"
+  },
+  "channelLead.help": {
+    "value": "One agent coordinates multi-agent requests and open messages in shared channels. Direct mentions always go straight to the named agent."
+  },
+  "channelLead.modeLabel": {
+    "value": "Lead mode"
+  },
+  "channelLead.modeOff": {
+    "value": "Off"
+  },
+  "channelLead.modeExplicit": {
+    "value": "Only chosen channels"
+  },
+  "channelLead.modeDougDefault": {
+    "value": "Doug by default in shared channels"
+  },
+  "channelLead.adminsOnly": {
+    "value": "Only people who configure the workspace can change this."
+  },
+  "channelLead.failed": {
+    "value": "Couldn't save. Try again."
+  },
+  "channelLead.channelLeadLabel": {
+    "value": "Channel lead"
+  },
+  "channelLead.channelLeadHelp": {
+    "value": "Coordinates multi-agent requests and open messages here when channel lead is enabled for the workspace."
+  },
+  "channelLead.channelLeadInherit": {
+    "value": "Follow workspace default"
+  },
+  "channelLead.channelLeadAgent": {
+    "value": "Specific agent"
+  },
+  "channelLead.channelLeadNone": {
+    "value": "No lead"
+  },
+  "channelLead.chooseAgent": {
+    "value": "Choose an agent"
+  },
+  "channelLead.isolatedLabel": {
+    "value": "Isolated memory"
+  },
+  "channelLead.isolatedHelp": {
+    "value": "What agents learn or remember here stays only in this channel and never shows up in other conversations."
+  },
+  "channelLead.browserLabel": {
+    "value": "Browser in this channel"
+  },
+  "channelLead.browserHelp": {
+    "value": "Controls which agents may open pages or browse the web here."
+  },
+  "channelLead.browserMembers": {
+    "value": "Any member with browser"
+  },
+  "channelLead.browserAgent": {
+    "value": "Only one agent"
+  },
+  "channelLead.browserNone": {
+    "value": "Nobody"
+  },
+  "errors.channel.invalidLeadMode": {
+    "value": "Choose off, only chosen channels, or Doug by default."
   }
 }

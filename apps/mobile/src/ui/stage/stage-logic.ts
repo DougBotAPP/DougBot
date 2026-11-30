@@ -93,15 +93,20 @@ export function headerBottom({
  * share of the room from the launch's tile (or `max`, up to `LOGO_BIG`) down to `LOGO_MIN`, faded out while the room
  * is only the status bar. `scale` is against `LOGO_SIDE`.
  */
-export function logoFrame(edge: number, height: number, top: number, max: number = LOGO_SIDE) {
+export function logoFrame(edge: number, height: number, top: number, max?: number) {
   "worklet";
+  // The default is read inside the body: a module constant in a default parameter is undefined on the UI thread.
+  const ceiling = max ?? LOGO_SIDE;
   const visible = Math.min(Math.max(edge, 0), height);
   const room = Math.max(visible - top, 0);
-  const side = Math.min(Math.max(room * LOGO_SHARE, LOGO_MIN), max);
+  const side = Math.min(Math.max(room * LOGO_SHARE, LOGO_MIN), ceiling);
   return {
     opacity: Math.min(room / FADE_SPAN, 1),
     // Big, he sits lower in his room, over the name under him.
-    center: Math.max(visible / 2, top + room * (0.45 + 0.17 * Math.max(0, (max - LOGO_SIDE) / (LOGO_BIG - LOGO_SIDE)))),
+    center: Math.max(
+      visible / 2,
+      top + room * (0.45 + 0.17 * Math.max(0, (ceiling - LOGO_SIDE) / (LOGO_BIG - LOGO_SIDE))),
+    ),
     scale: side / LOGO_SIDE,
   };
 }

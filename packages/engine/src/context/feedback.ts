@@ -66,6 +66,7 @@ export async function learnFromRefusal(
         { type: "outcome", ref: outcome.id, at },
       ],
       confidence: 0.9,
+      userControlled: true,
     },
     deps.memory ?? { judge: deps.judge },
   );
@@ -107,6 +108,7 @@ export async function correctAgentMessage(
       trust: "high",
       evidence: [{ type: "human", ref: `${message.id}:${userId}`, at: new Date().toISOString() }],
       confidence: 0.85,
+      userControlled: true,
       createdByKind: "person",
       createdById: userId,
     },

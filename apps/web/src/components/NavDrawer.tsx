@@ -266,6 +266,7 @@ export function ShellBar() {
         <WorkspaceSwitcher brand={brand} phone />
         {/* The phone's two (phone.html): "+" asks or finds anything (⌘K's palette), the face opens the account sheet. */}
         <span className="shell__bar-acts">
+          <NavToggle className="shell__bar-round" />
           <Button
             variant="ghost"
             iconOnly

@@ -237,8 +237,8 @@ const __alvo = {};
     var rosto = p.olhar || estado;
     var ap = estado === 'dormindo';
     var corBase = p.cor || VERDE;
-    var cor = ap ? mix(corBase, '#1A1A1A', .84) : corBase;
-    var tinta = ap ? mix(corBase, '#1A1A1A', .42) : TINTA;
+    var cor = ap ? mix(corBase, '#2E3136', .42) : corBase;
+    var tinta = ap ? mix(TINTA, '#2E3136', .2) : TINTA;
     var nome = p.titulo || p.nome || 'Bot';
     var eDoug = p.forma === 'cabeca';
     // peca: false = a cabeça solta, sem a peça em volta, para quem monta o próprio chão. material diz do que ela é:
@@ -247,7 +247,7 @@ const __alvo = {};
     var d = eDoug ? QUADRO : (CORPOS[p.forma] || CORPOS.squircle);
     var cy = p.y || ALTURA[p.forma] || 66, dx = p.dx || (p.acessorio === 'chaves' ? 10.5 : 14.5);
     var dv = VISORES[p.forma] || VISORES.squircle;
-    var c = { cor: cor, id: id, ap: ap, cy: cy, tinta: tinta, branco: ap ? '#5F6367' : BRANCO };
+    var c = { cor: cor, id: id, ap: ap, cy: cy, tinta: tinta, branco: ap ? '#9CA0A6' : BRANCO };
     var ac = (!eDoug && p.acessorio && ACESSORIOS[p.acessorio]) ? ACESSORIOS[p.acessorio](c) : {};
     // Em tamanho pequeno a cabeça enche a peça.
     var perto = p.perto === undefined ? (+o.tamanho > 0 && +o.tamanho < 60) : !!p.perto;
@@ -257,7 +257,7 @@ const __alvo = {};
     // A peça chapada: as mesmas formas em cores cheias, sem luz nem filtro. Para onde o peso conta (uma página que
     // viaja inteira dentro de outro arquivo): algumas centenas de bytes no lugar de alguns milhares.
     if (eDoug && !solto && p.material === 'chapado') {
-      return abre + '<path d="' + QUADRO + '" fill="' + cor + '"/><g transform="' + lugar(perto) + '"><path d="' + CABECA + '" fill="' + TINTA + '"/>' + olhosDoDoug(rosto, ap ? tinta : '#fff') + '</g>' + chama + '</svg>';
+      return abre + '<path d="' + QUADRO + '" fill="' + cor + '"/><g transform="' + lugar(perto) + '"><path d="' + CABECA + '" fill="' + TINTA + '"/>' + olhosDoDoug(rosto, ap ? cor : '#fff') + '</g>' + chama + '</svg>';
     }
 
     var s = abre + '<defs>' +
@@ -271,11 +271,11 @@ const __alvo = {};
     if (p.brilho !== false && !ap && p.material !== 'chapado') s += '<path d="' + (solto ? CABECA : d) + '" transform="translate(6 15) scale(.9)' + (solto ? ' ' + SOLTA : '') + '" fill="' + cor + '" opacity=".36" filter="url(#' + id + 'g)"/>';
 
     if (solto) {
-      s += '<g transform="' + SOLTA + '">' + (p.material === 'preto' ? cabecaPreta(id, ap, rosto, corBase, ap ? tinta : '#fff')
+      s += '<g transform="' + SOLTA + '">' + (p.material === 'preto' ? cabecaPreta(id, ap, rosto, corBase, ap ? cor : '#fff')
         : p.material === 'chapado' ? '<defs><mask id="' + id + 'hm" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><path d="' + CABECA + '" fill="#fff"/>' + olhosDoDoug(rosto, '#000') + '</mask></defs><rect width="120" height="120" fill="' + corBase + '" mask="url(#' + id + 'hm)"/>'
         : vidro(CABECA, cor, id + 'k', id, ap) + olhosDoDoug(rosto, tinta)) + '</g>';
     } else if (eDoug) {
-      s += vidro(d, cor, id + 'k', id, ap) + naPeca(id, ap, rosto, perto, corBase, ap ? tinta : '#fff');
+      s += vidro(d, cor, id + 'k', id, ap) + naPeca(id, ap, rosto, perto, corBase, ap ? cor : '#fff');
     } else {
       s += (ac.atras || '') + vidro(d, cor, id + 'k', id, ap) + (ac.meio || '') + visor(dv, cor, id + 'v', id, ap, id + 'ka');
       var ey = p.sorriso ? cy - 5 : cy;

@@ -6,6 +6,7 @@ import { usePortalOn, useToSchedule } from "@/features/portal/hooks";
 import { pendingBadge } from "@/features/portal/schedule";
 import { useUnreadConversations, useUnreadThreads, useWaitingCount } from "@/features/shared/queries";
 import { PLACES, placeItems, placeLook } from "@/features/shell/places";
+import { recordAction } from "@/lib/breadcrumbs";
 import { TAB_BADGE } from "@/lib/nav";
 import { useOrg } from "@/providers/org";
 import { haptics, useTheme } from "@/ui";
@@ -62,7 +63,12 @@ export default function TabsLayout() {
       // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
       minimizeBehavior="onScrollDown"
       // The system's tab bars give no haptic on a tab change; the app's did, and keeps it.
-      screenListeners={{ tabPress: () => haptics.selection() }}
+      screenListeners={{
+        tabPress: () => {
+          haptics.selection();
+          recordAction("Tabs", "select");
+        },
+      }}
     >
       {PLACES.map((p, i) => {
         const item = items[i];

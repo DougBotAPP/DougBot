@@ -74,7 +74,7 @@ const BundleRule = z.object({
  */
 const Bundle = z
   .object({
-    format: z.literal("agenteschat.bundle"),
+    format: z.enum(["dougbot.bundle", "agenteschat.bundle"]),
     version: z.literal(1),
     source: z.object({
       app: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/),
@@ -203,7 +203,7 @@ const ImportedSources = z
   .object({
     sources: z.array(
       z.object({
-        app: z.string().openapi({ description: "The app it came from (`openbotrun`, `openmausbot`, `agenteschat`…)." }),
+        app: z.string().openapi({ description: "The app it came from (`openbotrun`, `openmausbot`, `dougbot`…)." }),
         ref: z.string().openapi({ description: "The package or workspace in that app." }),
         counts: z.object({
           agent: z.number().int(),
@@ -331,7 +331,7 @@ export function agentImportRoutes(deps: AppDeps) {
         { db: deps.db, blobs, pubsub: deps.adapters.pubsub, connectors: routineConnectorDeps(deps) },
         c.get("user").id,
         c.req.valid("param").orgId,
-        c.req.valid("json"),
+        c.req.valid("json") as unknown as Parameters<typeof applyImport>[3],
         NEW_AGENT_DEFAULTS,
       );
       return c.json(plan, 200);
@@ -427,7 +427,9 @@ export function agentImportRoutes(deps: AppDeps) {
     async (c) => {
       const bundle = await exportBundle(deps.db, c.get("user").id, c.req.valid("param").orgId);
       const day = new Date().toISOString().slice(0, 10);
-      return c.json(bundle, 200, { "content-disposition": attachmentDisposition(`dougbot-${day}.json`) });
+      return c.json({ ...bundle, format: "dougbot.bundle" as const }, 200, {
+        "content-disposition": attachmentDisposition(`dougbot-${day}.json`),
+      });
     },
   );
 

@@ -42,6 +42,7 @@ import { PortalHome } from "@/components/portal/PortalHome";
 import { PortalNotices } from "@/components/portal/PortalNotices";
 import { PortalPlanTab } from "@/components/portal/PortalPlanTab";
 import { PortalPosted } from "@/components/portal/PortalPosted";
+import { usePortalClientLinks } from "@/components/portal/portal-link";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { usePortalSearch } from "@/components/portal/search";
 import { ClientFaces } from "@/components/Sidebar";
@@ -107,6 +108,7 @@ function PortalHere() {
   const logo = usePortalClientLogos().get(client ?? "");
   const color = usePortalClientColors().get(client ?? "");
   const [sending, setSending] = useState<Sending | null>(null);
+  const clientLinks = usePortalClientLinks();
   // The tabs' track slides sideways on a phone: its edges fade where there are more tabs (portal.css).
   const tabsRow = useRef<HTMLDivElement>(null);
   const tabsTrack = useRef<HTMLElement | null>(null);
@@ -355,7 +357,7 @@ function PortalHere() {
           {client &&
             board.data &&
             (tab === "posted" ? (
-              <PortalPosted client={client} items={board.data.items.posted} />
+              <PortalPosted client={client} items={board.data.items.posted} clientLinks={clientLinks} />
             ) : tab === "plan" || tab === "materials" ? (
               <PortalPlanTab
                 key={tab}
@@ -366,6 +368,7 @@ function PortalHere() {
                 onSend={(sent) => setSending({ card: sent })}
                 section={tab === "materials" ? "materials" : "plan"}
                 production={production}
+                clientLinks={clientLinks}
               />
             ) : (
               <PortalBoard
@@ -373,6 +376,7 @@ function PortalHere() {
                 changes={changes}
                 onOpen={openCard}
                 onSend={(card) => setSending({ card })}
+                clientLinks={clientLinks}
               />
             ))}
         </>
@@ -410,6 +414,7 @@ function PortalHere() {
           cardId={sending ? null : card}
           onClose={() => openCard(null)}
           onSend={(sent) => setSending({ card: sent })}
+          clientLinks={clientLinks}
         />
       )}
       <SendDialog
@@ -418,6 +423,7 @@ function PortalHere() {
         clients={known}
         card={sending?.card ?? null}
         onClose={() => setSending(null)}
+        clientLinks={clientLinks}
       />
     </div>
   );

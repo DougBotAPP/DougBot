@@ -1056,7 +1056,7 @@ export function Preview({
           </p>
         </div>
       </header>
-      {bundle.source.ref === `agenteschat:${orgId}` && (
+      {(bundle.source.ref === `dougbot:${orgId}` || bundle.source.ref === `agenteschat:${orgId}`) && (
         <Alert tone="neutral">{t("onboarding.import.sameWorkspace")}</Alert>
       )}
 

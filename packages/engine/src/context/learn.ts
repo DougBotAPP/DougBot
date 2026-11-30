@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, inArray, isNull, lte, ne, 
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
+import { isChannelIsolated } from "../channel-policies";
 import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
 import { cutText, cutTextEnd } from "../format";
 import { agentBudgetState } from "../gateway";
@@ -26,6 +27,7 @@ import {
   savedReceiptLine,
 } from "./items";
 import { changeSkillAsAgent } from "./learned-skills";
+import { memoryReviewSettingsOf } from "./memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./summaries";
 
 const {
@@ -205,6 +207,9 @@ export async function afterTurnDone(
 ) {
   try {
     const { db } = deps;
+    // When the background memory reviewer is enabled (docs/adr/doug-0096-memory-reviewer.md), `executor.ts` calls
+    // `recordReviewTurn` on run completion and legacy `context.learn` / `agents.learned` stay off.
+    if ((await memoryReviewSettingsOf(db, run.orgId)).interval > 0) return false;
     const cfg = learnConfig(deps);
     const [calls, { ids: usedHowTos, counted }] = await Promise.all([runCalls(db, run), injectedHowTos(db, run)]);
     // Once per run, however many turns it ends: a run that took more messages is still one reuse.
@@ -631,6 +636,7 @@ export async function learnRun(
             ? "own"
             : item.scope;
     const confidence = trust === "low" ? 0.5 : evidence.some((e) => e.type === "human") ? 0.7 : 0.8;
+    const isolated = await isChannelIsolated(db, run.orgId, run.channelId);
     const base: NewContextItem = {
       orgId: run.orgId,
       kind: item.kind === "how_to" ? "note" : item.kind === "term" || item.kind === "access" ? "fact" : item.kind,
@@ -649,8 +655,10 @@ export async function learnRun(
       // A pointer, not a page's say: short.
       content: item.kind === "access" ? cutText(item.content.trim(), 300) : item.content.trim(),
       sourceIds: [...new Set(cited.messages.map((m) => m.id))],
-      channelIds:
-        scope === "workspace" && item.kind === "access" && everywhere
+      // Isolated channels keep every learned item inside the channel and never share across copies (doug-0097 §4).
+      channelIds: isolated
+        ? [run.channelId]
+        : scope === "workspace" && item.kind === "access" && everywhere
           ? []
           : item.kind === "how_to" && where
             ? await howToChannels(db, run.orgId, where, `${title}\n${item.content}`)
@@ -661,6 +669,7 @@ export async function learnRun(
       // The agent's own learning, quiet like its own saves (no mark on the person's message).
       createdByKind: "agent",
       createdById: agent.id,
+      ...(isolated ? { reach: "here" as const } : {}),
     };
     try {
       const res = await consolidateItem(db, base, judging);

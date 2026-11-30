@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
+  AGENT_CONDUCT_POLICY,
   type AgentRun,
   addChannelMember,
   buildRunContext,
@@ -10,7 +11,6 @@ import {
   createAgentStyleToolSource,
   insertMessage,
   openDm,
-  PLAIN_WORDS_LINE,
   postPersonMessage,
   type RoutineBrief,
   routineRoomKey,
@@ -59,15 +59,15 @@ describe("the style that reaches the prompt", () => {
     f = await setup();
     const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
     const first = await promptOf(await runOf((await say(f.owner.id, dm.id, "oi")).id));
-    expect(first.system).toContain(PLAIN_WORDS_LINE);
-    expect(PLAIN_WORDS_LINE).toContain("<details><summary>");
+    expect(first.system).toContain(AGENT_CONDUCT_POLICY);
+    expect(AGENT_CONDUCT_POLICY).toContain("<details><summary>");
     expect(first.turn).not.toContain(TECHNICAL_STYLE_LINE);
 
     await setAgentStyle(f.db, f.owner.id, f.org.id, "technical");
     const next = await promptOf(await runOf((await say(f.owner.id, dm.id, "e o deploy?")).id));
     expect(next.turn).toContain(TECHNICAL_STYLE_LINE);
     // Still the same cached rules: only the turn changes.
-    expect(next.system).toContain(PLAIN_WORDS_LINE);
+    expect(next.system).toContain(AGENT_CONDUCT_POLICY);
   });
 
   test("a channel: the style of whoever wrote the message, then of the person behind an agent's mention", async () => {

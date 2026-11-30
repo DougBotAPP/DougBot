@@ -140,7 +140,12 @@ function ReviewList() {
       className={view === "icons" ? "vr-row vr-row--icon" : "vr-row"}
     >
       {r.medium === "design" && r.cover ? (
-        <img className="vr-row__cover" src={api.artifacts.fileUrl(org.id, r.cover)} alt="" loading="lazy" />
+        <img
+          className="vr-row__cover"
+          src={api.artifacts.pictureUrl(org.id, r.cover, { size: "tile" })}
+          alt=""
+          loading="lazy"
+        />
       ) : r.agent ? (
         <AgentAvatar agentId={r.agent.id} size="sm" name={shownName(r.agent.name)} />
       ) : r.sender ? (

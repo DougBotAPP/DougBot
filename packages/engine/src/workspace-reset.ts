@@ -158,6 +158,8 @@ export const RESET_ERASES = [
   // An AI account's limit episodes (ADR doug-0003, addendum 2026-11-27): about agents and runs it erases.
   "ai_limit_alerts",
   "app_sends",
+  // Per-session context budget and compaction brakes (docs/adr/doug-0093-stable-cli-session.md).
+  "brain_sessions",
   "approval_rules",
   "approvals",
   "artifact_uploads",
@@ -216,6 +218,9 @@ export const RESET_ERASES = [
   "mail_seen",
   "mail_sends",
   "mail_watches",
+  // Background memory reviewer state and cleanup proposals (docs/adr/doug-0096-memory-reviewer.md).
+  "memory_cleanup_proposals",
+  "memory_review_state",
   "message_client_ids",
   "message_pins",
   "message_reactions",
@@ -242,6 +247,7 @@ export const RESET_ERASES = [
   "search_documents",
   "secret_requests",
   "skill_files",
+  "skill_revisions",
   "skills",
   "team_action_checks",
   "team_actions",

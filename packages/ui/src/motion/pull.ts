@@ -28,15 +28,27 @@ export const PULL_BOTTOM_ROOM = 8;
 export const PULL_FADE = 14;
 
 /**
+ * A scroll offset as the pull reads it: a finite number or 0. A scroll view can be handed a non-finite offset for a
+ * frame (a layout that hasn't settled, a bounce at an inset), and a `NaN` that reached a Skia transform or a path threw
+ * on the UI thread, which the phone app dies from.
+ */
+export function finiteOr(v: number, fallback = 0): number {
+  "worklet";
+  return Number.isFinite(v) ? v : fallback;
+}
+
+/**
  * Where his box's top is, in points under the gap's top, for a pull `depth` (the list's edge is at `depth`) and how
  * far he is out (`rise`, 0 behind the edge … 1 all the way up). He rides on the list's edge and comes out only as far
  * as the gap has room: never above the top bar, whatever the pull.
  */
 export function pullHeadTop(depth: number, rise: number): number {
   "worklet";
-  const room = depth - PULL_TOP_ROOM;
+  const d = finiteOr(depth);
+  const r = finiteOr(rise);
+  const room = d - PULL_TOP_ROOM;
   const out = room <= 0 ? 0 : room >= PULL_HEAD + PULL_BOTTOM_ROOM ? PULL_HEAD + PULL_BOTTOM_ROOM : room;
-  return depth - out * (rise < 0 ? 0 : rise > 1 ? 1 : rise);
+  return d - out * (r < 0 ? 0 : r > 1 ? 1 : r);
 }
 
 /**
@@ -45,9 +57,11 @@ export function pullHeadTop(depth: number, rise: number): number {
  */
 export function pullFadeAlpha(y: number, edge: number): number {
   "worklet";
-  if (y >= edge) return 0;
-  if (y <= edge - PULL_FADE) return 1;
-  const k = (edge - y) / PULL_FADE;
+  const at = finiteOr(y);
+  const to = finiteOr(edge);
+  if (at >= to) return 0;
+  if (at <= to - PULL_FADE) return 1;
+  const k = (to - at) / PULL_FADE;
   return k * k * (3 - 2 * k);
 }
 /** How long he smiles once it reloaded, before the list closes over him. */
@@ -64,15 +78,17 @@ export type PullPhase = "rest" | "pulling" | "armed" | "refreshing" | "done";
 export function pullPhase(depth: number, refreshing: boolean, doneAgo: number | null): PullPhase {
   "worklet";
   if (refreshing) return "refreshing";
-  if (doneAgo !== null && doneAgo < PULL_DONE_MS) return "done";
-  if (depth <= 0.5) return "rest";
-  return depth >= PULL_ARM ? "armed" : "pulling";
+  if (doneAgo !== null && Number.isFinite(doneAgo) && doneAgo < PULL_DONE_MS) return "done";
+  const d = finiteOr(depth);
+  if (d <= 0.5) return "rest";
+  return d >= PULL_ARM ? "armed" : "pulling";
 }
 
 /** How far up he is for a pull (0 hidden, 1 all the way): eased so the first points of pull already show him. */
 export function pullRise(depth: number): number {
   "worklet";
-  const p = depth <= 0 ? 0 : depth >= PULL_ARM ? 1 : depth / PULL_ARM;
+  const d = finiteOr(depth);
+  const p = d <= 0 ? 0 : d >= PULL_ARM ? 1 : d / PULL_ARM;
   return 1 - (1 - p) * (1 - p);
 }
 
@@ -96,6 +112,8 @@ export interface PullPose {
 export function pullPose(phase: PullPhase, depth: number, ms: number, reduced: boolean): PullPose {
   "worklet";
   if (phase === "rest") return { rise: 0, opacity: 0, face: "idle", lookX: 0, lookY: 0, open: 1, bob: 0 };
+  // The clock is read as a number whatever a frame handed over: a NaN here reached an eye's path and a transform.
+  ms = finiteOr(ms);
   if (reduced) {
     const shown = phase === "pulling" ? pullRise(depth) : phase === "done" ? 1 - ms / PULL_DONE_MS : 1;
     return {

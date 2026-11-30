@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createAnthropicProvider } from "@dougbot/providers";
-import { createWebToolSource, HOW_YOU_WORK, type ToolContext, turnMeans } from "../src";
+import { AGENT_CONDUCT_POLICY, createWebToolSource, type ToolContext, turnMeans } from "../src";
 import { fakeWebFetch, type WebFixture } from "./behavior-fakes";
 import { type BehaviorCase, runCase } from "./behavior-run";
 
@@ -141,7 +141,7 @@ async function runComputer(c: ResilienceCase, attempt: number): Promise<Outcome>
   };
   writeFileSync(join(dir, "mcp.json"), JSON.stringify(config));
   const means = turnMeans(new Set(["web_search", "web_fetch"]));
-  const system = `${HOW_YOU_WORK}\n## Your means\n${means.map((m) => `- ${m}`).join("\n")}`;
+  const system = `${AGENT_CONDUCT_POLICY}\n## Your means\n${means.map((m) => `- ${m}`).join("\n")}`;
   const body =
     typeof c.conversation.trigger.body === "string"
       ? c.conversation.trigger.body

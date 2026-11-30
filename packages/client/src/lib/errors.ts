@@ -68,6 +68,7 @@ const KNOWN = {
   "action.skills_admins": "errors.agent.undoSkillsAdmins",
   "account.not_owner": "errors.account.notOwner",
   "channel.members_forbidden": "errors.channel.membersForbidden",
+  "channel_lead.invalid_mode": "errors.channel.invalidLeadMode",
   "agent_proposal.not_requester": "errors.agentProposal.notRequester",
   "proposal.not_requester": "errors.agentProposal.notRequester",
   "agent_proposal.decided": "errors.agentProposal.decided",

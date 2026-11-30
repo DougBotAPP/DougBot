@@ -453,10 +453,11 @@ function RowBody({
   // The conversation's open offer: its pick's two buttons go only on that message.
   const offer = useContext(PickContext);
   const aboveReactions = useReactions(orgId, above?.id ?? "", false).data;
+  const hasThreadLink = Boolean(thread) && !meta?.missionStart && !(isAgent && m.longWork);
   const run = runAround(
     runAt,
     above ? hangsUnder(above, aboveThread, aboveReactions, meId) : false,
-    hangsUnder(m, Boolean(thread), cachedReactions.data, meId),
+    hangsUnder(m, hasThreadLink, cachedReactions.data, meId),
   );
   const question = isAgent ? questionOf(meta) : null;
   // An agent asks a person for a secret for its computer (ADR 0027).
@@ -587,7 +588,9 @@ function RowBody({
   // Under everything: the thread it started, its reactions and whether it went out.
   const foot = (
     <>
-      {thread && !meta?.missionStart ? (
+      {/* A background-work anchor opens its task's thread from its card (with the reply count there), so no second
+          thread chip under it (ADR 0121 addendum 2026-11-29). */}
+      {hasThreadLink && thread ? (
         <View style={onRight ? styles.meEnd : undefined}>
           <ThreadLink thread={thread} />
         </View>
@@ -1076,7 +1079,7 @@ function RowBody({
             {isAgent ? <TeamChecks message={m} /> : null}
             {isAgent ? <ReachLines message={m} /> : null}
             {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
-            {isAgent && m.longWork ? <MessageWorkLine message={m} threaded={Boolean(thread)} /> : null}
+            {isAgent && m.longWork ? <MessageWorkLine message={m} replyCount={thread?.replyCount ?? 0} /> : null}
             {files.length > 0 ? (
               <MessageFiles
                 files={files}

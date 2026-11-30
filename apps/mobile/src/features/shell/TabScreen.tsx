@@ -1,4 +1,4 @@
-import { useIsFocused, useScrollToTop } from "expo-router";
+import { useIsFocused, usePathname, useScrollToTop } from "expo-router";
 import { type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,6 +23,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
+import { recordAction } from "@/lib/breadcrumbs";
 import { useOrg } from "@/providers/org";
 import { type HeaderAction, Icon, PersonAvatar, TabFoot, useReducedMotion, useTheme } from "@/ui";
 import { DougLogo } from "@/ui/DougLogo";
@@ -34,6 +35,7 @@ import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
 
 /**
@@ -353,7 +355,10 @@ export function SmallSearchField({
 export function useTabScroll() {
   const y = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
-    y.value = e.contentOffset.y;
+    // A finite number only: a scroll view hands a `NaN` offset for a frame as it settles, and this `y` reaches the
+    // pull's Skia paths and transforms (the crash of TestFlight build 57, `docs/adr/0104-error-reports.md`).
+    const offset = e.contentOffset.y;
+    y.value = Number.isFinite(offset) ? offset : 0;
   });
   return { y, onScroll };
 }
@@ -365,6 +370,8 @@ export interface TabScreenProps {
   noSearch?: boolean;
   /** The page's own search, in place (`TabSearch`); without it the field opens the workspace's search. */
   find?: TabSearch;
+  /** Above the title, scrolling with it (e.g. Conversas' compact daily summary bar). */
+  above?: ReactNode;
   /** Between the title and the content, scrolling with it (filters, chips). */
   below?: ReactNode;
   children?: ReactNode;
@@ -388,6 +395,7 @@ export function TabScreen({
   actions,
   noSearch,
   find,
+  above,
   below,
   children,
   refreshControl,
@@ -403,6 +411,8 @@ export function TabScreen({
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
   const list = useRef<Animated.ScrollView>(null);
   useScrollToTop(list);
+  const route = usePathname();
+  const search = find ? observeSearch(find, route) : null;
   return (
     <View style={styles.screen}>
       <Stage />
@@ -410,7 +420,10 @@ export function TabScreen({
         <Animated.ScrollView
           ref={list}
           onScroll={onScroll}
-          onScrollBeginDrag={onScrollBeginDrag}
+          onScrollBeginDrag={() => {
+            onScrollBeginDrag?.();
+            if (!pull.refreshing) recordAction("TabScreen", "pull", route);
+          }}
           scrollEventThrottle={16}
           scrollEnabled={scrollEnabled}
           refreshControl={pull.refreshControl}
@@ -422,18 +435,49 @@ export function TabScreen({
             paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
           }}
         >
-          <TitleRow title={title} {...(actions ? { actions } : {})} {...(find ? { find } : {})} search={!noSearch} />
+          {above}
+          <TitleRow
+            title={title}
+            {...(actions ? { actions } : {})}
+            {...(search ? { find: search.find } : {})}
+            search={!noSearch}
+          />
           {below}
-          {children}
+          {/* The page's own content, guarded: one of its blocks breaking shows a small "Tentar de novo" in place,
+              never the top bar, the tab bar or the other tabs (§0104's addendum). */}
+          <SectionErrorBoundary component="TabScreenContent" screen={route} onReset={search?.close}>
+            {children}
+          </SectionErrorBoundary>
         </Animated.ScrollView>
       </LivePause>
+      {/* Silent when it breaks: an ornament failing must never cost the screen its scroll. */}
       {refreshControl ? (
-        <PullDoug y={y} top={safe.top + TOP_ROW} refreshing={pull.refreshing} done={pull.done} />
+        <SectionErrorBoundary component="PullDoug" screen={route} silent>
+          <PullDoug y={y} top={safe.top + TOP_ROW} refreshing={pull.refreshing} done={pull.done} />
+        </SectionErrorBoundary>
       ) : null}
       <TabTop y={y} />
       {foot?.node}
     </View>
   );
+}
+
+/**
+ * The page's own search (`TabSearch`), recorded as it opens and closes: which screen the person searched on, never
+ * what they looked for (`breadcrumbs.ts`).
+ */
+function observeSearch(find: TabSearch, route: string) {
+  return {
+    find: {
+      ...find,
+      onQuery: (query: string) => {
+        if (Boolean(query.trim()) !== Boolean(find.query.trim()))
+          recordAction("TabSearch", query.trim() ? "search_open" : "search_close", route);
+        find.onQuery(query);
+      },
+    },
+    close: () => recordAction("TabSearch", "search_close", route),
+  };
 }
 
 /**

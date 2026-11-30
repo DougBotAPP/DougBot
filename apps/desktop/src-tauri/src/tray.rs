@@ -151,11 +151,33 @@ pub fn set_state(app: &AppHandle, state: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let bytes = bytes_for(state).ok_or("no image")?;
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+
+        static LAST_STATE: OnceLock<Mutex<Option<&'static str>>> = OnceLock::new();
+        static ICON_CACHE: OnceLock<Mutex<HashMap<&'static str, (Vec<u8>, u32, u32)>>> = OnceLock::new();
+
+        let state_key = STATES.iter().copied().find(|s| *s == state).ok_or("unknown tray state")?;
+        let last_lock = LAST_STATE.get_or_init(|| Mutex::new(None));
+        if *last_lock.lock().unwrap_or_else(|e| e.into_inner()) == Some(state_key) {
+            return Ok(());
+        }
+
+        let cache = ICON_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
         let tray = app.tray_by_id(TRAY_ID).ok_or("no tray icon")?;
-        let image = tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?;
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        let (rgba, w, h) = if let Some(hit) = guard.get(state_key) {
+            hit
+        } else {
+            let bytes = bytes_for(state_key).ok_or("no image")?;
+            let decoded = tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?;
+            guard.insert(state_key, (decoded.rgba().to_vec(), decoded.width(), decoded.height()));
+            guard.get(state_key).expect("inserted tray icon")
+        };
+        let image = tauri::image::Image::new(rgba, *w, *h);
         tray.set_icon(Some(image)).map_err(|e| e.to_string())?;
         tray.set_icon_as_template(true).map_err(|e| e.to_string())?;
+        *last_lock.lock().unwrap_or_else(|e| e.into_inner()) = Some(state_key);
     }
     // Windows and Linux keep the logo in color (template images are a Mac's); the menu follows whether
     // agents work here, which changes along with the state.

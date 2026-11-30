@@ -52,6 +52,7 @@ async function mentionRun(options: { askAgent?: boolean; sayNow?: boolean } = {}
   let profile: { runId: string; stages: StageTiming[]; total: { queries: number } } | null = null;
   const handlers = createJobHandlers({
     ...f.jobDeps,
+    statusJudge: true,
     onRunProfile: (p) => {
       profile = p;
     },

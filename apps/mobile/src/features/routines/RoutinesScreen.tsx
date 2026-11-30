@@ -56,15 +56,15 @@ const WORKING_POLL_MS = 15_000;
  * face at 52, the routine's name and when it runs with its clock; what needs a look says so in the waiting color.
  * A row opens its routine; a long press its actions.
  */
-export function RoutinesScreen() {
+export function RoutinesScreen({ agentId = null }: { agentId?: string | null }) {
   return (
     <SheetHostProvider>
-      <RoutineList />
+      <RoutineList agentId={agentId} />
     </SheetHostProvider>
   );
 }
 
-function RoutineList() {
+function RoutineList({ agentId }: { agentId: string | null }) {
   const { t } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -77,9 +77,10 @@ function RoutineList() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [showDone, setShowDone] = useState(false);
   const list = useMemo(() => routines.data ?? [], [routines.data]);
+  const scopedList = useMemo(() => (agentId ? list.filter((r) => r.agentId === agentId) : list), [list, agentId]);
   const sections = useMemo(
-    () => routineSections(list, { status, agentId: null, query: q }, whenText),
-    [list, status, q, whenText],
+    () => routineSections(list, { status, agentId, query: q }, whenText),
+    [list, status, agentId, q, whenText],
   );
   const working = list.some(isAtWork);
   const { refetch } = routines;
@@ -88,7 +89,8 @@ function RoutineList() {
     const timer = setInterval(() => void refetch(), WORKING_POLL_MS);
     return () => clearInterval(timer);
   }, [working, refetch]);
-  const openNew = () => router.push("/routines/new");
+  const openNew = () =>
+    router.push(agentId ? { pathname: "/routines/new", params: { agent: agentId } } : "/routines/new");
   const clear = () => {
     setQ("");
     setStatus("all");
@@ -126,7 +128,7 @@ function RoutineList() {
           </Text>
           <Button variant="secondary" size="sm" label={t("mobile.common.retry")} onPress={() => void refetch()} />
         </View>
-      ) : list.length === 0 ? (
+      ) : scopedList.length === 0 ? (
         <FirstUse place="routines" acts={mayNew} label={t("routines.new")} onPress={openNew} />
       ) : (
         // Loaded, the list fades in over the spinner; the rows it starts with don't each fade again.
@@ -147,7 +149,7 @@ function RoutineList() {
               value={status}
               onChange={(k) => setStatus(k as StatusFilter)}
             />
-            <RoutineHorizon routines={list} now={now} />
+            <RoutineHorizon routines={scopedList} now={now} />
             {sections.live.length > 0 ? (
               <Animated.View {...fade} layout={layout}>
                 <SectionHeader

@@ -74,8 +74,8 @@ import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
 import {
   type ApprovalsLevel,
   approvalOrigin,
-  approvalsLevelOf,
   DEFAULT_APPROVALS_LEVEL,
+  effectiveApprovalsLevel,
   opensPullRequest,
   opensPullRequestName,
   type PolicyDecision,
@@ -627,7 +627,7 @@ export function createToolGateway(deps: {
     const [keys, all, level, decides] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
       known ?? allTools(ctx),
-      approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
+      effectiveApprovalsLevel(ctx.db, ctx, authority),
       creatorDecides(ctx, authority),
     ]);
     const hand = await rightHandRoutine(ctx, authority, level);
@@ -806,7 +806,7 @@ export function createToolGateway(deps: {
     const [owner, origin, level] = await Promise.all([
       ownerOf(ctx),
       ctx.runId ? consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null,
-      approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
+      effectiveApprovalsLevel(ctx.db, ctx, authority),
     ]);
     // An agent that never asks: nothing waits for approval, so the stored call is the run's to do at its time.
     const unasked = unaskedAtNever(level, tool, authority);
@@ -1226,11 +1226,8 @@ export function createToolGateway(deps: {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
       const requested = { ...raw, input: pgSafeJson(raw.input) };
       // Who is behind the run decides what it may do: listing already hid refused tools, this is the call.
-      const [all, authority, level] = await Promise.all([
-        allTools(ctx),
-        authorityOf(ctx),
-        approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
-      ]);
+      const [all, authority] = await Promise.all([allTools(ctx), authorityOf(ctx)]);
+      const level = await effectiveApprovalsLevel(ctx.db, ctx, authority);
       // A directory (tools/directory.ts): `use_tool` runs the tool it names by that tool's own name, so everything
       // below (steps, policy, scope, schema, checks, approval) is that tool's; `find_tools` runs as is. Any tool goes
       // through any `use_tool`, a directory's own and one already listed too: a computer brain's harness may still

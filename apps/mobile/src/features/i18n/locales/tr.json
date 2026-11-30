@@ -402,6 +402,10 @@
     "sending": "Gönderiliyor…",
     "toLatest": "En son mesajlara git",
     "toLatestNew": "En son mesajlara git: {{text}}",
+    "pullInfo": {
+      "agent": "Ajan bilgisi",
+      "channel": "Grup bilgisi"
+    },
     "stopAgent": "{{name}} ajanını durdur",
     "offlineWait": "Bağlantı geri gelince gönderilir",
     "steer": {
@@ -594,10 +598,6 @@
           "routine": "Her pazartesi bana bu hafta ne yaptığını anlat"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "Ajan bilgisi",
-      "channel": "Grup bilgisi"
     }
   },
   "plus": {
@@ -956,6 +956,8 @@
       "agent_question_other": "{{names}} soruyor",
       "issue_assigned_one": "Size bir görev var",
       "issue_assigned_other": "Size görevler var",
+      "kanban_assigned_one": "Size atanmış bir kart",
+      "kanban_assigned_other": "Size atanmış kartlar",
       "issue_comment_one": "{{names}} bir göreve yorum yaptı",
       "issue_comment_other": "{{names}} bir göreve yorum yaptı",
       "issue_status_one": "{{names}} bir görevi değiştirdi",
@@ -1131,6 +1133,8 @@
     "soundsOn": "Uygulama sesleri",
     "soundsOff": "Kapalı",
     "soundsHint": "Uygulama açıkken, alçak sesle. Sessiz modda hiçbir şey çalmaz.",
+    "pullInfo": "Bilgi için çek",
+    "pullInfoHint": "Bir konuşmada en yeni mesajın ötesine yukarı çekerek ajanın ya da grubun bilgilerini aç.",
     "soundStyle": "Stil",
     "soundTactile": "Dokunsal",
     "soundSky": "Gökyüzü",
@@ -1237,9 +1241,7 @@
       "suggested": "Önerilenler",
       "all": "Tümü",
       "none": "Bu adla bir saat dilimi yok"
-    },
-    "pullInfo": "Bilgi için çek",
-    "pullInfoHint": "Bir konuşmada en yeni mesajın ötesine yukarı çekerek ajanın ya da grubun bilgilerini aç."
+    }
   },
   "delete": {
     "intro": "Bunun geri dönüşü yok.",
@@ -1711,6 +1713,24 @@
     "createWhat": "Şunun için yeni bir ajan istiyorum: {{what}}",
     "inChannel": "#{{channel}} grubunda çalışsın:  ",
     "onPlan": "{{plan}} planıyla düşünsün:  "
+  },
+  "agentInfo": {
+    "title": "Bilgiler",
+    "missing": "Bu ajan artık burada değil.",
+    "look": "Görünümü web sitesinde değiştir",
+    "name": "Ad",
+    "role": "Unvan",
+    "rolePlaceholder": "Ajanının ne yaptığını anlat",
+    "doesEmpty": "Henüz talimat yok",
+    "brain": "Beyin",
+    "aiMore": "Yapay zekâ ayarları",
+    "knows": "Bilir",
+    "memories": "Anılar",
+    "acts": "Yapar",
+    "routines": "Rutinler",
+    "usage": "Kullanım",
+    "rules": "Kurallar",
+    "profile": "Profili gör"
   },
   "teamNow": {
     "title": "Ekibin şu an",
@@ -3301,12 +3321,31 @@
     "startFrom": "Başlangıç",
     "blankText": "Liste yok, sıfırdan başla",
     "templates": {
+      "sales_crm": "Satış hunisi (CRM)",
+      "onboarding": "Müşteri kurulumu",
+      "support": "Müşteri desteği",
       "schedule": "Stratejik takvim",
       "actions": "İş panosu",
       "content": "İçerik takvimi",
       "blank": "Boş"
     },
     "lists": {
+      "lead": "Aday müşteri",
+      "qualification": "Değerlendirme",
+      "proposal": "Teklif",
+      "negotiation": "Pazarlık",
+      "won": "Kazanıldı",
+      "lost": "Kaybedildi",
+      "new_client": "Yeni müşteri",
+      "kickoff": "Başlangıç",
+      "implementation": "Uygulama",
+      "go_live": "Canlıya geçiş",
+      "paused": "Duraklatıldı",
+      "triage": "Ön inceleme",
+      "in_progress": "Devam ediyor",
+      "waiting_customer": "Müşteri bekleniyor",
+      "resolved": "Çözüldü",
+      "closed": "Kapatıldı",
       "week1": "1. hafta",
       "week2": "2. hafta",
       "week3": "3. hafta",
@@ -3321,6 +3360,13 @@
       "posted": "Yayınlandı"
     },
     "labels": {
+      "inbound": "Gelen",
+      "outbound": "Giden",
+      "vip": "VIP",
+      "blocked": "Engellendi",
+      "bug": "Hata",
+      "question": "Soru",
+      "request": "Talep",
       "priority": "Öncelik",
       "meeting": "Toplantı",
       "delivery": "Teslim",
@@ -3329,6 +3375,42 @@
       "reel": "Reels",
       "carousel": "Kaydırmalı gönderi",
       "story": "Story"
+    },
+    "staleCount_one": "{{count}} beklemede",
+    "staleCount_other": "{{count}} beklemede",
+    "wipExceeded": "Limit aşıldı ({{count}}/{{limit}})",
+    "crmBadge": "CRM",
+    "privateBadge": "Kısıtlı",
+    "archivedToast": "Kart arşivlendi",
+    "restoredToast": "Kart geri yüklendi",
+    "fields": {
+      "value": "Tahmini değer",
+      "source": "Kaynak",
+      "next_step": "Sonraki adım",
+      "temperature": "Sıcaklık",
+      "plan": "Paket",
+      "mrr": "MRR",
+      "target_date": "Hedef tarih",
+      "priority": "Öncelik",
+      "channel": "Kanal",
+      "sla": "SLA son tarihi"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "Referans",
+      "website": "Web sitesi",
+      "outbound": "Doğrudan erişim",
+      "hot": "Sıcak",
+      "warm": "Ilık",
+      "cold": "Soğuk",
+      "starter": "Başlangıç",
+      "pro": "Profesyonel",
+      "enterprise": "Kurumsal",
+      "low": "Düşük",
+      "medium": "Orta",
+      "high": "Yüksek",
+      "email": "E-posta",
+      "app": "Uygulama"
     },
     "boardOptions": "Pano seçenekleri",
     "rename": "Yeniden adlandır",
@@ -3406,7 +3488,12 @@
       "deleteCardTitle": "“{{title}}” silinsin mi?",
       "deleteCardText": "Kontrol listesi ve yorumları da silinir. Bu işlem geri alınamaz.",
       "cardDeleted": "Kart silindi",
-      "notFound": "Bu kart artık yok."
+      "notFound": "Bu kart artık yok.",
+      "customFields": "Özel alanlar",
+      "archive": "Kartı arşivle",
+      "restore": "Kartı geri yükle",
+      "archivedBadge": "Arşivlendi",
+      "staleBadge": "Beklemede"
     },
     "labelsEdit": {
       "title": "Etiketler",
@@ -3675,6 +3762,12 @@
     "new": "Yeni",
     "settings": "Ayarlar",
     "search": "Ara",
+    "workspaces": {
+      "title": "Çalışma alanların",
+      "add": "Çalışma alanı ekle veya başka bir hesapla giriş yap",
+      "switch": "{{name}}, çalışma alanını değiştir",
+      "otherAccount": "başka hesap"
+    },
     "sheet": {
       "switch": "Değiştir",
       "account": "Hesabın",
@@ -3711,8 +3804,8 @@
       "team": "ajanlar ve kişiler",
       "proposals": "ajanların fikirleri",
       "kanban": "panolar ve kartlar",
-      "memory": "ekibin notları ve ajanların öğrendikleri",
       "wiki": "ekibin bildikleri",
+      "memory": "ekibin notları ve ajanların öğrendikleri",
       "vault": "girişler ve anahtarlar",
       "computer": "ajanların çalıştığı yer",
       "people": "çalışma alanındakiler",
@@ -3720,6 +3813,23 @@
       "review": "incelenecek videolar",
       "portal": "müşterilerin",
       "search": "her şeyi bul"
+    },
+    "computer": {
+      "inControl": "Kontrol sende",
+      "asked": "{{name}} yardımını istedi"
+    },
+    "agenda": {
+      "today": "Bugün",
+      "tomorrow": "Yarın",
+      "kind": {
+        "event": "Etkinlik",
+        "routine": "Rutin",
+        "reminder": "Hatırlatıcı",
+        "deadline": "Son tarih"
+      },
+      "events_one": "etkinlik",
+      "events_other": "etkinlik",
+      "nothingToday": "Bugün ajandada bir şey yok"
     },
     "home": {
       "w": {
@@ -3786,10 +3896,31 @@
     "chat": {
       "working": "çalışıyor…",
       "you": "Sen",
+      "youLower": "sen",
+      "seeFirst": "Önce gör",
+      "approveAs": {
+        "publish": "Paylaşabilirsin",
+        "send": "Gönderebilirsin"
+      },
+      "pick": {
+        "use": "{{n}}. olanı kullan",
+        "change": "Bir şeyi değiştir",
+        "useReply": "{{n}}. olanı kullan.",
+        "saved": "{{count}} dosyanın hepsi Dosyalar'a kaydedildi",
+        "savedOne": "Dosyalar'a kaydedildi"
+      },
+      "planStep": "{{done}}/{{total}}",
+      "talkTo": "{{name}} ile konuş",
+      "talkToAgent": "{{name}} ile konuş",
+      "talkToAgent_female": "{{name}} ile konuş",
       "newSession": "Yeni oturum",
       "earlierSessions": "Önceki oturumlar",
       "noEarlierSessions": "Burada henüz önceki oturum yok.",
       "sessionsLoading": "Oturumlar yükleniyor…",
+      "sessionsUnreadable": "Oturumlar şu an okunamadı.",
+      "openFailed": "Bu sohbet şu anda açılamadı.",
+      "openFailedHint": "Bağlantıyı kontrol edip tekrar dene.",
+      "conversation": "Sohbet",
       "wholeConversation": "Tüm konuşma",
       "sessionFrom": "{{day}} oturumu",
       "sessionFailed": "Oturum değişmedi. Tekrar dene.",
@@ -3821,33 +3952,14 @@
       "liveVoiceWith": "{{name}} ile canlı ses",
       "liveSince": "Canlı ses · {{time}}",
       "shareScreen": "Ekranını göster",
+      "minimize": "Küçült",
       "voiceOffTitle": "Canlı ses henüz açık değil",
       "voiceOffOwner": "Bilgisayarındaki DougBot'ta Ayarlar › Ses bölümünden aç. Sonra ajanlarınla burada sesli konuş.",
       "voiceOffAsk": "Bu çalışma alanını yönetenden canlı sesi açmasını iste.",
       "callMe": "Beni ara",
       "callSomeone": "Birini ara",
-      "youLower": "sen",
-      "seeFirst": "Önce gör",
-      "approveAs": {
-        "publish": "Paylaşabilirsin",
-        "send": "Gönderebilirsin"
-      },
-      "pick": {
-        "use": "{{n}}. olanı kullan",
-        "change": "Bir şeyi değiştir",
-        "useReply": "{{n}}. olanı kullan.",
-        "saved": "{{count}} dosyanın hepsi Dosyalar'a kaydedildi",
-        "savedOne": "Dosyalar'a kaydedildi"
-      },
-      "planStep": "{{done}}/{{total}}",
-      "talkTo": "{{name}} ile konuş",
-      "talkToAgent": "{{name}} ile konuş",
-      "talkToAgent_female": "{{name}} ile konuş",
-      "sessionsUnreadable": "Oturumlar şu an okunamadı.",
-      "minimize": "Küçült",
-      "openFailed": "Bu sohbet şu anda açılamadı.",
-      "openFailedHint": "Bağlantıyı kontrol edip tekrar dene.",
-      "conversation": "Sohbet"
+      "mainChat": "Ana sohbet",
+      "agentInfo": "Ajan bilgileri"
     },
     "board": {
       "subtitle": {
@@ -3914,13 +4026,14 @@
       "approvedShort": "onaylandı",
       "chipAll": "Tümü · {{count}}",
       "chip": {
+        "all": "Tümü",
         "approve": "Onayla",
         "connect": "Bağla",
         "spend": "Harcama",
-        "history": "Geçmiş",
-        "all": "Tümü"
+        "history": "Geçmiş"
       },
       "noneOfKind": "Bu türden seni bekleyen bir şey yok.",
+      "seeHistory": "Geçmişi gör",
       "connect": "Bağla",
       "see": "Gör",
       "schedule": "Planla",
@@ -3942,7 +4055,14 @@
       "callTitle": "{{name}} ile konuş",
       "callVoice": "Canlı ses",
       "callPhone": "Telefon görüşmesi",
-      "seeHistory": "Geçmişi gör"
+      "brainSection": "Beyin",
+      "knowsSection": "Biliyor",
+      "doesSection": "Yapıyor",
+      "rulesSection": "Kurallar",
+      "memories": "Anılar",
+      "permissions": "İzinler",
+      "deleteAgent": "Sil",
+      "infoTitle": "Bilgiler"
     },
     "phone": {
       "title": "Telefon görüşmesi",
@@ -3960,6 +4080,11 @@
       "sentToDoug": "Doug'a iletildi. Sen onaylayınca arar.",
       "badNumber": "Numarayı ülke koduyla yaz, örneğin +55 11 99999-8888.",
       "needPurpose": "Görüşmenin ne için olduğunu yaz.",
+      "numberNeeded": "Numaranı ülke koduyla yaz, örneğin +55 11 99999-8888.",
+      "noCredits": "Şu an arama için kredi yok. Çalışma alanının bir sahibine sor.",
+      "tooMany": "Arka arkaya çok fazla istek. Bir dakika bekleyip tekrar dene.",
+      "checking": "Doug'ın arayıp arayamayacağına bakılıyor…",
+      "unreachable": "Telefon hattı şu an kontrol edilemedi.",
       "failed": "Arama şu an istenemedi. Tekrar dene.",
       "notAllowed": "Burada yalnızca çalışma alanının sahipleri ve yöneticileri arama isteyebilir.",
       "noLine": "Burada henüz telefon hattı yok.",
@@ -3982,53 +4107,7 @@
       "showTranscript": "Konuşulanları gör",
       "hideTranscript": "Gizle",
       "agent": "Doug",
-      "person": "Karşı taraf",
-      "numberNeeded": "Numaranı ülke koduyla yaz, örneğin +55 11 99999-8888.",
-      "noCredits": "Şu an arama için kredi yok. Çalışma alanının bir sahibine sor.",
-      "tooMany": "Arka arkaya çok fazla istek. Bir dakika bekleyip tekrar dene.",
-      "checking": "Doug'ın arayıp arayamayacağına bakılıyor…",
-      "unreachable": "Telefon hattı şu an kontrol edilemedi."
-    },
-    "workspaces": {
-      "title": "Çalışma alanların",
-      "add": "Çalışma alanı ekle veya başka bir hesapla giriş yap",
-      "switch": "{{name}}, çalışma alanını değiştir",
-      "otherAccount": "başka hesap"
-    },
-    "agenda": {
-      "today": "Bugün",
-      "tomorrow": "Yarın",
-      "kind": {
-        "event": "Etkinlik",
-        "routine": "Rutin",
-        "reminder": "Hatırlatıcı",
-        "deadline": "Son tarih"
-      },
-      "nothingToday": "Bugün ajandada bir şey yok",
-      "events_one": "etkinlik",
-      "events_other": "etkinlik"
-    },
-    "computer": {
-      "inControl": "Kontrol sende",
-      "asked": "{{name}} yardımını istedi"
+      "person": "Karşı taraf"
     }
-  },
-  "agentInfo": {
-    "title": "Bilgiler",
-    "missing": "Bu ajan artık burada değil.",
-    "look": "Görünümü web sitesinde değiştir",
-    "name": "Ad",
-    "role": "Unvan",
-    "rolePlaceholder": "Ajanının ne yaptığını anlat",
-    "doesEmpty": "Henüz talimat yok",
-    "brain": "Beyin",
-    "aiMore": "Yapay zekâ ayarları",
-    "knows": "Bilir",
-    "memories": "Anılar",
-    "acts": "Yapar",
-    "routines": "Rutinler",
-    "usage": "Kullanım",
-    "rules": "Kurallar",
-    "profile": "Profili gör"
   }
 }

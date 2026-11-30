@@ -133,6 +133,7 @@ const CALLS: Record<string, Record<string, unknown[][]>> = {
       [false, 100, false],
     ],
     hop: [[0], [130], [400]],
+    finiteOr: [[3], [Number.NaN], [Number.POSITIVE_INFINITY, 7]],
   },
   "launch.ts": {
     tilePop: [[0], [100], [300]],

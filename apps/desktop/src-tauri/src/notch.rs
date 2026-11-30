@@ -41,6 +41,10 @@ pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
     if existing.is_some() {
         return Ok(());
     }
+    #[cfg(target_os = "macos")]
+    if !on_main(app, |_| native::find().is_some())? {
+        return Ok(());
+    }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("DougBot") // DougBot: window name
         .inner_size(400.0, 40.0)
@@ -58,13 +62,17 @@ pub fn set_enabled(app: &AppHandle, on: bool) -> Result<(), String> {
         .visible_on_all_workspaces(true)
         .build()
         .map_err(|e| e.to_string())?;
+    let watch_app = app.clone();
     on_main(app, move |_| {
         #[cfg(target_os = "macos")]
-        if let Ok(ns) = window.ns_window() {
-            native::configure(ns);
+        {
+            if let Ok(ns) = window.ns_window() {
+                native::configure(ns);
+            }
+            native::watch_screens(&watch_app);
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = window;
+        let _ = (window, watch_app);
     })
 }
 
@@ -239,6 +247,34 @@ pub(crate) mod native {
             };
             let _: () = msg_send![w, setFrame: frame, display: true];
             let _: () = msg_send![w, orderFrontRegardless];
+        }
+    }
+
+    /// Emits `notch://screen` whenever macOS display geometry or camera notch topology changes.
+    pub fn watch_screens(app: &tauri::AppHandle) {
+        use block2::RcBlock;
+        use std::ptr::NonNull;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tauri::Emitter;
+
+        static WATCHED: AtomicBool = AtomicBool::new(false);
+        if WATCHED.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return;
+        }
+        unsafe {
+            let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let name: *mut AnyObject = msg_send![
+                class!(NSString),
+                stringWithUTF8String: c"NSApplicationDidChangeScreenParametersNotification".as_ptr()
+            ];
+            let handle = app.clone();
+            let block = RcBlock::new(move |_: NonNull<AnyObject>| {
+                let _ = handle.emit_to(super::LABEL, "notch://screen", ());
+            });
+            let nil: *mut AnyObject = std::ptr::null_mut();
+            let _: *mut AnyObject = msg_send![center, addObserverForName: name, object: nil, queue: nil, usingBlock: &*block];
+            // Keep observer block alive for app lifetime.
+            std::mem::forget(block);
         }
     }
 }

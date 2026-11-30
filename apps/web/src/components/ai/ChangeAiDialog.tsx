@@ -6,6 +6,7 @@ import {
   type IntentPlace,
   intentChoices,
   intentOptions,
+  intentPlaces,
   limitedHere,
   movesAccount,
   pricesInReais,
@@ -14,8 +15,20 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { mayPickModel, modelPickerSave, modelPickerUndo, type PickerBefore } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
+import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { modelChoices } from "@dougbot/client/lib/providers";
-import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName, OptionList, SettingNote } from "@dougbot/ui";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Icon,
+  type IconName,
+  OptionList,
+  PlanMeter,
+  ProviderLogo,
+  SettingNote,
+} from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -24,6 +37,7 @@ import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
+import "./change-ai.css";
 
 const INTENT_ICON: Record<Intent, IconName> = { smart: "bulb", balanced: "swap", fast: "bolt" };
 
@@ -91,17 +105,21 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
   const platform = usePlatformKey(org.id);
   const choices = modelChoices(models, credentials.data ?? view.keys ?? [], platform.data ?? false);
   const options = intentOptions(t, i18n.language, view, agent.ownerUserId, choices, agent.model, models);
-  const picks = intentChoices(view, options);
-  const stuck = limitedHere(view, options);
+  const places = intentPlaces(t, view, agent.ownerUserId, choices, agent.model, models);
+  const stuck = limitedHere(view, places);
+  const stuckPlace = stuck ? places.find((p) => p.account === stuck) : undefined;
+  const meterText = planMeterText(t, i18n.language);
+  const picks = intentChoices(view, options, Date.now(), stuck !== null);
   const connect = useConnectAi();
   const mayConnect = useMayConnectAi();
   // "Claude 2 · ana@estudio.com", a key by its maker's tile: where an option would move the agent to.
   const placeName = (o: IntentPlace) =>
     o.account ? [o.account.label, o.account.who].filter(Boolean).join(" · ") : o.tile.name;
   const currentIntent = picks.find((p) => p.option.current)?.intent;
-  const [intent, setIntent] = useState<Intent | undefined>(
-    currentIntent ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent,
-  );
+  // Derived on every render until the person picks, so models and keys that load after the dialog opens still preselect.
+  const defaultIntent = currentIntent ?? picks.find((p) => p.intent === "balanced")?.intent ?? picks[0]?.intent;
+  const [pickedIntent, setIntent] = useState<Intent | undefined>(undefined);
+  const intent = pickedIntent && picks.some((p) => p.intent === pickedIntent) ? pickedIntent : defaultIntent;
   const [busy, setBusy] = useState(false);
   const more = (
     <Button asChild variant="link">
@@ -116,13 +134,21 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
     </Button>
   );
 
+  // Where the agent comes from: the account at its limit, its meter and when it is back, then where it goes on.
   const limitNote = stuck && (
-    <SettingNote icon="alert" danger>
-      {t("aiPanel.dialog.limited", {
-        account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
-        name: agent.name,
-      })}
-    </SettingNote>
+    <div className="change-ai__from">
+      <div className="change-ai__from-head">
+        {stuckPlace && <ProviderLogo id={stuck.provider ?? stuckPlace.tile.mark} size="xs" />}
+        <span className="change-ai__from-name">{[stuck.label, stuck.who].filter(Boolean).join(" · ")}</span>
+      </div>
+      {stuck.usage && <PlanMeter compact usage={stuck.usage} text={meterText} />}
+      <SettingNote icon="alert" danger>
+        {t("aiPanel.dialog.limited", {
+          account: [stuck.label, stuck.who].filter(Boolean).join(" · "),
+          name: agent.name,
+        })}
+      </SettingNote>
+    </div>
   );
   const connectLink = stuck && connect && mayConnect && (
     <Button
@@ -210,6 +236,12 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
     <>
       <DialogBody>
         {limitNote}
+        {stuck && (
+          <p className="change-ai__to small muted">
+            <Icon name="arrowDown" size={16} />
+            {t("aiPanel.dialog.continuesOn", { name: agent.name })}
+          </p>
+        )}
         {!currentIntent && !stuck && (
           <p className="small muted">
             {t("aiPanel.dialog.now", { model: agentModelChip(agent, models, t("brain.auto.label")) })}
@@ -224,9 +256,17 @@ function Choices({ agent, view, onClose }: { agent: Agent; view: AgentBrain; onC
             leading: <Icon name={INTENT_ICON[i]} size={20} />,
             title: t(`aiPanel.dialog.${i}`),
             ...(o.current ? { tag: t("aiPanel.dialog.current") } : {}),
-            description: movesAccount(view, o)
-              ? `${o.label} · ${t("aiPanel.dialog.onAccount", { account: placeName(o) })}`
-              : `${o.label} · ${lineOf(i, Boolean(o.prices))}`,
+            description: (
+              <>
+                {movesAccount(view, o)
+                  ? `${o.label} · ${t("aiPanel.dialog.onAccount", { account: placeName(o) })}`
+                  : `${o.label} · ${lineOf(i, Boolean(o.prices))}`}
+                {/* How full the account it would think on is, so the choice says why it is offered. */}
+                {o.account?.usage && (
+                  <PlanMeter compact usage={o.account.usage} text={meterText} className="change-ai__meter" />
+                )}
+              </>
+            ),
             side: o.prices
               ? t("aiPanel.dialog.price", pricesInReais(o.prices, i18n.language))
               : t("aiPanel.dialog.inPlan"),

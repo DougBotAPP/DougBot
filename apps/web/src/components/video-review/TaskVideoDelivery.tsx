@@ -538,7 +538,7 @@ function CoverStep({ issue, review, locked }: { issue: Issue; review: VideoRevie
       {chosen && (
         <div className="tvd-line">
           {post.cover ? (
-            <img className="tvd-cover" src={api.artifacts.fileUrl(org.id, post.cover)} alt="" />
+            <img className="tvd-cover" src={api.artifacts.pictureUrl(org.id, post.cover, { size: "tile" })} alt="" />
           ) : (
             <span className="small muted">{w.coverNoneOn}</span>
           )}

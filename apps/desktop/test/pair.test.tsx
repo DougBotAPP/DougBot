@@ -309,7 +309,7 @@ describe("pairing from the app", () => {
       <WindowView name="welcome" />,
       async (el) => {
         await until(() => button(el, "Allow"));
-        writePref(MAC_ASKED_PREF, { version: "0.6.0", asked: ["screen", "network"] });
+        writePref(MAC_ASKED_PREF, { version: "0.6.0", asked: ["screen", "automation", "network"] });
         await act(async () => button(el, "Allow")?.click());
         await until(() => el.querySelector("h1")?.textContent === "Connected to Estúdio Norte");
       },
@@ -331,7 +331,7 @@ describe("pairing from the app", () => {
         await until(() => rowOf(el, "Commands"));
         expect(switches(el)).toMatchObject({ Commands: "true", Browser: "false" });
         await act(async () => toggle(el, "Browser"));
-        writePref(MAC_ASKED_PREF, { version: "0.6.0", asked: ["screen", "network"] });
+        writePref(MAC_ASKED_PREF, { version: "0.6.0", asked: ["screen", "automation", "network"] });
 
         await act(async () => button(el, "Connect")?.click());
         await until(() => el.textContent?.includes("Waiting for Sam Rivera to let it in…"));

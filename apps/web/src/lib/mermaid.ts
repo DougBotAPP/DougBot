@@ -1,5 +1,6 @@
 import { escapeHtml } from "@dougbot/client/lib/text";
 import mermaidBundle from "mermaid/dist/mermaid.min.js?url&no-inline";
+import { desktopPlatform } from "@/lib/desktop";
 import frameScript from "./mermaid-frame.js?url&no-inline";
 
 /**
@@ -211,6 +212,7 @@ let apart: Promise<boolean> | undefined;
  * drawings behind a slow one wait it out.
  */
 export function mermaidRunsApart(): Promise<boolean> {
+  if (desktopPlatform() === "mac") return Promise.resolve(false);
   apart ??= new Promise((resolve) => {
     const ask = () => {
       const host = makeFrame([frameScript]);

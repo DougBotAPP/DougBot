@@ -45,6 +45,7 @@ test("without mail adapters: no providers, Gmail connect is a conflict", async (
   const { orgId } = await seedOrg(owner);
   expect(await (await owner(`/api/app/organizations/${orgId}/mail/providers`)).json()).toEqual({
     composio: false,
+    google: false,
     imap: false,
     presets: [],
   });
@@ -65,6 +66,7 @@ test("mail API: IMAP account (tested), Gmail through Composio, agent access, fol
 
   expect(await (await api("/mail/providers")).json()).toEqual({
     composio: true,
+    google: false,
     imap: true,
     presets: [ICLOUD],
   });

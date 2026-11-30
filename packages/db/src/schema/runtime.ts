@@ -966,6 +966,16 @@ export const agentConsultations = pgTable(
     answeredAt: timestamp({ withTimezone: true }),
     /** The sender heard what came of it, or there was nothing worth telling it (a note's acknowledgement). */
     reportedAt: timestamp({ withTimezone: true }),
+    /** False for silent heads-up notes (`heads_up: true`): no reply is expected or joined (ADR doug-0090). */
+    expectsReply: boolean().notNull().default(true),
+    /** Origin conversation lane (`${channelId}:${threadRootId}`) isolating parallel delegated threads (ADR doug-0090). */
+    laneKey: text(),
+    /** True when the answer is a server-generated failure note rather than a colleague's own reply (ADR doug-0090). */
+    syntheticFailure: boolean().notNull().default(false),
+    /** Requester run that finished consuming a real reply for this consultation (ADR doug-0090). */
+    handledByRunId: uuid(),
+    /** When a requester run finished consuming a real reply for this consultation (ADR doug-0090). */
+    handledAt: timestamp({ withTimezone: true }),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

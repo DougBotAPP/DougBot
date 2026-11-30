@@ -459,7 +459,7 @@ export const desktopEn = {
     restoreUnreadable: "That backup can't be opened. Try the other one.",
     /** Preferences › Servers: it stops, its folder moves whole to a dated folder in the home folder, its agents' homes here (browser profiles, sign-ins, machine tokens) are deleted, and a new setup starts. */
     erase: "Erase and start over…",
-    eraseTitle: "Erase agentes.chat on this {{device}}?",
+    eraseTitle: "Erase DougBot on this {{device}}?",
     eraseBody:
       "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner.",
     eraseConfirm: "Erase it",
@@ -467,8 +467,7 @@ export const desktopEn = {
     eraseMoveFailed:
       "Its data couldn't be moved, so nothing was erased and it stays in {{path}}. It's stopped until you start it again.",
     /** Another agentes-server, started outside the app, holds the folder's lock, so the folder can't move. */
-    eraseHeld:
-      "Another agentes.chat server is using its folder, so nothing was erased. Stop that server, then try again.",
+    eraseHeld: "Another DougBot server is using its folder, so nothing was erased. Stop that server, then try again.",
     noPassword: "Add a password to sign in from your phone and other computers.",
     addPassword: "Add a password",
     keep: "Keep it running",
@@ -712,7 +711,7 @@ export const desktopEn = {
       compatOwn:
         "WEBKIT_DISABLE_DMABUF_RENDERER decides this now. To choose here, quit the app and open it without that variable.",
       /** Asked before Reopen now while agents work on this computer or DougBot runs here. */
-      reopenTitle: "Reopen agentes.chat?",
+      reopenTitle: "Reopen DougBot?",
       reopenBody: "Agents can't use this computer until the app opens again. What is already running finishes first.",
     },
     thisMac: {

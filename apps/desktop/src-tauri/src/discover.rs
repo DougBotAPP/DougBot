@@ -4,7 +4,10 @@
 //! whose name starts with "agentes". Only addresses: the welcome window asks each one whether it is a server.
 //! No scan of the local network: servers listen on their own machine, and plain http across it is refused.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -100,13 +103,28 @@ fn local_ports(home: &Path) -> Vec<u16> {
 /// server answering on a loopback port here gives it as its own. Its own computer is set up on its own, as a
 /// loopback server's is, so the app doesn't pair this computer with it a second time. An SSH tunnel to that server
 /// on one of those ports reads the same while it is open: "This Mac" hides then, the safe way round.
+const SERVED_HERE_TTL: Duration = Duration::from_secs(120);
+
 pub fn served_here(home: &Path, origin: &str) -> bool {
-    local_ports(home).into_iter().any(|port| {
+    static CACHE: OnceLock<Mutex<HashMap<(String, String), (Instant, bool)>>> = OnceLock::new();
+    let key = (home.to_string_lossy().into_owned(), origin.to_string());
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((at, value)) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key).copied() {
+        if at.elapsed() < SERVED_HERE_TTL {
+            return value;
+        }
+    }
+    let value = local_ports(home).into_iter().any(|port| {
         crate::local_server::http_within(port, "GET", "/api/instance", None, PROBE_WAIT)
             .filter(|(status, _)| *status == 200)
             .and_then(|(_, body)| serde_json::from_str::<Value>(&body).ok())
             .is_some_and(|instance| instance["url"].as_str() == Some(origin))
-    })
+    });
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key, (Instant::now(), value));
+    value
 }
 
 pub fn find(home: &Path, status: Option<&Value>) -> Vec<Candidate> {

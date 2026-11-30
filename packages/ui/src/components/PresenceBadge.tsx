@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
 import { type BadgePresence, type BadgeTone, badgeCells } from "../presence/badge";
 
@@ -20,12 +21,25 @@ const TONES: readonly BadgeTone[] = ["ring", "base", "light", "deep", "mark"];
 const CELL = { sm: 1, lg: 1.5 } as const;
 
 /**
- * The presence badge (ADR 0084): the 9×9 pixel shape from `badgeCells` (the agents' body with its cut corner), in
- * their two-tone dither, with a white mark (busy: a bar, away: a clock, out of office: an arrow), an empty outline
- * for offline and a dotted one for hidden. One path per tone; the colors come from the stylesheet (`.ac-presence`),
- * so it follows the theme. Hidden from screen readers: words beside it say the presence.
+ * The presence badge (ADR 0084): a smooth status dot when `PIXEL_ART` is off, or the 9×9 pixel shape from
+ * `badgeCells` (the agents' body with its cut corner) when `PIXEL_ART` is on. Colors come from the stylesheet
+ * (`.ac-presence`), so it follows the theme. Hidden from screen readers: words beside it say the presence.
  */
-export function PresenceBadge({ presence, size = "sm", ring = true, className }: PresenceBadgeProps) {
+export function PresenceBadge(props: PresenceBadgeProps) {
+  if (PIXEL_ART) return <PixelPresenceBadge {...props} />;
+  const { presence, size = "sm", ring = true, className } = props;
+  const px = (ring ? 11 : 9) * CELL[size];
+  return (
+    <span
+      className={cx("ac-presence", className)}
+      data-presence={presence}
+      style={{ width: px, height: px }}
+      aria-hidden="true"
+    />
+  );
+}
+
+function PixelPresenceBadge({ presence, size = "sm", ring = true, className }: PresenceBadgeProps) {
   const { side, paths } = useMemo(() => {
     const { size: n, cells } = badgeCells(presence, ring);
     const d = new Map<BadgeTone, string>();

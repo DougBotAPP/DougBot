@@ -103,8 +103,11 @@ const isOrgList = (key: readonly unknown[]) => key.length === 3 && key[0] === "o
 const WAITING_COUNT = JSON.stringify(MISSIONS_WAITING_COUNT);
 const isWaitingCount = (key: readonly unknown[]) =>
   key.length === 5 && key[0] === "org" && key[2] === "missions" && key[3] === "list" && key[4] === WAITING_COUNT;
+/** `["org", orgId, "dm", "agent" | "person", id]`: resolved DM channel IDs so reopening a DM skips the round-trip. */
+const isDmLookup = (key: readonly unknown[]) =>
+  key.length === 5 && key[0] === "org" && key[2] === "dm" && (key[3] === "agent" || key[3] === "person");
 /** Always kept (a chat's parts only for the most recent chats). */
-const isKept = (key: readonly unknown[]) => isMe(key) || isOrgList(key) || isWaitingCount(key);
+const isKept = (key: readonly unknown[]) => isMe(key) || isOrgList(key) || isWaitingCount(key) || isDmLookup(key);
 
 /** The queries worth keeping: the allow-list, loaded, and only the chats most recently updated. */
 export function pickSnapshotQueries(queries: Query[], chats = SNAPSHOT_CHATS): Query[] {

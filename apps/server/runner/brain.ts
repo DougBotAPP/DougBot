@@ -20,10 +20,12 @@ import {
   type AgentScope,
   BRAIN_LIMITS,
   type BrainEffort,
+  type BrainIdleTier,
   type BrainPlanItem,
   type BrainSteerReply,
   type BrainSteerRequest,
   type BrainTurnRequest,
+  brainIdleTierOf,
   brainPlanItems,
   isAccountId,
   isBrainEffort,
@@ -96,9 +98,11 @@ import {
 } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
 import { resetIso } from "./plan-usage";
+import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
+import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
 
 /**
  * Brain turns (protocol 8, ADR 0032): Claude Code thinks for an agent on
@@ -180,6 +184,9 @@ import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION
 export const brainKey = (agentId: string, session: string) => `${agentId}:${session}`;
 
 export const BRAIN_IDLE_MS = 3 * 60_000;
+/** Default idle retention per profile when `brainIdleMinutes` is not manually set (`doug-0095` §3). */
+export const BRAIN_DEFAULT_IDLE_MS = 10 * 60_000;
+export const BRAIN_CODING_IDLE_MS = 45 * 60_000;
 export const BRAIN_MAX_PROCESSES = 1;
 /**
  * How long a session's first system text is kept after its last use: Claude Code's prompt cache lives 1 hour
@@ -375,6 +382,10 @@ export interface ParsedBrainLine {
   authRetry?: boolean;
   /** An `api_retry` said how long the CLI waits before trying again (`retry_delay_ms`): a quiet wait it announced. */
   retryInMs?: number;
+  /** Result ended because running tools or streaming were aborted (`aborted_tools` / `aborted_streaming`). */
+  abortedTools?: boolean;
+  /** Tools that were still in flight when an `aborted_tools` result arrived, so the runner can close their chips. */
+  interruptedTools?: Array<{ id: string; name: string; input: unknown }>;
 }
 
 /** A task of Claude Code's (`system/task_*`: a Bash command, a subagent…). */
@@ -439,7 +450,7 @@ export class ClaudeStreamParser {
   private rejected = false;
   private limitSent = false;
   /** The turn used a tool (ours or Claude Code's own): a cut now loses work the API couldn't see. */
-  private worked = false;
+  worked = false;
   private resetsAt?: string;
   private authFailed = false;
   /** What the turn's provider errors said last (`api_retry`, an error frame, a refused plan): `cause` on its error. */
@@ -448,6 +459,10 @@ export class ClaudeStreamParser {
   private uncached = new Map<string, number>();
   /** Each API call's whole input (cache included), by message id: the largest is the turn's biggest step. */
   private context = new Map<string, number>();
+  /** Context occupancy of the turn's latest API call (docs/adr/doug-0093-stable-cli-session.md). */
+  private lastContext?: number;
+  /** Consecutive provider retries observed in this turn (`system/api_retry`). */
+  private retryAttempt = 0;
 
   /** The calls of the main conversation (ours and its own) whose result hasn't come yet, oldest first. */
   inFlight(): InFlightTool[] {
@@ -457,6 +472,8 @@ export class ClaudeStreamParser {
   beginTurn() {
     this.uncached.clear();
     this.context.clear();
+    this.lastContext = undefined;
+    this.retryAttempt = 0;
     this.tools.clear();
     this.compacting = false;
     this.openBlocks = 0;
@@ -505,14 +522,26 @@ export class ClaudeStreamParser {
         // Claude Code says `init` as each turn starts (also one it starts by itself).
         if (ev.subtype === "init") return { events: [], turnStart: true };
         if (ev.subtype === "status" && main) this.compacting = ev.status === "compacting";
+        const events: WireBrainEvent[] = [];
         if (ev.subtype === "compact_boundary" && main) {
           this.compacted = true;
           this.compacting = false;
           this.onCompacted?.();
+          events.push({ type: "compaction", status: "completed", trigger: "native" });
         }
         const retryInMs = ev.subtype === "api_retry" && num(ev.retry_delay_ms) > 0 ? num(ev.retry_delay_ms) : 0;
+        if (ev.subtype === "api_retry") {
+          this.retryAttempt += 1;
+          const error = typeof ev.error === "string" && ev.error ? ev.error.slice(0, 200) : undefined;
+          events.push({
+            type: "provider_retry",
+            attempt: this.retryAttempt,
+            ...(retryInMs > 0 ? { delayMs: retryInMs } : {}),
+            ...(error ? { error } : {}),
+          });
+        }
         const task = taskOf(ev);
-        return { events: [], ...(task ? { task } : {}), ...(retryInMs ? { retryInMs } : {}) };
+        return { events, ...(task ? { task } : {}), ...(retryInMs ? { retryInMs } : {}) };
       }
       case "command_lifecycle":
         // The model picked one of our lines up (msg_lifecycle_v1): the moment it's read.
@@ -554,10 +583,9 @@ export class ClaudeStreamParser {
         if (messageId && isObj(ev.message) && isObj(ev.message.usage)) {
           const u = ev.message.usage;
           this.uncached.set(messageId, num(u.input_tokens));
-          this.context.set(
-            messageId,
-            num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens),
-          );
+          const totalCtx = num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens);
+          this.context.set(messageId, totalCtx);
+          if (totalCtx > 0) this.lastContext = totalCtx;
         }
         const streamed = this.sawDelta || (messageId !== "" && messageId === this.streamedMessage);
         const events: WireBrainEvent[] = [];
@@ -636,10 +664,26 @@ export class ClaudeStreamParser {
   }
 
   private result(ev: Record<string, unknown>): ParsedBrainLine {
+    const terminalReason = str(ev.terminal_reason);
+    const abortedTools = terminalReason === "aborted_tools" || terminalReason === "aborted_streaming";
+    const interruptedTools = abortedTools
+      ? [...this.tools.entries()].map(([id, call]) => ({
+          id,
+          name: (call.name.startsWith(OUR_TOOL_PREFIX) ? call.name.slice(OUR_TOOL_PREFIX.length) : call.name).slice(
+            0,
+            BRAIN_LIMITS.toolName,
+          ),
+          input: cutInput(call.input),
+        }))
+      : undefined;
     const parsed = this.resultInner(ev);
     const read = readUuids(ev);
     if (read.length) parsed.events.unshift({ type: "steer_read", uuids: read });
     if (typeof ev.queued_turn_count === "number") parsed.queued = ev.queued_turn_count;
+    if (abortedTools) {
+      parsed.abortedTools = true;
+      if (interruptedTools?.length) parsed.interruptedTools = interruptedTools;
+    }
     return parsed;
   }
 
@@ -656,6 +700,21 @@ export class ClaudeStreamParser {
     const calls = num(ev.num_turns);
     const maxUncached = Math.max(0, ...this.uncached.values());
     const maxContext = Math.max(0, ...this.context.values());
+    let contextWindow: number | undefined;
+    if (isObj(ev.modelUsage)) {
+      const primary = models[0] ? ev.modelUsage[models[0]] : undefined;
+      for (const entry of [primary, ...Object.values(ev.modelUsage)]) {
+        if (
+          isObj(entry) &&
+          typeof entry.contextWindow === "number" &&
+          Number.isFinite(entry.contextWindow) &&
+          entry.contextWindow > 0
+        ) {
+          contextWindow = Math.round(entry.contextWindow);
+          break;
+        }
+      }
+    }
     if (input > 0 || output > 0) {
       events.push({
         type: "usage",
@@ -668,6 +727,8 @@ export class ClaudeStreamParser {
         ...(calls > 0 ? { calls } : {}),
         ...(maxUncached > 0 ? { maxUncached } : {}),
         ...(maxContext > 0 ? { maxContext } : {}),
+        ...(this.lastContext && this.lastContext > 0 ? { lastContextTokens: this.lastContext } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
       });
     }
     this.tools.clear();
@@ -706,6 +767,7 @@ export class ClaudeStreamParser {
             code: "not_logged_in",
             message: (text || "Claude Code is not logged in on this computer.").slice(0, BRAIN_LIMITS.message),
             retryable: true,
+            ...(this.worked ? { worked: true } : {}),
             cause: (said.cause ?? this.failure.cause) === "account_disabled" ? "account_disabled" : "auth_rejected",
             ...http,
           },
@@ -720,6 +782,7 @@ export class ClaudeStreamParser {
           message: (text || `Claude Code ended with ${str(ev.subtype) || "an error"}`).slice(0, BRAIN_LIMITS.message),
           // The CLI already retried its own calls; a network or provider outage may pass, so the server tries later.
           retryable: cause === "network" || cause === "provider_transient",
+          ...(this.worked ? { worked: true } : {}),
           cause,
           ...http,
         },
@@ -1083,6 +1146,21 @@ export type SteerMessage = BrainSteerRequest["messages"][number];
 
 // ── One process ──────────────────────────────────────────────────────────────
 
+/** How long an outgoing `control_request` (live setters, `initialize`) waits for a `control_response`. */
+export const CONTROL_REQUEST_MS = 5_000;
+
+/** Result of an outgoing `control_request` sent to Claude Code on stdin (docs/adr/doug-0093-stable-cli-session.md). */
+export interface ControlResult {
+  ok: boolean;
+  error?: string;
+}
+
+/** Allowlisted outgoing control requests sent by the runner to a warm Claude Code process. */
+export type AllowedControlRequest =
+  | { subtype: "initialize" }
+  | { subtype: "set_model"; model: string }
+  | { subtype: "apply_flag_settings"; settings: { effortLevel: BrainEffort | null } };
+
 /** A running `claude` with stream-json in and out. */
 export class ClaudeProcess {
   readonly child: ChildProcess;
@@ -1121,6 +1199,8 @@ export class ClaudeProcess {
   ownTurns = 0;
   /** Its tasks running in the background (a dev server, a watcher), whichever turn started them. */
   private readonly backgroundTasks = new Set<string>();
+  private readonly workHold = new WorkHoldTracker();
+  private readonly now: () => number;
   private ownTurnWaiters = new Set<() => void>();
   /** The turn in progress on this process (set by `runTurnOnProcess`): messages for it mid-turn. */
   turn: { steer(messages: SteerMessage[]): BrainSteerReply; task(t: ParsedTask): void } | null = null;
@@ -1138,6 +1218,8 @@ export class ClaudeProcess {
   lastOutputAt = Date.now();
   /** Calls of its MCP server that our bridge is relaying now (`BrainManager.bridgeCall`): it waits on us meanwhile. */
   bridgeCalls = 0;
+  /** Open person-facing cards on this process (`BrainManager.personWait`): steers never preempt while > 0. */
+  personRequests = 0;
   /** When one of those started or ended: its silence counts from there too. */
   bridgeChangedAt = 0;
   /** Its shell timeout when a command sets none (`BASH_DEFAULT_TIMEOUT_MS` in its env, else the CLI's own). */
@@ -1148,6 +1230,13 @@ export class ClaudeProcess {
   readonly ownSettings: boolean;
   private lineHandler: ((line: string) => void) | null = null;
   private exitHandlers = new Set<() => void>();
+  /** Outgoing control handshake state for live setters (`set_model`, `apply_flag_settings`). */
+  private controlState: "uninitialized" | "ready" | "unsupported" = "uninitialized";
+  /** Outgoing `control_request` promises awaiting matching `control_response` frames, by `request_id`. */
+  private readonly pendingControls = new Map<
+    string,
+    { resolve: (res: ControlResult) => void; timer: ReturnType<typeof setTimeout> }
+  >();
 
   constructor(
     command: string[],
@@ -1159,7 +1248,9 @@ export class ClaudeProcess {
     token?: string,
     /** The env of the runner's own `--settings`: the CLI applies it over its process env, timeouts included. */
     settingsEnv?: Record<string, string>,
+    now: () => number = Date.now,
   ) {
+    this.now = now;
     // A full path: the compiled runner would look the bare name up on the PATH it started with. On Windows, found on
     // the PATH (never in the agent's folder), a launcher through cmd.exe with every argument quoted (an empty
     // `--setting-sources` stays one).
@@ -1175,9 +1266,11 @@ export class ClaudeProcess {
       cwd,
       env: token ? { ...runEnv, ...TOKEN_FD_ENV } : runEnv,
       stdio: token ? [...TOKEN_STDIO] : ["pipe", "pipe", "pipe"],
+      detached: PROVIDER_PROCESS_GROUP,
       windowsHide: true,
       windowsVerbatimArguments: run.windowsVerbatimArguments,
     });
+    endProcessGroupOnExit(this.child);
     if (token) handToken(this.child, token);
     const events = this.child as unknown as EventEmitter;
     events.on("error", (err: Error) => {
@@ -1202,6 +1295,7 @@ export class ClaudeProcess {
         // Nothing after a breach reaches the turn, not even what was already on its way.
         if (this.breach) return;
         if (this.onControl && line.includes('"control_request"') && this.refuseControl(line)) return;
+        if (line.includes('"control_response"') && this.handleControlResponse(line)) return;
         if (line.includes('"task_')) this.noteTask(line);
         if (this.lineHandler) this.lineHandler(line);
         else this.noteIdle(line);
@@ -1239,12 +1333,11 @@ export class ClaudeProcess {
   }
 
   /**
-   * Ends Claude Code. On Windows its whole tree: started through cmd.exe (npm's `claude.cmd`), killing the child alone
-   * would leave Claude Code running the turn.
+   * Ends Claude Code and its process group (doug-0095 §1). On Windows its whole tree: started through cmd.exe (npm's
+   * `claude.cmd`), killing the child alone would leave Claude Code running the turn.
    */
   private end(signal: NodeJS.Signals) {
-    if (process.platform === "win32") killTree(this.child, signal);
-    else this.child.kill(signal);
+    killTree(this.child, signal);
   }
 
   private refuseControl(line: string) {
@@ -1265,7 +1358,10 @@ export class ClaudeProcess {
       // "user rejected": a written message goes in as a later turn input, before a model's next move.
       if (elicited) {
         this.write(userMessageLine(REFUSED_ELICITATION, { uuid: crypto.randomUUID(), priority: "next" }));
-        if (!this.turn) this.ownTurnDue = true;
+        if (!this.turn) {
+          this.ownTurnDue = true;
+          this.syncWorkHold(true);
+        }
       }
       return true;
     } catch {
@@ -1273,12 +1369,80 @@ export class ClaudeProcess {
     }
   }
 
+  /** Settles an outgoing `control_request` (live setters / `initialize`) when its `control_response` arrives. */
+  private handleControlResponse(line: string): boolean {
+    try {
+      const ev = JSON.parse(line) as Record<string, unknown>;
+      if (ev.type !== "control_response" || !isObj(ev.response)) return false;
+      const requestId = str(ev.response.request_id);
+      const pending = requestId ? this.pendingControls.get(requestId) : undefined;
+      if (pending) {
+        this.pendingControls.delete(requestId);
+        clearTimeout(pending.timer);
+        if (ev.response.subtype === "success") pending.resolve({ ok: true });
+        else pending.resolve({ ok: false, error: str(ev.response.error) || "control request failed" });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Sends one allowlisted outgoing `control_request` (`initialize`, `set_model`, `apply_flag_settings` restricted to
+   * `{ effortLevel }`) to the running CLI and waits for its matching `control_response` (docs/adr/doug-0093-stable-cli-session.md).
+   */
+  sendControl(request: AllowedControlRequest, timeoutMs = CONTROL_REQUEST_MS): Promise<ControlResult> {
+    if (this.exited || !this.child.stdin?.writable) {
+      return Promise.resolve({ ok: false, error: "process exited" });
+    }
+    let payload: Record<string, unknown>;
+    if (request.subtype === "initialize") {
+      payload = { subtype: "initialize" };
+    } else if (request.subtype === "set_model") {
+      const model = typeof request.model === "string" ? request.model.trim() : "";
+      if (!model || !MODEL.test(model)) return Promise.resolve({ ok: false, error: "invalid model" });
+      payload = { subtype: "set_model", model };
+    } else if (request.subtype === "apply_flag_settings") {
+      const level = request.settings?.effortLevel;
+      if (level !== null && !isBrainEffort(level)) {
+        return Promise.resolve({ ok: false, error: "invalid effort" });
+      }
+      payload = { subtype: "apply_flag_settings", settings: { effortLevel: level } };
+    } else {
+      return Promise.resolve({ ok: false, error: "disallowed control subtype" });
+    }
+    const requestId = crypto.randomUUID();
+    return new Promise<ControlResult>((resolve) => {
+      const timer = setTimeout(() => {
+        if (!this.pendingControls.delete(requestId)) return;
+        resolve({ ok: false, error: "control request timed out" });
+      }, timeoutMs);
+      timer.unref?.();
+      this.pendingControls.set(requestId, { resolve, timer });
+      this.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: payload })}\n`);
+    });
+  }
+
+  /** Runs the one-time `initialize` control handshake before the first live setter on this process. */
+  async ensureControlInitialized(timeoutMs = CONTROL_REQUEST_MS): Promise<ControlResult> {
+    if (this.controlState === "ready") return { ok: true };
+    if (this.controlState === "unsupported") return { ok: false, error: "control unsupported" };
+    const res = await this.sendControl({ subtype: "initialize" }, timeoutMs);
+    this.controlState = res.ok ? "ready" : "unsupported";
+    return res;
+  }
+
   private noteTask(line: string) {
     try {
       const ev = JSON.parse(line) as Record<string, unknown>;
       const t = ev.type === "system" ? taskOf(ev) : undefined;
-      if (t?.ended) this.backgroundTasks.delete(t.id);
-      else if (t?.backgrounded) this.backgroundTasks.add(t.id);
+      if (t?.ended) {
+        if (this.backgroundTasks.delete(t.id)) this.syncWorkHold(true);
+      } else if (t?.backgrounded) {
+        this.backgroundTasks.add(t.id);
+        this.syncWorkHold(true);
+      }
     } catch {
       // not a JSON line
     }
@@ -1294,14 +1458,39 @@ export class ClaudeProcess {
     if (over) this.backgroundTasks.delete(n.shellId);
     else this.backgroundTasks.add(n.shellId);
     this.turn?.task(over ? { id: n.shellId, ended: true } : { id: n.shellId, started: !n.moved, backgrounded: true });
-    if (!over) return;
+    if (!over) {
+      this.syncWorkHold(true);
+      return;
+    }
     this.write(userMessageLine(neutralizeCliInput(noticeText(n)), { uuid: crypto.randomUUID(), priority: "next" }));
     if (!this.turn) this.ownTurnDue = true;
+    this.syncWorkHold(true);
+  }
+
+  private syncWorkHold(changed = false) {
+    const active = this.hasRawWork;
+    const sig = active
+      ? `${[...this.backgroundTasks].sort().join(",")}|${this.strayTurn ? 1 : 0}|${this.ownTurnDue ? 1 : 0}`
+      : "";
+    const at = this.now();
+    this.workHold.update(active, at, sig);
+    if (changed && active) this.workHold.touch(at);
+  }
+
+  /** Whether background tasks or a turn of its own are open right now, before applying hold ceilings. */
+  get hasRawWork() {
+    return !this.exited && (this.backgroundTasks.size > 0 || this.onItsOwn);
+  }
+
+  /** Holds work of the agent's within the hold ceilings (doug-0095 §2: 30 min quiet, 4 h max; 10 min on low memory). */
+  holdsWorkAt(now = this.now(), quietLimitMs = WORK_HOLD_QUIET_MS): boolean {
+    this.syncWorkHold();
+    return this.workHold.isHeld(now, quietLimitMs);
   }
 
   /** Holds work of the agent's that closing it would kill: a task in the background, or a turn of its own. */
   get holdsWork() {
-    return !this.exited && (this.backgroundTasks.size > 0 || this.onItsOwn);
+    return this.holdsWorkAt();
   }
 
   /** A line no request listens to: a turn the CLI started by itself begins (or ends). */
@@ -1312,12 +1501,14 @@ export class ClaudeProcess {
       const ev = JSON.parse(line) as Record<string, unknown>;
       if (ev.type !== "result") {
         this.strayTurn = true;
+        this.syncWorkHold(true);
         return;
       }
       // That turn is over (its output discarded): the process is clean again.
       this.strayTurn = false;
       this.ownTurnDue = false;
       this.ownTurns++;
+      this.syncWorkHold(true);
       this.wakeOwnTurnWaiters();
     } catch {
       // not a JSON line
@@ -1352,6 +1543,12 @@ export class ClaudeProcess {
     this.exited = true;
     this.exitCode = code;
     this.exitSignal = signal;
+    for (const [id, pending] of this.pendingControls) {
+      this.pendingControls.delete(id);
+      clearTimeout(pending.timer);
+      pending.resolve({ ok: false, error: "process exited" });
+    }
+    this.workHold.clear();
     // Lines still buffered in readline arrive first.
     setImmediate(() => {
       this.wakeOwnTurnWaiters();
@@ -1523,6 +1720,15 @@ export function runTurnOnProcess(
     let quietUntil = 0;
     /** Steered messages written to this turn and not yet said read. */
     const outstanding = new Set<string>();
+    /** Priority-"now" steers written to this turn and not yet confirmed via `steer_read`. */
+    const untakenNowSteers = new Set<string>();
+    let turnStartedEmitted = false;
+    const emitTurnStarted = () => {
+      if (turnStartedEmitted) return;
+      turnStartedEmitted = true;
+      flush();
+      opts.emit({ type: "turn_started" });
+    };
     /** Answers of results that came while steered messages were still queued: they lead the final one. */
     const held: string[] = [];
     let followUp: ReturnType<typeof setTimeout> | null = null;
@@ -1575,18 +1781,32 @@ export function runTurnOnProcess(
         if (!support.next) {
           return { status: "unsupported", reason: `Claude Code ${version()} reads messages only between turns` };
         }
-        const urgent = messages.some((m) => m.urgent);
-        // Urgent where the CLI can't move work aside: the engine stops the turn and starts it again instead. A
-        // delegated call moves aside in its worker, whatever the CLI can do.
-        if (urgent && !support.now && !opts.onUrgent) {
+        const urgentRequested = messages.some((m) => m.urgent === true && m.waitsForRunningTools !== true);
+        // Explicit "Parar e mandar" where the CLI can't move work aside and no person card is open: the engine
+        // stops and restarts the turn instead. A delegated call moves aside in its worker, whatever the CLI can do.
+        if (urgentRequested && proc.personRequests === 0 && !support.now && !opts.onUrgent) {
           return { status: "unsupported", reason: `Claude Code ${version()} can't take an urgent message mid-turn` };
         }
+        let triggeredNow = false;
+        const hasInFlightTools = proc.parser.inFlight().length > 0;
         for (const m of messages) {
-          const priority = m.urgent && support.now ? "now" : "next";
-          proc.write(userMessageLine(input(m.text), { uuid: m.uuid, priority, origin: { kind: "human" } }));
+          const human = m.waitsForRunningTools !== true;
+          const useNow = human && proc.personRequests === 0 && support.now && (m.urgent === true || hasInFlightTools);
+          const priority = useNow ? "now" : "next";
+          proc.write(
+            userMessageLine(input(m.text), {
+              uuid: m.uuid,
+              priority,
+              ...(human ? { origin: { kind: "human" } } : {}),
+            }),
+          );
           outstanding.add(m.uuid);
+          if (useNow) {
+            untakenNowSteers.add(m.uuid);
+            triggeredNow = true;
+          }
         }
-        if (urgent) opts.onUrgent?.();
+        if ((triggeredNow || urgentRequested) && proc.personRequests === 0) opts.onUrgent?.();
         return { status: "accepted", accepted: messages.map((m) => m.uuid) };
       },
       task: (t) => {
@@ -1667,6 +1887,7 @@ export function runTurnOnProcess(
         return;
       }
       // The next turn began: it reads the notices that came before it.
+      if (parsed.turnStart) emitTurnStarted();
       if (between && (parsed.turnStart || parsed.events.length > 0)) {
         between = false;
         unheard = 0;
@@ -1679,7 +1900,11 @@ export function runTurnOnProcess(
       for (const e of parsed.events) {
         if (e.type === "steer_read") {
           // Only ours (the list may name messages this turn never sent).
-          const ours = e.uuids.filter((u) => outstanding.delete(u));
+          const ours = e.uuids.filter((u) => {
+            const had = outstanding.delete(u);
+            untakenNowSteers.delete(u);
+            return had;
+          });
           if (ours.length) {
             flush();
             opts.emit({ type: "steer_read", uuids: ours });
@@ -1701,12 +1926,37 @@ export function runTurnOnProcess(
         finish({ final: canceled, interrupted: true });
         return;
       }
+      // A priority-"now" steer aborted running tools (docs/adr/doug-0091-steer-like-lab.md): close their pending chips
+      // and keep the turn open while the CLI starts the follow-up turn that reads the steer.
+      if (parsed.abortedTools && !opts.signal?.aborted && !proc.exited && untakenNowSteers.size > 0) {
+        flush();
+        for (const call of parsed.interruptedTools ?? []) {
+          opts.emit(
+            clean({
+              type: "tool_call",
+              id: call.id,
+              name: call.name,
+              input: call.input,
+              executed: { content: "Interrupted by user message.", isError: true },
+            }),
+          );
+        }
+        if (final.type === "done") {
+          if (final.text) held.push(final.text);
+          heldFinal = final;
+        }
+        between = true;
+        unheard = 0;
+        proc.parser.beginTurn();
+        followUp = setTimeout(() => finish(heldFinal ? { final: heldEnd(heldFinal) } : { died: true }), followUpMs);
+        return;
+      }
       // The CLI runs another turn for this request: steered messages still queued (the turn ended before
       // a tool boundary), work moved to the background still running, or a background task's notice the
       // model never saw. This request goes on until that turn's result and the answers join. A plan
       // limit or a failed login ends it (the next turn would fail the same way).
       const goesOn = final.type === "done" || (final.type === "error" && final.code === "claude_failed");
-      const queuedMessages = outstanding.size > 0 && parsed.queued !== 0;
+      const queuedMessages = (outstanding.size > 0 && parsed.queued !== 0) || untakenNowSteers.size > 0;
       const work = movedRunning();
       const notice = unheard > 0;
       unheard = 0;
@@ -1796,6 +2046,7 @@ export function runTurnOnProcess(
     if (opts.signal?.aborted) return onAbort();
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     proc.write(userMessageLine(input(prompt)));
+    if (proc.initSeen) emitTurnStarted();
     if (opts.endInput) proc.endInput();
   });
 }
@@ -1826,6 +2077,8 @@ export interface BrainManagerOptions {
   /** How Claude Code starts (a worker under systemd: in the agent's AI CLIs slice, `scope-gate.ts`). */
   spawn?: Spawn;
   idleMs?: number;
+  /** Tests: override per-profile idle windows when `idleMs` is unset. */
+  tierIdleMs?: { default: number; coding: number };
   maxProcesses?: number;
   deltaMs?: number;
   /** Tests: `STEER_FOLLOW_UP_MS`. */
@@ -1838,8 +2091,16 @@ export interface BrainManagerOptions {
   dueWaitMs?: number;
   /** Tests: `MCP_MISSING_RETRY_MS`. */
   mcpRetryMs?: number;
+  /** Called when a turn finishes on process `id`, so the MCP bridge can release tracked person waits. */
+  onTurnEnd?: (id: string) => void;
   /** Tests: how long each phase of a turn may stay quiet (`CLAUDE_SILENCE`). */
   silence?: ClaudeSilence;
+  /** Tests: timeout for outgoing control requests (`CONTROL_REQUEST_MS`). */
+  controlTimeoutMs?: number;
+  /** Whether a person's browser handoff (`pending` or `active`) holds this agent's session open (doug-0095 §2). */
+  hasHandoff?: (agentId: string) => boolean;
+  /** Clock for idle and held-work ceilings (tests). */
+  now?: () => number;
   log?: (line: string) => void;
 }
 
@@ -1852,6 +2113,11 @@ interface Live {
   account: string | null;
   /** Launch settings: a turn asking for others restarts the process (resumed). */
   sig: string;
+  /** Structural launch settings fields used to compute `cli_config_restart` diff field names. */
+  sigParts: Record<string, unknown>;
+  /** Model and effort currently applied to this process (updated via live setters, doug-0093). */
+  appliedModel: string | null;
+  appliedEffort: BrainEffort | null;
   /** What `ran` remembers for it: the session, in its account. */
   ranKey: string;
   /** Where its session's first system text is kept (`sessionSystem`). */
@@ -1869,6 +2135,7 @@ interface Live {
   /** A new session: its next turn opens with "# This conversation" (protocol 40, `turnPrompt`). */
   opening: boolean;
   busy: boolean;
+  tier: BrainIdleTier;
   lastUsed: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
   persistent: boolean;
@@ -2005,10 +2272,23 @@ export class BrainManager {
   private readonly keeps = new Map<string, ReadonlySet<string>>();
   /** Ended background shells of sessions with no process to tell, by `brainKey`: their next turn hears of them. */
   private readonly notices = new Map<string, ToolNotice[]>();
+  /** CLI versions whose live setters (`set_model` / `apply_flag_settings`) failed: fall back to process restart. */
+  private readonly liveSettersUnsupported = new Set<string>();
+  /** Count of structural process restarts due to configuration changes (docs/adr/doug-0093-stable-cli-session.md). */
+  private configRestarts = 0;
   private readonly log: (line: string) => void;
 
   constructor(private readonly opts: BrainManagerOptions) {
     this.log = opts.log ?? (() => {});
+  }
+
+  /** Number of structural config-triggered process restarts recorded by this manager. */
+  get configRestartCount() {
+    return this.configRestarts;
+  }
+
+  private now() {
+    return (this.opts.now ?? Date.now)();
   }
 
   /**
@@ -2029,10 +2309,21 @@ export class BrainManager {
     return keep !== undefined && l.account !== null && !keep.has(l.account);
   }
 
-  /** New limits from the config: idle time for processes started from now on, the process cap at once. */
-  setLimits(limits: { idleMs?: number; maxProcesses?: number }) {
-    if (limits.idleMs !== undefined) this.opts.idleMs = limits.idleMs;
-    if (limits.maxProcesses !== undefined) this.opts.maxProcesses = limits.maxProcesses;
+  /** New limits from the config: idle time for processes started from now on (`null` restores tier defaults), cap at once. */
+  setLimits(limits: { idleMs?: number | null; maxProcesses?: number }) {
+    if (limits.idleMs === null) delete this.opts.idleMs;
+    else if (limits.idleMs !== undefined) this.opts.idleMs = limits.idleMs;
+    if (limits.maxProcesses !== undefined) {
+      this.opts.maxProcesses = limits.maxProcesses;
+      for (const agentId of new Set([...this.live.values()].map((l) => l.agentId))) this.trim(agentId);
+    }
+  }
+
+  /** Idle window in ms for `tier` (`idleMs` override wins over profile defaults). */
+  idleMsFor(tier: BrainIdleTier): number {
+    if (this.opts.idleMs !== undefined) return this.opts.idleMs;
+    if (this.opts.tierIdleMs) return tier === "coding" ? this.opts.tierIdleMs.coding : this.opts.tierIdleMs.default;
+    return tier === "coding" ? BRAIN_CODING_IDLE_MS : BRAIN_DEFAULT_IDLE_MS;
   }
 
   /** Persistent processes alive now (tests, status). */
@@ -2095,6 +2386,16 @@ export class BrainManager {
     if (!proc) return;
     proc.bridgeCalls = Math.max(0, proc.bridgeCalls + delta);
     proc.bridgeChangedAt = Date.now();
+  }
+
+  /**
+   * A person-facing card opened (+1) or settled (-1) on process `id` (docs/adr/doug-0091-steer-like-lab.md):
+   * while `personRequests > 0`, live steers wait instead of preempting running tools.
+   */
+  personWait(id: string, delta: 1 | -1) {
+    const proc = this.bridge.get(id)?.proc;
+    if (!proc) return;
+    proc.personRequests = Math.max(0, proc.personRequests + delta);
   }
 
   /**
@@ -2194,24 +2495,101 @@ export class BrainManager {
     }
   }
 
-  private signature(cwd: string, req: BrainTurnRequest, ctx: BrainTurnContext) {
+  private desiredModelOf(req: BrainTurnRequest, ctx: BrainTurnContext): string | null {
+    const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
+    const plan = keyPlan && planForTurn(keyPlan, req.model);
+    const raw = plan ? claudeCodeModel(plan, req.model) : typeof req.model === "string" ? req.model : undefined;
+    return raw && MODEL.test(raw) ? raw : null;
+  }
+
+  private desiredEffortOf(req: BrainTurnRequest): BrainEffort | null {
+    return isBrainEffort(req.effort) ? req.effort : null;
+  }
+
+  /**
+   * Structural launch settings (docs/adr/doug-0093-stable-cli-session.md). Excludes `model` and `effort` for standard
+   * accounts so changes apply live via control requests without cold-starting the CLI. For coding plans (`planKey`),
+   * hashes the endpoint/env settings from `planForTurn` so switching to a model on a different endpoint restarts cleanly.
+   */
+  private signatureParts(cwd: string, req: BrainTurnRequest, ctx: BrainTurnContext): Record<string, unknown> {
     const secret = ctx.planKey?.key ?? ctx.oauthToken;
-    return JSON.stringify({
+    const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
+    const plan = keyPlan && planForTurn(keyPlan, req.model);
+    const planModel = plan ? claudeCodeModel(plan, req.model) : undefined;
+    const planEnv = plan
+      ? createHash("sha256")
+          .update(JSON.stringify(accountSettingsEnv(plan, planModel)))
+          .digest("hex")
+          .slice(0, 16)
+      : null;
+    return {
       cwd,
-      model: req.model ?? null,
       personal: req.personalMcp === true,
       perm: req.permissions ?? null,
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
-      // Another account or effort: a new process (in the other account, a new session); a new key or token too.
+      // Another account, key or token: a new process (in the other account, a new session).
       account: ctx.accountHome ? (req.account ?? null) : null,
       key: secret ? createHash("sha256").update(secret).digest("hex").slice(0, 16) : null,
-      effort: isBrainEffort(req.effort) ? req.effort : null,
+      // Coding plan endpoint/env mapping (`--settings`): restarts only when the endpoint or env map changes.
+      planEnv,
       // Another context limit: a new process (resumed), started with it.
       context: isContextTokens(req.contextTokens) ? req.contextTokens : null,
       // Its commits' lines are in its env (`co-authors.ts`): turned off or the agent renamed, a new one (resumed).
       coAuthors: coAuthorLines(ctx.agent),
-    });
+    };
+  }
+
+  private diffSignatureFields(prev: Record<string, unknown>, next: Record<string, unknown>): string[] {
+    const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+    const diff: string[] = [];
+    for (const k of keys) {
+      if (JSON.stringify(prev[k]) !== JSON.stringify(next[k])) diff.push(k);
+    }
+    return diff.sort();
+  }
+
+  private async applyLiveSettings(
+    live: Live,
+    desiredModel: string | null,
+    desiredEffort: BrainEffort | null,
+    ctx: BrainTurnContext,
+  ): Promise<boolean> {
+    const modelChanged = desiredModel !== live.appliedModel;
+    const effortChanged = desiredEffort !== live.appliedEffort;
+    if (!modelChanged && !effortChanged) return true;
+    if (live.proc.exited) return false;
+    const versionKey = live.proc.cliVersion ?? "unknown";
+    if (this.liveSettersUnsupported.has(versionKey)) return false;
+    const timeoutMs = this.opts.controlTimeoutMs ?? CONTROL_REQUEST_MS;
+    const init = await live.proc.ensureControlInitialized(timeoutMs);
+    if (!init.ok) {
+      if (!live.proc.exited) this.liveSettersUnsupported.add(versionKey);
+      this.log(`[${ctx.agent.handle}] claude live setter initialize failed (${init.error ?? "unknown"}); restarting`);
+      return false;
+    }
+    if (modelChanged) {
+      const res = await live.proc.sendControl({ subtype: "set_model", model: desiredModel ?? "default" }, timeoutMs);
+      if (!res.ok) {
+        if (!live.proc.exited) this.liveSettersUnsupported.add(versionKey);
+        this.log(`[${ctx.agent.handle}] claude set_model failed (${res.error ?? "unknown"}); restarting`);
+        return false;
+      }
+      live.appliedModel = desiredModel;
+    }
+    if (effortChanged) {
+      const res = await live.proc.sendControl(
+        { subtype: "apply_flag_settings", settings: { effortLevel: desiredEffort } },
+        timeoutMs,
+      );
+      if (!res.ok) {
+        if (!live.proc.exited) this.liveSettersUnsupported.add(versionKey);
+        this.log(`[${ctx.agent.handle}] claude apply_flag_settings failed (${res.error ?? "unknown"}); restarting`);
+        return false;
+      }
+      live.appliedEffort = desiredEffort;
+    }
+    return true;
   }
 
   private async runTurn(
@@ -2252,23 +2630,45 @@ export class BrainManager {
     await yieldRoute("claude_code", ctx.accountHome);
     // The runner began to stop during the awaits since the turn came in: `close` wouldn't reach a process started now.
     if (this.closed) return errorEvent("runner_stopping", "The runner is stopping.", true);
-    const sig = this.signature(cwd, req, ctx);
+    const sigParts = this.signatureParts(cwd, req, ctx);
+    const sig = JSON.stringify(sigParts);
+    const desiredModel = this.desiredModelOf(req, ctx);
+    const desiredEffort = this.desiredEffortOf(req);
     let live = this.live.get(key);
     // A turn Claude Code runs by itself there (or one due): its output would read as this turn's. Wait for
     // its end (output discarded) and keep the process, with the agent's background jobs; kill only a stuck one.
     if (live && live.sig === sig && live.proc.onItsOwn) live = await this.awaitOwnTurn(live, session, ctx);
     if (live && (live.proc.exited || live.sig !== sig)) {
+      if (!live.proc.exited && live.sig !== sig) {
+        const diffFields = this.diffSignatureFields(live.sigParts, sigParts);
+        this.configRestarts += 1;
+        this.log(
+          `claude cli_config_restart reason=configuration-change fields=${diffFields.join(",")} count=${this.configRestarts}`,
+        );
+      }
+      this.drop(live);
+      live = undefined;
+    }
+    if (live && !(await this.applyLiveSettings(live, desiredModel, desiredEffort, ctx))) {
       this.drop(live);
       live = undefined;
     }
     const keepAlive = req.keepAlive !== false;
     warm = Boolean(live);
-    if (!live && keepAlive) {
-      if (this.alive(ctx.agent.id) >= this.max) this.closeIdle(this.lruIdle(ctx.agent.id));
-      // Over the cap when every process is busy or holds work: the turn still gets its own (the agent works on
-      // several conversations at once); `trim` closes the extra as turns end.
-      live = await this.spawn(key, session, cwd, req, ctx, sig, true, this.resumeFor(cwd, session, req, ctx));
-      started = live;
+    if (!live) {
+      const resume = this.resumeFor(cwd, session, req, ctx);
+      if (req.requireResume === true && !resume) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
+      if (keepAlive) {
+        if (this.alive(ctx.agent.id) >= this.max) this.closeIdle(this.lruIdle(ctx.agent.id));
+        // Over the cap when every process is busy or holds work: the turn still gets its own (the agent works on
+        // several conversations at once); `trim` closes the extra as turns end.
+        live = await this.spawn(key, session, cwd, req, ctx, sig, sigParts, true, resume);
+        started = live;
+      } else {
+        return this.oneShot(key, session, cwd, req, ctx, sig, sigParts, resume, true);
+      }
     }
     if (live) {
       const out = await this.onLive(live, req, ctx);
@@ -2279,7 +2679,7 @@ export class BrainManager {
       if (out.stalled) {
         this.logStall(ctx, session, out.stalled, "resuming one-shot");
         const resume = this.resumeFor(cwd, session, req, ctx, true);
-        return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, "", out.stalled);
+        return this.oneShot(key, session, cwd, req, ctx, sig, sigParts, resume, true, "", out.stalled);
       }
       // Died mid-turn: the same turn again, one-shot, resuming the session. Why it died is logged, and kept for the
       // error should the one-shot die without a word.
@@ -2289,12 +2689,18 @@ export class BrainManager {
         `[${ctx.agent.handle}] brain process for ${session.slice(0, 8)} died mid-turn (${died}); resuming one-shot`,
       );
       if (live.proc.stderr.startsWith("ENOENT")) return this.cliMissing();
+      if (req.requireResume === true && WRONG_SESSION_FLAG.test(live.proc.stderr)) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
       // Started without our MCP server: a moment for the bridge before the next process dials it.
       if (MCP_MISSING.test(live.proc.stderr)) await this.mcpPause();
       const resume = this.resumeFor(cwd, session, req, ctx, true);
-      return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, line);
+      if (req.requireResume === true && !resume) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
+      return this.oneShot(key, session, cwd, req, ctx, sig, sigParts, resume, true, line);
     }
-    return this.oneShot(key, session, cwd, req, ctx, sig, this.resumeFor(cwd, session, req, ctx), true);
+    return this.oneShot(key, session, cwd, req, ctx, sig, sigParts, this.resumeFor(cwd, session, req, ctx), true);
   }
 
   /**
@@ -2389,6 +2795,7 @@ export class BrainManager {
     stalledBefore?: StallInfo,
   ): Promise<TurnOutcome> {
     live.busy = true;
+    live.tier = brainIdleTierOf(req.idleTier);
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
     const bridge = this.bridge.get(live.id);
@@ -2468,7 +2875,9 @@ export class BrainManager {
     } finally {
       if (this.running.get(req.runId) === live) this.running.delete(req.runId);
       live.busy = false;
-      live.lastUsed = Date.now();
+      live.lastUsed = this.now();
+      live.proc.personRequests = 0;
+      this.opts.onTurnEnd?.(live.id);
       if (bridge) {
         bridge.runId = null;
         bridge.runToken = null;
@@ -2491,6 +2900,7 @@ export class BrainManager {
     req: BrainTurnRequest,
     ctx: BrainTurnContext,
     sig: string,
+    sigParts: Record<string, unknown>,
     resume: boolean,
     mayRetryFlag: boolean,
     /** The error line of a process that died on this turn before: said when this one dies without a word. */
@@ -2498,7 +2908,7 @@ export class BrainManager {
     /** This turn stalled before and is sent again: told so, and a second stall ends it. */
     stalledBefore?: StallInfo,
   ): Promise<WireBrainEvent> {
-    const live = await this.spawn(key, session, cwd, req, ctx, sig, false, resume);
+    const live = await this.spawn(key, session, cwd, req, ctx, sig, sigParts, false, resume);
     const out = await this.onLive(live, req, ctx, stalledBefore);
     this.drop(live);
     if (out.final) return out.final;
@@ -2511,6 +2921,7 @@ export class BrainManager {
         req,
         ctx,
         sig,
+        sigParts,
         this.resumeFor(cwd, session, req, ctx, true),
         false,
         earlier,
@@ -2520,13 +2931,19 @@ export class BrainManager {
     // Stalled again on its resumed session: whatever hangs there would hang a third time.
     if (out.stalled) {
       this.logStall(ctx, session, out.stalled, "ending the turn (it stalled before too)");
-      return errorEvent("brain_stalled", stalledAgainMessage(out.stalled), false);
+      return {
+        ...errorEvent("brain_stalled", stalledAgainMessage(out.stalled), false),
+        ...(live.proc.parser.worked ? { worked: true } : {}),
+      };
     }
     if (live.proc.stderr.startsWith("ENOENT")) return this.cliMissing();
     const fast = Date.now() - live.proc.startedAt <= FAST_FAIL_MS;
     // Never into `--resume` on a delegated CLI: a transcript it doesn't own is what that answer may mean.
     if (mayRetryFlag && fast && WRONG_SESSION_FLAG.test(live.proc.stderr) && (resume || !ctx.delegated)) {
-      return this.oneShot(key, session, cwd, req, ctx, sig, !resume, false, earlier, stalledBefore);
+      if (req.requireResume === true && resume) {
+        return errorEvent("session_not_found", "The CLI session is no longer on this computer.", true);
+      }
+      return this.oneShot(key, session, cwd, req, ctx, sig, sigParts, !resume, false, earlier, stalledBefore);
     }
     // Started without our MCP server (`MCP_MISSING`): once more on a new process, resuming what this one did. Once a
     // turn: a routine's (never kept alive) here, a kept-alive one's after the one-shot that followed its process.
@@ -2543,6 +2960,7 @@ export class BrainManager {
         req,
         ctx,
         sig,
+        sigParts,
         again,
         false,
         redactedLine(live.proc.stderr, ctx) || earlier,
@@ -2569,6 +2987,7 @@ export class BrainManager {
     req: BrainTurnRequest,
     ctx: BrainTurnContext,
     sig: string,
+    sigParts: Record<string, unknown>,
     persistent: boolean,
     resume: boolean,
   ): Promise<Live> {
@@ -2576,7 +2995,7 @@ export class BrainManager {
     const dir = path.join(ctx.delegated?.room ?? this.opts.root, id);
     mkdirSync(dir, { recursive: true, mode: ctx.delegated ? 0o750 : 0o700 });
     try {
-      return await this.start(id, dir, key, session, cwd, req, ctx, sig, persistent, resume);
+      return await this.start(id, dir, key, session, cwd, req, ctx, sig, sigParts, persistent, resume);
     } catch (err) {
       // Refused on the way (the worker went, a folder root won't build): no process will clean up after it.
       this.bridge.delete(id);
@@ -2594,6 +3013,7 @@ export class BrainManager {
     req: BrainTurnRequest,
     ctx: BrainTurnContext,
     sig: string,
+    sigParts: Record<string, unknown>,
     persistent: boolean,
     resume: boolean,
   ): Promise<Live> {
@@ -2786,6 +3206,7 @@ export class BrainManager {
       this.opts.spawn,
       ctx.oauthToken,
       settings.env,
+      () => this.now(),
     );
     if (mode === "chat") proc.lock = chatToolsBreach;
     else if (delegated) proc.lock = delegatedToolsBreach;
@@ -2803,6 +3224,9 @@ export class BrainManager {
       proc,
       account: ctx.accountHome && typeof req.account === "string" ? req.account : null,
       sig,
+      sigParts,
+      appliedModel: model && MODEL.test(model) ? model : null,
+      appliedEffort: isBrainEffort(req.effort) ? req.effort : null,
       ranKey,
       keptSystem,
       dir,
@@ -2818,7 +3242,8 @@ export class BrainManager {
       opening: !resume || !started.kept,
       // Its turn comes next (`onLive`): a turn starting meanwhile must not take it for an idle one to close.
       busy: true,
-      lastUsed: Date.now(),
+      tier: brainIdleTierOf(req.idleTier),
+      lastUsed: this.now(),
       idleTimer: null,
       persistent,
     };
@@ -2894,15 +3319,25 @@ export class BrainManager {
     }
   }
 
+  private canRelease(live: Live, quietLimitMs = WORK_HOLD_QUIET_MS): boolean {
+    return (
+      !live.busy &&
+      !live.dropped &&
+      !live.proc.exited &&
+      !live.proc.holdsWorkAt(this.now(), quietLimitMs) &&
+      !this.opts.hasHandoff?.(live.agentId)
+    );
+  }
+
   private armIdle(live: Live) {
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = setTimeout(() => {
-      if (live.busy) return;
-      // Its dev server or watcher would die with it: looked at again later.
-      if (live.proc.holdsWork) return this.armIdle(live);
+      if (live.busy || live.dropped) return;
+      // Its dev server, watcher or active browser handoff keeps it open until the hold expires (doug-0095 §2).
+      if (!this.canRelease(live)) return this.armIdle(live);
       this.log(`brain process ${live.key.split(":")[1]?.slice(0, 8) ?? ""} idle; closing`);
       this.drop(live);
-    }, this.opts.idleMs ?? BRAIN_IDLE_MS);
+    }, this.idleMsFor(live.tier));
     live.idleTimer.unref?.();
   }
 
@@ -2911,29 +3346,49 @@ export class BrainManager {
   }
 
   /**
-   * The least recently used process between turns that holds no work of the agent's (of `agentId`'s when given).
-   * `spare` (a `brainKey`) comes last: the turn waiting for room would start that session again at once.
+   * The next idle process to close: `default` LRU first, then `coding` LRU, and `spare` (the waiting turn's own
+   * session) last (`doug-0095` §3). Within one `agentId`, all sessions share the agent's tier so LRU decides.
    */
   private lruIdle(agentId?: string, spare?: string): Live | undefined {
     let lru: Live | undefined;
-    const rank = (l: Live) => (l.key === spare ? Number.MAX_SAFE_INTEGER : l.lastUsed);
+    const compare = (a: Live, b: Live) => {
+      const aSpare = a.key === spare ? 1 : 0;
+      const bSpare = b.key === spare ? 1 : 0;
+      if (aSpare !== bSpare) return aSpare - bSpare;
+      const aCoding = a.tier === "coding" ? 1 : 0;
+      const bCoding = b.tier === "coding" ? 1 : 0;
+      if (aCoding !== bCoding) return aCoding - bCoding;
+      return a.lastUsed - b.lastUsed;
+    };
     for (const l of this.live.values()) {
-      if (l.busy || !l.persistent || l.proc.holdsWork || (agentId !== undefined && l.agentId !== agentId)) continue;
-      if (!lru || rank(l) < rank(lru)) lru = l;
+      if (!l.persistent || !this.canRelease(l) || (agentId !== undefined && l.agentId !== agentId)) continue;
+      if (!lru || compare(l, lru) < 0) lru = l;
     }
     return lru;
   }
 
-  /** What `reclaimIdle(spare)` would close: when it was last used, and whether it is `spare`'s (system mode's root picks). */
-  idleCandidate(spare?: string): { since: number; spare: boolean } | null {
+  /** What `reclaimIdle(spare)` would close: when it was last used, its tier, and whether it is `spare`'s. */
+  idleCandidate(spare?: string): { since: number; spare: boolean; tier: BrainIdleTier } | null {
     const l = this.lruIdle(undefined, spare);
-    return l ? { since: l.lastUsed, spare: l.key === spare } : null;
+    return l ? { since: l.lastUsed, spare: l.key === spare, tier: l.tier } : null;
   }
 
   private closeIdle(l: Live | undefined, why = "for another conversation") {
     if (!l) return;
     this.log(`brain process ${l.key.split(":")[1]?.slice(0, 8) ?? ""} idle; closing ${why}`);
     this.drop(l);
+  }
+
+  private waitExit(proc: ClaudeProcess): Promise<void> {
+    if (proc.exited) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const late = setTimeout(resolve, RECLAIM_EXIT_MS);
+      late.unref?.();
+      proc.onExit(() => {
+        clearTimeout(late);
+        resolve();
+      });
+    });
   }
 
   /** Back within the agent's cap once its turns end: the least recently used idle processes close first. */
@@ -2954,15 +3409,47 @@ export class BrainManager {
     const l = this.lruIdle(undefined, spare);
     if (!l) return false;
     this.closeIdle(l, "to make room for a turn");
-    await new Promise<void>((resolve) => {
-      const late = setTimeout(resolve, RECLAIM_EXIT_MS);
-      late.unref?.();
-      l.proc.onExit(() => {
-        clearTimeout(late);
-        resolve();
-      });
-    });
+    await this.waitExit(l.proc);
     return true;
+  }
+
+  /** Low memory (doug-0095 §2, §4): closes idle processes whose held background work has been quiet for `quietMs`. */
+  async releaseQuietHeld(quietMs = WORK_HOLD_LOW_MEM_QUIET_MS): Promise<number> {
+    const now = this.now();
+    const targets = [...this.live.values()].filter(
+      (l) =>
+        l.persistent &&
+        !l.busy &&
+        !l.dropped &&
+        !l.proc.exited &&
+        l.proc.hasRawWork &&
+        !l.proc.holdsWorkAt(now, quietMs) &&
+        !this.opts.hasHandoff?.(l.agentId),
+    );
+    if (targets.length === 0) return 0;
+    await Promise.all(
+      targets.map((l) => {
+        this.closeIdle(l, "holding quiet background work");
+        return this.waitExit(l.proc);
+      }),
+    );
+    return targets.length;
+  }
+
+  /** Critical memory or `park` (doug-0095 §4): closes every releasable idle process at once (`includeCoding` defaults to true). */
+  async releaseAllIdle(opts?: { includeCoding?: boolean }): Promise<number> {
+    const includeCoding = opts?.includeCoding !== false;
+    const targets = [...this.live.values()].filter(
+      (l) => l.persistent && (includeCoding || l.tier !== "coding") && this.canRelease(l),
+    );
+    if (targets.length === 0) return 0;
+    await Promise.all(
+      targets.map((l) => {
+        this.closeIdle(l, "to free memory");
+        return this.waitExit(l.proc);
+      }),
+    );
+    return targets.length;
   }
 
   private drop(live: Live) {

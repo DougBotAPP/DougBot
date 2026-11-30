@@ -188,10 +188,24 @@ export function Popover() {
     }
   }, [helpKeys]);
 
-  // "há 2 min" stays true.
+  // "há 2 min" stays true while the popover is visible (no 30s wakeups while hidden).
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sync = () => {
+      if (document.visibilityState === "visible") {
+        setNow(Date.now());
+        if (!timer) timer = setInterval(() => setNow(Date.now()), 30_000);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   // Preferences › Updates › "Install updates by itself, at night": the update the check found installs in the
@@ -214,6 +228,7 @@ export function Popover() {
     readList();
   });
   // Preferences changes these two in its own window: read them again when this one is in front.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: readList closes cleanly over current host
   useEffect(() => {
     const reread = () => {
       setMenuBarPref(readPref<boolean | null>(MENU_BAR_PREF, null));
@@ -221,7 +236,7 @@ export function Popover() {
     };
     window.addEventListener("storage", reread);
     return () => window.removeEventListener("storage", reread);
-  });
+  }, [host]);
 
   // The window follows the card's height, which `.dk-pop` caps. Its layout height: the drawn box is smaller
   // while the card's entrance animation scales it.
