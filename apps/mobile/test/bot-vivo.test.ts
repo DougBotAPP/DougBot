@@ -250,4 +250,13 @@ describe("phone screens use kit live faces and drop working dots", () => {
     expect(src("features/chat/MessageRow.tsx")).toContain("<Face who={m.author} channelId={m.channelId}");
     expect(src("providers/AppProviders.tsx")).toContain("<BotClockProvider>");
   });
+
+  test("WithPresence never draws a rounded-square outline around working agents or Doug", () => {
+    const badge = src("ui/PresenceBadge.tsx");
+    expect(badge).not.toContain("AT_WORK");
+    expect(badge).not.toContain("styles.atWork");
+    expect(badge).not.toContain("borderWidth:");
+    expect(badge).toContain("if (!presence || !dot) return <>{children}</>;");
+    expect(badge).toContain("<PresenceBadge presence={presence}");
+  });
 });

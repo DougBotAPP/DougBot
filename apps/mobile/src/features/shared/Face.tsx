@@ -45,7 +45,7 @@ export function Face({
   /** Agents only: the sky tile (default by size, see AgentAvatar). */
   framed?: boolean;
   presence?: boolean;
-  /** With `presence`: false draws only the ring of work, no dot (a header, whose line says the presence). */
+  /** With `presence`: false omits the corner dot (e.g. a header whose subtitle already states the presence). */
   dot?: boolean;
   ring?: string;
   /** The tile's corner (default 30% of the side, see AgentAvatar). */
@@ -132,7 +132,7 @@ export function AgentFace({
   framed?: boolean;
   /** Its presence badge outside the corner (ADR 0084). */
   presence?: boolean;
-  /** With `presence`: false draws only the ring of work, no dot (a header, whose line says the presence). */
+  /** With `presence`: false omits the corner dot (e.g. a header whose subtitle already states the presence). */
   dot?: boolean;
   /** The surface behind the badge (default the page's color). */
   ring?: string;
