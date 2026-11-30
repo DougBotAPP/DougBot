@@ -6,7 +6,7 @@ import { createJevRouterStrategy, SPOKEN_TO } from "../src";
 // `bun run eval:router`.
 
 test("every case is well formed: known agents, no @mention, and each language asks the four ways", () => {
-  const handles = new Set(TEAM.map((a) => a.handle));
+  const handles = new Set([...TEAM.map((a) => a.handle), "doug"]);
   const ids = new Set<string>();
   for (const c of ROUTER_CASES) {
     expect(ids.has(c.id), c.id).toBe(false);
@@ -134,6 +134,47 @@ test("the harness: the default cases pass on a Jev that gives every agent too li
   try {
     for (const c of ROUTER_CASES.filter((r) => r.kind === "default")) {
       const r = await evaluation.run(c, low(c.id === "pt-default-ack" ? 0.1 : 0.3));
+      expect(r.picked, c.id).toEqual(c.answers);
+    }
+  } finally {
+    await evaluation.close();
+  }
+});
+
+test("the harness: channel-lead coordination, private channel guard and released-turn guard pass", async () => {
+  const leadJev = (c: RouterCase) =>
+    createJevRouterStrategy({
+      key: "k",
+      recordUsage: async () => {},
+      fetch: (async (_url: string, init: RequestInit) => {
+        const { questions } = JSON.parse(String(init.body)) as {
+          questions: Record<string, { instructions: { agent?: { handle: string } } }>;
+        };
+        const isCoord = c.id.includes("coordination");
+        const answers: Record<string, unknown> = {
+          needs_agent: { noul: c.forSomeoneElse ? 0.4 : 0.9 },
+          for_everyone: { noul: 0.1 },
+          needs_coordination: { noul: isCoord ? 0.85 : 0.1 },
+        };
+        for (const [id, q] of Object.entries(questions)) {
+          if (id.startsWith("agent_")) {
+            answers[id] = {
+              noul:
+                c.id === "pt-lead-private-channel" && q.instructions.agent?.handle === "@ada"
+                  ? 0.9
+                  : isCoord
+                    ? 0.6
+                    : 0.2,
+            };
+          }
+        }
+        return Response.json({ answers });
+      }) as unknown as typeof fetch,
+    });
+  const evaluation = await routerEval();
+  try {
+    for (const c of ROUTER_CASES.filter((r) => r.kind === "lead")) {
+      const r = await evaluation.run(c, leadJev(c));
       expect(r.picked, c.id).toEqual(c.answers);
     }
   } finally {

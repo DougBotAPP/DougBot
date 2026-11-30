@@ -3,6 +3,7 @@ import { deletedHandle, requireAgentManager } from "./agents";
 import { recordAudit } from "./audit";
 import { invalidateOrg } from "./cache";
 import { stopOrgWork } from "./cancel";
+import { demoteChannelAgentPolicies } from "./channel-policies";
 import { NotFoundError } from "./errors";
 import { publishAgentsChanged, publishChannelsChanged, publishOrgEvent } from "./events";
 import { unassignGone } from "./issues";
@@ -66,6 +67,8 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
   invalidateOrg(orgId);
   // Archived here or before, it is on no task from now on (ADR 0188).
   await unassignGone({ db, pubsub: deps.pubsub }, orgId, { type: "agent", id: agentId }).catch(() => null);
+  // Fail-closed: channels designating this agent as browser or lead demote atomically (doug-0097 §2, §4).
+  await demoteChannelAgentPolicies(db, orgId, agentId).catch(() => null);
 
   const open = await db
     .select()

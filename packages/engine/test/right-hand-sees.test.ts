@@ -26,6 +26,7 @@ import {
   retrieveForRun,
   rightHandPrompt,
   rulesForPerson,
+  rulesForRun,
   setAgentAudience,
   type ToolContext,
   type ToolSource,
@@ -485,6 +486,73 @@ describe("what it remembers is each person's, kept in their own DM with it", () 
     );
     expect((await rules(f.owner.id)).map((r) => r.content)).toEqual(["Responder em inglês"]);
     expect(await rules(bia.id)).toHaveLength(30);
+  });
+
+  test("a DM-taught personal rule follows its giver to #general, with no channelId, and into an isolated channel (doug-0097 §4)", async () => {
+    f = await setup({ rightHand: true });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const lodi = await lodiOf();
+    const dm = await lodiRun(f.owner.id, "sempre me responda em tópicos curtos");
+    const saved = await use(contextTools(), dm, "remember", {
+      content: "Responder em tópicos curtos",
+      kind: "rule",
+    });
+    expect(saved.isError).toBeFalsy();
+
+    // Applies when channelId is omitted.
+    const noChannel = await rulesForPerson(f.db, {
+      orgId: f.org.id,
+      agentId: lodi.id,
+      ownerUserId: lodi.ownerUserId,
+      personId: f.owner.id,
+    });
+    expect(noChannel.map((r) => r.content)).toEqual(["Responder em tópicos curtos"]);
+
+    // Applies when the giver calls Doug in #general (both rulesForPerson and rulesForRun), never for Bia.
+    const inGeneral = await rulesForPerson(f.db, {
+      orgId: f.org.id,
+      agentId: lodi.id,
+      ownerUserId: lodi.ownerUserId,
+      personId: f.owner.id,
+      channelId: f.general.id,
+    });
+    expect(inGeneral.map((r) => r.content)).toEqual(["Responder em tópicos curtos"]);
+    const biaInGeneral = await rulesForPerson(f.db, {
+      orgId: f.org.id,
+      agentId: lodi.id,
+      ownerUserId: lodi.ownerUserId,
+      personId: bia.id,
+      channelId: f.general.id,
+    });
+    expect(biaInGeneral).toEqual([]);
+
+    const generalCtx = await lodiRun(f.owner.id, "@doug faz um resumo", f.general.id);
+    const [generalRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, generalCtx.runId));
+    if (!generalRun) throw new Error("no general run");
+    expect((await rulesForRun(f.db, generalRun, lodi)).text).toContain("Responder em tópicos curtos");
+
+    // One-way fence (doug-0097 §4): personal rules still flow into an isolated channel for their giver.
+    const isolatedCh = await createChannel(f.db, f.owner.id, f.org.id, {
+      name: "cliente-sigilo",
+      visibility: "public",
+    });
+    await f.db
+      .update(schema.channels)
+      .set({ isolated: true })
+      .where(and(eq(schema.channels.orgId, f.org.id), eq(schema.channels.id, isolatedCh.id)));
+    const isoCtx = await lodiRun(f.owner.id, "@doug resume o status", isolatedCh.id);
+    const [isoRun] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, isoCtx.runId));
+    if (!isoRun) throw new Error("no iso run");
+    expect((await rulesForRun(f.db, isoRun, lodi)).text).toContain("Responder em tópicos curtos");
+    expect(
+      await rulesForPerson(f.db, {
+        orgId: f.org.id,
+        agentId: lodi.id,
+        ownerUserId: lodi.ownerUserId,
+        personId: bia.id,
+        channelId: isolatedCh.id,
+      }),
+    ).toEqual([]);
   });
 
   test("two people who say the same thing each keep theirs, when saved and after the nightly merge", async () => {

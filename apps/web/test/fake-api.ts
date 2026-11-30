@@ -353,6 +353,7 @@ export interface FakeState {
   separateOperation?: SeparateOperation;
   instinct?: { on: boolean; canEdit: boolean; purchaseLimitCents?: number | null };
   memoryReview?: { interval: 0 | 10 | 20 | 40; skillLearning: "automatic" | "ask" | "off"; canEdit: boolean };
+  channelLead?: { mode: "off" | "explicit" | "doug_default"; canEdit: boolean };
   /** What the organization's GitHub reaches (`githubApp.repositories`); unset = not connected. */
   githubRepos?: GitHubRepositories;
   /** The GitHub connection whose token GitHub no longer takes (its id): skills from private links say so. */
@@ -2438,6 +2439,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
         state.memoryReview = { ...now, ...input };
         return structuredClone(state.memoryReview);
+      },
+      channelLead: async () => structuredClone(state.channelLead ?? { mode: "off", canEdit: true }),
+      setChannelLead: async (orgId, mode) => {
+        log("orgs.setChannelLead", orgId, mode);
+        const now = { mode: "off" as const, canEdit: true, ...state.channelLead };
+        state.channelLead = { ...now, mode };
+        return structuredClone(state.channelLead);
       },
       setApprovalsLevel: async (orgId, { level, everyAgent }) => {
         log("orgs.setApprovalsLevel", orgId, { level, everyAgent });

@@ -3170,7 +3170,8 @@
       "follow_up": "{{name}}との会話の続き",
       "follow_up_female": "{{name}}との会話の続き",
       "default": "誰も呼ばれなかったため、{{name}}が回答しました",
-      "default_female": "誰も呼ばれなかったため、{{name}}が回答しました"
+      "default_female": "誰も呼ばれなかったため、{{name}}が回答しました",
+      "lead": "{{name}} がここで主導しました"
     }
   },
   "rightHand": {
@@ -16286,7 +16287,8 @@
       "notOwner": "これができるのは、このアカウントまたはプランを接続した人だけです。"
     },
     "channel": {
-      "membersForbidden": "メンバーを追加または削除できるのは、チャンネルを作成した人か管理者だけです。"
+      "membersForbidden": "メンバーを追加または削除できるのは、チャンネルを作成した人か管理者だけです。",
+      "invalidLeadMode": "オフ、選択したチャンネルのみ、またはデフォルトでDougから選んでください。"
     },
     "handle": {
       "invalid": "@は小文字、数字、-、_ で{{min}}〜{{max}}文字にしてください。",
@@ -24410,5 +24412,28 @@
     "components": "測定した部品",
     "relative": "基準のMacの{{n}}倍",
     "findings": "日々の作業が変わる点"
+  },
+  "channelLead": {
+    "title": "チャンネルリーダー",
+    "help": "共有チャンネルで複数エージェントへの依頼や宛先のないメッセージを1体のエージェントが調整します。直接メンションは常に指名されたエージェントへ届きます。",
+    "modeLabel": "リーダーモード",
+    "modeOff": "オフ",
+    "modeExplicit": "指定したチャンネルのみ",
+    "modeDougDefault": "共有チャンネルでは既定でDoug",
+    "adminsOnly": "ワークスペースを設定できる人だけが変更できます。",
+    "failed": "保存できませんでした。もう一度お試しください。",
+    "channelLeadLabel": "チャンネルリーダー",
+    "channelLeadHelp": "ワークスペースでチャンネルリーダーが有効なとき、複数エージェントへの依頼や宛先のないメッセージをここで調整します。",
+    "channelLeadInherit": "ワークスペースの既定に従う",
+    "channelLeadAgent": "特定のエージェント",
+    "channelLeadNone": "リーダーなし",
+    "chooseAgent": "エージェントを選ぶ",
+    "isolatedLabel": "独立メモリ",
+    "isolatedHelp": "ここでエージェントが学んだことや覚えたことはこのチャンネル内だけにとどまり、他の会話には出ません。",
+    "browserLabel": "このチャンネルのブラウザ",
+    "browserHelp": "ここでページを開いたりWebを閲覧したりできるエージェントを決めます。",
+    "browserMembers": "ブラウザを使えるメンバー全員",
+    "browserAgent": "1体のエージェントのみ",
+    "browserNone": "誰も使えない"
   }
 }

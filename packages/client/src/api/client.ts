@@ -151,6 +151,7 @@ import type {
   ChannelCard,
   ChannelCategory,
   ChannelInput,
+  ChannelLeadSettings,
   ChannelMember,
   ChannelOverride,
   Choices,
@@ -321,6 +322,7 @@ import type {
   NotificationPage,
   OpenedBugReport,
   Organization,
+  OrgChannelLeadMode,
   OrgOverview,
   OrgPlanUsage,
   OrgRoles,
@@ -919,6 +921,10 @@ export interface ApiClient {
       orgId: string,
       input: { interval?: MemoryReviewInterval; skillLearning?: SkillLearningMode },
     ): Promise<MemoryReviewSettings>;
+    /** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+    channelLead(orgId: string): Promise<ChannelLeadSettings>;
+    /** Changes the workspace channel lead mode (`configure` or `manage_channels`). */
+    setChannelLead(orgId: string, mode: OrgChannelLeadMode): Promise<ChannelLeadSettings>;
     overview(orgId: string): Promise<OrgOverview>;
     /** Members with presence. */
     people(orgId: string): Promise<Person[]>;

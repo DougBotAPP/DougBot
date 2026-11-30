@@ -185,7 +185,7 @@ describe("making it", () => {
     expect(channelOf("joao")).toBe("qg-estrategia");
     expect(channelOf("nina")).toBe("qg-estrategia");
 
-    // The QG de Tráfego's nine report to the MARK.
+    // The QG de Tráfego's nine report to the MARK, and MARK is set as the channel's lead (inactive while org mode is off).
     const mark = agents.get("mark");
     const team = [...agents.values()].filter((a) => a.reportsToAgentId === mark?.id).map((a) => a.handle);
     expect(team.sort()).toEqual(
@@ -194,6 +194,12 @@ describe("making it", () => {
         .map((t) => t.handle)
         .sort(),
     );
+    const trafego = channels.find((c) => c.name === "qg-trafego");
+    expect(trafego?.leadMode).toBe("agent");
+    expect(trafego?.leadAgentId).toBe(mark?.id ?? null);
+    const design = channels.find((c) => c.name === "qg-design");
+    expect(design?.leadMode).toBe("inherit");
+    expect(design?.leadAgentId).toBeNull();
 
     // Every routine made, none active (the right hand's too).
     const routines = await f.db

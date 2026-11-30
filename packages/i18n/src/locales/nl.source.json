@@ -61347,5 +61347,74 @@
   },
   "chat.work.line.stepOf": {
     "value": "step {{n}} of {{total}}"
+  },
+  "receipts.by.lead": {
+    "value": "{{name}} took the lead here"
+  },
+  "channelLead.title": {
+    "value": "Channel lead"
+  },
+  "channelLead.help": {
+    "value": "One agent coordinates multi-agent requests and open messages in shared channels. Direct mentions always go straight to the named agent."
+  },
+  "channelLead.modeLabel": {
+    "value": "Lead mode"
+  },
+  "channelLead.modeOff": {
+    "value": "Off"
+  },
+  "channelLead.modeExplicit": {
+    "value": "Only chosen channels"
+  },
+  "channelLead.modeDougDefault": {
+    "value": "Doug by default in shared channels"
+  },
+  "channelLead.adminsOnly": {
+    "value": "Only people who configure the workspace can change this."
+  },
+  "channelLead.failed": {
+    "value": "Couldn't save. Try again."
+  },
+  "channelLead.channelLeadLabel": {
+    "value": "Channel lead"
+  },
+  "channelLead.channelLeadHelp": {
+    "value": "Coordinates multi-agent requests and open messages here when channel lead is enabled for the workspace."
+  },
+  "channelLead.channelLeadInherit": {
+    "value": "Follow workspace default"
+  },
+  "channelLead.channelLeadAgent": {
+    "value": "Specific agent"
+  },
+  "channelLead.channelLeadNone": {
+    "value": "No lead"
+  },
+  "channelLead.chooseAgent": {
+    "value": "Choose an agent"
+  },
+  "channelLead.isolatedLabel": {
+    "value": "Isolated memory"
+  },
+  "channelLead.isolatedHelp": {
+    "value": "What agents learn or remember here stays only in this channel and never shows up in other conversations."
+  },
+  "channelLead.browserLabel": {
+    "value": "Browser in this channel"
+  },
+  "channelLead.browserHelp": {
+    "value": "Controls which agents may open pages or browse the web here."
+  },
+  "channelLead.browserMembers": {
+    "value": "Any member with browser"
+  },
+  "channelLead.browserAgent": {
+    "value": "Only one agent"
+  },
+  "channelLead.browserNone": {
+    "value": "Nobody"
+  },
+  "errors.channel.invalidLeadMode": {
+    "value": "Choose off, only chosen channels, or Doug by default."
   }
 }

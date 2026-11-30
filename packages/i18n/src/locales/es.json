@@ -3373,7 +3373,8 @@
       "follow_up": "Sigue la conversación con {{name}}",
       "follow_up_female": "Sigue la conversación con {{name}}",
       "default": "No se llamó a nadie, así que respondió {{name}}",
-      "default_female": "No se llamó a nadie, así que respondió {{name}}"
+      "default_female": "No se llamó a nadie, así que respondió {{name}}",
+      "lead": "{{name}} tomó el liderazgo aquí"
     }
   },
   "rightHand": {
@@ -17329,7 +17330,8 @@
       "notOwner": "Solo quien conectó esta cuenta o plan puede hacer esto."
     },
     "channel": {
-      "membersForbidden": "Solo quien creó el grupo o un admin puede agregar o quitar personas."
+      "membersForbidden": "Solo quien creó el grupo o un admin puede agregar o quitar personas.",
+      "invalidLeadMode": "Elige desactivado, solo canales elegidos o Doug por defecto."
     },
     "handle": {
       "invalid": "Un @ tiene de {{min}} a {{max}} minúsculas, números, - o _.",
@@ -25796,5 +25798,28 @@
     "components": "Componentes medidos",
     "relative": "{{n}}× el Mac de referencia",
     "findings": "Lo que cambia tu día"
+  },
+  "channelLead": {
+    "title": "Líder de canal",
+    "help": "Un agente coordina pedidos para varios agentes y mensajes sin dueño en los canales compartidos. Las menciones directas siempre van directo al agente nombrado.",
+    "modeLabel": "Modo de líder",
+    "modeOff": "Apagado",
+    "modeExplicit": "Solo canales elegidos",
+    "modeDougDefault": "Doug por defecto en canales compartidos",
+    "adminsOnly": "Solo quienes configuran el workspace pueden cambiar esto.",
+    "failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "channelLeadLabel": "Líder del canal",
+    "channelLeadHelp": "Coordina pedidos para varios agentes y mensajes sin dueño aquí cuando el líder de canal está activado en el workspace.",
+    "channelLeadInherit": "Seguir el valor del workspace",
+    "channelLeadAgent": "Agente específico",
+    "channelLeadNone": "Sin líder",
+    "chooseAgent": "Elige un agente",
+    "isolatedLabel": "Memoria aislada",
+    "isolatedHelp": "Lo que los agentes aprenden o recuerdan aquí se queda solo en este canal y nunca aparece en otras conversaciones.",
+    "browserLabel": "Navegador en este canal",
+    "browserHelp": "Define qué agentes pueden abrir páginas o navegar por la web aquí.",
+    "browserMembers": "Cualquier miembro con navegador",
+    "browserAgent": "Solo un agente",
+    "browserNone": "Nadie"
   }
 }
