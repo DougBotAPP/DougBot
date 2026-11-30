@@ -314,10 +314,12 @@ type SeatRun = Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "
  * there are no persons' seats: what would go to one goes to the shared seat (`homeRunsOneUser`).
  */
 export async function runSeat(ctx: SeatRun): Promise<string | null> {
-  const owner = await runSeatOwner(ctx);
-  // The workspace's own computer runs every agent as one user: a person's own place can't be kept apart there, so a
-  // run that would have one works in the shared one (docs/adr/doug-0103-doug-on-a-one-user-server.md).
-  return owner && owner !== SHARED_SEAT && (await homeRunsOneUser(ctx.db, ctx.orgId)) ? SHARED_SEAT : owner;
+  // The workspace's own computer runs every agent as one user: no person's own place exists there to keep apart, so
+  // every run works in the shared one, a routine's report to one person's conversation included: the right hand runs
+  // the operation, and its morning round needs the computer as much as a request does (docs/adr/doug-0103-doug-on-a-
+  // one-user-server.md, addendum 2026-11-30). The command policy and the audit log still hold every command.
+  if (await homeRunsOneUser(ctx.db, ctx.orgId)) return SHARED_SEAT;
+  return runSeatOwner(ctx);
 }
 
 /** Whether the workspace's own computer runs every agent as one OS user (not `system` mode). False with none. */

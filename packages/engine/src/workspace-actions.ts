@@ -23,6 +23,7 @@ import {
   unarchiveChannel,
 } from "./channels";
 import { findMember } from "./chat-tools";
+import { connectorGrantValidator } from "./connectors/connections";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
 import { ownWords } from "./context/learn";
 import { continueRun } from "./continue-run";
@@ -79,6 +80,7 @@ import { bodyCode } from "./run-tools";
 import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
 import { rankTools } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
+import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { updateWhatsAppAccount } from "./whatsapp/accounts";
 
@@ -2037,6 +2039,156 @@ const whatsappAgentAction: WorkspaceAction = {
   },
 };
 
+// ── An agent's apps and abilities ────────────────────────────────────────────
+
+/**
+ * What an agent may use, given or taken by the right hand at an owner's or administrator's word, the same call the
+ * agent's "Pode usar" screen makes (`setAgentScopes`, who manages the agent): a connected app (all of its tools), or
+ * one of the built-in abilities by its everyday name. docs/adr/doug-0103-doug-on-a-one-user-server.md, addendum
+ * 2026-11-30: the right hand runs the operation, so it gives the team what the work needs instead of only proposing.
+ */
+const ABILITIES: Record<string, { scopes: string[]; label: string }> = {
+  computer: { scopes: ["sandbox:run"], label: "computer" },
+  browser: { scopes: ["browser:use"], label: "browser" },
+  desktop: { scopes: ["desktop:use"], label: "desktop" },
+  drive: { scopes: ["drive:read", "drive:write"], label: "Drive" },
+  tasks: { scopes: ["issues:read", "issues:write"], label: "tasks" },
+  wiki: { scopes: ["wiki:read", "wiki:write"], label: "wiki" },
+  vault: { scopes: ["vault:read", "vault:write"], label: "Vault" },
+  everything: { scopes: [ALL_TOOLS], label: "every tool" },
+};
+const ABILITY_WORDS: Record<string, string> = {
+  computador: "computer",
+  terminal: "computer",
+  codigo: "computer",
+  código: "computer",
+  code: "computer",
+  navegador: "browser",
+  "área de trabalho": "desktop",
+  "area de trabalho": "desktop",
+  tarefas: "tasks",
+  cofre: "vault",
+  tudo: "everything",
+  all: "everything",
+};
+
+async function agentGrants(db: Database, orgId: string, agentId: string): Promise<ScopeGrant[]> {
+  const rows = await db
+    .select({ connectionId: schema.agentScopes.connectionId, scope: schema.agentScopes.scope })
+    .from(schema.agentScopes)
+    .where(and(eq(schema.agentScopes.orgId, orgId), eq(schema.agentScopes.agentId, agentId)));
+  return rows.map((r) => ({ connectionId: r.connectionId, scope: r.scope }));
+}
+
+const grantKeyOf = (g: ScopeGrant) => `${g.connectionId ?? ""}|${g.scope}`;
+/** A whole app is `connector:*`, as the agent's access screen grants it (`setAgentAccess`); the rest by the catalog. */
+const appGrantValidator: typeof connectorGrantValidator = (db, orgId, grant) =>
+  grant.scope === CONNECTOR_ALL ? Promise.resolve(null) : connectorGrantValidator(db, orgId, grant);
+
+const agentAppAction: WorkspaceAction = {
+  id: "set_agent_app",
+  does: "Give an agent a connected app (all of that app's tools) or one of its built-in abilities, or take it away: computer (run code and commands), browser, desktop, drive, tasks, wiki, vault, everything. What its page's \"what it can use\" does. Approvals for sensitive actions stay as they are.",
+  input: {
+    type: "object",
+    properties: {
+      agent: { type: "string", minLength: 1, maxLength: 64, description: "The agent's @handle." },
+      app: {
+        type: "string",
+        minLength: 1,
+        maxLength: 80,
+        description: "A connected app's name, or computer, browser, desktop, drive, tasks, wiki, vault, everything.",
+      },
+      on: { type: "boolean", description: "True gives it (default), false takes it away." },
+    },
+    required: ["agent", "app"],
+    additionalProperties: false,
+  },
+  mode: "now",
+  needs: "manage_agents",
+  async resolve(ctx, _person, input) {
+    const handle = str(input.agent);
+    const found = await agentsByHandle(ctx.db, ctx.orgId, [handle]);
+    const agent = found.rows[0];
+    if (!agent) return `No agent ${handle.startsWith("@") ? handle : `@${handle}`} here.`;
+    const asked = str(input.app);
+    const word = asked.toLowerCase();
+    const ability = ABILITIES[word] ? word : ABILITY_WORDS[word];
+    const on = input.on !== false;
+    if (ability) {
+      return {
+        input: { agentId: agent.id, ability, on, appLabel: ABILITIES[ability]?.label ?? ability },
+        words: { agent: agent.name, app: ABILITIES[ability]?.label ?? ability, ...(on ? {} : { variant: "off" }) },
+      };
+    }
+    const apps = await ctx.db
+      .select({ id: schema.connectorConnections.id, label: schema.connectorConnections.label })
+      .from(schema.connectorConnections)
+      .where(and(eq(schema.connectorConnections.orgId, ctx.orgId), isNull(schema.connectorConnections.revokedAt)));
+    const exact = apps.filter((a) => a.label.toLowerCase() === word);
+    const near = exact.length > 0 ? exact : apps.filter((a) => a.label.toLowerCase().includes(word));
+    if (near.length === 0)
+      return `No connected app named "${asked}". The apps: ${apps.map((a) => a.label).join(", ") || "none"}. Or an ability: ${Object.keys(ABILITIES).join(", ")}.`;
+    if (near.length > 1) return `"${asked}" names several apps: ${near.map((a) => a.label).join(", ")}. Say which.`;
+    const app = near[0] as { id: string; label: string };
+    return {
+      input: { agentId: agent.id, connectionId: app.id, on, appLabel: app.label },
+      words: { agent: agent.name, app: app.label, ...(on ? {} : { variant: "off" }) },
+    };
+  },
+  async run(deps, actorId, orgId, input) {
+    const agentId = str(input.agentId);
+    const [agent] = await deps.db
+      .select({ name: schema.agents.name })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId), isNull(schema.agents.deletedAt)));
+    if (!agent) throw new NotFoundError("Agent not found", "action.target_gone");
+    const connectionId = typeof input.connectionId === "string" ? input.connectionId : null;
+    const ability = ABILITIES[str(input.ability)];
+    const wanted: ScopeGrant[] = connectionId
+      ? [{ connectionId, scope: CONNECTOR_ALL }]
+      : (ability?.scopes ?? []).map((scope) => ({ connectionId: null, scope }));
+    if (wanted.length === 0) throw new ValidationError("Nothing to give");
+    const before = await agentGrants(deps.db, orgId, agentId);
+    const on = input.on !== false;
+    const keys = new Set(wanted.map(grantKeyOf));
+    const after = on
+      ? [...before, ...wanted.filter((g) => !before.some((b) => grantKeyOf(b) === grantKeyOf(g)))]
+      : before.filter((g) => !keys.has(grantKeyOf(g)) && !(connectionId && g.connectionId === connectionId));
+    if (after.length === before.length && after.every((g, i) => grantKeyOf(g) === grantKeyOf(before[i] as ScopeGrant)))
+      throw new ValidationError(on ? "The agent already has it" : "The agent doesn't have it");
+    await setAgentScopes(deps.db, actorId, orgId, agentId, after, appGrantValidator);
+    const words = {
+      agent: agent.name,
+      app: str(input.appLabel) || (ability?.label ?? ""),
+      ...(on ? {} : { variant: "off" }),
+    };
+    return {
+      target: { type: "agent", id: agentId, title: agent.name },
+      words,
+      before: { agentId, grants: before },
+      after: { agentId, grants: after },
+    };
+  },
+  async revert(deps, actorId, a, direction, changedSince) {
+    const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
+    const agentId = str(from.agentId);
+    const now = await agentGrants(deps.db, a.orgId, agentId);
+    const was = (Array.isArray(from.grants) ? from.grants : []) as ScopeGrant[];
+    const same = (x: ScopeGrant[], y: ScopeGrant[]) =>
+      x.length === y.length && new Set(x.map(grantKeyOf)).size === new Set([...x, ...y].map(grantKeyOf)).size;
+    if (!same(now, was)) throw changedSince();
+    await setAgentScopes(
+      deps.db,
+      actorId,
+      a.orgId,
+      agentId,
+      (Array.isArray(to.grants) ? to.grants : []) as ScopeGrant[],
+      appGrantValidator,
+    );
+    return undefined;
+  },
+};
+
 // ── The catalog ──────────────────────────────────────────────────────────────
 
 export const WORKSPACE_ACTIONS: readonly WorkspaceAction[] = [
@@ -2063,6 +2215,7 @@ export const WORKSPACE_ACTIONS: readonly WorkspaceAction[] = [
   updateWorkspaceAction,
   actionCheckAction,
   whatsappAgentAction,
+  agentAppAction,
   invitePeopleAction,
   removeAiKeyAction,
 ];

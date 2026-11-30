@@ -3813,6 +3813,9 @@ export const en = {
       set_whatsapp_agent: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, answering its contacts",
       set_whatsapp_agent_quiet: "Give the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
       set_whatsapp_agent_none: "Leave the WhatsApp number <b>{{number}}</b> to people only",
+      /** An agent given or denied a connected app or a built-in ability. */
+      set_agent_app: "Give <b>{{agent}}</b> the use of <b>{{app}}</b>",
+      set_agent_app_off: "Take <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `emails`: every address on the card, in a list ("ana@example.com, bia@example.com"). */
       invite_people: "Invite <b>{{emails}}</b> to the workspace.",
       /** Under it: the roles every address gets ("Sales and Support"). `count`: how many roles. */
@@ -4936,6 +4939,8 @@ export const en = {
       changed_set_whatsapp_agent_quiet:
         "Gave the WhatsApp number <b>{{number}}</b> to <b>{{agent}}</b>, without answering yet",
       changed_set_whatsapp_agent_none: "Left the WhatsApp number <b>{{number}}</b> to people only",
+      changed_set_agent_app: "Gave <b>{{agent}}</b> the use of <b>{{app}}</b>",
+      changed_set_agent_app_off: "Took <b>{{app}}</b> away from <b>{{agent}}</b>",
       /** `invited`: the addresses that got an invitation, in a list. */
       changed_invite_people: "Invited <b>{{invited}}</b> to the workspace",
       changed_remove_ai_key: "Deleted the API key <b>{{name}}</b>",
