@@ -6,6 +6,8 @@ import {
   useGitHubApp,
   useInstallGitHubApp,
   useRemoveGitHubApp,
+  useRemoveGitHubAppSettings,
+  useStartGitHubAppManifest,
 } from "@dougbot/client";
 import { GITHUB_APP_AUTH } from "@dougbot/client/lib/connected";
 import { knownErrorText, oauthReturnText } from "@dougbot/client/lib/errors";
@@ -20,7 +22,6 @@ import { can } from "@dougbot/client/lib/permissions";
 import * as WebBrowser from "expo-web-browser";
 import { useTranslation } from "react-i18next";
 import { openLink } from "@/lib/open-link";
-import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { chooseAction, confirmAction } from "../settings/parts";
@@ -82,6 +83,8 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
   const info = useGitHubApp(orgId);
   const connections = useConnections(orgId);
   const remove = useRemoveGitHubApp(orgId);
+  const startManifest = useStartGitHubAppManifest();
+  const removeSettings = useRemoveGitHubAppSettings();
   const installer = useInstallGitHubAppHere();
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
   const panel = githubAppPanel(info.data, admin, github);
@@ -133,6 +136,36 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
       ],
       t("common.cancel"),
     );
+  const createServerApp = async () => {
+    if (startManifest.isPending) return;
+    try {
+      const startUrl = await startManifest.mutateAsync(`/org/${orgId}/settings/connectors`);
+      await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);
+      void info.refetch();
+    } catch (error) {
+      errorHaptic();
+      toast({ title: knownErrorText(t, error) ?? t("mobile.app.failed"), icon: "x" });
+    }
+  };
+  const dropServerApp = () => {
+    confirmAction({
+      title: t("githubApp.server.removeTitle"),
+      text: t("githubApp.server.removeText"),
+      action: t("githubApp.server.remove"),
+      cancel: t("common.cancel"),
+      onConfirm: () =>
+        removeSettings.mutate(undefined, {
+          onSuccess: () => {
+            successHaptic();
+            toast({ title: t("githubApp.server.removed") });
+          },
+          onError: (error) => {
+            errorHaptic();
+            toast({ title: knownErrorText(t, error) ?? t("mobile.app.failed"), icon: "x" });
+          },
+        }),
+    });
+  };
   const state = setup ? (setup.state === "ok" ? "on" : setup.state) : null;
   const eventsUrl = setup?.events?.url;
   // What the owner still ticks on GitHub for agents to hear it comes first: it is the one thing to do here.
@@ -200,13 +233,23 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
             />
             {setup.canCreate ? (
               <GroupedRow
-                icon="globe"
-                label={t("mobile.connectors.githubApp.createInBrowser")}
-                onPress={() => openLink(`${serverUrl()}/org/${orgId}/settings/connectors`)}
+                icon="plus"
+                label={t("githubApp.server.create")}
+                disabled={startManifest.isPending}
+                onPress={() => void createServerApp()}
               />
             ) : null}
             {eventsUrl ? (
               <GroupedRow icon="globe" label={t("githubApp.server.events")} onPress={() => openLink(eventsUrl)} />
+            ) : null}
+            {setup.source === "settings" ? (
+              <GroupedRow
+                icon="trash"
+                label={t("githubApp.server.remove")}
+                danger
+                disabled={removeSettings.isPending}
+                onPress={dropServerApp}
+              />
             ) : null}
           </GroupedList>
           {serverNote ? <GroupedFooter>{serverNote}</GroupedFooter> : null}

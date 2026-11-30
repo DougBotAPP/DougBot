@@ -7,20 +7,12 @@ import type { Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { serverUrl } from "@/lib/server";
 import { useToast } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
-import { openOwnPage } from "../ai/parts";
 import { useOpenDm } from "../new/useOpenDm";
 import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { showActionSheet } from "../shared/PickerSheet";
-
-/**
- * Opens a page of this server's website in the in-app browser, never through the app's own links.
- * Kept while remaining non-agent screens finish migrating to native screens.
- */
-export const openSitePath = (path: string) => openOwnPage(`${serverUrl()}${path}`);
 
 /**
  * "Pedir ao Doug": opens the right hand's DM with `text` prefilled in the composer. If the workspace has no right

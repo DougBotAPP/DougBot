@@ -1,6 +1,5 @@
 import { useVault, type VaultConnection, type VaultItem, type VaultOverview } from "@dougbot/client";
 import { joinNames } from "@dougbot/client/lib/format";
-import { webSettingsUrl } from "@dougbot/client/lib/server";
 import { vaultNoAgents } from "@dougbot/client/lib/vault";
 import { memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,8 +13,6 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { openLink } from "@/lib/open-link";
-import { serverUrl } from "@/lib/server";
 import {
   Button,
   Chip,
@@ -105,7 +102,10 @@ export function VaultScreen({ start = "home" }: { start?: VaultView } = {}) {
     showActionSheet(t("mobile.vault.newItem"), [
       ...(mayAdd ? [{ label: t("mobile.vault.newItem"), onPress: newItem }] : []),
       ...(mayAdd ? [{ label: t("vault.env.open"), onPress: () => router.push(vaultHref.env(current) as never) }] : []),
-      { label: t("mobile.vault.import.title"), onPress: () => openLink(webSettingsUrl(serverUrl(), orgId, "vault")) },
+      {
+        label: t("mobile.vault.import.title"),
+        onPress: () => router.push({ pathname: "/settings/vault-import", params: { scope: current } } as never),
+      },
     ]);
   const back = () => {
     if (searching || q) {
@@ -231,7 +231,6 @@ function Home({
 }) {
   const { t } = useTranslation();
   const look = useVaultLook();
-  const orgId = useOrgId();
   const items = data.items.filter((i) => i.scope === tab);
   const favCount = items.filter((i) => favorites.has(i.id)).length;
   if (items.length === 0 && data.connections.length === 0)
@@ -286,13 +285,13 @@ function Home({
       <View style={styles.pad}>
         <GroupedList>
           <GroupedRow
-            icon="laptop"
+            icon="file"
             label={t("mobile.vault.import.title")}
             sub={t("mobile.vault.import.text")}
             subLines={4}
             media
             chevron
-            onPress={() => openLink(webSettingsUrl(serverUrl(), orgId, "vault"))}
+            onPress={() => router.push({ pathname: "/settings/vault-import", params: { scope: tab } } as never)}
           />
         </GroupedList>
       </View>
