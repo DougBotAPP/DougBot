@@ -1,0 +1,222 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { bottomEdgeGlowLook, glassInk, headerCarbonLook } from "../../src/ui/glass-look";
+import {
+  BOTTOM_GLOW_CYCLE_MS,
+  BOTTOM_GLOW_HALF_MS,
+  bottomEdgeBeamGeometry,
+  CARBON_HEADER_SHADER,
+  carbonHeaderUniforms,
+  HEADER_OVERSCROLL,
+  headerBackdropHeight,
+  TOP_GAP,
+  TOP_ROW,
+  tabBarUnderGlowLayout,
+  tabHeaderHeight,
+} from "../../src/ui/motion/header-polish";
+
+const mobileFile = (rel: string) => readFileSync(join(import.meta.dir, "../..", rel), "utf8");
+
+/** WCAG relative luminance for an RGB triple (0..255). */
+function luminance(rgb: readonly [number, number, number]): number {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio of an `rgba(...)` or `#rrggbb` foreground composited over an opaque RGB background. */
+function contrastOn(fgCss: string, bg: readonly [number, number, number]): number {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let a = 1;
+  if (fgCss.startsWith("#")) {
+    r = Number.parseInt(fgCss.slice(1, 3), 16);
+    g = Number.parseInt(fgCss.slice(3, 5), 16);
+    b = Number.parseInt(fgCss.slice(5, 7), 16);
+  } else {
+    const nums = (fgCss.match(/[\d.]+/g) ?? []).map(Number);
+    [r = 0, g = 0, b = 0, a = 1] = nums;
+  }
+  const blended: [number, number, number] = [a * r + (1 - a) * bg[0], a * g + (1 - a) * bg[1], a * b + (1 - a) * bg[2]];
+  const [hi, lo] = [luminance(blended), luminance(bg)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe("tab header top breathing room & backdrop geometry", () => {
+  test("adds 12 pt between safe area and header row consistently and guards invalid insets", () => {
+    expect(TOP_GAP).toBe(12);
+    expect(TOP_ROW).toBe(40);
+    expect(tabHeaderHeight(52)).toBe(104);
+    expect(tabHeaderHeight(0)).toBe(52);
+    expect(tabHeaderHeight(-10)).toBe(52);
+    expect(tabHeaderHeight(Number.NaN)).toBe(52);
+  });
+
+  test("backdrop covers down past the daily card when present, and past the title row otherwise", () => {
+    const withDaily = headerBackdropHeight(52, true);
+    const withoutDaily = headerBackdropHeight(52, false);
+    expect(withDaily).toBeGreaterThan(withoutDaily);
+    expect(withDaily).toBeGreaterThan(tabHeaderHeight(52) + 80);
+    expect(withoutDaily).toBeGreaterThan(tabHeaderHeight(52) + 50);
+  });
+
+  test("carbon header shader uniforms are always finite and non-NaN", () => {
+    expect(CARBON_HEADER_SHADER).toContain("half4 main(float2 p)");
+    for (const scheme of ["dark", "light"] as const) {
+      for (const [w, h, ov] of [
+        [390, 220, HEADER_OVERSCROLL],
+        [0, 0, 0],
+        [-100, -50, -20],
+        [Number.NaN, Number.POSITIVE_INFINITY, Number.NaN],
+      ] as const) {
+        const u = carbonHeaderUniforms(scheme, w, h, ov);
+        const flat = [
+          ...u.uSize,
+          u.uOverscroll,
+          u.uVisibleH,
+          ...u.uBase,
+          ...u.uWeaveLight,
+          ...u.uWeaveDark,
+          ...u.uGlow,
+          ...u.uStage,
+        ];
+        expect(flat.every((n) => typeof n === "number" && Number.isFinite(n))).toBe(true);
+        expect(u.uSize[0]).toBeGreaterThan(0);
+        expect(u.uSize[1]).toBeGreaterThan(0);
+        expect(u.uVisibleH).toBeGreaterThan(0);
+        expect(u.uOverscroll).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+});
+
+describe("dark and light theme tokens & AA contrast", () => {
+  test("header carbon + green glow keeps AA (>= 4.5:1) for title, subtitle and daily card in dark and light", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const carbon = headerCarbonLook(scheme);
+      const ink = glassInk(scheme);
+      // Sample the header text region (~52 pt from left, ~76 pt from top on a 390 x 228 backdrop),
+      // where the workspace title and "DougBot" subtitle sit over the carbon weave + top-left glow.
+      const base = carbon.baseRgb.map((c) => c * 255) as [number, number, number];
+      const glowRgb = carbon.glow.slice(0, 3).map((c) => c * 255) as [number, number, number];
+      const gx = 52 / (390 * 1.2);
+      const gy = 76 / (228 * 0.9);
+      const dist = Math.hypot(gx, gy);
+      const glowT = Math.max(0, Math.min(1, 1 - dist / 0.6));
+      const glowAlpha = carbon.glow[3] * glowT * glowT * (3 - 2 * glowT);
+      const textBg: [number, number, number] = [
+        base[0] * (1 - glowAlpha) + glowRgb[0] * glowAlpha,
+        base[1] * (1 - glowAlpha) + glowRgb[1] * glowAlpha,
+        base[2] * (1 - glowAlpha) + glowRgb[2] * glowAlpha,
+      ];
+      // Worst-case pixel right at the top-left corner (full glow alpha over base).
+      const cornerBg: [number, number, number] = [
+        base[0] * (1 - carbon.glow[3]) + glowRgb[0] * carbon.glow[3],
+        base[1] * (1 - carbon.glow[3]) + glowRgb[1] * carbon.glow[3],
+        base[2] * (1 - carbon.glow[3]) + glowRgb[2] * carbon.glow[3],
+      ];
+      expect(contrastOn(ink.ink, cornerBg)).toBeGreaterThanOrEqual(7);
+      expect(contrastOn(ink.ink, textBg)).toBeGreaterThanOrEqual(7);
+      expect(contrastOn(ink.ink3, textBg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("bottom edge glow has distinct dark and light palettes with transparent ends and bright center", () => {
+    const dark = bottomEdgeGlowLook("dark");
+    const light = bottomEdgeGlowLook("light");
+    expect(dark.line[0]).toMatch(/, 0\)$/);
+    expect(dark.line[4]).toMatch(/, 0\)$/);
+    expect(light.line[0]).toMatch(/, 0\)$/);
+    expect(light.line[4]).toMatch(/, 0\)$/);
+    expect(dark.line[2]).not.toBe(light.line[2]);
+    expect(BOTTOM_GLOW_CYCLE_MS).toBe(5000);
+    expect(BOTTOM_GLOW_HALF_MS).toBe(2500);
+  });
+});
+
+describe("bottom edge beam geometry & platform tab bar layout", () => {
+  test("computes finite beam travel with centered rest position and handles invalid widths", () => {
+    const g = bottomEdgeBeamGeometry(358, 0.1);
+    expect(g.insetX).toBeCloseTo(35.8, 3);
+    expect(g.trackWidth).toBeCloseTo(286.4, 3);
+    expect(g.beamWidth).toBeGreaterThan(0);
+    expect(g.travel).toBeGreaterThan(0);
+    // Beam stays strictly inside `[0, trackWidth]` across its entire travel so ends always feather to zero alpha.
+    expect(g.startX).toBeGreaterThanOrEqual(0);
+    expect(g.startX + g.travel + g.beamWidth).toBeLessThanOrEqual(g.trackWidth + 1e-6);
+    // Centered rest position puts the beam center dead in the middle of the track.
+    expect(g.restX + g.beamWidth / 2).toBeCloseTo(g.trackWidth / 2, 5);
+
+    for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const z = bottomEdgeBeamGeometry(bad, Number.NaN);
+      expect(Object.values(z).every((n) => Number.isFinite(n))).toBe(true);
+      expect(z.trackWidth).toBe(0);
+    }
+  });
+
+  test("draws the subtle under-bar glow only behind floating native tabs (iOS 26+ and web), skipping docked bars", () => {
+    expect(tabBarUnderGlowLayout("ios", "26.0")).toEqual({ bottom: 12, sideInset: 16, insetFraction: 0.12 });
+    expect(tabBarUnderGlowLayout("ios", "27.0")).toEqual({ bottom: 12, sideInset: 16, insetFraction: 0.12 });
+    expect(tabBarUnderGlowLayout("ios", "18.4")).toBeNull();
+    expect(tabBarUnderGlowLayout("android", 35)).toBeNull();
+    expect(tabBarUnderGlowLayout("web", "")).toEqual({ bottom: 14, sideInset: 12, insetFraction: 0.12 });
+  });
+});
+
+describe("performance, animation lifecycle, and safety guards", () => {
+  test("HeaderCarbonBackdrop is completely static with no timers, animations, or BlurView", () => {
+    const src = mobileFile("src/ui/HeaderCarbonBackdrop.tsx");
+    expect(src).toContain("Skia.RuntimeEffect.Make(CARBON_HEADER_SHADER)");
+    for (const forbidden of [
+      "useSharedValue",
+      "useFrameCallback",
+      "withRepeat",
+      "withTiming",
+      "setInterval",
+      "setTimeout",
+      "BlurView",
+      "boxShadow",
+    ]) {
+      expect(src).not.toContain(forbidden);
+    }
+  });
+
+  test("BottomEdgeGlow runs on UI thread via Reanimated, pauses off-screen/background, respects Reduce Motion", () => {
+    const src = mobileFile("src/ui/motion/BottomEdgeGlow.tsx");
+    expect(src).toContain("withRepeat(");
+    expect(src).toContain("withTiming(");
+    expect(src).toContain("cancelAnimation(progress)");
+    expect(src).toContain("useStillMotion(");
+    expect(src).toContain("useAppActive()");
+    for (const forbidden of ["setInterval", "setTimeout", "BlurView", "boxShadow", "requestAnimationFrame"]) {
+      expect(src).not.toContain(forbidden);
+    }
+  });
+
+  test("all tab screens, launch splash, daily card, and tab bar are wired consistently", () => {
+    const tab = mobileFile("src/features/shell/TabScreen.tsx");
+    expect(tab).toContain("tabHeaderHeight(safe.top)");
+    expect(tab).toContain("safe.top + TOP_GAP");
+    expect(tab).toContain("<HeaderCarbonBackdrop");
+    expect(tab).toContain("<BottomEdgeGlow");
+    expect(tab).toContain("tabBarUnderGlowLayout");
+    expect(tab).not.toContain("BlurView");
+
+    const splash = mobileFile("src/features/launch/LaunchSplash.tsx");
+    expect(splash).toContain("insets.top + TOP_GAP + (TOP_ROW - HEADER_LOGO) / 2");
+
+    const daily = mobileFile("src/features/chats/HomeDailyBar.tsx");
+    expect(daily).toContain("<BottomEdgeGlow");
+    expect(daily).toContain("dailyCardFill");
+    expect(daily).not.toContain("boxShadow");
+
+    // NativeTabs remains completely untouched (system native bar, no custom bar or overlay in _layout).
+    const tabsLayout = mobileFile("app/(app)/(tabs)/_layout.tsx");
+    expect(tabsLayout).toContain("<NativeTabs");
+    expect(tabsLayout).not.toContain("BottomEdgeGlow");
+  });
+});
