@@ -341,7 +341,7 @@ fn pending_path(app: &AppHandle) -> Option<PathBuf> {
 pub fn opening(app: &AppHandle) {
     let Some(path) = pending_path(app) else { return };
     if path.exists() {
-        note(app, "the last opening never painted: clearing the web cache");
+        log_line(app, "the last opening never painted: clearing the web cache");
         let handle = app.clone();
         clear_http_cache(app, move || load_again(&handle));
     }
@@ -359,7 +359,7 @@ fn load_again(app: &AppHandle) {
 }
 
 /// One line in the window's log: what the cover did to bring a stuck page back, to learn why it got stuck.
-fn note(app: &AppHandle, what: &str) {
+fn log_line(app: &AppHandle, what: &str) {
     let Ok(dir) = app.path().app_log_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let at = std::time::SystemTime::now()
@@ -430,7 +430,7 @@ pub fn cover_retry(
     let site = main_window::site(&app).ok_or("no server chosen")?;
     if let Some(why) = why.as_deref().filter(|w| w.len() <= 80) {
         let how = if fresh == Some(true) { " with the web cache cleared" } else { "" };
-        note(&app, &format!("{why}: loading again{how}"));
+        log_line(&app, &format!("{why}: loading again{how}"));
     }
     if fresh == Some(true) {
         let handle = app.clone();
@@ -479,7 +479,7 @@ pub fn cover_hide(app: AppHandle, webview: tauri::Webview) -> Result<(), String>
     if webview.label() != LABEL {
         return Err("only the cover asks this".into());
     }
-    note(&app, "the page never painted: shown as it is, by hand");
+    log_line(&app, "the page never painted: shown as it is, by hand");
     hide(&app);
     Ok(())
 }
