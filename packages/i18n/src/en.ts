@@ -19819,6 +19819,12 @@ export const en = {
       /** The same when the agent's own settings don't let it call them. */
       wakeSkippedCallable:
         "{{name}}'s settings don't let it call {{agents}} (another project, or not on its list of agents to call). Whoever looks after {{name}} can change that on the agent's page.",
+      compactionIneffective:
+        "{{name}}'s conversation is nearly full even after summarizing. Starting a new session can help.",
+      compactionStopped: "{{name}} paused automatic context summarizing after repeated failures.",
+      providerRetrying: "{{name}}'s model provider is retrying this turn.",
+      providerRetryingCompact:
+        "{{name}}'s model provider is retrying this turn. The next turn will summarize context first.",
       /**
        * What happened on GitHub to an item an agent worked on, or naming the app: `who` is the member's name or the
        * GitHub login, `name` the agent's. "Show" opens what they wrote there and the link.

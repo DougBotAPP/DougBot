@@ -19105,6 +19105,10 @@
       "wakeSkippedAnon": "{{name}} adlı ajanın bahsetmesi başka bir ajana ulaşmadı",
       "wakeSkippedAudience": "{{agents}} ajanını yalnızca bazı kişiler çağırabilir ve {{name}} adlı ajanın bu işi onlardan birinden gelmedi. {{agents}} ajanını çağırabilen biri isteği iletebilir.",
       "wakeSkippedCallable": "{{name}} adlı ajanın ayarları {{agents}} ajanını çağırmasına izin vermiyor (başka bir proje ya da çağırabileceği ajanlar listesinde değil). {{name}} ile ilgilenen kişi bunu ajanın sayfasından değiştirebilir.",
+      "compactionIneffective": "{{name}} görüşmesi özetlendikten sonra bile neredeyse dolu. Yeni bir oturum başlatmak yardımcı olabilir.",
+      "compactionStopped": "{{name}} art arda hatalar nedeniyle otomatik bağlam özetlemeyi duraklattı.",
+      "providerRetrying": "{{name}} model sağlayıcısı bu turu yeniden deniyor.",
+      "providerRetryingCompact": "{{name}} model sağlayıcısı bu turu yeniden deniyor. Sonraki tur önce bağlamı özetleyecek.",
       "github": {
         "comment": "{{who}}, GitHub'da bir PR'a yorum yaptı: #{{number}} ({{repo}})",
         "commentIssue": "{{who}}, GitHub'da bir sorun kaydına yorum yaptı: #{{number}} ({{repo}})",

@@ -19765,6 +19765,10 @@
       "wakeSkippedAnon": "La mention de {{name}} n’a atteint aucun autre agent",
       "wakeSkippedAudience": "Seules certaines personnes peuvent appeler {{agents}}, et ce travail de {{name}} ne vient d’aucune d’elles. Quelqu’un qui peut appeler {{agents}} peut lui transmettre la demande.",
       "wakeSkippedCallable": "Les réglages de {{name}} ne lui permettent pas d’appeler {{agents}} (un autre projet, ou hors de sa liste d’agents à appeler). La personne qui s’occupe de {{name}} peut changer cela sur la page de l’agent.",
+      "compactionIneffective": "La conversation de {{name}} reste presque pleine même après le résumé. Démarrer une nouvelle session peut aider.",
+      "compactionStopped": "{{name}} a mis en pause le résumé automatique du contexte après des échecs répétés.",
+      "providerRetrying": "Le fournisseur du modèle de {{name}} réessaie ce tour.",
+      "providerRetryingCompact": "Le fournisseur du modèle de {{name}} réessaie ce tour. Le prochain tour résumera le contexte en premier.",
       "github": {
         "comment": "{{who}} a commenté la PR #{{number}} ({{repo}}) sur GitHub",
         "commentIssue": "{{who}} a commenté l'issue #{{number}} ({{repo}}) sur GitHub",

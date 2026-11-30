@@ -18638,6 +18638,10 @@
       "wakeSkippedAnon": "{{name}} 的提及没有叫到其他智能体",
       "wakeSkippedAudience": "只有部分人可以呼叫 {{agents}}，而 {{name}} 的这项工作并非来自其中任何人。可以呼叫 {{agents}} 的人可以把请求转交过去。",
       "wakeSkippedCallable": "{{name}} 的设置不允许它呼叫 {{agents}}（属于其他项目，或不在它可呼叫的智能体列表中）。负责 {{name}} 的人可以在该智能体的页面上更改。",
+      "compactionIneffective": "{{name}} 的对话在摘要后仍然接近上限。开启新会话可能会有帮助。",
+      "compactionStopped": "{{name}} 在连续失败后已暂停自动上下文摘要。",
+      "providerRetrying": "{{name}} 的模型提供商正在重试此轮。",
+      "providerRetryingCompact": "{{name}} 的模型提供商正在重试此轮。下一轮将先摘要上下文。",
       "github": {
         "comment": "{{who}} 在 GitHub 上评论了 PR #{{number}}（{{repo}}）",
         "commentIssue": "{{who}} 在 GitHub 上评论了 issue #{{number}}（{{repo}}）",

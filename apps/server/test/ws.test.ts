@@ -681,9 +681,10 @@ test("a socket subscribed to no channel hears of the agents and channels the wor
   expect(await heard("agents.changed")).toEqual({ type: "event", scope: "org", event: { type: "agents.changed" } });
 
   c.frames.length = 0;
+  // Real brain change (no-op saves suppress `agents.changed`, ADR doug-0093 §3).
   const brain = await owner(`/api/app/organizations/${orgId}/agents/${agentId}/brain`, {
     method: "PUT",
-    json: { fallback: false },
+    json: { effort: "high" },
   });
   expect(brain.status).toBe(200);
   expect(await heard("agents.changed")).toEqual({ type: "event", scope: "org", event: { type: "agents.changed" } });

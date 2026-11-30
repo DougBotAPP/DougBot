@@ -730,6 +730,17 @@ export interface CliInstall {
  * `brainMaxProcesses`) and answers what they were. Older runners answer `bad_request`: the server asks none of them.
  */
 export const CALIBRATE_PROTOCOL = 72;
+/**
+ * From this protocol on (docs/adr/doug-0093-stable-cli-session.md): pre-turn compaction (`compactFirst`,
+ * `compactionTimeoutMs`) on `brain.turn`, real context telemetry (`lastContextTokens`, `contextWindow` on `usage`),
+ * provider retry notifications (`provider_retry`) and compaction lifecycle events (`compaction`). Older runners never
+ * receive `compactFirst` and continue working as before.
+ */
+export const SESSION_COMPACTION_PROTOCOL = 73;
+export const BRAIN_COMPACTION_STATUSES = ["started", "completed", "failed", "timed_out", "unsupported"] as const;
+export type BrainCompactionStatus = (typeof BRAIN_COMPACTION_STATUSES)[number];
+export const BRAIN_COMPACTION_TRIGGERS = ["requested", "native"] as const;
+export type BrainCompactionTrigger = (typeof BRAIN_COMPACTION_TRIGGERS)[number];
 /** The kinds of work a measurement recommends for (the measuring scripts' `dados/areas.json`). */
 export const CALIBRATION_AREAS = ["video", "design", "audio", "texto", "codigo", "ia_local", "pesquisa"] as const;
 export type CalibrationArea = (typeof CALIBRATION_AREAS)[number];
@@ -2164,6 +2175,12 @@ export type WireBrainEvent =
       calls?: number;
       maxUncached?: number;
       maxContext?: number;
+      /**
+       * Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): context occupancy of the turn's last API call (not the
+       * turn sum) and the provider-reported context window. Absent when unknown — never coerced to zero.
+       */
+      lastContextTokens?: number;
+      contextWindow?: number;
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string }; timings?: BrainTurnTimings }
@@ -2211,7 +2228,18 @@ export type WireBrainEvent =
    * brain's own words and whether it is done, under way or still to come, sent whole each time it changes. The text is
    * the model's, plain and on one line. An older server drops the event.
    */
-  | { type: "plan"; items: BrainPlanItem[] };
+  | { type: "plan"; items: BrainPlanItem[] }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): the provider retried an API call during the turn. */
+  | { type: "provider_retry"; attempt: number; delayMs?: number; error?: string }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): requested or native context compaction outcome. */
+  | {
+      type: "compaction";
+      status: BrainCompactionStatus;
+      trigger?: BrainCompactionTrigger;
+      usedTokens?: number;
+      contextWindow?: number;
+      reason?: string;
+    };
 
 /** A step of a brain's plan (`plan`). */
 export interface BrainPlanItem {
@@ -2362,6 +2390,13 @@ export interface BrainTurnRequest {
    * (`PERSON_TURN_MIN_FREE_BYTES`). No protocol step: a runner that doesn't read it admits the turn like any other.
    */
   personWaiting?: boolean;
+  /**
+   * Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the CLI session before starting the turn's prompt
+   * (Codex app-server `thread/compact/start`). Only sent to runners at `SESSION_COMPACTION_PROTOCOL` or newer.
+   */
+  compactFirst?: boolean;
+  /** Protocol 73: maximum milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
 }
 
 /**
@@ -3900,6 +3935,8 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
         ...(num(v.calls) > 0 ? { calls: num(v.calls) } : {}),
         ...(num(v.maxUncached) > 0 ? { maxUncached: num(v.maxUncached) } : {}),
         ...(num(v.maxContext) > 0 ? { maxContext: num(v.maxContext) } : {}),
+        ...(num(v.lastContextTokens) > 0 ? { lastContextTokens: num(v.lastContextTokens) } : {}),
+        ...(num(v.contextWindow) > 0 ? { contextWindow: num(v.contextWindow) } : {}),
       };
     case "limit":
       return { type: "limit", ...(isString(v.resetsAt) ? { resetsAt: v.resetsAt.slice(0, 40) } : {}) };
@@ -3972,6 +4009,33 @@ export function parseBrainEvent(v: unknown): WireBrainEvent | null {
     case "plan": {
       const items = brainPlanItems(v.items);
       return items ? { type: "plan", items } : null;
+    }
+    case "provider_retry": {
+      const attempt = Math.round(finite(v.attempt) ?? 0);
+      if (attempt < 1) return null;
+      return {
+        type: "provider_retry",
+        attempt,
+        ...(num(v.delayMs) > 0 ? { delayMs: num(v.delayMs) } : {}),
+        ...(isString(v.error) && v.error ? { error: v.error.slice(0, 200) } : {}),
+      };
+    }
+    case "compaction": {
+      const status = BRAIN_COMPACTION_STATUSES.find((s) => s === v.status);
+      if (!status) return null;
+      const trigger = BRAIN_COMPACTION_TRIGGERS.find((t) => t === v.trigger);
+      const usedTokens =
+        finite(v.usedTokens) !== undefined && (v.usedTokens as number) >= 0
+          ? Math.round(v.usedTokens as number)
+          : undefined;
+      return {
+        type: "compaction",
+        status,
+        ...(trigger ? { trigger } : {}),
+        ...(usedTokens !== undefined ? { usedTokens } : {}),
+        ...(num(v.contextWindow) > 0 ? { contextWindow: num(v.contextWindow) } : {}),
+        ...(isString(v.reason) && v.reason ? { reason: v.reason.slice(0, 200) } : {}),
+      };
     }
     default:
       return null;

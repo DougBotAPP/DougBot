@@ -580,10 +580,15 @@ export interface RunContext {
   issueId: string | null;
   /**
    * What a computer brain's system prompt holds that only a setting changes (the org's context, the agent's
-   * name, role and instructions, the team's roster and its skills): a session started with other text isn't
-   * picked up again.
+   * name, role and instructions, the team's roster and its skills): kept for backward-compatible pre-deploy lookups.
    */
   sessionPrompt: string[];
+  /**
+   * Stable standing instructions only (rules, org context, agent identity/instructions/approvalsLevel): excludes
+   * volatile blocks (`teamMemory`, `teamRows`, `options.skills`) so routine team/memory churn never restarts a
+   * warm CLI session (docs/adr/doug-0093-stable-cli-session.md).
+   */
+  standingPrompt: string[];
   /** A personal workspace (ADR 0159): the blocks the executor adds speak of one person and their agents too. */
   personal: boolean;
 }
@@ -1213,7 +1218,6 @@ export async function buildRunContext(
           ? `You work in "${org.name}" on ${BRAND_NAME}, a personal workspace: one person, and maybe their family, with the AI agents that help them with their life and work. The app shows its channels to them as group conversations.`
           : `You work in "${org.name}" on ${BRAND_NAME}, a workspace where people and AI agents work together.`,
         org.context.trim() ? `# About ${personal ? "the person" : "the organization"}\n${org.context.trim()}` : "",
-        teamMemory,
         options.workspaceComputer ? workspaceComputerText(options.workspaceComputer) : "",
       ]
         .filter(Boolean)
@@ -1342,6 +1346,8 @@ export async function buildRunContext(
         ]
       : []),
     // Per turn from here on: a computer brain reads these in "# This turn" (`thisTurnText`).
+    // Team memory is volatile across turns; keeping it as a turn block prevents prompt-cache invalidation (doug-0093).
+    ...(teamMemory ? [{ turn: true, found: true, text: teamMemory }] : []),
     // The local time (the person's, or the routine's zone).
     {
       turn: true,
@@ -1463,6 +1469,8 @@ export async function buildRunContext(
       ),
       JSON.stringify(options.skills ?? []),
     ],
+    // Permanent standing rules/context/agent block only (excludes volatile teamMemory, teamRows, options.skills).
+    standingPrompt: system.slice(0, 3).map((b) => b.text),
     personal,
   };
 }

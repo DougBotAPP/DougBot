@@ -561,24 +561,10 @@ function mayUpdateFields(a: AgentAccessFields, userId: string, membership: Membe
   return fields.length > 0 && fields.every(allowed);
 }
 
-/**
- * What `updateAgent` reads of the agent, once and never its instructions: what decides who may make the change
- * (`ACCESS_COLUMNS`), whether it is the right hand, what a new model, key or brakes start from, and what a new owner
- * takes over (its plan, its approvals).
- */
-async function agentToUpdate(db: Executor, orgId: string, agentId: string) {
+/** What `updateAgent` reads of the agent, once, for permission checks, handover, and no-op detection (doug-0093). */
+async function agentToUpdate(db: Executor, orgId: string, agentId: string): Promise<Agent> {
   const [row] = await db
-    .select({
-      id: agents.id,
-      orgId: agents.orgId,
-      builtin: agents.builtin,
-      model: agents.model,
-      credentialId: agents.credentialId,
-      autonomyBrakes: agents.autonomyBrakes,
-      machineId: agents.machineId,
-      brainAccountId: agents.brainAccountId,
-      ...ACCESS_COLUMNS,
-    })
+    .select()
     .from(agents)
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!row) throw new NotFoundError("Agent not found");
@@ -592,6 +578,29 @@ async function approvalsLevelFields(db: Executor, orgId: string, level: Approval
     : { approvalsLevel: level, approvalsLevelOwn: true };
 }
 
+/** Result of a profile save: `changed` = persisted anything; `machineRelevant` = runner needs a refresh (doug-0093). */
+export interface AgentSaveResult {
+  changed: boolean;
+  machineRelevant: boolean;
+}
+
+function stableJson(value: unknown): string {
+  if (value === null || value === undefined || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+}
+
+/** Pure field comparison for agent saves (primitives, arrays, JSONB objects like `autonomyBrakes`). */
+export function sameAgentValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a == null || b == null) return false;
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  return stableJson(a) === stableJson(b);
+}
+
 export async function updateAgent(
   db: Database,
   actorId: string,
@@ -599,7 +608,12 @@ export async function updateAgent(
   agentId: string,
   patch: Partial<AgentInput>,
   /** `checked`: the caller already decided who may (`mayUpdateFields`), against the agent as it was (`editAgent`). */
-  options: { remember?: boolean; pubsub?: PubSub; checked?: boolean } = {},
+  options: {
+    remember?: boolean;
+    pubsub?: PubSub;
+    checked?: boolean;
+    onResult?: (result: AgentSaveResult) => void;
+  } = {},
 ): Promise<Agent> {
   const membership = await requireActiveMembership(db, actorId, orgId);
   const current = await agentToUpdate(db, orgId, agentId);
@@ -671,6 +685,21 @@ export async function updateAgent(
   const editors = owner ? { editorUserIds: sql`array_remove(${agents.editorUserIds}, ${owner}::text)` } : {};
   const { approvalsLevel, ...stored } = input;
   const level = approvalsLevel === undefined ? {} : await approvalsLevelFields(db, orgId, approvalsLevel);
+  // No-op detection (docs/adr/doug-0093-stable-cli-session.md): identical profile saves skip DB writes, audit,
+  // cache invalidation and pubsub notifications so warm sessions and runners are never disturbed.
+  const planned = { ...stored, ...level, ...handover } as Record<string, unknown>;
+  const editorRemoval = Boolean(owner && current.editorUserIds.includes(owner));
+  const anyFieldChanged =
+    editorRemoval ||
+    Object.entries(planned).some(([k, v]) => v !== undefined && !sameAgentValue(current[k as keyof Agent], v));
+  if (!anyFieldChanged) {
+    options.onResult?.({ changed: false, machineRelevant: false });
+    return current;
+  }
+  const machineRelevant =
+    (stored.name !== undefined && !sameAgentValue(current.name, stored.name)) ||
+    (handle !== undefined && handle !== current.handle) ||
+    (owner !== undefined && owner !== current.ownerUserId);
   let agent: Agent | undefined;
   try {
     [agent] = await db
@@ -692,7 +721,10 @@ export async function updateAgent(
     await dropAgentRules(db, orgId, [agentId], { type: "person", id: actorId });
     await handOver({ db, pubsub: options.pubsub }, actorId, before, agent.ownerUserId);
   }
-  if (input.name !== undefined || handle !== undefined) {
+  if (
+    (stored.name !== undefined && !sameAgentValue(current.name, stored.name)) ||
+    (handle !== undefined && handle !== current.handle)
+  ) {
     // What other runs read of it (who is in a channel, archived and old handles) names it as it is now.
     caches.agents.delete(`${orgId}:archived`);
     caches.agents.delete(`${orgId}:old-handles`);
@@ -735,6 +767,7 @@ export async function updateAgent(
     await rememberAgentSetup(db, membership, setupOfAgent(agent));
   }
   await publishAgentsChanged(options.pubsub, orgId);
+  options.onResult?.({ changed: true, machineRelevant });
   return agent;
 }
 
@@ -780,6 +813,7 @@ export async function editAgent(
   orgId: string,
   agentId: string,
   edit: AgentEdit,
+  options: { onResult?: (result: AgentSaveResult) => void } = {},
 ): Promise<Agent> {
   const { db } = deps;
   const { audience, mailLossSeen, editors, appearance } = edit;
@@ -800,25 +834,61 @@ export async function editAgent(
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
   const events = holdEvents(deps.pubsub);
   const checked = true;
+  let fieldsChanged = false;
+  let fieldsMachineRelevant = false;
+  let audienceDidChange = false;
+  let editorsDidChange = false;
+  let appearanceDidChange = false;
   let saved: Agent | undefined;
   try {
     saved = await db.transaction(async (raw) => {
       const tx = raw as unknown as Database;
       let row: Agent | undefined;
-      if (fields) row = await updateAgent(tx, actorId, orgId, agentId, fields, { pubsub: events.pubsub, checked });
-      if (audience) row = await setAgentAudience(tx, actorId, orgId, agentId, audience, mailLossSeen, { checked });
-      if (editors) row = await setAgentEditors(tx, actorId, orgId, agentId, editors, { checked });
+      if (fields)
+        row = await updateAgent(tx, actorId, orgId, agentId, fields, {
+          pubsub: events.pubsub,
+          checked,
+          onResult: (r) => {
+            fieldsChanged = r.changed;
+            fieldsMachineRelevant = r.machineRelevant;
+          },
+        });
+      if (audience)
+        row = await setAgentAudience(tx, actorId, orgId, agentId, audience, mailLossSeen, {
+          checked,
+          onResult: (r) => {
+            audienceDidChange = r.changed;
+          },
+        });
+      if (editors)
+        row = await setAgentEditors(tx, actorId, orgId, agentId, editors, {
+          checked,
+          onResult: (r) => {
+            editorsDidChange = r.changed;
+          },
+        });
       if (appearance !== undefined)
-        row = await setAgentAppearance(tx, actorId, orgId, agentId, appearance, { pubsub: events.pubsub, checked });
+        row = await setAgentAppearance(tx, actorId, orgId, agentId, appearance, {
+          pubsub: events.pubsub,
+          checked,
+          onResult: (r) => {
+            appearanceDidChange = r.changed;
+          },
+        });
       return row;
     });
   } finally {
     // Again once it settles: a read while it ran may have kept the agent as it was, or as it was about to be.
-    forgetAgentCaches(orgId, agentId);
+    if (fieldsChanged || audienceDidChange || editorsDidChange || appearanceDidChange) {
+      forgetAgentCaches(orgId, agentId);
+    }
   }
   if (!saved) throw new NotFoundError("Agent not found");
-  if (audience || editors) await publishAgentsChanged(events.pubsub, orgId);
-  await events.flush();
+  const anyChanged = fieldsChanged || audienceDidChange || editorsDidChange || appearanceDidChange;
+  const machineRelevant = fieldsMachineRelevant || appearanceDidChange;
+  if (audienceDidChange || editorsDidChange) await publishAgentsChanged(events.pubsub, orgId);
+  if (anyChanged) await events.flush();
+  options.onResult?.({ changed: anyChanged, machineRelevant });
   return saved;
 }
 
