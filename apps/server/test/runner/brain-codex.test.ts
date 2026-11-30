@@ -364,7 +364,13 @@ test("turn end: failed turns, usage limits, a stream error with a bad exit, last
   const failed = new CodexEventMapper();
   failed.line('{"type":"turn.failed","error":{"message":"model overloaded"}}');
   expect(failed.finish({ exitCode: 1, sessionId: SESSION })).toEqual([
-    { type: "error", code: "codex_failed", message: "model overloaded" },
+    {
+      type: "error",
+      code: "codex_failed",
+      message: "model overloaded",
+      retryable: true,
+      cause: "provider_transient",
+    },
   ]);
   const limited = new CodexEventMapper();
   limited.line('{"type":"error","message":"Reconnecting... 1/5"}');
@@ -402,7 +408,7 @@ test("turn end: failed turns, usage limits, a stream error with a bad exit, last
   const crashed = new CodexEventMapper();
   crashed.line('{"type":"error","message":"stream disconnected"}');
   expect(crashed.finish({ exitCode: 1, sessionId: SESSION })).toEqual([
-    { type: "error", code: "codex_failed", message: "stream disconnected", retryable: true },
+    { type: "error", code: "codex_failed", message: "stream disconnected", retryable: true, cause: "network" },
   ]);
 });
 
@@ -1039,3 +1045,79 @@ test.skipIf(!posix)(
   },
   15_000,
 );
+
+test("codex exec narration: pre-tool commentary never leaks; post-tool commentary promotes when final is empty", () => {
+  // Pre-tool commentary + tool + empty final -> empty done.text (even if lastFile kept pre-tool text).
+  const preTool = new CodexEventMapper();
+  preTool.event({
+    type: "item.completed",
+    item: { id: "m1", type: "agent_message", phase: "commentary", text: "Checking files..." },
+  });
+  preTool.event({
+    type: "item.completed",
+    item: {
+      id: "c1",
+      type: "command_execution",
+      command: "ls",
+      aggregated_output: "a.ts",
+      exit_code: 0,
+      status: "completed",
+    },
+  });
+  preTool.event({ type: "turn.completed", usage: { input_tokens: 10, output_tokens: 2 } });
+  expect(preTool.finish({ exitCode: 0, lastFile: "Checking files...", sessionId: SESSION })).toEqual([
+    { type: "done", text: "", session: { id: SESSION } },
+  ]);
+
+  // Tool + post-tool commentary + whitespace final -> commentary promoted, blank lines stripped.
+  const postTool = new CodexEventMapper();
+  postTool.event({
+    type: "item.completed",
+    item: {
+      id: "c1",
+      type: "command_execution",
+      command: "ls",
+      aggregated_output: "a.ts",
+      exit_code: 0,
+      status: "completed",
+    },
+  });
+  postTool.event({
+    type: "item.completed",
+    item: { id: "m2", type: "agent_message", phase: "commentary", text: "  All checks passed.  \n" },
+  });
+  postTool.event({
+    type: "item.completed",
+    item: { id: "m3", type: "agent_message", phase: "final_answer", text: "   \n  " },
+  });
+  postTool.event({ type: "turn.completed", usage: { input_tokens: 10, output_tokens: 5 } });
+  expect(postTool.finish({ exitCode: 0, sessionId: SESSION })).toEqual([
+    { type: "text_delta", text: "All checks passed." },
+    { type: "done", text: "All checks passed.", session: { id: SESSION } },
+  ]);
+
+  // Transient 5xx after tool work marks retryable + cause + worked.
+  const failed5xx = new CodexEventMapper();
+  failed5xx.event({
+    type: "item.completed",
+    item: {
+      id: "c1",
+      type: "command_execution",
+      command: "npm test",
+      aggregated_output: "ok",
+      exit_code: 0,
+      status: "completed",
+    },
+  });
+  failed5xx.event({ type: "turn.failed", error: { message: "503 Service Unavailable" } });
+  expect(failed5xx.finish({ exitCode: 1, sessionId: SESSION })).toEqual([
+    {
+      type: "error",
+      code: "codex_failed",
+      message: "503 Service Unavailable",
+      retryable: true,
+      cause: "provider_transient",
+      worked: true,
+    },
+  ]);
+});

@@ -312,3 +312,14 @@ live via `control_request` (`set_model`, `apply_flag_settings`) with automatic f
 CLIs; runner protocol `73` (`SESSION_COMPACTION_PROTOCOL`) adds `compactFirst`, `lastContextTokens`, `contextWindow`,
 `provider_retry` and `compaction` events; `sessionFor` removes the 1-hour idle and fixed 150k token cuts in favour of
 `standingKey` and pre-turn compaction tracked in `brain_sessions`.
+
+## Addendum (2026-11-29): post-work failover, Codex post-tool commentary, and OpenCode retry grace
+
+See `docs/adr/doug-0094-turn-failover-and-recovery.md`. As an exception to §5 (`interruptedAfterTools`), when a computer
+brain fails after executing tools on an eligible provider failure and the agent is not pinned (`!brain_account_pinned`),
+the engine now captures structured `[work steps]` (tool calls, results, and `team_actions`) and continues the turn on
+the next eligible backup in `use_order` (or workspace key / `house-ai` for the Doug), while same-run `team_actions`
+deduplication prevents repeated external actions and `waiting_approval`/`waiting_input` pauses always take precedence.
+In the runner, Codex promotes post-tool `commentary` when `final_answer` is empty (resetting on tool calls) and
+OpenCode grants silence grace for the first `_meta["opencode/retry"]` event while failing fast on repeated timeout
+retries, without bumping the runner protocol version.

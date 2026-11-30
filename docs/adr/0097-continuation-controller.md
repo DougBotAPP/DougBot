@@ -113,3 +113,11 @@ Over 30 days in production, 464 of 3,149 runs (15%) were ended by the controller
 5. **Measured.** The daily stall-and-noise report (ADR 0089 addendum) gains a resolution rate from each run's last `continuation` step: `endedRuns` (ended done), `resolvedRuns` (not at the cap: `cap`, `untried_cap`, `unbacked_cap`, `secret_cap`; nor stopped by a bound: stuck, the step limit, the turn cap), `cappedRuns` and `stalledEnds`, with the rate by brain (`agent_runs.brain`) and the agents with the most unresolved runs, by id (`resolutionBreakdown`, `bun run report:autonomy`). Counts and ids only.
 
 Tests: the controller's units in `web-tools.test.ts` (progress after the first continue for every judged kind, the ceilings, `stalled`, the blind nudges' old count, the escalated nudge and its round count), scenarios S69 (three give-ups each after a new call get three nudges, the later ones escalated, then the answer) and S70 (a give-up after an idle round ends `untried_cap`, stalled, and posts), and `autonomy-report.test.ts` (the resolution counts, by brain and agent, the table, and a real run's end read as resolved).
+
+## Addendum (2026-11-29): separation of zero-step empty turn retry
+
+See `docs/adr/doug-0094-turn-failover-and-recovery.md`. Zero-step empty turns (0 executed tool calls, no text, and not
+exempt by `mayPass`, `NO_REPLY`, background routine silence, compaction, plan mode, or user cancellation) are no longer
+handled by `ANSWER_NUDGE` in `decideTurnEnd`; instead, `executor.ts` performs a single automatic retry preferring an
+eligible backup with the original prompt, and fails immediately with `empty_reply` on a second consecutive empty turn.
+`ANSWER_NUDGE` stays scoped to turns that ran steps or emitted only `NO_REPLY` when directly addressed.

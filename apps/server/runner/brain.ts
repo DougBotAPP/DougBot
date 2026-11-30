@@ -439,7 +439,7 @@ export class ClaudeStreamParser {
   private rejected = false;
   private limitSent = false;
   /** The turn used a tool (ours or Claude Code's own): a cut now loses work the API couldn't see. */
-  private worked = false;
+  worked = false;
   private resetsAt?: string;
   private authFailed = false;
   /** What the turn's provider errors said last (`api_retry`, an error frame, a refused plan): `cause` on its error. */
@@ -740,6 +740,7 @@ export class ClaudeStreamParser {
             code: "not_logged_in",
             message: (text || "Claude Code is not logged in on this computer.").slice(0, BRAIN_LIMITS.message),
             retryable: true,
+            ...(this.worked ? { worked: true } : {}),
             cause: (said.cause ?? this.failure.cause) === "account_disabled" ? "account_disabled" : "auth_rejected",
             ...http,
           },
@@ -754,6 +755,7 @@ export class ClaudeStreamParser {
           message: (text || `Claude Code ended with ${str(ev.subtype) || "an error"}`).slice(0, BRAIN_LIMITS.message),
           // The CLI already retried its own calls; a network or provider outage may pass, so the server tries later.
           retryable: cause === "network" || cause === "provider_transient",
+          ...(this.worked ? { worked: true } : {}),
           cause,
           ...http,
         },
@@ -2769,7 +2771,10 @@ export class BrainManager {
     // Stalled again on its resumed session: whatever hangs there would hang a third time.
     if (out.stalled) {
       this.logStall(ctx, session, out.stalled, "ending the turn (it stalled before too)");
-      return errorEvent("brain_stalled", stalledAgainMessage(out.stalled), false);
+      return {
+        ...errorEvent("brain_stalled", stalledAgainMessage(out.stalled), false),
+        ...(live.proc.parser.worked ? { worked: true } : {}),
+      };
     }
     if (live.proc.stderr.startsWith("ENOENT")) return this.cliMissing();
     const fast = Date.now() - live.proc.startedAt <= FAST_FAIL_MS;

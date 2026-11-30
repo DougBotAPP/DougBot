@@ -648,7 +648,10 @@ export interface TurnEnd {
   quiet: boolean;
   /** A person decided what it waited on and it ended without a word: the decision and its result. */
   decided: string | null;
-  /** Addressed directly, it wrote nothing (or only the silence word). */
+  /**
+   * Addressed directly, it wrote only the silence word or ended without text after running steps (zero-step empty
+   * turns are retried once with backup preference in `executor.ts`, ADR doug-0094).
+   */
   unanswered: boolean;
   /**
    * Its answer names agents or people outside the conversation (`unreachedNote`, "" none): the mention reached nobody.

@@ -15,10 +15,18 @@ import { type Agent, getAgent } from "../agents";
 import type { ArtifactDeps } from "../artifacts";
 import { autoModelFor, autoProvider, orgAutoModels } from "../auto-model";
 import { recordPlanUsage, toolOff } from "../brains/claude-code";
+import {
+  accountFailureKey,
+  apiFailureKey,
+  clearProviderFailure,
+  noteProviderFailure,
+  providerFailureHeld,
+} from "../brains/select";
+import type { BrainKind } from "../brains/types";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
 import { agentInstructions, HOUSE_SECRECY, skillBodyOf } from "../doug-team/protected";
-import { NotFoundError } from "../errors";
+import { BudgetExceededError, NotFoundError, PersonLimitError } from "../errors";
 import type { ModelGateway } from "../gateway";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
@@ -26,6 +34,7 @@ import { getMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
 import { enabledSkills } from "../skills";
+import { classifyTurnFailure, isFailoverEligible, PROVIDER_COOLDOWN_CAUSES } from "../turn-failure";
 import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
@@ -471,9 +480,16 @@ export class WhatsAppAgentBusy extends Error {
 
 const tokens = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
 
+const isEmptyRawAnswer = (raw: unknown): boolean => {
+  if (raw === null || raw === undefined) return true;
+  if (typeof raw === "string") return raw.trim().length === 0;
+  if (typeof raw === "object" && !Array.isArray(raw)) return Object.keys(raw as Record<string, unknown>).length === 0;
+  return false;
+};
+
 /**
  * One answer from the agent's own brain (`thinkOnce`, with its stand-ins): `prompt` for an API model, `routePrompt` for
- * a plan's route (bounded, `ROUTE_LIMITS.prompt`).
+ * a plan's route (bounded, `ROUTE_LIMITS.prompt`). On an empty answer, retries once preferring a backup (ADR doug-0094).
  */
 async function ask(
   deps: WhatsAppAgentDeps,
@@ -483,15 +499,31 @@ async function ask(
   group = false,
   gif = false,
 ): Promise<WhatsAppAgentAnswer> {
-  const raw = await thinkOnce(deps, agent, {
+  const input: ThinkInput = {
     system: systemFor(most, group, gif),
     ...prompts,
     schema: ANSWER_SCHEMA,
     maxTokens: 900,
-  });
-  const answer = parseWhatsAppAgentAnswer(raw, most);
-  if (!answer) throw new Error("the agent's answer wasn't in the shape asked for");
-  return answer;
+  };
+  const first = await thinkOnceTracked(deps, agent, input);
+  const parsed = parseWhatsAppAgentAnswer(first.raw, most);
+  if (parsed) return parsed;
+  if (!isEmptyRawAnswer(first.raw)) {
+    throw new Error("the agent's answer wasn't in the shape asked for");
+  }
+  const backup = first.usedKey
+    ? await thinkOnceTracked(deps, agent, input, { exclude: new Set([first.usedKey]) }).catch((err) => {
+        if (err instanceof BudgetExceededError || err instanceof PersonLimitError) throw err;
+        return null;
+      })
+    : null;
+  const second = backup ?? (await thinkOnceTracked(deps, agent, input));
+  const retried = parseWhatsAppAgentAnswer(second.raw, most);
+  if (retried) return retried;
+  if (isEmptyRawAnswer(second.raw)) {
+    throw new PermanentJobError("empty_reply: the agent returned an empty answer twice");
+  }
+  throw new Error("the agent's answer wasn't in the shape asked for");
 }
 
 /** The plans `brain.route` reaches (docs/adr/doug-0004-whatsapp-bridge.md). */
@@ -629,7 +661,11 @@ export async function whatsappStandIns(
     .orderBy(sql`${machineAccounts.useOrder} asc nulls last`, machineAccounts.createdAt, machineAccounts.id);
   const { planRoom } = await import("../machine-accounts");
   return rows
-    .filter((r) => planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0)
+    .filter(
+      (r) =>
+        planRoom(r.usage as Parameters<typeof planRoom>[0], now) > 0 &&
+        !providerFailureHeld(accountFailureKey(r.machineId, r.kind as BrainKind, r.id), now),
+    )
     .map((r) => ({ kind: r.kind as RoutePlan, machineId: r.machineId, account: r.id }));
 }
 
@@ -664,11 +700,15 @@ async function onTheKey(deps: Pick<WhatsAppAgentDeps, "db" | "models">, agent: A
  * hands the conversation to its people (`handOver`). Answers the plan's JSON or the model's text, for the caller to
  * check; usage is recorded either way. Throws `WhatsAppAgentBusy` while its own plan's account is taken.
  */
-export async function thinkOnce(
+async function thinkOnceTracked(
   deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
   agent: Agent,
   input: ThinkInput,
-): Promise<unknown> {
+  options: { exclude?: ReadonlySet<string> } = {},
+): Promise<{ raw: unknown; usedKey?: string }> {
+  const excluded = options.exclude;
+  const now = Date.now();
+  const isLimit = (err: unknown) => err instanceof BudgetExceededError || err instanceof PersonLimitError;
   const stream = (thinker: Agent) =>
     deps.models
       .stream({
@@ -681,25 +721,79 @@ export async function thinkOnce(
         onDelta() {},
       })
       .then((r) => r.text);
+
+  const tryModel = async (
+    thinker: Agent,
+  ): Promise<{ ok: true; raw: string; usedKey: string } | { ok: false; error?: Error }> => {
+    const key = apiFailureKey(agent.orgId, thinker.credentialId, thinker.model);
+    if (excluded?.has(key) || providerFailureHeld(key, now)) return { ok: false };
+    try {
+      const raw = await stream(thinker);
+      clearProviderFailure(key);
+      return { ok: true, raw, usedKey: key };
+    } catch (err) {
+      if (isLimit(err)) throw err;
+      const cause = classifyTurnFailure(err);
+      if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(key, cause);
+      if (!isFailoverEligible(cause, false)) throw err;
+      return { ok: false, error: err instanceof Error ? err : new Error(String(err)) };
+    }
+  };
+
+  const tryBackupModels = async (): Promise<{ raw: string; usedKey: string } | null> => {
+    if (agent.brainAccountPinned) return null;
+    const backups = Array.isArray(agent.backupModels) ? agent.backupModels.slice(0, 8) : [];
+    for (const entry of backups) {
+      if (!entry || typeof entry.model !== "string" || !entry.model.trim()) continue;
+      const credId = entry.credentialId === undefined ? (agent.credentialId ?? null) : (entry.credentialId ?? null);
+      const candidate: Agent = { ...agent, brain: "model", model: entry.model.trim(), credentialId: credId };
+      if (deps.models.hasModelCredential && !(await deps.models.hasModelCredential(candidate).catch(() => false))) {
+        continue;
+      }
+      const res = await tryModel(candidate);
+      if (res.ok) return { raw: res.raw, usedKey: res.usedKey };
+    }
+    return null;
+  };
+
   // (a) Its own brain.
   const plan = routePlanOf(agent.brain);
   let why: Error;
   if (agent.brain === "model") {
     const keyed = await onTheKey(deps, agent);
-    if (keyed) return stream(keyed);
-    why = new PermanentJobError("no API key of the workspace's can answer for this agent");
+    if (keyed) {
+      const own = await tryModel(keyed);
+      if (own.ok) return { raw: own.raw, usedKey: own.usedKey };
+      why = own.error ?? new PermanentJobError("no API key of the workspace's can answer for this agent");
+    } else {
+      why = new PermanentJobError("no API key of the workspace's can answer for this agent");
+    }
+    const backed = await tryBackupModels();
+    if (backed) return backed;
   } else if (plan && agent.machineId && deps.machines) {
-    const seat = {
-      kind: plan,
-      machineId: agent.machineId,
-      account: agent.brainAccountId,
-      model: agent.brainModel,
-      effort: agent.brainEffort,
-    };
-    const own = await routeOnce(deps, agent, seat, input).catch((error: Error) => error);
-    if (own === "busy") throw new WhatsAppAgentBusy();
-    if (own !== "away" && !(own instanceof Error)) return own.json;
-    why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
+    const ownKey = accountFailureKey(agent.machineId, plan, agent.brainAccountId);
+    if (excluded?.has(ownKey)) {
+      why = new Error("the agent's computer returned an empty answer");
+    } else {
+      const seat = {
+        kind: plan,
+        machineId: agent.machineId,
+        account: agent.brainAccountId,
+        model: agent.brainModel,
+        effort: agent.brainEffort,
+      };
+      const own = await routeOnce(deps, agent, seat, input).catch((error: Error) => error);
+      if (own === "busy") throw new WhatsAppAgentBusy();
+      if (own !== "away" && !(own instanceof Error)) {
+        clearProviderFailure(ownKey);
+        return { raw: own.json, usedKey: ownKey };
+      }
+      if (own instanceof Error) {
+        const cause = classifyTurnFailure(own);
+        if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(ownKey, cause);
+      }
+      why = own instanceof Error ? own : new Error("the agent's computer isn't answering");
+    }
   } else {
     why = plan
       ? new Error("the agent's computer isn't answering")
@@ -708,23 +802,49 @@ export async function thinkOnce(
         );
   }
   // (b) The person's stand-in accounts, in their order.
-  if (deps.machines) {
-    for (const seat of await whatsappStandIns(deps.db, agent).catch(() => [])) {
-      const there = await routeOnce(deps, agent, seat, input).catch(() => "away" as const);
-      if (there !== "away" && there !== "busy") return there.json;
+  if (agent.brain !== "model" && !agent.brainAccountPinned && deps.machines) {
+    for (const seat of await whatsappStandIns(deps.db, agent, now).catch(() => [])) {
+      const seatKey = accountFailureKey(seat.machineId, seat.kind, seat.account);
+      if (excluded?.has(seatKey)) continue;
+      const there = await routeOnce(deps, agent, seat, input).catch((err: Error) => {
+        const cause = classifyTurnFailure(err);
+        if (PROVIDER_COOLDOWN_CAUSES.has(cause)) noteProviderFailure(seatKey, cause);
+        return "away" as const;
+      });
+      if (there !== "away" && there !== "busy") {
+        clearProviderFailure(seatKey);
+        return { raw: there.json, usedKey: seatKey };
+      }
     }
   }
-  // (c) The workspace's API key.
+  // (c) The workspace's API key (and configured backup models).
   if (agent.brain !== "model") {
     const keyed = await onTheKey(deps, agent).catch(() => null);
-    if (keyed) return stream(keyed);
+    if (keyed) {
+      const res = await tryModel(keyed);
+      if (res.ok) return { raw: res.raw, usedKey: res.usedKey };
+    }
+    const backed = await tryBackupModels();
+    if (backed) return backed;
   }
   // (d) The house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
-  const housed = houseThinker(agent);
-  if (deps.models.hasModelCredential && (await deps.models.hasModelCredential(housed).catch(() => false)))
-    return stream(housed);
+  if (!agent.brainAccountPinned) {
+    const housed = houseThinker(agent);
+    if (deps.models.hasModelCredential && (await deps.models.hasModelCredential(housed).catch(() => false))) {
+      const res = await tryModel(housed);
+      if (res.ok) return { raw: res.raw, usedKey: res.usedKey };
+    }
+  }
   // (e) Nothing can think: the conversation goes to its people, saying why.
   throw why;
+}
+
+export async function thinkOnce(
+  deps: Pick<WhatsAppAgentDeps, "db" | "models" | "machines">,
+  agent: Agent,
+  input: ThinkInput,
+): Promise<unknown> {
+  return (await thinkOnceTracked(deps, agent, input)).raw;
 }
 
 async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
