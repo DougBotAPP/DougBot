@@ -730,6 +730,22 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_cards_org_client" ON "portal_cards" ("org_id", "client", "order")`,
+  `CREATE TABLE IF NOT EXISTS "portal_card_archives" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "card_id" text NOT NULL,
+    "client" text NOT NULL,
+    "title" text NOT NULL DEFAULT '',
+    "type" text NOT NULL DEFAULT 'image',
+    "item" text,
+    "task" text,
+    "files" jsonb NOT NULL DEFAULT '[]'::jsonb,
+    "snapshot" jsonb NOT NULL DEFAULT '{}'::jsonb,
+    "archived_by" text,
+    "archived_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "portal_card_archives_org_card" ON "portal_card_archives" ("org_id", "card_id")`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_archives_org_item" ON "portal_card_archives" ("org_id", "item")`,
   `CREATE TABLE IF NOT EXISTS "portal_lists" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

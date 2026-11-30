@@ -348,3 +348,35 @@ export const portalNotices = pgTable(
     index("portal_notices_outcome").on(t.orgId, t.client, t.channel, t.contactId, t.at),
   ],
 );
+
+/**
+ * Snapshot of a deleted or archived non-finance approval-portal card (both bridge cards `c-…` and embedded UUIDs),
+ * kept so agents and people can still inspect the card and read/download its attached Drive files afterwards.
+ * Finance cards are never archived here. Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`).
+ */
+export const portalCardArchives = pgTable(
+  "portal_card_archives",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** The portal card id (bridge `c-…` or embedded UUID). */
+    cardId: text().notNull(),
+    client: text().notNull(),
+    title: text().notNull().default(""),
+    type: text().$type<"reel" | "carousel" | "image" | "story">().notNull().default("image"),
+    item: text(),
+    task: text(),
+    files: jsonb().$type<{ id: string; name: string }[]>().notNull().default([]),
+    snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
+    archivedBy: text(),
+    archivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("portal_card_archives_org_card").on(t.orgId, t.cardId),
+    index("portal_card_archives_org_item").on(t.orgId, t.item),
+  ],
+);

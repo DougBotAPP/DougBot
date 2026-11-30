@@ -11,6 +11,7 @@ import {
 import {
   AFTER_APPROVE,
   approveForClient,
+  archivePortalCard,
   can,
   cancelPortalTask,
   cardReviews,
@@ -608,6 +609,10 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
+          const existing = (await portal.cards().catch(() => [] as PortalCard[])).find((card) => card.id === cardId);
+          if (existing && !existing.finance) {
+            await archivePortalCard(db, orgId, existing, user.id).catch(() => {});
+          }
           await portal.deleteCard(cardId, user.id);
           await cancelPortalTask(
             { db, pubsub: adapters.pubsub, log: deps.log },
@@ -802,6 +807,7 @@ export function portalRoutes(deps: AppDeps) {
         await portal.deleteItem(client, itemId, user.id);
         // The card that became this post would come back to the board as work to do: it leaves with it.
         for (const card of sentFrom) {
+          if (!card.finance) await archivePortalCard(db, orgId, card, user.id).catch(() => {});
           await portal.deleteCard(card.id, user.id).catch(() => {});
           await cancelPortalTask(
             { db, pubsub: adapters.pubsub, log: deps.log },

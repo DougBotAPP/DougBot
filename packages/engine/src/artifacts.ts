@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  type ApprovalPortal,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
@@ -71,6 +72,7 @@ import { can, getMembership, requireActiveMembership } from "./organizations";
 import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
+import { isTeamWorkAttachment, teamWorkAttachmentSql } from "./portal-attachments";
 import { routineCreatorOf } from "./requester";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
@@ -305,6 +307,8 @@ export interface ArtifactDeps {
   speech?: () => SpeechEngine[];
   /** A video's frames and sound (ffmpeg), for an agent that opens one (`fileForModel`); absent: videos aren't shown. */
   glance?: GlanceVideo | null;
+  /** Non-finance approval portal view, so agents and members can read attachments of live bridge portal cards. */
+  portal?: ApprovalPortal | null;
 }
 
 /** Limits per kind (bytes are UTF-8 of the stored form). */
@@ -834,27 +838,33 @@ const sharingOf = (a: Pick<ArtifactRow, "share" | "shareUserIds" | "shareRoleIds
  * Whether a person reads a file: where it lives (`readsWhereItLives`; a file of the Drive itself, its maker and
  * administrators), or through its sharing (ADR 0157). Mirrors `fileSeenSql`.
  */
-async function personCanRead(db: Database, userId: string, orgId: string, a: Readable) {
+async function personCanRead(db: Database, userId: string, orgId: string, a: Readable, portal?: ApprovalPortal | null) {
   if (a.share === "everyone" || (a.share === "people" && a.shareUserIds.includes(userId))) return true;
   if (a.channelId ? await readsWhereItLives(db, userId, orgId, a.channelId) : madeByPerson(a, userId)) return true;
   // A list's roles, and administrators, who always see a list and a file of the Drive itself.
   const roles = a.share === "people" ? a.shareRoleIds : [];
   if ((a.share === "people" || !a.channelId) && (await sharedByRole(db, userId, orgId, roles))) return true;
-  return a.id !== undefined && attachedToReview(db, userId, orgId, a.id);
+  return a.id !== undefined && memberReadsTeamAttachment(db, userId, orgId, a.id, a.channelId, portal);
 }
 
 /**
- * A file attached to a review's note: every member sees every review, so every member opens what its notes hand the
- * agent, wherever the review's conversation is (docs/adr/doug-0014-review-for-everyone.md).
+ * A file attached to team work (any review, workspace-open task, or non-finance portal card — active, archived or
+ * deleted): every member of the workspace opens it, wherever its original conversation lives.
  */
-async function attachedToReview(db: Database, userId: string, orgId: string, artifactId: string) {
-  const [row] = rowsOf<{ yes: boolean | string }>(
-    await db.execute(sql`select (exists (select 1 from organization_members rm
-        where rm.org_id = ${orgId}::uuid and rm.user_id = ${userId})
-      and exists (select 1 from ${schema.videoReviewNotes} rn where rn.org_id = ${orgId}::uuid
-        and rn.attachments @> jsonb_build_array(jsonb_build_object('artifactId', ${artifactId}::text)))) as yes`),
+async function memberReadsTeamAttachment(
+  db: Database,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+  channelId: string | null,
+  portal?: ApprovalPortal | null,
+) {
+  const [member] = rowsOf<{ yes: boolean | string }>(
+    await db.execute(sql`select exists (select 1 from organization_members rm
+      where rm.org_id = ${orgId}::uuid and rm.user_id = ${userId}) as yes`),
   );
-  return row?.yes === true || row?.yes === "t";
+  if (member?.yes !== true && member?.yes !== "t") return false;
+  return isTeamWorkAttachment(db, orgId, artifactId, channelId, portal);
 }
 
 /** Whether a person reads the file where it lives: its conversation, or keeping a file of the Drive itself. */
@@ -1041,9 +1051,16 @@ async function runReachesShared(db: Database, channelId: string, person: string 
  * no person sees: an id reaches it in ways `listArtifacts` doesn't list (attached from another conversation, passed
  * on by the agent asking it, named in a consulted agent's answer).
  */
-async function canRead(db: Database, actor: ArtifactActor, orgId: string, a: Pick<ArtifactRow, "id"> & Readable) {
-  if (actor.type === "person") return personCanRead(db, actor.userId, orgId, a);
+async function canRead(
+  db: Database,
+  actor: ArtifactActor,
+  orgId: string,
+  a: Pick<ArtifactRow, "id"> & Readable,
+  portal?: ApprovalPortal | null,
+) {
+  if (actor.type === "person") return personCanRead(db, actor.userId, orgId, a, portal);
   if (await agentReaches(db, actor, orgId, a)) return true;
+  if (await isTeamWorkAttachment(db, orgId, a.id, a.channelId, portal)) return true;
   const person = await runPerson(db, orgId, actor.runId ?? undefined);
   if (person !== null && (await readsItThere(db, person, orgId, a))) return true;
   if (await runReachesShared(db, actor.channelId, person, a.id)) return true;
@@ -1099,14 +1116,20 @@ async function loadArtifact(db: Database, orgId: string, id: string) {
  * An agent's "not found", with what to do: a bare one left agents asking people to send the file again. One text for
  * a wrong id and a file out of reach, deleted or not: which of them it is would say a private conversation holds it.
  */
-async function agentRefusal(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string, id: string) {
+async function agentRefusal(
+  db: Database,
+  actor: Extract<ArtifactActor, { type: "agent" }>,
+  orgId: string,
+  id: string,
+  portal?: ApprovalPortal | null,
+) {
   const [gone] = UUID.test(id)
     ? await db
         .select()
         .from(artifacts)
         .where(and(eq(artifacts.id, id), eq(artifacts.orgId, orgId), sql`${artifacts.deletedAt} is not null`))
     : [];
-  if (gone && (await canRead(db, actor, orgId, gone))) {
+  if (gone && (await canRead(db, actor, orgId, gone, portal))) {
     return new NotFoundError(
       "File not found: it was deleted. Say so: a person can restore it from the Drive's trash (Lixeira).",
     );
@@ -1122,8 +1145,8 @@ async function agentRefusal(db: Database, actor: Extract<ArtifactActor, { type: 
 async function readable(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, id: string) {
   await requireMember(deps.db, actor, orgId);
   const a = await loadArtifact(deps.db, orgId, id);
-  if (a && (await canRead(deps.db, actor, orgId, a))) return a;
-  if (actor.type === "agent") throw await agentRefusal(deps.db, actor, orgId, id);
+  if (a && (await canRead(deps.db, actor, orgId, a, deps.portal))) return a;
+  if (actor.type === "agent") throw await agentRefusal(deps.db, actor, orgId, id, deps.portal);
   // Not visible = not found: don't reveal files of channels you can't see.
   throw new NotFoundError("Artifact not found");
 }
@@ -2226,6 +2249,7 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
       visible.length > 0 ? inArray(artifacts.channelId, visible) : undefined,
       ownRoom,
       widened,
+      teamWorkAttachmentSql(),
     ),
     filters.channelId ? eq(artifacts.channelId, filters.channelId) : undefined,
     filters.channelIds?.length ? inArray(artifacts.channelId, filters.channelIds) : undefined,
@@ -2303,10 +2327,11 @@ export async function listArtifacts(
     ? await Promise.all(
         rows.map(
           // Shared past its conversation: listed by `runSharedSql`, which no file of the agents' DM passes (nobody may share one).
-          (a) =>
+          async (a) =>
             !a.channelId ||
             a.share !== "conversation" ||
             (a.channelId !== dm.channelId && visible.includes(a.channelId)) ||
+            (a.channelId !== dm.channelId && (await isTeamWorkAttachment(db, orgId, a.id, a.channelId))) ||
             madeForSamePerson(db, dm, a.id),
         ),
       )
@@ -2492,7 +2517,8 @@ export async function shareArtifact(
   const openHere =
     (a.channelId !== null && a.channelId === actor.channelId) ||
     a.share === "everyone" ||
-    (origin?.kind === "channel" && origin.visibility === "public");
+    (origin?.kind === "channel" && origin.visibility === "public") ||
+    (await isTeamWorkAttachment(db, orgId, a.id, a.channelId, deps.portal));
   if (!openHere) {
     // From a DM or a private channel: the requester and the agent must both be in it. Reading for a person is no
     // reason to carry a file into another audience. From the Drive itself, not shared with everyone: its maker asks

@@ -385,9 +385,14 @@ export function buildEngine(o: EngineOptions) {
     fetch: o.s3Fetch,
     resolveHost: o.resolveHost,
   };
-  const artifacts: ArtifactDeps = { db, blobs: createBlobStoreResolver(storage), pubsub: adapters.pubsub };
   // What agents (and the reviews they send from) read of the portal: never a client's finance (ADR 9001 §21).
   const agentsPortal = adapters.approvalPortal ? withoutFinance(adapters.approvalPortal) : null;
+  const artifacts: ArtifactDeps = {
+    db,
+    blobs: createBlobStoreResolver(storage),
+    pubsub: adapters.pubsub,
+    portal: agentsPortal,
+  };
   const media: MediaDeps = { db, zimMedia: adapters.zimMedia ?? null, artifacts };
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {

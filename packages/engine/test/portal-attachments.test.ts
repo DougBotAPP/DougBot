@@ -1,0 +1,585 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { createFakeApprovalPortal, type PortalCard } from "@dougbot/adapters";
+import { and, eq, schema } from "@dougbot/db";
+import {
+  addChannelMember,
+  createAgent,
+  createArtifactToolSource,
+  createChannel,
+  createEmbeddedApprovalPortal,
+  createFileArtifact,
+  createIssue,
+  createIssueToolSource,
+  createKanbanToolSource,
+  createPortalToolSource,
+  createSandboxToolSource,
+  createToolGateway,
+  deleteArtifact,
+  ensureRightHand,
+  grantScopes,
+  insertMessage,
+  NEW_AGENT_DEFAULTS,
+  openPersonAgentDm,
+  openTaskConversation,
+  PORTAL_BOARD_TOOL,
+  PORTAL_CARD_TOOL,
+  PORTAL_WORK_TOOL,
+  portalTaskOf,
+  RIGHT_HAND,
+  setAgentComputerTarget,
+  storedFileOfArtifact,
+  syncPortalTasks,
+  type ToolContext,
+  type ToolSource,
+  updateIssue,
+  withoutFinance,
+} from "../src";
+import { addMember, type Fixture, setup } from "./fixtures";
+import { connectedComputer } from "./machine-fixtures";
+
+/**
+ * Every team agent (ROSA, CHESS, SONY, Doug...) can inspect portal cards (active, sent, done, archived or deleted)
+ * and workspace tasks, see all their attachments (card files, review files, task attachments, task conversation files),
+ * and read/download/share those attachments — while private tasks, private DMs/channels and finance cards stay private.
+ */
+
+let f: Fixture;
+afterEach(async () => {
+  await f?.machineHub?.stop();
+  await f?.close();
+});
+
+const VIDEO_BYTES = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+
+async function makeAgent(name: string, handle: string) {
+  const agent = await createAgent(f.db, f.owner.id, f.org.id, { name, handle }, NEW_AGENT_DEFAULTS);
+  await grantScopes(f.db, f.org.id, agent.id, [
+    { connectionId: null, scope: "drive:read" },
+    { connectionId: null, scope: "drive:write" },
+    { connectionId: null, scope: "issues:read" },
+    { connectionId: null, scope: "issues:write" },
+    { connectionId: null, scope: "sandbox:run" },
+  ]);
+  await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: agent.id }).catch(() => {});
+  return agent;
+}
+
+async function runCtx(
+  agentId: string,
+  channelId: string,
+  personId: string | null,
+  body = "confere o anexo do cartão",
+  background = false,
+): Promise<ToolContext> {
+  const trigger = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId,
+    author: personId
+      ? { type: "person", userId: personId }
+      : { type: "agent", agentId, runId: null, hop: 1, stretchId: null },
+    body,
+  });
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: f.org.id,
+      agentId,
+      channelId,
+      threadRootId: trigger.id,
+      triggerMessageId: trigger.id,
+      trigger: "mention",
+      hop: 1,
+      status: "running",
+      background,
+    })
+    .returning();
+  if (!run) throw new Error("no run");
+  return {
+    db: f.db,
+    orgId: f.org.id,
+    agentId,
+    runId: run.id,
+    channelId,
+    threadRootId: trigger.id,
+    triggerMessageId: trigger.id,
+    background,
+  };
+}
+
+async function invoke(sources: ToolSource[], ctx: ToolContext, name: string, input: Record<string, unknown>) {
+  const res = await createToolGateway({ sources }).invoke(ctx, {
+    toolUseId: `tu_${crypto.randomUUID()}`,
+    name,
+    input,
+  });
+  if (res.type !== "result") throw new Error(`unexpected ${res.type}`);
+  return res.output;
+}
+
+async function uploadVideoToTask(userId: string, taskId: string, filename = "Tour Visita.mp4") {
+  const conv = await openTaskConversation(f.db, { type: "person", userId }, f.org.id, taskId);
+  return createFileArtifact(f.artifactDeps, { type: "person", userId }, f.org.id, {
+    title: filename,
+    name: filename,
+    bytes: VIDEO_BYTES,
+    contentType: "video/mp4",
+    channelId: conv.channelId,
+    threadId: conv.rootId,
+  });
+}
+
+describe("portal card and task attachments readable by every team agent", () => {
+  test("ROSA and CHESS read and download a video attachment from an active and sent portal card and its task", async () => {
+    f = await setup({ rightHand: true });
+    const rosa = await makeAgent("ROSA", "rosa");
+    const chess = await makeAgent("CHESS", "chess");
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const editor = await addMember(f.db, f.org.id, "member", "Letícia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: ronny.id }).catch(() => {});
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: editor.id }).catch(() => {});
+
+    const portal = createFakeApprovalPortal();
+    const agentsPortal = withoutFinance(portal);
+    const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
+    const sources = [
+      createArtifactToolSource(artifactDeps),
+      createIssueToolSource(artifactDeps),
+      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+    ];
+
+    const week = await portal.createList("lexeer", "SEMANA 24/11 a 30/11");
+    const card = await portal.createCard("lexeer", {
+      title: "Tour virtual 2501",
+      type: "reel",
+      caption: "2501 Cole Road, room by room.",
+      list: week.id,
+      members: [ronny.id],
+    });
+    await syncPortalTasks({ db: f.db, pubsub: f.pubsub }, portal, f.org.id);
+    const task = await portalTaskOf(f.db, f.org.id, card.id);
+    if (!task) throw new Error("portal task not synced");
+
+    // Ronny uploads the final video in the task's own conversation and creates a video review.
+    const video = await uploadVideoToTask(ronny.id, task.id, "Tour Visita.mp4");
+    const conv = await openTaskConversation(f.db, { type: "person", userId: ronny.id }, f.org.id, task.id);
+    const [review] = await f.db
+      .insert(schema.videoReviews)
+      .values({
+        orgId: f.org.id,
+        senderUserId: ronny.id,
+        taskId: task.id,
+        channelId: conv.channelId,
+        threadId: conv.rootId,
+        title: "Tour virtual 2501",
+        client: "lexeer",
+        portalClient: "lexeer",
+        portalCard: card.id,
+        status: "approved",
+        version: 1,
+      })
+      .returning();
+    if (!review) throw new Error("review not created");
+    await f.db.insert(schema.videoReviewVersions).values({
+      orgId: f.org.id,
+      reviewId: review.id,
+      version: 1,
+      artifactId: video.id,
+    });
+    await portal.updateCard(card.id, { files: [{ id: video.id, name: "Tour Visita.mp4" }] });
+
+    // Card is sent to the approval portal (becomes item up-...) — portal_board used to hide it!
+    const up = await portal.upload("capa.png", new Uint8Array([137, 80, 78, 71]));
+    const job = await portal.send({
+      client: "lexeer",
+      type: "image",
+      files: [up],
+      title: "LEXEER · Capa do reel Tour virtual · 2501 Cole Road",
+      card: card.id,
+    });
+    const itemId = job.item ?? "";
+    expect(itemId).toBeTruthy();
+
+    // Test both ROSA (with non-admin requester) and CHESS (with NO person behind the run — e.g. routine / agent DM).
+    for (const [agent, requester] of [
+      [rosa, editor.id],
+      [chess, null],
+    ] as const) {
+      const ctx = await runCtx(agent.id, f.general.id, requester);
+
+      // 1. Open the sent portal card directly by card id via portal_board, portal_work and portal_card.
+      const byBoard = await invoke(sources, ctx, PORTAL_BOARD_TOOL, { card: card.id });
+      expect(byBoard.isError).toBeFalsy();
+      expect(byBoard.content).toContain("Tour virtual 2501");
+      expect(byBoard.content).toContain("Tour Visita.mp4");
+      expect(byBoard.content).toContain(video.id);
+
+      const byWork = await invoke(sources, ctx, PORTAL_WORK_TOOL, { card: card.id });
+      expect(byWork.isError).toBeFalsy();
+      expect(byWork.content).toContain(video.id);
+
+      if (requester !== null) {
+        const byCardTool = await invoke(sources, ctx, PORTAL_CARD_TOOL, { action: "read", card: card.id });
+        expect(byCardTool.isError).toBeFalsy();
+        expect(byCardTool.content).toContain(video.id);
+      }
+
+      // Also resolve the card by its portal item id.
+      const byItem = await invoke(sources, ctx, PORTAL_BOARD_TOOL, { card: itemId });
+      expect(byItem.isError).toBeFalsy();
+      expect(byItem.content).toContain(card.id);
+      expect(byItem.content).toContain(video.id);
+
+      // Board overview for the client also exposes the card id and attachment artifact id on the sent post.
+      const boardList = await invoke(sources, ctx, PORTAL_BOARD_TOOL, { client: "lexeer" });
+      expect(boardList.isError).toBeFalsy();
+      expect(boardList.content).toContain(card.id);
+      expect(boardList.content).toContain(video.id);
+
+      // 2. Open the task via list_issues and see the portal card and video attachment id.
+      const issueOut = await invoke(sources, ctx, "list_issues", { issue: `#${task.number}` });
+      expect(issueOut.isError).toBeFalsy();
+      expect(issueOut.content).toContain(card.id);
+      expect(issueOut.content).toContain("Tour Visita.mp4");
+      expect(issueOut.content).toContain(video.id);
+
+      // 3. Read the video artifact via read_artifact.
+      const readOut = await invoke(sources, ctx, "read_artifact", { artifact_id: video.id });
+      expect(readOut.isError).toBeFalsy();
+      expect(readOut.content).toContain("Tour Visita.mp4");
+
+      // 4. Download/import access via storedFileOfArtifact (what import_file and send_for_approval call).
+      const stored = await storedFileOfArtifact(
+        artifactDeps,
+        { type: "agent", agentId: agent.id, channelId: ctx.channelId, runId: ctx.runId },
+        f.org.id,
+        video.id,
+      );
+      expect(stored.name).toBe("Tour Visita.mp4");
+      expect(stored.size).toBe(VIDEO_BYTES.byteLength);
+
+      // 5. Share the video into the channel without failing or needing a byte copy.
+      const shared = await invoke(sources, ctx, "share_artifact", { artifact_id: video.id });
+      expect(shared.isError).toBeFalsy();
+      expect(shared.content).not.toContain("copy");
+
+      // 6. Find it via list_artifacts.
+      const listed = await invoke(sources, ctx, "list_artifacts", { query: "Tour Visita" });
+      expect(listed.isError).toBeFalsy();
+      expect(listed.content).toContain(video.id);
+    }
+
+    // 7. Right hand (@doug) can open this workspace-visible portal task from a public channel (not just DM).
+    await ensureRightHand(f.db, f.org.id);
+    const [doug] = await f.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+    if (!doug) throw new Error("no right hand");
+    const dougChannelCtx = await runCtx(doug.id, f.general.id, editor.id, "@doug abre a #1");
+    const dougIssue = await invoke(sources, dougChannelCtx, "list_issues", { issue: `#${task.number}` });
+    expect(dougIssue.isError).toBeFalsy();
+    expect(dougIssue.content).toContain("Tour Visita.mp4");
+    expect(dougIssue.content).toContain(video.id);
+  });
+
+  test("ROSA and CHESS read and download a video attachment even after the portal card is deleted or archived", async () => {
+    f = await setup();
+    const rosa = await makeAgent("ROSA", "rosa");
+    const chess = await makeAgent("CHESS", "chess");
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const dm = await openPersonAgentDm(f.db, f.org.id, ronny.id, rosa.id);
+
+    const portal = createFakeApprovalPortal();
+    const agentsPortal = withoutFinance(portal);
+    const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
+    const sources = [
+      createArtifactToolSource(artifactDeps),
+      createIssueToolSource(artifactDeps),
+      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+    ];
+
+    // Video uploaded privately by Ronny in a DM, then attached to a portal card that gets deleted before sync.
+    const videoFromDm = await createFileArtifact(artifactDeps, { type: "person", userId: ronny.id }, f.org.id, {
+      title: "Reel Deletado.mp4",
+      name: "Reel Deletado.mp4",
+      bytes: VIDEO_BYTES,
+      contentType: "video/mp4",
+      channelId: dm.id,
+    });
+    const cardA = await portal.createCard("lexeer", {
+      title: "Card apagado via ferramenta",
+      type: "reel",
+      files: [{ id: videoFromDm.id, name: "Reel Deletado.mp4" }],
+    });
+
+    // Delete cardA through portal_card tool (no task was even synced yet!)
+    const ownerCtx = await runCtx(rosa.id, f.general.id, f.owner.id, "apaga o card");
+    const delOut = await invoke(sources, ownerCtx, PORTAL_CARD_TOOL, { action: "delete", card: cardA.id });
+    expect(delOut.isError).toBeFalsy();
+    expect((await portal.cards()).find((c: PortalCard) => c.id === cardA.id)).toBeUndefined();
+
+    // CHESS (who was NEVER in Ronny's DM and has no person behind the run!) can still read the deleted card and video!
+    const chessCtx = await runCtx(chess.id, f.general.id, null);
+    const archivedCard = await invoke(sources, chessCtx, PORTAL_BOARD_TOOL, { card: cardA.id });
+    expect(archivedCard.isError).toBeFalsy();
+    expect(archivedCard.content).toContain("Card apagado via ferramenta");
+    expect(archivedCard.content).toContain(videoFromDm.id);
+
+    const readDeleted = await invoke(sources, chessCtx, "read_artifact", { artifact_id: videoFromDm.id });
+    expect(readDeleted.isError).toBeFalsy();
+    expect(readDeleted.content).toContain("Reel Deletado.mp4");
+
+    const storedDeleted = await storedFileOfArtifact(
+      artifactDeps,
+      { type: "agent", agentId: chess.id, channelId: chessCtx.channelId, runId: chessCtx.runId },
+      f.org.id,
+      videoFromDm.id,
+    );
+    expect(storedDeleted.name).toBe("Reel Deletado.mp4");
+
+    // Second deleted card: deleted directly at the bridge after task sync (only issues.source.synced.card remains!).
+    const cardB = await portal.createCard("lexeer", {
+      title: "Card apagado na ponte",
+      type: "reel",
+      files: [],
+    });
+    await syncPortalTasks({ db: f.db, pubsub: f.pubsub }, portal, f.org.id);
+    const taskB = await portalTaskOf(f.db, f.org.id, cardB.id);
+    if (!taskB) throw new Error("taskB missing");
+    const videoB = await uploadVideoToTask(ronny.id, taskB.id, "Backup Ponte.mp4");
+    await portal.updateCard(cardB.id, { files: [{ id: videoB.id, name: "Backup Ponte.mp4" }] });
+    await syncPortalTasks({ db: f.db, pubsub: f.pubsub }, portal, f.org.id);
+    await portal.deleteCard(cardB.id);
+
+    const rosaCtx = await runCtx(rosa.id, f.general.id, null);
+    const fromSynced = await invoke(sources, rosaCtx, PORTAL_WORK_TOOL, { card: cardB.id });
+    expect(fromSynced.isError).toBeFalsy();
+    expect(fromSynced.content).toContain("Card apagado na ponte");
+    expect(fromSynced.content).toContain(videoB.id);
+    expect((await invoke(sources, rosaCtx, "read_artifact", { artifact_id: videoB.id })).isError).toBeFalsy();
+  });
+
+  test("privacy holds: finance cards, private tasks, private DMs and trashed files stay refused", async () => {
+    f = await setup({ rightHand: true });
+    const rosa = await makeAgent("ROSA", "rosa");
+    const bob = await addMember(f.db, f.org.id, "member", "Bob");
+    const plain = await addMember(f.db, f.org.id, "member", "Clara");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: plain.id }).catch(() => {});
+
+    const portal = createFakeApprovalPortal();
+    const agentsPortal = withoutFinance(portal);
+    const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
+    const sources = [
+      createArtifactToolSource(artifactDeps),
+      createIssueToolSource(artifactDeps),
+      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+    ];
+
+    // 1. Finance card + private file attached ONLY to the finance card.
+    const secretChan = await createChannel(f.db, bob.id, f.org.id, { name: "financas-bob", visibility: "private" });
+    const financeFile = await createFileArtifact(artifactDeps, { type: "person", userId: bob.id }, f.org.id, {
+      title: "fatura-privada.txt",
+      name: "fatura-privada.txt",
+      bytes: new TextEncoder().encode("Valor sigiloso R$ 99999"),
+      contentType: "text/plain",
+      channelId: secretChan.id,
+    });
+    const financeList = await portal.createList("lexeer", "A cobrar", "finance");
+    const financeCard = await portal.createCard("lexeer", {
+      title: "Fatura Novembro",
+      list: financeList.id,
+      files: [{ id: financeFile.id, name: "fatura-privada.txt" }],
+    });
+
+    // 2. Private restricted task with an attachment.
+    const privateTask = await createIssue(
+      { db: f.db, pubsub: f.pubsub },
+      { type: "person", userId: f.owner.id },
+      f.org.id,
+      {
+        title: "Salário confidencial",
+        audience: { mode: "people", userIds: [f.owner.id] },
+      },
+    );
+    const privateTaskFile = await createFileArtifact(artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "holerite.txt",
+      name: "holerite.txt",
+      bytes: new TextEncoder().encode("Segredo folha"),
+      contentType: "text/plain",
+      channelId: (await openTaskConversation(f.db, { type: "person", userId: f.owner.id }, f.org.id, privateTask.id))
+        .channelId,
+    });
+    await updateIssue(
+      { db: f.db, pubsub: f.pubsub },
+      { type: "person", userId: f.owner.id },
+      f.org.id,
+      privateTask.id,
+      {
+        addFiles: [privateTaskFile.id],
+      },
+    );
+
+    // 3. Trashed file on a normal portal card still refuses as deleted.
+    const normalCard = await portal.createCard("lexeer", { title: "Post normal" });
+    const trashedFile = await createFileArtifact(artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "apagado.txt",
+      name: "apagado.txt",
+      bytes: new TextEncoder().encode("lixo"),
+      contentType: "text/plain",
+      channelId: f.general.id,
+    });
+    await portal.updateCard(normalCard.id, { files: [{ id: trashedFile.id, name: "apagado.txt" }] });
+    await deleteArtifact(artifactDeps, f.owner.id, f.org.id, trashedFile.id);
+
+    const rosaCtx = await runCtx(rosa.id, f.general.id, plain.id);
+    // Finance card refused
+    expect((await invoke(sources, rosaCtx, PORTAL_BOARD_TOOL, { card: financeCard.id })).isError).toBe(true);
+    expect((await invoke(sources, rosaCtx, "read_artifact", { artifact_id: financeFile.id })).isError).toBe(true);
+    // Private task file refused
+    expect((await invoke(sources, rosaCtx, "read_artifact", { artifact_id: privateTaskFile.id })).isError).toBe(true);
+    // Trashed file refused as deleted
+    const trashedRead = await invoke(sources, rosaCtx, "read_artifact", { artifact_id: trashedFile.id });
+    expect(trashedRead.isError).toBe(true);
+    expect(trashedRead.content).toContain("deleted");
+
+    // Right hand (@doug) in a channel STILL refuses private tasks!
+    await ensureRightHand(f.db, f.org.id);
+    const [doug] = await f.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, RIGHT_HAND)));
+    if (!doug) throw new Error("no right hand");
+    const dougCtx = await runCtx(doug.id, f.general.id, f.owner.id, "@doug abre a privada");
+    const privateOut = await invoke(sources, dougCtx, "list_issues", { issue: `#${privateTask.number}` });
+    expect(privateOut.isError).toBe(true);
+    expect(privateOut.content).not.toContain("Salário");
+    expect(privateOut.content).not.toContain(privateTaskFile.id);
+  });
+
+  test("embedded portal delete archives the card, regular workspace tasks expose attachments, and get_board_card guides portal ids", async () => {
+    f = await setup();
+    const rosa = await makeAgent("ROSA", "rosa");
+    const chess = await makeAgent("CHESS", "chess");
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const dm = await openPersonAgentDm(f.db, f.org.id, ronny.id, rosa.id);
+
+    const embedded = createEmbeddedApprovalPortal({
+      db: f.db,
+      blobs: f.platformBlobs,
+      publicUrl: "https://dougbot.test",
+      secret: "test-secret",
+    });
+    const agentsPortal = withoutFinance(embedded);
+    const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
+    const sources = [
+      createArtifactToolSource(artifactDeps),
+      createIssueToolSource(artifactDeps),
+      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createKanbanToolSource({ pubsub: f.pubsub }),
+    ];
+
+    // 1. Embedded portal deleteCard archives non-finance card so CHESS still reads it and downloads its video.
+    const embVideo = await createFileArtifact(artifactDeps, { type: "person", userId: ronny.id }, f.org.id, {
+      title: "Embedded Video.mp4",
+      name: "Embedded Video.mp4",
+      bytes: VIDEO_BYTES,
+      contentType: "video/mp4",
+      channelId: dm.id,
+    });
+    const embCard = await embedded.createCard("lexeer", {
+      title: "Card Embedded Apagado",
+      type: "reel",
+      files: [{ id: embVideo.id, name: "Embedded Video.mp4" }],
+    });
+    await embedded.deleteCard(embCard.id, f.owner.id);
+
+    const chessCtx = await runCtx(chess.id, f.general.id, null);
+    const readEmb = await invoke(sources, chessCtx, PORTAL_BOARD_TOOL, { card: embCard.id });
+    expect(readEmb.isError).toBeFalsy();
+    expect(readEmb.content).toContain("Card Embedded Apagado");
+    expect(readEmb.content).toContain(embVideo.id);
+    expect((await invoke(sources, chessCtx, "read_artifact", { artifact_id: embVideo.id })).isError).toBeFalsy();
+
+    // 2. Regular (non-portal) workspace-open task with attached file in task conversation.
+    const openTask = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: ronny.id }, f.org.id, {
+      title: "Entrega vídeo institucional",
+    });
+    const taskVideo = await uploadVideoToTask(ronny.id, openTask.id, "Institucional.mp4");
+    const taskView = await invoke(sources, chessCtx, "list_issues", { issue: `#${openTask.number}` });
+    expect(taskView.isError).toBeFalsy();
+    expect(taskView.content).toContain("Institucional.mp4");
+    expect(taskView.content).toContain(taskVideo.id);
+    expect((await invoke(sources, chessCtx, "read_artifact", { artifact_id: taskVideo.id })).isError).toBeFalsy();
+
+    // 3. Calling get_board_card with a portal card id gives a clear redirect to portal_board/portal_work.
+    const kanbanHint = await invoke(sources, chessCtx, "get_board_card", { card_id: "c-4551b3ee6874" });
+    expect(kanbanHint.isError).toBe(true);
+    expect(kanbanHint.content).toContain("portal_board");
+  });
+
+  test("ROSA and CHESS download video attachments to their computer with import_file (live, deleted, and background runs)", async () => {
+    f = await setup({ machines: true });
+    const rosa = await makeAgent("ROSA", "rosa");
+    const chess = await makeAgent("CHESS", "chess");
+    const ronny = await addMember(f.db, f.org.id, "member", "Ronny");
+    const dm = await openPersonAgentDm(f.db, f.org.id, ronny.id, rosa.id);
+
+    const { paired, runner } = await connectedComputer(f);
+    await setAgentComputerTarget({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, rosa.id, paired.machineId);
+    await setAgentComputerTarget({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, chess.id, paired.machineId);
+
+    const portal = createFakeApprovalPortal();
+    const agentsPortal = withoutFinance(portal);
+    const artifactDeps = { ...f.artifactDeps, portal: agentsPortal };
+    if (!f.sandboxDeps) throw new Error("sandboxDeps missing");
+    const sources = [
+      createArtifactToolSource(artifactDeps),
+      createPortalToolSource({ portal: agentsPortal, artifacts: artifactDeps, here: async () => true }),
+      createSandboxToolSource({
+        ...f.sandboxDeps,
+        artifacts: artifactDeps,
+        skills: { blobs: artifactDeps.blobs },
+        pubsub: f.pubsub,
+      }),
+    ];
+
+    // Video uploaded in Ronny's private DM with ROSA, attached to a portal card, then deleted.
+    const video = await createFileArtifact(artifactDeps, { type: "person", userId: ronny.id }, f.org.id, {
+      title: "Tour Visita.mp4",
+      name: "Tour Visita.mp4",
+      bytes: VIDEO_BYTES,
+      contentType: "video/mp4",
+      channelId: dm.id,
+    });
+    const card = await portal.createCard("lexeer", {
+      title: "Tour virtual 2501",
+      type: "reel",
+      files: [{ id: video.id, name: "Tour Visita.mp4" }],
+    });
+
+    // ROSA downloads from the live card via import_file
+    const rosaCtx = await runCtx(rosa.id, f.general.id, f.owner.id, "baixa o video");
+    const rosaImp = await invoke(sources, rosaCtx, "import_file", {
+      artifact_id: video.id,
+      path: "rosa/tour.mp4",
+    });
+    expect(rosaImp.isError).toBeFalsy();
+    expect(rosaImp.content).toContain("rosa/tour.mp4");
+    expect(runner.files.get("rosa/tour.mp4")).toEqual(VIDEO_BYTES);
+
+    // Delete the card, then CHESS downloads in a background autonomous run (no person behind the run!)
+    await invoke(sources, rosaCtx, PORTAL_CARD_TOOL, { action: "delete", card: card.id });
+    const chessBgCtx = await runCtx(chess.id, f.general.id, null, "rotina", true);
+    const chessCard = await invoke(sources, chessBgCtx, PORTAL_BOARD_TOOL, { card: card.id });
+    expect(chessCard.isError).toBeFalsy();
+    expect(chessCard.content).toContain(video.id);
+
+    const chessImp = await invoke(sources, chessBgCtx, "import_file", {
+      artifact_id: video.id,
+      path: "chess/tour.mp4",
+    });
+    expect(chessImp.isError).toBeFalsy();
+    expect(chessImp.content).toContain("chess/tour.mp4");
+    expect(runner.files.get("chess/tour.mp4")).toEqual(VIDEO_BYTES);
+  });
+});

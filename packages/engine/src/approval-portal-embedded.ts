@@ -6,6 +6,7 @@ import { portalWorkspaceOf } from "./approval-portal-clients";
 import { ConflictError } from "./errors";
 import { assertStorageRoom } from "./limits";
 import { enqueue } from "./outbox";
+import { archivePortalCard } from "./portal-attachments";
 import { portalNotifyPostKey } from "./portal-notices";
 
 const { portalCards, portalClients, portalJobs, portalLabels, portalLists, portalPostFiles, portalPostNotes } = schema;
@@ -440,8 +441,17 @@ export function createEmbeddedApprovalPortal(deps: EmbeddedPortalDeps): Approval
       return cardOf(card, shelves);
     },
 
-    deleteCard: async (id) => {
+    deleteCard: async (id, by) => {
       const orgId = await org();
+      const [existing] = await db
+        .select()
+        .from(portalCards)
+        .where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
+      if (existing) {
+        const shelves = await shelvesOf(orgId);
+        const view = cardOf(existing, shelves);
+        if (!view.finance) await archivePortalCard(db, orgId, view, by ?? null).catch(() => {});
+      }
       await db.delete(portalCards).where(and(eq(portalCards.orgId, orgId), eq(portalCards.id, id)));
     },
 
