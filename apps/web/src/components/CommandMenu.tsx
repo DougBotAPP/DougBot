@@ -24,12 +24,10 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
 
-/** ⌘K / Ctrl+K anywhere in the workspace (also when typing): opens the palette. */
-export const isPaletteShortcut = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) =>
-  (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
+import { isPaletteShortcut, openPalette } from "./shell-events";
 
-// Doug: openPalette lives in shell-events.ts, so the shell can open the palette without loading it (see there).
-export { openPalette } from "./shell-events";
+// Re-export so existing callers (`@/components/CommandMenu`) keep working while shell chrome stays small.
+export { isPaletteShortcut, openPalette };
 
 /**
  * The ⌘K palette: go to any channel, agent, person, page or settings section,
@@ -37,7 +35,7 @@ export { openPalette } from "./shell-events";
  * its DM with the text in the composer). Typing also finds each agent's own
  * options: its tabs, its settings and "Change AI model".
  */
-export function CommandMenu() {
+export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } = {}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -48,7 +46,7 @@ export function CommandMenu() {
   const newAgent = useNewAgent();
   const theme = useTheme();
   const [creatingChannel, setCreatingChannel] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   // The wiki only when the palette is open (no request on every page).
   const wiki = useWikiTree(org.id, open);
 

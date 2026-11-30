@@ -9,8 +9,13 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+fn http_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build())
+}
 
 use base64::Engine;
 use serde::Serialize;
@@ -161,7 +166,7 @@ fn refresh(app: &AppHandle) {
     let Some(page) = app.get_webview(main_window::LABEL) else { return };
     let open = page.url().ok().map(|u| u.origin().ascii_serialization());
     let file = servers::get(app);
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build();
+    let agent = http_agent();
     let home = app.path().home_dir().ok();
     let mut logos = lock(app).logos.clone();
     let before = list(app);
@@ -273,8 +278,8 @@ pub fn window_user(app: &AppHandle, server: &str) -> Option<String> {
     if cookie.is_empty() {
         return None;
     }
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build();
-    let me = get_json(&agent, &format!("{server}/api/app/me"), &cookie).ok()??;
+    let agent = http_agent();
+    let me = get_json(agent, &format!("{server}/api/app/me"), &cookie).ok()??;
     me.pointer("/user/id").and_then(Value::as_str).map(str::to_string)
 }
 
@@ -624,7 +629,7 @@ pub fn with_session(
     if cookie.is_empty() {
         return Err("signed_out".into());
     }
-    let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).redirects(0).build();
+    let agent = http_agent();
     let request = agent
         .request(method, url.as_str())
         .set("Cookie", &cookie)

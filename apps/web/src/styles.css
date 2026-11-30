@@ -6,10 +6,7 @@
    sheets' general ones by specificity, which a layer between them would undo. The fonts and the variables below stay
    unlayered, as they were. */
 @layer base;
-@import "@fontsource-variable/source-sans-3/index.css";
 @import "@fontsource-variable/jetbrains-mono/index.css";
-/* Onest: the design system's own default face (`--font-sans` in its tokens). */
-@import "@fontsource-variable/onest/index.css";
 /* Doug: Inter for the app's words, Manrope for titles (the portal's pair), from local packages, no CDN. */
 @import "@fontsource-variable/inter/index.css";
 @import "@fontsource-variable/manrope/index.css";
@@ -31,13 +28,12 @@
 @import "./lab.css";
 
 :root {
-  /* The app reads in Source Sans 3, titles too; code in JetBrains Mono. */
-  --font-sans: "Source Sans 3 Variable", "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  /* Inter for the app and UI, JetBrains Mono for code. */
+  --font-sans: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, monospace;
   --font-display: var(--font-sans);
   --font-display-weight: 600;
-  /* Source Sans 3 draws small (x-height .486): as tall as 16px where the app says 15. */
-  --font-size-adjust: 0.52;
+  --font-size-adjust: none;
   /* A dialog title's capitals' middle above its line's middle (18px on 24px), measured in this face: its baseline lands
      on a whole pixel, so it is 1.19px where --cap-mid says 0.37. A title in another type measures its own. */
   --title-cap-mid: 1.19px;
@@ -46,22 +42,17 @@
   --font-dot: "Doto", var(--font-mono);
 }
 
-/* Japanese, Korean and Chinese read in each system's own face after the Latin one (no web font to download); Source
-   Sans 3's size adjustment is for Latin letters only. Russian needs nothing: Source Sans 3 has Cyrillic. */
+/* Japanese, Korean and Chinese read in each system's own face after the Latin one (no web font to download). */
 :lang(ja) {
   --font-sans:
-    "Source Sans 3 Variable", "Source Sans 3", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo,
-    "Noto Sans JP", system-ui, sans-serif;
+    "Inter Variable", Inter, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "Noto Sans JP",
+    system-ui, sans-serif;
 }
 :lang(ko) {
-  --font-sans:
-    "Source Sans 3 Variable", "Source Sans 3", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui,
-    sans-serif;
+  --font-sans: "Inter Variable", Inter, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
 }
 :lang(zh-Hans) {
-  --font-sans:
-    "Source Sans 3 Variable", "Source Sans 3", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui,
-    sans-serif;
+  --font-sans: "Inter Variable", Inter, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
 }
 :lang(ja),
 :lang(ko),

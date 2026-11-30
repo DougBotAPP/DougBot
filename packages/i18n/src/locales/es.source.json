@@ -5460,7 +5460,7 @@
     "value": "Reading package lists... Done"
   },
   "install.scene.settingUp": {
-    "value": "Setting up agentes-chat ({{version}}) ..."
+    "value": "Setting up dougbot ({{version}}) ..."
   },
   "appIcon.title": {
     "value": "App icon"
@@ -15226,6 +15226,9 @@
   "agent.runsPlaceholder": {
     "value": "Search by channel, PR or topic"
   },
+  "agent.runsPlaceholderSimple": {
+    "value": "Search by group or subject"
+  },
   "agent.runsEmpty": {
     "value": "No runs matching “{{q}}”."
   },
@@ -15482,6 +15485,9 @@
   "aiPanel.dialog.goesOn": {
     "value": "{{agent}} carries on with {{model}}"
   },
+  "aiPanel.dialog.continuesOn": {
+    "value": "{{name}} carries on with"
+  },
   "aiPanel.noQuota.title": {
     "value": "Out of quota now"
   },
@@ -15729,6 +15735,15 @@
   },
   "agentPage.work.brain.effortsLower.max": {
     "value": "maximum"
+  },
+  "agentPage.work.brain.effortEnds.faster": {
+    "value": "Faster"
+  },
+  "agentPage.work.brain.effortEnds.smarter": {
+    "value": "Smarter"
+  },
+  "agentPage.work.brain.effortEnds.recommended": {
+    "value": "Recommended"
   },
   "agentPage.work.brain.effortText.auto": {
     "value": "The Automatic model picks each task's effort. Pick a model to set the effort yourself."
@@ -55375,6 +55390,21 @@
   "portal.detail.openFile": {
     "value": "Open {{name}}"
   },
+  "portal.detail.viewFile": {
+    "value": "View {{name}}"
+  },
+  "portal.detail.openInNewTab": {
+    "value": "Open in new tab"
+  },
+  "portal.detail.previousAttachment": {
+    "value": "Previous attachment"
+  },
+  "portal.detail.nextAttachment": {
+    "value": "Next attachment"
+  },
+  "portal.detail.attachmentPlace": {
+    "value": "{{index}} of {{count}}"
+  },
   "portal.detail.done": {
     "value": "Done"
   },
@@ -60153,6 +60183,18 @@
   },
   "lab.folders.placeholder": {
     "value": "Clients, Team, Personal…"
+  },
+  "lab.folders.edit": {
+    "value": "Edit category"
+  },
+  "lab.folders.members": {
+    "value": "Agents and groups"
+  },
+  "lab.folders.find": {
+    "value": "Search conversations"
+  },
+  "lab.folders.inOther": {
+    "value": "In {{name}}"
   },
   "lab.review.video": {
     "value": "Video"

@@ -733,7 +733,6 @@ html:not([data-pointer]) .roles-names__more:focus-visible {
   height: 28px;
   border-radius: var(--radius-agent);
   background: center / 100% 100% no-repeat;
-  image-rendering: pixelated;
   cursor: pointer;
 }
 .roles-color[aria-checked="true"] {

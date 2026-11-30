@@ -33,7 +33,7 @@ import {
 } from "@/lib/import-flow";
 
 const bundle = (over: Partial<MigrationBundle> = {}): MigrationBundle => ({
-  format: "agenteschat.bundle",
+  format: "dougbot.bundle" as MigrationBundle["format"],
   version: 1,
   source: { app: "openclaw", ref: "openclaw:pinch", name: "Pinch", files: [] },
   agents: [],
@@ -65,6 +65,8 @@ describe("where a bundle came from", () => {
     const from = (app: string, ref: string) => bundleOrigin(bundle({ source: { app, ref, name: "x", files: [] } }));
     expect(bundleOrigin(bundle())).toEqual({ card: "openclaw", app: "OpenClaw" });
     expect(from("openbotrun", "grok-bot")).toEqual({ card: "openbotrun", app: "OpenBot.run" });
+    expect(from("dougbot", "dougbot:org-1")).toEqual({ card: "agenteschat", app: "DougBot" });
+    expect(from("dougbot", "grok-bot:my-bots")).toEqual({ card: "grok-bot", app: "Grok Bot" });
     expect(from("agenteschat", "agenteschat:org-1")).toEqual({ card: "agenteschat", app: "DougBot" });
     // The two most used apps that answer the request have cards of their own; the others share Outro app's.
     expect(from("agenteschat", "grok-bot:my-bots")).toEqual({ card: "grok-bot", app: "Grok Bot" });

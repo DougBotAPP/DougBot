@@ -203,7 +203,13 @@ describe("routine views", () => {
     const view = await getRoutineView(f.db, f.owner.id, f.org.id, routine.id);
     expect(view.state).toBe("waiting_computer");
     expect(view.waitingFor).toMatchObject({ machineId: machine?.id, machineName: "MacBook da Ana" });
-    expect(view.brain).toEqual({ kind: "claude_code", machineName: "MacBook da Ana" });
+    expect(view.brain).toEqual({
+      kind: "claude_code",
+      machineName: "MacBook da Ana",
+      model: null,
+      effort: null,
+      own: false,
+    });
     // The run a person stopped counts nowhere: the week adds up.
     expect(view.health).toEqual({ ok: 1, silent: 0, failed: 1, skipped: 1, missed: 0, total: 3 });
     expect(view.usage).toEqual({ runs: 5, tokens: 1500, costNanoUsd: 0, billedTo: "plan" });

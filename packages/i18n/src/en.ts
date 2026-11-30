@@ -2393,7 +2393,7 @@ export const en = {
       runAnyway: "Run anyway",
       activities: "Activities",
       readingLists: "Reading package lists... Done",
-      settingUp: "Setting up agentes-chat ({{version}}) ...",
+      settingUp: "Setting up dougbot ({{version}}) ...",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -6817,6 +6817,7 @@ export const en = {
     viewMemory: "View memory",
     runsSearch: "Search runs",
     runsPlaceholder: "Search by group, PR or topic",
+    runsPlaceholderSimple: "Search by group or subject",
     runsEmpty: "No runs matching “{{q}}”.",
     runsNone: "No runs yet.",
     runNoText: "No text",
@@ -6921,6 +6922,10 @@ export const en = {
       empty: "Nothing here yet. Use a conversation's menu to put it here.",
       name: "Name",
       placeholder: "Clients, Team, Personal…",
+      edit: "Edit category",
+      members: "Agents and groups",
+      find: "Search conversations",
+      inOther: "In {{name}}",
     },
     review: {
       video: "Video",
@@ -7050,6 +7055,7 @@ export const en = {
       connect: "Connect another account",
       noneLimited: "No other account has room now. Connect another account or wait for the limit to reset.",
       goesOn: "{{agent}} carries on with {{model}}",
+      continuesOn: "{{name}} carries on with",
     },
     noQuota: {
       title: "Out of quota now",
@@ -7156,6 +7162,8 @@ export const en = {
           max: "Maximum",
         },
         effortsLower: { auto: "automatic", low: "low", medium: "medium", high: "high", max: "maximum" },
+        /** The effort bar's two ends and the word under the level we suggest. */
+        effortEnds: { faster: "Faster", smarter: "Smarter", recommended: "Recommended" },
         effortText: {
           auto: "The Automatic model picks each task's effort. Pick a model to set the effort yourself.",
           low: "Answers fast. Good for simple questions.",
@@ -24312,6 +24320,11 @@ export const en = {
       linkText: "link text",
       attachments: "Attachments",
       openFile: "Open {{name}}",
+      viewFile: "View {{name}}",
+      openInNewTab: "Open in new tab",
+      previousAttachment: "Previous attachment",
+      nextAttachment: "Next attachment",
+      attachmentPlace: "{{index}} of {{count}}",
       /** The check beside a card's title: the work is finished. */
       done: "Done",
       markDone: "Mark as done",

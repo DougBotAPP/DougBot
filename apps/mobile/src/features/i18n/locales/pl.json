@@ -4161,7 +4161,9 @@
       "minimize": "Zminimalizuj",
       "openFailed": "Nie udało się teraz otworzyć tej rozmowy.",
       "openFailedHint": "Sprawdź połączenie i spróbuj ponownie.",
-      "conversation": "Rozmowa"
+      "conversation": "Rozmowa",
+      "mainChat": "Główny czat",
+      "agentInfo": "Informacje o agencie"
     },
     "board": {
       "subtitle": {
@@ -4264,7 +4266,15 @@
       "callTitle": "Zadzwoń do: {{name}}",
       "callVoice": "Głos na żywo",
       "callPhone": "Rozmowa telefoniczna",
-      "seeHistory": "Zobacz historię"
+      "seeHistory": "Zobacz historię",
+      "brainSection": "Mózg",
+      "knowsSection": "Wie",
+      "doesSection": "Robi",
+      "rulesSection": "Zasady",
+      "memories": "Wspomnienia",
+      "permissions": "Uprawnienia",
+      "deleteAgent": "Usuń",
+      "infoTitle": "Informacje"
     },
     "phone": {
       "title": "Rozmowa telefoniczna",

@@ -2188,7 +2188,7 @@
       "runAnyway": "実行",
       "activities": "アクティビティ",
       "readingLists": "パッケージリストを読み込んでいます... 完了",
-      "settingUp": "agentes-chat ({{version}}) を設定しています ..."
+      "settingUp": "dougbot ({{version}}) を設定しています ..."
     }
   },
   "appIcon": {
@@ -6063,6 +6063,7 @@
     "viewMemory": "メモリを見る",
     "runsSearch": "実行を検索",
     "runsPlaceholder": "チャンネル、PR、トピックで検索",
+    "runsPlaceholderSimple": "チャンネルまたはトピックで検索",
     "runsEmpty": "「{{q}}」に一致する実行はありません。",
     "runsNone": "実行はまだありません。",
     "runNoText": "テキストなし",
@@ -6161,7 +6162,8 @@
       "onAccount": "{{account}} アカウントで",
       "connect": "別のアカウントを接続",
       "noneLimited": "今は空きのあるアカウントがありません。別のアカウントを接続するか、上限のリセットを待ってください。",
-      "goesOn": "{{agent}} は {{model}} で続けます"
+      "goesOn": "{{agent}} は {{model}} で続けます",
+      "continuesOn": "{{name}}はこちらで続けます"
     },
     "noQuota": {
       "title": "いま上限に達しています",
@@ -6263,6 +6265,11 @@
           "medium": "中",
           "high": "高",
           "max": "最大"
+        },
+        "effortEnds": {
+          "faster": "速い",
+          "smarter": "賢い",
+          "recommended": "おすすめ"
         },
         "effortText": {
           "auto": "自動のモデルはタスクごとに思考レベルを選びます。思考レベルを固定するにはモデルを選んでください。",
@@ -22341,6 +22348,11 @@
       "linkText": "リンクのテキスト",
       "attachments": "添付ファイル",
       "openFile": "{{name}}を開く",
+      "viewFile": "{{name}} を表示",
+      "openInNewTab": "新しいタブで開く",
+      "previousAttachment": "前の添付ファイル",
+      "nextAttachment": "次の添付ファイル",
+      "attachmentPlace": "{{index}} / {{count}}",
       "done": "完了",
       "markDone": "完了にする",
       "markOpen": "未完了に戻す",
@@ -24441,7 +24453,11 @@
       "delete": "カテゴリを削除",
       "empty": "まだ何もありません。会話のメニューからここに入れられます。",
       "name": "名前",
-      "placeholder": "顧客、チーム、個人…"
+      "placeholder": "顧客、チーム、個人…",
+      "edit": "カテゴリを編集",
+      "members": "エージェントとグループ",
+      "find": "会話を検索",
+      "inOther": "{{name}} 内"
     },
     "review": {
       "video": "動画",

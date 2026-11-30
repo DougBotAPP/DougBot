@@ -2304,7 +2304,7 @@
       "runAnyway": "Esegui comunque",
       "activities": "Attività",
       "readingLists": "Lettura elenco dei pacchetti... Fatto",
-      "settingUp": "Configurazione di agentes-chat ({{version}}) ..."
+      "settingUp": "Configurazione di dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6468,6 +6468,7 @@
     "viewMemory": "Vedi memoria",
     "runsSearch": "Cerca esecuzioni",
     "runsPlaceholder": "Cerca per canale, PR o argomento",
+    "runsPlaceholderSimple": "Cerca per canale o argomento",
     "runsEmpty": "Nessuna esecuzione per “{{q}}”.",
     "runsNone": "Ancora nessuna esecuzione.",
     "runNoText": "Nessun testo",
@@ -6577,7 +6578,8 @@
       "onAccount": "sull'account {{account}}",
       "connect": "Collega un altro account",
       "noneLimited": "Nessun altro account ha margine ora. Collega un altro account o aspetta che il limite si rinnovi.",
-      "goesOn": "{{agent}} continua con {{model}}"
+      "goesOn": "{{agent}} continua con {{model}}",
+      "continuesOn": "{{name}} continua con"
     },
     "noQuota": {
       "title": "Senza quota ora",
@@ -6692,6 +6694,11 @@
           "medium": "medio",
           "high": "alto",
           "max": "massimo"
+        },
+        "effortEnds": {
+          "faster": "Più veloce",
+          "smarter": "Più intelligente",
+          "recommended": "Consigliato"
         },
         "effortText": {
           "auto": "Il modello Automatico sceglie l'impegno di ogni attività. Scegli un modello per fissare l'impegno.",
@@ -23773,6 +23780,11 @@
       "linkText": "testo del link",
       "attachments": "Allegati",
       "openFile": "Apri {{name}}",
+      "viewFile": "Visualizza {{name}}",
+      "openInNewTab": "Apri in una nuova scheda",
+      "previousAttachment": "Allegato precedente",
+      "nextAttachment": "Allegato successivo",
+      "attachmentPlace": "{{index}} di {{count}}",
       "done": "Completato",
       "markDone": "Segna come completato",
       "markOpen": "Segna come non completato",
@@ -25985,7 +25997,11 @@
       "delete": "Elimina categoria",
       "empty": "Ancora niente qui. Usa il menu di una conversazione per metterla qui.",
       "name": "Nome",
-      "placeholder": "Clienti, Team, Personale…"
+      "placeholder": "Clienti, Team, Personale…",
+      "edit": "Modifica categoria",
+      "members": "Agenti e gruppi",
+      "find": "Cerca conversazione",
+      "inOther": "In {{name}}"
     },
     "review": {
       "video": "Video",

@@ -135,6 +135,33 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  * receipt is a line under the message (`part="line"`), so the text still follows the name.
  */
 export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
+  const { org } = useOrg();
+  const receipt = useLive((s) => s.receipts[message.id]);
+  const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
+  const hasEveryone =
+    part === "line" && Boolean((message.meta as { everyoneShape?: unknown } | undefined)?.everyoneShape);
+  // An agent's message that called several: one strip says where each stands once they start (`fanShows`).
+  const fanned = part === "line" && message.author.type === "agent" && message.mentionedAgentIds.length > 1;
+  // Most timeline rows carry no receipt, steer mark, or everyone summary; exit before mounting directory/reactions/AI queries.
+  if (part === "line" ? !receipt && !fanned && !hasEveryone : !receipt && !steer) {
+    return null;
+  }
+  return <MessageReceiptsInner message={message} part={part} receipt={receipt} steer={steer} fanned={fanned} />;
+}
+
+function MessageReceiptsInner({
+  message,
+  part,
+  receipt,
+  steer,
+  fanned,
+}: {
+  message: Message;
+  part: "check" | "line";
+  receipt: MessageReceipt | undefined;
+  steer: SteerState | null | undefined;
+  fanned: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -145,10 +172,8 @@ export function MessageReceipts({ message, part }: { message: Message; part: "ch
   const held = usePlanHold() !== null;
   const steerId = useId();
   const [retrying, setRetrying] = useState(false);
-  const receipt = useLive((s) => s.receipts[message.id]);
   // The pills' list (live through `message.reactions`), else the message's: an agent's reaction is its answer.
   const reactions = useReactions(org.id, message.id, false).data ?? message.reactions;
-  const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.
   const waits = steer?.state === "waiting";
@@ -183,8 +208,6 @@ export function MessageReceipts({ message, part }: { message: Message; part: "ch
     status?.kind === "no_ai" ||
     status?.kind === "platform_cap" ||
     (status?.kind === "failed" && actions !== null && message.author.type === "person");
-  // An agent's message that called several: one strip says where each stands once they start (`fanShows`).
-  const fanned = part === "line" && message.author.type === "agent" && message.mentionedAgentIds.length > 1;
   const name = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   // A mention of everyone one agent answered for all: one quiet line under it, never one reply each.
   const everyone = part === "line" ? everyoneLineOf(t, message.meta, view, { agent: name }) : null;

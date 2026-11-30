@@ -2309,7 +2309,7 @@ export const ptBR = {
       runAnyway: "Executar assim mesmo",
       activities: "Atividades",
       readingLists: "Lendo listas de pacotes... Pronto",
-      settingUp: "Configurando agentes-chat ({{version}}) ...",
+      settingUp: "Configurando dougbot ({{version}}) ...",
     },
   },
   /** The icon a person picks for the app on this device (ADR 0179): Settings › Account › This device, and the phone's You. */
@@ -6666,6 +6666,7 @@ export const ptBR = {
     viewMemory: "Ver memória",
     runsSearch: "Buscar execuções",
     runsPlaceholder: "Buscar por grupo, PR ou assunto",
+    runsPlaceholderSimple: "Buscar por grupo ou assunto",
     runsEmpty: "Nenhuma execução com “{{q}}”.",
     runsNone: "Nenhuma execução ainda.",
     runNoText: "Sem texto",
@@ -6771,6 +6772,10 @@ export const ptBR = {
       empty: "Nada aqui ainda. Use o menu de uma conversa para colocá-la aqui.",
       name: "Nome",
       placeholder: "Clientes, Time, Pessoal…",
+      edit: "Editar categoria",
+      members: "Agentes e grupos",
+      find: "Buscar conversa",
+      inOther: "Em {{name}}",
     },
     review: {
       video: "Vídeo",
@@ -6901,6 +6906,7 @@ export const ptBR = {
       connect: "Conectar outra conta",
       noneLimited: "Nenhuma outra conta tem espaço agora. Conecte outra conta ou espere o limite renovar.",
       goesOn: "{{agent}} continua com {{model}}",
+      continuesOn: "{{name}} continua em",
     },
     noQuota: {
       title: "Sem cota agora",
@@ -7011,6 +7017,8 @@ export const ptBR = {
           max: "Máximo",
         },
         effortsLower: { auto: "automático", low: "baixo", medium: "médio", high: "alto", max: "máximo" },
+        /** The effort bar's two ends and the word under the level we suggest. */
+        effortEnds: { faster: "Mais rápido", smarter: "Mais inteligente", recommended: "Recomendado" },
         effortText: {
           auto: "O modelo Automático escolhe o esforço de cada tarefa. Escolha um modelo para fixar o esforço.",
           low: "Responde rápido. Bom para perguntas simples.",
@@ -24173,6 +24181,11 @@ export const ptBR = {
       linkText: "texto do link",
       attachments: "Anexos",
       openFile: "Abrir {{name}}",
+      viewFile: "Ver {{name}}",
+      openInNewTab: "Abrir em nova aba",
+      previousAttachment: "Anexo anterior",
+      nextAttachment: "Próximo anexo",
+      attachmentPlace: "{{index}} de {{count}}",
       /** The check beside a card's title: the work is finished. */
       done: "Concluído",
       markDone: "Marcar como concluído",

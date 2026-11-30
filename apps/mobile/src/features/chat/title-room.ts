@@ -20,3 +20,10 @@ export function chatTitleWidth(screen: number, buttons: number): number {
   const side = MARGIN + Math.max(1, buttons) * BAR_BUTTON;
   return Math.max(TITLE_LEAD, Math.min(TITLE_MAX, screen - 2 * side));
 }
+
+/** On left-aligned bars (Android, web), the left side holds only the back button (`1` button). */
+export function chatTitleWidthLeft(screen: number, buttons: number): number {
+  const left = MARGIN + BAR_BUTTON;
+  const right = MARGIN + Math.max(1, buttons) * BAR_BUTTON;
+  return Math.max(TITLE_LEAD, Math.min(TITLE_MAX, screen - left - right));
+}

@@ -55,10 +55,9 @@ type AgentAvatarProps = Omit<AvatarProps, "kind" | "running" | "state" | "appear
  */
 export function AgentAvatar(props: AgentAvatarProps) {
   const id = props.agentId ?? props.agent?.id;
-  if (id && props.presence === true) return <PresentAgentAvatar {...props} agentId={id} />;
-  const given = typeof props.presence === "string" ? props.presence : null;
-  if (id) return <LiveAgentAvatar {...props} presence={given} agentId={id} />;
+  if (id) return <LiveAgentAvatar {...props} agentId={id} />;
   const { agent, appearance, state, running, asleep: _s, channelId: _c, agentId: _a, presence: _p, ...rest } = props;
+  const given = typeof props.presence === "string" ? props.presence : null;
   const draft = agent as
     | { name?: string; handle?: string; role?: string; builtin?: string | null; photo?: string | null }
     | null
@@ -159,20 +158,6 @@ export function withAgentFaces(text: string, who: { name: string; agentId?: stri
   );
 }
 
-/** A real agent with its live presence badge; out of office, asleep while nothing of its runs. */
-function PresentAgentAvatar(props: AgentAvatarProps & { agentId: string }) {
-  const { t } = useTranslation();
-  const shown = useAgentPresence(props.agentId);
-  return (
-    <LiveAgentAvatar
-      {...props}
-      asleep={props.asleep ?? isOutOfOffice(shown?.line)}
-      presence={shown?.presence ?? null}
-      presenceLabel={shown ? agentFaceWord(t, shown.presence) : undefined}
-    />
-  );
-}
-
 function LiveAgentAvatar({
   agentId,
   agent,
@@ -182,19 +167,28 @@ function LiveAgentAvatar({
   running,
   presence,
   asleep,
+  presenceLabel,
   ...rest
-}: Omit<AgentAvatarProps, "presence"> & { agentId: string; presence: AgentFace | null }) {
+}: AgentAvatarProps & { agentId: string }) {
+  const { t } = useTranslation();
   const live = useStreams((s) => agentStateIn(s, agentId, channelId));
   // What its run does now, in the kit's words: thinking, at work, or asking a person (docs/adr/doug-0083-bot-alive.md).
   const doing = useStreams((s) => botStateIn(s, agentId, channelId));
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const known = dir.anyAgent(agentId);
-  // The bot shows its state on every face (IDENTIDADE.md §7), the badge only where asked for (`presence`).
+  // Read live presence once here instead of subscribing in both a wrapper and inner avatar.
   const shown = useAgentPresence(agentId);
+  const wantPresence = presence === true;
   const asks = shown?.waiting === true;
-  const idle = running ? "thinking" : asks ? "waiting" : asleep || isOutOfOffice(shown?.line) ? "sleeping" : "idle";
+  const effectiveAsleep = asleep ?? isOutOfOffice(shown?.line);
+  const idle = running ? "thinking" : asks ? "waiting" : effectiveAsleep ? "sleeping" : "idle";
   const finished = useJustFinished(agentId, doing ?? "idle");
+  const resolvedPresence = wantPresence
+    ? (shown?.presence ?? null)
+    : typeof presence === "string"
+      ? presence
+      : (shown?.presence ?? null);
   return (
     <Avatar
       kind="agent"
@@ -208,7 +202,8 @@ function LiveAgentAvatar({
       }
       imageUrl={(known as { photo?: string | null } | undefined)?.photo ?? undefined}
       initials={dir.agentInitials(agentId)}
-      presence={presence ?? shown?.presence ?? null}
+      presence={resolvedPresence}
+      presenceLabel={presenceLabel ?? (wantPresence && shown ? agentFaceWord(t, shown.presence) : undefined)}
       {...rest}
     />
   );

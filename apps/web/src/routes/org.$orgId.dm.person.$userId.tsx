@@ -1,3 +1,4 @@
+import { prefetchDmRoute } from "@dougbot/client";
 import { createFileRoute } from "@tanstack/react-router";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { DmPage } from "@/pages/DmPage";
@@ -13,6 +14,9 @@ export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
     ...agentPanelSearch(search),
     ...(typeof search.m === "string" && search.m ? { m: search.m } : {}),
   }),
+  loader: ({ context: { queryClient, api }, params: { orgId, userId } }) => {
+    prefetchDmRoute(queryClient, api, orgId, "person", userId);
+  },
   component: function PersonDm() {
     const { userId } = Route.useParams();
     return <DmPage key={userId} target={{ userId }} focusMessageId={Route.useSearch().m} />;

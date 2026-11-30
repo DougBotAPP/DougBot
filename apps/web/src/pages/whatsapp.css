@@ -581,7 +581,6 @@ a.wa-bubble__file {
 }
 .wa-qr__code img {
   display: block;
-  image-rendering: pixelated;
 }
 .wa-qr__wait {
   display: flex;

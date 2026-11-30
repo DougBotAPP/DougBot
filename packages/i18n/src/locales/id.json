@@ -2188,7 +2188,7 @@
       "runAnyway": "Tetap jalankan",
       "activities": "Aktivitas",
       "readingLists": "Membaca daftar paket... Selesai",
-      "settingUp": "Menyiapkan agentes-chat ({{version}}) ..."
+      "settingUp": "Menyiapkan dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6078,6 +6078,7 @@
     "viewMemory": "Lihat memori",
     "runsSearch": "Cari proses",
     "runsPlaceholder": "Cari menurut kanal, PR, atau topik",
+    "runsPlaceholderSimple": "Cari menurut kanal atau topik",
     "runsEmpty": "Tidak ada proses yang cocok dengan “{{q}}”.",
     "runsNone": "Belum ada proses.",
     "runNoText": "Tanpa teks",
@@ -6176,7 +6177,8 @@
       "onAccount": "di akun {{account}}",
       "connect": "Hubungkan akun lain",
       "noneLimited": "Belum ada akun lain yang punya kuota sekarang. Hubungkan akun lain atau tunggu batasnya diperbarui.",
-      "goesOn": "{{agent}} lanjut dengan {{model}}"
+      "goesOn": "{{agent}} lanjut dengan {{model}}",
+      "continuesOn": "{{name}} lanjut dengan"
     },
     "noQuota": {
       "title": "Kuota habis sekarang",
@@ -6278,6 +6280,11 @@
           "medium": "sedang",
           "high": "tinggi",
           "max": "maksimum"
+        },
+        "effortEnds": {
+          "faster": "Lebih cepat",
+          "smarter": "Lebih cerdas",
+          "recommended": "Disarankan"
         },
         "effortText": {
           "auto": "Model Otomatis memilih upaya tiap tugas. Pilih model untuk menetapkan upayanya.",
@@ -22443,6 +22450,11 @@
       "linkText": "teks tautan",
       "attachments": "Lampiran",
       "openFile": "Buka {{name}}",
+      "viewFile": "Lihat {{name}}",
+      "openInNewTab": "Buka di tab baru",
+      "previousAttachment": "Lampiran sebelumnya",
+      "nextAttachment": "Lampiran berikutnya",
+      "attachmentPlace": "{{index}} dari {{count}}",
       "done": "Selesai",
       "markDone": "Tandai selesai",
       "markOpen": "Tandai belum selesai",
@@ -24544,7 +24556,11 @@
       "delete": "Hapus kategori",
       "empty": "Belum ada apa-apa. Gunakan menu percakapan untuk menaruhnya di sini.",
       "name": "Nama",
-      "placeholder": "Klien, Tim, Pribadi…"
+      "placeholder": "Klien, Tim, Pribadi…",
+      "edit": "Ubah kategori",
+      "members": "Agen dan grup",
+      "find": "Cari percakapan",
+      "inOther": "Di {{name}}"
     },
     "review": {
       "video": "Video",

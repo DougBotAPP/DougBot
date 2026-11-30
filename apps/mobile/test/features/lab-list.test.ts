@@ -51,10 +51,9 @@ describe("Conversas as one list (the web's lab shape)", () => {
     const home = labHome(rows, { ...NO_PINS, channels: ["g1"] }, [], "doug", nameOf);
     expect(home.pinned.map((r) => r.key)).toEqual(["a:doug", "c:g1"]);
     expect(home.rest.map((r) => r.key)).toEqual(["c:g2", "p:rosa", "a:ada", "a:never"]);
-    expect(home.folders).toEqual([]);
   });
 
-  test("a DM row wins over the same agent's starter; the person's categories are sections, pins stay on top", () => {
+  test("a DM row wins over the same agent's starter; a category is a chip over one list, pins stay on top", () => {
     const rows = [
       dm("agent", "ada", "2026-11-25T10:00:00Z"),
       dm("agent", "ada", null, ""),
@@ -65,13 +64,17 @@ describe("Conversas as one list (the web's lab shape)", () => {
       { id: "f1", name: "Clientes", items: ["c:g1", "c:g2"] },
       { id: "f2", name: "Vazia", items: [] },
     ];
-    const home = labHome(rows, { ...NO_PINS, channels: ["g2"] }, folders, undefined, nameOf);
-    expect(home.pinned.map((r) => r.key)).toEqual(["c:g2"]);
-    expect(home.folders.map((f) => [f.folder.name, f.rows.map((r) => r.key)])).toEqual([
-      ["Clientes", ["c:g1"]],
-      ["Vazia", []],
+    const all = labHome(rows, { ...NO_PINS, channels: ["g2"] }, folders, undefined, nameOf);
+    expect(all.pinned.map((r) => r.key)).toEqual(["c:g2"]);
+    expect(all.rest.map((r) => [r.key, r.at])).toEqual([
+      ["a:ada", "2026-11-25T10:00:00Z"],
+      ["c:g1", "2026-11-24T10:00:00Z"],
     ]);
-    expect(home.rest.map((r) => [r.key, r.at])).toEqual([["a:ada", "2026-11-25T10:00:00Z"]]);
+    const clients = labHome(rows, { ...NO_PINS, channels: ["g2"] }, folders, undefined, nameOf, "f1");
+    expect(clients.pinned.map((r) => r.key)).toEqual(["c:g2"]);
+    expect(clients.rest.map((r) => r.key)).toEqual(["c:g1"]);
+    const empty = labHome(rows, NO_PINS, folders, undefined, nameOf, "f2");
+    expect([...empty.pinned, ...empty.rest]).toEqual([]);
   });
 
   test("Conversas follows the web's rule for who gets it, and drops the widgets and its own Fixado there", () => {

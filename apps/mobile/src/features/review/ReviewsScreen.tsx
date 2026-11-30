@@ -267,7 +267,7 @@ function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: bool
   const cover =
     r.medium === "design" && r.cover ? (
       <Image
-        source={ownSource(api.artifacts.fileUrl(orgId, r.cover))}
+        source={ownSource(api.artifacts.pictureUrl(orgId, r.cover, { size: "tile" }))}
         style={[styles.cover, { backgroundColor: c.sunken }]}
         contentFit="cover"
       />

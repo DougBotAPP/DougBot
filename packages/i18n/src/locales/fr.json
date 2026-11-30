@@ -2304,7 +2304,7 @@
       "runAnyway": "Exécuter quand même",
       "activities": "Activités",
       "readingLists": "Lecture des listes de paquets... Fait",
-      "settingUp": "Paramétrage de agentes-chat ({{version}}) ..."
+      "settingUp": "Paramétrage de dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6466,6 +6466,7 @@
     "viewMemory": "Voir la mémoire",
     "runsSearch": "Rechercher des exécutions",
     "runsPlaceholder": "Rechercher par canal, PR ou sujet",
+    "runsPlaceholderSimple": "Rechercher par canal ou sujet",
     "runsEmpty": "Aucune exécution ne correspond à « {{q}} ».",
     "runsNone": "Aucune exécution pour l'instant.",
     "runNoText": "Aucun texte",
@@ -6575,7 +6576,8 @@
       "onAccount": "sur le compte {{account}}",
       "connect": "Connecter un autre compte",
       "noneLimited": "Aucun autre compte n'a de marge pour l'instant. Connectez un autre compte ou attendez que la limite se renouvelle.",
-      "goesOn": "{{agent}} continue avec {{model}}"
+      "goesOn": "{{agent}} continue avec {{model}}",
+      "continuesOn": "{{name}} continue avec"
     },
     "noQuota": {
       "title": "Sans quota pour l'instant",
@@ -6690,6 +6692,11 @@
           "medium": "moyen",
           "high": "élevé",
           "max": "maximal"
+        },
+        "effortEnds": {
+          "faster": "Plus rapide",
+          "smarter": "Plus intelligent",
+          "recommended": "Recommandé"
         },
         "effortText": {
           "auto": "Le modèle Automatique choisit l'effort de chaque tâche. Choisissez un modèle pour fixer l'effort.",
@@ -23765,6 +23772,11 @@
       "linkText": "texte du lien",
       "attachments": "Pièces jointes",
       "openFile": "Ouvrir {{name}}",
+      "viewFile": "Voir {{name}}",
+      "openInNewTab": "Ouvrir dans un nouvel onglet",
+      "previousAttachment": "Pièce jointe précédente",
+      "nextAttachment": "Pièce jointe suivante",
+      "attachmentPlace": "{{index}} sur {{count}}",
       "done": "Terminé",
       "markDone": "Marquer comme terminé",
       "markOpen": "Marquer comme non terminé",
@@ -25976,7 +25988,11 @@
       "delete": "Supprimer la catégorie",
       "empty": "Rien ici pour l'instant. Utilisez le menu d'une conversation pour la mettre ici.",
       "name": "Nom",
-      "placeholder": "Clients, Équipe, Perso…"
+      "placeholder": "Clients, Équipe, Perso…",
+      "edit": "Modifier la catégorie",
+      "members": "Agents et groupes",
+      "find": "Rechercher une conversation",
+      "inOther": "Dans {{name}}"
     },
     "review": {
       "video": "Vidéo",

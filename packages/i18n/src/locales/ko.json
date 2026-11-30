@@ -2188,7 +2188,7 @@
       "runAnyway": "실행",
       "activities": "현재 활동",
       "readingLists": "패키지 목록을 읽는 중입니다... 완료",
-      "settingUp": "agentes-chat ({{version}}) 설정하는 중입니다 ..."
+      "settingUp": "dougbot ({{version}}) 설정하는 중입니다 ..."
     }
   },
   "appIcon": {
@@ -6061,6 +6061,7 @@
     "viewMemory": "메모리 보기",
     "runsSearch": "실행 검색",
     "runsPlaceholder": "채널, PR 또는 주제로 검색",
+    "runsPlaceholderSimple": "채널 또는 주제로 검색",
     "runsEmpty": "“{{q}}”와 일치하는 실행이 없어요.",
     "runsNone": "아직 실행이 없어요.",
     "runNoText": "텍스트 없음",
@@ -6159,7 +6160,8 @@
       "onAccount": "{{account}} 계정에서",
       "connect": "다른 계정 연결",
       "noneLimited": "지금 여유가 있는 다른 계정이 없습니다. 다른 계정을 연결하거나 한도가 초기화될 때까지 기다리세요.",
-      "goesOn": "{{agent}}이(가) {{model}}(으)로 계속합니다"
+      "goesOn": "{{agent}}이(가) {{model}}(으)로 계속합니다",
+      "continuesOn": "{{name}}은(는) 여기서 계속해요"
     },
     "noQuota": {
       "title": "지금 할당량 없음",
@@ -6261,6 +6263,11 @@
           "medium": "중간",
           "high": "높음",
           "max": "최대"
+        },
+        "effortEnds": {
+          "faster": "더 빠르게",
+          "smarter": "더 똑똑하게",
+          "recommended": "추천"
         },
         "effortText": {
           "auto": "자동 모델이 작업마다 사고 수준을 골라요. 사고 수준을 정하려면 모델을 고르세요.",
@@ -22333,6 +22340,11 @@
       "linkText": "링크 텍스트",
       "attachments": "첨부 파일",
       "openFile": "{{name}} 열기",
+      "viewFile": "{{name}} 보기",
+      "openInNewTab": "새 탭에서 열기",
+      "previousAttachment": "이전 첨부 파일",
+      "nextAttachment": "다음 첨부 파일",
+      "attachmentPlace": "{{index}} / {{count}}",
       "done": "완료",
       "markDone": "완료로 표시",
       "markOpen": "미완료로 표시",
@@ -24433,7 +24445,11 @@
       "delete": "카테고리 삭제",
       "empty": "아직 비어 있습니다. 대화의 메뉴로 여기에 넣을 수 있어요.",
       "name": "이름",
-      "placeholder": "고객, 팀, 개인…"
+      "placeholder": "고객, 팀, 개인…",
+      "edit": "카테고리 편집",
+      "members": "에이전트와 그룹",
+      "find": "대화 검색",
+      "inOther": "{{name}}에 있음"
     },
     "review": {
       "video": "영상",

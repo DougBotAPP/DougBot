@@ -62,6 +62,23 @@ export function useNewSession(orgId: string, channelId: string) {
   });
 }
 
+/** Reopens an earlier session (or `FIRST_ID` / `ALL_ID` for the main conversation) and refreshes messages. */
+export function useReopenSession(orgId: string, channelId: string, onReopened?: () => void) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: ({ id, local }: { id: string; local: boolean }) => reopenSession(api, orgId, channelId, id, local),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: sessionsKey(orgId, channelId) });
+      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      onReopened?.();
+    },
+    onError: () => toast({ title: t("mobile.vidro.chat.sessionFailed"), icon: "x" }),
+  });
+}
+
 /**
  * "Sessões anteriores" (the conversation's "···"): every earlier session, newest first, its title (or the day it
  * began) and its date; a tap reopens it to continue there. While they load, a quiet line; when they can't be read,
@@ -73,27 +90,13 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const when = useWhen();
-  const qc = useQueryClient();
   const sheet = useSheet();
-  const toast = useToast();
   const api = useApi();
   const view = useQuery({
     queryKey: sessionsKey(orgId, channelId),
     queryFn: () => fetchSessions(api, orgId, channelId),
   });
-  const reopen = useMutation({
-    mutationFn: (s: ChatSession) => {
-      // Never the phone's own boundaries unless the server said it has no sessions.
-      if (!view.data) throw new Error("sessions not read");
-      return reopenSession(api, orgId, channelId, s.id, view.data.local);
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: sessionsKey(orgId, channelId) });
-      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
-      sheet.close();
-    },
-    onError: () => toast({ title: t("mobile.vidro.chat.sessionFailed"), icon: "x" }),
-  });
+  const reopen = useReopenSession(orgId, channelId, () => sheet.close());
   const earlier = earlierSessions(view.data?.sessions ?? []);
   /** Under a session's name: its summary's line, or that it is being written or couldn't be, then the day. */
   const subOf = (s: ChatSession) => {
@@ -140,8 +143,10 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
               icon="chat"
               label={titleOf(s)}
               {...(s.id === ALL_ID ? {} : { sub: subOf(s) })}
-              disabled={reopen.isPending}
-              onPress={() => reopen.mutate(s)}
+              disabled={reopen.isPending || !view.data}
+              onPress={() => {
+                if (view.data) reopen.mutate({ id: s.id, local: view.data.local });
+              }}
             />
           ))}
         </GlassMenu>

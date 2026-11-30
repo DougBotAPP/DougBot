@@ -2188,7 +2188,7 @@
       "runAnyway": "仍要运行",
       "activities": "活动",
       "readingLists": "正在读取软件包列表... 完成",
-      "settingUp": "正在设置 agentes-chat ({{version}}) ..."
+      "settingUp": "正在设置 dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6073,6 +6073,7 @@
     "viewMemory": "查看记忆",
     "runsSearch": "搜索运行记录",
     "runsPlaceholder": "按频道、PR 或主题搜索",
+    "runsPlaceholderSimple": "按频道或主题搜索",
     "runsEmpty": "没有与“{{q}}”匹配的运行记录。",
     "runsNone": "还没有运行记录。",
     "runNoText": "无文本",
@@ -6172,7 +6173,8 @@
       "onAccount": "在 {{account}} 账号上",
       "connect": "连接另一个账号",
       "noneLimited": "目前没有其他账号还有余量。请连接另一个账号，或等待额度重置。",
-      "goesOn": "{{agent}} 使用 {{model}} 继续"
+      "goesOn": "{{agent}} 使用 {{model}} 继续",
+      "continuesOn": "{{name}} 将继续使用"
     },
     "noQuota": {
       "title": "现在没有额度",
@@ -6285,6 +6287,11 @@
           "medium": "中",
           "high": "高",
           "max": "最高"
+        },
+        "effortEnds": {
+          "faster": "更快",
+          "smarter": "更聪明",
+          "recommended": "推荐"
         },
         "effortText": {
           "auto": "自动模型会为每项任务选择投入程度。选择一个模型即可固定投入程度。",
@@ -22526,6 +22533,11 @@
       "linkText": "链接文字",
       "attachments": "附件",
       "openFile": "打开 {{name}}",
+      "viewFile": "查看 {{name}}",
+      "openInNewTab": "在新标签页中打开",
+      "previousAttachment": "上一个附件",
+      "nextAttachment": "下一个附件",
+      "attachmentPlace": "第 {{index}} / {{count}} 个",
       "done": "已完成",
       "markDone": "标记为已完成",
       "markOpen": "标记为未完成",
@@ -24627,7 +24639,11 @@
       "delete": "删除分类",
       "empty": "这里还没有内容。用对话的菜单把它放到这里。",
       "name": "名称",
-      "placeholder": "客户、团队、个人…"
+      "placeholder": "客户、团队、个人…",
+      "edit": "编辑分类",
+      "members": "智能体和群组",
+      "find": "搜索对话",
+      "inOther": "在 {{name}} 中"
     },
     "review": {
       "video": "视频",

@@ -1,7 +1,7 @@
 import type { Agent, AgentBrain } from "@dougbot/client";
 import { keys, useAgentBrain, useApi } from "@dougbot/client";
 import { managesAgent } from "@dougbot/client/lib/audience";
-import { type EffortLevel, effortLevelsOf, effortOf } from "@dougbot/client/lib/brain-advanced";
+import { type EffortLevel, effortLevelsOf, effortOf, effortTextOf } from "@dougbot/client/lib/brain-advanced";
 import { mayPickModel, modelPickerModels, modelPickerUndo, type PickerAccount } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
@@ -11,13 +11,14 @@ import {
   BrainIcon,
   Button,
   cx,
+  EffortSlider,
   Icon,
+  InfoHint,
   Input,
   Popover,
   ProviderLogo,
   planLevel,
   planLine,
-  Select,
   UsageRing,
 } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -295,20 +296,27 @@ function LabPickerBody({ agent, view, onClose }: { agent: Agent; view: AgentBrai
           </>
         )}
         {effortOn && tile && (
-          <div className="mpl__foot">
-            <span className="mpl__foot-label">{t("agentPage.work.brain.effort")}</span>
-            <Select<EffortLevel>
-              size="sm"
-              align="end"
-              className="mpl__effort"
-              aria-label={t("agentPage.work.brain.effort")}
-              value={effort ?? undefined}
-              placeholder={t("agentPage.work.brain.efforts.none")}
+          <div className="mpl__foot mpl__foot--effort">
+            <EffortSlider<EffortLevel>
+              label={t("agentPage.work.brain.effort")}
+              value={effort}
               onValueChange={(e) => void setEffort(tile, e)}
-              options={effortLevelsOf(tile.kind).map((e) => ({
+              disabled={busy}
+              steps={effortLevelsOf(tile.kind).map((e) => ({
                 value: e,
                 label: t(`agentPage.work.brain.efforts.${e}`),
               }))}
+              faster={t("agentPage.work.brain.effortEnds.faster")}
+              smarter={t("agentPage.work.brain.effortEnds.smarter")}
+              recommended="medium"
+              recommendedLabel={t("agentPage.work.brain.effortEnds.recommended")}
+              galaxy="max"
+              unset={t("agentPage.work.brain.efforts.none")}
+              hint={
+                <InfoHint name={t("agentPage.work.brain.effort")} align="end">
+                  {t(`agentPage.work.brain.effortText.${effortTextOf(tile.kind, effort)}`)}
+                </InfoHint>
+              }
             />
           </div>
         )}

@@ -3,8 +3,9 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { ApiError, type InvitationPreview, NetworkError, type SignInOptions } from "@dougbot/client";
+import { ApiError, type InvitationPreview, keys, NetworkError, type SignInOptions } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { backToSignIn } from "@/app/unauthorized";
 import { createBetterAuthClient } from "@/auth/better-auth";
 import { rememberSignIn } from "@/components/SocialButtons";
 import { setNavigateAway } from "@/lib/navigate";
@@ -16,6 +17,7 @@ import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   sessionStorage.clear();
 });
 
@@ -1412,5 +1414,54 @@ describe("A verificação contra robôs (DougBot Cloud)", () => {
     await settle(6);
     expect(calls.filter((c) => c.method === "signUp").map((c) => c.args[1])).toEqual(["w1-1"]);
     expect(state.calls.filter((c) => c.method === "orgs.acceptInvitation").length).toBe(1);
+  });
+});
+
+describe("session expiry toast & stale workspace redirects", () => {
+  test("backToSignIn suppresses signed-out toast when no user session existed, and shows it when keys.me was present", async () => {
+    const anon = await renderApp("/login", { api: createFakeApi(seedState({ me: null })) });
+    expect(anon.services.queryClient.getQueryData(keys.me)).toBeNull();
+    await act(async () => backToSignIn({ router: anon.router, ...anon.services }));
+    await settle();
+    expect(document.body.textContent).not.toContain("Sua sessão terminou");
+    cleanup();
+
+    const authed = await renderApp(`/org/${ORG_ID}/drive`, { api: createFakeApi(seedState()) });
+    expect(authed.services.queryClient.getQueryData(keys.me)).toBeTruthy();
+    await act(async () => backToSignIn({ router: authed.router, ...authed.services }));
+    await settle();
+    expect(document.body.textContent).toContain("Sua sessão terminou");
+  });
+
+  test("authenticated visit to /login?redirect=/org/<stale>/... clears matching lastOrg and lands on a valid org", async () => {
+    storage.set(STORAGE_KEYS.lastOrg, "org-gone");
+    const { router } = await renderApp("/login?redirect=/org/org-gone/drive", { api: createFakeApi(seedState()) });
+    await settle(6);
+    expect(storage.get(STORAGE_KEYS.lastOrg)).not.toBe("org-gone");
+    expect(router.state.location.pathname.startsWith(`/org/${ORG_ID}/`)).toBe(true);
+    expect(document.body.textContent).not.toContain("não faz parte");
+  });
+
+  test("post-login redirect to /org/<stale>/... clears matching lastOrg and opens landing workspace", async () => {
+    storage.set(STORAGE_KEYS.lastOrg, "org-gone");
+    const state = seedState({ me: null });
+    const signedIn = seedState().me;
+    const { auth } = createFakeAuth({ onSignIn: () => (state.me = signedIn) });
+    const { api } = authApi(ACCOUNT, { reset: true, state });
+    const { router } = await renderApp("/login?redirect=/org/org-gone/drive", { api, auth });
+    await type("E-mail", "marina@acme.com.br");
+    await press(/^Continuar(?! com)/);
+    await type("Senha", "correct horse");
+    await press(/^Entrar/);
+    await settle(6);
+    expect(storage.get(STORAGE_KEYS.lastOrg)).not.toBe("org-gone");
+    expect(router.state.location.pathname.startsWith(`/org/${ORG_ID}/`)).toBe(true);
+  });
+
+  test("direct visit to an unknown /org/<stale>/home clears matching STORAGE_KEYS.lastOrg", async () => {
+    storage.set(STORAGE_KEYS.lastOrg, "org-gone");
+    await renderApp("/org/org-gone/home", { api: createFakeApi(seedState()) });
+    await settle(6);
+    expect(storage.get(STORAGE_KEYS.lastOrg)).toBeNull();
   });
 });

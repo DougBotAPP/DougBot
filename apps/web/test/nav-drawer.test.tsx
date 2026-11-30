@@ -3,9 +3,12 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import type { ApiClient, VideoReviewSummary } from "@dougbot/client";
+import { Icon } from "@dougbot/ui";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
-import { createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
 /** A phone: only the compact query matches (the rest goes to the real `matchMedia`). */
@@ -127,5 +130,93 @@ describe("the sidebar on a phone (drawer)", () => {
     await click(within(nav()).getByRole("link", { name: "Drive" }));
     await settle();
     expect(nav().getAttribute("data-open")).toBe("false");
+  });
+});
+
+describe("team workspaces and lab shape on a phone", () => {
+  test("team ShellBar includes NavToggle on /home so the conversations drawer is reachable", async () => {
+    onPhone();
+    await go("home", false);
+    const bar = document.querySelector(".shell__bar") as HTMLElement;
+    const toggle = within(bar).getByRole("button", { name: "Abrir menu" });
+    expect(toggle.classList.contains("shell__bar-round")).toBe(true);
+    await click(toggle);
+    expect(nav().getAttribute("data-open")).toBe("true");
+  });
+
+  test("labShape PlacesTabBar unifies Revisão badge, shows Tarefas, uses approve icon for Portal, and opens drawer on /home click", async () => {
+    onPhone();
+    const state = withChatPrefs(
+      seedState({
+        notifications: [
+          notification({
+            id: "n-secret-mobile",
+            kind: "secret_request",
+            waiting: true,
+            actors: [{ type: "agent", id: ADA_ID }],
+            source: { channelId: ENG_ID, messageId: "m-1" },
+            latest: { title: "Senha do painel", text: "Para publicar o pacote." },
+            createdAt: new Date().toISOString(),
+          }),
+        ],
+      }),
+      {},
+    );
+    state.approvals = [];
+    state.proposals = [];
+    const api = createFakeApi(state) as ApiClient;
+    const reviews: VideoReviewSummary[] = [
+      {
+        id: "rev-1",
+        medium: "video",
+        title: "Reel produto",
+        client: "aurora",
+        status: "in_review",
+        version: 1,
+        artifactId: null,
+        cover: null,
+        agent: { id: ADA_ID, name: "Ada", handle: "ada" },
+        channelId: ENG_ID,
+        threadId: null,
+        openNotes: 0,
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    api.videoReviews = { ...api.videoReviews, list: async () => ({ reviews }) } as ApiClient["videoReviews"];
+
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(8);
+
+    const tabs = document.querySelector(".vd-tabbar") as HTMLElement;
+    const links = within(tabs).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      `/org/${ORG_ID}/home`,
+      `/org/${ORG_ID}/portal`,
+      `/org/${ORG_ID}/issues`,
+      `/org/${ORG_ID}/review`,
+      `/org/${ORG_ID}/tools`,
+    ]);
+    expect(within(tabs).getByRole("link", { name: /Tarefas/ })).toBeTruthy();
+    expect(within(tabs).queryByRole("link", { name: /^Decisões\b/ })).toBeNull();
+    expect(tabs.querySelector('a[href$="/waiting"]')).toBeNull();
+    const reviewTab = within(tabs).getByRole("link", { name: /Revisão/ });
+    expect(reviewTab.querySelector(".places__count")?.textContent).toBe("2");
+
+    const portalTab = within(tabs).getByRole("link", { name: "Portal" });
+    const expectedIcon = render(<Icon name="approve" size={18} />);
+    expect(portalTab.querySelector("svg")?.innerHTML).toBe(expectedIcon.container.querySelector("svg")?.innerHTML);
+
+    expect(nav().getAttribute("data-open")).toBe("false");
+    await click(within(tabs).getByRole("link", { name: "Conversas" }));
+    expect(nav().getAttribute("data-open")).toBe("true");
+  });
+
+  test("non-lab org keeps classic Decisões in PlacesTabBar", async () => {
+    onPhone();
+    await go("home", false);
+    const tabs = document.querySelector(".vd-tabbar") as HTMLElement;
+    expect(within(tabs).getByRole("link", { name: /Decisões/ })).toBeTruthy();
+    expect(within(tabs).queryByRole("link", { name: /Tarefas/ })).toBeNull();
   });
 });

@@ -606,8 +606,8 @@ html:not([data-pointer]) .lf-stack:focus-visible {
 /* An agent: its face and name on a tag of the surface, as its cursor over its browser. */
 .lf-cur__who {
   position: absolute;
-  left: 11px;
-  top: 21px;
+  left: 12px;
+  top: 17px;
   display: flex;
   align-items: center;
   height: 24px;

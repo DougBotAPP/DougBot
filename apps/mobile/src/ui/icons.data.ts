@@ -301,6 +301,18 @@ export const ICONS = {
   spark: [p("M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z")],
   // A ticked box: a card's checklist, as Trello's badge and the redesign's board draw it.
   checkbox: [r(4, 4, 16, 16, 3), p("M8 12l3 3 5-6")],
+  cpu: [
+    r(5, 5, 14, 14, 2.5),
+    r(9, 9, 6, 6, 1),
+    p("M8.5 2.5v2.5M12 2.5v2.5M15.5 2.5v2.5M8.5 19v2.5M12 19v2.5M15.5 19v2.5"),
+    p("M2.5 8.5H5M2.5 12H5M2.5 15.5H5M19 8.5h2.5M19 12h2.5M19 15.5h2.5"),
+  ],
+  puzzle: [
+    p(
+      "M10.4 5a2.1 2.1 0 1 1 3.2 0H19v5.4a2.1 2.1 0 1 1 0 3.2V19h-5.4a2.1 2.1 0 1 0-3.2 0H5v-5.4a2.1 2.1 0 1 0 0-3.2V5Z",
+    ),
+  ],
+  gauge: [p("M4.6 17.2a8.5 8.5 0 1 1 14.8 0"), p("M12 13.5l3.8-3.8"), c(12, 13.5, 1, true)],
 } satisfies Record<string, IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

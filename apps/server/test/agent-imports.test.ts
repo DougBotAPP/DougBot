@@ -262,7 +262,7 @@ describe("reading a GitHub link for an import", () => {
 
 /** What another app's files became in the browser: an agent, a skill, a room, a routine, a note. */
 const BUNDLE = {
-  format: "agenteschat.bundle",
+  format: "dougbot.bundle",
   version: 1,
   source: { app: "openmausbot", ref: "pkg-sales", name: "Vendas", files: ["sales.openmaus.json"] },
   agents: [
@@ -347,6 +347,9 @@ describe("imports and the export", () => {
       { app: "openmausbot", ref: "pkg-sales", counts: { agent: 1, skill: 1, channel: 1, routine: 1, note: 1 } },
     ]);
 
+    expect(
+      (await b(imports, { json: { bundle: { ...BUNDLE, format: "agenteschat.bundle" }, dryRun: true } })).status,
+    ).toBe(200);
     expect((await b(imports, { json: { bundle: { ...BUNDLE, format: "other" }, dryRun: true } })).status).toBe(400);
     expect((await b(imports, { json: { bundle: { ...BUNDLE, version: 2 }, dryRun: true } })).status).toBe(400);
 
@@ -376,6 +379,7 @@ describe("imports and the export", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="dougbot-\d{4}-\d{2}-\d{2}\.json"/);
     const exported = (await res.json()) as typeof BUNDLE & { agents: { key: string; handle: string }[] };
+    expect(exported.format).toBe("dougbot.bundle");
     expect(exported.source).toMatchObject({ app: "agenteschat", ref: orgId, name: "Acme" });
     expect(exported.agents.map((a) => a.handle)).toEqual(["dev", "scout"]);
     expect(JSON.stringify(exported).includes("sk-ant-api-secret-9876")).toBe(false);

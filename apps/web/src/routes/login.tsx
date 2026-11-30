@@ -2,7 +2,7 @@ import { authConfigQuery, invitationQuery, meQuery } from "@dougbot/client";
 import { bugInviteAccess, safeRedirect, signInFor } from "@dougbot/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { fallBackToAccount } from "@/lib/accounts";
-import { AuthPage } from "@/pages/AuthPage";
+import { AuthPage, resolvePostAuthRedirect } from "@/pages/AuthPage";
 
 export const Route = createFileRoute("/login")({
   // `error`: a provider sign-in the server refused comes back here with its code. `add`: another account beside the
@@ -25,7 +25,8 @@ export const Route = createFileRoute("/login")({
     ]);
     // An OAuth callback that waited for a sign-in (under /api/) is the server's: a full load.
     if (me && !search.add) {
-      throw redirect({ href: search.redirect ?? "/", reloadDocument: search.redirect?.startsWith("/api/") });
+      const href = resolvePostAuthRedirect(me, search.redirect);
+      throw redirect({ href, reloadDocument: href.startsWith("/api/") });
     }
     // Signed out, with another of the browser's accounts still in (ADR 0183): the app opens as that one. The page
     // is loading again by then, so this one waits.

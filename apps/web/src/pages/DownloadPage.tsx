@@ -55,7 +55,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
       </header>
       <main className="dlp__main">
         <section className="dlp__hero" ref={hero}>
-          <DougMark className="dlp__icon" />
+          <DougMark size={76} className="dlp__icon" />
           <div>
             <h1>
               {t("install.page.title")}

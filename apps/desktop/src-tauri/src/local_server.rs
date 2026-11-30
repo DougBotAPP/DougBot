@@ -2297,10 +2297,28 @@ const NIGHTLY_HOUR: &str = "030000";
 /// (Windows, whose builds don't carry the server).
 fn local_stamp() -> Option<String> {
     #[cfg(unix)]
-    let date = Command::new("date").arg("+%Y-%m-%d-%H%M%S").output().ok();
+    {
+        // SAFETY: `now` and `tm` are stack-allocated values with valid pointers passed to `time` / `localtime_r`.
+        unsafe {
+            let mut now: libc::time_t = 0;
+            libc::time(&mut now);
+            let mut tm = std::mem::zeroed::<libc::tm>();
+            if libc::localtime_r(&now, &mut tm).is_null() {
+                return None;
+            }
+            return Some(format!(
+                "{:04}-{:02}-{:02}-{:02}{:02}{:02}",
+                tm.tm_year + 1900,
+                tm.tm_mon + 1,
+                tm.tm_mday,
+                tm.tm_hour,
+                tm.tm_min,
+                tm.tm_sec
+            ));
+        }
+    }
     #[cfg(not(unix))]
-    let date: Option<std::process::Output> = None;
-    date.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|d| d.len() == 17)
+    None
 }
 
 /// The backups `backup` wrote in `dir` (`agentes-*.tar.gz`), newest first. Only those: the "Copy to" folder is the

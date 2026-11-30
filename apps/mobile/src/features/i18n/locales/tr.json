@@ -3847,7 +3847,9 @@
       "minimize": "Küçült",
       "openFailed": "Bu sohbet şu anda açılamadı.",
       "openFailedHint": "Bağlantıyı kontrol edip tekrar dene.",
-      "conversation": "Sohbet"
+      "conversation": "Sohbet",
+      "mainChat": "Ana sohbet",
+      "agentInfo": "Ajan bilgileri"
     },
     "board": {
       "subtitle": {
@@ -3942,7 +3944,15 @@
       "callTitle": "{{name}} ile konuş",
       "callVoice": "Canlı ses",
       "callPhone": "Telefon görüşmesi",
-      "seeHistory": "Geçmişi gör"
+      "seeHistory": "Geçmişi gör",
+      "brainSection": "Beyin",
+      "knowsSection": "Biliyor",
+      "doesSection": "Yapıyor",
+      "rulesSection": "Kurallar",
+      "memories": "Anılar",
+      "permissions": "İzinler",
+      "deleteAgent": "Sil",
+      "infoTitle": "Bilgiler"
     },
     "phone": {
       "title": "Telefon görüşmesi",

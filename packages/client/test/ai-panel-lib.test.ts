@@ -11,6 +11,7 @@ import {
   hourWords,
   intentChoices,
   intentOptions,
+  intentPlaces,
   limitedHere,
   movesAccount,
   placesFor,
@@ -213,6 +214,42 @@ describe("the three intents", () => {
     expect(smart.account?.who).toBe("ana\u200B@estudio.com");
     // With room again, nothing is at its limit and the agent stays where it is.
     expect(limitedHere(view(), choose(view()).options, NOW)).toBeNull();
+  });
+
+  test("an exhausted account that lists no model the intents size is still seen as at its limit", () => {
+    // Its only model is unknown to the catalog and has no size, so it is absent from the intents' options.
+    const odd: BrainOption = {
+      ...codex,
+      models: [{ value: "x", label: "X 1", modelId: "unknown-x-1" }],
+      defaultModel: null,
+    };
+    const v = view({
+      brain: "codex",
+      account: "chatgpt-pro",
+      model: "x",
+      effectiveModel: "x",
+      options: [claudeCode, odd, gemini],
+      accounts: [MAX, { ...PRO, usage: usage(100) }, GEM],
+    });
+    const options = intentOptions(t, "pt-BR", v, "u1", keys([]), null, MODELS);
+    expect(options.some((o) => o.account?.id === "chatgpt-pro")).toBe(false);
+    expect(limitedHere(v, options, NOW)).toBeNull();
+    expect(limitedHere(v, intentPlaces(t, v, "u1", keys([]), null, MODELS), NOW)?.id).toBe("chatgpt-pro");
+  });
+
+  test("Roda na conta never offers the account at its limit once the sheet is about it", () => {
+    const onIt = view({
+      model: "sonnet",
+      effectiveModel: "sonnet",
+      accounts: [{ ...MAX, usage: usage(100) }, PRO, GEM],
+    });
+    const { options } = choose(onIt, ["anthropic"]);
+    const balanced = intentChoices(onIt, options, NOW, true).find((c) => c.intent === "balanced")?.option;
+    if (!balanced) throw new Error("no balanced choice");
+    const ids = (stuck: boolean) =>
+      placesFor(options, balanced, "balanced", NOW, stuck).map((o) => o.account?.id ?? o.tile.key);
+    expect(ids(false)).toContain("claude-max");
+    expect(ids(true)).not.toContain("claude-max");
   });
 
   test("on a key: the catalog's sizes, Opus before the dearer Fable, and the prices come with it", () => {

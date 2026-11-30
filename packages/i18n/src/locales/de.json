@@ -2245,7 +2245,7 @@
       "runAnyway": "Trotzdem ausführen",
       "activities": "Aktivitäten",
       "readingLists": "Paketlisten werden gelesen… Fertig",
-      "settingUp": "agentes-chat ({{version}}) wird eingerichtet …"
+      "settingUp": "dougbot ({{version}}) wird eingerichtet …"
     }
   },
   "appIcon": {
@@ -6275,6 +6275,7 @@
     "viewMemory": "Gedächtnis ansehen",
     "runsSearch": "Ausführungen durchsuchen",
     "runsPlaceholder": "Nach Kanal, PR oder Thema suchen",
+    "runsPlaceholderSimple": "Nach Kanal oder Thema suchen",
     "runsEmpty": "Keine Ausführungen zu „{{q}}“.",
     "runsNone": "Noch keine Ausführungen.",
     "runNoText": "Kein Text",
@@ -6378,7 +6379,8 @@
       "onAccount": "im Konto {{account}}",
       "connect": "Weiteres Konto verbinden",
       "noneLimited": "Kein anderes Konto hat gerade Platz. Verbinde ein weiteres Konto oder warte, bis das Limit zurückgesetzt wird.",
-      "goesOn": "{{agent}} macht mit {{model}} weiter"
+      "goesOn": "{{agent}} macht mit {{model}} weiter",
+      "continuesOn": "{{name}} macht weiter mit"
     },
     "noQuota": {
       "title": "Gerade ohne Kontingent",
@@ -6481,6 +6483,11 @@
           "medium": "mittel",
           "high": "hoch",
           "max": "maximal"
+        },
+        "effortEnds": {
+          "faster": "Schneller",
+          "smarter": "Klüger",
+          "recommended": "Empfohlen"
         },
         "effortText": {
           "auto": "Das automatische Modell wählt den Aufwand jeder Aufgabe. Wähle ein Modell, um den Aufwand festzulegen.",
@@ -23012,6 +23019,11 @@
       "linkText": "Linktext",
       "attachments": "Anhänge",
       "openFile": "{{name}} öffnen",
+      "viewFile": "{{name}} ansehen",
+      "openInNewTab": "In neuem Tab öffnen",
+      "previousAttachment": "Vorheriger Anhang",
+      "nextAttachment": "Nächster Anhang",
+      "attachmentPlace": "{{index}} von {{count}}",
       "done": "Erledigt",
       "markDone": "Als erledigt markieren",
       "markOpen": "Als nicht erledigt markieren",
@@ -25171,7 +25183,11 @@
       "delete": "Kategorie löschen",
       "empty": "Noch nichts hier. Nutze das Menü einer Unterhaltung, um sie hierher zu legen.",
       "name": "Name",
-      "placeholder": "Kunden, Team, Privat…"
+      "placeholder": "Kunden, Team, Privat…",
+      "edit": "Kategorie bearbeiten",
+      "members": "Agenten und Gruppen",
+      "find": "Unterhaltungen suchen",
+      "inOther": "In {{name}}"
     },
     "review": {
       "video": "Video",

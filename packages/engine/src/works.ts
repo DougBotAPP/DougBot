@@ -64,7 +64,7 @@ function stepLine(kind: string, data: Record<string, unknown>): string | null {
   }
 }
 
-const { agentQuestions, agentRunSteps, agentWorks, agentRuns, messages, threadFollows, users } = schema;
+const { agentQuestions, agentRunSteps, agentWorks, agentRuns, issueActivity, messages, threadFollows, users } = schema;
 
 export type WorkRow = typeof agentWorks.$inferSelect;
 export type WorkPlanItem = schema.WorkPlanItem;
@@ -642,11 +642,18 @@ async function workTitle(deps: { db: Database; context?: ContextDeps }, runId: s
 export const autoMovedText = (locale: AppLocale, minutes: number) =>
   serverText(locale, "chat.body.work_auto_moved", { minutes: String(minutes) });
 
-/** The update the server posts for a silent work (stored as the fallback; the apps word `work_auto_update`). */
-export const autoUpdateText = (locale: AppLocale, minutes: number) =>
-  serverText(locale, "work.autoUpdate", {
+/** The update the server writes for a silent work (stored on the work's card and its task's history). */
+export const autoUpdateText = (locale: AppLocale, minutes: number, line?: { kind: string; subject: string } | null) => {
+  const head = serverText(locale, "work.autoUpdate", {
     duration: serverText(locale, "work.duration.minutes", { count: String(minutes) }),
   });
+  if (!line?.kind) return head;
+  const key = `presence.agent.${line.kind}`;
+  const now = serverText(locale, key, { subject: line.subject });
+  if (!now || now === key) return head;
+  const lower = now[0] ? `${now[0].toLowerCase()}${now.slice(1)}` : now;
+  return `${head} ${serverText(locale, "work.autoUpdateNow", { now: lower })}`;
+};
 
 async function scheduleCheckIn(tx: Executor, work: Pick<WorkRow, "id" | "orgId" | "updateSeq" | "nextUpdateAt">) {
   if (!work.nextUpdateAt) return;
@@ -670,11 +677,13 @@ export async function workOfRun(db: Executor, runId: string): Promise<WorkRow | 
   return row?.work ?? null;
 }
 
-export type UpdateOutcome = { ok: true; message: Message; work: WorkRow } | { ok: false; reason: string };
+export type UpdateOutcome = { ok: true; work: WorkRow } | { ok: false; reason: string };
 
 /**
- * `post_update` (§3): one plain line in the work's thread, at least 5 min after the last unless `important` (then a
- * minute), with the next promise clamped to 5–20 min. Moves the card's plan and activity too.
+ * `post_update` (ADR 0121 §3, addendum 2026-11-29): updates the work's live card in the conversation where the person
+ * asked (via `agent.work`) and records the update in the linked task's history (`work_update`), without posting a
+ * separate reply in the task's thread. At least 5 min after the last unless `important` (then a minute), with the
+ * next promise clamped to 5–20 min.
  */
 export async function postWorkUpdate(
   deps: { db: Database; pubsub?: PubSub },
@@ -709,18 +718,8 @@ export async function postWorkUpdate(
         reason: `Too soon; your last update was ${Math.floor(since / 60_000)} min ago. Keep working; the next is due at ${due.toISOString().slice(11, 16)} UTC.`,
       };
     }
-    const [run] = await tx.select().from(agentRuns).where(eq(agentRuns.id, runId));
-    if (!run) return { ok: false as const, reason: "This work ended." };
     const seq = locked.updateSeq + 1;
     const next = clampNext(input.nextUpdateMin);
-    const message = await insertMessage(tx, {
-      orgId: locked.orgId,
-      channelId: locked.channelId,
-      threadId: updatesThreadOf(locked),
-      author: { type: "agent", agentId: locked.agentId, runId, hop: run.hop },
-      body: text,
-      meta: { workUpdate: { id: locked.id, seq } },
-    });
     const [updated] = await tx
       .update(agentWorks)
       .set({
@@ -736,10 +735,9 @@ export async function postWorkUpdate(
       .returning();
     if (!updated) return { ok: false as const, reason: "Another update just landed: keep working." };
     await scheduleCheckIn(tx, updated);
-    return { ok: true as const, message, work: updated };
+    return { ok: true as const, work: updated };
   });
   if (!out.ok) return out;
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(out.message));
   if (out.work.issueId)
     await setWorkIssueState(deps, out.work, { update: text, plan: Boolean(input.plan) }).catch(() => null);
   await announceWork(deps.pubsub, deps.db, out.work.orgId, out.work.id);
@@ -813,6 +811,7 @@ async function postFallbackUpdate(deps: { db: Database; pubsub?: PubSub }, work:
   const line = agent?.runId === run.id && agent.kind ? { kind: agent.kind, subject: agent.subject ?? "" } : null;
   const minutes = Math.max(1, Math.round((now.getTime() - work.startedAt.getTime()) / 60_000));
   const locale = await lineLocale(deps.db, work.orgId, work.requestedByUserId, run.id);
+  const text = autoUpdateText(locale, minutes, line);
   const posted = await deps.db.transaction(async (tx) => {
     const seq = work.updateSeq + 1;
     const [updated] = await tx
@@ -820,38 +819,18 @@ async function postFallbackUpdate(deps: { db: Database; pubsub?: PubSub }, work:
       .set({
         updateSeq: seq,
         lastUpdateAt: now,
-        lastUpdateText: autoUpdateText(locale, minutes),
+        lastUpdateText: text,
         nextUpdateAt: new Date(now.getTime() + WORK_LIMITS.nextDefault * 60_000),
         updatedAt: now,
       })
       .where(and(eq(agentWorks.id, work.id), eq(agentWorks.updateSeq, work.updateSeq), eq(agentWorks.status, "live")))
       .returning();
     if (!updated) return null;
-    const message = await insertMessage(tx, {
-      orgId: work.orgId,
-      channelId: work.channelId,
-      threadId: updatesThreadOf(work),
-      author: { type: "agent", agentId: work.agentId, runId: run.id, hop: run.hop },
-      body: autoUpdateText(locale, minutes),
-      meta: {
-        workUpdate: {
-          id: work.id,
-          seq,
-          auto: true,
-          minutes,
-          ...(line ? { kind: line.kind, subject: line.subject } : {}),
-        },
-        bodyCode: "work_auto_update",
-        bodyParams: { minutes: String(minutes), ...(line ? { kind: line.kind, subject: line.subject } : {}) },
-      },
-    });
     await scheduleCheckIn(tx, updated);
-    return { message, work: updated };
+    return updated;
   });
   if (!posted) return false;
-  if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(posted.message));
-  if (posted.work.issueId)
-    await setWorkIssueState(deps, posted.work, { update: posted.work.lastUpdateText ?? "" }).catch(() => null);
+  if (posted.issueId) await setWorkIssueState(deps, posted, { update: posted.lastUpdateText ?? "" }).catch(() => null);
   await announceWork(deps.pubsub, deps.db, work.orgId, work.id);
   return true;
 }
@@ -1370,20 +1349,22 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
       const plan = w.plan.length
         ? ` Plan: ${w.plan.map((p) => `[${p.state === "done" ? "x" : p.state === "doing" ? "~" : " "}] ${p.text}`).join("; ")}.`
         : "";
-      const [updates, steps] = await Promise.all([
-        db
-          .select({ body: messages.body })
-          .from(messages)
-          .where(
-            and(
-              eq(messages.orgId, w.orgId),
-              eq(messages.channelId, w.channelId),
-              gte(messages.createdAt, w.startedAt),
-              sql`${messages.meta}->'workUpdate'->>'id' = ${w.id}`,
-            ),
-          )
-          .orderBy(desc(messages.createdAt))
-          .limit(BRIEF_UPDATES),
+      const [activityUpdates, steps] = await Promise.all([
+        w.issueId
+          ? db
+              .select({ body: issueActivity.text })
+              .from(issueActivity)
+              .where(
+                and(
+                  eq(issueActivity.orgId, w.orgId),
+                  eq(issueActivity.issueId, w.issueId),
+                  eq(issueActivity.event, "work_update"),
+                  sql`${issueActivity.data}->>'workId' = ${w.id}`,
+                ),
+              )
+              .orderBy(desc(issueActivity.createdAt))
+              .limit(BRIEF_UPDATES)
+          : Promise.resolve([]),
         db
           .select({ kind: agentRunSteps.kind, data: agentRunSteps.data, createdAt: agentRunSteps.createdAt })
           .from(agentRunSteps)
@@ -1392,6 +1373,25 @@ export async function workBrief(db: Executor, run: Pick<AgentRun, "orgId" | "age
           .orderBy(desc(agentRunSteps.createdAt))
           .limit(BRIEF_STEPS),
       ]);
+      // Updates live in the task's history (and on the work row); fall back to legacy thread replies if any.
+      const updates =
+        activityUpdates.length > 0
+          ? activityUpdates
+          : w.lastUpdateText && w.updateSeq > 0
+            ? [{ body: w.lastUpdateText }]
+            : await db
+                .select({ body: messages.body })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.orgId, w.orgId),
+                    eq(messages.channelId, w.channelId),
+                    gte(messages.createdAt, w.startedAt),
+                    sql`${messages.meta}->'workUpdate'->>'id' = ${w.id}`,
+                  ),
+                )
+                .orderBy(desc(messages.createdAt))
+                .limit(BRIEF_UPDATES);
       const told = updates.length
         ? ` Updates so far: ${updates
             .reverse()

@@ -47,6 +47,6 @@ describe("an agent's row mounts only the cards its message carries", () => {
 
   test("its reactions are read once", () => {
     expect(row.match(/useReactions\(orgId, m\.id, false\)/g)?.length).toBe(2);
-    expect(row).toContain("hangsUnder(m, Boolean(thread), cachedReactions.data, meId)");
+    expect(row).toContain("hangsUnder(m, hasThreadLink, cachedReactions.data, meId)");
   });
 });

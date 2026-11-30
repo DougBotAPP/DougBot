@@ -72,6 +72,7 @@ import {
   TabPanel,
   Tabs,
   Textarea,
+  useScrollSides,
 } from "@dougbot/ui";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
@@ -253,6 +254,7 @@ function Settings({
   }, [inAdvanced]);
   const strip = useRef<HTMLDivElement>(null);
   useCentreCurrent(strip, marked);
+  const stripSides = useScrollSides(strip);
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
   // An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on.
   // In simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
@@ -388,7 +390,7 @@ function Settings({
             </span>
           )}
         </div>
-        <div className="settings__groups" ref={strip}>
+        <div className="settings__groups" ref={strip} data-sides={stripSides}>
           <div className="settings__group">
             <ul>{nav.main.map(link)}</ul>
           </div>

@@ -104,13 +104,16 @@ describe("IA e uso: the viewer's own accounts", () => {
     const [work, mm] = rows();
     // Closed: its name, plan and owner, and one meter for its fullest window.
     const head = work?.querySelector(".plan-row__head") as HTMLElement;
-    expect(head.textContent).toContain("Trabalho\u2002Team\u2002de Walter");
+    // The viewer's own account says which login it is (the email, breakable) and on which computer.
+    expect((head.textContent ?? "").replaceAll("\u200B", "")).toContain(
+      "Trabalho\u2002Team\u2002walt@acme.com · MacBook",
+    );
     expect(head.querySelector(".ac-planmeter__line")?.textContent).toBe("5h 84%");
     expect(within(head).getAllByRole("meter")).toHaveLength(1);
     // Near its limit: what matters then on one line under them, and the row starts open.
     expect(head.querySelector(".plan-row__alert")?.textContent).toMatch(/^Quase no limite · renova /);
     expect(head.getAttribute("aria-expanded")).toBe("true");
-    expect(work?.textContent).toContain("Claude Code · walt@acme.com");
+    expect(work?.querySelector(".plan-acct__sub")?.textContent).toBe("Claude Code");
     expect(work?.querySelector(".plan-shares__row")?.textContent).toBe("Ada · usa agora");
     // A coding plan's key, closed until asked: its last 4 and what its maker shares.
     expect(mm?.querySelector(".plan-row__head")?.getAttribute("aria-expanded")).toBe("false");

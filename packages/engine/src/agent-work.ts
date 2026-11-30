@@ -77,8 +77,9 @@ export const anchorsSql = (orgId: string, runIds?: readonly string[]): SQL => sq
   )`;
 
 /** A conversation only agents are in (`isAgentOnlyDm`), over the channel alias `c`. */
-export const agentsOnlyIn = (c: string) =>
-  sql.raw(`(${c}.kind = 'dm' and ${c}.dm_key is not null and ${c}.dm_key not like '%u:%')`);
+export function agentsOnlyIn(c: string) {
+  return sql.raw(`(${c}.kind = 'dm' and ${c}.dm_key is not null and ${c}.dm_key not like '%u:%')`);
+}
 
 /** Parked on its AI provider's outage (`outageParkedSql`), over the run alias `r`. */
 export const outageIn = (r: string) =>

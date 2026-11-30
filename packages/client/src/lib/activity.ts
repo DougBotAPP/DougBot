@@ -496,7 +496,7 @@ function activityOf(tool: string | null | undefined, connector?: string | null, 
   if (name === "find_tools" || name.endsWith("_find_tools")) return { kind: "findingTools" };
   // The agent's own browser (ADR 0040) and screen (ADR 0062): not apps called "browser" and "desktop".
   if (name.startsWith("browser_")) return { kind: "browsing" };
-  if (name.startsWith("desktop_")) return { kind: "usingScreen" };
+  if (name.startsWith("desktop_") || name.startsWith("mac_")) return { kind: "usingScreen" };
   if (name.startsWith("phone_")) return { kind: "testingOnPhone" };
   const label = connector?.trim();
   if (label) {

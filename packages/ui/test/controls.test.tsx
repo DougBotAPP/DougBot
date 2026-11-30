@@ -374,3 +374,30 @@ describe("Segmented", () => {
     expect(radio("Pessoal").getAttribute("aria-checked")).toBe("true");
   });
 });
+
+describe("Switch and Vidro visual rules", () => {
+  test("Switch thumb has solid opaque colors across dark/light and checked/unchecked/disabled states", async () => {
+    const read = (path: string) => Bun.file(new URL(path, import.meta.url).pathname).text();
+    const [components, doug, vidro] = await Promise.all([
+      read("../src/styles/components.css"),
+      read("../src/styles/doug.css"),
+      read("../src/styles/vidro.css"),
+    ]);
+    expect(components).toMatch(
+      /\.ac-switch\[data-state="checked"\] \.ac-switch__thumb \{[^}]*background: var\(--on-action/,
+    );
+    for (const sheet of [doug, vidro]) {
+      expect(sheet).toMatch(/\[data-theme="dark"\] \.ac-switch__thumb \{\s*background: #ededed;/);
+      expect(sheet).toMatch(/\[data-theme="light"\] \.ac-switch__thumb \{\s*background: #ffffff;/);
+      expect(sheet).toMatch(
+        /\[data-theme\] \.ac-switch\[data-state="checked"\] \.ac-switch__thumb \{\s*background: var\(--on-action, #0a0a0a\);/,
+      );
+      expect(sheet).toMatch(
+        /\[data-theme="dark"\] \.ac-switch:disabled:not\(\[data-state="checked"\]\) \.ac-switch__thumb \{[^}]*background:/,
+      );
+    }
+    expect(vidro).toMatch(
+      /\.vd-tabbar :is\(\.places__count, \.places__dot\) \{[^}]*top: 2px;[^}]*left: calc\(50% \+ 10px\);/,
+    );
+  });
+});

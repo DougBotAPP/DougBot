@@ -2245,7 +2245,7 @@
       "runAnyway": "Yine de çalıştır",
       "activities": "Etkinlikler",
       "readingLists": "Paket listeleri okunuyor... Bitti",
-      "settingUp": "agentes-chat ({{version}}) ayarlanıyor ..."
+      "settingUp": "dougbot ({{version}}) ayarlanıyor ..."
     }
   },
   "appIcon": {
@@ -6257,6 +6257,7 @@
     "viewMemory": "Belleği gör",
     "runsSearch": "Çalıştırmalarda ara",
     "runsPlaceholder": "Kanal, PR veya konuya göre ara",
+    "runsPlaceholderSimple": "Kanal veya konuya göre ara",
     "runsEmpty": "“{{q}}” ile eşleşen çalıştırma yok.",
     "runsNone": "Henüz çalıştırma yok.",
     "runNoText": "Metin yok",
@@ -6360,7 +6361,8 @@
       "onAccount": "{{account}} hesabında",
       "connect": "Başka bir hesap bağla",
       "noneLimited": "Şu anda başka hiçbir hesapta yer yok. Başka bir hesap bağlayın veya sınırın yenilenmesini bekleyin.",
-      "goesOn": "{{agent}}, {{model}} ile devam ediyor"
+      "goesOn": "{{agent}}, {{model}} ile devam ediyor",
+      "continuesOn": "{{name}} şununla devam eder"
     },
     "noQuota": {
       "title": "Şu an kotası yok",
@@ -6463,6 +6465,11 @@
           "medium": "orta",
           "high": "yüksek",
           "max": "en yüksek"
+        },
+        "effortEnds": {
+          "faster": "Daha hızlı",
+          "smarter": "Daha akıllı",
+          "recommended": "Önerilen"
         },
         "effortText": {
           "auto": "Otomatik model her görevin çabasını seçer. Çabayı sabitlemek için bir model seçin.",
@@ -22941,6 +22948,11 @@
       "linkText": "bağlantı metni",
       "attachments": "Ekler",
       "openFile": "{{name}} dosyasını aç",
+      "viewFile": "{{name}} dosyasını görüntüle",
+      "openInNewTab": "Yeni sekmede aç",
+      "previousAttachment": "Önceki ek",
+      "nextAttachment": "Sonraki ek",
+      "attachmentPlace": "{{index}} / {{count}}",
       "done": "Tamamlandı",
       "markDone": "Tamamlandı olarak işaretle",
       "markOpen": "Tamamlanmadı olarak işaretle",
@@ -25099,7 +25111,11 @@
       "delete": "Kategoriyi sil",
       "empty": "Burada henüz bir şey yok. Bir sohbeti menüsünden buraya koyun.",
       "name": "Ad",
-      "placeholder": "Müşteriler, Ekip, Kişisel…"
+      "placeholder": "Müşteriler, Ekip, Kişisel…",
+      "edit": "Kategoriyi düzenle",
+      "members": "Ajanlar ve gruplar",
+      "find": "Sohbet ara",
+      "inOther": "{{name}} içinde"
     },
     "review": {
       "video": "Video",

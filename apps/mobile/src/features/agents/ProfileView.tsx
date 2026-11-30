@@ -95,6 +95,25 @@ export interface ProfileViewProps {
   onConnectApps?: () => void;
   /** "Como trabalha": its approvals, its AI, what it knows, each opening its own screen. */
   how?: ProfileHow[];
+  /** Grouped glass menus for the organized profile layout. */
+  menu?: ProfileMenuSection[];
+}
+
+export interface ProfileMenuRow {
+  key: string;
+  icon: IconName;
+  label: string;
+  sub?: string;
+  value?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+}
+
+export interface ProfileMenuSection {
+  key: string;
+  label?: string;
+  rows: ProfileMenuRow[];
 }
 
 export interface ProfileApp {
@@ -209,7 +228,36 @@ export function ProfileView(p: ProfileViewProps) {
           ) : null}
         </View>
         <View style={styles.sections}>
-          {p.apps ? (
+          {p.note}
+          {p.menu
+            ? p.menu
+                .filter((s) => s.rows.length > 0)
+                .map((s) => (
+                  <View key={s.key} style={styles.menuGroup}>
+                    {s.label ? (
+                      <RNText accessibilityRole="header" style={[styles.menuLabel, { color: ink.ink3 }]}>
+                        {s.label}
+                      </RNText>
+                    ) : null}
+                    <GlassMenu>
+                      {s.rows.map((r) => (
+                        <GlassMenuRow
+                          key={r.key}
+                          strong
+                          icon={r.icon}
+                          label={r.label}
+                          {...(r.sub ? { sub: r.sub } : {})}
+                          {...(r.value ? { value: r.value } : {})}
+                          {...(r.danger ? { danger: true } : {})}
+                          {...(r.disabled ? { disabled: true } : {})}
+                          {...(r.onPress ? { onPress: r.onPress } : {})}
+                        />
+                      ))}
+                    </GlassMenu>
+                  </View>
+                ))
+            : null}
+          {!p.menu && p.apps ? (
             <>
               <RNText accessibilityRole="header" style={[styles.lbl, { color: ink.ink3 }]}>
                 {t("mobile.vidro.places.canUse")}
@@ -239,7 +287,7 @@ export function ProfileView(p: ProfileViewProps) {
               )}
             </>
           ) : null}
-          {p.how && p.how.length > 0 ? (
+          {!p.menu && p.how && p.how.length > 0 ? (
             <>
               <RNText accessibilityRole="header" style={[styles.lbl, { color: ink.ink3 }]}>
                 {t("mobile.vidro.places.howItWorks")}
@@ -350,7 +398,6 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
           ) : null}
         </GlassCard>
       ) : null}
-      {p.note}
 
       <RNText accessibilityRole="header" style={[styles.section, { color: c.ink }]}>
         {t("common.today")}
@@ -491,6 +538,14 @@ const styles = StyleSheet.create({
   // Conversar and Ligar under the name, 8 apart.
   head: { flexDirection: "row", gap: 8, marginTop: 14 },
   sections: { paddingHorizontal: 16, gap: 10, paddingTop: 8 },
+  menuGroup: { gap: 8 },
+  menuLabel: {
+    fontFamily: DB_FONTES.texto500,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 6,
+    paddingTop: 6,
+  },
   lbl: {
     fontFamily: DB_FONTES.texto500,
     fontSize: 10.5,

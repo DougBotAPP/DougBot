@@ -2303,7 +2303,7 @@
       "runAnyway": "Ejecutar de todas formas",
       "activities": "Actividades",
       "readingLists": "Leyendo lista de paquetes... Hecho",
-      "settingUp": "Configurando agentes-chat ({{version}}) ..."
+      "settingUp": "Configurando dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -6453,6 +6453,7 @@
     "viewMemory": "Ver memoria",
     "runsSearch": "Buscar ejecuciones",
     "runsPlaceholder": "Busca por grupo, PR o tema",
+    "runsPlaceholderSimple": "Busca por grupo o tema",
     "runsEmpty": "No hay ejecuciones que coincidan con “{{q}}”.",
     "runsNone": "Todavía no hay ejecuciones.",
     "runNoText": "Sin texto",
@@ -6561,7 +6562,8 @@
       "onAccount": "en la cuenta {{account}}",
       "connect": "Conectar otra cuenta",
       "noneLimited": "Ninguna otra cuenta tiene margen ahora. Conecta otra cuenta o espera a que el límite se renueve.",
-      "goesOn": "{{agent}} sigue con {{model}}"
+      "goesOn": "{{agent}} sigue con {{model}}",
+      "continuesOn": "{{name}} continúa con"
     },
     "noQuota": {
       "title": "Sin cuota ahora",
@@ -6665,6 +6667,11 @@
           "medium": "medio",
           "high": "alto",
           "max": "máximo"
+        },
+        "effortEnds": {
+          "faster": "Más rápido",
+          "smarter": "Más inteligente",
+          "recommended": "Recomendado"
         },
         "effortText": {
           "auto": "El modelo Automático elige el esfuerzo de cada tarea. Elige un modelo para fijar el esfuerzo.",
@@ -23616,6 +23623,11 @@
       "linkText": "texto del enlace",
       "attachments": "Adjuntos",
       "openFile": "Abrir {{name}}",
+      "viewFile": "Ver {{name}}",
+      "openInNewTab": "Abrir en una nueva pestaña",
+      "previousAttachment": "Adjunto anterior",
+      "nextAttachment": "Siguiente adjunto",
+      "attachmentPlace": "{{index}} de {{count}}",
       "done": "Terminado",
       "markDone": "Marcar como terminado",
       "markOpen": "Marcar como no terminado",
@@ -25827,7 +25839,11 @@
       "delete": "Eliminar categoría",
       "empty": "Nada aquí todavía. Usa el menú de una conversación para ponerla aquí.",
       "name": "Nombre",
-      "placeholder": "Clientes, Equipo, Personal…"
+      "placeholder": "Clientes, Equipo, Personal…",
+      "edit": "Editar categoría",
+      "members": "Agentes y grupos",
+      "find": "Buscar conversación",
+      "inOther": "En {{name}}"
     },
     "review": {
       "video": "Vídeo",
