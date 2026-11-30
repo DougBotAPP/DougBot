@@ -22,6 +22,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { DB_FONTES } from "@/brand/tokens";
 import { recordAction } from "@/lib/breadcrumbs";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { haptics, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
@@ -66,9 +67,14 @@ export function HomeWidgets() {
   const cellW = (pageW - PAIR_GAP) / 2;
   const x = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
-    // A finite number only, as the vertical roots do: the dots divide by the page's step and interpolate with it.
-    const offset = e.contentOffset.x;
-    x.value = Number.isFinite(offset) ? offset : 0;
+    // Never throws (`ui-thread-errors.ts`). A finite number only, as the vertical roots do: the dots divide by the
+    // page's step and interpolate with it.
+    try {
+      const offset = e?.contentOffset?.x;
+      x.value = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+    } catch (error) {
+      uiThreadCaught("scroll:HomeWidgets", error);
+    }
   });
   const portalClients = usePortalOverview(useOrgId(), usePortalOn()).data?.clients ?? [];
 

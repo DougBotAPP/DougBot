@@ -9,6 +9,7 @@ import { AgentAvatar } from "@/agent/AgentAvatar";
 import type { AgentLookInput } from "@/agent/looks";
 import type { AgentMode } from "@/agent/poses";
 import { useLaunched } from "@/features/launch/launched";
+import { uiThreadCaught } from "@/lib/ui-thread-errors";
 import { Sky, WorkspaceSky } from "@/sky/Sky";
 import { IconButton } from "../IconButton";
 import { StageBlock, setStageLift, useStageRequest, useStageSpacer } from "../stage/DougStage";
@@ -254,8 +255,15 @@ function StageScaffold({
   // The block goes up with this page as it scrolls: this page's offset when it is the one shown.
   const scrolled = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
-    scrolled.value = e.contentOffset.y;
-    setStageLift(e.contentOffset.y);
+    // Never throws (`ui-thread-errors.ts`); a number only, as the stage's transforms read it.
+    try {
+      const offset = e?.contentOffset?.y;
+      const y = typeof offset === "number" && Number.isFinite(offset) ? offset : 0;
+      scrolled.value = y;
+      setStageLift(y);
+    } catch (error) {
+      uiThreadCaught("scroll:AuthScaffold", error);
+    }
   });
   useEffect(() => {
     if (active) setStageLift(scrolled.value);
