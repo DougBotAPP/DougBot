@@ -76,12 +76,22 @@ export const panBy = (cam: Cam, dx: number, dy: number): Cam => {
   return { x: cam.x - dx / cam.s, y: cam.y - dy / cam.s, s: cam.s };
 };
 
-/** The camera that shows `box` whole in the middle of the plane, `pad` around it, never closer than `maxZoom`. */
-export const fitCam = (box: WBox, frame: Frame, pad = FIT_PAD, maxZoom = 1): Cam => {
+/**
+ * The camera that shows `box` whole in the middle of the plane, `pad` around it, never closer than `maxZoom`.
+ *
+ * `pad` and `maxZoom` are optional in the signature and given their defaults inside the body, after `"worklet"`:
+ * the worklets plugin copies a default parameter's module constant (`FIT_PAD`) into the worklet's `__closure`, and
+ * the closure is only unpacked at the body's top, after the parameter list has already read it: the name is
+ * `undefined` on the UI thread, and a scroll that reached it died with a `ReferenceError` in Objective-C
+ * (`apps/mobile/test/worklets-invariants.test.ts` holds every worklet to this).
+ */
+export const fitCam = (box: WBox, frame: Frame, pad?: number, maxZoom?: number): Cam => {
   "worklet";
-  const roomW = Math.max(1, frame.width - 2 * pad);
-  const roomH = Math.max(1, frame.height - 2 * pad);
-  const s = clampZoom(Math.min(maxZoom, roomW / Math.max(box.w, 1), roomH / Math.max(box.h, 1)));
+  const p = pad ?? FIT_PAD;
+  const z = maxZoom ?? 1;
+  const roomW = Math.max(1, frame.width - 2 * p);
+  const roomH = Math.max(1, frame.height - 2 * p);
+  const s = clampZoom(Math.min(z, roomW / Math.max(box.w, 1), roomH / Math.max(box.h, 1)));
   return { x: box.x + box.w / 2 - frame.width / 2 / s, y: box.y + box.h / 2 - frame.height / 2 / s, s };
 };
 
@@ -153,10 +163,15 @@ export const sameCam = (a: Cam, b: Cam) => {
 /** World units between two dots. */
 export const DOT_STEP = 24;
 
-/** The dots' spacing on screen at this zoom, doubling while they would crowd (the web's `dotSpacing`). */
+/**
+ * The dots' spacing on screen at this zoom, doubling while they would crowd (the web's `dotSpacing`). A zoom that
+ * isn't a positive number (a camera read before its first layout) gives the step at `MIN_ZOOM`: the loop doubled
+ * a zero or a negative forever, which on the UI thread is the app frozen with no stack to read.
+ */
 export const dotSpacing = (s: number) => {
   "worklet";
-  let step = DOT_STEP * s;
+  const zoom = Number.isFinite(s) && s > 0 ? s : MIN_ZOOM;
+  let step = DOT_STEP * zoom;
   while (step < 12) step *= 2;
   return step;
 };
@@ -208,12 +223,13 @@ export const overlaps = (a: WBox, b: WBox) => {
 /** Points the selection's corner handle answers to around it. */
 export const HANDLE_REACH = 28;
 
-/** Whether a finger at `p` (points) is on the corner handle of `box` (world). */
-export const onHandle = (p: Pt, box: WBox | null, cam: Cam, reach = HANDLE_REACH) => {
+/** Whether a finger at `p` (points) is on the corner handle of `box` (world). `reach` inside the body, as `fitCam`. */
+export const onHandle = (p: Pt, box: WBox | null, cam: Cam, reach?: number) => {
   "worklet";
   if (!box) return false;
-  const r = boxOnScreen(box, cam);
-  return Math.hypot(p.x - (r.x + r.w), p.y - (r.y + r.h)) <= reach;
+  const r = reach ?? HANDLE_REACH;
+  const screen = boxOnScreen(box, cam);
+  return Math.hypot(p.x - (screen.x + screen.w), p.y - (screen.y + screen.h)) <= r;
 };
 
 /** Whether a finger at `p` (points) is inside any of the boxes (world), each grown to a finger's reach on screen. */

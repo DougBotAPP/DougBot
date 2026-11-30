@@ -107,6 +107,13 @@ const FADE_COLORS = FADE_STOPS.map((k) => {
   return `rgba(255, 255, 255, ${a.toFixed(3)})`;
 });
 
+export interface PullDougProps {
+  y: SharedValue<number>;
+  top: number;
+  refreshing: boolean;
+  done: boolean;
+}
+
 /**
  * The Doug in the gap a pull opens over a list (docs/adr/doug-0060-animations.md). He rides on the list's top edge and
  * comes out from behind it through a soft fade (never a hard cut: an alpha mask, all of him above the band, nothing at
@@ -116,26 +123,23 @@ const FADE_COLORS = FADE_STOPS.map((k) => {
  * the scroll's offset on the UI thread. Reduced motion: he fades in and out, still.
  *
  * `y` is the list's scroll offset (negative while pulled); `top` the gap's top on screen (under the fixed header).
+ *
+ * Two components: this one decides whether there is anything to draw (iOS, and his head rendered), and only then mounts
+ * the canvas below. The canvas is some two dozen hooks (derived values, Skia path values, a frame callback for the
+ * reload's clock); nothing that decides "not here" should pay for them on every tab root that pulls.
  */
-export function PullDoug({
-  y,
-  top,
-  refreshing,
-  done,
-}: {
-  y: SharedValue<number>;
-  top: number;
-  refreshing: boolean;
-  done: boolean;
-}) {
-  const { scheme } = useTheme();
-  const reduced = useReducedMotion();
-  const dark = scheme === "dark";
-  const { width } = useWindowDimensions();
+export function PullDoug(props: PullDougProps) {
+  const dark = useTheme().scheme === "dark";
   const image = useMemo(
     () => (PULL_WITH_DOUG ? headImage(dark, Math.round(PULL_HEAD * PixelRatio.get())) : null),
     [dark],
   );
+  return PULL_WITH_DOUG && image ? <PullDougCanvas {...props} image={image} dark={dark} /> : null;
+}
+
+function PullDougCanvas({ y, top, refreshing, done, image, dark }: PullDougProps & { image: SkImage; dark: boolean }) {
+  const reduced = useReducedMotion();
+  const { width } = useWindowDimensions();
   const on = useSharedValue(refreshing);
   const finished = useSharedValue(done);
   const clock = useSharedValue(0);
@@ -163,6 +167,9 @@ export function PullDoug({
     PULL_WITH_DOUG && (refreshing || done) && !reduced,
   );
 
+  // Every number the canvas reads is a finite one: a `NaN` scroll offset (a bounce at an inset before the layout
+  // settles) would otherwise reach a Skia transform and a path, which threw on the UI thread and closed the app
+  // (the crash of build 57). `pull.ts` guards what it is given; this keeps the shared values themselves clean.
   const depth = useDerivedValue(() => (y.value < 0 ? -y.value : 0));
   const edge = useDerivedValue(() => Math.min(depth.value, EDGE_MAX));
   const phase = useDerivedValue<PullPhase>(() =>
@@ -187,10 +194,12 @@ export function PullDoug({
     { translateX: x },
     { translateY: pullHeadTop(edge.value, pose.value.rise) + pose.value.bob + hopY.value },
   ]);
-  const opacity = useDerivedValue(() => pose.value.opacity);
+  const opacity = useDerivedValue(() => (pose.value.opacity < 0 ? 0 : pose.value.opacity > 1 ? 1 : pose.value.opacity));
   const fadeFrom = useDerivedValue(() => vec(0, edge.value - PULL_FADE));
   const fadeTo = useDerivedValue(() => vec(0, edge.value));
-  if (!PULL_WITH_DOUG || !image) return null;
+  // A pull that hasn't opened a gap (the list at rest, or the tab not pulling) draws nothing: the eyes' values stay,
+  // but no path is built for them and the group draws nothing, which on iOS is where a pull spends most of its time.
+  const shown = useDerivedValue(() => (edge.value > 0 || on.value || finished.value ? 1 : 0));
   return (
     <Canvas pointerEvents="none" style={[styles.canvas, { top, width }]}>
       <Mask
@@ -203,7 +212,9 @@ export function PullDoug({
       >
         <Group transform={place} opacity={opacity}>
           <SkiaImage image={image} x={0} y={0} width={PULL_HEAD} height={PULL_HEAD} fit="fill" />
-          <DougEyes eyes={eyes} ink={eyeInk("head", dark)} />
+          <Group opacity={shown}>
+            <DougEyes eyes={eyes} ink={eyeInk("head", dark)} />
+          </Group>
         </Group>
       </Mask>
     </Canvas>

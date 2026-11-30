@@ -14,6 +14,7 @@ import { useOrg } from "@/providers/org";
 import { Text } from "@/ui";
 import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 
 /** The tile's side on the curtain. */
 const TILE = 96;
@@ -79,7 +80,9 @@ function SwitchCurtain({ name, onDone }: { name: string; onDone: () => void }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents={leaving ? "none" : "auto"} accessibilityLiveRegion="polite">
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, stage]} />
-      <DougWalkStage frame={frame} tile={tile} />
+      <SectionErrorBoundary component="DougWalkStage" silent>
+        <DougWalkStage frame={frame} tile={tile} />
+      </SectionErrorBoundary>
       <Animated.View style={[styles.words, { top: tile.y + TILE + 24 + TILE * WALK.stepHop }, words]}>
         <Text variant="title" style={styles.center}>
           {`${t("mobile.splash.switching")}…`}
