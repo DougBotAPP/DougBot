@@ -266,7 +266,7 @@ export function LabHome() {
     ? t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: first })
     : t("lab.home.title");
 
-  const showTeamAgenda = admin && shows("team") && Boolean(agenda) && (weeks > 0 || (agenda?.tasks.length ?? 0) > 0);
+  const showTeamAgenda = admin && shows("team") && Boolean(agenda) && (weeks > 0 || everyone.length > 0);
   const showPortalTasks =
     portalOn &&
     shows("tasks") &&

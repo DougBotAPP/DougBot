@@ -32,26 +32,44 @@ export function HomeTasks() {
     { key: "next" as const, cards: mine.next.slice(0, NEXT_SHOWN) },
     { key: "undated" as const, cards: mine.undated },
   ].filter((g) => g.cards.length > 0);
-  if (groups.length === 0) return null;
+  const inReview = mine.inReview ?? [];
+  if (groups.length === 0 && inReview.length === 0) return null;
   const count = mine.late.length + mine.today.length + mine.next.length + mine.undated.length;
   return (
     <section className="home-sec home-tasks" aria-label={t("portal.mine.title")}>
       <GroupHeading title={t("portal.mine.title")} count={count} />
-      <div className="list-card home-tasks__card">
-        {groups.map((g) => (
-          <section key={g.key} className="home-tasks__group" data-group={g.key} aria-label={t(`portal.mine.${g.key}`)}>
-            <h3 className="home-tasks__name">
-              {t(`portal.mine.${g.key}`)}
-              <span className="tabular">{g.cards.length}</span>
-            </h3>
-            <ul className="home-tasks__list">
-              {g.cards.map((card) => (
-                <TaskRow key={card.id} card={card} />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      {groups.length > 0 && (
+        <div className="list-card home-tasks__card">
+          {groups.map((g) => (
+            <section
+              key={g.key}
+              className="home-tasks__group"
+              data-group={g.key}
+              aria-label={t(`portal.mine.${g.key}`)}
+            >
+              <h3 className="home-tasks__name">
+                {t(`portal.mine.${g.key}`)}
+                <span className="tabular">{g.cards.length}</span>
+              </h3>
+              <ul className="home-tasks__list">
+                {g.cards.map((card) => (
+                  <TaskRow key={card.id} card={card} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {inReview.length > 0 && (
+        <details className="list-card home-tasks__review">
+          <summary className="home-tasks__name">{t("home.agenda.inReviewGroup", { count: inReview.length })}</summary>
+          <ul className="home-tasks__list">
+            {inReview.map((card) => (
+              <TaskRow key={card.id} card={card} />
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

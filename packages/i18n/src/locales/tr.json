@@ -5715,7 +5715,8 @@
         "list": "{{name}} sırası",
         "move": "#{{number}} görevini sırada taşı. Sürükleyin ya da yukarı ve aşağı ok tuşlarını kullanın.",
         "moved": "#{{number}} görevi artık {{count}} görev içinde {{place}}. sırada."
-      }
+      },
+      "inReviewGroup": "İncelemede ({{count}})"
     },
     "mission": "<b>{{name}}</b> bir misyonda size ihtiyaç duyuyor",
     "seeAll": "Tümünü gör",
@@ -9133,7 +9134,26 @@
       "files_removed": "{{names}} eklerden çıkardı",
       "criterion_checked": "\"{{text}}\" kriterini işaretledi",
       "criterion_unchecked": "\"{{text}}\" kriterinin işaretini kaldırdı",
-      "agent_asked": "{{name}} ajanından yapmasını istedi"
+      "agent_asked": "{{name}} ajanından yapmasını istedi",
+      "status_changed_auto": "durumu otomatik olarak {{status}} olarak değiştirdi ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "kart Yapılacaklara taşındı",
+      "portal_in_production": "kart Üretimde bölümüne taşındı",
+      "portal_sent_for_approval": "müşteri onayına gönderildi",
+      "portal_new_version_sent": "yeni sürüm müşteriye gönderildi",
+      "portal_client_adjust_requested": "müşteri revizyon istedi",
+      "portal_client_approved": "müşteri tarafından onaylandı",
+      "portal_scheduled": "gönderi planlandı",
+      "portal_published": "gönderi yayımlandı",
+      "portal_card_done": "kart tamamlandı olarak işaretlendi",
+      "portal_card_shelved": "kart müşteri materyallerine taşındı",
+      "portal_card_unshelved": "kart takvime geri döndü",
+      "portal_card_finance": "kart finans bölümüne taşındı",
+      "review_submitted": "teslim ekip incelemesine gönderildi",
+      "review_changes_requested": "ekip incelemede değişiklik istedi",
+      "review_approved": "ekip incelemesinde onaylandı",
+      "final_deliverable_uploaded": "final dosya göreve eklendi"
     }
   },
   "kanban": {
@@ -18355,7 +18375,8 @@
         "credential": "bir yapay zeka anahtarı",
         "vault": "Vault",
         "other": "çalışma alanı"
-      }
+      },
+      "issueStatusAutoChanged": "#{{number}} numaralı görev otomatik olarak {{status}} durumuna taşındı ({{reason}})"
     },
     "panel": {
       "label": "Denetim ayrıntısı",

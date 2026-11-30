@@ -6070,7 +6070,8 @@
         "list": "Kolejka: {{name}}",
         "move": "Przenieś zadanie #{{number}} w kolejce. Przeciągnij je albo użyj strzałek w górę i w dół.",
         "moved": "Zadanie #{{number}} jest teraz {{place}} z {{count}}."
-      }
+      },
+      "inReviewGroup": "W przeglądzie ({{count}})"
     },
     "mission": "<b>{{name}}</b> potrzebuje cię w misji",
     "seeAll": "Zobacz wszystko",
@@ -9771,7 +9772,26 @@
       "files_removed": "usunął(ęła) {{names}} z załączników",
       "criterion_checked": "zaznaczył(a) kryterium „{{text}}”",
       "criterion_unchecked": "odznaczył(a) kryterium „{{text}}”",
-      "agent_asked": "poprosił(a) o wykonanie: {{name}}"
+      "agent_asked": "poprosił(a) o wykonanie: {{name}}",
+      "status_changed_auto": "automatycznie zmienił(a) status na {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "karta przeniesiona do Do zrobienia",
+      "portal_in_production": "karta przeniesiona do W produkcji",
+      "portal_sent_for_approval": "wysłano do akceptacji klienta",
+      "portal_new_version_sent": "nowa wersja wysłana do klienta",
+      "portal_client_adjust_requested": "klient poprosił o poprawki",
+      "portal_client_approved": "zaakceptowano przez klienta",
+      "portal_scheduled": "post zaplanowany",
+      "portal_published": "post opublikowany",
+      "portal_card_done": "karta oznaczona jako ukończona",
+      "portal_card_shelved": "karta przeniesiona do materiałów klienta",
+      "portal_card_unshelved": "karta wróciła do harmonogramu",
+      "portal_card_finance": "karta przeniesiona do finansów",
+      "review_submitted": "materiał wysłany do wewnętrznego przeglądu",
+      "review_changes_requested": "zespół poprosił o poprawki",
+      "review_approved": "zaakceptowano w przeglądzie zespołu",
+      "final_deliverable_uploaded": "plik końcowy dołączony do zadania"
     }
   },
   "kanban": {
@@ -19551,7 +19571,8 @@
         "credential": "klucz AI",
         "vault": "Vault",
         "other": "przestrzeń roboczą"
-      }
+      },
+      "issueStatusAutoChanged": "Automatycznie przeniesiono zadanie #{{number}} do {{status}} ({{reason}})"
     },
     "panel": {
       "label": "Szczegóły audytu",

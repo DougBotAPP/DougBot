@@ -1,6 +1,7 @@
 import { and, type Database, eq, inArray, isNull, lte, or, schema } from "@dougbot/db";
 import { ForbiddenError, ValidationError } from "./errors";
 import { can, requireActiveMembership } from "./organizations";
+import { CREATION_ISSUE_STATUSES } from "./portal-task-sync";
 import { queueJoin, queueOrder } from "./task-queue";
 
 const { issues, issueAssignees, issueProjects } = schema;
@@ -28,7 +29,10 @@ export interface TeamAgendaTask {
 export interface TeamAgenda {
   from: string;
   to: string;
+  /** Creation work only (`todo` and `in_progress`): what each assignee still has to make or adjust. */
   tasks: TeamAgendaTask[];
+  /** Work already made and waiting in internal review, client approval, or scheduling (`in_review`). */
+  inReview: TeamAgendaTask[];
 }
 
 /** `from` plus `days - 1`, as a calendar date (no time zone: the day the person asked for). */
@@ -39,13 +43,11 @@ export function agendaEnd(from: string, days: number): string {
 }
 
 /**
- * What each person and agent of the workspace is doing now and has to do from `from` (the asker's today) through the
- * next `days`, and what is already late: every open task with an assignee that is under way (in progress or in
- * review, with or without a date), due by the last day, or with no date at all. Owners and administrators
- * only, who see every task (ADR 0151), so the read needs no audience filter. The portal's cards are tasks too (their
- * production day is the due date), so they show here as well. In each assignee's queue order (ADR doug-0022), never
- * by date: the order is the team's priority, the date stays on each task. A task with several assignees is one entry
- * per assignee, each at its place in that one's queue.
+ * What each person and agent of the workspace has to CREATE from `from` (the asker's today) through the next `days`,
+ * and what is already late: every `todo` and `in_progress` task with an assignee that is in progress (with or without
+ * a date), due by the last day, or with no date at all. Tasks already in `in_review` (internal review, client approval,
+ * approved/scheduled) are returned separately in `inReview` so they never count as creation work to do today
+ * (docs/adr/doug-0102-portal-task-status-sync.md). Owners and administrators only, who see every task (ADR 0151).
  */
 export async function teamAgenda(
   db: Database,
@@ -60,47 +62,66 @@ export async function teamAgenda(
   }
   const days = Math.min(TEAM_AGENDA_DAYS_MAX, Math.max(1, Math.trunc(query.days ?? 7)));
   const to = agendaEnd(query.from, days);
-  const rows = await db
-    .select({
-      id: issues.id,
-      number: issues.number,
-      title: issues.title,
-      status: issues.status,
-      priority: issues.priority,
-      dueDate: issues.dueDate,
-      assigneeType: issueAssignees.assigneeType,
-      assigneeId: issueAssignees.assigneeId,
-      blocked: issues.blocked,
-      projectName: issueProjects.name,
-      projectColor: issueProjects.color,
-    })
-    .from(issues)
-    // One row per task and assignee: a task with several shows in each one's lane, at their own place (ADR 0188).
-    .innerJoin(issueAssignees, queueJoin)
-    .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        inArray(issues.status, ["todo", "in_progress", "in_review"]),
-        inArray(issueAssignees.assigneeType, ["person", "agent"]),
-        or(lte(issues.dueDate, to), isNull(issues.dueDate), inArray(issues.status, ["in_progress", "in_review"])),
-      ),
-    )
-    .orderBy(...queueOrder())
-    .limit(TASKS_MAX);
+  const selectFields = {
+    id: issues.id,
+    number: issues.number,
+    title: issues.title,
+    status: issues.status,
+    priority: issues.priority,
+    dueDate: issues.dueDate,
+    assigneeType: issueAssignees.assigneeType,
+    assigneeId: issueAssignees.assigneeId,
+    blocked: issues.blocked,
+    projectName: issueProjects.name,
+    projectColor: issueProjects.color,
+  };
+  const [rows, reviewRows] = await Promise.all([
+    db
+      .select(selectFields)
+      .from(issues)
+      // One row per task and assignee: a task with several shows in each one's lane, at their own place (ADR 0188).
+      .innerJoin(issueAssignees, queueJoin)
+      .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          inArray(issues.status, [...CREATION_ISSUE_STATUSES]),
+          inArray(issueAssignees.assigneeType, ["person", "agent"]),
+          or(lte(issues.dueDate, to), isNull(issues.dueDate), eq(issues.status, "in_progress")),
+        ),
+      )
+      .orderBy(...queueOrder())
+      .limit(TASKS_MAX),
+    db
+      .select(selectFields)
+      .from(issues)
+      .innerJoin(issueAssignees, queueJoin)
+      .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          eq(issues.status, "in_review"),
+          inArray(issueAssignees.assigneeType, ["person", "agent"]),
+        ),
+      )
+      .orderBy(...queueOrder())
+      .limit(TASKS_MAX),
+  ]);
+  const mapRow = (r: (typeof rows)[number]): TeamAgendaTask => ({
+    id: r.id,
+    number: r.number,
+    title: r.title,
+    status: r.status as TeamAgendaTask["status"],
+    priority: r.priority,
+    dueDate: r.dueDate,
+    assignee: { type: r.assigneeType as "person" | "agent", id: r.assigneeId },
+    project: r.projectName ? { name: r.projectName, color: r.projectColor ?? "graphite" } : null,
+    blocked: r.blocked !== null,
+  });
   return {
     from: query.from,
     to,
-    tasks: rows.map((r) => ({
-      id: r.id,
-      number: r.number,
-      title: r.title,
-      status: r.status as TeamAgendaTask["status"],
-      priority: r.priority,
-      dueDate: r.dueDate,
-      assignee: { type: r.assigneeType as "person" | "agent", id: r.assigneeId },
-      project: r.projectName ? { name: r.projectName, color: r.projectColor ?? "graphite" } : null,
-      blocked: r.blocked !== null,
-    })),
+    tasks: rows.map(mapRow),
+    inReview: reviewRows.map(mapRow),
   };
 }

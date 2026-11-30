@@ -5553,7 +5553,8 @@
         "list": "{{name}} 的队列",
         "move": "在队列中移动任务 #{{number}}。拖动它，或使用上下方向键。",
         "moved": "任务 #{{number}} 现在是第 {{place}} 个，共 {{count}} 个。"
-      }
+      },
+      "inReviewGroup": "审核中（{{count}}）"
     },
     "mission": "<b>{{name}}</b> 在一项专项任务中需要你",
     "seeAll": "查看全部",
@@ -8905,7 +8906,26 @@
       "files_removed": "从附件中移除了 {{names}}",
       "criterion_checked": "勾选了标准“{{text}}”",
       "criterion_unchecked": "取消勾选了标准“{{text}}”",
-      "agent_asked": "请 {{name}} 来完成"
+      "agent_asked": "请 {{name}} 来完成",
+      "status_changed_auto": "已自动将状态更改为{{status}}（{{reason}}）"
+    },
+    "autoReason": {
+      "portal_todo": "卡片已移至待办",
+      "portal_in_production": "卡片已移至制作中",
+      "portal_sent_for_approval": "已发送给客户审核",
+      "portal_new_version_sent": "已向客户发送新版本",
+      "portal_client_adjust_requested": "客户请求修改",
+      "portal_client_approved": "客户已批准",
+      "portal_scheduled": "帖子已排期",
+      "portal_published": "帖子已发布",
+      "portal_card_done": "卡片已标记完成",
+      "portal_card_shelved": "卡片已移至客户资料",
+      "portal_card_unshelved": "卡片已回到排期",
+      "portal_card_finance": "卡片已移至财务",
+      "review_submitted": "成果已提交团队审核",
+      "review_changes_requested": "团队审核请求修改",
+      "review_approved": "团队审核已通过",
+      "final_deliverable_uploaded": "最终文件已附加到任务"
     }
   },
   "kanban": {
@@ -17895,7 +17915,8 @@
         "credential": "一个 AI 密钥",
         "vault": "Vault",
         "other": "工作区"
-      }
+      },
+      "issueStatusAutoChanged": "已自动将任务 #{{number}} 移至{{status}}（{{reason}}）"
     },
     "panel": {
       "label": "审计详情",

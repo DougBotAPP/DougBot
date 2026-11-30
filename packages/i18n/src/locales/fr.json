@@ -5888,7 +5888,8 @@
         "list": "File de {{name}}",
         "move": "Déplacer la tâche #{{number}} dans la file. Faites-la glisser, ou utilisez les flèches haut et bas.",
         "moved": "La tâche #{{number}} est maintenant {{place}} sur {{count}}."
-      }
+      },
+      "inReviewGroup": "En révision ({{count}})"
     },
     "mission": "<b>{{name}}</b> a besoin de vous dans une mission",
     "seeAll": "Tout voir",
@@ -9486,7 +9487,26 @@
       "files_removed": "a retiré {{names}} des pièces jointes",
       "criterion_checked": "a coché le critère « {{text}} »",
       "criterion_unchecked": "a décoché le critère « {{text}} »",
-      "agent_asked": "a demandé à {{name}} de la faire"
+      "agent_asked": "a demandé à {{name}} de la faire",
+      "status_changed_auto": "a changé le statut automatiquement en {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "carte déplacée vers À faire",
+      "portal_in_production": "carte déplacée vers En production",
+      "portal_sent_for_approval": "envoyé pour validation client",
+      "portal_new_version_sent": "nouvelle version envoyée au client",
+      "portal_client_adjust_requested": "le client a demandé des ajustements",
+      "portal_client_approved": "approuvé par le client",
+      "portal_scheduled": "publication programmée",
+      "portal_published": "publication mise en ligne",
+      "portal_card_done": "carte marquée comme terminée",
+      "portal_card_shelved": "carte déplacée dans les ressources client",
+      "portal_card_unshelved": "carte remise au planning",
+      "portal_card_finance": "carte déplacée dans les finances",
+      "review_submitted": "livrable envoyé en révision interne",
+      "review_changes_requested": "l’équipe a demandé des modifications",
+      "review_approved": "approuvé en révision interne",
+      "final_deliverable_uploaded": "fichier final joint à la tâche"
     }
   },
   "kanban": {
@@ -18980,7 +19000,8 @@
         "credential": "une clé d'IA",
         "vault": "le Vault",
         "other": "l'espace de travail"
-      }
+      },
+      "issueStatusAutoChanged": "A déplacé la tâche #{{number}} vers {{status}} automatiquement ({{reason}})"
     },
     "panel": {
       "label": "Détail de l'audit",

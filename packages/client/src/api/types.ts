@@ -4743,6 +4743,8 @@ export interface TeamAgenda {
   from: string;
   to: string;
   tasks: TeamAgendaTask[];
+  /** Tasks already made and waiting in internal review, client approval, or scheduling (`in_review`). */
+  inReview?: TeamAgendaTask[];
 }
 
 export interface Issue {
@@ -9665,6 +9667,8 @@ export interface PortalMine {
   today: PlanCard[];
   next: PlanCard[];
   undated: PlanCard[];
+  /** Cards already made and waiting in internal Review or with the client (never counted as creation to-do). */
+  inReview?: PlanCard[];
 }
 
 export interface PortalCardInput {

@@ -48,6 +48,13 @@ import { enqueueRunJob } from "./mission-runs";
 import { notifyIssueChanged } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
+import {
+  autoStatusFallbackText,
+  CREATION_ISSUE_STATUSES,
+  derivePortalTaskTransition,
+  isFinalDeliverableFilename,
+  type PortalTaskSyncReason,
+} from "./portal-task-sync";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
@@ -849,8 +856,12 @@ function eventDetail(event: string | null, data: Record<string, unknown>) {
       return titles(data.attachments) ? out("files_attached", { names: titles(data.attachments) }) : out(event);
     case "artifact_unlinked":
       return titles(data.files) ? out("files_removed", { names: titles(data.files) }) : {};
-    case "status_changed":
-      return s(data.to) ? out(event, { status: s(data.to) as string }) : {};
+    case "status_changed": {
+      const to = s(data.to);
+      if (!to) return {};
+      const reason = s(data.autoReason);
+      return reason ? out("status_changed_auto", { status: to, reason }) : out(event, { status: to });
+    }
     case "priority_changed":
       return s(data.to) ? out(event, { priority: s(data.to) as string }) : {};
     case "assigned":
@@ -1250,6 +1261,14 @@ export async function updateIssue(
     addFiles?: string[];
     /** Files to unlink: Desfazer on an agent's attach. */
     removeFiles?: string[];
+    /** True when the files in `addFiles` are explicitly marked as a final deliverable. */
+    finalFiles?: boolean;
+    /** Marks a status change as automatic (portal/review/deliverable sync) and records an org-scoped audit row. */
+    autoStatus?: {
+      reason: PortalTaskSyncReason;
+      details?: Record<string, unknown>;
+      auditActor?: { type: "person" | "agent" | "system"; id: string | null };
+    };
   },
 ): Promise<IssueView> {
   const { db } = deps;
@@ -1273,6 +1292,13 @@ export async function updateIssue(
     set.description = patch.description.slice(0, 50_000);
     events.push({ text: "edited the description", event: "description_changed" });
   }
+  let autoAudit: {
+    reason: PortalTaskSyncReason;
+    from: IssueStatus;
+    to: IssueStatus;
+    details?: Record<string, unknown>;
+    actor: { type: "person" | "agent" | "system"; id: string | null };
+  } | null = null;
   // A board column carries its stage; a bare status lands on top of the stage's first column.
   const column = patch.columnId ? await columnForMove(db, orgId, patch.columnId) : null;
   const status = column?.stage ?? patch.status;
@@ -1280,11 +1306,26 @@ export async function updateIssue(
   if (status && status !== current.status) {
     set.status = status;
     if (!column) set.columnId = null;
-    events.push({
-      text: `changed the status to ${STATUS_WORDS[status]}`,
-      event: "status_changed",
-      data: { from: current.status, to: status },
-    });
+    if (patch.autoStatus) {
+      events.push({
+        text: autoStatusFallbackText(status, patch.autoStatus.reason),
+        event: "status_changed",
+        data: { from: current.status, to: status, auto: true, autoReason: patch.autoStatus.reason },
+      });
+      autoAudit = {
+        reason: patch.autoStatus.reason,
+        from: current.status,
+        to: status,
+        details: patch.autoStatus.details,
+        actor: patch.autoStatus.auditActor ?? { type: "system", id: null },
+      };
+    } else {
+      events.push({
+        text: `changed the status to ${STATUS_WORDS[status]}`,
+        event: "status_changed",
+        data: { from: current.status, to: status },
+      });
+    }
   }
   if (patch.boardRank !== undefined && Number.isFinite(patch.boardRank)) set.boardRank = patch.boardRank;
   else if (set.columnId !== undefined) set.boardRank = topRank();
@@ -1386,6 +1427,33 @@ export async function updateIssue(
         data: { artifactIds: removed, files },
       });
   }
+  // An assignee (or explicit `finalFiles`) attaching a final deliverable moves creation work to review automatically.
+  if (added.length > 0 && !patch.status && !patch.columnId && !set.status) {
+    const finalMatches = patch.finalFiles === true ? added : added.filter((f) => isFinalDeliverableFilename(f.title));
+    if (finalMatches.length > 0 && (patch.finalFiles === true || (await isAssigned(db, current.id, author)))) {
+      const transition = derivePortalTaskTransition({
+        currentStatus: current.status,
+        trigger: { kind: "final_deliverable" },
+      });
+      if (transition.changed) {
+        set.status = transition.nextStatus;
+        set.columnId = null;
+        set.boardRank = topRank();
+        events.push({
+          text: autoStatusFallbackText(transition.nextStatus, transition.reason),
+          event: "status_changed",
+          data: { from: current.status, to: transition.nextStatus, auto: true, autoReason: transition.reason },
+        });
+        autoAudit = {
+          reason: transition.reason,
+          from: current.status,
+          to: transition.nextStatus,
+          details: { files: finalMatches.map((f) => f.title) },
+          actor: author,
+        };
+      }
+    }
+  }
   // Each assignee's queue (ADR doug-0022): someone new gets it at the end of theirs (`setAssignees`), and a closed
   // task opened again arrives again at the end of every assignee's.
   const reopened = !!set.status && OPEN_FOR_WORK.has(set.status) && !OPEN_FOR_WORK.has(current.status);
@@ -1395,6 +1463,21 @@ export async function updateIssue(
     if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
     if (reopened) await requeueTask(tx, updated);
     for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
+    if (autoAudit) {
+      await recordAudit(tx, {
+        orgId,
+        actor: autoAudit.actor,
+        action: "issue.status_auto_changed",
+        target: { type: "issue", id: updated.id },
+        details: {
+          number: updated.number,
+          from: autoAudit.from,
+          to: autoAudit.to,
+          reason: autoAudit.reason,
+          ...(autoAudit.details ?? {}),
+        },
+      });
+    }
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
     if (set.description !== undefined && (set.description.includes("[[") || current.description.includes("[["))) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: updated.id, channelId: updated.channelId }, set.description);
@@ -1658,8 +1741,8 @@ export async function commentIssue(
   orgId: string,
   issueId: string,
   text: string,
-  /** `linkFileIds`: as `createIssue`'s. */
-  options: { attachmentIds?: string[]; linkFileIds?: string[] } = {},
+  /** `linkFileIds`: as `createIssue`'s. `final`: explicitly marks attached files as a final deliverable. */
+  options: { attachmentIds?: string[]; linkFileIds?: string[]; final?: boolean } = {},
 ): Promise<IssueActivityView> {
   const body = text.trim().slice(0, 20_000);
   if (!body && (options.attachmentIds ?? []).length + (options.linkFileIds ?? []).length === 0)
@@ -1692,6 +1775,28 @@ export async function commentIssue(
     .set({ updatedAt: new Date(), ...(files.length ? { artifactIds: linked } : {}) })
     .where(eq(issues.id, issue.id));
   await linkRun(deps, actor, issue);
+  // Final deliverable attached in a comment by an assignee (or explicitly marked final) moves creation work to review.
+  if (files.length > 0) {
+    const author = actorOf(actor);
+    const finalMatches = options.final === true ? files : files.filter((f) => isFinalDeliverableFilename(f.title));
+    if (finalMatches.length > 0 && (options.final === true || (await isAssigned(deps.db, issue.id, author)))) {
+      const fresh = (await reload(deps.db, issue)) ?? issue;
+      const transition = derivePortalTaskTransition({
+        currentStatus: fresh.status,
+        trigger: { kind: "final_deliverable" },
+      });
+      if (transition.changed) {
+        await updateIssue(deps, actor, orgId, issue.id, {
+          status: transition.nextStatus,
+          autoStatus: {
+            reason: transition.reason,
+            details: { files: finalMatches.map((f) => f.title) },
+            auditActor: author,
+          },
+        });
+      }
+    }
+  }
   return {
     id: message.id,
     kind: "comment",
@@ -1768,6 +1873,39 @@ export async function announceTaskConversation(deps: IssueDeps, orgId: string, m
           .returning()
       )[0] ?? issue)
     : issue;
+  // When an assignee posts a final deliverable file directly into the task's conversation, move creation work to review.
+  if (files.length > 0) {
+    const sender: WorkActor | null = message.authorUserId
+      ? { type: "person", id: message.authorUserId }
+      : message.authorAgentId
+        ? { type: "agent", id: message.authorAgentId }
+        : null;
+    if (sender && (await isAssigned(deps.db, row.id, sender))) {
+      const attached = await liveFiles(deps.db, orgId, files);
+      const finalMatches = attached.filter((f) => isFinalDeliverableFilename(f.title));
+      if (finalMatches.length > 0) {
+        const transition = derivePortalTaskTransition({
+          currentStatus: row.status,
+          trigger: { kind: "final_deliverable" },
+        });
+        if (transition.changed) {
+          const actor: IssueActor =
+            sender.type === "person"
+              ? { type: "person", userId: sender.id }
+              : { type: "agent", agentId: sender.id, channelId: message.channelId };
+          await updateIssue(deps, actor, orgId, row.id, {
+            status: transition.nextStatus,
+            autoStatus: {
+              reason: transition.reason,
+              details: { files: finalMatches.map((f) => f.title), messageId: message.id },
+              auditActor: sender,
+            },
+          });
+          return;
+        }
+      }
+    }
+  }
   await announce(deps, orgId, await one(deps.db, row), "issue.updated");
 }
 
@@ -2070,62 +2208,74 @@ export async function openTasksBrief(
   personal = false,
 ) {
   const visible = await agentSearchChannels(db, orgId, agentId, channelId);
-  const rows = await db
-    .select({
-      number: issues.number,
-      title: issues.title,
-      status: issues.status,
-      criteria: issues.criteria,
-      project: issueProjects.name,
-    })
-    .from(issues)
-    // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
-    .innerJoin(
-      schema.issueAssignees,
-      and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
-    )
-    .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        inArray(issues.status, [...OPEN_FOR_WORK]),
-        // What `canSee` lets it read from here: an issue of a private channel or DM would leak its title.
-        or(
-          and(eq(issues.restricted, false), isNull(issues.channelId)),
-          inArray(issues.channelId, visible),
-          seenFromDmSql(orgId, channelId, sql`${issues.channelId}`),
-          // From a task's own conversation: that task (ADR 0145), and what's tied to the same place.
-          eq(issues.conversationChannelId, channelId),
-          sql`${issues.channelId} = (select t.channel_id from ${issues} t where t.conversation_channel_id = ${channelId}::uuid)`,
-          // Limited to people: in a DM of someone it names.
-          sql`${issues.restricted} and exists (select 1
-            from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
-            where dm_m.channel_id = ${channelId}::uuid and dm_m.user_id = any(${issues.audienceUserIds}))`,
-        ),
-      ),
-    )
-    // Its queue's order (ADR doug-0022): the team's priority, which an administrator may have moved.
-    .orderBy(...queueOrder())
-    .limit(OPEN_TASKS_SHOWN);
-  if (rows.length === 0) return null;
-  return [
-    "# Your open tasks",
-    "Issues assigned to you, in the order the team wants them done (take the first one first, unless told otherwise):",
-    ...rows.map((r) => {
-      const done = r.criteria.filter((c) => c.done).length;
-      const facts = [
-        r.status,
-        ...(r.project ? [`project ${r.project}`] : []),
-        ...(r.criteria.length ? [`criteria ${done}/${r.criteria.length}`] : []),
-      ];
-      return `- #${r.number} ${r.title} (${facts.join(", ")})`;
-    }),
-    ...(updates
-      ? [
-          `When what you're doing belongs to one of them, keep that task updated as you go: a short progress comment (\`comment_issue\`) and each criterion as you meet it (\`update_issue\`); its status moves on its own. That also ties your run to it, so ${personal ? "the person" : "the team"} sees you working on it.`,
-        ]
-      : []),
-  ].join("\n");
+  const visibilityWhere = or(
+    and(eq(issues.restricted, false), isNull(issues.channelId)),
+    inArray(issues.channelId, visible),
+    seenFromDmSql(orgId, channelId, sql`${issues.channelId}`),
+    // From a task's own conversation: that task (ADR 0145), and what's tied to the same place.
+    eq(issues.conversationChannelId, channelId),
+    sql`${issues.channelId} = (select t.channel_id from ${issues} t where t.conversation_channel_id = ${channelId}::uuid)`,
+    // Limited to people: in a DM of someone it names.
+    sql`${issues.restricted} and exists (select 1
+      from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
+      where dm_m.channel_id = ${channelId}::uuid and dm_m.user_id = any(${issues.audienceUserIds}))`,
+  );
+  const readByStatuses = (statuses: readonly IssueStatus[]) =>
+    db
+      .select({
+        number: issues.number,
+        title: issues.title,
+        status: issues.status,
+        criteria: issues.criteria,
+        project: issueProjects.name,
+      })
+      .from(issues)
+      // Its own row of each task: the agent's place in that task's queue (ADR doug-0022).
+      .innerJoin(
+        schema.issueAssignees,
+        and(queueJoin, eq(schema.issueAssignees.assigneeType, "agent"), eq(schema.issueAssignees.assigneeId, agentId)),
+      )
+      .leftJoin(issueProjects, eq(issueProjects.id, issues.projectId))
+      .where(and(eq(issues.orgId, orgId), inArray(issues.status, [...statuses]), visibilityWhere))
+      // Its queue's order (ADR doug-0022): the team's priority, which an administrator may have moved.
+      .orderBy(...queueOrder())
+      .limit(OPEN_TASKS_SHOWN);
+  const [rows, reviewing] = await Promise.all([readByStatuses(CREATION_ISSUE_STATUSES), readByStatuses(["in_review"])]);
+  if (rows.length === 0 && reviewing.length === 0) return null;
+  const formatRow = (r: (typeof rows)[number]) => {
+    const done = r.criteria.filter((c) => c.done).length;
+    const facts = [
+      r.status,
+      ...(r.project ? [`project ${r.project}`] : []),
+      ...(r.criteria.length ? [`criteria ${done}/${r.criteria.length}`] : []),
+    ];
+    return `- #${r.number} ${r.title} (${facts.join(", ")})`;
+  };
+  const sections: string[] = [];
+  if (rows.length > 0) {
+    sections.push(
+      [
+        "# Your open tasks",
+        "Issues assigned to you, in the order the team wants them done (take the first one first, unless told otherwise):",
+        ...rows.map(formatRow),
+        ...(updates
+          ? [
+              `When what you're doing belongs to one of them, keep that task updated as you go: a short progress comment (\`comment_issue\`) and each criterion as you meet it (\`update_issue\`); its status moves on its own. Portal, review, and final-file transitions also move statuses automatically (do not override them by hand unless asked). That also ties your run to it, so ${personal ? "the person" : "the team"} sees you working on it.`,
+            ]
+          : []),
+      ].join("\n"),
+    );
+  }
+  if (reviewing.length > 0) {
+    sections.push(
+      [
+        "# Already in review (not to-do)",
+        "These tasks are already made and waiting in internal review or client approval — do not count them as work to create today unless changes are requested:",
+        ...reviewing.map(formatRow),
+      ].join("\n"),
+    );
+  }
+  return sections.join("\n\n");
 }
 
 registerDocumentBuilder("issue", async (db, orgId, id) => {

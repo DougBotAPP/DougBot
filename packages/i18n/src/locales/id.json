@@ -5563,7 +5563,8 @@
         "list": "Antrean {{name}}",
         "move": "Pindahkan tugas #{{number}} di antrean. Seret, atau gunakan tombol panah atas dan bawah.",
         "moved": "Tugas #{{number}} sekarang di urutan {{place}} dari {{count}}."
-      }
+      },
+      "inReviewGroup": "Dalam peninjauan ({{count}})"
     },
     "mission": "<b>{{name}}</b> membutuhkanmu dalam misi",
     "seeAll": "Lihat semua",
@@ -8895,7 +8896,26 @@
       "files_removed": "menghapus {{names}} dari lampiran",
       "criterion_checked": "mencentang kriteria \"{{text}}\"",
       "criterion_unchecked": "menghapus centang kriteria \"{{text}}\"",
-      "agent_asked": "meminta {{name}} mengerjakannya"
+      "agent_asked": "meminta {{name}} mengerjakannya",
+      "status_changed_auto": "mengubah status secara otomatis menjadi {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "kartu dipindahkan ke Akan dikerjakan",
+      "portal_in_production": "kartu dipindahkan ke Dalam produksi",
+      "portal_sent_for_approval": "dikirim untuk persetujuan klien",
+      "portal_new_version_sent": "versi baru dikirim ke klien",
+      "portal_client_adjust_requested": "klien meminta penyesuaian",
+      "portal_client_approved": "disetujui oleh klien",
+      "portal_scheduled": "postingan dijadwalkan",
+      "portal_published": "postingan diterbitkan",
+      "portal_card_done": "kartu ditandai selesai",
+      "portal_card_shelved": "kartu dipindahkan ke materi klien",
+      "portal_card_unshelved": "kartu dikembalikan ke jadwal",
+      "portal_card_finance": "kartu dipindahkan ke keuangan",
+      "review_submitted": "hasil dikirim untuk tinjauan tim",
+      "review_changes_requested": "tim meminta perubahan saat tinjauan",
+      "review_approved": "disetujui dalam tinjauan tim",
+      "final_deliverable_uploaded": "berkas final dilampirkan ke tugas"
     }
   },
   "kanban": {
@@ -17879,7 +17899,8 @@
         "credential": "kunci AI",
         "vault": "Vault",
         "other": "ruang kerja"
-      }
+      },
+      "issueStatusAutoChanged": "Memindahkan tugas #{{number}} ke {{status}} secara otomatis ({{reason}})"
     },
     "panel": {
       "label": "Detail audit",

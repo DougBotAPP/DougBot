@@ -20,6 +20,7 @@ import { insertMessage, messageView } from "./messages";
 import { notifyMessage } from "./notification-producers";
 import { requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
+import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { answerRounds, openRound } from "./review-rounds";
 import { rightHandId } from "./right-hand";
 import {
@@ -351,6 +352,19 @@ export async function submitEditorVideo(
         "sent",
       );
     }
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      orgId,
+      review,
+      toClient
+        ? { kind: "portal_stage", stage: "approval", fromStage: "adjusting", postStatus: "adjusted" }
+        : { kind: "team_review", reviewStatus: "in_review" },
+      {
+        actor: { type: "person", userId },
+        auditActor: { type: "person", id: userId },
+        details: { version: review.version, toClient },
+      },
+    ).catch(() => {});
   }
   const [summary] = await reviewSummaries(deps.db, orgId, [reviewId]);
   if (!summary) throw new Error("review not found after send");
@@ -464,6 +478,17 @@ export async function decidePersonVideo(
       notes: notes.length + (message ? 1 : 0),
     });
   }
+  await syncTaskForReviewEvent(
+    { db: deps.db, pubsub: deps.pubsub },
+    review.orgId,
+    review,
+    { kind: "team_review", reviewStatus: input.decision === "approve" ? "approved" : "changes" },
+    {
+      actor: { type: "person", userId },
+      auditActor: { type: "person", id: userId },
+      details: { version: review.version, decision: input.decision },
+    },
+  ).catch(() => {});
   const [summary] = await reviewSummaries(deps.db, review.orgId, [review.id]);
   if (!summary) throw new Error("review not found after decision");
   return summary;
@@ -691,6 +716,13 @@ export async function runEditorSend(
       `A V${payload.version} de «${review.title}» está no portal, com o cliente.${link}`,
       "delivered",
     );
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      review.orgId,
+      review,
+      { kind: "portal_stage", stage: "approval", fromStage: "adjusting", postStatus: "adjusted" },
+      { details: { client, itemId: done.item, version: payload.version } },
+    ).catch(() => {});
     return;
   }
 
@@ -771,6 +803,13 @@ export async function runEditorSend(
       `«${review.title}» foi para a aprovação do cliente no portal.${link}`,
       "delivered",
     );
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      review.orgId,
+      review,
+      { kind: "portal_stage", stage: "approval", postStatus: "sent" },
+      { details: { client, itemId: job.item } },
+    ).catch(() => {});
     return;
   }
   // Direct: the team's approval is the last one, so the post is approved and final. Scheduling it is the team's, by
@@ -791,6 +830,13 @@ export async function runEditorSend(
     `«${review.title}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende no Portal, com o dia e a hora.${link}`,
     "delivered",
   );
+  await syncTaskForReviewEvent(
+    { db: deps.db, pubsub: deps.pubsub },
+    review.orgId,
+    review,
+    { kind: "portal_stage", stage: "approved", postStatus: "approved" },
+    { details: { client, itemId: job.item } },
+  ).catch(() => {});
   await queueFinal(deps.db, review.orgId, review.id);
 }
 

@@ -5548,7 +5548,8 @@
         "list": "{{name}}의 대기열",
         "move": "작업 #{{number}}을(를) 대기열에서 옮깁니다. 끌거나 위아래 화살표 키를 사용하세요.",
         "moved": "작업 #{{number}}이(가) 이제 {{count}}개 중 {{place}}번째입니다."
-      }
+      },
+      "inReviewGroup": "검토 중 ({{count}})"
     },
     "mission": "<b>{{name}}</b>이(가) 미션에서 나를 필요로 해요",
     "seeAll": "모두 보기",
@@ -8855,7 +8856,26 @@
       "files_removed": "{{names}}을(를) 첨부 파일에서 뺐어요",
       "criterion_checked": "조건 \"{{text}}\"을(를) 체크했어요",
       "criterion_unchecked": "조건 \"{{text}}\"의 체크를 해제했어요",
-      "agent_asked": "{{name}}에게 맡겼어요"
+      "agent_asked": "{{name}}에게 맡겼어요",
+      "status_changed_auto": "상태가 자동으로 {{status}}(으)로 변경되었어요 ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "카드를 할 일로 이동함",
+      "portal_in_production": "카드를 제작 중으로 이동함",
+      "portal_sent_for_approval": "클라이언트 승인 요청으로 전송됨",
+      "portal_new_version_sent": "새 버전을 클라이언트에게 전송함",
+      "portal_client_adjust_requested": "클라이언트가 수정을 요청함",
+      "portal_client_approved": "클라이언트가 승인함",
+      "portal_scheduled": "게시물 예약됨",
+      "portal_published": "게시물 게시됨",
+      "portal_card_done": "카드가 완료로 표시됨",
+      "portal_card_shelved": "카드를 클라이언트 자료로 이동함",
+      "portal_card_unshelved": "카드가 일정으로 돌아옴",
+      "portal_card_finance": "카드를 정산으로 이동함",
+      "review_submitted": "내부 검토로 결과물 전송됨",
+      "review_changes_requested": "팀 검토에서 수정 요청됨",
+      "review_approved": "팀 검토에서 승인됨",
+      "final_deliverable_uploaded": "최종 파일이 작업에 첨부됨"
     }
   },
   "kanban": {
@@ -17817,7 +17837,8 @@
         "credential": "AI 키",
         "vault": "Vault",
         "other": "워크스페이스"
-      }
+      },
+      "issueStatusAutoChanged": "작업 #{{number}}의 상태를 자동으로 {{status}}(으)로 옮겼어요 ({{reason}})"
     },
     "panel": {
       "label": "감사 세부 정보",

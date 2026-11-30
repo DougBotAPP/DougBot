@@ -1656,6 +1656,19 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   align-items: center;
   gap: var(--space-2);
 }
+.home-tasks__review,
+.team-agenda__review {
+  margin-top: var(--space-3);
+}
+.team-agenda__review-sum,
+.home-tasks__review > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: var(--space-3) var(--space-4);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
 /* Words on a card that isn't picked up (a post of the portal's) can be selected, as any text. */
 .portal-card:not(.is-movable) {
   -webkit-user-select: text;

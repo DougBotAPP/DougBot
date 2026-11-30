@@ -421,6 +421,8 @@ export * from "./plan-models";
 export * from "./plan-usage";
 export * from "./portal-list-weeks";
 export * from "./portal-notices";
+export * from "./portal-task-apply";
+export * from "./portal-task-sync";
 export * from "./portal-thumbnails";
 export * from "./proactive-events";
 export * from "./profile";

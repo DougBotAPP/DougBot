@@ -5,6 +5,7 @@ import {
   autoLinkTwins,
   type BrowserLive,
   backfillListWeeks,
+  backfillPortalTaskStatusesOnce,
   type CarryDeps,
   type ConnectorDeps,
   type ContextDeps,
@@ -669,6 +670,12 @@ export function startWorkers(deps: WorkerDeps) {
 
   const portal = deps.approvalPortal;
   if (portal) {
+    // One-off idempotent backfill after boot: logs dry-run counts first, then aligns existing portal task statuses
+    // without blocking boot (docs/adr/doug-0102-portal-task-status-sync.md).
+    void backfillPortalTaskStatusesOnce(
+      { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
+      portal,
+    ).catch((error) => log.warn("approval portal: task status backfill failed", { error: String(error) }));
     every("portalTasks", WORKER_INTERVALS_MS.portalTasks, async () => {
       const r = await portalTasksTick(
         { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },

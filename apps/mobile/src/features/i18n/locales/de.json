@@ -1371,7 +1371,8 @@
       "more_one": "+{{count}} in der Warteschlange",
       "more_other": "+{{count}} in der Warteschlange",
       "blocked": "Blockiert",
-      "lateOn": "Überfällig seit {{date}}"
+      "lateOn": "Überfällig seit {{date}}",
+      "inReviewGroup": "In Prüfung ({{count}})"
     },
     "loadFailed": "Die Aufgaben ließen sich nicht laden.",
     "createdBy": "erstellt von {{name}}",
