@@ -5550,7 +5550,8 @@
         "list": "{{name}}のキュー",
         "move": "タスク #{{number}} をキュー内で移動します。ドラッグするか、上下の矢印キーを使います。",
         "moved": "タスク #{{number}} は {{count}} 件中 {{place}} 番目になりました。"
-      }
+      },
+      "inReviewGroup": "レビュー中（{{count}}）"
     },
     "mission": "<b>{{name}}</b>がミッションであなたを必要としています",
     "seeAll": "すべて見る",
@@ -8858,7 +8859,26 @@
       "files_removed": "{{names}}を添付ファイルから外しました",
       "criterion_checked": "条件「{{text}}」にチェックを入れました",
       "criterion_unchecked": "条件「{{text}}」のチェックを外しました",
-      "agent_asked": "{{name}}に作業を頼みました"
+      "agent_asked": "{{name}}に作業を頼みました",
+      "status_changed_auto": "ステータスを自動的に{{status}}に変更しました（{{reason}}）"
+    },
+    "autoReason": {
+      "portal_todo": "カードを未着手に移動",
+      "portal_in_production": "カードを制作中に移動",
+      "portal_sent_for_approval": "クライアント承認へ送信",
+      "portal_new_version_sent": "新版をクライアントへ送信",
+      "portal_client_adjust_requested": "クライアントから修正依頼",
+      "portal_client_approved": "クライアントが承認",
+      "portal_scheduled": "投稿を予約済み",
+      "portal_published": "投稿を公開済み",
+      "portal_card_done": "カードを完了に設定",
+      "portal_card_shelved": "カードをクライアント資料へ移動",
+      "portal_card_unshelved": "カードをスケジュールへ戻しました",
+      "portal_card_finance": "カードを請求管理へ移動",
+      "review_submitted": "成果物をチームレビューへ送信",
+      "review_changes_requested": "レビューで修正依頼",
+      "review_approved": "チームレビューで承認",
+      "final_deliverable_uploaded": "最終ファイルをタスクに添付"
     }
   },
   "kanban": {
@@ -11537,6 +11557,15 @@
       "refused": "{{names}}を呼べませんでした。この会話を管理している人だけが人を追加できます。",
       "none": "ワークスペースの全員がすでに通話中です。"
     },
+    "inviteAgent": {
+      "title": "エージェントを招待",
+      "lead": "エージェントがライブ音声で通話に参加し、部屋の会話を聞き、全員に声が届きます。",
+      "send": "招待",
+      "inCall": "通話中",
+      "none": "いま招待できる他のエージェントはいません。",
+      "full": "通話には最大{{max}}人のエージェントが参加済みです。",
+      "noPermission": "ここではエージェントと話す権限がありません。"
+    },
     "ring": {
       "title": "{{name}}から呼び出しです",
       "where": "{{channel}}の音声通話",
@@ -11590,6 +11619,8 @@
       "leave": "通話から退出",
       "endAll": "全員の通話を終了",
       "invite": "人を呼ぶ",
+      "inviteAgent": "エージェントを招待",
+      "removeAgent": "{{name}}を通話から外す",
       "endTitle": "全員の通話を終了しますか？",
       "endText": "通話のメモは会話に送られます。Doug BOSS が決まったことと次のステップをまとめたレポートを送ります。",
       "hasWord": "{{name}} が発言中です",
@@ -11716,7 +11747,9 @@
       "monthLimit": "通話が今月のクレジット上限に達しました。ワークスペースの設定担当者が「設定 › AI とプラン › 音声」で引き上げられます。",
       "updateApp": "ここの通話は標準の音声を使います。通話するにはアプリを更新してください。",
       "noHouse": "ここでは標準の音声を使えません。",
-      "badLimit": "上限はクレジットの整数で指定します。"
+      "badLimit": "上限はクレジットの整数で指定します。",
+      "agentForbidden": "ここではこのエージェントと話せません。",
+      "tooManyAgents": "通話に参加できるエージェントは最大5人です。"
     }
   },
   "media": {
@@ -17811,8 +17844,10 @@
         "invitation": "招待",
         "credential": "AIキー",
         "vault": "Vault",
+        "video_review": "レビュー",
         "other": "ワークスペース"
-      }
+      },
+      "issueStatusAutoChanged": "タスク #{{number}} を自動的に{{status}}に移動しました（{{reason}}）"
     },
     "panel": {
       "label": "監査の詳細",
@@ -18535,7 +18570,8 @@
       "done": "{{duration}}で終了",
       "failed": "完了しませんでした",
       "canceled": "{{duration}}後に{{name}}が停止しました",
-      "canceledAnon": "{{duration}}後に停止しました"
+      "canceledAnon": "{{duration}}後に停止しました",
+      "waitingComputerRetrying": "一時停止中 · コンピューターの復帰待ち"
     },
     "task": "タスク#{{number}}",
     "stop": "停止",
@@ -18607,7 +18643,8 @@
       "waitingOther": "{{name}} の応答待ち",
       "queued": "待機中 · #{{position}}",
       "stripMore": "ほか {{count}} 件",
-      "seeInChat": "チャットで見る"
+      "seeInChat": "チャットで見る",
+      "waitingComputerRetrying": "一時停止中 · コンピューターが戻り次第再開します"
     }
   },
   "chat": {
@@ -19238,7 +19275,9 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。"
+      "stuck": "行き詰まったため、完了前に停止しました。",
+      "work_computer_dropped": "作業の途中でコンピューターの接続が切れました。戻り次第すぐに再開します。",
+      "work_computer_resumed": "戻りました。途中だった作業を再開します。"
     }
   },
   "builtinTools": {
@@ -23996,7 +24035,10 @@
     "emptyChanges": "修正中のものはありません",
     "emptyChangesText": "修正を依頼されたものは、次のバージョンまでここで待ちます。",
     "emptyApproved": "まだ承認されたものはありません",
-    "emptyApprovedText": "チームが承認したものはここに表示されます。"
+    "emptyApprovedText": "チームが承認したものはここに表示されます。",
+    "fileRemoved": "このバージョンのファイルは削除されました",
+    "archived": "アーカイブ済み",
+    "archivedFilesRemoved": "このバージョンのファイルが削除されたためアーカイブされました。"
   },
   "portalHome": {
     "views": "表示する内容",

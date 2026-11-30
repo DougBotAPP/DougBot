@@ -1,6 +1,7 @@
 import {
   type Adapters,
   type BrainTurnRequest,
+  createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
   createFfmpegVideoGlance,
@@ -398,6 +399,8 @@ export function buildEngine(o: EngineOptions) {
     publicUrl: config.PUBLIC_URL,
     // A light copy of every version for phones, where ffmpeg is installed (the image has it).
     lightCopy: createFfmpegLightCopy(),
+    // Light slide previews for design reviews, made once and cached beside the artifact version.
+    imagePreview: createFfmpegImagePreview(),
     portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11).
     whatsapp: adapters.whatsapp ? { db, gateway: adapters.whatsapp, keyWrappers } : null,
@@ -629,6 +632,8 @@ export function buildEngine(o: EngineOptions) {
       createPortalToolSource({
         portal: agentsPortal,
         artifacts,
+        // A large video goes up as its post copy, the one the review's send makes (docs/adr/doug-0012).
+        videoCopies: videoReviews.videoCopies,
         // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
           ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET } }

@@ -3,13 +3,16 @@ import type { ZimMedia } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { CREDIT_NANO_USD, houseVoiceFor, isHouseVoice } from "@dougbot/providers/live-voice";
 import {
+  addAgentsToLiveRoom,
   endLiveSession,
   houseRelayWaiting,
   houseSession,
+  joinLiveRoom,
   type LiveDialectEvent,
   type LiveVoiceDeps,
   liveVoiceView,
   openHouseRelay,
+  removeAgentFromLiveRoom,
   saveLiveVoiceKey,
   setAgentVoice,
   setLiveVoiceEngine,
@@ -373,4 +376,31 @@ describe("a house voice session", () => {
     expect(posted[1]?.meta).toMatchObject({ callSummary: true });
     expect(posted[1]?.body).toContain("Já vejo.");
   }, 20_000);
+
+  test("rooms and mid-call agent invites use the house voice without a GPT-Live key and enforce credit balance", async () => {
+    f = await setup();
+    const okDeps = deps({ house: { apiKey: "k", media: wallet(100, 20).media, open: model().open } });
+    // Workspace defaults to house voice and has NO GPT-Live key saved.
+    const started = await joinLiveRoom(okDeps, f.owner.id, f.org.id, f.general.id, {
+      agentIds: [f.agent.id],
+    });
+    expect(started.agentIds).toEqual([f.agent.id]);
+    expect(started.hostUserId).toBe(f.owner.id);
+
+    const removed = await removeAgentFromLiveRoom(okDeps, f.owner.id, f.org.id, started.id, f.agent.id);
+    expect(removed.agentIds).toEqual([]);
+
+    const reinvited = await addAgentsToLiveRoom(okDeps, f.owner.id, f.org.id, started.id, {
+      agentIds: [f.agent.id],
+    });
+    expect(reinvited.agentIds).toEqual([f.agent.id]);
+
+    // Empty wallet blocks inviting an agent into an ongoing house-voice call.
+    const emptyDeps = deps({ house: { apiKey: "k", media: wallet(0, 20).media, open: model().open } });
+    const cleared = await removeAgentFromLiveRoom(okDeps, f.owner.id, f.org.id, started.id, f.agent.id);
+    expect(cleared.agentIds).toEqual([]);
+    await expect(
+      addAgentsToLiveRoom(emptyDeps, f.owner.id, f.org.id, started.id, { agentIds: [f.agent.id] }),
+    ).rejects.toMatchObject({ code: "live_voice.no_credits" });
+  });
 });

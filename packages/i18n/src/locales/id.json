@@ -5563,7 +5563,8 @@
         "list": "Antrean {{name}}",
         "move": "Pindahkan tugas #{{number}} di antrean. Seret, atau gunakan tombol panah atas dan bawah.",
         "moved": "Tugas #{{number}} sekarang di urutan {{place}} dari {{count}}."
-      }
+      },
+      "inReviewGroup": "Dalam peninjauan ({{count}})"
     },
     "mission": "<b>{{name}}</b> membutuhkanmu dalam misi",
     "seeAll": "Lihat semua",
@@ -8895,7 +8896,26 @@
       "files_removed": "menghapus {{names}} dari lampiran",
       "criterion_checked": "mencentang kriteria \"{{text}}\"",
       "criterion_unchecked": "menghapus centang kriteria \"{{text}}\"",
-      "agent_asked": "meminta {{name}} mengerjakannya"
+      "agent_asked": "meminta {{name}} mengerjakannya",
+      "status_changed_auto": "mengubah status secara otomatis menjadi {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "kartu dipindahkan ke Akan dikerjakan",
+      "portal_in_production": "kartu dipindahkan ke Dalam produksi",
+      "portal_sent_for_approval": "dikirim untuk persetujuan klien",
+      "portal_new_version_sent": "versi baru dikirim ke klien",
+      "portal_client_adjust_requested": "klien meminta penyesuaian",
+      "portal_client_approved": "disetujui oleh klien",
+      "portal_scheduled": "postingan dijadwalkan",
+      "portal_published": "postingan diterbitkan",
+      "portal_card_done": "kartu ditandai selesai",
+      "portal_card_shelved": "kartu dipindahkan ke materi klien",
+      "portal_card_unshelved": "kartu dikembalikan ke jadwal",
+      "portal_card_finance": "kartu dipindahkan ke keuangan",
+      "review_submitted": "hasil dikirim untuk tinjauan tim",
+      "review_changes_requested": "tim meminta perubahan saat tinjauan",
+      "review_approved": "disetujui dalam tinjauan tim",
+      "final_deliverable_uploaded": "berkas final dilampirkan ke tugas"
     }
   },
   "kanban": {
@@ -11588,6 +11608,15 @@
       "refused": "Tidak bisa memanggil {{names}}: hanya pengelola percakapan ini yang bisa menambahkan orang.",
       "none": "Semua orang di ruang kerja sudah ada di panggilan."
     },
+    "inviteAgent": {
+      "title": "Undang agen",
+      "lead": "Agen bergabung lewat suara langsung, mendengar ruangan, dan semua orang mendengarnya.",
+      "send": "Undang",
+      "inCall": "Dalam panggilan",
+      "none": "Tidak ada agen lain yang dapat Anda undang saat ini.",
+      "full": "Panggilan sudah mencapai batas maksimum {{max}} agen.",
+      "noPermission": "Anda tidak memiliki izin untuk berbicara dengan agen di sini."
+    },
     "ring": {
       "title": "{{name}} memanggilmu",
       "where": "Panggilan suara di {{channel}}",
@@ -11641,6 +11670,8 @@
       "leave": "Keluar dari panggilan",
       "endAll": "Akhiri untuk semua",
       "invite": "Panggil seseorang",
+      "inviteAgent": "Undang agen",
+      "removeAgent": "Keluarkan {{name}} dari panggilan",
       "endTitle": "Akhiri panggilan untuk semua?",
       "endText": "Catatan panggilan masuk ke percakapan. Doug BOSS mengirim laporan berisi keputusan dan langkah berikutnya.",
       "hasWord": "{{name}} sedang bicara",
@@ -11767,7 +11798,9 @@
       "monthLimit": "Panggilan sudah mencapai batas kredit bulan ini. Pengelola workspace dapat menaikkannya di Pengaturan › AI dan paket › Suara.",
       "updateApp": "Panggilan di sini memakai suara bawaan. Perbarui aplikasi untuk menelepon.",
       "noHouse": "Suara bawaan tidak tersedia di sini.",
-      "badLimit": "Batas berupa bilangan bulat kredit."
+      "badLimit": "Batas berupa bilangan bulat kredit.",
+      "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
+      "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
     }
   },
   "media": {
@@ -17865,8 +17898,10 @@
         "invitation": "undangan",
         "credential": "kunci AI",
         "vault": "Vault",
+        "video_review": "tinjauan",
         "other": "ruang kerja"
-      }
+      },
+      "issueStatusAutoChanged": "Memindahkan tugas #{{number}} ke {{status}} secara otomatis ({{reason}})"
     },
     "panel": {
       "label": "Detail audit",
@@ -18589,7 +18624,8 @@
       "done": "Selesai dalam {{duration}}",
       "failed": "Tidak selesai",
       "canceled": "Dihentikan oleh {{name}} setelah {{duration}}",
-      "canceledAnon": "Dihentikan setelah {{duration}}"
+      "canceledAnon": "Dihentikan setelah {{duration}}",
+      "waitingComputerRetrying": "Dijeda · menunggu komputer kembali terhubung"
     },
     "task": "Tugas #{{number}}",
     "stop": "Hentikan",
@@ -18661,7 +18697,8 @@
       "waitingOther": "Menunggu {{name}}",
       "queued": "Dalam antrean · #{{position}}",
       "stripMore": "+{{count}} lainnya",
-      "seeInChat": "Lihat di obrolan"
+      "seeInChat": "Lihat di obrolan",
+      "waitingComputerRetrying": "Dijeda · lanjut lagi saat komputer kembali"
     }
   },
   "chat": {
@@ -19292,7 +19329,9 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai."
+      "stuck": "Aku macet dan berhenti sebelum selesai.",
+      "work_computer_dropped": "Komputer saya terputus di tengah pekerjaan. saya akan melanjutkannya segera setelah kembali.",
+      "work_computer_resumed": "Saya kembali. melanjutkan pekerjaan yang sempat tertunda."
     }
   },
   "builtinTools": {
@@ -24099,7 +24138,10 @@
     "emptyChanges": "Tidak ada yang sedang direvisi",
     "emptyChangesText": "Karya yang diminta revisi menunggu versi berikutnya di sini.",
     "emptyApproved": "Belum ada yang disetujui",
-    "emptyApprovedText": "Yang disetujui tim muncul di sini."
+    "emptyApprovedText": "Yang disetujui tim muncul di sini.",
+    "fileRemoved": "File versi ini telah dihapus",
+    "archived": "Diarsipkan",
+    "archivedFilesRemoved": "Diarsipkan karena file versi ini telah dihapus."
   },
   "portalHome": {
     "views": "Yang ditampilkan",

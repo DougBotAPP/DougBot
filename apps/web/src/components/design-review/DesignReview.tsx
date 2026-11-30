@@ -63,8 +63,13 @@ import "./design-review.css";
  * a video's. The same page serves the web, the desktop apps (which load the site) and a phone's browser.
  */
 
-const TONE: Record<VideoReview["status"], ChipTone> = { in_review: "waiting", changes: "neutral", approved: "done" };
-const ICON = { in_review: "eye", changes: "edit", approved: "check" } as const;
+const TONE: Record<VideoReview["status"], ChipTone> = {
+  in_review: "waiting",
+  changes: "neutral",
+  approved: "done",
+  archived: "neutral",
+};
+const ICON = { in_review: "eye", changes: "edit", approved: "check", archived: "archiveBox" } as const;
 /** Until the slide says otherwise: a portrait post, what most pieces are. */
 const DEFAULT_SIZE = { w: 1080, h: 1350 };
 const ZOOMS = [1, 1.5, 2, 3] as const;
@@ -191,6 +196,8 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const captionShown = caption ?? review.portal?.caption ?? "";
   const [activeNote, setActiveNote] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [slideLoaded, setSlideLoaded] = useState<Record<string, boolean>>({});
+  const [slideFailed, setSlideFailed] = useState<Record<string, boolean>>({});
   const draftFiles = useAttachments(review);
   const wholeFiles = useAttachments(review);
   const addNote = useAddReviewNote(org.id, review.id);
@@ -575,12 +582,18 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   }, []);
 
   const decidedLine =
-    review.decidedBy && review.status !== "in_review"
-      ? `${review.status === "approved" ? w.approvedBy(review.decidedBy.name) : w.changesBy(review.decidedBy.name)}${
-          review.decidedAt ? ` · ${relativeTime(t, i18n.language, review.decidedAt)}` : ""
-        }`
-      : null;
-  const pageUrl = (v: number, n: number) => api.videoReviews?.pageUrl?.(org.id, review.id, v, n) ?? "";
+    review.status === "archived"
+      ? t("reviewHome.archivedFilesRemoved")
+      : review.decidedBy && review.status !== "in_review"
+        ? `${review.status === "approved" ? w.approvedBy(review.decidedBy.name) : w.changesBy(review.decidedBy.name)}${
+            review.decidedAt ? ` · ${relativeTime(t, i18n.language, review.decidedAt)}` : ""
+          }`
+        : null;
+  const pageUrl = (v: number, n: number, wPx?: number) =>
+    api.videoReviews?.pageUrl?.(org.id, review.id, v, n, wPx ? { w: wPx } : undefined) ?? "";
+  const slideKey = `${version}:${slide}`;
+  const slideRemoved = Boolean(shown?.missingPages?.includes(slide)) || Boolean(slideFailed[slideKey]);
+  const slideIsLoaded = Boolean(slideLoaded[slideKey]);
   const slideNotes = (n: number) => notes.filter((x) => x.page === n && !x.sent).length;
   const editTitle = !shown?.source ? d.noSource : !open ? d.editClosed : undefined;
 
@@ -692,24 +705,41 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 </div>
               )}
             </>
-          ) : (
-            pages[slide - 1] && (
-              <img
-                key={`${version}:${slide}`}
-                className="dr-picture"
-                src={pageUrl(version, slide)}
-                alt={d.slideShort(slide)}
-                draggable={false}
-                onLoad={(e) => {
-                  const img = e.currentTarget;
-                  if (img.naturalWidth && (img.naturalWidth !== size.w || img.naturalHeight !== size.h)) {
-                    setSize({ w: img.naturalWidth, h: img.naturalHeight });
-                  }
-                }}
-              />
+          ) : pages[slide - 1] ? (
+            slideRemoved ? (
+              <div className="dr-loading" role="alert">
+                <Icon name="image" />
+                <span>{t("reviewHome.fileRemoved")}</span>
+              </div>
+            ) : (
+              <>
+                <img
+                  key={`${version}:${slide}:${zoom > 1 ? "full" : "preview"}`}
+                  className="dr-picture"
+                  src={pageUrl(version, slide, zoom > 1 ? undefined : 1200)}
+                  alt={d.slideShort(slide)}
+                  draggable={false}
+                  onLoad={(e) => {
+                    setSlideLoaded((prev) => (prev[slideKey] ? prev : { ...prev, [slideKey]: true }));
+                    const img = e.currentTarget;
+                    if (img.naturalWidth && (img.naturalWidth !== size.w || img.naturalHeight !== size.h)) {
+                      setSize({ w: img.naturalWidth, h: img.naturalHeight });
+                    }
+                  }}
+                  onError={() => {
+                    setSlideFailed((prev) => (prev[slideKey] ? prev : { ...prev, [slideKey]: true }));
+                  }}
+                />
+                {!slideIsLoaded && (
+                  <div className="dr-loading" role="status">
+                    <Spinner />
+                    <span>{d.loading}</span>
+                  </div>
+                )}
+              </>
             )
-          )}
-          {mode === "comment" && (
+          ) : null}
+          {mode === "comment" && !slideRemoved && (
             <div
               className="dr-hit"
               data-noting={open || undefined}
@@ -829,8 +859,8 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                 onClick={() => go(n)}
                 style={{ aspectRatio: `${size.w} / ${size.h}` }}
               >
-                {pages[n - 1] ? (
-                  <img src={pageUrl(version, n)} alt="" loading="lazy" draggable={false} />
+                {pages[n - 1] && !(shown?.missingPages ?? []).includes(n) ? (
+                  <img src={pageUrl(version, n, 320)} alt="" loading="lazy" draggable={false} />
                 ) : (
                   <span className="dr-thumb__n">{n}</span>
                 )}

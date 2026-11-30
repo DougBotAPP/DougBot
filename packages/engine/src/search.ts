@@ -256,6 +256,37 @@ async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
 }
 
 /**
+ * Whether `agentId` is the workspace's right hand, which reads and changes everything of its workspace: every channel,
+ * DM, task and file (docs/adr/doug-0071-doug-reads-everything.md). Kept per agent like its channels.
+ */
+export async function isRightHandAgent(db: Executor, orgId: string, agentId: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(agentId)) return false;
+  return caches.scopes.getOrLoad(`${orgId}:${agentId}:right-hand`, async () => {
+    const [row] = await db
+      .select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(
+        and(
+          eq(schema.agents.orgId, orgId),
+          eq(schema.agents.id, agentId),
+          eq(schema.agents.builtin, "right_hand"),
+          isNull(schema.agents.deletedAt),
+        ),
+      );
+    return row !== undefined;
+  }) as Promise<boolean>;
+}
+
+/** Every conversation of the workspace not archived: what the right hand reads (`isRightHandAgent`). */
+const everyChannel = async (db: Database, orgId: string) =>
+  (
+    await db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(and(eq(channels.orgId, orgId), isNull(channels.archivedAt)))
+  ).map((r) => r.id);
+
+/**
  * Channels an agent's explicit search (`search_context`, `expand`) may read:
  * its public channels plus the run's own channel. Other private channels and
  * DMs it belongs to stay out, so a question in one place can't pull private
@@ -266,6 +297,22 @@ async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
  * routine never holds its creator's files (ADR 0053 §2).
  */
 export async function agentSearchChannels(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  currentChannelId: string,
+  { files = false }: { files?: boolean } = {},
+) {
+  // The right hand reads every conversation of its workspace, DMs included (doug-0071).
+  if (await isRightHandAgent(db, orgId, agentId)) return everyChannel(db, orgId);
+  return agentOwnChannels(db, orgId, agentId, currentChannelId, { files });
+}
+
+/**
+ * `agentSearchChannels` by the agent's own membership alone, the right hand's too: what comes into a run's prompt by
+ * itself (`injectableChannels`), which stays the conversation's own context even where the agent may open everything.
+ */
+export async function agentOwnChannels(
   db: Database,
   orgId: string,
   agentId: string,

@@ -1547,7 +1547,8 @@
       "more_many": "+{{count}} в очереди",
       "more_other": "+{{count}} в очереди",
       "blocked": "Заблокирована",
-      "lateOn": "Просрочена с {{date}}"
+      "lateOn": "Просрочена с {{date}}",
+      "inReviewGroup": "На проверке ({{count}})"
     },
     "loadFailed": "Не удалось загрузить задачи.",
     "createdBy": "автор: {{name}}",

@@ -160,9 +160,9 @@ const SHEET_SIDES = 52;
 export interface AllSheetProps {
   /**
    * Opened from a conversation's "+": what goes with a message (photos, camera, file) and what to start here (GIFs,
-   * a mission, a summary, a reminder), each through the conversation's own `onPlus`.
+   * and — when agents are present — a mission, a summary, a reminder), each through the conversation's own `onPlus`.
    */
-  conversation?: { media: boolean; onPick: (pick: PlusPick) => void };
+  conversation?: { media: boolean; agents?: boolean; onPick: (pick: PlusPick) => void };
 }
 
 /**
@@ -188,17 +188,21 @@ export function AllSheet({ conversation }: AllSheetProps) {
     if (change.full) toast({ title: t("mobile.homeTools.full"), icon: "pin" });
     else setPins(change.pins);
   };
+  const herePills = conversation
+    ? [
+        ...(conversation.media ? [{ key: "media", icon: "sticker" as const, label: t("mobile.plus.media") }] : []),
+        ...(conversation.agents !== false
+          ? [
+              { key: "mission", icon: "target" as const, label: t("mobile.homeTools.mission") },
+              { key: "summary", icon: "sparkle" as const, label: t("mobile.homeTools.summary") },
+              { key: "remind", icon: "clock" as const, label: t("mobile.homeTools.remind") },
+            ]
+          : []),
+      ].map((x) => ({ ...x, onPress: () => conversation.onPick(x.key as PlusPick) }))
+    : [];
   const sections: PillSection[] = conversation
     ? [
-        {
-          title: t("mobile.homeTools.here"),
-          pills: [
-            ...(conversation.media ? [{ key: "media", icon: "sticker" as const, label: t("mobile.plus.media") }] : []),
-            { key: "mission", icon: "target" as const, label: t("mobile.homeTools.mission") },
-            { key: "summary", icon: "sparkle" as const, label: t("mobile.homeTools.summary") },
-            { key: "remind", icon: "clock" as const, label: t("mobile.homeTools.remind") },
-          ].map((x) => ({ ...x, onPress: () => conversation.onPick(x.key as PlusPick) })),
-        },
+        ...(herePills.length > 0 ? [{ title: t("mobile.homeTools.here"), pills: herePills }] : []),
         {
           title: t("mobile.homeTools.attach"),
           pills: (

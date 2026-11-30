@@ -12,13 +12,14 @@ export const AuthField = forwardRef<
   ComponentRef<typeof TextInput>,
   Omit<TextInputProps, "style"> & { paddingRight?: number; minHeight?: number; code?: boolean }
 >(function AuthField({ paddingRight = 16, minHeight = 52, code = false, ...props }, ref) {
-  const { colors, shadows } = useTheme();
+  const { colors, scheme, shadows } = useTheme();
   const fontSize = systemText("body").fontSize ?? 17;
   const spacing = code && props.value ? Math.round(fontSize * 0.3) : 0;
   return (
     <TextInput
       ref={ref}
       placeholderTextColor={colors.faint}
+      keyboardAppearance={scheme}
       {...props}
       style={{
         minHeight,

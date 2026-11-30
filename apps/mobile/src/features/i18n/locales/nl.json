@@ -1371,7 +1371,8 @@
       "more_one": "+{{count}} in de wachtrij",
       "more_other": "+{{count}} in de wachtrij",
       "blocked": "Geblokkeerd",
-      "lateOn": "Te laat sinds {{date}}"
+      "lateOn": "Te laat sinds {{date}}",
+      "inReviewGroup": "In beoordeling ({{count}})"
     },
     "loadFailed": "De taken konden niet worden geladen.",
     "createdBy": "aangemaakt door {{name}}",

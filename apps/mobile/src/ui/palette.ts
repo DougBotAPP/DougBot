@@ -197,7 +197,9 @@ const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
     amber: "#336B00",
     amberInk: "#2E6100",
     warn: "#336B00",
+    onWarn: "#FFFFFF",
     attention: "#336B00",
+    onAttention: "#FFFFFF",
     warnSoft: "rgba(156, 250, 5, 0.2)",
     attentionSoft: "rgba(156, 250, 5, 0.2)",
     info: "#336B00",
@@ -257,6 +259,52 @@ export const withAlpha = (hex: string, alpha: number) =>
   `${hex.slice(0, 7)}${Math.round(alpha * 255)
     .toString(16)
     .padStart(2, "0")}`;
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return null;
+  return [
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16),
+  ];
+}
+
+function relativeLuminance([r, g, b]: [number, number, number]): number {
+  const c = [r, g, b].map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/**
+ * A bright bot/accent color made readable as text on the current theme: in dark it stays as-is; in light the brand
+ * lime maps to `#336B00` and any other bright hex is deepened until it holds at least 4.5:1 on the light stage.
+ */
+export function accentInk(hex: string, scheme: Scheme): string {
+  if (scheme === "dark") return hex;
+  if (hex.toLowerCase() === "#9cfa05") return "#336B00";
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return "#336B00";
+  const stageLum = relativeLuminance([0xee, 0xf0, 0xec]);
+  const ratio = (c: [number, number, number]) => {
+    const l = relativeLuminance(c);
+    return (Math.max(l, stageLum) + 0.05) / (Math.min(l, stageLum) + 0.05);
+  };
+  if (ratio(rgb) >= 4.5) return hex;
+  for (let step = 1; step <= 16; step++) {
+    const f = 1 - step * 0.055;
+    const next: [number, number, number] = [
+      Math.max(10, Math.round(rgb[0] * f)),
+      Math.max(10, Math.round(rgb[1] * f)),
+      Math.max(10, Math.round(rgb[2] * f)),
+    ];
+    if (ratio(next) >= 4.5) {
+      return `#${next.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+    }
+  }
+  return "#1F211C";
+}
 
 export type ToastTone = "success" | "info" | "warning" | "danger" | "neutral";
 

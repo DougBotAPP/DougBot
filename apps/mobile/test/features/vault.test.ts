@@ -9,7 +9,6 @@ import type {
   VaultSourceInfo,
   VaultUse,
 } from "@dougbot/client";
-import { webSettingsUrl } from "@dougbot/client/lib/server";
 import { vaultNoAgents } from "@dougbot/client/lib/vault";
 import type { TFunction } from "i18next";
 import {
@@ -568,12 +567,11 @@ describe("the request card and the screens", () => {
     expect(vaultQueryRoot("o1")).toEqual(["org", "o1", "vault"]);
   });
 
-  test("Importar de um computador opens the web's Cofre, where importing is", () => {
-    expect(webSettingsUrl("https://box.example.com/", "o 1", "vault")).toBe(
-      "https://box.example.com/org/o%201/settings/vault",
-    );
+  test("Importar senhas opens the native vault-import screen, never the web's Cofre", () => {
+    expect(existsSync(join(import.meta.dir, "../../app/(app)/settings/vault-import.tsx"))).toBe(true);
     const screen = readFileSync(join(import.meta.dir, "../../src/features/vault/VaultScreen.tsx"), "utf8");
-    expect(screen).toContain('onPress={() => openLink(webSettingsUrl(serverUrl(), orgId, "vault"))}');
+    expect(screen).toContain('pathname: "/settings/vault-import"');
+    expect(screen).not.toContain("webSettingsUrl");
   });
 
   test("route parameters", () => {

@@ -194,7 +194,7 @@ function NowLine({ left, height, label }: { left: number; height: number; label:
 
 const NOW_TAG = {
   dark: { line: "#C5FF52", fill: "rgba(156, 250, 5, 0.12)", rim: "rgba(156, 250, 5, 0.3)", ink: "#C5FF52" },
-  light: { line: "#3F8500", fill: "rgba(156, 250, 5, 0.32)", rim: "rgba(255, 255, 255, 0.85)", ink: "#1F4A00" },
+  light: { line: "#336B00", fill: "rgba(156, 250, 5, 0.32)", rim: "rgba(255, 255, 255, 0.85)", ink: "#1F4A00" },
 } as const;
 
 const styles = StyleSheet.create({

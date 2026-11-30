@@ -37,6 +37,7 @@ export const SETTINGS_SCREENS: Record<string, string> = {
   usage: "/usage",
   import: "/settings/import",
   media: "/settings/media",
+  voice: "/settings/voice",
   approvals: "/me/approvals",
   right_hand: "/settings/right-hand",
   roles: "/settings/roles",
@@ -48,7 +49,7 @@ export const SETTINGS_SCREENS: Record<string, string> = {
  * A settings address with a sign-in's result or an action only the website runs: the website, never the app's
  * section without it (the server's `APP_LINK_WEB_QUERIES`, which iOS already leaves out).
  */
-export const WEB_ONLY_QUERIES = ["mail", "connected", "outcome", "review", "install", "delete"];
+export const WEB_ONLY_QUERIES = ["mail", "connected", "outcome", "review", "install"];
 
 /** Paths outside a workspace the app has its own screen for, under the same path (expo-router opens them). */
 const OWN_PATHS = /^\/(invite\/[^/]+|reset-password|signup)\/?$/;
@@ -78,6 +79,15 @@ function queryOf(query: string): Record<string, string> {
   return out;
 }
 
+const accountScreen = (account: string | undefined) =>
+  account === "delete"
+    ? "/account-delete"
+    : account === "password"
+      ? "/me/password"
+      : account === "email"
+        ? "/me/email"
+        : null;
+
 /** Inside a workspace (`/org/<id>/…`): the app's screen, or null when the app has none. */
 function workspaceScreen(rest: string[], q: Record<string, string>): Record<string, string | null> | string | null {
   const [page = "", id, sub] = rest;
@@ -91,7 +101,7 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
   switch (page) {
     case "":
     case "home":
-      return widget ? `/widget/${widget}` : "/";
+      return accountScreen(q.account) ?? (widget ? `/widget/${widget}` : "/");
     case "dashboards":
       if (widget) return `/widget/${widget}`;
       if (id === undefined) return "/dashboards";
@@ -107,10 +117,10 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
         return open ? { thread: open } : q.tab === "missions" ? "/missions" : "/conversations/threads";
       return isSafeId(id) ? { thread: id, m } : null;
     case "agents":
-      // Creating an agent has no screen on the phone: the website's page opens.
-      if (id === "new") return null;
+      if (id === "new") return isSafeId(q.channel) ? `/agent-new?channel=${q.channel}` : "/agent-new";
       if (!isSafeId(id)) return null;
-      return sub === "memory" ? `/memory?agent=${id}` : `/agent/${id}`;
+      if (sub === "memory") return `/memory?agent=${id}`;
+      return q.tab === "settings" ? `/agent-settings/${id}` : `/agent/${id}`;
     case "approvals":
       return open ? `/approval/${open}` : "/activity";
     case "notifications":
@@ -120,6 +130,21 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
       if (number === undefined || number === null) return q.view === "missions" ? "/missions" : "/issues";
       return /^\d{1,9}$/.test(number) ? `/issues/${number}` : null;
     }
+    case "calendar":
+      return "/calendar";
+    case "kanban":
+      if (id === undefined) return isSafeId(q.card) ? `/kanban/card/${q.card}` : "/kanban";
+      if (!isSafeId(id)) return null;
+      return isSafeId(q.card) ? `/kanban/card/${q.card}?board=${id}` : `/kanban/${id}`;
+    case "whatsapp":
+      return "/whatsapp";
+    case "media":
+      if (id === undefined) return "/media";
+      return isSafeId(id) ? `/media/${id}` : null;
+    case "portal":
+      return "/portal";
+    case "ai":
+      return isSafeId(q.agent) ? `/agent-ai/${q.agent}` : "/ai-accounts";
     case "proposals":
       return "/proposals";
     // Video review (docs/adr/doug-0007-video-review.md): the list, or one video's Revisor.
@@ -148,6 +173,8 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     case "settings":
       if (id === undefined) return "/settings";
       if (WEB_ONLY_QUERIES.some((key) => key in q)) return null;
+      if (id === "general" && "delete" in q) return "/settings/delete";
+      if (id === "account") return accountScreen(q.account) ?? SETTINGS_SCREENS.account ?? null;
       // A join request's Approve/Deny in its email: that request, on top of the requests (Convites on the web now).
       if ((id === "members" || id === "invites") && isSafeId(q.request)) return `/join-requests?request=${q.request}`;
       if ((id === "computers" || id === "devices") && sub !== undefined) {
@@ -174,10 +201,12 @@ export function appLinkFromUrl(url: string): AppLink {
   const path = match[1] || "/";
   const query = match[2] ?? "";
   if (OWN_PATHS.test(path)) return { href: query ? `${path}?${query}` : path };
+  const q = queryOf(query);
+  if (/^\/onboarding\/?$/.test(path)) return { href: q.account === "delete" ? "/account-delete" : "/" };
   const web = { web: query ? `${path}?${query}` : path };
   const parts = path.split("/").filter(Boolean).map(decode);
   if (parts[0] !== "org" || !isSafeId(parts[1])) return web;
-  const screen = workspaceScreen(parts.slice(2), queryOf(query));
+  const screen = workspaceScreen(parts.slice(2), q);
   if (screen === null) return web;
   // `web`: the address itself, opened in the browser when the person isn't in that workspace.
   const at = { org: parts[1], web: web.web };

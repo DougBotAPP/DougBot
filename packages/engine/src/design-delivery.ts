@@ -4,6 +4,7 @@ import { cleanupFailedSend } from "./approval-portal";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
 import { enqueue } from "./outbox";
+import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { rightHandId } from "./right-hand";
 import type { VideoReviewDeps } from "./video-reviews";
 import { reviewVersionFile } from "./video-reviews";
@@ -380,6 +381,13 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
       at: new Date().toISOString(),
     });
     await say(deps, review, `«${review.title}» foi para a aprovação do cliente no portal.${link}`);
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      review.orgId,
+      review,
+      { kind: "portal_stage", stage: "approval", postStatus: "sent" },
+      { details: { client, itemId: job.item } },
+    ).catch(() => {});
     return;
   }
   // Direct: the team's approval is the last one, so the post turns approved. Scheduling it is the team's, by hand,
@@ -398,6 +406,13 @@ export async function deliverDesign(deps: DeliveryDeps, reviewId: string, versio
     review,
     `«${review.title}» aprovado e pronto no portal. Quando sai é a equipe que decide: agende o post no Portal, com o dia e a hora.${link}`,
   );
+  await syncTaskForReviewEvent(
+    { db: deps.db, pubsub: deps.pubsub },
+    review.orgId,
+    review,
+    { kind: "portal_stage", stage: "approved", postStatus: "approved" },
+    { details: { client, itemId: job.item } },
+  ).catch(() => {});
 }
 
 /** A review's delivery as stored, or null before any. */

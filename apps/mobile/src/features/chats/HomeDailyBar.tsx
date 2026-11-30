@@ -7,7 +7,9 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { haptics, Icon, SCREEN_X, Segmented, Text, useTheme, weights } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
-import { glassInk, glassLook } from "@/ui/glass-look";
+import { glassInk, glassLook, headerCarbonLook } from "@/ui/glass-look";
+import { BottomEdgeGlow } from "@/ui/motion/BottomEdgeGlow";
+import { BOTTOM_GLOW_HALO_H } from "@/ui/motion/header-polish";
 import { router } from "@/ui/navigation";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { agendaTasks, myLaneTasks, WEEK_DAYS } from "../issues/team-board";
@@ -92,6 +94,7 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
   const shownWaiting = waitingItems.slice(0, DAILY_WAITING_LIMIT);
   const extraWaiting = Math.max(0, waitingItems.length - shownWaiting.length);
   const cardBg = glassLook(scheme, "card").solid;
+  const carbon = headerCarbonLook(scheme);
   const dayTotal = day === "today" ? summary.todayCount : summary.tomorrowCount;
 
   const toggleOpen = () => {
@@ -101,7 +104,7 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
 
   return (
     <View style={styles.wrap}>
-      <GlassCard kind="card" radius={CARD_RADIUS} style={styles.card}>
+      <GlassCard kind="card" radius={CARD_RADIUS} style={[styles.card, { backgroundColor: carbon.dailyCardFill }]}>
         <Pressable
           onPress={toggleOpen}
           accessibilityRole="button"
@@ -419,6 +422,8 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
           </View>
         ) : null}
       </GlassCard>
+      {/* Thin travelling green gradient line ONLY on the daily card's bottom edge, with a faint halo underneath. */}
+      <BottomEdgeGlow insetFraction={0.1} style={styles.edgeGlow} />
     </View>
   );
 }
@@ -426,6 +431,7 @@ export function HomeDailyBar({ waitingItems }: { waitingItems: readonly WaitingI
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: SCREEN_X, paddingTop: 12, paddingBottom: 0 },
   card: { overflow: "hidden" },
+  edgeGlow: { position: "absolute", left: SCREEN_X, right: SCREEN_X, bottom: -BOTTOM_GLOW_HALO_H },
   head: {
     flexDirection: "row",
     alignItems: "center",

@@ -37,10 +37,12 @@ import { markdownToDocx } from "./docx";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishListChanged } from "./events";
 import {
+  DESIGN_PREVIEW_WIDTHS,
   lightKey,
   MODEL_FILE_READ_BYTES,
   type ModelFile,
   postKey,
+  previewKey,
   readForModel,
   tooBigToReadNote,
   transcriptKey,
@@ -63,6 +65,7 @@ import {
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
 import { cachedPicture, isRasterPicture, makePicture, type PictureSize, picturesRedraw } from "./picture";
+import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } from "./review-files";
 
 export { tableToCsv };
 
@@ -72,7 +75,7 @@ import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
 import { maySql } from "./permissions";
 import { routineCreatorOf } from "./requester";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
+import { agentSearchChannels, enqueueIndex, isRightHandAgent, registerDocumentBuilder } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
   AUDIENCE_MAX,
@@ -1044,12 +1047,33 @@ async function runReachesShared(db: Database, channelId: string, person: string 
 async function canRead(db: Database, actor: ArtifactActor, orgId: string, a: Pick<ArtifactRow, "id"> & Readable) {
   if (actor.type === "person") return personCanRead(db, actor.userId, orgId, a);
   if (await agentReaches(db, actor, orgId, a)) return true;
+  // The right hand reads every file of its workspace, DMs included (docs/adr/doug-0071-doug-reads-everything.md).
+  if (await isRightHandAgent(db, orgId, actor.agentId)) return true;
+  // A file a card of the approval portal carries is the whole team's work: every agent opens it (doug-0071).
+  if (await onPortalCard(db, orgId, a.id)) return true;
   const person = await runPerson(db, orgId, actor.runId ?? undefined);
   if (person !== null && (await readsItThere(db, person, orgId, a))) return true;
   if (await runReachesShared(db, actor.channelId, person, a.id)) return true;
   if (person === null || !a.channelId) return false;
   const dm = await agentsDmReads(db, orgId, a.channelId, () => Promise.resolve(person));
   return dm !== null && madeForSamePerson(db, dm, a.id);
+}
+
+/**
+ * The files the approval portal's cards carry, for a workspace (set at boot where the server has a portal,
+ * `setPortalCardFiles`): Drive files a person attached to a card, which the team's agents open whatever conversation
+ * they came from (docs/adr/doug-0071-doug-reads-everything.md).
+ */
+type PortalCardFiles = (db: Database, orgId: string) => Promise<ReadonlySet<string>>;
+let portalCardFiles: PortalCardFiles | null = null;
+export function setPortalCardFiles(read: PortalCardFiles | null) {
+  portalCardFiles = read;
+}
+
+async function onPortalCard(db: Database, orgId: string, artifactId: string | undefined) {
+  if (!portalCardFiles || !artifactId) return false;
+  const files = await portalCardFiles(db, orgId).catch(() => null);
+  return files?.has(artifactId) ?? false;
 }
 
 async function requireMember(db: Database, actor: ArtifactActor, orgId: string) {
@@ -1141,6 +1165,8 @@ const outOfReach = (a: Pick<ArtifactRow, "channelId">) =>
 /** `readable` to save a version: reading follows the person behind the run, changing a file only the agent's own reach. */
 async function writable(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, id: string) {
   const a = await readable(deps, actor, orgId, id);
+  // The right hand changes any file of its workspace (doug-0071).
+  if (actor.type === "agent" && (await isRightHandAgent(deps.db, orgId, actor.agentId))) return a;
   if (actor.type === "agent" && !(await agentReaches(deps.db, actor, orgId, a))) {
     throw new ForbiddenError(
       `You can read this file but not change it: ${outOfReach(a)}. Save your version as a new file with create_artifact.`,
@@ -2986,6 +3012,7 @@ export async function trashRows(
         details: why ? { title: a.title, why } : { title: a.title },
       });
     }
+    if (ids.size > 0) await archiveReviewsForRemovedArtifacts(tx, orgId, [...ids], actor);
     return ids;
   });
   for (const a of list) {
@@ -3103,6 +3130,7 @@ export async function restoreArtifact(deps: ArtifactDeps, userId: string, orgId:
       target: { type: "artifact", id: a.id },
       details: { title: a.title },
     });
+    await reopenReviewsForRestoredArtifacts(tx, orgId, [a.id], { type: "person", id: userId });
     return updated;
   });
   if (!row) throw new NotFoundError("Artifact not found", "artifact.not_found");
@@ -3118,6 +3146,9 @@ async function dropVersions(deps: ArtifactDeps, list: { version: VersionRow; org
     await store?.delete(transcriptKey(v.blobKey)).catch(() => undefined);
     await store?.delete(lightKey(v.blobKey)).catch(() => undefined);
     await store?.delete(postKey(v.blobKey)).catch(() => undefined);
+    for (const w of DESIGN_PREVIEW_WIDTHS) {
+      await store?.delete(previewKey(v.blobKey, w)).catch(() => undefined);
+    }
     await deps.db.delete(artifactVersions).where(eq(artifactVersions.id, v.id));
   }
   return list.length;
@@ -3152,7 +3183,19 @@ export async function purgeDeletedArtifacts(deps: ArtifactDeps, now = new Date()
     )
     .limit(100);
   for (const file of live) await dropLiveContent(deps, file.orgId, file.id);
-  return (await dropVersions(deps, versions)) + live.length;
+  const dropped = await dropVersions(deps, versions);
+  if (versions.length > 0) {
+    const byOrg = new Map<string, string[]>();
+    for (const v of versions) {
+      const list = byOrg.get(v.orgId) ?? [];
+      list.push(v.version.artifactId);
+      byOrg.set(v.orgId, list);
+    }
+    for (const [orgId, ids] of byOrg) {
+      await archiveReviewsForRemovedArtifacts(deps.db, orgId, ids, { type: "system", id: null });
+    }
+  }
+  return dropped + live.length;
 }
 
 /**
@@ -3185,6 +3228,7 @@ export async function purgeArtifactNow(deps: ArtifactDeps, userId: string, orgId
       target: { type: "artifact", id: a.id },
       details: { title: a.title },
     });
+    await archiveReviewsForRemovedArtifacts(tx, orgId, [a.id], { type: "person", id: userId });
   });
   const versions = await deps.db
     .select({ version: artifactVersions, orgId: artifacts.orgId })

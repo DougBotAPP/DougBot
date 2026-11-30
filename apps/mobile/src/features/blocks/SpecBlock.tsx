@@ -33,6 +33,7 @@ import { botDoAgente, corDoBot } from "@/brand/bots";
 import { openLink } from "@/lib/open-link";
 import { Button, fieldText, haptics, Segmented, Text, ToggleSwitch, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { accentInk } from "@/ui/palette";
 import { CARD_PAD } from "@/ui/rhythm";
 import { useTheme } from "@/ui/theme";
 import { ChartView } from "../chat/ChartCard";
@@ -53,6 +54,7 @@ import { AgendaPart, SourcePart } from "./SectorParts";
  */
 const Copy = createContext<{
   accent: string;
+  accentInk: string;
   say: (key: string, text: string) => void;
   said: ReadonlySet<string>;
   busy: boolean;
@@ -64,6 +66,7 @@ const Copy = createContext<{
   open: (to: BlockOpen) => void;
 }>({
   accent: "#9be22d",
+  accentInk: "#336B00",
   say: () => {},
   said: new Set(),
   busy: false,
@@ -116,7 +119,7 @@ export function SpecBlock({
   screen?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const c = useColors();
+  const { colors: c, scheme } = useTheme();
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
@@ -270,6 +273,7 @@ export function SpecBlock({
           <Copy.Provider
             value={{
               accent: botColor,
+              accentInk: accentInk(botColor, scheme),
               say,
               said,
               busy: reply.isPending,
@@ -628,7 +632,7 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
         <View>
           {p.label ? <Eyebrow text={p.label} /> : null}
           <Text variant="title" style={styles.hook}>
-            <Marked text={p.text} color={copy.accent} />
+            <Marked text={p.text} color={copy.accentInk} />
           </Text>
         </View>
       );
@@ -765,7 +769,7 @@ function PosterFace({ part: p, width }: { part: Extract<BlockViewPart, { kind: "
       ) : null}
       <Text variant={big ? "display2" : "title2"} style={styles.posterTitle}>
         {p.title.before}
-        {p.title.mark ? <Text style={{ color: copy.accent }}>{p.title.mark}</Text> : null}
+        {p.title.mark ? <Text style={{ color: copy.accentInk }}>{p.title.mark}</Text> : null}
         {p.title.after}
       </Text>
       {p.sub ? (
@@ -838,7 +842,7 @@ function Timeline({ part: p }: { part: Extract<BlockViewPart, { kind: "timeline"
     <>
       <Text
         variant={big ? "subhead" : "caption"}
-        style={[styles.time, styles.bold, { color: copy.accent, fontFamily: fonts.mono }]}
+        style={[styles.time, styles.bold, { color: copy.accentInk, fontFamily: fonts.mono }]}
       >
         {x.time}
       </Text>

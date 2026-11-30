@@ -103,6 +103,7 @@ describe("worklets, compiled as the app is built", () => {
       "apps/mobile/src/features/files/zoom.ts",
       "packages/ui/src/motion/pull.ts",
       "packages/ui/src/motion/doug-face.ts",
+      "packages/ui/src/motion/bot-motion.ts",
     ])
       expect(files).toContain(resolve(repo, path));
   });

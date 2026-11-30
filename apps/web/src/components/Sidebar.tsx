@@ -43,7 +43,7 @@ import {
   useTasksUnread,
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
-import { WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
+import { conversationWork, WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
 import {
   audienceChip,
   audienceNames,
@@ -2276,8 +2276,9 @@ function AgentRow({
   const busy = (state !== "idle" && !waitingFor) || work?.state === "working";
   const color = colorOf(a);
   const chip = audienceChip(t, a);
+  const rowWork = conversationWork(work);
   // Background work's minutes move with the anchor's line, every half minute; its work's every minute.
-  const clock = useNow(shown?.line?.kind === "work" || work !== null, work ? WORK_TICK_MS : 30_000);
+  const clock = useNow(shown?.line?.kind === "work" || rowWork !== null, rowWork ? WORK_TICK_MS : 30_000);
   const word = shown ? agentFaceWord(t, shown.presence) : null;
   const line = agentLine(t, shown?.line ?? null, i18n.language);
   const dir = useDirectory(org.id);
@@ -2286,11 +2287,11 @@ function AgentRow({
   const channelName = (id: string) => channelList?.find((c) => c.id === id)?.name;
   const out = shown?.presence === "out" && line ? line.text : null;
   // Under its name: for whom or where it works, what it waits on, and for how long; a return it set comes after why it
-  // is out.
+  // is out. A routine at work keeps the row's normal subtitle (only the working face shows).
   const doing =
-    work?.state === "later" && out
+    rowWork?.state === "later" && out
       ? null
-      : workLine(t, i18n.language, work, { agentName: (id) => dir.agentById.get(id)?.name, channelName }, clock);
+      : workLine(t, i18n.language, rowWork, { agentName: (id) => dir.agentById.get(id)?.name, channelName }, clock);
   const navigate = useNavigate();
   const agentEntries = useAgentMenu();
   const rowMenu = entityMenu(() => agentEntries(a, menuExtra));

@@ -231,6 +231,7 @@ import {
   computerWork,
   continuationVerdict,
   decideTurnEnd,
+  hasUnrecoveredFailure,
   heldNudge,
   heldReplyRead,
   type LearnSignal,
@@ -602,6 +603,10 @@ export interface EngineDeps {
   /** Active time before the call count may move it: a quick run of many fast calls stays in the conversation. */
   workAutoMinMs?: number;
   workTickMs?: number;
+  /** Automatic recovery limits for background work interrupted by computer drops (tests). */
+  workRecoveryMaxRetries?: number;
+  workRecoveryStaleMs?: number;
+  workRecoveryBackoffMs?: readonly number[];
   /** A run that says nothing this long gets a line of what it does (`progress-line.ts`, `PROGRESS_QUIET_MS`). */
   progressQuietMs?: number;
   /**
@@ -735,6 +740,27 @@ export interface Transcript {
   postedUpTo: number;
   /** Chat messages this run posted so far. */
   postedCount: number;
+  /**
+   * System wait/outage notices included in `postedCount` (`brain_unavailable`, `provider_unavailable`, usage waits,
+   * computer drop/resume notices): excluded when checking whether the run actually posted a reply/result.
+   */
+  waitNoteCount?: number;
+  /** Last unrecovered brain/provider failure in this run; cleared once a turn produces output or runs tools. */
+  lastBrainError?: { code: string; reason: string; message?: string; at: number };
+  /**
+   * Background work paused/recovering after a computer drop or empty turn following failure (ADR 0121):
+   * tracks bounded retries, backoff, and one-shot honest chat notices (drop & resume) with no reconnect spam.
+   */
+  workRecovery?: {
+    attempts: number;
+    machineId: string;
+    since: number;
+    reason: string;
+    dropNoticed?: boolean;
+    needsResumeNotice?: boolean;
+    resumeNoticed?: boolean;
+    lastAttemptAt?: number;
+  };
   /** The words of the last message it posted (trimmed): saying exactly them again next adds nothing. */
   lastPosted?: string;
   /** Where the proof on its last message read up to (docs/adr/doug-0040-proof-on-delivery.md): the next carries what came after. */
@@ -1141,6 +1167,15 @@ export const MAX_COMPUTER_DROPS = 3;
  * (`brainUnavailable`), so a computer that keeps falling over can't keep a run going forever.
  */
 export const MAX_EARLY_COMPUTER_DROPS = 10;
+/**
+ * Maximum automatic recovery attempts for a background work interrupted by computer drops or empty turns after errors
+ * (ADR 0121 addendum 2026-11-30).
+ */
+export const WORK_RECOVERY_MAX_RETRIES = 5;
+/** Background works older than this are not automatically resumed on reconnect/boot (6 hours). */
+export const WORK_RECOVERY_STALE_MS = 6 * 60 * 60_000;
+/** Backoff ladder (ms) between automatic recovery retries for an interrupted background work. */
+export const WORK_RECOVERY_BACKOFF_MS = [30_000, 2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000] as const;
 /**
  * How often a run whose computer had no room for its turn asks again (the runner admits turns by room). It asks
  * until it runs: long work (ADR 0121) wakes through agent turns, and a dropped turn could end it halfway.
@@ -2076,11 +2111,23 @@ async function executeRunInner(
     ...(run.background ? { background: true } : {}),
   };
   /** Its long work (ADR 0121): where the report goes home. */
-  let workHome: { id: string; homeThreadId: string | null } | null = null;
+  let workHome: {
+    id: string;
+    homeThreadId: string | null;
+    startedAt: Date;
+    title: string;
+    lastUpdateText: string | null;
+  } | null = null;
   const loadWorkHome = async () => {
     if (!run.workId) return;
     const [w] = await db
-      .select({ id: schema.agentWorks.id, homeThreadId: schema.agentWorks.homeThreadId })
+      .select({
+        id: schema.agentWorks.id,
+        homeThreadId: schema.agentWorks.homeThreadId,
+        startedAt: schema.agentWorks.startedAt,
+        title: schema.agentWorks.title,
+        lastUpdateText: schema.agentWorks.lastUpdateText,
+      })
       .from(schema.agentWorks)
       .where(eq(schema.agentWorks.id, run.workId));
     workHome = w ?? null;
@@ -3142,6 +3189,7 @@ async function executeRunInner(
               true,
             );
             t.postedCount++;
+            t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
             t.postedUpTo = t.messages.length;
             return m;
           })
@@ -4453,7 +4501,21 @@ async function executeRunInner(
       return "waited";
     }
     // Past its early drops' limit, a wait for that computer would send the turn again on every reconnect, forever.
+    // For background work, pause with bounded recovery + backoff while still fresh instead of failing prematurely.
     if (u.code === "machine_offline" && (t.interruptedTurn?.early ?? 0) >= MAX_EARLY_COMPUTER_DROPS) {
+      if (
+        run.workId &&
+        machineId &&
+        (await pauseWorkForComputerDrop(
+          from,
+          machineId,
+          "brain_unavailable",
+          t.interruptedTurn?.prompt ?? nextPrompt ?? triggerText,
+          t.interruptedTurn?.executed ?? [],
+        ))
+      ) {
+        return "waited";
+      }
       await fail(`brain_unavailable: ${u.message}`, { code: u.code, detail: u.message });
       return "failed";
     }
@@ -4497,14 +4559,46 @@ async function executeRunInner(
       (viaRoutine !== null && run.pendingMessageIds.length === 0 && !carried) ||
       quietUntil !== null ||
       (busy && Date.now() - (t.roomWaitSince ?? Date.now()) < COMPUTER_QUEUE_NOTE_MS);
+    const workOffline = Boolean(run.workId && u.code === "machine_offline");
+    const noteThreadId = workOffline ? workThread() : replyThreadId;
     const note = quiet
       ? null
       : await db.transaction(async (tx) => {
+          // For background work, post an honest drop notice once in the origin conversation (ADR 0121 / doug-0101).
+          if (workOffline) {
+            if (t.workRecovery?.dropNoticed) return null;
+            const prevRec = t.workRecovery;
+            t.workRecovery = {
+              attempts: prevRec?.attempts ?? 0,
+              machineId,
+              since: prevRec?.since ?? Date.now(),
+              reason: "machine_offline",
+              dropNoticed: true,
+              needsResumeNotice: true,
+              ...(prevRec?.resumeNoticed ? { resumeNoticed: true } : {}),
+              ...(prevRec?.lastAttemptAt !== undefined ? { lastAttemptAt: prevRec.lastAttemptAt } : {}),
+            };
+            const m = await post(
+              tx,
+              noteThreadId,
+              "My computer went offline in the middle of the work. I'll pick it back up as soon as it's back.",
+              {
+                ...bodyCode("work_computer_dropped"),
+                workRecovery: { workId: run.workId, phase: "dropped", machineId },
+                retrying: true,
+              },
+              undefined,
+              true,
+            );
+            t.postedCount++;
+            t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
+            return m;
+          }
           // One note per agent and conversation until it answers; an outage's, one per computer and conversation.
-          if (await waitNoteSaid(tx, run, machineId, replyThreadId, u.code === "machine_offline")) return null;
+          if (await waitNoteSaid(tx, run, machineId, noteThreadId, u.code === "machine_offline")) return null;
           const m = await post(
             tx,
-            replyThreadId,
+            noteThreadId,
             busy
               ? "Still in line for the computer. I'll answer as soon as it has room."
               : `${u.message} I'll answer when it's back.`,
@@ -4524,10 +4618,14 @@ async function executeRunInner(
             true,
           );
           t.postedCount++;
+          t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
           return m;
         });
     t.postedUpTo = t.messages.length;
     t.brainNotice = u.code;
+    if (!busy) {
+      t.lastBrainError = { code: u.code, reason: "brain_unavailable", message: u.message, at: Date.now() };
+    }
     // What it was about to read (a person's decision, a cut turn, messages that joined it) is read when it picks up.
     const keep = computerTurns === 0 ? nextPrompt : carried;
     if (keep) t.continued = { prompt: keep };
@@ -4842,6 +4940,7 @@ async function executeRunInner(
     };
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId };
+    t.lastBrainError = { code: "machine_offline", reason: "brain_dropped", at: Date.now() };
     await addRunStep(db, run, "error", {
       reason: "brain_dropped",
       code: "machine_offline",
@@ -4868,6 +4967,151 @@ async function executeRunInner(
     if (back?.online) await job("brain_back");
     await publishChannelEvent(deps.pubsub, event("waiting_input", undefined, undefined, "away"));
     await finished("waiting_input", undefined, undefined, "away");
+  };
+
+  /**
+   * Background work interrupted by computer drops or an empty turn after failures (ADR 0121 addendum 2026-11-30):
+   * keeps the work open and paused (`waiting_input` / `waiting_computer`), posts one honest notice in the origin
+   * conversation (never spamming on reconnect), and schedules a bounded backoff retry (or wakes when the computer
+   * comes back). Returns false when the work is stale (>= 6 h) or exhausted its retry budget so the caller fails it.
+   */
+  const pauseWorkForComputerDrop = async (
+    from: BrainKind,
+    machineId: string,
+    reason: string,
+    prompt: string,
+    executed: string[],
+  ): Promise<boolean> => {
+    if (!run.workId) return false;
+    if (!workHome) await loadWorkHome();
+    const now = Date.now();
+    const maxRetries = deps.workRecoveryMaxRetries ?? WORK_RECOVERY_MAX_RETRIES;
+    const staleMs = deps.workRecoveryStaleMs ?? WORK_RECOVERY_STALE_MS;
+    const startedAt = workHome?.startedAt.getTime() ?? run.createdAt.getTime();
+    const t = transcript as Transcript;
+    const prevRec = t.workRecovery;
+    const attempts = prevRec?.attempts ?? 0;
+    if (now - startedAt >= staleMs || attempts >= maxRetries) return false;
+
+    await deferred;
+    const prev = t.interruptedTurn;
+    const allExecuted = [...new Set([...(prev?.executed ?? []), ...executed])];
+    const workContext = [
+      workHome?.title ? `Background work: ${workHome.title}.` : "",
+      workHome?.lastUpdateText ? `Last update posted: ${workHome.lastUpdateText}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const basePrompt = prev?.prompt ?? prompt;
+    const resumePrompt =
+      workContext && !basePrompt.includes(workContext) ? `${workContext}\n\n${basePrompt}` : basePrompt;
+    t.interruptedTurn = {
+      prompt: resumePrompt,
+      executed: allExecuted,
+      ...(prev?.steps ? { steps: prev.steps } : {}),
+      drops: prev?.drops ?? 0,
+      ...(prev?.early ? { early: prev.early } : {}),
+    };
+    t.lastBrainError = { code: "machine_offline", reason, at: now };
+    const nextAttempt = attempts + 1;
+    t.workRecovery = {
+      attempts: nextAttempt,
+      machineId,
+      since: prevRec?.since ?? now,
+      reason,
+      dropNoticed: prevRec?.dropNoticed ?? false,
+      needsResumeNotice: true,
+      ...(prevRec?.resumeNoticed ? { resumeNoticed: true } : {}),
+      lastAttemptAt: now,
+    };
+    const waitId = Bun.randomUUIDv7();
+    t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId };
+
+    // Post the honest drop notice ONCE in the origin conversation (ADR doug-0101).
+    let dropNote: Message | null = null;
+    if (!run.background && !t.workRecovery.dropNoticed) {
+      t.workRecovery.dropNoticed = true;
+      dropNote = await db.transaction(async (tx) => {
+        const m = await post(
+          tx,
+          workThread(),
+          "My computer went offline in the middle of the work. I'll pick it back up as soon as it's back.",
+          {
+            ...bodyCode("work_computer_dropped"),
+            workRecovery: { workId: run.workId, phase: "dropped", machineId },
+            retrying: true,
+          },
+          undefined,
+          true,
+        );
+        t.postedCount++;
+        t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
+        return m;
+      });
+    }
+    t.postedUpTo = t.messages.length;
+
+    await addRunStep(db, run, "error", {
+      reason: "brain_dropped",
+      code: "machine_offline",
+      executed: allExecuted,
+      workRecovery: { attempt: nextAttempt, reason },
+    });
+    const moved = await transitionRun(db, run.id, "running", "waiting_input", {
+      transcript: storedTranscript(t),
+      waitingMachineId: machineId,
+    });
+    if (!moved) throw new PermanentJobError("run changed state while executing");
+
+    const ladder = deps.workRecoveryBackoffMs ?? WORK_RECOVERY_BACKOFF_MS;
+    const backoffMs = ladder[Math.min(nextAttempt - 1, ladder.length - 1)] ?? 30_000;
+    await enqueue(db, {
+      orgId: run.orgId,
+      kind: "agent_run.execute",
+      payload: { runId: run.id, wait: waitId },
+      dedupeKey: `agent_run.execute:${run.id}:work_recovery:${waitId}`,
+      runAt: new Date(now + backoffMs),
+      maxAttempts: 4,
+    });
+    if (dropNote) {
+      const [view] = await withWikiLinks(db, run.orgId, [messageView(dropNote)]);
+      if (view) await publishMessageCreated(deps.pubsub, view);
+    }
+    await publishChannelEvent(deps.pubsub, event("waiting_input", undefined, undefined, "away"));
+    await finished("waiting_input", undefined, undefined, "away");
+    return true;
+  };
+
+  /**
+   * Posts the single honest resume notice in the origin conversation once a paused background work
+   * actually starts executing again after its computer came back (never repeated on reconnect flaps).
+   */
+  const postWorkResumeNotice = async () => {
+    const t = transcript as Transcript;
+    if (!run.workId || run.background || !t.workRecovery?.needsResumeNotice || t.workRecovery.resumeNoticed) return;
+    t.workRecovery.needsResumeNotice = false;
+    t.workRecovery.resumeNoticed = true;
+    const note = await db.transaction(async (tx) => {
+      const m = await post(
+        tx,
+        workThread(),
+        "I'm back. Picking up where I left off.",
+        {
+          ...bodyCode("work_computer_resumed"),
+          workRecovery: { workId: run.workId, phase: "resumed", machineId: t.workRecovery?.machineId },
+          retrying: true,
+        },
+        undefined,
+        true,
+      );
+      t.postedCount++;
+      t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
+      t.postedUpTo = t.messages.length;
+      await saveTranscript(tx, t);
+      return m;
+    });
+    const [view] = await withWikiLinks(db, run.orgId, [messageView(note)]);
+    if (view) await publishMessageCreated(deps.pubsub, view);
   };
 
   /**
@@ -5109,6 +5353,7 @@ async function executeRunInner(
             const card = await postUsagePauseCard(tx, u.pause, { waitId, plan: name, resetsAt });
             t.usagePause = { ...t.usagePause, cardId: card.id };
             t.postedCount++;
+            t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
             return card;
           }
           const forUserId = await personOfMessage(tx, run.orgId, run.triggerMessageId).catch(() => null);
@@ -5174,6 +5419,7 @@ async function executeRunInner(
             true,
           );
           t.postedCount++;
+          t.waitNoteCount = (t.waitNoteCount ?? 0) + 1;
           return m;
         })
       : null;
@@ -6070,6 +6316,9 @@ async function executeRunInner(
             later(() => appendWorkEvent(db, run, "session_handoff", payload));
           }
         }
+        if (turnPlan.kind !== "model" && transcript.workRecovery?.needsResumeNotice) {
+          await postWorkResumeNotice().catch(() => {});
+        }
         result = await thinkOnce(
           // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
           sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
@@ -6341,8 +6590,15 @@ async function executeRunInner(
             touchedAccount = account.id;
             later(() => touchMachineAccount(db, run.orgId, account.id));
           }
-          // A turn cut off by its computer is finished now, and one that found room ends that wait.
-          delete transcript.interruptedTurn;
+          // A turn cut off by its computer is finished only once the turn actually produced output or ran tools;
+          // an empty end_turn after drops must preserve `interruptedTurn` and `lastBrainError` so turn-end recovery
+          // never treats it as a clean completion (ADR 0121 addendum 2026-11-30).
+          const turnProducedOutput = textOf(result.content).trim().length > 0 || worked > 0 || ownExecuted > 0;
+          if (turnProducedOutput) {
+            delete transcript.interruptedTurn;
+            delete transcript.lastBrainError;
+            delete transcript.workRecovery;
+          }
           delete transcript.roomWaitSince;
           delete transcript.roomOrderSince;
           delete transcript.roomRefused;
@@ -6462,12 +6718,20 @@ async function executeRunInner(
           if (machineId && error instanceof BrainFailure && error.code === "machine_offline") {
             const early = executed.length === 0 && !deltas.text();
             const cut = transcript.interruptedTurn;
+            const labels = executed.map((c) => c.label);
             if (
               error.serverStop ||
               (early ? (cut?.early ?? 0) < MAX_EARLY_COMPUTER_DROPS : (cut?.drops ?? 0) < MAX_COMPUTER_DROPS)
             ) {
-              const labels = executed.map((c) => c.label);
               return waitForDroppedComputer(turnPlan.kind, machineId, prompt, labels, error.serverStop, early);
+            }
+            // Background work past rapid drop limits stays open and paused waiting for its computer (bounded retries
+            // + backoff + one honest notice in the chat) instead of ending permanently (ADR 0121 addendum 2026-11-30).
+            if (
+              run.workId &&
+              (await pauseWorkForComputerDrop(turnPlan.kind, machineId, "brain_dropped", prompt, labels))
+            ) {
+              return;
             }
           }
           // Codex's sign-in refused the agent's model before anything ran: the rest of the run goes on the sign-in's
@@ -7125,13 +7389,23 @@ async function executeRunInner(
       if (run.workId) await dropWorkNotices(db, run.id);
       const updates = transcript.memoryUpdates ?? [];
       const saved = (transcript.artifacts ?? []).length > 0 ? "File saved." : "";
-      const anythingPosted = transcript.postedCount > 0;
+      // System wait/outage notices (`waitNoteCount`) are not answers: never let them mask an empty turn after errors.
+      const anythingPosted = transcript.postedCount > (transcript.waitNoteCount ?? 0);
       // The silence word (NO_REPLY) is never posted, on any run (reply-policy.ts): what it really wrote, without the line
       // it already said on the way (`say_now`) when it writes it again.
       const said = withoutSaidNow(stripSentinel(turnText), transcript.saidNow);
       const sentinelOnly = isSentinelOnly(turnText);
       // Quiet on purpose: only the word, or a note it closes ("Nada novo desde ontem.\n\nNO_REPLY").
       const wantsQuiet = endsWithSentinel(turnText);
+      const loadRecentSteps = async () =>
+        (
+          await db
+            .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
+            .from(agentRunSteps)
+            .where(eq(agentRunSteps.runId, run.id))
+            .orderBy(desc(agentRunSteps.seq))
+            .limit(25)
+        ).reverse();
       if (run.background) {
         const record = wantsQuiet ? "" : said;
         // Found stuck twice, it ended as told: the routine run failed all the same (a hand-off already made stays
@@ -7152,6 +7426,12 @@ async function executeRunInner(
               .from(routineRuns)
               .where(and(eq(routineRuns.id, routineRunId), eq(routineRuns.orgId, run.orgId)))
           : [];
+        const routineSteps = !record && !wantsQuiet ? await loadRecentSteps().catch(() => []) : [];
+        const routinePriorFailure =
+          !record &&
+          !wantsQuiet &&
+          routineRun?.status !== "reported" &&
+          Boolean(transcript.interruptedTurn || transcript.lastBrainError || hasUnrecoveredFailure(routineSteps));
         const judging = evidenceFor(transcript);
         const work = await workDone(transcript);
         const decision = await decideTurnEnd({
@@ -7164,7 +7444,7 @@ async function executeRunInner(
             Boolean(routineBriefOf(triggerMessage?.meta)?.widget) &&
             (routineRun?.status === "starting" || routineRun?.status === "started") &&
             routineRun.code !== WIDGET_FAILURES.agentReported,
-          quiet: !record,
+          quiet: !record && !routinePriorFailure,
           decided: null,
           unanswered: false,
           unreached: "",
@@ -7192,6 +7472,7 @@ async function executeRunInner(
               : null,
           evidence: judging.evidence,
           ...(transcript.goal ? { goal: transcript.goal } : {}),
+          ...(routinePriorFailure ? { priorFailure: true, recentSteps: routineSteps } : {}),
         });
         prof.mark(`turn_end#${run.turns}`);
         transcript.continuation = advanceContinuation(state, decision, work);
@@ -7209,6 +7490,9 @@ async function executeRunInner(
               : {}),
           }),
         );
+        if (decision.outcome === "interrupted") {
+          return fail("brain_interrupted: empty_after_error", { code: "empty_after_error" });
+        }
         // After the verdict's own step, so the run's steps keep their order.
         if (decision.outcome === "done") learnLater(decision);
         // A result it claimed that no call produced stays out of its record (ADR 0167).
@@ -7297,7 +7581,13 @@ async function executeRunInner(
         Boolean(runMeta.planMode || triggerMessage?.meta?.planMode) ||
         Boolean(plan.missionId && (await missionAsksPerson(db, plan.missionId).catch(() => false)));
       const zeroStepEmpty = executedCountInTurn === 0 && !text && !anythingPosted && !silent;
-      if (zeroStepEmpty) {
+      const recentSteps = !text && !silent ? await loadRecentSteps().catch(() => []) : [];
+      const unrecoveredFailure =
+        !text &&
+        !silent &&
+        !anythingPosted &&
+        Boolean(t.interruptedTurn || t.lastBrainError || hasUnrecoveredFailure(recentSteps));
+      if (zeroStepEmpty && !unrecoveredFailure) {
         const quietTurn =
           run.background ||
           isSilentTurnTrigger(triggerMessage?.meta) ||
@@ -7308,7 +7598,9 @@ async function executeRunInner(
         }
       }
       // Zero-step empty turn (0 text, 0 steps): retry once preferring a backup, fail on 2nd empty (ADR doug-0090, ADR doug-0094).
-      if (zeroStepEmpty && !emptyExempt) {
+      // When the run just suffered unrecovered brain/machine failures, let `decideTurnEnd` classify it as `interrupted`
+      // (`failed_after_error`) so background work pauses/recovers cleanly instead of closing or wiping context.
+      if (zeroStepEmpty && !emptyExempt && !unrecoveredFailure) {
         if (await isCanceled()) return stopCanceled("");
         if (t.emptyRetried || run.turns >= maxTurns) return fail("empty_reply");
         t.emptyRetried = true;
@@ -7569,6 +7861,7 @@ async function executeRunInner(
         evidence: judging.evidence,
         ...(t.goal ? { goal: t.goal } : {}),
         instinct,
+        ...(unrecoveredFailure ? { priorFailure: true, recentSteps } : {}),
       });
       // A card holds a question: a reply with no question mark asks nothing (the card has no choices), so it is its
       // answer and nobody waits on it. One that only repeats its last message word for word, with nothing else to
@@ -7624,6 +7917,29 @@ async function executeRunInner(
         }),
       );
       if (decision.outcome !== "continue") learnLater(decision);
+      if (decision.outcome === "interrupted") {
+        // An empty turn after unrecovered failures must never end `done` or close its background work as "Concluído"
+        // (ADR 0121 addendum 2026-11-30). For background work on a computer brain, pause and wait for the computer
+        // to recover cleanly; otherwise fail explicitly.
+        const recoveryMachineId = plan.kind !== "model" ? (plan.session?.machineId ?? agent.machineId ?? null) : null;
+        if (
+          run.workId &&
+          recoveryMachineId &&
+          (await pauseWorkForComputerDrop(
+            plan.kind,
+            recoveryMachineId,
+            "empty_after_error",
+            t.interruptedTurn?.prompt ?? prompt,
+            t.interruptedTurn?.executed ?? [],
+          ))
+        ) {
+          return;
+        }
+        return fail("brain_interrupted: empty_after_error", {
+          code: "empty_after_error",
+          detail: "empty_after_error",
+        });
+      }
       if (decision.outcome === "ask_card") return askWithCard(text || judged);
       let keep: string | null = null;
       if (decision.outcome === "continue" && decision.nudge) {

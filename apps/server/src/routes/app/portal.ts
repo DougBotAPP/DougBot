@@ -1,5 +1,6 @@
 import {
   ApprovalPortalError,
+  createFfmpegVideoCopies,
   PORTAL_CARD_STATES,
   PORTAL_CLIENT_COLORS,
   PORTAL_LABEL_COLORS,
@@ -57,6 +58,7 @@ import {
   setPortalClientName,
   setPortalNoticeNumber,
   startPortalAgent,
+  syncPortalTaskForItem,
   syncPortalTasks,
   TEAM_APPROVAL_NOTE,
   USER_LOCALES,
@@ -310,6 +312,9 @@ const State = z
   .openapi("PortalState");
 const off = errorResponse("This server has no approval portal");
 const unavailable = errorResponse("The approval portal didn't answer");
+
+/** ffmpeg on this server, or null: a large video a person sends goes up as its post copy (`portalFileBytes`). */
+const portalVideoCopies = createFfmpegVideoCopies();
 
 /**
  * The approval portal (ADR 9001): the team's board per client and the send for a client's approval. Everything goes
@@ -670,11 +675,18 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         return await (async () => {
-          const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId), {
+          const job = await sendForApproval(portal, personPortalReader(artifacts, user.id, orgId, portalVideoCopies), {
             ...input,
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,
           });
+          if (job.state !== "failed" && (input.card || job.item)) {
+            await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+              cardId: input.card,
+              client: input.client,
+              itemId: job.item ?? undefined,
+            });
+          }
           return c.json({ job }, 200);
         })();
       } catch (error) {
@@ -771,6 +783,10 @@ export function portalRoutes(deps: AppDeps) {
       try {
         return await (async () => {
           await portal.editItem(client, itemId, c.req.valid("json"), user.id);
+          await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+            client,
+            itemId,
+          });
           return c.body(null, 204);
         })();
       } catch (error) {
@@ -841,6 +857,10 @@ export function portalRoutes(deps: AppDeps) {
       if (!portal) return portalOff(c);
       try {
         await portal.scheduleItem(client, itemId, c.req.valid("json").scheduledFor, user.id);
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+          client,
+          itemId,
+        });
         return c.body(null, 204);
       } catch (error) {
         return refused(c, error);
@@ -878,6 +898,10 @@ export function portalRoutes(deps: AppDeps) {
           action: "portal.approved_for_client",
           target: { type: "portal_post", id: `${client}/${itemId}` },
           details: { title: post.title, client, ...(note ? { note } : {}) },
+        });
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
+          client,
+          itemId,
         });
         return c.body(null, 204);
       } catch (error) {
@@ -1043,6 +1067,7 @@ export function portalRoutes(deps: AppDeps) {
             today: z.array(PlanCard),
             next: z.array(PlanCard),
             undated: z.array(PlanCard),
+            inReview: z.array(PlanCard).optional(),
           }),
         ),
         502: unavailable,
@@ -1069,6 +1094,7 @@ export function portalRoutes(deps: AppDeps) {
           today: shown(work.today_),
           next: shown(work.next),
           undated: shown(work.undated),
+          inReview: shown(work.inReview),
         },
         200,
       );
@@ -1868,6 +1894,12 @@ export function portalRoutes(deps: AppDeps) {
         target: { type: "portal_post", id: `${client}/${itemId}` },
         details: { ...(input.postUrl ? { postUrl: input.postUrl } : {}) },
       });
+      if (adapters.approvalPortal) {
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, orgId, {
+          client,
+          itemId,
+        });
+      }
       return c.body(null, 204);
     },
   );

@@ -10,6 +10,7 @@ import {
   useDecideProposals,
   useNotificationAction,
   useNotificationBulkPending,
+  useNotificationCount,
   useNotifications,
   useProposals,
   useRoutines,
@@ -18,7 +19,7 @@ import { errorText, restrictionLine } from "@dougbot/client/lib/errors";
 import { timeLeft, upperFirst } from "@dougbot/client/lib/format";
 import { mediaWord } from "@dougbot/client/lib/media";
 import { latestText } from "@dougbot/client/lib/message-body";
-import { canClearAll, teamWatchOf } from "@dougbot/client/lib/notifications";
+import { canClearAll, canReadAll, teamWatchOf } from "@dougbot/client/lib/notifications";
 import { usageLimitLine } from "@dougbot/client/lib/person-usage";
 import { portalClientName } from "@dougbot/client/lib/portal";
 import { isOpen, proposalWhy } from "@dougbot/client/lib/proposals";
@@ -30,6 +31,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -50,6 +52,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { PAGE_X } from "@/ui/rhythm";
 import { approvalAction } from "../approvals/logic";
 import { approvalHeadline, useApproveNow } from "../approvals/parts";
 import type { AskKind } from "../chat/ask-store";
@@ -62,6 +65,7 @@ import { notificationHref, notificationWebPath, routineHref } from "../links/log
 import { openWebPath } from "../links/open-web";
 import { useToSchedule } from "../portal/hooks";
 import { ScheduleOneSheet } from "../portal/ScheduleOneSheet";
+import { clearPresentedPushes } from "../push/stale";
 import { ChangeRequestCard } from "../right-hand/SettingsCard";
 import { matches } from "../search/logic";
 import { AdminAskAdd } from "../shared/AdminAsk";
@@ -159,6 +163,8 @@ function ActivityPage() {
   // Approved posts ready to schedule (the portal's, for who may schedule): their own rows.
   const toSchedule = useToSchedule().items;
   const pull = usePullRefresh(list.refetch);
+  const unreadCount = useNotificationCount(orgId).data?.unread;
+  const readAll = useReadAll(filter, counts, unreadCount);
   const clearAll = useClearAll(filter, counts, items);
   const reduced = useReducedMotion();
   // A decision taken while the page shows fades out and the rest close up; a new one fades in.
@@ -203,6 +209,17 @@ function ActivityPage() {
         value={view}
         onChange={(key) => setView(key as View_)}
       />
+      {asIs && readAll ? (
+        <View style={styles.bulkBar}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t("notifications.readAll")}
+            disabled={readAll.disabled}
+            onPress={readAll.onPress}
+          />
+        </View>
+      ) : null}
       {deciding && shown.length > 0 ? (
         <LayoutAnimationConfig skipEntering skipExiting>
           <View style={styles.cards}>
@@ -335,8 +352,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
   // The lab's shape: an approval or a proposal opens its card in the conversation.
   const href = notificationHref(n, ai, { inConversation: labShape(useOrg().org) });
-  // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
-  const web = href ? null : notificationWebPath(n, orgId);
+  // Only external billing off iOS (`store-rules.ts`) or operator-only `company_request` has no native screen.
+  const rawWeb = href ? null : notificationWebPath(n, orgId);
+  const web = rawWeb && webPathOpensHere(rawWeb) ? rawWeb : null;
   const actor = n.actors[0];
   const who = actor ? { type: actor.type === "agent" ? "agent" : "person", id: actor.id } : null;
   const name = dir.nameOf(who);
@@ -631,6 +649,47 @@ function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: strin
 }
 
 /**
+ * "Marcar tudo como lido": marks every visible unread notification in this workspace as read in one tap, zeroes the
+ * unread count optimistically (with rollback on error), dismisses stale delivered pushes, and offers Desfazer. Shown
+ * only when there is something unread and outside Feitas.
+ */
+function useReadAll(
+  filter: ActivityFilter,
+  counts: NotificationCounts | undefined,
+  unreadCount: number | undefined,
+): { disabled: boolean; onPress: () => void } | null {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const act = useNotificationAction(orgId);
+  const busy = useNotificationBulkPending(orgId);
+  const toast = useToast();
+  if (!canReadAll(filter, counts, unreadCount)) return null;
+  const onPress = () =>
+    act.mutate(
+      { type: "readAll", filter: "all" },
+      {
+        onSuccess: (res) => {
+          void clearPresentedPushes(res.ids);
+          if (!res.ids.length) return;
+          toast({
+            title: t("notifications.toast.readAll", { count: res.ids.length }),
+            action: {
+              label: t("mobile.activity.undo"),
+              onPress: () =>
+                act.mutate(
+                  { type: "unreadMany", ids: res.ids },
+                  { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) },
+                ),
+            },
+          });
+        },
+        onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+      },
+    );
+  return { disabled: busy, onPress };
+}
+
+/**
  * "Clear all" in the bar, as the web's: everything listed goes to Feitas but what waits on you, and the toast offers
  * Desfazer. Only in Tudo, and only with something to move.
  */
@@ -650,6 +709,7 @@ function useClearAll(
       { type: "doneAll", filter: "all" },
       {
         onSuccess: (res) => {
+          void clearPresentedPushes(res.ids);
           if (!res.ids.length) return;
           toast({
             title: t("mobile.activity.doneAllToast", { count: res.ids.length }),
@@ -686,8 +746,9 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
   // The lab's shape: an approval or a proposal opens its card in the conversation.
   const href = notificationHref(n, ai, { inConversation: labShape(useOrg().org) });
-  // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
-  const web = href ? null : notificationWebPath(n, orgId);
+  // Only external billing off iOS (`store-rules.ts`) or operator-only `company_request` has no native screen.
+  const rawWeb = href ? null : notificationWebPath(n, orgId);
+  const web = rawWeb && webPathOpensHere(rawWeb) ? rawWeb : null;
   const unread = n.readAt === null;
 
   // Who did what, as the island says it too; a restriction or several agents' failures go under it.
@@ -847,6 +908,8 @@ const faceOf = (a: AppNotification["actors"][number] | undefined) =>
   a ? { type: a.type === "agent" ? "agent" : "person", id: a.id } : null;
 
 const styles = StyleSheet.create({
+  // Compact bulk action ("Marcar tudo como lido") right under the filter chips, aligned to the screen's margin.
+  bulkBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: PAGE_X, paddingTop: 8, paddingBottom: 2 },
   // The decision, then "Mudar quando perguntar" on its own line at the card's words' edge.
   decision: { gap: 4 },
   // Cards 12 apart, at the screen's margin.

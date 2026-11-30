@@ -36,6 +36,7 @@ import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { TabScreen } from "../shell/TabScreen";
+import { DESIGN_THUMB_WIDTH, designCoverUrl, reviewThumbnailKind } from "./design-logic";
 import { statusIcon, statusTone } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 import { FeaturedReview } from "./ReviewFeature";
@@ -263,13 +264,23 @@ function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: bool
   const orgId = useOrgId();
   const c = useColors();
   const dir = useDirectory();
-  // A design piece stands for itself with its first slide (docs/adr/doug-0010-design-review.md).
+  const thumb = reviewThumbnailKind(r);
+  const coverUri = designCoverUrl(api.videoReviews?.pageUrl, orgId, r, DESIGN_THUMB_WIDTH);
+  const [coverFailed, setCoverFailed] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset error state when another cover arrives
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverUri]);
+  // A design piece stands for itself with its first slide's light preview (docs/adr/doug-0010-design-review.md).
   const cover =
-    r.medium === "design" && r.cover ? (
+    thumb.kind === "design-image" && coverUri && !coverFailed ? (
       <Image
-        source={ownSource(api.artifacts.pictureUrl(orgId, r.cover, { size: "tile" }))}
+        source={ownSource(coverUri, coverUri)}
+        cachePolicy="memory-disk"
+        recyclingKey={coverUri}
         style={[styles.cover, { backgroundColor: c.sunken }]}
         contentFit="cover"
+        onError={() => setCoverFailed(true)}
       />
     ) : null;
   const facts = [

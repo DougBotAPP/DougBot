@@ -3,6 +3,7 @@ import { freemem, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type Adapters,
+  type ApprovalPortal,
   createBitwardenSource,
   createBridgeApprovalPortal,
   createComposioClient,
@@ -58,6 +59,7 @@ import {
   adoptRestoredOperatorEvents,
   allowPrivateOutbound,
   allowsPrivateEndpoints,
+  archiveReviewsWithRemovedFiles,
   backfillMemoryTrust,
   cappedPlatformCredentials,
   composioRelayCredentials,
@@ -86,6 +88,7 @@ import {
   meterComposio,
   moveIssueComments,
   noticeLendingComputers,
+  portalHere,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -98,6 +101,7 @@ import {
   setDougTeamTexts,
   setMessageLinkBase,
   setPlatformCapDefault,
+  setPortalCardFiles,
   setRestrictionNotices,
   setServerLending,
   setWorkspaceComputers,
@@ -186,6 +190,30 @@ export function applyBootSwitches(config: Config) {
  * Shared by the self-hosted entrypoint (`src/main.ts`) and any entrypoint
  * that adds public modules (ADR 0002); only `modules` differ.
  */
+/** How long the cards' files are kept before the portal is read again: a card attached a minute ago opens. */
+const PORTAL_CARD_FILES_MS = 30_000;
+
+/**
+ * The Drive files the approval portal's cards carry, for its own workspace only (ADR 9001 §18), read from the portal
+ * at most every `PORTAL_CARD_FILES_MS` (a bridge's is a call over the network).
+ */
+export function portalCardFilesOf(portal: ApprovalPortal | null) {
+  if (!portal) return null;
+  let kept: { at: number; files: Promise<ReadonlySet<string>> } | null = null;
+  return async (db: Database, orgId: string): Promise<ReadonlySet<string>> => {
+    if (!(await portalHere(db, orgId))) return new Set();
+    if (!kept || Date.now() - kept.at > PORTAL_CARD_FILES_MS) {
+      const files = portal.cards().then((cards) => new Set(cards.flatMap((card) => card.files.map((f) => f.id))));
+      kept = { at: Date.now(), files };
+      // A failed read isn't kept: the next file asks again.
+      files.catch(() => {
+        if (kept?.files === files) kept = null;
+      });
+    }
+    return kept.files;
+  };
+}
+
 /**
  * The approval portal's adapters (ADR 9001, docs/adr/doug-0031-embedded-approval-portal.md): the installation's bridge
  * when it has one, else the portal kept in this server's own database. `APPROVAL_PORTAL_URL` without
@@ -659,6 +687,12 @@ async function boot(
       })
       .catch((error: unknown) => log.warn("lending computers' notice failed", { error: String(error) }));
   }
+  // Off the boot path, idempotent: open reviews whose latest version's files were already trashed leave "Para ver".
+  void archiveReviewsWithRemovedFiles(database.db)
+    .then((archived) => {
+      if (archived > 0) log.info("reviews archived for removed files", { archived });
+    })
+    .catch((error: unknown) => log.warn("reviews archive backfill failed", { error: String(error) }));
   // A worker (`SERVER_ROLE=worker`) runs jobs only: no app, API, sockets or usage report, its health check alone. Its
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
@@ -683,6 +717,8 @@ async function boot(
     }),
   };
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
+  // Files the portal's cards carry open for every agent of its workspace (docs/adr/doug-0071-doug-reads-everything.md).
+  setPortalCardFiles(portalCardFilesOf(adapters.approvalPortal ?? null));
   // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
   // The restart hold reads the workers (their long jobs) and the workers' pump reads the hold on its first turn,

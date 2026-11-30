@@ -51,7 +51,6 @@ import {
   oauthFailure,
   requireSession,
   security,
-  signInFirst,
   signInPage,
 } from "./app/context";
 import { readWebhookText } from "./webhook-body";
@@ -140,13 +139,15 @@ const ownerOnly = "404 for everyone but the server's pinned owner (ADR 0073), an
 export function githubAppRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   const session = requireSession(deps.auth);
-  // GitHub's returns are browser navigations: the sign-in page first where there's no session. The install return
-  // started on the phone needs none: it only hands what GitHub sent back to the app.
-  const navigation = signInFirst(deps.auth, deps.config.PUBLIC_URL);
+  // GitHub's returns are browser navigations: the sign-in page first where there's no session. The install and
+  // manifest flows started on the phone need no browser cookie: the state is signed for the owner who started them,
+  // and the return goes back to the app's deep link.
   app.use("/organizations/*", session);
   app.use("/github-app/*", (c, next) => {
-    if (c.req.path.endsWith("/github-app/callback")) return next();
-    return /\/github-app\/manifest\/(start|callback)$/.test(c.req.path) ? navigation(c, next) : session(c, next);
+    if (c.req.path.endsWith("/github-app/callback") || /\/github-app\/manifest\/(start|callback)$/.test(c.req.path)) {
+      return next();
+    }
+    return session(c, next);
   });
   const install = githubAppInstallDeps(deps);
   const base = deps.config.PUBLIC_URL.replace(/\/$/, "");
@@ -464,22 +465,33 @@ export function githubAppRoutes(deps: AppDeps) {
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
       }
       const asked = oauthReturnTo(c.req.valid("json").returnTo);
-      const returnTo = isDesktopReturn(asked) ? desktopReturnPath(asked) : asked.startsWith("/") ? asked : "/";
+      const returnTo = isAppReturn(asked)
+        ? asked
+        : isDesktopReturn(asked)
+          ? desktopReturnPath(asked)
+          : asked.startsWith("/")
+            ? asked
+            : "/";
       const state = issueManifestState(deps.config.AGENTES_SECRET, { userId: user.id, returnTo });
       return c.json({ startUrl: `${base}/api/app/github-app/manifest/start?state=${encodeURIComponent(state)}` }, 200);
     },
   );
 
   /** A manifest state this person may still use: theirs, unexpired, and they still own the server here. */
-  const manifestState = async (state: string | undefined, userId: string) => {
+  const manifestState = async (state: string | undefined, userId: string | null) => {
     const claims = state ? readManifestState(deps.config.AGENTES_SECRET, state) : null;
-    if (!claims) return { refused: "expired" as const, returnTo: "/" };
-    if (claims.userId !== userId) return { refused: "other_account" as const, returnTo: claims.returnTo };
-    const holder = await ownerSettings(userId);
-    if (!holder || (await holder.view()).source === "env") {
-      return { refused: "not_allowed" as const, returnTo: claims.returnTo };
+    if (!claims) return { kind: "refused" as const, refused: "expired" as const, returnTo: "/", app: false };
+    const app = isAppReturn(claims.returnTo);
+    if (userId !== null && claims.userId !== userId) {
+      return { kind: "refused" as const, refused: "other_account" as const, returnTo: claims.returnTo, app };
     }
-    return { holder, returnTo: claims.returnTo };
+    if (!app && userId === null) return { kind: "needsSignIn" as const };
+    const holder = await ownerSettings(claims.userId);
+    const view = holder ? await holder.view() : null;
+    if (!holder || !view || view.source === "env" || (app && view.source !== null)) {
+      return { kind: "refused" as const, refused: "not_allowed" as const, returnTo: claims.returnTo, app };
+    }
+    return { kind: "ok" as const, holder, userId: claims.userId, returnTo: claims.returnTo, app };
   };
 
   app.openapi(
@@ -490,25 +502,27 @@ export function githubAppRoutes(deps: AppDeps) {
       security,
       summary: "The page that sends this server's GitHub App manifest to GitHub (browser navigation)",
       description:
-        "Posts the manifest to `https://github.com/settings/apps/new` by itself. Its state must be this person's (`POST /github-app/manifest`); otherwise back to the web app with `github_app_error=`.",
+        "Posts the manifest to `https://github.com/settings/apps/new` by itself. Its state must be this person's (`POST /github-app/manifest`); otherwise back to the web app with `github_app_error=`, or to `agenteschat://connectors/oauth?error=` when started by the phone app.",
       request: { query: z.object({ state: z.string().max(1000).optional() }) },
       responses: {
         200: { description: "The page", content: { "text/html": { schema: z.string() } } },
-        302: { description: "Back to the web app" },
+        302: { description: "Back to the web app, or to the phone app" },
         ...errors,
       },
     }),
     async (c) => {
-      const user = c.get("user");
+      const user = c.get("user") ?? (await sessionUser(deps.auth, c.req.raw.headers));
       const { state } = c.req.valid("query");
-      const checked = await manifestState(state, user.id);
-      if (checked.refused) {
+      const checked = await manifestState(state, user?.id ?? null);
+      if (checked.kind === "needsSignIn") return c.redirect(signInPage(deps.config.PUBLIC_URL, c.req.url), 302);
+      if (checked.kind === "refused") {
+        if (checked.app) return c.redirect(appOAuthRedirect({ error: checked.refused }), 302);
         return c.redirect(oauthFailedUrl(base, checked.returnTo, "github_app_error", checked.refused), 302);
       }
       const [row] = await deps.db
         .select({ locale: schema.users.locale })
         .from(schema.users)
-        .where(eq(schema.users.id, user.id));
+        .where(eq(schema.users.id, checked.userId));
       const locale = emailLocale(row?.locale);
       const nonce = randomBytes(16).toString("base64");
       const target = `https://github.com/settings/apps/new?state=${encodeURIComponent(state ?? "")}`;
@@ -532,28 +546,34 @@ export function githubAppRoutes(deps: AppDeps) {
       security,
       summary: "GitHub's redirect after creating this server's GitHub App (browser navigation)",
       description:
-        "Same person and still the server's owner: GitHub's app for the code (`POST /app-manifests/{code}/conversions`) is kept sealed, then back to the web app with `github_app=created`, or `github_app_error=` `expired`, `other_account`, `not_allowed` or `failed`.",
+        "Same person and still the server's owner: GitHub's app for the code (`POST /app-manifests/{code}/conversions`) is kept sealed, then back to the web app with `github_app=created` (or `agenteschat://connectors/oauth?state=manifest&code=created` when started by the phone app), or `github_app_error=` / `error=` `expired`, `other_account`, `not_allowed` or `failed`.",
       request: { query: z.object({ code: z.string().max(200).optional(), state: z.string().max(1000).optional() }) },
-      responses: { 302: { description: "Back to the web app" }, ...errors },
+      responses: { 302: { description: "Back to the web app, or to the phone app" }, ...errors },
     }),
     async (c) => {
-      const user = c.get("user");
+      const user = c.get("user") ?? (await sessionUser(deps.auth, c.req.raw.headers));
       const q = c.req.valid("query");
-      const checked = await manifestState(q.state, user.id);
-      const back = (returnTo: string, param: string, value: string) =>
-        c.redirect(oauthFailedUrl(base, returnTo, param, value), 302);
-      if (checked.refused) return back(checked.returnTo, "github_app_error", checked.refused);
-      if (!q.code) return back(checked.returnTo, "github_app_error", "failed");
+      const checked = await manifestState(q.state, user?.id ?? null);
+      if (checked.kind === "needsSignIn") return c.redirect(signInPage(deps.config.PUBLIC_URL, c.req.url), 302);
+      const back = (returnTo: string, appFlow: boolean, param: string, value: string) =>
+        appFlow
+          ? c.redirect(
+              appOAuthRedirect(param === "github_app" ? { state: "manifest", code: value } : { error: value }),
+              302,
+            )
+          : c.redirect(oauthFailedUrl(base, returnTo, param, value), 302);
+      if (checked.kind === "refused") return back(checked.returnTo, checked.app, "github_app_error", checked.refused);
+      if (!q.code) return back(checked.returnTo, checked.app, "github_app_error", "failed");
       try {
         const made = await convertGitHubAppManifest(
           install.http ?? { fetch, apiUrl: "https://api.github.com" },
           q.code,
         );
-        await checked.holder.save(made, user.id);
-        return back(checked.returnTo, "github_app", "created");
+        await checked.holder.save(made, checked.userId);
+        return back(checked.returnTo, checked.app, "github_app", "created");
       } catch (error) {
         deps.log?.warn("github app manifest failed", { error });
-        return back(checked.returnTo, "github_app_error", "failed");
+        return back(checked.returnTo, checked.app, "github_app_error", "failed");
       }
     },
   );

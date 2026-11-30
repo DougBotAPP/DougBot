@@ -1886,6 +1886,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         credits: null,
       }),
       invite: async () => ({ invited: [], refused: [] }),
+      addAgents: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+      removeAgent: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
       startSession: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },

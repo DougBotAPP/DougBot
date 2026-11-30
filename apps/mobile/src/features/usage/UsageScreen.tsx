@@ -55,7 +55,6 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { LOGO_SIZES } from "@/ui/provider-marks";
 import { Note, PlanHoldNote, usePlanHold } from "../ai/parts";
@@ -578,11 +577,10 @@ function DefaultBudgetCard() {
   const toast = useToast();
   const failed = useErrorToast();
   const { colors: c, shadows, scheme } = useTheme();
-  // Light: the field in clear glass (white, a bright rim), never a gray well (rule 10).
-  const clear = glassLook(scheme, "clear");
+  // Light: full hairline border on a subtle ice field so the top/left edges stay visible inside the white card.
   const field =
     scheme === "light"
-      ? { ...clear.rim, borderWidth: clear.rimWidth, backgroundColor: "rgba(255, 255, 255, 0.62)" }
+      ? { borderWidth: 1, borderColor: c.line2, backgroundColor: c.bg }
       : { backgroundColor: c.bg, boxShadow: `${shadows.e1}, ${shadows.top}` };
   const editable = can(org, "configure");
   const saved = settings.data?.defaultAgentBudgetUsd;
@@ -605,7 +603,8 @@ function DefaultBudgetCard() {
           keyboardType="decimal-pad"
           editable={editable && saved !== undefined}
           accessibilityLabel={t("settings.defaultBudget")}
-          selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+          keyboardAppearance={scheme}
+          selectionColor={scheme === "dark" ? "#C5FF52" : "#336B00"}
           style={[styles.input, { color: c.ink }, field]}
         />
         <Text variant="small" tone={invalid ? "danger" : "muted"}>

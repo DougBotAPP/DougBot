@@ -2,11 +2,17 @@ import { describe, expect, test } from "bun:test";
 import type { VideoReviewNote } from "@dougbot/client";
 import {
   clampStep,
+  DESIGN_HERO_WIDTH,
+  DESIGN_THUMB_WIDTH,
+  designCoverUrl,
   designNotesOf,
+  designPrefetchTargets,
+  designSlideState,
   editable,
   openOn,
   pinNumbers,
   pinsOn,
+  reviewThumbnailKind,
   sourceUrlOf,
 } from "../../src/features/review/design-logic";
 
@@ -74,7 +80,78 @@ describe("design review on the phone", () => {
     expect(sourceUrlOf("https://x/api/app/organizations/o/video-reviews/r/versions/3/pages/12")).toBe(
       "https://x/api/app/organizations/o/video-reviews/r/versions/3/source",
     );
+    expect(sourceUrlOf("https://x/api/app/organizations/o/video-reviews/r/versions/3/pages/12?w=1200")).toBe(
+      "https://x/api/app/organizations/o/video-reviews/r/versions/3/source",
+    );
     expect(clampStep(98, 5, 0, 100)).toBe(100);
     expect(clampStep(3, -5, 0, 100)).toBe(0);
+  });
+
+  test("thumbnail kind shows design covers with no play button, and videos with play", () => {
+    expect(reviewThumbnailKind({ medium: "design", cover: "slide-1" })).toEqual({
+      kind: "design-image",
+      showPlay: false,
+    });
+    expect(reviewThumbnailKind({ medium: "design", cover: null })).toEqual({
+      kind: "design-empty",
+      showPlay: false,
+    });
+    expect(reviewThumbnailKind({ medium: "video", cover: null })).toEqual({
+      kind: "video",
+      showPlay: true,
+    });
+
+    const pageUrl = (orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }) =>
+      `/org/${orgId}/reviews/${reviewId}/v${version}/p${page}${options?.w ? `?w=${options.w}` : ""}`;
+    expect(
+      designCoverUrl(
+        pageUrl,
+        "org1",
+        { id: "r1", medium: "design", cover: "a1", version: 2, coverVersion: 1 },
+        DESIGN_HERO_WIDTH,
+      ),
+    ).toBe(`/org/org1/reviews/r1/v1/p1?w=${DESIGN_HERO_WIDTH}`);
+    expect(
+      designCoverUrl(
+        pageUrl,
+        "org1",
+        { id: "r1", medium: "design", cover: "a1", version: 2, coverVersion: null },
+        DESIGN_THUMB_WIDTH,
+      ),
+    ).toBe(`/org/org1/reviews/r1/v2/p1?w=${DESIGN_THUMB_WIDTH}`);
+    expect(
+      designCoverUrl(pageUrl, "org1", { id: "r2", medium: "video", cover: null, version: 1 }, DESIGN_THUMB_WIDTH),
+    ).toBe("");
+  });
+
+  test("slide state distinguishes removed/404, loading, and ready", () => {
+    expect(designSlideState({ removed: true, failed: false, loaded: false })).toBe("removed");
+    expect(designSlideState({ removed: false, failed: true, loaded: false })).toBe("removed");
+    expect(designSlideState({ removed: false, failed: false, loaded: false })).toBe("loading");
+    expect(designSlideState({ removed: false, failed: false, loaded: true })).toBe("ready");
+  });
+
+  test("prefetch targets pick the next slide and neighboring versions while skipping missing pages", () => {
+    const v = (version: number, pages: string[], missingPages: number[] = []) => ({
+      version,
+      artifactId: pages[0] ?? "x",
+      note: "",
+      light: false,
+      pages,
+      missingPages,
+      source: false,
+      editedBy: null,
+      createdAt: "",
+    });
+    const review = {
+      versions: [v(1, ["a1", "a2"]), v(2, ["b1", "b2", "b3"], [2]), v(3, ["c1"], [1])],
+    };
+    // On v1 slide 1: next slide is v1p2, neighboring v2 slide 1 is live, v3 slide 1 is missing so skipped.
+    expect(designPrefetchTargets(review, 1, 1)).toEqual([
+      { version: 1, page: 2 },
+      { version: 2, page: 1 },
+    ]);
+    // On v2 slide 1: v2p2 is missing so skipped; v1p1 is live; v3p1 is missing.
+    expect(designPrefetchTargets(review, 2, 1)).toEqual([{ version: 1, page: 1 }]);
   });
 });

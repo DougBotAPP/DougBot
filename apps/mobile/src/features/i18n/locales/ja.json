@@ -1283,7 +1283,8 @@
       "next": "次",
       "more_other": "ほか{{count}}件が待機中",
       "blocked": "ブロック中",
-      "lateOn": "{{date}}から期限切れ"
+      "lateOn": "{{date}}から期限切れ",
+      "inReviewGroup": "レビュー中（{{count}}）"
     },
     "loadFailed": "タスクを読み込めませんでした。",
     "createdBy": "作成者: {{name}}",

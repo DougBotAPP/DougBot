@@ -3,7 +3,7 @@ import { usePortalOverview } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Icon, MenuCheckboxItem, MenuItem, MenuSeparator } from "@dougbot/ui";
+import { Icon, MenuCheckboxItem, MenuItem } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ import { ChannelPhoto } from "@/components/ProfilePhoto";
 import { usePortalOn } from "@/components/SidebarSetup";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { ChannelThreadsButton } from "@/components/threads/ThreadLines";
+import { useDirectory } from "@/hooks/useDirectory";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { entityMenu } from "@/lib/entity-menu";
 import "./channel-header.css";
@@ -56,6 +57,8 @@ export function ChannelHeader({
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
+  const dir = useDirectory(org.id);
+  const hasRightHand = dir.agents.some(isRightHand);
   const search = useHeaderSearch();
   const [opened, setOpened] = useState<"threads" | "pins" | null>(null);
   const client = usePortalClientOf(channel);
@@ -168,9 +171,9 @@ export function ChannelHeader({
             <ConversationPill
               channelId={channel.id}
               sessions={false}
+              phoneCalls={agents.length > 0 && hasRightHand}
               more={
                 <>
-                  <MenuSeparator />
                   {/* After the menu has closed and handed the focus back to "···": then the field takes it. */}
                   <MenuItem icon="search" onSelect={() => focusSearchSoon(search?.field)}>
                     {t("places.header.search")}

@@ -312,6 +312,14 @@ export {
   type MessageProps,
   MessageText,
 } from "./components/Message";
+export {
+  type MobilePlaceGlyph,
+  MobilePlaceIcon,
+  MobileTabBar,
+  type MobileTabBarProps,
+  type MobileTabItem,
+  type MobileTabLinkRenderProps,
+} from "./components/MobileTabBar";
 export { stopPlayback } from "./components/media-playback";
 export { OptionList, type OptionListItem, type OptionListProps } from "./components/OptionList";
 export { PageHeader, type PageHeaderProps } from "./components/PageHeader";

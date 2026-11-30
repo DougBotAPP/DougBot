@@ -4,10 +4,12 @@ import type { ModelRequest } from "@dougbot/providers";
 import type { ToolSource } from "../src";
 import {
   buildRunContext,
+  createChannel,
   createConnectionRequestToolSource,
   drainOutbox,
   expireConnectionRequest,
   listSessions,
+  openDm,
   openPersonAgentDm,
   postPersonMessage,
   reopenSession,
@@ -379,5 +381,22 @@ describe("a parked run of the session before resumes without the new session", (
     }
     const [done] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, before.run.id));
     expect(done?.status).toBe("done");
+  });
+
+  test("conversations without agents refuse starting a session (person DM and agentless channel)", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const personDm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    await expect(startSession(f.db, f.owner.id, f.org.id, personDm.id)).rejects.toMatchObject({
+      code: "session.no_agent",
+    });
+
+    const quietChannel = await createChannel(f.db, f.owner.id, f.org.id, {
+      name: "pessoas",
+      visibility: "public",
+    });
+    await expect(startSession(f.db, f.owner.id, f.org.id, quietChannel.id)).rejects.toMatchObject({
+      code: "session.no_agent",
+    });
   });
 });

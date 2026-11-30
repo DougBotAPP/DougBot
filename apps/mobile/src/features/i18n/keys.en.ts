@@ -1458,6 +1458,7 @@ export const featureKeysEn = {
       mineClear: "You're all caught up",
       clearToday: "Nothing under way, late or due today.",
       clearWeek: "Nothing under way, late or due this week.",
+      inReviewGroup: "In review ({{count}})",
       working_one: "{{count}} working",
       working_other: "{{count}} working",
       lateCount_one: "{{count}} late",

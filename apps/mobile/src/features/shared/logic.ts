@@ -44,6 +44,7 @@ export interface AgentLook {
   name?: string;
   handle?: string;
   role?: string;
+  builtin?: string | null;
   photo?: string | null;
   shape?: AgentShape;
 }
@@ -64,6 +65,7 @@ export function agentLook(
         name?: string;
         handle?: string;
         role?: string | null;
+        builtin?: string | null;
         photo?: string | null;
       }
     | null
@@ -78,6 +80,7 @@ export function agentLook(
   const name = text(agent?.name);
   const handle = text(agent?.handle);
   const role = text(agent?.role);
+  const builtin = text(agent?.builtin);
   const photo = text(agent?.photo);
   return {
     color: colorOf(o.color) ?? "sky",
@@ -87,6 +90,7 @@ export function agentLook(
     ...(name ? { name } : {}),
     ...(handle ? { handle } : {}),
     ...(role ? { role } : {}),
+    ...(builtin ? { builtin } : {}),
     ...(photo ? { photo } : {}),
     ...(shape ? { shape } : {}),
   };

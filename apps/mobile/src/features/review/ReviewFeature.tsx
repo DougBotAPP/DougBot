@@ -8,7 +8,7 @@ import {
 import { errorText } from "@dougbot/client/lib/errors";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -18,6 +18,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { useMeId, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
+import { DESIGN_HERO_WIDTH, designCoverUrl, reviewThumbnailKind } from "./design-logic";
 import { notePins, noteTime } from "./logic";
 import { ownSource, useReviewWords } from "./media";
 
@@ -72,6 +73,13 @@ export const FeaturedReview = memo(function FeaturedReview({
       },
     ]);
   const dark = scheme === "dark";
+  const thumb = reviewThumbnailKind(r);
+  const coverUri = designCoverUrl(api.videoReviews?.pageUrl, orgId, r, DESIGN_HERO_WIDTH);
+  const [coverFailed, setCoverFailed] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset error state when another cover arrives
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverUri]);
   return (
     <View style={styles.wrap}>
       <Pressable
@@ -80,37 +88,40 @@ export const FeaturedReview = memo(function FeaturedReview({
         accessibilityLabel={t("mobile.vidro.board.review.open", { title: r.title })}
       >
         <GlassCard radius={22} style={styles.video}>
-          {r.medium === "design" && r.cover ? (
+          {/* Dark backing keeps white text readable for videos and while a design slide loads. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={dark ? ["#3B3F43", "#1C1D1F", "#141516"] : ["#5B5F63", "#2F3236", "#24262A"]}
+            start={{ x: 0.1, y: 0 }}
+            end={{ x: 0.9, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          {thumb.kind === "design-image" && coverUri && !coverFailed ? (
             <Image
-              source={ownSource(api.artifacts.pictureUrl(orgId, r.cover, { size: "tile" }))}
+              source={ownSource(coverUri, coverUri)}
+              cachePolicy="memory-disk"
               style={StyleSheet.absoluteFill}
               contentFit="cover"
-              recyclingKey={r.cover}
+              recyclingKey={coverUri}
+              onError={() => setCoverFailed(true)}
             />
-          ) : (
-            // A video stays dark in both themes (the mock's light `.vid` is #5b5f63→#24262a): white words read on it.
-            <LinearGradient
-              pointerEvents="none"
-              colors={dark ? ["#3B3F43", "#1C1D1F", "#141516"] : ["#5B5F63", "#2F3236", "#24262A"]}
-              start={{ x: 0.1, y: 0 }}
-              end={{ x: 0.9, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
+          ) : null}
           <LinearGradient
             pointerEvents="none"
             colors={["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.55)"]}
             locations={[0.45, 1]}
             style={StyleSheet.absoluteFill}
           />
-          <View style={styles.play}>
-            <GlassCard kind="clear" radius={29} style={styles.playFace}>
-              {/* The mock's solid white triangle (`.vid .pl:after`), on the dark picture in both themes. */}
-              <Svg width={16} height={20} viewBox="0 0 16 20">
-                <Path d="M0 0L16 10L0 20Z" fill="#FFFFFF" />
-              </Svg>
-            </GlassCard>
-          </View>
+          {thumb.showPlay ? (
+            <View style={styles.play}>
+              <GlassCard kind="clear" radius={29} style={styles.playFace}>
+                {/* The mock's solid white triangle (`.vid .pl:after`), on the dark picture in both themes. */}
+                <Svg width={16} height={20} viewBox="0 0 16 20">
+                  <Path d="M0 0L16 10L0 20Z" fill="#FFFFFF" />
+                </Svg>
+              </GlassCard>
+            </View>
+          ) : null}
           <View style={styles.videoWords}>
             <RNText numberOfLines={2} style={styles.videoTitle}>
               {`${r.title} · ${t("mobile.vidro.board.review.versionNumber", { n: r.version })}`}

@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Issue, TeamAgenda } from "@dougbot/client";
 import {
+  agendaInReviewTasks,
   agendaTasks,
   inRange,
   type LaneTask,
   laneLate,
   laneTotals,
   myLaneTasks,
+  myReviewTasks,
   plusDays,
   queuePreview,
   teamLanes,
@@ -46,16 +48,52 @@ describe("team lanes", () => {
     expect(lane?.next.map((t) => t.title)).toEqual(["first in queue", "second"]);
   });
 
-  test("late or blocked first, then working, then the rest; people before agents within a rank", () => {
+  test("late or blocked first, then working, then the rest; people before agents within a rank; in_review excluded from creation lanes", () => {
     const tasks = [
       task({ assignee: sony }), // rest (agent)
       task({ assignee: bia }), // rest (person)
-      task({ assignee: rosa, status: "in_progress" }), // working
-      task({ assignee: ana, status: "in_review", dueDate: null }), // working
+      task({ assignee: rosa, status: "in_progress" }), // working (agent)
+      task({ assignee: ana, status: "in_progress", dueDate: null }), // working (person)
+      task({ assignee: { type: "person", id: "rev" }, status: "in_review", dueDate: null }), // excluded from creation lanes
       task({ assignee: sony, dueDate: "2026-11-10" }), // late → sony moves up
     ];
     const order = teamLanes(tasks, { today: TODAY, range: "week", name }).map((l) => l.assignee.id);
     expect(order).toEqual(["sony", "ana", "rosa", "bia"]);
+    expect(
+      agendaInReviewTasks({
+        from: TODAY,
+        to: TODAY,
+        tasks: [],
+        inReview: [
+          {
+            id: "r1",
+            number: 99,
+            title: "Em revisão",
+            status: "in_review",
+            priority: "normal",
+            dueDate: TODAY,
+            assignee: ana,
+            project: null,
+            blocked: false,
+          },
+        ],
+      }).map((t) => t.id),
+    ).toEqual(["r1"]);
+    expect(
+      myReviewTasks(
+        [
+          {
+            id: "r2",
+            number: 100,
+            title: "Rev",
+            status: "in_review",
+            assignees: [{ type: "person", id: "me" }],
+            dueDate: null,
+          } as unknown as Issue,
+        ],
+        "me",
+      ).map((t) => t.id),
+    ).toEqual(["r2"]);
   });
 
   test("more late or blocked comes first, a blocked task counts as a mark", () => {

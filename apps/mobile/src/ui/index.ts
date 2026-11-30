@@ -145,6 +145,7 @@ export {
   fonts,
   motion,
   type Scheme,
+  THEME_PREFERENCES,
   type Theme,
   type ThemePreference,
   ThemeProvider,

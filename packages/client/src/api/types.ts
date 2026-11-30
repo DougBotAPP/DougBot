@@ -3413,6 +3413,8 @@ export interface WorkView {
   /** The right hand that made that stop at their word. */
   canceledByAgentId?: string | null;
   errorCode: string | null;
+  /** True while paused after a computer drop and scheduled to resume automatically when it comes back. */
+  retrying?: boolean;
 }
 
 /** `GET …/agent-status`: one agent's presence and its line. */
@@ -4743,6 +4745,8 @@ export interface TeamAgenda {
   from: string;
   to: string;
   tasks: TeamAgendaTask[];
+  /** Tasks already made and waiting in internal review, client approval, or scheduling (`in_review`). */
+  inReview?: TeamAgendaTask[];
 }
 
 export interface Issue {
@@ -9665,6 +9669,8 @@ export interface PortalMine {
   today: PlanCard[];
   next: PlanCard[];
   undated: PlanCard[];
+  /** Cards already made and waiting in internal Review or with the client (never counted as creation to-do). */
+  inReview?: PlanCard[];
 }
 
 export interface PortalCardInput {

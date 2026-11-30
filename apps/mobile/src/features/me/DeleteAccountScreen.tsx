@@ -7,10 +7,8 @@ import {
   deletionDueFrom,
   deletionProof,
   proofToSend,
-  soleOwnerWaysOut,
   workspaceLabel,
   workspaceNotes,
-  workspaceOpens,
 } from "@dougbot/client/lib/deletion";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, joinNames } from "@dougbot/client/lib/format";
@@ -21,13 +19,19 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { deleteAccount } from "@/features/account";
+import { askNewWorkspace, newWorkspaceDone } from "@/lib/new-workspace";
+import { serverUrl } from "@/lib/server";
+import { useOrgGate } from "@/providers/org";
 import { Button, CARD_PAD, Card, HoldButton, type IconName, LineIcon, Locked, SCREEN_X, Text, useToast } from "@/ui";
 import { AuthField } from "@/ui/auth/AuthField";
 import { PasswordField } from "@/ui/auth/PasswordField";
-import { openWebPath } from "../links/open-web";
+import { router } from "@/ui/navigation";
+import { SheetHeader } from "../new/parts";
+import { DeleteWorkspaceScreen } from "../settings/DeleteWorkspaceScreen";
 import { useColors, useNow } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { preflightMissing } from "./logic";
+import { PasswordPage } from "./PasswordPage";
 
 const LINE_ICON: Record<AccountDeletionLine["kind"], IconName> = {
   when: "clock",
@@ -40,21 +44,24 @@ const LINE_ICON: Record<AccountDeletionLine["kind"], IconName> = {
   serverOwner: "server",
 };
 
+type ModalSubView = { kind: "deleteOrg"; orgId: string } | { kind: "password"; backToOrgId?: string };
+
 /**
  * Apagar conta (App Store 5.1.1(v)). The title and first line say it's the whole account, not one workspace, 7 days out
  * with a way back until then. What goes and what stays, from the preflight (each workspace that closes with what it holds, what they leave, the computers
- * removed, what stays behind with where to disconnect it on the website, and where plans are billed that theirs stop
- * renewing), the way to delete just a workspace on the website, then a hold. A workspace that still needs this person
- * as its only owner comes first, with its two ways out on the website (People, or deleting it; its onboarding, while
- * it's still being set up). Then the proof that it's them (ADR 0088 §2): a code emailed to them, or on a server that
- * sends no email their password, which the website adds first to an account without one. A server from before the
- * preflight gets the fixed lines and the hold, as it always did.
+ * removed, what stays behind with where to disconnect it in the app, and where plans are billed that theirs stop
+ * renewing), the way to delete just a workspace, then a hold. A workspace that still needs this person as its only
+ * owner comes first, with its two native ways out (People or deleting it; its onboarding while it's still being set up).
+ * Then the proof that it's them (ADR 0088 §2): a code emailed to them, or on a server that sends no email their
+ * password, added first on `PasswordPage` for an account without one. `onClose`: shown inside a modal (the first run),
+ * with its own close bar and sub-views instead of `PushedHeader`.
  */
-export function DeleteAccountScreen() {
+export function DeleteAccountScreen({ onClose }: { onClose?: () => void } = {}) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const api = useApi();
+  const gate = useOrgGate();
   const insets = useSafeAreaInsets();
   const plan = useAccountDeletionPlan();
   const meQuery = useMe();
@@ -72,6 +79,7 @@ export function DeleteAccountScreen() {
   const [busy, setBusy] = useState(false);
   // An older server's own refusal: the workspaces it names.
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
+  const [subView, setSubView] = useState<ModalSubView | null>(null);
   const legacy = plan.isError && preflightMissing(plan.error);
   const proof = legacy ? null : deletionProof(config, me?.user.hasPassword);
   const blockers = plan.data?.soleOwner ?? [];
@@ -80,7 +88,6 @@ export function DeleteAccountScreen() {
   useNow(left > 0 ? 1000 : 60_000);
   const toSend = proof ? proofToSend(proof, { sent: sent !== null, code, password }) : null;
   const ready = toSend === null || toSend.ready;
-  const web = openWebPath;
   const notes = workspaceNotes(t, i18n.language, me?.organizations ?? []);
   const named = (o: { id: string; name: string }) => workspaceLabel(o.name, notes.get(o.id));
   const lines = plan.data
@@ -91,9 +98,48 @@ export function DeleteAccountScreen() {
       })
     : [];
   const inSetup = (id: string) => me?.organizations.some((o) => o.id === id && settingUp(o)) === true;
-  // Where the website's account menu adds a password: a workspace of theirs that is open.
-  const shell = me?.organizations.find(workspaceOpens);
   const own = deletableWorkspaces(me?.organizations ?? []);
+
+  const openStaysBehind = (orgId: string, section: "usage" | "connectors") => {
+    const to = section === "usage" ? "/usage" : "/connectors";
+    if (onClose) {
+      newWorkspaceDone();
+      onClose();
+    }
+    gate.choose(orgId);
+    router.push(`/link?org=${encodeURIComponent(orgId)}&to=${encodeURIComponent(to)}`);
+  };
+
+  const openDeleteOrg = (orgId: string) => {
+    if (onClose) {
+      setSubView({ kind: "deleteOrg", orgId });
+      return;
+    }
+    router.push(`/settings/delete?orgId=${encodeURIComponent(orgId)}`);
+  };
+
+  const openBlockerWayOut = (orgId: string, setup: boolean) => {
+    gate.choose(orgId);
+    if (setup) {
+      if (onClose) {
+        onClose();
+        return;
+      }
+      if (!gate.none) askNewWorkspace(serverUrl());
+      router.dismissTo("/");
+      return;
+    }
+    if (onClose) {
+      newWorkspaceDone();
+      onClose();
+    }
+    router.push(`/link?org=${encodeURIComponent(orgId)}&to=${encodeURIComponent("/me/members")}`);
+  };
+
+  const openAddPassword = () => {
+    if (onClose) setSubView({ kind: "password" });
+    else router.push("/me/password");
+  };
 
   const codeOut = (email: string, resendIn: number) => setSent({ email, resendAt: Date.now() + resendIn * 1000 });
   const sendCode = async () => {
@@ -129,6 +175,7 @@ export function DeleteAccountScreen() {
     // Scheduled: the session ends and the gate shows sign-in, which comes back to the waiting screen.
     // An older server deletes at once: there is no date, and nothing to come back to.
     if (result.ok) {
+      onClose?.();
       if (!legacy)
         toast({ title: t("mobile.account.deleted", { date: formatShortDate(i18n.language, deletionDueFrom()) }) });
     } else if (result.reason === "sole_owner") {
@@ -144,6 +191,28 @@ export function DeleteAccountScreen() {
         icon: "x",
       });
   };
+
+  if (onClose && subView?.kind === "password") {
+    return (
+      <PasswordPage
+        onClose={() => setSubView(subView.backToOrgId ? { kind: "deleteOrg", orgId: subView.backToOrgId } : null)}
+      />
+    );
+  }
+
+  if (onClose && subView?.kind === "deleteOrg") {
+    return (
+      <DeleteWorkspaceScreen
+        orgId={subView.orgId}
+        onClose={() => setSubView(null)}
+        onDeleted={() => {
+          setSubView(null);
+          void plan.refetch();
+        }}
+        onAddPassword={() => setSubView({ kind: "password", backToOrgId: subView.orgId })}
+      />
+    );
+  }
 
   const line = (key: string, icon: IconName, text: string, links?: AccountDeletionLine["links"]) => (
     <View key={key} style={styles.line}>
@@ -161,7 +230,7 @@ export function DeleteAccountScreen() {
               variant="secondary"
               size="sm"
               label={l.label}
-              onPress={() => web(`/org/${l.orgId}/settings/${l.section}`)}
+              onPress={() => openStaysBehind(l.orgId, l.section)}
             />
           ))}
         </View>
@@ -170,11 +239,20 @@ export function DeleteAccountScreen() {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.bg }]}>
-      <PushedHeader title={t("mobile.me.deleteAccount")} solid={false} />
+    <View
+      style={[styles.screen, { backgroundColor: c.bg, ...(onClose ? { paddingTop: Math.max(insets.top, 14) } : {}) }]}
+    >
+      {onClose ? (
+        <View style={styles.sheetBar}>
+          <SheetHeader title={t("mobile.me.deleteAccount")} onPress={onClose} />
+        </View>
+      ) : (
+        <PushedHeader title={t("mobile.me.deleteAccount")} solid={false} />
+      )}
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
       >
         <Text variant="display">{t("deleteAccount.title")}</Text>
@@ -208,7 +286,7 @@ export function DeleteAccountScreen() {
                     variant="secondary"
                     size="sm"
                     label={t("deleteAccount.deleteOrg", { name: named(o) })}
-                    onPress={() => web(soleOwnerWaysOut(o.id, settingUp(o)).delete)}
+                    onPress={() => openDeleteOrg(o.id)}
                   />
                 ))}
               </View>
@@ -225,7 +303,6 @@ export function DeleteAccountScreen() {
               <Text variant="title">{t("deleteAccount.blockers")}</Text>
               {blockers.map((o) => {
                 const setup = inSetup(o.id);
-                const out = soleOwnerWaysOut(o.id, setup);
                 return (
                   <View key={o.id} style={styles.line}>
                     <Text variant="small" tone="ink2">
@@ -236,13 +313,13 @@ export function DeleteAccountScreen() {
                         variant="secondary"
                         size="sm"
                         label={t(setup ? "deleteAccount.finishSetup" : "deleteAccount.openPeople")}
-                        onPress={() => web(out.people)}
+                        onPress={() => openBlockerWayOut(o.id, setup)}
                       />
                       <Button
                         variant="secondary"
                         size="sm"
                         label={t("deleteAccount.deleteOrg", { name: named(o) })}
-                        onPress={() => web(out.delete)}
+                        onPress={() => openDeleteOrg(o.id)}
                       />
                     </View>
                   </View>
@@ -316,12 +393,7 @@ export function DeleteAccountScreen() {
                   <Text variant="body" tone="ink2">
                     {t("mobile.delete.addPasswordFirst")}
                   </Text>
-                  <Button
-                    variant="secondary"
-                    label={t("mobile.delete.addPasswordWeb")}
-                    onPress={() => web(shell ? `/org/${shell.id}?account=password` : "/")}
-                  />
-                  <Button variant="ghost" label={t("mobile.common.retry")} onPress={() => void meQuery.refetch()} />
+                  <Button variant="secondary" label={t("shell.addPassword")} onPress={openAddPassword} />
                 </View>
               )
             ) : null}
@@ -335,6 +407,7 @@ export function DeleteAccountScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  sheetBar: { paddingHorizontal: SCREEN_X },
   in: { paddingHorizontal: SCREEN_X, paddingTop: 8, gap: 16 },
   list: { padding: CARD_PAD, gap: 10 },
   line: { gap: 8 },

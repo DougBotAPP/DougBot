@@ -5882,7 +5882,8 @@
         "list": "Cola de {{name}}",
         "move": "Mover la tarea #{{number}} en la cola. Arrástrala o usa las flechas arriba y abajo.",
         "moved": "La tarea #{{number}} ahora está en {{place}} de {{count}}."
-      }
+      },
+      "inReviewGroup": "En revisión ({{count}})"
     },
     "mission": "<b>{{name}}</b> te necesita en una misión",
     "seeAll": "Ver todo",
@@ -9435,7 +9436,26 @@
       "files_removed": "quitó {{names}} de los adjuntos",
       "criterion_checked": "marcó el criterio \"{{text}}\"",
       "criterion_unchecked": "desmarcó el criterio \"{{text}}\"",
-      "agent_asked": "le pidió a {{name}} que lo hiciera"
+      "agent_asked": "le pidió a {{name}} que lo hiciera",
+      "status_changed_auto": "cambió el estado automáticamente a {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "tarjeta movida a Por hacer",
+      "portal_in_production": "tarjeta movida a En producción",
+      "portal_sent_for_approval": "enviado para aprobación del cliente",
+      "portal_new_version_sent": "nueva versión enviada al cliente",
+      "portal_client_adjust_requested": "el cliente pidió ajustes",
+      "portal_client_approved": "aprobado por el cliente",
+      "portal_scheduled": "publicación programada",
+      "portal_published": "publicación publicada",
+      "portal_card_done": "tarjeta marcada como completada",
+      "portal_card_shelved": "tarjeta movida a materiales del cliente",
+      "portal_card_unshelved": "tarjeta devuelta al calendario",
+      "portal_card_finance": "tarjeta movida a finanzas",
+      "review_submitted": "entrega enviada a revisión interna",
+      "review_changes_requested": "el equipo pidió cambios en la revisión",
+      "review_approved": "aprobado en la revisión interna",
+      "final_deliverable_uploaded": "archivo final adjuntado a la tarea"
     }
   },
   "kanban": {
@@ -12353,6 +12373,15 @@
       "refused": "No se pudo llamar a {{names}}: solo quien administra esta conversación puede agregarle personas.",
       "none": "Todos en el espacio de trabajo ya están en la llamada."
     },
+    "inviteAgent": {
+      "title": "Invitar agente",
+      "lead": "El agente entra a la llamada por voz en vivo, escucha la sala y todos lo escuchan.",
+      "send": "Invitar",
+      "inCall": "En la llamada",
+      "none": "No hay otros agentes disponibles para invitar ahora.",
+      "full": "La llamada ya alcanzó el máximo de {{max}} agentes.",
+      "noPermission": "No tienes permiso para hablar con agentes aquí."
+    },
     "ring": {
       "title": "{{name}} te está llamando",
       "where": "Llamada de voz en {{channel}}",
@@ -12410,6 +12439,8 @@
       "leave": "Salir de la llamada",
       "endAll": "Finalizar para todos",
       "invite": "Llamar a alguien",
+      "inviteAgent": "Invitar agente",
+      "removeAgent": "Quitar a {{name}} de la llamada",
       "endTitle": "¿Finalizar la llamada para todos?",
       "endText": "Las notas de la llamada van a la conversación y Doug BOSS envía el informe con lo que se decidió y los próximos pasos.",
       "hasWord": "{{name}} tiene la palabra",
@@ -12536,7 +12567,9 @@
       "monthLimit": "Las llamadas llegaron al límite de créditos de este mes. Quien configura el workspace puede subirlo en Configuración › IA y plan › Voz.",
       "updateApp": "Las llamadas aquí usan la voz de la casa. Actualiza la app para llamar.",
       "noHouse": "La voz de la casa no está disponible aquí.",
-      "badLimit": "El límite es un número entero de créditos."
+      "badLimit": "El límite es un número entero de créditos.",
+      "agentForbidden": "No puedes hablar con este agente aquí.",
+      "tooManyAgents": "Una llamada puede tener como máximo 5 agentes."
     }
   },
   "media": {
@@ -18890,8 +18923,10 @@
         "invitation": "una invitación",
         "credential": "una clave de IA",
         "vault": "el Vault",
+        "video_review": "una revisión",
         "other": "el espacio de trabajo"
-      }
+      },
+      "issueStatusAutoChanged": "Movió la tarea #{{number}} a {{status}} automáticamente ({{reason}})"
     },
     "panel": {
       "label": "Detalle de auditoría",
@@ -19646,7 +19681,8 @@
       "done": "Terminado en {{duration}}",
       "failed": "No terminó",
       "canceled": "Detenido por {{name}} después de {{duration}}",
-      "canceledAnon": "Detenido después de {{duration}}"
+      "canceledAnon": "Detenido después de {{duration}}",
+      "waitingComputerRetrying": "En pausa · esperando a que vuelva la computadora"
     },
     "task": "Tarea n.º {{number}}",
     "stop": "Detener",
@@ -19718,7 +19754,8 @@
       "waitingOther": "Esperando a {{name}}",
       "queued": "En fila · #{{position}}",
       "stripMore": "+{{count}} más",
-      "seeInChat": "Ver en el chat"
+      "seeInChat": "Ver en el chat",
+      "waitingComputerRetrying": "En pausa · retomo cuando vuelva la computadora"
     }
   },
   "chat": {
@@ -20366,7 +20403,9 @@
       },
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
-      "stuck": "Me trabé y me detuve antes de terminar."
+      "stuck": "Me trabé y me detuve antes de terminar.",
+      "work_computer_dropped": "Mi computadora se desconectó en medio del trabajo. lo retomo en cuanto vuelva.",
+      "work_computer_resumed": "Volví. retomando lo que quedó a medias."
     }
   },
   "builtinTools": {
@@ -25333,7 +25372,10 @@
     "emptyChanges": "Nada en cambios",
     "emptyChangesText": "Lo que recibió pedidos de cambios espera aquí su próxima versión.",
     "emptyApproved": "Nada aprobado todavía",
-    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí."
+    "emptyApprovedText": "Lo que el equipo apruebe aparece aquí.",
+    "fileRemoved": "El archivo de esta versión fue eliminado",
+    "archived": "Archivada",
+    "archivedFilesRemoved": "Archivada porque los archivos de esta versión fueron eliminados."
   },
   "portalHome": {
     "views": "Qué mostrar",

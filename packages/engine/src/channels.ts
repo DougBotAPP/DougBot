@@ -961,6 +961,50 @@ export async function listChannelMembers(db: Database, actorId: string, orgId: s
   );
 }
 
+/** Whether at least one active agent belongs to this conversation (channel or DM). */
+export async function channelHasAgent(db: Executor, orgId: string, channelId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agents.id })
+    .from(channelMembers)
+    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
+    .where(
+      and(
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.channelId, channelId),
+        eq(agents.orgId, orgId),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Whether this active agent belongs to this conversation (channel or DM). */
+export async function channelIncludesAgent(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  agentId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: agents.id })
+    .from(channelMembers)
+    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
+    .where(
+      and(
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.channelId, channelId),
+        eq(channelMembers.agentId, agentId),
+        eq(agents.orgId, orgId),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 /**
  * Removes a person or an agent from a channel. Allowed for yourself (leave),
  * the channel's creator, and admins; an agent also for whoever may put it

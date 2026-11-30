@@ -5548,7 +5548,8 @@
         "list": "{{name}}의 대기열",
         "move": "작업 #{{number}}을(를) 대기열에서 옮깁니다. 끌거나 위아래 화살표 키를 사용하세요.",
         "moved": "작업 #{{number}}이(가) 이제 {{count}}개 중 {{place}}번째입니다."
-      }
+      },
+      "inReviewGroup": "검토 중 ({{count}})"
     },
     "mission": "<b>{{name}}</b>이(가) 미션에서 나를 필요로 해요",
     "seeAll": "모두 보기",
@@ -8855,7 +8856,26 @@
       "files_removed": "{{names}}을(를) 첨부 파일에서 뺐어요",
       "criterion_checked": "조건 \"{{text}}\"을(를) 체크했어요",
       "criterion_unchecked": "조건 \"{{text}}\"의 체크를 해제했어요",
-      "agent_asked": "{{name}}에게 맡겼어요"
+      "agent_asked": "{{name}}에게 맡겼어요",
+      "status_changed_auto": "상태가 자동으로 {{status}}(으)로 변경되었어요 ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "카드를 할 일로 이동함",
+      "portal_in_production": "카드를 제작 중으로 이동함",
+      "portal_sent_for_approval": "클라이언트 승인 요청으로 전송됨",
+      "portal_new_version_sent": "새 버전을 클라이언트에게 전송함",
+      "portal_client_adjust_requested": "클라이언트가 수정을 요청함",
+      "portal_client_approved": "클라이언트가 승인함",
+      "portal_scheduled": "게시물 예약됨",
+      "portal_published": "게시물 게시됨",
+      "portal_card_done": "카드가 완료로 표시됨",
+      "portal_card_shelved": "카드를 클라이언트 자료로 이동함",
+      "portal_card_unshelved": "카드가 일정으로 돌아옴",
+      "portal_card_finance": "카드를 정산으로 이동함",
+      "review_submitted": "내부 검토로 결과물 전송됨",
+      "review_changes_requested": "팀 검토에서 수정 요청됨",
+      "review_approved": "팀 검토에서 승인됨",
+      "final_deliverable_uploaded": "최종 파일이 작업에 첨부됨"
     }
   },
   "kanban": {
@@ -11531,6 +11551,15 @@
       "refused": "{{names}} 님을 부르지 못했어요. 이 대화를 관리하는 사람만 사람을 추가할 수 있어요.",
       "none": "워크스페이스의 모든 사람이 이미 통화 중이에요."
     },
+    "inviteAgent": {
+      "title": "에이전트 초대",
+      "lead": "에이전트가 실시간 음성으로 통화에 참여해 방의 대화를 듣고 모두가 목소리를 듣습니다.",
+      "send": "초대",
+      "inCall": "통화 중",
+      "none": "지금 초대할 수 있는 다른 에이전트가 없습니다.",
+      "full": "통화에 이미 최대 {{max}}명의 에이전트가 참여했습니다.",
+      "noPermission": "여기서는 에이전트와 대화할 권한이 없습니다."
+    },
     "ring": {
       "title": "{{name}} 님이 부르고 있어요",
       "where": "{{channel}}의 음성 통화",
@@ -11584,6 +11613,8 @@
       "leave": "통화 나가기",
       "endAll": "모두에게 종료",
       "invite": "사람 부르기",
+      "inviteAgent": "에이전트 초대",
+      "removeAgent": "통화에서 {{name}} 내보내기",
       "endTitle": "모두에게 통화를 종료할까요?",
       "endText": "통화 메모는 대화로 가요. Doug BOSS가 결정된 내용과 다음 단계를 담은 보고서를 보내요.",
       "hasWord": "{{name}} 님이 말하고 있어요",
@@ -11710,7 +11741,9 @@
       "monthLimit": "통화가 이번 달 크레딧 한도에 도달했습니다. 워크스페이스 설정 담당자가 설정 › AI와 요금제 › 음성에서 올릴 수 있습니다.",
       "updateApp": "이곳의 통화는 기본 음성을 사용합니다. 통화하려면 앱을 업데이트하세요.",
       "noHouse": "여기서는 기본 음성을 사용할 수 없습니다.",
-      "badLimit": "한도는 크레딧의 정수여야 합니다."
+      "badLimit": "한도는 크레딧의 정수여야 합니다.",
+      "agentForbidden": "여기서는 이 에이전트와 대화할 수 없습니다.",
+      "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다."
     }
   },
   "media": {
@@ -17803,8 +17836,10 @@
         "invitation": "초대",
         "credential": "AI 키",
         "vault": "Vault",
+        "video_review": "검토",
         "other": "워크스페이스"
-      }
+      },
+      "issueStatusAutoChanged": "작업 #{{number}}의 상태를 자동으로 {{status}}(으)로 옮겼어요 ({{reason}})"
     },
     "panel": {
       "label": "감사 세부 정보",
@@ -18527,7 +18562,8 @@
       "done": "{{duration}} 만에 끝남",
       "failed": "끝내지 못했어요",
       "canceled": "{{duration}} 후 {{name}}이(가) 중지함",
-      "canceledAnon": "{{duration}} 후 중지됨"
+      "canceledAnon": "{{duration}} 후 중지됨",
+      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터 복구 대기 중"
     },
     "task": "작업 #{{number}}",
     "stop": "중지",
@@ -18599,7 +18635,8 @@
       "waitingOther": "{{name}} 님의 응답을 기다리는 중",
       "queued": "대기 중 · #{{position}}",
       "stripMore": "+{{count}}개 더",
-      "seeInChat": "채팅에서 보기"
+      "seeInChat": "채팅에서 보기",
+      "waitingComputerRetrying": "일시 중지됨 · 컴퓨터가 돌아오면 이어서 진행합니다"
     }
   },
   "chat": {
@@ -19230,7 +19267,9 @@
       },
       "interrupted": "서버 재시작으로 중단됐어요. 계속하려면 다시 요청하세요.",
       "step_limit": "끝내기 전에 단계를 모두 썼어요.",
-      "stuck": "막혀서 끝내기 전에 멈췄어요."
+      "stuck": "막혀서 끝내기 전에 멈췄어요.",
+      "work_computer_dropped": "작업 도중 컴퓨터 연결이 끊어졌습니다. 돌아오는 대로 바로 이어서 진행하겠습니다.",
+      "work_computer_resumed": "돌아왔습니다. 중단되었던 작업을 이어서 진행하겠습니다."
     }
   },
   "builtinTools": {
@@ -23988,7 +24027,10 @@
     "emptyChanges": "수정 중인 것이 없어요",
     "emptyChangesText": "수정 요청을 받은 작업은 다음 버전이 올 때까지 여기서 기다려요.",
     "emptyApproved": "아직 승인된 것이 없어요",
-    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요."
+    "emptyApprovedText": "팀이 승인한 것이 여기에 표시돼요.",
+    "fileRemoved": "이 버전의 파일이 삭제되었습니다",
+    "archived": "보관됨",
+    "archivedFilesRemoved": "이 버전의 파일이 삭제되어 보관되었습니다."
   },
   "portalHome": {
     "views": "표시할 항목",

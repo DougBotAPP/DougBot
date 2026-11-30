@@ -304,3 +304,72 @@ describe("the profile in the panel is part of the address", () => {
     expect(panel()).toBeTruthy();
   });
 });
+
+describe("agent-only calls and sessions stay off human-only conversations, while person-to-person calls stay", () => {
+  const openMoreMenu = async (header: HTMLElement) => {
+    const button = within(header).getByRole("button", { name: "Mais" });
+    button.focus();
+    await act(async () => {
+      fireEvent.keyDown(button, { key: "Enter" });
+      fireEvent.keyUp(button, { key: "Enter" });
+    });
+    await settle(2);
+    return screen().getByRole("menu");
+  };
+
+  test("a person DM keeps the person-to-person voice call button, but hides Nova sessão, Sessões anteriores and Doug phone calls", async () => {
+    const state = withRightHand(seedState());
+    const header = await go(state, "dm/person/u-joao");
+    // Regular person-to-person audio call stays in the composer.
+    expect(screen().getByRole("button", { name: "Começar chamada de voz" })).toBeTruthy();
+    // No "Nova sessão" pencil in a person DM.
+    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
+    // "···" menu has no earlier sessions and no Doug phone calls ("Me ligue" / "Ligar para alguém").
+    const menu = await openMoreMenu(header);
+    expect(within(menu).queryByRole("menuitem", { name: "Sessões anteriores" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Me ligue" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Ligar para alguém" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Buscar nesta conversa" })).toBeTruthy();
+  });
+
+  test("a reachable agent DM shows Nova sessão, agent call, Sessões anteriores and Doug phone calls", async () => {
+    const state = withRightHand(seedState());
+    const header = await go(state, `dm/agent/${ADA_ID}`);
+    expect(screen().getByRole("button", { name: "Ligar para Ada" })).toBeTruthy();
+    expect(within(header).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
+    const menu = await openMoreMenu(header);
+    expect(within(menu).getByRole("menuitem", { name: "Sessões anteriores" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Me ligue" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Ligar para alguém" })).toBeTruthy();
+  });
+
+  test("an unreachable agent DM hides agent call, Nova sessão, Sessões anteriores and Doug phone calls", async () => {
+    const state = withRightHand(seedState());
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) {
+      ada.audience = { mode: "owner", userIds: [], roleIds: [] };
+      ada.ownerUserId = "u-joao";
+    }
+    const header = await go(state, `dm/agent/${ADA_ID}`);
+    expect(screen().queryByRole("button", { name: "Ligar para Ada" })).toBeNull();
+    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
+    const menu = await openMoreMenu(header);
+    expect(within(menu).queryByRole("menuitem", { name: "Sessões anteriores" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Me ligue" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Ligar para alguém" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Buscar nesta conversa" })).toBeTruthy();
+  });
+
+  test("an agentless channel keeps person-to-person voice call and hides Nova sessão and Doug phone calls", async () => {
+    const state = withRightHand(seedState());
+    state.channelMembers[GENERAL_ID] = (state.channelMembers[GENERAL_ID] ?? []).filter((m) => m.type !== "agent");
+    const header = await go(state, `c/${GENERAL_ID}`);
+    expect(screen().getByRole("button", { name: "Começar chamada de voz" })).toBeTruthy();
+    expect(within(header).queryByRole("button", { name: "Nova sessão" })).toBeNull();
+    const menu = await openMoreMenu(header);
+    expect(within(menu).queryByRole("menuitem", { name: "Sessões anteriores" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Me ligue" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Ligar para alguém" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Buscar nesta conversa" })).toBeTruthy();
+  });
+});

@@ -278,12 +278,12 @@ export function skyInk(scheme: "dark" | "light") {
         labelInk: "#F2F3EF",
       }
     : {
-        line: "#3F8500",
+        line: "#336B00",
         lineDim: 0.22,
-        hot: "#3F8500",
+        hot: "#336B00",
         dot: "#0D0E0C",
         dotDim: 0.5,
-        ring: "#3F8500",
+        ring: "#336B00",
         glow: "rgba(127, 216, 0, 0.22)",
         label: "rgba(255, 255, 255, 0.9)",
         labelInk: "#0D0E0C",

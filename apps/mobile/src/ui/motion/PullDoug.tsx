@@ -40,7 +40,7 @@ import { eyeInk, headArt } from "./doug-art";
 export const PULL_WITH_DOUG = Platform.OS === "ios";
 
 /** The lime the system's wheel takes where it stays (Android), on the stage's dark glass. */
-const WHEEL = { dark: { tint: "#C5FF52", disc: "#1A1C1A" }, light: { tint: "#3F8500", disc: "#FFFFFF" } };
+const WHEEL = { dark: { tint: "#C5FF52", disc: "#1A1C1A" }, light: { tint: "#336B00", disc: "#FFFFFF" } };
 
 /**
  * A screen's refresh control with the Doug in it: on iOS the wheel goes clear (he stands in for it) and the list stays

@@ -64,9 +64,6 @@ import { usePins } from "./pins";
 import { useAgentRowStates } from "./useHomeNow";
 import { useWaitingItems } from "./useWaitingItems";
 
-/** Rows of the home whose agent moves (a long list stays light). */
-const LIVE_ROWS = 6;
-
 /** A section's "Ver todos", pushed: a kind, or one channel category (ADR 0080). */
 export const openKindList = (kind: ListKind | `category-${string}`) => router.push(`/conversations/${kind}`);
 
@@ -235,8 +232,7 @@ function Home() {
   // One conversation's row: its long press (the lab's menu or the sections'), and swiped left Fixar no topo (or
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
-  // Rows whose agent moves, counted as they are drawn (a long list stays light).
-  let live = 0;
+  // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
   const rowOf = (r: ConversationRow, i: number, shown: boolean, pinned: boolean) => {
     const view = (
       <ConversationRowView
@@ -244,7 +240,7 @@ function Home() {
         row={r}
         divider={i > 0}
         compact
-        live={shown && live++ < LIVE_ROWS}
+        live={shown}
         agent={agentStates.get(r.key)}
         pinned={pinned}
         onHold={rowMenus.openRowMenu}

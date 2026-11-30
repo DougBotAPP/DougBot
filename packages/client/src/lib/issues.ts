@@ -68,6 +68,7 @@ export function issueEventText(
   const extra = {
     ...(p.status ? { status: t(`issues.status.${p.status}`, { defaultValue: p.status }) } : {}),
     ...(p.priority ? { priority: t(`issues.priority.${p.priority}`, { defaultValue: p.priority }) } : {}),
+    ...(p.reason ? { reason: t(`issues.autoReason.${p.reason}`, { defaultValue: p.reason }) } : {}),
   };
   return t(`issues.event.${a.textCode}`, { ...p, ...extra, defaultValue: a.text });
 }

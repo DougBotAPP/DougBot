@@ -114,11 +114,17 @@ const Summary = z
     medium: z.enum(["video", "design"]).openapi({ description: "A video, or a design piece (slides and its page)." }),
     title: z.string(),
     client: z.string(),
-    status: z.enum(["in_review", "changes", "approved"]),
+    status: z.enum(["in_review", "changes", "approved", "archived"]),
+    archivedReason: z.string().nullable().openapi({
+      description: "Why the review was archived automatically (`files_removed`), or null.",
+    }),
     version: z.number().int(),
     artifactId: z.uuid().nullable().openapi({ description: "The newest version's video file." }),
     cover: z.uuid().nullable().openapi({
       description: "A design piece's first slide (a picture file), from its newest version with pictures.",
+    }),
+    coverVersion: z.number().int().nullable().openapi({
+      description: "The version number `cover` belongs to, for requesting its slide 1 preview.",
     }),
     agent: z.object({ id: z.uuid(), name: z.string(), handle: z.string() }).nullable(),
     sender: Who.nullable().openapi({
@@ -209,6 +215,9 @@ const Review = Summary.extend({
       note: z.string(),
       light: z.boolean().openapi({ description: "Its light copy for phones is ready (`…/versions/{version}/video`)." }),
       pages: z.array(z.uuid()).openapi({ description: "A design version's slides, as picture files, in order." }),
+      missingPages: z
+        .array(z.number().int())
+        .openapi({ description: "1-based slide numbers whose file was trashed or removed." }),
       source: z.boolean().openapi({ description: "A design version's editable page (`…/versions/{version}/source`)." }),
       editedBy: Who.nullable().openapi({ description: "Who made this version in the editor; null: the agent." }),
       createdAt: z.string(),
@@ -370,12 +379,22 @@ export function videoReviewRoutes(deps: AppDeps) {
     });
   });
 
-  // A design version's slide, as a picture (docs/adr/doug-0010-design-review.md).
+  // A design version's slide, as a picture (docs/adr/doug-0010-design-review.md). Optional `?w=` serves a cached
+  // light preview (WebP/JPEG snapped to fixed widths); without `?w=`, returns the original bytes for zoom/download.
   app.get("/organizations/:orgId/video-reviews/:reviewId/versions/:version/pages/:page", async (c) => {
     const version = Number(c.req.param("version"));
     const page = Number(c.req.param("page"));
     if (!Number.isInteger(version) || version < 1) throw new ValidationError("Bad version", "video_review.bad_version");
     if (!Number.isInteger(page) || page < 1) throw new ValidationError("Bad slide", "video_review.bad_page");
+    const rawW = c.req.query("w");
+    let width: number | undefined;
+    if (rawW !== undefined && rawW !== "") {
+      const parsed = Number(rawW);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        throw new ValidationError("Bad width", "video_review.bad_width");
+      }
+      width = Math.round(parsed);
+    }
     const picture = await designPage(
       reviews(),
       c.get("user").id,
@@ -383,11 +402,13 @@ export function videoReviewRoutes(deps: AppDeps) {
       c.req.param("reviewId"),
       version,
       page,
+      width !== undefined ? { width } : {},
     );
     return c.body(picture.body as Uint8Array<ArrayBuffer>, 200, {
       "content-type": picture.contentType,
       "x-content-type-options": "nosniff",
       "content-security-policy": "sandbox",
+      "x-design-preview": picture.previewWidth ? String(picture.previewWidth) : "original",
       // A version never changes: the same address is the same picture.
       "cache-control": "private, max-age=86400, immutable",
     });

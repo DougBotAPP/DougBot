@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAgentLiveBotState } from "@/agent/bot-live-state";
 import { useOrg } from "@/providers/org";
 import {
   AgentAvatar,
@@ -39,13 +40,8 @@ import { successHaptic } from "../shared/parts";
 import { agentTasksHref } from "../task-manager/logic";
 import { openAgentUsage } from "../usage/UsageScreen";
 import { openAgentEditors, useEditorsSummary } from "./AgentEditorsScreen";
-import {
-  openAgentPermissions,
-  openAgentSettings,
-  openAgentSkills,
-  useOpenAgentSite,
-  useRemoveAgent,
-} from "./elsewhere";
+import { openAgentLook } from "./AgentLookScreen";
+import { openAgentPermissions, openAgentSettings, openAgentSkills, useRemoveAgent } from "./elsewhere";
 import { openAgentInstructions } from "./InstructionsScreen";
 import { agentRoutinesCount, aiValue, enabledSkillsCount, permissionsSummary } from "./logic";
 
@@ -89,7 +85,7 @@ export function AgentInfoSheet({ id }: { id: string }) {
   const routines = useRoutines(orgId);
   const memory = useMemory(orgId, id);
   const editorsLine = useEditorsSummary();
-  const openSite = useOpenAgentSite();
+  const liveEstado = useAgentLiveBotState(id);
   const { removing, chooseRemove } = useRemoveAgent(id, agent?.name ?? "", () => {});
 
   if (!agent)
@@ -125,11 +121,16 @@ export function AgentInfoSheet({ id }: { id: string }) {
         {t("mobile.agentInfo.title")}
       </Text>
       <View style={styles.face}>
-        <AgentAvatar agent={agentLook(agent)} size={88} name={agent.name} />
-        {edits ? (
-          // The phone draws no face editor: the look is changed on its page on the website.
+        <AgentAvatar agent={agentLook(agent)} size={88} estado={liveEstado ?? undefined} name={agent.name} />
+        {edits || (rightHand && manages) ? (
           <View style={styles.pencil}>
-            <IconButton icon="pen" plate small label={t("mobile.agentInfo.look")} onPress={() => openSite(id)} />
+            <IconButton
+              icon="pen"
+              plate
+              small
+              label={t("look.change")}
+              onPress={() => leaveFor(() => openAgentLook(id))}
+            />
           </View>
         ) : null}
       </View>

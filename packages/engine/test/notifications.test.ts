@@ -453,6 +453,11 @@ test("one-off notifications are idempotent; done, undo, read-all and the cursor"
   const { ids } = await markAllNotificationsRead(deps(), bia.id, f.org.id, "mentions");
   expect(ids).toHaveLength(5);
   expect((await inbox(bia.id)).counts).toMatchObject({ unread: 1, waiting: 1 });
+  // Marking read makes those notifications stale for push clearing (`stalePushNotifications`), while the remaining
+  // unread notification stays open.
+  const { stalePushNotifications } = await import("../src/push");
+  const waitingId = (await inbox(bia.id)).items.find((n) => n.waiting)?.id ?? "";
+  expect((await stalePushNotifications(f.db, bia.id, [...ids, waitingId])).sort()).toEqual([...ids].sort());
 
   // Someone else's notification is not found.
   await expect(markNotificationRead(deps(), f.owner.id, f.org.id, target, true)).rejects.toBeInstanceOf(NotFoundError);

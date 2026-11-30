@@ -45,3 +45,32 @@ flat (`chapado`) hold 60; a still one costs nothing.
 - A page full of faces costs at most 24 glass faces and 72 flat ones drawing at 30 fps (small faces), measured in the
   pull request with the conversation list full and a chat open.
 - The phone app (React Native) keeps its own drawer: the kit paints on a browser canvas.
+
+## Addendum 2026-11-30 (phone app — React Native)
+
+The phone app (`apps/mobile`) now renders the same live avatar kit 0.3 faces everywhere a bot appears (conversation
+list, chat messages, DM and group headers, mentions, agent profile, team, and the working line), sharing the same
+source of truth with web and desktop:
+
+- **Shared kit data & identity** (`@dougbot/ui/brand/bot-kit`, wrapping `dougbot-avatares.js`): `FIGURA_DA_FORMA`,
+  `opcoesDoBot`, `kitFaceSpec`, `kitPalette`, and `kitSvg` drive both web (`BotVivo.tsx`) and mobile (`bots.ts`,
+  `BotVivoMobile.tsx`). No copied figure, color, or trade tables remain in `apps/mobile`.
+- **Shared motion equations** (`@dougbot/ui/motion/bot-motion`): pure Reanimated `"worklet"` port of the kit's 6
+  states (`ok`, `pensando`, `trabalhando`, `pedindo`, `terminou` with the 4 s celebration hop, `dormindo`), blinking,
+  wandering, and 3.87 s work turns. Verified under both iOS release and web dev worklets transforms
+  (`motion-worklets.test.ts`, `worklets-invariants.test.ts`, `ui-thread-guard.test.ts`).
+- **Shared budget & state resolution** (`@dougbot/ui/brand/bot-budget`, `@dougbot/client/lib/bot-state`): the phone
+  runs one singleton budget (`MOBILE_GLASS_ALIVE = 10`, `MOBILE_ALIVE_MAX = 20`) where working faces preempt resting
+  ones into glass and faces past the cap stay still (`kitSvg`), plus `publishChannelStreams` / `useAgentLiveBotState`
+  mapping `botStateIn` and the shared 4 s `createFinishTracker` celebration window.
+- **Single UI-thread clock & hybrid Skia/Reanimated drawer** (`apps/mobile/src/agent/bot-clock.tsx`,
+  `BotVivoMobile.tsx`): one shared `useFrameCallback` (guarded by `apps/mobile/src/lib/ui-guard.ts`, paused in
+  background or when zero live bots exist) drives all live faces. Hero faces (`>= 64 pt`, such as profiles and empty
+  team) and `terminou` happy arcs draw on Skia `<Canvas>` (`BotLiveSkia`); list, chat, and header faces (`20..63 pt`)
+  combine a cached static kit 0.3 shell with UI-thread Reanimated eye and asking-seal layers (`BotLiveLayer`), avoiding
+  per-row `<Canvas>` allocation during scrolling (60.5 fps, p50 16.7 ms, p95 16.8 ms, max 16.8 ms, 0 dropped frames
+  across a 200-conversation scroll vs 60.2 fps static baseline). Faces under 20 pt, off-budget rows, paused screens,
+  and Reduce Motion render cached static `kitSvg` with zero hooks.
+- **Kit Doug & working line parity**: right-hand agents (`builtin === "right_hand"`) draw as the kit's Doug (green
+  glass piece with centered glossy black head and white pill eyes) everywhere including profile; `ChatTitle` drops the
+  three working dots and `WorkingLine` replaces the spinning ring with the working agent's live 24 pt face.
