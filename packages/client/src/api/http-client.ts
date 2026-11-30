@@ -571,6 +571,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       stop: (orgId, agentId, seat) =>
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/stop`, { json: {}, query: seat ? { seat } : {} }),
       restart: (orgId, agentId) => request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser/restart`, { json: {} }),
+      inspect: (orgId, agentId, point, seat) =>
+        request(`${org(orgId)}/agents/${enc(agentId)}/browser/inspect`, {
+          json: point,
+          query: seat ? { seat } : {},
+        }),
     },
     browserProfiles: {
       list: async (orgId, machineId) =>

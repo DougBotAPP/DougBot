@@ -174,6 +174,7 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "browser.stream.start": "agent",
   "browser.stream.stop": "agent",
   "browser.input": "agent",
+  "browser.inspect": "agent",
   "browser.batch": "agent",
   "browser.capture": "agent",
   "browser.warm": "agent",
@@ -815,7 +816,8 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     req.op === "browser.stop" ||
     req.op === "browser.stream.start" ||
     req.op === "browser.stream.stop" ||
-    req.op === "browser.input"
+    req.op === "browser.input" ||
+    req.op === "browser.inspect"
   ) {
     return handleBrowser(ctx, req, scope);
   }
@@ -1063,7 +1065,8 @@ async function handleBrowser(
         | "browser.stop"
         | "browser.stream.start"
         | "browser.stream.stop"
-        | "browser.input";
+        | "browser.input"
+        | "browser.inspect";
     }
   >,
   scope: RequestScope,
@@ -1106,6 +1109,9 @@ async function handleBrowser(
     case "browser.input":
       requireTool(ctx, "browser");
       return browser.input(req.agent, Array.isArray(req.events) ? req.events : []);
+    case "browser.inspect":
+      requireTool(ctx, "browser");
+      return redacted(ctx, req.agent, await browser.inspect(req.agent, req.x, req.y));
   }
 }
 
@@ -1211,6 +1217,9 @@ async function handleProfileBrowser(ctx: HandlerContext, req: MachineRequest, sc
     case "browser.input":
       requireTool(ctx, "browser");
       return browser.input(agent, Array.isArray(req.events) ? req.events : []);
+    case "browser.inspect":
+      requireTool(ctx, "browser");
+      return profileRedacted(ctx, actor, agent, await browser.inspect(agent, req.x, req.y));
     default:
       throw new RunnerError("bad_request", `${req.op} doesn't take a browser profile`);
   }
@@ -1675,6 +1684,8 @@ function describeOp(req: MachineRequest): string {
       return `browser.stream.start (${String(req.mode ?? "")})`;
     case "browser.input":
       return `browser.input ${Array.isArray(req.events) ? req.events.length : 0} events`;
+    case "browser.inspect":
+      return `browser.inspect ${Math.round(Number(req.x) || 0)},${Math.round(Number(req.y) || 0)}`;
     case "browser.view.open":
       return "browser.view.open";
     case "stream.open":
@@ -1895,6 +1906,7 @@ export class RequestRunner {
       req.op === "browser.capture" ||
       req.op === "browser.warm" ||
       req.op === "browser.input" ||
+      req.op === "browser.inspect" ||
       req.op === "desktop.look" ||
       req.op === "desktop.act" ||
       req.op === "desktop.capture" ||

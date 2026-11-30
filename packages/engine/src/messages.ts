@@ -44,7 +44,7 @@ import { type MessageMemory, memoriesFor } from "./message-memories";
 import { readableBody, voiceOf } from "./message-preview";
 import { quietNoticeSql } from "./notices";
 import { can } from "./organizations";
-import { cleanPageRef } from "./page-ref";
+import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
 import { afterReplyAnswered } from "./questions";
 import { isQuickAck } from "./quick-ack";
@@ -1277,9 +1277,10 @@ export async function postPersonMessage(
     liveRef?: { artifactId: string; selection?: LiveAskSelection } | null;
     /**
      * The web page open beside the conversation, sent from the browser extension
-     * (docs/adr/doug-0078-browser-extension.md): checked and cut by `cleanPageRef`, stored as `meta.page`.
+     * (docs/adr/doug-0078-browser-extension.md) or visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md):
+     * checked and cut by `cleanPageRef`, stored as `meta.page`.
      */
-    page?: { url: string; title?: string; selection?: string; text?: string } | null;
+    page?: PageRefInput | null;
   },
   /**
    * `place`: the conversation and this person's keys there, when the caller already let them speak in it without

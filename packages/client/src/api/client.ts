@@ -12,6 +12,7 @@ import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
+import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { TeamWeekAct } from "../lib/team-week";
@@ -1314,11 +1315,11 @@ export interface ApiClient {
          */
         liveRef?: LiveRefInput;
         /**
-         * The web page open beside the conversation, read by the browser extension
-         * (docs/adr/doug-0078-browser-extension.md). The server stores `meta.page`; 400 `message.page` for an address
-         * that isn't http or https.
+         * The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually
+         * (docs/adr/doug-0087-browser-annotation-mode.md). The server stores `meta.page`; 400 `message.page` for an
+         * address that isn't http or https.
          */
-        page?: { url: string; title?: string; selection?: string; text?: string };
+        page?: Omit<PageRef, "title"> & { title?: string };
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -2650,6 +2651,22 @@ export interface ApiClient {
      * stay), and every live view gets it again. Resolves once it closed. Only who may drive it (403 otherwise).
      */
     restart(orgId: string, agentId: string): Promise<void>;
+    /**
+     * Visual annotation mode (docs/adr/doug-0087-browser-annotation-mode.md): read-only DOM + framework inspection
+     * at viewport coordinates `(x, y)` in the agent's browser.
+     */
+    inspect?(
+      orgId: string,
+      agentId: string,
+      point: { x: number; y: number },
+      seat?: Seat,
+    ): Promise<{
+      found: boolean;
+      url?: string;
+      title?: string;
+      viewport?: PageViewport;
+      element?: Omit<PageAnnotation, "index" | "note">;
+    }>;
   };
   /**
    * Browser profiles (ADR 0110): named, shared logins on one computer. Everyone sees the list; creating, choosing
