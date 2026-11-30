@@ -47,6 +47,9 @@ import { Stage } from "@/ui/Stage";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
+import { tabRootEnd } from "./places";
+
+export { tabRootEnd };
 
 export { TOP_GAP, TOP_ROW, tabHeaderHeight };
 
@@ -510,14 +513,6 @@ function observeSearch(find: TabSearch, route: string) {
     close: () => recordAction("TabSearch", "search_close", route),
   };
 }
-
-/**
- * The room a tab root keeps at its list's end (docs/adr/doug-0070-native-chrome.md). iOS: the system's tab bar floats
- * over the list, and the tab's own safe area (`NativeTabs` gives each tab one) already counts it, so the list ends
- * that far up and a little more. Android: the tab sits above its bar already, so only the gap.
- */
-export const tabRootEnd = (os: string, safeBottom: number) => (os === "ios" ? safeBottom : 0) + TAB_ROOT_GAP;
-const TAB_ROOT_GAP = 16;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
