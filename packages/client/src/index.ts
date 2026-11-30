@@ -26,6 +26,7 @@ export * from "./crm";
 export * from "./dashboards";
 export * from "./desktop";
 export * from "./kanban";
+export * from "./lib/bot-state";
 export * from "./lib/client-custom";
 export * from "./lib/doug-team";
 export * from "./live/light";

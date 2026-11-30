@@ -62,7 +62,7 @@ export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: n
   const { scheme } = useTheme();
   const [first, second] = faces;
   if (!first) return null;
-  if (!second) return <Face who={first} size={size} live={false} />;
+  if (!second) return <Face who={first} size={size} />;
   const each = Math.round(size * (2 / 3));
   const ring = scheme === "dark" ? "#0B0C0A" : "#EEF0EC";
   return (
@@ -72,7 +72,7 @@ export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: n
       importantForAccessibility="no-hide-descendants"
     >
       <View style={[styles.pairFace, { left: 0, top: 0 }]}>
-        <Face who={first} size={each} live={false} />
+        <Face who={first} size={each} />
       </View>
       <View
         style={[
@@ -81,7 +81,7 @@ export function FacePair({ faces, size }: { faces: readonly GroupFace[]; size: n
           { right: 0, bottom: 0, borderColor: ring, borderRadius: Math.round(each * 0.3) + 2 },
         ]}
       >
-        <Face who={second} size={each} live={false} />
+        <Face who={second} size={each} />
       </View>
     </View>
   );

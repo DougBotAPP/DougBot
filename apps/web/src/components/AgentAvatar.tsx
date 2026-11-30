@@ -1,5 +1,5 @@
-import type { Actor } from "@dougbot/client";
-import { agentStateIn, botStateIn } from "@dougbot/client";
+import type { Actor, RunBotState } from "@dougbot/client";
+import { agentStateIn, botStateIn, createFinishTracker } from "@dougbot/client";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import {
@@ -183,7 +183,7 @@ function LiveAgentAvatar({
   const asks = shown?.waiting === true;
   const effectiveAsleep = asleep ?? isOutOfOffice(shown?.line);
   const idle = running ? "thinking" : asks ? "waiting" : effectiveAsleep ? "sleeping" : "idle";
-  const finished = useJustFinished(agentId, doing ?? "idle");
+  const finished = useJustFinished(agentId, doing);
   const resolvedPresence = wantPresence
     ? (shown?.presence ?? null)
     : typeof presence === "string"
@@ -210,38 +210,20 @@ function LiveAgentAvatar({
 }
 
 /**
- * A reply that just ended: the bot shows "terminou" (IDENTIDADE.md §7), then rests. The kit's celebration turn takes
- * 3.87 s (`DONE_TURN_S`): the face holds it a hair longer so the turn is never cut, then goes back to `ok`.
+ * A reply that just ended: the bot shows "terminou" (IDENTIDADE.md §7), then rests. Uses the shared finish tracker
+ * (`packages/client/src/lib/bot-state.ts`, 4000 ms for the kit's 3.87 s celebration turn) so every face of the agent
+ * celebrates together.
  */
-const FINISHED_MS = 4000;
-/**
- * When each agent's reply ended, shared by every face of it: the face that saw the run end (the list's, the rail's)
- * marks it, and a face drawn after it (the reply's own message, which takes the live row's place) still celebrates.
- */
-const finishedAt = new Map<string, number>();
-const finishedListeners = new Set<() => void>();
-function markFinished(agentId: string) {
-  finishedAt.set(agentId, Date.now() + FINISHED_MS);
-  for (const l of finishedListeners) l();
-  setTimeout(() => {
-    if ((finishedAt.get(agentId) ?? 0) <= Date.now()) finishedAt.delete(agentId);
-    for (const l of finishedListeners) l();
-  }, FINISHED_MS + 20);
-}
-const subscribeFinished = (l: () => void) => {
-  finishedListeners.add(l);
-  return () => finishedListeners.delete(l);
-};
-function useJustFinished(agentId: string, live: string): boolean {
-  const was = useRef(live);
+const finishTracker = createFinishTracker();
+function useJustFinished(agentId: string, live: RunBotState | null): boolean {
+  const was = useRef<RunBotState | null>(live);
   useEffect(() => {
-    // Out of work it did (thinking or at work); a wait that ends was no reply.
-    if (was.current !== "idle" && was.current !== "pedindo" && live === "idle") markFinished(agentId);
+    finishTracker.onTransition(agentId, was.current, live);
     was.current = live;
   }, [agentId, live]);
   return useSyncExternalStore(
-    subscribeFinished,
-    () => (finishedAt.get(agentId) ?? 0) > Date.now(),
+    finishTracker.subscribe,
+    () => finishTracker.isFinished(agentId),
     () => false,
   );
 }

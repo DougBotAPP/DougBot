@@ -132,6 +132,7 @@ export const ConversationRowView = memo(function ConversationRowView({
   const work = useAgentWorkLine(r.kind === "dm" && agentDm ? r.with.id : null);
   // Waiting for its offline computer: dozing, no working orbit (its run only waits).
   const away = agentState?.kind === "computer";
+  const waitingOnMe = agentState?.kind === "waiting" || work?.tone === "you";
   const working =
     r.kind === "channel" || away ? false : r.working || agentState?.kind === "working" || work?.tone === "working";
   const leading =
@@ -139,8 +140,10 @@ export const ConversationRowView = memo(function ConversationRowView({
       agentDm ? (
         <AgentFace
           agentId={r.with.id}
+          channelId={r.channelId || undefined}
           size={avatar - 2}
-          mode={away ? "rest" : working ? "run" : "idle"}
+          mode={away ? "sleep" : working ? "run" : "idle"}
+          {...(waitingOnMe ? { estado: "pedindo" as const } : {})}
           live={live}
           presence
         />
@@ -148,9 +151,15 @@ export const ConversationRowView = memo(function ConversationRowView({
         <Face who={{ type: r.with.type, id: r.with.id }} size={avatar} live={false} presence />
       )
     ) : r.kind === "mission" && r.mission ? (
-      <AgentFace agentId={r.mission.agentId} size={avatar - 2} mode={working ? "run" : "idle"} live={live} />
+      <AgentFace
+        agentId={r.mission.agentId}
+        channelId={r.channelId}
+        size={avatar - 2}
+        mode={working ? "run" : "idle"}
+        live={live}
+      />
     ) : r.kind === "thread" || r.kind === "mission" ? (
-      <Face who={r.face} size={r.face.type === "agent" ? avatar - 2 : avatar} live={live} />
+      <Face who={r.face} channelId={r.channelId} size={r.face.type === "agent" ? avatar - 2 : avatar} live={live} />
     ) : (
       <ChannelFace
         channelId={r.kind === "channel" ? r.channelId : null}

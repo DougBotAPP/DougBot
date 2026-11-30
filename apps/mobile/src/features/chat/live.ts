@@ -67,6 +67,7 @@ import { isReturnLine } from "@dougbot/client/lib/notices";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { clearChannelStreams, publishChannelStreams } from "@/agent/bot-live-state";
 import { onSessionEvent } from "../sessions/session-summary";
 import { useConnection, useMeId } from "../shared/hooks";
 import { withContinued } from "./turn";
@@ -559,6 +560,13 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     },
     [api, orgId, channelId, qc],
   );
+
+  // Publish live run state so every AgentFace (header, working line, messages, lists) reflects `botStateIn` and
+  // celebrates `terminou` when a run finishes (docs/adr/doug-0083-bot-alive.md).
+  useEffect(() => {
+    publishChannelStreams(channelId, state.streams);
+  }, [channelId, state.streams]);
+  useEffect(() => () => clearChannelStreams(channelId), [channelId]);
 
   // Each list keeps its identity until its own part changes: someone typing redraws the line, not the timeline.
   const runs = useMemo(() => runsInChannel(state.streams, channelId), [state.streams, channelId]);
