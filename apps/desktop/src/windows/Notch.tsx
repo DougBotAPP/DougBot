@@ -109,6 +109,8 @@ export function Notch() {
   const [bodyHeight, setBodyHeight] = useState(0);
   const [message, setMessage] = useState<IslandMessage | null>(null);
   const [held, setHeld] = useState(false);
+  // The opened message's first row, where the flying face lands.
+  const [identRow, setIdentRow] = useState(55);
   const lastPeek = useRef<ReactNode>(null);
   const body = useRef<HTMLDivElement>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -222,6 +224,8 @@ export function Notch() {
     info !== null &&
     (state.kind !== "idle" || showDone || mode === "open" || ((mode === "message" || mode === "note") && !!message));
   const note = mode === "note" && message ? message : null;
+  // The message the closed status shows: waiting for its click, or open (its face flies into the panel).
+  const waiting = (mode === "note" || mode === "message") && message ? message : null;
 
   // The clock on the wing ticks while it shows.
   useEffect(() => {
@@ -302,7 +306,7 @@ export function Notch() {
 
   const swell = visible && hover && (mode === "closed" || mode === "note") && !sized;
   // A message waiting for its click, or agents at work: the lab's status layout and width.
-  const status = visible ? statusOf(note, state, homes, t) : null;
+  const status = visible ? statusOf(waiting, state, homes, t) : null;
   const closedWidth = status ? statusWidth(nw, status) : nw + WING * 2;
   const island = !showing
     ? { width: nw, height: nh, radius: 10 }
@@ -313,7 +317,7 @@ export function Notch() {
         : sized === "peek"
           ? { width: PEEK.width, height: nh + PEEK.extra, radius: 22 }
           : swell
-            ? { width: closedWidth + HOVER.width, height: nh + HOVER.height, radius: 16 }
+            ? { width: closedWidth + HOVER.width, height: nh + HOVER.height, radius: 14 }
             : { width: closedWidth, height: nh, radius: 14 };
   const big = showing && sized !== null;
   const shoulder = big ? SHOULDER.big : SHOULDER.closed;
@@ -361,6 +365,8 @@ export function Notch() {
     "--dk-notch-s": `${shoulder}px`,
     "--dk-notch-top": `${nh}px`,
     "--dk-notch-ear": `${sized ? nh : island.height}px`,
+    // The closed width: what sits beside the notch stays where it was while the island swells or opens.
+    "--dk-notch-cw": `${closedWidth}px`,
   } as CSSProperties;
   // The dropped line, kept while it fades out (what it said may be gone by then: a timer cleared it).
   const peekNode =
@@ -409,7 +415,25 @@ export function Notch() {
               }}
             />
           )}
-          {status && !sized && <StatusWings status={status} />}
+          {status && (!sized || sized === "message") && (
+            <StatusWings
+              status={status}
+              // Opening a message, as the lab's shared motion: the face flies to its place in the panel (a 36 px
+              // face 16 px in, centered on the panel's first row) and the badge drops away as the panel comes.
+              fly={
+                sized === "message"
+                  ? {
+                      face: {
+                        x: closedWidth / 2 - 12 - 9 - (MESSAGE_WIDTH / 2 - 16 - 18),
+                        y: nh / 2 + 12 + identRow / 2,
+                        scale: 2,
+                      },
+                      badge: { x: 33.75 + (COMPACT.max + (nw - COMPACT.notch) - closedWidth) / 2, y: 49.5 },
+                    }
+                  : null
+              }
+            />
+          )}
           {visible && !(status && !sized) && sized !== "open" && sized !== "message" && (
             <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={sized === "peek"} />
           )}
@@ -423,7 +447,7 @@ export function Notch() {
               type="button"
               className="dk-notch__top"
               aria-label={t("desktop.common.close")}
-              onClick={() => setMode("closed")}
+              onClick={() => (mode === "message" ? closeMessage() : setMode("closed"))}
             />
           )}
           {shown === "message" && message && (
@@ -436,6 +460,8 @@ export function Notch() {
                 onHold={setHeld}
                 onAct={haptic}
                 onDone={dropMessage}
+                faceFlies={!!status}
+                onRow={setIdentRow}
               />
             </div>
           )}
@@ -461,6 +487,8 @@ function MessagePanel({
   onHold,
   onAct,
   onDone,
+  faceFlies,
+  onRow,
 }: {
   home: Home | undefined;
   message: IslandMessage;
@@ -468,6 +496,9 @@ function MessagePanel({
   onHold: (held: boolean) => void;
   onAct: () => void;
   onDone: () => void;
+  /** The closed status's face flies into this panel: its place is kept empty for it. */
+  faceFlies: boolean;
+  onRow: (height: number) => void;
 }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -537,8 +568,18 @@ function MessagePanel({
   const said = message.approval?.title || message.text;
   return (
     <div className="dk-notch__msg">
-      <div className="dk-notch__ident-row">
-        <AgentFace agent={agent} size="md" expression={message.mode === "failed" ? undefined : "happy"} />
+      <div
+        className="dk-notch__ident-row"
+        ref={(el) => {
+          // Its layout height, not the scaled one it has while the panel grows in.
+          if (el) onRow(el.offsetHeight);
+        }}
+      >
+        {faceFlies ? (
+          <span className="dk-notch__ident-slot" aria-hidden="true" />
+        ) : (
+          <AgentFace agent={agent} size="md" expression={message.mode === "failed" ? undefined : "happy"} />
+        )}
         <span className="dk-notch__ident-copy">
           <span className="dk-notch__ident-title">
             {before.trim() && <span className="dk-notch__ident-status">{before.trim()}</span>}
@@ -710,11 +751,25 @@ export function statusWidth(notch: number, status: Status, measure: (text: strin
 }
 
 /** The lab's closed status: faces and a name on the left, the colored badge on the right. */
-function StatusWings({ status }: { status: Status }) {
+interface Fly {
+  face: { x: number; y: number; scale: number };
+  badge: { x: number; y: number };
+}
+function StatusWings({ status, fly }: { status: Status; fly: Fly | null }) {
+  // A new kind swaps in blurred, as the lab's mode swap; the same kind keeps still.
   return (
     <>
-      <span className="dk-notch__wing dk-notch__wing--l dk-notch__ident">
-        <span className="dk-notch__faces">
+      <span
+        key={`l-${status.badge}`}
+        className="dk-notch__wing dk-notch__wing--l dk-notch__ident"
+        data-flying={fly ? "" : undefined}
+      >
+        <span
+          className="dk-notch__faces"
+          style={
+            fly ? { transform: `translate(${fly.face.x}px, ${fly.face.y}px) scale(${fly.face.scale})` } : undefined
+          }
+        >
           {status.faces.map((f) => (
             <AgentFace
               key={f.id || f.name}
@@ -727,7 +782,12 @@ function StatusWings({ status }: { status: Status }) {
         </span>
         {status.name && <span className="dk-notch__name">{status.name}</span>}
       </span>
-      <span className="dk-notch__wing dk-notch__wing--r">
+      <span
+        key={`r-${status.badge}`}
+        className="dk-notch__wing dk-notch__wing--r dk-notch__status-r"
+        data-flying={fly ? "" : undefined}
+        style={fly ? { transform: `translate(${fly.badge.x}px, ${fly.badge.y}px) scale(1.08)` } : undefined}
+      >
         <StatusBadge kind={status.badge} label={status.label} />
       </span>
     </>

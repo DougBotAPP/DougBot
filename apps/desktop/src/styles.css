@@ -2129,7 +2129,9 @@ body[data-window="notch"] {
 /* A still shadow under the dropped or swollen island (never animated). */
 .dk-notch__shape[data-big] .dk-notch__island,
 .dk-notch__shape[data-hover] .dk-notch__island {
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 10px rgba(0, 0, 0, 0.6),
+    inset 0 -1px 0 rgba(228, 228, 228, 0.04);
 }
 .dk-notch__island {
   position: absolute;
@@ -2243,14 +2245,58 @@ body[data-window="notch"] {
   border-radius: 999px;
   box-shadow: 0 0 0 1px #000;
 }
-/* Under the pointer a status grows from its outer edge, so the face and the badge stay inside the island. */
-.dk-notch__shape[data-hover] .dk-notch__ident {
-  transform-origin: left center;
-  transform: translate(-4px, 4px) scale(1.22);
+/* As the lab's island, what sits beside the notch keeps its place while the island swells or opens (the
+   island grows around it); the pointer's motion is the same translate and scale, the face from its center
+   and the badge from its left edge. */
+.dk-notch__shape:not([data-big]) .dk-notch__wing--l,
+.dk-notch__ident {
+  left: calc(50% - var(--dk-notch-cw) / 2 + 12px);
 }
-.dk-notch__shape[data-hover] .dk-notch__wing--r:has(.dk-notch__badge) {
-  transform-origin: right center;
-  transform: translate(4px, 4px) scale(1.08);
+.dk-notch__shape:not([data-big]) .dk-notch__wing--r,
+.dk-notch__status-r {
+  right: calc(50% - var(--dk-notch-cw) / 2 + 12px);
+}
+.dk-notch__ident {
+  z-index: 2;
+  transform-origin: 9px center;
+}
+.dk-notch__status-r {
+  z-index: 2;
+  transform-origin: left center;
+  transition:
+    transform var(--dk-notch-time) var(--dk-notch-spring),
+    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Opening a message: the face flies to the panel (its transform is set inline) and grows to 36 px, the name
+   fades at once, and the badge drops away fading (the lab's shared leading and trailing motion). */
+.dk-notch__faces {
+  transform-origin: center;
+  transition: transform var(--dk-notch-time) var(--dk-notch-spring);
+}
+.dk-notch__ident[data-flying] .dk-notch__name {
+  opacity: 0;
+}
+.dk-notch__name {
+  transition: opacity 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dk-notch__status-r[data-flying] {
+  opacity: 0;
+}
+.dk-notch__ident-slot {
+  width: 36px;
+  height: 36px;
+}
+/* A new kind of status swaps in as the lab's mode swap: from blurred, faded and a little smaller. */
+.dk-notch__ident,
+.dk-notch__status-r {
+  animation: dk-notch-swap 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes dk-notch-swap {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.92);
+  }
 }
 /* The name keeps the lab's 6 px from the face (the left wing's own rule overlaps faces). */
 .dk-notch__wing--l > .dk-notch__name {
@@ -2381,6 +2427,10 @@ body[data-window="notch"] {
     transform: translateY(-12px) scale(0.86);
   }
 }
+/* The lab's panel padding under a message: 8, 16 and 16 at the bottom. */
+.dk-notch__body:has(> .dk-notch__msg) {
+  padding-bottom: 16px;
+}
 /* A message opened from the notch, as the lab's `message-first` panel: who and what on one block (a 35 px
    face, "Rosa respondeu", two lines, when), the reply, then the unread count, Dispensar and Abrir chat. */
 .dk-notch__msg {
@@ -2464,13 +2514,24 @@ body[data-window="notch"] {
   color: #5fc48a;
 }
 .dk-notch__reply {
+  height: 32px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 4px 4px 14px;
+  gap: 4px;
+  padding: 0 3px 0 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+}
+/* The lab's send: a 24 px round button inside the field. */
+.dk-notch__reply .ac-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 999px;
 }
 .dk-notch__reply:focus-within {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
@@ -2479,7 +2540,7 @@ body[data-window="notch"] {
   all: unset;
   flex: 1;
   min-width: 0;
-  height: 28px;
+  height: 30px;
   font-size: 13px;
   color: #f2f2ef;
 }
