@@ -80,6 +80,32 @@ const flag = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
+if (process.env.FAKE_SPAWN_PIDS) {
+  const pidsFile = process.env.FAKE_SPAWN_PIDS;
+  const childEnv = { ...process.env };
+  delete childEnv.FAKE_SPAWN_PIDS;
+  const startChild = (script, detached) =>
+    new Promise((resolve) => {
+      const c = spawn(process.execPath, ["-e", script], {
+        env: childEnv,
+        stdio: ["ignore", "pipe", "ignore"],
+        detached,
+      });
+      c.stdout.once("data", () => {
+        c.stdout.destroy();
+        c.unref();
+        resolve(c.pid);
+      });
+    });
+  const [mcpPid, devPid] = await Promise.all([
+    startChild(
+      'process.on("SIGTERM", () => {}); process.stdout.write("ready\\n"); setInterval(() => {}, 10000);',
+      false,
+    ),
+    startChild('process.stdout.write("ready\\n"); setInterval(() => {}, 10000);', true),
+  ]);
+  appendFileSync(pidsFile, `${JSON.stringify({ cliPid: process.pid, mcpPid, devPid })}\n`);
+}
 if (flag("--json-schema") !== undefined) {
   await route();
   process.exit(0);

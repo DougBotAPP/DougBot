@@ -451,6 +451,7 @@ export class CodexBrain implements Brain {
       ...(this.deps.keepAlive === false ? { keepAlive: false } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(turn.personWaiting ? { personWaiting: true } : {}),
+      ...(turn.idleTier ? { idleTier: turn.idleTier } : {}),
     };
 
     const events = channel<BrainEvent>();

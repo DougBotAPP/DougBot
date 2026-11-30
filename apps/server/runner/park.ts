@@ -24,6 +24,7 @@ export interface ParkDone {
   id: string;
   desktops: number;
   browsers: number;
+  clis?: number;
 }
 
 export function askPark(home: string): ParkAsk {
@@ -48,7 +49,10 @@ export function ackPark(home: string, done: ParkDone) {
 /** What the runner did for the ask `id`, once it did. */
 export function parkDone(home: string, id: string): ParkDone | null {
   const done = readJson<Partial<ParkDone>>(path.join(home, PARK_ACK_FILE));
-  return done?.id === id && typeof done.desktops === "number" && typeof done.browsers === "number"
+  return done?.id === id &&
+    typeof done.desktops === "number" &&
+    typeof done.browsers === "number" &&
+    (done.clis === undefined || typeof done.clis === "number")
     ? (done as ParkDone)
     : null;
 }

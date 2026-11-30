@@ -191,8 +191,9 @@ Every command takes --home <dir> (default $AGENTES_RUNNER_HOME or ~/${RUNNER_DIR
 On the server's own computer each organization has its own connection in <home>/orgs: folders and tools
 take --org <id | name> to pick one when it serves several.
 Config: <home>/config.json, mode 600. For background tasks, optional "maxConcurrentTasks" (default 3)
-and "taskMaxSeconds" (default 14400). For agents thinking with Claude Code, optional "brainIdleMinutes"
-(default 20 on Linux, 3 elsewhere) and "brainMaxProcesses" (default 2 on Linux, 1 elsewhere). Changes apply while it runs.
+and "taskMaxSeconds" (default 14400). For agents thinking with Claude Code or Codex, optional
+"brainIdleMinutes" (overrides profile defaults: Claude Code 10 min default / 45 min coding, Codex 30 min;
+3 min on Windows) and "brainMaxProcesses" (default 1). Changes apply while it runs.
 Background tasks keep running when the runner restarts. Their logs are in tasks/.
 Commands run as the user that runs the runner. Consider a dedicated OS user.`;
 
@@ -858,7 +859,13 @@ async function park(): Promise<number> {
   for (const until = Date.now() + PARK_ANSWER_MS; Date.now() < until; await sleep(100)) {
     const done = parkDone(home, ask.id);
     if (!done) continue;
-    console.log(JSON.stringify({ desktops: done.desktops, browsers: done.browsers }));
+    console.log(
+      JSON.stringify({
+        desktops: done.desktops,
+        browsers: done.browsers,
+        ...(done.clis !== undefined ? { clis: done.clis } : {}),
+      }),
+    );
     return 0;
   }
   console.error("The runner didn't answer in time.");

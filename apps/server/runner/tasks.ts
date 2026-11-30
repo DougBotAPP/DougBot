@@ -414,8 +414,21 @@ if (spec.maxSeconds > 0) setTimeout(() => stop("timeout"), spec.maxSeconds * 100
 const poll = setInterval(() => { if (existsSync(file("cancel"))) stop("canceled"); }, 1000);
 child.on("error", (e) => { clearInterval(beat); clearInterval(poll); finish({ exitCode: 127, signal: null, error: String(e && e.message || e) }); });
 // Killed by a SIGTERM we didn't send: interrupted only if one reaches this wrapper too (its whole scope stopped).
-// Its last output first (a program it left running may hold the pipes: two seconds at most).
-child.on("exit", (code, signal) => Promise.race([drained, new Promise((r) => setTimeout(r, 2000))]).then(() => { clearInterval(beat); clearInterval(poll); exited = { code, signal }; if (!reason && signal === "SIGTERM") setTimeout(settle, ${OUTSIDE_SIGTERM_WAIT_MS}); else settle(); }));
+// Its last output first (a program it left running may hold the pipes: two seconds at most). For Claude/Codex tasks
+// (spec.cleanGroup, doug-0095 §1), any MCP child left in the CLI's process group gets SIGTERM and up to 2 s before SIGKILL.
+const cleanGroup = () => {
+  if (!spec.cleanGroup || process.platform === "win32" || !child.pid || child.pid <= 1 || child.pid === process.pid) return Promise.resolve();
+  try { process.kill(-child.pid, "SIGTERM"); } catch (e) { if (e && e.code === "ESRCH") return Promise.resolve(); }
+  return new Promise((done) => {
+    const gone = () => {
+      try { process.kill(-child.pid, 0); return false; } catch (e) { return Boolean(e && e.code === "ESRCH"); }
+    };
+    if (gone()) return done();
+    const look = setInterval(() => { if (gone()) { clearInterval(look); clearTimeout(hard); done(); } }, 50);
+    const hard = setTimeout(() => { clearInterval(look); try { process.kill(-child.pid, "SIGKILL"); } catch {} done(); }, 2000);
+  });
+};
+child.on("exit", (code, signal) => Promise.all([Promise.race([drained, new Promise((r) => setTimeout(r, 2000))]), cleanGroup()]).then(() => { clearInterval(beat); clearInterval(poll); exited = { code, signal }; if (!reason && signal === "SIGTERM") setTimeout(settle, ${OUTSIDE_SIGTERM_WAIT_MS}); else settle(); }));
 `;
 
 /** The wrapper every task runs under (written next to the journal; plain JS for Node and Bun). */
@@ -1351,6 +1364,7 @@ export class TaskManager {
         verbatim: shell.verbatim,
         cwd,
         maxSeconds,
+        ...(executor === "claude" || executor === "codex" ? { cleanGroup: true } : {}),
         ...(signIn?.token ? { tokenFd: true } : {}),
       });
       if (executor !== "shell") writeFileSync(path.join(dir, "stdin.txt"), input, { mode: 0o600 });
@@ -1746,6 +1760,7 @@ export class TaskManager {
         verbatim: shell.verbatim,
         cwd: t.cwd,
         maxSeconds: t.maxSeconds,
+        ...(t.executor === "claude" || t.executor === "codex" ? { cleanGroup: true } : {}),
         ...(launch?.token ? { tokenFd: true } : {}),
       });
       for (const f of ["exit.json", "alive", "child.pid", "cancel"]) rmSync(path.join(dir, f), { force: true });
