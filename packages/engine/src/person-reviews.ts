@@ -4,6 +4,7 @@ import { requireChannelAccess } from "./channels";
 import { line, submitEditorVideo } from "./editor-delivery";
 import { NotFoundError, ValidationError } from "./errors";
 import { openTaskConversation } from "./issues";
+import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { answerRounds } from "./review-rounds";
 import {
   cleanReviewText,
@@ -213,6 +214,17 @@ export async function sendPersonWork(
     const what = medium === "design" ? "a peça" : "o vídeo";
     const body = `Enviei a V${review.version} de «${review.title}» (${what}) para revisão.${note ? `\n\n${note}` : ""}`;
     await line(deps, review, { userId }, body, "sent");
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      orgId,
+      review,
+      { kind: "team_review", reviewStatus: "in_review" },
+      {
+        actor: { type: "person", userId },
+        auditActor: { type: "person", id: userId },
+        details: { version: review.version, medium },
+      },
+    ).catch(() => {});
   }
   const [summary] = await reviewSummaries(deps.db, orgId, [reviewId]);
   if (!summary) throw new Error("review not found after send");

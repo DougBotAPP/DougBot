@@ -2,6 +2,7 @@ import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
 import { portalPlaceOf } from "./design-delivery";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import {
@@ -180,6 +181,20 @@ export async function sendDesignForReview(
     await tx.insert(videoReviewVersions).values({ orgId: ctx.orgId, reviewId: row.id, version: 1, ...version });
     return row.id;
   });
+  const [reviewRow] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
+  if (reviewRow) {
+    await syncTaskForReviewEvent(
+      { db: deps.db, pubsub: deps.pubsub },
+      ctx.orgId,
+      reviewRow,
+      { kind: "team_review", reviewStatus: "in_review" },
+      {
+        actor: { type: "agent", agentId: ctx.agentId, channelId: ctx.channelId, runId: ctx.runId },
+        auditActor: { type: "agent", id: ctx.agentId },
+        details: { version: reviewRow.version, medium: "design" },
+      },
+    ).catch(() => {});
+  }
   const [review] = await reviewSummaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("design review not found after send");
   return { review, link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id), created };

@@ -55,6 +55,12 @@ interface Peer {
   makingOffer: boolean;
   ignoreOffer: boolean;
   unknown: Map<string, MediaStream>;
+  /** ICE candidates that arrived before `setRemoteDescription` completed. */
+  pendingIce: Record<string, unknown>[];
+  /** Serializes signaling steps per peer so concurrent offers/candidates never race. */
+  queue: Promise<void>;
+  /** Delayed ICE restart when a network blip leaves the connection disconnected. */
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export class PhoneRoom {
@@ -82,6 +88,7 @@ export class PhoneRoom {
   private hosting = false;
   private timers: ReturnType<typeof setInterval>[] = [];
   private off: (() => void) | null = null;
+  private offReconnect: (() => void) | null = null;
   private torn = false;
   private said = 0;
 
@@ -119,6 +126,10 @@ export class PhoneRoom {
     const ids = this.state.room?.agentIds ?? [];
     return ids.flatMap((id) => this.o.agents.filter((a) => a.id === id));
   }
+  /** Refreshes the directory of known agents while the call is live. */
+  setAgents(agents: FloorAgent[]) {
+    this.o.agents = agents;
+  }
 
   // ── Start, join, leave ──
   async start(agentIds: string[], options: { topic?: string | null; invite?: string[] } = {}) {
@@ -128,6 +139,11 @@ export class PhoneRoom {
       startCallAudio(this.state.route);
       this.off =
         this.o.connection?.onUserEvent((e) => this.onEvent(e as { type: string; [key: string]: unknown })) ?? null;
+      this.offReconnect =
+        this.o.connection?.onReconnect(() => {
+          void this.ping();
+          this.recoverPeers();
+        }) ?? null;
       const room = await this.o.api.liveVoice.joinRoom(this.o.orgId, this.o.channelId, agentIds, {
         topic: options.topic ?? null,
         language: this.o.language,
@@ -155,6 +171,24 @@ export class PhoneRoom {
     const room = this.state.room;
     if (!room || !userIds.length) return { invited: [], refused: [] };
     return this.o.api.liveVoice.invite(this.o.orgId, room.id, userIds, this.o.language);
+  }
+
+  /** Invites agents into the ongoing call: the elected host opens their live voices. */
+  async addAgents(agentIds: string[]) {
+    const room = this.state.room;
+    if (!room || !agentIds.length) return room;
+    const next = await this.o.api.liveVoice.addAgents(this.o.orgId, room.id, agentIds);
+    await this.applyRoom(next);
+    return next;
+  }
+
+  /** Removes an agent from the ongoing call: the host closes its voice and everyone drops its tile. */
+  async removeAgent(agentId: string) {
+    const room = this.state.room;
+    if (!room) return null;
+    const next = await this.o.api.liveVoice.removeAgent(this.o.orgId, room.id, agentId);
+    await this.applyRoom(next);
+    return next;
   }
 
   /** Leaves; the others go on (the host's place passes to the next person). */
@@ -249,9 +283,17 @@ export class PhoneRoom {
     const others = new Set(room.people.map((p) => p.userId).filter((u) => u !== this.o.me));
     for (const userId of others) if (!this.peers.has(userId)) this.openPeer(userId);
     for (const [userId] of this.peers) if (!others.has(userId)) this.closePeer(userId);
+    const wantedAgents = new Set(room.agentIds);
+    for (const [streamId, agentId] of [...this.agentStreams])
+      if (!wantedAgents.has(agentId)) this.agentStreams.delete(streamId);
+    for (const [trackId, who] of [...this.tracks])
+      if (who.startsWith("agent:") && !wantedAgents.has(who.slice(6))) this.tracks.delete(trackId);
+    if (this.state.holder && !wantedAgents.has(this.state.holder) && !this.isHost) this.set({ holder: null });
     if (this.isHost && !this.hosting) {
       this.hosting = true;
       await this.startVoices();
+    } else if (this.isHost && this.hosting) {
+      await this.syncVoices();
     } else if (!this.isHost && this.hosting) {
       this.hosting = false;
       await this.closeVoices();
@@ -266,8 +308,42 @@ export class PhoneRoom {
 
   private openPeer(userId: string) {
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    const peer: Peer = { pc, polite: this.o.me < userId, makingOffer: false, ignoreOffer: false, unknown: new Map() };
+    const peer: Peer = {
+      pc,
+      polite: this.o.me < userId,
+      makingOffer: false,
+      ignoreOffer: false,
+      unknown: new Map(),
+      pendingIce: [],
+      queue: Promise.resolve(),
+      reconnectTimer: null,
+    };
     this.peers.set(userId, peer);
+    const clearReconnect = () => {
+      if (peer.reconnectTimer) {
+        clearTimeout(peer.reconnectTimer);
+        peer.reconnectTimer = null;
+      }
+    };
+    const restart = () => {
+      if (this.torn || this.peers.get(userId) !== peer) return;
+      try {
+        pc.restartIce();
+      } catch {}
+    };
+    pc.addEventListener("iceconnectionstatechange", () => {
+      const state = pc.iceConnectionState;
+      if (state === "connected" || state === "completed") clearReconnect();
+      else if (state === "failed") {
+        clearReconnect();
+        restart();
+      } else if (state === "disconnected" && !peer.reconnectTimer) {
+        peer.reconnectTimer = setTimeout(() => {
+          peer.reconnectTimer = null;
+          if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") restart();
+        }, 4000);
+      }
+    });
     pc.addEventListener("negotiationneeded", async () => {
       try {
         peer.makingOffer = true;
@@ -291,7 +367,11 @@ export class PhoneRoom {
     pc.addEventListener("track", (e) => {
       const stream = e.streams[0];
       const track = e.track;
-      if (!stream || !track || track.kind !== "audio") return;
+      if (track?.kind !== "audio") return;
+      if (!stream) {
+        this.tracks.set(track.id, `person:${userId}`);
+        return;
+      }
       const agentId = this.agentStreams.get(stream.id);
       if (agentId) this.tracks.set(track.id, `agent:${agentId}`);
       else if (this.state.room?.hostUserId === userId) {
@@ -305,60 +385,79 @@ export class PhoneRoom {
     if (this.mic) for (const track of this.mic.getAudioTracks()) pc.addTrack(track, this.mic);
   }
 
+  private recoverPeers() {
+    for (const peer of this.peers.values()) {
+      if (peer.pc.iceConnectionState === "disconnected" || peer.pc.iceConnectionState === "failed") {
+        try {
+          peer.pc.restartIce();
+        } catch {}
+      }
+    }
+  }
+
   private closePeer(userId: string) {
     const peer = this.peers.get(userId);
     if (!peer) return;
+    if (peer.reconnectTimer) clearTimeout(peer.reconnectTimer);
     peer.pc.close();
     this.peers.delete(userId);
     for (const [id, who] of this.tracks) if (who === `person:${userId}`) this.tracks.delete(id);
   }
 
-  private async onSignal(from: string, data: Signal) {
+  private onSignal(from: string, data: Signal) {
     if (!this.peers.has(from)) this.openPeer(from);
     const peer = this.peers.get(from);
     if (!peer) return;
+    peer.queue = peer.queue
+      .then(() => this.handleSignal(from, peer, data))
+      .catch(() => {
+        // A failed step is retried by the next negotiation.
+      });
+  }
+
+  private async handleSignal(from: string, peer: Peer, data: Signal) {
+    if (this.torn || this.peers.get(from) !== peer) return;
     const { pc } = peer;
-    try {
-      if (data.kind === "desc" && data.description?.sdp) {
-        const description = { type: data.description.type, sdp: data.description.sdp };
-        const collision = description.type === "offer" && (peer.makingOffer || pc.signalingState !== "stable");
-        peer.ignoreOffer = !peer.polite && collision;
-        if (peer.ignoreOffer) return;
-        // The polite side gives way: its own offer goes back before it takes the other's.
-        if (collision) await pc.setLocalDescription({ type: "rollback", sdp: "" }).catch(() => {});
-        await pc.setRemoteDescription(description);
-        if (description.type === "offer") {
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          const desc = pc.localDescription;
-          if (desc) this.signal(from, { kind: "desc", description: { type: String(desc.type), sdp: desc.sdp } });
-        }
-      } else if (data.kind === "ice" && data.candidate) {
-        await pc.addIceCandidate(data.candidate).catch((error) => {
-          if (!peer.ignoreOffer) throw error;
-        });
-      } else if (data.kind === "tracks" && data.map) {
-        for (const [streamId, agentId] of Object.entries(data.map)) {
-          this.agentStreams.set(streamId, agentId);
-          const waiting = peer.unknown.get(streamId);
-          if (waiting) {
-            peer.unknown.delete(streamId);
-            for (const t of waiting.getAudioTracks()) this.tracks.set(t.id, `agent:${agentId}`);
-          }
+    if (data.kind === "desc" && data.description?.sdp) {
+      const description = { type: data.description.type, sdp: data.description.sdp };
+      const collision = description.type === "offer" && (peer.makingOffer || pc.signalingState !== "stable");
+      peer.ignoreOffer = !peer.polite && collision;
+      if (peer.ignoreOffer) return;
+      // The polite side gives way: its own offer goes back before it takes the other's.
+      if (collision) await pc.setLocalDescription({ type: "rollback", sdp: "" }).catch(() => {});
+      await pc.setRemoteDescription(description);
+      for (const candidate of peer.pendingIce.splice(0)) {
+        await pc.addIceCandidate(candidate).catch(() => {});
+      }
+      if (description.type === "offer") {
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        const desc = pc.localDescription;
+        if (desc) this.signal(from, { kind: "desc", description: { type: String(desc.type), sdp: desc.sdp } });
+      }
+    } else if (data.kind === "ice" && data.candidate) {
+      if (!pc.remoteDescription) {
+        peer.pendingIce.push(data.candidate);
+        return;
+      }
+      await pc.addIceCandidate(data.candidate).catch((error) => {
+        if (!peer.ignoreOffer) throw error;
+      });
+    } else if (data.kind === "tracks" && data.map) {
+      for (const [streamId, agentId] of Object.entries(data.map)) {
+        this.agentStreams.set(streamId, agentId);
+        const waiting = peer.unknown.get(streamId);
+        if (waiting) {
+          peer.unknown.delete(streamId);
+          for (const t of waiting.getAudioTracks()) this.tracks.set(t.id, `agent:${agentId}`);
         }
       }
-    } catch {
-      // A failed step is retried by the next negotiation.
     }
   }
 
   // ── Agents' voices, when this phone hosts ──
-  private async startVoices() {
-    const room = this.state.room;
-    const track = this.mic?.getAudioTracks()[0];
-    if (!room || !track) return;
-    const ids = room.agentIds;
-    if (!ids.length) return;
+  private ensureHost(room: LiveVoiceRoom) {
+    if (this.host) return this.host;
     this.host = new LiveHost({
       api: this.o.api.liveVoice,
       orgId: this.o.orgId,
@@ -379,8 +478,57 @@ export class PhoneRoom {
       onLiveCaption: (who, text) => this.liveCaption(who, text),
     });
     this.host.start(this.lines());
+    return this.host;
+  }
+
+  private async startVoices() {
+    const room = this.state.room;
+    const track = this.mic?.getAudioTracks()[0];
+    if (!room || !track) return;
+    const ids = room.agentIds;
+    if (!ids.length) return;
+    this.ensureHost(room);
     this.set({ agentVoices: Object.fromEntries(ids.map((id) => [id, "connecting" as const])) });
     await Promise.all(ids.map((agentId) => this.openVoice(agentId, track)));
+  }
+
+  /** Keeps hosted agent voices in sync when agents are invited or removed during an ongoing call. */
+  private async syncVoices() {
+    const room = this.state.room;
+    const track = this.mic?.getAudioTracks()[0];
+    if (!room || !track) return;
+    const wanted = new Set(room.agentIds);
+    const known = new Set([...this.legs.keys(), ...Object.keys(this.state.agentVoices)]);
+    for (const agentId of known) {
+      if (!wanted.has(agentId)) await this.closeVoice(agentId);
+    }
+    if (!room.agentIds.length) {
+      this.host?.stop();
+      this.host = null;
+      return;
+    }
+    const added = room.agentIds.filter((id) => !this.legs.has(id) && this.state.agentVoices[id] !== "connecting");
+    if (!added.length) return;
+    const hadHost = Boolean(this.host);
+    const host = this.ensureHost(room);
+    if (hadHost) for (const id of added) host.addAgent(id);
+    this.set({
+      agentVoices: {
+        ...this.state.agentVoices,
+        ...Object.fromEntries(added.map((id) => [id, "connecting" as const])),
+      },
+    });
+    await Promise.all(added.map((agentId) => this.openVoice(agentId, track)));
+  }
+
+  private async closeVoice(agentId: string) {
+    this.host?.removeAgent(agentId);
+    const leg = this.legs.get(agentId);
+    this.legs.delete(agentId);
+    const { [agentId]: _, ...rest } = this.state.agentVoices;
+    this.set({ agentVoices: rest });
+    for (const [id, who] of [...this.tracks]) if (who === `agent:${agentId}`) this.tracks.delete(id);
+    if (leg) await leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
   }
 
   private lines(): LiveRoomLine[] {
@@ -411,7 +559,7 @@ export class PhoneRoom {
           delegation: (id) => this.host?.delegated(agentId, id),
         },
       );
-      if (this.torn || !this.hosting) {
+      if (this.torn || !this.hosting || !this.state.room?.agentIds.includes(agentId)) {
         void leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
         return;
       }
@@ -496,6 +644,7 @@ export class PhoneRoom {
     this.torn = true;
     for (const t of this.timers) clearInterval(t);
     this.off?.();
+    this.offReconnect?.();
     void this.closeVoices();
     for (const userId of [...this.peers.keys()]) this.closePeer(userId);
     for (const t of this.mic?.getTracks() ?? []) t.stop();

@@ -5734,7 +5734,8 @@
         "list": "Wachtrij van {{name}}",
         "move": "Taak #{{number}} in de wachtrij verplaatsen. Sleep hem, of gebruik de pijltjestoetsen omhoog en omlaag.",
         "moved": "Taak #{{number}} staat nu op {{place}} van {{count}}."
-      }
+      },
+      "inReviewGroup": "In beoordeling ({{count}})"
     },
     "mission": "<b>{{name}}</b> heeft je nodig in een missie",
     "seeAll": "Alles bekijken",
@@ -9222,7 +9223,26 @@
       "files_removed": "heeft {{names}} uit de bijlagen gehaald",
       "criterion_checked": "heeft het criterium \"{{text}}\" aangevinkt",
       "criterion_unchecked": "heeft het criterium \"{{text}}\" uitgevinkt",
-      "agent_asked": "heeft {{name}} gevraagd het te doen"
+      "agent_asked": "heeft {{name}} gevraagd het te doen",
+      "status_changed_auto": "heeft de status automatisch gewijzigd in {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "kaart verplaatst naar Te doen",
+      "portal_in_production": "kaart verplaatst naar In productie",
+      "portal_sent_for_approval": "verzonden voor klantgoedkeuring",
+      "portal_new_version_sent": "nieuwe versie naar klant verzonden",
+      "portal_client_adjust_requested": "klant vroeg om aanpassingen",
+      "portal_client_approved": "goedgekeurd door klant",
+      "portal_scheduled": "bericht ingepland",
+      "portal_published": "bericht gepubliceerd",
+      "portal_card_done": "kaart gemarkeerd als afgerond",
+      "portal_card_shelved": "kaart verplaatst naar klantmateriaal",
+      "portal_card_unshelved": "kaart teruggezet in planning",
+      "portal_card_finance": "kaart verplaatst naar financiën",
+      "review_submitted": "oplevering verzonden voor interne beoordeling",
+      "review_changes_requested": "team vroeg om wijzigingen",
+      "review_approved": "goedgekeurd in interne beoordeling",
+      "final_deliverable_uploaded": "definitief bestand aan taak toegevoegd"
     }
   },
   "kanban": {
@@ -12056,6 +12076,15 @@
       "refused": "Kon {{names}} niet bellen: alleen wie dit gesprek beheert, kan er mensen aan toevoegen.",
       "none": "Iedereen in de werkruimte zit al in de oproep."
     },
+    "inviteAgent": {
+      "title": "Agent uitnodigen",
+      "lead": "De agent doet mee via live spraak, hoort de ruimte en iedereen hoort hem.",
+      "send": "Uitnodigen",
+      "inCall": "In het gesprek",
+      "none": "Er zijn nu geen andere agents die je kunt uitnodigen.",
+      "full": "Het gesprek heeft al het maximum van {{max}} agents bereikt.",
+      "noPermission": "Je hebt hier geen toestemming om met agents te praten."
+    },
     "ring": {
       "title": "{{name}} belt je",
       "where": "Spraakoproep in {{channel}}",
@@ -12111,6 +12140,8 @@
       "leave": "Oproep verlaten",
       "endAll": "Voor iedereen beëindigen",
       "invite": "Iemand bellen",
+      "inviteAgent": "Agent uitnodigen",
+      "removeAgent": "{{name}} uit het gesprek verwijderen",
       "endTitle": "Oproep voor iedereen beëindigen?",
       "endText": "De notities van de oproep gaan naar het gesprek en Doug BOSS stuurt het verslag met wat is besloten en de volgende stappen.",
       "hasWord": "{{name}} heeft het woord",
@@ -12237,7 +12268,9 @@
       "monthLimit": "De gesprekken hebben de creditlimiet van deze maand bereikt. Wie de workspace instelt, kan die verhogen in Instellingen › AI en abonnement › Spraak.",
       "updateApp": "Gesprekken hier gebruiken de huisstem. Werk de app bij om te bellen.",
       "noHouse": "De huisstem is hier niet beschikbaar.",
-      "badLimit": "Een limiet is een heel aantal credits."
+      "badLimit": "Een limiet is een heel aantal credits.",
+      "agentForbidden": "Je kunt hier niet met deze agent praten.",
+      "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
     }
   },
   "media": {
@@ -18476,7 +18509,8 @@
         "credential": "een AI-sleutel",
         "vault": "de Vault",
         "other": "de werkruimte"
-      }
+      },
+      "issueStatusAutoChanged": "Taak #{{number}} automatisch verplaatst naar {{status}} ({{reason}})"
     },
     "panel": {
       "label": "Auditdetail",
@@ -19209,7 +19243,8 @@
       "done": "Afgerond in {{duration}}",
       "failed": "Niet afgemaakt",
       "canceled": "Gestopt door {{name}} na {{duration}}",
-      "canceledAnon": "Gestopt na {{duration}}"
+      "canceledAnon": "Gestopt na {{duration}}",
+      "waitingComputerRetrying": "Gepauzeerd · wachten tot de computer terug is"
     },
     "task": "Taak #{{number}}",
     "stop": "Stoppen",
@@ -19281,7 +19316,8 @@
       "waitingOther": "Wacht op {{name}}",
       "queued": "In de rij · #{{position}}",
       "stripMore": "+{{count}} meer",
-      "seeInChat": "Bekijk in chat"
+      "seeInChat": "Bekijk in chat",
+      "waitingComputerRetrying": "Gepauzeerd · gaat verder zodra de computer terug is"
     }
   },
   "chat": {
@@ -19933,7 +19969,9 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was."
+      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
+      "work_computer_dropped": "Mijn computer viel midden in het werk weg. ik ga verder zodra hij weer terug is.",
+      "work_computer_resumed": "Ik ben weer terug. ik pak op waar ik gebleven was."
     }
   },
   "builtinTools": {

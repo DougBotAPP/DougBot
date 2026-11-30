@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { ZimMedia } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  createChannel,
   createPhoneToolSource,
   handlePhoneCallReport,
+  openDm,
   openPersonAgentDm,
   type PhoneDeps,
   phoneCallReadiness,
@@ -387,5 +389,31 @@ describe("a person asks their Doug for a call (docs/adr/doug-0055-redesign-vidro
       .from(schema.auditLog)
       .where(eq(schema.auditLog.orgId, f.org.id));
     expect(audit.map((a) => a.action)).toContain("phone.call_requested");
+  });
+
+  test("refuses posting a Doug phone call into a person DM or a channel without agents", async () => {
+    f = await setup({ rightHand: true });
+    const fake = service();
+    const d = deps(fake.fetch);
+    await savePhoneLine(d, f.owner.id, f.org.id, { url: URL_, token: TOKEN });
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const personDm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });
+    const peopleOnly = await createChannel(f.db, f.owner.id, f.org.id, { name: "cafe", visibility: "public" });
+
+    await expect(
+      requestPhoneCall(d, f.owner.id, f.org.id, {
+        target: "me",
+        to: "+5511999990101",
+        channelId: personDm.id,
+      }),
+    ).rejects.toMatchObject({ code: "phone.no_agent" });
+    await expect(
+      requestPhoneCall(d, f.owner.id, f.org.id, {
+        target: "me",
+        to: "+5511999990101",
+        channelId: peopleOnly.id,
+      }),
+    ).rejects.toMatchObject({ code: "phone.no_agent" });
+    expect(fake.calls).toHaveLength(0);
   });
 });

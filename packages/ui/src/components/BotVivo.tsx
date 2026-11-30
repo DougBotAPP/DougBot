@@ -7,11 +7,11 @@
  * kit falls back to the flat material by itself.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DougBotForma, DougBotOpcoes } from "../brand/dougbot-avatar.js";
+import { FIGURA_DA_FORMA, opcoesDoBot } from "../brand/bot-kit";
+import type { DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import {
   type AvatarVivo,
   type EstadoDoKit,
-  type FormaDoKit,
   type FundoDoKit,
   type MaterialDoKit,
   montarAvatar,
@@ -21,40 +21,7 @@ import { cx } from "../cx";
 import { BotFace } from "./BotFace";
 import { type BotTier, joinBotBudget } from "./bot-budget";
 
-/**
- * A free agent's form (picked from its trade in brand/dougbot-time.ts) as the kit's figure of the same trade, the
- * one the team's bot of that trade has. `squircle` (no trade found) stays as it is.
- */
-export const FIGURA_DA_FORMA: Record<DougBotForma, FormaDoKit> = {
-  petala: "flor",
-  monitor: "monitor-mesa",
-  quadrado: "megafone",
-  torre: "torre-xadrez",
-  moeda: "saco",
-  hexagono: "chip",
-  squircle: "squircle",
-};
-
-/**
- * Who is drawn, in the kit's words. Every key is always there: `atualizar` merges, so a key left out would keep the
- * value of the bot drawn before.
- */
-export function opcoesDoBot(bot: DougBotOpcoes, classico = false): OpcoesDoAvatar {
-  if (bot.bot) {
-    return { bot: bot.bot, classico, forma: undefined, cor: undefined, olho: undefined, acessorio: undefined };
-  }
-  const forma = bot.forma ?? "squircle";
-  const figura = classico ? forma : FIGURA_DA_FORMA[forma];
-  return {
-    bot: undefined,
-    classico: false,
-    forma: figura,
-    cor: bot.cor,
-    olho: bot.olhos,
-    // The headset is SONY's own detail: a free agent's monitor comes without it, as in the SVG drawer.
-    acessorio: figura === "monitor-mesa" ? null : bot.acessorio,
-  };
-}
+export { FIGURA_DA_FORMA, opcoesDoBot };
 
 export interface BotVivoProps {
   /** Who it is: `botDoAgente(...)` from brand/dougbot-time.ts, the same value BotFace takes. */

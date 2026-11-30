@@ -38,9 +38,11 @@ const KNOWN = {
   "house_ai.unavailable": "houseAi.unavailable",
   "fixed_ip.unavailable": "fixedIp.unavailable",
   "live_voice.bad_limit": "liveVoice.errors.badLimit",
+  "live_voice.agent_forbidden": "liveVoice.errors.agentForbidden",
   "live_room.ended": "liveVoice.errors.ended",
   "live_room.bad_audio": "liveVoice.errors.badAudio",
   "live_room.not_in": "liveVoice.errors.notIn",
+  "live_room.too_many_agents": "liveVoice.errors.tooManyAgents",
   // A new-password link an owner can't make (ADR 0158).
   "password_link.email": "errors.passwordLink.email",
   "password_link.server_owner": "errors.passwordLink.serverOwner",

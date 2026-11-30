@@ -76,6 +76,7 @@ import { ScheduleDialog } from "@/components/portal/ScheduleDialog";
 import { useQueueDrag } from "@/components/queue-drag";
 import { usePortalOn } from "@/components/SidebarSetup";
 import { useReviewWords } from "@/components/video-review/words";
+import { HomeRoster } from "@/components/widgets/HomeRoster";
 import { WidgetBoard } from "@/components/widgets/WidgetBoard";
 import { WidgetPanel } from "@/components/widgets/WidgetPanel";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -266,7 +267,7 @@ export function LabHome() {
     ? t(`home.greeting.${dayPart(new Date(now).getHours())}`, { name: first })
     : t("lab.home.title");
 
-  const showTeamAgenda = admin && shows("team") && Boolean(agenda) && (weeks > 0 || (agenda?.tasks.length ?? 0) > 0);
+  const showTeamAgenda = admin && shows("team") && Boolean(agenda) && (weeks > 0 || everyone.length > 0);
   const showPortalTasks =
     portalOn &&
     shows("tasks") &&
@@ -305,6 +306,9 @@ export function LabHome() {
             )}
           </div>
         </header>
+
+        {/* On a phone browser (where the sidebar is absent), Conversas starts with the conversations list. */}
+        <HomeRoster />
 
         {loading && (
           <SkeletonGroup label={t("common.loadingList")} className="lab-mural__tile lab-mural__ghost">

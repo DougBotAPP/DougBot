@@ -62,3 +62,53 @@ test("phone calls: readiness, the person's own number, and a request without a l
   expect(asked.status).toBe(400);
   expect(((await asked.json()) as { error: { code: string } }).error.code).toBe("phone.no_line");
 });
+
+test("person DMs and agentless channels refuse sessions and agent calls, but allow person-to-person voice rooms", async () => {
+  t = await createTestServer();
+  const ana = browser(t);
+  await signUp(ana, "ana@acme.test");
+  const { orgId, agentId } = await seedOrg(ana);
+  const api = (path: string, init?: Parameters<typeof ana>[1]) => ana(`/api/app/organizations/${orgId}${path}`, init);
+
+  // Add a second person and open a person-to-person DM plus an agentless channel.
+  const { url } = (await (await api("/invitations", { json: { email: "bia@acme.test", role: "member" } })).json()) as {
+    url: string;
+  };
+  const bia = browser(t);
+  await signUp(bia, "bia@acme.test");
+  await bia(`/api/app/invitations/${url.split("/invite/")[1]}/accept`, { json: {} });
+  const { members } = (await (await api("/members")).json()) as { members: { userId: string; email: string }[] };
+  const biaId = members.find((m) => m.email === "bia@acme.test")?.userId as string;
+
+  const { channelId: personDmId } = (await (await api("/dms", { json: { userId: biaId } })).json()) as {
+    channelId: string;
+  };
+  const peopleOnly = (await (
+    await api("/channels", { json: { name: "so-pessoas", visibility: "public" } })
+  ).json()) as { id: string };
+
+  // Starting a session is refused in both human-only conversations.
+  const dmSession = await api(`/channels/${personDmId}/sessions`, { json: {} });
+  expect(dmSession.status).toBe(400);
+  expect(((await dmSession.json()) as { error: { code: string } }).error.code).toBe("session.no_agent");
+
+  const chSession = await api(`/channels/${peopleOnly.id}/sessions`, { json: {} });
+  expect(chSession.status).toBe(400);
+  expect(((await chSession.json()) as { error: { code: string } }).error.code).toBe("session.no_agent");
+
+  // Agent-only live voice calls are refused in human-only conversations.
+  const agentCallInDm = await api("/live-voice/sessions", {
+    json: { kind: "agent", agentId, channelId: personDmId, sdp: "v=0\r\no=- 0 0 IN IP4 127.0.0.1" },
+  });
+  expect(agentCallInDm.status).toBe(400);
+  expect(((await agentCallInDm.json()) as { error: { code: string } }).error.code).toBe("live_voice.no_agent");
+
+  const agentRoomInDm = await api(`/channels/${personDmId}/live-room`, { json: { agentIds: [agentId] } });
+  expect(agentRoomInDm.status).toBe(400);
+  expect(((await agentRoomInDm.json()) as { error: { code: string } }).error.code).toBe("live_room.no_agents");
+
+  // Regular person-to-person audio calls (`agentIds: []`) stay allowed.
+  const p2pRoom = await api(`/channels/${personDmId}/live-room`, { json: { agentIds: [] } });
+  expect(p2pRoom.status).toBe(200);
+  expect(((await p2pRoom.json()) as { agentIds: string[] }).agentIds).toEqual([]);
+});

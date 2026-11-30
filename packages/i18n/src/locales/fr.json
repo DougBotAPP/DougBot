@@ -5888,7 +5888,8 @@
         "list": "File de {{name}}",
         "move": "Déplacer la tâche #{{number}} dans la file. Faites-la glisser, ou utilisez les flèches haut et bas.",
         "moved": "La tâche #{{number}} est maintenant {{place}} sur {{count}}."
-      }
+      },
+      "inReviewGroup": "En révision ({{count}})"
     },
     "mission": "<b>{{name}}</b> a besoin de vous dans une mission",
     "seeAll": "Tout voir",
@@ -9486,7 +9487,26 @@
       "files_removed": "a retiré {{names}} des pièces jointes",
       "criterion_checked": "a coché le critère « {{text}} »",
       "criterion_unchecked": "a décoché le critère « {{text}} »",
-      "agent_asked": "a demandé à {{name}} de la faire"
+      "agent_asked": "a demandé à {{name}} de la faire",
+      "status_changed_auto": "a changé le statut automatiquement en {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "carte déplacée vers À faire",
+      "portal_in_production": "carte déplacée vers En production",
+      "portal_sent_for_approval": "envoyé pour validation client",
+      "portal_new_version_sent": "nouvelle version envoyée au client",
+      "portal_client_adjust_requested": "le client a demandé des ajustements",
+      "portal_client_approved": "approuvé par le client",
+      "portal_scheduled": "publication programmée",
+      "portal_published": "publication mise en ligne",
+      "portal_card_done": "carte marquée comme terminée",
+      "portal_card_shelved": "carte déplacée dans les ressources client",
+      "portal_card_unshelved": "carte remise au planning",
+      "portal_card_finance": "carte déplacée dans les finances",
+      "review_submitted": "livrable envoyé en révision interne",
+      "review_changes_requested": "l’équipe a demandé des modifications",
+      "review_approved": "approuvé en révision interne",
+      "final_deliverable_uploaded": "fichier final joint à la tâche"
     }
   },
   "kanban": {
@@ -12427,6 +12447,15 @@
       "refused": "Impossible d'appeler {{names}} : seule la personne qui gère cette conversation peut y ajouter des gens.",
       "none": "Tout le monde dans l'espace de travail est déjà dans l'appel."
     },
+    "inviteAgent": {
+      "title": "Inviter un agent",
+      "lead": "L’agent rejoint l’appel en voix directe, écoute la salle et tout le monde l’entend.",
+      "send": "Inviter",
+      "inCall": "Dans l’appel",
+      "none": "Aucun autre agent que vous puissiez inviter pour le moment.",
+      "full": "L’appel a déjà atteint le maximum de {{max}} agents.",
+      "noPermission": "Vous n’avez pas l’autorisation de parler aux agents ici."
+    },
     "ring": {
       "title": "{{name}} vous appelle",
       "where": "Appel vocal dans {{channel}}",
@@ -12484,6 +12513,8 @@
       "leave": "Quitter l'appel",
       "endAll": "Terminer pour tous",
       "invite": "Appeler quelqu'un",
+      "inviteAgent": "Inviter un agent",
+      "removeAgent": "Retirer {{name}} de l’appel",
       "endTitle": "Terminer l'appel pour tous ?",
       "endText": "Les notes de l'appel vont dans la conversation et Doug BOSS envoie le compte rendu avec les décisions et les prochaines étapes.",
       "hasWord": "{{name}} a la parole",
@@ -12610,7 +12641,9 @@
       "monthLimit": "Les appels ont atteint la limite de crédits du mois. La personne qui configure l’espace peut l’augmenter dans Paramètres › IA et forfait › Voix.",
       "updateApp": "Les appels ici utilisent la voix maison. Mettez l’app à jour pour appeler.",
       "noHouse": "La voix maison n’est pas disponible ici.",
-      "badLimit": "Une limite est un nombre entier de crédits."
+      "badLimit": "Une limite est un nombre entier de crédits.",
+      "agentForbidden": "Vous ne pouvez pas parler à cet agent ici.",
+      "tooManyAgents": "Un appel peut compter au maximum 5 agents."
     }
   },
   "media": {
@@ -18967,7 +19000,8 @@
         "credential": "une clé d'IA",
         "vault": "le Vault",
         "other": "l'espace de travail"
-      }
+      },
+      "issueStatusAutoChanged": "A déplacé la tâche #{{number}} vers {{status}} automatiquement ({{reason}})"
     },
     "panel": {
       "label": "Détail de l'audit",
@@ -19722,7 +19756,8 @@
       "done": "Terminé en {{duration}}",
       "failed": "Pas terminé",
       "canceled": "Arrêté par {{name}} après {{duration}}",
-      "canceledAnon": "Arrêté après {{duration}}"
+      "canceledAnon": "Arrêté après {{duration}}",
+      "waitingComputerRetrying": "En pause · en attente du retour de l’ordinateur"
     },
     "task": "Tâche n° {{number}}",
     "stop": "Arrêter",
@@ -19794,7 +19829,8 @@
       "waitingOther": "En attente de {{name}}",
       "queued": "En file · #{{position}}",
       "stripMore": "+{{count}} de plus",
-      "seeInChat": "Voir dans la discussion"
+      "seeInChat": "Voir dans la discussion",
+      "waitingComputerRetrying": "En pause · reprise dès que l’ordinateur revient"
     }
   },
   "chat": {
@@ -20454,7 +20490,9 @@
       },
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
-      "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer."
+      "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer.",
+      "work_computer_dropped": "Mon ordinateur s’est déconnecté en plein travail. je reprends dès qu’il revient.",
+      "work_computer_resumed": "Je suis de retour. je reprends là où je me suis arrêté."
     }
   },
   "builtinTools": {

@@ -4,6 +4,7 @@ import { previewBody, serverBody } from "@dougbot/client/lib/message-body";
 import { resources } from "@dougbot/i18n";
 import i18next from "i18next";
 import {
+  agentDmWorkDisplay,
   appBadgeCount,
   buildConversations,
   type ConversationRow,
@@ -747,5 +748,90 @@ describe("Doug pinned on Início (docs/adr/doug-0016-doug-pinned.md)", () => {
     expect(dougGreetingFits("Boa noite, Gabriel.", "Nada esperando você")).toBe(true);
     expect(dougGreetingFits("Boa noite, Gabriel.", "12 decisões esperando você")).toBe(false);
     expect(dougGreetingFits("", "Nada esperando você")).toBe(false);
+  });
+});
+
+describe("agent DM row subtitle vs working face", () => {
+  test("a routine at work keeps only the working face so the last message stays as subtitle", () => {
+    expect(
+      agentDmWorkDisplay({
+        away: false,
+        rowWorking: false,
+        agentStateKind: null,
+        work: { state: "working", routine: true },
+        statusKind: "routine",
+      }),
+    ).toEqual({
+      faceWorking: true,
+      showWorkLine: false,
+      subtitleWorking: false,
+      showAgentLine: false,
+    });
+  });
+
+  test("a routine waiting on approval keeps its waiting subtitle", () => {
+    expect(
+      agentDmWorkDisplay({
+        away: false,
+        rowWorking: false,
+        agentStateKind: null,
+        work: { state: "you", routine: true },
+        statusKind: "waiting_approval",
+      }),
+    ).toEqual({
+      faceWorking: false,
+      showWorkLine: true,
+      subtitleWorking: false,
+      showAgentLine: false,
+    });
+  });
+
+  test("non-routine work and direct DM runs still show their working line", () => {
+    expect(
+      agentDmWorkDisplay({
+        away: false,
+        rowWorking: false,
+        agentStateKind: null,
+        work: { state: "working", routine: false },
+        statusKind: "coding",
+      }),
+    ).toEqual({
+      faceWorking: true,
+      showWorkLine: true,
+      subtitleWorking: true,
+      showAgentLine: true,
+    });
+    // Direct DM work alongside a background routine keeps the DM working line, never the routine line.
+    expect(
+      agentDmWorkDisplay({
+        away: false,
+        rowWorking: true,
+        agentStateKind: null,
+        work: { state: "working", routine: true },
+        statusKind: "routine",
+      }),
+    ).toEqual({
+      faceWorking: true,
+      showWorkLine: false,
+      subtitleWorking: true,
+      showAgentLine: false,
+    });
+  });
+
+  test("waiting on an offline computer rests both face and working subtitle", () => {
+    expect(
+      agentDmWorkDisplay({
+        away: true,
+        rowWorking: true,
+        agentStateKind: "computer",
+        work: { state: "working", routine: false },
+        statusKind: "coding",
+      }),
+    ).toEqual({
+      faceWorking: false,
+      showWorkLine: false,
+      subtitleWorking: false,
+      showAgentLine: false,
+    });
   });
 });

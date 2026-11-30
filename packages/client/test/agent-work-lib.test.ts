@@ -12,7 +12,9 @@ import {
 } from "../src/lib/activity";
 import {
   agentWork,
+  conversationWork,
   handoffAsk,
+  isRoutineWork,
   returnClock,
   returnFaces,
   returnSentence,
@@ -86,6 +88,27 @@ describe("an agent's list line (ADR 0084 addendum)", () => {
     expect(line(work({ state: "queued" }))).toMatchObject({ text: "na fila", short: "na fila", tone: "neutral" });
     expect(workLine(en, "en", work({ forAgentId: "ada" }), names, NOW)?.text).toBe("helping Ada");
     expect(workLine(t, "pt-BR", null, names, NOW)).toBeNull();
+  });
+
+  test("a routine at work drops its conversation-list subtitle while waits and non-routine work stay", () => {
+    const runningRoutine = work({ state: "working", routine: true, channelId: null, since: ago(26) });
+    expect(isRoutineWork(runningRoutine)).toBe(true);
+    expect(conversationWork(runningRoutine)).toBeNull();
+
+    const routineWaitingYou = work({ state: "you", ask: "approval", routine: true, channelId: null, since: ago(3) });
+    expect(isRoutineWork(routineWaitingYou)).toBe(false);
+    expect(conversationWork(routineWaitingYou)).toBe(routineWaitingYou);
+
+    const routineApproval = work({ state: "approval", routine: true, channelId: null });
+    expect(isRoutineWork(routineApproval)).toBe(false);
+    expect(conversationWork(routineApproval)).toBe(routineApproval);
+
+    const chatWork = work({ state: "working", routine: false });
+    expect(isRoutineWork(chatWork)).toBe(false);
+    expect(conversationWork(chatWork)).toBe(chatWork);
+
+    expect(isRoutineWork(null)).toBe(false);
+    expect(conversationWork(undefined)).toBeNull();
   });
 
   test("one clock: no time in the first minute, then minutes, then hours", () => {

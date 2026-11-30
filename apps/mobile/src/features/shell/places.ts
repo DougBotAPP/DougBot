@@ -35,6 +35,62 @@ export interface PlaceItem {
   a11y?: string;
 }
 
+/** Legacy tab routes kept reachable by deep link or address, hidden from both the native and web tab bars. */
+export const HIDDEN_TAB_ROUTES = ["you"] as const;
+
+/** The selected tab in the brand's lime, readable on each theme's bar. */
+export const TAB_LIME = { dark: "#C5FF52", light: "#3F8500" } as const;
+
+/** The active tab's soft lime pill highlight, shared between the native and web bars. */
+export const TAB_INDICATOR = {
+  dark: "rgba(197, 255, 82, 0.16)",
+  light: "rgba(63, 133, 0, 0.12)",
+} as const;
+
+/** Floating bottom tab bar metrics on web, matching iOS 26's floating pill proportions. */
+export const WEB_TAB_BAR_HEIGHT = 62;
+export const WEB_TAB_BAR_SIDE_INSET = 12;
+
+/** Distance from the screen's bottom edge to the floating web tab bar, respecting the bottom safe area (e.g. home indicator). */
+export function webTabBarBottom(safeBottom: number): number {
+  const inset = Number.isFinite(safeBottom) && safeBottom > 0 ? safeBottom : 0;
+  return Math.max(14, inset - 14);
+}
+
+/** Total height occupied from the bottom edge of the screen by the floating web tab bar, for scroll content clearance. */
+export function webTabBarClearance(safeBottom: number): number {
+  return webTabBarBottom(safeBottom) + WEB_TAB_BAR_HEIGHT;
+}
+
+/** Gap kept between the last row of a tab root list and the bottom bar (or screen bottom). */
+export const TAB_ROOT_GAP = 16;
+
+/** Only web replaces `NativeTabs` (which falls back to a top strip on web) with the floating bottom tab bar. */
+export function usesWebBottomTabBar(os: string): boolean {
+  return os === "web";
+}
+
+/**
+ * The room a tab root keeps at its list's end (docs/adr/doug-0070-native-chrome.md). iOS: the system's tab bar floats
+ * over the list, and the tab's own safe area (`NativeTabs` gives each tab one) already counts it, so the list ends
+ * that far up and a little more. Web: our floating bottom tab bar (`WebTabBar`) floats over the list just like iOS 26
+ * without modifying safe area insets, so the list reserves the bar's clearance plus the gap. Android: the tab sits
+ * above its bar already, so only the gap.
+ */
+export function tabRootEnd(os: string, safeBottom: number): number {
+  if (os === "ios") return safeBottom + TAB_ROOT_GAP;
+  if (usesWebBottomTabBar(os)) return webTabBarClearance(safeBottom) + TAB_ROOT_GAP;
+  return TAB_ROOT_GAP;
+}
+
+/** A fully resolved place in the tab bar: route, icons, localized label, badge and screen-reader detail. */
+export interface ResolvedPlace extends PlaceItem {
+  place: Place;
+  route: string;
+  sf: SFSymbolName;
+  glyph: TabGlyph;
+}
+
 /**
  * The bar's items: each place's word, its badge (what waits there) and what a screen reader hears of it. Portal is
  * there in every workspace: where the approval portal isn't this one's (`portalOn` false) it opens "Em breve", with no
@@ -49,6 +105,27 @@ export function placeItems(t: TFunction, counts: Record<Place, number>, portalOn
       key: p.route,
       label,
       ...(badge ? { badge, a11y: t("mobile.vidro.waiting", { count }) } : {}),
+    };
+  });
+}
+
+/** Resolves all five places in bar order with their icons, labels, badges and a11y copy for both native and web bars. */
+export function resolvedPlaces(
+  t: TFunction,
+  counts: Record<Place, number>,
+  portalOn: boolean,
+  lab = false,
+): ResolvedPlace[] {
+  const items = placeItems(t, counts, portalOn, lab);
+  return PLACES.map((p, i) => {
+    const item = items[i] ?? { key: p.route, label: "" };
+    const look = placeLook(p, lab);
+    return {
+      ...item,
+      place: p.place,
+      route: p.route,
+      sf: look.sf,
+      glyph: look.glyph,
     };
   });
 }

@@ -423,6 +423,7 @@ function AppStack() {
       />
       <Stack.Screen name="call-start" options={callSheet} />
       <Stack.Screen name="call-invite" options={callSheet} />
+      <Stack.Screen name="call-invite-agent" options={callSheet} />
       <Stack.Screen
         name="browser-profile/[profileId]"
         options={{ presentation: "fullScreenModal", contentStyle: { backgroundColor: colors.bg } }}

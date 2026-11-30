@@ -1455,7 +1455,8 @@
       "more_many": "+{{count}} in coda",
       "more_other": "+{{count}} in coda",
       "blocked": "Bloccata",
-      "lateOn": "In ritardo dal {{date}}"
+      "lateOn": "In ritardo dal {{date}}",
+      "inReviewGroup": "In revisione ({{count}})"
     },
     "loadFailed": "Non è stato possibile caricare le attività.",
     "createdBy": "creata da {{name}}",

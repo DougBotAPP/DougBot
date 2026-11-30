@@ -1251,3 +1251,42 @@ export function savedFilesOf(meta: Message["meta"] | null | undefined): number {
     proof.filter((p) => p?.kind === "file" && typeof p.ref === "string" && files.has(p.ref)).map((p) => p.ref),
   ).size;
 }
+
+/**
+ * Which voice, session and agent-only controls belong in a conversation: person-to-person audio calls stay in every
+ * conversation a person can participate in, while AI live voice, Doug's phone calls, conversation sessions ("Nova
+ * sessão" / "Sessões anteriores") and agent actions (mission, reminder, summary) only appear where a reachable agent
+ * is present.
+ */
+export interface ConversationControls {
+  hasAgents: boolean;
+  callable: boolean;
+  liveVoice: boolean;
+  phoneCall: boolean;
+  sessions: boolean;
+  agentActions: boolean;
+}
+
+export function conversationControls(input: {
+  isThread: boolean;
+  dmType: "person" | "agent" | null;
+  dmAgentTalkable: boolean;
+  channelMember: boolean;
+  channelAgentCount: number;
+  hasRightHand: boolean;
+}): ConversationControls {
+  const { isThread, dmType, dmAgentTalkable, channelMember, channelAgentCount, hasRightHand } = input;
+  const hasAgents = dmType === "agent" || (dmType === null && channelAgentCount > 0);
+  const callable =
+    !isThread && (dmType === "person" || (dmType === "agent" && dmAgentTalkable) || (dmType === null && channelMember));
+  const liveVoice = !isThread && (dmType === "agent" ? dmAgentTalkable : hasAgents && channelMember);
+  const agentActions = dmType === "agent" ? dmAgentTalkable : hasAgents;
+  return {
+    hasAgents,
+    callable,
+    liveVoice,
+    phoneCall: liveVoice && hasRightHand,
+    sessions: !isThread && (dmType === "agent" ? dmAgentTalkable : hasAgents),
+    agentActions,
+  };
+}

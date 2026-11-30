@@ -6,6 +6,7 @@ import {
   type AgendaPerson,
   addDays,
   agendaByAssignee,
+  agendaInReview,
   agendaView,
   daysBetween,
   localDay,
@@ -57,17 +58,22 @@ export function TeamAgenda() {
   // The drop reads what this render shows: set below, once the lanes are known.
   const dropTo = useRef<(lane: string, id: string, index: number) => void>(() => {});
   const drag = useQueueDrag({ enabled: admin, onDrop: (lane, id, index) => dropTo.current(lane, id, index) });
-  // Nothing at all to do, this week or late: Home shows nothing here. Another week keeps the strip to come back.
-  if (!admin || !agenda || (weeks === 0 && agenda.tasks.length === 0)) return null;
-
   const name = (a: TeamAgendaTask["assignee"]) =>
     a.type === "agent"
       ? (dir.anyAgent(a.id)?.name ?? t("channel.unknownAgent"))
       : (dir.memberById.get(a.id)?.name ?? t("channel.unknownPerson"));
-  const everyone = agendaByAssignee(agenda, name);
+  const everyone = agenda ? agendaByAssignee(agenda, name) : [];
+  const inReviewAll = agenda ? agendaInReview(agenda) : [];
+  // Nothing at all to do or in review, this week or late: Home shows nothing here. Another week keeps the strip to come back.
+  if (!admin || !agenda || (weeks === 0 && everyone.length === 0 && inReviewAll.length === 0)) return null;
+
   const keyOf = (p: AgendaPerson) => `${p.assignee.type}:${p.assignee.id}`;
   const chosen = picked === ALL ? [] : everyone.filter((p) => keyOf(p) === picked);
   const whose = chosen.length > 0 ? chosen : everyone;
+  const inReviewShown =
+    chosen.length > 0
+      ? inReviewAll.filter((task) => `${task.assignee.type}:${task.assignee.id}` === picked)
+      : inReviewAll;
   const week = agendaView(whose, { today, from, day: null });
   const counts = tasksByDay(week);
   const days = Array.from({ length: TEAM_AGENDA_DAYS }, (_, i) => addDays(from, i));
@@ -174,6 +180,36 @@ export function TeamAgenda() {
         </div>
       ) : (
         <p className="list-card team-agenda__none">{shownDay ? t("home.agenda.noneDay") : t("home.agenda.noneWeek")}</p>
+      )}
+      {inReviewShown.length > 0 && (
+        <details className="list-card team-agenda__review">
+          <summary className="team-agenda__review-sum">
+            <span>{t("home.agenda.inReviewGroup", { count: inReviewShown.length })}</span>
+          </summary>
+          <ul className="home-tasks__list" aria-label={t("home.agenda.status.in_review")}>
+            {inReviewShown.map((task) => (
+              <li key={`${task.id}:${task.assignee.type}:${task.assignee.id}`}>
+                <Link
+                  className="home-tasks__row"
+                  to="/org/$orgId/issues/$number"
+                  params={{ orgId: org.id, number: String(task.number) }}
+                >
+                  <span className="home-tasks__text">
+                    <span className="home-tasks__title">{task.title}</span>
+                    <span className="home-tasks__meta">
+                      <span className="tabular">#{task.number}</span>
+                      <span>{name(task.assignee)}</span>
+                      {task.project && <span>{task.project.name}</span>}
+                    </span>
+                  </span>
+                  <span className="home-tasks__chips">
+                    <Chip tone="info">{t("home.agenda.status.in_review")}</Chip>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <p className="ac-visually-hidden" aria-live="polite">
         {said}

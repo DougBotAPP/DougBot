@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { workLine } from "@dougbot/client/lib/agent-work";
-import { managesAgent, opensDm } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent, opensDm } from "@dougbot/client/lib/audience";
 import { formatPercent, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { usageShown } from "@dougbot/client/lib/plan-usage";
@@ -291,9 +291,9 @@ function CallTile({ agent }: { agent: Agent }) {
       return res;
     },
     staleTime: Number.POSITIVE_INFINITY,
-    enabled: Boolean(live),
+    enabled: Boolean(live) && canTalk(agent),
   });
-  if (!live) return null;
+  if (!live || !canTalk(agent)) return null;
   const channelId = dm.data?.channelId;
   const busy = Boolean(live.agentCall && live.agentCall.getState().phase !== "ended");
   return (

@@ -17,9 +17,9 @@ import {
   sql,
 } from "@dougbot/db";
 import { caches } from "./cache";
-import { requireChannelAccess } from "./channels";
+import { channelHasAgent, requireChannelAccess } from "./channels";
 import { onChatCleared } from "./context/memory-review";
-import { ForbiddenError, NotFoundError } from "./errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { readableBody } from "./message-preview";
 import { withReceipts } from "./messages";
@@ -195,6 +195,8 @@ async function requireSessionStarter(db: Database, userId: string, orgId: string
       "Only who can write in this conversation starts a new session in it",
       "session.not_allowed",
     );
+  if (!(await channelHasAgent(db, orgId, channelId)))
+    throw new ValidationError("A conversation without agents has no sessions", "session.no_agent");
   return place;
 }
 

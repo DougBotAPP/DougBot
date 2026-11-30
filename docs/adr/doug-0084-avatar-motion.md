@@ -46,3 +46,10 @@ Lightness:
 
 The kit's live drawing now shows on every agent's face in view (docs/adr/doug-0083-bot-alive.md). The CSS above stays
 as the fallback where no canvas draws, and none of it applies to a face the kit draws.
+
+## Addendum 2026-11-30 (phone app — React Native)
+
+The phone app now uses the same kit 0.3 motion equations (`@dougbot/ui/motion/bot-motion`) on Reanimated's UI thread
+via a single shared clock (`apps/mobile/src/agent/bot-clock.tsx`), replacing static portraits and custom working rings
+with the kit's breath, blink, gaze, work turn, asking seal, and 4 s celebration hop. See the 2026-11-30 addendum in
+`docs/adr/doug-0083-bot-alive.md`.

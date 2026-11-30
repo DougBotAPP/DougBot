@@ -1,6 +1,8 @@
 import { useAiAccounts, useCatalog, useConnections, useCustomServers } from "@dougbot/client";
 import { connectedItems } from "@dougbot/client/lib/connected";
+import { can } from "@dougbot/client/lib/permissions";
 import { shownName } from "@dougbot/client/lib/shown-name";
+import { showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { Button, Dialog, Icon, type IconName } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -53,7 +55,9 @@ export function AccountSheet({
     { section: "notifications", icon: "bell", label: t("settings.section.notifications") },
   ];
   const workspace: Row[] = [
-    { section: "start", icon: "home", label: t("places.accountSheet.company") },
+    ...(can(org, "configure")
+      ? [{ section: "start", icon: "home" as const, label: t("places.accountSheet.company") }]
+      : []),
     {
       section: "members",
       icon: "grid",
@@ -72,6 +76,9 @@ export function AccountSheet({
       label: t("places.settings.entry.usage"),
       count: fullest >= 0 ? `${Math.round(fullest)}%` : null,
     },
+    ...(showsAdvanced(org)
+      ? [{ section: "developer", icon: "settings" as const, label: t("places.settings.entry.developer") }]
+      : []),
   ];
   const group = (rows: Row[]) => (
     <ul className="vd-acct__group vd-card">

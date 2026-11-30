@@ -5888,7 +5888,8 @@
         "list": "Coda di {{name}}",
         "move": "Sposta l'attività #{{number}} nella coda. Trascinala, o usa le frecce su e giù.",
         "moved": "L'attività #{{number}} ora è {{place}} di {{count}}."
-      }
+      },
+      "inReviewGroup": "In revisione ({{count}})"
     },
     "mission": "<b>{{name}}</b> ha bisogno di te in una missione",
     "seeAll": "Vedi tutto",
@@ -9495,7 +9496,26 @@
       "files_removed": "ha tolto {{names}} dagli allegati",
       "criterion_checked": "ha spuntato il criterio \"{{text}}\"",
       "criterion_unchecked": "ha tolto la spunta al criterio \"{{text}}\"",
-      "agent_asked": "ha chiesto a {{name}} di farla"
+      "agent_asked": "ha chiesto a {{name}} di farla",
+      "status_changed_auto": "ha cambiato lo stato automaticamente in {{status}} ({{reason}})"
+    },
+    "autoReason": {
+      "portal_todo": "scheda spostata in Da fare",
+      "portal_in_production": "scheda spostata in In produzione",
+      "portal_sent_for_approval": "inviato per approvazione del cliente",
+      "portal_new_version_sent": "nuova versione inviata al cliente",
+      "portal_client_adjust_requested": "il cliente ha richiesto modifiche",
+      "portal_client_approved": "approvato dal cliente",
+      "portal_scheduled": "post programmato",
+      "portal_published": "post pubblicato",
+      "portal_card_done": "scheda segnata come completata",
+      "portal_card_shelved": "scheda spostata nei materiali del cliente",
+      "portal_card_unshelved": "scheda riportata nel calendario",
+      "portal_card_finance": "scheda spostata in finanza",
+      "review_submitted": "consegna inviata per revisione interna",
+      "review_changes_requested": "il team ha richiesto modifiche",
+      "review_approved": "approvato nella revisione interna",
+      "final_deliverable_uploaded": "file finale allegato all’attività"
     }
   },
   "kanban": {
@@ -12446,6 +12466,15 @@
       "refused": "Impossibile chiamare {{names}}: solo chi gestisce questa conversazione può aggiungere persone.",
       "none": "Tutti nello spazio di lavoro sono già nella chiamata."
     },
+    "inviteAgent": {
+      "title": "Invita un agente",
+      "lead": "L’agente entra nella chiamata con la voce dal vivo, ascolta la stanza e tutti lo sentono.",
+      "send": "Invita",
+      "inCall": "In chiamata",
+      "none": "Nessun altro agente che puoi invitare in questo momento.",
+      "full": "La chiamata ha già raggiunto il massimo di {{max}} agenti.",
+      "noPermission": "Non hai il permesso di parlare con gli agenti qui."
+    },
     "ring": {
       "title": "{{name}} ti sta chiamando",
       "where": "Chiamata vocale in {{channel}}",
@@ -12503,6 +12532,8 @@
       "leave": "Esci dalla chiamata",
       "endAll": "Termina per tutti",
       "invite": "Chiama qualcuno",
+      "inviteAgent": "Invita agente",
+      "removeAgent": "Rimuovi {{name}} dalla chiamata",
       "endTitle": "Terminare la chiamata per tutti?",
       "endText": "Le note della chiamata vanno nella conversazione e Doug BOSS invia il resoconto con le decisioni e i prossimi passi.",
       "hasWord": "{{name}} ha la parola",
@@ -12629,7 +12660,9 @@
       "monthLimit": "Le chiamate hanno raggiunto il limite di crediti del mese. Chi configura il workspace può alzarlo in Impostazioni › IA e piano › Voce.",
       "updateApp": "Qui le chiamate usano la voce della casa. Aggiorna l’app per chiamare.",
       "noHouse": "La voce della casa non è disponibile qui.",
-      "badLimit": "Un limite è un numero intero di crediti."
+      "badLimit": "Un limite è un numero intero di crediti.",
+      "agentForbidden": "Non puoi parlare con questo agente qui.",
+      "tooManyAgents": "Una chiamata può avere al massimo 5 agenti."
     }
   },
   "media": {
@@ -18981,7 +19014,8 @@
         "credential": "una chiave IA",
         "vault": "il Vault",
         "other": "lo spazio di lavoro"
-      }
+      },
+      "issueStatusAutoChanged": "Ha spostato l’attività #{{number}} su {{status}} automaticamente ({{reason}})"
     },
     "panel": {
       "label": "Dettaglio del registro",
@@ -19730,7 +19764,8 @@
       "done": "Finito in {{duration}}",
       "failed": "Non terminato",
       "canceled": "Fermato da {{name}} dopo {{duration}}",
-      "canceledAnon": "Fermato dopo {{duration}}"
+      "canceledAnon": "Fermato dopo {{duration}}",
+      "waitingComputerRetrying": "In pausa · in attesa che il computer torni online"
     },
     "task": "Attività #{{number}}",
     "stop": "Ferma",
@@ -19802,7 +19837,8 @@
       "waitingOther": "In attesa di {{name}}",
       "queued": "In coda · #{{position}}",
       "stripMore": "+{{count}} altri",
-      "seeInChat": "Vedi in chat"
+      "seeInChat": "Vedi in chat",
+      "waitingComputerRetrying": "In pausa · riprendo appena torna il computer"
     }
   },
   "chat": {
@@ -20462,7 +20498,9 @@
       },
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
-      "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
+      "stuck": "Mi sono bloccato e mi sono fermato prima di finire.",
+      "work_computer_dropped": "Il mio computer si è scollegato a metà lavoro. riprendo appena torna disponibile.",
+      "work_computer_resumed": "Sono tornato. riprendo da dove ero rimasto."
     }
   },
   "builtinTools": {

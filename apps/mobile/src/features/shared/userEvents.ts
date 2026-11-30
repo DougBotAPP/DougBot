@@ -11,16 +11,19 @@ import {
   cacheApproval,
   isNotificationEvent,
   keys,
+  type NotificationCount,
   refreshMission,
   refreshProposals,
   type ThreadFollowEvent,
   type ThreadInfo,
+  useApi,
 } from "@dougbot/client";
 import { playSound, soundForEvent } from "@dougbot/client/lib/sounds";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { feedIsland, island } from "../island/island";
+import { clearPresentedPushes, countsDropped, sweepStalePushes } from "../push/stale";
 import { useConnection, useOrgId } from "./hooks";
 
 /**
@@ -30,6 +33,7 @@ import { useConnection, useOrgId } from "./hooks";
  * devices.
  */
 export function useUserEvents() {
+  const api = useApi();
   const connection = useConnection();
   const orgId = useOrgId();
   const qc = useQueryClient();
@@ -41,9 +45,21 @@ export function useUserEvents() {
         void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
       }
       if (isNotificationEvent(event)) {
+        const prevCounts =
+          event.type === "notification.counts"
+            ? qc.getQueryData<NotificationCount>(keys.notificationCount(orgId))
+            : undefined;
         applyNotificationEvent(qc, orgId, event);
         // The island at the top (ADR 0071 §9): what reaches me while the app is open, and what I settled elsewhere.
         feedIsland(event);
+        // Clear stale delivered pushes on this phone when items are read/done here or on another device.
+        if (event.type === "notification.removed") {
+          void clearPresentedPushes([event.id]);
+        } else if (event.type === "notification.counts") {
+          if (countsDropped(prevCounts, { unread: event.unread, waiting: event.waiting })) void sweepStalePushes(api);
+        } else if (event.notification.readAt || event.notification.doneAt) {
+          void clearPresentedPushes([event.notification.id]);
+        }
         // Something new reached you somewhere: the conversation list's unread and last lines. A fetch under way
         // serves a burst (the undo of "Concluir todas" restores row by row).
         if (event.type === "notification.upserted") {
@@ -123,5 +139,5 @@ export function useUserEvents() {
       // In the background, or another workspace: its notices go (the inbox keeps them).
       island.clear();
     };
-  }, [connection, orgId, qc]);
+  }, [api, connection, orgId, qc]);
 }

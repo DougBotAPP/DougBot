@@ -1371,7 +1371,8 @@
       "more_one": "+{{count}} sırada",
       "more_other": "+{{count}} sırada",
       "blocked": "Engellendi",
-      "lateOn": "{{date}} tarihinden beri gecikmiş"
+      "lateOn": "{{date}} tarihinden beri gecikmiş",
+      "inReviewGroup": "İncelemede ({{count}})"
     },
     "loadFailed": "Görevler yüklenemedi.",
     "createdBy": "oluşturan: {{name}}",

@@ -14,6 +14,18 @@ export type WorkTone = "working" | "you" | "neutral";
 export const workTone = (state: AgentWorkState): WorkTone =>
   state === "you" ? "you" : state === "working" ? "working" : "neutral";
 
+/** A routine running in the background (not waiting on anyone): conversation lists show only the working face. */
+export const isRoutineWork = (work: Pick<AgentWork, "state" | "routine"> | null | undefined): boolean =>
+  Boolean(work?.state === "working" && work.routine);
+
+/**
+ * The work a conversation list row (phone's Conversas, web/desktop's sidebar) turns into a subtitle: waits and
+ * non-routine work stay; a routine at work returns null so the row keeps its last message or role while the face still
+ * shows it working.
+ */
+export const conversationWork = (work: AgentWork | null | undefined): AgentWork | null =>
+  !work || isRoutineWork(work) ? null : work;
+
 /** Lists and chips show no time in a state's first minute, then tick once a minute. */
 export const WORK_TICK_MS = 60_000;
 

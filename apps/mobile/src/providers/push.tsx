@@ -10,6 +10,7 @@ import { hrefForPush, notificationWebPath, pushAsNotification } from "@/features
 import { openWebPath } from "@/features/links/open-web";
 import { watchLiveActivities } from "@/features/live-activity";
 import { isBlockPress } from "@/features/push/actions";
+import { sweepStalePushes } from "@/features/push/stale";
 import { openWorkspace } from "@/features/server";
 import { pushOpens } from "@/lib/org-choice";
 import {
@@ -102,6 +103,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
       setPermission(now);
       setTurnedOff(off);
       if (now === "granted" && was !== "granted" && !off) await registerForPush({ ask: false, locale });
+      if (now === "granted") void sweepStalePushes(apiRef.current);
       was = now;
     };
     void check();

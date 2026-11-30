@@ -979,7 +979,7 @@ function RowBody({
                 </View>
               ) : null
             ) : (
-              <Face who={m.author} size={compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR} live={false} />
+              <Face who={m.author} channelId={m.channelId} size={compact ? 18 : bubbled ? BUBBLES_FACE : MSG_AVATAR} />
             )}
           </View>
         ) : null}

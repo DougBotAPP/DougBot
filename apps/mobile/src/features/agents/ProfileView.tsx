@@ -1,3 +1,4 @@
+import type { BotKitState } from "@dougbot/client/lib/bot-state";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
@@ -10,7 +11,6 @@ import { AgentAvatar, type AgentMode, Button, Icon, type IconName, useTheme } fr
 import { GlassCard } from "@/ui/GlassCard";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
-import { DougFace } from "@/ui/motion/DougFace";
 import { PressScale } from "@/ui/PressScale";
 import { SCREEN_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
@@ -27,6 +27,7 @@ import { useColors } from "../shared/hooks";
 export interface ProfileFace {
   look: AgentLookInput;
   mode: AgentMode;
+  estado?: BotKitState | undefined;
   expression?: "happy";
 }
 
@@ -177,18 +178,15 @@ export function ProfileView(p: ProfileViewProps) {
         </View>
         <View style={styles.prof}>
           <View style={styles.face}>
-            {p.doug ? (
-              <DougFace size={FACE} face="idle" />
-            ) : (
-              <AgentAvatar
-                agent={p.face.look}
-                size={FACE}
-                mode={p.face.mode}
-                name={p.name}
-                radius={26}
-                {...(p.face.expression ? { expression: p.face.expression } : {})}
-              />
-            )}
+            <AgentAvatar
+              agent={p.doug ? { ...p.face.look, builtin: "right_hand" } : p.face.look}
+              size={FACE}
+              mode={p.face.mode}
+              estado={p.face.estado}
+              name={p.name}
+              radius={26}
+              {...(p.face.expression ? { expression: p.face.expression } : {})}
+            />
           </View>
           <RNText
             accessibilityRole="header"

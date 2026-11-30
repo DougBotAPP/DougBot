@@ -103,11 +103,13 @@ export function dailyWords(lang: string | undefined): DailyWords {
   return WORDS[lang?.startsWith("pt") ? "pt" : "en"];
 }
 
-/** Tasks due on the picked mobile range: `today` reuses team-board rules; `tomorrow` picks tomorrow's due date. */
+/** Creation tasks due on the picked mobile range: `today` reuses team-board rules; `tomorrow` picks tomorrow's due date (never `in_review`). */
 export function dailyTasksForDay(tasks: readonly LaneTask[], today: string, day: DailyDay): LaneTask[] {
   if (day === "today") return tasks.filter((t) => Boolean(t.assignee?.id) && inRange(t, today, "today"));
   const tomorrow = plusDays(today, 1);
-  return tasks.filter((t) => Boolean(t.assignee?.id) && t.dueDate === tomorrow);
+  return tasks.filter(
+    (t) => Boolean(t.assignee?.id) && (t.status === "todo" || t.status === "in_progress") && t.dueDate === tomorrow,
+  );
 }
 
 function groupPeople(
