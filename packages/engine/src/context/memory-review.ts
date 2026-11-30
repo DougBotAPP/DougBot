@@ -392,14 +392,13 @@ export async function recordReviewTurn(
 ): Promise<boolean> {
   if (run.background) return false;
   if (run.status !== "done") return false;
+  const settings = await memoryReviewSettingsOf(deps.db, run.orgId);
+  if (settings.interval <= 0) return false;
   const dm = await eligibleDmConversation(deps.db, run.orgId, run.channelId, run.agentId);
   if (!dm) return false;
 
   const threadId = replyThreadOf(run);
   await flushHeldNotices(deps, { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId }, run.id);
-
-  const settings = await memoryReviewSettingsOf(deps.db, run.orgId);
-  if (settings.interval <= 0) return false;
 
   const state = await ensureStateRow(deps.db, {
     orgId: run.orgId,

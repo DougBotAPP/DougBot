@@ -1613,33 +1613,43 @@ async function executeRunInner(
       );
     }
     // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md): count completed 1:1 DM turns and
-    // flush any review notices held while this run was active.
+    // flush any review notices held while this run was active. Check the cached org setting first so runs with the
+    // reviewer off (interval 0, the default) incur zero extra queries.
     if (!run.background) {
-      if (status === "done") {
-        const memSteps = await db
-          .select({ id: agentRunSteps.id })
-          .from(agentRunSteps)
-          .where(
-            and(
-              eq(agentRunSteps.runId, run.id),
-              eq(agentRunSteps.kind, "tool_result"),
-              sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
-              sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
-            ),
-          )
-          .limit(1)
-          .catch(() => []);
-        await recordReviewTurn(
-          { db, pubsub: deps.pubsub },
-          { ...run, status: "done" },
-          { memoryCommitted: memSteps.length > 0 },
-        ).catch(() => {});
-      } else if (status === "failed" || status === "canceled") {
-        await flushHeldNotices(
-          { db, pubsub: deps.pubsub },
-          { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
-          run.id,
-        ).catch(() => {});
+      const reviewOn =
+        (
+          await memoryReviewSettingsOf(db, run.orgId).catch(() => ({
+            interval: 0 as const,
+            skillLearning: "automatic" as const,
+          }))
+        ).interval > 0;
+      if (reviewOn) {
+        if (status === "done") {
+          const memSteps = await db
+            .select({ id: agentRunSteps.id })
+            .from(agentRunSteps)
+            .where(
+              and(
+                eq(agentRunSteps.runId, run.id),
+                eq(agentRunSteps.kind, "tool_result"),
+                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
+                sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
+              ),
+            )
+            .limit(1)
+            .catch(() => []);
+          await recordReviewTurn(
+            { db, pubsub: deps.pubsub },
+            { ...run, status: "done" },
+            { memoryCommitted: memSteps.length > 0 },
+          ).catch(() => {});
+        } else if (status === "failed" || status === "canceled") {
+          await flushHeldNotices(
+            { db, pubsub: deps.pubsub },
+            { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
+            run.id,
+          ).catch(() => {});
+        }
       }
     }
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
