@@ -34,9 +34,9 @@ const ALL = [
 
 test("the catalog: direct tools and the discovery tools; search ranks names first; describe and call check names", () => {
   const listed = catalogList(ALL).map((t) => t.name);
-  expect(listed).toEqual(["say_now", "edit_instructions", "tool_search", "tool_describe", "tool_call"]);
+  expect(listed).toEqual(["say_now", "web_search", "edit_instructions", "tool_search", "tool_describe", "tool_call"]);
   expect(catalogList(ALL).find((t) => t.name === "tool_search")?.description).toContain(
-    "github_create_issue, drive_search, web_search",
+    "Catalog: github_create_issue, drive_search.",
   );
   // Nothing to hide: the list as it is.
   expect(catalogList([ALL[0] as BrainTool]).map((t) => t.name)).toEqual(["say_now", "edit_instructions"]);
