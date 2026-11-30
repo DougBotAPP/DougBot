@@ -9,7 +9,6 @@ import {
   notchDefault,
   notchStateOf,
   oldestStart,
-  startedUseOf,
   USING_MS,
 } from "../src/control/notch";
 import { elapsedClock } from "../src/ui/time";
@@ -141,25 +140,6 @@ describe("clock", () => {
     ];
     expect(oldestStart(work)).toBe(Date.parse("2026-10-20T15:00:00Z"));
     expect(oldestStart([])).toBeNull();
-  });
-});
-
-describe("startedUseOf", () => {
-  const w = (agent: string, use?: NotchWork["use"]): NotchWork => ({
-    key: `h1:${agent}:${use ?? "job"}`,
-    homeId: "h1",
-    agent: { id: agent, name: agent },
-    summary: "",
-    ...(use ? { use } : {}),
-  });
-  test("an agent that starts using the computer; a browser is ordinary work and says nothing", () => {
-    expect(startedUseOf([], [w("a1", "browser"), w("a2", "computer")])).toMatchObject({ agent: { id: "a2" } });
-    expect(startedUseOf([w("a1")], [w("a1", "browser")])).toBeNull();
-  });
-  test("once per agent and use while it goes on; nothing for other work", () => {
-    expect(startedUseOf([w("a1", "browser")], [w("a1", "browser")])).toBeNull();
-    expect(startedUseOf([], [w("a1")])).toBeNull();
-    expect(startedUseOf([w("a1", "browser")], [w("a1", "computer")])).toMatchObject({ use: "computer" });
   });
 });
 

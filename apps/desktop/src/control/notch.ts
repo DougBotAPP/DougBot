@@ -171,20 +171,3 @@ export function oldestStart(work: readonly NotchWork[]): number | null {
   }
   return oldest;
 }
-
-/** Who is using what: one key per agent and use (`<home>:<agent>:computer`). */
-const useKey = (w: NotchWork) => (w.use && w.agent ? `${w.homeId}:${w.agent.id}:${w.use}` : null);
-
-/**
- * "Dev está usando o computador": the work that just started using this Mac's own mouse and keys, each agent once
- * until it stops. Null when nothing new did. A browser is ordinary work, as in the lab's island: it never drops the
- * notch (the owner, 30 November 2026: "notificação desnecessária").
- */
-export function startedUseOf(before: readonly NotchWork[], after: readonly NotchWork[]): NotchWork | null {
-  const had = new Set(before.map(useKey).filter(Boolean));
-  const fresh = after.filter((w) => {
-    const k = useKey(w);
-    return k !== null && !had.has(k);
-  });
-  return fresh.find((w) => w.use === "computer") ?? null;
-}
