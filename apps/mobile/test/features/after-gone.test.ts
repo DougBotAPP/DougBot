@@ -47,9 +47,10 @@ test("the screen leaving drops what waited, and nothing runs after", () => {
 
 test("the sheet is gone when its slide out ends, finished or cut short, unless it was reopened", () => {
   const sheet = source("ui/Sheet.tsx");
-  // The slide out's end always settles; settling unmounts only a sheet still closed.
-  expect(sheet).toMatch(/withTiming\(height, \{[^}]*\}, \(\) => \{\s*runOnJS\(settle\)\(\);/);
-  expect(sheet).toContain("if (!openRef.current) setMounted(false);");
+  // The slide out's end always settles; settling unmounts only a sheet still closed. (`scheduleOnRN`, not the
+  // deprecated `runOnJS`: Reanimated's is gone from this app, `worklets-invariants.test.ts` holds it out.)
+  expect(sheet).toMatch(/withTiming\(height, \{[^}]*\}, \(\) => \{\s*scheduleOnRN\(settle\);/);
+  expect(sheet).toContain("if (!openRef.current) {");
   expect(sheet).not.toContain("if (done) runOnJS(setMounted)(false);");
   // A drag can't take a sheet that is sliding out, and a sheet back on screen before its modal went isn't gone.
   expect(sheet).toContain("onMoveShouldSetPanResponder: (_e, g) => openRef.current &&");

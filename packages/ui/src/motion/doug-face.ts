@@ -124,12 +124,25 @@ export interface EyeStroke {
   squash: number;
 }
 
+/**
+ * A value read as a number, or `fallback`: a shared value can hold a `NaN` for a frame (a scroll offset that didn't
+ * settle), and a `NaN` in a point here became one in the Skia path built from this stroke, which threw on the UI
+ * thread (the crash of TestFlight build 57, ADR 0104's addendum).
+ */
+function num(v: number, fallback: number): number {
+  "worklet";
+  return Number.isFinite(v) ? v : fallback;
+}
+
 export function eyeStroke(shape: EyeShape, m: EyeMotion): EyeStroke {
   "worklet";
   const closed = shape.hy === 0 && shape.hx !== 0;
-  const dx = closed ? 0 : LOOK_X * m.lookX;
-  const dy = closed ? 0 : LOOK_Y * m.lookY;
-  const k = closed ? 1 : m.open;
+  const lookX = num(m.lookX, 0);
+  const lookY = num(m.lookY, 0);
+  const open = num(m.open, 1);
+  const dx = closed ? 0 : LOOK_X * lookX;
+  const dy = closed ? 0 : LOOK_Y * lookY;
+  const k = closed ? 1 : open < 0 ? 0 : open;
   const mx = shape.x + dx;
   const my = shape.y + dy;
   return {

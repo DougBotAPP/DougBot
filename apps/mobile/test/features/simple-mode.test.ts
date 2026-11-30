@@ -92,7 +92,8 @@ describe("an agent's page in simple mode", () => {
     expect(view).not.toContain("SimpleBlocks");
     expect(screen).toContain("{...(details && !rightHand && !simpleMode ? {");
     // Each app's second line says what it reaches there: its account, and "só lê" when it only reads.
-    expect(screen).toContain(
+    const permissions = flat("src/features/agents/AgentPermissionsScreen.tsx");
+    expect(permissions).toContain(
       "const account = connections?.find((x) => x.id === r.connectionId)?.accountLabel?.trim() || null;",
     );
   });

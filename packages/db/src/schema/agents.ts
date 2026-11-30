@@ -167,11 +167,19 @@ export const agents = pgTable(
     houseTemplate: text(),
     /** Model id from the catalog in `@dougbot/providers`. */
     model: text().notNull(),
+    /** Optional cap on concurrent non-main-DM tasks for this agent (default 4, ADR doug-0090). Created by `EXTRA_COLUMNS`. */
+    taskLimit: integer(),
     /**
      * Provider credential this agent bills to. Null = the platform key, which
      * only exists when a module (Cloud) provides one; otherwise calls fail.
      */
     credentialId: uuid().references(() => providerCredentials.id, { onDelete: "set null" }),
+    /**
+     * Ordered backup API models (up to 8 `{ model, credentialId? }`) used for turn-level failover and zero-step
+     * `empty_reply` recovery (docs/adr/doug-0090-agent-handoff-contract.md, docs/adr/doug-0094-turn-failover-and-recovery.md).
+     * Created by `EXTRA_COLUMNS`.
+     */
+    backupModels: jsonb().$type<Array<{ model: string; credentialId?: string | null }> | null>(),
     /** Person accountable for this agent (receives approvals, budget alerts). */
     ownerUserId: text().references(() => users.id, { onDelete: "set null" }),
     /** Spend cap per calendar month (UTC) in nano-USD (1e-9 USD). Null = the organization's default (`organization_settings.default_agent_budget_nano_usd`). */
@@ -254,6 +262,12 @@ export const agents = pgTable(
      * `approvals_level` alone.
      */
     approvalsLevelOwn: boolean().notNull().default(false),
+    /**
+     * How messages sent while this agent is busy are delivered (docs/adr/doug-0091-steer-like-lab.md): `steer`
+     * delivers into the running turn; `queue` holds them until the turn ends. Null follows the workspace default
+     * (`organization_settings.busy_message_mode`). Created by `EXTRA_COLUMNS`.
+     */
+    busyMessageMode: text().$type<"steer" | "queue">(),
     /**
      * Who thinks for it (ADR 0032): `model` (the API, default), `claude_code`
      * or `codex` on its computer; validated in code (`brain-settings.ts`).
@@ -407,6 +421,11 @@ export const agents = pgTable(
     statusKind: text(),
     statusSubject: text(),
     statusAt: timestamp({ withTimezone: true }),
+    /**
+     * Incremented when an agent's memories are cleared or reverted (docs/adr/doug-0096-memory-reviewer.md): an
+     * in-flight background review whose snapshot came from an older epoch discards its writes. Created by `EXTRA_COLUMNS`.
+     */
+    memoryReviewEpoch: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     archivedAt: timestamp({ withTimezone: true }),
@@ -598,6 +617,28 @@ export const organizationSettings = pgTable("organization_settings", {
   purchaseLimitCents: integer(),
   /** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
   commonInstructions: text().notNull().default(""),
+  /**
+   * Default busy-message mode for agents in this workspace (docs/adr/doug-0091-steer-like-lab.md): `steer` (default)
+   * delivers messages into the active turn, `queue` starts a new turn after the current one ends. Created by
+   * `EXTRA_COLUMNS`.
+   */
+  busyMessageMode: text().$type<"steer" | "queue">().notNull().default("steer"),
+  /**
+   * Turns between background memory reviews (docs/adr/doug-0096-memory-reviewer.md): 0 or null keeps the reviewer off
+   * (legacy writers stay active); 10, 20 or 40 enables the single reviewer. Created by `EXTRA_COLUMNS`.
+   */
+  memoryReviewInterval: integer(),
+  /**
+   * How the background reviewer handles skill lessons (docs/adr/doug-0096-memory-reviewer.md): `automatic`, `ask` or
+   * `off`. Null resolves to `automatic`. Created by `EXTRA_COLUMNS`.
+   */
+  skillLearningMode: text().$type<"automatic" | "ask" | "off">(),
+  /**
+   * Workspace-level channel lead mode (docs/adr/doug-0097-channel-lead-and-context.md): `off` (default, plain router),
+   * `explicit` (only channels with an explicit lead agent), or `doug_default` (the right hand defaults as lead of
+   * eligible public multi-agent channels). Created by `EXTRA_COLUMNS`.
+   */
+  channelLeadMode: text().$type<"off" | "explicit" | "doug_default">().notNull().default("off"),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

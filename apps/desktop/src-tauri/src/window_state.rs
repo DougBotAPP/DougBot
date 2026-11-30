@@ -3,7 +3,8 @@
 //! is closed and when the app quits.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -32,15 +33,31 @@ fn file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("window.json"))
 }
 
-pub fn load(app: &AppHandle) -> Saved {
+static CACHED: OnceLock<Mutex<Option<Saved>>> = OnceLock::new();
+static WRITE_GEN: AtomicU64 = AtomicU64::new(0);
+
+fn cache() -> &'static Mutex<Option<Saved>> {
+    CACHED.get_or_init(|| Mutex::new(None))
+}
+
+fn read_disk(app: &AppHandle) -> Saved {
     file(app)
         .and_then(|path| std::fs::read(path).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
 
-fn write(app: &AppHandle, saved: &Saved) {
-    let Some(path) = file(app) else { return };
+pub fn load(app: &AppHandle) -> Saved {
+    let mut guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(saved) = guard.as_ref() {
+        return saved.clone();
+    }
+    let loaded = read_disk(app);
+    *guard = Some(loaded.clone());
+    loaded
+}
+
+fn write_disk(path: &PathBuf, saved: &Saved) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -49,14 +66,32 @@ fn write(app: &AppHandle, saved: &Saved) {
     }
 }
 
-/// Changes what is saved (read, change, write).
+/// Changes what is saved in memory immediately and flushes to disk asynchronously so window moves never stall UI.
 pub fn update(app: &AppHandle, change: impl FnOnce(&mut Saved)) {
-    let mut saved = load(app);
-    let before = saved.clone();
-    change(&mut saved);
-    if saved != before {
-        write(app, &saved);
+    let (next, changed) = {
+        let mut guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+        let mut saved = guard.get_or_insert_with(|| read_disk(app)).clone();
+        let before = saved.clone();
+        change(&mut saved);
+        let changed = saved != before;
+        if changed {
+            *guard = Some(saved.clone());
+        }
+        (saved, changed)
+    };
+    if !changed {
+        return;
     }
+    let Some(path) = file(app) else { return };
+    let gen = WRITE_GEN.fetch_add(1, Ordering::AcqRel) + 1;
+    std::thread::spawn(move || {
+        // Coalesce bursty move/resize writes into the latest frame before hitting disk.
+        std::thread::sleep(Duration::from_millis(80));
+        if WRITE_GEN.load(Ordering::Acquire) != gen {
+            return;
+        }
+        write_disk(&path, &next);
+    });
 }
 
 /// The frame as it is now. Full screen or minimized frames aren't kept (the window comes back as it was

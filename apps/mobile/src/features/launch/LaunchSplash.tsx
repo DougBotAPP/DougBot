@@ -23,6 +23,7 @@ import { DougWalkStage, type StageBox } from "@/ui/motion/DougWalkStage";
 import { PAGE_X } from "@/ui/rhythm";
 import { stageCovers } from "@/ui/stage/DougStage";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { LAUNCH, LOGO, waitLine } from "./logic";
 
 /** The header's small logo the tile lands on (`TabTop`: 28 at the page's side, centered in its `TOP_ROW`). */
@@ -218,8 +219,11 @@ export function LaunchSplash({
         </Animated.View>
       </Animated.View>
       {/* The Doug walking into his tile and becoming the logo (`DougWalkStage`, the web's frames). */}
+      {/* An animation that breaks leaves the splash without him, never without its words or its way in. */}
       <Animated.View style={[StyleSheet.absoluteFill, dougStyle]} pointerEvents="none">
-        <DougWalkStage frame={frame} tile={from} raise={lifted} sleepy={sleepy} />
+        <SectionErrorBoundary component="DougWalkStage" silent>
+          <DougWalkStage frame={frame} tile={from} raise={lifted} sleepy={sleepy} />
+        </SectionErrorBoundary>
       </Animated.View>
       {waiting ? (
         <Animated.View

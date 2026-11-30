@@ -11,6 +11,10 @@ import { STORAGE_KEYS, storage } from "@/lib/storage";
 /** Opens the palette from elsewhere (a button). */
 export const openPalette = () => window.dispatchEvent(new Event("agentes:palette"));
 
+/** ⌘K / Ctrl+K anywhere in the workspace (also when typing): opens the palette. */
+export const isPaletteShortcut = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) =>
+  (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
+
 /**
  * Who sits outside the new agent dialog's provider asks through this event: the Mac menu bar's New agent
  * (`MenuBarActions`), and Connect AI's "Criar um agente com este plano" (a `CustomEvent` whose `detail` is the request).

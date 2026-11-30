@@ -74,6 +74,8 @@ export const chatEn = {
     voiceOffAsk: "Ask whoever runs this workspace to turn live voice on.",
     callMe: "Call me",
     callSomeone: "Call someone",
+    mainChat: "Main chat",
+    agentInfo: "Agent info",
   },
 };
 
@@ -149,5 +151,7 @@ export const chatPtBR = {
     voiceOffAsk: "Peça para quem cuida deste workspace ligar a voz ao vivo.",
     callMe: "Me ligue",
     callSomeone: "Ligar para alguém",
+    mainChat: "Conversa principal",
+    agentInfo: "Info do agente",
   },
 };

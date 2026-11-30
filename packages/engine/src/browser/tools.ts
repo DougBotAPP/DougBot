@@ -31,14 +31,17 @@ import {
 import { and, type Database, desc, eq, isNull, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { getAgentCached } from "../agents";
+import { channelBrowserVerdict } from "../channel-policies";
 import {
   checkDeviceUse,
+  deviceRequester,
   deviceRoster,
   noteDeviceInUse,
   pickDevice,
   rosterFacts,
   workspaceDevices,
 } from "../device-resolve";
+import { machineRule, mayUseDevice } from "../devices";
 import { ToolOffError } from "../errors";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
@@ -874,6 +877,8 @@ export function createBrowserToolSource(
       }
     | { ok: false; text: string; noComputer?: true }
   > {
+    const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+    if (!policy.allowed) return { ok: false, text: policy.text };
     if (!hub) return { ok: false, text: "Connected computers are not available on this server.", noComputer: true };
     const caller = hub;
     const askedComputer = opts.own ? "" : (opts.computer?.trim() ?? "");
@@ -1497,6 +1502,8 @@ export function createBrowserToolSource(
       // A person in control of this browser, or asked to take it, makes the agent wait; after
       // they had it, only reading (or opening a page) works until the agent has seen the page again.
       execute: async (input, ctx) => {
+        const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+        if (!policy.allowed) return { content: policy.text, isError: true };
         if (restarts) await endHandoffForRestart({ db: ctx.db, pubsub: deps.pubsub }, ctx);
         const waiting = await waitIfPersonInControl(ctx.db, ctx, deps.pubsub);
         if (waiting) return waiting;
@@ -2135,6 +2142,8 @@ export function createBrowserToolSource(
       additionalProperties: false,
     },
     async execute(input, ctx) {
+      const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
+      if (!policy.allowed) return { content: policy.text, isError: true };
       const name = str(input.name).trim();
       seen.forget(await seenKey(ctx));
       if (name.toLowerCase() === "own") {
@@ -2215,12 +2224,17 @@ export function createBrowserToolSource(
       const { others: devices } = rosterFacts(roster, ownMachineId);
       let hasBrowserDevice = false;
       if (!status.available && profiles.length === 0 && devices) {
-        for (const c of roster.computers) {
-          if (c.id === ownMachineId) continue;
-          const st = await machineBrowserStatus(hub, ctx.orgId, c.id);
-          if (st.available) {
-            hasBrowserDevice = true;
-            break;
+        const requester = await deviceRequester(ctx);
+        if (requester) {
+          const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+          for (const c of computers) {
+            if (c.id === ownMachineId || c.os !== "darwin" || c.kind !== "connected") continue;
+            if (!(await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(c), { runId: ctx.runId }))) continue;
+            const st = await machineBrowserStatus(hub, ctx.orgId, c.id);
+            if (st.available) {
+              hasBrowserDevice = true;
+              break;
+            }
           }
         }
       }

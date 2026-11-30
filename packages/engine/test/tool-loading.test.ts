@@ -243,7 +243,7 @@ test("a run lists what the judge expects it to need, keeps it for the whole run,
   expect(names).toContain("search_context");
   expect(names).toContain("find_tools");
   expect(names).not.toContain("list_issues");
-  expect(systemText(first?.system ?? "")).toContain("- On demand: Issues");
+  expect(systemText(first?.system ?? "")).toMatch(/^- On demand:.*\bIssues\b/m);
   // The same list on every turn of the run (the prompt cache stays valid).
   expect((second?.tools ?? []).map((t) => t.name)).toEqual(names);
   expect(JSON.stringify(second?.messages.at(-1)?.content)).not.toContain("Unknown tool");

@@ -5,7 +5,16 @@ setupDom();
 
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { useState } from "react";
-import { Composer, type ComposerWorking, PixelDone, PixelStop, pixelCell } from "../src";
+import {
+  Composer,
+  type ComposerWorking,
+  PIXEL_ART,
+  PixelDone,
+  PixelFail,
+  PixelStop,
+  PlaceScene,
+  pixelCell,
+} from "../src";
 
 afterEach(() => cleanup());
 
@@ -43,6 +52,54 @@ describe("pixel marks", () => {
     const still = container.querySelector(".ac-pixstop") as HTMLElement;
     expect(still.hasAttribute("data-animated")).toBe(false);
     expect(still.hasAttribute("data-dim")).toBe(true);
+  });
+
+  test("PixelDone and PixelFail use smooth rounded marks (border-radius: 999px) in CSS", async () => {
+    const { container, rerender } = render(<PixelFail size={14} />);
+    const fail = container.querySelector(".ac-pixfail") as HTMLElement;
+    expect(fail.getAttribute("aria-hidden")).toBe("true");
+    expect(fail.style.getPropertyValue("--px")).toBe("4px");
+    expect(fail.style.getPropertyValue("--px-gap")).toBe("1px");
+    rerender(<PixelFail label="Falhou" />);
+    expect(body().getByRole("img", { name: "Falhou" })).toBeTruthy();
+
+    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const doneRule = /\.ac-pixdone::before \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const failRule = /\.ac-pixfail::before,\s*\.ac-pixfail::after \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(doneRule).toContain("border-radius: 999px;");
+    expect(failRule).toContain("border-radius: 999px;");
+    for (const sel of [".ac-computer", ".ac-toolpx-ask", ".ac-searchpx", ".ac-sticker", ".ac-rolemark"]) {
+      const rule = new RegExp(`(^|\\n)${sel.replace(".", "\\.")} \\{([^}]*)\\}`).exec(css)?.[2] ?? "";
+      expect(rule).not.toContain("image-rendering: pixelated");
+    }
+  });
+
+  test("PlaceScene cloud, hosting trail, FactStrip frame, and widgets drop residual pixel art", async () => {
+    const { container } = render(<PlaceScene place="cloud" />);
+    const cloud = container.querySelector(".ac-place__cloud");
+    expect(cloud).not.toBeNull();
+    if (!PIXEL_ART) {
+      expect(cloud?.getAttribute("shape-rendering")).toBeNull();
+      expect(cloud?.querySelectorAll("rect")).toHaveLength(0);
+    }
+
+    const componentsCss = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const trailRule = /(^|\n)\.ac-hosting__trail i \{([^}]*)\}/.exec(componentsCss)?.[2] ?? "";
+    expect(trailRule).toContain("border-radius: 999px;");
+    const factsIconRule = /(^|\n)\.ac-facts__icon \{([^}]*)\}/.exec(componentsCss)?.[2] ?? "";
+    expect(factsIconRule).toContain("box-shadow: inset 0 0 0 1px var(--fact-frame);");
+    expect(componentsCss).not.toContain("--fact-frame-mask");
+    expect(componentsCss).not.toContain(".ac-facts__icon::before");
+
+    const widgetsCss = await Bun.file(new URL("../src/styles/widgets.css", import.meta.url).pathname).text();
+    const spotRule = /(^|\n)\.wb-spot \{([^}]*)\}/.exec(widgetsCss)?.[2] ?? "";
+    expect(spotRule).toContain("border: 1.5px dashed");
+    expect(spotRule).not.toContain("repeating-conic-gradient");
+    expect(spotRule).not.toContain("image-rendering: pixelated");
+    for (const sel of [".wg__sweep::before", ".ac-dline__area", ".wk-bar__b", ".wk-goal__fill", ".wk-build__dither"]) {
+      const rule = new RegExp(`(^|\\n)${sel.replace(".", "\\.")} \\{([^}]*)\\}`).exec(widgetsCss)?.[2] ?? "";
+      expect(rule).not.toContain("image-rendering: pixelated");
+    }
   });
 });
 

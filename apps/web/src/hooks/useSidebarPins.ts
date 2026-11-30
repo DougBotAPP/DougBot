@@ -1,7 +1,7 @@
 import { keys, useAgentGroups, useChannels, useDms, useSetSidebarView, useSidebarView } from "@dougbot/client";
 import { hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
-import { dayOnePins, type PinKind, pinsOf, togglePin } from "@dougbot/client/lib/sidebar-view";
+import { dayOnePins, type PinKind, pinsOf, SIDEBAR_VIEW_DEFAULT, togglePin } from "@dougbot/client/lib/sidebar-view";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -19,8 +19,10 @@ export function useSidebarPins() {
   const toast = useToast();
   const view = useSidebarView(org.id);
   // Until the person's own view arrives, nothing is pinned: never a day-one roster that the real one then replaces.
-  const viewState = useQueryClient().getQueryState(keys.sidebarView(org.id));
-  const viewLoading = viewState?.data === undefined && viewState?.status !== "error";
+  // Read from the view itself (the query's default stands in until it comes), never from the cache outside a
+  // subscription: the React Compiler keeps such a read, and the pins then never showed.
+  const viewFailed = useQueryClient().getQueryState(keys.sidebarView(org.id))?.status === "error";
+  const viewLoading = view === SIDEBAR_VIEW_DEFAULT && !viewFailed;
   const setView = useSetSidebarView(org.id);
   const dir = useDirectory(org.id);
   const dms = useDms(org.id).data;

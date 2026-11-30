@@ -149,6 +149,7 @@ import {
   BrainKind,
   BrainMachine,
   BrainSpeed,
+  BusyMessageMode,
   CommandApproval,
   ContextLimit,
   Credential,
@@ -315,6 +316,10 @@ const AgentFields = z.object({
   approvalsLevel: ApprovalsLevel.nullable().optional().openapi({
     description:
       "How much it asks before acting (ADR 0173), as its own choice. Null: it follows the workspace's level again. Needs `manage_agents`. A new agent follows the workspace. It never widens what the agent may use.",
+  }),
+  busyMessageMode: BusyMessageMode.nullable().optional().openapi({
+    description:
+      "How messages sent while this agent is busy are handled (docs/adr/doug-0091-steer-like-lab.md). Null follows the workspace default. Needs `manage_agents`.",
   }),
 });
 
@@ -2086,15 +2091,27 @@ export function agentRoutes(deps: AppDeps) {
       // talks to it never refuses the rest of the same change. Its voices and call notes, its owner's too, after.
       const changed = Object.values(fields).some((v) => v !== undefined);
       const voices = voice !== undefined || houseVoice !== undefined || liveCallNotes !== undefined;
+      let editMachineRelevant = false;
       let agent =
         changed || audience || editors || appearance !== undefined || !voices
-          ? await editAgent({ db, pubsub: adapters.pubsub }, actor, orgId, agentId, {
-              ...(changed ? { fields } : {}),
-              audience,
-              mailLossSeen,
-              editors,
-              appearance,
-            })
+          ? await editAgent(
+              { db, pubsub: adapters.pubsub },
+              actor,
+              orgId,
+              agentId,
+              {
+                ...(changed ? { fields } : {}),
+                audience,
+                mailLossSeen,
+                editors,
+                appearance,
+              },
+              {
+                onResult: (res) => {
+                  editMachineRelevant = res.machineRelevant;
+                },
+              },
+            )
           : null;
       if (voice !== undefined)
         agent = await setAgentVoice(db, actor, orgId, agentId, voice, { pubsub: adapters.pubsub });
@@ -2110,14 +2127,8 @@ export function agentRoutes(deps: AppDeps) {
         if (!agent) throw new NotFoundError("Agent not found");
       }
       // Its computer shows its name and look (the desktop app, ADR 0036) and names its folder by its handle, and a new
-      // owner may take its plan away.
-      if (
-        agent.machineId &&
-        (rest.name !== undefined ||
-          rest.handle !== undefined ||
-          appearance !== undefined ||
-          rest.ownerUserId !== undefined)
-      ) {
+      // owner may take its plan away. Suppressed on no-op or non-machine-relevant saves (doug-0093).
+      if (agent.machineId && editMachineRelevant) {
         await publishMachineAgentsChanged(adapters.pubsub, orgId);
       }
       const [seesCost, brains, viewer, old] = await Promise.all([
@@ -2613,14 +2624,25 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const input = c.req.valid("json");
-      const view = await setAgentBrain({ db }, c.get("user").id, orgId, agentId, {
-        ...input,
-        scope: input.scope ?? "mine",
-      });
-      // Its computers hear which account each agent thinks with (system mode lends the folders by it), on every save:
-      // the one an old plan was on may be none the view shows (the team's right hand, which is on no computer).
-      await publishMachineAgentsChanged(adapters.pubsub, orgId);
-      await publishAgentsChanged(adapters.pubsub, orgId);
+      let saveResult = { changed: true, machineRelevant: true };
+      const view = await setAgentBrain(
+        { db },
+        c.get("user").id,
+        orgId,
+        agentId,
+        {
+          ...input,
+          scope: input.scope ?? "mine",
+        },
+        {
+          onResult: (res) => {
+            saveResult = res;
+          },
+        },
+      );
+      // No-op saves emit nothing; model/effort/speed-only edits update the UI without churning runners (doug-0093).
+      if (saveResult.machineRelevant) await publishMachineAgentsChanged(adapters.pubsub, orgId);
+      if (saveResult.changed) await publishAgentsChanged(adapters.pubsub, orgId);
       return c.json(view, 200);
     },
   );

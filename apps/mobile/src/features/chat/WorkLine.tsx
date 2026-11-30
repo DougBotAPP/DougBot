@@ -2,7 +2,14 @@ import { type Issue, keys, type Message, useApi, useApprovals, useChannels, type
 import { workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import { blockedText, workChatLine, workIsOver, workLine, workPlanProgress } from "@dougbot/client/lib/long-work";
+import {
+  blockedText,
+  type WorkTone,
+  workChatLine,
+  workIsOver,
+  workLine,
+  workPlanProgress,
+} from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -267,7 +274,9 @@ export function MessageWorkLine({
   );
 }
 
-function toneMark(tone: ReturnType<typeof workChatLine>["tone"], c: ReturnType<typeof useColors>) {
+type MobileColors = ReturnType<typeof useColors>;
+
+function toneMark(tone: WorkTone, c: MobileColors) {
   if (tone === "done") return { icon: "check" as const, color: c.muted };
   if (tone === "failed") return { icon: "x" as const, color: c.danger };
   if (tone === "stopped") return { icon: "pause" as const, color: c.muted };

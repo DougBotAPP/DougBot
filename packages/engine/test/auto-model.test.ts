@@ -163,14 +163,15 @@ describe("one decision, mapped per brain", () => {
     );
   });
 
-  test("a computer brain: its model and effort when they are auto; never another brain", () => {
+  test("a computer brain: pinned per agent (no per-turn judge), while mapping a choice still works", () => {
     const cc = { model: "claude-sonnet-5-5", brain: "claude_code", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL };
     const plan: BrainPlan = {
       kind: "claude_code",
       model: AUTO_MODEL,
       session: { id: "s", resume: false, machineId: "m", cwd: "" },
     };
-    expect(autoWanted(cc)).toBe(true);
+    // Computer/plan brains stay pinned per agent (doug-0093): autoWanted is false so no per-turn judge switch happens.
+    expect(autoWanted(cc)).toBe(false);
     expect(needsAutoChoice(cc, plan)).toBe(true);
     const applied = autoApplied(cc, plan, { tier: "large", effort: "high" }, "anthropic");
     expect(applied).toEqual({ brainModel: "opus", effort: "high" });

@@ -218,9 +218,25 @@ export function PickerHeading({ label, description }: { label: ReactNode; descri
  * width rewraps it (a window resize, a sidebar opening). `on` false leaves its height alone.
  */
 export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string, on = true) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again whenever the text changes
+  const prevLenRef = useRef<number>(-1);
+  const sizedRef = useRef(false);
   useLayoutEffect(() => {
-    if (on && ref.current) fitText(ref.current);
+    const prevLen = prevLenRef.current;
+    prevLenRef.current = value.length;
+    if (!on || !ref.current) return;
+    const el = ref.current;
+    // Skip expensive height reset + synchronous reflow on single-line append keystrokes that already fit.
+    if (
+      sizedRef.current &&
+      prevLen >= 0 &&
+      value.length >= prevLen &&
+      !value.includes("\n") &&
+      el.scrollHeight <= el.clientHeight
+    ) {
+      return;
+    }
+    fitText(el);
+    sizedRef.current = true;
   }, [ref, value, on]);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -230,6 +246,7 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
       if (el.clientWidth === width) return;
       width = el.clientWidth;
       fitText(el);
+      sizedRef.current = true;
     });
     observer.observe(el);
     return () => observer.disconnect();

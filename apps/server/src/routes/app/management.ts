@@ -85,6 +85,7 @@ import {
   setStartPage,
   setStopReason,
   setWorkspaceApprovalsLevel,
+  setWorkspaceBusyMessageMode,
   sidebarPlaceAllowed,
   speakerOf,
   taskManager,
@@ -116,6 +117,7 @@ import {
   AgentAudience,
   AgentEditors,
   ApprovalsLevel,
+  BusyMessageMode,
   CanceledReturn,
   ChatPrefs,
   Credential,
@@ -249,6 +251,10 @@ const Settings = z
     approvalsLevel: ApprovalsLevel.openapi({
       description:
         "What every agent without its own choice asks before acting (ADR 0173). `risky` by default. Set with `PUT …/approvals-level`.",
+    }),
+    busyMessageMode: BusyMessageMode.openapi({
+      description:
+        "How messages arriving while an agent is mid-turn are handled for agents without their own override (docs/adr/doug-0091-steer-like-lab.md). `steer` by default. Set with `PUT …/busy-message-mode`.",
     }),
     voiceAvailable: z.boolean().openapi({
       description: "Read only: this server has a speech engine now, from its environment or from its owner's Settings.",
@@ -756,6 +762,32 @@ export function managementRoutes(deps: AppDeps) {
         everyAgent,
         pubsub: adapters.pubsub,
       });
+      return c.json(out, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/busy-message-mode",
+      tags: ["Organization"],
+      security,
+      summary: "Set the workspace default busy-message mode (owners and administrators)",
+      description:
+        "Controls whether messages arriving while an agent is mid-turn are steered into the active turn (`steer`) or queued for a new turn (`queue`) for every agent without its own override (docs/adr/doug-0091-steer-like-lab.md).",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ mode: BusyMessageMode })),
+      },
+      responses: {
+        200: json(z.object({ mode: BusyMessageMode })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { mode } = c.req.valid("json");
+      const out = await setWorkspaceBusyMessageMode(db, c.get("user").id, orgId, mode, { pubsub: adapters.pubsub });
       return c.json(out, 200);
     },
   );

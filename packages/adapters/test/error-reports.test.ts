@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { sql } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
-import type { Event } from "@sentry/core";
-import { createErrorReporter, noErrorReports } from "../src/error-reports";
+import { createStackParser, type Event, nodeStackLineParser } from "@sentry/core";
+import {
+  createErrorReporter,
+  hermesStackFrame,
+  hermesStackLineParser,
+  noErrorReports,
+  sendSignal,
+} from "../src/error-reports";
 import { scrubBreadcrumb, scrubEvent, scrubText, urlPattern } from "../src/error-scrub";
 
 const ORG_ID = "0b0e5b55-7e6c-4b51-9c3c-2f1d8f5a7c01";
@@ -221,3 +227,200 @@ describe("the reporter", () => {
     // A fresh database runs every migration first, which passes 5 s on a busy CI runner.
   }, 30_000);
 });
+
+describe("breadcrumbs of what a person was doing (ADR 0104's addendum of 2026-11-29)", () => {
+  test("a screen keeps its route's pattern, a component and an action lose what people wrote", () => {
+    const clean = scrubBreadcrumb({
+      category: "ui.action",
+      data: {
+        screen: `/org/${ORG_ID}/chat/42?draft=${encodeURIComponent("the message she wrote")}`,
+        component: "HomeWidgets ana@example.com",
+        action: `menu:open ${"notarealtoken".repeat(3)}`,
+        // Nothing else rides along: a body, a person's name, a number someone forgot to make a string of.
+        body: "the message she wrote",
+        name: "Ana Souza",
+        count: 42,
+      },
+    });
+    expect(clean).toEqual({
+      category: "ui.action",
+      message: undefined,
+      data: {
+        screen: "/org/:id/chat/:id",
+        component: "HomeWidgets [email]",
+        action: "menu:open [token]",
+      },
+    });
+  });
+
+  test("a named field that isn't a string is dropped, not sent as an object", () => {
+    const clean = scrubBreadcrumb({
+      category: "ui.screen",
+      data: { screen: { path: "/chat/1" } as unknown as string, component: ["A", "B"] as unknown as string },
+    });
+    expect(clean).toEqual({ category: "ui.screen", message: undefined, data: {} });
+  });
+
+  test("an empty string is left out", () => {
+    expect(scrubBreadcrumb({ category: "ui.screen", data: { screen: "", component: "" } })).toEqual({
+      category: "ui.screen",
+      message: undefined,
+      data: {},
+    });
+  });
+
+  test("an email inside a screen path is still masked even if callers bypass `breadcrumbs.ts`", () => {
+    const clean = scrubBreadcrumb({
+      category: "ui.screen",
+      data: { screen: "/chat/ana@example.com" },
+    });
+    expect(clean?.data?.screen).not.toContain("ana@example.com");
+    expect(clean?.data?.screen).toBe("/chat/[email]");
+  });
+});
+
+describe("Hermes stack lines (ADR 0104's addendum of 2026-11-29)", () => {
+  test("a release build's `address at` frames become a file, a line and a column", () => {
+    // The shape Hermes writes in a release bundle, with and without a function name.
+    expect(hermesStackFrame("    at doWork (address at index.ios.bundle:1:23456)")).toEqual({
+      filename: "index.ios.bundle",
+      function: "doWork",
+      lineno: 1,
+      colno: 23456,
+    });
+    expect(hermesStackFrame("    at (address at index.ios.bundle:1:234)")).toEqual({
+      filename: "index.ios.bundle",
+      lineno: 1,
+      colno: 234,
+    });
+    // A dev bundle's URL: the query is dropped so the frame matches the one source map.
+    expect(hermesStackFrame("    at fn (http://127.0.0.1:8081/index.bundle?platform=ios&dev=true:812:99)")).toEqual({
+      filename: "http://127.0.0.1:8081/index.bundle",
+      function: "fn",
+      lineno: 812,
+      colno: 99,
+    });
+  });
+
+  test("`name@file:line:col`, and the Node/V8 line that follows, both read", () => {
+    expect(hermesStackFrame("    fn@app:///index.ios.bundle:1:234")).toEqual({
+      filename: "app:///index.ios.bundle",
+      function: "fn",
+      lineno: 1,
+      colno: 234,
+    });
+    // What the SDK's own parser reads, through the parser that comes after ours (priority 90).
+    const parser = createStackParser(hermesStackLineParser, nodeStackLineParser());
+    const frames = parser(
+      [
+        "Error: boom",
+        "    at send (/app/packages/engine/src/executor.ts:120:9)",
+        "    at doWork (address at index.ios.bundle:1:23456)",
+      ].join("\n"),
+    );
+    // Newest first, as Sentry keeps them.
+    expect(frames.map((f) => ({ file: f.filename, line: f.lineno, col: f.colno }))).toEqual([
+      { file: "index.ios.bundle", line: 1, col: 23456 },
+      { file: "/app/packages/engine/src/executor.ts", line: 120, col: 9 },
+    ]);
+  });
+
+  test("a line that is not a frame is left to the next parser", () => {
+    for (const line of ["Error: boom", "", "    at <native>", "not a frame"])
+      expect(hermesStackFrame(line)).toBeUndefined();
+  });
+
+  test("the parser is ordered under the SDK's, so only a line the SDK can't read gets here", () => {
+    expect(hermesStackLineParser[0]).toBeLessThan(90);
+    expect(typeof hermesStackLineParser[1]).toBe("function");
+  });
+});
+
+describe("the report's other annotations", () => {
+  test("breadcrumbs a caller hands over are scrubbed and sent with the rest", async () => {
+    const { reporter, sent } = await reporterToFakeServer();
+    reporter.capture(
+      new Error("boom"),
+      { last_screen: "/chat/:id", last_component: "HomeWidgets", last_action: "pull" },
+      false,
+      {
+        breadcrumbs: [
+          { category: "ui.screen", data: { screen: "/chat/1" }, message: "opened for ana@example.com.br, thanks" },
+          { category: "ui.action", data: { component: "ChatScreen", action: "scroll", screen: "/chat/1" } },
+        ],
+        componentStack: "<TabScreenContent> in <ScrollView>",
+      },
+    );
+    expect(await reporter.flush(2000)).toBe(true);
+    const body = sent[0]?.body ?? "";
+    for (const value of PRIVATE) expect(body).not.toContain(value);
+    const event = eventOf(body);
+    expect(event.tags).toMatchObject({
+      last_screen: "/chat/:id",
+      last_component: "HomeWidgets",
+      last_action: "pull",
+    });
+    // Sentry stamps a breadcrumb with the moment it arrived; everything else on it is what was handed over, scrubbed.
+    const [kept, clicked] = event.breadcrumbs ?? [];
+    const { timestamp, ...rest } = kept ?? {};
+    expect(typeof timestamp).toBe("number");
+    expect(rest).toEqual({
+      category: "ui.screen",
+      data: { screen: "/chat/:id" },
+      message: "opened for [email], thanks",
+    });
+    expect(clicked).toMatchObject({
+      category: "ui.action",
+      data: { component: "ChatScreen", action: "scroll", screen: "/chat/:id" },
+    });
+    expect(event.contexts.react).toEqual({ componentStack: "<TabScreenContent> in <ScrollView>" });
+  });
+
+  test("the build's number rides as `dist`, so a source map is found by release + dist", async () => {
+    const sent: string[] = [];
+    const fake = (async (_url: string | URL | Request, init?: RequestInit) => {
+      sent.push(String(init?.body));
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    const reporter = await createErrorReporter({
+      dsn: DSN,
+      environment: "production",
+      release: "mobile@0.1.0",
+      dist: "57",
+      fetch: fake,
+      platform: "javascript",
+      runtime: { name: "ios" },
+    });
+    reporter.capture(new Error("x"));
+    expect(await reporter.flush(2000)).toBe(true);
+    expect(eventOf(sent[0] ?? "")).toMatchObject({ release: "mobile@0.1.0", dist: "57" });
+  });
+
+  test("a send still gets a deadline where `AbortSignal.timeout` is missing", async () => {
+    const timeout = (AbortSignal as { timeout?: unknown }).timeout;
+    let signal: AbortSignal | undefined;
+    try {
+      // Hermes on an older iOS: no `AbortSignal.timeout`. The reporter must fall back, not throw.
+      (AbortSignal as { timeout?: unknown }).timeout = undefined;
+      const watched = sendSignal(50);
+      signal = watched.signal;
+      expect(signal).toBeInstanceOf(AbortSignal);
+      // And it aborts on its own deadline.
+      expect(await Promise.race([aborted(signal), delay(1000).then(() => false)])).toBe(true);
+      watched.done();
+    } finally {
+      (AbortSignal as { timeout?: unknown }).timeout = timeout;
+    }
+  });
+
+  test("`AbortSignal.timeout` stays the way when it is there", () => {
+    if (typeof AbortSignal.timeout !== "function") return;
+    const { signal, done } = sendSignal(50);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    done();
+  });
+});
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const aborted = (signal: AbortSignal) =>
+  new Promise<boolean>((resolve) => signal.addEventListener("abort", () => resolve(true), { once: true }));

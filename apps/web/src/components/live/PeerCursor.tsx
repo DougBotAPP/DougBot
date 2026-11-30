@@ -1,13 +1,14 @@
 import { AGENT_ARROW, CURSOR_FLIP_AT, CURSOR_IDLE_MS, cursorTagLifts, glideMs } from "@dougbot/client";
 import type { Peer, PeerUser } from "@dougbot/live/awareness";
+import { PIXEL_ART } from "@dougbot/ui";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { PeerFace, peerWorking, usePeerLook } from "./peers";
 
 /**
- * Someone's pointer over a live file (ADR 0196 §5), in any editor: a person's classic arrow in their color with their
- * name on a tag beside it, an agent's pixel arrow with its face and name, as its cursor over its browser (ADR 0040
- * §7.2). The editor gives the point in its own units (canvas world, slide units, sheet pixels) and how they land on
+ * Someone's pointer over a live file (ADR 0196 §5), in any editor: a classic smooth arrow in their color with their
+ * name on a tag beside it (or the agent's face and name pill; `AgentArrow` pixel grid is kept only when `PIXEL_ART` is
+ * enabled). The editor gives the point in its own units (canvas world, slide units, sheet pixels) and how they land on
  * its layer (`toScreen`, its pan, zoom and scroll): the cursor glides between the points it is given, in those units,
  * so the editor's own scrolling moves it at once while the peer's moves glide. It moves through refs, one style write
  * a frame, never React state per frame. The tag fades after a quiet while and comes back with the next move; with
@@ -112,7 +113,7 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
   const style = { "--peer": look.color, "--peer-on": look.onColor } as CSSProperties;
   return (
     <span ref={el} className={agent ? "lf-cur lf-cur--agent" : "lf-cur"} style={style} aria-hidden="true">
-      {agent ? <AgentArrow /> : <PersonArrow />}
+      {agent && PIXEL_ART ? <AgentArrow /> : <PersonArrow />}
       {agent ? (
         <span className="lf-cur__who">
           <PeerFace user={user} name={look.name} size="xs" working={working} />

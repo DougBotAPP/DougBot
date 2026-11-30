@@ -98,6 +98,7 @@ const INFORMING_NOTICES: ReadonlySet<string> = new Set([
   "follow_up",
   "github_event",
   "work_follow_up",
+  "agent_interrupted",
 ]);
 
 /**

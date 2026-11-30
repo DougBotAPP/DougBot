@@ -2304,7 +2304,7 @@
       "runAnyway": "Exécuter quand même",
       "activities": "Activités",
       "readingLists": "Lecture des listes de paquets... Fait",
-      "settingUp": "Paramétrage de agentes-chat ({{version}}) ..."
+      "settingUp": "Paramétrage de dougbot ({{version}}) ..."
     }
   },
   "appIcon": {
@@ -3385,7 +3385,8 @@
       "follow_up": "Suit la conversation avec {{name}}",
       "follow_up_female": "Suit la conversation avec {{name}}",
       "default": "Personne n'a été appelé, alors {{name}} a répondu",
-      "default_female": "Personne n'a été appelé, alors {{name}} a répondu"
+      "default_female": "Personne n'a été appelé, alors {{name}} a répondu",
+      "lead": "{{name}} a pris la direction ici"
     }
   },
   "rightHand": {
@@ -4245,6 +4246,35 @@
     "purchaseLimitHelp": "Un agent achète sans carte seulement le même article qu'une personne d'ici a déjà approuvé, au même prix ou moins, et seulement si l'achat entier tient dans ce montant. Le reste demande. Vide : chaque achat demande.",
     "purchaseLimitExample": "Ex. : 200",
     "purchaseLimitOff": "Chaque achat demande"
+  },
+  "memoryReview": {
+    "title": "Révision de mémoire",
+    "help": "Un seul réviseur en arrière-plan met à jour la mémoire et les compétences réutilisables de chaque agent après quelques tours ou pauses, sans modifier ce qu’une personne a écrit.",
+    "intervalLabel": "Révision de mémoire",
+    "intervalHelp": "Fréquence de révision de chaque conversation en arrière-plan. Tourne aussi après 15 minutes d’inactivité, sur Nouvelle session ou à la fermeture d’un fil secondaire.",
+    "interval10": "10 tours",
+    "interval20": "20 tours",
+    "interval40": "40 tours",
+    "intervalOff": "Désactivée",
+    "skillLearningLabel": "Apprentissage des compétences",
+    "skillLearningHelp": "Comment les procédures réutilisables étape par étape deviennent des compétences pour l’agent.",
+    "skillAutomatic": "Automatique",
+    "skillAsk": "Demander avant",
+    "skillOff": "Désactivé",
+    "adminsOnly": "Seuls les propriétaires et administrateurs peuvent le modifier.",
+    "failed": "Enregistrement impossible. Réessayez.",
+    "noticeLabel": "Révision de mémoire",
+    "added": "Ajouté",
+    "updated": "Mis à jour",
+    "forgot": "Oublié",
+    "skillSuggestionTitle": "Enregistrer la compétence {{name}} ?",
+    "skillUpdateTitle": "Mettre à jour la compétence {{name}} ?",
+    "skillSave": "Enregistrer",
+    "skillUpdate": "Mettre à jour",
+    "skillDismiss": "Ignorer",
+    "skillSaved": "Compétence enregistrée",
+    "skillDismissed": "Ignorée",
+    "skillSaveFailed": "Impossible d’enregistrer la compétence pour le moment. Réessayez."
   },
   "separateOperation": {
     "title": "Activité séparée",
@@ -6436,6 +6466,7 @@
     "viewMemory": "Voir la mémoire",
     "runsSearch": "Rechercher des exécutions",
     "runsPlaceholder": "Rechercher par canal, PR ou sujet",
+    "runsPlaceholderSimple": "Rechercher par canal ou sujet",
     "runsEmpty": "Aucune exécution ne correspond à « {{q}} ».",
     "runsNone": "Aucune exécution pour l'instant.",
     "runNoText": "Aucun texte",
@@ -6545,7 +6576,8 @@
       "onAccount": "sur le compte {{account}}",
       "connect": "Connecter un autre compte",
       "noneLimited": "Aucun autre compte n'a de marge pour l'instant. Connectez un autre compte ou attendez que la limite se renouvelle.",
-      "goesOn": "{{agent}} continue avec {{model}}"
+      "goesOn": "{{agent}} continue avec {{model}}",
+      "continuesOn": "{{name}} continue avec"
     },
     "noQuota": {
       "title": "Sans quota pour l'instant",
@@ -6660,6 +6692,11 @@
           "medium": "moyen",
           "high": "élevé",
           "max": "maximal"
+        },
+        "effortEnds": {
+          "faster": "Plus rapide",
+          "smarter": "Plus intelligent",
+          "recommended": "Recommandé"
         },
         "effortText": {
           "auto": "Le modèle Automatique choisit l'effort de chaque tâche. Choisissez un modèle pour fixer l'effort.",
@@ -17488,7 +17525,8 @@
       "notOwner": "Seule la personne qui a connecté ce compte ou cet abonnement peut faire cela."
     },
     "channel": {
-      "membersForbidden": "Seuls la personne qui a créé le canal ou un admin peuvent ajouter ou retirer des personnes."
+      "membersForbidden": "Seuls la personne qui a créé le canal ou un admin peuvent ajouter ou retirer des personnes.",
+      "invalidLeadMode": "Choisissez désactivé, uniquement les canaux choisis ou Doug par défaut."
     },
     "handle": {
       "invalid": "Un @ contient de {{min}} à {{max}} lettres minuscules, chiffres, - ou _.",
@@ -19886,6 +19924,10 @@
       "wakeSkippedAnon": "La mention de {{name}} n’a atteint aucun autre agent",
       "wakeSkippedAudience": "Seules certaines personnes peuvent appeler {{agents}}, et ce travail de {{name}} ne vient d’aucune d’elles. Quelqu’un qui peut appeler {{agents}} peut lui transmettre la demande.",
       "wakeSkippedCallable": "Les réglages de {{name}} ne lui permettent pas d’appeler {{agents}} (un autre projet, ou hors de sa liste d’agents à appeler). La personne qui s’occupe de {{name}} peut changer cela sur la page de l’agent.",
+      "compactionIneffective": "La conversation de {{name}} reste presque pleine même après le résumé. Démarrer une nouvelle session peut aider.",
+      "compactionStopped": "{{name}} a mis en pause le résumé automatique du contexte après des échecs répétés.",
+      "providerRetrying": "Le fournisseur du modèle de {{name}} réessaie ce tour.",
+      "providerRetryingCompact": "Le fournisseur du modèle de {{name}} réessaie ce tour. Le prochain tour résumera le contexte en premier.",
       "github": {
         "comment": "{{who}} a commenté la PR #{{number}} ({{repo}}) sur GitHub",
         "commentIssue": "{{who}} a commenté l'issue #{{number}} ({{repo}}) sur GitHub",
@@ -20031,6 +20073,7 @@
         "proposingAgent": "A proposé un agent",
         "askingAgent": "A interrogé un autre agent",
         "tellingAgent": "A informé un autre agent",
+        "interruptingAgent": "A interrompu un autre agent",
         "findingTools": "A cherché des outils",
         "runningCommand": "A exécuté : {{app}}",
         "runningCommandAny": "A exécuté une commande",
@@ -20166,6 +20209,7 @@
       "proposingAgent": "proposition d'un agent",
       "askingAgent": "question à un autre agent",
       "tellingAgent": "message à un autre agent",
+      "interruptingAgent": "interrompt un autre agent",
       "findingTools": "recherche d'outils",
       "runningCommand": "exécution : {{app}}",
       "runningCommandAny": "exécution d'une commande",
@@ -23737,6 +23781,11 @@
       "linkText": "texte du lien",
       "attachments": "Pièces jointes",
       "openFile": "Ouvrir {{name}}",
+      "viewFile": "Voir {{name}}",
+      "openInNewTab": "Ouvrir dans un nouvel onglet",
+      "previousAttachment": "Pièce jointe précédente",
+      "nextAttachment": "Pièce jointe suivante",
+      "attachmentPlace": "{{index}} sur {{count}}",
       "done": "Terminé",
       "markDone": "Marquer comme terminé",
       "markOpen": "Marquer comme non terminé",
@@ -25948,7 +25997,11 @@
       "delete": "Supprimer la catégorie",
       "empty": "Rien ici pour l'instant. Utilisez le menu d'une conversation pour la mettre ici.",
       "name": "Nom",
-      "placeholder": "Clients, Équipe, Perso…"
+      "placeholder": "Clients, Équipe, Perso…",
+      "edit": "Modifier la catégorie",
+      "members": "Agents et groupes",
+      "find": "Rechercher une conversation",
+      "inOther": "Dans {{name}}"
     },
     "review": {
       "video": "Vidéo",
@@ -26031,5 +26084,28 @@
     "components": "Composants mesurés",
     "relative": "{{n}}× le Mac de référence",
     "findings": "Ce qui change votre journée"
+  },
+  "channelLead": {
+    "title": "Responsable de canal",
+    "help": "Un agent coordonne les demandes impliquant plusieurs agents et les messages ouverts dans les canaux partagés. Les mentions directes vont toujours droit à l'agent nommé.",
+    "modeLabel": "Mode de responsable",
+    "modeOff": "Désactivé",
+    "modeExplicit": "Uniquement les canaux choisis",
+    "modeDougDefault": "Doug par défaut dans les canaux partagés",
+    "adminsOnly": "Seules les personnes qui configurent le workspace peuvent modifier cela.",
+    "failed": "Impossible d'enregistrer. Réessayez.",
+    "channelLeadLabel": "Responsable du canal",
+    "channelLeadHelp": "Coordonne ici les demandes multi-agents et les messages ouverts lorsque le responsable de canal est activé pour le workspace.",
+    "channelLeadInherit": "Suivre le réglage du workspace",
+    "channelLeadAgent": "Agent précis",
+    "channelLeadNone": "Aucun responsable",
+    "chooseAgent": "Choisir un agent",
+    "isolatedLabel": "Mémoire isolée",
+    "isolatedHelp": "Ce que les agents apprennent ou retiennent ici reste dans ce canal et n'apparaît jamais dans d'autres conversations.",
+    "browserLabel": "Navigateur dans ce canal",
+    "browserHelp": "Définit quels agents peuvent ouvrir des pages ou naviguer sur le web ici.",
+    "browserMembers": "Tout membre avec navigateur",
+    "browserAgent": "Un seul agent",
+    "browserNone": "Personne"
   }
 }

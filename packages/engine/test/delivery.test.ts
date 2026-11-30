@@ -145,17 +145,17 @@ describe("ending a run hands its unread messages on", () => {
     expect(await handedOn(first?.id ?? "")).toEqual([["canceled", all[1]?.id ?? null]]);
   });
 
-  test("a stop (the judge) while it works: the other unread message is answered, the stop is not", async () => {
+  test("a cancel with stopMessageId while it works: the other unread message is answered, the stop is not", async () => {
     let threadId = "";
     let correction = "";
     const requests: string[] = [];
     f = await setup({
-      judge: (kind, _id, state) => (kind === "steer_triage" ? (state.message === "para" ? "stop" : undefined) : 0),
       toolSources: [
         slowTool(async () => {
           correction = (await post("usa a branch dev", { threadId })).id;
-          await post("para", { threadId, judge: true });
-          await stopChecksSettled();
+          const stop = await post("para", { threadId });
+          const [active] = await runs();
+          if (active) await cancelRun(deps(), f.owner.id, f.org.id, active.id, { stopMessageId: stop.id });
         }),
       ],
       reply: (req: ModelRequest, call: number) => {

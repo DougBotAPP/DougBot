@@ -6,13 +6,18 @@ import { createInterface } from "node:readline";
 import { type CommandProfile, shellWords } from "@dougbot/adapters/command-policy";
 import {
   type AgentScope,
+  type BrainCompactionStatus,
+  type BrainCompactionTrigger,
   type BrainEffort,
+  type BrainIdleTier,
   type BrainPlanItem,
   type BrainSpeed,
   brainPlanItems,
   isAccountId,
   isBrainEffort,
+  isBrainIdleTier,
   isContextTokens,
+  type ProviderFailureCause,
 } from "@dougbot/adapters/machine-protocol";
 import {
   ACCOUNT_MISSING_MESSAGE,
@@ -37,6 +42,7 @@ import { killTree } from "./exec";
 import { cachedCodexVersion, envValue } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
+import { endProcessGroupOnExit } from "./process-group";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
@@ -115,17 +121,41 @@ export type CodexBrainEvent =
       /** App-server only: the model requests of the turn, and the most input one read (its context then). */
       calls?: number;
       maxContext?: number;
+      /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): last API call context occupancy and provider window. */
+      lastContextTokens?: number;
+      contextWindow?: number;
     }
   | { type: "limit"; resetsAt?: string }
   | { type: "done"; text: string; session?: { id: string } }
-  | { type: "error"; code: string; message: string; retryable?: boolean; worked?: boolean }
+  | {
+      type: "error";
+      code: string;
+      message: string;
+      retryable?: boolean;
+      worked?: boolean;
+      cause?: ProviderFailureCause;
+      httpStatus?: number;
+    }
   /** Protocol 15 (app-server only): messages handed with `brain.steer` that the turn read. */
   | { type: "steer_read"; uuids: string[] }
+  /** Protocol 74: the turn started and can take live steers now. */
+  | { type: "turn_started" }
   | { type: "speed_fallback"; message: string }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
   | { type: "file"; path: string }
   /** Its plan (`codex exec`'s to-do list, the app-server's plan), whole each time it changes. */
-  | { type: "plan"; items: BrainPlanItem[] };
+  | { type: "plan"; items: BrainPlanItem[] }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): the provider retried an API call during the turn. */
+  | { type: "provider_retry"; attempt: number; delayMs?: number; error?: string }
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): requested or spontaneous context compaction outcome. */
+  | {
+      type: "compaction";
+      status: BrainCompactionStatus;
+      trigger?: BrainCompactionTrigger;
+      usedTokens?: number;
+      contextWindow?: number;
+      reason?: string;
+    };
 
 /**
  * `codex exec`'s to-do list (`todo_list` item: `items: [{text, completed}]`) as the run's plan: the first one not
@@ -159,6 +189,8 @@ export interface CodexBrainTurnRequest {
   runId: string;
   kind: "codex";
   session: { id: string; resume: boolean };
+  /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
+  requireResume?: boolean;
   /** Relative to the agent's folder. */
   cwd?: string;
   model?: string;
@@ -178,6 +210,12 @@ export interface CodexBrainTurnRequest {
   permissions?: { mode?: "plan" | "work" | "chat"; asks?: "always" | "never" };
   /** Protocol 16: false for a background turn (no app-server is kept for it). */
   keepAlive?: boolean;
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact context before starting the prompt turn. */
+  compactFirst?: boolean;
+  /** Protocol 73: max wait in milliseconds for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
+  /** Idle retention and reclaim priority profile (`doug-0095` §3; absent: `default`). */
+  idleTier?: BrainIdleTier;
 }
 
 /**
@@ -332,7 +370,8 @@ const CODEX_FAST_REFUSED = /service[_ ]tier|fast[_ ]mode|priority/i;
  * retry, and a plan's limit or a lost sign-in aren't about speed.
  */
 const fastMayHaveFailed = (error: Extract<CodexBrainEvent, { type: "error" }>) =>
-  error.code === "codex_failed" && (!error.retryable || CODEX_FAST_REFUSED.test(error.message));
+  error.code === "codex_failed" &&
+  (!error.retryable || error.cause === "provider_transient" || CODEX_FAST_REFUSED.test(error.message));
 
 /** The computer's own Codex is on a ChatGPT sign-in, not an API key, where Fast bills the key at a higher rate. */
 const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform">) =>
@@ -657,18 +696,74 @@ export function codexFileChangeCall(item: {
   };
 }
 
+const CODEX_NETWORK =
+  /\bE(?:CONNRESET|CONNREFUSED|CONNABORTED|TIMEDOUT|NOTFOUND|AI_AGAIN|HOSTUNREACH|NETUNREACH|PIPE)\b|socket hang up|stream disconnected|connection (?:error|reset|refused|closed|lost)|fetch failed|httpConnectionFailed|responseStreamDisconnected/i;
+const CODEX_TIMEOUT = /\btimed?\s*out\b|\btimeout\b|\bdeadline exceeded\b/i;
+const CODEX_RATE_LIMIT = /\b429\b|rate[ _-]?limit|too many requests/i;
+const CODEX_TRANSIENT =
+  /\b5(?:0[0234]|2[0-9])\b|overloaded|serverOverloaded|internalServerError|internal server error|service unavailable|bad gateway|upstream request failed|model is at capacity/i;
+
 /**
- * How a Codex turn that went wrong ends: a usage limit is `limit` then
- * `plan_limit`, a failed sign-in `not_logged_in` (the server marks the
- * account signed out, ADR 0041), anything else `codex_failed` (retryable
- * unless the turn itself failed).
+ * How a Codex turn that went wrong ends (ADR doug-0094): a usage limit is `limit` then
+ * `plan_limit`, a failed sign-in `not_logged_in` (the server marks the account signed out,
+ * ADR 0041), transient provider/network/timeout/429 errors carry `retryable: true` and `cause`
+ * even when `turn.status === "failed"`, and anything else stays `codex_failed`.
  */
-export function codexProblem(problem: string, turnFailed: boolean, worked = false): CodexBrainEvent[] {
-  if (USAGE_LIMIT.test(problem))
+export function codexProblem(problem: string, turnFailed: boolean, worked = false, info?: string): CodexBrainEvent[] {
+  const didWork = worked ? { worked: true } : {};
+  if (info === "usageLimitExceeded" || USAGE_LIMIT.test(problem))
     return [{ type: "limit" }, { type: "error", code: "plan_limit", message: problem, worked }];
-  if (CODEX_AUTH.test(problem)) return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
-  return [{ type: "error", code: "codex_failed", message: problem, ...(turnFailed ? {} : { retryable: true }) }];
+  if (info === "unauthorized" || CODEX_AUTH.test(problem))
+    return [{ type: "error", code: "not_logged_in", message: problem, retryable: true, ...didWork }];
+  if (info === "httpConnectionFailed" || info === "responseStreamDisconnected" || CODEX_NETWORK.test(problem)) {
+    return [{ type: "error", code: "codex_failed", message: problem, retryable: true, cause: "network", ...didWork }];
+  }
+  if (info === "timeout" || CODEX_TIMEOUT.test(problem)) {
+    return [{ type: "error", code: "timeout", message: problem, retryable: true, ...didWork }];
+  }
+  if (CODEX_RATE_LIMIT.test(problem)) {
+    return [
+      {
+        type: "error",
+        code: "codex_failed",
+        message: problem,
+        retryable: true,
+        cause: "quota",
+        httpStatus: 429,
+        ...didWork,
+      },
+    ];
+  }
+  if (info === "internalServerError" || info === "serverOverloaded" || CODEX_TRANSIENT.test(problem)) {
+    return [
+      {
+        type: "error",
+        code: "codex_failed",
+        message: problem,
+        retryable: true,
+        cause: "provider_transient",
+        ...didWork,
+      },
+    ];
+  }
+  return [
+    {
+      type: "error",
+      code: "codex_failed",
+      message: problem,
+      ...(turnFailed ? {} : { retryable: true }),
+      ...didWork,
+    },
+  ];
 }
+
+const CODEX_EXEC_TOOLS = new Set([
+  "command_execution",
+  "file_change",
+  "mcp_tool_call",
+  "image_generation",
+  "web_search",
+]);
 
 /**
  * `codex exec --json` lines → brain events, plus what the turn's end needs
@@ -676,12 +771,25 @@ export function codexProblem(problem: string, turnFailed: boolean, worked = fals
  */
 export class CodexEventMapper {
   thread?: string;
-  answer?: string;
+  private finalAnswer?: string;
+  private postToolCommentary?: string;
+  private clearedAfterTool = false;
   completed = false;
   failed?: string;
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+
+  /** The turn's picked answer: final answer first, else post-tool commentary (ADR doug-0094). */
+  get answer(): string | undefined {
+    return this.finalAnswer || this.postToolCommentary;
+  }
+
+  private clearNarration() {
+    if (this.finalAnswer || this.postToolCommentary) this.clearedAfterTool = true;
+    this.finalAnswer = undefined;
+    this.postToolCommentary = undefined;
+  }
 
   constructor(
     private readonly opts: { cwd: string; model?: string; redact?: (text: string) => string } = { cwd: "" },
@@ -740,8 +848,9 @@ export class CodexEventMapper {
         return [];
       case "item.started":
       case "item.updated": {
-        // Its to-do list as it changes; any other item says what it did once completed.
+        // Its to-do list as it changes; tool starts clear any pre-tool narration so it never leaks as final answer.
         const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (CODEX_EXEC_TOOLS.has(str(item.type))) this.clearNarration();
         if (item.type !== "todo_list") return [];
         const items = codexTodoPlan(item);
         return items ? [{ type: "plan", items }] : [];
@@ -749,12 +858,17 @@ export class CodexEventMapper {
       case "item.completed": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
         const id = str(item.id) || `codex-${Math.random().toString(36).slice(2)}`;
-        if (item.type === "command_execution" || item.type === "file_change" || item.type === "mcp_tool_call")
+        if (CODEX_EXEC_TOOLS.has(str(item.type))) {
           this.worked = true;
+          this.clearNarration();
+        }
         switch (item.type) {
           case "agent_message": {
-            const t = str(item.text);
-            if (t.trim()) this.answer = this.clean(t);
+            const cleaned = this.clean(str(item.text)).trim();
+            if (!cleaned) return [];
+            this.clearedAfterTool = false;
+            if (str(item.phase) === "commentary") this.postToolCommentary = cleaned;
+            else this.finalAnswer = cleaned;
             return [];
           }
           case "todo_list": {
@@ -800,7 +914,10 @@ export class CodexEventMapper {
             ? "Codex ended without finishing the turn"
             : `Codex exited with code ${input.exitCode ?? "?"}${input.stderr ? `: ${this.clean(input.stderr)}` : ""}`)));
     if (problem) return codexProblem(problem, this.failed !== undefined, this.worked);
-    const text = this.answer ?? this.clean(input.lastFile?.trim() ?? "");
+    const text =
+      this.finalAnswer ||
+      this.postToolCommentary ||
+      (this.clearedAfterTool ? "" : this.clean(input.lastFile?.trim() ?? ""));
     return [
       ...(text ? [{ type: "text_delta" as const, text }] : []),
       { type: "done", text, session: { id: input.sessionId } },
@@ -845,6 +962,8 @@ export interface CodexTurnOptions {
 export interface CodexTurnInput {
   runId: string;
   sessionId: string;
+  /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
+  requireResume?: boolean;
   cwd: string;
   model?: string;
   system: string;
@@ -869,8 +988,14 @@ export interface CodexTurnInput {
   asks?: "never";
   /** Protocol 16: false for a background turn: its app-server closes when the turn ends. */
   keepAlive?: boolean;
+  /** Idle retention and reclaim priority profile (`doug-0095` §3; absent: `default`). */
+  idleTier?: BrainIdleTier;
   /** Protocol 41: the team's right hand (`codexTurnArgs`' `chat`), always on `codex exec`, killed at a tool of Codex's own. */
   chat?: boolean;
+  /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact context before running the prompt. */
+  compactFirst?: boolean;
+  /** Protocol 73: max milliseconds to wait for pre-turn compaction before interrupting and proceeding. */
+  compactionTimeoutMs?: number;
 }
 
 /** The app-server mode as `runCodexTurn` sees it (`CodexAppServers`). */
@@ -925,7 +1050,7 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
     emit: (event) => {
       if (event.type === "error" && !first.started && fastMayHaveFailed(event)) first.refused = event.message;
       else {
-        first.started = true;
+        if (event.type !== "turn_started") first.started = true;
         opts.emit(event);
       }
     },
@@ -952,10 +1077,16 @@ export function codexRefusal(stderr: string): string | null {
 
 /** One turn as `codex exec --json` (`version`: what that Codex said it is). */
 async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, version: string): Promise<void> {
+  if (input.compactFirst) {
+    opts.emit({ type: "compaction", status: "unsupported", trigger: "requested" });
+  }
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
   const thread = opts.threads.get(threadKey);
+  if (input.requireResume && !thread) {
+    return fail("session_not_found", "The CLI session is no longer on this computer.", true);
+  }
   const platform = opts.platform ?? process.platform;
   const windows = platform === "win32";
   mkdirSync(opts.workDir, { recursive: true });
@@ -1010,6 +1141,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       windowsHide: true,
       ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
+    endProcessGroupOnExit(child, { platform });
   } catch (err) {
     return fail("codex_failed", err instanceof Error ? err.message : String(err));
   }
@@ -1197,6 +1329,7 @@ export async function handleCodexBrainTurn(
       {
         runId: req.runId,
         sessionId: req.session.id,
+        ...(req.requireResume === true ? { requireResume: true } : {}),
         cwd,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
         system: typeof req.system === "string" ? req.system : "",
@@ -1216,7 +1349,14 @@ export async function handleCodexBrainTurn(
         profile: codexProfileOf(req),
         ...(req.permissions?.asks === "never" ? { asks: "never" as const } : {}),
         ...(req.keepAlive === false ? { keepAlive: false } : {}),
+        ...(isBrainIdleTier(req.idleTier) ? { idleTier: req.idleTier } : {}),
         ...(chat ? { chat } : {}),
+        ...(req.compactFirst === true ? { compactFirst: true } : {}),
+        ...(typeof req.compactionTimeoutMs === "number" &&
+        Number.isFinite(req.compactionTimeoutMs) &&
+        req.compactionTimeoutMs > 0
+          ? { compactionTimeoutMs: Math.round(req.compactionTimeoutMs) }
+          : {}),
       },
       {
         threads,

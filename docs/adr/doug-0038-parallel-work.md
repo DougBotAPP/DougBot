@@ -83,3 +83,20 @@ single run's, so with two runs of one agent it leaves them out, as it does with 
 - Every conversation run's context reads one more statement (`alongsideHere`), and the steering of a message sent
   mid-task one or two more (`siblingRuns`, `mayRunBeside`), after the send.
 - Two runs may still step on the same files; the context line asks them not to, nothing enforces it.
+
+## Addendum (2026-11-29): removal of automatic judge-triggered fork and `Talker`
+
+Amended by `docs/adr/doug-0091-steer-like-lab.md`.
+
+Automatic parallel runs triggered by the small-model triage (`startParallelRun`, `mayRunBeside`, `parallelRule`) and
+`Talker` quick replies during mid-run steering were removed:
+
+- **Why:** small-model classification in front of mid-run messages added latency before live delivery and sometimes
+  split a single evolving request into competing sessions, while `Talker` produced overlapping acknowledgements right
+  before the main model replied.
+- **What changed:** mid-run messages now follow the deterministic `busyMessageMode` (`"steer"` default or `"queue"` via
+  `after_message_ids`), without `steerTriage`, `Talker`, or automatic forks.
+- **What stays:** multiple active runs in one conversation can still exist legitimately (for example, a run paused on
+  an approval alongside a new run answering the person). Deterministic quote-to-sibling routing (`toQuotedSibling` /
+  `moveToSibling`, respecting the target run's `busyMessageMode`) and sibling context awareness (`alongsideHere`)
+  remain active so quoted follow-ups reach the right run and concurrent sessions avoid colliding.

@@ -108,7 +108,7 @@ const iconLine = (line: Element | null) =>
   !!line?.classList.contains("ac-iconline") && !!line.firstElementChild?.matches("svg.ac-icon");
 /** What an app given `EXPORT_PROMPT` writes, naming itself `app`. */
 const exportReply = (app: string, name: string) => ({
-  format: "agenteschat.bundle",
+  format: "dougbot.bundle",
   version: 1,
   source: { app, ref: "my-bots", name, files: [] },
   agents: [
@@ -466,7 +466,7 @@ describe("Configurações → Importar e exportar", () => {
   test("a file dropped on the MCP steps, then Trocar arquivo: focus lands on the steps, the drop zone isn't there", async () => {
     await go();
     await click(button("Grok Bot"), 4);
-    const file = new File([JSON.stringify(exportReply("grok-bot", "Meu bot"))], "agentes-chat-export.json");
+    const file = new File([JSON.stringify(exportReply("grok-bot", "Meu bot"))], "dougbot-export.json");
     await drop({ files: [file], items: [] });
     expect(text()).toContain("Veio do Grok Bot");
     await click(button("Trocar arquivo"), 4);

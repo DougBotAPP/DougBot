@@ -18,9 +18,10 @@ import { can, type Membership, requirePermission } from "./organizations";
 import { vaultPersonOfRun } from "./vault/access";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
 
-const { skills, skillFiles, agentSkills } = schema;
+const { skills, skillFiles, skillRevisions, agentSkills } = schema;
 
 export type SkillRow = typeof skills.$inferSelect;
+export type SkillRevisionRow = typeof skillRevisions.$inferSelect;
 
 /**
  * `maxBytes`: the text and scripts a skill keeps (past it the skill is refused). `assetBytes`: the images, PDFs and
@@ -2134,19 +2135,103 @@ async function usableInRun<T extends { name: string; ownerUserId: string | null 
   return usable.filter((r) => r.ownerUserId || !personal.has(r.name));
 }
 
+/**
+ * Appends an immutable revision to `skill_revisions` (docs/adr/doug-0096-memory-reviewer.md). If no revisions exist
+ * yet for the skill, seeds revision 1 from `current` first so the original text is never lost. Revisions are never
+ * deleted.
+ */
+export async function appendSkillRevision(
+  db: Database,
+  current: Pick<SkillRow, "id" | "orgId" | "description" | "body" | "metadata" | "createdByUserId" | "ownerAgentId">,
+  next: {
+    description: string;
+    body: string;
+    metadata?: Record<string, unknown>;
+    createdByKind: "person" | "agent" | "reviewer";
+    createdById: string | null;
+  },
+): Promise<SkillRevisionRow> {
+  const existing = await db
+    .select({ maxRev: sql<number>`coalesce(max(${skillRevisions.revision}), 0)::int` })
+    .from(skillRevisions)
+    .where(eq(skillRevisions.skillId, current.id));
+  let maxRev = Number(existing[0]?.maxRev ?? 0);
+  if (maxRev === 0) {
+    await db
+      .insert(skillRevisions)
+      .values({
+        orgId: current.orgId,
+        skillId: current.id,
+        revision: 1,
+        description: current.description,
+        body: current.body,
+        metadata: current.metadata ?? {},
+        createdByKind: current.ownerAgentId ? "agent" : "person",
+        createdById: current.ownerAgentId ?? current.createdByUserId ?? null,
+      })
+      .onConflictDoNothing();
+    maxRev = 1;
+  }
+  const revision = maxRev + 1;
+  const [inserted] = await db
+    .insert(skillRevisions)
+    .values({
+      orgId: current.orgId,
+      skillId: current.id,
+      revision,
+      description: next.description,
+      body: next.body,
+      metadata: next.metadata ?? current.metadata ?? {},
+      createdByKind: next.createdByKind,
+      createdById: next.createdById,
+    })
+    .returning();
+  if (!inserted) throw new Error("skill_revisions insert returned nothing");
+  return inserted;
+}
+
+/** Lists all immutable revisions of a skill, oldest first. */
+export async function listSkillRevisions(db: Database, orgId: string, skillId: string): Promise<SkillRevisionRow[]> {
+  return db
+    .select()
+    .from(skillRevisions)
+    .where(and(eq(skillRevisions.orgId, orgId), eq(skillRevisions.skillId, skillId)))
+    .orderBy(asc(skillRevisions.revision));
+}
+
+/** Reads the specific revision installed for an agent, or null when using `skills.body`. */
+export async function readSkillRevision(
+  db: Database,
+  orgId: string,
+  skillId: string,
+  revision: number,
+): Promise<SkillRevisionRow | null> {
+  const [row] = await db
+    .select()
+    .from(skillRevisions)
+    .where(
+      and(eq(skillRevisions.orgId, orgId), eq(skillRevisions.skillId, skillId), eq(skillRevisions.revision, revision)),
+    );
+  return row ?? null;
+}
+
 /** The agent's enabled skills a run may use (name and description only: the body loads on demand). */
 export async function enabledSkills(db: Database, orgId: string, agentId: string, runId?: string | null) {
   const rows = await db
     .select({
       id: skills.id,
       name: skills.name,
-      description: skills.description,
-      version: skills.version,
+      description: sql<string>`coalesce(${skillRevisions.description}, ${skills.description})`,
+      version: sql<number>`coalesce(${agentSkills.installedRevision}, ${skills.version})::int`,
       ownerUserId: skills.ownerUserId,
       houseSkill: skills.houseSkill,
     })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
     .where(
       and(
         eq(agentSkills.orgId, orgId),
@@ -2169,9 +2254,19 @@ export async function agentSkillByName(
   runId?: string | null,
 ) {
   const rows = await db
-    .select({ skill: skills })
+    .select({
+      skill: skills,
+      installedRevision: agentSkills.installedRevision,
+      revDescription: skillRevisions.description,
+      revBody: skillRevisions.body,
+      revMetadata: skillRevisions.metadata,
+    })
     .from(agentSkills)
     .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .leftJoin(
+      skillRevisions,
+      and(eq(skillRevisions.skillId, skills.id), eq(skillRevisions.revision, agentSkills.installedRevision)),
+    )
     .where(
       and(
         eq(agentSkills.orgId, orgId),
@@ -2182,11 +2277,19 @@ export async function agentSkillByName(
         isNull(skills.deletedAt),
       ),
     );
-  const [usable] = await usableInRun(
-    db,
-    { orgId, agentId, runId },
-    rows.map((r) => r.skill),
-  );
+  const resolved = rows.map((r) => {
+    if (r.skill.houseSkill === null && r.installedRevision !== null && r.revBody !== null) {
+      return {
+        ...r.skill,
+        description: r.revDescription ?? r.skill.description,
+        body: r.revBody,
+        metadata: r.revMetadata ?? r.skill.metadata,
+        version: r.installedRevision,
+      };
+    }
+    return r.skill;
+  });
+  const [usable] = await usableInRun(db, { orgId, agentId, runId }, resolved);
   return usable ?? null;
 }
 

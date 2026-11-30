@@ -680,7 +680,7 @@ async function settleAccount(
   // thinks with a signed-out account); a runner sign-out that keeps the folder, if a stray login there ever matters.
   // An account that never said who it was and now does (Codex's, from runners that read its sign-in's claims, ADR
   // doug-0003, addendum 2026-11-28) learned its identity: not another account, nor a reason to sign one of its logins out.
-  const learned = row.email === null && info.email !== undefined && keyHint === row.keyHint;
+  const learned = row.status === "active" && row.email === null && info.email !== undefined && keyHint === row.keyHint;
   if (!signingIn && !learned && info.loggedIn && (email !== row.email || keyHint !== row.keyHint)) {
     const otherEmail = Boolean(row.email && info.email && row.email.toLowerCase() !== info.email.toLowerCase());
     const duplicate = await sameAccount(db, row, { email, keyHint, providerOrgId: state.providerOrgId });

@@ -13,6 +13,7 @@ import { restoreSkillSnapshot, type SkillSnapshot } from "../skill-updates";
 import {
   agentSkillByName,
   agentsImproveSkill,
+  appendSkillRevision,
   classifyFile,
   cleanSkillPath,
   editedByAgents,
@@ -42,8 +43,18 @@ import { overlap } from "./judgments";
 import { proposeSkillChange } from "./proposals";
 import { type ContextDeps, judgeOf, resolveSummaryModel } from "./summaries";
 
-const { skills, agentSkills, contextItems, contextUsage, outcomes, agentRuns, agentActions, routines, channels } =
-  schema;
+const {
+  skills,
+  skillRevisions,
+  agentSkills,
+  contextItems,
+  contextUsage,
+  outcomes,
+  agentRuns,
+  agentActions,
+  routines,
+  channels,
+} = schema;
 
 /** A run's context for receipts: the run, where it ran and what started it. */
 type RunCtx = Pick<ToolContext, "orgId" | "agentId" | "runId" | "channelId" | "triggerMessageId">;
@@ -168,6 +179,10 @@ export async function changeSkillAsAgent(
   if (!reads.loaded) throw new ValidationError(`Load the skill ${name} with load_skill first, then change it.`);
   const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, name, ctx.runId);
   if (!skill) throw new NotFoundError(`No skill named ${name} is enabled for you.`);
+  // House skills are read-only for agents (docs/adr/doug-0063-protected-house-material.md, doug-0096).
+  if (skill.houseSkill !== null) {
+    throw new ForbiddenError("House skills can't be modified by agents.");
+  }
   const own = skill.origin === "agent";
   if (own) {
     if (skill.ownerAgentId !== ctx.agentId) throw new ForbiddenError("That skill belongs to another agent.");
@@ -238,16 +253,74 @@ export async function changeSkillAsAgent(
     const blobs = deps.blobs && textFiles.length > 0 ? await pinBlobs(deps.blobs, ctx.orgId) : deps.blobs;
     next = await ctx.db.transaction(async (tx) => {
       const db = tx as unknown as Database;
+      const [others] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(agentSkills)
+        .where(
+          and(
+            eq(agentSkills.orgId, ctx.orgId),
+            eq(agentSkills.skillId, skill.id),
+            eq(agentSkills.enabled, true),
+            sql`${agentSkills.agentId} <> ${ctx.agentId}::uuid`,
+          ),
+        );
+      const sharedWithOthers = Number(others?.n ?? 0) > 0;
+      const newBody = bodyChanged ? (text as string) : skill.body;
+      const rev = await appendSkillRevision(db, skill, {
+        description: skill.description,
+        body: newBody,
+        metadata: skill.metadata ?? {},
+        createdByKind: "agent",
+        createdById: ctx.agentId,
+      });
+      await db
+        .update(agentSkills)
+        .set({ installedRevision: rev.revision })
+        .where(
+          and(
+            eq(agentSkills.orgId, ctx.orgId),
+            eq(agentSkills.agentId, ctx.agentId),
+            eq(agentSkills.skillId, skill.id),
+          ),
+        );
+      const before = snapshotOf(skill);
+      if (sharedWithOthers) {
+        // Other agents keep reading their own installed revision or `skills.body`; only update files if needed.
+        if (textFiles.length > 0) {
+          await writeSkillChange({ db, blobs }, skill, {
+            body: skill.body,
+            files: textFiles.map((f) => ({ path: f.path, data: new TextEncoder().encode(f.content) })),
+          });
+        }
+        const isolated: SkillRow = { ...skill, body: rev.body, version: rev.revision };
+        await recordAgentActions(db, ctx, [
+          {
+            kind: "skill.updated",
+            target: { type: "skill", id: skill.id, title: skill.name },
+            params: {
+              name: skill.name,
+              revision: rev.revision,
+              ...(textFiles.length ? { files: textFiles.map((f) => f.path) } : {}),
+            },
+            before,
+            after: snapshotOf(isolated),
+          },
+        ]);
+        return isolated;
+      }
       const row = await writeSkillChange({ db, blobs }, skill, {
-        body: bodyChanged ? (text as string) : skill.body,
+        body: newBody,
         files: textFiles.map((f) => ({ path: f.path, data: new TextEncoder().encode(f.content) })),
       });
-      const before = snapshotOf(skill);
       await recordAgentActions(db, ctx, [
         {
           kind: "skill.updated",
           target: { type: "skill", id: skill.id, title: skill.name },
-          params: { name: skill.name, ...(textFiles.length ? { files: textFiles.map((f) => f.path) } : {}) },
+          params: {
+            name: skill.name,
+            revision: rev.revision,
+            ...(textFiles.length ? { files: textFiles.map((f) => f.path) } : {}),
+          },
           before,
           after: snapshotOf(row),
         },
@@ -364,7 +437,19 @@ export async function createSkillAsAgent(
       })
       .returning();
     if (!skill) throw new Error("skill insert returned nothing");
-    await db.insert(agentSkills).values({ orgId: ctx.orgId, agentId: ctx.agentId, skillId: skill.id, enabled: true });
+    await db.insert(skillRevisions).values({
+      orgId: ctx.orgId,
+      skillId: skill.id,
+      revision: 1,
+      description,
+      body,
+      metadata: {},
+      createdByKind: "agent",
+      createdById: ctx.agentId,
+    });
+    await db
+      .insert(agentSkills)
+      .values({ orgId: ctx.orgId, agentId: ctx.agentId, skillId: skill.id, enabled: true, installedRevision: 1 });
     await recordAgentActions(db, ctx, [
       {
         kind: "skill.created",
@@ -744,4 +829,197 @@ export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = n
   if (gone.length === 0) return 0;
   await db.update(skills).set({ deletedAt: now }).where(inArray(skills.id, gone));
   return gone.length;
+}
+
+/** Converts a class-level skill title (including accented pt-BR/es words) into a valid kebab-case slug ≤ 64 chars. */
+export function slugifySkillName(raw: string): string {
+  const slug = raw
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64)
+    .replace(/-+$/g, "");
+  return slug;
+}
+
+export type ReviewedSkillInput =
+  | {
+      action: "create";
+      orgId: string;
+      agentId: string;
+      /** Display name or kebab-case slug; slugified to match `SKILL_NAME`. */
+      name: string;
+      description: string;
+      instructions: string;
+      ownerUserId?: string | null;
+      createdByKind?: "reviewer" | "agent" | "person";
+      createdById?: string | null;
+    }
+  | {
+      action: "update";
+      orgId: string;
+      agentId: string;
+      skillId: string;
+      expectedRevision?: number;
+      description: string;
+      instructions: string;
+      createdByKind?: "reviewer" | "agent" | "person";
+      createdById?: string | null;
+    };
+
+export interface SavedReviewedSkill {
+  action: "created" | "updated";
+  skillId: string;
+  slug: string;
+  name: string;
+  revision: number;
+}
+
+/**
+ * Saves a skill created or revised by the background reviewer or the Ask-first Save button
+ * (docs/adr/doug-0096-memory-reviewer.md). Never touches `house_skill` or locked skills; appends an immutable
+ * revision to `skill_revisions` and updates `agent_skills.installed_revision` ONLY for `input.agentId`.
+ */
+export async function saveReviewedSkill(
+  deps: { db: Database; judge?: Judge },
+  input: ReviewedSkillInput,
+): Promise<SavedReviewedSkill> {
+  const { db } = deps;
+  const description = input.description.trim();
+  const body = input.instructions.trim();
+  if (!description || !body) throw new ValidationError("Skill description and instructions are required.");
+  if (looksLikeSecret(`${description}\n${body}`)) {
+    throw new ValidationError("This looks like a credential, so it can't go in a skill.");
+  }
+  if (await changesPermissions(deps.judge, input.orgId, `${description}\n${body}`)) {
+    throw new ValidationError("A skill can't change permissions or approvals.");
+  }
+
+  if (input.action === "create") {
+    const slug = slugifySkillName(input.name);
+    if (!slug || !SKILL_NAME.test(slug)) throw new ValidationError(`Invalid skill name: ${input.name}`);
+    validateSkill({ name: slug, description, body });
+    const owner = input.ownerUserId && (await personalSkillsOn(db, input.orgId)) ? input.ownerUserId : null;
+    return db.transaction(async (tx) => {
+      const tdb = tx as unknown as Database;
+      const [taken] = await tdb
+        .select({ id: skills.id })
+        .from(skills)
+        .where(and(eq(skills.orgId, input.orgId), eq(skills.slug, slug), skillsOf(owner)));
+      if (taken) throw new ConflictError(`A skill named ${slug} already exists.`);
+      const [skill] = await tdb
+        .insert(skills)
+        .values({
+          orgId: input.orgId,
+          slug,
+          name: slug,
+          description,
+          body,
+          metadata: {},
+          source: "manual",
+          origin: "agent",
+          ownerAgentId: input.agentId,
+          ownerUserId: owner,
+          locked: false,
+          houseSkill: null,
+        })
+        .returning();
+      if (!skill) throw new Error("skill insert returned nothing");
+      await tdb.insert(skillRevisions).values({
+        orgId: input.orgId,
+        skillId: skill.id,
+        revision: 1,
+        description,
+        body,
+        metadata: {},
+        createdByKind: input.createdByKind ?? "reviewer",
+        createdById: input.createdById ?? input.agentId,
+      });
+      await tdb.insert(agentSkills).values({
+        orgId: input.orgId,
+        agentId: input.agentId,
+        skillId: skill.id,
+        enabled: true,
+        installedRevision: 1,
+      });
+      return { action: "created", skillId: skill.id, slug: skill.slug, name: skill.name, revision: 1 };
+    });
+  }
+
+  // Update an existing local non-house, unlocked skill enabled for this agent.
+  return db.transaction(async (tx) => {
+    const tdb = tx as unknown as Database;
+    const [row] = await tdb
+      .select({
+        skill: skills,
+        installedRevision: agentSkills.installedRevision,
+      })
+      .from(agentSkills)
+      .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+      .where(
+        and(
+          eq(agentSkills.orgId, input.orgId),
+          eq(agentSkills.agentId, input.agentId),
+          eq(agentSkills.enabled, true),
+          eq(skills.id, input.skillId),
+          eq(skills.orgId, input.orgId),
+          isNull(skills.deletedAt),
+        ),
+      );
+    if (!row) throw new NotFoundError("Skill not found or not enabled for this agent.");
+    const { skill } = row;
+    if (skill.houseSkill !== null) throw new ForbiddenError("House skills can't be modified by the reviewer.");
+    if (skill.locked) throw new ForbiddenError("Locked skills can't be modified by the reviewer.");
+    if (skill.origin === "agent" && skill.ownerAgentId && skill.ownerAgentId !== input.agentId) {
+      throw new ForbiddenError("That skill belongs to another agent.");
+    }
+    validateSkill({ name: skill.slug, description, body });
+    const currentRev = row.installedRevision ?? skill.version;
+    if (input.expectedRevision !== undefined && currentRev !== input.expectedRevision) {
+      throw new ConflictError("Skill revision changed concurrently.");
+    }
+    const rev = await appendSkillRevision(tdb, skill, {
+      description,
+      body,
+      metadata: skill.metadata ?? {},
+      createdByKind: input.createdByKind ?? "reviewer",
+      createdById: input.createdById ?? input.agentId,
+    });
+    await tdb
+      .update(agentSkills)
+      .set({ installedRevision: rev.revision })
+      .where(
+        and(
+          eq(agentSkills.orgId, input.orgId),
+          eq(agentSkills.agentId, input.agentId),
+          eq(agentSkills.skillId, skill.id),
+        ),
+      );
+    const [others] = await tdb
+      .select({ n: sql<number>`count(*)::int` })
+      .from(agentSkills)
+      .where(
+        and(
+          eq(agentSkills.orgId, input.orgId),
+          eq(agentSkills.skillId, skill.id),
+          eq(agentSkills.enabled, true),
+          sql`${agentSkills.agentId} <> ${input.agentId}::uuid`,
+        ),
+      );
+    if (Number(others?.n ?? 0) === 0) {
+      // Exclusive to this agent: keep `skills` in sync for twins and UI listings while preserving `skill_files` & `metadata`.
+      await tdb
+        .update(skills)
+        .set({
+          description,
+          body,
+          version: rev.revision,
+          updatedAt: new Date(),
+        })
+        .where(eq(skills.id, skill.id));
+    }
+    return { action: "updated", skillId: skill.id, slug: skill.slug, name: skill.name, revision: rev.revision };
+  });
 }

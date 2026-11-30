@@ -22,7 +22,6 @@ import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { deliverNoticeToRun } from "./run-resume";
-import type { Talker } from "./talker";
 import { listsEveryTool } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { personCardPlace } from "./works";
@@ -262,7 +261,7 @@ export async function closePoll(deps: ArtifactDeps, orgId: string, artifactId: s
   return poll;
 }
 
-type ReplyDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge; talker?: Talker };
+type ReplyDeps = ArtifactDeps & { pubsub: PubSub; judge?: Judge };
 
 /**
  * What a person sent back from a block: their own message to the agent that made it, in the block's place. The apps
@@ -458,7 +457,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     name: SHOW_BLOCK_TOOL,
     // The manual comes on first use (a call without html), not in every request (token-trim B2).
     description:
-      "Show a live block in your reply: a small interactive thing the person uses now (a what-if simulator, options to see side by side, a filterable view, a short form); what they pick comes back to you. Use it on your own whenever using something beats reading about it; nobody needs to ask for one, and it needs no approval: the app draws it from your description and it can't reach anything. Reports and documents are files; a question with plain choices is ask_choices. Call it first with only `title` to get the manual (the parts and formulas a block is described with), then with `spec`. To change a block you showed, send its block_id.",
+      "Show a live block in your reply: a small interactive thing the person uses now (a what-if simulator, options to see side by side, a filterable view, a short form); what they pick comes back to you. Use it on your own whenever using something beats reading about it; nobody needs to ask for one, and it needs no approval: the app draws it from your description and it can't reach anything. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call it first with only `title` to get the manual (the parts and formulas a block is described with), then with `spec`. To change a block you showed, send its block_id.",
     scope: "",
     inputSchema: {
       type: "object",

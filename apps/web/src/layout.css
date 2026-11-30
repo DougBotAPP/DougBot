@@ -2795,7 +2795,6 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
 }
 .chart-cells {
   display: block;
-  image-rendering: pixelated;
 }
 .chart-tip {
   position: absolute;
@@ -4850,6 +4849,18 @@ html:not([data-pointer]) .settings__link:focus-visible {
 /* On a phone the control goes under the words, as wide as the row. The row wraps to put it there, never turns into a
    column: there the words' 24-character basis (`.ac-actrow`) would be their height. */
 @media (max-width: 760px) {
+  .settings__groups[data-sides="end"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  .settings__groups[data-sides="start"] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
+    mask-image: linear-gradient(to right, transparent, #000 40px);
+  }
+  .settings__groups[data-sides="both"] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  }
   .settings-row {
     gap: 10px;
   }
@@ -6410,6 +6421,9 @@ html:not([data-pointer]) .tr-ok:focus-visible {
   flex-direction: row;
   align-items: center;
   padding: var(--space-2);
+}
+.ac-skeleton-group:not([data-visible]) .ac-composer.channel__composer-skeleton {
+  visibility: hidden;
 }
 .channel__composer-skeleton-line {
   display: block;
@@ -9112,13 +9126,36 @@ html:not([data-pointer]) .machine-connect__toggle:focus-visible {
   margin-block: calc(11px - var(--control-h-sm) / 2);
 }
 @media (min-width: 641px) {
-  /* Its × on the first line beside the buttons, as tall as one line to the row (phones place it themselves). */
-  .ai-limit > .outage__close {
-    align-self: flex-start;
-    margin-block: calc(11px - var(--control-h-sm) / 2);
-  }
-  .outage:is(.hold-banner, .ai-limit):has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
+  .outage.hold-banner:has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
     padding-block: calc(var(--action-clear) + var(--control-h-sm) / 2 - 11px);
+  }
+  /*
+   * An AI account at its limit says two lines (what stopped, then the way out), so its buttons are an action line's
+   * (rule 17): a row of their own under the words, from their edge, the × staying beside the title on the first line.
+   */
+  .outage.ai-limit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 10px;
+    padding-bottom: var(--space-3);
+  }
+  .ai-limit > .outage__text {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 0;
+  }
+  .ai-limit > .outage__close {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: flex-start;
+    margin-block: calc(11px - var(--control-h-sm) / 2) 0;
+  }
+  .ai-limit > .outage__acts {
+    grid-column: 2;
+    grid-row: 2;
+    margin-block: var(--space-2) 0;
   }
 }
 /* Where to write for help: the address reads as part of the sentence. */

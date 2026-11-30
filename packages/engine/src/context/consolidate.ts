@@ -15,6 +15,7 @@ import {
 import { decide, findCandidates, judgeRelations } from "./judgments";
 import { learnConfig } from "./learn";
 import { decayAgentSkills, promoteHowTos, shareAcrossAgents } from "./learned-skills";
+import { memoryReviewSettingsOf } from "./memory-review";
 import { proposeFromItem } from "./proposals";
 import { REFLECT_DEFAULTS } from "./reflect";
 import { type ContextDeps, ensurePeriodSummary, judgeOf, summaryModelReady } from "./summaries";
@@ -84,6 +85,37 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
  */
 export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new Date()) {
   const { db } = deps;
+  // When the single background reviewer is active (docs/adr/doug-0096-memory-reviewer.md), skip all context_items
+  // mutations and skill promotion/decay, while keeping `ensurePeriodSummary` for history recall.
+  if ((await memoryReviewSettingsOf(db, orgId)).interval > 0) {
+    const weekStart = new Date(now.getTime() - 7 * 86_400_000);
+    const busy = await db
+      .select({ channelId: messages.channelId, n: sql<number>`count(*)::int` })
+      .from(messages)
+      .innerJoin(channels, eq(channels.id, messages.channelId))
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          sql`${messages.createdAt} >= ${weekStart.toISOString()}::timestamptz`,
+          isNull(channels.archivedAt),
+        ),
+      )
+      .groupBy(messages.channelId);
+    for (const c of busy.filter((b) => b.n >= 30)) {
+      await ensurePeriodSummary(deps, orgId, c.channelId, { from: weekStart, to: now }).catch(() => null);
+    }
+    return {
+      merged: 0,
+      archived: 0,
+      expired: 0,
+      unconfirmed: 0,
+      proposals: 0,
+      linked: 0,
+      skills: 0,
+      shared: 0,
+      skillsArchived: 0,
+    };
+  }
   let merged = 0;
   const active = await db
     .select()
@@ -424,7 +456,10 @@ export async function enqueueIdleReflections(deps: ContextDeps, now = new Date()
   const ready = new Map<string, boolean>();
   for (const t of threads) {
     if (!t.threadId) continue;
-    if (!ready.has(t.orgId)) ready.set(t.orgId, await summaryModelReady(deps, t.orgId));
+    if (!ready.has(t.orgId)) {
+      const review = await memoryReviewSettingsOf(deps.db, t.orgId);
+      ready.set(t.orgId, review.interval === 0 && (await summaryModelReady(deps, t.orgId)));
+    }
     if (!ready.get(t.orgId)) continue;
     const state = states.get(t.threadId);
     if (state && (state.runs >= cfg.maxPerThread || (state.coveredUntil && state.coveredUntil >= new Date(t.last))))

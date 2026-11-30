@@ -106,6 +106,7 @@ export const LONG_JOB_KINDS = [
   "whatsapp.agent_reply",
   "context.consolidate",
   "context.reflect",
+  "context.summarize_ahead",
   // A closed session's compaction (docs/adr/doug-0056-conversation-sessions.md): a model call, nobody waits on it.
   "session.compact",
   "search.reindex",

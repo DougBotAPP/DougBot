@@ -211,6 +211,7 @@ export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
   "credentialId",
   "monthlyBudgetNanoUsd",
   "approvalsLevel",
+  "busyMessageMode",
 ]);
 
 /** Whether `agentId` is the workspace's right hand, for a caller that holds only its id. */
@@ -502,7 +503,7 @@ export async function rightHandStandIn(
   agent: Pick<Agent, "orgId" | "brainAccountId"> & Partial<Pick<Agent, "brain" | "model" | "credentialId">>,
   person: string | null,
   code: string,
-  options: { keyOnly?: boolean } = {},
+  options: { keyOnly?: boolean; skipKey?: boolean; skipHouse?: boolean } = {},
 ): Promise<RightHandStandIn | null> {
   const { db } = deps;
   const [failing] = agent.brainAccountId
@@ -534,20 +535,24 @@ export async function rightHandStandIn(
     }
   }
   if (!deps.gateway || (agent.brain ?? "model") === "model") return null;
-  const { modelReady } = await import("./ai-status");
-  const asKey = {
-    ...agent,
-    brain: "model",
-    model: agent.model ?? AUTO_MODEL,
-    credentialId: agent.credentialId ?? null,
-  };
-  if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
-    return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+  if (!options.skipKey) {
+    const { modelReady } = await import("./ai-status");
+    const asKey = {
+      ...agent,
+      brain: "model",
+      model: agent.model ?? AUTO_MODEL,
+      credentialId: agent.credentialId ?? null,
+    };
+    if (await modelReady({ db, gateway: deps.gateway }, asKey as never).catch(() => false))
+      return { brain: "model", via: await keyLabel(db, asKey), plan, code };
+  }
   // Last, the house AI, where the workspace turned it on and pays for it (docs/adr/doug-0047-house-ai.md).
-  const { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL } = await import("./house-ai");
-  const house = { orgId: agent.orgId, model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
-  if (await deps.gateway.hasModelCredential(house).catch(() => false))
-    return { brain: "model", via: HOUSE_AI_LABEL, plan, code, house: true };
+  if (!options.skipHouse) {
+    const { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL } = await import("./house-ai");
+    const house = { orgId: agent.orgId, model: HOUSE_AI_MODEL, credentialId: HOUSE_AI_CREDENTIAL };
+    if (await deps.gateway.hasModelCredential(house).catch(() => false))
+      return { brain: "model", via: HOUSE_AI_LABEL, plan, code, house: true };
+  }
   return null;
 }
 

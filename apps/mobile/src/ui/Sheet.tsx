@@ -12,8 +12,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+import { recordAction } from "@/lib/breadcrumbs";
 import { Glass } from "./Glass";
 import { hintBackOr } from "./hints";
 import { useTheme } from "./theme";
@@ -92,7 +94,10 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
   }, [mounted]);
   // The slide out ended, finished or cut short: still closed, the sheet goes. Reopened meanwhile, it stays.
   const settle = () => {
-    if (!openRef.current) setMounted(false);
+    if (!openRef.current) {
+      recordAction("Sheet", "sheet_close");
+      setMounted(false);
+    }
   };
 
   const ease = Easing.bezier(0.32, 0.72, 0, 1);
@@ -105,6 +110,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       // The screen's own field (the composer) lets go of the keyboard first. Kept, iOS gave the keyboard back
       // when the sheet closed and the composer stayed under it.
       if (!mounted) Keyboard.dismiss();
+      recordAction("Sheet", "sheet_open");
       setMounted(true);
       y.value = height;
       y.value = withTiming(0, { duration: ms, easing: ease });
@@ -114,7 +120,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       // Whether or not it finished: a slide out cut short (reopened, the screen turned) used to leave the sheet mounted
       // and never gone, and what waited for it (a GIF to send) never ran.
       y.value = withTiming(height, { duration: reducedMotion ? 0 : motion.panel, easing: ease }, () => {
-        runOnJS(settle)();
+        scheduleOnRN(settle);
       });
     }
   }, [open]);

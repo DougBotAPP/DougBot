@@ -147,10 +147,11 @@ const brand = (key: string) => {
 
 /**
  * Whether this server offers our catalog connector: always, except one a one-click preset stands in for (Linear,
- * Sentry), which only with its OAuth app.
+ * Sentry, Google Workspace), which only with its OAuth app.
  */
 export const offersCatalog = (id: string, oauthApps: Record<string, unknown> = {}) =>
-  !MCP_PRESETS.some((p) => p.id === id) || Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
+  (!MCP_PRESETS.some((p) => p.id === id) && id !== "google-workspace") ||
+  Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
 
 /**
  * What this server's "Adicionar conector" can connect: its OAuth apps (`connectorOAuthApps`), its mail paths and

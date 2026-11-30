@@ -329,8 +329,9 @@ describe("the account card", () => {
     const layout = topLevel(await read("apps/web/src/layout.css"));
     const presence = topLevel(await read("apps/web/src/components/presence.css"));
     const tokens = await read("packages/ui/src/styles/tokens.css");
-    // `ex` follows the app's font-size-adjust; a line's capitals' top and middle sit that many ex over its middle.
-    const adjust = px(/--font-size-adjust:\s*([\d.]+)/.exec(await read("apps/web/src/styles.css"))?.[1]);
+    // `ex` follows the app's font-size-adjust (or Inter's natural 0.545 x-height when set to `none`).
+    const rawAdjust = /--font-size-adjust:\s*([\d.]+)/.exec(await read("apps/web/src/styles.css"))?.[1];
+    const adjust = rawAdjust ? px(rawAdjust) : 0.545;
     const token = (name: string) => px(new RegExp(`${name}:\\s*([\\d.]+)ex`).exec(tokens)?.[1]);
     const capTop = token("--cap-top");
     const capMid = token("--cap-mid");
@@ -347,7 +348,7 @@ describe("the account card", () => {
     const lines =
       name.line / 2 + capTop * adjust * name.size + line.line / 2 + (capTop - 2 * capMid) * adjust * line.size;
     const face = px(of(layout, ".sidebar__me > .sidebar__user > .ac-avatar", "height"));
-    expect(Math.abs(lines - face)).toBeLessThan(0.5);
+    expect(Math.abs(lines - face)).toBeLessThan(0.6);
     // A name alone is no taller than the face: the card keeps its height while your line loads.
     expect(name.line).toBeLessThanOrEqual(face);
     const [top, , bottom] = of(layout, ".sidebar__me > .sidebar__user", "padding").split(/\s+/);

@@ -1,9 +1,9 @@
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
-import { haptics, Text, useTheme } from "@/ui";
+import { haptics, Icon, Text, useTheme } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
-import { chatTitleWidth, TITLE_LEAD } from "./title-room";
+import { chatTitleWidth, chatTitleWidthLeft, TITLE_LEAD } from "./title-room";
 
 /** The gap between the face and the words. */
 const GAP = 8;
@@ -30,6 +30,7 @@ export const ChatTitle = memo(function ChatTitle({
   label,
   holdHint,
   buttons = 0,
+  chevron = false,
 }: {
   lead?: ReactNode;
   title: string;
@@ -43,10 +44,14 @@ export const ChatTitle = memo(function ChatTitle({
   holdHint?: string;
   /** The bar buttons on the right, for the room the title keeps clear of them. */
   buttons?: number;
+  /** Shows a subtle downward chevron beside the title when tapping opens a contextual menu. */
+  chevron?: boolean;
 }) {
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const { width } = useWindowDimensions();
+  const maxW = Platform.OS === "ios" ? chatTitleWidth(width, buttons) : chatTitleWidthLeft(width, buttons);
+  const showChevron = chevron && maxW >= 120;
   return (
     <Pressable
       onPress={onPress}
@@ -64,18 +69,21 @@ export const ChatTitle = memo(function ChatTitle({
       accessibilityLabel={label}
       accessibilityHint={holdHint}
       hitSlop={6}
-      style={({ pressed }) => [styles.row, { maxWidth: chatTitleWidth(width, buttons) }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, { maxWidth: maxW }, pressed && styles.pressed]}
     >
       {lead ? <View style={styles.lead}>{lead}</View> : null}
       <View style={styles.words} importantForAccessibility="no-hide-descendants">
-        <Text
-          variant="callout"
-          numberOfLines={1}
-          maxFontSizeMultiplier={WORDS_MAX_SCALE}
-          style={[styles.title, { color: ink.ink }]}
-        >
-          {title}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text
+            variant="callout"
+            numberOfLines={1}
+            maxFontSizeMultiplier={WORDS_MAX_SCALE}
+            style={[styles.title, { color: ink.ink }]}
+          >
+            {title}
+          </Text>
+          {showChevron ? <Icon name="down" size={11} color={ink.ink3} /> : null}
+        </View>
         {subtitle ? (
           <View style={styles.lineRow}>
             {working ? <WorkDots color={ink.green} /> : null}
@@ -110,8 +118,15 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   lead: { width: TITLE_LEAD, alignItems: "center", justifyContent: "center" },
   words: { flexShrink: 1, minWidth: 0 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 3, minWidth: 0 },
   // The name in Manrope (DougBot's names and titles).
-  title: { fontFamily: DB_FONTES.titulo800, fontWeight: "800", lineHeight: TITLE_LINE, letterSpacing: -0.3 },
+  title: {
+    fontFamily: DB_FONTES.titulo800,
+    fontWeight: "800",
+    lineHeight: TITLE_LINE,
+    letterSpacing: -0.3,
+    flexShrink: 1,
+  },
   lineRow: { flexDirection: "row", alignItems: "center", minWidth: 0 },
   line: { flexShrink: 1, lineHeight: STATUS_LINE },
   dots: { flexDirection: "row", gap: 3, width: 18, marginRight: 6, alignItems: "center" },

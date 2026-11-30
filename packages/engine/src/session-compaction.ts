@@ -25,6 +25,7 @@ import {
   insertContextItem,
   looksLikeSecret,
 } from "./context/items";
+import { memoryReviewSettingsOf } from "./context/memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
 import { sessionClosedSince } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
@@ -542,11 +543,14 @@ async function compact(
   }
 
   // What it distilled goes into memory as a thread's reflection would: checked, cited, consolidated.
+  // When the single background reviewer is active (docs/adr/doug-0096-memory-reviewer.md), keep the session summary
+  // but skip `consolidateItem` writes so there is only one memory writer.
+  const reviewActive = (await memoryReviewSettingsOf(db, row.orgId)).interval > 0;
   const judge = judgeOf(deps);
   const byId = new Map(list.map((m) => [m.id, m]));
   const now = new Date().toISOString();
   let saved = 0;
-  for (const item of current.distilled ?? []) {
+  for (const item of reviewActive ? [] : (current.distilled ?? [])) {
     if (looksLikeSecret(item.content) || looksLikeSecret(item.subject)) continue;
     if (await changesPermissions(judge, row.orgId, `${item.subject}\n${item.content}`)) continue;
     const sources = item.sourceIds.flatMap((id) => {

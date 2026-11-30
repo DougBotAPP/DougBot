@@ -2263,8 +2263,8 @@ html[data-theme] .ac-composer .ac-btn {
 }
 .vd-tabbar :is(.places__count, .places__dot) {
   position: absolute;
-  top: 3px;
-  left: calc(50% + 6px);
+  top: 2px;
+  left: calc(50% + 10px);
   margin: 0;
 }
 /* The pages leave the tab bar's room at their end. */
@@ -4513,6 +4513,10 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --sunken: rgba(255, 255, 255, 0.02);
   --surface-sunken: rgba(255, 255, 255, 0.02);
 }
+[data-theme="dark"] :is(.sidebar, .shell__pages, .dm-side) .ac-skeleton {
+  --skeleton: rgba(255, 255, 255, 0.09);
+  --skeleton-shine: rgba(255, 255, 255, 0.16);
+}
 [data-theme="light"] :is(.sidebar, .shell__pages, .dm-side) {
   --field-bg: rgba(255, 255, 255, 0.6);
   --field-line: rgba(13, 14, 12, 0.12);
@@ -4522,6 +4526,22 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
   --raised: rgba(255, 255, 255, 0.55);
   --surface-raised: rgba(255, 255, 255, 0.55);
   --raised-2: rgba(255, 255, 255, 0.7);
+}
+/* Switch thumb stays solid opaque inside glass panels too (never reads the translucent --surface-raised above). */
+[data-theme="dark"] .ac-switch__thumb {
+  background: #ededed;
+}
+[data-theme="light"] .ac-switch__thumb {
+  background: #ffffff;
+}
+[data-theme] .ac-switch[data-state="checked"] .ac-switch__thumb {
+  background: var(--on-action, #0a0a0a);
+}
+[data-theme="dark"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--db-texto-3, #6b6b6b);
+}
+[data-theme="light"] .ac-switch:disabled:not([data-state="checked"]) .ac-switch__thumb {
+  background: var(--line-strong, #b5bab0);
 }
 
 /* The composer's line: the words, the + and the buttons share one middle line (the owner, 24 November 2026: the

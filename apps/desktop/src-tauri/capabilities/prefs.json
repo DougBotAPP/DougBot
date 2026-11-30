@@ -50,10 +50,13 @@
     "allow-pair-ask",
     "allow-screen-access",
     "allow-screen-request",
+    "allow-accessibility-access",
     "allow-disk-access",
     "allow-network-ask",
     "allow-privacy-open",
     "allow-setup-state-get",
-    "allow-setup-state-set"
+    "allow-setup-state-set",
+    "allow-background-service-get",
+    "allow-background-service-set"
   ]
 }

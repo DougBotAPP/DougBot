@@ -388,6 +388,10 @@
     "sending": "보내는 중…",
     "toLatest": "최신 메시지로 이동",
     "toLatestNew": "최신 메시지로 이동: {{text}}",
+    "pullInfo": {
+      "agent": "에이전트 정보",
+      "channel": "그룹 정보"
+    },
     "stopAgent": "{{name}} 중지",
     "offlineWait": "연결되면 전송돼요",
     "steer": {
@@ -579,10 +583,6 @@
           "routine": "매주 월요일에 이번 주에 한 일을 알려 줘"
         }
       }
-    },
-    "pullInfo": {
-      "agent": "에이전트 정보",
-      "channel": "그룹 정보"
     }
   },
   "plus": {
@@ -922,6 +922,7 @@
       "dm_other": "{{names}}이(가) 메시지를 보냈어요",
       "agent_question_other": "{{names}}이(가) 질문해요",
       "issue_assigned_other": "나에게 온 작업",
+      "kanban_assigned_other": "나에게 배정된 카드",
       "issue_comment_other": "{{names}}이(가) 작업에 댓글을 남겼어요",
       "issue_status_other": "{{names}}이(가) 작업을 변경했어요",
       "approval_other": "{{names}}이(가) 승인을 요청해요",
@@ -1056,6 +1057,8 @@
     "soundsOn": "앱 소리",
     "soundsOff": "끔",
     "soundsHint": "앱이 열려 있을 때 조용하게 들려요. 무음 모드에서는 아무 소리도 나지 않아요.",
+    "pullInfo": "당겨서 정보 보기",
+    "pullInfoHint": "대화에서 최신 메시지 아래로 더 당기면 에이전트나 그룹의 정보가 열려요.",
     "soundStyle": "스타일",
     "soundTactile": "촉감",
     "soundSky": "하늘",
@@ -1156,9 +1159,7 @@
       "suggested": "추천",
       "all": "전체",
       "none": "그런 이름의 시간대가 없어요"
-    },
-    "pullInfo": "당겨서 정보 보기",
-    "pullInfoHint": "대화에서 최신 메시지 아래로 더 당기면 에이전트나 그룹의 정보가 열려요."
+    }
   },
   "delete": {
     "intro": "되돌릴 수 없어요.",
@@ -1612,6 +1613,24 @@
     "createWhat": "새 에이전트가 필요해요. 할 일: {{what}}",
     "inChannel": "#{{channel}} 그룹에서 일하기:  ",
     "onPlan": "{{plan}} 플랜으로 생각하기:  "
+  },
+  "agentInfo": {
+    "title": "정보",
+    "missing": "이 에이전트는 더 이상 없어요.",
+    "look": "웹사이트에서 모습 바꾸기",
+    "name": "이름",
+    "role": "직함",
+    "rolePlaceholder": "에이전트가 하는 일을 설명하세요",
+    "doesEmpty": "아직 지침이 없어요",
+    "brain": "두뇌",
+    "aiMore": "AI 설정",
+    "knows": "아는 것",
+    "memories": "기억",
+    "acts": "하는 일",
+    "routines": "루틴",
+    "usage": "사용량",
+    "rules": "규칙",
+    "profile": "프로필 보기"
   },
   "teamNow": {
     "title": "지금 우리 팀",
@@ -3160,12 +3179,31 @@
     "startFrom": "시작 방법",
     "blankText": "리스트 없이 처음부터",
     "templates": {
+      "sales_crm": "영업 파이프라인(CRM)",
+      "onboarding": "고객 온보딩",
+      "support": "고객 지원",
       "schedule": "전략 일정표",
       "actions": "할 일 보드",
       "content": "콘텐츠 캘린더",
       "blank": "빈 보드"
     },
     "lists": {
+      "lead": "리드",
+      "qualification": "검토",
+      "proposal": "제안",
+      "negotiation": "협상",
+      "won": "성사",
+      "lost": "실패",
+      "new_client": "신규 고객",
+      "kickoff": "킥오프",
+      "implementation": "구축",
+      "go_live": "오픈",
+      "paused": "일시 중지",
+      "triage": "분류",
+      "in_progress": "진행 중",
+      "waiting_customer": "고객 대기",
+      "resolved": "해결됨",
+      "closed": "종료됨",
       "week1": "1주 차",
       "week2": "2주 차",
       "week3": "3주 차",
@@ -3180,6 +3218,13 @@
       "posted": "발행됨"
     },
     "labels": {
+      "inbound": "인바운드",
+      "outbound": "아웃바운드",
+      "vip": "핵심 고객",
+      "blocked": "차단됨",
+      "bug": "오류",
+      "question": "문의",
+      "request": "요청",
       "priority": "우선순위",
       "meeting": "회의",
       "delivery": "납품",
@@ -3188,6 +3233,41 @@
       "reel": "Reels",
       "carousel": "캐러셀",
       "story": "Story"
+    },
+    "staleCount_other": "정체 {{count}}건",
+    "wipExceeded": "한도 초과 ({{count}}/{{limit}})",
+    "crmBadge": "고객관리",
+    "privateBadge": "제한됨",
+    "archivedToast": "카드를 보관했어요",
+    "restoredToast": "카드를 복원했어요",
+    "fields": {
+      "value": "예상 금액",
+      "source": "유입 경로",
+      "next_step": "다음 단계",
+      "temperature": "온도",
+      "plan": "요금제",
+      "mrr": "월간 매출",
+      "target_date": "목표 날짜",
+      "priority": "우선순위",
+      "channel": "채널",
+      "sla": "SLA 기한"
+    },
+    "options": {
+      "whatsapp": "WhatsApp",
+      "referral": "추천",
+      "website": "웹사이트",
+      "outbound": "영업 발굴",
+      "hot": "높음",
+      "warm": "보통",
+      "cold": "낮음",
+      "starter": "스타터",
+      "pro": "프로",
+      "enterprise": "엔터프라이즈",
+      "low": "낮음",
+      "medium": "보통",
+      "high": "높음",
+      "email": "이메일",
+      "app": "앱"
     },
     "boardOptions": "보드 옵션",
     "rename": "이름 바꾸기",
@@ -3264,7 +3344,12 @@
       "deleteCardTitle": "“{{title}}”을(를) 삭제할까요?",
       "deleteCardText": "체크리스트와 댓글도 함께 삭제돼요. 되돌릴 수 없어요.",
       "cardDeleted": "카드를 삭제했어요",
-      "notFound": "이 카드는 더 이상 없어요."
+      "notFound": "이 카드는 더 이상 없어요.",
+      "customFields": "사용자 지정 필드",
+      "archive": "카드 보관",
+      "restore": "카드 복원",
+      "archivedBadge": "보관됨",
+      "staleBadge": "정체됨"
     },
     "labelsEdit": {
       "title": "라벨",
@@ -3521,6 +3606,12 @@
     "new": "새로 만들기",
     "settings": "설정",
     "search": "검색",
+    "workspaces": {
+      "title": "내 워크스페이스",
+      "add": "워크스페이스 추가 또는 다른 계정으로 로그인",
+      "switch": "{{name}}, 워크스페이스 전환",
+      "otherAccount": "다른 계정"
+    },
     "sheet": {
       "switch": "전환",
       "account": "내 계정",
@@ -3557,8 +3648,8 @@
       "team": "에이전트와 사람",
       "proposals": "에이전트의 아이디어",
       "kanban": "보드와 카드",
-      "memory": "팀의 메모와 에이전트가 배운 것",
       "wiki": "팀이 아는 것",
+      "memory": "팀의 메모와 에이전트가 배운 것",
       "vault": "로그인과 키",
       "computer": "에이전트가 일하는 곳",
       "people": "워크스페이스 멤버",
@@ -3566,6 +3657,22 @@
       "review": "검토할 동영상",
       "portal": "내 클라이언트",
       "search": "뭐든 찾아보세요"
+    },
+    "computer": {
+      "inControl": "내가 조작 중",
+      "asked": "{{name}}이(가) 도움을 요청했어요"
+    },
+    "agenda": {
+      "today": "오늘",
+      "tomorrow": "내일",
+      "kind": {
+        "event": "일정",
+        "routine": "루틴",
+        "reminder": "알림",
+        "deadline": "마감"
+      },
+      "events_other": "개 일정",
+      "nothingToday": "오늘은 일정이 없어요"
     },
     "home": {
       "w": {
@@ -3630,10 +3737,31 @@
     "chat": {
       "working": "작업 중…",
       "you": "나",
+      "youLower": "나",
+      "seeFirst": "먼저 보기",
+      "approveAs": {
+        "publish": "게시해도 돼요",
+        "send": "보내도 돼요"
+      },
+      "pick": {
+        "use": "{{n}}번 사용",
+        "change": "수정하기",
+        "useReply": "{{n}}번으로 해 주세요.",
+        "saved": "{{count}}개 모두 파일에 저장했어요",
+        "savedOne": "파일에 저장했어요"
+      },
+      "planStep": "{{total}}개 중 {{done}}개",
+      "talkTo": "{{name}}에게 말하기",
+      "talkToAgent": "{{name}}에게 말하기",
+      "talkToAgent_female": "{{name}}에게 말하기",
       "newSession": "새 세션",
       "earlierSessions": "이전 세션",
       "noEarlierSessions": "여기엔 아직 이전 세션이 없어요.",
       "sessionsLoading": "세션을 불러오는 중…",
+      "sessionsUnreadable": "지금은 세션을 불러올 수 없어요.",
+      "openFailed": "지금은 이 대화를 열 수 없어요.",
+      "openFailedHint": "연결을 확인하고 다시 시도하세요.",
+      "conversation": "대화",
       "wholeConversation": "대화 전체",
       "sessionFrom": "{{day}} 세션",
       "sessionFailed": "세션이 바뀌지 않았어요. 다시 시도해 주세요.",
@@ -3664,33 +3792,14 @@
       "liveVoiceWith": "{{name}}와 실시간 음성",
       "liveSince": "실시간 음성 · {{time}}",
       "shareScreen": "내 화면 보여주기",
+      "minimize": "최소화",
       "voiceOffTitle": "실시간 음성이 아직 꺼져 있어요",
       "voiceOffOwner": "컴퓨터의 DougBot에서 설정 › 음성에서 켜 주세요. 그러면 여기서 에이전트와 소리 내어 이야기할 수 있어요.",
       "voiceOffAsk": "이 워크스페이스를 관리하는 분께 실시간 음성을 켜 달라고 요청하세요.",
       "callMe": "나에게 전화",
       "callSomeone": "다른 사람에게 전화",
-      "youLower": "나",
-      "seeFirst": "먼저 보기",
-      "approveAs": {
-        "publish": "게시해도 돼요",
-        "send": "보내도 돼요"
-      },
-      "pick": {
-        "use": "{{n}}번 사용",
-        "change": "수정하기",
-        "useReply": "{{n}}번으로 해 주세요.",
-        "saved": "{{count}}개 모두 파일에 저장했어요",
-        "savedOne": "파일에 저장했어요"
-      },
-      "planStep": "{{total}}개 중 {{done}}개",
-      "talkTo": "{{name}}에게 말하기",
-      "talkToAgent": "{{name}}에게 말하기",
-      "talkToAgent_female": "{{name}}에게 말하기",
-      "sessionsUnreadable": "지금은 세션을 불러올 수 없어요.",
-      "minimize": "최소화",
-      "openFailed": "지금은 이 대화를 열 수 없어요.",
-      "openFailedHint": "연결을 확인하고 다시 시도하세요.",
-      "conversation": "대화"
+      "mainChat": "기본 채팅",
+      "agentInfo": "에이전트 정보"
     },
     "board": {
       "subtitle": {
@@ -3755,13 +3864,14 @@
       "approvedShort": "승인됨",
       "chipAll": "전체 · {{count}}",
       "chip": {
+        "all": "전체",
         "approve": "승인",
         "connect": "연결",
         "spend": "지출",
-        "history": "기록",
-        "all": "전체"
+        "history": "기록"
       },
       "noneOfKind": "이런 종류는 기다리는 게 없어요.",
+      "seeHistory": "기록 보기",
       "connect": "연결",
       "see": "보기",
       "schedule": "예약",
@@ -3781,7 +3891,14 @@
       "callTitle": "{{name}}에게 전화",
       "callVoice": "실시간 음성",
       "callPhone": "전화 통화",
-      "seeHistory": "기록 보기"
+      "brainSection": "두뇌",
+      "knowsSection": "아는 것",
+      "doesSection": "하는 일",
+      "rulesSection": "규칙",
+      "memories": "기억",
+      "permissions": "권한",
+      "deleteAgent": "삭제",
+      "infoTitle": "정보"
     },
     "phone": {
       "title": "전화 통화",
@@ -3799,6 +3916,11 @@
       "sentToDoug": "Doug에게 요청했어요. 승인하면 전화해요.",
       "badNumber": "국가 번호를 포함해 번호를 적어 주세요. 예: +55 11 99999-8888.",
       "needPurpose": "전화 용건을 적어 주세요.",
+      "numberNeeded": "국가 번호와 함께 번호를 입력하세요. 예: +55 11 99999-8888",
+      "noCredits": "지금은 통화 크레딧이 없어요. 워크스페이스 소유자에게 요청하세요.",
+      "tooMany": "연속 요청이 너무 많아요. 1분 기다렸다가 다시 시도하세요.",
+      "checking": "Doug가 전화할 수 있는지 확인하는 중…",
+      "unreachable": "지금은 전화 회선을 확인할 수 없어요.",
       "failed": "지금은 전화를 요청할 수 없었어요. 다시 시도해 주세요.",
       "notAllowed": "여기서 전화를 요청할 수 있는 건 워크스페이스 소유자와 관리자뿐이에요.",
       "noLine": "여기엔 아직 전화 회선이 없어요.",
@@ -3821,52 +3943,7 @@
       "showTranscript": "나눈 얘기 보기",
       "hideTranscript": "숨기기",
       "agent": "Doug",
-      "person": "상대방",
-      "numberNeeded": "국가 번호와 함께 번호를 입력하세요. 예: +55 11 99999-8888",
-      "noCredits": "지금은 통화 크레딧이 없어요. 워크스페이스 소유자에게 요청하세요.",
-      "tooMany": "연속 요청이 너무 많아요. 1분 기다렸다가 다시 시도하세요.",
-      "checking": "Doug가 전화할 수 있는지 확인하는 중…",
-      "unreachable": "지금은 전화 회선을 확인할 수 없어요."
-    },
-    "workspaces": {
-      "title": "내 워크스페이스",
-      "add": "워크스페이스 추가 또는 다른 계정으로 로그인",
-      "switch": "{{name}}, 워크스페이스 전환",
-      "otherAccount": "다른 계정"
-    },
-    "agenda": {
-      "today": "오늘",
-      "tomorrow": "내일",
-      "kind": {
-        "event": "일정",
-        "routine": "루틴",
-        "reminder": "알림",
-        "deadline": "마감"
-      },
-      "nothingToday": "오늘은 일정이 없어요",
-      "events_other": "개 일정"
-    },
-    "computer": {
-      "inControl": "내가 조작 중",
-      "asked": "{{name}}이(가) 도움을 요청했어요"
+      "person": "상대방"
     }
-  },
-  "agentInfo": {
-    "title": "정보",
-    "missing": "이 에이전트는 더 이상 없어요.",
-    "look": "웹사이트에서 모습 바꾸기",
-    "name": "이름",
-    "role": "직함",
-    "rolePlaceholder": "에이전트가 하는 일을 설명하세요",
-    "doesEmpty": "아직 지침이 없어요",
-    "brain": "두뇌",
-    "aiMore": "AI 설정",
-    "knows": "아는 것",
-    "memories": "기억",
-    "acts": "하는 일",
-    "routines": "루틴",
-    "usage": "사용량",
-    "rules": "규칙",
-    "profile": "프로필 보기"
   }
 }

@@ -1162,6 +1162,8 @@ export interface Agent {
   approvalsLevel?: ApprovalsLevel;
   /** Whether that level is its own choice; false: it follows the workspace's. Absent from an older server. */
   approvalsLevelOwn?: boolean;
+  /** Per-agent busy-message mode override (`steer` | `queue`), or null to inherit the workspace default. */
+  busyMessageMode?: BusyMessageMode | null;
   /**
    * Its setup checklist at the top of its chat (ADR 0155 §2): the ready-made role it started from and the steps a
    * person confirmed. Null or absent: an agent made before it (none shows).
@@ -1199,6 +1201,9 @@ export type CostKind = "pr" | "install" | "long";
  * sensitive, the default) or `never` (only merge, deploy, rollback and the like).
  */
 export type ApprovalsLevel = "always" | "risky" | "never";
+
+/** How messages arriving while an agent is mid-turn are handled (docs/adr/doug-0091-steer-like-lab.md). */
+export type BusyMessageMode = "steer" | "queue";
 
 /** What an agent may start that nobody asked for directly, and which agents it may call (ADR 0131). */
 export interface AgentBrakes {
@@ -1389,6 +1394,8 @@ export interface AgentInput {
   brakes?: Partial<AgentBrakes>;
   /** How much it asks before acting (ADR 0173), as its own choice; null follows the workspace's again. */
   approvalsLevel?: ApprovalsLevel | null;
+  /** Per-agent busy-message mode override (docs/adr/doug-0091-steer-like-lab.md); null follows the workspace's. */
+  busyMessageMode?: BusyMessageMode | null;
   /**
    * Creating only: the ready-made role it starts from, for its setup checklist (ADR 0155 §2), and what its card said
    * (ADR 0164): how it introduced itself, the personal starter it began as, the apps it will use at their levels.
@@ -1694,6 +1701,10 @@ export interface AgentUsage {
   costUsd: number;
 }
 
+export type OrgChannelLeadMode = "off" | "explicit" | "doug_default";
+export type ChannelLeadMode = "inherit" | "agent" | "none";
+export type ChannelBrowserMode = "members" | "agent" | "none";
+
 export interface Channel {
   id: string;
   /** The technical name, lower-case: what `#name` mentions. */
@@ -1706,6 +1717,14 @@ export interface Channel {
   visibility: "public" | "private";
   /** Private and limited to these roles (departments, ADR 0125): their people see it and may join. Empty or absent: public or invite only. */
   audienceRoleIds?: string[];
+  /** Channel lead override (docs/adr/doug-0097-channel-lead-and-context.md). */
+  leadMode?: ChannelLeadMode;
+  leadAgentId?: string | null;
+  /** Isolated memory channel (docs/adr/doug-0097-channel-lead-and-context.md §4). */
+  isolated?: boolean;
+  /** Channel browser rule (docs/adr/doug-0097-channel-lead-and-context.md §5). */
+  browserMode?: ChannelBrowserMode;
+  browserAgentId?: string | null;
   isMember: boolean;
   /** Listed only because I'm an administrator (ADR 0151): off the sidebar until I open or join it. */
   seenAsAdmin?: boolean;
@@ -1756,6 +1775,11 @@ export interface ChannelInput {
   visibility?: "public" | "private";
   /** Private only: limits it to people holding one of these roles (ADR 0125); empty: invite only. */
   audienceRoleIds?: string[];
+  leadMode?: ChannelLeadMode;
+  leadAgentId?: string | null;
+  isolated?: boolean;
+  browserMode?: ChannelBrowserMode;
+  browserAgentId?: string | null;
 }
 
 /** A `#channel` link's card (`chat.card`): what the channel is and who is in it. */
@@ -1955,7 +1979,7 @@ export type DecidedBy =
   | { step: "jev" }
   | { step: "model"; model: string; provider: string }
   | { step: "plan"; brand: "claude" | "chatgpt"; ownerId: string }
-  | { step: "rule"; rule: "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone" };
+  | { step: "rule"; rule: "reply" | "only_agent" | "follow_up" | "coordinator" | "default" | "alone" | "lead" };
 
 /**
  * Who picks the agents for a message nobody mentioned (`ai-status`, ADR 0074): `by` for the workspace, `mine` for
@@ -2857,6 +2881,57 @@ export interface CommonInstructions {
   canEdit: boolean;
 }
 
+export type MemoryReviewInterval = 0 | 10 | 20 | 40;
+export type SkillLearningMode = "automatic" | "ask" | "off";
+export type MemoryInclusion = "essential" | "searchable";
+
+/** Background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
+export interface MemoryReviewSettings {
+  interval: MemoryReviewInterval;
+  skillLearning: SkillLearningMode;
+  canEdit: boolean;
+}
+
+export interface SkillSuggestionSaveResult {
+  alreadySaved: boolean;
+  action: "created" | "updated";
+  skillId: string;
+  slug: string;
+  name: string;
+  revision: number;
+}
+
+export interface MemoryReviewChangeMeta {
+  op: "add" | "update" | "forget";
+  itemId: string;
+  content: string;
+  previousContent?: string;
+  inclusion?: MemoryInclusion;
+}
+
+export interface SkillEventMeta {
+  action: "created" | "updated";
+  skillId: string;
+  slug: string;
+  name: string;
+  revision: number;
+}
+
+export interface SkillSuggestionMeta {
+  action: "create" | "update";
+  skillId?: string;
+  name: string;
+  lesson: string;
+  status: "pending" | "saved" | "dismissed";
+  savedSkillId?: string;
+  savedRevision?: number;
+}
+
+/** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
+export interface ChannelLeadSettings {
+  mode: OrgChannelLeadMode;
+  canEdit: boolean;
+}
 export interface SeparateOperation {
   on: boolean;
   /** Names kept here by hand: clients, projects, people. */
@@ -3018,6 +3093,10 @@ export interface Memory {
    * workspace; null (or absent) never leaves it.
    */
   reach?: "all" | "here" | null;
+  /** How this memory enters turns when the background reviewer is active (docs/adr/doug-0096-memory-reviewer.md). */
+  inclusion?: MemoryInclusion;
+  /** Whether a person wrote, edited or set this item's inclusion/pin so the background reviewer never touches it. */
+  userControlled?: boolean;
   channelId?: string | null;
   /** A `rule` the viewer may remove: its giver, the agent's owner or an admin. */
   removable?: boolean;
@@ -3175,10 +3254,17 @@ export interface OrgSettings {
   mode?: WorkspaceMode;
   /** What agents without their own choice ask before acting (ADR 0173); absent from an older server. */
   approvalsLevel?: ApprovalsLevel;
+  /** Default busy-message mode for agents without an override (docs/adr/doug-0091-steer-like-lab.md). */
+  busyMessageMode?: BusyMessageMode;
 }
 
 /** `OrgSettings` the server works out itself, or sets through its own call: never in a PATCH. */
-export type ReadOnlyOrgSettings = "gifsAvailable" | "agentMediaAvailable" | "voiceAvailable" | "approvalsLevel";
+export type ReadOnlyOrgSettings =
+  | "gifsAvailable"
+  | "agentMediaAvailable"
+  | "voiceAvailable"
+  | "approvalsLevel"
+  | "busyMessageMode";
 
 /** Automático's sizes: quick tasks, everyday work, hard work. */
 export type ModelTier = "small" | "medium" | "large";

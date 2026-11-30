@@ -6,7 +6,6 @@ import {
   PORTAL_TYPES,
   portalClientName,
   portalErrorText,
-  portalLink,
   portalSendProblem,
   portalSendType,
 } from "@dougbot/client/lib/portal";
@@ -28,6 +27,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { PortalCover, PortalFiles } from "./PortalFiles";
+import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 
 /**
  * "Send for approval" (ADR 9001): the client, the type and the Drive files, then whatever is already known (title,
@@ -44,6 +44,7 @@ export function SendDialog({
   clients,
   card,
   onClose,
+  clientLinks,
 }: {
   open: boolean;
   /** The client it starts on: the board's, or the card's. */
@@ -52,6 +53,7 @@ export function SendDialog({
   clients: string[];
   card: PortalCard | null;
   onClose: () => void;
+  clientLinks?: Record<string, string>;
 }) {
   const { t } = useTranslation();
   return (
@@ -63,7 +65,16 @@ export function SendDialog({
       closeLabel={t("common.close")}
       width={600}
     >
-      {open && <SendBody key={card?.id ?? "none"} client={client} clients={clients} card={card} onClose={onClose} />}
+      {open && (
+        <SendBody
+          key={card?.id ?? "none"}
+          client={client}
+          clients={clients}
+          card={card}
+          clientLinks={clientLinks}
+          onClose={onClose}
+        />
+      )}
     </Dialog>
   );
 }
@@ -72,15 +83,19 @@ function SendBody({
   client: startClient,
   clients,
   card,
+  clientLinks,
   onClose,
 }: {
   client: string | null;
   clients: string[];
   card: PortalCard | null;
+  clientLinks?: Record<string, string>;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const fallbackLinks = usePortalClientLinks();
+  const links = clientLinks ?? fallbackLinks;
   const send = useSendForApproval(org.id);
   const [jobId, setJobId] = useState<string | null>(null);
   const job = usePortalJob(org.id, jobId).data;
@@ -125,6 +140,7 @@ function SendBody({
       <SendProgress
         job={job}
         video={files.some((f) => previewKindOfName(f.name) === "video")}
+        clientLinks={links}
         onRetry={() => setJobId(null)}
         onClose={onClose}
       />
@@ -197,16 +213,19 @@ function SendBody({
 function SendProgress({
   job,
   video,
+  clientLinks,
   onRetry,
   onClose,
 }: {
   job: PortalJob;
   video: boolean;
+  clientLinks?: Record<string, string>;
   onRetry: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const link = portalLink(job.link);
+  const { org } = useOrg();
+  const link = resolvePortalLink(job.link, { orgId: org.id, client: job.client, links: clientLinks });
   return (
     <>
       <DialogBody className="portal-send">

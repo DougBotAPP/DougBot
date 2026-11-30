@@ -72,12 +72,16 @@ export async function holdForLane(
       background: schema.agentRuns.background,
       issueId: schema.agentRuns.issueId,
       on: schema.agents.cliSession,
+      taskLimit: schema.agents.taskLimit,
     })
     .from(schema.agentRuns)
     .innerJoin(schema.agents, eq(schema.agents.id, schema.agentRuns.agentId))
     .where(eq(schema.agentRuns.id, runId));
   if (!row?.on || row.status !== "queued") return false;
-  const reason = await laneHoldReason(db, row, limits);
+  const reason = await laneHoldReason(db, row, {
+    ...limits,
+    maxTaskTurns: limits.maxTaskTurns ?? row.taskLimit ?? MAX_TASK_TURNS,
+  });
   if (!reason) return false;
   // Said once per reason on the run's trail (the apps and the operator read it there), however often it looks again.
   const [said] = await db

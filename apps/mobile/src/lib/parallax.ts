@@ -8,11 +8,21 @@
 /** How much of the scroll the cover keeps up with: 0.5 moves it at half the content's speed. */
 export const PARALLAX = 0.5;
 
-/** 0 → 1 as `y` goes from `from` to `to`, clamped. */
+/** A finite number, or 0: a scroll offset or a layout's side can be handed over unset for a frame. */
+const number = (v: number) => (Number.isFinite(v) ? v : 0);
+
+/**
+ * 0 → 1 as `y` goes from `from` to `to`, clamped. Every input is read as a number: a `NaN` offset (a bounce at an
+ * inset before the first layout) would otherwise become a `NaN` opacity, and one that reached a Skia value after it
+ * threw on the UI thread (the phone's `SIGABRT`, ADR 0104's addendum).
+ */
 export function progress(y: number, from: number, to: number): number {
   "worklet";
-  if (to === from) return y >= to ? 1 : 0;
-  const k = (y - from) / (to - from);
+  const at = number(y);
+  const a = number(from);
+  const b = number(to);
+  if (b === a) return at >= b ? 1 : 0;
+  const k = (at - a) / (b - a);
   return k < 0 ? 0 : k > 1 ? 1 : k;
 }
 
@@ -26,8 +36,8 @@ export function coverTransform(y: number, height: number, factor?: number): { tr
   "worklet";
   // A literal, not PARALLAX: the worklet plugin doesn't capture a module constant used as a default
   // parameter, and reading it on the UI thread throws (a crash on the first scroll).
-  const f = factor ?? 0.5;
-  if (!(height > 0) || !Number.isFinite(y)) return { translateY: 0, scale: 1 };
+  const f = factor === undefined || !Number.isFinite(factor) ? 0.5 : factor;
+  if (!(height > 0) || !Number.isFinite(height) || !Number.isFinite(y)) return { translateY: 0, scale: 1 };
   if (y >= 0) return { translateY: Math.min(y, height) * f, scale: 1 };
   const pull = Math.min(-y, height);
   const scale = (height + pull) / height;

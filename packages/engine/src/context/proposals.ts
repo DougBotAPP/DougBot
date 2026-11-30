@@ -81,6 +81,7 @@ import {
   itemWords,
   REFUSED_CHANGE,
 } from "./items";
+import { memoryReviewSettingsOf } from "./memory-review";
 
 const {
   agentRuns,
@@ -179,12 +180,77 @@ export function lineDiff(before: string, after: string): string {
 
 const LEARNED = "## Learned";
 
-/** Text with one more bullet, under a "Learned" heading (deterministic, no model). */
+/** Text with one more bullet, under a "Learned" heading (legacy fallback only; new edits use `withStructuredRule`). */
 export function withLearnedBullet(text: string, bullet: string) {
   const line = `- ${bullet.replace(/\s+/g, " ").trim()}`;
   if (text.includes(line)) return text;
   const base = text.trimEnd();
   return base.includes(LEARNED) ? `${base}\n${line}` : `${base}${base ? "\n\n" : ""}${LEARNED}\n${line}`;
+}
+
+const foldHeading = (s: string) =>
+  s
+    .replace(/^#{1,6}\s*/, "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+
+/**
+ * Inserts a rule into an existing or named Markdown section without ever creating or appending `## Learned`
+ * (docs/adr/doug-0096-memory-reviewer.md). Preserves line-level diffs for twin merges (`agent-twins-merge.ts`).
+ */
+export function withStructuredRule(text: string, change: string, section?: string): string {
+  const raw = change.trim();
+  if (!raw) return text;
+  const line = /^[-*#]/.test(raw) ? raw : `- ${raw.replace(/\s+/g, " ")}`;
+  if (text.includes(line)) return text;
+
+  const cleanSection = section?.replace(/^#{1,6}\s*/, "").trim();
+  const targetSection = cleanSection && foldHeading(cleanSection) !== "learned" ? cleanSection : undefined;
+  const lines = text.split("\n");
+
+  const insertUnderHeading = (headingIndex: number, headingLevel: number): string => {
+    let end = lines.length;
+    for (let i = headingIndex + 1; i < lines.length; i++) {
+      const m = /^(#{1,6})\s+/.exec(lines[i] ?? "");
+      if (m && (m[1]?.length ?? 6) <= headingLevel) {
+        end = i;
+        break;
+      }
+    }
+    // Insert before trailing blank lines of the section.
+    let at = end;
+    while (at > headingIndex + 1 && (lines[at - 1] ?? "").trim() === "") at--;
+    const out = [...lines.slice(0, at), line, ...lines.slice(at)];
+    return out.join("\n").trimEnd();
+  };
+
+  if (targetSection) {
+    const wanted = foldHeading(targetSection);
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^(#{1,6})\s+(.+)$/.exec(lines[i] ?? "");
+      if (m && foldHeading(m[2] ?? "") === wanted) {
+        return insertUnderHeading(i, m[1]!.length);
+      }
+    }
+    const base = text.trimEnd();
+    return `${base}${base ? "\n\n" : ""}## ${targetSection}\n${line}`;
+  }
+
+  // No explicit section: insert under the last non-Learned heading if the document has headings, else append cleanly.
+  let lastHeading = -1;
+  let lastLevel = 2;
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(#{1,6})\s+(.+)$/.exec(lines[i] ?? "");
+    if (m && foldHeading(m[2] ?? "") !== "learned") {
+      lastHeading = i;
+      lastLevel = m[1]!.length;
+    }
+  }
+  if (lastHeading >= 0) return insertUnderHeading(lastHeading, lastLevel);
+  const base = text.trimEnd();
+  return `${base}${base ? "\n" : ""}${line}`;
 }
 
 /**
@@ -198,6 +264,9 @@ export async function proposeFromItem(
 ): Promise<Proposal | null> {
   if (!isPromotable(item)) return null;
   const { db } = deps;
+  // When the single background reviewer is enabled (docs/adr/doug-0096-memory-reviewer.md), never append `## Learned`
+  // instruction proposals automatically from memory items.
+  if ((await memoryReviewSettingsOf(db, item.orgId)).interval > 0) return null;
   // What came from a DM stays there: a proposal shows it to who decides, and once accepted every run reads it.
   if (item.scopeType === "person") return null;
   if (item.channelIds.length > 0) {
@@ -722,7 +791,7 @@ async function carryOpenRows(tx: Executor, p: Proposal, text: string) {
   for (const r of open) {
     const lines = r.diff.split("\n").filter((l) => /^[+-]/.test(l) && l.slice(1).trim() && l.slice(1) !== LEARNED);
     if (!lines.every((l) => l.startsWith("+- "))) continue;
-    const proposedText = lines.reduce((next, l) => withLearnedBullet(next, l.slice(3)), text);
+    const proposedText = lines.reduce((next, l) => withStructuredRule(next, l.slice(3)), text);
     if (proposedText === text || proposedText.length > max) continue;
     await tx
       .update(contextProposals)
@@ -996,6 +1065,7 @@ async function recordRefusal(db: Database, actorId: string, p: Proposal) {
     trust: "high",
     evidence: [{ type: "human", ref: p.id, at: new Date().toISOString() }],
     confidence: 0.9,
+    userControlled: true,
     createdByKind: "person",
     createdById: actorId,
   }).catch(() => {});
@@ -1140,11 +1210,12 @@ const CURRENT_CHARS = 2000;
 const TEXT_MAX = { instructions: 50_000, context: 20_000 };
 
 /**
- * `text` with a change: a rule added under "Learned", or `replaces` swapped for `change`, only when it appears
- * exactly once (else null). Removing a whole line (`change` empty) takes the line, its bullet included.
+ * `text` with a change: `replaces` swapped for `change` when it appears exactly once (else null), or a rule placed
+ * cleanly under `section` / an existing heading without ever creating `## Learned` (docs/adr/doug-0096-memory-reviewer.md).
+ * Removing a whole line (`change` empty) takes the line, its bullet included.
  */
-export function changedText(text: string, change: string, replaces?: string): string | null {
-  if (replaces === undefined) return withLearnedBullet(text, change);
+export function changedText(text: string, change: string, replaces?: string, section?: string): string | null {
+  if (replaces === undefined) return withStructuredRule(text, change, section);
   const at = text.indexOf(replaces);
   if (at < 0 || text.includes(replaces, at + 1)) return null;
   let start = at;
@@ -1241,6 +1312,8 @@ export async function proposeChange(
     /** The rule to add, or what takes the place of `replaces` (empty: removes it). */
     change: string;
     replaces?: string;
+    /** Optional heading/section under which to insert `change` in place (never `## Learned`). */
+    section?: string;
     roles?: { agentId: string; role: string }[];
     access?: { agentId: string; lines: AccessLine[] }[];
     rationale: string;
@@ -1255,7 +1328,7 @@ export async function proposeChange(
   },
 ): Promise<{ proposals: (Proposal & { canDecide: boolean })[]; applied: Proposal[]; skipped: string[] }> {
   const { db } = deps;
-  const { orgId, change, replaces } = input;
+  const { orgId, change, replaces, section } = input;
   const roles = input.roles ?? [];
   const access = input.access ?? [];
   const base = {
@@ -1267,7 +1340,7 @@ export async function proposeChange(
   const rows: (typeof contextProposals.$inferInsert)[] = [];
   const skipped: string[] = [];
   const textChange = (current: string, what: string, max: number) => {
-    const next = changedText(current, change, replaces);
+    const next = changedText(current, change, replaces, section);
     if (next === null) {
       const where = current.includes(replaces ?? "") ? "appears more than once in" : "isn't in";
       skipped.push(`The text to swap ${where} ${what}. It reads: """${cutText(current, CURRENT_CHARS)}"""`);

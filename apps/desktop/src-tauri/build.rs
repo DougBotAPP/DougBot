@@ -73,11 +73,14 @@ const COMMANDS: &[&str] = &[
     "pair_ask",
     "screen_access",
     "screen_request",
+    "accessibility_access",
     "disk_access",
     "network_ask",
     "privacy_open",
     "setup_state_get",
     "setup_state_set",
+    "background_service_get",
+    "background_service_set",
 ];
 
 fn main() {

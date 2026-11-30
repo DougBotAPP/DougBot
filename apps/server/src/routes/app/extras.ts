@@ -21,7 +21,6 @@ import type {
   SpeechSettings,
   StorageDeps,
   StreamBroker,
-  Talker,
   VideoReviewDeps,
   VoiceDeps,
   WhatsAppAgentDeps,
@@ -59,8 +58,6 @@ export interface AppExtras {
   browserLive?: BrowserLive;
   /** Agents' desktop and terminal streams on this server (ADR 0058): who watches; absent = none counted. */
   streams?: StreamBroker;
-  /** Agents' conversation layer: fast replies while their task works or waits; absent = none. */
-  talker?: Talker;
   /** The router of messages nobody mentioned ("Responder agora" routes one again); null/absent = routing off. */
   router?: RouterDeps | null;
   /**

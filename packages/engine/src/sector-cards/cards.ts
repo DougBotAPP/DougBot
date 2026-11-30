@@ -16,7 +16,6 @@ import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
 import { isRightHand, rightHandReader } from "../right-hand";
-import type { Talker } from "../talker";
 import type { ToolDefinition, ToolSource } from "../tools/types";
 import { setWhatsAppChatAgent } from "../whatsapp/agent";
 import { type CalendarReader, calendarConnection, calendarReader } from "./google-calendar";
@@ -57,7 +56,6 @@ export interface SectorCardDeps extends ArtifactDeps {
   connectors?: ConnectorTriggerDeps | null;
   portal?: ApprovalPortal | null;
   judge?: Judge;
-  talker?: Talker;
   now?: () => Date;
   /** Tests: the calendar, in place of the connection. */
   calendar?: CalendarReader | null;

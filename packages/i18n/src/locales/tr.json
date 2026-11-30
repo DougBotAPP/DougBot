@@ -2245,7 +2245,7 @@
       "runAnyway": "Yine de çalıştır",
       "activities": "Etkinlikler",
       "readingLists": "Paket listeleri okunuyor... Bitti",
-      "settingUp": "agentes-chat ({{version}}) ayarlanıyor ..."
+      "settingUp": "dougbot ({{version}}) ayarlanıyor ..."
     }
   },
   "appIcon": {
@@ -3275,7 +3275,8 @@
       "reply": "{{name}} kişisine bir yanıt",
       "only_agent": "Burada bahsedilmeden yalnızca {{name}} yanıtlar",
       "follow_up": "{{name}} ile konuşmayı sürdürüyor",
-      "default": "Kimse çağrılmadı, bu yüzden {{name}} yanıtladı"
+      "default": "Kimse çağrılmadı, bu yüzden {{name}} yanıtladı",
+      "lead": "{{name}} burada liderliği üstlendi"
     }
   },
   "rightHand": {
@@ -4104,6 +4105,35 @@
     "purchaseLimitHelp": "Bir ajan kartsız yalnızca buradan birinin zaten onayladığı aynı ürünü, aynı veya daha düşük fiyata ve yalnızca tüm alışveriş bu tutara sığdığında alır. Gerisi sorar. Boş: her alışveriş sorar.",
     "purchaseLimitExample": "Örn. 200",
     "purchaseLimitOff": "Her alışveriş sorar"
+  },
+  "memoryReview": {
+    "title": "Bellek incelemesi",
+    "help": "Tek bir arka plan inceleyici, her ajanın belleğini ve yeniden kullanılabilir becerilerini belirli turlarda veya duraklamalardan sonra günceller ve bir kişinin yazdığına dokunmaz.",
+    "intervalLabel": "Bellek incelemesi",
+    "intervalHelp": "Her konuşmanın arka planda ne sıklıkla inceleneceği. 15 dakika boşta kaldıktan sonra, Yeni oturumda veya yan konu kapandığında da çalışır.",
+    "interval10": "10 tur",
+    "interval20": "20 tur",
+    "interval40": "40 tur",
+    "intervalOff": "Kapalı",
+    "skillLearningLabel": "Beceri öğrenme",
+    "skillLearningHelp": "Yeniden kullanılabilir adım adım tariflerin ajanın becerilerine nasıl dönüşeceği.",
+    "skillAutomatic": "Otomatik",
+    "skillAsk": "Önce sor",
+    "skillOff": "Kapalı",
+    "adminsOnly": "Yalnızca sahipler ve yöneticiler değiştirebilir.",
+    "failed": "Kaydedilemedi. Tekrar deneyin.",
+    "noticeLabel": "Bellek incelemesi",
+    "added": "Eklendi",
+    "updated": "Güncellendi",
+    "forgot": "Unutuldu",
+    "skillSuggestionTitle": "{{name}} becerisi kaydedilsin mi?",
+    "skillUpdateTitle": "{{name}} becerisi güncellensin mi?",
+    "skillSave": "Kaydet",
+    "skillUpdate": "Güncelle",
+    "skillDismiss": "Kapat",
+    "skillSaved": "Beceri kaydedildi",
+    "skillDismissed": "Kapatıldı",
+    "skillSaveFailed": "Beceri şu an kaydedilemedi. Tekrar deneyin."
   },
   "separateOperation": {
     "title": "Ayrı işletme",
@@ -6227,6 +6257,7 @@
     "viewMemory": "Belleği gör",
     "runsSearch": "Çalıştırmalarda ara",
     "runsPlaceholder": "Kanal, PR veya konuya göre ara",
+    "runsPlaceholderSimple": "Kanal veya konuya göre ara",
     "runsEmpty": "“{{q}}” ile eşleşen çalıştırma yok.",
     "runsNone": "Henüz çalıştırma yok.",
     "runNoText": "Metin yok",
@@ -6330,7 +6361,8 @@
       "onAccount": "{{account}} hesabında",
       "connect": "Başka bir hesap bağla",
       "noneLimited": "Şu anda başka hiçbir hesapta yer yok. Başka bir hesap bağlayın veya sınırın yenilenmesini bekleyin.",
-      "goesOn": "{{agent}}, {{model}} ile devam ediyor"
+      "goesOn": "{{agent}}, {{model}} ile devam ediyor",
+      "continuesOn": "{{name}} şununla devam eder"
     },
     "noQuota": {
       "title": "Şu an kotası yok",
@@ -6433,6 +6465,11 @@
           "medium": "orta",
           "high": "yüksek",
           "max": "en yüksek"
+        },
+        "effortEnds": {
+          "faster": "Daha hızlı",
+          "smarter": "Daha akıllı",
+          "recommended": "Önerilen"
         },
         "effortText": {
           "auto": "Otomatik model her görevin çabasını seçer. Çabayı sabitlemek için bir model seçin.",
@@ -16881,7 +16918,8 @@
       "notOwner": "Bunu yalnızca bu hesabı veya planı bağlayan kişi yapabilir."
     },
     "channel": {
-      "membersForbidden": "Kişi ekleyip çıkarmayı yalnızca kanalı oluşturan kişi veya bir yönetici yapabilir."
+      "membersForbidden": "Kişi ekleyip çıkarmayı yalnızca kanalı oluşturan kişi veya bir yönetici yapabilir.",
+      "invalidLeadMode": "Kapalı, yalnızca seçilen kanallar veya varsayılan olarak Doug seçeneklerinden birini seçin."
     },
     "handle": {
       "invalid": "Bir @ adı {{min}} ile {{max}} arasında küçük harf, rakam, - veya _ içerir.",
@@ -19226,6 +19264,10 @@
       "wakeSkippedAnon": "{{name}} adlı ajanın bahsetmesi başka bir ajana ulaşmadı",
       "wakeSkippedAudience": "{{agents}} ajanını yalnızca bazı kişiler çağırabilir ve {{name}} adlı ajanın bu işi onlardan birinden gelmedi. {{agents}} ajanını çağırabilen biri isteği iletebilir.",
       "wakeSkippedCallable": "{{name}} adlı ajanın ayarları {{agents}} ajanını çağırmasına izin vermiyor (başka bir proje ya da çağırabileceği ajanlar listesinde değil). {{name}} ile ilgilenen kişi bunu ajanın sayfasından değiştirebilir.",
+      "compactionIneffective": "{{name}} görüşmesi özetlendikten sonra bile neredeyse dolu. Yeni bir oturum başlatmak yardımcı olabilir.",
+      "compactionStopped": "{{name}} art arda hatalar nedeniyle otomatik bağlam özetlemeyi duraklattı.",
+      "providerRetrying": "{{name}} model sağlayıcısı bu turu yeniden deniyor.",
+      "providerRetryingCompact": "{{name}} model sağlayıcısı bu turu yeniden deniyor. Sonraki tur önce bağlamı özetleyecek.",
       "github": {
         "comment": "{{who}}, GitHub'da bir PR'a yorum yaptı: #{{number}} ({{repo}})",
         "commentIssue": "{{who}}, GitHub'da bir sorun kaydına yorum yaptı: #{{number}} ({{repo}})",
@@ -19369,6 +19411,7 @@
         "proposingAgent": "Bir ajan önerdi",
         "askingAgent": "Başka bir ajana sordu",
         "tellingAgent": "Başka bir ajana iletti",
+        "interruptingAgent": "Başka bir ajanı durdurdu",
         "findingTools": "Araç aradı",
         "runningCommand": "Çalıştırdı: {{app}}",
         "runningCommandAny": "Bir komut çalıştırdı",
@@ -19504,6 +19547,7 @@
       "proposingAgent": "ajan öneriyor",
       "askingAgent": "başka bir ajana soruyor",
       "tellingAgent": "başka bir ajana iletiyor",
+      "interruptingAgent": "başka bir ajanı durduruyor",
       "findingTools": "araç arıyor",
       "runningCommand": "çalıştırıyor: {{app}}",
       "runningCommandAny": "komut çalıştırıyor",
@@ -22913,6 +22957,11 @@
       "linkText": "bağlantı metni",
       "attachments": "Ekler",
       "openFile": "{{name}} dosyasını aç",
+      "viewFile": "{{name}} dosyasını görüntüle",
+      "openInNewTab": "Yeni sekmede aç",
+      "previousAttachment": "Önceki ek",
+      "nextAttachment": "Sonraki ek",
+      "attachmentPlace": "{{index}} / {{count}}",
       "done": "Tamamlandı",
       "markDone": "Tamamlandı olarak işaretle",
       "markOpen": "Tamamlanmadı olarak işaretle",
@@ -25071,7 +25120,11 @@
       "delete": "Kategoriyi sil",
       "empty": "Burada henüz bir şey yok. Bir sohbeti menüsünden buraya koyun.",
       "name": "Ad",
-      "placeholder": "Müşteriler, Ekip, Kişisel…"
+      "placeholder": "Müşteriler, Ekip, Kişisel…",
+      "edit": "Kategoriyi düzenle",
+      "members": "Ajanlar ve gruplar",
+      "find": "Sohbet ara",
+      "inOther": "{{name}} içinde"
     },
     "review": {
       "video": "Video",
@@ -25154,5 +25207,28 @@
     "components": "Ölçülen parçalar",
     "relative": "Referans Mac'in {{n}} katı",
     "findings": "Gününüzü değiştirenler"
+  },
+  "channelLead": {
+    "title": "Kanal lideri",
+    "help": "Paylaşılan kanallarda birden fazla ajanı ilgilendiren istekleri ve sahipsiz mesajları tek bir ajan koordine eder. Doğrudan etiketlemeler her zaman adı geçen ajana gider.",
+    "modeLabel": "Lider modu",
+    "modeOff": "Kapalı",
+    "modeExplicit": "Yalnızca seçilen kanallar",
+    "modeDougDefault": "Paylaşılan kanallarda varsayılan olarak Doug",
+    "adminsOnly": "Bunu yalnızca çalışma alanını yapılandıran kişiler değiştirebilir.",
+    "failed": "Kaydedilemedi. Tekrar deneyin.",
+    "channelLeadLabel": "Kanal lideri",
+    "channelLeadHelp": "Çalışma alanında kanal lideri açıkken çoklu ajan isteklerini ve sahipsiz mesajları burada koordine eder.",
+    "channelLeadInherit": "Çalışma alanı varsayılanını izle",
+    "channelLeadAgent": "Belirli bir ajan",
+    "channelLeadNone": "Lider yok",
+    "chooseAgent": "Bir ajan seçin",
+    "isolatedLabel": "Yalıtılmış bellek",
+    "isolatedHelp": "Ajanların burada öğrendiği veya hatırladığı bilgiler yalnızca bu kanalda kalır ve başka konuşmalarda görünmez.",
+    "browserLabel": "Bu kanaldaki tarayıcı",
+    "browserHelp": "Burada hangi ajanların sayfa açabileceğini veya webde gezinebileceğini belirler.",
+    "browserMembers": "Tarayıcısı olan herhangi bir üye",
+    "browserAgent": "Yalnızca tek bir ajan",
+    "browserNone": "Hiç kimse"
   }
 }

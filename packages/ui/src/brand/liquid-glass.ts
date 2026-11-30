@@ -96,7 +96,14 @@ export function installLiquidGlass(doc: Document = document): () => void {
   const root = doc.documentElement;
   const win = doc.defaultView;
   const reduced = win?.matchMedia?.("(prefers-reduced-transparency: reduce)").matches === true;
-  if (!win || !lensSupported(win.CSS) || reduced || typeof win.ResizeObserver !== "function") {
+  if (
+    !win ||
+    root.dataset.desktop === "mac" ||
+    root.dataset.desktopRenderer === "cpu" ||
+    !lensSupported(win.CSS) ||
+    reduced ||
+    typeof win.ResizeObserver !== "function"
+  ) {
     delete root.dataset.glassLens;
     return () => {};
   }

@@ -27,3 +27,7 @@ Most models an agent thinks with read up to a million tokens. Every turn resends
 - A long conversation on a smaller limit compacts sooner: cheaper and faster turns, less of the early conversation kept word for word.
 - The API brain's 500K cap no longer applies to an agent that chose a limit; agents left on "Automático" keep it.
 - The model catalog's windows now reach the apps (`contextWindow` on `GET …/models` and on each brain's model choices). *Amended 2026-10-31:* a coding plan's models are not among a brain's model choices, so the web reads a plan model's window from its catalog id: 1M where it ends in Claude Code's `[1m]` (`contextChoices` in `packages/client/src/lib/context-limits.ts`).
+
+*Amended 2026-11-29 ([doug-0093](./doug-0093-stable-cli-session.md)):* `autoContextFor` returns `null` for `claude_code`
+and `codex` instead of injecting a fixed 200K ceiling. Only an explicit limit configured in `agents.context_tokens` is
+forwarded to the runner (`contextFields`); otherwise compaction uses the real `contextWindow` reported by the provider.

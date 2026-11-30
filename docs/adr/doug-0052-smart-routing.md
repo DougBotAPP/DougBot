@@ -119,3 +119,11 @@ Opus where production sends 4.
 - One message alone grades about the same on every model: what this changes shows in finishing the work, in
   coordinating and in long conversations. The next benchmark replays real conversations from production.
 - `eval:routing` and `eval:doug` import the engine whole first: `auto-model` loaded alone starts an import cycle.
+
+## Addendum (2026-11-29): fixed model per agent on plan brains (doug-0093)
+
+See [doug-0093-stable-cli-session.md](./doug-0093-stable-cli-session.md). On computer/plan brains (`brainOf(agent.brain)
+!== "model"`), "Automático" no longer calls `chooseAutoModel` per turn so prompt caches stay warm across turns without
+tier-change cache splits: `brainModel === "auto"` resolves to the plan's fixed default model and `brainEffort === "auto"`
+to the default effort. Per-turn smart routing stays active for API-key (`model`) brains; stand-ins on plan brains act
+only for plan limits and provider errors.

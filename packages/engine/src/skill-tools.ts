@@ -6,6 +6,7 @@ import { readsOrMayJoin } from "./channels";
 import { cardPlace } from "./consultations";
 import { learnTrust, ownWords } from "./context/learn";
 import { changeSkillAsAgent, createSkillAsAgent } from "./context/learned-skills";
+import { memoryReviewSettingsOf } from "./context/memory-review";
 import { memoryResult } from "./context/tools";
 import { skillBodyOf } from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
@@ -372,6 +373,32 @@ export function createSkillToolSource(
               : null;
           const words = await ownWords(ctx);
           const decides = !!words && can(await getMembership(ctx.db, words, ctx.orgId), "manage_agents");
+          // When background memory review is active (docs/adr/doug-0096-memory-reviewer.md), proactive in-turn skill
+          // fixes are restricted to `automatic` mode and the agent's own unlocked non-house skills.
+          const orgReview = await memoryReviewSettingsOf(ctx.db, ctx.orgId);
+          if (orgReview.interval > 0 && !words) {
+            if (orgReview.skillLearning !== "automatic") {
+              return {
+                content:
+                  "Proactive skill updates are disabled in this workspace's skill learning mode. Only update a skill when a person explicitly asks you to.",
+                isError: true,
+              };
+            }
+            const target = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.name), ctx.runId);
+            if (
+              target &&
+              (target.houseSkill !== null ||
+                target.origin !== "agent" ||
+                target.ownerAgentId !== ctx.agentId ||
+                target.locked)
+            ) {
+              return {
+                content:
+                  "In automatic mode, you may only revise your own unlocked, non-house skills during a turn unless a person explicitly asks.",
+                isError: true,
+              };
+            }
+          }
           const change = await changeSkillAsAgent(
             { db: ctx.db, pubsub: deps.pubsub, judge: deps.judge, blobs: deps.blobs },
             ctx,

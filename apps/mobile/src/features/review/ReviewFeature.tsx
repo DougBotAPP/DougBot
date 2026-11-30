@@ -82,7 +82,7 @@ export const FeaturedReview = memo(function FeaturedReview({
         <GlassCard radius={22} style={styles.video}>
           {r.medium === "design" && r.cover ? (
             <Image
-              source={ownSource(api.artifacts.fileUrl(orgId, r.cover))}
+              source={ownSource(api.artifacts.pictureUrl(orgId, r.cover, { size: "tile" }))}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
               recyclingKey={r.cover}

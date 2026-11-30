@@ -72,6 +72,8 @@ export interface RunToolsDeps {
   pubsub?: PubSub;
   /** The Tool Gateway the run's tools come from (a mission task's: the mission tools' own gateway). */
   tools?: ToolGateway | null;
+  judge?: Judge | null;
+  statusJudge?: boolean;
 }
 
 /** A tool call's result for the bridge: the contract's `ToolResult` plus a stable error code. */
@@ -460,8 +462,8 @@ export async function takeBridgeResult(db: Database, runId: string): Promise<Bri
 
 /** What `invokeWithChip` needs: the run's tool context, where its events go and the tools of this turn. */
 export interface RunToolScope {
-  /** `judge`: checks an agent's own status line against its step (ADR 0084 §10); none, no check. */
-  deps: { db: Database; pubsub?: PubSub; judge?: Judge | null };
+  /** `judge` + `statusJudge`: opt-in check of an agent's own status line against its step (ADR 0084 §10, doug-0098). */
+  deps: { db: Database; pubsub?: PubSub; judge?: Judge | null; statusJudge?: boolean };
   tools: ToolGateway;
   ctx: ToolContext;
   where: RunWhere;

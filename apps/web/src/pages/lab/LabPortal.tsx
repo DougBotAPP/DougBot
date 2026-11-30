@@ -5,18 +5,18 @@
  * holds: its board, its schedule (Cronograma), its materials and what was posted. Production's data and routes
  * (ADR 9001, docs/adr/doug-0031-embedded-approval-portal.md).
  */
-import { useApi, useAuthConfig, usePortalOverview } from "@dougbot/client";
+import { usePortalOverview } from "@dougbot/client";
 import { formatShortDate } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalClientName, portalTotals } from "@dougbot/client/lib/portal";
 import { Button, EmptyState, Icon } from "@dougbot/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { ClientMark } from "@/components/portal/client-color";
+import { usePortalClientsQuery } from "@/components/portal/portal-link";
 import { SendDialog } from "@/components/portal/SendDialog";
 import { useToast } from "@/lib/toast";
 import "./lab-pages.css";
@@ -24,17 +24,11 @@ import "./lab-pages.css";
 export function LabPortal() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const api = useApi();
   const toast = useToast();
   const overview = usePortalOverview(org.id);
   const changes = can(org, "assign_work");
   // The clients' own links, where the server keeps the portal itself and the person may manage it.
-  const embedded = useAuthConfig().data?.approvalPortalEmbedded === true;
-  const links = useQuery({
-    queryKey: ["portal-clients", org.id],
-    queryFn: () => (api.portal as NonNullable<typeof api.portal>).clients(org.id),
-    enabled: embedded && changes && Boolean(api.portal),
-  });
+  const links = usePortalClientsQuery(changes);
   const [sending, setSending] = useState(false);
   const clients = overview.data?.clients ?? [];
   const totals = portalTotals(clients);
@@ -69,6 +63,7 @@ export function LabPortal() {
           clients={clients.map((c) => c.client)}
           card={null}
           onClose={() => setSending(false)}
+          clientLinks={links.data?.links}
         />
       )}
       {overview.isPending ? (

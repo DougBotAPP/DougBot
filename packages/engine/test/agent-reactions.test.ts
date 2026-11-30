@@ -78,9 +78,13 @@ describe("react (reaction instead of reply)", () => {
     await post("@dev onde rodam os builds?");
     await drainOutbox(f.db, f.handlers);
     const request = f.provider.calls[0]?.request as ModelRequest;
-    expect(request.tools?.map((t) => t.name)).toContain("react");
-    expect(systemText(request.system)).toContain("react with one fitting emoji using `react`");
-    expect(systemText(request.system)).toContain("reply instead of reacting");
+    const reactTool = request.tools?.find((t) => t.name === "react");
+    expect(reactTool).toBeDefined();
+    expect(reactTool?.description).toContain(
+      "React with one emoji instead of replying when a message only acknowledges, thanks or waits",
+    );
+    expect(reactTool?.description).toContain("If something new needs saying, reply instead of reacting.");
+    expect(systemText(request.system)).toContain("Update only on meaningful outcomes");
     expect((await agentMessages()).map((m) => m.body)).toEqual(["Os builds rodam no GitHub Actions."]);
   });
 

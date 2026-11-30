@@ -120,6 +120,7 @@ const KIND_ICON: Partial<Record<ActivityKind, IconName>> = {
   creatingChannel: "hash",
   askingAgent: "agent",
   tellingAgent: "agent",
+  interruptingAgent: "agent",
   findingTools: "search",
   runningCommand: "code",
   runningCommandAny: "code",
