@@ -69,11 +69,17 @@ describe("web addresses → the app's screens", () => {
     const to = (path: string) => (linkOf(`${W}/org/${O}${path}`) as { to?: string }).to;
     expect(to("")).toBe("/");
     expect(to("/home")).toBe("/");
+    expect(to("?account=password")).toBe("/me/password");
+    expect(to("?account=email")).toBe("/me/email");
+    expect(to("?account=delete")).toBe("/account-delete");
+    expect(to("/home?account=password")).toBe("/me/password");
     expect(to("/threads")).toBe("/conversations/threads");
     expect(to("/agents/a1")).toBe("/agent/a1");
+    expect(to("/agents/a1?tab=settings")).toBe("/agent-settings/a1");
     expect(to("/agents/a1/memory")).toBe("/memory?agent=a1");
-    // Creating an agent is the website's: no screen here, the in-app browser opens it.
-    expect(appLinkFromUrl(`${W}/org/${O}/agents/new`)).toEqual({ web: `/org/${O}/agents/new` });
+    expect(to("/agents/new")).toBe("/agent-new");
+    expect(to("/agents/new?channel=c1")).toBe("/agent-new?channel=c1");
+    expect(to("/agents/new?channel=..%2Fx")).toBe("/agent-new");
     expect(to("/approvals?open=ap1")).toBe("/approval/ap1");
     expect(to("/approvals")).toBe("/activity");
     expect(to("/notifications")).toBe("/activity");
@@ -81,6 +87,17 @@ describe("web addresses → the app's screens", () => {
     expect(to("/issues")).toBe("/issues");
     expect(to("/issues/131")).toBe("/issues/131");
     expect(to("/issues?open=7")).toBe("/issues/7");
+    expect(to("/calendar")).toBe("/calendar");
+    expect(to("/kanban")).toBe("/kanban");
+    expect(to("/kanban?card=c1")).toBe("/kanban/card/c1");
+    expect(to("/kanban/b1")).toBe("/kanban/b1");
+    expect(to("/kanban/b1?card=c1")).toBe("/kanban/card/c1?board=b1");
+    expect(to("/whatsapp")).toBe("/whatsapp");
+    expect(to("/media")).toBe("/media");
+    expect(to("/media/g1")).toBe("/media/g1");
+    expect(to("/portal")).toBe("/portal");
+    expect(to("/ai")).toBe("/ai-accounts");
+    expect(to("/ai?agent=a1")).toBe("/agent-ai/a1");
     expect(to("/routines?open=r1")).toBe("/routines/r1");
     expect(to("/routines")).toBe("/routines");
     expect(to("/search")).toBe("/search");
@@ -89,6 +106,7 @@ describe("web addresses → the app's screens", () => {
     expect(to("/wiki/onboarding")).toBe("/wiki/onboarding");
     expect(to("/members")).toBe("/me/members");
     expect(to("/settings")).toBe("/settings");
+    expect(to("/settings/general?delete=1")).toBe("/settings/delete");
     expect(to("/settings/connectors")).toBe("/connectors");
     expect(to("/settings/members?request=r1&do=approve")).toBe("/join-requests?request=r1");
     expect(to("/settings/members")).toBe("/me/members");
@@ -105,6 +123,10 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/devices/iphone-setup")).toBe("/settings/devices/iphone-setup");
     expect(to("/settings/devices/iphone-setup?computer=k1")).toBe("/settings/devices/iphone-setup?machine=k1");
     expect(to("/settings/account")).toBe("/me/account");
+    expect(to("/settings/account?account=delete")).toBe("/account-delete");
+    expect(to("/settings/account?account=password")).toBe("/me/password");
+    expect(to("/settings/account?account=email")).toBe("/me/email");
+    expect(to("/settings/voice")).toBe("/settings/voice");
     expect(to("/settings/approvals")).toBe("/me/approvals");
     expect(to("/settings/right_hand")).toBe("/settings/right-hand");
     expect(to("/settings/roles")).toBe("/settings/roles");
@@ -114,8 +136,13 @@ describe("web addresses → the app's screens", () => {
     expect(to("/task-manager?task=r1")).toBe("/task-manager/r1");
   });
 
-  test("an Abrir card opens the app's own screen wherever the app has the page, the website only where it hasn't", () => {
+  test("an Abrir card opens the app's own screen wherever the app has the page, the website only for billing", () => {
     const ids = { agentId: "a1", channelId: "c1" };
+    expect(
+      Object.entries(APP_PAGES)
+        .filter(([, p]) => p.phone === null)
+        .map(([id]) => id),
+    ).toEqual(["billing"]);
     for (const [id, page] of Object.entries(APP_PAGES)) {
       const link = appLinkFromUrl(`${W}/org/${O}${appPagePath(page.web, ids)}`);
       expect([id, page.phone !== null]).toEqual([id, link !== null && "href" in link]);
@@ -134,14 +161,15 @@ describe("web addresses → the app's screens", () => {
     expect(ownLinkHref("not a link", W)).toBeNull();
   });
 
-  test("invitations, password resets and sign-ups keep their own paths", () => {
+  test("invitations, password resets, sign-ups and onboarding map to their native screens", () => {
     expect(appLinkFromUrl(`${W}/invite/tok-1`)).toEqual({ href: "/invite/tok-1" });
     expect(appLinkFromUrl(`${W}/reset-password?token=abc`)).toEqual({ href: "/reset-password?token=abc" });
     expect(appLinkFromUrl(`${W}/signup?email=a%40b.c&access=x`)).toEqual({ href: "/signup?email=a%40b.c&access=x" });
+    expect(appLinkFromUrl(`${W}/onboarding?account=delete`)).toEqual({ href: "/account-delete" });
+    expect(appLinkFromUrl(`${W}/onboarding`)).toEqual({ href: "/" });
   });
 
   test("pages the app lacks, and odd ids, open the website; the app's own links stay as they are", () => {
-    expect(appLinkFromUrl(`${W}/org/${O}/calendar`)).toEqual({ web: `/org/${O}/calendar` });
     expect(appLinkFromUrl(`${W}/org/${O}/settings/billing`)).toEqual({ web: `/org/${O}/settings/billing` });
     // A sign-in's result or an action only the website runs stays the website's.
     for (const path of [
@@ -149,10 +177,10 @@ describe("web addresses → the app's screens", () => {
       "/settings/connectors?connected=github",
       "/settings/apps?install=1",
       "/settings/connectors?review=1",
-      "/settings/general?delete=1",
     ])
       expect(appLinkFromUrl(`${W}/org/${O}${path}`)).toEqual({ web: `/org/${O}${path}` });
-    expect(appLinkFromUrl(`${W}/org/${O}/calendar`)).toEqual({ web: `/org/${O}/calendar` });
+    expect(appLinkFromUrl(`${W}/org/${O}/kanban/..%2Fsettings`)).toEqual({ web: `/org/${O}/kanban/..%2Fsettings` });
+    expect(appLinkFromUrl(`${W}/org/${O}/media/..%2Fsettings`)).toEqual({ web: `/org/${O}/media/..%2Fsettings` });
     expect(appLinkFromUrl(`${W}/org/${O}/c/..%2F..`)).toEqual({ web: `/org/${O}/c/..%2F..` });
     expect(appLinkFromUrl(`${W}/help/start`)).toEqual({ web: "/help/start" });
     expect(appLinkFromUrl("agenteschat://chat/c1")).toBeNull();
@@ -172,11 +200,11 @@ describe("web addresses → the app's screens", () => {
       const link = appLinkFromUrl(sample(pattern));
       expect([pattern, link && "href" in link]).toEqual([pattern, true]);
     }
-    // Settings sections one by one (billing and voice stay the website's, on Android too), all the app has.
+    // Settings sections one by one (billing stays the website's, on Android too), all the app has.
     expect(APP_LINK_PATHS.filter((p) => /^\/org\/\*\/settings\/[a-z_]+$/.test(p)).map((p) => p.split("/")[4])).toEqual(
       Object.keys(SETTINGS_SCREENS),
     );
-    expect(APP_LINK_PATHS.some((p) => /settings\/(\*|billing|voice)/.test(p))).toBe(false);
+    expect(APP_LINK_PATHS.some((p) => /settings\/(\*|billing)/.test(p))).toBe(false);
     expect(WEB_ONLY_QUERIES).toEqual(APP_LINK_WEB_QUERIES);
   });
 });

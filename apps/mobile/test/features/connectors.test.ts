@@ -486,8 +486,10 @@ describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", 
     );
     expect(back).toContain("useCompleteGitHubApp(orgId)");
     expect(back).toContain("installationIdOf(params.installation_id)");
-    // The server's own app is made in the browser, on Conectores of the web.
-    expect(app).toContain("/settings/connectors`)");
+    // The server's own app is made on GitHub via the manifest auth session and returns straight to the app.
+    expect(app).not.toContain("/settings/connectors");
+    expect(app).toContain("startManifest.mutateAsync(APP_OAUTH_RETURN)");
+    expect(back).toContain('state === "manifest"');
   });
 
   test("a provider refusing this server's own app: the finish says what's wrong and who fixes it", async () => {

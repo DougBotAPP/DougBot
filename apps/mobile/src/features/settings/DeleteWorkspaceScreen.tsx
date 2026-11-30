@@ -1,12 +1,14 @@
-import { ApiError, useApi, useAuthConfig, useDeleteWorkspace, useMe, useResetWorkspace } from "@dougbot/client";
+import { ApiError, keys, useApi, useAuthConfig, useDeleteWorkspace, useMe, useResetWorkspace } from "@dougbot/client";
 import { formatTimeLeft } from "@dougbot/client/lib/actions";
 import { deletionProof, proofToSend } from "@dougbot/client/lib/deletion";
 import { errorText } from "@dougbot/client/lib/errors";
 import { typedCode } from "@dougbot/client/lib/join-requests";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { useOrg } from "@/providers/org";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useOrgMaybe } from "@/providers/org";
 import {
   Button,
   GroupedFooter,
@@ -15,32 +17,51 @@ import {
   GroupedRow,
   HoldButton,
   Locked,
+  SCREEN_X,
   Text,
   useToast,
 } from "@/ui";
 import { AuthField } from "@/ui/auth/AuthField";
 import { PasswordField } from "@/ui/auth/PasswordField";
 import { router } from "@/ui/navigation";
-import { openWebPath } from "../links/open-web";
-import { useNow } from "../shared/hooks";
-import { errorHaptic } from "../shared/parts";
+import { SheetHeader } from "../new/parts";
+import { useColors, useNow } from "../shared/hooks";
+import { errorHaptic, goBack } from "../shared/parts";
 import { Gap, SettingsPage } from "./parts";
 
 /**
  * Apagar o workspace, the screen after the alert on the workspace's page (owners): what it does, in the grouped
  * list's words (`deleteOrg.goes.*`), then the proof that it's them (ADR 0088 §2: a code emailed to them, or on a
- * server that sends no email their password, which the website adds first to an account without one), and the hold.
+ * server that sends no email their password, added first on `/me/password` for an account without one), and the hold.
  * Done, the app's root shows the workspace as being deleted, with Restore for its owners, so this screen only goes
  * back. The hold is the one deliberate motion here: a linear fill while held, a quick snap back on release. With
  * `reset`, Recomeçar o workspace instead: what goes and what stays, its own code, and back at the root the apps start
  * over once the server says it is done (`org.reset`).
  */
-export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
+export function DeleteWorkspaceScreen({
+  reset = false,
+  orgId: targetOrgId,
+  onClose,
+  onDeleted,
+  onAddPassword,
+}: {
+  reset?: boolean;
+  orgId?: string;
+  /** Shown inside a modal (from Apagar conta during the first run): its own back bar instead of `PushedHeader`. */
+  onClose?: () => void;
+  onDeleted?: () => void;
+  onAddPassword?: () => void;
+} = {}) {
   const { t } = useTranslation();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
   const api = useApi();
+  const qc = useQueryClient();
   const toast = useToast();
-  const { orgId, org } = useOrg();
+  const current = useOrgMaybe();
   const me = useMe().data;
+  const orgId = targetOrgId ?? current?.orgId ?? "";
+  const org = me?.organizations.find((o) => o.id === orgId) ?? (current?.orgId === orgId ? current.org : null);
   const config = useAuthConfig().data;
   const deletion = useDeleteWorkspace(orgId);
   const restart = useResetWorkspace(orgId);
@@ -61,7 +82,7 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
 
   const codeOut = (email: string, resendIn: number) => setSent({ email, resendAt: Date.now() + resendIn * 1000 });
   const sendCode = async () => {
-    if (sending) return;
+    if (sending || !orgId) return;
     setSending(true);
     try {
       const r = await (reset ? api.orgs.resetCode(orgId) : api.orgs.deletionCode(orgId));
@@ -79,12 +100,16 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
   };
 
   const confirm = () => {
-    if (busy || !toSend.ready) return;
+    if (busy || !toSend.ready || !orgId) return;
     remove.mutate(toSend.input, {
       onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: keys.accountDeletion });
         if (reset) toast({ title: t("resetOrg.resetting", { name }) });
+        if (onDeleted) onDeleted();
+        else if (onClose) onClose();
+        else if (targetOrgId) goBack();
         // The hold already answered the finger. Back at Conversas, the workspace reads as ever under its notice on top.
-        router.dismissTo("/");
+        else router.dismissTo("/");
       },
       onError: (e) => {
         errorHaptic();
@@ -102,13 +127,14 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
     });
   };
 
-  return (
-    <SettingsPage title={t(reset ? "resetOrg.row.title" : "deleteOrg.card.title")} locked={busy}>
+  const title = t(reset ? "resetOrg.row.title" : "deleteOrg.card.title");
+  const body = (
+    <>
       <Gap />
       <Text variant="body" tone="ink2" style={styles.intro}>
         {reset ? t("resetOrg.row.text") : t("mobile.settings.deleteIntro", { name })}
       </Text>
-      <GroupedHeader>{t(reset ? "resetOrg.row.title" : "deleteOrg.card.title")}</GroupedHeader>
+      <GroupedHeader>{title}</GroupedHeader>
       {reset ? (
         <GroupedList>
           <GroupedRow key="goes" icon="archive" label={t("resetOrg.goes")} labelLines={3} />
@@ -188,8 +214,8 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
               </Text>
               <Button
                 variant="secondary"
-                label={t("mobile.delete.addPasswordWeb")}
-                onPress={() => openWebPath(`/org/${orgId}?account=password`)}
+                label={t("shell.addPassword")}
+                onPress={() => (onAddPassword ? onAddPassword() : router.push("/me/password"))}
               />
             </>
           )
@@ -205,11 +231,38 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
           onConfirm={confirm}
         />
       </View>
+    </>
+  );
+
+  if (onClose) {
+    return (
+      <View style={[styles.fill, { backgroundColor: c.grouped, paddingTop: Math.max(insets.top, 14) }]}>
+        <View style={styles.sheetBar}>
+          <SheetHeader icon="back" title={title} onPress={onClose} />
+        </View>
+        <ScrollView
+          style={styles.fill}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={[styles.sheetBody, { paddingBottom: 24 + insets.bottom }]}
+        >
+          <Locked when={busy}>{body}</Locked>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <SettingsPage title={title} locked={busy}>
+      {body}
     </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { paddingHorizontal: 16 },
+  fill: { flex: 1 },
+  sheetBar: { paddingHorizontal: SCREEN_X },
+  sheetBody: { paddingHorizontal: SCREEN_X, paddingTop: 4 },
+  intro: { paddingHorizontal: SCREEN_X },
   proof: { gap: 12, paddingTop: 24 },
 });

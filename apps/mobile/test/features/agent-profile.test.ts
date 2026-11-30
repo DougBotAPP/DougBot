@@ -479,22 +479,36 @@ describe("the light profile (the phone keeps no agents' setup)", () => {
     expect(t("mobile.agentLite.talk")).toBe("Conversar");
   });
 
-  test("Ajustes: its AI, its memory and Aprovado sempre; the rest on the website or asked of the right hand", async () => {
-    const [settings, elsewhere] = await Promise.all([
+  test("Ajustes: complete native agent settings with no website fallback", async () => {
+    const [settings, elsewhere, info, profile, rhSettings, rhCard] = await Promise.all([
       read("src/features/agents/AgentSettingsScreen.tsx"),
       read("src/features/agents/elsewhere.ts"),
+      read("src/features/agents/AgentInfoSheet.tsx"),
+      read("src/features/agents/AgentProfileScreen.tsx"),
+      read("src/features/right-hand/SettingsScreen.tsx"),
+      read("src/features/right-hand/SettingsCard.tsx"),
     ]);
     // Its AI opens the intentional switch (Mais inteligente, Equilíbrio, Mais rápida e econômica).
     expect(settings).toContain("onPress: () => openChangeAi(agent.id)");
+    expect(settings).toContain("openAgentLook(agent.id)");
+    expect(settings).toContain("openAgentInstructions(agent.id)");
+    expect(settings).toContain("openAgentAi(agent.id)");
+    expect(settings).toContain("openAgentPermissions(agent.id)");
+    expect(settings).toContain("openAgentSkills(agent.id)");
     expect(settings).toContain("<Memories agentId={id} name={name} />");
     expect(settings).toContain(
       '<AlwaysApproved agentId={id} name={name} mayRemove={mine || can(org, "approve_actions")} />',
     );
-    expect(settings).toContain("onPress={() => openSite(id)}");
-    // The website's agent page opens in the in-app browser, never through the app's links (it would come back here).
-    expect(elsewhere).toMatch(/openOwnPage\(`\$\{serverUrl\(\)\}\$\{path\}`\)/);
-    expect(elsewhere).toContain("?tab=settings");
+    for (const file of [settings, elsewhere, info, profile, rhSettings, rhCard]) {
+      expect(file).not.toContain("useOpenAgentSite");
+      expect(file).not.toContain("agentSitePath");
+      expect(file).not.toContain("newAgentSitePath");
+    }
+    expect(info).toContain("leaveFor(() => openAgentLook(id))");
+    expect(rhSettings).toContain("openAgentLook(agent.id)");
     expect(elsewhere).toContain("openDm({ agentId: doug.id }, { compose: true");
+    expect(elsewhere).toContain('"/agent-new"');
+    expect(elsewhere).toMatch(/\/agent-settings\/\$\{agentId\}/);
     const t = await translator("pt-BR");
     expect(t("mobile.agentLite.raiseBudgetF", { name: "ROSA" })).toBe("Aumenta o orçamento da ROSA");
     expect(t("mobile.agentLite.askDoug", { name: "Doug" })).toBe("Pedir ao Doug");

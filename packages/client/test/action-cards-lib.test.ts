@@ -35,7 +35,7 @@ import {
   suggestedAiText,
 } from "../src/lib/action-cards";
 import { actionTextValues } from "../src/lib/actions";
-import { appPagePath } from "../src/lib/app-pages";
+import { APP_PAGES, appPagePath } from "../src/lib/app-pages";
 import { hasWordsFor } from "../src/lib/errors";
 
 const HOUR = 3_600_000;
@@ -328,6 +328,14 @@ test("the right hand's approvals, people and Abrir cards read back; a broken one
   expect(card("open_page", { page: "elsewhere" })).toBeNull();
   expect(appPagePath("/agents/{agentId}", { agentId: "x" })).toBe("/agents/x");
   expect(appPagePath("/agents/{agentId}", {})).toBeNull();
+  expect(APP_PAGES.delete_workspace.phone).toBe("/settings/delete");
+  expect(APP_PAGES.calendar.phone).toBe("/calendar");
+  expect(APP_PAGES.voice.phone).toBe("/settings/voice");
+  expect(
+    Object.entries(APP_PAGES)
+      .filter(([, p]) => p.phone === null)
+      .map(([id]) => id),
+  ).toEqual(["billing"]);
 });
 
 test("a people row is settled when it holds, or once the person is gone", () => {
