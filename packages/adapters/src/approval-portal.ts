@@ -381,12 +381,17 @@ export interface ApprovalPortal {
 
 /** The portal answered no, in its own words (safe to show a member: never a secret). */
 export class ApprovalPortalError extends Error {
+  readonly item: string | null;
+  readonly link: string | null;
   constructor(
     readonly status: number,
     message: string,
+    extra?: { item?: string | null; link?: string | null },
   ) {
     super(message);
     this.name = "ApprovalPortalError";
+    this.item = extra?.item ?? null;
+    this.link = extra?.link ?? null;
   }
 }
 
@@ -659,9 +664,14 @@ export function createBridgeApprovalPortal(options: BridgePortalOptions): Approv
     }
     const answer = (await response.json().catch(() => null)) as Wire | null;
     if (!response.ok) {
+      const job = (answer?.trabalho as Wire | undefined) ?? undefined;
       throw new ApprovalPortalError(
         response.status,
         text(answer?.erro) ?? `The approval portal answered ${response.status}`,
+        {
+          item: text(answer?.item) ?? text(job?.item),
+          link: text(answer?.link) ?? text(job?.link),
+        },
       );
     }
     return answer ?? {};
@@ -1139,6 +1149,9 @@ export function createFakeApprovalPortal(seed: { items?: PortalItem[]; cards?: P
         throw new ApprovalPortalError(409, "a post already released to the publishing service can't be deleted");
       }
       items.splice(at, 1);
+      for (const [key, card] of cards) {
+        if (card.item === item) cards.set(key, { ...card, item: null });
+      }
     },
     editItem: async (client, item, edit, by) => {
       check();

@@ -442,4 +442,85 @@ describe("design delivery", () => {
     await deliverDesign({ ...deps(p3.portal), portal: p3.portal }, r3.review.id, 1);
     expect(p3.calls).toEqual([]);
   });
+
+  test("failed design delivery cleans up any item created on the portal, or records its id when deletion fails", async () => {
+    f = await setup({ rightHand: true });
+    const slide = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "slide-1.png",
+      name: "slide-1.png",
+      bytes: PNG,
+      contentType: "image/png",
+      channelId: f.general.id,
+    });
+
+    // 1. Delete succeeds: orphan item is deleted and delivery.item stays null.
+    const deleted: string[] = [];
+    const portalDel = {
+      upload: async () => "f-1",
+      send: async () => ({
+        id: "j-fail-1",
+        state: "failed" as const,
+        client: "cafe-aurora",
+        item: "up-orphan-1",
+        title: "Post falho",
+        missing: [],
+        link: "https://portal.example/i/cafe-aurora/up-orphan-1",
+        error: "erro pós-criação",
+      }),
+      job: async () => null,
+      deleteItem: async (client: string, item: string) => {
+        deleted.push(`${client}/${item}`);
+      },
+      cards: async () => [],
+    } as unknown as ApprovalPortal;
+    const r1 = await sendDesignForReview(deps(portalDel), ctx(), {
+      pages: [slide.id],
+      title: "Carrossel teste 1",
+      portalClient: "cafe-aurora",
+    });
+    await decideVideoReview(deps(portalDel), f.owner.id, f.org.id, r1.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(portalDel), portal: portalDel }, r1.review.id, 1);
+    expect(deleted).toEqual(["cafe-aurora/up-orphan-1"]);
+    const got1 = await getVideoReview(deps(portalDel), f.owner.id, f.org.id, r1.review.id);
+    expect(got1?.delivery?.state).toBe("failed");
+    expect(got1?.delivery?.item).toBeNull();
+
+    // 2. Delete fails: delivery records the created item id & link and chat message names it.
+    const portalKept = {
+      upload: async () => "f-2",
+      send: async () => ({
+        id: "j-fail-2",
+        state: "failed" as const,
+        client: "cafe-aurora",
+        item: "up-orphan-2",
+        title: "Post falho 2",
+        missing: [],
+        link: "https://portal.example/i/cafe-aurora/up-orphan-2",
+        error: "erro pós-criação",
+      }),
+      job: async () => null,
+      deleteItem: async () => {
+        throw new Error("delete refused");
+      },
+      cards: async () => [],
+    } as unknown as ApprovalPortal;
+    const r2 = await sendDesignForReview(deps(portalKept), ctx(), {
+      pages: [slide.id],
+      title: "Carrossel teste 2",
+      portalClient: "cafe-aurora",
+    });
+    await decideVideoReview(deps(portalKept), f.owner.id, f.org.id, r2.review.id, { decision: "approve" });
+    await deliverDesign({ ...deps(portalKept), portal: portalKept }, r2.review.id, 1);
+    const got2 = await getVideoReview(deps(portalKept), f.owner.id, f.org.id, r2.review.id);
+    expect(got2?.delivery?.state).toBe("failed");
+    expect(got2?.delivery?.item).toBe("up-orphan-2");
+    expect(got2?.delivery?.link).toBe("https://portal.example/i/cafe-aurora/up-orphan-2");
+    const [lastMsg] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, f.org.id), eq(schema.messages.channelId, f.general.id)))
+      .orderBy(desc(schema.messages.id))
+      .limit(1);
+    expect(lastMsg?.body).toContain("up-orphan-2");
+  });
 });
