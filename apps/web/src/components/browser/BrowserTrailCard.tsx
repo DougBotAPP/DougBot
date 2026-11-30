@@ -19,7 +19,7 @@ import { type CSSProperties, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOrg } from "../org-context";
-import { colorOf } from "../Sky";
+import { botColorOf, colorOf } from "../Sky";
 import { stepText, useHeldTakeover } from "./BrowserCard";
 import { SiteIcon } from "./SiteIcon";
 import { screenIcon, screenT } from "./screen";
@@ -65,7 +65,9 @@ export function BrowserTrailCard({
   // A take over that holds the browser has its live card on the chat; the desktop's has its panel.
   const held = useHeldTakeover(agentId, runId ?? "", recent && runId !== null && screen === "browser");
   const g = agentGrammar(name);
-  const color = colorOf(dir.agentById.get(agentId));
+  const agent = dir.agentById.get(agentId);
+  const color = colorOf(agent);
+  const botColor = botColorOf(agent);
   const last = steps.at(-1);
   if (!last || held) return null;
   const time = formatTime(i18n.language, last.at);
@@ -105,7 +107,7 @@ export function BrowserTrailCard({
       className={open ? "brw-ac brw-trail brw-mf-end is-open" : "brw-ac brw-trail brw-mf-end"}
       role="group"
       aria-label={group}
-      style={{ "--mf-a": top, "--mf-b": bottom } as CSSProperties}
+      style={{ "--mf-a": top, "--mf-b": bottom, "--mf-bot": botColor } as CSSProperties}
     >
       {/* The frame it worked in, closed into its top: where, its steps as pixel columns, how long. */}
       <button
