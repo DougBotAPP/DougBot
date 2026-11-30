@@ -37,7 +37,14 @@ import { personWords, runReadOutsideById, UNASKED_DESTINATION, unaskedDestinatio
 import { personBehindCall, wikiActorOfCall } from "../requester";
 import { isRightHandId, rightHandReader } from "../right-hand";
 import { parseSchedule } from "../schedule";
-import { agentSearchChannels, agentVisibleChannels, indexSource, searchForUser, searchVisible } from "../search";
+import {
+  agentOwnChannels,
+  agentSearchChannels,
+  agentVisibleChannels,
+  indexSource,
+  searchForUser,
+  searchVisible,
+} from "../search";
 import { closedRefusal } from "../standing";
 import { noAgentText } from "../team";
 import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
@@ -1566,7 +1573,7 @@ function proposalSummary(
 
 /** Channels whose content may be injected into a run in `channelId`: that channel and public channels the agent is in. */
 async function injectableChannels(db: Database, orgId: string, agentId: string, channelId: string) {
-  return [...new Set([channelId, ...(await agentSearchChannels(db, orgId, agentId, channelId))])];
+  return [...new Set([channelId, ...(await agentOwnChannels(db, orgId, agentId, channelId))])];
 }
 
 /** How many top hits bring their linked items along, and how many each brings. */

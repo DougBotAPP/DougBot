@@ -181,19 +181,26 @@ describe("what it may use", () => {
 describe("tasks stay in the person's DM, and go no further than they could", () => {
   const issueTools = () => [createIssueToolSource(f.artifactDeps)];
 
-  test("called in a channel it neither lists nor makes one: others read that reply", async () => {
+  // In a channel it works on tasks as any agent there does, never "only in a DM" (doug-0071).
+  test("called in a channel it lists and makes tasks as any agent does", async () => {
     f = await setup({ rightHand: true });
     const made = await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
       title: "Reajuste de salários",
       audience: { mode: "people", userIds: [f.owner.id] },
     });
+    await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Pauta da semana",
+    });
     const ctx = await lodiRun(f.owner.id, "@doug quais as tarefas?", f.general.id);
-    for (const input of [{}, { issue: `#${made.number}` }]) {
-      const out = await use(issueTools(), ctx, "list_issues", input);
-      expect(out.isError).toBe(true);
-      expect(out.content).not.toContain("Reajuste");
-    }
-    expect((await use(issueTools(), ctx, "create_issue", { title: "Nova" })).isError).toBe(true);
+    const listed = await use(issueTools(), ctx, "list_issues", {});
+    expect(listed.isError).toBeUndefined();
+    expect(listed.content).toContain("Pauta da semana");
+    // It reaches every task, restricted ones too.
+    expect(listed.content).toContain("Reajuste");
+    // By its number it opens as for any agent of the workspace.
+    const one = await use(issueTools(), ctx, "list_issues", { issue: `#${made.number}` });
+    expect(one.isError).toBeUndefined();
+    expect((await use(issueTools(), ctx, "create_issue", { title: "Nova" })).isError).toBeUndefined();
   });
 
   test("other agents keep their tasks in a channel", async () => {
@@ -217,7 +224,7 @@ describe("tasks stay in the person's DM, and go no further than they could", () 
     expect(out.content).not.toContain("Sigilo");
   });
 
-  test("it changes a task the person sees, with Undo; not one they don't, nor in a channel", async () => {
+  test("it changes a task the person sees, with Undo; not one they don't; in a channel as any agent", async () => {
     f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     const issue = (title: string, userIds: string[]) =>
@@ -247,12 +254,12 @@ describe("tasks stay in the person's DM, and go no further than they could", () 
     });
     expect(itself.isError).toBe(true);
     const away = await lodiRun(f.owner.id, "@doug fecha a tarefa", f.general.id);
-    expect((await use(issueTools(), away, "update_issue", { issue: `#${hers.number}`, status: "done" })).isError).toBe(
-      true,
-    );
+    expect(
+      (await use(issueTools(), away, "update_issue", { issue: `#${hers.number}`, status: "done" })).isError,
+    ).toBeFalsy();
   });
 
-  test("it comments on a task the person sees; not on one they don't, nor from a channel", async () => {
+  test("it comments on a task the person sees; not on one they don't; from a channel as any agent", async () => {
     f = await setup({ rightHand: true });
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     const issue = (title: string, userIds: string[]) =>
@@ -269,10 +276,10 @@ describe("tasks stay in the person's DM, and go no further than they could", () 
     expect(hidden.isError).toBe(true);
     const away = await lodiRun(f.owner.id, "@doug comenta", f.general.id);
     const there = await use(issueTools(), away, "comment_issue", { issue: `#${hers.number}`, text: "Oi" });
-    expect(there.isError).toBe(true);
+    expect(there.isError).toBeFalsy();
     const lodi = await lodiOf();
     const written = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, lodi.id));
-    expect(written.map((m) => m.body)).toEqual(["Entregue."]);
+    expect(written.map((m) => m.body).sort()).toEqual(["Entregue.", "Oi"]);
   });
 
   test("it never takes a task itself", async () => {
@@ -351,20 +358,22 @@ describe("it reads what the person may, in their DM", () => {
     const theirs = await lodiRun(f.owner.id);
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     const hers = await lodiRun(bia.id, "pede pra ler");
+    // It reads every conversation (doug-0071); what only reads for a person still needs that person.
     const out = await use(contextTools(), { ...hers, channelId: theirs.channelId }, "read_conversation", {
       channel: "folha",
     });
-    expect(out.isError).toBe(true);
+    expect(out.isError).toBeFalsy();
     const status = await use([createTeamStatusToolSource()], { ...hers, channelId: theirs.channelId }, "team_status");
     expect(status.isError).toBe(true);
   });
 
-  test("in a channel it keeps its reach: others read that reply", async () => {
+  test("in a channel it reads every conversation too (doug-0071)", async () => {
     f = await setup({ rightHand: true });
     await privateChannel(f.owner.id, "folha", "folha de pagamento de novembro");
     const ctx = await lodiRun(f.owner.id, "@doug resume", f.general.id);
     const out = await use(contextTools(), ctx, "read_conversation", { channel: "folha" });
-    expect(out.isError).toBe(true);
+    expect(out.isError).toBeFalsy();
+    expect(out.content).toContain("novembro");
   });
 });
 
