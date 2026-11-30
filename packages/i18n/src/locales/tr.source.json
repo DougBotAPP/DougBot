@@ -15736,6 +15736,15 @@
   "agentPage.work.brain.effortsLower.max": {
     "value": "maximum"
   },
+  "agentPage.work.brain.effortEnds.faster": {
+    "value": "Faster"
+  },
+  "agentPage.work.brain.effortEnds.smarter": {
+    "value": "Smarter"
+  },
+  "agentPage.work.brain.effortEnds.recommended": {
+    "value": "Recommended"
+  },
   "agentPage.work.brain.effortText.auto": {
     "value": "The Automatic model picks each task's effort. Pick a model to set the effort yourself."
   },

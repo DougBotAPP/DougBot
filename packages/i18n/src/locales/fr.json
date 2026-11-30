@@ -6663,6 +6663,11 @@
           "high": "élevé",
           "max": "maximal"
         },
+        "effortEnds": {
+          "faster": "Plus rapide",
+          "smarter": "Plus intelligent",
+          "recommended": "Recommandé"
+        },
         "effortText": {
           "auto": "Le modèle Automatique choisit l'effort de chaque tâche. Choisissez un modèle pour fixer l'effort.",
           "low": "Répond vite. Idéal pour les questions simples.",

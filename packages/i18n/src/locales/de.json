@@ -6454,6 +6454,11 @@
           "high": "hoch",
           "max": "maximal"
         },
+        "effortEnds": {
+          "faster": "Schneller",
+          "smarter": "Klüger",
+          "recommended": "Empfohlen"
+        },
         "effortText": {
           "auto": "Das automatische Modell wählt den Aufwand jeder Aufgabe. Wähle ein Modell, um den Aufwand festzulegen.",
           "low": "Antwortet schnell. Gut für einfache Fragen.",

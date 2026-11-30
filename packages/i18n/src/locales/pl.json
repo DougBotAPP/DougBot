@@ -6880,6 +6880,11 @@
           "high": "wysoki",
           "max": "maksymalny"
         },
+        "effortEnds": {
+          "faster": "Szybciej",
+          "smarter": "Mądrzej",
+          "recommended": "Zalecane"
+        },
         "effortText": {
           "auto": "Model Automatyczny wybiera wysiłek dla każdego zadania. Wybierz model, aby ustawić wysiłek.",
           "low": "Odpowiada szybko. Dobre do prostych pytań.",

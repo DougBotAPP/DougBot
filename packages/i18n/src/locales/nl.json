@@ -6476,6 +6476,11 @@
           "high": "hoog",
           "max": "maximaal"
         },
+        "effortEnds": {
+          "faster": "Sneller",
+          "smarter": "Slimmer",
+          "recommended": "Aanbevolen"
+        },
         "effortText": {
           "auto": "Het automatische model kiest de inspanning per taak. Kies een model om de inspanning vast te zetten.",
           "low": "Antwoordt snel. Goed voor simpele vragen.",

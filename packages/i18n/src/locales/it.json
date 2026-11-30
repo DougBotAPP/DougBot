@@ -6665,6 +6665,11 @@
           "high": "alto",
           "max": "massimo"
         },
+        "effortEnds": {
+          "faster": "Più veloce",
+          "smarter": "Più intelligente",
+          "recommended": "Consigliato"
+        },
         "effortText": {
           "auto": "Il modello Automatico sceglie l'impegno di ogni attività. Scegli un modello per fissare l'impegno.",
           "low": "Risponde in fretta. Adatto alle domande semplici.",

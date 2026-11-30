@@ -6251,6 +6251,11 @@
           "high": "tinggi",
           "max": "maksimum"
         },
+        "effortEnds": {
+          "faster": "Lebih cepat",
+          "smarter": "Lebih cerdas",
+          "recommended": "Disarankan"
+        },
         "effortText": {
           "auto": "Model Otomatis memilih upaya tiap tugas. Pilih model untuk menetapkan upayanya.",
           "low": "Menjawab cepat. Cocok untuk pertanyaan sederhana.",

@@ -223,6 +223,7 @@ export {
 } from "./components/DougScenes";
 export { DougStage } from "./components/DougStage";
 export { drawEffort, EffortPixels, type EffortStep } from "./components/EffortPixels";
+export { drawEffortBar, EffortSlider, type EffortSliderStep } from "./components/EffortSlider";
 export {
   EMOJI_COLUMNS,
   EmojiPicker,
