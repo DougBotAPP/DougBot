@@ -13,7 +13,7 @@ const pkg = (await Bun.file(join(here, "package.json")).json()) as { version: st
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 const built = await Bun.build({
-  entrypoints: ["background.ts", "panel.ts", "options.ts"].map((f) => join(here, "src", f)),
+  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts"].map((f) => join(here, "src", f)),
   outdir: dist,
   target: "browser",
   format: "esm",
@@ -21,6 +21,19 @@ const built = await Bun.build({
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);
+  process.exit(1);
+}
+// Content script injected into arbitrary web pages via `chrome.scripting.executeScript({ files: ["page-status.js"] })`:
+// bundled as a self-contained classic IIFE so it never depends on ESM imports inside a host page.
+const pageStatus = await Bun.build({
+  entrypoints: [join(here, "src", "content", "page-status.ts")],
+  outdir: dist,
+  target: "browser",
+  format: "iife",
+  minify: true,
+});
+if (!pageStatus.success) {
+  for (const log of pageStatus.logs) console.error(log);
   process.exit(1);
 }
 await cp(join(here, "static"), dist, { recursive: true });

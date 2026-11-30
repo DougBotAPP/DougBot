@@ -1,12 +1,19 @@
+import {
+  AGENT_MODE_KEY,
+  AGENTS_PORT,
+  type AgentMode,
+  type FromPanelPort,
+  parseAgentMode,
+  type ToPanelPort,
+} from "./settings";
 import { el, t } from "./setup";
 import { capture, finalStep, forgetTab, look, perform, type TabAction } from "./tab-driver";
 
 /*
- * Agents acting in the person's tabs (docs/adr/doug-0079-person-browser.md), the panel's side: it answers the calls
- * the server sends through the app in its frame. Nothing happens until the person says yes in the panel's own bar
- * ("Ana quer usar suas abas nesta janela", Chrome's debugger asked for on that click); then each agent works in a
- * tab of its own, in a group named after it, Chrome's "started debugging this browser" bar shows over the page, and
- * Parar (or Chrome's Cancel) ends it all at once: the tabs are let go and every later call is refused.
+ * Agents acting in the person's tabs (docs/adr/doug-0079-person-browser.md), the panel's side.
+ * Coordinates with the service worker's debugger-hub, tab-cleanup, grouping, agent-window,
+ * toolbar badges, and in-page top-layer status/approval card so the user always sees what an
+ * agent is doing and can approve or stop from either the page or the side panel.
  */
 
 export interface AgentCall {
@@ -20,13 +27,8 @@ export type CallReply =
   | { ok: true; allowed?: boolean; look?: unknown; image?: unknown }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
-/**
- * How agents act once allowed (docs/adr/doug-0079-person-browser.md): `approve` stops at the step that can't be undone
- * (a form's submit, send, pay, delete, publish…) and asks the person in the panel; `auto` does it all. The person's
- * choice, kept in the extension.
- */
-export type AgentMode = "approve" | "auto";
-const MODE_KEY = "agentMode";
+export type { AgentMode };
+
 /** How long the panel waits for Aprovar before the step is taken as a no (the server waits a little longer). */
 const CONFIRM_MS = 170_000;
 
@@ -54,30 +56,78 @@ interface Deps {
   changed(): void;
 }
 
+async function workerRpc<T = { ok: boolean; error?: string }>(
+  op: string,
+  payload: Record<string, unknown> = {},
+): Promise<T> {
+  const res = (await chrome.runtime.sendMessage({ __dougbotWorkerRpc: 1, op, ...payload })) as
+    | ({ ok?: boolean; error?: string } & T)
+    | undefined;
+  if (res && res.ok === false) throw new Error(res.error || "worker request failed");
+  return res as T;
+}
+
 export function createAgents(deps: Deps) {
   let allowed = false;
   let mode: AgentMode = "approve";
-  void chrome.storage.local.get(MODE_KEY).then((v) => {
-    mode = v[MODE_KEY] === "auto" ? "auto" : "approve";
+  let currentWorking: string | null = null;
+  let currentAnnotate: { tabId: number | null; count: number } = { tabId: null, count: 0 };
+
+  void chrome.storage.local.get(AGENT_MODE_KEY).then((v) => {
+    mode = parseAgentMode(v[AGENT_MODE_KEY]);
     deps.changed();
   });
+
   /** What the bar shows when nothing else is asked: refreshed when the mode changes. */
   let resting: (() => void) | null = null;
-  /** Each agent's tab in this window. */
+  /** Each agent's tab in this session. */
   const tabs = new Map<string, number>();
   const attached = new Set<number>();
-  let groupId: number | undefined;
   let pendingAsk: ((r: CallReply) => void) | null = null;
+  let pendingApproval: { tabId: number; finish: (yes: boolean) => void } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | undefined;
-  // The service worker lets the tabs go if the panel closes with them still attached.
-  const port = chrome.runtime.connect({ name: "agents" });
 
-  const show = (text: string, ...actions: HTMLElement[]) => {
+  // Persistent reconnecting port to the service worker.
+  let port: chrome.runtime.Port | null = null;
+  const postToWorker = (msg: FromPanelPort) => {
+    try {
+      port?.postMessage(msg);
+    } catch {
+      // Reconnect will re-sync state.
+    }
+  };
+
+  const connectWorker = () => {
+    const next = chrome.runtime.connect({ name: AGENTS_PORT });
+    port = next;
+    postToWorker({ type: "agent-state", allowed, workingAgent: currentWorking });
+    postToWorker({ type: "annotate-state", tabId: currentAnnotate.tabId, count: currentAnnotate.count });
+    next.onMessage.addListener((raw) => {
+      const msg = raw as ToPanelPort;
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "stop-requested") {
+        void stop(false);
+      } else if (msg.type === "approval-decision") {
+        if (pendingApproval && pendingApproval.tabId === msg.tabId) {
+          pendingApproval.finish(msg.approved);
+        }
+      }
+    });
+    next.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      if (port === next) setTimeout(connectWorker, 300);
+    });
+  };
+  connectWorker();
+
+  const show = (tone: "neutral" | "working" | "waiting", text: string, ...actions: HTMLElement[]) => {
     const b = deps.bar();
     if (!b) return;
-    // The buttons stay together: when the row is narrow they go under the words as one group.
+    b.dataset.tone = tone;
+    const dot = el("span", { className: "bar__dot" });
     b.replaceChildren(
+      dot,
       el("span", { className: "bar__text" }, text),
       el("span", { className: "bar__actions" }, ...actions),
     );
@@ -87,11 +137,26 @@ export function createAgents(deps: Deps) {
     const b = deps.bar();
     if (b) {
       b.hidden = true;
+      delete b.dataset.tone;
       b.replaceChildren();
     }
   };
+
+  const settingsButton = () =>
+    el(
+      "button",
+      {
+        type: "button",
+        className: "secondary small icon-btn",
+        title: t("settingsPage"),
+        onclick: () => void chrome.runtime.openOptionsPage(),
+      },
+      "⚙",
+    );
+
   const stopButton = () =>
     el("button", { type: "button", className: "secondary small", onclick: () => void stop() }, t("agentStop"));
+
   /** The mode, as a button that switches it: "Aprovar envios" ⇄ "Automático". */
   const modeButton = () =>
     el(
@@ -102,53 +167,96 @@ export function createAgents(deps: Deps) {
         title: t(mode === "approve" ? "modeApproveHint" : "modeAutoHint"),
         onclick: () => {
           mode = mode === "approve" ? "auto" : "approve";
-          void chrome.storage.local.set({ [MODE_KEY]: mode });
+          void chrome.storage.local.set({ [AGENT_MODE_KEY]: mode });
           deps.changed();
           resting?.();
         },
       },
       t(mode === "approve" ? "modeApprove" : "modeAuto"),
     );
-  const rest = (text: () => string) => {
-    resting = () => show(text(), modeButton(), stopButton());
+
+  const rest = (tone: "neutral" | "working", text: () => string) => {
+    resting = () => show(tone, text(), modeButton(), stopButton(), settingsButton());
     resting();
   };
-  const working = (name: string) => {
-    rest(() => t("agentWorking", name));
+
+  const working = (name: string, tabId?: number) => {
+    currentWorking = name;
+    postToWorker({ type: "agent-state", allowed, workingAgent: name });
+    if (tabId !== undefined) {
+      void workerRpc("page-status", { tabId, payload: { mode: "working", agentName: name } }).catch(() => undefined);
+    }
+    rest("working", () => t("agentWorking", name));
     if (idle) clearTimeout(idle);
-    idle = setTimeout(() => allowed && rest(() => t("agentAllowed")), 15_000);
+    idle = setTimeout(() => {
+      if (!allowed) return;
+      currentWorking = null;
+      postToWorker({ type: "agent-state", allowed, workingAgent: null });
+      if (tabId !== undefined) {
+        void workerRpc("page-status", { tabId, payload: { mode: "clear" } }).catch(() => undefined);
+      }
+      rest("neutral", () => t("agentAllowed"));
+    }, 15_000);
   };
 
-  /** "Aprovar envios": the person says yes to the step that can't be undone, or no (or nothing in time). */
-  function confirmStep(name: string, label: string): Promise<boolean> {
+  /**
+   * "Aprovar envios": asks the person in BOTH the side panel bar and the in-page top-layer card.
+   * Whichever button they click (with `event.isTrusted` on the page) resolves the step immediately.
+   */
+  function confirmStep(tabId: number, name: string, label: string): Promise<boolean> {
     return new Promise((resolve) => {
       let done = false;
+      const promptText = t("agentConfirm", [name, label]);
       const finish = (yes: boolean) => {
         if (done) return;
         done = true;
+        if (pendingApproval?.finish === finish) pendingApproval = null;
         clearTimeout(timer);
+        postToWorker({ type: "approval-state", waiting: null });
+        void workerRpc("page-status", { tabId, payload: { mode: "working", agentName: name } }).catch(() => undefined);
         resting?.();
         resolve(yes);
       };
+      pendingApproval = { tabId, finish };
       const timer = setTimeout(() => finish(false), CONFIRM_MS);
       resting = null;
+
+      postToWorker({ type: "approval-state", waiting: { agentName: name, label, tabId } });
+      void workerRpc("page-status", {
+        tabId,
+        payload: {
+          mode: "approval",
+          agentName: name,
+          label: promptText,
+          approveText: t("agentApprove"),
+          declineText: t("agentDecline"),
+        },
+      }).catch(() => undefined);
+
       show(
-        t("agentConfirm", [name, label]),
+        "waiting",
+        promptText,
         el("button", { type: "button", className: "primary small", onclick: () => finish(true) }, t("agentApprove")),
         el("button", { type: "button", className: "secondary small", onclick: () => finish(false) }, t("agentDecline")),
       );
     });
   }
 
-  async function stop() {
+  async function stop(notifyWorker = true) {
     allowed = false;
+    currentWorking = null;
     if (idle) clearTimeout(idle);
-    for (const tabId of attached) await chrome.debugger.detach({ tabId }).catch(() => undefined);
+    if (pendingApproval) pendingApproval.finish(false);
+    for (const tabId of attached) forgetTab(tabId);
     attached.clear();
-    port.postMessage({ attached: [] });
     tabs.clear();
     resting = null;
     hide();
+    postToWorker({ type: "approval-state", waiting: null });
+    postToWorker({ type: "agent-state", allowed: false, workingAgent: null });
+    if (notifyWorker) {
+      await workerRpc("detach-all").catch(() => undefined);
+    }
     deps.changed();
   }
 
@@ -162,6 +270,7 @@ export function createAgents(deps: Deps) {
         resolve(r);
       };
       show(
+        "waiting",
         t("agentAsk", name),
         el(
           "button",
@@ -176,8 +285,9 @@ export function createAgents(deps: Deps) {
                   return answer({ ok: true, allowed: false });
                 }
                 allowed = true;
+                postToWorker({ type: "agent-state", allowed: true, workingAgent: null });
                 deps.changed();
-                rest(() => t("agentAllowed"));
+                rest("neutral", () => t("agentAllowed"));
                 answer({ ok: true, allowed: true });
               }),
           },
@@ -203,49 +313,47 @@ export function createAgents(deps: Deps) {
   async function tabFor(agent: AgentCall["agent"], opening: boolean): Promise<number> {
     const known = tabs.get(agent.id);
     if (known !== undefined && (await chrome.tabs.get(known).catch(() => null))) return known;
-    let tab: chrome.tabs.Tab | undefined;
     const [active] = await chrome.tabs.query({ active: true, windowId: deps.windowId() });
     if (opening || !active?.id || !/^https?:/i.test(active.url ?? "")) {
-      tab = await chrome.tabs.create({
-        url: "about:blank",
+      const opened = await workerRpc<{ ok: true; tabId: number }>("open-agent-tab", {
+        agent,
         windowId: deps.windowId(),
-        active: true,
-        ...(active ? { index: active.index + 1 } : {}),
       });
-    } else tab = active;
-    if (tab.id === undefined) throw new Error("Chrome didn't open a tab");
-    tabs.set(agent.id, tab.id);
-    // The agent's tabs in a group of their own, named after the agent: the person sees which tabs it has.
-    try {
-      groupId = await chrome.tabs.group({
-        tabIds: [tab.id],
-        ...(groupId !== undefined ? { groupId } : { createProperties: { windowId: deps.windowId() } }),
-      });
-      await chrome.tabGroups.update(groupId, { title: `DougBot · ${agent.name}`, color: "purple" });
-    } catch {
-      groupId = undefined;
+      tabs.set(agent.id, opened.tabId);
+      return opened.tabId;
     }
-    return tab.id;
+    tabs.set(agent.id, active.id);
+    await workerRpc("group-lent-tab", { tabId: active.id, agent }).catch(() => undefined);
+    return active.id;
   }
 
   async function attach(tabId: number) {
     if (attached.has(tabId)) return;
-    await chrome.debugger.attach({ tabId }, "1.3");
+    await workerRpc("attach", { tabId });
     attached.add(tabId);
-    port.postMessage({ attached: [...attached] });
   }
 
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined || !attached.has(source.tabId)) return;
     attached.delete(source.tabId);
     forgetTab(source.tabId);
-    // Cancel on Chrome's own bar is the person's stop.
-    if (reason === "canceled_by_user") void stop();
+    if (reason === "canceled_by_user") void stop(false);
   });
+
   chrome.tabs.onRemoved.addListener((tabId) => {
     attached.delete(tabId);
     forgetTab(tabId);
     for (const [agent, id] of tabs) if (id === tabId) tabs.delete(agent);
+  });
+
+  // Stay in sync when the user changes approval mode from the Settings tab.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !(AGENT_MODE_KEY in changes)) return;
+    const next = parseAgentMode(changes[AGENT_MODE_KEY]?.newValue);
+    if (next === mode) return;
+    mode = next;
+    deps.changed();
+    resting?.();
   });
 
   async function handle(call: AgentCall): Promise<CallReply> {
@@ -254,21 +362,21 @@ export function createAgents(deps: Deps) {
     const opening = call.op === "act" && call.action?.kind === "open";
     const tabId = await tabFor(call.agent, opening);
     await attach(tabId);
-    working(call.agent.name);
+    working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };
     if (call.op === "capture") return { ok: true, image: await capture(tabId) };
     const action = call.action as TabAction;
     if (mode === "approve") {
       const label = await finalStep(tabId, action).catch(() => null);
-      if (label !== null && !(await confirmStep(call.agent.name, label))) {
-        working(call.agent.name);
+      if (label !== null && !(await confirmStep(tabId, call.agent.name, label))) {
+        working(call.agent.name, tabId);
         return {
           ok: false,
           code: "declined",
           error: `The person said no to "${label}" in their browser (Aprovar envios): it wasn't done. Don't try it again; ask them in the chat what to change.`,
         };
       }
-      working(call.agent.name);
+      working(call.agent.name, tabId);
     }
     const out = await perform(tabId, action, call.settle === true);
     return { ok: true, ...(out ? { look: out } : {}) };
@@ -280,6 +388,10 @@ export function createAgents(deps: Deps) {
     },
     get mode() {
       return mode;
+    },
+    setAnnotateState(tabId: number | null, count: number) {
+      currentAnnotate = { tabId, count };
+      postToWorker({ type: "annotate-state", tabId, count });
     },
     /** One call at a time: a plan's steps come in order, and two agents don't type over each other. */
     answer(call: AgentCall): Promise<CallReply> {
