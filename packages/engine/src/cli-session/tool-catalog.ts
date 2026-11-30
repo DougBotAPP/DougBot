@@ -34,6 +34,12 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "request_approval",
   // Claude Code's permission prompt (`--permission-prompt-tool`): it must be in the list from the first round.
   "permission_prompt",
+  // The network, up front (doug-0068 addendum 2026-11-30): Antigravity's and Codex's own terminal runs in a sandbox
+  // with no network, and their notes send the model to `run_code` by name (`AGY_SANDBOX_NOTE`). Behind `tool_call`
+  // the model never saw it and answered "no network" on a download; the web's two doors stay beside it.
+  "run_code",
+  "web_search",
+  "web_fetch",
 ]);
 
 export const CATALOG_SEARCH = "tool_search";
