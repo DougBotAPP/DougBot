@@ -113,7 +113,7 @@ async function moved(run: AgentRun, extra: Partial<Parameters<typeof moveToBackg
   return out;
 }
 
-test("work_in_background: the anchor in the timeline, updates in its thread, the report home; a card follows it", async () => {
+test("work_in_background: the anchor in the timeline, updates on the card in the channel (not the task thread), the report home; a card follows it", async () => {
   f = await setup({
     workTools: true,
     reply: (_req, call) =>
@@ -152,13 +152,30 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
             }
           : { chunks: ["Pronto: 3 tabelas migradas e conferidas, nada pendente."] },
   });
+  const events: {
+    type?: string;
+    channelId?: string;
+    threadId?: string | null;
+    work?: { lastUpdate?: { text?: string } | null };
+  }[] = [];
+  const off = f.pubsub.subscribe(channelTopic(f.general.id), (e) => {
+    events.push(e as (typeof events)[number]);
+  });
   const askMsg = await ask("@dev migra a cobrança pro novo esquema");
   await drainOutbox(f.db, f.handlers);
+  off();
 
   const [run] = await runs();
   const [work] = await works();
   expect(run?.status).toBe("done");
-  expect(work).toMatchObject({ status: "done", how: "agent", ownThread: true, homeThreadId: null, updateSeq: 1 });
+  expect(work).toMatchObject({
+    status: "done",
+    how: "agent",
+    ownThread: true,
+    homeThreadId: null,
+    updateSeq: 1,
+    lastUpdateText: "Esquema lido; migrando as tabelas.",
+  });
   const all = await messages();
   const anchor = all.find((m) => m.id === work?.anchorMessageId);
   expect(anchor?.threadId).toBeNull();
@@ -172,8 +189,13 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
     .from(schema.threads)
     .where(eq(schema.threads.rootMessageId, anchor?.id ?? ""));
   expect(thread?.title).toBe("Migrar a cobrança");
-  const update = all.find((m) => m.meta.workUpdate);
-  expect(update).toMatchObject({ threadId: anchor?.id, body: "Esquema lido; migrando as tabelas." });
+  // Progress updates land on the card in the channel conversation via `agent.work`, never as replies in the task thread.
+  expect(all.filter((m) => m.meta.workUpdate)).toHaveLength(0);
+  expect(all.filter((m) => m.threadId === anchor?.id && !m.meta.notice)).toHaveLength(0);
+  const workUpdateEvent = events.find(
+    (e) => e.type === "agent.work" && e.work?.lastUpdate?.text === "Esquema lido; migrando as tabelas.",
+  );
+  expect(workUpdateEvent).toMatchObject({ channelId: f.general.id, threadId: null });
   // The report goes home, where it was asked, as a real reply.
   const report = all.find((m) => m.meta.workEnd);
   expect(report).toMatchObject({ threadId: null, body: "Pronto: 3 tabelas migradas e conferidas, nada pendente." });
@@ -190,6 +212,7 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
     assignees: [{ type: "agent", id: f.agent.id }],
     blocked: null,
   });
+  expect(issues[0]?.backgroundWork?.lastUpdate?.text).toBe("Esquema lido; migrando as tabelas.");
   expect(issues[0]?.backgroundWork?.plan.map((p) => p.state)).toEqual(["done", "doing", "todo"]);
   // A step's detail (what it found) is kept with the plan, for the apps' steps.
   expect(work?.plan[0]).toMatchObject({ text: "Ler o esquema", state: "done", detail: "12 tabelas" });
@@ -199,11 +222,11 @@ test("work_in_background: the anchor in the timeline, updates in its thread, the
   // The move note told it what to do next, on its next call.
   expect(lastText(f.provider.calls[1]?.request as ModelRequest)).toContain("This is now background work");
 
-  // The report notifies the person behind it as news of its own; the update never does.
+  // The report notifies the person behind it as news of its own; progress updates never notify.
   await drainOutbox(f.db, f.handlers);
   const notes = await f.db.select().from(schema.notifications);
   expect(notes.some((n) => n.groupKey === `work_end:${work?.id}`)).toBe(true);
-  expect(notes.map((n) => n.source.messageId)).not.toContain(update?.id);
+  expect(notes.filter((n) => n.kind === "thread_reply")).toHaveLength(0);
 
   // Read where it landed, the report leaves the inbox like any answer there.
   await markChannelRead(f.db, f.owner.id, f.org.id, f.general.id, new Date(), f.pubsub);
@@ -555,14 +578,15 @@ test("the promise: a nudge when no update came, then exactly one update of the s
   expect(await checkInWork(deps(), f.org.id, { workId: work.id, seq: 0, phase: "fallback" }, later)).toBe("posted");
   // The same job again (a redelivery) posts nothing more.
   expect(await checkInWork(deps(), f.org.id, { workId: work.id, seq: 0, phase: "fallback" }, later)).toBe("none");
-  const auto = (await messages()).filter((m) => (m.meta.workUpdate as { auto?: boolean } | undefined)?.auto);
-  expect(auto).toHaveLength(1);
-  expect(auto[0]?.meta.bodyCode).toBe("work_auto_update");
-  // In the language of whom the work is for.
-  expect(auto[0]?.body).toStartWith("Sigo en ello (");
+  // No reply message in the task thread: the fallback updates the work card and the task's history instead.
+  expect((await messages()).filter((m) => m.meta.workUpdate)).toHaveLength(0);
   const [after] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work.id));
   expect(after?.updateSeq).toBe(1);
+  // In the language of whom the work is for.
+  expect(after?.lastUpdateText).toStartWith("Sigo en ello (");
   expect((after?.nextUpdateAt?.getTime() ?? 0) - later.getTime()).toBe(10 * 60_000);
+  const activity = await f.db.select().from(schema.issueActivity);
+  expect(activity.some((a) => a.event === "work_update" && a.text.startsWith("Sigo en ello ("))).toBe(true);
 
   // The agent's own update racing the server's: one message.
   const seq = after?.updateSeq ?? 1;
@@ -832,8 +856,57 @@ test("updates are plain lines: a @handle in one calls nobody in", async () => {
   const run = await working("@dev roda a migração");
   await moved(run);
   const out = await postWorkUpdate(deps(), run.id, { text: "@dev pode revisar o PR? Falta o @ops." });
-  expect(out.ok && out.message.body).toBe("dev pode revisar o PR? Falta o ops.");
+  expect(out.ok && out.work.lastUpdateText).toBe("dev pode revisar o PR? Falta o ops.");
   expect(await runs()).toHaveLength(1);
+});
+
+test("background work update lands in the channel conversation (not the task thread) and the task still records it", async () => {
+  f = await setup();
+  const run = await working("@dev baixa os vídeos brutos");
+  const { work, anchor } = await moved(run, { title: "Baixar vídeos brutos" });
+  const seen: {
+    type?: string;
+    channelId?: string;
+    threadId?: string | null;
+    work?: { lastUpdate?: { text?: string } | null };
+  }[] = [];
+  const off = f.pubsub.subscribe(channelTopic(f.general.id), (e) => {
+    seen.push(e as (typeof seen)[number]);
+  });
+
+  const out = await postWorkUpdate(deps(), run.id, { text: "Baixando os outros vídeos brutos…" });
+  off();
+  expect(out.ok).toBe(true);
+
+  // No reply message in the task's thread: the update goes to the channel's live card via `agent.work`.
+  const all = await messages();
+  expect(all.filter((m) => m.threadId === anchor.id)).toHaveLength(0);
+  expect(all.filter((m) => m.meta.workUpdate)).toHaveLength(0);
+  expect(seen.find((e) => e.type === "agent.work")).toMatchObject({
+    channelId: f.general.id,
+    threadId: null,
+    work: { lastUpdate: { text: "Baixando os outros vídeos brutos…" } },
+  });
+
+  // The work view and the task's history (Histórico) both hold the update.
+  const view = await workView(f.db, f.org.id, work.id);
+  expect(view?.lastUpdate?.text).toBe("Baixando os outros vídeos brutos…");
+  const activity = await f.db
+    .select()
+    .from(schema.issueActivity)
+    .where(
+      and(eq(schema.issueActivity.issueId, work.issueId as string), eq(schema.issueActivity.event, "work_update")),
+    );
+  expect(activity.map((a) => a.text)).toEqual(["Baixando os outros vídeos brutos…"]);
+
+  // A reply turn in the channel still reads the update from the task's history.
+  const brief = await workBrief(f.db, {
+    id: Bun.randomUUIDv7(),
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+  });
+  expect(brief).toContain("Baixando os outros vídeos brutos…");
 });
 
 test("card_issue: only a card the asker reads, here or workspace-wide; elsewhere a new card is made", async () => {

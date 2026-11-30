@@ -2301,7 +2301,11 @@ function Chat({
         newTurn={item.newTurn}
         run={runPosition(item.grouped, item.continued ?? false)}
         above={item.above}
-        aboveThread={item.above && !isThread ? linkThreads.has(item.above.id) : false}
+        aboveThread={
+          item.above && !isThread
+            ? linkThreads.has(item.above.id) && !(item.above.author.type === "agent" && item.above.longWork)
+            : false
+        }
         meId={meId}
         thread={isThread ? undefined : linkThreads.get(item.message.id)}
         inThread={isThread}
