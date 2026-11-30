@@ -17294,6 +17294,7 @@ export const ptBR = {
     },
     channel: {
       membersForbidden: "Só quem criou o grupo ou um admin pode adicionar ou remover pessoas.",
+      invalidLeadMode: "Escolha entre desligado, só nos canais escolhidos ou Doug por padrão.",
     },
     handle: {
       invalid: "O @ tem de {{min}} a {{max}} letras minúsculas, números, - ou _.",

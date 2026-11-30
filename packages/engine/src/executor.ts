@@ -620,11 +620,21 @@ export interface EngineDeps {
    */
   quietByTyping?: boolean;
   /**
-   * The first words (docs/adr/doug-0037-conversation-pace.md): a person who asks for work hears a short line from the
-   * agent in about a second (`quick-ack.ts`). Needs a calibrated judge in `context`. Off: the run says nothing until
-   * its answer.
+   * Opt-in opening acknowledgement (docs/adr/doug-0037-conversation-pace.md, docs/adr/doug-0098-agent-communication-policy.md):
+   * off by default (`QUICK_ACK=off`), so the run starts work directly without a stock confirmation or `quick_ack` judge call.
    */
   quickAck?: boolean;
+  /**
+   * Opt-in status-line judges (`agent_status` and `status_fits`, ADR 0084, docs/adr/doug-0098-agent-communication-policy.md):
+   * off by default (`STATUS_JUDGE=off`), leaving deterministic `STICKY` status candidates, `followWork` and `set_status`.
+   */
+  statusJudge?: boolean;
+  /**
+   * End-of-turn conduct judges (`follow_through` conduct verdicts, `leaveByWords`, `held_reply`, and `ask_check` on
+   * `ask`/`ask_card`, docs/adr/doug-0098-agent-communication-policy.md). Default `true` while evaluated; when `false`,
+   * conduct nudges are skipped while `SECRET_WORDS` + `secret` and all code safety bounds stay active.
+   */
+  conductJudges?: boolean;
   /** Memory and summaries (ADR 0017). Without it the context is the recent conversation only. */
   context?: ContextDeps;
   /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_delta_ms`, `run_ms`), for logs. */
@@ -1735,33 +1745,43 @@ async function executeRunInner(
       );
     }
     // Background memory & skill reviewer (docs/adr/doug-0096-memory-reviewer.md): count completed 1:1 DM turns and
-    // flush any review notices held while this run was active.
+    // flush any review notices held while this run was active. Check the cached org setting first so runs with the
+    // reviewer off (interval 0, the default) incur zero extra queries.
     if (!run.background) {
-      if (status === "done") {
-        const memSteps = await db
-          .select({ id: agentRunSteps.id })
-          .from(agentRunSteps)
-          .where(
-            and(
-              eq(agentRunSteps.runId, run.id),
-              eq(agentRunSteps.kind, "tool_result"),
-              sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
-              sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
-            ),
-          )
-          .limit(1)
-          .catch(() => []);
-        await recordReviewTurn(
-          { db, pubsub: deps.pubsub },
-          { ...run, status: "done" },
-          { memoryCommitted: memSteps.length > 0 },
-        ).catch(() => {});
-      } else if (status === "failed" || status === "canceled") {
-        await flushHeldNotices(
-          { db, pubsub: deps.pubsub },
-          { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
-          run.id,
-        ).catch(() => {});
+      const reviewOn =
+        (
+          await memoryReviewSettingsOf(db, run.orgId).catch(() => ({
+            interval: 0 as const,
+            skillLearning: "automatic" as const,
+          }))
+        ).interval > 0;
+      if (reviewOn) {
+        if (status === "done") {
+          const memSteps = await db
+            .select({ id: agentRunSteps.id })
+            .from(agentRunSteps)
+            .where(
+              and(
+                eq(agentRunSteps.runId, run.id),
+                eq(agentRunSteps.kind, "tool_result"),
+                sql`${agentRunSteps.data}->>'name' in ('remember', 'update_memory', 'forget')`,
+                sql`coalesce((${agentRunSteps.data}->>'isError')::boolean, false) = false`,
+              ),
+            )
+            .limit(1)
+            .catch(() => []);
+          await recordReviewTurn(
+            { db, pubsub: deps.pubsub },
+            { ...run, status: "done" },
+            { memoryCommitted: memSteps.length > 0 },
+          ).catch(() => {});
+        } else if (status === "failed" || status === "canceled") {
+          await flushHeldNotices(
+            { db, pubsub: deps.pubsub },
+            { orgId: run.orgId, agentId: run.agentId, channelId: run.channelId, threadId: replyThreadOf(run) },
+            run.id,
+          ).catch(() => {});
+        }
       }
     }
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
@@ -1840,8 +1860,6 @@ async function executeRunInner(
     }
     if (status === "failed" && error && !standingErrorDetail(error))
       await reportRunFailure({ db, pubsub: deps.pubsub }, run, error, failCause);
-    // Any ending (done, failed, canceled, waiting_approval, waiting_input) frees a `task_limit` slot (ADR doug-0090).
-    await kickParkedWakes(db, run.orgId, run.agentId).catch(() => {});
   };
 
   /**
@@ -1921,7 +1939,7 @@ async function executeRunInner(
     const context = deps.context;
     const correction = learned === "correction";
     if (!context || (d.verdict !== "done" && d.rule !== "no_judge" && !correction)) return;
-    const judged = d.verdict === "done" || correction;
+    const judged = (d.verdict === "done" && learned !== undefined) || correction;
     const signal = learned;
     later(() => afterTurnDone(context, run, { judged, signal }));
   };
@@ -2325,9 +2343,10 @@ async function executeRunInner(
     void queryTrace
       .run({ count: 0 }, async () => {
         const lines = await statusCandidates(db, run, granted);
-        // A CLI session's status line comes from its work (`followWork`), never a judge (§12).
+        // By default (`statusJudge` off, doug-0098) and in CLI sessions (§12), status lines come deterministically
+        // from sticky work (`task`, `mission`, `routine`) and `followWork` with zero judge calls.
         const pick =
-          judge && !cliPure
+          deps.statusJudge && judge && !cliPure
             ? await askRunStatus(judge, {
                 orgId: run.orgId,
                 agentId: agent.id,
@@ -2690,11 +2709,16 @@ async function executeRunInner(
     const held = transcript?.held;
     if (!held) return words;
     if (!words) return held;
-    const read = judge
-      ? await heldReplyRead(judge, { orgId: run.orgId, agentId: run.agentId, runId: run.id, held, reply: words }).catch(
-          () => "both" as const,
-        )
-      : "both";
+    const read =
+      deps.conductJudges !== false && judge
+        ? await heldReplyRead(judge, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            runId: run.id,
+            held,
+            reply: words,
+          }).catch(() => "both" as const)
+        : "both";
     return read === "reply" ? words : read === "held" ? held : `${held}\n\n${words}`;
   };
 
@@ -4196,7 +4220,7 @@ async function executeRunInner(
       to.id !== own &&
       !run.background &&
       viaRoutine === null &&
-      cause !== "empty_answer";
+      cause !== "empty_reply";
     let note: Message | null = null;
     if (say) {
       t.accountMoveSaid = true;
@@ -5673,7 +5697,13 @@ async function executeRunInner(
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;
       const toolScope: RunToolScope | null = deps.tools
-        ? { deps: { db, pubsub: deps.pubsub, judge }, tools: deps.tools, ctx, where, turnTools }
+        ? {
+            deps: { db, pubsub: deps.pubsub, judge, statusJudge: deps.statusJudge === true && !cliPure },
+            tools: deps.tools,
+            ctx,
+            where,
+            turnTools,
+          }
         : null;
 
       // A shared computer's line (`roomGate`): its first turn waits behind the runs ahead, and agents' turns are spaced.
@@ -7143,24 +7173,25 @@ async function executeRunInner(
           judged: record,
           mission: false,
           wakesLater: () => wakesLater(db, run),
-          verdict: judge
-            ? async () =>
-                continuationVerdict(judge, {
-                  orgId: run.orgId,
-                  agentId: run.agentId,
-                  runId: run.id,
-                  request: transcript.request ?? triggerMessage?.body ?? triggerText,
-                  reply: record,
-                  ...(await judging.gather()),
-                  ...(transcript.goal ? { goal: transcript.goal } : {}),
-                  runKind: "routine",
-                  personal: await isPersonalWorkspace(db, run.orgId),
-                  onLearn: (signal) => {
-                    learned = signal;
-                  },
-                  onLearnFailed: (error) => reportJudgeLearn(judge, error),
-                })
-            : null,
+          verdict:
+            deps.conductJudges !== false && judge
+              ? async () =>
+                  continuationVerdict(judge, {
+                    orgId: run.orgId,
+                    agentId: run.agentId,
+                    runId: run.id,
+                    request: transcript.request ?? triggerMessage?.body ?? triggerText,
+                    reply: record,
+                    ...(await judging.gather()),
+                    ...(transcript.goal ? { goal: transcript.goal } : {}),
+                    runKind: "routine",
+                    personal: await isPersonalWorkspace(db, run.orgId),
+                    onLearn: (signal) => {
+                      learned = signal;
+                    },
+                    onLearnFailed: (error) => reportJudgeLearn(judge, error),
+                  })
+              : null,
           evidence: judging.evidence,
           ...(transcript.goal ? { goal: transcript.goal } : {}),
         });
@@ -7291,7 +7322,7 @@ async function executeRunInner(
             : undefined;
           const backupModel = firstBackup?.model.trim() || null;
           if (!agent.brainAccountPinned) {
-            const moved = await moveToNextAccount("empty_answer", undefined, { allowCrossBrain: true, quiet: true });
+            const moved = await moveToNextAccount("empty_reply", undefined, { allowCrossBrain: true, quiet: true });
             if (moved?.plan) {
               nextPrompt = prompt;
               switched = { from: turnPlan.kind, to: moved.plan.kind };
@@ -7347,7 +7378,7 @@ async function executeRunInner(
           }
         } else if (!agent.brainAccountPinned) {
           const prevModel = thinker.model;
-          if (await failoverModelBrain("empty_answer")) {
+          if (await failoverModelBrain("empty_reply")) {
             switched = { from: prevModel, to: thinker.model };
           }
         }
@@ -7466,15 +7497,16 @@ async function executeRunInner(
       );
       const localPaths = theirs ? [] : cited;
       const work = await workDone(t);
-      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md, "Intelligent, pure, proactive"): its
-      // CLI's own loop decides when it is done. No judge second-guesses its reply nor rewrites its wording; the code's
-      // bounds stay as safety nets, and the judge only where the reply may ask for a secret in the chat.
+      // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md) or with `conductJudges` off
+      // (docs/adr/doug-0098-agent-communication-policy.md): no judge second-guesses conduct; code bounds stay as
+      // safety nets, and the judge only runs where the reply may ask for a secret in the chat (`SECRET_WORDS`).
       const pure = agent.cliSession === true && plan.kind !== "model";
-      const judgeHere = (pure ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
+      const noConductJudges = pure || deps.conductJudges === false;
+      const judgeHere = (noConductJudges ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
       // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
-      // nor for an agent that is its CLI's own session (its loop decides when it is done).
+      // nor when conduct judges are off or in a pure CLI session.
       const instinct =
-        !pure &&
+        !noConductJudges &&
         !betweenAgents &&
         agent.approvalsLevel !== "always" &&
         (await instinctModeOf(db, run.orgId).catch(() => false));
@@ -7507,7 +7539,7 @@ async function executeRunInner(
             ? async () => {
                 if (!judgeHere) return leaveByWords(judged);
                 try {
-                  return await continuationVerdict(judgeHere, {
+                  const v = await continuationVerdict(judgeHere, {
                     orgId: run.orgId,
                     agentId: run.agentId,
                     runId: run.id,
@@ -7520,11 +7552,16 @@ async function executeRunInner(
                     personal: await isPersonalWorkspace(db, run.orgId),
                     instinct,
                     backgroundWork: await backgroundWorkHere(),
-                    onLearn: (signal) => {
-                      learned = signal;
-                    },
-                    onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                    ...(noConductJudges
+                      ? {}
+                      : {
+                          onLearn: (signal) => {
+                            learned = signal;
+                          },
+                          onLearnFailed: (error) => reportJudgeLearn(judgeHere, error),
+                        }),
                   });
+                  return noConductJudges ? (v === "secret" ? "secret" : "done") : v;
                 } catch (error) {
                   if (!instinct) throw error;
                   return leaveByWords(judged);
@@ -7545,7 +7582,7 @@ async function executeRunInner(
       // On its way to asking a person, by the verdict `ask` or by repeating a promise (`continue`), yet asking them for
       // nothing it needs (a status note, an optional offer, a question it already asked): it is its answer, never a
       // nudge to ask nor a question card the run would wait on. On a judge error the rule stands.
-      if (judge && !pure && (decision.rule === "ask" || decision.rule === "ask_card")) {
+      if (judge && !noConductJudges && (decision.rule === "ask" || decision.rule === "ask_card")) {
         const asks = (await repeatedAsk(db, run, judged))
           ? "none"
           : await askVerdict(judge, {
@@ -8363,7 +8400,17 @@ export async function executeToolForRun(
   id: RunIdentity,
   call: { id: string; name: string; input: unknown },
 ): Promise<ToolResult> {
-  const { result } = await invokeToolForRun({ db: deps.db, pubsub: deps.pubsub, tools: deps.tools ?? null }, id, call);
+  const { result } = await invokeToolForRun(
+    {
+      db: deps.db,
+      pubsub: deps.pubsub,
+      tools: deps.tools ?? null,
+      judge: deps.context?.judge ?? null,
+      statusJudge: deps.statusJudge === true,
+    },
+    id,
+    call,
+  );
   return { ...result, isError: result.isError === true };
 }
 

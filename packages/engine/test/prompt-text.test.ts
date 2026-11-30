@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { laidOut, type ModelRequest } from "@dougbot/providers";
-import { drainOutbox, grantScopes, postPersonMessage } from "../src";
+import { laidOut, type ModelRequest, systemText } from "@dougbot/providers";
+import { drainOutbox, grantScopes, postPersonMessage, SYSTEM_RULES_MAX_CHARS } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -41,5 +41,8 @@ test("an API-brain run's words: the same system text, messages and tools as befo
   await drainOutbox(f.db, f.handlers);
   const [request] = f.provider.calls.map((c) => c.request);
   if (!request) throw new Error("no call");
+  const systemBlocks = typeof request.system === "string" ? [request.system] : request.system.map((b) => b.text);
+  expect(systemBlocks[0]?.length ?? 0).toBeLessThanOrEqual(SYSTEM_RULES_MAX_CHARS);
+  expect(systemText(request.system).length).toBeLessThan(15_000);
   expect(words(request)).toMatchSnapshot();
 });

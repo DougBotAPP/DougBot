@@ -260,6 +260,11 @@ export interface ResourcefulDeps {
   judge?: Judge | null;
   /** The run's tools as it sees them (the gateway's `list`), for the means a held call is reminded of. */
   tools?: () => { list(ctx: ToolContext): Promise<ToolDefinition[]> } | undefined;
+  /**
+   * Whether conduct checks (`holdUntried` and `ask_check` findable/none) run (docs/adr/doug-0098-agent-communication-policy.md).
+   * Default `true`; when `false`, `repeatedAsk`, `saysNeedsNothing` and the secret-in-chat guard still run.
+   */
+  conductJudges?: boolean;
 }
 
 export interface HandOffDeps extends ResourcefulDeps {
@@ -367,7 +372,7 @@ async function runEvidence(deps: ResourcefulDeps, ctx: ToolContext, run: RunRow)
  * Null: post it.
  */
 async function holdUntried(deps: HandOffDeps, ctx: ToolContext, text: string): Promise<string | null> {
-  if (!deps.judge) return null;
+  if (!deps.judge || deps.conductJudges === false) return null;
   const { CONTINUE, continuationVerdict, untriedNudge } = await import("./continuation");
   const [run] = await ctx.db
     .select()
@@ -547,6 +552,39 @@ const SECRET_IN_CHAT = "Not asked: a secret typed in the chat stays in the conve
 export async function holdAsk(deps: ResourcefulDeps, ctx: ToolContext, question: string): Promise<string | null> {
   const repeated = await repeatedAsk(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, question);
   if (repeated) return repeated;
+  if (deps.conductJudges === false) {
+    if (saysNeedsNothing(question)) return ASKS_NOTHING;
+    if (!NAMES_SECRET.test(question)) return null;
+    const [run] = await ctx.db
+      .select()
+      .from(agentRuns)
+      .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
+    if (run?.status !== "running") return null;
+    const [{ request, means, tried, names }, reply] = await Promise.all([
+      runEvidence(deps, ctx, run),
+      turnNarration(ctx),
+    ]);
+    const verdict: AskVerdict = deps.judge
+      ? await askVerdict(deps.judge, {
+          orgId: ctx.orgId,
+          agentId: ctx.agentId,
+          runId: ctx.runId,
+          question,
+          request,
+          means,
+          tried,
+          reply,
+        }).catch((): AskVerdict => "secret")
+      : "secret";
+    if (verdict !== "secret") return null;
+    const held = await heldRules(ctx.db, run, "ask_user");
+    await addRunStep(ctx.db, run, "context", {
+      continuation: { outcome: "continue", rule: "secret", held: "ask_user", count: held.length + 1 },
+    });
+    return names.has(REQUEST_SECRET_TOOL)
+      ? `${SECRET_IN_CHAT} Ask for it with request_secret: the person types it into a secure card. Find everything else yourself first.`
+      : `${SECRET_IN_CHAT} You have no secure way to receive it here: say which key you need and where it is set up, without asking for it in the chat.`;
+  }
   if (!deps.judge) return saysNeedsNothing(question) ? ASKS_NOTHING : null;
   const { findableNudge } = await import("./continuation");
   const [run] = await ctx.db

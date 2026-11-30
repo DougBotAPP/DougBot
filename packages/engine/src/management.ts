@@ -32,6 +32,7 @@ import { invalidateDefaults, modelInfoFor } from "./credentials";
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishChannelsChanged } from "./events";
 import { agentBudgetState } from "./gateway";
+import { instinctModeCacheKey } from "./instinct";
 import {
   AGENT_MEDIA_LEVELS,
   type AgentMediaLevel,
@@ -303,6 +304,7 @@ export async function updateOrgSettings(
   caches.orgs.delete(`${orgId}:action-check`);
   caches.orgs.delete(`${orgId}:auto-models`);
   caches.orgs.delete(channelLeadModeCacheKey(orgId));
+  caches.orgs.delete(instinctModeCacheKey(orgId));
   caches.orgs.delete(mediaSettingsCacheKey(orgId));
   caches.orgs.delete(memoryReviewSettingsCacheKey(orgId));
   caches.orgs.delete(workspaceModeCacheKey(orgId));

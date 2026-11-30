@@ -25,16 +25,21 @@ const LEFT_OUT = [
   /^Your open tasks/i,
 ];
 
-/** Sections that always stay, in this order of priority: who the agent is and how it works. */
+/** Sections that always stay, in this order of priority: who the agent is and how it works (doug-0068 §12, doug-0098). */
 const FIRST = [
   /^Your (own )?instructions/i,
+  /^The house's material$/i,
   /^Your memory \(essential\)/i,
+  /^Conduct$/i,
+  /^Security & data$/i,
+  /^Approvals$/i,
   /^How you work/i,
   /^How you resolve/i,
-  /^About the organization/i,
+  /^About (the organization|the person)/i,
   /^Rules people gave you/i,
   /^Where you are/i,
-  /^How to reply/i,
+  /^(Chat format|How to reply)/i,
+  /^Instinct mode$/i,
   /^What you can do/i,
 ];
 
