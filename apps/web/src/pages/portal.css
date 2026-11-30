@@ -158,10 +158,11 @@
 }
 .portal-files__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-h-lg);
-  padding: 0 var(--action-clear) 0 var(--space-3);
+  padding: var(--space-2) var(--action-clear) var(--space-2) var(--space-3);
 }
 .portal-files__row + .portal-files__row {
   border-top: 1px solid var(--line2);
@@ -170,15 +171,41 @@
   flex: none;
   color: var(--muted);
 }
+.portal-files__open {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.portal-files__open > .ac-icon {
+  flex: none;
+  color: var(--muted);
+}
+.portal-files__open:hover .portal-files__name {
+  text-decoration: underline;
+}
+html:not([data-pointer]) .portal-files__open:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
 .portal-files__name {
   flex: 1;
   min-width: 0;
-  padding-block: var(--space-2);
   overflow-wrap: anywhere;
 }
 .portal-files__acts {
   flex: none;
   display: flex;
+  margin-left: auto;
   gap: var(--space-2);
 }
 .portal-pick {
@@ -1414,6 +1441,7 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   padding-block: var(--space-2);
 }
 .portal-files__thumb {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
@@ -1428,6 +1456,18 @@ html:not([data-pointer]) .portal-article__add:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.portal-files__play {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
 }
 .portal-detail__options .portal-detail__lead {
   margin-left: 0;
@@ -2155,6 +2195,7 @@ html:not([data-pointer]) .portal-tile:focus-visible {
    in Manrope 800 with its count in a pill; each card a light card with its labels on top (the kind and the team's, in
    the brand's lime or clear glass), the title, the stage as a dot and its word, then the badges and its people. */
 .portal-plan .portal-canvas {
+  /* Without a separate canvas box (docs/adr/doug-0055-redesign-vidro.md), the feathered edge strips fade into the page's own ground instead of the old light canvas token. */
   --canvas: var(--lab-pane, var(--vd-base, var(--pane)));
   background: none;
   box-shadow: none;
@@ -2501,7 +2542,7 @@ html:not([data-pointer]) .portal-head-who:focus-visible {
   display: none;
 }
 [data-theme] .page.portal .portal-canvas {
-  /* No canvas behind the lists, so the feathered edges fade into the page's own surface in both dark and light themes. */
+  /* Without the old canvas fill (docs/adr/doug-0055-redesign-vidro.md), the edge strips and foot feather must tint toward the page's own ground in both themes. */
   --canvas: var(--lab-pane, var(--vd-base));
   background: none;
   box-shadow: none;

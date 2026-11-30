@@ -1,5 +1,7 @@
-import { Button, Card, Logo, Textarea } from "@dougbot/ui";
+import { fileIcon } from "@dougbot/client/lib/files";
+import { Button, Card, Icon, Logo, Textarea } from "@dougbot/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MediaViewerDialog, type MediaViewerItem } from "@/components/portal/MediaViewerDialog";
 
 /**
  * The client's page of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): a post
@@ -90,6 +92,12 @@ const WORDS = {
     connectionFailed: "Não deu para enviar agora. Confira a conexão.",
     post: "Publicação",
     openFile: "Abrir arquivo",
+    openInNewTab: "Abrir em nova aba",
+    close: "Fechar",
+    previousAttachment: "Anexo anterior",
+    nextAttachment: "Próximo anexo",
+    attachmentPlace: (index: number, count: number) => `${index} de ${count}`,
+    viewMedia: (name: string) => `Ver ${name}`,
     previousImage: "Anterior",
     nextImage: "Próxima",
     goToImage: (n: number) => `Ir para a imagem ${n}`,
@@ -136,6 +144,12 @@ const WORDS = {
     connectionFailed: "Couldn't send it now. Check your connection.",
     post: "Post",
     openFile: "Open file",
+    openInNewTab: "Open in new tab",
+    close: "Close",
+    previousAttachment: "Previous attachment",
+    nextAttachment: "Next attachment",
+    attachmentPlace: (index: number, count: number) => `${index} of ${count}`,
+    viewMedia: (name: string) => `View ${name}`,
     previousImage: "Previous",
     nextImage: "Next",
     goToImage: (n: number) => `Go to image ${n}`,
@@ -288,11 +302,45 @@ function PostCard({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // A video's marked second: taken from the player where it stands, and shown back as a chip.
   const [mark, setMark] = useState<number | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const page = useCarouselPage(post.media.filter((m) => m.kind !== "video").length);
 
-  const file = (id: string) => `${base}/files/${encodeURIComponent(id)}`;
+  const file = useCallback((id: string) => `${base}/files/${encodeURIComponent(id)}`, [base]);
   const images = post.media.filter((m) => m.kind === "image");
   const videos = post.media.filter((m) => m.kind === "video");
+  const mediaItems = useMemo<MediaViewerItem[]>(
+    () =>
+      post.media
+        .filter((m): m is Media & { kind: "video" | "image" } => m.kind === "video" || m.kind === "image")
+        .map((m) => ({
+          id: m.id,
+          name: m.name || post.title || w.post,
+          kind: m.kind,
+          url: file(m.id),
+          poster: m.kind === "video" && post.cover ? file(post.cover) : null,
+        })),
+    [post.media, post.title, post.cover, file, w.post],
+  );
+  const viewerLabels = useMemo(
+    () => ({
+      close: w.close,
+      previous: w.previousAttachment,
+      next: w.nextAttachment,
+      open: w.openInNewTab,
+      place: w.attachmentPlace,
+    }),
+    [w],
+  );
+  const openMedia = useCallback(
+    (id: string, trigger: HTMLButtonElement) => {
+      const idx = mediaItems.findIndex((m) => m.id === id);
+      if (idx < 0) return;
+      trigger.focus();
+      setViewerIndex(idx);
+    },
+    [mediaItems],
+  );
+  const showAttachmentsList = videos.length > 1 || (videos.length === 1 && post.media.length > 1);
 
   const decide = async (decision: "approve" | "adjust") => {
     setSending(true);
@@ -355,13 +403,15 @@ function PostCard({
           />
         ) : images.length > 0 ? (
           <Carousel
-            images={images.map((m) => ({ id: m.id, src: file(m.id) }))}
+            images={images.map((m) => ({ id: m.id, name: m.name || post.title || w.post, src: file(m.id) }))}
             page={page}
             previous={w.previousImage}
             next={w.nextImage}
             goTo={w.goToImage}
+            viewMedia={w.viewMedia}
+            onOpen={openMedia}
           />
-        ) : post.media.length > 0 ? (
+        ) : videos.length > 1 ? null : post.media.length > 0 ? (
           <a className="cportal__file" href={file((post.media[0] as Media).id)} target="_blank" rel="noreferrer">
             {w.openFile}
           </a>
@@ -372,6 +422,34 @@ function PostCard({
       <div className="cportal__body">
         <h3 className="cportal__post-title">{post.title || w.post}</h3>
         {post.caption && <p className="cportal__caption">{post.caption}</p>}
+        {showAttachmentsList && (
+          <ul className="cportal__attachments">
+            {post.media.map((m) => {
+              const name = m.name || post.title || w.post;
+              const isMedia = m.kind === "video" || m.kind === "image";
+              return (
+                <li key={m.id} className="cportal__attachment">
+                  {isMedia ? (
+                    <button
+                      type="button"
+                      className="cportal__attachment-btn"
+                      aria-label={w.viewMedia(name)}
+                      onClick={(e) => openMedia(m.id, e.currentTarget)}
+                    >
+                      <Icon name={m.kind === "video" ? "video" : "image"} size={16} />
+                      <span className="cportal__attachment-name">{name}</span>
+                    </button>
+                  ) : (
+                    <a className="cportal__attachment-btn" href={file(m.id)} target="_blank" rel="noopener noreferrer">
+                      <Icon name={fileIcon(name)} size={16} />
+                      <span className="cportal__attachment-name">{name}</span>
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
         {post.notes.length > 0 && (
           <ul className="cportal__notes">
             {post.notes.map((n) => (
@@ -432,6 +510,13 @@ function PostCard({
         )}
         {done !== null && <p className="cportal__thanks">{done === "approve" ? w.approved : w.asked}</p>}
       </div>
+      <MediaViewerDialog
+        items={mediaItems}
+        index={viewerIndex}
+        onIndexChange={setViewerIndex}
+        onClose={() => setViewerIndex(null)}
+        labels={viewerLabels}
+      />
     </Card>
   );
 }
@@ -443,19 +528,31 @@ function Carousel({
   previous,
   next,
   goTo,
+  viewMedia,
+  onOpen,
 }: {
-  images: { id: string; src: string }[];
+  images: { id: string; name: string; src: string }[];
   page: ReturnType<typeof useCarouselPage>;
   previous: string;
   next: string;
   goTo: (n: number) => string;
+  viewMedia: (name: string) => string;
+  onOpen: (id: string, trigger: HTMLButtonElement) => void;
 }) {
   const { current, set, prev, next: forward } = page;
   return (
     <div className="cportal__carousel">
       <div className="cportal__strip" style={{ transform: `translateX(calc(-100% * ${current}))` }}>
         {images.map((img) => (
-          <img key={img.id} className="cportal__pic" src={img.src} alt="" loading="lazy" />
+          <button
+            key={img.id}
+            type="button"
+            className="cportal__pic-btn"
+            aria-label={viewMedia(img.name)}
+            onClick={(e) => onOpen(img.id, e.currentTarget)}
+          >
+            <img className="cportal__pic" src={img.src} alt="" loading="lazy" />
+          </button>
         ))}
       </div>
       {images.length > 1 && (

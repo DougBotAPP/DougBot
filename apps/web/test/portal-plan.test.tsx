@@ -779,6 +779,71 @@ describe("a card opened", () => {
     expect(pill.getAttribute("href")).toBe("https://drive.google.com/file/d/1ZyXwVuTsRqPoNm/view?usp=drive_link");
   });
 
+  test("clicking an attachment row opens the modal viewer with video and image, arrow navigation and focus return", async () => {
+    await go(`${PLAN}&card=c-000001`, withPortal(), (portal) => {
+      fill(portal);
+      const made = portal.cards.find((c) => c.id === "c-000001");
+      if (!made) return;
+      made.files = [
+        { id: "11111111-1111-4111-8111-111111111111", name: "reel-final.mp4" },
+        { id: "22222222-2222-4222-8222-222222222222", name: "roteiro.pdf" },
+        { id: "33333333-3333-4333-8333-333333333333", name: "capa.png" },
+      ];
+    });
+    const cardDialog = screen().getByRole("dialog", { name: "Reel do treino" });
+    const files = within(cardDialog).getByRole("group", { name: "Anexos" });
+    // Video and image rows show server thumbnail previews; existing open/remove buttons stay intact.
+    const thumbs = [...files.querySelectorAll<HTMLImageElement>(".portal-files__thumb > img")];
+    expect(thumbs.map((img) => img.getAttribute("src"))).toEqual([
+      `/api/app/organizations/${ORG_ID}/artifacts/11111111-1111-4111-8111-111111111111/picture?size=thumb`,
+      `/api/app/organizations/${ORG_ID}/artifacts/33333333-3333-4333-8333-333333333333/picture?size=thumb`,
+    ]);
+    expect(within(files).getByRole("button", { name: "Abrir reel-final.mp4" })).toBeTruthy();
+    expect(within(files).getByRole("button", { name: "Remover reel-final.mp4" })).toBeTruthy();
+
+    // Clicking the mp4 row opens the modal viewer with a native-controls video (autoplay, muted off).
+    const videoRow = within(files).getByRole("button", { name: "Ver reel-final.mp4" });
+    await click(videoRow);
+    const viewer = screen().getByRole("dialog", { name: "reel-final.mp4" });
+    const video = viewer.querySelector("video") as HTMLVideoElement | null;
+    expect(video).toBeTruthy();
+    expect(video?.getAttribute("src")).toBe(
+      `/api/app/organizations/${ORG_ID}/artifacts/11111111-1111-4111-8111-111111111111/file`,
+    );
+    expect(video?.controls).toBe(true);
+    expect(video?.autoplay).toBe(true);
+    expect(video?.muted).toBe(false);
+    expect(viewer.textContent).toContain("1 de 2");
+
+    // ArrowRight skips the non-media PDF and moves straight to the image attachment.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+    });
+    await settle(2);
+    const imgViewer = screen().getByRole("dialog", { name: "capa.png" });
+    const img = imgViewer.querySelector("img.portal-viewer__image") as HTMLImageElement | null;
+    expect(img).toBeTruthy();
+    expect(img?.getAttribute("src")).toBe(
+      `/api/app/organizations/${ORG_ID}/artifacts/33333333-3333-4333-8333-333333333333/picture?size=view`,
+    );
+    expect(imgViewer.textContent).toContain("2 de 2");
+
+    // Previous button moves back to the video attachment.
+    await click(within(imgViewer).getByRole("button", { name: "Anexo anterior" }));
+    const back = screen().getByRole("dialog", { name: "reel-final.mp4" });
+    expect(back.querySelector("video")).toBeTruthy();
+    expect(back.textContent).toContain("1 de 2");
+
+    // Escape closes the modal viewer, keeps the card dialog open, and returns focus to the clicked row.
+    await act(async () => {
+      fireEvent.keyDown(back, { key: "Escape" });
+    });
+    await settle(3);
+    expect(screen().queryByRole("dialog", { name: "reel-final.mp4" })).toBeNull();
+    expect(screen().getByRole("dialog", { name: "Reel do treino" })).toBeTruthy();
+    expect(document.activeElement).toBe(videoRow);
+  });
+
   test("comments newest first, by who wrote them, their links as links and nothing else as markup; a new one is posted", async () => {
     const { state, dialog } = await open();
     const side = within(dialog).getByRole("region", { name: "Comentários" });

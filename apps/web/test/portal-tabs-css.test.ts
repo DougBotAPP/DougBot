@@ -29,12 +29,15 @@ describe("the portal's tabs on a phone", () => {
 
 describe("the portal board's feathered edges", () => {
   test("transparent portal-canvas overrides reset --canvas to the page surface so dark mode has no white fog", async () => {
-    const css = topLevel(await sheet());
+    const raw = await sheet();
+    const css = topLevel(raw);
     expect(last(declarations(css, "[data-theme] .page.portal .portal-canvas"), "--canvas")).toBe(
       "var(--lab-pane, var(--vd-base))",
     );
     expect(last(declarations(css, ".portal-plan .portal-canvas"), "--canvas")).toBe(
       "var(--lab-pane, var(--vd-base, var(--pane)))",
     );
+    const reduced = atRule(raw, "@media (prefers-reduced-transparency: reduce)");
+    expect(reduced).toContain("backdrop-filter: none");
   });
 });

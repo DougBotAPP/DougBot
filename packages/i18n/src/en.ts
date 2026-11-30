@@ -24143,6 +24143,11 @@ export const en = {
       linkText: "link text",
       attachments: "Attachments",
       openFile: "Open {{name}}",
+      viewFile: "View {{name}}",
+      openInNewTab: "Open in new tab",
+      previousAttachment: "Previous attachment",
+      nextAttachment: "Next attachment",
+      attachmentPlace: "{{index}} of {{count}}",
       /** The check beside a card's title: the work is finished. */
       done: "Done",
       markDone: "Mark as done",

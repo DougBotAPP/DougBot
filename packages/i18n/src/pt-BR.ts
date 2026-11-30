@@ -24006,6 +24006,11 @@ export const ptBR = {
       linkText: "texto do link",
       attachments: "Anexos",
       openFile: "Abrir {{name}}",
+      viewFile: "Ver {{name}}",
+      openInNewTab: "Abrir em nova aba",
+      previousAttachment: "Anexo anterior",
+      nextAttachment: "Próximo anexo",
+      attachmentPlace: "{{index}} de {{count}}",
       /** The check beside a card's title: the work is finished. */
       done: "Concluído",
       markDone: "Marcar como concluído",
