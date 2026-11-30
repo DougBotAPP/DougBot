@@ -21,6 +21,19 @@ describe("a screen the app has opens in the app", () => {
       expect([file, /(?:openPage|openLink)\(`\$\{serverUrl\(\)\}\/org\//.test(src(file))]).toEqual([file, false]);
     }
     expect(src("features/chat/MessageSpans.tsx")).toContain("ownLinkHref(");
+    // `openWebPath` resolves native routes first and respects `webPathOpensHere` (`store-rules.ts`).
+    const openWeb = src("features/links/open-web.ts");
+    expect(openWeb).toContain("if (!webPathOpensHere(path)) return;");
+    expect(openWeb).toContain("appLinkFromUrl(url)");
+    // On iOS, neither OfferCard nor notifications offer or open `/settings/billing`.
+    for (const file of [
+      "features/ai/OfferCard.tsx",
+      "features/activity/ActivityScreen.tsx",
+      "features/island/NoticeIsland.tsx",
+      "providers/push.tsx",
+    ]) {
+      expect([file, src(file).includes("webPathOpensHere(")]).toEqual([file, true]);
+    }
   });
 
   test("Editar antes on an agent's proposal opens the app's own screen, never the website in the browser", () => {

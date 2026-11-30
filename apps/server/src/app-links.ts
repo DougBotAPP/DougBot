@@ -13,7 +13,7 @@ import type { Context } from "hono";
  * iOS reads the paths from here (`*` is any text); Android from the app's build (`APP_LINK_PATTERNS` in
  * apps/mobile/app.config.ts, kept equal by a test). The app maps each one to its screen
  * (apps/mobile/src/features/links/app-links.ts). The API, sign-in callbacks, billing and the pages the app lacks
- * (calendar, team, the settings sections not listed) are left out: they open the website.
+ * (the settings sections not listed) are left out: they open the website.
  */
 export const APP_LINK_PATHS = [
   "/invite/*",
@@ -35,6 +35,14 @@ export const APP_LINK_PATHS = [
   "/org/*/notifications",
   "/org/*/issues",
   "/org/*/issues/*",
+  "/org/*/calendar",
+  "/org/*/kanban",
+  "/org/*/kanban/*",
+  "/org/*/whatsapp",
+  "/org/*/media",
+  "/org/*/media/*",
+  "/org/*/portal",
+  "/org/*/ai",
   "/org/*/routines",
   "/org/*/search",
   "/org/*/drive",
@@ -60,6 +68,7 @@ export const APP_LINK_PATHS = [
   "/org/*/settings/usage",
   "/org/*/settings/import",
   "/org/*/settings/media",
+  "/org/*/settings/voice",
   "/org/*/settings/approvals",
   "/org/*/settings/right_hand",
   "/org/*/settings/roles",
@@ -75,7 +84,7 @@ export const APP_LINK_PATHS = [
  * so the app sends those to the browser itself (`WEB_ONLY_QUERIES` in apps/mobile/src/features/links/app-links.ts,
  * kept equal by a test).
  */
-export const APP_LINK_WEB_QUERIES = ["mail", "connected", "outcome", "review", "install", "delete"];
+export const APP_LINK_WEB_QUERIES = ["mail", "connected", "outcome", "review", "install"];
 
 /** A comma-separated variable's entries (several apps: the store's and its preview or development builds). */
 export const listOf = (value: string | undefined) =>

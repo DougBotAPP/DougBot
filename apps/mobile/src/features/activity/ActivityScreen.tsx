@@ -31,6 +31,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
+import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -351,8 +352,9 @@ function DecisionView({ item: n }: { item: AppNotification }) {
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
   // The lab's shape: an approval or a proposal opens its card in the conversation.
   const href = notificationHref(n, ai, { inConversation: labShape(useOrg().org) });
-  // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
-  const web = href ? null : notificationWebPath(n, orgId);
+  // Only external billing off iOS (`store-rules.ts`) or operator-only `company_request` has no native screen.
+  const rawWeb = href ? null : notificationWebPath(n, orgId);
+  const web = rawWeb && webPathOpensHere(rawWeb) ? rawWeb : null;
   const actor = n.actors[0];
   const who = actor ? { type: actor.type === "agent" ? "agent" : "person", id: actor.id } : null;
   const name = dir.nameOf(who);
@@ -744,8 +746,9 @@ const ActivityRow = memo(function ActivityRow({ item: n, divider }: { item: AppN
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
   // The lab's shape: an approval or a proposal opens its card in the conversation.
   const href = notificationHref(n, ai, { inConversation: labShape(useOrg().org) });
-  // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
-  const web = href ? null : notificationWebPath(n, orgId);
+  // Only external billing off iOS (`store-rules.ts`) or operator-only `company_request` has no native screen.
+  const rawWeb = href ? null : notificationWebPath(n, orgId);
+  const web = rawWeb && webPathOpensHere(rawWeb) ? rawWeb : null;
   const unread = n.readAt === null;
 
   // Who did what, as the island says it too; a restriction or several agents' failures go under it.
