@@ -118,9 +118,9 @@ function AppStack() {
   // The workspaces as a sheet (ADR 0154, the mockup's `wssheet`): as tall as its rows (the mock's sheet hugs them), the
   // list scrolling inside past a cap for many.
   const workspacesSheet = useFormSheetOptions("fitToContents");
-  // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): as tall as its sections, the top
-  // detent for Desenvolvedor and small screens.
-  const settingsSheet = useFormSheetOptions([0.62, 1]);
+  // Settings from the person's face (the redesign's rule 4, the mockup's `conta`): tall enough to show Aparência and
+  // Sair without scrolling, with full height for Desenvolvedor and small screens.
+  const settingsSheet = useFormSheetOptions([0.76, 1]);
   // Asking Doug for a phone call (the owner's addition to the redesign): its fields, the keyboard over them.
   const phoneCallSheet = useFormSheetOptions([0.8, 1]);
   const wikiSheet = useFormSheetOptions([0.55, 1]);

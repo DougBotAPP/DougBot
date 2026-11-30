@@ -267,7 +267,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
     input.current?.blur();
     setOpen(false);
   };
-  const lime = scheme === "dark" ? "#C5FF52" : "#3F8500";
+  const lime = scheme === "dark" ? "#C5FF52" : ink.green;
   return (
     <View>
       <View style={styles.titleRow} onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
@@ -293,6 +293,7 @@ function SearchInPlace({ find, well, children }: { find: TabSearch; well: object
             autoCapitalize="none"
             clearButtonMode="while-editing"
             maxFontSizeMultiplier={CHROME_MAX_SCALE}
+            keyboardAppearance={scheme}
             selectionColor={lime}
             cursorColor={lime}
             style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
@@ -351,7 +352,8 @@ export function SmallSearchField({
         clearButtonMode="while-editing"
         autoCorrect={false}
         maxFontSizeMultiplier={CHROME_MAX_SCALE}
-        selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+        keyboardAppearance={scheme}
+        selectionColor={scheme === "dark" ? "#C5FF52" : ink.green}
         style={[styles.searchText, styles.searchInput, { color: ink.ink }]}
       />
     </View>

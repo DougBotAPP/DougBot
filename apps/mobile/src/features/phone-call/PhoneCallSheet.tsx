@@ -291,8 +291,9 @@ function Field({
           secureTextEntry={secret}
           autoCapitalize={phone || secret ? "none" : "sentences"}
           multiline={multiline}
+          keyboardAppearance={scheme}
           placeholderTextColor={ink.ink3}
-          selectionColor={scheme === "dark" ? "#C5FF52" : "#3F8500"}
+          selectionColor={scheme === "dark" ? "#C5FF52" : "#336B00"}
           style={[styles.input, multiline ? styles.inputTall : null, { color: ink.ink }]}
         />
       </GlassCard>
