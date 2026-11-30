@@ -12,6 +12,7 @@
 /** The pieces that bend: the floating controls, never long text or lists. */
 export const LENS_SELECTOR = [
   ".dg-glass",
+  ".ac-tabbar__capsule",
   ".channel__head-text",
   ".channel__acts",
   ".dm-who",

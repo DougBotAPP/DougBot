@@ -4,16 +4,15 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ApiClient, VideoReviewSummary } from "@dougbot/client";
-import { Icon } from "@dougbot/ui";
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
-/** A phone: only the compact query matches (the rest goes to the real `matchMedia`). */
+/** Narrow viewport: only the compact query matches (the rest goes to the real `matchMedia`). */
 let restore: (() => void) | null = null;
-function onPhone() {
+function onCompact(desktop = false) {
   const real = window.matchMedia.bind(window);
   window.matchMedia = ((query: string) =>
     query === COMPACT_QUERY
@@ -28,8 +27,14 @@ function onPhone() {
           dispatchEvent: () => false,
         } as unknown as MediaQueryList)
       : real(query)) as typeof window.matchMedia;
+  const win = window as { __agentesDesktop?: unknown };
+  const prevDesktop = win.__agentesDesktop;
+  if (desktop) win.__agentesDesktop = { platform: "mac", renderer: "gpu" };
+  else delete win.__agentesDesktop;
   restore = () => {
     window.matchMedia = real;
+    if (prevDesktop === undefined) delete win.__agentesDesktop;
+    else win.__agentesDesktop = prevDesktop;
   };
 }
 
@@ -41,10 +46,7 @@ afterEach(() => {
 });
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
-/**
- * A personal workspace: on a phone its sidebar is the drawer behind the menu button. A team's narrow screens have the
- * five places in the tab bar and the face opens the account sheet instead (docs/adr/doug-0055-redesign-vidro.md).
- */
+
 const go = async (path: string, personal = true) => {
   const state = seedState();
   const org = state.me?.organizations[0];
@@ -54,9 +56,9 @@ const go = async (path: string, personal = true) => {
   return r;
 };
 const nav = () => screen().getByRole("navigation", { name: "Navegação do workspace" });
-const menuButton = () => screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement;
+const menuButton = () => document.querySelector(".nav-toggle[aria-controls]") as HTMLElement;
 
-describe("the sidebar on a phone (drawer)", () => {
+describe("the sidebar drawer in a narrow desktop window", () => {
   test("wide screens have no menu button: the sidebar is always there", async () => {
     await go(`c/${GENERAL_ID}`);
     expect(screen().queryByRole("button", { name: "Abrir menu" })).toBeNull();
@@ -64,7 +66,7 @@ describe("the sidebar on a phone (drawer)", () => {
   });
 
   test("the menu button opens it; Esc closes it and focus goes back", async () => {
-    onPhone();
+    onCompact(true);
     await go(`c/${GENERAL_ID}`);
     const button = menuButton();
     expect(button.getAttribute("aria-controls")).toBe(nav().id);
@@ -76,7 +78,6 @@ describe("the sidebar on a phone (drawer)", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement === nav()).toBe(true);
     // The page behind can't be reached while it's open.
-    // The work area (an offline-computer notice and the page) is inert as a whole.
     const main = document.querySelector(".shell__work") as HTMLElement;
     expect(main.inert).toBe(true);
 
@@ -88,18 +89,8 @@ describe("the sidebar on a phone (drawer)", () => {
     expect(document.activeElement === button).toBe(true);
   });
 
-  test("a conversation's header has the back arrow to Conversas, not the menu (the phone mock's chat)", async () => {
-    onPhone();
-    const { router } = await go(`c/${GENERAL_ID}`, false);
-    const header = document.querySelector(".channel__header") as HTMLElement;
-    expect(within(header).queryByRole("button", { name: "Abrir menu" })).toBeNull();
-    await click(within(header).getByRole("button", { name: "Voltar" }));
-    await settle(6);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
-  });
-
   test("a tap on the dimmed page closes it", async () => {
-    onPhone();
+    onCompact(true);
     await go(`c/${GENERAL_ID}`);
     await click(menuButton());
     expect(nav().getAttribute("data-open")).toBe("true");
@@ -109,21 +100,19 @@ describe("the sidebar on a phone (drawer)", () => {
   });
 
   test("following a link closes it, and the new page has the menu in its top bar", async () => {
-    onPhone();
+    onCompact(true);
     const { router } = await go(`c/${GENERAL_ID}`);
     await click(menuButton());
-    // Drive, one of a personal workspace's tool rows.
     await click(within(nav()).getByRole("link", { name: "Drive" }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
     expect(nav().getAttribute("data-open")).toBe("false");
-    // Not a chat page: the shell's bar has the menu.
     const bar = document.querySelector(".shell__bar") as HTMLElement;
     expect(within(bar).getByRole("button", { name: "Abrir menu" })).toBeTruthy();
   });
 
   test("a link to the page already open closes it too", async () => {
-    onPhone();
+    onCompact(true);
     await go("drive");
     await click(menuButton());
     expect(nav().getAttribute("data-open")).toBe("true");
@@ -133,19 +122,27 @@ describe("the sidebar on a phone (drawer)", () => {
   });
 });
 
-describe("team workspaces and lab shape on a phone", () => {
-  test("team ShellBar includes NavToggle on /home so the conversations drawer is reachable", async () => {
-    onPhone();
-    await go("home", false);
-    const bar = document.querySelector(".shell__bar") as HTMLElement;
-    const toggle = within(bar).getByRole("button", { name: "Abrir menu" });
-    expect(toggle.classList.contains("shell__bar-round")).toBe(true);
-    await click(toggle);
-    expect(nav().getAttribute("data-open")).toBe("true");
+describe("phone browser navigation (single Liquid Glass tab bar + account sheet)", () => {
+  test("a conversation's header has the back arrow to Conversas, not a menu button", async () => {
+    onCompact(false);
+    const { router } = await go(`c/${GENERAL_ID}`, false);
+    const header = document.querySelector(".channel__header") as HTMLElement;
+    expect(within(header).queryByRole("button", { name: "Abrir menu" })).toBeNull();
+    await click(within(header).getByRole("button", { name: "Voltar" }));
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
   });
 
-  test("labShape PlacesTabBar unifies Revisão badge, shows Tarefas, uses approve icon for Portal, and opens drawer on /home click", async () => {
-    onPhone();
+  test("phone browser ShellBar omits duplicate NavToggle and exposes the top-right account avatar", async () => {
+    onCompact(false);
+    await go("home", false);
+    const bar = document.querySelector(".shell__bar") as HTMLElement;
+    expect(within(bar).queryByRole("button", { name: "Abrir menu" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Sua conta e o workspace" })).toBeTruthy();
+  });
+
+  test("labShape PlacesTabBar matches iPhone app tabs, routes, and badges (Conversas, Portal, Notificações, Revisão, Ferramentas)", async () => {
+    onCompact(false);
     const state = withChatPrefs(
       seedState({
         notifications: [
@@ -188,35 +185,38 @@ describe("team workspaces and lab shape on a phone", () => {
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(8);
 
-    const tabs = document.querySelector(".vd-tabbar") as HTMLElement;
+    const tabs = document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
+    expect(tabs).toBeTruthy();
     const links = within(tabs).getAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       `/org/${ORG_ID}/home`,
       `/org/${ORG_ID}/portal`,
-      `/org/${ORG_ID}/issues`,
+      `/org/${ORG_ID}/notifications`,
       `/org/${ORG_ID}/review`,
       `/org/${ORG_ID}/tools`,
     ]);
-    expect(within(tabs).getByRole("link", { name: /Tarefas/ })).toBeTruthy();
-    expect(within(tabs).queryByRole("link", { name: /^Decisões\b/ })).toBeNull();
-    expect(tabs.querySelector('a[href$="/waiting"]')).toBeNull();
-    const reviewTab = within(tabs).getByRole("link", { name: /Revisão/ });
-    expect(reviewTab.querySelector(".places__count")?.textContent).toBe("2");
-
-    const portalTab = within(tabs).getByRole("link", { name: "Portal" });
-    const expectedIcon = render(<Icon name="approve" size={18} />);
-    expect(portalTab.querySelector("svg")?.innerHTML).toBe(expectedIcon.container.querySelector("svg")?.innerHTML);
-
-    expect(nav().getAttribute("data-open")).toBe("false");
-    await click(within(tabs).getByRole("link", { name: "Conversas" }));
-    expect(nav().getAttribute("data-open")).toBe("true");
+    expect(links.map((l) => l.querySelector(".ac-tabbar__label")?.textContent)).toEqual([
+      "Conversas",
+      "Portal",
+      "Notificações",
+      "Revisão",
+      "Ferramentas",
+    ]);
+    const notifTab = within(tabs).getByRole("link", { name: /^Notificações/ });
+    expect(notifTab.querySelector(".ac-tabbar__badge")?.textContent).toBe("1");
+    const reviewTab = within(tabs).getByRole("link", { name: /^Revisão/ });
+    expect(reviewTab.querySelector(".ac-tabbar__badge")?.textContent).toBe("1");
   });
 
-  test("non-lab org keeps classic Decisões in PlacesTabBar", async () => {
-    onPhone();
+  test("non-lab org shows Decisões (/waiting) in PlacesTabBar", async () => {
+    onCompact(false);
     await go("home", false);
-    const tabs = document.querySelector(".vd-tabbar") as HTMLElement;
-    expect(within(tabs).getByRole("link", { name: /Decisões/ })).toBeTruthy();
-    expect(within(tabs).queryByRole("link", { name: /Tarefas/ })).toBeNull();
+    const tabs = document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
+    expect(
+      within(tabs)
+        .getByRole("link", { name: /^Decisões/ })
+        .getAttribute("href"),
+    ).toBe(`/org/${ORG_ID}/waiting`);
+    expect(within(tabs).queryByRole("link", { name: /^Tarefas/ })).toBeNull();
   });
 });
