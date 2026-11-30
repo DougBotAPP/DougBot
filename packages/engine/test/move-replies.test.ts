@@ -161,12 +161,24 @@ test("a work's update after the move lands at the channel's top level too", asyn
   });
   await moveRun(deps(), { ...run, workId: work?.id ?? null }, posted);
 
+  const seen: {
+    type?: string;
+    channelId?: string;
+    threadId?: string | null;
+    work?: { lastUpdate?: { text?: string } | null };
+  }[] = [];
+  const off = f.pubsub.subscribe(`channel:${f.general.id}`, (e) => {
+    seen.push(e as (typeof seen)[number]);
+  });
   const out = await postWorkUpdate(deps(), run.id, { text: "Metade conferida." }, new Date(Date.now() + 10 * 60_000));
+  off();
   expect(out.ok).toBe(true);
-  expect((await agentPosts()).find((m) => m.meta.workUpdate)).toMatchObject({
+  expect(seen.find((e) => e.type === "agent.work")).toMatchObject({
     channelId: f.general.id,
     threadId: null,
+    work: { lastUpdate: { text: "Metade conferida." } },
   });
+  expect((await agentPosts()).filter((m) => m.meta.workUpdate)).toHaveLength(0);
 });
 
 test("the next wake lands there too: an answer to its question comes back at the channel's top level", async () => {

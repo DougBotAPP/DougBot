@@ -1,15 +1,8 @@
-import { type Issue, type Message, useApi, useApprovals, useChannels, type WorkView } from "@dougbot/client";
+import { type Issue, keys, type Message, useApi, useApprovals, useChannels, type WorkView } from "@dougbot/client";
 import { workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
-import {
-  blockedText,
-  workCard,
-  workIsOver,
-  workLine,
-  workPlanProgress,
-  workWaitsOnPerson,
-} from "@dougbot/client/lib/long-work";
+import { blockedText, workCard, workIsOver, workLine, workPlanProgress } from "@dougbot/client/lib/long-work";
 import { can } from "@dougbot/client/lib/permissions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -231,23 +224,34 @@ function Action({
 }
 
 /**
- * Under the agent's "Vou cuidar disso": the work's line. Abrir thread only where nothing else opens it: not under a
- * root whose thread link shows (`threaded`), unless it waits on someone, nor inside that thread, where its updates
- * are the messages under it and the line doesn't repeat the last one.
+ * Under the agent's "Vou cuidar disso": the work's card (ADR 0121 addendum 2026-11-29). The separate thread link under
+ * the anchor is omitted: when people replied in the task's thread (`replyCount > 0`), the reply count shows on the
+ * card's Tarefa button, which pushes the task's thread screen instead of navigating straight to the full task page.
+ * Inside a legacy thread that still holds `workUpdate` replies, the card skips repeating the last update above them.
  */
-export function MessageWorkLine({ message, threaded }: { message: Message; threaded?: boolean }) {
+export function MessageWorkLine({ message, replyCount = 0 }: { message: Message; replyCount?: number }) {
   const { thread } = useLocalSearchParams<{ thread?: string }>();
+  const orgId = useOrgId();
+  const qc = useQueryClient();
   const work = message.longWork;
   if (!work) return null;
-  const inside = thread === (work.threadId ?? work.anchorMessageId);
-  const hidden = inside || (threaded && !workWaitsOnPerson(work));
+  const threadId = work.threadId ?? work.anchorMessageId;
+  const inside = thread === threadId;
+  const hasUpdateReplies =
+    inside &&
+    Boolean(
+      qc
+        .getQueryData<Message[]>(keys.thread(orgId, work.channelId, threadId))
+        ?.some((x) => (x.meta?.workUpdate as { id?: unknown } | undefined)?.id === work.id),
+    );
   return (
     <>
       <AnchorCard
         message={message}
         work={work}
-        inUpdatesThread={inside}
-        onThread={hidden ? undefined : () => router.push(threadHref(work))}
+        replyCount={inside ? 0 : replyCount}
+        inUpdatesThread={hasUpdateReplies}
+        onThread={inside ? undefined : () => router.push(threadHref(work))}
       />
       {/* In its thread the card is right there; elsewhere a copy of it, decided here as well. */}
       {!inside && <WorkApproval work={work} />}
@@ -256,18 +260,21 @@ export function MessageWorkLine({ message, threaded }: { message: Message; threa
 }
 
 /**
- * The work as a card under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27), as
- * the web's: how it stands, what's left, the bar, the step it is on, "Passos" opening the plan, Abrir thread, Tarefa,
- * Parar; once done, "Pronto em 7 min", the task it closed, what it delivered and Ver resultado.
+ * The work as a card under its anchor (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-11-27;
+ * ADR 0121 addendum 2026-11-29), as the web's: how it stands, what's left, the bar, the step it is on, "Passos"
+ * opening the plan, Tarefa # (opening the task's thread, with the reply count when people replied), Parar; once done,
+ * "Pronto em 7 min", the task it closed, what it delivered and Ver resultado.
  */
 function AnchorCard({
   message,
   work,
+  replyCount,
   onThread,
   inUpdatesThread,
 }: {
   message: Message;
   work: WorkView;
+  replyCount: number;
   onThread?: (() => void) | undefined;
   inUpdatesThread?: boolean;
 }) {
@@ -276,7 +283,14 @@ function AnchorCard({
   const card = workCard(t, work, view, now);
   const over = workIsOver(work);
   const number = view.task?.number;
-  const openTask = number ? () => router.push(`/issues/${number}`) : undefined;
+  const openTask = onThread ?? (number ? () => router.push(`/issues/${number}`) : undefined);
+  const taskLabel = view.task
+    ? replyCount > 0
+      ? t("threads.line.taskReplies", { number: view.task.number, count: replyCount })
+      : view.task.label
+    : null;
+  const showFallbackThread = !view.task && Boolean(onThread) && (!over || replyCount > 0);
+  const showDoneReplies = view.tone === "done" && replyCount > 0 && Boolean(onThread);
   const seeResult = (messageId: string) => {
     if (!jump?.(messageId)) router.push(chatHref(work.channelId, work.homeThreadId));
   };
@@ -285,7 +299,7 @@ function AnchorCard({
       tone={view.tone}
       title={card.title}
       side={card.side}
-      onSide={view.tone === "done" ? openTask : undefined}
+      onSide={view.tone === "done" && view.task ? openTask : undefined}
       progress={card.progress}
       step={card.step}
       next={view.next}
@@ -295,11 +309,17 @@ function AnchorCard({
       keep={`work:${work.id}`}
       actions={
         <>
-          {onThread && view.threadId && !over ? (
-            <ReplyCardAction label={t("work.openThread")} onPress={onThread} />
+          {showFallbackThread && onThread ? (
+            <ReplyCardAction
+              label={replyCount > 0 ? t("threads.line.replies", { count: replyCount }) : t("work.openThread")}
+              onPress={onThread}
+            />
           ) : null}
-          {view.task && openTask && view.tone !== "done" ? (
-            <ReplyCardAction label={view.task.label} onPress={openTask} />
+          {view.task && taskLabel && openTask && view.tone !== "done" ? (
+            <ReplyCardAction label={taskLabel} onPress={openTask} />
+          ) : null}
+          {showDoneReplies && onThread ? (
+            <ReplyCardAction label={taskLabel ?? t("threads.line.replies", { count: replyCount })} onPress={onThread} />
           ) : null}
           {view.stop ? (
             <ReplyCardAction

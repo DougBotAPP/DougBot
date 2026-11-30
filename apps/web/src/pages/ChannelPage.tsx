@@ -5896,7 +5896,7 @@ export const TimelineMessage = memo(function TimelineMessage({
             {look === "card" && m.longWork && !m.local ? (
               <MessageWorkLine
                 message={m}
-                threaded={Boolean(threadLine)}
+                replyCount={threadLine?.count ?? 0}
                 inThread={!threadsView && (m.threadId ?? m.id) === (m.longWork.threadId ?? m.longWork.anchorMessageId)}
               />
             ) : look === "card" ? (
@@ -5941,8 +5941,10 @@ export const TimelineMessage = memo(function TimelineMessage({
             {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
             {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
             {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
-            {/* A "Responder" thread went on from here: its line (opens the panel). */}
-            {threadLine && (
+            {/* A "Responder" thread went on from here: its line (opens the panel). A background-work anchor already
+                opens that panel from its card (and shows the reply count there), so no second chip under it (ADR 0121
+                addendum 2026-11-29). */}
+            {threadLine && !(look === "card" && m.longWork && !m.local) && (
               <ThreadReplyLine
                 thread={threadLine.thread}
                 count={threadLine.count}
